@@ -65,9 +65,22 @@ export type ComputeHealth = {
   maintenance?: boolean;
 };
 
+/** The service's mask catalog order (MASK_CODES of the radius-search format). */
+export const MASK_ORDER = ['PL', 'PR', 'AL', 'AR', 'FL', 'FM', 'FR', 'OL', 'OR'] as const;
+/**
+ * Masks in catalog order, repeats kept (plan 0005, decision K6): the service keys and computes PR+PL as PL+PR, and
+ * the region indices of its result follow that order. Unknown codes keep their place after the known ones.
+ */
+export function inCatalogOrder(masks: readonly string[]): string[] {
+  const rank = (code: string) => { const index = (MASK_ORDER as readonly string[]).indexOf(code); return index < 0 ? MASK_ORDER.length : index; };
+  return masks.map((code, index) => ({ code, index })).sort((a, b) => rank(a.code) - rank(b.code) || a.index - b.index).map(({ code }) => code);
+}
+
+/** The request as the service keys it, masks in catalog order: the body of lookups and submissions, and the
+ * comparison of a request with a job's, a result's or a record's. */
 export function requestKey(request: ComputeRequest) {
   return JSON.stringify({ region_count: request.region_count, radius_mm: request.radius_mm,
-    mode: request.mode, ...(request.mode === 'preset' ? { mask_codes: request.mask_codes } : {}),
+    mode: request.mode, ...(request.mode === 'preset' ? { mask_codes: request.mask_codes && inCatalogOrder(request.mask_codes) } : {}),
     ...(request.noise_model ? { noise_model: request.noise_model } : {}),
     ...(request.data_prior ? { data_prior: request.data_prior } : {}),
     ...(request.allocation_mode ? { allocation_mode: request.allocation_mode } : {}),

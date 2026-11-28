@@ -105,8 +105,12 @@ disposition = "N"
 
 # --- check-browse-controllers.mjs -------------------------------------------------------------------------------------
 
-[sites."check-browse-controllers.mjs::design restores ordered draft masks and AR, then hides results when regional choices change"]
+[sites."check-browse-controllers.mjs::design restores draft masks and AR, requests the masks in catalog order, then hides results when regional choices change"]
 disposition = "N"
+
+[sites."check-browse-controllers.mjs::library folds a radius request computed with its masks in another order under the catalog-order record"]
+disposition = "N"
+note = "interface grouping (plan 0005, slice 2)"
 
 [sites."check-browse-controllers.mjs::an area record remains read-only until explicit radius drafting and never starts computation"]
 disposition = "N"
@@ -611,11 +615,11 @@ disposition = "N"
 [sites."check-design-state.mjs::unsubmitted configurations distinguish a complete choice from missing region locations"]
 disposition = "N"
 
-[sites."check-design-state.mjs:51"]
+[sites."check-design-state.mjs:52"]
 disposition = "N"
 note = "title `${status} reports the confirmed task state without an estimated percentage`"
 
-[sites."check-design-state.mjs:60"]
+[sites."check-design-state.mjs:61"]
 disposition = "N"
 note = "title `${status} does not present a draft as a completed result`"
 
@@ -2329,6 +2333,24 @@ reason = "R2"
 [sites."check-service-probe.mjs::CLI exits distinguish ready, reachable-not-ready and invalid arguments without stderr secrets"]
 disposition = "D"
 reason = "R2"
+
+# --- check-record-labels.mjs ------------------------------------------------------------------------------------------
+
+[sites."check-record-labels.mjs::masks are requested in catalog order with their repeats"]
+disposition = "N"
+note = "interface request key (plan 0005, slice 2); the service's order: tests/service/test_radius_search.py"
+
+[sites."check-record-labels.mjs::titles name the scenario preset, so presets of equal noise stay apart, in both languages"]
+disposition = "N"
+note = "interface titles (plan 0005, slice 2)"
+
+[sites."check-record-labels.mjs::a user-given name comes first in every title, untranslated, and is searched"]
+disposition = "N"
+note = "interface titles (plan 0005, slice 2)"
+
+[sites."check-record-labels.mjs::the client joins labels to the library and saves them with the session token"]
+disposition = "N"
+note = "interface client (plan 0005, slice 2); the routes: tests/service/test_record_labels.py"
 
 # --- check-service-session.mjs ----------------------------------------------------------------------------------------
 

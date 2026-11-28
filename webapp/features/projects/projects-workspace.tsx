@@ -1,5 +1,6 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
+import { readLibrary } from '@/client/record-labels';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { ChevronDown, FolderKanban, RefreshCcw } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
@@ -167,7 +168,7 @@ export default function ProjectsWorkspace() {
     const controller = new AbortController();
     queueMicrotask(() => { if (!controller.signal.aborted) setChoicesLoading(true); });
     void Promise.allSettled([
-      apiJson('/api/local-compute/library', { signal: controller.signal }),
+      readLibrary({ signal: controller.signal }),
       apiJson('/api/electrode-editor/records', { signal: controller.signal }),
       apiJson('/api/community/records', { signal: controller.signal }),
     ]).then(results => {

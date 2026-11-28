@@ -6,7 +6,7 @@ import { validateCoordinateSource } from '../contracts/coordinate-source.mjs';
 import { CONDUCTIVITY_SCENARIOS, ELECTRODE_COUNTS, NOISE_MODEL_PRESETS, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import type { CoordinateSourceMetadata } from '../contracts/coordinate-source';
 import type { RobustnessBlock } from './design-robustness.ts';
-import type { DataPrior } from './local-compute';
+import { inCatalogOrder, type DataPrior } from './local-compute.ts';
 import type { ConductivityScenarioId, DesignEvaluationBody, DesignEvaluationRequest, PerturbationRadius } from './api-types';
 
 export type NoiseModel = { kind: 'spatial'; rho: 0.5; length_mm: 10 | 20 | 40 } | { kind: 'brain_background'; fraction: 0.5 };
@@ -470,8 +470,9 @@ export function comparisonNotes(records: SavedRecord[]) {
     notes.push('区域通道配额方式不同（均分与跨区自适应）：各区通道数随有效孔径变化。');
   if (
     a.mode !== b.mode ||
-    JSON.stringify(a.request?.mask_codes) !==
-      JSON.stringify(b.request?.mask_codes)
+    // PR+PL and PL+PR allow the same positions (plan 0005, decision K6).
+    JSON.stringify(a.request?.mask_codes && inCatalogOrder(a.request.mask_codes)) !==
+      JSON.stringify(b.request?.mask_codes && inCatalogOrder(b.request.mask_codes))
   )
     notes.push('允许位置范围不同：比较的是区域分布与空间约束的共同影响。');
   if (

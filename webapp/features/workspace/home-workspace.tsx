@@ -1,5 +1,6 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
+import { readLibrary } from '@/client/record-labels';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpRight, FlaskConical, FolderKanban, Grid3x3, Import, PencilRuler, Search } from 'lucide-react';
 import { DataReadinessNotice } from '@/components/data-readiness-notice';
@@ -9,7 +10,6 @@ import { SiteHeader } from '@/components/site-header';
 import { TaskList, useTaskStatus } from '@/components/community-status';
 import { TermHint } from '@/components/term-hint';
 import { Button } from '@/components/ui/button';
-import { apiJson } from '@/client/task-client';
 import { listRobustnessStudies } from '@/client/robustness';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { protocolName, metricPercent } from '@/lib/ui-language';
@@ -17,7 +17,7 @@ import { methodLink, parseAR } from '@/lib/lab-workflow';
 import { documentationHref } from '@/lib/documentation';
 import { SHOWCASE } from '@/lib/showcase';
 import { exampleLayout, layoutHref, recentLayouts } from '@/lib/layout-page';
-import type { LocalLibrary, SavedSummary } from '@/lib/local-library';
+import type { SavedSummary } from '@/lib/local-library';
 import type { StudyDirectoryEntry } from '@/contracts/robustness-study';
 import { cn } from '@/lib/utils';
 
@@ -289,7 +289,7 @@ export default function HomeWorkspace() {
     };
     restore();
     const controller = new AbortController();
-    apiJson<LocalLibrary>('/api/local-compute/library', { signal: controller.signal, errorMessage: '数据服务暂不可用，请稍后重新读取。' })
+    readLibrary({ signal: controller.signal, errorMessage: '数据服务暂不可用，请稍后重新读取。' })
       .then(value => setLibrary(value.records)).catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '数据服务暂不可用，请稍后重新读取。'); });
     return () => controller.abort();
   }, []);

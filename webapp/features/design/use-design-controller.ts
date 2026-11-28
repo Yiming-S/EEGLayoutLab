@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiJson } from '@/client/task-client';
-import { requestKey, type ComputeRequest, type ComputeResult, type ComputeJob, type DataPrior, type SearchNoiseModel } from '@/lib/local-compute';
+import { readLibraryRecord, saveRecordLabel } from '@/client/record-labels';
+import { exactScenarioPreset } from '@/lib/scenario-presets';
+import { inCatalogOrder, requestKey, type ComputeRequest, type ComputeResult, type ComputeJob, type DataPrior, type SearchNoiseModel } from '@/lib/local-compute';
 import { dataPriorParam, parseDataPriorParam } from '@/lib/data-prior';
 import { ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, noiseModelId as presetIdFor, normalizeDataPrior } from '../../contracts/scientific-options.mjs';
 import { comparisonLink, parseAR, REGION_COUNTS } from '@/lib/lab-workflow';
@@ -49,14 +51,17 @@ export function useDesignController() {
       const id = q.get('saved') ?? q.get('from');
       if (id) {
         if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('方案编号无效，请从计算记录重新选择');
-        const { record } = await apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + id, { signal: controller.signal, errorMessage: '所选方案无法读取，请从计算记录重新选择' });
+        const { record } = await readLibraryRecord(id, { signal: controller.signal, errorMessage: '所选方案无法读取，请从计算记录重新选择' });
         if (record.id !== id || (q.has('saved') ? record.dataset_id !== 'cache' || !record.request : record.dataset_id !== 'strict_area')) throw new Error('记录不兼容当前入口，请在计算记录中按原协议查看');
         // Historical radius records restore constraints only. Current scores and
         // coordinates still come exclusively from the current-version lookup.
         if (q.has('saved') && !record.compatible) setNotice('已恢复旧记录的区域与半径条件。下方优先读取当前版本的匹配结果，也可手动启动搜索。原记录可单独查阅。');
         setSource(record); setOriginId(id); setOriginKind(q.has('saved') ? 'saved' : 'from');
         if (record.request) {
-          const r = record.request; const key = r.mode === 'preset' ? r.mask_codes!.join(',') : r.mode;
+          const r = record.request; const ordered = r.mode === 'preset' ? inCatalogOrder(r.mask_codes!).join(',') : '';
+          // A preset choice of the same masks in another order is the same request (plan 0005, decision K6).
+          const known = choicesFor(p, r.region_count).find((c) => r.mode === 'preset' ? c.mode === 'preset' && !!c.maskCodes && inCatalogOrder(c.maskCodes).join(',') === ordered : c.id === r.mode);
+          const key = known?.id ?? (r.mode === 'preset' ? ordered : r.mode);
           setRegions(r.region_count); setRadius(r.radius_mm); setChoiceId(key);
           setAllocationMode(r.allocation_mode === 'adaptive' && r.region_count > 1 ? 'adaptive' : 'balanced');
           setObjectiveMode(r.objective_mode === 'composite' ? 'composite' : 'min');
@@ -64,7 +69,7 @@ export function useDesignController() {
           setCustomSlots(r.mask_codes ? [...r.mask_codes] : []);
           setNoiseModelId(presetIdFor(r.noise_model));
           setDataPrior((normalizeDataPrior(r.data_prior) as DataPrior | undefined) ?? null);
-          if (!choicesFor(p, r.region_count).some((c) => c.id === key)) setExtraChoice({ id: key, label: r.mask_codes!.map((m) => MASKS[m] ?? m).join(' + '), mode: r.mode, maskCodes: r.mask_codes });
+          if (!known) setExtraChoice({ id: key, label: inCatalogOrder(r.mask_codes ?? []).map((m) => MASKS[m] ?? m).join(' + '), mode: r.mode, maskCodes: r.mask_codes && inCatalogOrder(r.mask_codes) });
         } else { setEditing(false); setRegions(record.region_count); setElectrodeCount(64); }
       }
       if (q.get('draft') === '1') {
@@ -108,7 +113,8 @@ export function useDesignController() {
     if (!choice) return null;
     const noise_model = searchNoise(noiseModelId);
     // A data prior carries its own noise and replaces the noise model.
-    return { region_count: regions, radius_mm: radius, mode: choice.mode, ...(choice.mode === 'preset' ? { mask_codes: choice.maskCodes } : {}),
+    // The service keys and computes the masks in catalog order; the result's region indices follow it.
+    return { region_count: regions, radius_mm: radius, mode: choice.mode, ...(choice.mode === 'preset' && choice.maskCodes ? { mask_codes: inCatalogOrder(choice.maskCodes) } : {}),
       ...(noise_model && !dataPrior ? { noise_model } : {}), ...(dataPrior ? { data_prior: dataPrior } : {}),
       ...(allocationMode === 'adaptive' && regions > 1 ? { allocation_mode: 'adaptive' as const } : {}),
       ...(objectiveMode === 'composite' ? { objective_mode: 'composite' as const } : {}),
@@ -194,5 +200,15 @@ export function useDesignController() {
   const nonStandardCount = Boolean(shown?.electrode_count);
   const savedId = layout ? editing ? currentStatus?.status === 'completed' ? currentStatus.key : null : source?.id ?? null : null;
   const receptionId = correlatedNoise || nonStandardCount ? null : savedId;
+  // A search submitted with a scenario preset is labelled with it (plan 0005, slice 2), so its record is named by
+  // the scenario; the label is workspace metadata outside the key. Once per record and page.
+  const labelled = useRef(new Set<string>());
+  const presetKey = currentStatus?.key, submittedPrior = request?.data_prior;
+  useEffect(() => {
+    if (!presetKey || labelled.current.has(presetKey) || !exactScenarioPreset(submittedPrior, dataPriorSource)) return;
+    labelled.current.add(presetKey);
+    // Best effort: a service without labels (the frozen Node host) refuses, and the title falls back to the prior.
+    void saveRecordLabel(presetKey, { preset_id: dataPriorSource }).catch(() => undefined);
+  }, [presetKey, submittedPrior, dataPriorSource]);
   return { error, ready, ar, comparison, here, savedId, receptionId, correlatedNoise, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, pendingText, currentStatus };
 }

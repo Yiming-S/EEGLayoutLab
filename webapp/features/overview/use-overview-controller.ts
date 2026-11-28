@@ -1,6 +1,6 @@
 'use client';
+import { readLibrary } from '@/client/record-labels';
 import { useEffect, useMemo, useState } from 'react';
-import { apiJson } from '@/client/task-client';
 import { preserveResultsContext } from '@/lib/results-library';
 import { areaRows, parseAR, REGION_COUNTS, AREA_CAPS, METRICS } from '@/lib/lab-workflow';
 import type { LocalLibrary } from '@/lib/local-library';
@@ -25,7 +25,7 @@ export function useOverviewController() {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    void apiJson<LocalLibrary>('/api/local-compute/library', { signal: controller.signal, errorMessage: '当前比较需要数据服务，请稍后重新读取。' }).then((value) => {
+    void readLibrary({ signal: controller.signal, errorMessage: '当前比较需要数据服务，请稍后重新读取。' }).then((value) => {
       if (value.schema !== 'local-data-library/1') throw new Error('结果目录格式不符');
       setData(value); setError('');
     }).catch((e) => { if (!controller.signal.aborted) setError(e.message); });

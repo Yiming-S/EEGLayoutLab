@@ -1,4 +1,5 @@
 'use client';
+import { readLibrary } from '@/client/record-labels';
 import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
@@ -17,7 +18,7 @@ export function RecordDesignPicker({ disabled, onChoose }: { disabled?: boolean;
   const [value, setValue] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    apiJson<LocalLibrary>('/api/local-compute/library', { signal: controller.signal, errorMessage: '方案目录暂时无法读取，请稍后重试。' })
+    readLibrary({ signal: controller.signal, errorMessage: '方案目录暂时无法读取，请稍后重试。' })
       .then(data => setLibrary(data.records))
       .catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '方案目录暂时无法读取，请稍后重试。'); });
     return () => controller.abort();

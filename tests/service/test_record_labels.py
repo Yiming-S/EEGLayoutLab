@@ -141,10 +141,12 @@ def test_routes_list_and_update_labels(app):
 
 def test_routes_refuse_bad_requests(app):
     service, workspace = app
-    assert call(service, 'PATCH', f'/api/record-labels/{KEY}', {'name': 'x'}, csrf=False)[0] == 403
+    assert call(service, 'PATCH', f'/api/record-labels/{KEY}', {'name': 'x'}, csrf=False) == (
+        403, {'error': 'Refresh the page before saving the record name.', 'code': 'request_forbidden'})
     assert call(service, 'PATCH', f'/api/record-labels/{KEY}', {'colour': 'red'})[0] == 400
     assert call(service, 'PATCH', f'/api/record-labels/{KEY}', raw=b'{')[0] == 400
     assert call(service, 'PATCH', f'/api/record-labels/{KEY}', raw=b'{"name":"' + b'x' * 5000 + b'"}')[0] == 413
     assert call(service, 'PATCH', '/api/record-labels/' + 'A' * 64, {'name': 'x'})[0] == 404
-    assert call(service, 'POST', f'/api/record-labels/{KEY}', {'name': 'x'})[0] == 404
+    # Not one of Node's prefixes: a wrong method is the generic 405.
+    assert call(service, 'POST', f'/api/record-labels/{KEY}', {'name': 'x'})[0] == 405
     assert not workspace.joinpath(*DIRECTORY).exists()

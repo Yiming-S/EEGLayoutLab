@@ -2,7 +2,8 @@ import test from 'node:test';
 import { NOISE_MODEL_PRESETS, noiseModelId } from '../contracts/scientific-options.mjs';
 import assert from 'node:assert/strict';
 import { designViewState } from '../features/design/design-state.ts';
-import { requestKey } from '../lib/local-compute.ts';
+import { inCatalogOrder, requestKey } from '../lib/local-compute.ts';
+import { exactScenarioPreset } from '../lib/scenario-presets.ts';
 import { comparisonLink, parseAR, REGION_COUNTS } from '../lib/lab-workflow.ts';
 import { MASK_NAMES } from '../lib/ui-language.ts';
 import { placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
@@ -80,16 +81,18 @@ void test('loaded results describe known cache and compute provenance without in
 
 async function controller(t, search) {
   const calls = [], history = [];
+  const apiJson = async (url, options) => {
+    calls.push({ url, options });
+    if (url === '/data/experiment_protocol_v2.json') return { anatomical_preset_matrix: { 2: [{ masks: ['PL', 'PR'] }] } };
+    if (url === '/api/local-compute/library/' + source.id) return { record: source };
+    throw new Error('Unexpected controller request: ' + url);
+  };
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, NOISE_MODEL_PRESETS, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
-      apiJson: async (url, options) => {
-        calls.push({ url, options });
-        if (url === '/data/experiment_protocol_v2.json') return { anatomical_preset_matrix: { 2: [{ masks: ['PL', 'PR'] }] } };
-        if (url === '/api/local-compute/library/' + source.id) return { record: source };
-        throw new Error('Unexpected controller request: ' + url);
-      },
+      requestKey, inCatalogOrder, exactScenarioPreset, NOISE_MODEL_PRESETS, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
+      apiJson, readLibraryRecord: (id, options) => apiJson('/api/local-compute/library/' + id, options),
+      saveRecordLabel: async () => { throw new Error('Unexpected record label'); },
     },
     globals: { window: { location: { search }, matchMedia: () => ({ matches: false }), history: { replaceState: (_state, _title, href) => history.push(href) } } },
   });

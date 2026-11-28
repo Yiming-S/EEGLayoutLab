@@ -1,5 +1,7 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
+import { readLibrary, readLibraryRecord, relabelled } from '@/client/record-labels';
+import { RecordNameEditor } from './record-name-editor';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
@@ -16,7 +18,7 @@ import { exportDesign, decisionHref, jointDecisionThresholds } from '@/lib/desig
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { assessment, METRICS, parseAR } from '@/lib/lab-workflow';
 import { evaluationLabels, layoutHref, primaryRecord, layoutEvaluations } from '@/lib/layout-page';
-import { canSimulateRecord, type LocalLibrary, type SavedRecord, type SavedSummary } from '@/lib/local-library';
+import { canSimulateRecord, type RecordLabel, type SavedRecord, type SavedSummary } from '@/lib/local-library';
 import { editorRecordLink, type ExperimentReceipt } from '@/lib/records-catalog';
 import type { EditorRecord } from '@/lib/electrode-editor';
 import { metricPercent, protocolName } from '@/lib/ui-language';
@@ -42,7 +44,7 @@ function useLayoutPage() {
     const controller = new AbortController();
     const read = <T,>(url: string) => apiJson<T>(url, { signal: controller.signal, errorMessage: '数据服务暂不可用，请稍后重新读取。' });
     void Promise.allSettled([
-      read<LocalLibrary>('/api/local-compute/library'),
+      readLibrary({ signal: controller.signal, errorMessage: '数据服务暂不可用，请稍后重新读取。' }),
       read<{ records: EditorRecord[] }>('/api/electrode-editor/records'),
       read<{ schema: string; records: ExperimentReceipt[] }>('/api/community/records'),
     ]).then(([layouts, editors, signals]) => {
@@ -69,18 +71,20 @@ function useLayoutPage() {
     window.history.replaceState(null, '', '/layout?' + next.toString());
     setQ(next);
   }, [ar, key]);
-  return { ready: !!q, ar, key, id, records, shown, library, related, error, retry: () => setRetry(value => value + 1), select };
+  // A new name shows at once in every title of the page; the next read of the library carries it too.
+  const relabel = useCallback((recordId: string, label: RecordLabel | null) => setLibrary(rows => rows && rows.map(row => row.id !== recordId ? row : relabelled(row, label))), []);
+  return { ready: !!q, ar, key, id, records, shown, library, related, error, retry: () => setRetry(value => value + 1), select, relabel };
 }
 
 export default function LayoutWorkspace() {
   const { tx, locale, date } = useLanguage();
-  const { ready, ar, key, id, records, shown, library, related, error, retry, select } = useLayoutPage();
+  const { ready, ar, key, id, records, shown, library, related, error, retry, select, relabel } = useLayoutPage();
   const [full, setFull] = useState<SavedRecord | null>(null);
   const [fullError, setFullError] = useState('');
   useEffect(() => {
     if (!shown) return;
     const controller = new AbortController();
-    apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + shown.id, { signal: controller.signal, errorMessage: '方案读取失败或完整性校验未通过' })
+    readLibraryRecord(shown.id, { signal: controller.signal, errorMessage: '方案读取失败或完整性校验未通过' })
       .then(value => { if (value.record.id === shown.id) { setFull(value.record); setFullError(''); } })
       .catch(reason => { if (!controller.signal.aborted) setFullError(reason instanceof Error ? reason.message : '方案读取失败或完整性校验未通过'); });
     return () => controller.abort();
@@ -108,6 +112,7 @@ export default function LayoutWorkspace() {
           <header className="space-y-1.5 border-b border-border pb-5">
             <p className="lab-eyebrow">{tx('布局')} · {tx(ORIGIN[shown.dataset_id] ?? protocolName(shown.dataset_id))}</p>
             <h1 className="text-2xl font-semibold tracking-[-0.028em] sm:text-[1.65rem]">{localizedRecordTitle(shown, locale)}</h1>
+            <RecordNameEditor key={shown.id} record={shown} onSaved={label => relabel(shown.id, label)} />
             <p className="font-mono text-xs text-muted-foreground">
               {record?.layout ? `${record.layout.xyzMm.length} ${tx('电极')} · ` : ''}{shown.region_count} {tx('个区域')} · {tx(`共${records.length}次评价`)}
               {editors.length > 0 && <> · {tx(`${editors.length}个编辑副本`)}</>}{signals.length > 0 && <> · {tx(`${signals.length}次信号实验`)}</>}

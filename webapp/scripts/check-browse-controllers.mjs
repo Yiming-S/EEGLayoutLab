@@ -10,7 +10,8 @@ import * as layoutPages from '../lib/layout-page.ts';
 import * as recordLabels from '../lib/i18n/records.ts';
 import * as librarySearch from '../lib/library-search.ts';
 import { preserveResultsContext } from '../lib/results-library.ts';
-import { requestKey } from '../lib/local-compute.ts';
+import { inCatalogOrder, requestKey } from '../lib/local-compute.ts';
+import { exactScenarioPreset } from '../lib/scenario-presets.ts';
 import { MASK_NAMES, protocolName } from '../lib/ui-language.ts';
 import { SOURCE_REGIONS } from '../lib/source-regions.ts';
 
@@ -35,7 +36,10 @@ async function controller(t, feature, search, fetchSource) {
   const harness = await createHookHarness({
     filename: new URL(`../features/${feature}/use-${feature}-controller.ts`, import.meta.url),
     exportName: `use${feature[0].toUpperCase() + feature.slice(1)}Controller`, maxTimerMs: Infinity,
-    imports: { apiJson, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, presetIdFor: noiseModelId, ...workflow, ...placements, ...catalog, ...layoutPages, ...recordLabels, ...librarySearch, preserveResultsContext, requestKey,
+    // The record labels are read through their own route (check-record-labels.mjs); here the library reads alone.
+    imports: { apiJson, readLibrary: options => apiJson('/api/local-compute/library', options),
+      readLibraryRecord: (id, options) => apiJson('/api/local-compute/library/' + id, options), saveRecordLabel: async () => null,
+      exactScenarioPreset, inCatalogOrder, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, presetIdFor: noiseModelId, ...workflow, ...placements, ...catalog, ...layoutPages, ...recordLabels, ...librarySearch, preserveResultsContext, requestKey,
       MASK_NAMES, protocolName, SOURCE_REGIONS, useLanguage: () => ({ tx, locale: 'en' }) },
     globals: { window, document: { getElementById: () => null }, fetch: (url, options) => {
       calls.push({ url, options }); return fetchSource(url, options, calls.length);
@@ -47,10 +51,11 @@ async function controller(t, feature, search, fetchSource) {
   } };
 }
 
-void test('design restores ordered draft masks and AR, then hides results when regional choices change', async t => {
+void test('design restores draft masks and AR, requests the masks in catalog order, then hides results when regional choices change', async t => {
   const f = await controller(t, 'design', '?draft=1&r=3&radius=40&mode=preset&masks=PL,PR,PL&ar=34', () => json(protocol));
   await f.harness.waitFor(s => s.ready);
-  const expected = { region_count: 3, radius_mm: 40, mode: 'preset', mask_codes: ['PL', 'PR', 'PL'] };
+  // The draft keeps the slots as chosen; the service keys and computes PL+PR+PL as PL+PL+PR (plan 0005, K6).
+  const expected = { region_count: 3, radius_mm: 40, mode: 'preset', mask_codes: ['PL', 'PL', 'PR'] };
   assert.deepEqual(f.harness.current.request, expected);
   const layout = { xyzMm: [[5, 6, 7]] };
   await f.harness.act(s => s.setComputed({ request: expected, status: 'completed', layout, metrics: { field_relative: -.2 } }));
@@ -108,6 +113,22 @@ void test('library keeps an explicit record outside filters, retains overview UR
   assert.equal(f.harness.current.ar, 58);
   assert.ok(f.writes.includes(`/layout?id=${b.id}&ar=58`));
   assert.equal(f.calls.length, 3);
+});
+
+void test('library folds a radius request computed with its masks in another order under the catalog-order record', async t => {
+  // Plan 0005, decision K6: PR+PL is the request PL+PR; the record a submission reaches now stays listed, even when
+  // the other is newer, and the other is listed with the superseded records.
+  const cache = (letter, masks, finished_at) => saved(letter, { dataset_id: 'cache', mode: 'preset', compatible: true, area_cap_cm2: undefined,
+    radius_cap_mm: 35, finished_at, request: { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: masks } });
+  const reversed = cache('a', ['PR', 'PL'], '2026-11-20T00:00:00.000Z'), ordered = cache('b', ['PL', 'PR'], '2026-11-19T00:00:00.000Z');
+  const other = cache('c', ['PL', 'PL'], '2026-11-18T00:00:00.000Z');
+  const f = await controller(t, 'library', '?ar=90', url => url.endsWith('/library') ? json(library([reversed, ordered, other]))
+    : json({ schema: 'browser-experiment-records/1', records: [] }));
+  await f.harness.waitFor(s => !s.loading);
+  assert.deepEqual(f.harness.current.choices.map(row => row.id), [ordered.id, other.id]);
+  assert.equal(f.harness.current.foldedCount, 1);
+  await f.harness.act(s => s.setShowSuperseded(true));
+  assert.deepEqual(f.harness.current.choices.map(row => row.id), [reversed.id, ordered.id, other.id]);
 });
 
 void test('library refresh aborts stale requests and does not replace newer records with late responses', async t => {

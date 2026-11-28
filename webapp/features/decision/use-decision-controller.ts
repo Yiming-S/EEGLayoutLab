@@ -1,4 +1,5 @@
 'use client';
+import { readRecordLabels, withRecordLabel } from '@/client/record-labels';
 import { NOISE_MODEL_PRESETS, normalizeDataPrior } from '../../contracts/scientific-options.mjs';
 import { useLanguage } from '@/components/language-provider';
 
@@ -121,9 +122,11 @@ export function useDecisionController(
     apiFetch('/api/local-compute/library', { signal: controller.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error('方案目录暂时无法读取，请稍后重试。');
-        const data = (await r.json()) as LocalLibrary;
-        if (data.schema !== 'local-data-library/1')
+        const listed = (await r.json()) as LocalLibrary;
+        if (listed.schema !== 'local-data-library/1')
           throw new Error('目录格式错误');
+        const labels = await readRecordLabels(controller.signal);
+        const data: LocalLibrary = { ...listed, records: listed.records.map((record) => withRecordLabel(record, labels)) };
         setThresholds(parseDecisionThresholds(q));
         setLibrary(data);
         const eligible = data.records.filter(canCompareRecord);

@@ -2154,5 +2154,46 @@
   "decision_visual_active_threshold": {
     "source": "启用阈值",
     "en": "Active threshold"
+  },
+  "record_label_rename": {
+    "source": "重命名",
+    "en": "Rename"
+  },
+  "record_label_name_layout": {
+    "source": "命名此布局",
+    "en": "Name this layout"
+  },
+  "record_label_field": {
+    "source": "布局名称",
+    "en": "Layout name"
+  },
+  "record_label_example": {
+    "source": "例如：枕部 SSVEP 8 导",
+    "en": "For example: occipital SSVEP, 8 channels"
+  },
+  "record_label_save": {
+    "source": "保存名称",
+    "en": "Save name"
+  },
+  "record_label_clear": {
+    "source": "清除名称",
+    "en": "Clear name"
+  },
+  "record_label_scope": {
+    "source": "名称只保存在此工作区，不改变布局、分数或缓存。",
+    "en": "The name is kept in this workspace only. It changes no layout, score or cache."
+  },
+  "record_label_not_saved": {
+    "source": "记录名称未保存",
+    "en": "The record name was not saved."
+  },
+  "record_label_not_loaded": {
+    "source": "记录名称未载入",
+    "en": "Record names were not loaded."
+  },
+  "record_label_refresh": {
+    "source": "Refresh the page before saving the record name.",
+    "en": "Refresh the page before saving the record name.",
+    "zh": "请刷新页面后再保存记录名称。"
   }
 }

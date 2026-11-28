@@ -46,11 +46,12 @@ _LOOPBACK_HOST = re.compile(r'(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?
 _LOOPBACK_PEERS = frozenset({'127.0.0.1', '::1'})
 _CSRF_TOKEN = re.compile(r'[a-f0-9]{64}')
 # Node's 403 messages for a write without the token, by route family (endpoints.md section 2.4); compute and queue
-# routes, and every other path, use the first.
+# routes, and every other path, use the first. The record labels are this service's own (plan 0005, slice 2).
 _WRITE_REFUSED = '会话已更新，请刷新页面后重新计算'
 _WRITE_REFUSALS = (
     ('/api/projects', 'Refresh the page before saving the project.'),
     ('/api/robustness-studies', 'Refresh the page before changing a study.'),
+    ('/api/record-labels', 'Refresh the page before saving the record name.'),
 )
 _COMMUNITY_REFUSED = '刷新页面后重试'
 

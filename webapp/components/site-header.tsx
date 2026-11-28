@@ -1,4 +1,5 @@
 'use client';
+import { RECORD_LABEL_EVENT, readRecordLabels, relabelled, withRecordLabel, type RecordLabelChange } from '@/client/record-labels';
 import { CommunityStatus } from './community-status';
 import { SHOWCASE } from '@/lib/showcase';
 import { ProjectContext } from '@/features/projects/project-context';
@@ -145,8 +146,9 @@ export function SiteHeader({
         if (!r.ok) throw new Error('record');
         const value = (await r.json()) as { record: SavedRecord };
         if (value.record?.id !== id) throw new Error('identity');
+        const labels = await readRecordLabels(controller.signal);
         if (!controller.signal.aborted)
-          setLoaded({ id, record: value.record, error: false });
+          setLoaded({ id, record: withRecordLabel(value.record, labels), error: false });
       })
       .catch(() => {
         if (!controller.signal.aborted)
@@ -154,6 +156,14 @@ export function SiteHeader({
       });
     return () => controller.abort();
   }, [selection.id, annotationId, offline]);
+  useEffect(() => {
+    const relabel = (event: Event) => {
+      const { recordId, label } = (event as CustomEvent<RecordLabelChange>).detail;
+      setLoaded(shown => shown?.record?.id === recordId ? { ...shown, record: relabelled(shown.record, label) } : shown);
+    };
+    window.addEventListener(RECORD_LABEL_EVENT, relabel);
+    return () => window.removeEventListener(RECORD_LABEL_EVENT, relabel);
+  }, []);
   const record = loaded?.id === selection.id ? loaded.record : null;
   const links = workspaceLinks(here, ar, record, selection);
   links[current] = here;

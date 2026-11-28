@@ -1,4 +1,5 @@
 'use client';
+import { readLibrary } from '@/client/record-labels';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiJson } from '@/client/task-client';
 import { useLanguage } from '@/components/language-provider';
@@ -6,6 +7,7 @@ import { localizedEditorParentTitle, localizedRecordTitle, recordSearchText } fr
 import { preserveResultsContext } from '@/lib/results-library';
 import { comparisonLink, parseAR, radiusDesignLink } from '@/lib/lab-workflow';
 import type { LocalLibrary } from '@/lib/local-library';
+import { inCatalogOrder, requestKey } from '@/lib/local-compute';
 import type { EditorRecord } from '@/lib/electrode-editor';
 import { protocolName } from '@/lib/ui-language';
 import { evaluationLabels, layoutHref, primaryRecord } from '@/lib/layout-page';
@@ -35,7 +37,7 @@ export function useLibraryController() {
     const controller = new AbortController();
     const read = <T>(url: string, errorMessage: string) => apiJson<T>(url, { signal: controller.signal, errorMessage });
     void Promise.allSettled([
-      read<LocalLibrary>('/api/local-compute/library', '数据服务暂不可用，请稍后重新读取。'),
+      readLibrary({ signal: controller.signal, errorMessage: '数据服务暂不可用，请稍后重新读取。' }),
       read<{ records: EditorRecord[] }>('/api/electrode-editor/records', '电极编辑记录未载入，请刷新记录。'),
       read<ExperimentRecords>('/api/community/records', '此工作区的信号记录未载入，请刷新记录。'),
     ]).then(([layouts, edits, signals]) => {
@@ -50,18 +52,21 @@ export function useLibraryController() {
     return () => controller.abort();
   }, [retry]);
   const catalog = useMemo(() => buildRecordCatalog(data?.records ?? [], editors, receipts), [data, editors, receipts]);
-  // The same radius request computed by older code versions: keep the current-code (else newest)
-  // record in the list and fold the others away; they still open from their links.
+  // The same radius request computed by older code versions, or with its masks in another order (PR+PL is PL+PR,
+  // plan 0005 decision K6): keep the current-code record in catalog order (else the current-code, else the newest)
+  // in the list and fold the others away; they still open from their links.
   const [showSuperseded, setShowSuperseded] = useState(false);
   const superseded = useMemo(() => {
     const groups = new Map<string, CatalogEntry[]>(), hidden = new Set<string>();
     for (const entry of catalog) if ('summary' in entry && entry.summary.dataset_id === 'cache' && entry.summary.request) {
-      const key = JSON.stringify(entry.summary.request);
+      const key = requestKey(entry.summary.request);
       groups.set(key, [...(groups.get(key) ?? []), entry]);
     }
     for (const rows of groups.values()) {
       if (rows.length < 2) continue;
-      const rank = (entry: CatalogEntry) => ('summary' in entry && entry.summary.compatible ? 1 : 0);
+      const ordered = (entry: CatalogEntry) => 'summary' in entry && !!entry.summary.request &&
+        JSON.stringify(entry.summary.request.mask_codes ?? []) === JSON.stringify(inCatalogOrder(entry.summary.request.mask_codes ?? []));
+      const rank = (entry: CatalogEntry) => ('summary' in entry && entry.summary.compatible ? 2 + (ordered(entry) ? 1 : 0) : 0);
       rows.sort((a, b) => rank(b) - rank(a) || (Date.parse(b.finished_at ?? '') || 0) - (Date.parse(a.finished_at ?? '') || 0) || a.id.localeCompare(b.id));
       for (const entry of rows.slice(1)) hidden.add(entry.id);
     }

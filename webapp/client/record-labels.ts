@@ -5,7 +5,7 @@
  * record id, so every title (lib/i18n/records.ts) can show them. A service without labels (the frozen Node host)
  * gives none.
  */
-import { apiJson, sessionToken, type ApiOptions } from './task-client';
+import { apiJson, sessionToken, type ApiOptions } from './task-client.ts';
 import type { LocalLibrary, RecordLabel, SavedRecord, SavedSummary } from '../lib/local-library';
 
 export const RECORD_LABELS_SCHEMA = 'eeglayoutlab-record-labels/1';
@@ -21,6 +21,15 @@ export async function readRecordLabels(signal?: AbortSignal | null): Promise<Lab
     if (signal?.aborted) throw error;
     return {};
   }
+}
+
+/** Sent on `window` once a label is saved, so a view holding its own copy of the record (the site header) shows it. */
+export const RECORD_LABEL_EVENT = 'eeglayoutlab:record-label';
+export type RecordLabelChange = { recordId: string; label: RecordLabel | null };
+
+/** The record with this label, or with none when it is null. */
+export function relabelled<T extends SavedSummary>(record: T, label: RecordLabel | null): T {
+  return { ...record, record_label: label ?? undefined };
 }
 
 export function withRecordLabel<T extends SavedSummary>(record: T, labels: Labels): T {
@@ -48,5 +57,6 @@ export async function saveRecordLabel(recordId: string, patch: { preset_id?: str
     method: 'PATCH', token, signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
     errorMessage: '记录名称未保存',
   });
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<RecordLabelChange>(RECORD_LABEL_EVENT, { detail: { recordId, label: value.label } }));
   return value.label;
 }

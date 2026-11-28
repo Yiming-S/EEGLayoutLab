@@ -1,6 +1,6 @@
 # 0005 — Every step for 8–64-channel layouts, in slices
 
-- **Status:** accepted on 2026-11-28 with every recommended default (decisions K1–K12); slices 0–1 done
+- **Status:** accepted on 2026-11-28 with every recommended default (decisions K1–K12); slices 0–2 done
 - **Date:** 2026-11-28
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), decision 8 (identity changes); [0003 — The identity change at 1.0](0003-identity-at-1.0.md); [phase 3 plan](0001-phase-3-plan.md), rules for every slice
 
@@ -139,6 +139,10 @@ Slices 0–2 come first: every later slice needs the divergence list, the baseli
 - **Mask order (K6).** The service normalizer sorts `mask_codes` into catalog order before the key is formed.
   - Requests already in that order keep their keys.
   - The library groups old records of the same masks in another order under one layout and lists both computations.
+- **Done on 2026-11-28.**
+  - **Mask order.** `schemas.radius_search.submitted_request` sorts the masks; the service's lookup and submit, the queue's adapter and `eeglayoutlab search` key and compute it. `normalize_request` keeps Node's behaviour, order included, and reads stored records, whose region indices follow their own order: they stay current under their own keys. The departure is in which request the service computes, not in the format, so the schema corpus and `divergences.json` are unchanged. The interface builds its requests in catalog order (`inCatalogOrder` in `lib/local-compute.ts`) and restores a record onto the preset choice of the same masks. The library folds a mask set's records in another order under its catalog-order record, with the superseded records, which list both computations.
+  - **Record labels.** `jobs.record_labels` and `GET`/`PATCH /api/record-labels` keep `{preset_id?, name?}` per record id, replaced atomically and outside every key; the library listing stays Node's text and the interface joins the labels (`client/record-labels.ts`). The design page writes the preset id once the job has a key, only when the submitted prior equals the preset's. Titles put the name first and the preset's scenario in place of the prior's noise label; a prior equal to a preset is named by it without a label, so older records are named too. The layout page names and renames a layout.
+  - No science code changed, so no identity manifest changed; the K=64 regression reran unchanged on the scratch root.
 
 ### Slice 3 — design evaluation for K electrodes
 

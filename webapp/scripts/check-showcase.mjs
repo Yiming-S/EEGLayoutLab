@@ -12,6 +12,7 @@ import { fetchReproducibilityBundle } from '../lib/layout-exports.ts';
 import { parseDesign, restoreDesignEvaluation } from '../lib/design-decision.ts';
 import * as decision from '../lib/design-decision.ts';
 import * as taskClient from '../client/task-client.ts';
+import { readRecordLabels, withRecordLabel } from '../client/record-labels.ts';
 import * as displayCopies from '../lib/showcase-display-copy.ts';
 import { NOISE_MODEL_PRESETS, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import { safeReturnHref } from '../lib/ui-language.ts';
@@ -110,7 +111,7 @@ void test('coordinate restoration verifies showcase copies and opens only an une
     const harness = await createHookHarness({
       filename: new URL('../features/decision/use-decision-controller.ts', import.meta.url),
       exportName: 'useDecisionController', args: ['coordinates'], maxTimerMs: Infinity,
-      imports: { ...decision, ...taskClient, ...displayCopies, NOISE_MODEL_PRESETS, normalizeDataPrior, safeReturnHref, canCompareRecord,
+      imports: { ...decision, ...taskClient, ...displayCopies, readRecordLabels, withRecordLabel, NOISE_MODEL_PRESETS, normalizeDataPrior, safeReturnHref, canCompareRecord,
         useLanguage: () => ({ tx: value => value, locale: 'en' }) },
       globals: { window, sessionStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) },
         fetch: async (url, options) => {

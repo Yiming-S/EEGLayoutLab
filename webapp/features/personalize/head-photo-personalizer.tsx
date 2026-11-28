@@ -1,4 +1,5 @@
 'use client';
+import { readLibrary } from '@/client/record-labels';
 import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
@@ -7,7 +8,7 @@ import { apiJson } from '@/client/task-client';
 import { ERNIE_MNI_MAPPING, type Point } from '@/lib/ernie-mni';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import type { ElectrodeDesign } from '@/lib/design-decision';
-import type { LocalLibrary, SavedRecord, SavedSummary } from '@/lib/local-library';
+import type { SavedRecord, SavedSummary } from '@/lib/local-library';
 import {
   ERNIE_CRANIAL_FRAME,
   SUBJECT_HEAD_PRESETS,
@@ -102,7 +103,7 @@ export function HeadPhotoPersonalizer({
 
   useEffect(() => {
     const ctrl = new AbortController();
-    apiJson<LocalLibrary>('/api/local-compute/library', { signal: ctrl.signal })
+    readLibrary({ signal: ctrl.signal })
       .then((res) => {
         setLibrary(res.records.filter((r) => r.status === 'completed'));
         setLibraryState('ready');
