@@ -8,7 +8,8 @@ every kind with the workspace queue behind them (``routes.compute``), the task m
 (``routes.community``), the robustness studies (``routes.studies``, which, like Node's study middleware, claim every
 path under ``/api/robustness-studies`` before the other API routes and answer as that middleware does), the research
 projects and their deliveries (``routes.projects``, which claim every path under ``/api/projects`` next, as Node's
-project middleware does) and, for every request format, a diagnostic endpoint that returns the canonical request.
+project middleware does), the record labels of the workspace (``routes.record_labels``, which the Node host does not
+have) and, for every request format, a diagnostic endpoint that returns the canonical request.
 
 The ASGI lifespan starts the job services (``routes.compute.ComputeHost``: the workspace queue in
 ``W/.eeglayoutlab`` with its restart rules and recovery, the radius search, the execution slot, then the studies in
@@ -200,7 +201,7 @@ class RawPathRouting:
 
 def _api(config: ServiceConfig, compute: 'ComputeHost') -> FastAPI:
     from .openapi import openapi_text
-    from .routes import community, data_status, health, library
+    from .routes import community, data_status, health, library, record_labels
     from .routes import compute as compute_routes
 
     # The interactive documentation pages load scripts from a CDN, which a local-first service does not do.
@@ -235,6 +236,7 @@ def _api(config: ServiceConfig, compute: 'ComputeHost') -> FastAPI:
     compute.library = library_routes.library
     compute_routes.add_routes(app, config, compute)
     community.add_routes(app, config, compute)
+    record_labels.add_routes(app, config)
     for format in REQUEST_FORMATS.values():
         app.add_api_route(f'/api/normalize/{format.name}', normalize_endpoint(format), methods=['POST'],
                           include_in_schema=False)

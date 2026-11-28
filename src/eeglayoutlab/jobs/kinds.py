@@ -209,10 +209,11 @@ class ReceptionAdapter(StoredResultAdapter):
 
 
 def local_compute_adapter(service: Any) -> ServiceAdapter:
-    """The radius search (``'local-compute'``): ``normalize_request`` and the service's ``identity_for``."""
+    """The radius search (``'local-compute'``): ``submitted_request`` (the canonical request, masks in catalog
+    order) and the service's ``identity_for``."""
     # Imported here: the radius-search format needs Pydantic, which the native runtime does not have.
-    from ..schemas.radius_search import normalize_request
-    return ServiceAdapter(service, normalize_request, service.identity_for)
+    from ..schemas.radius_search import submitted_request
+    return ServiceAdapter(service, submitted_request, service.identity_for)
 
 
 def design_evaluation_adapter(service: Any) -> DesignAdapter:

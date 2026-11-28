@@ -19,6 +19,7 @@ import {
   parseFmriPeakTable,
   parseNiftiHeader,
   projectMniPeaksToDataPrior,
+  scoresToRegionGains,
 } from '../lib/fmri-prior.ts';
 import {
   ERNIE_CRANIAL_FRAME,
@@ -88,6 +89,8 @@ await test('scenario functional presets and MNI/NIfTI fMRI projections produce c
   assert.equal(SCENARIO_PRIOR_PRESETS.length, 4);
   for (const preset of SCENARIO_PRIOR_PRESETS) {
     assert.deepEqual(normalizeDataPrior(preset.prior), preset.prior, preset.id);
+    // lib/scenario-presets.ts writes the gains out; they are the atlas-weighted gains of the preset's scores.
+    assert.deepEqual(preset.prior.region_gain, scoresToRegionGains(preset.scores, preset.floor), preset.id);
     const exported = exportScenarioDataPriorJson(preset.prior, preset.id);
     const reparsed = readDataPriorFile(exported);
     assert.deepEqual(reparsed.value, preset.prior);

@@ -23,7 +23,11 @@ export type SavedSummary = {
   robustness?: RobustnessSummary;
   /** Digest of the coordinates and region assignment; records of one layout share it (library list only). */
   layout_key?: string;
+  /** The workspace's label of the record (client/record-labels.ts joins it; the service's records have none). */
+  record_label?: RecordLabel;
 };
+/** A record's scenario preset and user-given name (`W/annotations/record-labels/<id>.json`). */
+export type RecordLabel = { record_id: string; preset_id?: string; name?: string; updated_at: string };
 export type EvaluationCondition = { noise_model?: ComputeRequest['noise_model']; conductivity_scenario?: string; head_id?: string; data_prior?: DataPrior };
 export type ElectrodeAnnotation = { schema: 'eeg-electrode-annotation/1'; id: string; record_id: string; request_sha256: string; electrode_names: string[]; source_metadata?: CoordinateSourceMetadata };
 export type SavedRecord = SavedSummary & { layout: ComputedLayout | null; provenance: Record<string, unknown>; electrode_annotation?: ElectrodeAnnotation };

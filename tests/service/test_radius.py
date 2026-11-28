@@ -338,6 +338,33 @@ def test_queue_has_one_child_deduplicates_identical_in_flight_requests_and_recor
     run(scenario())
 
 
+def test_masks_are_keyed_and_computed_in_catalog_order(tmp_path):
+    """Plan 0005, decision K6: PR+PL is the request PL+PR (its key, the worker's input and the job's request); a
+    stored record of PR+PL keeps its own order and key, which no submission reaches any more."""
+    reversed_masks = {**REQUEST, 'mask_codes': ['PR', 'PL']}
+
+    async def scenario():
+        spawner = Spawner()
+        jobs = make_jobs(tmp_path, spawner)
+        old_key = jobs.identity_for(reversed_masks)[1]
+        write_cache(tmp_path, old_key, reversed_masks, run_result(reversed_masks), '2026-01-01T00:00:00Z')
+        assert jobs.read_cache(old_key)['request']['mask_codes'] == ['PR', 'PL']
+        assert (await jobs.lookup(reversed_masks))['hit'] is False
+        submitted = await jobs.submit(reversed_masks)
+        assert submitted['job']['key'] == jobs.identity_for(REQUEST)[1] != old_key
+        assert submitted['job']['request'] == REQUEST
+        child = spawner.children[0]
+        assert child.inputs == [jsjson.stringify(REQUEST).encode()]
+        assert (await jobs.submit(REQUEST))['job']['id'] == submitted['job']['id']
+        child.complete(run_result())
+        await until(lambda: jobs.active is None)
+        hit = await jobs.lookup(reversed_masks)
+        assert hit['hit'] is True and hit['job']['key'] == submitted['job']['key']
+        assert len(spawner.children) == 1
+        jobs.dispose()
+    run(scenario())
+
+
 def test_disk_cache_survives_queue_restart_and_source_identity_invalidates_it(tmp_path):
     """check-local-compute.mjs:86."""
     async def scenario():

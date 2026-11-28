@@ -8,6 +8,12 @@ describes the canonical form for the OpenAPI document and accepts exactly what `
 The canonical form keeps Node's key order: ``region_count``, ``radius_mm``, ``mode``, ``mask_codes`` (preset mode
 only), ``noise_model`` and ``data_prior`` (only when not the default). A free mode drops an empty ``mask_codes``, and
 the independent noise model is dropped, so default requests keep their original cache keys.
+
+``submitted_request`` is what the service keys and computes (plan 0005, decision K6): the canonical request with its
+preset ``mask_codes`` in catalog order (``MASK_CODES``), repeats kept, so PR+PL and PL+PR are one request. This is
+the one place where the service departs from Node, which keeps the order as given. ``normalize_request`` keeps the
+order: stored records are read with it, since the region indices of their layouts follow their own order, and a
+request already in catalog order keeps its key.
 """
 from __future__ import annotations
 
@@ -20,8 +26,8 @@ from .options import DATA_PRIOR_LENGTHS_MM, SPATIAL_NOISE_LENGTHS_MM, DataPrior,
 from .types import js_integer
 
 __all__ = [
-    'RadiusSearchRequest', 'normalize_request', 'canonical', 'MASK_CODES', 'REGION_COUNTS', 'RADII_MM', 'MODES',
-    'ELECTRODE_COUNTS',
+    'RadiusSearchRequest', 'normalize_request', 'submitted_request', 'in_catalog_order', 'canonical', 'MASK_CODES',
+    'REGION_COUNTS', 'RADII_MM', 'MODES', 'ELECTRODE_COUNTS',
 ]
 
 # Node's MASK_CODES (local-compute-server.mjs), compared by tests/test_schema_parity.py.
@@ -202,6 +208,22 @@ def normalize_request(value: Any) -> dict[str, Any]:
     if 'mask_codes' in value and (not _is_array(masks) or len(masks)):
         raise ValueError(FREE_MASKS)
     return {'region_count': region_count, 'radius_mm': radius_mm, 'mode': mode, **options}
+
+
+def in_catalog_order(request: dict[str, Any]) -> dict[str, Any]:
+    """A canonical request with its ``mask_codes`` sorted into catalog order (``MASK_CODES``), repeats kept; the
+    request itself when it has none or they are already in that order. The key order is kept."""
+    masks = request.get('mask_codes')
+    if not masks:
+        return request
+    ordered = sorted(masks, key=MASK_CODES.index)
+    return request if ordered == list(masks) else {**request, 'mask_codes': ordered}
+
+
+def submitted_request(value: Any) -> dict[str, Any]:
+    """The request the service keys and computes: ``normalize_request(value)`` (Node's checks and messages) with
+    its masks in catalog order (``in_catalog_order``)."""
+    return in_catalog_order(normalize_request(value))
 
 
 # --- Schema --------------------------------------------------------------------

@@ -23,7 +23,7 @@ from ..jobs.design_result import normalize_design_request, validate_design_resul
 from ..jobs.fingerprint import runtime_identity
 from ..jobs.identity import UNDEFINED, JSTypeError, _js_string, _member, _same, design_context, js_truthy, request_key, to_number
 from ..jobs.integrity import InputIntegrity
-from ..jobs.radius import code_identity, normalize_request, radius_identity, validate_worker_result
+from ..jobs.radius import code_identity, radius_identity, submitted_request, validate_worker_result
 from ..jobs.records import node_message
 from ..jobs.runtime import installed_environment, repository_root, runtime_config
 from ..jobs.studies import aggregate_study, normalize_study_input, summarize_study_case
@@ -279,8 +279,9 @@ def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
 
 
 def search_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
-    """``searchOne(env, raw)`` from ``webapp/scripts/eeglayoutlab.mjs``."""
-    request = normalize_request(raw)
+    """``searchOne(env, raw)`` from ``webapp/scripts/eeglayoutlab.mjs``, with the masks in catalog order
+    (``submitted_request``, plan 0005 decision K6), as the service computes them."""
+    request = submitted_request(raw)
     runtime = runtime_identity(env.python)
     identity = radius_identity(env.root, request, code_identity(env.root), runtime)
     result = run_worker_sync(

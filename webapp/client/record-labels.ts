@@ -1,0 +1,52 @@
+/**
+ * Record labels (plan 0005, slice 2): the scenario preset a saved record was computed with and a name the user gives
+ * it, kept by the service in the workspace (`GET /api/record-labels`, `PATCH /api/record-labels/<id>`), outside every
+ * key. The library reads stay the service's own; `readLibrary` and `readLibraryRecord` join the labels to them by
+ * record id, so every title (lib/i18n/records.ts) can show them. A service without labels (the frozen Node host)
+ * gives none.
+ */
+import { apiJson, sessionToken, type ApiOptions } from './task-client';
+import type { LocalLibrary, RecordLabel, SavedRecord, SavedSummary } from '../lib/local-library';
+
+export const RECORD_LABELS_SCHEMA = 'eeglayoutlab-record-labels/1';
+export const RECORD_NAME_UNITS = 120;
+type Labels = Record<string, RecordLabel>;
+
+/** The workspace's labels by record id; none when the service has none or cannot read them. */
+export async function readRecordLabels(signal?: AbortSignal | null): Promise<Labels> {
+  try {
+    const value = await apiJson<{ schema?: string; labels?: Labels }>('/api/record-labels', { signal, errorMessage: '记录名称未载入' });
+    return value.schema === RECORD_LABELS_SCHEMA && value.labels && typeof value.labels === 'object' ? value.labels : {};
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return {};
+  }
+}
+
+export function withRecordLabel<T extends SavedSummary>(record: T, labels: Labels): T {
+  const label = labels[record.id];
+  return label ? { ...record, record_label: label } : record;
+}
+
+/** `GET /api/local-compute/library` with the labels joined to its records. */
+export async function readLibrary(options: ApiOptions = {}): Promise<LocalLibrary> {
+  const [library, labels] = await Promise.all([apiJson<LocalLibrary>('/api/local-compute/library', options), readRecordLabels(options.signal)]);
+  return Array.isArray(library?.records) ? { ...library, records: library.records.map(record => withRecordLabel(record, labels)) } : library;
+}
+
+/** `GET /api/local-compute/library/<id>[?annotation_id=…]` with its label joined. */
+export async function readLibraryRecord(id: string, options: ApiOptions = {}, annotationId?: string): Promise<{ record: SavedRecord }> {
+  const query = annotationId ? '?annotation_id=' + encodeURIComponent(annotationId) : '';
+  const [value, labels] = await Promise.all([apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + id + query, options), readRecordLabels(options.signal)]);
+  return value?.record ? { ...value, record: withRecordLabel(value.record, labels) } : value;
+}
+
+/** Sets (or, with null, clears) the preset or the name of a record; the label left, or null once it is removed. */
+export async function saveRecordLabel(recordId: string, patch: { preset_id?: string | null; name?: string | null }, signal?: AbortSignal) {
+  const token = await sessionToken(signal);
+  const value = await apiJson<{ label: RecordLabel | null }>(`/api/record-labels/${recordId}`, {
+    method: 'PATCH', token, signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+    errorMessage: '记录名称未保存',
+  });
+  return value.label;
+}

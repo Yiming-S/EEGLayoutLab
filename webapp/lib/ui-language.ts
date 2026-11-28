@@ -1,4 +1,5 @@
 import type { SavedSummary } from './local-library';
+import { scenarioPresetFor } from './scenario-presets.ts';
 import { allocationModeLabel, conductivityScenarioLabel, dataPriorLabel, electrodeCountLabel, noiseModelLabel, objectiveModeLabel } from '../contracts/scientific-options.mjs';
 
 // Display vocabulary only: preserve calculation keys, record IDs and raw data.
@@ -59,8 +60,10 @@ export function recordBaseTitle(record: SavedSummary) {
 }
 export function recordNoiseLabel(record: SavedSummary) {
   if (['design_evaluation', 'offline_radius'].includes(record.dataset_id)) return '';
-  // A data prior replaces the noise model and names its own noise.
-  if (record.request?.data_prior) return dataPriorLabel(record.request.data_prior);
+  // A data prior replaces the noise model and names its own noise; a scenario preset is named by its scenario, so
+  // presets of equal noise (SSVEP and motor imagery) stay apart.
+  if (record.request?.data_prior) return scenarioPresetFor(record.request.data_prior, record.record_label?.preset_id)?.label
+    ?? dataPriorLabel(record.request.data_prior);
   return record.request?.noise_model ? noiseModelLabel(record.request.noise_model) : '';
 }
 export function recordAllocationLabel(record: SavedSummary) {
@@ -88,7 +91,12 @@ export function recordTitle(record: SavedSummary) {
   const allocation = recordAllocationLabel(record);
   const objective = recordObjectiveLabel(record);
   const electrodes = recordElectrodeLabel(record);
-  return [recordBaseTitle(record), ...(noise ? [noise] : []), ...(allocation ? [allocation] : []), ...(objective ? [objective] : []), ...(electrodes ? [electrodes] : []), ...recordConditionLabels(record)].join(' · ');
+  return [...recordNameParts(record), recordBaseTitle(record), ...(noise ? [noise] : []), ...(allocation ? [allocation] : []), ...(objective ? [objective] : []), ...(electrodes ? [electrodes] : []), ...recordConditionLabels(record)].join(' · ');
+}
+/** The user-given name of a record, first in its title; it is data and never translated. */
+export function recordNameParts(record: SavedSummary): string[] {
+  const name = record.record_label?.name?.trim();
+  return name ? [name] : [];
 }
 export function safeReturnHref(value: string | null | undefined, fallback: string) {
   if (!value?.startsWith('/') || value.startsWith('//')) return fallback;

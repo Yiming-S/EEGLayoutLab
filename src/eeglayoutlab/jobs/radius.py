@@ -12,6 +12,8 @@
   ``cancel`` and ``dispose``, with Node's messages, statuses and record bytes (see its docstring).
 
 The request format itself is ``eeglayoutlab.schemas.radius_search.normalize_request`` (``normalizeRequest``).
+``lookup`` and ``submit`` key and compute ``submitted_request``, its masks in catalog order (plan 0005, decision
+K6), where Node keeps the order given; stored records are read with ``normalize_request``, in their own order.
 The runtime member comes from ``runtime_identity`` of the compute interpreter (``RuntimeConfig.python``, Node's
 ``computePython``), never from the native one; it is ``None`` on macOS, so identities there have no ``runtime``.
 """
@@ -31,7 +33,7 @@ from typing import Any, Awaitable, Callable, Optional
 import uuid
 
 from ..schemas import jsjson
-from ..schemas.radius_search import MASK_CODES, normalize_request
+from ..schemas.radius_search import MASK_CODES, normalize_request, submitted_request
 from . import nodepath
 from .bundle import to_number as js_number
 from .fingerprint import runtime_identity
@@ -42,8 +44,8 @@ from .slot import ExecutionSlot, InstallationLock
 from .worker import WorkerError, start_worker
 
 __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusResultError', 'validate_worker_result',
-           'code_identity', 'radius_identity', 'RadiusCache', 'normalize_request', 'RadiusJobs', 'RadiusJob',
-           'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time']
+           'code_identity', 'radius_identity', 'RadiusCache', 'normalize_request', 'submitted_request', 'RadiusJobs',
+           'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time']
 
 RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
 RADIUS_THREADS = 2
@@ -410,7 +412,7 @@ class RadiusJobs(RadiusCache):
         job of this key or from its ``cache.json`` (a new cached job, as in Node). Never takes the permit. Raises the
         normalizer's ``ValueError``, ``IdentityError`` when the forward inputs of a hit changed, and ``EACCES`` or
         ``EPERM`` reading the record."""
-        request = normalize_request(raw)
+        request = submitted_request(raw)
         key = _key_of(identity_key) if identity_key is not None else self.identity_for(request)[1]
         same = next((job for job in self.jobs.values() if _same(job.key, key) and job.status in DONE), None)
         if same is not None:
@@ -444,7 +446,7 @@ class RadiusJobs(RadiusCache):
             raise RadiusJobError('计算服务正在重启')
         if isinstance(raw, dict) and {'request', 'key', 'ctx'} <= raw.keys():
             raw = raw['request']
-        request = normalize_request(raw)
+        request = submitted_request(raw)
         if self.submitting:
             return {'busy': True}
         self.submitting = True

@@ -27,12 +27,7 @@ export type FmriPriorSummary = {
   rawRegionScores: number[];
 };
 
-export type ScenarioPriorPreset = {
-  id: string;
-  label: string;
-  description: string;
-  prior: DataPrior;
-};
+export { SCENARIO_PRIOR_PRESETS, type ScenarioPriorPreset } from './scenario-presets.ts';
 
 const GAIN_MIN = 0.1;
 const GAIN_MAX = 10.0;
@@ -65,50 +60,6 @@ export function scoresToRegionGains(rawScores: readonly number[], baselineFloor 
   const weightedMean = floored.reduce((acc, v, i) => acc + v * DICTIONARY_ROI_SHARES[i], 0) || 1;
   return floored.map((v) => roundSig4(v / weightedMean));
 }
-
-/** Validated experimental scenario functional priors ready for 1-click simulation & layout optimization. */
-export const SCENARIO_PRIOR_PRESETS: readonly ScenarioPriorPreset[] = [
-  {
-    id: 'ssvep_occipital',
-    label: '稳态视觉诱发 SSVEP（枕区主导）',
-    description: '强化初级与外侧枕叶视觉皮层权重，适用于枕部头带或AR/VR视觉脑机接口布局寻优。',
-    prior: normalizeDataPrior({
-      region_gain: scoresToRegionGains([0.08, 0.1, 0.35, 1.0, 0.08, 0.08, 0.05], 0.18),
-      rho: 0.25,
-      length_mm: 20,
-    }) as DataPrior,
-  },
-  {
-    id: 'motor_imagery_smr',
-    label: '运动想象与感觉运动节律 SMR',
-    description: '聚焦中央前/后回与旁中央小叶感觉运动皮层，适用于运动康复与肢体意图解码头环。',
-    prior: normalizeDataPrior({
-      region_gain: scoresToRegionGains([0.28, 1.0, 0.38, 0.08, 0.1, 0.1, 0.06], 0.18),
-      rho: 0.25,
-      length_mm: 20,
-    }) as DataPrior,
-  },
-  {
-    id: 'frontal_cognitive',
-    label: '前额工作记忆、注意与情绪评估',
-    description: '聚焦背外侧与眶额前额叶皮层，适用于无发区前额贴片、专注度与情绪监测穿戴设备。',
-    prior: normalizeDataPrior({
-      region_gain: scoresToRegionGains([1.0, 0.2, 0.18, 0.08, 0.25, 0.25, 0.15], 0.18),
-      rho: 0.3,
-      length_mm: 20,
-    }) as DataPrior,
-  },
-  {
-    id: 'auditory_sleep_ear',
-    label: '双侧听觉诱发与耳周睡眠监测',
-    description: '强化左右颞上回与颞叶听觉皮层权重，适用于双侧耳周/耳后紧凑贴片布局设计。',
-    prior: normalizeDataPrior({
-      region_gain: scoresToRegionGains([0.15, 0.22, 0.15, 0.1, 1.0, 1.0, 0.12], 0.18),
-      rho: 0.2,
-      length_mm: 15,
-    }) as DataPrior,
-  },
-];
 
 /**
  * Closed-form 3D affine calibration between Ernie native mm and MNI152 mm
