@@ -703,6 +703,11 @@ def radius_outcome(case: dict) -> dict:
 # --- The design submission envelope and electrode names (phase 2 slice 5) ----------------------------------------
 
 ANNOTATIONS_DRIVER = ROOT / 'tests/service/parity/annotations.mjs'
+# designSubmission returns a request without an envelope as it is, so the driver writes back the corpus's arrays nested
+# 5000 deep (tests/schema_parity/formats/design-evaluation.mjs). Node 24 on Linux ran out of its default 984 KB stack
+# writing them, and the reference then reads as a stack overflow; 4 MB stays well inside the 8 MB main-thread stack
+# of Linux and macOS.
+ANNOTATIONS_STACK_KB = 4000
 
 
 def run_annotations_node(spec: dict, scratch: Path) -> dict:
@@ -711,7 +716,8 @@ def run_annotations_node(spec: dict, scratch: Path) -> dict:
     queue = scratch / 'node-queue'
     spec_path, out_path = scratch / 'annotations-spec.json', scratch / 'annotations-node.json'
     spec_path.write_text(jsjson.stringify({'queueDirectory': str(queue), **spec}), encoding='utf-8')
-    subprocess.run(['node', str(ANNOTATIONS_DRIVER), str(spec_path), str(out_path)], check=True, cwd=ROOT, env=NODE_ENV)
+    subprocess.run(['node', f'--stack-size={ANNOTATIONS_STACK_KB}', str(ANNOTATIONS_DRIVER), str(spec_path), str(out_path)],
+                   check=True, cwd=ROOT, env=NODE_ENV)
     assert not queue.exists()
     return json.loads(out_path.read_text(encoding='utf-8'))
 
