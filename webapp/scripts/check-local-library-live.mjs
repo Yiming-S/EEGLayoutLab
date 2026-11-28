@@ -10,7 +10,7 @@ import { scriptServer } from './helpers/service-session.mjs';
 // EEG_SERVICE_TOKEN and EEG_TEST_URL, the script signs in as its launched browser and sends the session cookie
 // (helpers/service-session.mjs). With EEG_TEST_URL alone, the legacy Node host there. EEG_REPOSITORY_ROOT is the
 // root the server serves (default this checkout).
-const { base, service } = await scriptServer();
+const { base, service } = await scriptServer({ computes: true });
 const call = (path, options = {}) => fetch(base + path,
   { ...options, headers: { ...options.headers, ...(service ? { Cookie: service.cookie } : {}) } });
 const root = resolve(process.env.EEG_REPOSITORY_ROOT || '..');

@@ -30,7 +30,7 @@ from eeglayoutlab.jobs.identity import IdentityError, JSTypeError, design_contex
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
-from schema_parity_support import CORPUS, REQUIRED, require  # noqa: F401 - re-exported
+from schema_parity_support import CORPUS, REQUIRED, is_divergent, require  # noqa: F401 - re-exported
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/identity.mjs'
@@ -438,11 +438,13 @@ REQUESTS: dict[str, Any] = {
 
 
 def canonical_requests() -> dict[str, Any]:
-    """Every accepted design-evaluation variant of the phase 1 corpus, as Node's canonical request."""
+    """Every accepted design-evaluation variant of the phase 1 corpus, as Node's canonical request. Listed
+    divergences (tests/schema_parity/divergences.json) have no Node key and are left out."""
     if CORPUS is None:
         return {}
     return {f'canonical-{variant["name"]}': jsjson.parse(variant['canonical'])['request']
-            for variant in CORPUS['formats']['design-evaluation']['variants'] if variant['accepted']}
+            for variant in CORPUS['formats']['design-evaluation']['variants']
+            if variant['accepted'] and not is_divergent('design-evaluation', variant)}
 
 
 @dataclass(frozen=True)

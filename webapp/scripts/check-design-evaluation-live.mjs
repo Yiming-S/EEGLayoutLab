@@ -7,7 +7,7 @@ import { scriptServer } from './helpers/service-session.mjs';
 // The Python service (eeglayoutlab serve): with EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or
 // EEG_SERVICE_TOKEN and EEG_TEST_URL, the script signs in as its launched browser and sends the session cookie
 // (helpers/service-session.mjs). With EEG_TEST_URL alone, the legacy Node host there.
-const { base, service } = await scriptServer();
+const { base, service } = await scriptServer({ computes: true });
 // Node's host knows a browser by the visitor cookie it issues; without it every poll would be another visitor's.
 let visitorCookie = '';
 async function json(path, options = {}) {

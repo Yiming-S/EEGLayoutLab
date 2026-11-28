@@ -37,6 +37,23 @@ the same parse result, the same acceptance and the same canonical bytes.
    promise, which `generate.mjs` awaits (the project formats run Node's asynchronous store checks).
 4. Regenerate the OpenAPI document and the TypeScript types (see [contracts](../../contracts/README.md)).
 
+## Deliberate departures from Node
+
+The Node host is frozen at the `node-host-freeze` tag, and plan
+[0005](../../docs/design/0005-k-channel-workflow-plan.md) adds behaviour that it does not have (decision K2).
+Node stays the reference for every request it accepts today. A variant whose Python outcome departs from Node's on
+purpose is listed in `divergences.json`, with the slice that introduced it, the reason, Node's outcome (parsed,
+accepted, SHA-256 of the canonical text) and Python's (parsed, accepted, canonical text):
+
+- `tests/test_schema_parity.py` and `tests/test_schema_service.py` expect Python's recorded outcome for a listed
+  variant and Node's for every other;
+- `test_divergences_still_describe_node` fails when a listed variant is gone or Node now answers otherwise;
+- the Node-driven comparisons (`tests/service/key_parity_support.py`, `tests/service/test_annotations.py`) skip
+  listed variants, which have no Node answer to match.
+
+The Node code itself is not extended. New variants for new behaviour go into `formats/*.mjs` together with their
+entry in the list.
+
 ## Running
 
 From the repository root, with `pip install -e '.[dev,service]'`:

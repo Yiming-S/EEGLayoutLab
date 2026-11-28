@@ -11,7 +11,7 @@ import { scriptServer } from './helpers/service-session.mjs';
 // Opt-in. The Python service (eeglayoutlab serve) admits only requests with its session cookie: with
 // EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or EEG_SERVICE_TOKEN and EEG_TEST_URL, the check
 // signs in as its launched browser. With EEG_TEST_URL alone, the legacy Node host there.
-const { base, service } = await scriptServer();
+const { base, service } = await scriptServer({ computes: true });
 const url = new URL(base);
 if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
   throw new Error('The integration target must be an explicit local HTTP server.');

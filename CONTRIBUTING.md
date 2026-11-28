@@ -106,6 +106,18 @@ The opt-in scripts in `webapp/scripts` run from `webapp/` against a running serv
 - With `EEG_TEST_URL` alone, a script that still supports the legacy Node host checks the Node host there.
 - `EEG_REPOSITORY_ROOT` names the root the service serves (default this checkout); `EEG_BROWSER_EXECUTABLE` the Chrome binary of the Playwright scripts; `EEG_QA_OUTPUT` where evidence goes (by default below the root's `artifacts`).
 - A script that must not start work requires `eeglayoutlab serve --cache-only` with nothing queued or running (health `maintenance` and `drained`). A script that computes writes records under the root: run it against a copy of the installation, with any Node host on that root stopped.
+- The scripts that compute (`check-app-live.mjs`, `check-design-evaluation-live.mjs`, `check-electrode-editor-live.mjs`, `check-local-compute-live.mjs`, `check-local-library-live.mjs`, `check-radius-recovery-live.mjs`, `check-source-reception-live.mjs`) refuse, before they sign in, a service whose root is this checkout or an installed root (`<prefix>/share/eeglayoutlab/root`): their records would join the library of every workspace on it, and a test fixture once topped its Pareto ranking. The root is the one `runtime.json` names, else `EEG_REPOSITORY_ROOT`; a legacy Node host without `EEG_REPOSITORY_ROOT` serves its checkout. `--shared-root` runs them there anyway. The lookup-only `check-key-parity-live.mjs` and `check-compression-live.mjs` are not refused.
+
+To run a computing script on a copy prepared as in [isolated checks](#isolated-integration-and-browser-checks):
+
+```sh
+python3 scripts/prepare_verification_workspace.py --output "$PWD/artifacts/qa-live" \
+  --runtime-source "$PWD/.runtime/simnibs-4.6.0" --link-node-modules --copy-dist --execute
+eeglayoutlab serve "$PWD/artifacts/qa-live-workspace" --root "$PWD/artifacts/qa-live" --no-browser &
+cd webapp
+EEG_SERVICE_RUNTIME="$PWD/../artifacts/qa-live-workspace/.eeglayoutlab/runtime.json" \
+  EEG_REPOSITORY_ROOT="$PWD/../artifacts/qa-live" npm run test:integration
+```
 
 ```sh
 export EEG_SERVICE_RUNTIME=/absolute/path/to/workspace/.eeglayoutlab/runtime.json

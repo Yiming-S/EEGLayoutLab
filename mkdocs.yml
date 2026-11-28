@@ -95,6 +95,7 @@ nav:
       - "0002: Installed scientific root": docs/design/0002-installed-scientific-root.md
       - "0003: Identity change at 1.0": docs/design/0003-identity-at-1.0.md
       - "0004: Structure of the interface": docs/design/0004-interface-structure.md
+      - "0005: 8–64-channel layouts, in slices": docs/design/0005-k-channel-workflow-plan.md
   - Changelog: CHANGELOG.md
   - Third-party notices: THIRD_PARTY_NOTICES.md
 

@@ -12,7 +12,7 @@ import { scriptServer } from './helpers/service-session.mjs';
 // root the server serves (default this checkout); the report is written below it, so run the script on a copy of
 // the installation.
 const root = resolve(process.env.EEG_REPOSITORY_ROOT || '..');
-const { base, service } = await scriptServer();
+const { base, service } = await scriptServer({ computes: true });
 // Node's host knows a browser by the visitor cookie it issues; without it every poll would be another visitor's,
 // and its records list only that browser's receipts.
 let visitorCookie = '';

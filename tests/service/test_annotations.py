@@ -31,7 +31,7 @@ import uuid
 
 import pytest
 
-from schema_parity_support import CORPUS, body_text, require
+from schema_parity_support import CORPUS, body_text, is_divergent, require
 
 require('pydantic')
 
@@ -660,6 +660,8 @@ def _source_variants() -> list[tuple[str, str, bool]]:
     """The coordinate-source corpus: (name, JSON text, accepted) for every variant whose text parses."""
     out = []
     for variant in (CORPUS or {}).get('formats', {}).get('coordinate-source', {}).get('variants', []):
+        if is_divergent('coordinate-source', variant):
+            continue  # compared with Node below; a listed divergence has no Node answer to match
         text = body_text(variant)
         try:
             jsjson.parse(text)
@@ -670,7 +672,8 @@ def _source_variants() -> list[tuple[str, str, bool]]:
 
 
 def _design_variants() -> list[dict]:
-    return list((CORPUS or {}).get('formats', {}).get('design-evaluation', {}).get('variants', []))
+    return [variant for variant in (CORPUS or {}).get('formats', {}).get('design-evaluation', {}).get('variants', [])
+            if not is_divergent('design-evaluation', variant)]
 
 
 def submission_cases() -> dict[str, str]:

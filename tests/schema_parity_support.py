@@ -47,7 +47,94 @@ def _node_corpus() -> dict[str, Any] | None:
         return json.loads(path.read_text(encoding='utf-8'))
 
 
+DIVERGENCES_PATH = ROOT / 'tests/schema_parity/divergences.json'
+DIVERGENCES_SCHEMA = 'eeglayoutlab-parity-divergences/1'
+
+
+def load_divergences(path: Path = DIVERGENCES_PATH) -> dict[tuple[str, str], dict[str, Any]]:
+    """The deliberate departures from Node (plan 0005, decision K2), keyed by (format, variant name).
+
+    Each entry names a corpus variant, the slice that introduced it and why, Node's outcome (``node``: parsed,
+    accepted, and the SHA-256 of the canonical text or null) and Python's (``python``: parsed, accepted, and the
+    canonical text or null). Raises ``ValueError`` when the file is malformed."""
+    document = json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(document, dict) or document.get('schema') != DIVERGENCES_SCHEMA:
+        raise ValueError(f'{path.name}: schema must be {DIVERGENCES_SCHEMA!r}')
+    entries = document.get('divergences')
+    if not isinstance(entries, list):
+        raise ValueError(f'{path.name}: divergences must be a list')
+    out: dict[tuple[str, str], dict[str, Any]] = {}
+    for index, entry in enumerate(entries):
+        where = f'{path.name}: divergences[{index}]'
+        if not isinstance(entry, dict) or set(entry) != {'format', 'variant', 'slice', 'reason', 'node', 'python'}:
+            raise ValueError(f'{where} needs exactly format, variant, slice, reason, node and python')
+        if not all(isinstance(entry[key], str) and entry[key] for key in ('format', 'variant', 'reason')):
+            raise ValueError(f'{where}: format, variant and reason must be non-empty strings')
+        if not isinstance(entry['slice'], int) or isinstance(entry['slice'], bool) or entry['slice'] < 0:
+            raise ValueError(f'{where}: slice must be a plan 0005 slice number')
+        for side, text_key in (('node', 'canonical_sha256'), ('python', 'canonical')):
+            outcome = entry[side]
+            if not isinstance(outcome, dict) or set(outcome) != {'parsed', 'accepted', text_key}:
+                raise ValueError(f'{where}.{side} needs exactly parsed, accepted and {text_key}')
+            if not isinstance(outcome['parsed'], bool) or not isinstance(outcome['accepted'], bool):
+                raise ValueError(f'{where}.{side}: parsed and accepted must be booleans')
+            if outcome['accepted'] != isinstance(outcome[text_key], str) or (outcome['accepted'] and not outcome['parsed']):
+                raise ValueError(f'{where}.{side}: {text_key} is a string exactly when the variant is accepted')
+        if (entry['node']['parsed'], entry['node']['accepted']) == (entry['python']['parsed'], entry['python']['accepted']) \
+                and entry['node']['canonical_sha256'] == _sha256(entry['python']['canonical']):
+            raise ValueError(f'{where}: Node and Python outcomes are the same, so this is not a divergence')
+        key = (entry['format'], entry['variant'])
+        if key in out:
+            raise ValueError(f'{where}: {key} is listed twice')
+        out[key] = entry
+    return out
+
+
+def _sha256(text: str | None) -> str | None:
+    import hashlib
+
+    return None if text is None else hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
 CORPUS = _node_corpus()
+DIVERGENCES = load_divergences()
+
+
+def is_divergent(format_name: str, variant: dict[str, Any]) -> bool:
+    """True for a variant the Python service answers differently from Node on purpose; Node-driven comparisons
+    (key parity, annotations) skip it."""
+    return (format_name, variant['name']) in DIVERGENCES
+
+
+def expected_outcome(format_name: str, variant: dict[str, Any]) -> dict[str, Any]:
+    """What the Python service must answer for a corpus variant: Node's outcome, or the listed divergence."""
+    entry = DIVERGENCES.get((format_name, variant['name']))
+    if entry is None:
+        return {'parsed': variant['parsed'], 'accepted': variant['accepted'], 'canonical': variant['canonical']}
+    return dict(entry['python'])
+
+
+def divergence_problems(corpus: dict[str, Any] | None = None,
+                        divergences: dict[tuple[str, str], dict[str, Any]] | None = None) -> list[str]:
+    """Entries of the divergence list that no longer describe the Node corpus: an unknown variant, or a Node
+    outcome other than the recorded one."""
+    corpus = CORPUS if corpus is None else corpus
+    divergences = DIVERGENCES if divergences is None else divergences
+    variants = {(name, variant['name']): variant
+                for name, entry in (corpus or {}).get('formats', {}).items() for variant in entry['variants']}
+    problems = []
+    for key, entry in sorted(divergences.items()):
+        variant = variants.get(key)
+        if variant is None:
+            problems.append(f'{key[0]}/{key[1]}: no such variant in the Node corpus')
+            continue
+        node = {'parsed': variant['parsed'], 'accepted': variant['accepted'],
+                'canonical_sha256': _sha256(variant['canonical'])}
+        if node != entry['node']:
+            problems.append(f'{key[0]}/{key[1]}: Node now answers {node}, the list records {entry["node"]}')
+    return problems
+
+
 needs_node = pytest.mark.skipif(CORPUS is None, reason='Node is required to run the reference normalizers')
 FORMATS: dict[str, list[dict[str, Any]]] = {name: entry['variants'] for name, entry in (CORPUS or {}).get('formats', {}).items()}
 CASES = [(name, variant) for name, variants in sorted(FORMATS.items()) for variant in variants]

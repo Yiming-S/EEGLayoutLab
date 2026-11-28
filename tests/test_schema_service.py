@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from schema_parity_support import CASES, FORMATS, ROOT, body_bytes, case_id, needs_node, require
+from schema_parity_support import CASES, FORMATS, ROOT, body_bytes, case_id, expected_outcome, needs_node, require
 
 require('fastapi')
 require('httpx')
@@ -49,13 +49,14 @@ def assert_error(response, status, code, message=None):
 @pytest.mark.parametrize('case', CASES, ids=case_id)
 def test_http_parity(case):
     format_name, variant = case
+    expected = expected_outcome(format_name, variant)
     response = post(format_name, body_bytes(variant))
-    if not variant['accepted']:
+    if not expected['accepted']:
         assert_error(response, 400, 'invalid_request')
         return
     assert response.status_code == 200
     assert_transport_headers(response)
-    canonical = variant['canonical']
+    canonical = expected['canonical']
     # The body is written with JSON.stringify semantics, so its bytes contain Node's canonical bytes.
     digest = hashlib.sha256(canonical.encode('utf-8')).hexdigest()
     assert response.content.decode('utf-8') == '{"canonical":' + canonical + ',"canonical_sha256":"' + digest + '"}'

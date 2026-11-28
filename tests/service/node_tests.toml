@@ -158,6 +158,9 @@ disposition = "N"
 disposition = "P"
 target = "tests/cli/test_pareto_eeg_channels.py::test_the_channels_command_writes_the_report_from_summary_files_and_directories"
 
+[sites."check-channel-subset.mjs::built-in synthetic demo summaries evaluate cleanly across 8/16/24 and 19-channel 10-20 subsets"]
+disposition = "N"
+
 # --- check-cli.mjs ----------------------------------------------------------------------------------------------------
 
 [sites."check-cli.mjs::design builds the same design from a name list, its BIDS export and a search run"]
@@ -750,7 +753,7 @@ disposition = "N"
 [sites."check-first-use.mjs::each term hint has both languages and opens an existing method chapter"]
 disposition = "N"
 
-[sites."check-first-use.mjs::the home page starts newcomers with the question, three goals and how to read a score"]
+[sites."check-first-use.mjs::the home page starts newcomers with the scenario simulation platform, three goals and how to read the profile"]
 disposition = "N"
 
 [sites."check-first-use.mjs::the header shows the current-layout bar only when a layout is selected or being drafted"]
@@ -962,6 +965,9 @@ note = "replaces the shared-library visibility test (R4, removed with record-vis
 disposition = "N"
 note = "local web onboarding banners and runtime hints for missing base or scalp-node-table model data"
 
+[sites."check-i18n.mjs::2D scalp mask selector, channel subset map, snapshot layout figure, smooth topography, and paired comparison render bilingually"]
+disposition = "N"
+
 # --- check-key-parity.mjs ---------------------------------------------------------------------------------------------
 
 [sites."check-key-parity.mjs::a lookup that misses on both hosts compares no key"]
@@ -1085,7 +1091,7 @@ disposition = "N"
 [sites."check-layout-exports.mjs::new export translations are bilingual and do not duplicate existing catalog sources"]
 disposition = "N"
 
-[sites."check-layout-exports.mjs::export menu renders five distinct formats in both languages without automatic fetch"]
+[sites."check-layout-exports.mjs::export menu and 2D figure export support sparse and adaptive layouts in both languages without automatic fetch"]
 disposition = "N"
 
 # --- check-layout-figure.mjs ------------------------------------------------------------------------------------------
@@ -1408,6 +1414,20 @@ disposition = "N"
 disposition = "N"
 
 [sites."check-performance-reading.mjs::every metric keeps its explanation and bilingual plain-language question"]
+disposition = "N"
+
+# --- check-personalization-and-sizing.mjs -----------------------------------------------------------------------------
+
+[sites."check-personalization-and-sizing.mjs::scenario functional presets and MNI/NIfTI fMRI projections produce canonical data priors"]
+disposition = "N"
+
+[sites."check-personalization-and-sizing.mjs::anthropometric & photo-landmark head personalization preserves reference geometry and scales camera-invariantly"]
+disposition = "N"
+
+[sites."check-personalization-and-sizing.mjs::hardware S/M/L sizing reduces required radial spring stroke compared to universal one-size shell"]
+disposition = "N"
+
+[sites."check-personalization-and-sizing.mjs::upgraded DataPriorPicker, HeadPhotoPersonalizer, and HardwareSizingPanel render bilingually with zero Han leaks in English"]
 disposition = "N"
 
 # --- check-product-operations-integration.mjs -------------------------------------------------------------------------
@@ -2310,6 +2330,24 @@ reason = "R2"
 disposition = "D"
 reason = "R2"
 
+# --- check-service-session.mjs ----------------------------------------------------------------------------------------
+
+[sites."check-service-session.mjs::runtime.json gives the root when it names one, and only a non-empty string"]
+disposition = "N"
+note = "live-script helper (plan 0005, slice 1)"
+
+[sites."check-service-session.mjs::the checkout and installed roots are shared; a copy is not"]
+disposition = "N"
+note = "live-script helper (plan 0005, slice 1)"
+
+[sites."check-service-session.mjs::a computing check is refused on a shared or unknown root unless --shared-root is given"]
+disposition = "N"
+note = "live-script helper (plan 0005, slice 1)"
+
+[sites."check-service-session.mjs::scriptServer refuses before signing in when the runtime names a shared root"]
+disposition = "N"
+note = "live-script helper (plan 0005, slice 1)"
+
 # --- check-service-storage.mjs ----------------------------------------------------------------------------------------
 
 [sites."check-service-storage.mjs::service factory shares one record store and honors a paused custom queue directory"]
@@ -2623,6 +2661,9 @@ disposition = "N"
 disposition = "N"
 
 [sites."check-viewer-refresh.mjs::compact mode preserves full-screen, region data, shape legend, and coordinate documentation"]
+disposition = "N"
+
+[sites."check-viewer-refresh.mjs::3D region palette matches 2D figure palette and viewer surfaces stay dark-mode compatible"]
 disposition = "N"
 
 # --- check-viewer-resources.mjs ---------------------------------------------------------------------------------------

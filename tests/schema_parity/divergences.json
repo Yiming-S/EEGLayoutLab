@@ -1,0 +1,5 @@
+{
+ "schema": "eeglayoutlab-parity-divergences/1",
+ "about": "Request variants where the Python service deliberately departs from the frozen Node host (plan 0005, decision K2). Each entry records Node's outcome, which must still hold, and Python's, which the parity tests expect instead. Node-driven comparisons (key parity, annotations) skip these variants.",
+ "divergences": []
+}

@@ -10,7 +10,10 @@ import struct
 
 import pytest
 
-from schema_parity_support import CASES, CORPUS, FORMATS, body_text, case_id, needs_node, require
+from schema_parity_support import (
+    CASES, CORPUS, DIVERGENCES_PATH, FORMATS, body_text, case_id, divergence_problems, expected_outcome,
+    load_divergences, needs_node, require,
+)
 
 require('pydantic')
 
@@ -67,16 +70,69 @@ def test_every_format_has_a_node_generator():
 @pytest.mark.parametrize('case', CASES, ids=case_id)
 def test_variant_parity(case):
     format_name, variant = case
+    expected = expected_outcome(format_name, variant)
     parsed, accepted, canonical = python_outcome(format_name, body_text(variant))
-    assert (parsed, accepted) == (variant['parsed'], variant['accepted']), variant.get('error')
-    assert canonical == variant['canonical']
+    assert (parsed, accepted) == (expected['parsed'], expected['accepted']), variant.get('error')
+    assert canonical == expected['canonical']
+
+
+def test_divergence_list_is_well_formed():
+    load_divergences(DIVERGENCES_PATH)
+
+
+def _divergence(**changes):
+    entry = {'format': 'design-evaluation', 'variant': 'k8', 'slice': 3, 'reason': 'K-channel designs',
+             'node': {'parsed': True, 'accepted': False, 'canonical_sha256': None},
+             'python': {'parsed': True, 'accepted': True, 'canonical': '{"request":{}}'}}
+    entry.update(changes)
+    return entry
+
+
+def _write_divergences(tmp_path, entries):
+    path = tmp_path / 'divergences.json'
+    path.write_text(json.dumps({'schema': 'eeglayoutlab-parity-divergences/1', 'divergences': entries}),
+                    encoding='utf-8')
+    return path
+
+
+@pytest.mark.parametrize('entry, message', [
+    (_divergence(slice='3'), 'slice'),
+    (_divergence(reason=''), 'non-empty'),
+    (_divergence(python={'parsed': True, 'accepted': True, 'canonical': None}), 'exactly when'),
+    (_divergence(node={'parsed': True, 'accepted': False}), 'needs exactly'),
+    (_divergence(python={'parsed': True, 'accepted': False, 'canonical': None}), 'not a divergence'),
+])
+def test_divergence_list_rejects_malformed_entries(tmp_path, entry, message):
+    with pytest.raises(ValueError, match=message):
+        load_divergences(_write_divergences(tmp_path, [entry]))
+
+
+def test_divergence_list_rejects_a_variant_listed_twice(tmp_path):
+    with pytest.raises(ValueError, match='twice'):
+        load_divergences(_write_divergences(tmp_path, [_divergence(), _divergence(reason='again')]))
+
+
+def test_divergence_problems_name_unknown_variants_and_changed_node_outcomes(tmp_path):
+    listed = load_divergences(_write_divergences(tmp_path, [_divergence(), _divergence(variant='gone')]))
+    corpus = {'formats': {'design-evaluation': {'variants': [
+        {'name': 'k8', 'parsed': True, 'accepted': False, 'canonical': None}]}}}
+    assert divergence_problems(corpus, listed) == ['design-evaluation/gone: no such variant in the Node corpus']
+    corpus['formats']['design-evaluation']['variants'][0].update(accepted=True, canonical='{}')
+    assert divergence_problems(corpus, listed)[0].startswith('design-evaluation/gone')
+    assert divergence_problems(corpus, listed)[1].startswith('design-evaluation/k8: Node now answers')
+
+
+@needs_node
+def test_divergences_still_describe_node():
+    # Node is frozen, so a listed variant whose Node outcome changed means the corpus changed under the list.
+    assert divergence_problems() == []
 
 
 @needs_node
 @pytest.mark.parametrize('format_name', sorted(REQUEST_FORMATS))
 def test_variants_cover_both_outcomes(format_name):
     variants = FORMATS[format_name]
-    accepted = sum(variant['accepted'] for variant in variants)
+    accepted = sum(expected_outcome(format_name, variant)['accepted'] for variant in variants)
     assert 0 < accepted < len(variants)
 
 
@@ -98,8 +154,9 @@ def test_design_variants_cover_every_option():
 @needs_node
 def test_canonical_design_requests_normalize_to_themselves():
     for variant in FORMATS['design-evaluation']:
-        if variant['accepted']:
-            request = jsjson.stringify(json.loads(variant['canonical'])['request'])
+        expected = expected_outcome('design-evaluation', variant)
+        if expected['accepted']:
+            request = jsjson.stringify(json.loads(expected['canonical'])['request'])
             assert canonical_json(jsjson.parse(request)) == request
 
 
@@ -149,7 +206,7 @@ def test_python_values_normalize_like_parsed_json(case):
         canonical = jsjson.stringify(REQUEST_FORMATS[format_name].normalize(value))
     except ValueError:
         canonical = None
-    assert canonical == variant['canonical']
+    assert canonical == expected_outcome(format_name, variant)['canonical']
     assert iterative_repr(value) == iterative_repr(before)
 
 
