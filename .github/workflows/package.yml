@@ -148,15 +148,15 @@ jobs:
         id: default-cache
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/data-store
+          path: ~/eeglayoutlab-data-store
           key: ${{ steps.meta.outputs.cache_key }}
       - name: Populate data packages and auto-compose into installed scientific root
         env:
           GH_TOKEN: ${{ github.token }}
-          EEGLAYOUTLAB_DATA_DIR: ${{ runner.temp }}/data-store
           DATA_TAG: ${{ inputs.data_release_tag }}
           SKIP_XH: ${{ inputs.skip_cross_head || false }}
         run: |
+          export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
           EEG_BIN="$RUNNER_TEMP/eeg-installed/bin/eeglayoutlab"
           mkdir -p "$RUNNER_TEMP/work" "$RUNNER_TEMP/mirror"
           cd "$RUNNER_TEMP/work"
@@ -182,9 +182,9 @@ jobs:
           "$EEG_BIN" data verify
       - name: Run examples in the installed environment without --root or EEG_COMPUTE_PYTHON
         env:
-          EEGLAYOUTLAB_DATA_DIR: ${{ runner.temp }}/data-store
           SKIP_XH: ${{ inputs.skip_cross_head || false }}
         run: |
+          export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
           EEG_BIN="$RUNNER_TEMP/eeg-installed/bin/eeglayoutlab"
           cd "$RUNNER_TEMP/work"
           if [ "$SKIP_XH" = "true" ]; then

@@ -11,6 +11,11 @@ name: Data tier
 # Until the Zenodo data release is published (U18, U28), run workflow_dispatch with seed_cache=true and
 # release_tag=<private-prerelease-tag> once to populate the repository's Actions cache from private release
 # assets (.json manifests and .tar archives).
+#
+# The probe job looks the cache up first. Until it is seeded, pushes and nightly runs skip the data tier with a
+# notice instead of failing; a manual run (workflow_dispatch without seed_cache) still fails. The store lives at
+# ~/eeglayoutlab-data-store on every runner: actions/cache versions an entry by its path text, so one path is
+# what lets the store seeded on Linux restore on macOS (browser.yml and package.yml use the same path).
 
 on:
   push:
@@ -79,26 +84,73 @@ jobs:
             echo "Pass release_tag when running seed_cache=true." >&2
             exit 2
           fi
-          mkdir -p "$RUNNER_TEMP/mirror" "$RUNNER_TEMP/data-store"
+          mkdir -p "$RUNNER_TEMP/mirror" "$HOME/eeglayoutlab-data-store"
           gh release download "$RELEASE_TAG" \
             --pattern 'base-*.json' \
             --pattern 'base-*.tar' \
             --pattern 'scalp-node-table-1.*.json' \
             --pattern 'scalp-node-table-1.*.tar' \
             --dir "$RUNNER_TEMP/mirror"
-          EEGLAYOUTLAB_DATA_DIR="$RUNNER_TEMP/data-store" \
+          EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store" \
             eeglayoutlab data install base scalp-node-table --from "$RUNNER_TEMP/mirror" --no-compose
-          EEGLAYOUTLAB_DATA_DIR="$RUNNER_TEMP/data-store" \
+          EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store" \
             eeglayoutlab data verify base scalp-node-table
       - name: Save verified data store to Actions cache
         uses: actions/cache/save@v4
         with:
-          path: ${{ runner.temp }}/data-store
+          path: ~/eeglayoutlab-data-store
           key: ${{ steps.key.outputs.cache_key }}
+
+  probe:
+    name: Look up the default data cache
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.seed_cache == true) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      seeded: ${{ steps.data-cache.outputs.cache-hit == 'true' }}
+      cache_key: ${{ steps.key.outputs.cache_key }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: data/packages.json
+          sparse-checkout-cone-mode: false
+      - name: Compute default-set cache key from data/packages.json
+        id: key
+        run: |
+          KEY=$(python3 - <<'PY'
+          import hashlib, json, pathlib
+          index = json.loads(pathlib.Path('data/packages.json').read_text('utf-8'))
+          by_name = {item['name']: item for item in index['packages']}
+          parts = [f"{name}:{by_name[name]['manifest_sha256']}" for name in ('base', 'scalp-node-table')]
+          print('eeglayoutlab-default-data-v1-' + hashlib.sha256('\n'.join(parts).encode()).hexdigest()[:24])
+          PY
+          )
+          echo "cache_key=${KEY}" >> "$GITHUB_OUTPUT"
+      - name: Look up the verified default data store
+        id: data-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/eeglayoutlab-data-store
+          key: ${{ steps.key.outputs.cache_key }}
+          lookup-only: true
+      - name: Skip the data tier until the cache is seeded
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        env:
+          CACHE_KEY: ${{ steps.key.outputs.cache_key }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          message="Default data cache ($CACHE_KEY) was not found, so the data tier did not run. Seed it once: workflow_dispatch on data.yml with seed_cache=true and release_tag=<tag>."
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "::error::$message"
+            exit 1
+          fi
+          echo "::notice::$message"
+          printf '## Data tier skipped\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
   data:
     name: Data tier (${{ matrix.os }})
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.seed_cache == true) }}
+    needs: probe
+    if: needs.probe.outputs.seeded == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -122,29 +174,16 @@ jobs:
           python-version: '3.11'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Compute default-set cache key from data/packages.json
-        id: key
-        run: |
-          KEY=$(python - <<'PY'
-          import hashlib, json, pathlib
-          index = json.loads(pathlib.Path('data/packages.json').read_text('utf-8'))
-          by_name = {item['name']: item for item in index['packages']}
-          parts = [f"{name}:{by_name[name]['manifest_sha256']}" for name in ('base', 'scalp-node-table')]
-          print('eeglayoutlab-default-data-v1-' + hashlib.sha256('\n'.join(parts).encode()).hexdigest()[:24])
-          PY
-          )
-          echo "cache_key=${KEY}" >> "$GITHUB_OUTPUT"
       - name: Restore verified default data store
         id: data-cache
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/data-store
-          key: ${{ steps.key.outputs.cache_key }}
-      - name: Require seeded data cache
+          path: ~/eeglayoutlab-data-store
+          key: ${{ needs.probe.outputs.cache_key }}
+      - name: Require the data cache the probe found
         if: steps.data-cache.outputs.cache-hit != 'true'
         run: |
-          echo "Default data cache (${{ steps.key.outputs.cache_key }}) was not found." >&2
-          echo "Run workflow_dispatch on data.yml with seed_cache=true and release_tag=<tag> first." >&2
+          echo "Default data cache (${{ needs.probe.outputs.cache_key }}) was found by the probe but not restored." >&2
           exit 1
       - name: Set up micromamba
         uses: mamba-org/setup-micromamba@v2
@@ -175,9 +214,8 @@ jobs:
           (cd webapp && npm ci && npm run build)
           python -m pip install -e '.[dev,service]'
       - name: Verify installed packages and compose into checkout
-        env:
-          EEGLAYOUTLAB_DATA_DIR: ${{ runner.temp }}/data-store
         run: |
+          export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
           eeglayoutlab data verify base scalp-node-table
           eeglayoutlab data compose base scalp-node-table --root "$GITHUB_WORKSPACE"
       - name: Run data_bundle tests and real-root key parity

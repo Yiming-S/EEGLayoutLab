@@ -168,11 +168,28 @@ def test_github_workflows_and_release_readiness_parse_cleanly() -> None:
         assert isinstance(jobs, dict) and jobs, f'{name} missing jobs'
 
     data_wf = yaml.safe_load((workflows_dir / 'data.yml').read_text(encoding='utf-8'))
-    assert {'seed-cache', 'data'} == set(data_wf['jobs'])
+    assert {'seed-cache', 'probe', 'data'} == set(data_wf['jobs'])
     pkg_wf = yaml.safe_load((workflows_dir / 'package.yml').read_text(encoding='utf-8'))
     assert {'build-packages', 'verify-installed'} == set(pkg_wf['jobs'])
     browser_wf = yaml.safe_load((workflows_dir / 'browser.yml').read_text(encoding='utf-8'))
-    assert {'browser'} == set(browser_wf['jobs'])
+    assert {'probe', 'browser'} == set(browser_wf['jobs'])
+    # The data and browser tiers wait for a probe of the default data cache and are skipped, not failed, until it
+    # is seeded. Every step that saves or restores it names one path: actions/cache versions an entry by its path
+    # text, so a store seeded on Linux restores on macOS only if both name the same path.
+    for workflow, job in ((data_wf, 'data'), (browser_wf, 'browser')):
+        assert workflow['jobs'][job]['needs'] == 'probe'
+        assert workflow['jobs'][job]['if'] == "needs.probe.outputs.seeded == 'true'"
+        probe = workflow['jobs']['probe']
+        assert set(probe['outputs']) == {'seeded', 'cache_key'}
+        assert any(step.get('with', {}).get('lookup-only') is True for step in probe['steps'])
+    cache_paths = {
+        step['with']['path']
+        for workflow in (data_wf, pkg_wf, browser_wf)
+        for spec in workflow['jobs'].values()
+        for step in spec['steps']
+        if str(step.get('uses', '')).startswith('actions/cache')
+    }
+    assert cache_paths == {'~/eeglayoutlab-data-store'}
     release_wf = yaml.safe_load((workflows_dir / 'release.yml').read_text(encoding='utf-8'))
     assert {'conda-packages', 'web-bundles', 'versioned-docs', 'draft-release'} == set(release_wf['jobs'])
 

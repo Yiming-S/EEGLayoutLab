@@ -20,6 +20,10 @@ All notable user-visible, packaging and scientific-identity changes to EEGLayout
 
 - **Record names (plan 0005, slice 2).** A search submitted from the design page with a scenario preset is labelled with it, and a layout can be named on its page (`W/annotations/record-labels/<record id>.json`, `GET /api/record-labels`, `PATCH /api/record-labels/<id>`). Titles show the name first and the preset's scenario in place of its noise, so SSVEP and motor-imagery searches (both ρ = 0.25, L = 20 mm) are told apart; a prior equal to a preset is named by it without a label. Labels are workspace metadata and enter no key.
 
+### Fixed
+
+- **Data and browser tiers no longer fail before their cache is seeded.** `data.yml` and `browser.yml` first look the default data cache up in a `probe` job; until it is seeded, pushes and nightly runs skip the tier with a notice in the run summary, and a manual run fails. The cached store now lives at `~/eeglayoutlab-data-store` in every workflow (it was under each runner's temporary directory, whose path differs between Linux and macOS, so a store seeded on Linux could not restore on macOS). The `dev` extra adds PyYAML, which the workflow test needs on CI.
+
 ### Scientific and identity changes
 
 - **Checkout keys preserved against Node.** Across all Phase 2 and Phase 3 service and CLI ports, source-checkout request keys (`D`, `Rad`, `E`, `V1`, `V2`, `St`) remain byte-identical to the legacy Node reference on the same scientific root and interpreter.

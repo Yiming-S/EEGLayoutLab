@@ -10,6 +10,9 @@ name: Browser tier
 # 3. Stops the fixture service, starts eeglayoutlab serve --cache-only on a clean QA workspace,
 #    and runs the key real-Chrome Playwright workflows (including SwiftShader WebGL head viewer)
 #    with EEG_SERVICE_RUNTIME and EEG_BROWSER_EXECUTABLE, uploading EEG_QA_OUTPUT artifacts.
+#
+# The probe job looks the cache (seeded by data.yml, at ~/eeglayoutlab-data-store) up first: until it is seeded,
+# nightly runs skip the browser tier with a notice instead of failing; a manual run still fails.
 
 on:
   schedule:
@@ -36,8 +39,55 @@ env:
   MKL_NUM_THREADS: '1'
 
 jobs:
+  probe:
+    name: Look up the default data cache
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      seeded: ${{ steps.data-cache.outputs.cache-hit == 'true' }}
+      cache_key: ${{ steps.key.outputs.cache_key }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: data/packages.json
+          sparse-checkout-cone-mode: false
+      - name: Compute default-set cache key from data/packages.json
+        id: key
+        run: |
+          KEY=$(python3 - <<'PY'
+          import hashlib, json, pathlib
+          index = json.loads(pathlib.Path('data/packages.json').read_text('utf-8'))
+          by_name = {item['name']: item for item in index['packages']}
+          parts = [f"{name}:{by_name[name]['manifest_sha256']}" for name in ('base', 'scalp-node-table')]
+          print('eeglayoutlab-default-data-v1-' + hashlib.sha256('\n'.join(parts).encode()).hexdigest()[:24])
+          PY
+          )
+          echo "cache_key=${KEY}" >> "$GITHUB_OUTPUT"
+      - name: Look up the verified default data store
+        id: data-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/eeglayoutlab-data-store
+          key: ${{ steps.key.outputs.cache_key }}
+          lookup-only: true
+      - name: Skip the browser tier until the cache is seeded
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        env:
+          CACHE_KEY: ${{ steps.key.outputs.cache_key }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          message="Default data cache ($CACHE_KEY) was not found, so the browser tier did not run. Seed it once: workflow_dispatch on data.yml with seed_cache=true and release_tag=<tag>."
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "::error::$message"
+            exit 1
+          fi
+          echo "::notice::$message"
+          printf '## Browser tier skipped\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+
   browser:
     name: Browser tier (${{ matrix.os }})
+    needs: probe
+    if: needs.probe.outputs.seeded == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -61,29 +111,16 @@ jobs:
           python-version: '3.11'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Compute default-set cache key from data/packages.json
-        id: key
-        run: |
-          KEY=$(python - <<'PY'
-          import hashlib, json, pathlib
-          index = json.loads(pathlib.Path('data/packages.json').read_text('utf-8'))
-          by_name = {item['name']: item for item in index['packages']}
-          parts = [f"{name}:{by_name[name]['manifest_sha256']}" for name in ('base', 'scalp-node-table')]
-          print('eeglayoutlab-default-data-v1-' + hashlib.sha256('\n'.join(parts).encode()).hexdigest()[:24])
-          PY
-          )
-          echo "cache_key=${KEY}" >> "$GITHUB_OUTPUT"
       - name: Restore verified default data store
         id: data-cache
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/data-store
-          key: ${{ steps.key.outputs.cache_key }}
-      - name: Require seeded data cache
+          path: ~/eeglayoutlab-data-store
+          key: ${{ needs.probe.outputs.cache_key }}
+      - name: Require the data cache the probe found
         if: steps.data-cache.outputs.cache-hit != 'true'
         run: |
-          echo "Default data cache (${{ steps.key.outputs.cache_key }}) was not found." >&2
-          echo "Run workflow_dispatch on data.yml with seed_cache=true and release_tag=<tag> first." >&2
+          echo "Default data cache (${{ needs.probe.outputs.cache_key }}) was found by the probe but not restored." >&2
           exit 1
       - name: Set up micromamba
         uses: mamba-org/setup-micromamba@v2
@@ -114,9 +151,8 @@ jobs:
           (cd webapp && npm ci && npm run build)
           python -m pip install -e '.[dev,service]'
       - name: Verify and compose default data packages into checkout
-        env:
-          EEGLAYOUTLAB_DATA_DIR: ${{ runner.temp }}/data-store
         run: |
+          export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
           eeglayoutlab data verify base scalp-node-table
           eeglayoutlab data compose base scalp-node-table --root "$GITHUB_WORKSPACE"
       - name: Resolve runner Chrome executable
