@@ -787,8 +787,8 @@ def test_the_workers_get_a_variable_that_is_not_utf8_as_node_and_the_inspector_p
 def test_a_step_that_fails_while_a_fake_job_runs_fails_the_test_instead_of_hanging(tmp_path, monkeypatch):
     """A fake child never exits by itself, so the cleanup of ``Fixture`` and of the run-path driver is bounded: a
     step that fails with a job still running is reported (chained to the cleanup's timeout) once the bound passes.
-    The driver's ``restart`` only disposes the service, as Node's does, so it never waits for a running job."""
-    monkeypatch.setattr(reception_support, 'SETTLE', 0.5)
+    The driver's ``restart`` only disposes the service, as Node's does, so it never waits for a running job. The
+    bound is shortened only for the runs that must exceed it; the restart's cleanup keeps the normal one."""
 
     def chain(error: BaseException) -> list[str]:
         seen = []
@@ -799,7 +799,8 @@ def test_a_step_that_fails_while_a_fake_job_runs_fails_the_test_instead_of_hangi
 
     def fails(coroutine) -> list[str]:
         started = time.monotonic()
-        with pytest.raises(asyncio.TimeoutError) as caught:
+        with monkeypatch.context() as short, pytest.raises(asyncio.TimeoutError) as caught:
+            short.setattr(reception_support, 'SETTLE', 0.5)
             run(asyncio.wait_for(coroutine, 10))
         assert time.monotonic() - started < 5
         return chain(caught.value)

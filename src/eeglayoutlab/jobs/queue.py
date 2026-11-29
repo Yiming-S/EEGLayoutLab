@@ -469,6 +469,7 @@ class WorkspaceQueue:
         self.blocked_pids: list[int] = []
         self.unconfirmed = False
         self._launching: Optional[str] = None
+        self._stopped_launch: Optional[str] = None  # the launch in flight when scheduling stopped
         self._lock = asyncio.Lock()
         self._outcomes: dict[str, dict] = {}
         self._recoverable: list[str] = []
@@ -1176,7 +1177,10 @@ class WorkspaceQueue:
                 pass
 
     def stop_scheduling(self) -> None:
-        """``stopScheduling()``: no new dispatch or admission; a start already running is still recorded."""
+        """``stopScheduling()``: no new dispatch or admission; a start already running is still recorded. The launch
+        in flight at the first call is kept for ``dispose``."""
+        if not self.stopping:
+            self._stopped_launch = self._launching
         self.stopping = True
         if self._wakeup is not None:
             self._wakeup.set()
@@ -1184,13 +1188,17 @@ class WorkspaceQueue:
     def dispose(self) -> None:
         """``dispose()``: stop scheduling and write the queue once more. A task whose launch is still in flight goes
         back to ``queued`` (the services refuse to spawn after their own disposal), so the restart does not see an
-        unconfirmed spawn; a launch that failed with an unknown outcome keeps its guard. A failed write is kept in
-        ``unsaved`` (Node's ``dispose`` throws it)."""
+        unconfirmed spawn; a launch that failed with an unknown outcome keeps its guard. Python: a launch that was in
+        flight when scheduling stopped and has since failed before it recorded a worker goes back too, as the stop
+        refused it (the service host awaits the studies and the services between ``stop_scheduling`` and this call,
+        where Node's dispose runs them in one turn). A failed write is kept in ``unsaved`` (Node's ``dispose`` throws
+        it)."""
         if self.disposed:
             return
         self.stop_scheduling()
         self.disposed = True
-        launching = self._find(self._launching) if self._launching is not None else None
+        launch = self._launching or self._stopped_launch
+        launching = self._find(launch) if launch is not None else None
         if launching is not None and launching.get('starting') and not launching.get('worker_pid'):
             launching['status'] = 'queued'
             launching.pop('starting', None)

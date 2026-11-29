@@ -5,10 +5,10 @@ Ports, with the stub adapters of check-community-queue.mjs:11-38 (``queue_suppor
 check-queue-maintenance.mjs (the invariants that hold without operator maintenance, R6),
 check-product-operations-integration.mjs:131 and check-cross-region-contract.mjs:124; the receipt rules of
 check-reconciliation.mjs as the queue's startup recovery. Then what Python adds: crash consistency of
-``queue.json``, a corrupt file kept as it is, the reboot and ``clear_interrupted`` rules for an unconfirmed spawn,
-finalization from the completion callback, retention, the cache-only mode, and the local-compute adapter over the
-radius service surface. Last, the views and status of scripted scenarios against Node's own ``CommunityQueue``
-(``parity/queue_views.mjs``).
+``queue.json``, a corrupt file kept as it is, a launch the stop refuses before the last write, the reboot and
+``clear_interrupted`` rules for an unconfirmed spawn, finalization from the completion callback, retention, the
+cache-only mode, and the local-compute adapter over the radius service surface. Last, the views and status of
+scripted scenarios against Node's own ``CommunityQueue`` (``parity/queue_views.mjs``).
 """
 from __future__ import annotations
 
@@ -468,6 +468,36 @@ def test_a_shutdown_during_a_launch_keeps_the_task_queued_instead_of_blocking_re
         task = g.own(job['id'])
         assert task['status'] == 'queued' and 'starting' not in task and 'backend_id' not in task
         assert (await g.stats())['recovery_blocked'] is False
+        await g.tick()
+        assert h.starts == ['local-compute:1']
+        g.dispose()
+    run(main())
+
+
+def test_a_launch_the_stop_refuses_before_the_last_write_keeps_the_task_queued(tmp_path):
+    """Python: the service host awaits the studies and the services between ``stop_scheduling`` and ``dispose``, so
+    the launch in flight at the stop can settle first, refused by the disposed service; it is still the stop's
+    launch, never an unconfirmed spawn that blocks the restart."""
+    async def main() -> None:
+        q, f = make(tmp_path, Stubs(kinds=('local-compute',)))
+        entered, release = held()
+
+        async def start(prepared: dict) -> dict:
+            entered.set()
+            await release.wait()
+            raise RuntimeError('计算服务正在重启')
+        f.adapters['local-compute'].start = start
+        job = (await q.submit('local-compute', {'n': 1}))['job']
+        dispatch = asyncio.ensure_future(q.tick())
+        await entered.wait()
+        q.stop_scheduling()
+        release.set()
+        await dispatch
+        q.dispose()
+        g, h = make(tmp_path, Stubs(kinds=('local-compute',)))
+        task = g.own(job['id'])
+        assert task['status'] == 'queued' and 'starting' not in task and 'backend_id' not in task
+        assert not g.unconfirmed and (await g.stats())['recovery_blocked'] is False
         await g.tick()
         assert h.starts == ['local-compute:1']
         g.dispose()

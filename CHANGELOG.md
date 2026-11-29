@@ -22,6 +22,9 @@ All notable user-visible, packaging and scientific-identity changes to EEGLayout
 
 ### Fixed
 
+- **A stop during a worker launch no longer blocks the next start.** When the service stopped while a computation's worker was being launched, the refused launch kept its spawn intent, and the next `eeglayoutlab serve` waited for `--clear-interrupted`. The queue now puts such a launch back in line, as Node's single-turn `dispose` did; a launch that recorded its worker is unchanged.
+- **A late Ctrl+C no longer changes how `serve` exits.** Once a stop has begun, `serve` ignores further SIGINT and SIGTERM until the process ends. A second Ctrl+C that came after the stop had finished, during the interpreter's exit, used to end the process by the signal (status -2, nothing printed) although the worker had been stopped and its records written.
+- **`serve` always reports what the installation lacks.** "The interface is not built" and "Model data is not installed yet" are printed before the runtime file announces the instance, so a stop during startup can no longer exit without them; they now precede the address line.
 - **Data and browser tiers no longer fail before their cache is seeded.** `data.yml` and `browser.yml` first look the default data cache up in a `probe` job; until it is seeded, pushes and nightly runs skip the tier with a notice in the run summary, and a manual run fails. The cached store now lives at `~/eeglayoutlab-data-store` in every workflow (it was under each runner's temporary directory, whose path differs between Linux and macOS, so a store seeded on Linux could not restore on macOS). The `dev` extra adds PyYAML, which the workflow test needs on CI.
 
 ### Scientific and identity changes

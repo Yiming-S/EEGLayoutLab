@@ -206,13 +206,22 @@ def _open_when_started(server: Any, url: str, open_page: Callable[[str], Optiona
 
 
 @contextlib.contextmanager
-def _signals(handler: Callable[[int, object], None]) -> Iterator[None]:
-    previous = {number: signal.signal(number, handler) for number in (signal.SIGINT, signal.SIGTERM)}
+def _signals(handler: Callable[[int, object], None], stopped: Callable[[], bool]) -> Iterator[None]:
+    """``handler`` takes SIGINT and SIGTERM inside; on leaving, the previous handlers come back unless ``stopped()``:
+    a stop that has begun leaves nothing for a later signal to stop, so the signals are then ignored until the process
+    exits. Put back, a Python handler is reset to the default action by the interpreter's finalization, and a second
+    Ctrl+C landing there would end the process by the signal after the stop had finished."""
+    numbers = (signal.SIGINT, signal.SIGTERM)
+    previous = {number: signal.signal(number, handler) for number in numbers}
     try:
         yield
     finally:
-        for number, old in previous.items():
-            signal.signal(number, old)
+        # Ignored first: a signal still pending is taken by ``handler`` when its handler is replaced, so it counts.
+        for number in numbers:
+            signal.signal(number, signal.SIG_IGN)
+        if not stopped():
+            for number, old in previous.items():
+                signal.signal(number, old)
 
 
 def _bind(port: int) -> socket.socket:
@@ -271,8 +280,16 @@ def _run(workspace: Workspace, root: str, static: str, port: int, browser: bool,
             servers[0].handle_exit(signal.SIGTERM, frame)
 
     try:
-        with _signals(stop):
+        with _signals(stop, stopping.is_set):
             bound = sock.getsockname()[1]
+            # What is missing from the installation is said before the runtime file announces this instance: a
+            # stop from then on (also while starting, which returns without printing) cannot lose it.
+            if not cache_only and (pathlib.Path(root) / 'data/packages.json').is_file() and not (
+                    pathlib.Path(root) / 'results/v2/current_multiregion_bank.json').is_file():
+                print("Model data is not installed yet; run 'eeglayoutlab data install' (or 'eeglayoutlab quickstart') "
+                      'before running calculations.', flush=True)
+            if export_root(static) is None:
+                print(f'The interface is not built ({static}); {_interface_hint(root, static)}', flush=True)
             try:
                 workspace.write_runtime(bound, tokens.launch, root)
             except WorkspaceError as error:
@@ -298,12 +315,6 @@ def _run(workspace: Workspace, root: str, static: str, port: int, browser: bool,
             print(f'Workspace: {workspace.path} (PID {os.getpid()}); press Ctrl+C to stop.', flush=True)
             if cache_only:
                 print('Cache only: stored results are served; new computations are refused.', flush=True)
-            elif (pathlib.Path(root) / 'data/packages.json').is_file() and not (
-                    pathlib.Path(root) / 'results/v2/current_multiregion_bank.json').is_file():
-                print("Model data is not installed yet; run 'eeglayoutlab data install' (or 'eeglayoutlab quickstart') "
-                      'before running calculations.', flush=True)
-            if export_root(static) is None:
-                print(f'The interface is not built ({static}); {_interface_hint(root, static)}', flush=True)
             if browser:
                 threading.Thread(target=_open_when_started, args=(server, url, workspace.write_open_page),
                                  name='open-browser', daemon=True).start()

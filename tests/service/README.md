@@ -244,8 +244,9 @@ workers; the Node references write only under their case roots and scratch direc
   check-abuse-limits.mjs and check-queue-maintenance.mjs (without the maintenance flag), check-reconciliation.mjs as
   startup recovery, check-cross-region-contract.mjs:124 and check-product-operations-integration.mjs:131. Then
   crash consistency of `queue.json`, corrupt files kept byte for byte, a failed last write at `dispose` kept for
-  the service, the boot id and `clear_interrupted` (for an unconfirmed spawn and for a recorded worker pid; a clock
-  set forward is no reboot), process-group liveness, the installation lock held by another workspace before the task
+  the service, a launch the stop refuses before that write (still queued, no unconfirmed spawn), the boot id and
+  `clear_interrupted` (for an unconfirmed spawn and for a recorded worker pid; a clock set forward is no reboot),
+  process-group liveness, the installation lock held by another workspace before the task
   is prepared or taken while it is prepared (the task stays queued, nothing is written), a record tree out of the
   root (Node's message, after the key check; a restart is not blocked), a hit's stored `finished_at` that is not a
   string, finalization from the completion callback, retention, `cache_only`, the statuses of

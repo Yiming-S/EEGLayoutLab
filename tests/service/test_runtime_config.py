@@ -20,7 +20,8 @@ from eeglayoutlab.jobs.runtime import (
 from eeglayoutlab.schemas import jsjson
 
 from .installed_support import (
-    DISTRIBUTION, ROOT_TREES, SITE, VERSION, environment, fake_prefix, links_in, needs_non_root, read_only, tree_state,
+    DISTRIBUTION, PYTHON_VERSION, ROOT_TREES, SITE, VERSION, environment, fake_prefix, links_in, needs_non_root,
+    read_only, tree_state,
 )
 
 CHECKOUT = Path(__file__).resolve().parents[2]
@@ -294,9 +295,9 @@ def test_the_installed_default_call_path(tmp_path):
 
 def test_the_fake_prefix_has_the_layout_of_design_0002(tmp_path):
     prefix = fake_prefix(tmp_path / 'P')
-    # R holds real files only; the one link of P is bin/python, to a file inside P.
+    # R holds real files only; the one link of P is bin/python, to the interpreter of the running X.Y inside P.
     assert links_in(prefix.root) == [] and links_in(prefix.site) == []
-    assert links_in(prefix.path) == ['bin/python'] and os.readlink(prefix.python) == 'python3.11'
+    assert links_in(prefix.path) == ['bin/python'] and os.readlink(prefix.python) == f'python{PYTHON_VERSION}'
     assert os.path.realpath(prefix.python).startswith(os.path.realpath(prefix.path) + '/')
     for tree in ROOT_TREES:
         assert (prefix.root / tree).is_dir()
@@ -306,9 +307,9 @@ def test_the_fake_prefix_has_the_layout_of_design_0002(tmp_path):
     metadata = (prefix.site / f'compact_eeg-{VERSION}.dist-info/METADATA').read_text(encoding='utf-8')
     assert f'Name: {DISTRIBUTION}\n' in metadata and f'Version: {VERSION}\n' in metadata
     assert sorted(path.name for path in prefix.site.glob('*-info')) == [
-        f'compact_eeg-{VERSION}.dist-info', 'cortech-0.1.dist-info', 'llvmlite-0.46.0-py3.11.egg-info',
+        f'compact_eeg-{VERSION}.dist-info', 'cortech-0.1.dist-info', f'llvmlite-0.46.0-py{PYTHON_VERSION}.egg-info',
         'nibabel-5.3.3.dist-info', 'numba-0.64.0.dist-info', 'numpy-2.3.0.dist-info', 'scipy-1.17.1.dist-info']
-    assert SITE == 'lib/python3.11/site-packages'
+    assert SITE == f'lib/python{PYTHON_VERSION}/site-packages'
     records = sorted(path.name for path in prefix.conda_meta.iterdir())
     assert 'history' in records and f'eeglayoutlab-{VERSION}-pyh4616a5c_0.json' in records
     assert all(name.endswith('.json') for name in records if name != 'history')

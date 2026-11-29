@@ -32,6 +32,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from typing import Any, Callable, Optional
 
 from eeglayoutlab.jobs.identity import UNDEFINED
@@ -348,8 +349,30 @@ class Fixture:
 async def bounded_aclose(*services: ReceptionJobs) -> None:
     """Each service's ``aclose()``, within ``SETTLE``: a fake child never exits by itself, so a job that a failed
     step (or a divergence from Node) leaves running fails the cleanup, chained to that failure, instead of hanging the
-    test; Node's driver only disposes."""
-    await asyncio.wait_for(asyncio.gather(*(service.aclose() for service in services)), SETTLE)
+    test; Node's driver only disposes. The chain is made here: from Python 3.12 ``wait_for`` (``asyncio.timeout``)
+    cancels the task and raises ``TimeoutError`` from that ``CancelledError``, which, thrown into the coroutine, is
+    not chained to the failure the caller's ``finally`` is handling (3.11 chained it), so the report would lose it."""
+    failure = sys.exc_info()[1]  # the failed step, when a ``finally`` runs this cleanup
+    try:
+        await asyncio.wait_for(asyncio.gather(*(service.aclose() for service in services)), SETTLE)
+    except asyncio.TimeoutError as timeout:
+        _chain_to(timeout, failure)
+        raise
+
+
+def _chain_to(error: BaseException, failure: Optional[BaseException]) -> None:
+    """Makes ``failure`` the context of the last exception in ``error``'s chain (``__cause__``, else
+    ``__context__``), unless it is in that chain already."""
+    if failure is None:
+        return
+    seen = set()
+    while error is not failure:
+        seen.add(id(error))
+        following = error.__cause__ or error.__context__
+        if following is None or id(following) in seen:
+            error.__context__ = failure
+            return
+        error = following
 
 
 # --- The parity cases ----------------------------------------------------------------------------------------------

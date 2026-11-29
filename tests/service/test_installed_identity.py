@@ -101,12 +101,14 @@ def test_environment_rows_order_closure_filter_and_interpreter_version(tmp_path)
     assert 'environment:conda-meta/history' not in rows
     assert f'environment:{SITE}/compact_eeg-{VERSION}.dist-info/METADATA' not in rows
 
-    # Site-packages path follows the running interpreter's X.Y version, not a literal python3.11.
-    alt_site = prefix.path / 'lib/python3.13/site-packages'
+    # Site-packages path follows the interpreter's X.Y version, not a literal python3.11: another version than the one
+    # running the tests (the fake prefix is laid out for that one, PYTHON_VERSION).
+    other = '3.13' if PYTHON_VERSION != '3.13' else '3.12'
+    alt_site = prefix.path / f'lib/python{other}/site-packages'
     shutil.copytree(prefix.site, alt_site)
-    shutil.move(alt_site / 'llvmlite-0.46.0-py3.11.egg-info', alt_site / 'llvmlite-0.46.0-py3.13.egg-info')
-    rows_313 = _environment_rows(str(prefix.path), python_version='3.13')
-    assert rows_313 == _expected_environment_rows('3.13')
+    shutil.move(alt_site / f'llvmlite-0.46.0-py{PYTHON_VERSION}.egg-info', alt_site / f'llvmlite-0.46.0-py{other}.egg-info')
+    rows_other = _environment_rows(str(prefix.path), python_version=other)
+    assert rows_other == _expected_environment_rows(other)
 
 
 def test_checkout_identity_and_integrity_are_unchanged_while_a_fake_prefix_exists(tmp_path):

@@ -900,12 +900,33 @@ def test_serve_clear_interrupted_resolves_an_unconfirmed_spawn(tmp_path):
     assert 'starting' not in jsjson.parse(queue.read_text(encoding='utf-8'))['tasks'][0]
 
 
+def test_the_stop_signals_stay_ignored_once_a_stop_has_begun():
+    """Leaving ``_signals`` puts the previous SIGINT and SIGTERM handlers back, unless a stop has begun: then both are
+    ignored, since the interpreter's finalization would reset a Python handler to the signal's default action."""
+    from eeglayoutlab.cli.main import _signals
+
+    numbers = (signal.SIGINT, signal.SIGTERM)
+    before = {number: signal.getsignal(number) for number in numbers}
+    try:
+        with _signals(lambda number, frame: None, lambda: False):
+            assert all(signal.getsignal(number) not in (before[number], signal.SIG_IGN) for number in numbers)
+        assert {number: signal.getsignal(number) for number in numbers} == before
+        with _signals(lambda number, frame: None, lambda: True):
+            pass
+        assert {number: signal.getsignal(number) for number in numbers} == dict.fromkeys(numbers, signal.SIG_IGN)
+    finally:
+        for number, old in before.items():
+            signal.signal(number, old)
+
+
 @needs_service
-@pytest.mark.parametrize('gap', [0.01, 0.05])
+@pytest.mark.parametrize('gap', [0.01, 0.05, pytest.param(None, id='held')])
 def test_ctrl_c_twice_still_stops_the_running_worker_and_writes_its_records(tmp_path, gap):
     """uvicorn takes a second SIGINT as a forced exit, which skips the lifespan's shutdown; ``serve`` passes every
     signal on as SIGTERM, and the first one stops the running worker at once, as Node's dispose does. So when
-    ``serve`` exits the worker's group is gone and its ``job.json`` is written."""
+    ``serve`` exits the worker's group is gone and its ``job.json`` is written. Held down (a SIGINT every 10 ms until
+    the process ends), Ctrl+C also lands after the stop has finished, the interpreter's finalization included, and
+    the exit status stays 0."""
     import httpx
 
     from eeglayoutlab.jobs.queue import group_alive
@@ -936,8 +957,15 @@ def test_ctrl_c_twice_still_stops_the_running_worker_and_writes_its_records(tmp_
                 pid = int(task['worker_pid']) if 'worker_pid' in task else None
         assert group_alive(pid)
         process.send_signal(signal.SIGINT)
-        time.sleep(gap)
-        process.send_signal(signal.SIGINT)
+        if gap is None:
+            deadline = time.monotonic() + 60
+            while process.poll() is None:
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+                process.send_signal(signal.SIGINT)
+        else:
+            time.sleep(gap)
+            process.send_signal(signal.SIGINT)
         _, err = process.communicate(timeout=60)
         assert process.returncode == 0, err
         assert 'Traceback' not in err and 'CancelledError' not in err, err

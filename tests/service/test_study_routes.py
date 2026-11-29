@@ -70,9 +70,10 @@ API_HEADERS = {'content-type': 'application/json; charset=utf-8', 'cache-control
                'x-eeg-api-version': '1'}
 UNAVAILABLE = 'Study storage or scientific input is unavailable.'
 CACHE_INVALID = 'Completed case failed scientific cache integrity checks.'
-# A read whose lstat meets study.json while a write renames the next revision over it sees the replaced file's link
-# count 0 (APFS does this) and is refused, in Node as here (ProjectStore's file check); polls read again.
-RACED = 'Project file failed integrity checks.'
+# A read of study.json while a write renames the next revision over it is refused, in Node as here (ProjectStore's
+# file check); polls read again. Its lstat sees the replaced file's link count 0 (APFS does this), or the replaced
+# file while its open meets the new one (ext4 does this: another inode on the descriptor).
+RACED = ('Project file failed integrity checks.', 'Project file changed while reading.')
 DEFERRED = 'The original queue deferred this case. Resume explicitly when resources are available.'
 
 
@@ -117,7 +118,7 @@ def until(client: Any, id: str, check: Any) -> dict:
     deadline = time.monotonic() + SETTLE
     while True:
         response = client.get(f'{S}/{id}')
-        if not (response.status_code == 409 and json_body(response)['error'] == RACED):
+        if not (response.status_code == 409 and json_body(response)['error'] in RACED):
             assert response.status_code == 200, response.text
             value = json_body(response)['study']
             if check(value):
@@ -288,6 +289,10 @@ def test_a_restart_pauses_a_running_study_and_only_an_explicit_resume_runs_it_on
         control(client, id, 'start')
         running = until(client, id, lambda value: value['cases'][0]['status'] == 'running')
         receipt = running['cases'][0]['receipt_id']
+        # The receipt is running from its spawn intent on; stop once its worker computes (its first progress line),
+        # not during the launch, which the stop would refuse (or put back in the queue).
+        target = f'/api/design-evaluation/jobs/{receipt}'
+        wait_for(lambda: json_body(client.get(target))['job']['progress'] > 0)
     stored = jsjson.parse((workspace / 'studies' / id / 'study.json').read_text(encoding='utf-8'))
     assert stored['status'] == 'running'
 

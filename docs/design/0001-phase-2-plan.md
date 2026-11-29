@@ -171,7 +171,7 @@ Known differences from Node:
 - **Routes.**
   - A kind without an adapter, and every kind of an application whose lifespan never ran, answers 404 `Unknown queue endpoint` before the body is read. Node applies the body limits first, and answers `任务不存在或不属于当前浏览器` for a receipt id under another kind.
   - There is no `POST /api/community/heartbeat`: Python answers 404 `Unknown community endpoint`. The interface sends it only to a host whose status counts visitors, so the Python service never gets it and the Node host's count and visit log stay as they were (R1).
-- **Shutdown.** Node exits at a second Ctrl+C, after its first one has sent the worker SIGTERM. Python stops the worker at the first signal too, then ignores further signals until the graceful shutdown (up to 5 s for open requests) and the worker's records are done.
+- **Shutdown.** Node exits at a second Ctrl+C, after its first one has sent the worker SIGTERM. Python stops the worker at the first signal too, then ignores further signals until the process exits, so the graceful shutdown (up to 5 s for open requests) and the worker's records are always done and the exit status stays 0.
 - **Not ported.** Owners, networks, visitors, their rate limits and caps, the resource gate, the custom queue directory and the operator maintenance mode (R1, R2, R6).
 
 Node 22 on Linux, CI's Node, was not run locally. The run path, the queue's adapter over it and the routes were not run on Linux: the Linux test host has no Pydantic, which the run path needs.
