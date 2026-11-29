@@ -19,6 +19,8 @@ stand-ins), over HTTP.
   and the queue's last writes (``close``, and after ``stop_soon``), later writes are 503 ``Project store is
   stopping.`` while reads still answer. Projects survive a restart; until the lifespan has started every project path
   is 404 ``Project endpoint not found.``.
+- Plan 0005 slice 3: a design evaluation of fewer than 64 electrodes is a library record with its bundle, but it is
+  refused as a project entry, with or without its names, until projects and deliveries take K layouts (slice 4).
 - Parity: ``project_steps`` against Node's composed service (``createLocalComputeService``) and the Python
   application on the same root give the same statuses, content types, ``Content-Disposition`` and bodies (ids,
   times, the token, access keys, the host's source files and the delivery manifest masked), the deliberate
@@ -66,6 +68,7 @@ STOPPING = 'Project store is stopping.'
 CHANGED = 'Project changed. Reload it before saving.'
 WRITE_TOKEN = 'Refresh the page before saving the project.'
 POLICY = 'Request rejected by access policy.'
+K_DESIGN = 'Only 64-electrode design evaluations can be saved in a project for now.'
 
 
 @pytest.fixture(scope='module')
@@ -235,6 +238,38 @@ def test_each_name_variant_survives_the_loss_of_its_annotation_in_snapshots_and_
     assert jsjson.parse(delivery['files'][1]['content'])['electrode_annotation']['electrode_names'] == names('A')
     assert [file['content'] for file in delivery['files'][1:]] == [file['content'] for file in exported['files'][1:]]
     assert cache.read_bytes() == before
+
+
+def test_a_design_evaluation_of_fewer_electrodes_is_refused_as_an_entry_with_or_without_names(tmp_path, workspace):
+    """Plan 0005 slice 3: a 16-point evaluation submitted with 16 names completes on the stand-in worker and is a
+    library record with its bundle. Projects and deliveries take 64-point design evaluations until slice 4, so its
+    attachment, bare or with its names, is refused with that reason (not as names that failed integrity checks)
+    before a snapshot is written; a 64-point evaluation is then saved with its names as before."""
+    site = project_compute_root(tmp_path / 'root')
+    design = DESIGN_REQUESTS['done']['design']
+    request = {**DESIGN_REQUESTS['done'],
+               'design': {**design, 'xyz_mm': design['xyz_mm'][:16], 'region_indices': [0] * 2 + [1] * 14}}
+    with projects(site['root'], workspace) as (app, client):
+        body = {'schema': 'design-submission/1', 'request': request, 'electrode_names': names('K')[:16]}
+        job = json_body(post(client, '/api/design-evaluation/jobs', body))['job']
+        assert poll(client, job['id'], kind='design-evaluation')['status'] == 'completed'
+        key = job['key']
+        bundle = answer(client.get(f'/api/local-compute/library/{key}/bundle'))
+        assert bundle['record']['layout']['xyzMm'] == request['design']['xyz_mm']
+
+        id = create(client)['project']['id']
+        for extra in ({}, {'annotation_id': job['annotation_id']}):
+            refusal(post(client, f'{P}/{id}/entries', {'revision': 1, 'kind': 'layout', 'record_id': key, **extra}),
+                    400, K_DESIGN)
+        project = answer(client.get(f'{P}/{id}'))['project']
+        assert (project['revision'], project['entries']) == (1, [])
+        assert list((workspace / 'projects' / id / 'snapshots').iterdir()) == []
+
+        cached = json_body(post(client, '/api/design-evaluation/jobs', envelope(DESIGN_REQUESTS['cached'], 'A')))['job']
+        named = attach(client, id, 1, kind='layout', record_id=site['design'], annotation_id=cached['annotation_id'])
+        assert named['entry']['summary']['electrode_count'] == 64
+        snapshot = answer(client.get(f'{P}/{id}/entries/{named["entry"]["id"]}'))['snapshot']
+        assert snapshot['electrode_annotation']['electrode_names'] == names('A')
 
 
 def test_the_export_is_an_uncached_attachment_within_the_delivery_bound(built, workspace):

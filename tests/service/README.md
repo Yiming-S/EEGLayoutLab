@@ -312,6 +312,10 @@ and scratch directories.
     environment, stdin and kills, and the `request.json`, `job.json` and `cache.json` trees. The one exception is
     B16: Python keeps a valid `cache.json` published first, and the publish-once case asserts it.
   - Usage: `node tests/service/parity/design_run.mjs <spec.json> <out.json>` (its header documents the steps).
+  - Plan 0005 slice 3, Python only: designs of 8 to 63 points in their canonical form and their refusals, Node's
+    refusals and messages for every 64-point request (`design_refusal` against `node_refusal`), studies kept at 64
+    points, a K-point result with one evaluated point per design point, and a K-point evaluation through the
+    service.
 - `test_annotations.py` (`ElectrodeAnnotations`, `design_submission`):
   - Ports of check-electrode-annotations.mjs:82, :100, :117, :135, :147 (below HTTP) and :212 (at the routes' body
     reader). They run on that file's fixture: a stub design adapter with Node's prepare, the workspace queue and
@@ -323,13 +327,16 @@ and scratch directories.
     difference: the library lists in a request thread); an `<id>.json` that disappears there is Node's 409 and 503.
   - `test_twenty_variants_do_not_bound_a_receipt`: the per-owner bound of 20 is dropped (R1), so one user's receipt
     takes Node's 100 per receipt; the :135 port asserts that the 101st is refused by the per-receipt bound.
-  - `parity/annotations.mjs` runs Node's `designSubmission` (2,879 envelopes) and `ElectrodeAnnotations` (1,840
+  - `parity/annotations.mjs` runs Node's `designSubmission` (2,910 envelopes) and `ElectrodeAnnotations` (1,840
     identities, 179 of them passed to `create`, 132 created) on the same inputs and owners. Node reads back the 130
     with a string key, and both hosts list their 125 distinct files; `test_parity_cases_reach_their_branches` pins
     these counts.
   - Values, ids, refusal messages and statuses, and file bytes must be equal. Each host must read the other's files
     back: Node given the owner, Python with slice 3's reader.
   - Usage: `node tests/service/parity/annotations.mjs <spec.json> <out.json>`.
+  - Plan 0005 slice 3, Python only: an envelope of a K-point design carries one name per point (else Node's 64,
+    with Node's message), and K-point annotations are created, read back and listed; the snapshot and delivery
+    check (`validate_electrode_annotation`) keeps 64 names until slice 4.
 - `test_key_parity.py`, the envelope:
   - Ports of check-electrode-annotations.mjs:73 and check-coordinate-review.mjs:122.
   - `key_parity_support.EnvelopeCases` runs the production adapter (`kinds.design_evaluation_adapter` over a
@@ -349,6 +356,8 @@ and scratch directories.
   - Node's 100 variants per receipt over HTTP; a restart that promotes an interrupted evaluation whose result was
     stored, with that record's finish time, and keeps failed one whose record names another identity (Node's
     reconciliation retains it); the health of a receipt whose annotation is gone or corrupted.
+  - Plan 0005 slice 3: a 16-point evaluation with 16 names runs to its stored record, which the library lists and
+    opens with its names and the reception layouts leave out; a 16-point `perturb` is refused.
   - `parity/compute_routes.mjs` runs the 63 steps of `compute_support.DESIGN_STEPS` on Node's composed service with
     its session pinned to the local owner. The answers, the design record tree and the six annotation files must be
     equal: Node writes them under R, the Python service under W. On a root whose configured mesh path has a NUL
@@ -688,6 +697,9 @@ directories.
     `manifest_sha256` masked after each file's SHA-256 is checked against its content), the design and reception
     trees and the project trees (Node's `Q/projects`, ours `W/projects`) must be equal, but for the deliberate
     differences of `compute_support.project_differences` (the list, sharing).
+  - Plan 0005 slice 3, Python only: a 16-point evaluation with 16 names is a library record with its bundle, but
+    it is refused as a project entry, bare or named, with 400 and the 64-electrode reason before a snapshot is
+    written; a 64-point evaluation is then saved with its names.
 - `test_legacy_import.py` (`server.legacy_import` and the command):
   - `legacy_support.build_q(base)` has Node's own stores write a synthetic Q: projects through `parity/projects.mjs`
     (a project with every kind of entry, a name annotation, comparison settings and a detached snapshot; an empty

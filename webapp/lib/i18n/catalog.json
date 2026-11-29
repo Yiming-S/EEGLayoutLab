@@ -5321,6 +5321,10 @@
     "source": "核对64点坐标与前向模型",
     "en": "Checking the 64-point coordinates and forward model"
   },
+  "server.a99edc437934": {
+    "source": "核对{{0}}点坐标与前向模型",
+    "en": "Checking the {{0}}-point coordinates and forward model"
+  },
   "server.cb0068e3f615": {
     "source": "该布局含未通过外部表面筛选的电极，请使用新版布局或修改坐标。",
     "en": "This layout contains electrodes that failed external-surface screening. Use a newer layout or edit the coordinates."

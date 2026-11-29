@@ -49,7 +49,7 @@ class Case:
     id: str
     command: str
     options: tuple[str, ...]
-    design: Optional[str] = None  # 'standard64' or the id of a 64-channel search case
+    design: Optional[str] = None  # 'standard64' or the id of a search case (64 or, since slice 3, K electrodes)
 
 
 K64_CASES: tuple[Case, ...] = (

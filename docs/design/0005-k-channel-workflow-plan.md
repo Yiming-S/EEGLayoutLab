@@ -1,6 +1,6 @@
 # 0005 — Every step for 8–64-channel layouts, in slices
 
-- **Status:** accepted on 2026-11-28 with every recommended default (decisions K1–K12); slices 0–2 done
+- **Status:** accepted on 2026-11-28 with every recommended default (decisions K1–K12); slices 0–3 done
 - **Date:** 2026-11-28
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), decision 8 (identity changes); [0003 — The identity change at 1.0](0003-identity-at-1.0.md); [phase 3 plan](0001-phase-3-plan.md), rules for every slice
 
@@ -148,22 +148,31 @@ Slices 0–2 come first: every later slice needs the divergence list, the baseli
 
 - `design_evaluation.py` accepts 8–64 distinct points, with region labels for 1/2/3/4/6 regions and at least 2 electrodes per region (K4).
 - K layouts are scored with the search's definitions for field and sensitivity, so evaluating a search result reproduces those two scores (K3):
-  - field and sensitivity: `LayoutSearchMetrics` on the candidate rows stacked onto the bank, with `count=K`;
+  - field and sensitivity: `LayoutSearchMetrics` on the K candidate rows stacked onto the 64 standard64 reference rows, scored as rows 0…K−1 with `count=K`. The engine needs at least 64 rows. The reference rows exist for every layout, including new coordinates off the bank and other heads (whose mapped reference takes their place), and need no copy of the 5,387-row bank. The engine centres its rows by their mean, which neither score sees (the field uses reference-free contrasts, the sensitivity bipolar differences), so both equal those of the same rows inside the bank;
   - localization: `evaluate_grid_localization(expected_electrodes=K)` with design evaluation's own seeded stream, as for 64 today. Search and evaluation localization therefore differ by Monte Carlo noise, as they already do at 64 (example 2: 0.3111 against 0.3101);
   - `brain_background` noise and `mismatch_field_retention`: generalized from `helmert_contrast(64)` and `np.eye(64)` to K.
 - Head mapping (`head_space`) handles K points with the same screens.
 - The Python schemas (`schemas/design_evaluation.py`, `submission.py`) and result validators (`jobs/design_result.py`) accept K. Refusals keep their messages for K=64.
+- Electrode-name annotations (`jobs/annotations.py`) take one name per point: the submission envelope, new annotation files and stored ones (moved here from slice 4).
 - **Checks:**
   - every K-electrode search of the baseline evaluates to its own field and sensitivity within 1e-9, and to a localization within the seed spread;
   - the K=64 baseline is unchanged.
+- **Done on 2026-11-28.**
+  - **Worker.** `design_evaluation.py` takes 8–63 distinct points under K4's region rule; 64 points keep every check and message, the balanced allocation included. `layout_engine` stacks the K rows onto the reference rows (above). `localization_covariance` gives `brain_background` a K×K sensor term; its background scale stays calibrated at the 64-row reference, so every layout sees the same physical background. `mismatch_field_retention` contrasts K candidate rows (K−1 dimensions) against the 64-row reference target. Direct FEM for K points holds the native lock and publishes no reception fields, since signal simulation takes 64 channels until slice 8. A 64-point request runs the same operations as before. Position offsets and robustness refuse K < 64 with a message.
+  - **Service.** `schemas.design_evaluation` and `submission`, `jobs.design_result` (`design_refusal`; `node_refusal` stays Node's check), `core.design_file.validate_design`, the annotations, `eeglayoutlab evaluate` and `eeglayoutlab design` (from a K search run or a K design JSON) accept K designs with one name per point. Studies, the importers and signal simulation stay 64-point; K design records are left out of the reception layouts. A K design record is refused as a project entry, with or without its names, by 400 "Only 64-electrode design evaluations can be saved in a project for now." (`workspace_projects.resolve_snapshot`), so no K design record reaches a snapshot or delivery before slice 4; K-electrode searches are saved in projects as before. The result format stays `design-evaluation/1`, with no new keys.
+  - **Divergences.** `formats/design-evaluation.mjs` gained 61 K variants. The 30 that Python accepts (24 requests, 6 envelopes) are listed in `divergences.json`. The 31 that both refuse need no entry; their K messages are tested in Python. Two existing corpus variants (`xyz-63`, `xyz-65`) and the existing hand-made 63-point request of `test_library_messages.py` stay refused, now with the K message (`K_MESSAGES` and `_departures` there).
+  - **Identity (K1).** `design_evaluation.py` is a key input, so the keys of `D`, and of `E`, `V2` and `St` built on it, change, K=64 included; `Rad` and `V1` do not, and no top-level `src/compact_eeg/*.py` changed. `identity_inputs.json` is updated.
+  - **Baseline.** On `artifacts/qa-k-channel-2026-11-28` the 14 slice 0 cases matched bit for bit. `k64_baseline.py --add`, which records only missing cases and leaves recorded ones byte for byte, added 16: the K=8 layout under iid, `spatial_20`, `brain_background`, `skull_x2` and `ixi002`, K=16 under iid, and both under iid with seeds 1–5. Re-evaluated, the K=8 and K=16 searches give their own field (relative differences 1.8e-16 and 1.3e-14) and sensitivity (equal). Their localization, 0.2068 and 0.2355, lies within the evaluation's seed spread: seeds 1–5 give 0.186–0.216 (sd 0.013) and 0.225–0.269 (sd 0.019).
+  - **Interface.** It keeps refusing K designs until slice 4. The worker's progress message now names the electrode count (`核对{k}点坐标与前向模型`), and `test:i18n` translates every worker message, so `webapp/lib/i18n/catalog.json` has its template entry; the generated TypeScript types changed only in a comment.
+  - **Checks.** pytest outside `data_bundle` and `native_runtime`: 55,057 tests, none failed. `test_k64_baseline.py` on the scratch root: 40 passed (30 cases, the 2 consistency checks, the examples and the file checks). The interface's typecheck, lint, `test:fast` (739 passed, none failed) and `test:i18n` pass; its build and browser check were not run.
 
 ### Slice 4 — K layouts in the interface: import, names, export
 
-- **Validation and import.** `webapp/lib/design-decision.ts` `validateDesign`, the importers (`bids-electrodes.ts`, `head-frame-import.ts`, `core/bids.py`, `core/montage.py`, `core/design_file.py`) and `head-registration.ts` accept 8–64 points.
-- **Names.** The default is the nearest unused 10-05 label of the Ernie cap, editable. Annotations (`annotations/electrode-names.mjs`, `jobs/annotations.py`) accept K names.
+- **Validation and import.** `webapp/lib/design-decision.ts` `validateDesign`, the importers (`bids-electrodes.ts`, `head-frame-import.ts`, `core/bids.py`, `core/montage.py`, the CSV parser of `core/design_file.py`) and `head-registration.ts` accept 8–64 points. The service's `validate_design` takes K designs since slice 3.
+- **Names.** The default is the nearest unused 10-05 label of the Ernie cap, editable. The service's annotations take K names since slice 3; the frozen Node module (`annotations/electrode-names.mjs`) is not extended (K2).
 - **Export and sharing.**
   - The saved-layout export menu (`lib/layout-exports.ts`) offers design JSON, BIDS, MNI, MNE and EEGLAB for K.
-  - Projects and deliveries (`research-delivery-format.mjs`, `project-snapshot-view.ts`) accept K.
+  - Projects and deliveries (`research-delivery-format.mjs`, `project-snapshot-view.ts`, and the snapshot annotation check `validate_electrode_annotation`) accept K, and the service's project entry refusal of K design records (slice 3, `workspace_projects.resolve_snapshot`) is lifted.
   - The "only 64" note in `saved-layout-details.tsx:96` is removed.
 
 ### Slice 5 — position offsets for K

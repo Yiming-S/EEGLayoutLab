@@ -195,14 +195,19 @@ exports remain available. The HTTP rules of both versions are the
 rejection messages.
 
 The design object uses `schema: eeg-electrode-design/1`,
-`coordinate_system: ernie_native_mm`, and `unit: mm`. It contains 64 distinct
-finite `xyz_mm` triples, with absolute coordinate values at most 500 and at least
-4 mm spacing (existing numerical comparison tolerance: 1e-7 mm), plus 64
-`region_indices` with balanced zero-based allocation to 1, 2, 3, 4, or 6 regions.
-The HTTP normalizer copies the listed design fields and sets `name` to the first
-100 characters of a string, or the existing default `导入布局`. Additional design
-metadata is not forwarded. Unknown fields in the top-level request are rejected.
-Coordinates must already refer to the Ernie native model space.
+`coordinate_system: ernie_native_mm`, and `unit: mm`. It contains 8 to 64
+distinct finite `xyz_mm` triples, with absolute coordinate values at most 500 and
+at least 4 mm spacing (existing numerical comparison tolerance: 1e-7 mm), plus
+one `region_indices` label per point, numbered from zero, for 1, 2, 3, 4, or 6
+regions. A 64-point design keeps the balanced allocation. A design of 8 to 63
+points (plan 0005, slice 3) may use any allocation with at least 2 electrodes
+per region, and is evaluated only: `perturb` and `robustness` take 64-point
+designs until slices 5 and 6, and the frozen Node host refuses such designs
+(`tests/schema_parity/divergences.json`). The HTTP normalizer copies the listed
+design fields and sets `name` to the first 100 characters of a string, or the
+existing default `导入布局`. Additional design metadata is not forwarded.
+Unknown fields in the top-level request are rejected. Coordinates must already
+refer to the Ernie native model space.
 
 A robustness study evaluates one design in explicit cases, each normalized as a
 design-evaluation request (`evaluate`, or `perturb` for `grid_displacements`)
@@ -213,7 +218,8 @@ seed and one radius and takes no conductivity scenario. The title (default
 `Robustness study`) is trimmed, not blank and at most 200 UTF-16 units; notes
 are at most 2000. The design's `electrode_names` and `source_metadata` are kept
 as the study's annotation, outside every request (a source without names gets
-`E1`–`E64`). The HTTP rules are the `robustness-study` format of
+`E1`–`E64`). Studies take 64-point designs until plan 0005 slice 6. The HTTP
+rules are the `robustness-study` format of
 `eeglayoutlab.schemas`, whose canonical value is the normalized study;
 `eeglayoutlab.jobs.studies.normalize_study_input` also gives Node's rejection
 messages.
