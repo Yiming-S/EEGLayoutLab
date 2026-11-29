@@ -392,7 +392,8 @@ def _check(record: Any) -> None:
         if (not _same(field('index', UNDEFINED), index) or not _sha(field('key', UNDEFINED))
                 or not _includes(CASE_STATUSES, field('status', UNDEFINED))
                 or not (receipt is None or valid_project_id(receipt))
-                or jsjson.stringify(normalize_design_request(request)) != _stringify(request)):
+                # A study's requests are 64-point designs, as normalize_study_input makes them (plan 0005 slice 6).
+                or jsjson.stringify(normalize_design_request(request, k_channels=False)) != _stringify(request)):
             raise _Invalid()
         if (_stringify(_get(request, 'design')) != _stringify(get('design', UNDEFINED))
                 or _stringify(_get(request, 'noise_model')) != _stringify(get('noise_model', UNDEFINED))

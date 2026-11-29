@@ -88,8 +88,9 @@ HELP = """EEGLayoutLab command line
   eeglayoutlab design FILE... [--name NAME] [--regions 1|2|3|4|6] [--unit mm|cm|m] --out DESIGN.json
       Build a design from coordinate files: a BIDS pair (Ernie native, MNI, or a head frame
       such as CapTrak with NAS/LPA/RPA landmarks), an MNE .elc or EEGLAB .sfp file, a 10-05
-      name list, the layout CSV, a design JSON, or a 64-channel balanced search run. Head-frame,
-      .elc and .sfp coordinates are registered onto Ernie's scalp by their landmarks.
+      name list, the layout CSV, a design JSON (8–64 electrodes), or a completed 8–64-channel
+      search run. Head-frame, .elc and .sfp coordinates are registered onto Ernie's scalp by
+      their landmarks; these files and the CSV need 64 electrodes.
       --regions assigns balanced spatial regions to files without a region column;
       --unit gives the unit of an .sfp file, which declares none.
 
@@ -103,8 +104,9 @@ HELP = """EEGLayoutLab command line
       [--action evaluate|perturb] [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
       [--conductivity skull_x0.5|skull_x2] [--head HEAD_ID] [--robustness standard/1]
       [--data-prior PRIOR.json] --out-dir DIR
-      Score fixed coordinates, as /api/design-evaluation does. --robustness adds electrode
-      dropout, unequal electrode noise and cap re-placement (evaluate on Ernie only).
+      Score fixed coordinates (8–64 electrodes), as /api/design-evaluation does. --robustness adds
+      electrode dropout, unequal electrode noise and cap re-placement (evaluate on Ernie only).
+      --action perturb and --robustness need 64 electrodes.
       --data-prior applies a prior from the prior command (replaces --noise; Ernie only).
 
   eeglayoutlab search REQUEST.json... [--data-prior PRIOR.json] --out-dir DIR
@@ -314,7 +316,9 @@ def _resolved_root(explicit: Optional[str]) -> str:
 
 
 def _exportable_layout(raw: Any) -> tuple[dict[str, Any], bool, str]:
-    """Validates either a 64-point ``eeg-electrode-design/1`` or a completed 8–64-channel ``radius-search`` run."""
+    """Validates either an 8–64-point ``eeg-electrode-design/1`` or a completed 8–64-channel ``radius-search`` run.
+    A design of fewer than 64 points (plan 0005 slice 3) is exported as a search run of that size is, with the
+    region description of any allocation."""
     if isinstance(raw, dict) and raw.get('schema') == RUN_SCHEMA and raw.get('service') == 'radius-search':
         request = raw.get('request') if isinstance(raw.get('request'), dict) else {}
         result = raw.get('result') if isinstance(raw.get('result'), dict) else {}
@@ -359,7 +363,10 @@ def _exportable_layout(raw: Any) -> tuple[dict[str, Any], bool, str]:
         if total == 64 and not is_adaptive:
             return validate_design(doc), True, REGION_DESCRIPTION
         return doc, False, _SPARSE_REGION_DESCRIPTION
-    return validate_design(raw), True, REGION_DESCRIPTION
+    design = validate_design(raw)
+    if len(design['xyz_mm']) < 64:
+        return design, False, _SPARSE_REGION_DESCRIPTION
+    return design, True, REGION_DESCRIPTION
 
 
 def design_from(files: Sequence[str], options: dict[str, str]) -> dict[str, Any]:

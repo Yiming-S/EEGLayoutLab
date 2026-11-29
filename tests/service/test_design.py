@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import re
 import sys
+from typing import Any
 
 import pytest
 
@@ -659,6 +660,187 @@ def test_a_real_worker_process_completes_fails_and_stops_through_the_transport(t
         finally:
             # A failed step must not leave the held worker behind: dispose stops it before the loop closes.
             await asyncio.wait_for(service.aclose(), SETTLE)
+    run(scenario())
+
+
+# --- K-point designs (plan 0005 slice 3) -----------------------------------------------------------------------------
+
+def k_design(count: int, regions: Any = None, **members: Any) -> dict:
+    """A K-point design on a 6 mm grid, two balanced regions unless ``regions`` is given."""
+    return {**DESIGN, 'name': f'K{count}', 'xyz_mm': [[(i % 8) * 6, (i // 8) * 6, 0] for i in range(count)],
+            'region_indices': [i % 2 for i in range(count)] if regions is None else regions, **members}
+
+
+def k_request(count: int, regions: Any = None, **members: Any) -> dict:
+    return {**REQUEST, 'design': k_design(count, regions), **members}
+
+
+def k_result(request: dict, **members: Any) -> dict:
+    return baseline_result(request, **{'evaluated_xyz_mm': [list(p) for p in request['design']['xyz_mm']], **members})
+
+
+@pytest.mark.parametrize('count, regions', [
+    (8, None), (8, [0] * 8), (12, [i % 6 for i in range(12)]), (16, [0] * 3 + [1] * 13), (16, [2, 2, 1, 1, 0, 0] + [0] * 10),
+    (24, [i % 4 for i in range(24)]), (48, [i % 3 for i in range(48)]), (63, None),
+])
+def test_k_point_requests_are_accepted_in_their_canonical_form(count, regions):
+    from eeglayoutlab.jobs.design_result import design_refusal, node_refusal
+    from eeglayoutlab.schemas.design_evaluation import canonical_json
+    from eeglayoutlab.schemas.registry import REQUEST_FORMATS
+
+    raw = k_request(count, regions, noise_model={'kind': 'iid'}, robustness=False)
+    raw['design'] = {**raw['design'], 'extra': 1}
+    request = canonical(raw)
+    # Node's key order and members; defaults left out, unknown design fields dropped, as at 64.
+    assert list(request) == ['action', 'design', 'radius_mm', 'seed']
+    assert list(request['design']) == ['schema', 'coordinate_system', 'unit', 'name', 'xyz_mm', 'region_indices']
+    assert request['design']['xyz_mm'] == raw['design']['xyz_mm']
+    assert request['design']['region_indices'] == raw['design']['region_indices']
+    assert canonical_json(request) == jsjson.stringify(request) == canonical_json(raw)
+    assert design_refusal(raw) is None and node_refusal(raw) == '需要64个互异的有限坐标'
+    assert REQUEST_FORMATS['design-evaluation'].normalize(raw) == {'request': request}
+    for extra in ({'noise_model': {'kind': 'spatial', 'rho': 0.5, 'length_mm': 20}},
+                  {'noise_model': {'kind': 'brain_background', 'fraction': 0.5}},
+                  {'conductivity_scenario': 'skull_x2'}, {'head_id': 'ixi002'}):
+        assert canonical({**raw, **extra}) == {**request, **extra}
+
+
+K_REFUSALS = [
+    ('7 points', k_request(7), '需要8–64个互异的有限坐标'),
+    ('65 points', {**REQUEST, 'design': {**k_design(65), 'region_indices': [i % 2 for i in range(65)]}},
+     '需要8–64个互异的有限坐标'),
+    ('no points', k_request(0, []), '需要8–64个互异的有限坐标'),
+    ('duplicate', {**REQUEST, 'design': {**k_design(16), 'xyz_mm': [[0, 0, 0]] + k_design(16)['xyz_mm'][:15]}},
+     '需要8–64个互异的有限坐标'),
+    ('point over 500', {**REQUEST, 'design': {**k_design(16), 'xyz_mm': [[501, 0, 0]] + k_design(16)['xyz_mm'][1:]}},
+     '需要8–64个互异的有限坐标'),
+    ('15 labels', k_request(16, [i % 2 for i in range(15)]), '需要16个区域标签'),
+    ('64 labels', k_request(16, [i % 2 for i in range(64)]), '需要16个区域标签'),
+    ('1-electrode region', k_request(16, [0] * 15 + [1]), '每个区域至少需要2个电极'),
+    ('1-electrode region of 4', k_request(8, [0, 0, 0, 1, 1, 2, 2, 3]), '每个区域至少需要2个电极'),
+    ('5 regions', k_request(16, [i % 5 for i in range(16)]), '区域编号错误'),
+    ('one-based', k_request(16, [1 + i % 2 for i in range(16)]), '区域编号错误'),
+    ('spacing', {**REQUEST, 'design': {**k_design(16), 'xyz_mm': [[i * 3.9, 0, 0] for i in range(16)]}},
+     '最小直线点距需达到4 mm'),
+    ('perturb', k_request(16, action='perturb'), '网格偏移目前只用于64点布局'),
+    ('perturb at 63', k_request(63, action='perturb', radius_mm=10), '网格偏移目前只用于64点布局'),
+    ('robustness', k_request(16, robustness='standard/1'), '稳健性评价目前只用于64点布局'),
+    ('robustness at 63', k_request(63, robustness='standard/1'), '稳健性评价目前只用于64点布局'),
+    # Node's option checks come first, as at 64; then the action, radius and seed before the K rules.
+    ('perturb with robustness', k_request(16, action='perturb', robustness='standard/1'),
+     '稳健性评价只用于坐标评价，不用于网格偏移'),
+    ('perturb with a bad radius', k_request(16, action='perturb', radius_mm=4), '计算动作、偏移或种子无效'),
+    ('unknown robustness', k_request(16, robustness='standard/2'), '不支持的稳健性协议'),
+    ('prior with head', k_request(16, data_prior={'region_gain': [1] * 7, 'rho': 0, 'length_mm': None},
+                                  head_id='ixi002'), '数据先验只定义在Ernie头模上'),
+]
+
+
+@pytest.mark.parametrize('label, raw, message', K_REFUSALS, ids=[case[0] for case in K_REFUSALS])
+def test_k_point_refusals_carry_their_messages(label, raw, message):
+    from eeglayoutlab.jobs.design_result import design_refusal
+    from eeglayoutlab.schemas.registry import REQUEST_FORMATS
+
+    with pytest.raises(DesignResultError) as caught:
+        canonical(raw)
+    assert str(caught.value) == message == design_refusal(raw)
+    with pytest.raises(ValueError):
+        REQUEST_FORMATS['design-evaluation'].normalize(raw)
+
+
+def test_64_point_requests_keep_nodes_refusals_and_messages():
+    """``design_refusal`` is ``node_refusal`` on every 64-point request (and coordinates that are not an array):
+    Node's balanced regions, its label count, its numbering and its own message for a perturbation and a robustness
+    block of a K-point request do not apply at 64."""
+    from eeglayoutlab.jobs.design_result import design_refusal, node_refusal
+
+    points = DESIGN['xyz_mm']
+    cases = [
+        REQUEST, PERTURB, ROBUST, {**REQUEST, 'design': {**DESIGN, 'region_indices': [0] * 40 + [1] * 24}},
+        {**REQUEST, 'design': {**DESIGN, 'region_indices': [0] * 62 + [1] * 2}},
+        {**REQUEST, 'design': {**DESIGN, 'region_indices': [i % 2 for i in range(63)]}},
+        {**REQUEST, 'design': {**DESIGN, 'region_indices': [i % 5 for i in range(64)]}},
+        {**REQUEST, 'design': {**DESIGN, 'xyz_mm': [points[1]] + points[1:]}},
+        {**REQUEST, 'design': {**DESIGN, 'xyz_mm': 'x'}}, {**REQUEST, 'design': {**DESIGN, 'xyz_mm': None}},
+        {**REQUEST, 'design': {key: value for key, value in DESIGN.items() if key != 'xyz_mm'}},
+        {**REQUEST, 'design': {**DESIGN, 'xyz_mm': [[i * 3.9, 0, 0] for i in range(64)]}},
+        {**PERTURB, 'radius_mm': 4}, {**ROBUST, 'robustness': 'standard/2'},
+    ]
+    messages = [node_refusal(raw) for raw in cases]
+    assert [design_refusal(raw) for raw in cases] == messages
+    assert messages == [None, None, None, '区域分配须均衡，总数64', '区域分配须均衡，总数64', '需要64个区域标签',
+                        '区域编号错误', '需要64个互异的有限坐标', '需要64个互异的有限坐标', '需要64个互异的有限坐标',
+                        '需要64个互异的有限坐标', '最小直线点距需达到4 mm', '计算动作、偏移或种子无效', '不支持的稳健性协议']
+    for raw, message in zip(cases, messages):
+        if message is not None:
+            with pytest.raises(DesignResultError, match=f'^{message}$'):
+                canonical(raw)
+
+
+def test_robustness_studies_keep_64_point_designs():
+    """Studies take Node's designs only until slice 6: ``k_channels=False`` refuses a K-point design with Node's
+    message, and so does ``normalize_study_input``."""
+    from eeglayoutlab.jobs.design_result import normalize_design_request
+    from eeglayoutlab.jobs.studies import StudyError, normalize_study_input
+
+    assert normalize_design_request(REQUEST, k_channels=False) == canonical(REQUEST)
+    with pytest.raises(DesignResultError, match='^需要64个互异的有限坐标$'):
+        normalize_design_request(k_request(16), k_channels=False)
+    for protocol, cases in (('noise_seeds', [{'seed': 1, 'radius_mm': 6}]),
+                            ('heads', [{'head_id': 'ixi002', 'seed': 1, 'radius_mm': 6}]),
+                            ('grid_displacements', [{'seed': 1, 'radius_mm': 6}])):
+        with pytest.raises(StudyError, match='^需要64个互异的有限坐标$'):
+            normalize_study_input({'protocol': protocol, 'design': k_design(16), 'cases': cases})
+
+
+def test_a_k_point_result_has_one_evaluated_point_per_design_point():
+    for count in (8, 16, 63):
+        request = canonical(k_request(count))
+        validate_design_result(k_result(request), request)
+        head = canonical(k_request(count, head_id='ixi002'))
+        validate_design_result(k_result(head, forward_mode='head_scalp_node_table'), head)
+        points = request['design']['xyz_mm']
+        for evaluated in (points[:-1], points + [[100, 100, 100]], DESIGN['xyz_mm'],
+                          [[x + 3, y, z] for x, y, z in points]):
+            with pytest.raises(DesignResultError, match='^结果投影坐标无效$'):
+                validate_design_result(k_result(request, evaluated_xyz_mm=evaluated), request)
+        moved = [[x + 1, y, z] for x, y, z in points]
+        validate_design_result(k_result(request, evaluated_xyz_mm=moved, projection_max_mm=1), request)
+        with pytest.raises(DesignResultError, match='^投影距离与实际坐标不一致$'):
+            validate_design_result(k_result(request, evaluated_xyz_mm=moved), request)
+        # A K result carries no trials and no robustness block: neither can be requested.
+        with pytest.raises(DesignResultError, match='^偏移试验不完整$'):
+            validate_design_result(k_result(request, trials=[perturbation(0)]), request)
+        with pytest.raises(DesignResultError, match='^稳健性结果无效$'):
+            validate_design_result(k_result(request, robustness=robustness_block()), request)
+        with pytest.raises(DesignResultError, match='身份错误'):
+            validate_design_result(k_result(canonical(k_request(count, seed=7))), request)
+    # 64 points are unchanged: 63 evaluated points fail.
+    with pytest.raises(DesignResultError, match='^结果投影坐标无效$'):
+        validate_design_result(baseline_result(evaluated_xyz_mm=DESIGN['xyz_mm'][:63]), REQUEST)
+
+
+def test_a_k_point_evaluation_runs_through_the_service(tmp_path):
+    """A K-point request is submitted, runs on the fake child with its own canonical request as input, and its
+    K-point result is cached and found again."""
+    async def scenario():
+        fixture = Fixture(tmp_path)
+        service, children = fixture.service, fixture.children
+        request = canonical(k_request(16))
+        try:
+            first = await service.submit(k_request(16))
+            assert first['job']['status'] == 'running'
+            assert jsjson.parse(b''.join(children[0].inputs).decode('utf-8')) == request
+            children[0].stdout(jsjson.stringify({'type': 'result', 'result': k_result(request)}) + '\n')
+            children[0].close(0)
+            await done(service)
+            cached = await service.submit(k_request(16))
+            assert cached['job']['cached'] is True and cached['job']['result']['evaluated_xyz_mm'] == request['design']['xyz_mm']
+            with pytest.raises(DesignResultError, match='^网格偏移目前只用于64点布局$'):
+                await service.submit(k_request(16, action='perturb'))
+            assert len(children) == 1
+        finally:
+            service.dispose()
     run(scenario())
 
 

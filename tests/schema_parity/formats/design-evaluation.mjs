@@ -276,3 +276,82 @@ for (const [label, value] of Object.entries({ empty: {}, array: [], string: 'x',
   add(`envelope-source-${label}`, envelope({ source_metadata: value }));
 add('envelope-source-with-invalid-names', envelope({ source_metadata: SOURCES.v1, electrode_names: LABELS.slice(1) }));
 add('envelope-source-with-invalid-request', envelope({ source_metadata: SOURCES.v1, request: request({ seed: -1 }) }));
+
+// K-point designs (plan 0005 slice 3, decision K4) -----------------------------------------------------------------
+// Node accepts only 64 points. The variants Python accepts are listed in ../divergences.json with Python's canonical
+// text; those both refuse need no entry. Envelopes of a K-point design are all accepted ones: Node's designSubmission
+// asks for 64 names where Python asks for one per point, so a refused K envelope would differ before the request is
+// read (tests/service/test_annotations.py compares that step); refused K envelopes are tested in Python only.
+const gridK = (k, spacing = 5) => Array.from({ length: k }, (_, i) => [(i % 8) * spacing, Math.floor(i / 8) * spacing, 0]);
+const balancedK = (k, r) => Array.from({ length: k }, (_, i) => i % r);
+const kRequest = (k, overrides = {}, designOverrides = {}) =>
+  request(overrides, { name: `K${k} variant`, xyz_mm: gridK(k), region_indices: balancedK(k, 2), ...designOverrides });
+const K_ACCEPTED = {
+  'k8': kRequest(8),
+  'k8-one-region': kRequest(8, {}, { region_indices: balancedK(8, 1) }),
+  'k12-six-regions': kRequest(12, {}, { region_indices: balancedK(12, 6) }),
+  'k16-uneven': kRequest(16, {}, { region_indices: counts([3, 13]) }),
+  'k16-minimum-region': kRequest(16, {}, { region_indices: counts([2, 2, 12]) }),
+  'k16-unsorted-labels': kRequest(16, {}, { region_indices: [1, 0, 2, 2, 1, 0, 3, 3, 0, 1, 2, 3, 0, 0, 0, 1] }),
+  'k24-four-regions': kRequest(24, {}, { region_indices: balancedK(24, 4) }),
+  'k32-spacing-exact4': kRequest(32, {}, { xyz_mm: gridK(32, 4) }),
+  'k48-three-regions': kRequest(48, {}, { region_indices: balancedK(48, 3) }),
+  'k63': kRequest(63),
+  'k16-float-spellings': kRequest(16, { radius_mm: raw('6.0'), seed: raw('2.026e3') },
+    { xyz_mm: gridK(16).map(p => p.map(v => raw(`${v}.0`))), region_indices: balancedK(16, 2).map(v => raw(`${v}e0`)) }),
+  'k16-minus-zero': kRequest(16, {}, { xyz_mm: gridK(16).map((p, i) => (i ? p : [raw('-0'), 0, raw('-0.0')])) }),
+  'k16-name-default': kRequest(16, {}, { name: 5 }),
+  'k16-extra-design-field': kRequest(16, {}, { extra: { a: 1 } }),
+  'k16-spatial': kRequest(16, { noise_model: SPATIAL }),
+  'k16-brain': kRequest(16, { noise_model: BRAIN }),
+  'k16-iid': kRequest(16, { noise_model: { kind: 'iid' } }),
+  'k16-scenario': kRequest(16, { conductivity_scenario: 'skull_x0.5' }),
+  'k16-head': kRequest(16, { head_id: 'ixi002' }),
+  'k16-prior': kRequest(16, { data_prior: PRIOR }),
+  'k16-robustness-false': kRequest(16, { robustness: false }),
+  'k16-robustness-empty': kRequest(16, { robustness: '' }),
+  'k16-robustness-null': kRequest(16, { robustness: null }),
+  'k16-radius10-seed9999': kRequest(16, { radius_mm: 10, seed: 9999 }),
+};
+for (const [label, value] of Object.entries(K_ACCEPTED)) add(label, value);
+const K_REFUSED = {
+  'k7': kRequest(7),
+  'k1': kRequest(1, {}, { region_indices: [0] }),
+  'k0': kRequest(0, {}, { region_indices: [] }),
+  'k16-one-electrode-region': kRequest(16, {}, { region_indices: counts([15, 1]) }),
+  'k8-four-regions-one-short': kRequest(8, {}, { region_indices: counts([3, 2, 2, 1]) }),
+  'k16-five-regions': kRequest(16, {}, { region_indices: balancedK(16, 5) }),
+  'k16-gap': kRequest(16, {}, { region_indices: balancedK(16, 2).map(v => v * 2) }),
+  'k16-one-based': kRequest(16, {}, { region_indices: balancedK(16, 2).map(v => v + 1) }),
+  'k16-labels-15': kRequest(16, {}, { region_indices: balancedK(15, 2) }),
+  'k16-labels-17': kRequest(16, {}, { region_indices: balancedK(17, 2) }),
+  'k16-labels-64': kRequest(16, {}, { region_indices: balancedK(64, 2) }),
+  'k16-label-float': kRequest(16, {}, { region_indices: balancedK(16, 2).map((v, i) => (i ? v : 0.5)) }),
+  'k16-duplicate': kRequest(16, {}, { xyz_mm: gridK(16).map((p, i) => (i === 1 ? [0, 0, 0] : p)) }),
+  'k16-duplicate-minus-zero': kRequest(16, {}, { xyz_mm: gridK(16).map((p, i) => (i === 1 ? [raw('-0'), 0, 0] : p)) }),
+  'k16-point-short': kRequest(16, {}, { xyz_mm: gridK(16).map((p, i) => (i === 3 ? [1, 2] : p)) }),
+  'k16-point-over': kRequest(16, {}, { xyz_mm: gridK(16).map((p, i) => (i === 3 ? [raw('500.0000000000001'), 0, 0] : p)) }),
+  'k16-spacing-below': kRequest(16, {}, { xyz_mm: gridK(16, 4 - 2e-7) }),
+  'k16-perturb': kRequest(16, { action: 'perturb' }),
+  'k16-perturb-radius10': kRequest(16, { action: 'perturb', radius_mm: 10 }),
+  'k63-perturb': kRequest(63, { action: 'perturb' }),
+  'k16-robustness': kRequest(16, { robustness: 'standard/1' }),
+  'k63-robustness': kRequest(63, { robustness: 'standard/1' }),
+  'k16-robustness-unknown': kRequest(16, { robustness: 'standard/2' }),
+  'k16-robustness-perturb': kRequest(16, { action: 'perturb', robustness: 'standard/1' }),
+  'k16-scenario-perturb': kRequest(16, { action: 'perturb', conductivity_scenario: 'skull_x2' }),
+  'k16-prior-with-head': kRequest(16, { data_prior: PRIOR, head_id: 'ixi002' }),
+  'k16-radius4': kRequest(16, { radius_mm: 4 }),
+  'k16-seed-negative': kRequest(16, { seed: -1 }),
+  'k16-unit-cm': kRequest(16, {}, { unit: 'cm' }),
+  'k16-extra-top': kRequest(16, { extra: 1 }),
+  'k65': kRequest(65),
+};
+for (const [label, value] of Object.entries(K_REFUSED)) add(label, value);
+const kEnvelope = (k, overrides = {}) => ({ schema: 'design-submission/1', request: kRequest(k), electrode_names: LABELS.slice(0, k), ...overrides });
+add('k8-envelope', kEnvelope(8));
+add('k16-envelope', kEnvelope(16));
+add('k63-envelope', kEnvelope(63));
+add('k16-envelope-source', kEnvelope(16, { source_metadata: SOURCES.v1 }));
+add('k16-envelope-source-first', { schema: 'design-submission/1', source_metadata: SOURCES.v2Labels, electrode_names: LABELS.slice(0, 16), request: kRequest(16) });
+add('k16-envelope-unicode-names', kEnvelope(16, { electrode_names: ['😀', '电极', 'é', ' Fz ', 'x'.repeat(128), ...LABELS.slice(5, 16)] }));

@@ -197,7 +197,8 @@ def _normalize(raw: Any) -> dict:
             request['conductivity_scenario'] = raw['conductivity_scenario']
         if heads:
             request['head_id'] = head_id
-        requests.append(normalize_design_request(request))
+        # Studies keep Node's 64-point designs, refusals and messages until plan 0005 slice 6.
+        requests.append(normalize_design_request(request, k_channels=False))
     if heads and len(_distinct([request['head_id'] for request in requests])) != len(requests):
         raise StudyError(HEAD_REPEATED)
     # One shared seed pairs the noise draws across heads.

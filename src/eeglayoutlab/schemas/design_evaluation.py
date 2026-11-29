@@ -3,6 +3,11 @@
 ``DesignEvaluationRequest`` validates what Node accepts; ``canonical()`` builds
 the object Node returns, in Node's key order, and ``canonical_json()`` its
 ``JSON.stringify`` text, from which Node derives the cache key.
+
+Plan 0005 slice 3 (decisions K2, K4) also accepts designs of 8 to 63 distinct points, which Node refuses: their
+region labels number 1, 2, 3, 4 or 6 regions from zero, with at least 2 electrodes in each and any allocation, and
+they are evaluated only (no grid displacement, no robustness block). A 64-point design keeps Node's rules, balanced
+regions included, and its canonical form; the canonical form of a K-point design is built the same way.
 """
 from __future__ import annotations
 
@@ -17,7 +22,25 @@ from .types import JsInteger, integer, js_integer, number
 
 DEFAULT_DESIGN_NAME = '导入布局'
 ELECTRODES = 64
+# Plan 0005 decision K4: 8 to 64 electrodes; below 64, at least 2 electrodes in each region, any allocation.
+MIN_ELECTRODES = 8
+MIN_REGION_ELECTRODES = 2
 MIN_SPACING_MM = 4 - 1e-7
+
+# Node's messages for a 64-point design (normalizeDesignRequest), and the K-point messages of plan 0005 slice 3.
+COORDINATES = '需要64个互异的有限坐标'
+K_COORDINATES = '需要8–64个互异的有限坐标'
+REGION_NUMBERING = '区域编号错误'
+BALANCED = '区域分配须均衡，总数64'
+K_REGION_SIZE = '每个区域至少需要2个电极'
+SPACING = '最小直线点距需达到4 mm'
+K_PERTURB = '网格偏移目前只用于64点布局'
+K_ROBUSTNESS = '稳健性评价目前只用于64点布局'
+
+
+def region_labels_message(count: int) -> str:
+    """``需要64个区域标签`` for a design of ``count`` points (Node's text at 64)."""
+    return f'需要{count}个区域标签'
 
 
 def _design_name(value: Any) -> str:
@@ -30,29 +53,40 @@ Point = tuple[Coordinate, Coordinate, Coordinate]
 
 
 class ElectrodeDesign(BaseModel):
-    """``eeg-electrode-design/1`` in Ernie native millimetres. Other design fields are dropped."""
+    """``eeg-electrode-design/1`` in Ernie native millimetres: 8 to 64 distinct points, one region label each.
+    Other design fields are dropped."""
     model_config = ConfigDict(extra='ignore')
     schema_: Literal['eeg-electrode-design/1'] = Field(alias='schema')
     coordinate_system: Literal['ernie_native_mm']
     unit: Literal['mm']
     name: Annotated[str, BeforeValidator(_design_name)] = DEFAULT_DESIGN_NAME
-    xyz_mm: Annotated[list[Point], Field(min_length=ELECTRODES, max_length=ELECTRODES)]
-    region_indices: Annotated[list[JsInteger], Field(min_length=ELECTRODES, max_length=ELECTRODES)]
+    xyz_mm: Annotated[list[Point], Field(min_length=MIN_ELECTRODES, max_length=ELECTRODES)]
+    region_indices: Annotated[list[JsInteger], Field(min_length=MIN_ELECTRODES, max_length=ELECTRODES)]
+
+    @property
+    def electrode_count(self) -> int:
+        return len(self.xyz_mm)
 
     @model_validator(mode='after')
     def _geometry(self) -> ElectrodeDesign:
+        count = self.electrode_count
         # Tuple equality treats -0 and 0 as equal, like Node's p.join(',').
-        if len(set(self.xyz_mm)) != ELECTRODES:
-            raise ValueError('需要64个互异的有限坐标')
+        if len(set(self.xyz_mm)) != count:
+            raise ValueError(COORDINATES if count == ELECTRODES else K_COORDINATES)
+        if len(self.region_indices) != count:
+            raise ValueError(region_labels_message(count))
         regions = len(set(self.region_indices))
         if regions not in (1, 2, 3, 4, 6) or any(not 0 <= v < regions for v in self.region_indices):
-            raise ValueError('区域编号错误')
+            raise ValueError(REGION_NUMBERING)
         counts = sorted((self.region_indices.count(i) for i in range(regions)), reverse=True)
-        if counts != [ELECTRODES // regions + int(i < ELECTRODES % regions) for i in range(regions)]:
-            raise ValueError('区域分配须均衡，总数64')
+        if count == ELECTRODES:
+            if counts != [ELECTRODES // regions + int(i < ELECTRODES % regions) for i in range(regions)]:
+                raise ValueError(BALANCED)
+        elif counts[-1] < MIN_REGION_ELECTRODES:
+            raise ValueError(K_REGION_SIZE)
         for p, q in combinations(self.xyz_mm, 2):
             if jsjson.hypot(*(a - b for a, b in zip(p, q))) < MIN_SPACING_MM:
-                raise ValueError('最小直线点距需达到4 mm')
+                raise ValueError(SPACING)
         return self
 
     def canonical(self) -> dict[str, Any]:
@@ -94,6 +128,12 @@ class DesignEvaluationRequest(BaseModel):
             raise ValueError('稳健性评价只用于Ernie名义头模上的坐标评价')
         if self.data_prior and (self.effective_noise_model or self.head_id):
             raise ValueError('数据先验已包含噪声结构，且只定义在Ernie头模上')
+        # Plan 0005: grid displacements (slice 5) and robustness (slice 6) are for 64-point designs only.
+        if self.design.electrode_count < ELECTRODES:
+            if not evaluate:
+                raise ValueError(K_PERTURB)
+            if self.robustness:
+                raise ValueError(K_ROBUSTNESS)
         return self
 
     def canonical(self) -> dict[str, Any]:

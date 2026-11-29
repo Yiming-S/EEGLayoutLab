@@ -1,4 +1,11 @@
-"""Electrode design validation and CSV/JSON parsing (``webapp/lib/design-decision.ts``, U12)."""
+"""Electrode design validation and CSV/JSON parsing (``webapp/lib/design-decision.ts``, U12).
+
+``validate_design`` also accepts designs of 8 to 63 points (plan 0005 slice 3), which the interface's
+``validateDesign`` refuses until slice 4: one region label per point, 1/2/3/4/6 regions numbered from zero with at
+least 2 electrodes each in any allocation, and, when given, one electrode name per point. A 64-point design keeps
+``validateDesign``'s rules and messages, balanced regions included. The CSV parser and the BIDS, MNE, EEGLAB and
+name-list importers, which call it, keep their own 64-row checks until slice 4.
+"""
 from __future__ import annotations
 
 import math
@@ -31,6 +38,15 @@ def _point_key(p: list[float]) -> str:
     return ','.join(jsjson.number_to_string(float(v)) for v in p)
 
 
+ELECTRODES = 64
+MIN_ELECTRODES = 8
+MIN_REGION_ELECTRODES = 2
+
+
+def _names_message(count: int) -> str:
+    return f'需要{count}个不重复的电极名称，每个名称最多128个字符且不含控制字符。'
+
+
 def validate_design(inp: Any) -> dict[str, Any]:
     """``validateDesign(input)`` from ``webapp/lib/design-decision.ts``."""
     if (
@@ -41,41 +57,50 @@ def validate_design(inp: Any) -> dict[str, Any]:
     ):
         raise ValueError('坐标须为本App的Ernie原生毫米坐标；请使用导出模板。其他头模或坐标系需先完成配准。')
     xyz = inp.get('xyz_mm')
+    # 64 points keep validateDesign's checks; an array of 8 to 63 points is a K-point design.
+    count = len(xyz) if isinstance(xyz, list) and MIN_ELECTRODES <= len(xyz) < ELECTRODES else ELECTRODES
     if (
         not isinstance(xyz, list)
-        or len(xyz) != 64
+        or len(xyz) != count
         or any(not isinstance(p, list) or len(p) != 3 or not all(_finite(v) for v in p) for p in xyz)
     ):
-        raise ValueError('需要64行有限数值坐标，每行包含x、y、z。')
-    if len({_point_key(p) for p in xyz}) != 64:
-        raise ValueError('64个电极坐标必须互不重复。')
+        if isinstance(xyz, list) and len(xyz) != count:
+            raise ValueError('需要8–64行有限数值坐标，每行包含x、y、z。')
+        raise ValueError(f'需要{count}行有限数值坐标，每行包含x、y、z。')
+    if len({_point_key(p) for p in xyz}) != count:
+        raise ValueError(f'{count}个电极坐标必须互不重复。')
     if any(abs(float(v)) > 500.0 for p in xyz for v in p):
         raise ValueError('坐标超出Ernie毫米坐标输入范围，请检查单位和配准。')
     regions = inp.get('region_indices')
     if not isinstance(regions, list):
         raise ValueError('需要区域标签数组。')
+    if count < ELECTRODES and len(regions) != count:
+        raise ValueError(f'需要{count}个区域标签，每个电极一个。')
     distinct = {int(float(v)) if jsjson.is_integer(v) else repr(v) for v in regions}
     r = len(distinct)
     if (
         r not in (1, 2, 3, 4, 6)
-        or len(regions) != 64
+        or len(regions) != count
         or any(not jsjson.is_integer(v) or float(v) < 0 or float(v) >= r for v in regions)
     ):
         raise ValueError('区域标签须从0连续编号，区域数量为1、2、3、4或6。')
     int_regions = [int(float(v)) for v in regions]
     counts = sorted((sum(1 for n in int_regions if n == i) for i in range(r)), reverse=True)
-    if any(counts[i] != (64 // r + (1 if i < 64 % r else 0)) for i in range(r)):
-        raise ValueError('每区电极数须均衡分配，总数64。')
+    if count == ELECTRODES:
+        if any(counts[i] != (64 // r + (1 if i < 64 % r else 0)) for i in range(r)):
+            raise ValueError('每区电极数须均衡分配，总数64。')
+    elif counts[-1] < MIN_REGION_ELECTRODES:
+        raise ValueError('每个区域至少需要2个电极。')
     has_names = 'electrode_names' in inp and inp['electrode_names'] is not None
     if 'electrode_names' in inp and inp['electrode_names'] is None:
         # JSON null is not undefined: Array.isArray(null) is false in JS!
-        raise ValueError('需要64个不重复的电极名称，每个名称最多128个字符且不含控制字符。')
+        raise ValueError(_names_message(count))
     if has_names:
         names = inp['electrode_names']
         if (
             not isinstance(names, list)
-            or len(names) != 64
-            or len({n for n in names if isinstance(n, str)}) != 64
+            or len(names) != count
+            or len({n for n in names if isinstance(n, str)}) != count
             or any(
                 not isinstance(n, str)
                 or not jsjson.js_trim(n)
@@ -84,7 +109,7 @@ def validate_design(inp: Any) -> dict[str, Any]:
                 for n in names
             )
         ):
-            raise ValueError('需要64个不重复的电极名称，每个名称最多128个字符且不含控制字符。')
+            raise ValueError(_names_message(count))
     raw_name = inp.get('name')
     name = jsjson.slice_utf16(raw_name, 100) if isinstance(raw_name, str) else '导入布局'
     out: dict[str, Any] = {

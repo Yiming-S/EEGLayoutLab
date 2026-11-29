@@ -25,10 +25,10 @@ from pydantic import (AfterValidator, BaseModel, BeforeValidator, ConfigDict, Fi
 
 from . import coordinate_source, jsjson
 from .coordinate_source import CoordinateSource
-from .design_evaluation import ElectrodeDesign
+from .design_evaluation import ELECTRODES, ElectrodeDesign, Point
 from .options import ConductivityScenario, NoiseModel
-from .submission import ElectrodeNames
-from .types import integer, js_integer
+from .submission import ElectrodeNames64
+from .types import JsInteger, integer, js_integer
 
 __all__ = [
     'RobustnessStudyInput', 'NoiseSeedStudy', 'GridDisplacementStudy', 'CrossHeadStudy', 'StudyDesign', 'StudyCase',
@@ -83,7 +83,10 @@ class StudyDesign(ElectrodeDesign):
     """The design of every case (``eeg-electrode-design/1``), with presentation metadata that never enters a
     request: 64 electrode names and the coordinate source of an imported layout. Other design fields are dropped."""
     model_config = ConfigDict(json_schema_extra=_metadata_absent_defaults)
-    electrode_names: ElectrodeNames = None
+    # A study's design has 64 points, as in Node, until plan 0005 slice 6 (ElectrodeDesign also takes 8 to 63).
+    xyz_mm: Annotated[list[Point], Field(min_length=ELECTRODES, max_length=ELECTRODES)]
+    region_indices: Annotated[list[JsInteger], Field(min_length=ELECTRODES, max_length=ELECTRODES)]
+    electrode_names: ElectrodeNames64 = None
     source_metadata: CoordinateSource = None
 
     def input_value(self) -> dict[str, Any]:

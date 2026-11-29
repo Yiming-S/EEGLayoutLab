@@ -547,7 +547,8 @@ export interface components {
         };
         /**
          * ElectrodeDesign
-         * @description ``eeg-electrode-design/1`` in Ernie native millimetres. Other design fields are dropped.
+         * @description ``eeg-electrode-design/1`` in Ernie native millimetres: 8 to 64 distinct points, one region label each.
+         *     Other design fields are dropped.
          */
         ElectrodeDesign: {
             /**

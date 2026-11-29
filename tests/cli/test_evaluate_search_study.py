@@ -325,3 +325,55 @@ def test_study_byte_parity_across_noise_seeds_displacements_heads_and_partial_fa
     assert sorted(py_files) == ['cases/01.result.json', 'cases/02.result.json', 'study.json']
     parsed = jsjson.parse(py_files['study.json'].decode('utf-8'))
     assert parsed['aggregation']['completed_cases'] == 2 and parsed['aggregation']['failed_cases'] == 1
+
+
+def test_evaluate_scores_a_k_point_design_and_refuses_what_needs_64_points(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Plan 0005 slice 3: ``evaluate --design`` scores a 16-point design, with one electrode name per point, and
+    refuses grid displacement and robustness for it until slices 5 and 6."""
+    from eeglayoutlab.schemas.design_evaluation import K_PERTURB, K_ROBUSTNESS
+    from eeglayoutlab.schemas.submission import names_message
+
+    root = design_root(tmp_path / 'root', table=True)
+    fake_py = _make_fake_python(tmp_path)
+    monkeypatch.setenv('EEG_FAKE_WORKER_MODE', 'ok')
+    xyz = [[(i % 4) * 6.0, (i // 4) * 6.0, 20.0] for i in range(16)]
+    regions = [0] * 2 + [1] * 6 + [2] * 8
+    bare = {'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm',
+            'name': 'k16', 'xyz_mm': xyz, 'region_indices': regions}
+    designs = {
+        'bare': bare,
+        'named': {**bare, 'electrode_names': [f'Ch{i + 1}' for i in range(16)]},
+        'short-names': {**bare, 'electrode_names': [f'Ch{i + 1}' for i in range(15)]},
+    }
+    for tag, design in designs.items():
+        (tmp_path / f'{tag}.json').write_text(jsjson.stringify(design), encoding='utf-8')
+
+    def evaluate(tag: str, out: str, *extra: str) -> tuple[int, Path]:
+        out_dir = tmp_path / out
+        code, _, _ = run_python_cli_inproc([
+            'evaluate', '--design', str(tmp_path / f'{tag}.json'), *extra,
+            '--root', root, '--python', str(fake_py), '--out-dir', str(out_dir),
+        ], capsys)
+        return code, out_dir
+
+    code, out_dir = evaluate('named', 'named-out', '--radius', '6', '--seed', '42')
+    assert code == 0
+    record = jsjson.parse((out_dir / 'request.result.json').read_text(encoding='utf-8'))
+    assert record['service'] == 'design-evaluation'
+    assert record['request']['design']['xyz_mm'] == xyz and record['request']['design']['region_indices'] == regions
+    assert record['annotation'] == {'electrode_names': designs['named']['electrode_names']}
+    assert record['result']['evaluated_xyz_mm'] == xyz and record['result']['trials'] == []
+
+    code, out_dir = evaluate('bare', 'bare-out')
+    assert code == 0 and 'annotation' not in jsjson.parse((out_dir / 'request.result.json').read_text(encoding='utf-8'))
+
+    for tag, out, extra, message in (
+        ('bare', 'perturb-out', ('--action', 'perturb'), K_PERTURB),
+        ('bare', 'robust-out', ('--robustness', 'standard/1'), K_ROBUSTNESS),
+        ('short-names', 'names-out', (), names_message(16)),
+    ):
+        code, out_dir = evaluate(tag, out, *extra)
+        assert code == 1 and not (out_dir / 'request.result.json').exists()
+        assert jsjson.parse((out_dir / 'request.error.json').read_text(encoding='utf-8'))['error'] == message

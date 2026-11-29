@@ -2004,3 +2004,44 @@ def test_the_reception_routes_answer_and_write_as_node_does(tmp_path):
     assert len(saved) == 4 and all(jsjson.parse(answer['body'])['result'].startswith('sha256:') for answer in saved)
     assert sorted(path.split('/')[0] for path in node_reception if path.endswith('/cache.json')) == [
         'source_reception_jobs'] + ['source_reception_v2_jobs'] * 3
+
+
+def test_a_k_point_evaluation_runs_and_its_record_and_names_are_in_the_library(design_site):
+    """Plan 0005 slice 3: a 16-point design with 16 names runs on the stand-in worker to its stored record; the
+    annotation keeps one name per point, the library lists and shows the record, and the source-reception layouts
+    leave it out (signal simulation takes 64-point layouts until slice 8). A 16-point grid displacement is refused
+    before anything is queued."""
+    root, workspace = design_site
+    design = DESIGN_REQUESTS['done']['design']
+    k_design = {**design, 'xyz_mm': design['xyz_mm'][:16], 'region_indices': [0] * 2 + [1] * 14}
+    request = {**DESIGN_REQUESTS['done'], 'design': k_design}
+    k_names = names('K')[:16]
+    key = design_key(root, request)
+    with serving(root, workspace) as (app, client):
+        refused = post(client, DESIGN_JOBS_PATH, {**request, 'action': 'perturb'})
+        assert refused.status_code == 400 and json_body(refused)['error'] == '网格偏移目前只用于64点布局'
+        assert queue_file(workspace)['tasks'] == []
+
+        body = {'schema': 'design-submission/1', 'request': request, 'electrode_names': k_names}
+        job = submit_design(client, body)['job']
+        assert (job['status'], job['key']) == ('queued', key)
+        assert job['request']['design']['xyz_mm'] == k_design['xyz_mm']
+        id, own = job['id'], job['annotation_id']
+        assert job['electrode_annotation']['electrode_names'] == k_names
+        done = poll(client, id, kind='design-evaluation')
+        assert (done['status'], done['message']) == ('completed', '设计评价已完成并保存')
+        stored = annotation_tree(workspace / WORKSPACE_ANNOTATIONS)
+        assert jsjson.parse(stored[f'{own}.json'][0])['electrode_names'] == k_names
+
+        listing = json_body(client.get('/api/local-compute/library'))
+        assert any(row['id'] == key for row in listing['records'])
+        answer = client.get(f'/api/local-compute/library/{key}?annotation_id={own}')
+        assert answer.status_code == 200, answer.text
+        record = json_body(answer)['record']
+        assert (record['dataset_id'], record['status']) == ('design_evaluation', 'completed')
+        assert record['layout']['xyzMm'] == k_design['xyz_mm']
+        assert record['electrode_annotation']['electrode_names'] == k_names
+
+        layouts = json_body(client.get('/api/source-reception/layouts'))
+        assert all(row.get('id') != key for row in layouts['records'])
+    assert (root / DESIGN_JOBS / key / 'cache.json').is_file()

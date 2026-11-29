@@ -1,5 +1,486 @@
 {
  "schema": "eeglayoutlab-parity-divergences/1",
  "about": "Request variants where the Python service deliberately departs from the frozen Node host (plan 0005, decision K2). Each entry records Node's outcome, which must still hold, and Python's, which the parity tests expect instead. Node-driven comparisons (key parity, annotations) skip these variants.",
- "divergences": []
+ "divergences": [
+  {
+   "format": "design-evaluation",
+   "variant": "k8",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0]],\"region_indices\":[0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k8-one-region",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0]],\"region_indices\":[0,0,0,0,0,0,0,0]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k12-six-regions",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K12 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0]],\"region_indices\":[0,1,2,3,4,5,0,1,2,3,4,5]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-uneven",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-minimum-region",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,0,1,1,2,2,2,2,2,2,2,2,2,2,2,2]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-unsorted-labels",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[1,0,2,2,1,0,3,3,0,1,2,3,0,0,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k24-four-regions",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K24 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0],[0,10,0],[5,10,0],[10,10,0],[15,10,0],[20,10,0],[25,10,0],[30,10,0],[35,10,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k32-spacing-exact4",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K32 variant\",\"xyz_mm\":[[0,0,0],[4,0,0],[8,0,0],[12,0,0],[16,0,0],[20,0,0],[24,0,0],[28,0,0],[0,4,0],[4,4,0],[8,4,0],[12,4,0],[16,4,0],[20,4,0],[24,4,0],[28,4,0],[0,8,0],[4,8,0],[8,8,0],[12,8,0],[16,8,0],[20,8,0],[24,8,0],[28,8,0],[0,12,0],[4,12,0],[8,12,0],[12,12,0],[16,12,0],[20,12,0],[24,12,0],[28,12,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k48-three-regions",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K48 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0],[0,10,0],[5,10,0],[10,10,0],[15,10,0],[20,10,0],[25,10,0],[30,10,0],[35,10,0],[0,15,0],[5,15,0],[10,15,0],[15,15,0],[20,15,0],[25,15,0],[30,15,0],[35,15,0],[0,20,0],[5,20,0],[10,20,0],[15,20,0],[20,20,0],[25,20,0],[30,20,0],[35,20,0],[0,25,0],[5,25,0],[10,25,0],[15,25,0],[20,25,0],[25,25,0],[30,25,0],[35,25,0]],\"region_indices\":[0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2,0,1,2]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k63",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0],[0,10,0],[5,10,0],[10,10,0],[15,10,0],[20,10,0],[25,10,0],[30,10,0],[35,10,0],[0,15,0],[5,15,0],[10,15,0],[15,15,0],[20,15,0],[25,15,0],[30,15,0],[35,15,0],[0,20,0],[5,20,0],[10,20,0],[15,20,0],[20,20,0],[25,20,0],[30,20,0],[35,20,0],[0,25,0],[5,25,0],[10,25,0],[15,25,0],[20,25,0],[25,25,0],[30,25,0],[35,25,0],[0,30,0],[5,30,0],[10,30,0],[15,30,0],[20,30,0],[25,30,0],[30,30,0],[35,30,0],[0,35,0],[5,35,0],[10,35,0],[15,35,0],[20,35,0],[25,35,0],[30,35,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-float-spellings",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-minus-zero",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-name-default",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"导入布局\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-extra-design-field",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-spatial",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"noise_model\":{\"kind\":\"spatial\",\"rho\":0.5,\"length_mm\":20}}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-brain",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"noise_model\":{\"kind\":\"brain_background\",\"fraction\":0.5}}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-iid",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-scenario",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"conductivity_scenario\":\"skull_x0.5\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-head",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"head_id\":\"ixi002\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-prior",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"data_prior\":{\"region_gain\":[1,1.5,0.25,2.75,1000,0.001,12.34],\"rho\":0.3,\"length_mm\":20}}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-robustness-false",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-robustness-empty",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-robustness-null",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-radius10-seed9999",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":10,\"seed\":9999}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k8-envelope",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0]],\"region_indices\":[0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026},\"electrode_names\":[\"E1\",\"E2\",\"E3\",\"E4\",\"E5\",\"E6\",\"E7\",\"E8\"]}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-envelope",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026},\"electrode_names\":[\"E1\",\"E2\",\"E3\",\"E4\",\"E5\",\"E6\",\"E7\",\"E8\",\"E9\",\"E10\",\"E11\",\"E12\",\"E13\",\"E14\",\"E15\",\"E16\"]}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k63-envelope",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0],[0,10,0],[5,10,0],[10,10,0],[15,10,0],[20,10,0],[25,10,0],[30,10,0],[35,10,0],[0,15,0],[5,15,0],[10,15,0],[15,15,0],[20,15,0],[25,15,0],[30,15,0],[35,15,0],[0,20,0],[5,20,0],[10,20,0],[15,20,0],[20,20,0],[25,20,0],[30,20,0],[35,20,0],[0,25,0],[5,25,0],[10,25,0],[15,25,0],[20,25,0],[25,25,0],[30,25,0],[35,25,0],[0,30,0],[5,30,0],[10,30,0],[15,30,0],[20,30,0],[25,30,0],[30,30,0],[35,30,0],[0,35,0],[5,35,0],[10,35,0],[15,35,0],[20,35,0],[25,35,0],[30,35,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":3,\"seed\":2026},\"electrode_names\":[\"E1\",\"E2\",\"E3\",\"E4\",\"E5\",\"E6\",\"E7\",\"E8\",\"E9\",\"E10\",\"E11\",\"E12\",\"E13\",\"E14\",\"E15\",\"E16\",\"E17\",\"E18\",\"E19\",\"E20\",\"E21\",\"E22\",\"E23\",\"E24\",\"E25\",\"E26\",\"E27\",\"E28\",\"E29\",\"E30\",\"E31\",\"E32\",\"E33\",\"E34\",\"E35\",\"E36\",\"E37\",\"E38\",\"E39\",\"E40\",\"E41\",\"E42\",\"E43\",\"E44\",\"E45\",\"E46\",\"E47\",\"E48\",\"E49\",\"E50\",\"E51\",\"E52\",\"E53\",\"E54\",\"E55\",\"E56\",\"E57\",\"E58\",\"E59\",\"E60\",\"E61\",\"E62\",\"E63\"]}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-envelope-source",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026},\"electrode_names\":[\"E1\",\"E2\",\"E3\",\"E4\",\"E5\",\"E6\",\"E7\",\"E8\",\"E9\",\"E10\",\"E11\",\"E12\",\"E13\",\"E14\",\"E15\",\"E16\"],\"source_metadata\":{\"schema\":\"electrode-coordinate-source/1\",\"format\":\"bids-electrodes/1\",\"electrodes_file\":\"sub-01_electrodes.tsv\",\"coordsystem_file\":\"sub-01_coordsystem.json\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"coordinate_system_description\":\"Ernie native frame in millimetres.\",\"region_index_base\":0,\"region_description\":\"Explicit zero-based EEGLayoutLab regions.\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-envelope-source-first",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026},\"electrode_names\":[\"E1\",\"E2\",\"E3\",\"E4\",\"E5\",\"E6\",\"E7\",\"E8\",\"E9\",\"E10\",\"E11\",\"E12\",\"E13\",\"E14\",\"E15\",\"E16\"],\"source_metadata\":{\"schema\":\"electrode-coordinate-source/2\",\"format\":\"electrode-labels/1\",\"electrodes_file\":\"sub-01_electrodes.tsv\",\"coordsystem_file\":null,\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"coordinate_system_description\":\"Ernie native frame in millimetres.\",\"region_index_base\":0,\"region_description\":\"Explicit zero-based EEGLayoutLab regions.\",\"conversion\":{\"method\":\"cap-labels/1\",\"mapping_id\":\"f3c1a9e07b2d4c6f8a1e0d9c7b5a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a\",\"input_coordinate_system\":\"EEG10-20_extended_SPM12\",\"input_unit\":null,\"max_surface_distance_mm\":null}}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-envelope-unicode-names",
+   "slice": 3,
+   "reason": "Plan 0005 slice 3: a design of 8 to 63 points (one region label per point, 1/2/3/4/6 regions with at least 2 electrodes each, any allocation; one electrode name per point) is evaluated by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026},\"electrode_names\":[\"😀\",\"电极\",\"é\",\" Fz \",\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"E6\",\"E7\",\"E8\",\"E9\",\"E10\",\"E11\",\"E12\",\"E13\",\"E14\",\"E15\",\"E16\"]}"
+   }
+  }
+ ]
 }

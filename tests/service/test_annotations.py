@@ -621,6 +621,80 @@ def test_design_submission_follows_nodes_checks():
             design_submission({**named, 'source_metadata': value})
 
 
+# --- K-point designs (plan 0005 slice 3) -----------------------------------------------------------------------------
+
+def k_base(count: int) -> dict:
+    return {**BASE, 'name': f'K{count}', 'xyz_mm': BASE['xyz_mm'][:count], 'region_indices': [i % 2 for i in range(count)]}
+
+
+def k_envelope(count: int, names_value: Any = None, **members: Any) -> dict:
+    request = {'action': 'evaluate', 'design': k_base(count), 'radius_mm': 6, 'seed': 42}
+    return {'schema': 'design-submission/1', 'request': request,
+            'electrode_names': names('K')[:count] if names_value is None else names_value, **members}
+
+
+def test_a_k_point_envelope_carries_one_name_per_point():
+    """``design_submission`` asks for as many names as the request's design has points from 8 to 63, else Node's 64
+    with Node's message; the request itself is normalized afterwards, as in Node."""
+    from eeglayoutlab.schemas.registry import REQUEST_FORMATS
+
+    for count in (8, 16, 63):
+        raw = k_envelope(count, source_metadata=coordinate_sources()['v1'])
+        out = design_submission(raw)
+        assert list(out) == ['request', 'electrode_names', 'source_metadata']
+        assert out['electrode_names'] == names('K')[:count] and out['request'] is raw['request']
+        canonical = REQUEST_FORMATS['design-evaluation'].normalize(raw)
+        assert canonical['electrode_names'] == names('K')[:count]
+        assert canonical['request'] == normalize_design_request(raw['request'])
+    k16 = f'需要16个不重复的电极名称，每个名称最多128个字符且不含控制字符。'
+    for raw, message in (
+        (k_envelope(16, names('K')), k16), (k_envelope(16, names('K')[:15]), k16),
+        (k_envelope(16, ['K1'] * 16), k16), (k_envelope(16, [*names('K')[:15], ' ']), k16),
+        (k_envelope(16, [*names('K')[:15], 'x' * 129]), k16), (k_envelope(16, None, electrode_names=None), k16),
+        # 64 points, or a count outside 8..63, ask for Node's 64 names.
+        ({**k_envelope(16), 'request': {**k_envelope(16)['request'], 'design': BASE}}, NAMES),
+        (k_envelope(7), NAMES), ({**k_envelope(16), 'request': {**k_envelope(16)['request'], 'design': 'x'}}, NAMES),
+    ):
+        with pytest.raises(AnnotationError) as caught:
+            design_submission(raw)
+        assert (caught.value.status, caught.value.message) == (400, message)
+        with pytest.raises(ValueError):
+            REQUEST_FORMATS['design-evaluation'].normalize(raw)
+    # Names that fit the request are checked before the request, which may still be refused.
+    refused = {**k_envelope(16), 'request': {**k_envelope(16)['request'], 'action': 'perturb'}}
+    assert design_submission(refused)['electrode_names'] == names('K')[:16]
+    with pytest.raises(ValueError, match='网格偏移目前只用于64点布局'):
+        normalize_design_request(refused['request'])
+
+
+def test_k_point_annotations_are_created_read_and_listed(tmp_path):
+    """The identity of a K-point evaluation takes its K names; the file reads back and lists with the 64-name ones.
+    A snapshot or delivery annotation keeps 64 names until slice 4."""
+    store = ElectrodeAnnotations([(str(tmp_path), WORKSPACE_ANNOTATIONS)], writable=True)
+    request = normalize_design_request(k_envelope(16)['request'])
+    key = request_key(request, IDENTITY)
+    prepared = {'request': request, 'key': key, 'electrode_names': names('K')[:16]}
+    value = store.identity(prepared)
+    assert value['electrode_names'] == names('K')[:16]
+    assert value['xyz_sha256'] == jsjson.sha256_hex(request['design']['xyz_mm'])
+    created = store.create(prepared)
+    assert created == {'schema': 'eeg-electrode-annotation/1', 'id': value['id'], 'record_id': key,
+                       'request_sha256': jsjson.sha256_hex(request), 'electrode_names': names('K')[:16]}
+    assert store.read(value['id'], key) == created
+    sixty_four = store.create({'request': REQUEST, 'key': KEY, 'electrode_names': names('A')})
+    assert sorted(item['id'] for item in store.list()) == sorted([created['id'], sixty_four['id']])
+    for bad in (names('K'), names('K')[:15]):
+        with pytest.raises(AnnotationError) as caught:
+            store.identity({**prepared, 'electrode_names': bad})
+        assert caught.value.message == '需要16个不重复的电极名称，每个名称最多128个字符且不含控制字符。'
+    with pytest.raises(AnnotationError) as caught:
+        store.identity({'request': REQUEST, 'key': KEY, 'electrode_names': names('A')[:16]})
+    assert caught.value.message == NAMES
+    with pytest.raises(AnnotationError) as caught:
+        validate_electrode_annotation(created, key)
+    assert caught.value.message == NAMES
+
+
 # --- Parity with Node's designSubmission and ElectrodeAnnotations -------------------------------------------------
 
 LABELS = [f'E{i + 1}' for i in range(64)]
@@ -920,7 +994,7 @@ def test_parity_cases_reach_their_branches(parity):
     # the files with a string key Node reads back, and the distinct ones both hosts list.
     listed = os.listdir(parity['listed'].joinpath(*WORKSPACE_ANNOTATIONS))
     assert (len(submissions), len(IDENTITY_CASES), sum(case.create for case in IDENTITY_CASES), len(created),
-            len(parity['node']['reads']), len(listed)) == (2879, 1840, 179, 132, 130, 125)
+            len(parity['node']['reads']), len(listed)) == (2910, 1840, 179, 132, 130, 125)
     assert identities['repeat/labels']['create']['value'] == identities['owner/local']['create']['value']
     assert identities['repeat/array-key']['create'] == {'ok': False, 'message': NOT_FOUND, 'status': 404, 'safe': True}
     assert identities['key/array']['create']['ok'] and identities['key/nested-array']['create']['ok']

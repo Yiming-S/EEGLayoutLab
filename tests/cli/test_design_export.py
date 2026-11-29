@@ -314,3 +314,63 @@ def test_coordinate_parsers_registration_mni_and_csv_match_node_byte_for_byte(tm
     assert export_mni_bids_electrodes(base_design, surface) == exp_node['exp-mni']
     assert export_mne_elc(base_design) == exp_node['exp-mne']
     assert export_eeglab_sfp(base_design) == exp_node['exp-sfp']
+
+
+def _k_search_run(path: Path, xyz: list, regions: list, **request: object) -> Path:
+    path.write_text(
+        jsjson.stringify({
+            'schema': 'eeglayoutlab-cli-run/1',
+            'service': 'radius-search',
+            'request': {'region_count': len(set(regions)), 'radius_mm': 30, 'mode': 'preset',
+                        'electrode_count': len(xyz), **request},
+            'result': {'status': 'completed', 'layout': {'xyzMm': xyz, 'regionIndices': regions}},
+        }),
+        encoding='utf-8',
+    )
+    return path
+
+
+def test_design_builds_a_k_point_design_from_a_k_point_search_run_and_exports_it(tmp_path: Path, capsys) -> None:
+    """Plan 0005 slice 3: ``design`` keeps a completed 16-channel search run's points and regions, balanced or
+    adaptive, and ``export`` writes the resulting 16-point design with the any-allocation region description."""
+    from eeglayoutlab.cli.science import _SPARSE_REGION_DESCRIPTION
+
+    xyz16 = [list(pt) for pt in load_mapping()['golden']['standard64']['xyz_mm'][:16]]
+    for tag, regions, extra in (
+        ('balanced', [i // 4 for i in range(16)], {}),
+        ('adaptive', [0] * 4 + [1] * 12, {'allocation_mode': 'adaptive'}),
+    ):
+        run = _k_search_run(tmp_path / f'{tag}.result.json', xyz16, regions, **extra)
+        design_path = tmp_path / f'{tag}-design.json'
+        code, _, err = run_python_cli_inproc(['design', str(run), '--out', str(design_path)], capsys)
+        assert code == 0, err
+        design = jsjson.parse(design_path.read_text(encoding='utf-8'))
+        assert design['xyz_mm'] == xyz16 and design['region_indices'] == regions
+        assert design['name'] == f"search {len(set(regions))} regions, 30 mm, preset"
+        assert 'electrode_names' not in design
+
+        out_dir = tmp_path / f'{tag}-bids'
+        code, _, err = run_python_cli_inproc(
+            ['export', str(design_path), '--format', 'bids', '--out-dir', str(out_dir)], capsys,
+        )
+        assert code == 0, err
+        assert len((out_dir / 'electrodes.tsv').read_text(encoding='utf-8').strip().splitlines()) == 17
+        assert jsjson.parse((out_dir / 'electrodes.json').read_text(encoding='utf-8')) == {
+            'region': {'Description': _SPARSE_REGION_DESCRIPTION},
+        }
+
+    # A K-point design keeps at least 2 electrodes per region; a 7-point design file is refused.
+    lonely = tmp_path / 'lonely.json'
+    lonely.write_text(jsjson.stringify({
+        'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm',
+        'xyz_mm': xyz16, 'region_indices': [0] * 15 + [1],
+    }), encoding='utf-8')
+    code, _, err = run_python_cli_inproc(['design', str(lonely), '--out', str(tmp_path / 'x.json')], capsys)
+    assert code != 0 and '每个区域至少需要2个电极。' in err
+    short = tmp_path / 'short.json'
+    short.write_text(jsjson.stringify({
+        'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm',
+        'xyz_mm': xyz16[:7], 'region_indices': [0] * 7,
+    }), encoding='utf-8')
+    code, _, err = run_python_cli_inproc(['design', str(short), '--out', str(tmp_path / 'y.json')], capsys)
+    assert code != 0 and '需要8–64行有限数值坐标，每行包含x、y、z。' in err

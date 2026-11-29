@@ -1371,7 +1371,7 @@
               "type": "string"
             },
             "maxItems": 64,
-            "minItems": 64,
+            "minItems": 8,
             "title": "Electrode Names",
             "type": "array",
             "uniqueItems": true
@@ -1452,7 +1452,7 @@
         "type": "object"
       },
       "ElectrodeDesign": {
-        "description": "``eeg-electrode-design/1`` in Ernie native millimetres. Other design fields are dropped.",
+        "description": "``eeg-electrode-design/1`` in Ernie native millimetres: 8 to 64 distinct points, one region label each.\nOther design fields are dropped.",
         "properties": {
           "schema": {
             "const": "eeg-electrode-design/1",
@@ -1498,7 +1498,7 @@
               "type": "array"
             },
             "maxItems": 64,
-            "minItems": 64,
+            "minItems": 8,
             "title": "Xyz Mm",
             "type": "array"
           },
@@ -1507,7 +1507,7 @@
               "type": "integer"
             },
             "maxItems": 64,
-            "minItems": 64,
+            "minItems": 8,
             "title": "Region Indices",
             "type": "array"
           }

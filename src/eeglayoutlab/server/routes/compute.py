@@ -9,10 +9,11 @@
 - ``GET /api/{kind}/jobs/<id>[?annotation_id=<64 hex>]``: 200 ``{job}``, the receipt's view with its result.
 - ``POST /api/{kind}/jobs/<id>/cancel``: 202 ``{job}``; no body is read.
 
-A coordinate evaluation (``design-evaluation``) may come as a ``design-submission/1`` envelope with 64 electrode
-names and source metadata: its request is the evaluated one, and the names become the receipt's electrode-name
-annotation (``W/annotations/electrode-names/<id>.json``, created once and referenced by the receipt's
-``annotation_refs``), which the answer carries as ``annotation_id`` and ``electrode_annotation``. A lookup miss
+A coordinate evaluation (``design-evaluation``) of 8 to 64 points (64 in Node; plan 0005 slice 3) may come as a
+``design-submission/1`` envelope with one electrode name per point and source metadata: its request is the
+evaluated one, and the names become the receipt's electrode-name annotation
+(``W/annotations/electrode-names/<id>.json``, created once and referenced by the receipt's ``annotation_refs``),
+which the answer carries as ``annotation_id`` and ``electrode_annotation``. A lookup miss
 creates none. ``?annotation_id=`` selects a variant the receipt references (else 404 ``Electrode name annotation
 not found.``).
 

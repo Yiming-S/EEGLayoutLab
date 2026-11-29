@@ -265,7 +265,9 @@ def design_reception_record(root: str, id: Any, store: Optional[RecordStore] = N
 def reception_layouts(library: Any) -> dict:
     """``await receptionLayouts(queue)``: the library's completed radius and strict-area layouts under independent
     noise, then every saved coordinate evaluation under the default protocol, with their warnings (not
-    deduplicated). ``library`` is a ``jobs.library.Library``."""
+    deduplicated). ``library`` is a ``jobs.library.Library``. As the radius layouts of another electrode count, a
+    coordinate evaluation of fewer than 64 points (plan 0005 slice 3) is left out: signal simulation takes 64-point
+    layouts until slice 8."""
     listed = library.list()
     records = [record for record in listed['records']
                if record.get('dataset_id') in ('cache', 'strict_area') and _same(record.get('status'), 'completed')
@@ -276,7 +278,7 @@ def reception_layouts(library: Any) -> dict:
     for key in library.store.keys('design'):
         try:
             record = design_reception_record(library.root, key, library.store)
-            if record:
+            if record and len(record['layout']['xyzMm']) == 64:
                 records.append(summary(record))
         except Exception as error:  # noqa: BLE001 - every failure is a warning in Node
             warnings.append(f'一条坐标评价记录未载入：{node_message(error)}')

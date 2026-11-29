@@ -6,9 +6,17 @@ with the forward mode of its head, consistent nominal metrics, evaluated coordin
 ones and at least 4 mm apart, the trials of its action and, exactly when requested, a well-formed robustness
 block. ``normalize_design_request`` is the phase 1 schema (``eeglayoutlab.schemas.design_evaluation``), which
 decides acceptance and builds the canonical request. A request it refuses raises ``DesignResultError`` with the
-message ``node_refusal`` finds: Node's checks of ``normalizeDesignRequest`` and the option normalizers of
+message ``design_refusal`` finds: Node's checks of ``normalizeDesignRequest`` and the option normalizers of
 ``scientific-options.mjs`` in Node's order, so a stored record with a value Node no longer accepts (an option
 retired after it was saved, or an edit with its checksum recomputed) gives Node's library warning.
+
+Plan 0005 slice 3 (decision K2): a design of 8 to 63 points, which Node refuses, is accepted with its own region
+rule (1/2/3/4/6 regions numbered from zero, at least 2 electrodes each) and evaluated only; its result has one
+evaluated point per design point. ``design_refusal`` gives Node's message for every request of a 64-point design
+(and one whose coordinates are not an array), and the K messages of ``schemas.design_evaluation`` otherwise.
+``node_refusal`` stays Node's check, 64 points only; ``normalize_design_request(raw, k_channels=False)`` uses it for
+the robustness studies, which stay 64-point until slice 6. Grid displacement trials and robustness blocks are
+requested only for 64-point designs, so their checks are unchanged.
 """
 from __future__ import annotations
 
@@ -20,7 +28,7 @@ from ..schemas import jsjson
 from .identity import UNDEFINED, JSTypeError, _member, _same, js_truthy, to_number
 
 __all__ = ['DesignResultError', 'ROBUSTNESS_LEVELS', 'FORWARD_MODES', 'normalize_design_request', 'node_refusal',
-           'same', 'validate_design_result', 'valid_robustness']
+           'design_refusal', 'same', 'validate_design_result', 'valid_robustness']
 
 # webapp/contracts/scientific-options.mjs
 ROBUSTNESS_LEVELS = {'dropout': (2, 4, 8), 'impedance': (0.5, 1.0), 'replacement': (5, 10)}
@@ -38,14 +46,19 @@ class DesignResultError(ValueError):
     """A stored design result Node refuses; the message is Node's, verbatim."""
 
 
-def normalize_design_request(raw: Any) -> dict:
-    """``normalizeDesignRequest(raw)`` through the phase 1 schema; raises ``DesignResultError`` with Node's
-    message."""
+def normalize_design_request(raw: Any, *, k_channels: bool = True) -> dict:
+    """``normalizeDesignRequest(raw)`` through the phase 1 schema, which also accepts designs of 8 to 63 points;
+    raises ``DesignResultError`` with Node's message (``design_refusal``). With ``k_channels`` false only what Node
+    accepts is accepted, with Node's message (``node_refusal``): the robustness studies' 64-point designs."""
     from ..schemas.design_evaluation import normalize_design_request as normalize  # Pydantic: the service extra
+    if not k_channels:
+        message = node_refusal(raw)
+        if message is not None:
+            raise DesignResultError(message)
     try:
         return normalize(raw)
     except ValueError as error:
-        raise DesignResultError(node_refusal(raw) or _schema_message(error)) from None
+        raise DesignResultError(design_refusal(raw) or _schema_message(error)) from None
 
 
 # --- normalizeDesignRequest's refusals --------------------------------------------------------------------------
@@ -187,15 +200,41 @@ def _coordinate(value: Any) -> bool:
 def node_refusal(x: Any) -> Optional[str]:
     """The message ``normalizeDesignRequest(x)`` throws, or ``None`` when Node accepts ``x``: the field check, the
     option normalizers (noise model, conductivity scenario, head, robustness, data prior), the design, its
-    coordinates, region labels, numbering, balance and spacing, then action, radius and seed, in Node's order."""
+    coordinates, region labels, numbering, balance and spacing, then action, radius and seed, in Node's order.
+    Node accepts only 64-point designs."""
     try:
-        _refuse(x)
+        _refuse(x, k_channels=False)
     except DesignResultError as error:
         return str(error)
     return None
 
 
-def _refuse(x: Any) -> None:
+def design_refusal(x: Any) -> Optional[str]:
+    """The message the service refuses ``x`` with, or ``None`` when it accepts ``x`` (exactly when
+    ``schemas.design_evaluation`` does): ``node_refusal``'s checks in Node's order, which give Node's message for a
+    64-point design, with plan 0005's K-point designs (8 to 63 points) accepted. For those, the region labels are
+    one per point, the regions keep at least 2 electrodes each in any allocation, and after Node's action, radius
+    and seed check a grid displacement or a robustness block is refused (64 points only until slices 5 and 6)."""
+    try:
+        _refuse(x, k_channels=True)
+    except DesignResultError as error:
+        return str(error)
+    return None
+
+
+def _electrode_count(xyz: Any, k_channels: bool) -> Optional[int]:
+    """The number of points ``xyz`` is checked as: 64 (Node's), the length of a K-point array, or ``None`` for an
+    array of another length, which is refused with the K message."""
+    from ..schemas.design_evaluation import ELECTRODES, MIN_ELECTRODES
+    if not k_channels or not isinstance(xyz, list) or len(xyz) == ELECTRODES:
+        return ELECTRODES
+    return len(xyz) if MIN_ELECTRODES <= len(xyz) < ELECTRODES else None
+
+
+def _refuse(x: Any, k_channels: bool = False) -> None:
+    from ..schemas.design_evaluation import (BALANCED, COORDINATES, ELECTRODES, K_COORDINATES, K_PERTURB,
+                                             K_REGION_SIZE, K_ROBUSTNESS, MIN_REGION_ELECTRODES, REGION_NUMBERING,
+                                             SPACING, region_labels_message)
     if (not isinstance(x, dict) or any(key not in x for key in _REQUIRED)
             or any(key not in _FIELDS for key in x)):
         raise DesignResultError(_FIELD_ERROR)
@@ -211,28 +250,37 @@ def _refuse(x: Any) -> None:
             or not _same(d.get('unit', UNDEFINED), 'mm')):
         raise DesignResultError('需要已配准的Ernie原生毫米坐标')
     xyz = d.get('xyz_mm', UNDEFINED)
-    if (not isinstance(xyz, list) or len(xyz) != 64
+    n = _electrode_count(xyz, k_channels)
+    if (n is None or not isinstance(xyz, list) or len(xyz) != n
             or any(not isinstance(p, list) or len(p) != 3 or not all(_coordinate(v) for v in p) for p in xyz)
-            or len({_joined(p) for p in xyz}) != 64):
-        raise DesignResultError('需要64个互异的有限坐标')
+            or len({_joined(p) for p in xyz}) != n):
+        raise DesignResultError(COORDINATES if n == ELECTRODES else K_COORDINATES)
     regions = d.get('region_indices', UNDEFINED)
-    if not isinstance(regions, list) or len(regions) != 64:
-        raise DesignResultError('需要64个区域标签')
+    if not isinstance(regions, list) or len(regions) != n:
+        raise DesignResultError(region_labels_message(n))
     r = _set_size(regions)
     if r not in (1, 2, 3, 4, 6) or any(not jsjson.is_integer(v) or v < 0 or v >= r for v in regions):
-        raise DesignResultError('区域编号错误')
+        raise DesignResultError(REGION_NUMBERING)
     counts = sorted((sum(1 for v in regions if v == i) for i in range(r)), reverse=True)
-    if any(n != 64 // r + int(i < 64 % r) for i, n in enumerate(counts)):
-        raise DesignResultError('区域分配须均衡，总数64')
+    if n == ELECTRODES:
+        if any(count != 64 // r + int(i < 64 % r) for i, count in enumerate(counts)):
+            raise DesignResultError(BALANCED)
+    elif counts[-1] < MIN_REGION_ELECTRODES:
+        raise DesignResultError(K_REGION_SIZE)
     points = [[jsjson.to_number(v) for v in p] for p in xyz]
-    for i in range(64):
-        for j in range(i + 1, 64):
+    for i in range(n):
+        for j in range(i + 1, n):
             if _gap(points[i], points[j]) < 4 - 1e-7:
-                raise DesignResultError('最小直线点距需达到4 mm')
+                raise DesignResultError(SPACING)
     seed = x['seed']
     if (not (isinstance(action, str) and action in ('evaluate', 'perturb'))
             or not _number_in(x['radius_mm'], (3, 6, 10)) or not jsjson.is_integer(seed) or seed < 0 or seed > 9999):
         raise DesignResultError('计算动作、偏移或种子无效')
+    if n < ELECTRODES:
+        if action != 'evaluate':
+            raise DesignResultError(K_PERTURB)
+        if js_truthy(x.get('robustness', UNDEFINED)):
+            raise DesignResultError(K_ROBUSTNESS)
 
 
 def _schema_message(error: ValueError) -> str:
@@ -320,8 +368,9 @@ def validate_design_result(r: Any, request: dict, admission: Any = UNDEFINED) ->
         raise DesignResultError('绝对指标与相对指标不一致')
     design_xyz = request['design']['xyz_mm']
     projection, evaluated = _member(r, 'projection_max_mm'), _member(r, 'evaluated_xyz_mm')
+    # One evaluated point per design point: 64, or K for a K-point design (plan 0005 slice 3).
     if (not _finite(projection) or projection < 0 or projection > 2 + 1e-7 or not isinstance(evaluated, list)
-            or len(evaluated) != 64
+            or len(evaluated) != len(design_xyz)
             or any(not isinstance(p, list) or len(p) != 3 or not all(_finite(v) for v in p)
                    or _gap(p, design_xyz[i]) > 2 + 1e-7 for i, p in enumerate(evaluated))):
         raise DesignResultError('结果投影坐标无效')

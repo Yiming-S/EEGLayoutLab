@@ -1,8 +1,11 @@
 """Electrode-name annotations: Node's ``annotations/electrode-names.mjs`` (``electrodeNames``, ``designSubmission``,
 ``validateElectrodeAnnotation`` and ``ElectrodeAnnotations``).
 
-An annotation is immutable, content-addressed presentation metadata for a saved design evaluation (its 64
-electrode names and, optionally, where the coordinates came from); it never enters a scientific key. A file is
+An annotation is immutable, content-addressed presentation metadata for a saved design evaluation (its electrode
+names, one per point, and, optionally, where the coordinates came from); it never enters a scientific key. Node's
+designs have 64 points; plan 0005 slice 3 adds designs of 8 to 63 points, whose envelopes, identities and files carry
+as many names (``electrode_names(value, count)``, Node's message at 64). Snapshots and deliveries
+(``validate_electrode_annotation``) keep 64 names until slice 4. A file is
 ``{id, schema, owner, record_id, request_sha256, xyz_sha256, regions_sha256, electrode_names, source_metadata?}``
 with ``id = sha256(JSON.stringify(<the file without id>))``, so the owner Node stored is covered by the id.
 
@@ -42,8 +45,8 @@ from .identity import UNDEFINED, _js_string, js_truthy
 from .records import scandir
 
 __all__ = ['ANNOTATION_LIMITS', 'WORKSPACE_ANNOTATIONS', 'NODE_ANNOTATIONS', 'LOCAL_OWNER', 'SUBMISSION_SCHEMA',
-           'AnnotationError', 'CoordinateSourceError', 'electrode_names', 'design_submission',
-           'validate_electrode_annotation', 'public_value', 'ElectrodeAnnotations']
+           'AnnotationError', 'CoordinateSourceError', 'electrode_names', 'design_point_count', 'names_message',
+           'design_submission', 'validate_electrode_annotation', 'public_value', 'ElectrodeAnnotations']
 
 ANNOTATION_LIMITS = {'files': 2000, 'bytes': 64 * 1024 * 1024, 'fileBytes': 32768, 'referencesPerOwner': 20,
                      'referencesPerTask': 100}
@@ -68,6 +71,15 @@ INVALID_IDENTITY = 'Invalid electrode annotation identity.'
 INVALID_SUBMISSION = 'Invalid design submission metadata.'
 NAMES = '需要64个不重复的电极名称，每个名称最多128个字符且不含控制字符。'
 SOURCE = '坐标来源说明格式无效'
+# Plan 0005 slice 3: names for designs of 8 to 64 points (schemas.design_evaluation's bounds).
+ELECTRODES = 64
+MIN_ELECTRODES = 8
+STORED = 'stored'  # electrode_names' count for a stored annotation: one name per point of its design, 8 to 64
+
+
+def names_message(count: int) -> str:
+    """The refusal of a name list for ``count`` points: Node's ``NAMES`` at 64."""
+    return f'需要{count}个不重复的电极名称，每个名称最多128个字符且不含控制字符。'
 
 
 class AnnotationError(Exception):
@@ -106,14 +118,28 @@ def _has_name_control(value: str) -> bool:
     return any(ord(char) < 32 or ord(char) == 127 for char in value)
 
 
-def electrode_names(value: Any) -> list:
-    """``electrodeNames(value)``: 64 distinct names, each non-blank, at most 128 UTF-16 units, no control
-    characters. Raises ``AnnotationError`` (400)."""
-    if (not isinstance(value, list) or len(value) != 64
+def _point_count(value: Any) -> int:
+    """The number of names a K-point list may have: its length from 8 to 63, else Node's 64."""
+    return len(value) if isinstance(value, list) and MIN_ELECTRODES <= len(value) < ELECTRODES else ELECTRODES
+
+
+def design_point_count(request: Any) -> int:
+    """The number of names an envelope of ``request`` (as sent, not yet normalized) must carry: the length of its
+    design's coordinate array from 8 to 63 (plan 0005 slice 3), else Node's 64."""
+    return _point_count(_member(_member(request, 'design'), 'xyz_mm'))
+
+
+def electrode_names(value: Any, count: Any = ELECTRODES) -> list:
+    """``electrodeNames(value)``: ``count`` distinct names (64 in Node), each non-blank, at most 128 UTF-16 units,
+    no control characters. ``count`` ``STORED`` takes the count from the list, for a stored annotation, whose design
+    is not at hand: 8 to 64. Raises ``AnnotationError`` (400), with Node's message for 64 names."""
+    if count == STORED:
+        count = _point_count(value)
+    if (not isinstance(value, list) or len(value) != count
             or any(not isinstance(name, str) or not jsjson.js_trim(name) or _utf16_length(name) > 128
                    or _has_name_control(name) for name in value)
-            or len(set(value)) != 64):
-        raise AnnotationError(NAMES)
+            or len(set(value)) != count):
+        raise AnnotationError(NAMES if count == ELECTRODES else names_message(count))
     return list(value)
 
 
@@ -140,12 +166,14 @@ def design_submission(raw: Any) -> dict:
     """``designSubmission(raw)``: ``{'request': raw}`` unless ``raw.schema`` is ``design-submission/1``; then the
     envelope's ``request`` (not normalized here), its names and, when present, its canonical source metadata.
     Raises ``AnnotationError`` (400) for other keys, a falsy request or invalid names, and
-    ``CoordinateSourceError`` for invalid source metadata (``null`` included), in Node's order."""
+    ``CoordinateSourceError`` for invalid source metadata (``null`` included), in Node's order. There is one name
+    per point of the request's design: 64, or 8 to 63 for a K-point design (``design_point_count``)."""
     if not _same_string(_member(raw, 'schema'), SUBMISSION_SCHEMA):
         return {'request': raw}
     if any(key not in _SUBMISSION_KEYS for key in raw) or not js_truthy(raw.get('request', UNDEFINED)):
         raise AnnotationError(INVALID_SUBMISSION)
-    out = {'request': raw['request'], 'electrode_names': electrode_names(raw.get('electrode_names', UNDEFINED))}
+    out = {'request': raw['request'], 'electrode_names': electrode_names(raw.get('electrode_names', UNDEFINED),
+                                                                         design_point_count(raw['request']))}
     if 'source_metadata' in raw:
         out['source_metadata'] = _coordinate_source(raw['source_metadata'])
     return out
@@ -260,8 +288,8 @@ class ElectrodeAnnotations:
         xyz_sha256, regions_sha256, electrode_names[, source_metadata]}`` for what the design adapter prepares (the
         canonical ``request``, its ``key``, the ``electrode_names`` and, when sent, the ``source_metadata``). Raises
         ``AnnotationError`` (400) for invalid names, then for an invalid key or owner, and ``CoordinateSourceError``
-        for invalid source metadata."""
-        names = electrode_names(_member(prepared, 'electrode_names'))
+        for invalid source metadata. The names are one per point of the (canonical) request's design."""
+        names = electrode_names(_member(prepared, 'electrode_names'), design_point_count(_member(prepared, 'request')))
         owner = self.owner
         if (not _sha(_member(prepared, 'key')) or not isinstance(owner, str) or not owner
                 or _utf16_length(owner) > 128):
@@ -356,7 +384,7 @@ class ElectrodeAnnotations:
                 or value.get('schema') != SCHEMA or not _sha(value['request_sha256'])
                 or not _sha(value['xyz_sha256']) or not _sha(value['regions_sha256'])):
             raise AnnotationError(INTEGRITY, 409)
-        electrode_names(value['electrode_names'])
+        electrode_names(value['electrode_names'], STORED)
         if 'source_metadata' in value:
             _coordinate_source(value['source_metadata'])
         if not _same_string(value['record_id'], record_id):

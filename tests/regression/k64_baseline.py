@@ -13,6 +13,12 @@ APFS-clone scratch root, never the author's installation::
 Without ``--write`` the run is compared with ``k64-baseline.json`` and the
 differences are printed. ``tests/regression/test_k64_baseline.py`` runs the same
 comparison when ``EEG_REGRESSION_ROOT`` names the root.
+
+Plan 0005 slice 3 added evaluations of the 8- and 16-electrode search layouts
+(``K_CASES`` and ``SEED_CASES``) and the check that a K-electrode search
+re-evaluates to its own scores (``consistency``, decision K3). ``--add`` records
+the cases the file lacks and leaves every recorded entry as it is, and only when
+every recorded case matches and the check passes; ``--write`` replaces the file.
 """
 from __future__ import annotations
 
@@ -23,6 +29,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import statistics
 import subprocess
 import sys
 from typing import Any, Optional, Sequence
@@ -45,7 +52,7 @@ class Case:
     design: Optional[str] = None  # 'standard64' or the id of a 64-channel search case
 
 
-CASES: tuple[Case, ...] = (
+K64_CASES: tuple[Case, ...] = (
     Case('search-balanced-iid', 'search', SEARCH),
     Case('search-adaptive-iid', 'search', SEARCH + ('--allocation', 'adaptive')),
     Case('search-balanced-spatial20', 'search', SEARCH + ('--noise', 'spatial_20')),
@@ -64,6 +71,72 @@ CASES: tuple[Case, ...] = (
     Case('evaluate-search-robustness', 'evaluate', EVALUATE + ('--robustness', 'standard/1'),
          design='search-balanced-iid'),
 )
+
+# Plan 0005 slice 3: the layouts of the 8- and 16-electrode searches evaluated. Offsets and robustness stay
+# 64-electrode until slices 5 and 6. Their searches ran under independent noise, so the iid evaluations re-score
+# them under the search's own model, and the seeds give the spread of the evaluation's localization.
+K_CASES: tuple[Case, ...] = (
+    Case('evaluate-k8-iid', 'evaluate', EVALUATE, design='search-k8'),
+    Case('evaluate-k8-spatial20', 'evaluate', EVALUATE + ('--noise', 'spatial_20'), design='search-k8'),
+    Case('evaluate-k8-brain-background', 'evaluate', EVALUATE + ('--noise', 'brain_background'), design='search-k8'),
+    Case('evaluate-k8-skull-x2', 'evaluate', EVALUATE + ('--conductivity', 'skull_x2'), design='search-k8'),
+    Case('evaluate-k8-head-ixi002', 'evaluate', EVALUATE + ('--head', 'ixi002'), design='search-k8'),
+    Case('evaluate-k16-iid', 'evaluate', EVALUATE, design='search-k16'),
+)
+SEEDS = (1, 2, 3, 4, 5)
+SEED_CASES: tuple[Case, ...] = tuple(
+    Case(f'evaluate-{k}-iid-seed{seed}', 'evaluate', ('--radius', '6', '--seed', str(seed)), design=f'search-{k}')
+    for k in ('k8', 'k16') for seed in SEEDS)
+CASES: tuple[Case, ...] = K64_CASES + K_CASES + SEED_CASES
+
+CONSISTENCY_TOLERANCE = 1e-9  # relative: field and sensitivity of a K search, re-evaluated
+
+
+@dataclass(frozen=True)
+class Consistency:
+    """A K-electrode search, its layout evaluated under the search's own noise, and that evaluation with each
+    seed of ``SEEDS``."""
+    search: str
+    evaluation: str
+    seeds: tuple[str, ...]
+
+
+CONSISTENCY: tuple[Consistency, ...] = tuple(
+    Consistency(f'search-{k}', f'evaluate-{k}-iid', tuple(f'evaluate-{k}-iid-seed{seed}' for seed in SEEDS))
+    for k in ('k8', 'k16'))
+
+
+def consistency(check: Consistency, captured: dict[str, dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
+    """Decision K3: the evaluation of a K-electrode search layout reproduces the search's ``field_relative`` and
+    ``sensitivity_tail`` within ``CONSISTENCY_TOLERANCE`` relative, and the search's ``localization_relative``,
+    from the search's own noise stream, lies within ``[min - sd, max + sd]`` of the seed evaluations' (``sd`` the
+    sample standard deviation of the five). Returns the numbers and the failures."""
+    search = captured[check.search]['metrics']
+    nominal = captured[check.evaluation]['nominal']
+    report: dict[str, Any] = {}
+    failures: list[str] = []
+    for key in ('field_relative', 'sensitivity_tail'):
+        expected, actual = search[key], nominal[key]
+        difference = abs(actual - expected) / abs(expected) if expected else math.inf
+        report[key] = {'search': expected, 'evaluation': actual, 'relative_difference': difference}
+        if not difference <= CONSISTENCY_TOLERANCE:
+            failures.append(f'{check.evaluation}.{key}: {actual!r} departs from {check.search} {expected!r} '
+                            f'by {difference:.3g} relative (allowed {CONSISTENCY_TOLERANCE:g})')
+    seeds = [captured[case]['nominal']['localization_relative'] for case in check.seeds]
+    value = search['localization_relative']
+    if value is None or any(seed is None for seed in seeds):
+        failures.append(f'{check.search}: localization_relative is missing')
+        report['localization_relative'] = {'search': value, 'seeds': seeds}
+        return report, failures
+    spread = statistics.stdev(seeds)
+    low, high = min(seeds) - spread, max(seeds) + spread
+    report['localization_relative'] = {'search': value, 'evaluation': nominal['localization_relative'],
+                                       'seeds': seeds, 'mean': statistics.fmean(seeds), 'sd': spread,
+                                       'interval': [low, high]}
+    if not low <= value <= high:
+        failures.append(f'{check.search}.localization_relative {value!r} lies outside [{low!r}, {high!r}], '
+                        f'the seed spread of {check.evaluation}')
+    return report, failures
 
 
 CODE_TREES = ('src', 'scripts', 'configs', 'contracts')
@@ -206,11 +279,43 @@ def load_baseline(path: Path = BASELINE) -> dict[str, Any]:
     return baseline
 
 
+def _definition(case: Case) -> dict[str, Any]:
+    return {'command': case.command, 'options': list(case.options), 'design': case.design}
+
+
+def _serialized(document: dict[str, Any]) -> str:
+    return json.dumps(document, indent=1) + '\n'
+
+
+def add_cases(captured: dict[str, dict[str, Any]], path: Path = BASELINE) -> list[str]:
+    """Append the cases of ``CASES`` that ``path`` lacks, with their ``captured`` scores, and return their ids.
+    Recorded cases keep their definitions and scores byte for byte: the file must be in the form ``--write``
+    gives, and a recorded case whose definition changed is refused."""
+    text = path.read_text(encoding='utf-8')
+    document = json.loads(text)
+    if document.get('schema') != SCHEMA or _serialized(document) != text:
+        raise ValueError(f'{path} is not in the form --write gives; refusing to rewrite it')
+    changed = [case.id for case in CASES if case.id in document['cases']
+               and document['cases'][case.id] != _definition(case)]
+    if changed or set(document['cases']) != set(document['scores']):
+        raise ValueError(f'{path}: recorded cases are defined differently: {", ".join(changed) or "cases/scores"}')
+    added = [case for case in CASES if case.id not in document['scores']]
+    for case in added:
+        document['cases'][case.id] = _definition(case)
+        document['scores'][case.id] = captured[case.id]
+    if added:
+        path.write_text(_serialized(document), encoding='utf-8')
+    return [case.id for case in added]
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--root', required=True, type=Path, help='scientific root (a scratch clone)')
     parser.add_argument('--work', required=True, type=Path, help='directory for designs and run outputs')
-    parser.add_argument('--write', action='store_true', help='write k64-baseline.json instead of comparing')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--write', action='store_true', help='write k64-baseline.json instead of comparing')
+    mode.add_argument('--add', action='store_true',
+                      help='record the cases k64-baseline.json lacks; recorded cases must match and stay as they are')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if root == REPO.resolve():
@@ -228,21 +333,50 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             'schema': SCHEMA,
             'tolerance': TOLERANCE,
             'captured_with': {'eeglayoutlab': code_version(), 'platform': f'{platform.system()} {platform.machine()}'},
-            'cases': {case.id: {'command': case.command, 'options': list(case.options),
-                                'design': case.design} for case in CASES},
+            'cases': {case.id: _definition(case) for case in CASES},
             'scores': captured,
         }
-        BASELINE.write_text(json.dumps(document, indent=1) + '\n', encoding='utf-8')
+        BASELINE.write_text(_serialized(document), encoding='utf-8')
         print(f'wrote {BASELINE} ({len(captured)} cases)')
         return 0
     baseline = load_baseline()
     failed = 0
+    missing = []
     for case_id, actual in captured.items():
-        found = differences(baseline['scores'].get(case_id), actual, case_id, baseline['tolerance'])
+        if case_id not in baseline['scores']:
+            missing.append(case_id)
+            failed += not args.add
+            print(f"{'new ' if args.add else 'FAIL'} {case_id}")
+            if not args.add:
+                print('     not in the baseline; record it with --add')
+            continue
+        found = differences(baseline['scores'][case_id], actual, case_id, baseline['tolerance'])
         failed += bool(found)
         print(f"{'FAIL' if found else 'ok  '} {case_id}")
         for line in found[:20]:
             print(f'     {line}')
+    for check in CONSISTENCY:
+        report, found = consistency(check, captured)
+        failed += bool(found)
+        field, sensitivity, localization = (report[key] for key in
+                                            ('field_relative', 'sensitivity_tail', 'localization_relative'))
+        print(f"{'FAIL' if found else 'ok  '} {check.search} re-evaluated: field {field['search']:.15g} / "
+              f"{field['evaluation']:.15g} (rel {field['relative_difference']:.2e}), sensitivity "
+              f"{sensitivity['search']:.15g} / {sensitivity['evaluation']:.15g} "
+              f"(rel {sensitivity['relative_difference']:.2e})")
+        if 'interval' in localization:
+            print(f"     localization: search {localization['search']:.6f}, seeds "
+                  f"{', '.join(f'{v:.6f}' for v in localization['seeds'])} (sd {localization['sd']:.6f}, "
+                  f"interval [{localization['interval'][0]:.6f}, {localization['interval'][1]:.6f}])")
+        for line in found:
+            print(f'     {line}')
+    if args.add:
+        if failed:
+            print('nothing recorded: a recorded case or the consistency check failed')
+            return 1
+        added = add_cases(captured)
+        print(f"recorded {len(added)} new cases in {BASELINE}: {', '.join(added) or 'none'}")
+        return 0
     return 1 if failed else 0
 
 

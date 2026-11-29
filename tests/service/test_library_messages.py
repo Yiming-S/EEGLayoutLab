@@ -2,7 +2,9 @@
 
 - Unit level, one Node run (``MESSAGES_DRIVER``): ``normalizeDesignRequest``'s refusal of every request of the
   design-evaluation schema corpus (and of the request inside a submission envelope) and of hand-made requests
-  that reach each check alone and in pairs, against ``design_result.normalize_design_request``; ``util.inspect``
+  that reach each check alone and in pairs, against ``design_result.normalize_design_request``, except where plan
+  0005 slice 3 departs on purpose: designs of 8 to 63 points are accepted (the listed divergences) and a design
+  whose coordinates are an array of another length than 64 gets the K messages (``K_MESSAGES``); ``util.inspect``
   of strings and the ``ERR_INVALID_ARG_VALUE`` message of a path with a NUL byte (``nodefs``); the ``Received``
   part of ``ERR_INVALID_ARG_TYPE`` from ``path.join`` and ``path.resolve`` for parsed JSON values
   (``reception_records.received``, Node's hardened text; a Node before nodejs/node#65607 is compared with that
@@ -28,7 +30,7 @@ from typing import Any
 
 import pytest
 
-from schema_parity_support import FORMATS, body_text, require
+from schema_parity_support import FORMATS, body_text, is_divergent, require
 
 require('pydantic')
 
@@ -38,6 +40,7 @@ from eeglayoutlab.jobs.identity import UNDEFINED, JSTypeError, _js_string, js_tr
 from eeglayoutlab.jobs.library import Library, _newest_first  # noqa: E402
 from eeglayoutlab.jobs.reception_records import received, summary  # noqa: E402
 from eeglayoutlab.jobs.records import RecordStore  # noqa: E402
+from eeglayoutlab.schemas.design_evaluation import K_COORDINATES, K_PERTURB, K_REGION_SIZE, K_ROBUSTNESS  # noqa: E402
 from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 
@@ -124,6 +127,22 @@ DESIGN_MESSAGES = (
     '数据先验已包含噪声结构，不能同时选择噪声模型', '数据先验只定义在Ernie头模上', '需要已配准的Ernie原生毫米坐标', '需要64个互异的有限坐标',
     '需要64个区域标签', '区域编号错误', '区域分配须均衡，总数64', '最小直线点距需达到4 mm', '计算动作、偏移或种子无效',
 )
+
+
+# Plan 0005 slice 3 (decision K2): the corpus variants Node refuses with its 64-point message where the service gives
+# another one on purpose: an array of 8 to 63 points is checked as a K-point design, any other length than 64 gets the
+# K coordinate message. Node's message holds for every other refused request, K-point ones included.
+K_MESSAGES = {
+    'xyz-63': '需要63个区域标签', 'xyz-65': K_COORDINATES, 'k65': K_COORDINATES, 'k7': K_COORDINATES,
+    'k1': K_COORDINATES, 'k0': K_COORDINATES, 'k16-duplicate': K_COORDINATES, 'k16-duplicate-minus-zero': K_COORDINATES,
+    'k16-point-short': K_COORDINATES, 'k16-point-over': K_COORDINATES, 'k16-labels-15': '需要16个区域标签',
+    'k16-labels-17': '需要16个区域标签', 'k16-labels-64': '需要16个区域标签', 'k16-five-regions': '区域编号错误',
+    'k16-gap': '区域编号错误', 'k16-one-based': '区域编号错误', 'k16-label-float': '区域编号错误',
+    'k16-one-electrode-region': K_REGION_SIZE, 'k8-four-regions-one-short': K_REGION_SIZE,
+    'k16-spacing-below': '最小直线点距需达到4 mm', 'k16-radius4': '计算动作、偏移或种子无效',
+    'k16-seed-negative': '计算动作、偏移或种子无效', 'k16-perturb': K_PERTURB, 'k16-perturb-radius10': K_PERTURB,
+    'k63-perturb': K_PERTURB, 'k16-robustness': K_ROBUSTNESS, 'k63-robustness': K_ROBUSTNESS,
+}
 
 
 def _request(top: Any = None, design: Any = None, drop: tuple = (), drop_design: tuple = ()) -> dict:
@@ -289,11 +308,37 @@ def _refusal(text: str) -> Any:
     return None
 
 
+def _departures() -> dict[str, Any]:
+    """The request texts whose service outcome departs from Node's on purpose (plan 0005 slice 3): ``None`` for a
+    listed divergence (accepted; an envelope is a request with unknown fields here, refused as by Node), else the
+    message of ``K_MESSAGES``, and the hand-made 63-point request. Each variant's text is also listed as
+    ``JSON.stringify`` writes it, which the driver sends too when the spelling differs."""
+    out: dict[str, Any] = {}
+    for variant in FORMATS.get('design-evaluation', []):
+        text = body_text(variant)
+        if variant['name'] in K_MESSAGES:
+            expected = K_MESSAGES[variant['name']]
+        elif is_divergent('design-evaluation', variant) and jsjson.parse(text).get('schema') != 'design-submission/1':
+            expected = None
+        else:
+            continue
+        out[text] = out[jsjson.stringify(jsjson.parse(text))] = expected
+    out[jsjson.stringify(_request(design={'xyz_mm': [list(point) for point in GRID[:63]]}))] = '需要63个区域标签'
+    return out
+
+
 @needs_node
 def test_design_refusals_carry_nodes_messages(node):
-    """A stored request ``normalizeDesignRequest`` refuses gives Node's message; one it accepts is accepted."""
+    """A stored request ``normalizeDesignRequest`` refuses gives Node's message; one it accepts is accepted. The
+    departures of plan 0005 slice 3 are all designs whose coordinates are not 64 points, and Node refuses each."""
     _, out = node
-    found = [(text[:200], message, _refusal(text)) for text, message in out['designs'] if _refusal(text) != message]
+    departures = _departures()
+    assert {v['name'] for v in FORMATS['design-evaluation']} >= set(K_MESSAGES)
+    for text in departures:
+        assert len(jsjson.parse(text)['design']['xyz_mm']) != 64, text[:200]
+    assert all(message is not None for text, message in out['designs'] if text in departures)
+    found = [(text[:200], departures.get(text, message), _refusal(text)) for text, message in out['designs']
+             if _refusal(text) != departures.get(text, message)]
     assert found == []
     # Every message of normalizeDesignRequest and of the option normalizers it calls, and acceptance.
     assert {message for _, message in out['designs']} == {None, *DESIGN_MESSAGES}

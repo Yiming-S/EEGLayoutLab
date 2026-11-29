@@ -4,6 +4,11 @@
 No optimization or anatomy registration is performed. New surface coordinates
 use native FEM; candidate bank perturbations use exact cached FEM rows. The
 unchanged reference defines the target and the physical noise scale throughout.
+
+A layout has 8 to 64 electrodes. Layouts of K < 64 electrodes are scored with
+the radius search's definitions (``LayoutSearchMetrics`` with ``count=K`` and
+``evaluate_grid_localization(expected_electrodes=K)``) against the same 64-row
+standard64 reference; position offsets and session robustness still need 64.
 """
 from __future__ import annotations
 import json
@@ -31,6 +36,8 @@ from compact_eeg.surface_admissibility import load_admissibility
 
 REQUIRED_FIELDS = {'action', 'design', 'radius_mm', 'seed'}
 OPTIONAL_FIELDS = {'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior'}
+MINIMUM_ELECTRODES = 8
+MINIMUM_REGION_ELECTRODES = 2
 
 
 def validate_request(raw):
@@ -61,18 +68,79 @@ def validate_request(raw):
         raise ValueError('Requires Ernie native millimetre coordinates')
     xyz = np.asarray(d.get('xyz_mm'), dtype=float)
     labels = np.asarray(d.get('region_indices'))
-    if xyz.shape != (64, 3) or not np.all(np.isfinite(xyz)) or np.max(np.abs(xyz)) > 500 or len(np.unique(xyz, axis=0)) != 64:
-        raise ValueError('Requires 64 distinct finite electrode coordinates')
-    if labels.shape != (64,) or labels.dtype.kind not in 'iu' or len(np.unique(labels)) not in (1, 2, 3, 4, 6):
-        raise ValueError('Invalid region labels')
-    r = len(np.unique(labels))
-    if not np.array_equal(np.unique(labels), np.arange(r)) or sorted(np.bincount(labels), reverse=True) != [64 // r + int(i < 64 % r) for i in range(r)]:
-        raise ValueError('Region allocation must be balanced and zero-based')
+    # Any other electrode count takes the K-electrode rules; 64 keeps every check and message below.
+    subset = bool(xyz.ndim) and len(xyz) != 64
+    if subset:
+        _check_subset_design(xyz, labels)
+    else:
+        if xyz.shape != (64, 3) or not np.all(np.isfinite(xyz)) or np.max(np.abs(xyz)) > 500 or len(np.unique(xyz, axis=0)) != 64:
+            raise ValueError('Requires 64 distinct finite electrode coordinates')
+        if labels.shape != (64,) or labels.dtype.kind not in 'iu' or len(np.unique(labels)) not in (1, 2, 3, 4, 6):
+            raise ValueError('Invalid region labels')
+        r = len(np.unique(labels))
+        if not np.array_equal(np.unique(labels), np.arange(r)) or sorted(np.bincount(labels), reverse=True) != [64 // r + int(i < 64 % r) for i in range(r)]:
+            raise ValueError('Region allocation must be balanced and zero-based')
     if raw['action'] not in ('evaluate', 'perturb') or type(raw['radius_mm']) is not int or raw['radius_mm'] not in (3, 6, 10) or type(raw['seed']) is not int or not 0 <= raw['seed'] <= 9999:
         raise ValueError('Unsupported evaluation action, displacement or seed')
+    if subset and raw['action'] == 'perturb':
+        raise ValueError('Position offsets (action perturb) need a 64-electrode layout; evaluate layouts with fewer electrodes with action evaluate')
+    if subset and 'robustness' in raw:
+        raise ValueError('Session robustness needs a 64-electrode layout; evaluate layouts with fewer electrodes without the robustness field')
     if float(pdist(xyz).min()) < 4 - 1e-7:
         raise ValueError('最小直线点距需达到4 mm；请修改坐标后计算。')
     return raw
+
+
+def _check_subset_design(xyz, labels):
+    """Coordinates and region labels of a layout with fewer than 64 electrodes (decision K4).
+
+    8 to 63 distinct finite points; 1, 2, 3, 4 or 6 zero-based contiguous regions with at least two
+    electrodes each, balanced or not.
+    """
+    k = len(xyz)
+    if (xyz.shape != (k, 3) or not MINIMUM_ELECTRODES <= k < 64 or not np.all(np.isfinite(xyz))
+            or np.max(np.abs(xyz)) > 500 or len(np.unique(xyz, axis=0)) != k):
+        raise ValueError(f'Requires {MINIMUM_ELECTRODES} to 64 distinct finite electrode coordinates')
+    if labels.shape != (k,) or labels.dtype.kind not in 'iu' or len(np.unique(labels)) not in (1, 2, 3, 4, 6):
+        raise ValueError('Invalid region labels')
+    if not np.array_equal(np.unique(labels), np.arange(len(np.unique(labels)))):
+        raise ValueError('Region labels must be zero-based and contiguous')
+    if np.bincount(labels).min() < MINIMUM_REGION_ELECTRODES:
+        raise ValueError(f'Every region needs at least {MINIMUM_REGION_ELECTRODES} electrodes')
+
+
+def layout_engine(field, xyz, reference, reference_xyz, weights, kernel=None):
+    """LayoutSearchMetrics that scores the layout as its rows 0..K-1 with the radius search's definitions.
+
+    The engine needs at least 64 candidate rows, so a layout of K < 64 electrodes is stacked onto the
+    64 reference rows (and the noise kernel onto the reference coordinates); score it with
+    ``np.arange(K)`` and ``count=K``. The engine centres its rows by their mean, which neither the
+    common-reference precision identity (field) nor the bipolar peak-to-peak (sensitivity) sees, so
+    the scores are those of the same rows inside the full candidate bank. The physical noise scale
+    comes from the reference alone. A 64-electrode layout is the engine's whole bank, as before.
+    """
+    if len(field) < 64:
+        field = np.vstack([field, reference])
+        xyz = None if kernel is None else np.vstack([xyz, reference_xyz])
+    return LayoutSearchMetrics(field, reference, weights, noise_kernel=None if kernel is None else (xyz, reference_xyz, *kernel))
+
+
+def localization_covariance(model, xyz_mm, dictionary_field, source_weights, sensor_variance, moment_am, kappa=None):
+    """``noise_models.localization_covariance`` for any electrode count (K x K, V^2), or None for iid.
+
+    noise_models fixes the brain-background sensor term at 64 electrodes; a layout of K < 64 gets the
+    same formula with a K x K identity. 64 electrodes and the iid and spatial models call noise_models
+    unchanged. ``kappa`` is calibrated at the 64-electrode reference, so every layout sees the same
+    physical background.
+    """
+    if model is None or model['kind'] != 'brain_background' or len(dictionary_field) == 64:
+        return noise_models.localization_covariance(model, xyz_mm, dictionary_field, source_weights, sensor_variance, moment_am, kappa)
+    weights = np.asarray(source_weights, dtype=float)
+    weights = weights / weights.sum()
+    field = np.asarray(dictionary_field, dtype=float) * moment_am
+    background = (field * weights) @ field.T
+    covariance = (1 - model['fraction']) * sensor_variance * np.eye(len(field)) + kappa * background
+    return .5 * (covariance + covariance.T)
 
 
 def fixed_estimator_retention(nominal, observed, reference, weights, snr_db=20, noise=None):
@@ -110,19 +178,27 @@ def mismatch_field_retention(nominal, true, nominal_reference, true_reference, w
     ``nominal_reference`` target fields); the error is evaluated on the true
     candidate observations against the true reference target. The physical
     noise variance keeps the nominal 20 dB calibration in volts, so the true
-    SNR may differ. ``noise`` optionally holds unit-diagonal 64x64 correlations
-    ``{'candidate', 'reference'}``. Returns (relative, candidate, reference)
-    explained energies; the reference layout is evaluated under the same mismatch.
-    With ``true == nominal`` this is the matched LMMSE explained energy.
+    SNR may differ. The candidate has K rows (8 <= K <= 64) and observes its
+    K-1 reference-free contrasts; the target is always the 64-row reference.
+    ``noise`` optionally holds unit-diagonal correlations ``{'candidate'}``
+    (K x K) and ``{'reference'}`` (64 x 64). Returns (relative, candidate,
+    reference) explained energies; the reference layout is evaluated under the
+    same mismatch. With ``true == nominal`` this is the matched LMMSE explained
+    energy, i.e. LayoutSearchMetrics' field retention with ``count=K``.
     """
     c = helmert_contrast(64)
+    k = len(nominal)
+    if len(true) != k or len(nominal_reference) != 64 or len(true_reference) != 64:
+        raise ValueError('mismatch fields need K candidate rows and 64 reference rows')
+    p = c if k == 64 else helmert_contrast(k)
     w = np.asarray(weights, float) / np.sum(weights)
-    target, true_target, a, b = (c @ np.asarray(x, float) for x in (nominal_reference, true_reference, nominal, true))
+    target, true_target = (c @ np.asarray(x, float) for x in (nominal_reference, true_reference))
+    a, b = (p @ np.asarray(x, float) for x in (nominal, true))
     scale = np.sqrt(np.sum(target * target * w) / 63)
     target, true_target, a, b = target / scale, true_target / scale, a / scale, b / scale
     variance = 10. ** (-snr_db / 10)
-    n_candidate, n_reference = ((np.eye(63), np.eye(63)) if noise is None else
-                                (c @ noise['candidate'] @ c.T, c @ noise['reference'] @ c.T))
+    n_candidate, n_reference = ((np.eye(k - 1), np.eye(63)) if noise is None else
+                                (p @ noise['candidate'] @ p.T, c @ noise['reference'] @ c.T))
     def estimator(h, n):
         covariance = (h * w) @ h.T + variance * n
         return cho_solve(cho_factor(covariance, lower=True), ((target * w) @ h.T).T).T
@@ -492,16 +568,17 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
     # A scenario needs both tables; a missing or stale one fails before any forward computation.
     tables = scenario_tables(root, scenario) if scenario is not None else None
     d = request['design']; xyz = np.asarray(d['xyz_mm']); labels = np.asarray(d['region_indices'])
+    k = len(xyz)  # 8..64 electrodes; the standard64 reference keeps its 64 rows
     bank_xyz = data['candidate_xyz_mm']; hc = data['candidate_leadfield_v_per_am']; hb = data['reference_leadfield_v_per_am']
     n = int(data['dictionary_source_count']); weights = data['source_area_weights']
     if n != 4096 or len(data['generation_xyz_mm']) != 256:
         raise ValueError('本评价协议要求4096个字典源与256个生成源；新源协议需单独注册。')
     distances = cdist(xyz, bank_xyz); ids = distances.argmin(axis=1)
-    in_bank = bool(np.all(distances[np.arange(64), ids] <= 1e-7) and len(np.unique(ids)) == 64)
-    exact_reference = bool(np.allclose(xyz, data['reference_xyz_mm'], atol=1e-7, rtol=0))
+    in_bank = bool(np.all(distances[np.arange(k), ids] <= 1e-7) and len(np.unique(ids)) == k)
+    exact_reference = bool(k == 64 and np.allclose(xyz, data['reference_xyz_mm'], atol=1e-7, rtol=0))
     if request['action'] == 'perturb' and not in_bank:
         raise ValueError('网格偏移需要64点均存在于候选前向库。新坐标请使用“评价当前坐标”，执行FEM评价。')
-    progress(.08, '核对64点坐标与前向模型')
+    progress(.08, f'核对{k}点坐标与前向模型')
     mode = 'cached_fem'; projected = xyz; projection_max = 0.; qa = {}
     if in_bank:
         if not np.all(data['_allowed_bank'][ids]):
@@ -523,11 +600,18 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
             h, projected, projection_max, qa = table_field(root, xyz, data, pointer, bank_report, progress,
                                                            table=None if tables is None else tables[1])
             mode = 'scalp_node_table'
-        else:
+        elif k == 64:
             from .reception_forward_provider import design_forward_session
             with design_forward_session(root, xyz) as publish:
                 h, projected, projection_max, qa = native_field(root, xyz, data, pointer, bank_report, progress,
                                                                reception_publisher=publish)
+            mode = 'direct_fem'
+        else:
+            # Signal simulation takes 64 candidate channels, so nothing is published for it; the
+            # design solve still holds the native lock that serializes direct FEM.
+            from .reception_forward_provider import CACHE_RELATIVE_ROOT, _native_lock
+            with _native_lock(Path(root).resolve() / CACHE_RELATIVE_ROOT):
+                h, projected, projection_max, qa = native_field(root, xyz, data, pointer, bank_report, progress)
             mode = 'direct_fem'
     prior = request.get('data_prior')
     if prior is not None:
@@ -547,9 +631,9 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         qa = {**qa, 'head': head_qa}
         mode = 'head_scalp_node_table'
     def field_engine(field, xyz):
-        return LayoutSearchMetrics(field, hb[:, :n], weights, noise_kernel=None if kernel is None else (xyz, reference_xyz, *kernel))
+        return layout_engine(field, xyz, hb[:, :n], reference_xyz, weights, kernel)
     engine = field_engine(h[:, :n], candidate_xyz)
-    own = engine.evaluate(np.arange(64), snr_db=(20,))['conditions'][0]
+    own = engine.evaluate(np.arange(k), snr_db=(20,), count=k)['conditions'][0]
     sigma = np.sqrt(engine.reference_mean_contrast_signal_power_v2 * .01)
     if scenario is not None:
         progress(.8, '读取电导率情景的预计算前向场')
@@ -561,11 +645,11 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         # Under a conductivity scenario the generating head (sources and any brain
         # background) is the true one; the scanner keeps the nominal dictionary.
         physical = field if true is None else true
-        covariance = noise_models.localization_covariance(model, xyz, physical[:, :n], weights, sigma * sigma, 1e-8, kappa)
+        covariance = localization_covariance(model, xyz, physical[:, :n], weights, sigma * sigma, 1e-8, kappa)
         return evaluate_grid_localization(field[:, :n], physical[:, n:], source_sets[0], source_sets[1], source_moment_am=1e-8,
             physical_electrode_noise_std_v=sigma, noise_seed=request['seed'], layout_id='design-evaluation-paired-stream', noise_repetitions=16,
             generation_source_weights=source_sets[2], physical_noise_covariance_v2=covariance,
-            noise_model=noise_models.describe(model)).report
+            noise_model=noise_models.describe(model), expected_electrodes=len(field)).report
     def summary(field_scores, sensitivity, loc, ref_loc):
         u = ref_loc['source_lower10_utility_dmax50mm']
         return {**field_scores, 'sensitivity_tail': sensitivity,
@@ -573,14 +657,14 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
             'median_mm': loc['median_error_mm'], 'p90_mm': loc['p90_error_mm'], 'reference_median_mm': ref_loc['median_error_mm'], 'reference_p90_mm': ref_loc['p90_error_mm']}
     ref_loc = localize(hb, reference_xyz); loc = ref_loc if exact_reference else localize(h, candidate_xyz)
     nominal = summary({'field_relative': own['field_retention_unclipped'], 'field_absolute': own['candidate_field_explained_energy'],
-        'reference_field_absolute': own['reference_field_explained_energy']}, engine.sensitivity_tail(np.arange(64)), loc, ref_loc)
+        'reference_field_absolute': own['reference_field_explained_energy']}, engine.sensitivity_tail(np.arange(k), count=k), loc, ref_loc)
     mismatch = None
     if scenario is not None:
         # The reported scores use the scenario head as truth; the matched scores stay in provenance.
         correlations = None if kernel is None else {'candidate': noise_models.spatial_correlation(projected, *kernel),
                                                     'reference': noise_models.spatial_correlation(reference_xyz, *kernel)}
         relative, candidate, reference = mismatch_field_retention(h[:, :n], true_h[:, :n], hb[:, :n], true_hb[:, :n], weights, noise=correlations)
-        true_engine = LayoutSearchMetrics(true_h[:, :n], true_hb[:, :n], weights)
+        true_engine = layout_engine(true_h[:, :n], projected, true_hb[:, :n], reference_xyz, weights)
         true_ref_loc = localize(hb, reference_xyz, true_hb)
         true_loc = true_ref_loc if exact_reference else localize(h, projected, true_h)
         mismatch = {'matched_model': nominal, 'scenario': scenario_qa['scenario_table']['conductivity_scenario'],
@@ -590,7 +674,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
                     'sensitivity': 'scenario fields for candidate and reference',
                     'localization': 'nominal dictionary, scenario generation fields; noise covariance from the scenario head'}
         nominal = summary({'field_relative': relative, 'field_absolute': candidate, 'reference_field_absolute': reference},
-                          true_engine.sensitivity_tail(np.arange(64)), true_loc, true_ref_loc)
+                          true_engine.sensitivity_tail(np.arange(k), count=k), true_loc, true_ref_loc)
         qa = {**qa, 'conductivity_scenario': scenario_qa}
     trials = []
     if request['action'] == 'perturb':
