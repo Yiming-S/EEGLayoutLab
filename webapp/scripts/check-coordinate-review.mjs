@@ -113,12 +113,38 @@ void test('BIDS adapters reject undeclared/head/MNI frames, other units, unknown
   for (const files of [
     replaceTSV(text => text.split('\n').map(row => row.split('\t').slice(0, 4).join('\t')).join('\n')),
     replaceTSV(text => text.replace('1.42e-14', 'n/a')),
-    replaceTSV(text => text.split('\n').slice(0, 64).join('\n')),
+    // 7 electrodes (8 to 64 are a design since plan 0005 slice 4).
+    replaceTSV(text => text.split('\n').slice(0, 8).join('\n')),
     replaceTSV(text => text.replace('电极2', design.electrode_names[0])),
     replaceTSV(text => text.replace(/\t1\n/g, '\t4\n')),
     (() => { const files = fixtureFiles(); files[1].name = 'other_coordsystem.json'; return files; })(),
     (() => { const files = fixtureFiles(); files[0].name = '../electrodes.tsv'; files[1].name = '../coordsystem.json'; files[2].name = '../electrodes.json'; return files; })(),
   ]) assert.throws(() => parseBIDSElectrodes(files));
+});
+
+void test('BIDS coordinate subsets of 8, 16 and 63 electrodes round-trip; 7, 65 and 64-electrode errors keep their messages', () => {
+  for (const count of [8, 16, 63]) {
+    const subset = { ...design, xyz_mm: design.xyz_mm.slice(0, count), region_indices: Array.from({ length: count }, (_, index) => index < 2 ? 0 : 1),
+      electrode_names: design.electrode_names.slice(0, count) };
+    const files = exportBIDSElectrodes(subset), parsed = parseBIDSElectrodes(files);
+    assert.deepEqual(scientificDesign(parsed), scientificDesign(subset));
+    assert.deepEqual(parsed.electrode_names, subset.electrode_names);
+    assert.deepEqual(parseBIDSElectrodes(exportBIDSElectrodes(parsed)), parsed);
+    // Without a source, the regions of a K design are described as any allocation.
+    assert.match(JSON.parse(files[2].text).region.Description, /8–64 channels, balanced or adaptive regional quota/);
+    const lonely = files.map(file => file.name === 'electrodes.tsv' ? { ...file, text: file.text.replace(/\t1\n/, '\t2\n') } : file);
+    assert.throws(() => parseBIDSElectrodes(lonely), { message: '每个区域至少需要2个电极。' });
+    const repeated = files.map(file => file.name === 'electrodes.tsv' ? { ...file, text: file.text.replace('电极2\t', ' Fp1, "left" \t') } : file);
+    assert.throws(() => parseBIDSElectrodes(repeated), { message: `需要${count}个不重复的电极名称，每个名称最多128个字符且不含控制字符。` });
+    const request = designSubmission(subset, 'evaluate', 6, 42);
+    assert.deepEqual(request.electrode_names, subset.electrode_names); assert.equal(request.request.design.xyz_mm.length, count);
+  }
+  const rows = fixtureFiles()[0].text.split('\n');
+  const withRows = lines => [{ ...fixtureFiles()[0], text: lines.join('\n') + '\n' }, fixtureFiles()[1]];
+  assert.throws(() => parseBIDSElectrodes(withRows(rows.slice(0, 8))), { message: 'BIDS坐标文件需要8–64个命名电极和完整数值；文件中有7个电极，且不接受n/a坐标。' });
+  assert.throws(() => parseBIDSElectrodes(withRows([...rows.slice(0, 65), 'Extra\t1\t2\t3\t0'])), { message: 'BIDS坐标文件需要8–64个命名电极和完整数值；文件中有65个电极，且不接受n/a坐标。' });
+  assert.throws(() => parseBIDSElectrodes(withRows(rows.slice(0, 65).map((row, index) => index === 1 ? row.replace('1.42e-14', 'n/a') : row))),
+    { message: 'BIDS坐标文件需要64个命名电极和完整数值；不接受n/a坐标。' });
 });
 
 void test('source metadata remains bounded and cannot change scientific normalization, context identity or legacy annotation IDs', async t => {

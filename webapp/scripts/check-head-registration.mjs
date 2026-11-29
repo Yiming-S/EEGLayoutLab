@@ -171,6 +171,54 @@ void test('balanced spatial regions have the evaluator sizes and do not depend o
   assert.throws(() => parseElectrodeLabels({ name: 'names.txt', text: 'name\n' + names.join('\n') + '\n' }), /region/);
 });
 
+void test('8 to 63 digitized electrodes register with the same algorithm and take balanced regions of at least 2', () => {
+  const digitized = subject({ noise: 1, landmarkNoise: 2 });
+  const subsetElc = (indices, unit = 'mm', factor = 1) => ['# digitized', `UnitPosition\t${unit}`, `NumberPositions=\t${indices.length + 3}`, 'Positions',
+    ...[...indices.map(i => digitized.points[i]), digitized.landmarks.NAS, digitized.landmarks.LPA, digitized.landmarks.RPA].map(p => p.map(v => v * factor).join(' ')),
+    'Labels', ...indices.map(i => names[i]), 'Nz', 'LPA', 'RPA', ''].join('\n');
+  const full = parseMontageFile({ name: 'cap.elc', text: elcText(digitized) }, surface, { regionCount: 2 });
+  for (const count of [8, 16, 63]) {
+    const indices = Array.from({ length: count }, (_, i) => Math.floor(i * 64 / count));
+    const design = parseMontageFile({ name: 'cap.elc', text: subsetElc(indices, 'cm', 0.1) }, surface, { regionCount: 4 });
+    assert.deepEqual(design.electrode_names, indices.map(i => names[i]));
+    assert.equal(design.source_metadata.conversion.method, 'head-landmarks-surface/1');
+    // Fewer electrodes weigh the exact landmarks more; the placement stays within a few millimetres of the full montage's.
+    design.xyz_mm.forEach((point, i) => assert.ok(distance(point, full.xyz_mm[indices[i]]) < 3, `${count}: ${names[indices[i]]}`));
+    assert.deepEqual(Array.from({ length: 4 }, (_, r) => design.region_indices.filter(l => l === r).length).sort((a, b) => b - a), regionSizes(4, count));
+    const tsv = 'name\tx\ty\tz\ttype\n' + indices.map(i => [names[i], ...digitized.points[i], 'EEG'].join('\t')).join('\n') + '\n';
+    const system = { EEGCoordinateSystem: 'CapTrak', EEGCoordinateUnits: 'mm', AnatomicalLandmarkCoordinates: digitized.landmarks };
+    const bids = parseBIDSElectrodes([{ name: 'sub-01_electrodes.tsv', text: tsv }, { name: 'sub-01_coordsystem.json', text: JSON.stringify(system) }], surface, { regionCount: 2 });
+    assert.equal(bids.xyz_mm.length, count); assert.deepEqual(bids.electrode_names, design.electrode_names);
+    if (count === 8) {
+      assert.throws(() => parseMontageFile({ name: 'cap.elc', text: subsetElc(indices) }, surface, { regionCount: 6 }), { message: '8个电极不能分为6个区域：每个区域至少需要2个电极。' });
+      const repeated = subsetElc(indices).replace(`\n${names[indices[1]]}\n`, `\n${names[indices[0]].toUpperCase()}\n`);
+      assert.throws(() => parseMontageFile({ name: 'cap.elc', text: repeated }, surface, { regionCount: 2 }), { message: '电极名称不能重复。' });
+    }
+  }
+  const seven = Array.from({ length: 7 }, (_, i) => i);
+  assert.throws(() => parseMontageFile({ name: 'cap.elc', text: subsetElc(seven) }, surface, { regionCount: 2 }), { message: '坐标导入需要8–64个电极；文件中有7个电极（不含基准点、参考和地线）。' });
+  const extra = elcText({ points: [...digitized.points, [0, 0, 120]], landmarks: digitized.landmarks }).replace('NumberPositions=\t67', 'NumberPositions=\t68').replace('\nNz\n', '\nTP9\nNz\n');
+  assert.throws(() => parseMontageFile({ name: 'cap.elc', text: extra }, surface, { regionCount: 2 }), { message: '坐标导入需要8–64个电极；文件中有65个电极（不含基准点、参考和地线）。' });
+});
+
+void test('balanced regions of 8 to 64 points: sizes of the points\' own allocation, at least 2 per region, 64 unchanged', () => {
+  for (const count of [8, 9, 12, 16, 63]) {
+    const points = standard.xyz_mm.filter((_, i) => i % Math.floor(64 / count) === 0).slice(0, count);
+    for (const regions of [1, 2, 3, 4, 6]) {
+      if (2 * regions > count) {
+        assert.throws(() => assignBalancedRegions(points, regions), { message: `${count}个电极不能分为${regions}个区域：每个区域至少需要2个电极。` });
+        continue;
+      }
+      const labels = assignBalancedRegions(points, regions), sizes = Array.from({ length: regions }, (_, r) => labels.filter(l => l === r).length).sort((a, b) => b - a);
+      assert.deepEqual(sizes, regionSizes(regions, count)); assert.ok(Math.min(...sizes) >= 2);
+      assert.deepEqual(assignBalancedRegions(points, regions), labels, 'deterministic');
+    }
+  }
+  for (const points of [standard.xyz_mm.slice(0, 7), [...standard.xyz_mm, [0, 0, 120]]])
+    assert.throws(() => assignBalancedRegions(points, 2), { message: '需要8–64个电极。' });
+  assert.deepEqual(regionSizes(6), regionSizes(6, 64)); assert.deepEqual(regionSizes(6, 16), [3, 3, 3, 3, 2, 2]);
+});
+
 const mnePython = process.env.EEG_MNE_PYTHON || 'python3';
 const hasMne = spawnSync(mnePython, ['-I', '-c', 'import mne'], { stdio: 'ignore' }).status === 0;
 /** MNE's built-in template montages (shipped with the package): positions and fiducials in millimetres. */

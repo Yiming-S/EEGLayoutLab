@@ -108,3 +108,17 @@ void test('project layout summaries mark whether signal simulation accepts the l
   assert.equal(await simulation('9'.repeat(64)), false);
   assert.equal(await simulation('8'.repeat(64)), false);
 });
+
+void test('a saved layout of fewer electrodes opens with one name per point, and 64 points keep 64 names', () => {
+  const layoutEntry = { ...entries[0], annotation_id: 'a'.repeat(64) };
+  const snapshot = (points, names) => {
+    const record = { id: layoutEntry.record_id, layout: { xyzMm: Array.from({ length: points }, (_, i) => [i, 0, 80]), regionIndices: Array.from({ length: points }, (_, i) => i % 2) } };
+    return { schema: 'research-project-snapshot/1', kind: 'layout', record_id: record.id, payload: { record },
+      electrode_annotation: { schema: 'eeg-electrode-annotation/1', id: layoutEntry.annotation_id, record_id: record.id, request_sha256: 'c'.repeat(64),
+        electrode_names: Array.from({ length: names }, (_, i) => `N${i + 1}`) } };
+  };
+  for (const points of [8, 16, 63, 64])
+    assert.equal(projectSnapshotView(layoutEntry, snapshot(points, points)).record.electrode_annotation.electrode_names.length, points);
+  for (const [points, names] of [[16, 64], [16, 15], [64, 16], [64, 63], [7, 7]])
+    assert.throws(() => projectSnapshotView(layoutEntry, snapshot(points, names)), /项目电极名称与记录不匹配/, `${points}/${names}`);
+});

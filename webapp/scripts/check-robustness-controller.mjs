@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ApiError } from '../client/task-client.ts';
 import { createHookHarness } from './helpers/hook-harness.mjs';
 import { parseDesign } from '../lib/design-decision.ts';
-import { createStudyInput, fillHeads, readStudyHandoff, saveStudyHandoff, studyRunning, STUDY_DRAFT_KEY, STUDY_DRAFT_LIMIT, studyCaseStatusLabel, studyStatusLabel } from '../features/robustness/robustness-draft.ts';
+import { createStudyInput, fillHeads, readStudyHandoff, saveStudyHandoff, studyDesign, studyRunning, STUDY_DRAFT_KEY, STUDY_DRAFT_LIMIT, studyCaseStatusLabel, studyStatusLabel } from '../features/robustness/robustness-draft.ts';
 const id = '18358bf4-143e-4431-8456-b99328462b37', otherId = '18358bf4-143e-4431-8456-b99328462b38';
 const date = '2026-11-14T00:00:00Z';
 const result = (studyId = id, status = 'draft', revision = 1) => ({ schema: 'eeg-robustness-study/1', id: studyId, status, revision, title: studyId, protocol: 'noise_seeds', created_at: date, updated_at: date, cases: [], aggregation: { completed_cases: 0 } });
@@ -94,7 +94,7 @@ void test('parent and child status labels retain their separate subjects', () =>
   assert.equal(studyStatusLabel('completed'), '研究已完成'); assert.equal(studyCaseStatusLabel('completed'), '案例已完成'); assert.equal(studyCaseStatusLabel('cancelled'), '案例已取消');
 });
 async function draftController(t, args = [null, undefined]) {
-  const harness = await createHookHarness({ filename: new URL('../features/robustness/use-study-design-draft.ts', import.meta.url), exportName: 'useStudyDesignDraft', args, imports: { parseDesign, STUDY_DRAFT_LIMIT } }); t.after(() => harness.dispose()); await harness.flush(); return harness;
+  const harness = await createHookHarness({ filename: new URL('../features/robustness/use-study-design-draft.ts', import.meta.url), exportName: 'useStudyDesignDraft', args, imports: { parseDesign, STUDY_DRAFT_LIMIT, studyDesign } }); t.after(() => harness.dispose()); await harness.flush(); return harness;
 }
 void test('selecting invalid input clears prior valid design and title before reading and rejects oversized files before File.text', async t => {
   const harness = await draftController(t, [design(), undefined]); assert.equal(harness.current.design.name, design().name);
@@ -120,4 +120,15 @@ void test('study export selection change aborts the old response and keeps its e
   await harness.rerender(); assert.equal(signals[0].aborted, true);
   pending.reject(new Error('old export failed')); await work; await harness.flush();
   assert.equal(harness.current.error, ''); assert.equal(harness.current.busy, false); assert.deepEqual(saved, []);
+});
+void test('studies keep taking 64-electrode layouts while designs take 8 to 64 (plan 0005 slices 4 and 6)', async t => {
+  const full = design(), sixteen = { ...full, xyz_mm: full.xyz_mm.slice(0, 16), region_indices: full.region_indices.slice(0, 16), electrode_names: full.electrode_names.slice(0, 16) };
+  assert.equal(studyDesign(full).xyz_mm.length, 64);
+  assert.throws(() => studyDesign(sixteen), /稳健性研究只接受64电极布局/);
+  assert.throws(() => saveStudyHandoff({ setItem() { assert.fail('a K layout is not handed to a study'); } }, sixteen), /稳健性研究只接受64电极布局/);
+  assert.throws(() => readStudyHandoff({ getItem: () => JSON.stringify({ schema: STUDY_DRAFT_KEY, design: sixteen }) }), /稳健性研究只接受64电极布局/);
+  assert.throws(() => createStudyInput(sixteen, 'noise_seeds', [{ seed: '42', radius: '6' }], 'title', ''), /稳健性研究只接受64电极布局/);
+  const harness = await draftController(t);
+  await harness.act(state => state.readFile({ name: 'sixteen.json', size: 100, text: async () => JSON.stringify(sixteen) }));
+  assert.equal(harness.current.design, null); assert.match(harness.current.error, /稳健性研究只接受64电极布局/);
 });

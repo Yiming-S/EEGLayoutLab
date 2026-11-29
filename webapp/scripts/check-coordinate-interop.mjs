@@ -70,11 +70,31 @@ void test('label lists reject unknown, repeated or malformed entries', () => {
   for (const file of [
     labelFile(names.map((name, index) => index === 3 ? 'C99' : name)),
     labelFile(names.map(name => name === 'P7' ? 'T5' : name).map((name, index) => index === 0 ? 'P7' : name)),
-    labelFile(names.slice(0, 63)),
+    // 8 to 64 rows are a design (plan 0005 slice 4): 7 and 65 are refused.
+    labelFile(names.slice(0, 7)),
+    labelFile([...names, 'TP9']),
+    labelFile(names.slice(0, 16), [...Array(15).fill(0), 1]),
     { ...labelFile(names), text: labelFile(names).text.replace('name\tregion', 'label\tregion') },
     labelFile(names, names.map(() => 0).map((value, index) => index < 40 ? 0 : 1)),
     { ...labelFile(names), name: 'labels.json' },
   ]) assert.throws(() => parseElectrodeLabels(file));
+});
+
+void test('label lists of 8 to 63 electrodes keep their names, cap positions and regions', () => {
+  const names = golden.standard64.names, positions = new Map(ERNIE_MNI_MAPPING.labels.positions_mm.map(([name, ...xyz]) => [name, xyz]));
+  for (const count of [8, 16, 63]) {
+    const subset = names.filter((_, index) => index % Math.floor(64 / count) === 0).slice(0, count);
+    const design = parseElectrodeLabels(labelFile(subset, subset.map((_, index) => index % 3)));
+    assert.deepEqual(design.electrode_names, subset);
+    assert.deepEqual(design.xyz_mm, subset.map(name => positions.get(name)));
+    assert.deepEqual(design.region_indices, subset.map((_, index) => index % 3));
+    // A name list exported with the layout reads back unchanged.
+    assert.deepEqual(parseBIDSElectrodes(exportBIDSElectrodes(design)), design);
+  }
+  assert.throws(() => parseElectrodeLabels(labelFile(names.slice(0, 7))), { message: '电极名称文件需要8–64行，每行一个电极名称和一个整数区域。' });
+  assert.throws(() => parseElectrodeLabels(labelFile(names.slice(0, 16), [...Array(15).fill(0), 1])), { message: '每个区域至少需要2个电极。' });
+  assert.throws(() => parseElectrodeLabels(labelFile(names.map((name, index) => index ? name : 'x'), names.map(() => 'a'))),
+    { message: '电极名称文件需要64行，每行一个电极名称和一个整数区域。' });
 });
 
 void test('surface mapping reproduces the Python builder on the same triangles', () => {

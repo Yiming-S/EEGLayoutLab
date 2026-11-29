@@ -66,3 +66,14 @@ void test('side-by-side figures share a scale that fits both sets of electrodes'
   assert.ok(adaptiveSvg.includes('>Region 1 (4)</text>') && adaptiveSvg.includes('>Region 2 (12)</text>'));
   assert.ok(plotFigureSpacing(adaptive16, sharedAdaptiveRadius) > 0);
 });
+
+void test('designs of 8 to 63 electrodes draw with their own names and regions (plan 0005 slice 4)', () => {
+  for (const count of [8, 16, 63]) {
+    const subset = names.filter((_, index) => index % Math.floor(64 / count) === 0).slice(0, count);
+    const design = parseElectrodeLabels({ name: 'k.tsv', text: 'name\tregion\n' + subset.map((name, index) => `${name}\t${index % 2}`).join('\n') + '\n' });
+    const svg = layoutFigureSvg(design, { ...text, subtitle: `${count} electrodes` }, { labels: true });
+    assert.equal((svg.match(/<title>/g) ?? []).length, count);
+    assert.ok(svg.includes(`>Region 1 (${Math.ceil(count / 2)})</text>`) && svg.includes(`>${subset[0]}</text>`));
+    assert.ok(figureSpacing(design) > 0 && sharedFigureRadius([design, labels(index => index % 2)]) > 0);
+  }
+});

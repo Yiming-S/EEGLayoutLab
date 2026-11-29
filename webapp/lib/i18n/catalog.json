@@ -6935,5 +6935,81 @@
   "unified_terminology_072": {
     "source": "深入阅读：完整图文使用手册涵盖九大头皮解剖分区、场景参考线 τ 解读、EEG/fMRI先验映射、个体头型照片配准、硬件 S/M/L 尺码公差、通道子集筛选及全部14个命令行工具；完整安装手册提供Conda三行安装、数据包管理与排障指南。",
     "en": "Read further: the Complete Illustrated User Manual covers the nine scalp masks, scenario reference line τ, EEG/fMRI priors, head-photo personalization, wearable S/M/L hardware sizing, channel subsets, and all 14 CLI commands; the Installation Manual covers 3-line Conda setup, data packages, and troubleshooting."
+  },
+  "design_decision.f6066896fdcf": {
+    "source": "需要{{0}}行有限数值坐标，每行包含x、y、z。",
+    "en": "Provide {{0}} rows of finite coordinates, each containing x, y, and z."
+  },
+  "design_decision.8b60e0b76a80": {
+    "source": "{{0}}个电极坐标必须互不重复。",
+    "en": "All {{0}} electrode coordinates must be distinct."
+  },
+  "design_decision.9465357701c2": {
+    "source": "需要{{0}}个区域标签，每个电极一个。",
+    "en": "Provide {{0}} region labels, one per electrode."
+  },
+  "design_decision.973d8b71f23c": {
+    "source": "每个区域至少需要2个电极。",
+    "en": "Each region needs at least 2 electrodes."
+  },
+  "design_decision.6b3089934e9b": {
+    "source": "需要{{0}}个不重复的电极名称，每个名称最多128个字符且不含控制字符。",
+    "en": "Provide {{0}} unique electrode names, each at most 128 characters and without control characters."
+  },
+  "design_decision.b7502be30bcd": {
+    "source": "CSV需要{{0}}行不重复的电极名称和完整数值。",
+    "en": "The CSV requires {{0}} rows with unique electrode names and complete numeric values."
+  },
+  "design_decision.fba0d5cb34d6": {
+    "source": "需要最多{{0}}个有限三维坐标。",
+    "en": "Provide at most {{0}} finite three-dimensional coordinates."
+  },
+  "server.49f405a22f4a": {
+    "source": "坐标导入需要8–64个电极；文件中有{{0}}个带坐标的EEG电极，且不接受n/a坐标。",
+    "en": "Coordinate import needs 8–64 electrodes; the file has {{0}} EEG electrodes with coordinates, and n/a coordinates are not accepted."
+  },
+  "server.c7b23e76c21b": {
+    "source": "BIDS坐标文件需要8–64个命名电极和完整数值；文件中有{{0}}个电极，且不接受n/a坐标。",
+    "en": "BIDS coordinate files require 8–64 named electrodes with complete numeric coordinates; the file has {{0}} electrodes, and n/a coordinates are not accepted."
+  },
+  "server.45dc8bd0624c": {
+    "source": "电极名称文件需要{{0}}行，每行一个电极名称。",
+    "en": "The electrode name file needs {{0}} rows, one electrode name per row."
+  },
+  "server.dfe035d4b39b": {
+    "source": "电极名称文件需要{{0}}行，每行一个电极名称和一个整数区域。",
+    "en": "The electrode name file needs {{0}} rows, each with one electrode name and one integer region."
+  },
+  "server.627346ccbf59": {
+    "source": "坐标导入需要8–64个电极；文件中有{{0}}个电极（不含基准点、参考和地线）。",
+    "en": "Coordinate import needs 8–64 electrodes; the file has {{0}} electrodes (not counting fiducials, reference and ground)."
+  },
+  "server.afc9bafe844d": {
+    "source": "需要8–64个电极。",
+    "en": "8–64 electrodes are required."
+  },
+  "server.3099f641cb7c": {
+    "source": "{{0}}个电极不能分为{{1}}个区域：每个区域至少需要2个电极。",
+    "en": "{{0}} electrodes cannot be divided into {{1}} regions: each region needs at least 2 electrodes."
+  },
+  "server.16a540b82e82": {
+    "source": "需要8–64个互异的有限坐标",
+    "en": "8–64 distinct, finite coordinate points are required"
+  },
+  "server.c1acc6538ebc": {
+    "source": "每个区域至少需要2个电极",
+    "en": "Each region needs at least 2 electrodes"
+  },
+  "server.00fe6ef1f503": {
+    "source": "网格偏移目前只用于64点布局",
+    "en": "Grid displacement is available only for 64-point layouts for now"
+  },
+  "server.261ad47f8da5": {
+    "source": "稳健性评价目前只用于64点布局",
+    "en": "Robustness evaluation is available only for 64-point layouts for now"
+  },
+  "server.92c13f1abecf": {
+    "source": "需要{{0}}个区域标签",
+    "en": "{{0}} region labels are required"
   }
 }

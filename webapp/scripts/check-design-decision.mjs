@@ -21,7 +21,11 @@ import {
   exportRecordCoordinates,
   tryExportDesign,
   recordElectrodeCount,
+  defaultElectrodeNames,
+  nearestCapLabels,
+  designSubmission,
 } from '../lib/design-decision.ts';
+import { ERNIE_MNI_MAPPING } from '../lib/ernie-mni.ts';
 import { assessment } from '../lib/lab-workflow.ts';
 import {
   DesignEvaluationService,
@@ -207,7 +211,9 @@ void test('comparison blocks protocol mixing and reports unmatched actual area',
     },
   };
   assert.equal(recordElectrodeCount(sparse24), 24);
-  assert.equal(tryExportDesign(sparse24), null);
+  // A 24-channel adaptive layout is a design since plan 0005 slice 4 (8 to 64 points, at least 2 per region).
+  assert.deepEqual(tryExportDesign(sparse24)?.region_indices, sparse24.layout.regionIndices);
+  assert.equal(tryExportDesign({ ...sparse24, layout: { ...sparse24.layout, regionIndices: [0, ...Array(23).fill(1)] } }), null);
   assert.equal(tryExportDesign(full64)?.xyz_mm.length, 64);
   const exported24 = exportRecordCoordinates(sparse24);
   assert.equal(exported24?.xyz_mm.length, 24);
@@ -603,4 +609,78 @@ void test('head listing offers only complete plain package directories contained
   service.dispose();
   await rm(root, { recursive: true, force: true });
   await rm(outside, { recursive: true, force: true });
+});
+
+const kDesign = (count, regions = Array.from({ length: count }, (_, i) => i % 2), extra = {}) =>
+  ({ ...design, xyz_mm: design.xyz_mm.slice(0, count), region_indices: regions, ...extra });
+const message = text => ({ message: text });
+
+void test('designs of 8 to 63 points take any allocation of at least 2 electrodes per region (plan 0005, decision K4)', () => {
+  for (const count of [8, 16, 63]) {
+    const names = Array.from({ length: count }, (_, i) => `K${i}`);
+    assert.deepEqual(validateDesign(kDesign(count, undefined, { electrode_names: names })), kDesign(count, undefined, { electrode_names: names }));
+    assert.deepEqual(validateDesign(kDesign(count, [0, 0, ...Array(count - 2).fill(1)])).region_indices, [0, 0, ...Array(count - 2).fill(1)]);
+    assert.deepEqual(validateDesign(kDesign(count, Array(count).fill(0))).region_indices, Array(count).fill(0));
+    assert.throws(() => validateDesign(kDesign(count, [...Array(count - 1).fill(0), 1])), message('每个区域至少需要2个电极。'));
+    assert.throws(() => validateDesign(kDesign(count, Array.from({ length: count - 1 }, (_, i) => i % 2))), message(`需要${count}个区域标签，每个电极一个。`));
+    assert.throws(() => validateDesign({ ...kDesign(count), xyz_mm: [...design.xyz_mm.slice(0, count - 1), design.xyz_mm[0]] }), message(`${count}个电极坐标必须互不重复。`));
+    assert.throws(() => validateDesign({ ...kDesign(count), xyz_mm: [...design.xyz_mm.slice(0, count - 1), [0, 0]] }), message(`需要${count}行有限数值坐标，每行包含x、y、z。`));
+    for (const electrode_names of [Array(count).fill('A'), names.slice(1), [...names.slice(1), ' ']])
+      assert.throws(() => validateDesign(kDesign(count, undefined, { electrode_names })), message(`需要${count}个不重复的电极名称，每个名称最多128个字符且不含控制字符。`));
+    // The CSV template carries 8 to 63 rows as well.
+    const csv = designCSV(kDesign(count, undefined, { electrode_names: names }));
+    assert.deepEqual(parseDesign(csv, 'test'), kDesign(count, undefined, { electrode_names: names }));
+    assert.throws(() => parseDesign(csv.replace('K1,', 'K0,'), 'test'), message(`CSV需要${count}行不重复的电极名称和完整数值。`));
+  }
+  for (const count of [7, 65]) {
+    const xyz_mm = count < 64 ? design.xyz_mm.slice(0, count) : [...design.xyz_mm, [99, 99, 99]];
+    assert.throws(() => validateDesign({ ...design, xyz_mm, region_indices: Array.from({ length: count }, (_, i) => i % 2) }), message('需要8–64行有限数值坐标，每行包含x、y、z。'));
+  }
+  const rows = designCSV(design).split('\n');
+  assert.throws(() => parseDesign(rows.slice(0, 9).join('\n'), 'test'), message('CSV需要8–64行不重复的电极名称和完整数值。'));
+  assert.throws(() => parseDesign([...rows, 'E65,0,99,99,99'].join('\n'), 'test'), message('CSV需要8–64行不重复的电极名称和完整数值。'));
+});
+
+void test('64-point designs keep every check and message', () => {
+  assert.throws(() => validateDesign({ ...design, region_indices: [...Array(40).fill(0), ...Array(24).fill(1)] }), message('每区电极数须均衡分配，总数64。'));
+  assert.throws(() => validateDesign({ ...design, xyz_mm: [...design.xyz_mm.slice(0, 63), design.xyz_mm[0]] }), message('64个电极坐标必须互不重复。'));
+  assert.throws(() => validateDesign({ ...design, xyz_mm: [...design.xyz_mm.slice(0, 63), [0, 0]] }), message('需要64行有限数值坐标，每行包含x、y、z。'));
+  assert.throws(() => validateDesign({ ...design, region_indices: design.region_indices.slice(1) }), message('区域标签须从0连续编号，区域数量为1、2、3、4或6。'));
+  assert.throws(() => validateDesign({ ...design, electrode_names: Array(64).fill('A') }), message('需要64个不重复的电极名称，每个名称最多128个字符且不含控制字符。'));
+  assert.throws(() => parseDesign(designCSV({ ...design, electrode_names: Array(64).fill('A') }), 'test'), message('CSV需要64行不重复的电极名称和完整数值。'));
+  assert.throws(() => parseDesign(designCSV(design).replace('E1,0,0,0,0', 'E1,0,,0,0'), 'test'), message('CSV需要64行不重复的电极名称和完整数值。'));
+});
+
+void test('default names are the nearest unused 10-05 cap labels, without repeats; 64 points keep E1 … E64', () => {
+  const golden = ERNIE_MNI_MAPPING.golden.standard64, aliases = ERNIE_MNI_MAPPING.labels.aliases;
+  const cap = ERNIE_MNI_MAPPING.labels.positions_mm.filter(([label]) => !(label in aliases));
+  assert.equal(cap.length, 339);
+  // Points placed exactly on cap positions get those positions' labels, in any order.
+  const picked = cap.filter((_, index) => index % 5 === 2).slice(0, 63).reverse();
+  assert.deepEqual(nearestCapLabels(picked.map(([, ...xyz]) => xyz)), picked.map(([label]) => label));
+  for (const count of [8, 16, 63]) {
+    const indices = Array.from({ length: count }, (_, i) => Math.floor(i * 64 / count));
+    assert.deepEqual(defaultElectrodeNames(indices.map(i => golden.xyz_mm[i])), indices.map(i => golden.names[i]));
+  }
+  // Off-cap points: deterministic, no repeats, never the alias names T3/T4/T5/T6.
+  const crowded = Array.from({ length: 24 }, (_, i) => [golden.xyz_mm[14][0] + (i % 6) * 0.7, golden.xyz_mm[14][1] - Math.floor(i / 6) * 0.9, golden.xyz_mm[14][2]]);
+  const names = defaultElectrodeNames(crowded);
+  assert.deepEqual(defaultElectrodeNames(crowded), names);
+  assert.equal(new Set(names).size, 24); assert.equal(names[0], 'T7');
+  assert.ok(names.every(name => cap.some(([label]) => label === name)) && !names.some(name => name in aliases));
+  // Each name is the nearest label left once the points named before it took theirs (greedy over all pairs).
+  const at = Object.fromEntries(cap.map(([label, ...xyz]) => [label, xyz])), d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const claimed = names.map((name, i) => ({ i, distance: d(crowded[i], at[name]) })).sort((a, b) => a.distance - b.distance || a.i - b.i);
+  claimed.forEach(({ i, distance }, rank) => {
+    const taken = new Set(claimed.slice(0, rank).map(item => names[item.i]));
+    assert.ok(cap.every(([label, ...xyz]) => taken.has(label) || d(crowded[i], xyz) >= distance - 1e-9), names[i]);
+  });
+  assert.deepEqual(defaultElectrodeNames(design.xyz_mm), Array.from({ length: 64 }, (_, i) => `E${i + 1}`));
+  assert.throws(() => nearestCapLabels([[0, 0]]), message('需要最多339个有限三维坐标。'));
+  // A K design sent with its source but without names carries the default names; a 64-point design keeps E1 … E64.
+  const source = { schema: 'electrode-coordinate-source/1', format: 'bids-electrodes/1', electrodes_file: 'electrodes.tsv', coordsystem_file: 'coordsystem.json',
+    coordinate_system: 'ernie_native_mm', unit: 'mm', coordinate_system_description: 'Ernie native frame.', region_index_base: 0, region_description: 'Regions.' };
+  const k = { ...kDesign(16), xyz_mm: golden.xyz_mm.slice(0, 16), source_metadata: source };
+  assert.deepEqual(designSubmission(k, 'evaluate', 6, 42).electrode_names, golden.names.slice(0, 16));
+  assert.deepEqual(designSubmission({ ...design, source_metadata: source }, 'evaluate', 6, 42).electrode_names, Array.from({ length: 64 }, (_, i) => `E${i + 1}`));
 });

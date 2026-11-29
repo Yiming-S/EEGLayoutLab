@@ -1108,13 +1108,9 @@ def test_a_layout_of_fewer_electrodes_is_delivered_with_one_name_per_point():
         with pytest.raises(ProjectError) as caught:
             D.build_research_delivery(k_layout_input(points, names), now=lambda: DATE)
         assert (caught.value.status, caught.value.message) == (409, D.SNAPSHOT_MISMATCH), (points, names)
-        # The same names in a delivery whose checksums were recomputed.
+        # The same snapshot in a delivery of 16 points and names whose checksums were recomputed.
         bundle = D.build_research_delivery(k_layout_input(16, 16), now=lambda: DATE)
-        snapshot = jsjson.parse(bundle['files'][1]['content'])
-        snapshot['payload']['record']['layout'] = k_layout_input(points, names)['entries'][0]['snapshot_json'] and \
-            jsjson.parse(k_layout_input(points, names)['entries'][0]['snapshot_json'])['payload']['record']['layout']
-        snapshot['electrode_annotation']['electrode_names'] = [f'N{i}' for i in range(names)]
-        bundle['files'][1]['content'] = jsjson.stringify(snapshot)
+        bundle['files'][1]['content'] = k_layout_input(points, names)['entries'][0]['snapshot_json']
         rehash(bundle)
         with pytest.raises(ProjectError) as caught:
             D.validate_research_delivery(bundle)
