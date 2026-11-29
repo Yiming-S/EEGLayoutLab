@@ -44,6 +44,11 @@ Differences from Node, deliberate:
 - A layout snapshot's electrode names are checked by ``jobs.annotations.validate_electrode_annotation``, which
   requires a string record identifier; Node compares it with ``===`` (only a builder input whose ``record_id`` is not
   a string, which the store never saves, can tell them apart).
+- That check takes one name per point of a snapshot's layout of 8 to 63 points (``snapshot_name_count``, plan 0005
+  slice 4, decision K2), and Node's 64 otherwise: a delivery of a project with a named K-point design evaluation is
+  built and verified here, and refused by Node's builder and verifier, which take 64 names whatever the layout. The
+  interface's delivery reader (``webapp/features/projects/research-delivery-format.mjs``) counts the names the same
+  way.
 """
 from __future__ import annotations
 
@@ -309,7 +314,7 @@ def _valid_host(host: Any) -> bool:
 
 def _annotation_matches(snapshot: Any, annotation_id: Any) -> bool:
     """``annotationMatches(snapshot, id)``: no names on either side, or a layout's names bound to its record."""
-    from ..jobs.annotations import validate_electrode_annotation
+    from ..jobs.annotations import snapshot_name_count, validate_electrode_annotation
 
     annotation = _member(snapshot, 'electrode_annotation')
     if annotation_id is UNDEFINED and annotation is UNDEFINED:
@@ -317,7 +322,8 @@ def _annotation_matches(snapshot: Any, annotation_id: Any) -> bool:
     try:
         return (_same(_member(snapshot, 'kind'), 'layout') and _test(SHA, annotation_id)
                 and _same(_optional(annotation, 'id'), annotation_id)
-                and js_truthy(validate_electrode_annotation(annotation, _member(snapshot, 'record_id'))))
+                and js_truthy(validate_electrode_annotation(annotation, _member(snapshot, 'record_id'),
+                                                            snapshot_name_count(snapshot))))
     except Exception:
         return False
 

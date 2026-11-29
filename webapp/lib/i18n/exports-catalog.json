@@ -19,6 +19,38 @@
     "source": "仅布局坐标与区域标签，可用于本App的坐标导入。",
     "en": "Layout coordinates and region labels for this app's coordinate importer."
   },
+  "exports_bids": {
+    "source": "BIDS 坐标文件（Ernie原生）",
+    "en": "BIDS coordinate files (Ernie native)"
+  },
+  "exports_bids_note": {
+    "source": "下载electrodes.tsv、coordsystem.json和electrodes.json三个文件：电极名称、坐标和本软件的区域扩展。这些是Ernie模板头上的设计位置，不是受试者实测位置。",
+    "en": "Downloads three files, electrodes.tsv, coordsystem.json and electrodes.json: electrode names, coordinates and this app's region extension. These are design positions on the Ernie template head, not positions measured on a participant."
+  },
+  "exports_mni": {
+    "source": "BIDS 坐标文件（MNI152NLin6Asym）",
+    "en": "BIDS coordinate files (MNI152NLin6Asym)"
+  },
+  "exports_mni_note": {
+    "source": "读取Ernie–MNI映射后换算同一布局，下载三个文件；下颌、耳部和颈部不在换算范围内。",
+    "en": "Reads the Ernie–MNI mapping, converts the same layout and downloads three files. The jaw, ears and neck are outside the conversion."
+  },
+  "exports_mne": {
+    "source": "MNE-Python 坐标文件 .elc",
+    "en": "MNE-Python coordinate file .elc"
+  },
+  "exports_mne_note": {
+    "source": "Ernie坐标（毫米）与模板基准点；用read_custom_montage读取时设head_size=None。",
+    "en": "Ernie coordinates in millimetres with the template landmarks. Read it with read_custom_montage and head_size=None."
+  },
+  "exports_eeglab": {
+    "source": "EEGLAB 坐标文件 .sfp",
+    "en": "EEGLAB coordinate file .sfp"
+  },
+  "exports_eeglab_note": {
+    "source": "Ernie坐标（毫米）与模板基准点；EEGLAB读取时会转为鼻尖朝+X的约定。",
+    "en": "Ernie coordinates in millimetres with the template landmarks. EEGLAB turns them to its nose-along-+X convention on import."
+  },
   "exports_raw": {
     "source": "完整结果 JSON",
     "en": "Full result JSON"
@@ -59,9 +91,21 @@
     "source": "可导入布局JSON仅适用于64导区域均分方案；当前方案可直接导出电极坐标CSV、完整结果JSON或简明报告。",
     "en": "Importable layout JSON requires a 64-electrode balanced layout. Export electrode coordinates CSV, full result JSON, or the summary report instead."
   },
+  "exports_bad_design_k": {
+    "source": "坐标或区域分配不符合8–64电极导入格式；请使用完整结果JSON保留原数据。",
+    "en": "Coordinates or region allocation do not match the 8–64-electrode import format. Use full result JSON to preserve the original data."
+  },
+  "exports_design_k_invalid": {
+    "source": "可导入布局与坐标文件需要8–64个不重复坐标、每区至少2个电极，以及每个电极一个不重复的名称；当前方案可直接导出电极坐标CSV、完整结果JSON或简明报告。",
+    "en": "Importable layout JSON and the coordinate files need 8–64 distinct coordinates, at least 2 electrodes per region and one distinct name per electrode. Export electrode coordinates CSV, full result JSON, or the summary report instead."
+  },
   "exports_fetching": {
     "source": "正在读取复现实验包…",
     "en": "Reading the reproducibility bundle…"
+  },
+  "exports_coordinate_files_pending": {
+    "source": "正在准备坐标文件…",
+    "en": "Preparing the coordinate files…"
   },
   "exports_prepared": {
     "source": "文件已准备下载，可在浏览器下载列表中查看。",

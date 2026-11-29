@@ -440,8 +440,8 @@
     "en": "Once a complete layout is computed, open its page, compare it with another layout, or test it with the same brain sources under the default 64-channel protocol."
   },
   "saved_details_sparse_k": {
-    "source": "此布局为少于64导方案，支持三维查看、导出与双栏方案对比；电极编辑与信号仿真仅适用于64导布局。",
-    "en": "This layout uses fewer than 64 channels and supports 3D viewing, export, and side-by-side comparison; electrode editing and signal simulation apply only to 64-channel layouts."
+    "source": "此布局少于64导：电极编辑与信号仿真目前仅适用于64导布局。",
+    "en": "This layout has fewer than 64 channels: electrode editing and signal simulation currently apply only to 64-channel layouts."
   },
   "home_start_lead_k": {
     "source": "把电极集中放在头上少数几个区域（默认64导，支持8–64导探索），相比标准64导全头布置还能保留多少信号？本应用用头模仿真回答这个问题，并帮你设计、评价和比较这样的布局。",

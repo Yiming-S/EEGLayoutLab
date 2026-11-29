@@ -67,6 +67,15 @@ const regions = (v, n) =>
   Array.isArray(v) &&
   v.length === n &&
   v.every((x) => Number.isInteger(x) && x >= 0 && x <= 5);
+// Plan 0005 slice 4: a saved layout has 8 to 64 electrodes. Its names are one per point of a layout of 8 to 63 points,
+// else 64, as the service counts them (jobs.annotations.snapshot_name_count).
+const LAYOUT_POINTS = [8, 64];
+const layoutPoints = (layout) =>
+  object(layout) && Array.isArray(layout.xyzMm) ? layout.xyzMm.length : 0;
+export const annotationNameCount = (points) =>
+  Number.isInteger(points) && points >= LAYOUT_POINTS[0] && points < 64
+    ? points
+    : 64;
 
 const finiteOrNull = (value) =>
   value === null || (typeof value === 'number' && Number.isFinite(value));
@@ -161,14 +170,17 @@ async function snapshotShape(snapshot, entry) {
     '交付快照与记录不匹配',
   );
   const payload = s.payload;
+  const points = entry.kind === 'layout' ? layoutPoints(payload.record?.layout) : 0;
   if (entry.kind === 'layout') {
     const record = payload.record;
     requireValue(
       object(record) &&
         record.id === entry.record_id &&
         object(record.layout) &&
-        xyz(record.layout.xyzMm, 64) &&
-        regions(record.layout.regionIndices, 64) &&
+        points >= LAYOUT_POINTS[0] &&
+        points <= LAYOUT_POINTS[1] &&
+        xyz(record.layout.xyzMm, points) &&
+        regions(record.layout.regionIndices, points) &&
         metrics(record.metrics),
       '交付布局坐标或指标无效',
     );
@@ -232,8 +244,8 @@ async function snapshotShape(snapshot, entry) {
         a.record_id === entry.record_id &&
         SHA.test(a.request_sha256 ?? '') &&
         Array.isArray(a.electrode_names) &&
-        a.electrode_names.length === 64 &&
-        new Set(a.electrode_names).size === 64 &&
+        a.electrode_names.length === annotationNameCount(points) &&
+        new Set(a.electrode_names).size === a.electrode_names.length &&
         a.electrode_names.every(
           (v) =>
             text(v, 128, true) &&

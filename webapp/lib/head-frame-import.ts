@@ -57,16 +57,19 @@ export function parseBrowserMontageFile(file: CoordinateFile, surface: ErnieMniS
     ...(file.name.toLowerCase().endsWith('.sfp') ? { unit: options.sfpUnit } : {}) });
 }
 
-/** MNE `.elc` or EEGLAB `.sfp`. `.sfp` has no unit field, so its unit must be chosen; regions are assigned on import. */
+/**
+ * MNE `.elc` or EEGLAB `.sfp` with 8 to 64 electrodes (plan 0005 slice 4). `.sfp` has no unit field, so its unit must
+ * be chosen; regions are assigned on import.
+ */
 export function parseMontageFile(file: CoordinateFile, surface: ErnieMniSurface | undefined,
   options: { unit?: MontageUnit; regionCount?: RegionCount } = {}): ElectrodeDesign {
   const read = readMontageFile(file);
   const unit = read.unit ?? options.unit;
   if (!unit) throw new Error('.sfp文件没有单位字段，请选择坐标单位（mm、cm或m）。');
   if (read.unit && options.unit && options.unit !== read.unit) throw new Error(`文件声明的单位是${read.unit}，与所选单位不一致。`);
-  if (read.points.length !== 64)
-    throw new Error(`固定64点坐标评价导入需要64个电极；文件中有${read.points.length}个电极（不含基准点、参考和地线；8–64导方案请使用场景搜索或个体化配准）。`);
-  if (new Set(read.names.map(name => name.toLowerCase())).size !== 64) throw new Error('电极名称不能重复。');
+  if (read.points.length < 8 || read.points.length > 64)
+    throw new Error(`坐标导入需要8–64个电极；文件中有${read.points.length}个电极（不含基准点、参考和地线）。`);
+  if (new Set(read.names.map(name => name.toLowerCase())).size !== read.names.length) throw new Error('电极名称不能重复。');
   const missing = (['NAS', 'LPA', 'RPA'] as const).filter(name => !read.landmarks[name]);
   if (missing.length) throw new Error(`文件缺少基准点${missing.join('、')}（如Nz/LPA/RPA或FidNz/FidT9/FidT10），无法放到Ernie头上。`);
   const scale = UNIT_MM[unit], mm = (p: [number, number, number]): Point => [p[0] * scale, p[1] * scale, p[2] * scale];

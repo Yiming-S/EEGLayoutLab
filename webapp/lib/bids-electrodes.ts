@@ -9,6 +9,12 @@ import type { MontageUnit } from './montage-files.ts';
 
 export type CoordinateFile = { name: string; text: string };
 const regionDescription = 'EEGLayoutLab balanced region index, numbered continuously from zero. Supported region counts: 1, 2, 3, 4, or 6.';
+/** The regions of a design of 8 to 63 points, in any allocation (the command line's `_SPARSE_REGION_DESCRIPTION`). */
+const sparseRegionDescription = 'EEGLayoutLab region index (8–64 channels, balanced or adaptive regional quota), numbered continuously from zero. ' +
+  'Supported region counts: 1, 2, 3, 4, or 6.';
+/** A design's own region description, else the balanced one at 64 points and the any-allocation one below. */
+const designRegions = (design: ElectrodeDesign) =>
+  design.source_metadata?.region_description ?? (design.xyz_mm.length < 64 ? sparseRegionDescription : regionDescription);
 const coordinateDescription = 'Ernie native coordinate frame used by EEGLayoutLab, in millimetres.';
 /** Written into every exported coordinate system file: these are not measured positions. */
 export const POSITION_PROVENANCE = 'Electrode positions of an EEGLayoutLab layout on the Ernie template head (SimNIBS example dataset v4.1). ' +
@@ -82,7 +88,7 @@ const HEAD_COLUMNS = ['type', 'material', 'impedance', 'group', 'hemisphere'];
  * Ernie-native files are read as they are. MNI files are mapped onto Ernie's scalp with `surface`.
  * Head-frame files (CapTrak, ElektaNeuromag and others) need NAS/LPA/RPA landmarks in the coordinate-system file;
  * they are registered onto Ernie's scalp (`head-frame-import.ts`). Without a region column, `options.regionCount`
- * assigns balanced spatial regions.
+ * assigns balanced spatial regions. 8 to 64 electrodes (plan 0005 slice 4).
  */
 export function parseBIDSElectrodes(files: CoordinateFile[], surface?: ErnieMniSurface, options: { regionCount?: RegionCount } = {}): ElectrodeDesign {
   const { electrodes, coordsystem, metadata, system } = coordinatePair(files);
@@ -119,15 +125,18 @@ export function parseBIDSElectrodes(files: CoordinateFile[], surface?: ErnieMniS
     rows = rows.filter(row => !(type >= 0 && row[type] && !/^eeg$/i.test(row[type].trim())) && !row.slice(1, 4).every(value => value === 'n/a'));
   }
   const region = header.indexOf('region');
-  if (rows.length !== 64 || rows.some(row => row.length !== header.length || !row[0].trim() || row.slice(1, 4).some(value => !numberText.test(value)) ||
+  // 8 to 64 electrodes (plan 0005 slice 4); a 64-electrode file keeps its messages.
+  if (rows.length < 8 || rows.length > 64 || rows.some(row => row.length !== header.length || !row[0].trim() || row.slice(1, 4).some(value => !numberText.test(value)) ||
       (region >= 0 && !numberText.test(row[region]))))
-    throw new Error(head ? `固定64点坐标评价导入需要64个电极；文件中有${rows.length}个带坐标的EEG电极，且不接受n/a坐标（8–64导方案请使用场景搜索或个体化配准）。` : 'BIDS坐标文件需要64个命名电极和完整数值；不接受n/a坐标。');
+    throw new Error(rows.length === 64
+      ? head ? `固定64点坐标评价导入需要64个电极；文件中有${rows.length}个带坐标的EEG电极，且不接受n/a坐标（8–64导方案请使用场景搜索或个体化配准）。` : 'BIDS坐标文件需要64个命名电极和完整数值；不接受n/a坐标。'
+      : head ? `坐标导入需要8–64个电极；文件中有${rows.length}个带坐标的EEG电极，且不接受n/a坐标。` : `BIDS坐标文件需要8–64个命名电极和完整数值；文件中有${rows.length}个电极，且不接受n/a坐标。`);
   const names = rows.map(row => row[0]), input = rows.map(row => row.slice(1, 4).map(Number) as Point);
   const fileRegions = hasRegion ? rows.map(row => Number(row[region])) : null;
   const name = typeof system.EEGLayoutLabDesignName === 'string' ? system.EEGLayoutLabDesignName : electrodes.name;
   const design = { schema: 'eeg-electrode-design/1' as const, coordinate_system: 'ernie_native_mm' as const, unit: 'mm' as const, name, electrode_names: names };
   if (head) {
-    if (new Set(names.map(n => n.toLowerCase())).size !== 64) throw new Error('电极名称不能重复。');
+    if (new Set(names.map(n => n.toLowerCase())).size !== names.length) throw new Error('电极名称不能重复。');
     const unit = system.EEGCoordinateUnits as MontageUnit, scale = UNIT_MM[unit], mm = (p: Point): Point => [p[0] * scale, p[1] * scale, p[2] * scale];
     const placed = placeOnErnie(input.map(mm), { NAS: mm(head.NAS), LPA: mm(head.LPA), RPA: mm(head.RPA) }, surface,
       { coordinate_system: system.EEGCoordinateSystem as string, unit, landmark_source: 'coordsystem', names });
@@ -177,7 +186,7 @@ const tsv = (design: ElectrodeDesign, points: number[][]) =>
 
 /** Raw coordinate numbers retain their JSON/JavaScript round-trip precision in TSV. */
 export function exportBIDSElectrodes(input: ElectrodeDesign): CoordinateFile[] {
-  const design = validateDesign(input), source = design.source_metadata, regions = source?.region_description ?? regionDescription;
+  const design = validateDesign(input), source = design.source_metadata, regions = designRegions(design);
   const description = source?.schema === 'electrode-coordinate-source/1' ? source.coordinate_system_description : coordinateDescription;
   const system = { EEGCoordinateSystem: 'Other', EEGCoordinateUnits: 'mm', EEGCoordinateSystemDescription: description, ...landmarks('native'),
     EEGLayoutLabCoordinateSystem: 'ernie_native_mm', EEGLayoutLabPositionProvenance: POSITION_PROVENANCE,
@@ -192,7 +201,7 @@ export function exportBIDSElectrodes(input: ElectrodeDesign): CoordinateFile[] {
 
 /** The same layout in MNI152NLin6Asym. Refuses coordinates the evaluator would not accept on Ernie's scalp. */
 export function exportMniBIDSElectrodes(input: ElectrodeDesign, surface: ErnieMniSurface): CoordinateFile[] {
-  const design = validateDesign(input), regions = design.source_metadata?.region_description ?? regionDescription;
+  const design = validateDesign(input), regions = designRegions(design);
   const mapped = ernieToMni(design.xyz_mm, surface), worst = mapped.distances_mm.indexOf(Math.max(...mapped.distances_mm));
   if (mapped.distances_mm[worst] > NATIVE_EXPORT_LIMIT_MM) {
     const label = design.electrode_names?.[worst] ?? `E${worst + 1}`;
@@ -214,8 +223,8 @@ const capPositions = new Map(ERNIE_MNI_MAPPING.labels.positions_mm.map(([label, 
 const aliases: Record<string, string> = ERNIE_MNI_MAPPING.labels.aliases;
 
 /**
- * 64 electrode names with regions (`name` and `region` columns, tab- or comma-separated).
- * Positions are the SimNIBS 10-05 cap placed on Ernie's skin, the source of the standard64 reference.
+ * 8 to 64 electrode names with regions (`name` and `region` columns, tab- or comma-separated), or names only with a
+ * region count. Positions are the SimNIBS 10-05 cap placed on Ernie's skin, the source of the standard64 reference.
  */
 export function parseElectrodeLabels(file: CoordinateFile, options: { regionCount?: RegionCount } = {}): ElectrodeDesign {
   if (new TextEncoder().encode(file.text).length > 65536 || !/\.(?:tsv|csv|txt)$/i.test(file.name) || /[\\/]/.test(file.name))
@@ -226,8 +235,10 @@ export function parseElectrodeLabels(file: CoordinateFile, options: { regionCoun
   if (!header || (header.join(',') !== 'name,region' && !namesOnly))
     throw new Error('电极名称文件的表头须为name和region两列；只有name列时请选择区域数，由软件按空间位置均衡分区。');
   const rows = lines.map(line => line.split(separator).map(cell => cell.trim()));
-  if (rows.length !== 64 || rows.some(row => row.length !== header.length || !row[0] || (!namesOnly && !/^\d+$/.test(row[1]))))
-    throw new Error(namesOnly ? '电极名称文件需要64行，每行一个电极名称。' : '电极名称文件需要64行，每行一个电极名称和一个整数区域。');
+  // 64 rows keep their check and message; 8 to 63 rows are a K-point design (plan 0005 slice 4).
+  const count = rows.length >= 8 && rows.length < 64 ? rows.length : 64, required = rows.length === count ? String(count) : '8–64';
+  if (rows.length !== count || rows.some(row => row.length !== header.length || !row[0] || (!namesOnly && !/^\d+$/.test(row[1]))))
+    throw new Error(namesOnly ? `电极名称文件需要${required}行，每行一个电极名称。` : `电极名称文件需要${required}行，每行一个电极名称和一个整数区域。`);
   const unknown: string[] = [], positions = rows.map(([name]) => {
     const found = capPositions.get((aliases[name.toUpperCase()] ?? name).toLowerCase());
     if (!found) unknown.push(name);
@@ -235,7 +246,7 @@ export function parseElectrodeLabels(file: CoordinateFile, options: { regionCoun
   });
   if (unknown.length) throw new Error(`10-05电极名称中没有：${unknown.slice(0, 5).join(', ')}${unknown.length > 5 ? ` 等${unknown.length}个` : ''}。`);
   const labels = positions.map(position => position!.label);
-  if (new Set(labels).size !== 64) throw new Error('电极名称（含T3/T4/T5/T6的现名）不能重复。');
+  if (new Set(labels).size !== labels.length) throw new Error('电极名称（含T3/T4/T5/T6的现名）不能重复。');
   const xyz = positions.map(position => [...position!.xyz] as Point);
   const conversion = { method: 'cap-labels/1' as const, mapping_id: MAPPING_ID, input_coordinate_system: LABEL_CAP as 'EEG10-20_extended_SPM12', input_unit: null, max_surface_distance_mm: null };
   const description = `Positions of the named electrodes in the SimNIBS ${LABEL_CAP} 10-05 cap, placed on Ernie's skin by charm ` +

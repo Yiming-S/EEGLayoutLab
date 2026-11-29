@@ -5,12 +5,16 @@ import { Download, ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import type { SavedRecord } from '@/lib/local-library';
-import { fetchReproducibilityBundle, layoutExportAvailability, layoutExportFile, type ExportFile, type LayoutExportKind } from '@/lib/layout-exports';
+import { fetchReproducibilityBundle, isCoordinateExportKind, layoutCoordinateFiles, layoutExportAvailability, layoutExportFile, type ExportFile, type LayoutExportKind } from '@/lib/layout-exports';
 import { SHOWCASE } from '@/lib/showcase';
 
 const options: { kind: LayoutExportKind; label: string; note: string }[] = [
   { kind: 'coordinates_csv', label: '电极坐标 CSV', note: 'Ernie原生毫米坐标；保留原电极顺序与区域编号。' },
   { kind: 'design_json', label: '可导入布局 JSON', note: '仅布局坐标与区域标签，可用于本App的坐标导入。' },
+  { kind: 'bids_files', label: 'BIDS 坐标文件（Ernie原生）', note: '下载electrodes.tsv、coordsystem.json和electrodes.json三个文件：电极名称、坐标和本软件的区域扩展。这些是Ernie模板头上的设计位置，不是受试者实测位置。' },
+  { kind: 'mni_files', label: 'BIDS 坐标文件（MNI152NLin6Asym）', note: '读取Ernie–MNI映射后换算同一布局，下载三个文件；下颌、耳部和颈部不在换算范围内。' },
+  { kind: 'mne_elc', label: 'MNE-Python 坐标文件 .elc', note: 'Ernie坐标（毫米）与模板基准点；用read_custom_montage读取时设head_size=None。' },
+  { kind: 'eeglab_sfp', label: 'EEGLAB 坐标文件 .sfp', note: 'Ernie坐标（毫米）与模板基准点；EEGLAB读取时会转为鼻尖朝+X的约定。' },
   { kind: 'result_json', label: '完整结果 JSON', note: '原始保存记录，包括指标、坐标和来源字段。' },
   { kind: 'report_md', label: '简明结果报告 Markdown', note: '当前指标、场景参考线对照与模型来源，适合阅读与分享。' },
   { kind: 'bundle_json', label: '复现实验包 JSON', note: '读取原始配置、轨迹与校验身份；不包含代码、头模或前向矩阵文件。' },
@@ -36,9 +40,10 @@ export function LayoutExportMenu({ record, ar, showcase = SHOWCASE }: { record: 
     const controller = new AbortController(); request.current = controller;
     setState({ id: record.id, kind, pending: true, error: null, ready: false });
     try {
-      const file = kind === 'bundle_json' ? await fetchReproducibilityBundle(record, fetch, controller.signal) : layoutExportFile(record, kind, ar, locale);
+      const files = kind === 'bundle_json' ? [await fetchReproducibilityBundle(record, fetch, controller.signal)]
+        : isCoordinateExportKind(kind) ? await layoutCoordinateFiles(record, kind) : [layoutExportFile(record, kind, ar, locale)];
       if (controller.signal.aborted) return;
-      download(file);
+      files.forEach(download);
       setState({ id: record.id, kind, pending: false, error: null, ready: true });
     } catch (error) {
       if (!controller.signal.aborted) setState({ id: record.id, kind, pending: false, error: error instanceof Error ? error.message : '导出未完成，请重试。', ready: false });
@@ -54,7 +59,7 @@ export function LayoutExportMenu({ record, ar, showcase = SHOWCASE }: { record: 
         {options.map((option) => {
           const blocked = option.kind === 'coordinates_csv'
             ? !availability.coordinates
-            : option.kind === 'design_json'
+            : option.kind === 'design_json' || isCoordinateExportKind(option.kind)
               ? !availability.design
               : false;
           const blockedReason = option.kind === 'coordinates_csv' ? availability.csvReason : availability.reason;
@@ -71,7 +76,7 @@ export function LayoutExportMenu({ record, ar, showcase = SHOWCASE }: { record: 
           </button>;
         })}
       </div>
-      {active?.pending && <output className="block px-3 py-2 text-xs font-normal text-muted-foreground">{tx(showcase ? '正在读取并校验展示副本…' : '正在读取复现实验包…')}</output>}
+      {active?.pending && <output className="block px-3 py-2 text-xs font-normal text-muted-foreground">{tx(active.kind === 'mni_files' ? '正在换算MNI坐标…' : isCoordinateExportKind(active.kind) ? '正在准备坐标文件…' : showcase ? '正在读取并校验展示副本…' : '正在读取复现实验包…')}</output>}
       {active?.ready && <output className="block px-3 py-2 text-xs font-normal leading-5 text-muted-foreground">{tx('文件已准备下载，可在浏览器下载列表中查看。')}</output>}
       {active?.error && <div className="m-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm font-normal">
         <div role="alert"><RuntimeMessage message={active.error} /></div>

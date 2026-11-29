@@ -1,22 +1,24 @@
 """Electrode design validation and CSV/JSON parsing (``webapp/lib/design-decision.ts``, U12).
 
-``validate_design`` also accepts designs of 8 to 63 points (plan 0005 slice 3), which the interface's
-``validateDesign`` refuses until slice 4: one region label per point, 1/2/3/4/6 regions numbered from zero with at
-least 2 electrodes each in any allocation, and, when given, one electrode name per point. A 64-point design keeps
-``validateDesign``'s rules and messages, balanced regions included. The CSV parser and the BIDS, MNE, EEGLAB and
-name-list importers, which call it, keep their own 64-row checks until slice 4.
+``validate_design``, like ``validateDesign``, accepts designs of 8 to 64 points (plan 0005, decision K4): one region
+label per point, 1/2/3/4/6 regions numbered from zero with at least 2 electrodes each in any allocation, and, when
+given, one electrode name per point. A 64-point design keeps every rule and message, balanced regions included. The
+CSV parser takes 8 to 64 rows (slice 4); 64 rows keep their message. ``default_electrode_names`` is
+``defaultElectrodeNames``: E1 … E64 for 64 points, the nearest unused 10-05 cap labels for 8 to 63.
 """
 from __future__ import annotations
 
 import math
 import re
-from typing import Any
+from typing import Any, Optional
 
 from ..schemas import jsjson
 from . import jsmath
 from .coordinate_source import validate_coordinate_source
+from .ernie_mni import load_mapping
 
-__all__ = ['validate_design', 'scientific_design', 'design_csv', 'parse_design']
+__all__ = ['validate_design', 'scientific_design', 'design_csv', 'parse_design', 'nearest_cap_labels',
+           'default_electrode_names']
 
 _CSV_QUOTE_RE = re.compile(r'[",\r\n]')
 
@@ -43,6 +45,11 @@ MIN_ELECTRODES = 8
 MIN_REGION_ELECTRODES = 2
 
 
+def _design_count(points: Any) -> int:
+    """``designCount``: the count of 8 to 63 points, otherwise 64."""
+    return len(points) if isinstance(points, list) and MIN_ELECTRODES <= len(points) < ELECTRODES else ELECTRODES
+
+
 def _names_message(count: int) -> str:
     return f'需要{count}个不重复的电极名称，每个名称最多128个字符且不含控制字符。'
 
@@ -58,7 +65,7 @@ def validate_design(inp: Any) -> dict[str, Any]:
         raise ValueError('坐标须为本App的Ernie原生毫米坐标；请使用导出模板。其他头模或坐标系需先完成配准。')
     xyz = inp.get('xyz_mm')
     # 64 points keep validateDesign's checks; an array of 8 to 63 points is a K-point design.
-    count = len(xyz) if isinstance(xyz, list) and MIN_ELECTRODES <= len(xyz) < ELECTRODES else ELECTRODES
+    count = _design_count(xyz)
     if (
         not isinstance(xyz, list)
         or len(xyz) != count
@@ -125,6 +132,50 @@ def validate_design(inp: Any) -> dict[str, Any]:
     if 'source_metadata' in inp:
         out['source_metadata'] = validate_coordinate_source(inp['source_metadata'])
     return out
+
+
+def _cap_labels(root: Optional[str] = None) -> list[tuple[str, float, float, float]]:
+    """``CAP_LABELS``: the 10-05 cap on Ernie's skin without T3/T4/T5/T6, the aliases of T7/T8/P7/P8."""
+    labels = load_mapping(root)['labels']
+    aliases = labels['aliases']
+    return [(str(label), float(x), float(y), float(z)) for label, x, y, z in labels['positions_mm']
+            if str(label).upper() not in aliases]
+
+
+def nearest_cap_labels(points: list[list[float]], *, root: Optional[str] = None) -> list[str]:
+    """``nearestCapLabels(points)``: the nearest unused 10-05 cap label of each point, greedy by distance with ties to
+    the earlier point, then the earlier label."""
+    cap = _cap_labels(root)
+    if len(points) > len(cap) or any(
+        not isinstance(p, (list, tuple)) or len(p) != 3 or not all(_finite(v) for v in p) for p in points
+    ):
+        raise ValueError(f'需要最多{len(cap)}个有限三维坐标。')
+    pairs = []
+    for i, p in enumerate(points):
+        px, py, pz = float(p[0]), float(p[1]), float(p[2])
+        for j, (_, x, y, z) in enumerate(cap):
+            dx, dy, dz = px - x, py - y, pz - z
+            pairs.append((dx * dx + dy * dy + dz * dz, i, j))
+    pairs.sort()
+    names: list[Optional[str]] = [None] * len(points)
+    used = [False] * len(cap)
+    left = len(points)
+    for _, i, j in pairs:
+        if not left:
+            break
+        if names[i] is not None or used[j]:
+            continue
+        names[i] = cap[j][0]
+        used[j] = True
+        left -= 1
+    return [name for name in names if name is not None]
+
+
+def default_electrode_names(points: list[list[float]], *, root: Optional[str] = None) -> list[str]:
+    """``defaultElectrodeNames(points)``: E1 … E64 for 64 points, the nearest unused 10-05 cap labels otherwise."""
+    if len(points) == ELECTRODES:
+        return [f'E{i + 1}' for i in range(ELECTRODES)]
+    return nearest_cap_labels(points, root=root)
 
 
 def scientific_design(design: dict[str, Any]) -> dict[str, Any]:
@@ -214,11 +265,17 @@ def parse_design(text: str, name: str = '导入布局') -> dict[str, Any]:
             raise ValueError('CSV引号格式无效。')
         cells.append(value)
         parsed_cells.append(cells)
+    # 64 rows keep the template's check and message; 8 to 63 rows are a K-point design (plan 0005, decision K4).
+    count = _design_count(parsed_cells)
     if (
-        any(len(p) != 5 or any(not jsjson.js_trim(x) for x in p) for p in parsed_cells)
-        or len({p[0] for p in parsed_cells}) != 64
+        len(parsed_cells) != count
+        or any(len(p) != 5 or any(not jsjson.js_trim(x) for x in p) for p in parsed_cells)
+        or len({p[0] for p in parsed_cells}) != count
     ):
-        raise ValueError('CSV需要64行不重复的电极名称和完整数值。')
+        raise ValueError(
+            f'CSV需要{count}行不重复的电极名称和完整数值。' if len(parsed_cells) == count
+            else 'CSV需要8–64行不重复的电极名称和完整数值。'
+        )
     return validate_design({
         'schema': 'eeg-electrode-design/1',
         'coordinate_system': 'ernie_native_mm',

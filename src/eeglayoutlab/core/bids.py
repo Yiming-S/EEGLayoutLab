@@ -1,4 +1,5 @@
-"""BIDS electrode pairs and 10-05 label lists (``webapp/lib/bids-electrodes.ts``, U12, U13)."""
+"""BIDS electrode pairs and 10-05 label lists (``webapp/lib/bids-electrodes.ts``, U12, U13), with 8 to 64 electrodes
+(plan 0005 slice 4). A 64-electrode file keeps its checks and messages."""
 from __future__ import annotations
 
 import math
@@ -15,12 +16,17 @@ from .ernie_mni import ErnieMniSurface, ernie_to_mni, load_mapping, mni_to_ernie
 from .head_registration import UNIT_MM, imported_regions, place_on_ernie
 
 __all__ = [
-    'POSITION_PROVENANCE', 'bids_needs_mni_surface', 'parse_bids_electrodes',
+    'POSITION_PROVENANCE', 'REGION_DESCRIPTION', 'SPARSE_REGION_DESCRIPTION', 'bids_needs_mni_surface', 'parse_bids_electrodes',
     'export_bids_electrodes', 'export_mni_bids_electrodes', 'parse_electrode_labels',
 ]
 
 REGION_DESCRIPTION = (
     'EEGLayoutLab balanced region index, numbered continuously from zero. Supported region counts: 1, 2, 3, 4, or 6.'
+)
+# The regions of a design of 8 to 63 points, in any allocation (``sparseRegionDescription``).
+SPARSE_REGION_DESCRIPTION = (
+    'EEGLayoutLab region index (8–64 channels, balanced or adaptive regional quota), '
+    'numbered continuously from zero. Supported region counts: 1, 2, 3, 4, or 6.'
 )
 COORDINATE_DESCRIPTION = 'Ernie native coordinate frame used by EEGLayoutLab, in millimetres.'
 POSITION_PROVENANCE = (
@@ -207,8 +213,10 @@ def parse_bids_electrodes(
                 filtered.append(row)
         rows = filtered
     region_idx = header.index('region') if has_region else -1
+    # 8 to 64 electrodes (plan 0005 slice 4); a 64-electrode file keeps its messages.
     if (
-        len(rows) != 64
+        len(rows) < 8
+        or len(rows) > 64
         or any(
             len(row) != len(header)
             or not jsjson.js_trim(row[0])
@@ -217,10 +225,16 @@ def parse_bids_electrodes(
             for row in rows
         )
     ):
+        if len(rows) == 64:
+            raise ValueError(
+                f'固定64点坐标评价导入需要64个电极；文件中有{len(rows)}个带坐标的EEG电极，且不接受n/a坐标（8–64导方案请使用场景搜索或个体化配准）。'
+                if head is not None
+                else 'BIDS坐标文件需要64个命名电极和完整数值；不接受n/a坐标。'
+            )
         raise ValueError(
-            f'固定64点坐标评价导入需要64个电极；文件中有{len(rows)}个带坐标的EEG电极，且不接受n/a坐标（8–64导方案请使用场景搜索或个体化配准）。'
+            f'坐标导入需要8–64个电极；文件中有{len(rows)}个带坐标的EEG电极，且不接受n/a坐标。'
             if head is not None
-            else 'BIDS坐标文件需要64个命名电极和完整数值；不接受n/a坐标。'
+            else f'BIDS坐标文件需要8–64个命名电极和完整数值；文件中有{len(rows)}个电极，且不接受n/a坐标。'
         )
     names = [row[0] for row in rows]
     inp_xyz = [[jsmath.js_number(v) for v in row[1:4]] for row in rows]
@@ -235,7 +249,7 @@ def parse_bids_electrodes(
         'electrode_names': names,
     }
     if head is not None:
-        if len({n.lower() for n in names}) != 64:
+        if len({n.lower() for n in names}) != len(names):
             raise ValueError('电极名称不能重复。')
         scale = UNIT_MM[eeg_units]
         to_mm = lambda p: [p[0] * scale, p[1] * scale, p[2] * scale]  # noqa: E731
@@ -370,6 +384,15 @@ def parse_bids_electrodes(
     })
 
 
+def _design_regions(design: dict[str, Any]) -> str:
+    """``designRegions``: the design's own region description, else the balanced one at 64 points and the
+    any-allocation one below."""
+    source = design.get('source_metadata')
+    if source:
+        return source['region_description']
+    return SPARSE_REGION_DESCRIPTION if len(design['xyz_mm']) < 64 else REGION_DESCRIPTION
+
+
 def _tsv(design: dict[str, Any], points: list[list[float]]) -> str:
     names = design.get('electrode_names')
     lines = ['name\tx\ty\tz\tregion']
@@ -391,7 +414,7 @@ def export_bids_electrodes(
     design = validate_design(inp) if validate else inp
     mapping = load_mapping(root)
     source = design.get('source_metadata')
-    regions = region_description or (source['region_description'] if source else REGION_DESCRIPTION)
+    regions = region_description or _design_regions(design)
     description = (
         source['coordinate_system_description']
         if source and source.get('schema') == 'electrode-coordinate-source/1'
@@ -429,8 +452,7 @@ def export_mni_bids_electrodes(
     mapping = surface.mapping
     native_limit = float(mapping['method']['native_export_limit_mm'])
     mni_export_sys = mapping['mni']['coordinate_system']
-    source = design.get('source_metadata')
-    regions = region_description or (source['region_description'] if source else REGION_DESCRIPTION)
+    regions = region_description or _design_regions(design)
     mapped = ernie_to_mni(design['xyz_mm'], surface)
     dists = mapped['distances_mm']
     maximum = max(dists)
@@ -496,8 +518,11 @@ def parse_electrode_labels(
     if ','.join(header) != 'name,region' and not names_only:
         raise ValueError('电极名称文件的表头须为name和region两列；只有name列时请选择区域数，由软件按空间位置均衡分区。')
     rows = [[jsjson.js_trim(cell) for cell in line.split(sep)] for line in lines]
+    # 64 rows keep their check and message; 8 to 63 rows are a K-point design (plan 0005 slice 4).
+    count = len(rows) if 8 <= len(rows) < 64 else 64
+    required = str(count) if len(rows) == count else '8–64'
     if (
-        len(rows) != 64
+        len(rows) != count
         or any(
             len(row) != len(header)
             or not row[0]
@@ -506,9 +531,9 @@ def parse_electrode_labels(
         )
     ):
         raise ValueError(
-            '电极名称文件需要64行，每行一个电极名称。'
+            f'电极名称文件需要{required}行，每行一个电极名称。'
             if names_only
-            else '电极名称文件需要64行，每行一个电极名称和一个整数区域。'
+            else f'电极名称文件需要{required}行，每行一个电极名称和一个整数区域。'
         )
     unknown: list[str] = []
     positions: list[Optional[dict[str, Any]]] = []
@@ -523,7 +548,7 @@ def parse_electrode_labels(
         suffix = f' 等{len(unknown)}个' if len(unknown) > 5 else ''
         raise ValueError(f"10-05电极名称中没有：{', '.join(unknown[:5])}{suffix}。")
     labels = [pos['label'] for pos in positions if pos is not None]
-    if len(set(labels)) != 64:
+    if len(set(labels)) != len(labels):
         raise ValueError('电极名称（含T3/T4/T5/T6的现名）不能重复。')
     xyz = [list(pos['xyz']) for pos in positions if pos is not None]
     conversion = {

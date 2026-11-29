@@ -15,6 +15,8 @@ import { ERNIE_MNI_MAPPING, projectOntoScalp, type ErnieMniSurface, type Point }
  *
  * This places a measured montage on a template head. It does not model the participant's anatomy,
  * and the landmarks are compared with SimNIBS template landmarks, not with landmarks digitized on Ernie.
+ * Nothing in it depends on the number of electrodes: the importers pass 8 to 64 (plan 0005 slice 4). Each landmark
+ * keeps the weight of LANDMARK_WEIGHT electrodes, so the landmarks steer the fit more when there are fewer electrodes.
  */
 /** Each landmark counts as this many electrodes in the surface fit. */
 export const LANDMARK_WEIGHT = 8;
@@ -157,8 +159,9 @@ export function registerHeadPoints(points: Point[], landmarks: Landmarks, surfac
   };
 }
 
-/** Region sizes the evaluator accepts for `count` regions, largest first. */
-export const regionSizes = (count: number) => Array.from({ length: count }, (_, i) => Math.floor(64 / count) + (i < 64 % count ? 1 : 0));
+/** Balanced region sizes of `total` electrodes in `count` regions, largest first: the evaluator's allocation at 64. */
+export const regionSizes = (count: number, total = 64) =>
+  Array.from({ length: count }, (_, i) => Math.floor(total / count) + (i < total % count ? 1 : 0));
 export const REGION_ASSIGNMENT_METHOD = 'balanced-spatial/1';
 
 /** Minimum-cost assignment of rows to columns for a square matrix (Kuhn–Munkres with potentials). */
@@ -188,17 +191,20 @@ function assignment(cost: number[][]) {
 }
 
 /**
- * Balanced spatial regions: k-means with each region's size fixed to the evaluator's balanced allocation,
- * solved exactly at every step as an assignment problem. Deterministic: farthest-point initialization from the
- * point farthest from the centroid, and regions numbered from anterior to posterior (then left to right).
+ * Balanced spatial regions: k-means with each region's size fixed to the balanced allocation of the points
+ * (`regionSizes(count, points.length)`), solved exactly at every step as an assignment problem. Deterministic:
+ * farthest-point initialization from the point farthest from the centroid, and regions numbered from anterior to
+ * posterior (then left to right). 8 to 64 points; each region gets at least 2 (plan 0005, decision K4).
  */
 export function assignBalancedRegions(points: Point[], count: number): number[] {
-  if (points.length !== 64) throw new Error('需要64个电极。');
+  const total = points.length;
+  if (total < 8 || total > 64) throw new Error('需要8–64个电极。');
   if (![1, 2, 3, 4, 6].includes(count)) throw new Error('区域数须为1、2、3、4或6。');
+  if (2 * count > total) throw new Error(`${total}个电极不能分为${count}个区域：每个区域至少需要2个电极。`);
   if (count === 1) return points.map(() => 0);
-  const sizes = regionSizes(count), slots = sizes.flatMap((size, region) => Array.from({ length: size }, () => region));
+  const sizes = regionSizes(count, total), slots = sizes.flatMap((size, region) => Array.from({ length: size }, () => region));
   const squared = (a: Point, b: Point) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
-  const centroid = [0, 1, 2].map(axis => points.reduce((sum, p) => sum + p[axis], 0) / 64) as Point;
+  const centroid = [0, 1, 2].map(axis => points.reduce((sum, p) => sum + p[axis], 0) / total) as Point;
   const farthest = (from: (p: Point) => number) => points.reduce((best, p, i) => (from(p) > from(points[best]) ? i : best), 0);
   const centers: Point[] = [points[farthest(p => squared(p, centroid))]];
   while (centers.length < count) centers.push(points[farthest(p => Math.min(...centers.map(c => squared(p, c))))]);

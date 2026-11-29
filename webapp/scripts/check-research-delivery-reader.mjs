@@ -268,3 +268,71 @@ void test('a layout summary saying whether signal simulation accepts the layout 
     await assert.rejects(openResearchDelivery(JSON.stringify(b)));
   }
 });
+
+// Plan 0005 slice 4: a layout of 8 to 64 electrodes, with one name per point (the service's snapshot_name_count).
+/** The named 64-electrode fixture cut to its first `points` electrodes and `names` names (both `points` by default). */
+function kDelivery(points, names = points, { named = true } = {}) {
+  const b = fixture({ named }),
+    s = JSON.parse(b.files[1].content),
+    layout = s.payload.record.layout;
+  const extend = (rows, n, make) =>
+    Array.from({ length: n }, (_, i) => rows[i] ?? make(i));
+  layout.xyzMm = extend(layout.xyzMm, points, (i) => [i, -i, 90]);
+  layout.regionIndices = extend(layout.regionIndices, points, (i) => i % 2);
+  if (named)
+    s.electrode_annotation.electrode_names = extend(
+      s.electrode_annotation.electrode_names,
+      names,
+      (i) => `N${i + 1}`,
+    );
+  b.files[1].content = JSON.stringify(s);
+  return rehash(b);
+}
+void test('delivery reader opens layouts of 8 to 64 electrodes with one name per point', async () => {
+  for (const points of [8, 16, 63, 64]) {
+    for (const named of [true, false]) {
+      const b = kDelivery(points, points, { named }),
+        opened = await openResearchDelivery(JSON.stringify(b));
+      const snapshot = opened.entries[0].snapshot;
+      assert.equal(snapshot.payload.record.layout.xyzMm.length, points);
+      assert.equal(
+        snapshot.electrode_annotation?.electrode_names.length,
+        named ? points : undefined,
+      );
+      assert.equal(opened.entries[0].snapshot_json, b.files[1].content);
+    }
+  }
+  // 64 points: the fixture itself, byte for byte.
+  assert.equal(
+    (await openResearchDelivery(JSON.stringify(fixture({ named: true }))))
+      .entries[0].snapshot.electrode_annotation.electrode_names.length,
+    64,
+  );
+});
+void test('delivery reader refuses 7 and 65 electrodes and names that do not match the points', async () => {
+  for (const [points, names, message] of [
+    [7, 7, /交付布局坐标或指标无效/],
+    [65, 65, /交付布局坐标或指标无效/],
+    [7, 64, /交付布局坐标或指标无效/],
+    [16, 64, /交付电极名称与记录不匹配/],
+    [16, 15, /交付电极名称与记录不匹配/],
+    [16, 17, /交付电极名称与记录不匹配/],
+    [64, 16, /交付电极名称与记录不匹配/],
+    [64, 63, /交付电极名称与记录不匹配/],
+  ])
+    await assert.rejects(
+      openResearchDelivery(JSON.stringify(kDelivery(points, names))),
+      message,
+      `${points} points, ${names} names`,
+    );
+  for (const points of [7, 65])
+    await assert.rejects(
+      openResearchDelivery(JSON.stringify(kDelivery(points, points, { named: false }))),
+      /交付布局坐标或指标无效/,
+    );
+  const b = kDelivery(16),
+    s = JSON.parse(b.files[1].content);
+  s.electrode_annotation.electrode_names[1] = s.electrode_annotation.electrode_names[0];
+  b.files[1].content = JSON.stringify(s);
+  await assert.rejects(openResearchDelivery(JSON.stringify(rehash(b))), /交付电极名称与记录不匹配/);
+});

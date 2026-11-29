@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateDesign, parseDesign, designCSV } from '../../../webapp/lib/design-decision.ts';
+import { validateDesign, parseDesign, designCSV, nearestCapLabels, defaultElectrodeNames } from '../../../webapp/lib/design-decision.ts';
 import {
   parseElectrodeLabels,
   parseBIDSElectrodes,
@@ -63,6 +63,10 @@ for (const c of spec.cases) {
       value = JSON.stringify(parseMontageFile(c.file, await getSurface(), c.options ?? {}), null, 2);
     } else if (c.op === 'assignBalancedRegions') {
       value = assignBalancedRegions(c.points, c.count);
+    } else if (c.op === 'nearestCapLabels') {
+      value = nearestCapLabels(c.points);
+    } else if (c.op === 'defaultElectrodeNames') {
+      value = defaultElectrodeNames(c.points);
     } else {
       throw new Error(`unknown op ${c.op}`);
     }

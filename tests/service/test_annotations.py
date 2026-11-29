@@ -38,7 +38,7 @@ require('pydantic')
 from eeglayoutlab.jobs.annotations import (  # noqa: E402
     ANNOTATION_LIMITS, INTEGRITY, INVALID_IDENTITY, INVALID_SUBMISSION, LIMIT, LOCAL_OWNER, NAMES, NODE_ANNOTATIONS,
     NOT_FOUND, SOURCE, TOO_LARGE, UNAVAILABLE, WORKSPACE_ANNOTATIONS, AnnotationError, CoordinateSourceError,
-    ElectrodeAnnotations, design_submission, validate_electrode_annotation,
+    ElectrodeAnnotations, design_submission, snapshot_name_count, validate_electrode_annotation,
 )
 from eeglayoutlab.jobs.design_result import normalize_design_request  # noqa: E402
 from eeglayoutlab.jobs.identity import UNDEFINED, js_truthy, request_key  # noqa: E402
@@ -667,9 +667,13 @@ def test_a_k_point_envelope_carries_one_name_per_point():
         normalize_design_request(refused['request'])
 
 
+UNDEFINED_COUNT = object()  # validate_electrode_annotation called without a count
+
+
 def test_k_point_annotations_are_created_read_and_listed(tmp_path):
     """The identity of a K-point evaluation takes its K names; the file reads back and lists with the 64-name ones.
-    A snapshot or delivery annotation keeps 64 names until slice 4."""
+    In a snapshot or delivery (slice 4) the public annotation carries one name per point of the snapshot's K-point
+    layout (``snapshot_name_count``), and Node's 64 names otherwise."""
     store = ElectrodeAnnotations([(str(tmp_path), WORKSPACE_ANNOTATIONS)], writable=True)
     request = normalize_design_request(k_envelope(16)['request'])
     key = request_key(request, IDENTITY)
@@ -690,9 +694,27 @@ def test_k_point_annotations_are_created_read_and_listed(tmp_path):
     with pytest.raises(AnnotationError) as caught:
         store.identity({'request': REQUEST, 'key': KEY, 'electrode_names': names('A')[:16]})
     assert caught.value.message == NAMES
-    with pytest.raises(AnnotationError) as caught:
-        validate_electrode_annotation(created, key)
-    assert caught.value.message == NAMES
+    snapshot = {'kind': 'layout', 'record_id': key, 'electrode_annotation': created,
+                'payload': {'record': {'id': key, 'layout': {'xyzMm': request['design']['xyz_mm'],
+                                                             'regionIndices': request['design']['region_indices']}}}}
+    assert snapshot_name_count(snapshot) == 16
+    assert validate_electrode_annotation(created, key, snapshot_name_count(snapshot)) is created
+    # Node's 64 names: by default, for a 64-point layout and for a snapshot without a K-point layout.
+    for layout in ({'xyzMm': BASE['xyz_mm']}, {'xyzMm': BASE['xyz_mm'][:7]}, {'xyzMm': BASE['xyz_mm'] + [[0, 0, 0]]},
+                   {'xyzMm': 'x'}, {}, 'none'):
+        assert snapshot_name_count({**snapshot, 'payload': {'record': {'layout': layout}}}) == 64
+    assert snapshot_name_count(None) == snapshot_name_count({'payload': []}) == 64
+    for count in (UNDEFINED_COUNT, 64, 15, 17):
+        with pytest.raises(AnnotationError) as caught:
+            if count is UNDEFINED_COUNT:
+                validate_electrode_annotation(created, key)
+            else:
+                validate_electrode_annotation(created, key, count)
+        assert caught.value.message == (NAMES if count in (UNDEFINED_COUNT, 64) else
+                                        f'需要{count}个不重复的电极名称，每个名称最多128个字符且不含控制字符。')
+    assert validate_electrode_annotation(sixty_four, KEY, 64) is sixty_four
+    with pytest.raises(AnnotationError):
+        validate_electrode_annotation(sixty_four, KEY, 16)
 
 
 # --- Parity with Node's designSubmission and ElectrodeAnnotations -------------------------------------------------

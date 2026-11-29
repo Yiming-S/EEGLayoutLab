@@ -8,7 +8,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { PerformanceSummary } from '@/components/performance-summary';
 import { LayoutExportMenu } from '@/components/layout-export-menu';
 import { LayoutFigureExport } from '@/components/layout-figure-export';
-import { exportValidRecordCoordinates } from '@/lib/design-decision';
+import { exportValidRecordCoordinates, tryExportDesign } from '@/lib/design-decision';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { comparisonLink } from '@/lib/lab-workflow';
 import { metricDistance, protocolName } from '@/lib/ui-language';
@@ -93,7 +93,7 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false }: 
               </a>
             ))}
           </div>
-          {layout && layout.xyzMm.length !== 64 && <p className="text-xs text-muted-foreground">{tx('此布局为少于64导方案，支持三维查看、导出与双栏方案对比；电极编辑与信号仿真仅适用于64导布局。')}</p>}
+          {layout && layout.xyzMm.length !== 64 && <p className="text-xs text-muted-foreground">{tx('此布局少于64导：电极编辑与信号仿真目前仅适用于64导布局。')}</p>}
           {record.request?.data_prior && <p className="text-xs text-muted-foreground">{tx('此布局按数据先验（区域源功率与拟合噪声）搜索；分数只与相同数据先验的记录直接比较，不进入信号仿真和电极编辑。')}</p>}
           {record.request?.noise_model && <p className="text-xs text-muted-foreground">{tx('信号仿真使用独立噪声；空间相关噪声下搜索的布局不进入信号仿真')}</p>}
           {record.evaluation_condition && <p className="text-xs text-muted-foreground">{tx('此坐标评价使用非默认的噪声模型、电导率情景或头模；分数只与相同条件的评价直接比较，信号仿真只接受默认协议下的布局。')}</p>}
@@ -122,8 +122,10 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false }: 
       </div> : <p className="lab-panel">{tx('记录缺少完整坐标，无法显示布局或启动后续分析。')}</p>}
 
     {(() => {
-      const coords = exportValidRecordCoordinates(record);
-      return coords ? <LayoutFigureExport design={{ ...coords, name: localizedRecordTitle(record, locale) }} className="lab-panel text-sm" /> : null;
+      // A design evaluation of fewer than 64 points may hold any count and allocation; its importable design draws it.
+      const coords = exportValidRecordCoordinates(record) ?? (layout && layout.xyzMm.length < 64 ? tryExportDesign(record) : null);
+      return coords ? <LayoutFigureExport design={{ name: localizedRecordTitle(record, locale), xyz_mm: coords.xyz_mm, region_indices: coords.region_indices,
+        ...(coords.electrode_names ? { electrode_names: coords.electrode_names } : {}) }} className="lab-panel text-sm" /> : null;
     })()}
     <details className="group/prov lab-panel text-sm">
       <summary className="flex cursor-pointer list-none items-center justify-between font-semibold select-none [&::-webkit-details-marker]:hidden">

@@ -208,16 +208,16 @@ def parse_montage_file(
     region_count: Optional[int] = None,
     root: Optional[str] = None,
 ) -> dict[str, Any]:
-    """``parseMontageFile`` from ``webapp/lib/head-frame-import.ts``."""
+    """``parseMontageFile`` from ``webapp/lib/head-frame-import.ts``: 8 to 64 electrodes (plan 0005 slice 4)."""
     read = read_montage_file(file)
     chosen_unit = read['unit'] if read['unit'] is not None else unit
     if not chosen_unit:
         raise ValueError('.sfp文件没有单位字段，请选择坐标单位（mm、cm或m）。')
     if read['unit'] and unit and unit != read['unit']:
         raise ValueError(f"文件声明的单位是{read['unit']}，与所选单位不一致。")
-    if len(read['points']) != 64:
-        raise ValueError(f"固定64点坐标评价导入需要64个电极；文件中有{len(read['points'])}个电极（不含基准点、参考和地线；8–64导方案请使用场景搜索或个体化配准）。")
-    if len({_ascii_lower(n) for n in read['names']}) != 64:
+    if len(read['points']) < 8 or len(read['points']) > 64:
+        raise ValueError(f"坐标导入需要8–64个电极；文件中有{len(read['points'])}个电极（不含基准点、参考和地线）。")
+    if len({_ascii_lower(n) for n in read['names']}) != len(read['names']):
         raise ValueError('电极名称不能重复。')
     missing = [n for n in ('NAS', 'LPA', 'RPA') if n not in read['landmarks']]
     if missing:

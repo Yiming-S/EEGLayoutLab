@@ -7,6 +7,7 @@ import { CONDUCTIVITY_SCENARIOS, ELECTRODE_COUNTS, NOISE_MODEL_PRESETS, normaliz
 import type { CoordinateSourceMetadata } from '../contracts/coordinate-source';
 import type { RobustnessBlock } from './design-robustness.ts';
 import { inCatalogOrder, type DataPrior } from './local-compute.ts';
+import { ERNIE_MNI_MAPPING } from './ernie-mni.ts';
 import type { ConductivityScenarioId, DesignEvaluationBody, DesignEvaluationRequest, PerturbationRadius } from './api-types';
 
 export type NoiseModel = { kind: 'spatial'; rho: 0.5; length_mm: 10 | 20 | 40 } | { kind: 'brain_background'; fraction: 0.5 };
@@ -145,6 +146,19 @@ export const pct = (n: unknown) =>
   finite(n) ? `${(100 * n).toFixed(2)}%` : '未提供';
 export const mm = (n: unknown) => (finite(n) ? `${n.toFixed(2)} mm` : '未提供');
 
+/** Plan 0005, decision K4: a design has 8 to 64 points. */
+export const MIN_DESIGN_ELECTRODES = 8;
+export const DESIGN_ELECTRODES = 64;
+/** The count `points` would be validated against: their own count for 8 to 63 points, otherwise 64. */
+const designCount = (points: unknown) =>
+  Array.isArray(points) && points.length >= MIN_DESIGN_ELECTRODES && points.length < DESIGN_ELECTRODES ? points.length : DESIGN_ELECTRODES;
+
+/**
+ * An `eeg-electrode-design/1` of 8 to 64 distinct points, one region label and, when given, one name per point
+ * (mirrored by `core/design_file.validate_design`). A 64-point design keeps every check and message, its balanced
+ * regions included; a design of 8 to 63 points numbers 1, 2, 3, 4 or 6 regions from zero with at least 2 electrodes
+ * in each, in any allocation (plan 0005, decision K4).
+ */
 export function validateDesign(input: unknown): ElectrodeDesign {
   const d = input as ElectrodeDesign;
   if (
@@ -156,23 +170,25 @@ export function validateDesign(input: unknown): ElectrodeDesign {
     throw new Error(
       '坐标须为本App的Ernie原生毫米坐标；请使用导出模板。其他头模或坐标系需先完成配准。',
     );
+  const count = designCount(d.xyz_mm);
   if (
     !Array.isArray(d.xyz_mm) ||
-    d.xyz_mm.length !== 64 ||
+    d.xyz_mm.length !== count ||
     d.xyz_mm.some(
       (p) => !Array.isArray(p) || p.length !== 3 || !p.every(finite),
     )
   )
-    throw new Error('需要64行有限数值坐标，每行包含x、y、z。');
-  if (new Set(d.xyz_mm.map((p) => p.join(','))).size !== 64)
-    throw new Error('64个电极坐标必须互不重复。');
+    throw new Error(Array.isArray(d.xyz_mm) && d.xyz_mm.length !== count ? '需要8–64行有限数值坐标，每行包含x、y、z。' : `需要${count}行有限数值坐标，每行包含x、y、z。`);
+  if (new Set(d.xyz_mm.map((p) => p.join(','))).size !== count)
+    throw new Error(`${count}个电极坐标必须互不重复。`);
   if (d.xyz_mm.some((p) => p.some((v) => Math.abs(v) > 500)))
     throw new Error('坐标超出Ernie毫米坐标输入范围，请检查单位和配准。');
   if (!Array.isArray(d.region_indices)) throw new Error('需要区域标签数组。');
+  if (count < DESIGN_ELECTRODES && d.region_indices.length !== count) throw new Error(`需要${count}个区域标签，每个电极一个。`);
   const r = new Set(d.region_indices).size;
   if (
     ![1, 2, 3, 4, 6].includes(r) ||
-    d.region_indices.length !== 64 ||
+    d.region_indices.length !== count ||
     d.region_indices.some((v) => !Number.isInteger(v) || v < 0 || v >= r)
   )
     throw new Error('区域标签须从0连续编号，区域数量为1、2、3、4或6。');
@@ -180,12 +196,14 @@ export function validateDesign(input: unknown): ElectrodeDesign {
     { length: r },
     (_, i) => d.region_indices.filter((n) => n === i).length,
   ).sort((a, b) => b - a);
-  if (counts.some((n, i) => n !== Math.floor(64 / r) + Number(i < 64 % r)))
-    throw new Error('每区电极数须均衡分配，总数64。');
+  if (count === DESIGN_ELECTRODES) {
+    if (counts.some((n, i) => n !== Math.floor(64 / r) + Number(i < 64 % r)))
+      throw new Error('每区电极数须均衡分配，总数64。');
+  } else if (counts[counts.length - 1] < 2) throw new Error('每个区域至少需要2个电极。');
   if (d.electrode_names !== undefined && (!Array.isArray(d.electrode_names) ||
-      d.electrode_names.length !== 64 || new Set(d.electrode_names).size !== 64 ||
+      d.electrode_names.length !== count || new Set(d.electrode_names).size !== count ||
       d.electrode_names.some(n => typeof n !== 'string' || !n.trim() || n.length > 128 || hasNameControl(n))))
-    throw new Error('需要64个不重复的电极名称，每个名称最多128个字符且不含控制字符。');
+    throw new Error(`需要${count}个不重复的电极名称，每个名称最多128个字符且不含控制字符。`);
   return {
     schema: d.schema,
     coordinate_system: d.coordinate_system,
@@ -196,6 +214,47 @@ export function validateDesign(input: unknown): ElectrodeDesign {
     ...(d.electrode_names === undefined ? {} : { electrode_names: [...d.electrode_names] }),
     ...(d.source_metadata === undefined ? {} : { source_metadata: validateCoordinateSource(d.source_metadata) as CoordinateSourceMetadata }),
   };
+}
+
+/**
+ * The SimNIBS 10-05 cap on Ernie's skin, as the name-list import reads it (`parseElectrodeLabels`). T3, T4, T5 and T6
+ * are left out: they are aliases of T7, T8, P7 and P8 at the same positions, and the import reads them as those names.
+ */
+const CAP_LABELS = ERNIE_MNI_MAPPING.labels.positions_mm
+  .filter(([label]) => !Object.hasOwn(ERNIE_MNI_MAPPING.labels.aliases, String(label).toUpperCase()))
+  .map(([label, x, y, z]) => ({ label: String(label), xyz: [Number(x), Number(y), Number(z)] as const }));
+
+/**
+ * The nearest unused 10-05 cap label of each point, without repeats (mirrored by `core/design_file.nearest_cap_labels`).
+ * Greedy by distance: the closest (point, label) pair of all is named first, then the closest pair among the points and
+ * labels left, and so on. Ties go to the earlier point, then to the label earlier in the cap. Deterministic, and a
+ * point placed exactly on a cap position gets that position's label.
+ */
+export function nearestCapLabels(points: readonly (readonly number[])[]): string[] {
+  if (points.length > CAP_LABELS.length || points.some(p => p.length !== 3 || !p.every(finite)))
+    throw new Error(`需要最多${CAP_LABELS.length}个有限三维坐标。`);
+  const pairs: [number, number, number][] = [];
+  points.forEach((p, i) => CAP_LABELS.forEach(({ xyz }, j) => {
+    const dx = p[0] - xyz[0], dy = p[1] - xyz[1], dz = p[2] - xyz[2];
+    pairs.push([dx * dx + dy * dy + dz * dz, i, j]);
+  }));
+  pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  const names: (string | undefined)[] = points.map(() => undefined), used = new Uint8Array(CAP_LABELS.length);
+  let left = points.length;
+  for (const [, i, j] of pairs) {
+    if (!left) break;
+    if (names[i] !== undefined || used[j]) continue;
+    names[i] = CAP_LABELS[j].label; used[j] = 1; left--;
+  }
+  return names as string[];
+}
+
+/**
+ * Names for a design that has none, editable afterwards: E1 … E64 for 64 points, as every 64-point export and stored
+ * annotation has them, and the nearest unused 10-05 cap labels for 8 to 63 points (plan 0005 slice 4).
+ */
+export function defaultElectrodeNames(points: readonly (readonly number[])[]): string[] {
+  return points.length === DESIGN_ELECTRODES ? points.map((_, index) => `E${index + 1}`) : nearestCapLabels(points);
 }
 
 /** Names are presentation metadata; this is the unchanged scientific input. */
@@ -224,7 +283,7 @@ export function designSubmission(design: ElectrodeDesign, action: DesignEvaluati
     ...(robustness && action === 'evaluate' && !conductivity_scenario ? { robustness: 'standard/1' as const } : {}),
     ...(data_prior ? { data_prior } : {}) };
   return design.electrode_names || design.source_metadata ? { schema: 'design-submission/1' as const, request,
-    electrode_names: design.electrode_names ?? Array.from({ length: 64 }, (_, index) => `E${index + 1}`),
+    electrode_names: design.electrode_names ?? defaultElectrodeNames(design.xyz_mm),
     ...(design.source_metadata ? { source_metadata: design.source_metadata } : {}) } : request;
 }
 
@@ -354,11 +413,14 @@ export function parseDesign(text: string, name = '导入布局') {
     if (quoted) throw new Error('CSV引号格式无效。');
     cells.push(value); return cells;
   });
+  // 64 rows keep the template's check and message; 8 to 63 rows are a K-point design (plan 0005, decision K4).
+  const count = designCount(cells);
   if (
+    cells.length !== count ||
     cells.some((p) => p.length !== 5 || p.some((x) => !x.trim())) ||
-    new Set(cells.map((p) => p[0])).size !== 64
+    new Set(cells.map((p) => p[0])).size !== count
   )
-    throw new Error('CSV需要64行不重复的电极名称和完整数值。');
+    throw new Error(cells.length === count ? `CSV需要${count}行不重复的电极名称和完整数值。` : 'CSV需要8–64行不重复的电极名称和完整数值。');
   return validateDesign({
     schema: 'eeg-electrode-design/1',
     coordinate_system: 'ernie_native_mm',

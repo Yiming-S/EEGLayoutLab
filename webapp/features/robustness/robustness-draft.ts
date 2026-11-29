@@ -69,10 +69,16 @@ export function fillHeads(rows: CaseDraft[], heads: { head_id: string }[]): Case
     return { ...row, seed: rows[0].seed, radius: rows[0].radius, head: keep ?? "" };
   });
 }
+/** Studies take 64-electrode layouts until plan 0005 slice 6; `validateDesign` also takes 8 to 63 points. */
+export function studyDesign(input: unknown): ElectrodeDesign {
+  const design = validateDesign(input);
+  if (design.xyz_mm.length !== 64) throw new Error("稳健性研究只接受64电极布局");
+  return design;
+}
 export function saveStudyHandoff(storage: Pick<Storage, "setItem">, input: ElectrodeDesign) {
   const text = JSON.stringify({
     schema: "eeg-robustness-coordinate-draft/1",
-    design: validateDesign(input),
+    design: studyDesign(input),
   });
   if (new TextEncoder().encode(text).byteLength > STUDY_DRAFT_LIMIT)
     throw new Error("研究坐标草稿超过64 KiB");
@@ -86,7 +92,7 @@ export function readStudyHandoff(storage: Pick<Storage, "getItem">): ElectrodeDe
   const value = JSON.parse(raw);
   if (value?.schema !== "eeg-robustness-coordinate-draft/1")
     throw new Error("研究坐标草稿格式无效");
-  return validateDesign(value.design);
+  return studyDesign(value.design);
 }
 export function createStudyInput(
   design: ElectrodeDesign | null,
@@ -130,7 +136,7 @@ export function createStudyInput(
     throw new Error("案例的种子与半径组合不能重复");
   if (protocol !== "grid_displacements" && new Set(cases.map((row) => row.radius_mm)).size !== 1)
     throw new Error("随机种子研究和跨头模研究的所有案例须保持同一半径参数");
-  const input = { protocol, design: validateDesign(design), cases, title: title.trim(), notes, ...(noise_model ? { noise_model } : {}),
+  const input = { protocol, design: studyDesign(design), cases, title: title.trim(), notes, ...(noise_model ? { noise_model } : {}),
     ...(conductivity_scenario && protocol === "noise_seeds" ? { conductivity_scenario } : {}) };
   if (new TextEncoder().encode(JSON.stringify(input)).byteLength > 65536)
     throw new Error("研究请求超过64 KiB");

@@ -42,10 +42,12 @@ Differences from Node, deliberate (plan, slice 9):
   (``workspace_studies.iso_date_finite``), as slice 8's studies do; every time the store writes is ``toISOString()``.
 - File work runs in worker threads, one serialized write at a time; the clock, the identifiers and the random keys
   can be injected.
-- A design evaluation of fewer than 64 electrodes (plan 0005 slice 3; Node's library never lists one) is refused as a
-  layout entry, with or without names, by 400 ``Only 64-electrode design evaluations can be saved in a project for
-  now.`` before its bundle is built: projects and deliveries take K layouts from slice 4. Searches of fewer
-  electrodes are saved as before.
+- A design evaluation of 8 to 63 electrodes (plan 0005 slices 3 and 4; Node's library never lists one, decision K2)
+  is a layout entry like any other, bare or with its annotation of one name per point. A layout snapshot's annotation
+  carries one name per point of its layout of 8 to 63 points (``jobs.annotations.snapshot_name_count``), where Node
+  takes 64 names whatever the layout; a 64-point layout, or a snapshot without a K-point layout, keeps Node's 64.
+  The summary's ``simulation`` of a K-point layout is ``false``, as for every layout of fewer than 64 electrodes.
+  Searches of fewer electrodes are saved as before.
 """
 from __future__ import annotations
 
@@ -112,9 +114,6 @@ EDIT_INTEGRITY = 'Electrode edit failed integrity checks.'
 SIGNAL_INCOMPLETE = 'Only completed signal results can be saved.'
 SIGNAL_INTEGRITY = 'Saved signal result failed integrity checks.'
 RECORD_IDENTITY = 'Scientific record identity is invalid.'
-# Plan 0005 slice 3: a design evaluation of 8 to 63 electrodes is a library record, but projects and deliveries
-# take it from slice 4 (their names, the interface's snapshot view and delivery check are 64-point until then).
-K_DESIGN = 'Only 64-electrode design evaluations can be saved in a project for now.'
 ANNOTATION_UNAVAILABLE = 'Electrode name annotation is unavailable.'
 JSON_REQUIRED = 'JSON is required.'
 TOO_LARGE = 'Project request is too large.'
@@ -265,7 +264,8 @@ def validate_record(record: Any, id: Any) -> Any:
 
 def _validate_annotation(snapshot: dict, id: Any) -> None:
     """``validateAnnotation(snapshot, id)``: a layout snapshot carries exactly the annotation its entry names."""
-    from ..jobs.annotations import validate_electrode_annotation  # here: building the application loads no job module
+    # Imported here: building the application loads no job module.
+    from ..jobs.annotations import snapshot_name_count, validate_electrode_annotation
 
     annotation = snapshot.get('electrode_annotation', UNDEFINED)
     if id is UNDEFINED and annotation is UNDEFINED:
@@ -273,7 +273,7 @@ def _validate_annotation(snapshot: dict, id: Any) -> None:
     try:
         if not same(snapshot.get('kind'), 'layout') or not sha_test(id) or not same(_optional(annotation, 'id'), id):
             raise ValueError()
-        validate_electrode_annotation(annotation, snapshot.get('record_id'))
+        validate_electrode_annotation(annotation, snapshot.get('record_id'), snapshot_name_count(snapshot))
     except Exception:  # noqa: BLE001 - Node's catch
         raise ProjectError(ELECTRODE_NAMES, 409) from None
 
@@ -755,12 +755,6 @@ class ProjectService:
             record = await _call(self.library.get, input['record_id'])
             if (not same(_optional(record, 'status'), 'completed') or not truthy(_get(record, 'layout'))):
                 raise ProjectError(CHOOSE_LAYOUT, 404)
-            # A K-point design evaluation (plan 0005 slice 3), named or not, before its bundle is built; every other
-            # record, a K-electrode search included, is resolved as before.
-            points = _get(_get(record, 'layout'), 'xyzMm')
-            if (same(_get(record, 'dataset_id'), 'design_evaluation') and isinstance(points, list)
-                    and len(points) < 64):
-                raise ProjectError(K_DESIGN, 400)
             payload = await _call(self.bundle, self.root, record, self.python)
             record_id = _get(record, 'id')
             # Same rule as the library's canSimulateRecord: signal simulation rejects layouts searched under

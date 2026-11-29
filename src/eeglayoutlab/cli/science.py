@@ -17,8 +17,8 @@ from typing import Any, Optional, Sequence
 
 from ..core import jsmath
 from ..core.bids import (
-    REGION_DESCRIPTION, bids_needs_mni_surface, export_bids_electrodes, export_mni_bids_electrodes,
-    parse_bids_electrodes, parse_electrode_labels,
+    REGION_DESCRIPTION, SPARSE_REGION_DESCRIPTION, bids_needs_mni_surface, export_bids_electrodes,
+    export_mni_bids_electrodes, parse_bids_electrodes, parse_electrode_labels,
 )
 from ..core.channel_subset import SUMMARY_SCHEMA, channel_subsets
 from ..core.design_file import parse_design, validate_design
@@ -44,10 +44,7 @@ SEARCH_INLINE_OPTIONS = frozenset({
     'regions', 'radius', 'mode', 'masks', 'electrodes', 'allocation', 'objective', 'noise',
 })
 _SEARCH_ELECTRODE_COUNTS = frozenset({8, 12, 16, 24, 32, 48, 64})
-_SPARSE_REGION_DESCRIPTION = (
-    'EEGLayoutLab region index (8–64 channels, balanced or adaptive regional quota), '
-    'numbered continuously from zero. Supported region counts: 1, 2, 3, 4, or 6.'
-)
+_SPARSE_REGION_DESCRIPTION = SPARSE_REGION_DESCRIPTION
 
 _ALLOWED_OPTIONS: dict[str, frozenset[str]] = {
     'design': frozenset({'name', 'regions', 'unit', 'out', 'root'}),
@@ -86,12 +83,13 @@ HELP = """EEGLayoutLab command line
       Run the reproducible command-line examples and compare scores against examples/expected.json.
 
   eeglayoutlab design FILE... [--name NAME] [--regions 1|2|3|4|6] [--unit mm|cm|m] --out DESIGN.json
-      Build a design from coordinate files: a BIDS pair (Ernie native, MNI, or a head frame
-      such as CapTrak with NAS/LPA/RPA landmarks), an MNE .elc or EEGLAB .sfp file, a 10-05
-      name list, the layout CSV, a design JSON (8–64 electrodes), or a completed 8–64-channel
+      Build a design of 8–64 electrodes from coordinate files: a BIDS pair (Ernie native, MNI,
+      or a head frame such as CapTrak with NAS/LPA/RPA landmarks), an MNE .elc or EEGLAB .sfp
+      file, a 10-05 name list, the layout CSV, a design JSON, or a completed 8–64-channel
       search run. Head-frame, .elc and .sfp coordinates are registered onto Ernie's scalp by
-      their landmarks; these files and the CSV need 64 electrodes.
-      --regions assigns balanced spatial regions to files without a region column;
+      their landmarks.
+      --regions assigns balanced spatial regions (at least 2 electrodes each) to files without
+      a region column;
       --unit gives the unit of an .sfp file, which declares none.
 
   eeglayoutlab export DESIGN_OR_SEARCH_RUN.json --format bids|mni|mne|eeglab|svg [--labels yes|no] --out-dir DIR
@@ -315,7 +313,7 @@ def _resolved_root(explicit: Optional[str]) -> str:
     return repository_root(nodepath.resolve(explicit) if explicit else None)
 
 
-def _exportable_layout(raw: Any) -> tuple[dict[str, Any], bool, str]:
+def _exportable_layout(raw: Any) -> tuple[dict[str, Any], bool, Optional[str]]:
     """Validates either an 8–64-point ``eeg-electrode-design/1`` or a completed 8–64-channel ``radius-search`` run.
     A design of fewer than 64 points (plan 0005 slice 3) is exported as a search run of that size is, with the
     region description of any allocation."""
@@ -365,7 +363,8 @@ def _exportable_layout(raw: Any) -> tuple[dict[str, Any], bool, str]:
         return doc, False, _SPARSE_REGION_DESCRIPTION
     design = validate_design(raw)
     if len(design['xyz_mm']) < 64:
-        return design, False, _SPARSE_REGION_DESCRIPTION
+        # An imported K-point design keeps its source's region description, so its BIDS export reads back (slice 4).
+        return design, False, None if 'source_metadata' in design else _SPARSE_REGION_DESCRIPTION
     return design, True, REGION_DESCRIPTION
 
 

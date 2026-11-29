@@ -322,8 +322,9 @@ def place_on_ernie(
     return {'xyz': reg['points'], 'conversion': conversion, 'description': description}
 
 
-def region_sizes(count: int) -> list[int]:
-    return [64 // count + (1 if i < 64 % count else 0) for i in range(count)]
+def region_sizes(count: int, total: int = 64) -> list[int]:
+    """``regionSizes(count, total)``: balanced sizes of ``total`` electrodes in ``count`` regions, largest first."""
+    return [total // count + (1 if i < total % count else 0) for i in range(count)]
 
 
 def _assignment(cost: list[list[float]]) -> list[int]:
@@ -376,14 +377,18 @@ def _assignment(cost: list[list[float]]) -> list[int]:
 
 
 def assign_balanced_regions(points: list[list[float]], count: int) -> list[int]:
-    """``assignBalancedRegions(points, count)``: deterministic balanced k-means with V8 sort ordering."""
-    if len(points) != 64:
-        raise ValueError('需要64个电极。')
+    """``assignBalancedRegions(points, count)``: deterministic balanced k-means with V8 sort ordering, for 8 to 64
+    points with at least 2 in each region (plan 0005, decision K4)."""
+    total = len(points)
+    if total < 8 or total > 64:
+        raise ValueError('需要8–64个电极。')
     if count not in (1, 2, 3, 4, 6):
         raise ValueError('区域数须为1、2、3、4或6。')
+    if 2 * count > total:
+        raise ValueError(f'{total}个电极不能分为{count}个区域：每个区域至少需要2个电极。')
     if count == 1:
-        return [0] * 64
-    sizes = region_sizes(count)
+        return [0] * total
+    sizes = region_sizes(count, total)
     slots = [region for region, size in enumerate(sizes) for _ in range(size)]
 
     def squared(a: list[float], b: list[float]) -> float:
@@ -394,7 +399,7 @@ def assign_balanced_regions(points: list[list[float]], count: int) -> list[int]:
         acc = 0.0
         for p in points:
             acc += p[axis]
-        centroid.append(acc / 64.0)
+        centroid.append(acc / float(total))
 
     def farthest(fn) -> int:
         best = 0
@@ -411,11 +416,11 @@ def assign_balanced_regions(points: list[list[float]], count: int) -> list[int]:
     for _ in range(100):
         rows = _assignment([[squared(p, centers[region]) for region in slots] for p in points])
         nxt = [slots[slot] for slot in rows]
-        if len(labels) == 64 and all(nxt[i] == labels[i] for i in range(64)):
+        if len(labels) == total and all(nxt[i] == labels[i] for i in range(total)):
             break
         labels = nxt
         for region in range(count):
-            members = [points[i] for i in range(64) if labels[i] == region]
+            members = [points[i] for i in range(total) if labels[i] == region]
             new_c = []
             for axis in range(3):
                 acc = 0.0

@@ -6,8 +6,11 @@ import Module, { createRequire } from 'node:module';
 import ts from 'typescript';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { parseDesign, exportDesign, designCSV } from '../lib/design-decision.ts';
-import { layoutExportAvailability, layoutExportFile, layoutSummaryMarkdown, fetchReproducibilityBundle } from '../lib/layout-exports.ts';
+import { parseDesign, exportDesign, designCSV, defaultElectrodeNames } from '../lib/design-decision.ts';
+import { COORDINATE_EXPORT_KINDS, layoutCoordinateFiles, layoutExportAvailability, layoutExportFile, layoutSummaryMarkdown, fetchReproducibilityBundle } from '../lib/layout-exports.ts';
+import { exportBIDSElectrodes, exportMniBIDSElectrodes, parseBIDSElectrodes } from '../lib/bids-electrodes.ts';
+import { ERNIE_MNI_MAPPING, verifiedSurface } from '../lib/ernie-mni.ts';
+import { exportEeglabSfp, exportMneElc, readMontageFile } from '../lib/montage-files.ts';
 import catalog from '../lib/i18n/exports-catalog.json' with { type: 'json' };
 
 const fixture = () => ({
@@ -169,21 +172,25 @@ void test('export menu and 2D figure export support sparse and adaptive layouts 
     };
     const sparseAvail = layoutExportAvailability(sparse24);
     assert.equal(sparseAvail.coordinates?.xyz_mm.length, 24);
-    assert.equal(sparseAvail.design, null);
+    // Plan 0005 slice 4: a layout of 8 to 63 points with at least 2 per region is importable, in any allocation.
+    assert.equal(sparseAvail.design?.xyz_mm.length, 24);
     assert.equal(layoutExportFile(sparse24, 'coordinates_csv', 32).content.trim().split('\n').length, 26);
-    assert.throws(() => layoutExportFile(sparse24, 'design_json', 32));
+    assert.equal(parseDesign(layoutExportFile(sparse24, 'design_json', 32).content).xyz_mm.length, 24);
 
     for (const locale of ['en', 'zh-CN']) {
       const html = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale },
         React.createElement(LayoutExportMenu, { record: fixture(), ar: 32 })));
-      assert.match(html, /<details/); assert.equal((html.match(/<button/g) ?? []).length, 5);
+      assert.match(html, /<details/); assert.equal((html.match(/<button/g) ?? []).length, 9);
+      for (const label of locale === 'en' ? ['BIDS coordinate files (Ernie native)', 'BIDS coordinate files (MNI152NLin6Asym)', 'MNE-Python coordinate file .elc', 'EEGLAB coordinate file .sfp']
+        : ['BIDS 坐标文件（Ernie原生）', 'BIDS 坐标文件（MNI152NLin6Asym）', 'MNE-Python 坐标文件 .elc', 'EEGLAB 坐标文件 .sfp']) assert.ok(html.includes(label), label);
+      assert.equal((html.match(/disabled=""/g) ?? []).length, 0);
       if (locale === 'en') assert.doesNotMatch(html.replace(/<[^>]+>/g, ''), /[\u3400-\u9fff]/);
       const invalid = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale },
         React.createElement(LayoutExportMenu, { record: { ...fixture(), layout: null }, ar: 32 })));
-      assert.equal((invalid.match(/disabled=""/g) ?? []).length, 2);
+      assert.equal((invalid.match(/disabled=""/g) ?? []).length, 6);
       const sparseHtml = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale },
         React.createElement(LayoutExportMenu, { record: sparse24, ar: 32 })));
-      assert.equal((sparseHtml.match(/disabled=""/g) ?? []).length, 1);
+      assert.equal((sparseHtml.match(/disabled=""/g) ?? []).length, 0);
       const figHtml = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale },
         React.createElement(LayoutFigureExport, { design: sparseAvail.coordinates })));
       assert.match(figHtml, /data:image\/svg\+xml/);
@@ -194,10 +201,126 @@ void test('export menu and 2D figure export support sparse and adaptive layouts 
       }
       const showcase = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale },
         React.createElement(LayoutExportMenu, { record: fixture(), ar: 32, showcase: true })));
-      assert.equal((showcase.match(/<button/g) ?? []).length, 5);
+      assert.equal((showcase.match(/<button/g) ?? []).length, 9);
       assert.match(showcase, /Redacted display copy JSON|脱敏展示副本 JSON/);
       assert.doesNotMatch(showcase, /Reproducibility bundle JSON|复现实验包 JSON|The original saved record|原始保存记录/);
       if (locale === 'en') assert.doesNotMatch(showcase.replace(/<[^>]+>/g, ''), /[\u3400-\u9fff]/);
+    }
+  } finally { globalThis.fetch = original; }
+  assert.equal(calls, 0);
+});
+
+// --- Plan 0005 slice 4: K-electrode design evaluations and search layouts ------------------------------------------
+
+const golden = ERNIE_MNI_MAPPING.golden.standard64;
+const publicBuffer = file => { const bytes = fs.readFileSync(path.resolve(import.meta.dirname, '../public' + file)); return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); };
+const surface = () => verifiedSurface(publicBuffer(ERNIE_MNI_MAPPING.scalp_buffer.file), publicBuffer(ERNIE_MNI_MAPPING.mni_buffer.file));
+const annotation = (record_id, electrode_names) => ({ schema: 'eeg-electrode-annotation/1', id: 'e'.repeat(64), record_id, request_sha256: 'f'.repeat(64), electrode_names });
+/** A layout on the standard64 positions of Ernie's scalp (so the MNI conversion accepts it), optionally named. */
+function kRecord({ id, dataset_id, count, regions, names, request }) {
+  return { ...fixture(), id, dataset_id, label: `K${count} layout`, region_count: new Set(regions).size, request,
+    layout: { id: 'k', xyzMm: golden.xyz_mm.slice(0, count), regionIndices: regions, referenceXyzMm: golden.xyz_mm },
+    ...(names ? { electrode_annotation: annotation(id, names) } : {}) };
+}
+// A named 10-point design evaluation in an uneven allocation (2 + 8), which no search makes.
+const kEvaluation = () => kRecord({ id: 'c'.repeat(64), dataset_id: 'design_evaluation', count: 10, regions: [0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
+  names: Array.from({ length: 10 }, (_, i) => `K10-${i + 1}`), request: undefined });
+// An unnamed balanced 16-electrode search layout: its names are the nearest unused 10-05 labels.
+const kSearch = () => kRecord({ id: 'd'.repeat(64), dataset_id: 'cache', count: 16, regions: Array.from({ length: 16 }, (_, i) => i % 2),
+  request: { ...fixture().request, electrode_count: 16 } });
+const rows = text => text.trimEnd().split('\n');
+
+void test('K design evaluations and K search layouts export design JSON, CSV, BIDS, MNI, MNE and EEGLAB with K rows and names', async () => {
+  const cases = [[kEvaluation(), Array.from({ length: 10 }, (_, i) => `K10-${i + 1}`)], [kSearch(), golden.names.slice(0, 16)]];
+  assert.deepEqual(defaultElectrodeNames(golden.xyz_mm.slice(0, 16)), golden.names.slice(0, 16));
+  for (const [record, names] of cases) {
+    const before = JSON.stringify(record), k = names.length, points = record.layout.xyzMm, regions = record.layout.regionIndices;
+    const { design, coordinates, reason } = layoutExportAvailability(record);
+    assert.equal(reason, null);
+    assert.deepEqual(design.xyz_mm, points); assert.deepEqual(design.region_indices, regions); assert.deepEqual(design.electrode_names, names);
+    assert.equal(coordinates, design);
+
+    const json = parseDesign(layoutExportFile(record, 'design_json', 32).content);
+    assert.deepEqual(json, design);
+    const csv = layoutExportFile(record, 'coordinates_csv', 32).content;
+    assert.equal(rows(csv).length, k + 2);
+    assert.deepEqual(parseDesign(csv, record.label), { ...design, name: record.label });
+
+    const stem = `eeg-${record.id.slice(0, 12)}_`;
+    const bids = await layoutCoordinateFiles(record, 'bids_files');
+    assert.deepEqual(bids.map(file => file.filename), ['electrodes.tsv', 'coordsystem.json', 'electrodes.json'].map(name => stem + name));
+    assert.deepEqual(bids.map(file => file.content), exportBIDSElectrodes(design).map(file => file.text));
+    assert.equal(bids[0].mime, 'text/tab-separated-values;charset=utf-8'); assert.equal(bids[1].mime, 'application/json');
+    const tsv = rows(bids[0].content);
+    assert.equal(tsv.length, k + 1);
+    assert.deepEqual(tsv.slice(1).map(row => row.split('\t')[0]), names);
+    assert.deepEqual(tsv.slice(1).map(row => Number(row.split('\t')[4])), regions);
+    assert.deepEqual(tsv.slice(1).map(row => row.split('\t').slice(1, 4).map(Number)), points);
+    const back = parseBIDSElectrodes(bids.map(file => ({ name: file.filename, text: file.content })));
+    assert.deepEqual([back.xyz_mm, back.region_indices, back.electrode_names], [points, regions, names]);
+
+    let reads = 0;
+    const mni = await layoutCoordinateFiles(record, 'mni_files', () => { reads++; return surface(); });
+    assert.equal(reads, 1);
+    assert.deepEqual(mni.map(file => file.filename), ['electrodes.tsv', 'coordsystem.json', 'electrodes.json'].map(name => `${stem}space-MNI152NLin6Asym_${name}`));
+    assert.deepEqual(mni.map(file => file.content), exportMniBIDSElectrodes(design, await surface()).map(file => file.text));
+    const mniRows = rows(mni[0].content);
+    assert.equal(mniRows.length, k + 1);
+    assert.deepEqual(mniRows.slice(1).map(row => row.split('\t')[0]), names);
+
+    const [elc] = await layoutCoordinateFiles(record, 'mne_elc'), [sfp] = await layoutCoordinateFiles(record, 'eeglab_sfp');
+    assert.deepEqual([elc.filename, sfp.filename], [stem + 'electrodes.elc', stem + 'electrodes.sfp']);
+    assert.equal(elc.content, exportMneElc(design).text); assert.equal(sfp.content, exportEeglabSfp(design).text);
+    assert.match(elc.content, new RegExp(`NumberPositions=\\t${k + 3}\\n`));
+    assert.equal(rows(sfp.content).length, k + 3);
+    for (const file of [elc, sfp]) {
+      const read = readMontageFile({ name: file.filename, text: file.content });
+      assert.deepEqual(read.names, names); assert.deepEqual(read.points, points);
+    }
+    assert.equal(JSON.stringify(record), before);
+  }
+  // 64 points keep their files: no default names, E1 … E64 in the coordinate files.
+  const full = fixture(), design = exportDesign(full);
+  assert.equal(layoutExportAvailability(full).design.electrode_names, undefined);
+  assert.equal(layoutExportFile(full, 'design_json', 32).content, JSON.stringify(design, null, 2) + '\n');
+  assert.deepEqual((await layoutCoordinateFiles(full, 'bids_files')).map(file => file.content), exportBIDSElectrodes(design).map(file => file.text));
+  assert.equal(rows((await layoutCoordinateFiles(full, 'bids_files'))[0].content)[64].split('\t')[0], 'E64');
+});
+
+void test('coordinate files refuse layouts outside 8–64 points or K4 with the export reason, and 64-point messages are unchanged', async () => {
+  const seven = kRecord({ id: 'c'.repeat(64), dataset_id: 'design_evaluation', count: 7, regions: [0, 0, 0, 1, 1, 1, 1] });
+  const single = kRecord({ id: 'c'.repeat(64), dataset_id: 'design_evaluation', count: 10, regions: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1] });
+  for (const record of [seven, single]) {
+    const availability = layoutExportAvailability(record);
+    assert.equal(availability.design, null);
+    assert.equal(availability.reason, catalog.exports_bad_design_k.source);
+    for (const kind of COORDINATE_EXPORT_KINDS) await assert.rejects(layoutCoordinateFiles(record, kind, () => assert.fail('no MNI read')), { message: catalog.exports_bad_design_k.source });
+    assert.throws(() => layoutExportFile(record, 'design_json', 32), { message: catalog.exports_bad_design_k.source });
+  }
+  // A K layout whose names do not fit keeps CSV (without the names) and says why the importable design is refused.
+  const misnamed = { ...kSearch(), electrode_annotation: annotation('d'.repeat(64), golden.names.slice(0, 15)) };
+  assert.equal(layoutExportAvailability(misnamed).reason, catalog.exports_design_k_invalid.source);
+  assert.equal(layoutExportAvailability(misnamed).coordinates.xyz_mm.length, 16);
+  // 64 points: the same reasons as before.
+  const adaptive64 = { ...fixture(), request: { ...fixture().request, allocation_mode: 'adaptive' },
+    layout: { ...fixture().layout, regionIndices: Array.from({ length: 64 }, (_, i) => Number(i >= 20)) } };
+  assert.equal(layoutExportAvailability(adaptive64).reason, catalog.exports_design_64_only.source);
+  const duplicate64 = { ...fixture(), layout: { ...fixture().layout, xyzMm: Array(64).fill([1, 2, 3]) } };
+  assert.equal(layoutExportAvailability(duplicate64).reason, catalog.exports_bad_design.source);
+  assert.equal(layoutExportAvailability(duplicate64).csvReason, catalog.exports_bad_design.source);
+});
+
+void test('the export menu offers every format for K layouts in both languages and reads nothing until a click', () => {
+  const { LayoutExportMenu } = loadUI('components/layout-export-menu.tsx');
+  const { LanguageProvider } = loadUI('components/language-provider.tsx');
+  const original = globalThis.fetch; let calls = 0;
+  globalThis.fetch = async () => { calls += 1; throw new Error('Unexpected fetch'); };
+  try {
+    for (const locale of ['en', 'zh-CN']) for (const record of [kEvaluation(), kSearch()]) {
+      const html = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale }, React.createElement(LayoutExportMenu, { record, ar: 32 })));
+      assert.equal((html.match(/<button/g) ?? []).length, 9);
+      assert.equal((html.match(/disabled=""/g) ?? []).length, 0);
+      if (locale === 'en') assert.doesNotMatch(html.replace(/<[^>]+>/g, ''), /[\u3400-\u9fff]/);
     }
   } finally { globalThis.fetch = original; }
   assert.equal(calls, 0);

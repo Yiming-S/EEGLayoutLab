@@ -19,8 +19,10 @@ stand-ins), over HTTP.
   and the queue's last writes (``close``, and after ``stop_soon``), later writes are 503 ``Project store is
   stopping.`` while reads still answer. Projects survive a restart; until the lifespan has started every project path
   is 404 ``Project endpoint not found.``.
-- Plan 0005 slice 3: a design evaluation of fewer than 64 electrodes is a library record with its bundle, but it is
-  refused as a project entry, with or without its names, until projects and deliveries take K layouts (slice 4).
+- Plan 0005 slice 4: a design evaluation of fewer than 64 electrodes is a project entry, bare and with its names (one
+  per point); its snapshot and the delivery keep them, and the interface's delivery reader
+  (webapp/features/projects/research-delivery-format.mjs) opens that delivery. Python alone (decision K2): Node's
+  library never lists such a record and Node's annotation check takes 64 names.
 - Parity: ``project_steps`` against Node's composed service (``createLocalComputeService``) and the Python
   application on the same root give the same statuses, content types, ``Content-Disposition`` and bodies (ids,
   times, the token, access keys, the host's source files and the delivery manifest masked), the deliberate
@@ -34,12 +36,13 @@ import contextlib
 import hashlib
 from pathlib import Path
 import shutil
+import subprocess
 import threading
 from typing import Any, Iterator
 
 import pytest
 
-from .key_parity_support import needs_node, require
+from .key_parity_support import NODE_ENV, ROOT, needs_node, require
 
 require('fastapi')
 require('httpx')
@@ -48,6 +51,7 @@ require('pydantic')
 from eeglayoutlab.jobs.annotations import LOCAL_OWNER  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 from eeglayoutlab.server.app import ERROR_CODES, Service  # noqa: E402
+from eeglayoutlab.server.workspace_files import ProjectError  # noqa: E402
 
 from .compute_support import (  # noqa: E402
     DESIGN_JOBS, DESIGN_REQUESTS, SETTLE, SOURCE, STUDY_NETWORK, TERMINAL, design_tree, envelope, json_body,
@@ -68,7 +72,7 @@ STOPPING = 'Project store is stopping.'
 CHANGED = 'Project changed. Reload it before saving.'
 WRITE_TOKEN = 'Refresh the page before saving the project.'
 POLICY = 'Request rejected by access policy.'
-K_DESIGN = 'Only 64-electrode design evaluations can be saved in a project for now.'
+INTERFACE_READER = ROOT / 'webapp/features/projects/research-delivery-format.mjs'
 
 
 @pytest.fixture(scope='module')
@@ -240,36 +244,123 @@ def test_each_name_variant_survives_the_loss_of_its_annotation_in_snapshots_and_
     assert cache.read_bytes() == before
 
 
-def test_a_design_evaluation_of_fewer_electrodes_is_refused_as_an_entry_with_or_without_names(tmp_path, workspace):
-    """Plan 0005 slice 3: a 16-point evaluation submitted with 16 names completes on the stand-in worker and is a
-    library record with its bundle. Projects and deliveries take 64-point design evaluations until slice 4, so its
-    attachment, bare or with its names, is refused with that reason (not as names that failed integrity checks)
-    before a snapshot is written; a 64-point evaluation is then saved with its names as before."""
+K_POINTS = 16
+
+
+def k_point_project(tmp_path: Path, workspace: Path) -> dict:
+    """A project of a 16-point evaluation (two regions, 2 + 14 electrodes) submitted with 16 names, attached bare and
+    with its annotation, and a 64-point named evaluation; with the project's export, its JSON text, the entries and
+    their snapshots as read over HTTP."""
     site = project_compute_root(tmp_path / 'root')
     design = DESIGN_REQUESTS['done']['design']
     request = {**DESIGN_REQUESTS['done'],
-               'design': {**design, 'xyz_mm': design['xyz_mm'][:16], 'region_indices': [0] * 2 + [1] * 14}}
+               'design': {**design, 'xyz_mm': design['xyz_mm'][:K_POINTS], 'region_indices': [0] * 2 + [1] * 14}}
+    k_names = names('K')[:K_POINTS]
     with projects(site['root'], workspace) as (app, client):
-        body = {'schema': 'design-submission/1', 'request': request, 'electrode_names': names('K')[:16]}
+        body = {'schema': 'design-submission/1', 'request': request, 'electrode_names': k_names}
         job = json_body(post(client, '/api/design-evaluation/jobs', body))['job']
         assert poll(client, job['id'], kind='design-evaluation')['status'] == 'completed'
         key = job['key']
-        bundle = answer(client.get(f'/api/local-compute/library/{key}/bundle'))
-        assert bundle['record']['layout']['xyzMm'] == request['design']['xyz_mm']
-
         id = create(client)['project']['id']
-        for extra in ({}, {'annotation_id': job['annotation_id']}):
-            refusal(post(client, f'{P}/{id}/entries', {'revision': 1, 'kind': 'layout', 'record_id': key, **extra}),
-                    400, K_DESIGN)
-        project = answer(client.get(f'{P}/{id}'))['project']
-        assert (project['revision'], project['entries']) == (1, [])
-        assert list((workspace / 'projects' / id / 'snapshots').iterdir()) == []
-
+        bare = attach(client, id, 1, kind='layout', record_id=key, title='K bare')['entry']
+        named = attach(client, id, 2, kind='layout', record_id=key, annotation_id=job['annotation_id'],
+                       title='K named')['entry']
         cached = json_body(post(client, '/api/design-evaluation/jobs', envelope(DESIGN_REQUESTS['cached'], 'A')))['job']
-        named = attach(client, id, 1, kind='layout', record_id=site['design'], annotation_id=cached['annotation_id'])
-        assert named['entry']['summary']['electrode_count'] == 64
-        snapshot = answer(client.get(f'{P}/{id}/entries/{named["entry"]["id"]}'))['snapshot']
-        assert snapshot['electrode_annotation']['electrode_names'] == names('A')
+        sixty_four = attach(client, id, 3, kind='layout', record_id=site['design'],
+                            annotation_id=cached['annotation_id'])['entry']
+        entries = [bare, named, sixty_four]
+        snapshots = [answer(client.get(f'{P}/{id}/entries/{entry["id"]}'))['snapshot'] for entry in entries]
+        exported = client.get(f'{P}/{id}/export')
+        delivery = answer(exported)
+    return {'id': id, 'key': key, 'request': request, 'names': k_names, 'annotation_id': job['annotation_id'],
+            'entries': entries, 'snapshots': snapshots, 'delivery': delivery, 'text': exported.text}
+
+
+def test_a_design_evaluation_of_fewer_electrodes_is_an_entry_bare_and_with_its_names(tmp_path, workspace):
+    """Plan 0005 slice 4: a 16-point evaluation with 16 names is saved in a project bare and with its names; the
+    snapshots read back its 16 points, the named one its 16 names, and the summaries say 16 electrodes and no signal
+    simulation; the delivery holds both with the names, Python's verifier accepts it, and it survives the loss of
+    the workspace's annotations. A 64-point evaluation is saved with its 64 names beside them, as before."""
+    from eeglayoutlab.server.delivery import build_research_delivery, validate_research_delivery
+    from eeglayoutlab.server.workspace_projects import ProjectStore
+
+    k = k_point_project(tmp_path, workspace)
+    bare, named, sixty_four = k['entries']
+    assert [entry['record_id'] for entry in (bare, named)] == [k['key']] * 2
+    assert 'annotation_id' not in bare and named['annotation_id'] == k['annotation_id']
+    for entry in (bare, named):
+        assert entry['summary'] == {'protocol': 'design_evaluation', 'electrode_count': K_POINTS, 'region_count': 2,
+                                    'simulation': False}
+    assert sixty_four['summary']['electrode_count'] == 64
+    shown = k['snapshots']
+    for snapshot in shown[:2]:
+        assert snapshot['payload']['record']['layout']['xyzMm'] == k['request']['design']['xyz_mm']
+        assert snapshot['payload']['record']['layout']['regionIndices'] == k['request']['design']['region_indices']
+    assert 'electrode_annotation' not in shown[0]
+    assert shown[1]['electrode_annotation']['electrode_names'] == k['names']
+    assert shown[1]['electrode_annotation']['request_sha256'] == jsjson.sha256_hex(
+        shown[1]['payload']['reproduction']['request'])
+    assert shown[2]['electrode_annotation']['electrode_names'] == names('A')
+
+    delivery = k['delivery']
+    assert validate_research_delivery(delivery) is True
+    assert [row['annotation_id'] for row in delivery['records'][1:]] == [k['annotation_id'],
+                                                                        sixty_four['annotation_id']]
+    delivered = [jsjson.parse(file['content']) for file in delivery['files'][1:]]
+    assert delivered == shown
+    assert delivered[1]['electrode_annotation']['electrode_names'] == k['names']
+
+    shutil.rmtree(workspace / 'annotations')
+    copies = asyncio.run(ProjectStore(str(workspace / 'projects')).read_snapshots(k['id']))
+    assert copies['entries'][1]['snapshot']['electrode_annotation']['electrode_names'] == k['names']
+    rebuilt = build_research_delivery(copies)
+    assert validate_research_delivery(rebuilt) is True
+    assert [file['content'] for file in rebuilt['files'][1:]] == [file['content'] for file in delivery['files'][1:]]
+
+    # The verifier still takes one name per point from 8 to 64 only.
+    for count in (7, 65):
+        changed = jsjson.parse(k['text'])
+        snapshot = jsjson.parse(changed['files'][2]['content'])
+        snapshot['electrode_annotation']['electrode_names'] = [f'N{i}' for i in range(count)]
+        content = jsjson.stringify(snapshot)
+        changed['files'][2].update(content=content, size_bytes=len(content.encode('utf-8')),
+                                   sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
+        changed['records'][1]['snapshot_sha256'] = changed['files'][2]['sha256']
+        manifest = {key: value for key, value in changed.items() if key not in ('manifest_sha256', 'files')}
+        manifest['files'] = [{key: value for key, value in file.items() if key != 'content'}
+                             for file in changed['files']]
+        changed['manifest_sha256'] = jsjson.sha256_hex(manifest)
+        with pytest.raises(ProjectError) as caught:
+            validate_research_delivery(changed)
+        assert caught.value.status == 409
+
+
+@needs_node
+def test_the_interface_reader_opens_the_delivery_of_a_design_evaluation_of_fewer_electrodes(tmp_path, workspace):
+    """The interface's delivery reader (research-delivery-format.mjs, the check of an uploaded delivery) opens the
+    export of the 16-point project byte for byte, with 16 points and the 16 names of the named entry, as Python's
+    verifier does."""
+    k = k_point_project(tmp_path, workspace)
+    path = tmp_path / 'delivery.json'
+    path.write_text(k['text'], encoding='utf-8')
+    script = (
+        "import { readFileSync } from 'node:fs';\n"
+        f"import {{ openResearchDelivery }} from {jsjson.stringify(INTERFACE_READER.as_uri())};\n"
+        "const raw = readFileSync(process.argv[1], 'utf8'), opened = await openResearchDelivery(raw);\n"
+        "process.stdout.write(JSON.stringify({ same: opened.original_text === raw, entries: opened.entries.map(row => ({\n"
+        "  kind: row.entry.kind, annotation_id: row.entry.annotation_id ?? null, json: row.snapshot_json,\n"
+        "  points: row.snapshot.payload.record.layout.xyzMm.length,\n"
+        "  names: row.snapshot.electrode_annotation?.electrode_names ?? null })) }));\n")
+    result = subprocess.run(['node', '--input-type=module', '-e', script, str(path)], capture_output=True, text=True,
+                            env=NODE_ENV, cwd=ROOT, timeout=120)
+    assert result.returncode == 0, result.stderr
+    opened = jsjson.parse(result.stdout)
+    assert opened['same'] is True
+    assert [row['points'] for row in opened['entries']] == [K_POINTS, K_POINTS, 64]
+    assert [row['names'] for row in opened['entries']] == [None, k['names'], names('A')]
+    assert [row['annotation_id'] for row in opened['entries']] == [None, k['annotation_id'],
+                                                                  k['entries'][2]['annotation_id']]
+    assert [row['json'] for row in opened['entries']] == [file['content'] for file in k['delivery']['files'][1:]]
 
 
 def test_the_export_is_an_uncached_attachment_within_the_delivery_bound(built, workspace):

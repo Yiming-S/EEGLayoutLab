@@ -4,8 +4,9 @@
 An annotation is immutable, content-addressed presentation metadata for a saved design evaluation (its electrode
 names, one per point, and, optionally, where the coordinates came from); it never enters a scientific key. Node's
 designs have 64 points; plan 0005 slice 3 adds designs of 8 to 63 points, whose envelopes, identities and files carry
-as many names (``electrode_names(value, count)``, Node's message at 64). Snapshots and deliveries
-(``validate_electrode_annotation``) keep 64 names until slice 4. A file is
+as many names (``electrode_names(value, count)``, Node's message at 64). Since slice 4 the public annotation of a
+project snapshot or delivery (``validate_electrode_annotation``) carries one name per point of the snapshot's layout
+too (``snapshot_name_count``), where Node takes 64 (decision K2). A file is
 ``{id, schema, owner, record_id, request_sha256, xyz_sha256, regions_sha256, electrode_names, source_metadata?}``
 with ``id = sha256(JSON.stringify(<the file without id>))``, so the owner Node stored is covered by the id.
 
@@ -46,7 +47,8 @@ from .records import scandir
 
 __all__ = ['ANNOTATION_LIMITS', 'WORKSPACE_ANNOTATIONS', 'NODE_ANNOTATIONS', 'LOCAL_OWNER', 'SUBMISSION_SCHEMA',
            'AnnotationError', 'CoordinateSourceError', 'electrode_names', 'design_point_count', 'names_message',
-           'design_submission', 'validate_electrode_annotation', 'public_value', 'ElectrodeAnnotations']
+           'design_submission', 'snapshot_name_count', 'validate_electrode_annotation', 'public_value',
+           'ElectrodeAnnotations']
 
 ANNOTATION_LIMITS = {'files': 2000, 'bytes': 64 * 1024 * 1024, 'fileBytes': 32768, 'referencesPerOwner': 20,
                      'referencesPerTask': 100}
@@ -179,15 +181,24 @@ def design_submission(raw: Any) -> dict:
     return out
 
 
-def validate_electrode_annotation(value: Any, record_id: Any) -> Any:
+def snapshot_name_count(snapshot: Any) -> int:
+    """The number of names the annotation of a layout snapshot carries: one per point of its record's layout
+    (``payload.record.layout.xyzMm``) of 8 to 63 points (plan 0005 slice 4), else Node's 64, for a 64-point layout
+    and any snapshot without a K-point layout. The interface's delivery reader and snapshot view count the same."""
+    return _point_count(_member(_member(_member(_member(snapshot, 'payload'), 'record'), 'layout'), 'xyzMm'))
+
+
+def validate_electrode_annotation(value: Any, record_id: Any, count: int = ELECTRODES) -> Any:
     """``validateElectrodeAnnotation(value, recordId)``: a public annotation (without owner) carried in a snapshot
-    or delivery. Raises ``AnnotationError`` (400), or ``CoordinateSourceError`` for its source metadata."""
+    or delivery, with ``count`` names (Node's 64; ``snapshot_name_count`` of its snapshot for a K-point layout,
+    plan 0005 slice 4). Raises ``AnnotationError`` (400), with Node's message for 64 names, or
+    ``CoordinateSourceError`` for its source metadata."""
     if (not isinstance(value, dict) or _sorted_keys(value) != _PUBLIC_KEYS
             or value.get('schema') != SCHEMA or not _sha(value.get('id', UNDEFINED))
             or not _same_string(value.get('record_id', UNDEFINED), record_id)
             or not _sha(value.get('request_sha256', UNDEFINED))):
         raise AnnotationError('Invalid electrode name annotation.')
-    electrode_names(value.get('electrode_names', UNDEFINED))
+    electrode_names(value.get('electrode_names', UNDEFINED), count)
     if 'source_metadata' in value:
         _coordinate_source(value['source_metadata'])
     return value

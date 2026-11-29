@@ -1,11 +1,18 @@
 import type { SavedRecord } from './local-library';
-import { designCSV, exportDesign, exportValidRecordCoordinates, type ElectrodeDesign, type RecordCoordinates } from './design-decision.ts';
+import { defaultElectrodeNames, designCSV, exportDesign, exportValidRecordCoordinates, type ElectrodeDesign, type RecordCoordinates } from './design-decision.ts';
 import { assessment } from './lab-workflow.ts';
 import type { Locale } from './i18n/core.ts';
+import type { CoordinateFile } from './bids-electrodes.ts';
+import type { ErnieMniSurface } from './ernie-mni.ts';
 import catalog from './i18n/exports-catalog.json' with { type: 'json' };
 import { isShowcaseDisplayCopy, verifyShowcaseDisplayCopy } from './showcase-display-copy.ts';
 
-export type LayoutExportKind = 'coordinates_csv' | 'design_json' | 'result_json' | 'report_md' | 'bundle_json';
+/** Coordinate files of the importable design: BIDS in the Ernie frame or in MNI152NLin6Asym, MNE `.elc`, EEGLAB `.sfp`. */
+export type CoordinateExportKind = 'bids_files' | 'mni_files' | 'mne_elc' | 'eeglab_sfp';
+export type LayoutExportKind = 'coordinates_csv' | 'design_json' | CoordinateExportKind | 'result_json' | 'report_md' | 'bundle_json';
+export const COORDINATE_EXPORT_KINDS: readonly CoordinateExportKind[] = ['bids_files', 'mni_files', 'mne_elc', 'eeglab_sfp'];
+export const isCoordinateExportKind = (kind: LayoutExportKind): kind is CoordinateExportKind =>
+  (COORDINATE_EXPORT_KINDS as readonly string[]).includes(kind);
 export type ExportFile = { filename: string; content: string; mime: string };
 export type ReproducibilityBundle = {
   schema: 'eeg-reproducibility-bundle/1'; record_id: string; record: SavedRecord;
@@ -16,7 +23,11 @@ const fileId = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12) ||
 const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 const plain = (value: string) => value.replace(/[\r\n|]/g, ' ').replace(/[\\`*_{}[\]<>]/g, '\\$&');
 
-/** Read-only serialization. Coordinates are never repaired, reordered or padded. */
+/** Read-only serialization. Coordinates are never repaired, reordered or padded.
+ * The importable design (layout JSON, CSV and the coordinate files) is any layout `validateDesign` accepts: 64 balanced
+ * electrodes, or 8 to 63 with at least 2 per region (plan 0005 slice 4), with the record's electrode names. A layout of
+ * 8 to 63 points without names (a search result, a bare evaluation) takes the nearest unused 10-05 labels; a 64-point
+ * one keeps its files unchanged (E1 … E64). */
 export function layoutExportAvailability(record: SavedRecord): {
   coordinates: RecordCoordinates | null;
   design: ElectrodeDesign | null;
@@ -27,17 +38,49 @@ export function layoutExportAvailability(record: SavedRecord): {
     return { coordinates: null, design: null, csvReason: catalog.exports_no_layout.source, reason: catalog.exports_no_layout.source };
   }
   try {
-    const design = exportDesign(record);
+    const exported = exportDesign(record);
+    const design = exported.electrode_names || exported.xyz_mm.length === 64 ? exported
+      : { ...exported, electrode_names: defaultElectrodeNames(exported.xyz_mm) };
     return { coordinates: design, design, csvReason: null, reason: null };
   } catch {
     const coordinates = exportValidRecordCoordinates(record);
+    // A 64-point layout keeps its messages; another count is described by the 8–64 format.
+    const full = Array.isArray(record.layout.xyzMm) && record.layout.xyzMm.length === 64;
+    const bad = (full ? catalog.exports_bad_design : catalog.exports_bad_design_k).source;
     return {
       coordinates,
       design: null,
-      csvReason: coordinates ? null : catalog.exports_bad_design.source,
-      reason: coordinates ? catalog.exports_design_64_only.source : catalog.exports_bad_design.source,
+      csvReason: coordinates ? null : bad,
+      reason: coordinates ? (full ? catalog.exports_design_64_only : catalog.exports_design_k_invalid).source : bad,
     };
   }
+}
+
+const coordinateMime = (name: string) => name.endsWith('.tsv') ? 'text/tab-separated-values;charset=utf-8'
+  : name.endsWith('.json') ? 'application/json' : 'text/plain;charset=utf-8';
+
+/**
+ * The coordinate files of a saved layout's importable design, as the coordinate evaluation exports them
+ * (`bids-electrodes.ts`, `montage-files.ts`): its points in order, its region labels and its electrode names (E1… for
+ * a layout without names). Each file name starts with the record's stem, so the BIDS files keep one prefix. The MNI
+ * files read the Ernie–MNI mapping (`surface`) only when asked; the exporters load on first use.
+ */
+export async function layoutCoordinateFiles(record: SavedRecord, kind: CoordinateExportKind,
+  surface?: () => Promise<ErnieMniSurface>): Promise<ExportFile[]> {
+  const availability = layoutExportAvailability(record);
+  if (!availability.design) throw new Error(availability.reason ?? catalog.exports_bad_design.source);
+  const design = availability.design;
+  let files: CoordinateFile[];
+  if (kind === 'bids_files') files = (await import('./bids-electrodes.ts')).exportBIDSElectrodes(design);
+  else if (kind === 'mni_files') {
+    const [bids, mni] = await Promise.all([import('./bids-electrodes.ts'), surface ? null : import('./ernie-mni.ts')]);
+    files = bids.exportMniBIDSElectrodes(design, await (surface ?? mni!.loadErnieMniSurface)());
+  } else {
+    const montage = await import('./montage-files.ts');
+    files = [kind === 'mne_elc' ? montage.exportMneElc(design) : montage.exportEeglabSfp(design)];
+  }
+  const stem = `eeg-${fileId(record.id)}_`;
+  return files.map(file => ({ filename: stem + file.name, content: file.text, mime: coordinateMime(file.name) }));
 }
 
 export function layoutSummaryMarkdown(record: SavedRecord, ar: number, locale: Locale = 'zh-CN', generatedAt = new Date().toISOString()) {
@@ -85,7 +128,7 @@ export function layoutSummaryMarkdown(record: SavedRecord, ar: number, locale: L
   ].join('\n');
 }
 
-export function layoutExportFile(record: SavedRecord, kind: Exclude<LayoutExportKind, 'bundle_json'>, ar: number, locale: Locale = 'zh-CN'): ExportFile {
+export function layoutExportFile(record: SavedRecord, kind: Exclude<LayoutExportKind, 'bundle_json' | CoordinateExportKind>, ar: number, locale: Locale = 'zh-CN'): ExportFile {
   const stem = `eeg-${fileId(record.id)}`;
   if (kind === 'result_json') return { filename: `${stem}-result.json`, mime: 'application/json', content: json(record) };
   if (kind === 'report_md') return { filename: `${stem}-report-${locale}.md`, mime: 'text/markdown;charset=utf-8', content: layoutSummaryMarkdown(record, ar, locale) };

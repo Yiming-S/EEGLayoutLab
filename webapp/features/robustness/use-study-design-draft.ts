@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { parseDesign, type ElectrodeDesign } from '../../lib/design-decision';
-import { STUDY_DRAFT_LIMIT } from './robustness-draft';
+import { STUDY_DRAFT_LIMIT, studyDesign } from './robustness-draft';
 
 /** File inputs replace a draft only after validation; superseded reads cannot restore older coordinates. */
 export function useStudyDesignDraft(handoff: ElectrodeDesign | null, selectedStudyId?: string) {
@@ -17,7 +17,7 @@ export function useStudyDesignDraft(handoff: ElectrodeDesign | null, selectedStu
     try {
       if (!Number.isSafeInteger(file.size) || file.size < 0 || file.size > STUDY_DRAFT_LIMIT) throw new Error('研究坐标草稿超过64 KiB');
       const raw = await file.text(); if (controller.signal.aborted || current.current !== controller) return;
-      const imported = parseDesign(raw, file.name); setFileDraft({ chosen: true, design: imported }); setTitleOverride(imported.name);
+      const imported = studyDesign(parseDesign(raw, file.name)); setFileDraft({ chosen: true, design: imported }); setTitleOverride(imported.name);
     } catch (caught) { if (!controller.signal.aborted && current.current === controller) setError(caught instanceof Error ? caught.message : '坐标文件无法读取'); }
     finally { if (current.current === controller) { current.current = null; setLoading(false); } }
   };
