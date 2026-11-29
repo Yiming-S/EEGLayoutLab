@@ -3,10 +3,10 @@ statement by statement, as a subclass of slice 5's ``DesignJobs``, as Node's cla
 ``DesignEvaluationService``.
 
 An editor request (``schemas.electrode_editor.normalize_editor_request``) names a parent layout of the library
-(``prepare``), or also carries the parent's digest and 64 stable slots (``evaluate``). Its context starts from the
-parent's full library record (``jobs.library.Library.get``, Node's record bytes: B13) and from the design context
-of the same request (slice 1), and its identity is the design identity with ``schema`` overwritten in its first
-position, then ``parent_digest``, ``editor_sha256`` (``scripts/electrode_editor.py``) and
+(``prepare``), or also carries the parent's digest and its stable slots, one per parent electrode (``evaluate``).
+Its context starts from the parent's full library record (``jobs.library.Library.get``, Node's record bytes: B13)
+and from the design context of the same request (slice 1), and its identity is the design identity with ``schema``
+overwritten in its first position, then ``parent_digest``, ``editor_sha256`` (``scripts/electrode_editor.py``) and
 ``editor_implementation_sha256`` (``EDITOR_WORKFLOW``) appended (B17). The key is
 ``sha256(JSON.stringify({request, identity}))``. Records go to ``R/results/v2/electrode_editor_jobs/<key>/``, as the
 coordinate evaluation's do: ``<uuid>/request.json``, ``<uuid>/job.json`` (the view, with ``parent_digest``, and
@@ -21,6 +21,14 @@ The context is computed in three steps off the event loop, each in a worker thre
 ``jobs.kinds`` (one identity at a time across kinds): the parent (``Library.get``, its checks and digest), the
 design context (``DesignJobs.context``), then the parent's geometry and the editor's digests. Node runs the same
 statements in this order, so a request that fails several checks fails with Node's message.
+
+Plan 0005 slice 7 (decision K2): a parent may also be a layout of 8 to 63 electrodes with saved region boundaries (a
+radius search with ``electrode_count``, under independent noise without a data prior: a K parent with one is refused
+with ``DATA_PRIOR_PARENT``, since the editor scores under the area source prior), which Node refuses as
+``NOT_A_PARENT``; and since a request may carry 8 to 64 slots, an
+evaluation whose slot count is not its parent's electrode count is refused with ``SLOT_COUNT_DIFFERS`` (naming the
+parent's count) after Node's parent checks and digest, before the design context. A 64-electrode parent with 64
+slots meets Node's checks, messages and identity unchanged.
 """
 from __future__ import annotations
 
@@ -35,7 +43,8 @@ from .identity import EDITOR_WORKFLOW, UNDEFINED, _member, _path, _same, js_trut
 from .reception_records import _spread
 
 __all__ = ['EditorJobs', 'EditorContextError', 'editor_jobs', 'WORKER_SCRIPT', 'EDITOR_CACHE_SCHEMA', 'NOT_A_PARENT',
-           'NOT_INDEPENDENT', 'PARENT_CHANGED', 'REPORT_MISMATCH', 'GEOMETRY_DIFFERS']
+           'NOT_INDEPENDENT', 'PARENT_CHANGED', 'REPORT_MISMATCH', 'GEOMETRY_DIFFERS', 'SLOT_COUNT_DIFFERS',
+           'DATA_PRIOR_PARENT', 'MIN_PARENT_ELECTRODES', 'parent_electrode_count']
 
 WORKER_SCRIPT = 'scripts/electrode_editor.py'
 EDITOR_CACHE_SCHEMA = 'electrode-editor-cache/1'
@@ -46,6 +55,25 @@ NOT_INDEPENDENT = ('The electrode editor scores with independent noise; choose a
 PARENT_CHANGED = 'Parent changed; reload the layout before editing'
 REPORT_MISMATCH = 'Parent report identity mismatch'
 GEOMETRY_DIFFERS = 'Parent region geometry or surface-admission identity differs'
+# Plan 0005 slice 7: a parent of 8 to 63 electrodes searched with a data prior, whose region gains reweight the sources
+# (and whose fitted noise, independent only at rho 0, replaces the noise model), while the editor scores every layout
+# under the area source prior and independent noise.
+DATA_PRIOR_PARENT = ('The electrode editor scores under the area source prior; choose a layout searched without a data '
+                     'prior')
+# Plan 0005 slice 7: an evaluation whose slots are not one per parent electrode; ``{}`` is the parent's electrode
+# count (the worker's message for the same draft, ``validate_slots``).
+SLOT_COUNT_DIFFERS = 'The draft must retain {} stable electrode slots'
+MIN_PARENT_ELECTRODES = 8  # the fewest electrodes of a parent (an 8-electrode radius search)
+
+
+def parent_electrode_count(xyz: Any) -> Optional[int]:
+    """The electrode count of a parent whose ``layout.xyzMm`` is ``xyz``: Node's 64 (``xyzMm?.length === 64``), or,
+    since plan 0005 slice 7, the length of a list of 8 to 63 points; ``None`` for anything else."""
+    if _same(_length(xyz), 64):
+        return 64
+    if isinstance(xyz, list) and MIN_PARENT_ELECTRODES <= len(xyz) < 64:
+        return len(xyz)
+    return None
 
 
 class EditorContextError(DesignJobError):
@@ -146,17 +174,26 @@ class EditorJobs(DesignJobs):
 
     @staticmethod
     def _parent_digest(request: Any, parent: Any) -> str:
-        """The checks of the parent record, then its digest, ``sha256(JSON.stringify(parent))``."""
+        """The checks of the parent record, then its digest, ``sha256(JSON.stringify(parent))``; then (plan 0005
+        slice 7) an evaluation's slot count against the parent's electrode count. A parent of 8 to 63 electrodes
+        searched with a data prior is refused (``DATA_PRIOR_PARENT``), before the digest."""
         if (not _same(_opt(parent, 'status'), 'completed')
                 or not js_truthy(_opt(_member(parent, 'layout'), 'regionPatchVertexIndices'))
-                or not _same(_length(_opt(_member(parent, 'layout'), 'xyzMm')), 64)):
+                or parent_electrode_count(_opt(_member(parent, 'layout'), 'xyzMm')) is None):
             raise EditorContextError(NOT_A_PARENT)
         if js_truthy(_opt(_member(parent, 'request'), 'noise_model')):
             raise EditorContextError(NOT_INDEPENDENT)
+        count = parent_electrode_count(_member(_member(parent, 'layout'), 'xyzMm'))
+        # A K parent is searched under independent noise and the area source prior: a data prior reweights the
+        # sources by region (the interface's rule, ``canEditRecord``); Node's 64-electrode parents keep Node's checks.
+        if count < 64 and js_truthy(_opt(_member(parent, 'request'), 'data_prior')):
+            raise EditorContextError(DATA_PRIOR_PARENT)
         parent_digest = jsjson.sha256_hex(parent)
         if (_same(_member(request, 'action'), 'evaluate')
                 and not _same(_member(request, 'parent_digest'), parent_digest)):
             raise EditorContextError(PARENT_CHANGED)
+        if _same(_member(request, 'action'), 'evaluate') and not _same(_length(_member(request, 'slots')), count):
+            raise EditorContextError(SLOT_COUNT_DIFFERS.format(count))
         return parent_digest
 
     def _editor_context(self, request: Any, base: Any, parent: Any, parent_digest: str) -> dict:

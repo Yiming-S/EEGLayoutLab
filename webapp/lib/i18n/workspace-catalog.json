@@ -431,17 +431,13 @@
     "source": "支持8–64导（默认64导） · 最小电极直线间距4 mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。",
     "en": "Supports 8–64 channels (default 64) · minimum straight-line electrode spacing of 4 mm · one Ernie head model · nominal standard-64 SNR = 20 dB. All layouts use the same physical noise scale. The algorithm searches a finite candidate grid; placement domains are approximated using model coordinates."
   },
-  "design_next_sparse_k": {
-    "source": "布局详情汇总这个布局在各条件下的评价并支持双栏对比；信号仿真与电极编辑仅适用于默认协议下的64导布局。",
-    "en": "The layout’s page gathers its evaluations under every condition and supports side-by-side comparison; signal simulation and electrode editing apply only to 64-channel layouts under the default protocol."
-  },
   "design_next_empty_k": {
     "source": "计算出完整布局后，可打开布局详情、加入方案对比，或在64导默认协议下用同一脑源测试。",
     "en": "Once a complete layout is computed, open its page, compare it with another layout, or test it with the same brain sources under the default 64-channel protocol."
   },
-  "saved_details_sparse_k": {
-    "source": "此布局少于64导：电极编辑与信号仿真目前仅适用于64导布局。",
-    "en": "This layout has fewer than 64 channels: electrode editing and signal simulation currently apply only to 64-channel layouts."
+  "design_next_empty_any": {
+    "source": "计算出完整布局后，可打开布局详情、加入方案对比，或在默认协议下用同一脑源测试。",
+    "en": "Once a complete layout is computed, open its page, compare it with another layout, or test it with the same brain sources under the default protocol."
   },
   "home_start_lead_k": {
     "source": "把电极集中放在头上少数几个区域（默认64导，支持8–64导探索），相比标准64导全头布置还能保留多少信号？本应用用头模仿真回答这个问题，并帮你设计、评价和比较这样的布局。",
@@ -455,17 +451,9 @@
     "source": "选择部位、区域数、电极总数（默认64导）和每区半径，搜索最优布局。",
     "en": "Choose sites, the number of regions, total electrodes (default 64), and the radius per region to search for a layout."
   },
-  "decision_compare_intro_k": {
-    "source": "选择两个已保存布局（支持8–64导及跨区自适应配额），并排核对约束、空间分布与三项保留率；64导均衡方案还可检查网格位置偏移。",
-    "en": "Select two saved layouts (supporting 8–64 channels and adaptive regional quotas), compare constraints, spatial geometry and retention metrics side by side, and test grid position shifts on 64-channel equal-split designs."
-  },
   "decision_svg_subtitle_k": {
     "source": "{{0}}导 · {{1}}个区域 · Ernie模板头",
     "en": "{{0}} channels · {{1}} regions · Ernie template head"
-  },
-  "decision_offset_fixed64_only": {
-    "source": "仅64导均衡方案支持偏移测试",
-    "en": "Offset test requires 64 equal-split channels"
   },
   "decision_row_electrodes_split": {
     "source": "电极数 / 各区分配",
@@ -884,8 +872,8 @@
     "en": "2 · Choose the layout and signal conditions"
   },
   "ui2_reception_layout": {
-    "source": "选择已计算布局（64电极）",
-    "en": "Choose a computed layout (64 electrodes)"
+    "source": "选择已计算布局（8–64电极）",
+    "en": "Choose a computed layout (8–64 electrodes)"
   },
   "ui2_reception_source": {
     "source": "模拟脑源位置",
@@ -1519,10 +1507,6 @@
     "source": "4 · 开始信号仿真",
     "en": "4 · Run signal simulation"
   },
-  "study_64_only": {
-    "source": "稳健性研究只接受64电极布局",
-    "en": "Robustness studies accept only 64-electrode layouts"
-  },
   "study_from_saved": {
     "source": "从已保存布局选择",
     "en": "Choose from saved layouts"
@@ -1732,8 +1716,8 @@
     "en": "A question one request can answer is an action: an evaluation under other conditions, a position displacement test, a comparison with another layout. A question that needs several requests is a robustness study: evaluations repeated over random seeds, heads or grid displacements and summarized together."
   },
   "usage_6": {
-    "source": "先选一个完整的64点布局，再设置脑源位置、波形和模拟干扰。布局坐标固定；此页比较所选场景下标准64导与当前布局的接收波形和信号重建。只有独立噪声下得到的布局进入信号仿真。",
-    "en": "Choose a complete 64-point layout, then set the source location, waveform and simulated interference. The coordinates stay fixed; the page compares the waveforms received by standard64 and by the current layout, and their reconstruction, in the chosen scenario. Only layouts obtained under independent noise enter signal simulation."
+    "source": "先选一个完整的8–64点布局，再设置脑源位置、波形和模拟干扰。布局坐标固定；此页比较所选场景下标准64导与当前布局的接收波形和信号重建。只有独立噪声下得到的布局进入信号仿真。",
+    "en": "Choose a complete layout of 8 to 64 points, then set the source location, waveform and simulated interference. The coordinates stay fixed; the page compares the waveforms received by standard64 and by the current layout, and their reconstruction, in the chosen scenario. Only layouts obtained under independent noise enter signal simulation."
   },
   "usage_7_title": {
     "source": "7. 三项保留率与AR",
@@ -2132,16 +2116,16 @@
     "en": "Discrete sensors"
   },
   "reception_recovered_legend_adaptive": {
-    "source": "主色：干净脑真值 · 蓝色：标准64重建 · 绿色：自定义64重建",
-    "en": "Primary ink: clean brain truth · Blue: standard-64 reconstruction · Teal: custom-64 reconstruction"
+    "source": "主色：干净脑真值 · 蓝色：标准64重建 · 绿色：自定义{{0}}重建",
+    "en": "Primary ink: clean brain truth · Blue: standard-64 reconstruction · Teal: custom-{{0}} reconstruction"
   },
   "reception_strength_retention_line": {
     "source": "相对标准64保留率 %",
     "en": "Retention vs standard 64 %"
   },
   "reception_strength_legend_with_ar": {
-    "source": "蓝色：标准64解释率 · 绿色：自定义64解释率 · 橙色虚线：相对标准64保留率（对照AR阈值线）。",
-    "en": "Blue: standard-64 explained energy · Teal: custom-64 explained energy · Dashed amber: retention relative to standard 64 (compared against the AR line)."
+    "source": "蓝色：标准64解释率 · 绿色：自定义{{0}}解释率 · 橙色虚线：相对标准64保留率（对照AR阈值线）。",
+    "en": "Blue: standard-64 explained energy · Teal: custom-{{0}} explained energy · Dashed amber: retention relative to standard 64 (compared against the AR line)."
   },
   "history_trajectory_summary_dynamic": {
     "source": "共 {{0}}/{{1}} 个槽位发生移动，最大三维位移 {{2}} mm",
@@ -2195,5 +2179,13 @@
     "source": "Refresh the page before saving the record name.",
     "en": "Refresh the page before saving the record name.",
     "zh": "请刷新页面后再保存记录名称。"
+  },
+  "decision_offset_valid_design": {
+    "source": "仅8–63导布局和64导均衡方案支持偏移测试",
+    "en": "Offset test takes 8–63 electrodes or 64 equal-split channels"
+  },
+  "decision_compare_intro_offsets_k": {
+    "source": "选择两个已保存布局（支持8–64导及跨区自适应配额），并排核对约束、空间分布与三项保留率；8–63导布局和64导均衡方案还可检查网格位置偏移。",
+    "en": "Select two saved layouts (supporting 8–64 channels and adaptive regional quotas), compare constraints, spatial geometry and retention metrics side by side, and test grid position shifts on 8–63-channel layouts and 64-channel equal-split designs."
   }
 }

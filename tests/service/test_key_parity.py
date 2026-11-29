@@ -45,7 +45,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
-from typing import Any
+from typing import Any, Optional
 
 import pytest
 
@@ -777,13 +777,19 @@ def test_real_root_editor_context_parity(tmp_path):
     request as stored. Python and Node agree on each. An offered parent is prepared or, once the region geometry or
     surface admission moved on, refused for that alone (``parents()`` does not check them, as in Node); which
     parents are refused, and which stored keys and reference values still hold today, is printed (inputs move on;
-    an evaluation whose parent changed is refused)."""
+    an evaluation whose parent changed is refused).
+
+    Plan 0005 slice 7 (decision K2): a parent of 8 to 63 electrodes (a K radius search), and every stored request
+    that names one, is Python's alone. Node refuses each with its parent message; Python prepares an offered one or
+    refuses it for its geometry alone, and a stored one is prepared, evaluated or refused for its geometry or a
+    changed parent. Only the 64-electrode parents and their requests are compared with Node."""
     require('pydantic')
     from eeglayoutlab.jobs.editor_records import parents
     from eeglayoutlab.jobs.library import Library
 
     config = py_runtime.runtime_config(REAL_ROOT, env={})
-    offered = [row['id'] for row in parents(Library(config.repository_root, config))]
+    library = Library(config.repository_root, config)
+    offered = [row['id'] for row in parents(library)]
     stored = {}
     directory = Path(REAL_ROOT) / 'results/v2/electrode_editor_jobs'
     for entry in sorted(directory.iterdir()) if directory.is_dir() else ():
@@ -796,8 +802,21 @@ def test_real_root_editor_context_parity(tmp_path):
     node = run_editor_node(cases, tmp_path, reuse=True)['by_id']
     python = EditorCases(tmp_path, reuse=True)
     outcomes = {case['id']: python.run(case) for case in cases}
+    k_cases = {case['id'] for case in cases if _k_parent(library, _parent_id(case['request']))}
     for case in cases:
-        assert outcomes[case['id']] == node_outcome(node[case['id']]), case['id']
+        if case['id'] not in k_cases:
+            assert outcomes[case['id']] == node_outcome(node[case['id']]), case['id']
+            continue
+        # A K parent (K2): Node refuses it as no parent; Python's outcome is checked alone.
+        assert node_outcome(node[case['id']]) == {'id': case['id'], 'ok': False,
+                                                  'config': outcomes[case['id']]['config'],
+                                                  'message': EDITOR_MESSAGES['record']}, case['id']
+        allowed = ('geometry',) if case['id'].startswith('real/prepare-') else ('geometry', 'digest')
+        outcome = outcomes[case['id']]
+        assert outcome['ok'] or outcome.get('message') in [EDITOR_MESSAGES[name] for name in allowed], case['id']
+        if outcome['ok']:
+            prepared = jsjson.parse(outcome['parent'])
+            assert 8 <= len(prepared['layout']['xyzMm']) < 64, case['id']
     refused = [id for id in offered if not outcomes[f'real/prepare-{id}']['ok']]
     assert offered and all(outcomes[f'real/prepare-{id}'].get('message') == EDITOR_MESSAGES['geometry']
                            for id in refused)
@@ -814,6 +833,20 @@ def test_real_root_editor_context_parity(tmp_path):
         print(f'editor cache {key[:12]} {stored[key]["action"]}: {state}')
     print(f'editor parents prepared: {len(offered) - len(refused)} of {len(offered)}; refused for their geometry or '
           f'admission: {", ".join(id[:12] for id in refused) or "none"}')
+    print(f'editor cases of 8- to 63-electrode parents, Python only (K2): {len(k_cases)} of {len(cases)}')
+
+
+def _parent_id(request: Any) -> Any:
+    return request.get('parent_id') if isinstance(request, dict) else None
+
+
+def _k_parent(library: Any, id: Any) -> bool:
+    """Whether ``id`` names a library layout of 8 to 63 points: a parent only Python's editor takes (plan 0005 slice
+    7, K2). A missing record, or one of 64 points, is a parent of Node's rules."""
+    record = library.get(id)
+    xyz = record.get('layout', {}).get('xyzMm') if isinstance(record, dict) and isinstance(record.get('layout'), dict) \
+        else None
+    return isinstance(xyz, list) and 8 <= len(xyz) < 64
 
 
 # --- Signal reception's contexts (slice 7) ---------------------------------------------------------------------------
@@ -1083,14 +1116,20 @@ def test_real_root_reception_caches_rederive_their_keys(tmp_path):
     """Every stored reception cache of the installation, read only: its request's context today through Node and
     Python (they agree; whether that key is still the directory's is printed, inputs move on), its original download
     (``savedResult``) and the queue's startup finish time from the record as stored, and the time pure-Python
-    ``JSON.stringify`` takes for the result."""
+    ``JSON.stringify`` takes for the result.
+
+    Plan 0005 slice 8 (decision K2): a v2 request on a layout of 8 to 63 electrodes is Python's alone. Node refuses
+    it: a K search with ``V2_LAYOUT``, a K-point evaluation with its design check's message (it does not load the
+    record); Python's context takes it or refuses it for something other than its layout, noise or protocol (inputs
+    move on), and its original download and finish time are read back as for 64."""
     require('pydantic')
     import asyncio
     import time
 
     from eeglayoutlab.jobs.library import Library
-    from eeglayoutlab.jobs.reception import ReceptionJobs
+    from eeglayoutlab.jobs.reception import LEGACY_MULTI, NOISE, V2_LAYOUT, ReceptionJobs
     from eeglayoutlab.jobs.slot import ExecutionSlot
+    from eeglayoutlab.schemas.design_evaluation import COORDINATES
     from eeglayoutlab.schemas.source_reception import normalize_reception_request
 
     from .reception_support import ReceptionCases
@@ -1107,12 +1146,22 @@ def test_real_root_reception_caches_rederive_their_keys(tmp_path):
     finally:
         python.close()
     config = py_runtime.runtime_config(REAL_ROOT, env={})
+    library = Library(config.repository_root, config)
+    k_keys = {key: kind for key, request in requests.items() if (kind := _k_reception(library, request))}
     service = ReceptionJobs(config.repository_root, config.native_python, Library(config.repository_root, config),
                             compute_python=config.python, execution_slot=ExecutionSlot())
     try:
         for (kind, key), cache in stored.items():
             outcome = outcomes[key]
-            assert outcome == node_outcome(node[key]), key
+            if key in k_keys:  # K2: Node refuses the layout; Python's outcome is checked alone.
+                refusal = COORDINATES if k_keys[key] == 'design_evaluation' else V2_LAYOUT
+                assert node_outcome(node[key]) == {'id': key, 'ok': False, 'config': outcome['config'],
+                                                   'message': refusal}, key
+                assert outcome['ok'] or outcome.get('message') not in (V2_LAYOUT, NOISE, LEGACY_MULTI), key
+                if outcome['ok']:
+                    assert 8 <= len(jsjson.parse(outcome['record'])['layout']['xyzMm']) < 64, key
+            else:
+                assert outcome == node_outcome(node[key]), key
             state = ('key matches' if outcome['ok'] and outcome['key'] == key else
                      f'key differs ({outcome["key"][:12]})' if outcome['ok'] else
                      f'refused: {outcome.get("message") or outcome.get("code")}')
@@ -1123,9 +1172,29 @@ def test_real_root_reception_caches_rederive_their_keys(tmp_path):
             started = time.perf_counter()
             text = jsjson.stringify(cache['result'])
             print(f'\n{kind} {key[:12]}: {state}; saved result and finish time read back; JSON.stringify of its '
-                  f'{len(text) / 1e6:.1f} MB result {time.perf_counter() - started:.2f} s')
+                  f'{len(text) / 1e6:.1f} MB result {time.perf_counter() - started:.2f} s'
+                  + (' (8 to 63 electrodes, Python only)' if key in k_keys else ''))
     finally:
         asyncio.run(service.aclose())
+
+
+def _k_reception(library: Any, request: Any) -> Optional[str]:
+    """The record kind (``cache`` or ``design_evaluation``) when ``request`` is a v2 request on a layout of 8 to 63
+    electrodes (``reception_electrode_count``: a K search or a K-point coordinate evaluation), which only Python's
+    reception takes (plan 0005 slice 8, K2); else ``None``."""
+    from eeglayoutlab.jobs.reception import reception_electrode_count
+    from eeglayoutlab.jobs.reception_records import design_reception_record
+
+    if not isinstance(request, dict) or not request.get('mode'):
+        return None
+    id = request.get('record_id')
+    record = library.get(id)
+    if record is None:
+        try:
+            record = design_reception_record(library.root, id, library.store)
+        except Exception:  # noqa: BLE001 - a record that fails its checks is refused by both, as Node's
+            return None
+    return record['dataset_id'] if reception_electrode_count(record) is not None else None
 
 
 @pytest.mark.native_runtime
@@ -1133,17 +1202,22 @@ def test_real_root_reception_caches_rederive_their_keys(tmp_path):
 def test_real_runtime_reception_v2_context_parity(tmp_path):
     """v2's context on the installation (``EEG_KEY_PARITY_ROOT``, read only; the native interpreter runs the real
     runtime inspector with ``PYTHONDONTWRITEBYTECODE=1``) for the parent of a stored reception record, in each mode:
-    Node's and Python's outcome, ``numerical_runtime_sha256`` and key are equal."""
+    Node's and Python's outcome, ``numerical_runtime_sha256`` and key are equal. The parent is the first one of 64
+    points: a layout of 8 to 63 electrodes is Python's alone (plan 0005 slice 8, K2)."""
     require('pydantic')
+    from eeglayoutlab.jobs.library import Library
     from eeglayoutlab.jobs.runtime import native_python_path
 
     from .reception_support import ReceptionCases
 
     if not REAL_ROOT or not os.path.exists(native_python_path(REAL_ROOT)):
         pytest.skip('EEG_KEY_PARITY_ROOT with the native runtime is required to run the real inspector')
-    parents = [cache['result']['request']['record_id'] for cache in _stored_receptions().values()]
+    config = py_runtime.runtime_config(REAL_ROOT, env={})
+    library = Library(config.repository_root, config)
+    parents = [cache['result']['request']['record_id'] for cache in _stored_receptions().values()
+               if not _k_reception(library, {**cache['result']['request'], 'mode': 'single_source'})]
     if not parents:
-        pytest.skip('the installation holds no reception record to take a parent from')
+        pytest.skip('the installation holds no 64-point reception record to take a parent from')
     cases = [{'id': kind, 'root': REAL_ROOT, 'request': reception_request(kind, parents[0])}
              for kind in RECEPTION_REQUESTS[1:]]
     node = run_reception_node(cases, tmp_path, reuse=True)['by_id']

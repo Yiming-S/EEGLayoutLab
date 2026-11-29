@@ -332,14 +332,19 @@ const K_REFUSED = {
   'k16-point-short': kRequest(16, {}, { xyz_mm: gridK(16).map((p, i) => (i === 3 ? [1, 2] : p)) }),
   'k16-point-over': kRequest(16, {}, { xyz_mm: gridK(16).map((p, i) => (i === 3 ? [raw('500.0000000000001'), 0, 0] : p)) }),
   'k16-spacing-below': kRequest(16, {}, { xyz_mm: gridK(16, 4 - 2e-7) }),
-  'k16-perturb': kRequest(16, { action: 'perturb' }),
-  'k16-perturb-radius10': kRequest(16, { action: 'perturb', radius_mm: 10 }),
-  'k63-perturb': kRequest(63, { action: 'perturb' }),
   'k16-robustness': kRequest(16, { robustness: 'standard/1' }),
   'k63-robustness': kRequest(63, { robustness: 'standard/1' }),
-  'k16-robustness-unknown': kRequest(16, { robustness: 'standard/2' }),
+  'k16-robustness-unknown': kRequest(16, { robustness: 'standard/3' }),
+  'k16-robustness-true': kRequest(16, { robustness: true }),
   'k16-robustness-perturb': kRequest(16, { action: 'perturb', robustness: 'standard/1' }),
+  'k16-standard2-perturb': kRequest(16, { action: 'perturb', robustness: 'standard/2' }),
+  'k16-standard2-head': kRequest(16, { robustness: 'standard/2', head_id: 'ixi002' }),
+  'k16-standard2-scenario': kRequest(16, { robustness: 'standard/2', conductivity_scenario: 'skull_x2' }),
+  'k7-standard2': kRequest(7, { robustness: 'standard/2' }),
+  'k65-standard2': kRequest(65, { robustness: 'standard/2' }),
   'k16-scenario-perturb': kRequest(16, { action: 'perturb', conductivity_scenario: 'skull_x2' }),
+  'k16-head-perturb': kRequest(16, { action: 'perturb', head_id: 'ixi002' }),
+  'k16-perturb-radius4': kRequest(16, { action: 'perturb', radius_mm: 4 }),
   'k16-prior-with-head': kRequest(16, { data_prior: PRIOR, head_id: 'ixi002' }),
   'k16-radius4': kRequest(16, { radius_mm: 4 }),
   'k16-seed-negative': kRequest(16, { seed: -1 }),
@@ -348,10 +353,43 @@ const K_REFUSED = {
   'k65': kRequest(65),
 };
 for (const [label, value] of Object.entries(K_REFUSED)) add(label, value);
+// Plan 0005 slice 5: grid displacements of K-point designs, which Python accepts and Node refuses (listed in
+// ../divergences.json); with a head, a scenario, a robustness block or another radius they stay refused (above).
+const K_OFFSETS = {
+  'k8-perturb': kRequest(8, { action: 'perturb' }),
+  'k12-perturb-six-regions': kRequest(12, { action: 'perturb', radius_mm: 6 }, { region_indices: balancedK(12, 6) }),
+  'k16-perturb': kRequest(16, { action: 'perturb' }),
+  'k16-perturb-radius10': kRequest(16, { action: 'perturb', radius_mm: 10 }),
+  'k16-perturb-spatial': kRequest(16, { action: 'perturb', noise_model: SPATIAL }),
+  'k16-perturb-brain': kRequest(16, { action: 'perturb', noise_model: BRAIN }),
+  'k16-perturb-prior': kRequest(16, { action: 'perturb', data_prior: PRIOR }),
+  'k16-perturb-robustness-false': kRequest(16, { action: 'perturb', robustness: false }),
+  'k63-perturb': kRequest(63, { action: 'perturb' }),
+};
+for (const [label, value] of Object.entries(K_OFFSETS)) add(label, value);
+// Plan 0005 slice 6 (decision K5): session robustness of K-point designs under protocol standard/2, which Python
+// accepts and Node refuses (listed in ../divergences.json); standard/1, another value, a displacement, a head or a
+// scenario stay refused (above), and a 64-point design keeps standard/1 only (robustness-*).
+const K_ROBUSTNESS = {
+  'k8-standard2': kRequest(8, { robustness: 'standard/2' }),
+  'k12-standard2-six-regions': kRequest(12, { robustness: 'standard/2' }, { region_indices: balancedK(12, 6) }),
+  'k16-standard2': kRequest(16, { robustness: 'standard/2' }),
+  'k16-standard2-four-regions': kRequest(16, { robustness: 'standard/2' }, { region_indices: balancedK(16, 4) }),
+  'k16-standard2-spatial': kRequest(16, { robustness: 'standard/2', noise_model: SPATIAL }),
+  'k16-standard2-brain': kRequest(16, { robustness: 'standard/2', noise_model: BRAIN }),
+  'k16-standard2-iid': kRequest(16, { robustness: 'standard/2', noise_model: { kind: 'iid' } }),
+  'k16-standard2-prior': kRequest(16, { robustness: 'standard/2', data_prior: PRIOR }),
+  'k16-standard2-radius10-seed9999': kRequest(16, { robustness: 'standard/2', radius_mm: 10, seed: 9999 }),
+  'k16-standard2-first': { robustness: 'standard/2', ...kRequest(16) },
+  'k63-standard2': kRequest(63, { robustness: 'standard/2' }),
+};
+for (const [label, value] of Object.entries(K_ROBUSTNESS)) add(label, value);
 const kEnvelope = (k, overrides = {}) => ({ schema: 'design-submission/1', request: kRequest(k), electrode_names: LABELS.slice(0, k), ...overrides });
 add('k8-envelope', kEnvelope(8));
 add('k16-envelope', kEnvelope(16));
 add('k63-envelope', kEnvelope(63));
 add('k16-envelope-source', kEnvelope(16, { source_metadata: SOURCES.v1 }));
 add('k16-envelope-source-first', { schema: 'design-submission/1', source_metadata: SOURCES.v2Labels, electrode_names: LABELS.slice(0, 16), request: kRequest(16) });
+add('k16-envelope-perturb', { schema: 'design-submission/1', request: kRequest(16, { action: 'perturb' }), electrode_names: LABELS.slice(0, 16) });
+add('k16-envelope-standard2', { schema: 'design-submission/1', request: kRequest(16, { robustness: 'standard/2' }), electrode_names: LABELS.slice(0, 16) });
 add('k16-envelope-unicode-names', kEnvelope(16, { electrode_names: ['😀', '电极', 'é', ' Fz ', 'x'.repeat(128), ...LABELS.slice(5, 16)] }));

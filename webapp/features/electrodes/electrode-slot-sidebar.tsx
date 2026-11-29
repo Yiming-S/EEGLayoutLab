@@ -14,6 +14,8 @@ import { useLanguage } from '@/components/language-provider';
 import {
   editHistory,
   initialSlots,
+  slotAccessibleName,
+  slotLabel,
   type EditHistory,
   type EditorDomain,
   type Slot,
@@ -27,6 +29,8 @@ export function ElectrodeSlotSidebar({
   slots,
   selection,
   setSelection,
+  selectAll,
+  names,
   select,
   commit,
   history,
@@ -46,6 +50,10 @@ export function ElectrodeSlotSidebar({
   slots: Slot[];
   selection: number[];
   setSelection: Dispatch<SetStateAction<number[]>>;
+  /** Selects every slot of the parent: 64, or 8 to 63 (plan 0005 slice 7). */
+  selectAll: () => void;
+  /** The slots' names for a parent of 8 to 63 electrodes; none for 64, whose slots show E01 … E64. */
+  names: string[] | null;
   select: (index: number, additive: boolean) => void;
   commit: (next: Slot[]) => void;
   history: EditHistory;
@@ -75,9 +83,7 @@ export function ElectrodeSlotSidebar({
             <Button
               size="sm"
               variant="outline"
-              onClick={() =>
-                setSelection(Array.from({ length: 64 }, (_, i) => i))
-              }
+              onClick={selectAll}
             >
               {tx('全选')}
             </Button>
@@ -147,9 +153,9 @@ export function ElectrodeSlotSidebar({
                       <Checkbox
                         checked={selection.includes(i)}
                         onCheckedChange={() => select(i, true)}
-                        aria-label={`E${i + 1}`}
+                        aria-label={slotAccessibleName(names, i)}
                       />
-                      E{String(i + 1).padStart(2, '0')}
+                      {slotLabel(names, i)}
                     </label>
                   ),
                 )}
@@ -218,7 +224,7 @@ export function ElectrodeSlotSidebar({
         {selection.length === 1 ? (
           <div className="border-t pt-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <strong>E{String(selection[0] + 1).padStart(2, '0')}</strong>
+              <strong>{slotLabel(names, selection[0])}</strong>
               <span className="font-mono text-xs text-muted-foreground">
                 {coords?.map((v: number) => v.toFixed(3)).join(', ')} mm
               </span>

@@ -2958,9 +2958,9 @@
     "en": "Signal Simulation",
     "zh": "信号仿真"
   },
-  "reception.35a66b125778": {
-    "source": "选择已计算布局，再设置脑源位置、波形和干扰。对比标准全头64导与所选64电极布局的接收和重建；本页不重新优化电极位置。",
-    "en": "Select a calculated layout, then set the brain source location, waveform, and artifacts. Compare signal reception and reconstruction between the standard whole-head 64-channel layout and the selected 64-electrode layout. This page does not reoptimize electrode positions."
+  "reception.03f956db34a3": {
+    "source": "选择已计算布局，再设置脑源位置、波形和干扰。对比标准全头64导与所选{{0}}电极布局的接收和重建；本页不重新优化电极位置。",
+    "en": "Select a calculated layout, then set the brain source location, waveform, and artifacts. Compare signal reception and reconstruction between the standard whole-head 64-channel layout and the selected {{0}}-electrode layout. This page does not reoptimize electrode positions."
   },
   "reception.1fbe3be0fcf5": {
     "source": "单头模仿真：脑信号通过已有FEM传递矩阵投影；心电、眼电采用假设性空间场。源区由坐标定义，用于表示皮层位置。本页AR用于当前场景的信号重建判定；布局评估采用三项联合判定。",
@@ -2970,9 +2970,9 @@
     "source": "尚未选择布局。可从下方列表选择，或先去",
     "en": "No layout is selected. Choose one from the list below, or open "
   },
-  "reception.a8126fb79b0c": {
-    "source": "生成64个电极坐标。选择和浏览不会自动开始新仿真。",
-    "en": " to generate 64 electrode coordinates. Selecting or browsing does not automatically start a new simulation."
+  "reception.feb98090ae21": {
+    "source": "生成8–64个电极的布局。选择和浏览不会自动开始新仿真。",
+    "en": " to generate a layout of 8 to 64 electrodes. Selecting or browsing does not automatically start a new simulation."
   },
   "reception.5c8dbc08350a": {
     "source": "刷新服务",
@@ -3166,6 +3166,10 @@
     "source": "自定义64",
     "en": "Custom 64"
   },
+  "reception.2685fce2ca77": {
+    "source": "自定义{{0}}导",
+    "en": "Custom {{0}}"
+  },
   "retention_explainer.ed17e3ca1571": {
     "source": "重建解释率",
     "en": "Explained signal energy"
@@ -3246,9 +3250,9 @@
     "source": "三维点位颜色",
     "en": "3D electrode colors "
   },
-  "reception.481e1e9bb481": {
-    "source": "两侧共用固定色标，范围由当前分量的全部预览时间和128个电极值确定。拖动时间或播放同步更新电位；点击电极联动通道，点击黄色源标记联动源波形。",
-    "en": "Both views share a fixed color scale spanning the current component across all preview times and 128 electrode values. Moving the time slider or playing updates the potentials together. Click an electrode to select its channel, or a yellow source marker to select its source waveform."
+  "reception.23ee2d95dc66": {
+    "source": "两侧共用固定色标，范围由当前分量的全部预览时间和{{0}}个电极值确定。拖动时间或播放同步更新电位；点击电极联动通道，点击黄色源标记联动源波形。",
+    "en": "Both views share a fixed color scale spanning the current component across all preview times and {{0}} electrode values. Moving the time slider or playing updates the potentials together. Click an electrode to select its channel, or a yellow source marker to select its source waveform."
   },
   "reception.5b2c6166623f": {
     "source": "重建与残差均显示在标准64个目标坐标。残差＝重建−干净脑真值。",
@@ -3258,6 +3262,10 @@
     "source": "接收电位采用各自64通道平均参考；颜色表示实际电极电位，点间不做场插值。",
     "en": "Received potentials use a separate 64-channel average reference for each layout. Colors represent actual electrode potentials; no field interpolation is performed between electrodes."
   },
+  "reception.2fd6256d8889": {
+    "source": "接收电位分别采用标准64通道与自定义{{0}}通道平均参考；颜色表示实际电极电位，点间不做场插值。",
+    "en": "Received potentials use the standard layout's 64-channel average reference and the custom layout's {{0}}-channel average reference. Colors represent actual electrode potentials; no field interpolation is performed between electrodes."
+  },
   "reception.458e533aadd0": {
     "source": "固定法向箭头只在具有原始方向记录的新实验中显示。",
     "en": " Fixed-normal arrows are shown only for new experiments that retain the original source-orientation records."
@@ -3266,9 +3274,9 @@
     "source": "标准全头64 · 接收",
     "en": "Standard whole-head 64 · Received signal"
   },
-  "reception.d85897cd261f": {
-    "source": "自定义64 · 接收",
-    "en": "Custom 64 · Received signal"
+  "reception.01d35dd34af1": {
+    "source": "自定义{{0}} · 接收",
+    "en": "Custom {{0}} · Received signal"
   },
   "reception.dbc983239709": {
     "source": "查看电极",
@@ -3350,9 +3358,9 @@
     "source": "标准64重建 μV",
     "en": "Standard 64 reconstruction, μV"
   },
-  "reception.20c9fb0ee6c9": {
-    "source": "自定义64重建 μV",
-    "en": "Custom 64 reconstruction, μV"
+  "reception.2423e0932b5c": {
+    "source": "自定义{{0}}重建 μV",
+    "en": "Custom {{0}} reconstruction, μV"
   },
   "reception.a054380ade6d": {
     "source": "黑色：干净脑真值 · 蓝色：标准64重建 · 绿色：自定义64重建",
@@ -3374,9 +3382,9 @@
     "source": "标准64重建解释率 %",
     "en": "Standard 64 explained signal energy, %"
   },
-  "reception.8981423f955f": {
-    "source": "自定义64重建解释率 %",
-    "en": "Custom 64 explained signal energy, %"
+  "reception.0ec51f472b7b": {
+    "source": "自定义{{0}}重建解释率 %",
+    "en": "Custom {{0}} explained signal energy, %"
   },
   "reception.78de358251b2": {
     "source": "蓝色：标准64 · 绿色：自定义64。纵轴是两套布局各自的重建解释率。",
@@ -5093,6 +5101,10 @@
     "source": "64通道波形无效",
     "en": "Invalid 64-channel waveforms"
   },
+  "server.893b838c88b9": {
+    "source": "{{0}}通道波形无效",
+    "en": "Invalid {{0}}-channel waveforms"
+  },
   "source_reception_server.1163c3985806": {
     "source": "缺少对照条件",
     "en": "Control conditions are missing"
@@ -5241,6 +5253,10 @@
     "source": "同一皮层源、心搏与眨眼分别传递到两套64点布局",
     "en": "Propagating the same cortical sources, heartbeats, and blinks to both 64-point layouts"
   },
+  "server.8cb131ba36d2": {
+    "source": "同一皮层源、心搏与眨眼分别传递到标准64点与{{0}}点布局",
+    "en": "Propagating the same cortical sources, heartbeats, and blinks to the standard 64-point layout and the {{0}}-point layout"
+  },
   "server.796f31a6709b": {
     "source": "按200Hz完整20秒波形计算四条件及干扰强度曲线",
     "en": "Calculating four conditions and artifact-strength curves using the complete 20-second waveforms at 200 Hz"
@@ -5260,6 +5276,10 @@
   "server.566c61efbf16": {
     "source": "以原始皮层法向传播同一单源到两套64点布局",
     "en": "Propagating the same single source, with its original cortical normal, to both 64-point layouts"
+  },
+  "server.ed3766e23a37": {
+    "source": "以原始皮层法向传播同一单源到标准64点与{{0}}点布局",
+    "en": "Propagating the same single source, with its original cortical normal, to the standard 64-point layout and the {{0}}-point layout"
   },
   "server.30516c569680": {
     "source": "以完整20秒200Hz数据评价四条件和16个曲线点",
@@ -5316,6 +5336,10 @@
   "server.b5665cf92900": {
     "source": "网格偏移需要64点均存在于候选前向库。新坐标请使用“评价当前坐标”，执行FEM评价。",
     "en": "Grid displacement requires all 64 points to exist in the candidate forward bank. For new coordinates, use Evaluate current coordinates to run FEM evaluation."
+  },
+  "server.c03957cd2dc9": {
+    "source": "网格偏移需要{{0}}点均存在于候选前向库。新坐标请使用“评价当前坐标”，执行FEM评价。",
+    "en": "Grid displacement requires all {{0}} points to exist in the candidate forward bank. For new coordinates, use Evaluate current coordinates to run FEM evaluation."
   },
   "server.08b551d38828": {
     "source": "核对64点坐标与前向模型",
@@ -5799,6 +5823,10 @@
   "progressField": {
     "source": "将所选固定法向源共同传播到两套64点布局",
     "en": "Projecting the selected fixed-normal sources to both 64-electrode layouts."
+  },
+  "server.79d8443026ef": {
+    "source": "将所选固定法向源共同传播到标准64点与{{0}}点布局",
+    "en": "Projecting the selected fixed-normal sources to the standard 64-electrode layout and the {{0}}-electrode layout."
   },
   "receiverDisplay": {
     "source": "接收电位采用各布局64通道平均参考。两侧的电极颜色表示这一参考定义下实际坐标处的电位，单位μV；蓝为负、红为正，两侧及全部预览时间共用同一色标。接收图使用各自坐标；重建图和残差图均使用标准64平均参考目标场。点间不插值。",
@@ -6841,8 +6869,8 @@
     "en": "Baseline explained energy is non-positive or too small to compute relative retention for comparison with τ"
   },
   "unified_terminology_048": {
-    "source": "这是自定义64与标准64的重建解释率之比（标准64记作100%刻度）。绝对重建质量见左侧重建解释率与均方误差；参考线 τ 仅作本场景相对对照标尺。",
-    "en": "Ratio of candidate-64 to standard-64 explained energy (standard-64 = 100% ruler). Inspect left-hand explained energy and NMSE for absolute quality; τ serves strictly as this scenario's relative comparison ruler."
+    "source": "这是自定义{{0}}与标准64的重建解释率之比（标准64记作100%刻度）。绝对重建质量见左侧重建解释率与均方误差；参考线 τ 仅作本场景相对对照标尺。",
+    "en": "Ratio of candidate-{{0}} to standard-64 explained energy (standard-64 = 100% ruler). Inspect left-hand explained energy and NMSE for absolute quality; τ serves strictly as this scenario's relative comparison ruler."
   },
   "unified_terminology_049": {
     "source": "按实验场景选择部位、8–64导与每区半径，搜索并保存最佳布局。",
@@ -6889,8 +6917,8 @@
     "en": "3. Creating & personalizing layouts"
   },
   "unified_terminology_061": {
-    "source": "区域设计支持8、12、16、24、32、48、64七档导数、均分或跨区自适应配额，并可加载真实EEG或fMRI（NIfTI/MNI152峰值）任务先验；坐标导入既可评估外部64点坐标，也可通过头围/头长宽指数或正侧面头型照片标定生成个体化3D电极坐标；电极编辑可从已有64点布局删减或微调点位。",
-    "en": "Region Design supports 8, 12, 16, 24, 32, 48, or 64 channels with equal or adaptive quotas and empirical EEG or fMRI (NIfTI / MNI152 peak) task priors; Coordinate Import evaluates external 64-point designs and morphs 8–64 channel layouts to individual 3D heads via circumference/cephalic-index sliders or front/lateral photos; Electrode Editor prunes or relocates channels on saved 64-point layouts."
+    "source": "区域设计支持8、12、16、24、32、48、64七档导数、均分或跨区自适应配额，并可加载真实EEG或fMRI（NIfTI/MNI152峰值）任务先验；坐标导入既可评估外部8–64点坐标，也可通过头围/头长宽指数或正侧面头型照片标定生成个体化3D电极坐标；电极编辑可从已有8–64点布局删减或微调点位。",
+    "en": "Region Design supports 8, 12, 16, 24, 32, 48, or 64 channels with equal or adaptive quotas and empirical EEG or fMRI (NIfTI / MNI152 peak) task priors; Coordinate Import evaluates external 8–64-point designs and morphs 8–64 channel layouts to individual 3D heads via circumference/cephalic-index sliders or front/lateral photos; Electrode Editor prunes or relocates channels on saved 8–64-point layouts."
   },
   "unified_terminology_062": {
     "source": "5. 稳健性与硬件尺码公差",
@@ -7000,16 +7028,116 @@
     "source": "每个区域至少需要2个电极",
     "en": "Each region needs at least 2 electrodes"
   },
-  "server.00fe6ef1f503": {
-    "source": "网格偏移目前只用于64点布局",
-    "en": "Grid displacement is available only for 64-point layouts for now"
-  },
-  "server.261ad47f8da5": {
-    "source": "稳健性评价目前只用于64点布局",
-    "en": "Robustness evaluation is available only for 64-point layouts for now"
-  },
   "server.92c13f1abecf": {
     "source": "需要{{0}}个区域标签",
     "en": "{{0}} region labels are required"
+  },
+  "coordinates.d36704a0a870": {
+    "source": "导入Ernie原生毫米坐标系中的8–64点设计。已在前向库中的点直接使用原FEM结果；新位置执行新的FEM计算。其他头模的数字化坐标须先配准。",
+    "en": "Import a design of 8–64 electrodes in Ernie's native millimeter coordinate system. Points already in the forward bank use the original FEM results directly; new positions require a new FEM calculation. Digitized coordinates from other head models must first be registered."
+  },
+  "coordinates.218d2ec40ad5": {
+    "source": "已载入{{0}}点 ·",
+    "en": "{{0}} coordinates loaded ·"
+  },
+  "coordinates.491a6f285213": {
+    "source": "查看并编辑电极名称与区域",
+    "en": "View and edit electrode names and regions"
+  },
+  "coordinates.48965142d5be": {
+    "source": "评价前可修改电极名称：名称须互不重复，每个最多128个字符，不含控制字符。文件未给出名称时，使用Ernie头上最近且未被占用的10-05电极帽标签。",
+    "en": "Electrode names can be changed before evaluation: they must be unique, at most 128 characters each and free of control characters. A file without names gets the nearest unused 10-05 cap labels on the Ernie head."
+  },
+  "coordinates.9a295cf146cf": {
+    "source": "第{{0}}个电极的名称",
+    "en": "Name of electrode {{0}}"
+  },
+  "coordinates.95fc830ab664": {
+    "source": "{{0}}电极投影位移分布（2.0 mm 合格上限）",
+    "en": "{{0}}-electrode projection movement distribution (2.0 mm limit)"
+  },
+  "coordinates.74f643cd2bb2": {
+    "source": "数字化坐标和电极名称列表通常没有本软件的region列。选择区域数后，软件把8–64个电极按位置分成大小均衡的区域（每区至少2个电极），并在坐标来源中记录分区方法。",
+    "en": "Digitized coordinates and electrode name lists usually have no EEGLayoutLab region column. With a region count chosen, the 8–64 electrodes are divided by position into regions of balanced size, at least 2 electrodes each, and the method is recorded in the coordinate source."
+  },
+  "coordinates.1fdc7985308c": {
+    "source": "文件须含8–64个电极和Nz/LPA/RPA（或FidNz/FidT9/FidT10）基准点；.elc自带单位，.sfp没有单位字段，请先选择单位。本软件导出的文件按原坐标读回。",
+    "en": "The file needs 8–64 electrodes and the Nz/LPA/RPA (or FidNz/FidT9/FidT10) landmarks. An .elc file declares its unit; an .sfp file has none, so choose the unit first. Files exported by EEGLayoutLab are read back unchanged."
+  },
+  "coordinates.cbe3584b6291": {
+    "source": "表头为name和region两列，共8–64行。位置取SimNIBS 10-05电极帽在Ernie头皮上的模板坐标，与标准64导参考同一来源；T3、T4、T5、T6按T7、T8、P7、P8读取。",
+    "en": "Two columns, name and region, and 8–64 rows. Positions are the template positions of the SimNIBS 10-05 cap on Ernie's scalp, the same source as the standard 64-channel reference. T3, T4, T5 and T6 are read as T7, T8, P7 and P8."
+  },
+  "coordinates.85e6884d9217": {
+    "source": "当前所选方案是64导跨区自适应配额或不满足坐标设计规则的布局；上方已完成并排性能与空间对比。本页的跨条件重新评价与网格偏移适用于8–63导布局和均衡分配的64导布局。",
+    "en": "The selected layout uses 64 channels with an adaptive cross-region quota or does not meet the coordinate design rules; the side-by-side metric and spatial comparison is shown above. On this page, re-evaluation under other conditions and the grid-shift test apply to layouts of 8–63 electrodes and to equal-split 64-electrode layouts."
+  },
+  "decision.be39508aa2c1": {
+    "source": "{{0}}点互异，点距通过",
+    "en": "{{0}} distinct points; spacing passes"
+  },
+  "decision.38f9a4afc04d": {
+    "source": "查看每次偏移后的电极坐标",
+    "en": "Show electrode coordinates after each shift"
+  },
+  "decision.68dc80882f74": {
+    "source": "每行是一个电极在此次偏移后所处的候选库位置；位移相对提交的坐标计算。点距通过的试验可导出CSV（坐标导入模板），重新导入评价；点距未通过的试验只列出坐标。",
+    "en": "Each row is one electrode at its candidate-bank position after this shift; displacement is measured from the submitted coordinates. A trial that passes the spacing check can be exported as a CSV in the coordinate import template and imported again for evaluation; a trial that fails it lists its coordinates only."
+  },
+  "decision.7795cdc4b919": {
+    "source": "偏移试验{{0}}",
+    "en": "Shift trial {{0}}"
+  },
+  "decision.0589ae3dc659": {
+    "source": "导出此次偏移坐标（CSV）",
+    "en": "Export this trial's coordinates (CSV)"
+  },
+  "decision.c2e16a157eb9": {
+    "source": "相对提交坐标的位移",
+    "en": "Displacement from submitted coordinates"
+  },
+  "decision.117e30c37ce7": {
+    "source": "候选库编号",
+    "en": "Candidate bank index"
+  },
+  "coordinates.aeeca6c5bf42": {
+    "source": "{{0}}个电极的布局按稳健性协议standard/2评价：逐个移除每个电极，并随机移除{{1}}个和{{2}}个电极（标准64在同一随机流中另行抽样，移除相同比例：{{3}}个和{{4}}个）；电极噪声不均与重新佩戴同64电极布局。",
+    "en": "Layouts of {{0}} electrodes are evaluated for cross-session robustness under protocol standard/2: each electrode is removed in turn, and {{1}} and {{2}} electrodes are removed at random (standard 64 loses the same share in its own draws from the same stream: {{3}} and {{4}}); unequal electrode noise and cap re-placement are as for 64-electrode layouts."
+  },
+  "robustness.975fa84fe477": {
+    "source": "随机脱落{{0}}个电极（标准64脱落{{1}}个）",
+    "en": "{{0}} electrodes dropped at random (standard 64: {{1}} dropped)"
+  },
+  "robustness.9f919c0118be": {
+    "source": "协议standard/2（{{0}}个电极）：逐个移除每个电极；随机脱落八分之一和四分之一的电极（向上取整），标准64在同一随机流中另行抽样，脱落相同比例的电极（四舍五入）；电极噪声不均与重新佩戴使用与64电极布局相同的抽样，当前布局取其前{{1}}个电极的值。",
+    "en": "Protocol standard/2 ({{0}} electrodes): each electrode is removed in turn; one eighth and one quarter of the electrodes, rounded up, are dropped at random, and standard 64 loses the same share of its electrodes, rounded to the nearest whole number, in its own draws from the same stream; unequal electrode noise and cap re-placement use the same draws as for 64-electrode layouts, this layout taking the values of the first {{1}} electrodes."
+  },
+  "robustness.081aad3736b8": {
+    "source": "逐个移除每个电极（{{0}}次）",
+    "en": "Each electrode removed in turn ({{0}} cases)"
+  },
+  "robustness.8739d6f0a9d3": {
+    "source": "标准64逐个移除其64个电极：中位数{{0}}，P10 {{1}}，最小值{{2}}。",
+    "en": "Standard 64 with each of its 64 electrodes removed in turn: median {{0}}, P10 {{1}}, minimum {{2}}."
+  },
+  "robustness.80c9ad91eae7": {
+    "source": "移除的电极",
+    "en": "Removed electrode"
+  },
+  "robustness.7a48c7131c04": {
+    "source": "移除后的重建保留率",
+    "en": "Reconstruction retention after removal"
+  },
+  "studies.ce7b9351440f": {
+    "source": "已保存的电极名称",
+    "en": "saved electrode names"
+  },
+  "server.fe586fa33083": {
+    "source": "少于64点的布局使用稳健性协议standard/2",
+    "en": "Layouts with fewer than 64 points use robustness protocol standard/2"
+  },
+  "robustness.3603f73ab2a1": {
+    "source": "重建保留率的中位数与P10，均相对未扰动的标准全头64；标准64使用相同的随机流计算。电极脱落后其余电极重新平均参考并重新估计；噪声不均时典型电极保持名义噪声，重建器已知各通道噪声；重新佩戴为整帽绕头中心随机轴旋转加2 mm独立抖动。",
+    "en": "Median and P10 of reconstruction retention, both relative to the unperturbed standard full-head 64; standard 64 is computed from the same random streams. After dropout the remaining electrodes are re-referenced to their average and the estimator is retrained. With unequal noise the typical electrode keeps the nominal noise and the estimator knows each channel's noise. Re-placement rotates the whole cap about the head centre around a random axis, with 2 mm independent jitter."
   }
 }

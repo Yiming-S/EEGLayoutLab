@@ -1,7 +1,7 @@
 'use client';
 
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   conductivityScenarioLabel,
@@ -26,12 +26,14 @@ import {
   mm,
   pct,
   PERTURBATION_RADII,
+  positionEvaluationJSON,
   type DecisionThresholds,
   type DesignJob,
   type DesignResult,
   type ElectrodeDesign,
   type qualification,
 } from '@/lib/design-decision';
+import { standard2Levels } from '@/lib/design-robustness';
 import { layoutHref } from '@/lib/layout-page';
 import type { ComputedLayout, DataPrior } from '@/lib/local-compute';
 import type { SavedRecord } from '@/lib/local-library';
@@ -39,15 +41,26 @@ import { CoordinateFileExports } from './coordinate-file-exports';
 import { CoordinateImportFields } from './coordinate-import-fields';
 import { CoordinateReviewPanel } from './coordinate-review-panel';
 import { downloadTextFile } from './decision-download';
+import { designNames, electrodeNameCheck, isPartialDesign } from './electrode-names';
 import { evaluationPresentation } from './evaluation-presentation';
 import { LayoutFigureExport } from './layout-figure-export';
+import { OffsetTrialCoordinates } from './offset-trial-coordinates';
 import { RobustnessPanel } from './robustness-panel';
+
+// The comparison page's per-trial table, which robustness studies show too (plan 0005 slice 6).
+export { OffsetTrialCoordinates };
 
 const Head = lazy(() =>
   import('@/components/cluster-head-viewer').then((m) => ({
     default: m.ClusterHeadViewer,
   })),
 );
+
+/** What session robustness means for a design of 8 to 63 points: protocol standard/2 with its own removal counts. */
+function standard2Note(count: number) {
+  const [first, second] = standard2Levels(count);
+  return `${count}个电极的布局按稳健性协议standard/2评价：逐个移除每个电极，并随机移除${first.removed}个和${second.removed}个电极（标准64在同一随机流中另行抽样，移除相同比例：${first.reference_removed}个和${second.reference_removed}个）；电极噪声不均与重新佩戴同64电极布局。`;
+}
 
 export function PositionEvaluationSection({
   mode,
@@ -79,6 +92,7 @@ export function PositionEvaluationSection({
   showEvaluated,
   setShowEvaluated,
   here,
+  coordinateNames,
   job,
   computeError,
   requestIdentity,
@@ -123,6 +137,8 @@ export function PositionEvaluationSection({
   showEvaluated: boolean;
   setShowEvaluated: (show: boolean) => void;
   here: string;
+  /** The electrode-name annotation the coordinate-page link carries for record A (8 to 63 electrodes only). */
+  coordinateNames?: string;
   job: DesignJob | null;
   computeError: string;
   requestIdentity: string;
@@ -138,8 +154,28 @@ export function PositionEvaluationSection({
   savedEvaluation: boolean;
   simulationReady: boolean;
 }) {
-  const { tx } = useLanguage();
+  const { tx, locale } = useLanguage();
   const presentation = result ? evaluationPresentation(job, result) : null;
+  // Plan 0005 slices 4 to 6: a design of 8 to 63 points is evaluated, offset-tested, robustness-evaluated (standard/2)
+  // and studied with names the user may edit first on the coordinate page.
+  const partial = isPartialDesign(design);
+  const namesEditable = mode === 'coordinates' && partial;
+  const names = design ? designNames(design) : [];
+  // An edit that breaks a naming rule stays here, unsubmitted, until it is corrected; valid names go into the design.
+  const namesBase = design ? JSON.stringify([design.xyz_mm, design.region_indices, names]) : '';
+  const [nameDraft, setNameDraft] = useState<{ base: string; values: string[]; message: string; invalid: Set<number> } | null>(null);
+  const pendingNames = nameDraft?.base === namesBase && namesEditable ? nameDraft : null;
+  const renameElectrode = (index: number, value: string) => {
+    if (!design) return;
+    const values = (pendingNames?.values ?? names).map((name, i) => (i === index ? value : name));
+    const check = electrodeNameCheck(design, values);
+    if (check.message) setNameDraft({ base: namesBase, values, ...check });
+    else {
+      setNameDraft(null);
+      setImported({ ...design, electrode_names: values });
+      setTestTarget('import');
+    }
+  };
 
   return (
     <section className="lab-panel">
@@ -149,7 +185,7 @@ export function PositionEvaluationSection({
       <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
         {tx(
           mode === 'coordinates'
-            ? '导入Ernie原生毫米坐标系中的64点设计。已在前向库中的点直接使用原FEM结果；新位置执行新的FEM计算。其他头模的数字化坐标须先配准。'
+            ? '导入Ernie原生毫米坐标系中的8–64点设计。已在前向库中的点直接使用原FEM结果；新位置执行新的FEM计算。其他头模的数字化坐标须先配准。'
             : '固定所选布局，检查网格位置偏移前后的重建表现；外部坐标在布局设计的坐标导入中评价。',
         )}
       </p>
@@ -171,7 +207,7 @@ export function PositionEvaluationSection({
           {mode === 'compare' && selectedTargetRecord && !design && (
             <p className="rounded-xl border border-border/75 bg-muted/35 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
               {tx(
-                '当前所选方案使用少于64导或跨区自适应配额；上方已完成并排性能与空间对比，下方跨条件坐标评价与网格偏移仅适用于均衡分配的64电极方案。',
+                '当前所选方案是64导跨区自适应配额或不满足坐标设计规则的布局；上方已完成并排性能与空间对比。本页的跨条件重新评价与网格偏移适用于8–63导布局和均衡分配的64导布局。',
               )}
             </p>
           )}
@@ -193,7 +229,7 @@ export function PositionEvaluationSection({
           ) : (
             <a
               className="lab-link-pill text-sm"
-              href={decisionHref([ids[0] ?? ''], thresholds).replace('/decision?', '/coordinates?')}
+              href={decisionHref([ids[0] ?? ''], thresholds).replace('/decision?', '/coordinates?') + (coordinateNames ? '&annotation_a=' + coordinateNames : '')}
             >
               {tx('导入外部电极坐标 →')}
             </a>
@@ -201,7 +237,7 @@ export function PositionEvaluationSection({
           {tx(
             design && (
               <p className="rounded-xl border border-primary/25 bg-primary/[0.04] px-3.5 py-2 font-mono text-xs font-medium text-foreground tabular-nums">
-                {tx('已载入64点 · ')}
+                {tx(`已载入${design.xyz_mm.length}点 · `)}
                 {tx(new Set(design.region_indices).size)}
                 {tx('区 · 最小直线点距 ')}
                 {tx(minimumDistance(design).toFixed(2))} mm
@@ -235,6 +271,7 @@ export function PositionEvaluationSection({
               values={{
                 noiseModelId,
                 scenarioId,
+                // Session robustness for every design: standard/1 at 64 points, standard/2 for 8 to 63 (plan 0005 slice 6).
                 robustness,
                 ...(mode === 'coordinates' ? { dataPrior, dataPriorSource } : {}),
               }}
@@ -258,6 +295,11 @@ export function PositionEvaluationSection({
                   setDataPrior(patch.dataPrior ?? null, patch.dataPriorSource);
               }}
             />
+            {partial && design && (
+              <p className="col-span-2 text-xs leading-5 text-muted-foreground" data-partial-design-note>
+                {tx(standard2Note(design.xyz_mm.length))}
+              </p>
+            )}
             <label className="lab-label">
               {tx('随机种子')}
               <input
@@ -281,7 +323,10 @@ export function PositionEvaluationSection({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button disabled={!design || computing} onClick={() => runEvaluation('evaluate')}>
+            <Button
+              disabled={!design || computing || !!pendingNames}
+              onClick={() => runEvaluation('evaluate')}
+            >
               {tx('评价当前坐标')}
             </Button>
             {mode === 'compare' && (
@@ -361,14 +406,29 @@ export function PositionEvaluationSection({
             ),
           )}
           {design && (
-            <details className="group/names mt-3 rounded-xl border border-border/75 bg-muted/25 p-3.5">
+            <details
+              className="group/names mt-3 rounded-xl border border-border/75 bg-muted/25 p-3.5"
+              data-electrode-names={namesEditable ? 'editable' : 'fixed'}
+            >
               <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium select-none [&::-webkit-details-marker]:hidden">
-                <span>{tx('查看电极名称与区域')}</span>
+                <span>{tx(namesEditable ? '查看并编辑电极名称与区域' : '查看电极名称与区域')}</span>
                 <ChevronDown
                   aria-hidden
                   className="size-4 text-muted-foreground transition-transform group-open/names:rotate-180"
                 />
               </summary>
+              {namesEditable && (
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                  {tx(
+                    '评价前可修改电极名称：名称须互不重复，每个最多128个字符，不含控制字符。文件未给出名称时，使用Ernie头上最近且未被占用的10-05电极帽标签。',
+                  )}
+                </p>
+              )}
+              {pendingNames && (
+                <p role="alert" className="mt-2 text-xs text-danger">
+                  {tx(pendingNames.message)}
+                </p>
+              )}
               <div className="lab-table-frame mt-3 max-h-64">
                 <table className="w-full text-left text-xs">
                   <thead>
@@ -384,7 +444,18 @@ export function PositionEvaluationSection({
                     {design.xyz_mm.map((point, index) => (
                       <tr key={index} className="border-b border-border/60 last:border-0">
                         <td className="px-3 py-1.5 font-medium">
-                          {design.electrode_names?.[index] ?? `E${index + 1}`}
+                          {namesEditable ? (
+                            <input
+                              className="lab-select mt-0 h-7 min-w-28 px-2 text-xs aria-invalid:border-danger"
+                              value={pendingNames?.values[index] ?? names[index]}
+                              disabled={computing}
+                              aria-invalid={pendingNames?.invalid.has(index) || undefined}
+                              aria-label={tx(`第${index + 1}个电极的名称`)}
+                              onChange={(event) => renameElectrode(index, event.target.value)}
+                            />
+                          ) : (
+                            (design.electrode_names?.[index] ?? `E${index + 1}`)
+                          )}
                         </td>
                         <td className="px-2.5 py-1.5 font-mono tabular-nums">
                           {design.region_indices[index]}
@@ -441,7 +512,7 @@ export function PositionEvaluationSection({
               {tx(pct(result.nominal?.localization_relative))}
               {tx('。坐标最大调整距离')}
               {tx(' ')}
-              {tx(mm(result.projection_max_mm))}。
+              {tx(mm(result.projection_max_mm))}{locale === 'en' ? '.' : '。'}
             </p>
             {result.robustness && (
               <RobustnessPanel block={result.robustness} names={design?.electrode_names} />
@@ -484,9 +555,7 @@ export function PositionEvaluationSection({
             )}
             {action === 'evaluate' && job?.key && !simulationReady && (
               <p className="text-xs text-muted-foreground">
-                {tx(
-                  '此评价已按其噪声模型或电导率情景标注保存到结果库；信号仿真只接受默认协议下的布局。',
-                )}
+                {tx('此评价已按其噪声模型或电导率情景标注保存到结果库；信号仿真只接受默认协议下的布局。')}
               </p>
             )}
             {tx(
@@ -553,14 +622,17 @@ export function PositionEvaluationSection({
               </span>
               <span className="font-medium">
                 {tx('本次坐标评价：')}
-                {tx(
-                  resultQualification?.state === 'pass'
-                    ? '均高于启用参考线'
-                    : resultQualification?.state === 'missing'
-                      ? '所选参考条件数据不完整'
-                      : '低于参考线：' + resultQualification?.failed.join('、'),
-                )}
-                。
+                {(() => {
+                  const text = tx(
+                    resultQualification?.state === 'pass'
+                      ? '均高于启用参考线'
+                      : resultQualification?.state === 'missing'
+                        ? '所选参考条件数据不完整'
+                        : '低于参考线：' + resultQualification?.failed.join('、'),
+                  );
+                  // English ends with a full stop (translateText lists the metrics with commas).
+                  return text + (locale === 'en' ? '.' : '。');
+                })()}
               </span>
             </p>
             {tx(
@@ -606,7 +678,8 @@ export function PositionEvaluationSection({
                               </td>
                               <td className="px-3.5 py-2.5 text-xs">
                                 {tx(
-                                  t.status === 'completed' ? '64点互异，点距通过' : t.message,
+                                  // The trial's own point count: 64, or the 8 to 63 of a K design (plan 0005 slice 5).
+                                  t.status === 'completed' ? `${t.xyz_mm?.length ?? design?.xyz_mm.length ?? 64}点互异，点距通过` : t.message,
                                 )}
                               </td>
                             </tr>
@@ -620,6 +693,7 @@ export function PositionEvaluationSection({
                       '参照64布局固定；偏移后重新标定与沿用原重建器分别计算。保留原区域标签，未重新验证贴片边界和区域分离。4次试验为检查样本，不表示人群分布。',
                     )}
                   </p>
+                  {design && <OffsetTrialCoordinates design={design} trials={result.trials} />}
                 </>
               ),
             )}
@@ -629,7 +703,7 @@ export function PositionEvaluationSection({
               onClick={() =>
                 downloadTextFile(
                   'eeg-position-evaluation.json',
-                  JSON.stringify(result, null, 2),
+                  positionEvaluationJSON(result, design),
                   'application/json',
                 )
               }

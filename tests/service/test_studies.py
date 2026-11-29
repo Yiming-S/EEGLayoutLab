@@ -452,6 +452,76 @@ def test_a_cross_head_study_binds_one_identity_per_head_then_creates_and_runs_ev
     _run(body)
 
 
+K_DESIGN = {**DESIGN, 'name': 'K16 study', 'xyz_mm': DESIGN['xyz_mm'][:16], 'region_indices': [i % 4 for i in range(16)]}
+K_CASES = {'noise_seeds': [{'seed': 42, 'radius_mm': 6}, {'seed': 43, 'radius_mm': 6}],
+           'grid_displacements': [{'seed': 42, 'radius_mm': 3}, {'seed': 42, 'radius_mm': 10}],
+           'heads': [{'head_id': 'ernie_xh', 'seed': 42, 'radius_mm': 6}, {'head_id': 'ixi002', 'seed': 42, 'radius_mm': 6}]}
+
+
+def _k_result(request):
+    """A stored result of a K-point request: one evaluated point per design point and, for a grid displacement,
+    four unchanged trials of K points."""
+    from .design_support import perturbation
+    from .studies_support import result_for
+
+    result = result_for(request)
+    if request['action'] == 'perturb':
+        points, regions = request['design']['xyz_mm'], request['design']['region_indices']
+        result['trials'] = [perturbation(i, xyz_mm=points, requested_xyz_mm=points, region_indices=regions,
+                                         candidate_bank_indices=list(range(len(points)))) for i in range(4)]
+    return result
+
+
+@pytest.mark.parametrize('protocol', sorted(K_CASES))
+@pytest.mark.parametrize('named', [True, False], ids=['names', 'source-without-names'])
+def test_a_k_point_study_runs_from_stored_results_and_keeps_one_name_per_point(tmp_path, protocol, named):
+    """Plan 0005 slice 6: a study of a 16-point design in each protocol is created, completes from stored K-point
+    results and is exported; its annotation holds one name per point (the nearest 10-05 labels for a coordinate
+    source without names), which the store checks on every load and write."""
+    from eeglayoutlab.core.design_file import default_electrode_names
+    from .compute_support import SOURCE
+    from .studies_support import cache_text
+
+    names = [f'K{i + 1}' for i in range(16)]
+    design = {**K_DESIGN, 'electrode_names': names} if named else {**K_DESIGN, 'source_metadata': SOURCE}
+    raw = {'protocol': protocol, 'design': design, 'cases': K_CASES[protocol]}
+
+    async def body():
+        async with StudyFixture(tmp_path) as f:
+            normalized = normalize_study_input(raw)
+            assert normalized['design'] == {key: value for key, value in K_DESIGN.items()}
+            expected = names if named else default_electrode_names(K_DESIGN['xyz_mm'])
+            assert normalized['annotation']['electrode_names'] == expected and len(set(expected)) == 16
+            for request in normalized['requests']:
+                assert request['design'] is normalized['design'] or request['design'] == normalized['design']
+                key, text = cache_text(request, f.adapter.version, _k_result(request))
+                path = f.adapter.cache_path(key)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding='utf-8')
+            created = await f.service.create(raw)
+            id = created['study']['id']
+            await f.service.start(id)
+            await f.flush()
+            done = (await f.service.get(id))['study']
+            assert done['status'] == 'completed' and done['aggregation']['completed_cases'] == 2
+            assert [entry['status'] for entry in done['cases']] == ['completed', 'completed']
+            assert all(len(entry['request']['design']['xyz_mm']) == 16 for entry in done['cases'])
+            record = await f.store.load(id)
+            assert record['annotation']['electrode_names'] == expected
+            exported = await f.store.present(id, True)
+            assert len(exported['cases']) == 2 and f.adapter.starts == 0
+            # A record with one name short, one too many or a name per 64 points fails the store's check.
+            for wrong in (expected[:15], [*expected, 'Extra'], [f'E{i + 1}' for i in range(64)]):
+                def change(value, wrong=wrong):
+                    value['annotation']['electrode_names'] = wrong
+                await _raises(f.store.update(id, change), 409, StudyError)
+            assert (await f.store.load(id))['annotation']['electrode_names'] == expected
+            # A restarted service reads the record again.
+            await f.restart()
+            assert (await f.service.get(id))['study'] == done
+    _run(body)
+
+
 def test_non_head_studies_still_refuse_case_identities_that_differ_while_preparing(tmp_path):
     async def body():
         async with StudyFixture(tmp_path) as f:

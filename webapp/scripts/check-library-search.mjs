@@ -120,6 +120,15 @@ void test('comparison search finds every completed published layout by its actua
     }
     const [catalog24] = buildRecordCatalog([sparseRecord], [], []);
     assert.equal(catalog24.electrode_count, 24);
+    // A coordinate evaluation of 8 points, as the service lists it (no request, its electrode_count; plan 0005 slice 4).
+    const partialEvaluation = { ...records[0], id: 'd'.repeat(64), layout_key: 'c'.repeat(64), dataset_id: 'design_evaluation',
+      mode: 'imported_coordinates', label: 'Behind-the-ear headset', request: null, electrode_count: 8 };
+    const evaluationChoices = recordPickerChoices([partialEvaluation, ...records.slice(0, 2)], locale, text => text, value => value);
+    for (const query of ['8导', '8 电极', '8 electrodes', '8 channels']) {
+      const filtered8 = filterRecordPickerChoices(evaluationChoices, query, '');
+      assert.deepEqual(filtered8.matched.map(row => row.primary.id), [partialEvaluation.id], `${locale}: ${query}`);
+    }
+    assert.ok(!filterRecordPickerChoices(evaluationChoices, '64 electrodes', '').matched.some(row => row.primary.id === partialEvaluation.id));
   }
 });
 

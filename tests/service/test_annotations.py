@@ -660,11 +660,21 @@ def test_a_k_point_envelope_carries_one_name_per_point():
         assert (caught.value.status, caught.value.message) == (400, message)
         with pytest.raises(ValueError):
             REQUEST_FORMATS['design-evaluation'].normalize(raw)
-    # Names that fit the request are checked before the request, which may still be refused.
-    refused = {**k_envelope(16), 'request': {**k_envelope(16)['request'], 'action': 'perturb'}}
+    # Names that fit the request are checked before the request, which may still be refused (standard/1 is the
+    # 64-point robustness protocol); a grid displacement (slice 5) and standard/2 robustness (slice 6) of a K-point
+    # design are accepted.
+    refused = {**k_envelope(16), 'request': {**k_envelope(16)['request'], 'robustness': 'standard/1'}}
     assert design_submission(refused)['electrode_names'] == names('K')[:16]
-    with pytest.raises(ValueError, match='网格偏移目前只用于64点布局'):
+    with pytest.raises(ValueError, match='^少于64点的布局使用稳健性协议standard/2$'):
         normalize_design_request(refused['request'])
+    robust = {**k_envelope(16), 'request': {**k_envelope(16)['request'], 'robustness': 'standard/2'}}
+    assert REQUEST_FORMATS['design-evaluation'].normalize(robust) == {
+        'request': normalize_design_request(robust['request']), 'electrode_names': names('K')[:16]}
+    assert normalize_design_request(robust['request'])['robustness'] == 'standard/2'
+    perturb = {**k_envelope(16), 'request': {**k_envelope(16)['request'], 'action': 'perturb'}}
+    assert REQUEST_FORMATS['design-evaluation'].normalize(perturb) == {
+        'request': normalize_design_request(perturb['request']), 'electrode_names': names('K')[:16]}
+    assert normalize_design_request(perturb['request'])['action'] == 'perturb'
 
 
 UNDEFINED_COUNT = object()  # validate_electrode_annotation called without a count
@@ -1016,7 +1026,7 @@ def test_parity_cases_reach_their_branches(parity):
     # the files with a string key Node reads back, and the distinct ones both hosts list.
     listed = os.listdir(parity['listed'].joinpath(*WORKSPACE_ANNOTATIONS))
     assert (len(submissions), len(IDENTITY_CASES), sum(case.create for case in IDENTITY_CASES), len(created),
-            len(parity['node']['reads']), len(listed)) == (2910, 1840, 179, 132, 130, 125)
+            len(parity['node']['reads']), len(listed)) == (2915, 1840, 179, 132, 130, 125)
     assert identities['repeat/labels']['create']['value'] == identities['owner/local']['create']['value']
     assert identities['repeat/array-key']['create'] == {'ok': False, 'message': NOT_FOUND, 'status': 404, 'safe': True}
     assert identities['key/array']['create']['ok'] and identities['key/nested-array']['create']['ok']

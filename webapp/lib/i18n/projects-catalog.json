@@ -256,8 +256,8 @@
     "en": "Simulate the candidate layout"
   },
   "project_workflow_20": {
-    "source": "选择已评价的64电极候选布局。",
-    "en": "Choose an evaluated 64-electrode candidate layout."
+    "source": "选择已评价的8–64电极候选布局。",
+    "en": "Choose an evaluated candidate layout of 8 to 64 electrodes."
   },
   "project_workflow_21": {
     "source": "比较方案",

@@ -15,20 +15,23 @@ noise model and scenario when they are not the defaults; electrode names that No
 names are left out. It accepts exactly what ``normalize_study_input`` accepts: Node's rules decide and give the
 message, then the canonical input is validated against the model of its protocol. Normalizing a canonical input
 gives the same normalized study.
+
+Plan 0005 slice 6: the design has 8 to 64 points under the design-evaluation rules (``ElectrodeDesign``), with one
+electrode name per point; a 64-point design keeps Node's rules and canonical form.
 """
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Optional, Union
 
 from pydantic import (AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, PrivateAttr, StringConstraints,
-                      WrapValidator)
+                      WrapValidator, model_validator)
 
 from . import coordinate_source, jsjson
 from .coordinate_source import CoordinateSource
-from .design_evaluation import ELECTRODES, ElectrodeDesign, Point
+from .design_evaluation import ElectrodeDesign
 from .options import ConductivityScenario, NoiseModel
-from .submission import ElectrodeNames64
-from .types import JsInteger, integer, js_integer
+from .submission import ElectrodeNames, names_message
+from .types import integer, js_integer
 
 __all__ = [
     'RobustnessStudyInput', 'NoiseSeedStudy', 'GridDisplacementStudy', 'CrossHeadStudy', 'StudyDesign', 'StudyCase',
@@ -80,14 +83,18 @@ def _metadata_absent_defaults(schema: dict[str, Any]) -> None:
 
 
 class StudyDesign(ElectrodeDesign):
-    """The design of every case (``eeg-electrode-design/1``), with presentation metadata that never enters a
-    request: 64 electrode names and the coordinate source of an imported layout. Other design fields are dropped."""
+    """The design of every case (``eeg-electrode-design/1``, 8 to 64 points), with presentation metadata that never
+    enters a request: one electrode name per point and the coordinate source of an imported layout. Other design
+    fields are dropped."""
     model_config = ConfigDict(json_schema_extra=_metadata_absent_defaults)
-    # A study's design has 64 points, as in Node, until plan 0005 slice 6 (ElectrodeDesign also takes 8 to 63).
-    xyz_mm: Annotated[list[Point], Field(min_length=ELECTRODES, max_length=ELECTRODES)]
-    region_indices: Annotated[list[JsInteger], Field(min_length=ELECTRODES, max_length=ELECTRODES)]
-    electrode_names: ElectrodeNames64 = None
+    electrode_names: ElectrodeNames = None
     source_metadata: CoordinateSource = None
+
+    @model_validator(mode='after')
+    def _one_name_per_point(self) -> StudyDesign:
+        if self.electrode_names is not None and len(self.electrode_names) != self.electrode_count:
+            raise ValueError(names_message(self.electrode_count))
+        return self
 
     def input_value(self) -> dict[str, Any]:
         out = self.canonical()

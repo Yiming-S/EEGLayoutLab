@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KINDS, coverage, coverageKind, libraryDifferences, outcome, storedRequests, summary } from './helpers/key-parity.mjs';
+import { KINDS, coverage, coverageKind, departureOutcome, isDeparture, kLayoutIds, libraryDepartures, libraryDifferences, nodeEditorParent, outcome,
+  storedRequests, summary } from './helpers/key-parity.mjs';
 
 // The comparisons of check-key-parity-live.mjs (tier C of design 0001 phase 2), offline.
 const key = 'a'.repeat(64), other = 'b'.repeat(64);
@@ -92,4 +93,61 @@ void test('stored requests are read from the completed records of the root', t =
   ]);
   assert.deepEqual(storedRequests(root)[0].body, design);
   assert.deepEqual(storedRequests(join(root, 'missing')), []);
+});
+
+void test('a layout of 8 to 63 electrodes is checked on Python alone and kept out of the fixed lookups', () => {
+  // Plan 0005, decision K2: Node refuses a K design and a K editor parent; the live script must not count either as a
+  // mismatch, nor take a K layout for a lookup it compares.
+  const k8 = { id: other, dataset_id: 'cache', status: 'completed', request: { ...request, electrode_count: 8 } };
+  const k16Design = { id: '1'.repeat(64), dataset_id: 'design_evaluation', status: 'completed', request: null, electrode_count: 16 };
+  const full = { id: key, dataset_id: 'cache', status: 'completed', request };
+  const strict = { id: '2'.repeat(64), dataset_id: 'strict_area', status: 'completed' };
+  const kIds = kLayoutIds([k8, k16Design, full, strict]);
+  assert.deepEqual([...kIds], [other, '1'.repeat(64)]);
+  // The editor's listing is newest first, so its first row may be a K search: the fixed lookup takes the first 64.
+  assert.equal(nodeEditorParent([k8, full, strict]), full);
+  assert.equal(nodeEditorParent([strict, k8]), strict);
+  assert.equal(nodeEditorParent([k8]), undefined);
+  const slots = count => Array.from({ length: count }, (_, index) => ({ bank_index: index, enabled: true }));
+  const points = count => ({ action: 'evaluate', design: { xyz_mm: Array.from({ length: count }, (_, index) => [index, 0, 0]) }, seed: 1 });
+  for (const [kind, body, departs] of [
+    ['electrode-editor', { action: 'prepare', parent_id: other }, true],
+    ['electrode-editor', { action: 'evaluate', parent_id: other, slots: slots(8) }, true],
+    // A K edit whose parent has left the library still carries its K slots.
+    ['electrode-editor', { action: 'evaluate', parent_id: '3'.repeat(64), slots: slots(16) }, true],
+    ['electrode-editor', { action: 'prepare', parent_id: key }, false],
+    ['electrode-editor', { action: 'evaluate', parent_id: key, slots: slots(64) }, false],
+    ['electrode-editor', { action: 'evaluate', parent_id: key, slots: slots(7) }, false],
+    ['design-evaluation', points(8), true], ['design-evaluation', points(63), true],
+    ['design-evaluation', points(64), false], ['design-evaluation', points(7), false],
+    ['local-compute', { ...request, electrode_count: 8 }, false],
+    // Signal reception v2 on a K layout (slice 8); v1 (no mode) on one is refused by both hosts, a 64 layout compared.
+    ['source-reception', { record_id: other, mode: 'single_source', source_index: 2 }, true],
+    ['source-reception', { record_id: '1'.repeat(64), mode: 'cross_region', brain_regions: ['frontal', 'occipital'] }, true],
+    ['source-reception', { record_id: other }, false], ['source-reception', { record_id: other, brain_region: 'frontal' }, false],
+    ['source-reception', { record_id: key, mode: 'multi_source', brain_region: 'frontal' }, false],
+  ]) assert.equal(isDeparture(kind, body, kIds), departs, JSON.stringify([kind, body.parent_id ?? body.record_id, body.mode, body.slots?.length ?? body.design?.xyz_mm?.length]));
+  // Node refuses; Python's answer is checked alone, a stored record's against its key and request.
+  const nodeRefuses = refused('Choose a completed layout with saved region boundaries'), stored = { key, request };
+  assert.deepEqual(departureOutcome(hit(), nodeRefuses, stored), { outcome: 'python_only', differences: [] });
+  assert.deepEqual(departureOutcome(hit(), nodeRefuses), { outcome: 'python_only', differences: [] });
+  assert.deepEqual(departureOutcome(miss, nodeRefuses, stored), { outcome: 'not_compared', differences: [] });
+  assert.deepEqual(departureOutcome(refused('Parent changed; reload the layout before editing'), nodeRefuses, stored),
+    { outcome: 'python_refused', differences: [] });
+  assert.deepEqual(departureOutcome(hit(other), nodeRefuses, stored), { outcome: 'mismatch', differences: ['python key'] });
+  assert.deepEqual(departureOutcome(hit(key, { ...request, seed: 1 }), nodeRefuses, stored), { outcome: 'mismatch', differences: ['python request'] });
+  assert.deepEqual(departureOutcome(hit(), hit(), stored), { outcome: 'mismatch', differences: ['node accepts'] });
+  assert.deepEqual(departureOutcome(miss, miss), { outcome: 'mismatch', differences: ['node accepts'] });
+  // The rows of K design evaluations are Python's alone; any other difference stays.
+  const difference = libraryDifferences([full, k8, k16Design, strict], [full, k8]);
+  assert.deepEqual(libraryDepartures(difference, [full, k8, k16Design, strict]),
+    { only_python: ['2'.repeat(64)], only_node: [], differing: [], python_only_k: ['1'.repeat(64)] });
+  // The live script uses these rules, the fixed editor lookup on a 64-electrode parent and no K layout as an input.
+  const script = readFileSync(new URL('./check-key-parity-live.mjs', import.meta.url), 'utf8');
+  assert.match(script, /isDeparture\(kind, body, kIds\) \? departureOutcome\(/);
+  assert.match(script, /const editorParent = nodeEditorParent\(parents\);/);
+  assert.match(script, /parent_id: editorParent\.id/);
+  assert.doesNotMatch(script, /parents\[0\]/);
+  assert.match(script, /const layouts = library\.records\.filter\([^\n]*!kIds\.has\(row\.id\)\)/);
+  assert.match(script, /libraryDepartures\(libraryDifferences\(library\.records, nodeLibrary\.records\), library\.records\)/);
 });

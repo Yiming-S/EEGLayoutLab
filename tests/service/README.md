@@ -80,7 +80,10 @@ directory that is never created. The stored-record check needs neither Node nor 
 The live comparison (tier C) is `webapp/scripts/check-key-parity-live.mjs`: with the Python service and a legacy
 Node host serving one root, both cache-only, it compares the libraries, 18 fixed lookups (`hit`, `job.key`,
 `job.request`) and the lookup of every compatible cache row, and never submits a job (CONTRIBUTING, "Live and
-browser scripts").
+browser scripts"). A lookup that names a layout of 8 to 63 electrodes (plan 0005, K2: a coordinate evaluation of 8 to
+63 points, an editor request whose parent has 8 to 63 electrodes or that carries 8 to 63 slots) must be refused by
+Node and is checked on Python alone, the rows of K design evaluations are Python's only, and the fixed lookups take
+64-electrode layouts (`helpers/key-parity.mjs`, tested offline by `check-key-parity.mjs`).
 
 ## Service host
 
@@ -316,6 +319,23 @@ and scratch directories.
     refusals and messages for every 64-point request (`design_refusal` against `node_refusal`), studies kept at 64
     points, a K-point result with one evaluated point per design point, and a K-point evaluation through the
     service.
+  - Plan 0005 slice 5, Python only: a grid displacement (`perturb`) of 8 to 63 points keeps the canonical form of
+    the K-point evaluation with its action, with any noise model or data prior, while Node refuses it with its
+    64-point message; with a head, a conductivity scenario, a robustness block or radius 4 it is refused with the
+    64-point messages. Each trial of a K-point displacement result has one point, requested point, bank index and
+    region label per design point (`_check_trial`), with the geometry and rejected-trial rules of 64, and a 64-point
+    displacement still takes 64 points per trial. Through the service, a 16-point displacement runs on the fake
+    child with its canonical request, is cached and found again, while a robustness block is refused before a child
+    starts.
+  - Plan 0005 slice 6, Python only: a design of 8, 16 or 63 points takes `robustness: "standard/2"` under the
+    conditions of `standard/1`, with any noise model or data prior, in Node's key order (Node refuses it with
+    `不支持的稳健性协议`); `standard/1` for a K-point design is refused with `少于64点的布局使用稳健性协议standard/2`
+    (after Node's action, radius and seed check), `standard/2` with a displacement, a head or a scenario with the
+    64-point messages, and `standard/2` below 8 points or `standard/3` with Node's. A K-point result's block must be
+    `standard/2`'s for its point count (`valid_robustness(block, count)`), with or without re-placement; a 64-point
+    block or one of another count is refused. Studies normalize K-point designs in every protocol. Through the
+    service, the 16-point `standard/2` request runs on the fake child with its canonical request and comes back from
+    the cache with its block.
 - `test_annotations.py` (`ElectrodeAnnotations`, `design_submission`):
   - Ports of check-electrode-annotations.mjs:82, :100, :117, :135, :147 (below HTTP) and :212 (at the routes' body
     reader). They run on that file's fixture: a stub design adapter with Node's prepare, the workspace queue and
@@ -327,7 +347,7 @@ and scratch directories.
     difference: the library lists in a request thread); an `<id>.json` that disappears there is Node's 409 and 503.
   - `test_twenty_variants_do_not_bound_a_receipt`: the per-owner bound of 20 is dropped (R1), so one user's receipt
     takes Node's 100 per receipt; the :135 port asserts that the 101st is refused by the per-receipt bound.
-  - `parity/annotations.mjs` runs Node's `designSubmission` (2,910 envelopes) and `ElectrodeAnnotations` (1,840
+  - `parity/annotations.mjs` runs Node's `designSubmission` (2,915 envelopes) and `ElectrodeAnnotations` (1,840
     identities, 179 of them passed to `create`, 132 created) on the same inputs and owners. Node reads back the 130
     with a string key, and both hosts list their 125 distinct files; `test_parity_cases_reach_their_branches` pins
     these counts.
@@ -335,8 +355,12 @@ and scratch directories.
     back: Node given the owner, Python with slice 3's reader.
   - Usage: `node tests/service/parity/annotations.mjs <spec.json> <out.json>`.
   - Plan 0005 slice 3, Python only: an envelope of a K-point design carries one name per point (else Node's 64,
-    with Node's message), and K-point annotations are created, read back and listed; the snapshot and delivery
-    check (`validate_electrode_annotation`) keeps 64 names until slice 4.
+    with Node's message), and K-point annotations are created, read back and listed. Since slice 5 the envelope of
+    a 16-point `perturb` is accepted with its names, and since slice 6 one of a 16-point `standard/2` evaluation; a
+    16-point `standard/1` request is refused after the names are checked, with `少于64点的布局使用稳健性协议standard/2`.
+  - Plan 0005 slice 4, Python only: `snapshot_name_count` gives one name per point of a snapshot's layout of 8 to 63
+    points and Node's 64 otherwise (a 64-, 7- or 65-point layout, none at all), and `validate_electrode_annotation`
+    takes that `count`, with Node's message at 64 and when no count is given.
 - `test_key_parity.py`, the envelope:
   - Ports of check-electrode-annotations.mjs:73 and check-coordinate-review.mjs:122.
   - `key_parity_support.EnvelopeCases` runs the production adapter (`kinds.design_evaluation_adapter` over a
@@ -357,7 +381,13 @@ and scratch directories.
     stored, with that record's finish time, and keeps failed one whose record names another identity (Node's
     reconciliation retains it); the health of a receipt whose annotation is gone or corrupted.
   - Plan 0005 slice 3: a 16-point evaluation with 16 names runs to its stored record, which the library lists and
-    opens with its names and the reception layouts leave out; a 16-point `perturb` is refused.
+    opens with its names and the reception layouts leave out. Slice 4, Python only: its listing row carries
+    `electrode_count` 16 before `layout_key` (`jobs.library._design_listing`), which no other row, a 64-point
+    evaluation's included, carries. Slice 5: its `perturb` runs to four trials of 16 points, a record that is no
+    library row. Slice 6: a 16-point `standard/1` request is refused before anything is queued, and its
+    `standard/2` evaluation runs to a block of 16 single removals and the levels (2, 8) and (4, 16); its library
+    row carries the robustness medians with `protocol: "standard/2"` and `dropout.removed` [2, 4], and the record
+    opens with its names.
   - `parity/compute_routes.mjs` runs the 63 steps of `compute_support.DESIGN_STEPS` on Node's composed service with
     its session pinned to the local owner. The answers, the design record tree and the six annotation files must be
     equal: Node writes them under R, the Python service under W. On a root whose configured mesh path has a NUL
@@ -373,11 +403,15 @@ their case roots and scratch directories.
 
 - `test_editor_request.py`: `schemas.electrode_editor.normalize_editor_request` gives Node's canonical text or
   Node's exact message for every variant of the `electrode-editor` corpus
-  (`tests/schema_parity/formats/electrode-editor.mjs`, 1,185 variants, among them the requests of
+  (`tests/schema_parity/formats/electrode-editor.mjs`, 1,224 variants, among them the requests of
   check-electrode-editor.mjs's protocol test), and the variants reach all 5 messages. Python values follow
   JavaScript's (a bool is not a number, a tuple is an array), and the input is never changed. Acceptance and
   canonical bytes through the registry and the `/api/normalize/electrode-editor` route are in the schema parity
   tests.
+  - Plan 0005 slice 7, Python only: an evaluation carries 8 to 64 slots, one per parent electrode. The 30 variants
+    of 8 to 63 slots that Node refuses only for their count are accepted with the canonical text listed in
+    `tests/schema_parity/divergences.json`; a valid list of 8 to 63 slots with fewer than two active gets
+    `TOO_FEW_ACTIVE` where Node gives its slots message (`K_MESSAGES`).
 - `editor_support.py` builds editor roots (`editor_root`): a design root of `key_parity_support.design_root`, so the
   design context the editor's builds on is the scientific one, with the radius code files, the editor's worker and
   workflow, and a parent of each kind the library offers. These are strict-area layouts of a current report whose
@@ -385,7 +419,8 @@ their case roots and scratch directories.
   coordinate evaluation, and radius caches with or without region patches (an empty list, no layout), under a noise
   model or a data prior, with another region geometry or surface admission, or under another code identity.
   `FAKE_WORKER` stands in for `scripts/electrode_editor.py`; `R/editor-mode.txt` makes it fail, hold or answer for
-  another request.
+  another request. It prepares one slot per parent point, and echoes a parent of 8 to 63 points whole (plan 0005
+  slice 7; a 64-point parent's echo is unchanged).
 - `test_editor.py` (`EditorJobs`):
   - Ports: check-electrode-editor.mjs:48 (the result validator, through `validate_editor_result` and the service's
     `validate`) and :68 (shared capacity, cached results and the permit kept while cancelling, driven through
@@ -413,6 +448,15 @@ their case roots and scratch directories.
   - The views, refusals, spawn arguments and stdin, and the record tree under `R/results/v2/electrode_editor_jobs`
     must equal Node's, except B16 in the publish-once case.
   - Usage: `node tests/service/parity/editor_run.mjs <spec.json> <out.json>` (its header documents both modes).
+- `test_editor_k.py` (plan 0005 slice 7, Python only): K-electrode parents on an editor root with radius layouts of 8,
+  16 and 24 electrodes (one with three regions), two with a data prior (rho 0.2 and rho 0), a spatial-noise one and
+  one without region patches. `parents()` lists the completed radius layouts of 8 to 63 electrodes with region boundaries and independent
+  noise and without a data prior, in the library's order, and the 64-electrode rows stay as they were (a 64-electrode
+  data-prior parent is still Node's); the context refuses a K parent under spatial noise (`NOT_INDEPENDENT`) or with
+  a data prior, its noise independent (rho 0) or not (`DATA_PRIOR_PARENT`: the editor scores under the area source
+  prior), and checks the slot count against the parent (`SLOT_COUNT_DIFFERS`, after Node's checks); a
+  preparation result has one original index per parent electrode; and over HTTP the listing, a preparation, an
+  evaluation, the records, the refusals and a project entry of a K edit.
 - `test_key_parity.py`, the editor context:
   - The same driver, mode `contexts`, against `key_parity_support.EditorCases` on 325 cases. There are 11 editor
     roots: the base root, a nominal table, a managed SimNIBS runtime, a linked root, a report without region
@@ -427,7 +471,10 @@ their case roots and scratch directories.
     reference parent of the same-day reference keys, and every stored editor request. Python and Node must agree
     on each, and an offered parent must be prepared or refused for its region geometry or surface admission, which
     `parents()` does not check (as in Node). The test prints which offered parents are refused and which stored
-    keys and reference values still hold, since inputs move on.
+    keys and reference values still hold, since inputs move on. A parent of 8 to 63 electrodes and every stored
+    request that names one (plan 0005 slice 7, K2) are Python's alone: Node must refuse each with its parent message,
+    and Python must prepare an offered one or refuse it for its geometry, and prepare, evaluate or refuse a stored
+    one for its geometry or a changed parent.
 - `test_compute_routes.py`, the editor routes:
   - On an editor root whose three workers are stand-ins (`compute_support.editor_compute_root`; the editor's plays
     `editor-plan.json` per request: hold, fail, stale, change or reparent), it covers:
@@ -493,7 +540,18 @@ references write only under their case roots and scratch directories.
   (`bounded_aclose`): a step that fails while a fake worker runs is reported, chained to the cleanup's timeout,
   instead of hanging the run. `reception_root` adds the reception workflow files, scripts and two stub inspectors
   to an editor root (`editor_support.editor_root`, so the library, the design context and the digests are the
-  scientific ones); `RECEPTION_VARIANTS` name what one root changes.
+  scientific ones); `RECEPTION_VARIANTS` name what one root changes. For a layout of 8 to 63 points the fixture has
+  that many received candidate channels and 64 reconstructed ones (plan 0005 slice 8).
+- `test_reception_k.py` (plan 0005 slice 8, Python only): signal simulation of K-electrode layouts on a reception
+  root with the K radius caches of `test_editor_k.py` and K-point coordinate evaluations. The layouts listing adds
+  the K searches without a data prior or noise model in the library's order and the K evaluations (their rows end
+  with `electrode_count`), and the 64-electrode rows stay as they were; the count rule
+  (`reception_electrode_count`); a project summary's `simulation` for K layouts; v2's context takes a K layout under
+  Node's other rules (`NOISE`, `LEGACY_MULTI` for a K search) and v1's stays 64-point; the result check wants K
+  received candidate channels and 64 reconstructed and standard64 ones (`{K}通道波形无效`); a job on the stand-in
+  worker, its saved result and a cache hit; and over HTTP the listing, jobs, refusals, the original download and
+  project entries of a K layout and of its signal result. The workers' K rules are tested in
+  `tests/test_source_reception_k.py` (a verbatim copy of the slice 7 workers pins the 64-point path bit for bit).
 - `test_source.py` (`ReceptionJobs`):
   - Ports: check-source-reception.mjs:155 (the v1 result validator), :212, :242, :264, :277, :318 and :335 (driven
     through `radius_support.FakeChild` with that file's context stub) and :366 (the noise guard of both versions);
@@ -534,7 +592,10 @@ references write only under their case roots and scratch directories.
     exactly the requests with `region_definition`).
   - With `EEG_KEY_PARITY_ROOT`: every stored reception cache's request through both hosts, its original download
     and its finish time read back (`data_bundle`), and v2's context in each mode on the real runtime, where both
-    hosts' `numerical_runtime_sha256` and keys agree (`native_runtime`).
+    hosts' `numerical_runtime_sha256` and keys agree (`native_runtime`). A v2 request on a layout of 8 to 63
+    electrodes is Python's alone (plan 0005 slice 8, K2): Node must refuse it (`V2_LAYOUT` for a K search, the
+    design check's message for a K-point evaluation, whose record Node does not load) and Python's context is
+    checked on its own; the runtime test takes the first 64-point parent.
 - `test_queue.py`: check-community-queue.mjs:189 (the bounded signal catalog of a receipt and `records()`, the
   newest completed signal receipt per key of the workspace) and :212 (`saved_result` hands the receipt's key and
   request to the adapter and never prepares the request again), without their owners (R1).
@@ -563,12 +624,17 @@ Slice 8 adds the robustness studies: their request format (`schemas.robustness_s
 
 - `test_study_request.py`: `jobs.studies.normalize_study_input` gives Node's normalized study or Node's exact message
   (its own, and those of `normalizeDesignRequest`, `electrodeNames` and `validateCoordinateSource` it passes on) for
-  every variant of the `robustness-study` corpus (`tests/schema_parity/formats/robustness-study.mjs`, 1,169 variants,
-  429 accepted), and the variants reach every message, protocol and option. Python values follow JavaScript's, the
+  every variant of the `robustness-study` corpus (`tests/schema_parity/formats/robustness-study.mjs`, 1,200 variants,
+  429 accepted by Node), and the variants reach every message, protocol and option. Python values follow JavaScript's, the
   input is never changed, the schema's canonical input normalizes to the same study, and a deeply nested value is a
   400, not a traceback. Acceptance and canonical bytes through the registry and `/api/normalize/robustness-study`
   are in the schema parity tests; the status lists come from `webapp/contracts/robustness-study.ts`, checked against
   the lists of `studies/store.mjs`.
+  - Plan 0005 slice 6, Python only: the 20 K-point studies Python accepts and Node refuses (8, 16 and 63 points, in
+    every protocol, without an annotation, with names, or with a source with or without names) are listed in
+    `divergences.json` and give their own normalized study, with one name per point; 13 refused variants whose
+    coordinates are not 64 points give the K rules' message
+    (`K_MESSAGES`) where Node gives `需要64个互异的有限坐标`.
 - `studies_support.py`: `run_driver(mode, cases, scratch, **spec)` runs `parity/studies.mjs`; `StudyFixture` is the
   `fixture()` of check-robustness-studies.mjs for the workspace: a stand-in design-evaluation adapter
   (`StubDesignAdapter`, identity `{protocol: 'unchanged-design-evaluation/1', version, head_id?}`, seeded
@@ -589,6 +655,10 @@ Slice 8 adds the robustness studies: their request format (`schemas.robustness_s
     archived while any other link fails the case, a cancel waiting behind a case's admission write, a running case
     whose receipt was removed, error answers that show only safe messages, a `cancelling` record without
     `cancel_requested`, a failed recovery that refuses every request, and the study times `Date.parse` reads.
+  - Plan 0005 slice 6, Python only: a study of a 16-point design in each protocol, with names or a coordinate source
+    without names (which gets the nearest 10-05 labels), completes from stored 16-point results, is exported and
+    read again after a restart; the store refuses a record whose annotation has another number of names, 64
+    included.
   - `parity/studies.mjs` runs Node's own `studies/` code (its header documents each mode):
     - `aggregate`: `empiricalSummary`, `summarizeStudyCase` and `aggregateStudy` on 63 fixed and 1,500 random
       inputs. The JSON written, the input after the call and the failures by error name must equal Node's.
@@ -612,6 +682,9 @@ Slice 8 adds the robustness studies: their request format (`schemas.robustness_s
   until an explicit resume; `--cache-only`, which completes studies from stored results and defers new cases; and
   shutdown in Node's dispose order (the studies stop first, their writes and pumps are awaited before the queue's
   last write, also after `stop_soon`; the held write or pump is released by the shutdown itself, not by a timer).
+  - Plan 0005 slice 6, Python only: a 16-point study in each protocol is created, started and exported over HTTP;
+    its cases are 16-point evaluations on the stand-in worker (four 16-point trials per grid displacement), read
+    back with the study's names, the nearest 10-05 labels for a source without names.
   - `parity/compute_routes.mjs` runs the 77 steps of `compute_support.STUDY_STEPS` on Node's composed service (its
     session pinned to the local owner, a pinned SHA-256 network). The answers (ids, times, revisions, cache digests
     and the token masked; the members of start and cancel answers that race with the pump dropped), the design
@@ -682,6 +755,9 @@ directories.
     `PYTHONPATH=src:tests python -m tests.service.test_delivery` writes them again.
   - Then what Python adds: the wire text and the bound as `JSON.stringify` counts them, the documented time and link
     readings, the default export time, and the build off the event loop.
+  - Plan 0005 slice 4, Python only: the builder and the verifier take one name per point of a layout of 8 to 63
+    points and 64 names otherwise (8, 16, 63 and 64 points, named or bare), and refuse other name counts and named
+    7- and 65-point layouts with Node's messages.
 - `test_project_routes.py` (`server.routes.projects`, the lifespan): the application with its lifespan over HTTP on a
   root with stored layouts, an electrode edit, signal results and electrode-name annotations
   (`compute_support.project_compute_root`). A project holds every kind of result and exports their snapshot bytes;
@@ -697,9 +773,13 @@ directories.
     `manifest_sha256` masked after each file's SHA-256 is checked against its content), the design and reception
     trees and the project trees (Node's `Q/projects`, ours `W/projects`) must be equal, but for the deliberate
     differences of `compute_support.project_differences` (the list, sharing).
-  - Plan 0005 slice 3, Python only: a 16-point evaluation with 16 names is a library record with its bundle, but
-    it is refused as a project entry, bare or named, with 400 and the 64-electrode reason before a snapshot is
-    written; a 64-point evaluation is then saved with its names.
+  - Plan 0005 slice 4, Python only (slice 3 refused it): a 16-point evaluation (2 + 14 electrodes) with 16 names is
+    a project entry bare and with its names. The snapshots read back with their 16 points and 16 names, the summary
+    has `simulation: false`, the delivery passes Python's verifier and is rebuilt from the snapshots once the
+    workspace's annotations are gone, and the verifier refuses it once the 16-point layout carries any other number
+    of names (7, 8, 15, 17, 63, 64 or 65: one per point, not Node's 64; the 8–64 bound is `test_delivery.py`'s). A
+    64-point evaluation is saved with its 64 names beside them. With Node, the interface's reader
+    (`webapp/features/projects/research-delivery-format.mjs`) opens the same delivery with its 16 points and names.
 - `test_legacy_import.py` (`server.legacy_import` and the command):
   - `legacy_support.build_q(base)` has Node's own stores write a synthetic Q: projects through `parity/projects.mjs`
     (a project with every kind of entry, a name annotation, comparison settings and a detached snapshot; an empty
@@ -739,8 +819,8 @@ target or mirror that is not a test pytest collects (named without a parametrize
 `tests/service/`), a mirrored format still without a Node generator after its slice, and a pending or `NA` entry of
 a finished slice (`SLICES_DONE`). Every slice of phase 2 is done: `SLICES_DONE` is 10, its last slice, and
 `test_phase_2_left_nothing_pending` fails on any `pending` or `NA` entry. A Node test that is renamed, moved or
-removed changes its entry in the same commit. `python tests/service/test_node_test_map.py` prints the counts (676
-sites in 84 files: P 190, C 16, N 380, D 80, E 4, CLI 6).
+removed changes its entry in the same commit. `python tests/service/test_node_test_map.py` prints the counts (727
+sites in 88 files: P 196, C 16, N 431, D 80, E 4).
 
 ## Guards
 

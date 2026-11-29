@@ -325,3 +325,39 @@ void test('the export menu offers every format for K layouts in both languages a
   } finally { globalThis.fetch = original; }
   assert.equal(calls, 0);
 });
+
+void test('saved-layout details of a K layout draw it, offer the editor for a K search and signal simulation with its names', () => {
+  const { SavedLayoutContent } = loadUI('components/saved-layout-details.tsx');
+  const { LanguageProvider } = loadUI('components/language-provider.tsx');
+  // Plan 0005 slice 7: a K search with saved region boundaries is an editor parent; a coordinate evaluation is none.
+  const patched = record => ({ ...record, layout: { ...record.layout, regionPatchVertexIndices: [[1], [2]] } });
+  for (const locale of ['en', 'zh-CN']) for (const record of [kEvaluation(), kSearch(), patched(kEvaluation()), patched(kSearch())]) {
+    const html = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale },
+      React.createElement(SavedLayoutContent, { record, ar: 32, returnHref: '/library?ar=32' })));
+    // Plan 0005 slice 8: signal simulation takes layouts of 8 to 64 electrodes; no note says it is 64-point.
+    assert.doesNotMatch(html, /fewer than 64 channels|少于64导|only to 64-channel|仅适用于64导/);
+    assert.ok(html.includes('href="/reception?record=' + record.id + '&amp;ar=32'), record.id);
+    const named = record.electrode_annotation?.id;
+    assert.equal(html.includes('&amp;annotation_id=' + named + '&amp;returnTo='), !!named, record.id);
+    assert.doesNotMatch(html, /electrode editing and signal simulation|电极编辑与信号仿真/);
+    const editor = record.dataset_id === 'cache' && record.layout.regionPatchVertexIndices;
+    assert.equal(html.includes('href="/electrodes?parent=' + record.id + '&amp;ar=32&amp;returnTo='), !!editor, record.id);
+    assert.equal(html.includes(locale === 'en' ? '>Edit Electrodes<' : '>编辑电极<'), !!editor, record.id);
+    assert.doesNotMatch(html, /supports 3D viewing, export|支持三维查看、导出/);
+    assert.match(html, /data:image\/svg\+xml/, 'the 2D figure of the K layout');
+    if (locale === 'en') assert.doesNotMatch(html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ''), /[㐀-鿿]/);
+  }
+  const full = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: 'en' },
+    React.createElement(SavedLayoutContent, { record: fixture(), ar: 32, returnHref: '/library?ar=32' })));
+  assert.doesNotMatch(full, /fewer than 64 channels/);
+  // A K search read with saved names hands them to the editor (annotation_id); a 64-point one keeps its bare link.
+  const named = { ...patched(kSearch()), electrode_annotation: annotation('d'.repeat(64), golden.names.slice(0, 16)) };
+  const namedHtml = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: 'en' },
+    React.createElement(SavedLayoutContent, { record: named, ar: 32, returnHref: '/library?ar=32' })));
+  assert.ok(namedHtml.includes('href="/electrodes?parent=' + named.id + '&amp;ar=32&amp;annotation_id=' + 'e'.repeat(64) + '&amp;returnTo='));
+  const full64 = { ...fixture(), layout: { ...fixture().layout, regionPatchVertexIndices: [[1], [2]] }, electrode_annotation: annotation('a'.repeat(64), Array.from({ length: 64 }, (_, i) => 'N' + i)) };
+  const fullHtml = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: 'en' },
+    React.createElement(SavedLayoutContent, { record: full64, ar: 32, returnHref: '/library?ar=32' })));
+  assert.ok(fullHtml.includes('href="/electrodes?parent=' + full64.id + '&amp;ar=32&amp;returnTo='));
+  assert.doesNotMatch(fullHtml, /electrodes\?[^"]*annotation_id/);
+});

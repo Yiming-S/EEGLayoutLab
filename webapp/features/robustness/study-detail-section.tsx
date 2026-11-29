@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { RuntimeMessage } from "@/components/runtime-message";
 import { useLanguage } from "@/components/language-provider";
 import { coordinateSourceFiles } from "@/contracts/coordinate-source.mjs";
+import { OffsetTrialCoordinates } from "@/features/decision/offset-trial-coordinates";
 import type { RobustnessStudy } from "@/contracts/robustness-study";
 import {
   conductivityScenarioLabel,
@@ -43,6 +44,13 @@ export function StudyDetailSection({
   exporting: StudyExporter;
 }) {
   const { tx, date } = useLanguage();
+  // The study's design with the names of its points (8 to 64, plan 0005 slice 6) for the per-trial electrode tables.
+  const namedDesign = {
+    ...study.design,
+    ...(study.annotation.electrode_names?.length === study.design.xyz_mm.length
+      ? { electrode_names: study.annotation.electrode_names }
+      : {}),
+  };
 
   return (
     <>
@@ -83,7 +91,7 @@ export function StudyDetailSection({
             />
           </summary>
           <p className="mt-2.5 text-sm font-medium">
-            {study.design.name} · Ernie · mm
+            {study.design.name} · {study.design.xyz_mm.length} {tx("电极")} · Ernie · mm
           </p>
           {study.annotation.source_metadata && (
             <p className="mt-1 text-xs text-muted-foreground">
@@ -434,6 +442,11 @@ export function StudyDetailSection({
                           ))}
                         </tbody>
                       </table>
+                    </div>
+                  )}
+                  {study.protocol === "grid_displacements" && (
+                    <div className="mt-3">
+                      <OffsetTrialCoordinates design={namedDesign} trials={entry.summary.trials} />
                     </div>
                   )}
                 </>

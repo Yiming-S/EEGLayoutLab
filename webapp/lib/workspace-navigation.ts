@@ -4,6 +4,7 @@ import { radiusDesignLink, parseAR } from './lab-workflow.ts';
 import { safeReturnHref, type PageId } from './ui-language.ts';
 import { documentationHref } from './documentation.ts';
 import { decisionHref, parseDecisionThresholds } from './design-decision.ts';
+import { canEditRecord, editorNamesParameter } from './electrode-editor.ts';
 
 export type WorkspaceGroup = 'workspace' | 'layouts' | 'analysis' | 'findings' | 'docs';
 export type LayoutPhase = 'saved' | 'draft' | 'edited';
@@ -129,16 +130,12 @@ export function layoutCapabilities(
     record?.id === selection.id &&
     record.status === 'completed' &&
     (record.layout?.xyzMm.length ?? 0) >= 2;
-  const fixed64 = complete && record.layout?.xyzMm.length === 64;
   return {
     design: !!complete && !!radiusDesignLink(record, 90),
-    edit:
-      !!fixed64 &&
-      ['strict_area', 'cache'].includes(record.dataset_id) &&
-      !!record.layout?.regionPatchVertexIndices?.length &&
-      !record.request?.noise_model && !record.request?.data_prior,
+    // The editor (plan 0005 slice 7) and signal simulation (slice 8) take layouts of 8 to 64 electrodes.
+    edit: !!complete && canEditRecord(record),
     compare: !!complete && canCompareRecord(record),
-    reception: !!fixed64 && canSimulateRecord(record),
+    reception: !!complete && canSimulateRecord(record),
   };
 }
 export function workingPage(href: string): PageId {
@@ -240,6 +237,8 @@ export function workspaceLinks(
       target.searchParams.set(key, annotation); links[page] = target.pathname + target.search;
     }
     links.projects = '/projects?record=' + selection.id + '&annotation_id=' + annotation;
+    // The editor names the slots of a parent of 8 to 63 with them (plan 0005 slice 7); a 64-point link is unchanged.
+    if (capabilities.edit) links.electrodes += editorNamesParameter(record!.layout!.xyzMm.length, annotation);
   }
   // A layout record opens on its own page (the list redirects there), so the list
   // link names no layout record. Editor copies and signal experiments (prefixed

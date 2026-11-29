@@ -1,5 +1,6 @@
 import type { SavedRecord } from './local-library';
 import type { XYZ } from '../../contracts/layout';
+import { defaultElectrodeNames } from './design-decision.ts';
 export type { XYZ } from '../../contracts/layout';
 export type Slot = { bank_index: number; enabled: boolean };
 export type EditorRequest = {
@@ -65,6 +66,80 @@ export type EditorRecord = {
 };
 export const initialSlots = (domain: EditorDomain): Slot[] =>
   domain.original_indices.map((bank_index) => ({ bank_index, enabled: true }));
+/** One stable slot per electrode of the parent, in the parent's order: 8 to 64 (plan 0005 slice 7). */
+export const slotCount = (domain: Pick<EditorDomain, 'original_indices'>) =>
+  domain.original_indices.length;
+/**
+ * A layout the editor takes as its parent (plan 0005 slice 7), as the service lists them
+ * (`/api/electrode-editor/parents`): a completed strict-area or radius-search layout of 8 to 64 electrodes with saved
+ * region boundaries, searched under independent noise without a data prior.
+ */
+export function canEditRecord(record: SavedRecord | null | undefined) {
+  const count = record?.layout?.xyzMm.length ?? 0;
+  return (
+    !!record &&
+    record.status === 'completed' &&
+    count >= 8 &&
+    count <= 64 &&
+    ['strict_area', 'cache'].includes(record.dataset_id) &&
+    !!record.layout?.regionPatchVertexIndices?.length &&
+    !record.request?.noise_model &&
+    !record.request?.data_prior
+  );
+}
+const validNames = (names: unknown, count: number): names is string[] =>
+  Array.isArray(names) &&
+  names.length === count &&
+  names.every((name) => typeof name === 'string' && !!name.trim()) &&
+  new Set(names).size === count;
+/**
+ * The names of a parent's slots, in its order. A 64-point parent has none: its slots keep their numbers (E01 … E64).
+ * A parent of 8 to 63 takes the names its layout's page shows: the saved names it was read with (`saved`), else the
+ * nearest unused 10-05 labels of its coordinates (`defaultElectrodeNames`). A slot keeps its name when it moves.
+ */
+export function editorSlotNames(
+  domain: EditorDomain,
+  saved?: readonly string[] | null,
+): string[] | null {
+  const count = slotCount(domain);
+  if (count === 64) return null;
+  if (validNames(saved, count)) return [...saved];
+  const xyz = domain.parent.layout?.xyzMm;
+  const points = pointMap(domain);
+  return defaultElectrodeNames(
+    xyz?.length === count
+      ? xyz
+      : domain.original_indices.map((bank_index) => points.get(bank_index)!),
+  );
+}
+/** A slot's label: its name, or for a 64-point parent its two-digit number. */
+export const slotLabel = (names: readonly string[] | null, slot: number) =>
+  names?.[slot] ?? 'E' + String(slot + 1).padStart(2, '0');
+/** A slot's accessible name: its name, or for a 64-point parent E1 … E64. */
+export const slotAccessibleName = (
+  names: readonly string[] | null,
+  slot: number,
+) => names?.[slot] ?? `E${slot + 1}`;
+/** The edited layout's names: those of its active slots, in slot order; none for a 64-point parent. */
+export const editedNames = (
+  result: Pick<EditorResult, 'active_slots'>,
+  names: readonly string[] | null,
+) => (names ? result.active_slots.map((slot) => names[slot]) : null);
+/**
+ * The evaluation's JSON export: the result as the service returned it, with the active slots' names for a parent of
+ * 8 to 63 electrodes. A 64-point parent's export keeps its bytes.
+ */
+export function editorResultJSON(
+  result: EditorResult,
+  names: readonly string[] | null,
+) {
+  const active = editedNames(result, names);
+  return JSON.stringify(
+    active ? { ...result, electrode_names: active } : result,
+    null,
+    2,
+  );
+}
 export const slotKey = (slots: Slot[]) => JSON.stringify(slots);
 export const pointMap = (domain: EditorDomain) =>
   new Map(
@@ -78,7 +153,7 @@ export function draftError(
 ): 'count' | 'region' | 'spacing' | null {
   if (
     !Array.isArray(slots) ||
-    slots.length !== 64 ||
+    slots.length !== slotCount(domain) ||
     slots.some(
       (s) =>
         !s || typeof s.enabled !== 'boolean' || !Number.isInteger(s.bank_index),
@@ -133,3 +208,14 @@ export function editHistory(
 }
 export const editorLink = (parent: string, ar: number) =>
   `/electrodes?parent=${encodeURIComponent(parent)}&ar=${ar}`;
+/**
+ * The editor's address for a parent read with saved electrode names (`annotation_id`, as a layout's page has it):
+ * only a parent of 8 to 63 electrodes carries them; a 64-point parent keeps its link.
+ */
+export const editorNamesParameter = (
+  count: number,
+  annotation: string | null | undefined,
+) =>
+  count < 64 && annotation && /^[a-f0-9]{64}$/.test(annotation)
+    ? '&annotation_id=' + annotation
+    : '';

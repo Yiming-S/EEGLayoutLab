@@ -28,17 +28,19 @@ anything else (a system error, or a ``TypeError`` such as Node's refusal of a pa
 message, logged. The CSRF token of a write is checked before routing (``server.access``).
 
 An electrode-editor request (``electrode-editor``, at most 32,768 bytes) is a ``prepare`` of a library layout or an
-``evaluate`` of its 64 stable slots (``schemas.electrode_editor``); a parent the editor refuses is a 400 with Node's
-message (``jobs.editor.EditorContextError``: no saved region boundaries, a noise model, a changed parent digest, a
-changed report, another region geometry or surface admission). A receipt's view of a stored evaluation prepares its
+``evaluate`` of its stable slots, one per parent electrode: 64, or since plan 0005 slice 7 the 8 to 63 of a K-electrode
+radius layout (``schemas.electrode_editor``); a parent the editor refuses is a 400 with Node's message
+(``jobs.editor.EditorContextError``: no saved region boundaries, a noise model, a changed parent digest, a changed
+report, another region geometry or surface admission), and a slot count other than the parent's a 400 with
+``jobs.editor.SLOT_COUNT_DIFFERS``. A receipt's view of a stored evaluation prepares its
 request again, so once its parent has changed the view answers that refusal, as Node's does. Node's own editor
 routes behind these (``ElectrodeEditorService.handle``: ``Editor request too large``, ``Job expired; submit again to
 read the saved result``) never answer in its composed service, whose queue routes come first; other paths under
 ``/api/electrode-editor`` are 404 ``Unknown editor endpoint`` (``app.node_fallback``).
 
 A signal-reception request (``source-reception``, at most 4,096 bytes) is v1 without ``mode`` and v2 with it
-(``schemas.source_reception``); a layout the service refuses (not a saved 64-point layout, one searched under
-another noise model, the legacy multi-source protocol) and a context that cannot be formed (the forward bank or the
+(``schemas.source_reception``); a layout the service refuses (not a saved 64-point layout or, for v2, a saved layout
+of 8 to 63 electrodes (plan 0005 slice 8), one searched under another noise model, the legacy multi-source protocol) and a context that cannot be formed (the forward bank or the
 candidates changed, the runtime inspector failed) are a 400 with Node's message. A completed receipt's view reads
 its stored result through the identity of today (``模型或代码已更新，请重新提交`` once that changed); its original
 download is ``GET /api/community/records/<id>/result`` (``routes.community``). ``GET

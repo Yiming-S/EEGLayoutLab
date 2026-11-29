@@ -13,7 +13,7 @@ Many BCI, sleep, ambulatory, forehead, and peri-auricular (ear-EEG) applications
 Every workflow in the browser and on the command line shares the **same request normalization, scientific provenance hash, and result cache**:
 
 1. **Design, Personalize, or Import (`/design`, `/coordinates`)**: Search for optimal `8, 12, 16, 24, 32, 48, or 64` channel layouts under EEG/fMRI task priors, import 10-05 / BIDS / MNI / `.elc` / `.sfp` coordinates, or morph any `8–64` channel layout onto an individual's 3D head geometry via anthropometric sliders and front/lateral head-photo landmarks.
-2. **Refine or Select Subsets (`/electrodes`, `/channels`)**: Relocate or disable individual electrodes on a saved 64-channel layout and re-score, or select `K`-channel subsets directly from empirical EEG recording covariances.
+2. **Refine or Select Subsets (`/electrodes`, `/channels`)**: Relocate or disable individual electrodes on a saved layout of 8 to 64 electrodes and re-score, or select `K`-channel subsets directly from empirical EEG recording covariances.
 3. **Compare & Rank (`/library`, `/decision`)**: Rank candidate layouts by multi-objective Pareto dominance, adjust the **Scenario Reference Line (`τ`)** (`35%` light wearable, `60%` targeted ROI, `85%` dense array) without recomputing, and run side-by-side Scheme A vs. Scheme B comparisons.
 4. **Stress-Test & Size Hardware (`/coordinates`, `/robustness`)**: Evaluate layouts under spatially correlated noise, skull-conductivity mismatch (`skull_x0.5`, `skull_x2`), cross-session dropout/impedance/cap re-placement, multi-case batch studies (`noise_seeds`, `grid_displacements`, 11 `heads`), and adult `S / M / L` head-tier spring-plunger tolerance CAD analysis.
 5. **Simulate Signals (`/reception`)**: Inspect multi-source regional (`v1`) or single-dipole cortical (`v2`) EEG waveforms and dual 3D scalp potential topographies side by side with `standard64`.
@@ -116,17 +116,17 @@ Evaluate any existing cap, CAD layout, or digitized montage registered to the Er
 2. **Review per-electrode projection before & after scoring**:
    - Every imported coordinate is projected onto the admissible Ernie outer scalp surface. Inspect each channel's input coordinates, projected coordinates, and projection distance (`mm`); points lying more than `10 mm` off the scalp or closer than `3 mm` after cross-head mapping are flagged clearly with exact diagnostics.
    - Electrode names and coordinate-source metadata are saved privately in `<workspace>/annotations/electrode-names/` so your custom labels persist across sessions without changing numerical cache keys.
-3. **Choose evaluation condition**: Run **Evaluate** (or **Position-offset perturbation**) with configurable jitter radius (`mm`, default `6 mm`), random seed (`42`), optional noise model, skull conductivity (`skull_x0.5` / `skull_x2`), or cross-session robustness (`standard/1`: dropout, contact-impedance spread, and cap re-placement).
+3. **Choose evaluation condition**: Run **Evaluate** (or **Position-offset perturbation**) with configurable jitter radius (`mm`, default `6 mm`), random seed (`42`), optional noise model, skull conductivity (`skull_x0.5` / `skull_x2`), or cross-session robustness (dropout, contact-impedance spread, and cap re-placement; `standard/1` for 64 electrodes, `standard/2` for 8–63).
 4. **Export in standard neuroinformatics formats**: Download your design as Ernie native BIDS, MNI BIDS, MNE `.elc`, EEGLAB `.sfp`, CSV, 2D publication SVG/PNG layout figure, or full reproducibility JSON bundle.
 5. **Individual head-photo & anthropometric personalization**: In the **Individual Head Personalization** panel on `/coordinates`, select any `8–64` channel layout, adjust subject head circumference (`50–63 cm`), cephalic index (`CI`), and crown height—or upload front and lateral head photos to mark 5 surface landmarks (`Nz`, `Iz`, `LPA`, `RPA`, `Cz`)—and export personalized 3D subject coordinates (`eeg-personalized-montage/1` CSV/JSON).
 
 ### Electrode Editor (`Layout → Electrode Editor`, `/electrodes`)
 
-To prune channels or test hardware knockouts starting from a saved 64-electrode layout:
+To prune channels or test hardware knockouts starting from a saved layout of 8 to 64 electrodes (a searched layout with saved region boundaries, searched under independent noise without a data prior):
 
 1. Open a layout on `/layout` and click **Edit Electrodes** (or visit `/electrodes` and pick a parent layout).
-2. Uncheck individual electrodes (e.g., disable `E1` to test a 63-channel failure, or prune down to a custom subset) or move an electrode to another admissible vertex within its patch.
-3. Click **Evaluate and save copy**. The original 64-electrode parent record remains untouched while the edited copy is scored and linked under the parent's history.
+2. Uncheck individual electrodes (e.g., disable `E1` to test a 63-channel failure, or prune down to a custom subset) or move an electrode to another admissible vertex within its patch. The slots of a 64-electrode parent are numbered `E01`–`E64`; those of a smaller parent carry the names its layout page shows (its saved names when the editor is opened from a layout page that shows them, otherwise the default 10-05 labels) and keep them when moved.
+3. Click **Evaluate and save copy**. The parent record remains untouched while the edited copy is scored and linked under the parent's history. A parent of K electrodes keeps K slots: electrodes can be disabled, enabled again or moved within their region, but none is added beyond K.
 
 ## 7. Comparing layouts, robustness studies, and wearable S/M/L hardware sizing
 
@@ -138,9 +138,9 @@ To prune channels or test hardware knockouts starting from a saved 64-electrode 
 
 ### Multi-case batch studies & wearable S/M/L sizing (`Analysis → Robustness Studies`, `/robustness`)
 
-Alongside multi-case **Robustness Studies** ([protocol details](robustness-studies.md)) on 64-electrode designs, `/robustness` includes the **Wearable Hardware S/M/L Sizing & Plunger Tolerance** panel for any `8–64` channel layout—comparing 3-tier (`S / M / L`) shells vs. universal one-size shells across adult P10/P50/P90 and dolichocephalic/brachycephalic archetypes, computing outward spring-plunger strokes, tangential drift, and pod mount recommendations (`rigid_pod`, `spring_plunger`, `slotted_rail`) with CAD CSV/JSON export (`eeg-hardware-sizing-reference/1`). To run a multi-case forward study:
+Alongside multi-case **Robustness Studies** ([protocol details](robustness-studies.md)) on designs of 8 to 64 electrodes, `/robustness` includes the **Wearable Hardware S/M/L Sizing & Plunger Tolerance** panel for any `8–64` channel layout—comparing 3-tier (`S / M / L`) shells vs. universal one-size shells across adult P10/P50/P90 and dolichocephalic/brachycephalic archetypes, computing outward spring-plunger strokes, tangential drift, and pod mount recommendations (`rigid_pod`, `spring_plunger`, `slotted_rail`) with CAD CSV/JSON export (`eeg-hardware-sizing-reference/1`). To run a multi-case forward study:
 
-1. Start from **Coordinate Import → Create a robustness study with these coordinates**, from a saved 64-electrode layout, or directly on `/robustness`.
+1. Start from **Coordinate Import → Create a robustness study with these coordinates**, from a saved layout of 8 to 64 electrodes, or directly on `/robustness`.
 2. Pick one of the three batch protocols:
    - **`noise_seeds`**: Repeats evaluation across distinct localization-noise random seeds.
    - **`grid_displacements`**: Applies rigid tangential scalp-grid offsets to test cap placement shift sensitivity.
@@ -152,13 +152,13 @@ Alongside multi-case **Robustness Studies** ([protocol details](robustness-studi
 
 Signal Simulation lets you see how a candidate layout actually records time-domain brain activity and spatial scalp potentials compared to `standard64`:
 
-1. **Select a compatible layout**: Signal simulation requires a 64-electrode layout evaluated under the default independent-noise protocol. *(Layouts optimized specifically under spatially correlated noise or custom data priors display an explicit protocol explanation instead of a simulation link so noise assumptions are never mixed silently.)*
+1. **Select a compatible layout**: Signal simulation takes a layout of 8 to 64 electrodes searched under the default independent-noise protocol without a data prior, or a coordinate evaluation under the default protocol (no noise model, conductivity scenario or other head). *(Layouts optimized specifically under spatially correlated noise or custom data priors display an explicit protocol explanation instead of a simulation link so noise assumptions are never mixed silently.)* A layout of K < 64 electrodes is received on its own K channels with its own average reference and reconstructed onto the same 64 standard positions as a 64-electrode layout; its channels carry the names its layout page shows (its saved names when you open it from the layout page or the layout list with them, otherwise the nearest 10-05 labels). Edited layouts are not simulated.
 2. **Choose source mode**:
    - **Multi-source regional activity (`v1`)**: Available in **all** installations (both Conda package and source checkout, needing only `base`). Simulates distributed cortical activity in a chosen region (`frontal`, `temporal`, `parietal`, `occipital`, etc.) with selectable waveforms (`burst`, `oscillation`, `erp`) and artifact scaling.
    - **Single-source cortical dipole (`v2`, `dk40-six-roi-v1`)**: Selects a specific cortical source index (`0..255` frozen test sources) for high-resolution single-dipole forward comparison. Computing a *new* `v2` job requires a source checkout with SimNIBS; stored `v2` records and project deliveries open and play back in every installation.
 3. **Interactive waveform & 3D potential playback**:
    - Press **Play time marker** (or drag the **Waveform observation time** slider) to animate scalp potentials simultaneously across both 3D heads (**Reference 64** on the left, **Candidate layout** on the right).
-   - Switch **Inspect electrode** channel selectors to compare single-channel traces and SNR, and click **Export scenario JSON** to save the complete time-series and metadata payload.
+   - Switch **Inspect electrode** channel selectors to compare single-channel traces and SNR, and click **Export scenario JSON** to save the complete time-series and metadata payload (for a layout of fewer than 64 electrodes, with its channels' `electrode_names`).
 
 ## 9. Using recorded EEG: priors and channel subsets
 

@@ -1,5 +1,21 @@
 #!/usr/bin/env python3
-"""Finite-bank, parent-constrained electrode edits. Old fixed64 protocols stay intact."""
+"""Finite-bank, parent-constrained electrode edits. Old fixed64 protocols stay intact.
+
+A parent is a library layout of K = 8 to 64 electrodes with saved region boundaries: a strict-area or radius layout
+of 64 electrodes, or (plan 0005 slice 7) a radius-search layout of 8 to 63 (``electrode_count``). Its K electrodes
+are K stable slots in the parent's order, each a bank row inside the recorded admissible region of its slot's
+region. An evaluation names all K slots: a slot can be moved within its inherited region or disabled, and a disabled
+slot can be enabled again; no slot is added beyond the parent's K. At least two slots stay active, distinct and at
+least 4 mm apart.
+
+Scores are those of the fixed protocol for every K: the field and amplitude metrics of the active rows against the
+63-dimensional standard64 target (``field_metrics``), and localization with the paired physical noise of the 64
+slots of the standard64 stream (``localize``). The parent is localized with ``np.arange(K)``: its slots are the
+first K of the 64 paired physical channels, re-referenced with the Helmert contrast of K; an edited layout takes the
+active slots of that set, so an edit that keeps every slot scores exactly as its parent. A 64-electrode parent runs
+the operations of before, and its messages are unchanged; the result and provenance formats are the same for
+every K (the parent's K is the length of the request's ``slots``).
+"""
 from __future__ import annotations
 import json
 import sys
@@ -17,6 +33,7 @@ from compact_eeg.inverse_pilot import fixed_normal_scan, error_summary
 from compact_eeg.prototype_localization import _layout_noise_generator
 
 SCHEMA = 'electrode-editor/1'
+MIN_PARENT_ELECTRODES = 8  # plan 0005 slice 7: parents of 8 to 64 electrodes
 
 
 def parent_domain(parent, data, pointer, root, current_geometry_sha):
@@ -34,15 +51,20 @@ def parent_domain(parent, data, pointer, root, current_geometry_sha):
         raise ValueError('Parent region geometry or surface-admission identity differs')
     xyz = np.asarray(layout['xyzMm'], float)
     labels = np.asarray(layout['regionIndices'])
-    if xyz.shape != (64, 3) or labels.shape != (64,) or labels.dtype.kind not in 'iu':
-        raise ValueError('Parent must contain 64 recorded electrodes')
+    count = xyz.shape[0] if xyz.ndim else 0
+    if count == 64 or not MIN_PARENT_ELECTRODES <= count < 64:
+        if xyz.shape != (64, 3) or labels.shape != (64,) or labels.dtype.kind not in 'iu':
+            raise ValueError('Parent must contain 64 recorded electrodes' if count == 64
+                             else 'Parent must contain 8 to 64 recorded electrodes')
+    elif xyz.shape != (count, 3) or labels.shape != (count,) or labels.dtype.kind not in 'iu':
+        raise ValueError(f'Parent must contain {count} recorded electrodes, each with a region label')
     if not np.array_equal(np.asarray(layout['referenceXyzMm']), data['reference_xyz_mm']):
         raise ValueError('Parent and current standard64 references differ')
     patches = layout.get('regionPatchVertexIndices')
     if not patches or len(patches) != parent['region_count']:
         raise ValueError('This historical layout has no saved region boundaries; choose a current layout')
     distance, original = cKDTree(data['candidate_xyz_mm']).query(xyz)
-    if np.max(distance) > 1e-7 or len(np.unique(original)) != 64:
+    if np.max(distance) > 1e-7 or len(np.unique(original)) != len(xyz):
         raise ValueError('Parent coordinates are not in the current forward bank')
     with np.load(root / pointer['candidates'], allow_pickle=False) as g:
         vertices = g['candidate_vertex_indices']
@@ -54,15 +76,18 @@ def parent_domain(parent, data, pointer, root, current_geometry_sha):
 
 
 def validate_slots(slots, original, labels, allowed, bank_xyz):
-    if not isinstance(slots, list) or len(slots) != 64:
-        raise ValueError('The draft must retain 64 stable electrode slots')
+    """The parent's K slots (``original``), each in its inherited region, at least two active ones distinct and at
+    least 4 mm apart; returns the active slots and their bank rows."""
+    count = len(original)
+    if not isinstance(slots, list) or len(slots) != count:
+        raise ValueError(f'The draft must retain {count} stable electrode slots')
     for i, s in enumerate(slots):
         if not isinstance(s, dict) or set(s) != {'bank_index', 'enabled'} or type(s['bank_index']) is not int or type(s['enabled']) is not bool:
             raise ValueError('Invalid electrode slot')
         if s['bank_index'] not in allowed[int(labels[i])]:
             raise ValueError('Electrode is outside its inherited region')
     active = np.array([i for i, s in enumerate(slots) if s['enabled']], dtype=int)
-    if not 2 <= len(active) <= 64:
+    if not 2 <= len(active) <= count:
         raise ValueError('At least two active electrodes are required')
     indices = np.array([slots[i]['bank_index'] for i in active], dtype=int)
     if len(np.unique(indices)) != len(indices) or pdist(bank_xyz[indices]).min() < 4 - 1e-7:
@@ -134,7 +159,7 @@ def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
     progress(.25, 'Re-evaluating the reference and parent under one protocol')
     parent_metrics, sigma = field_metrics(hp[:, :dictionary_count], hb[:, :dictionary_count], data['source_area_weights'])
     ref_loc, _ = localize(hb, data, sigma, np.arange(64), request['seed'])
-    parent_loc, parent_reason = localize(hp, data, sigma, np.arange(64), request['seed'])
+    parent_loc, parent_reason = localize(hp, data, sigma, np.arange(len(original)), request['seed'])
     progress(.65, 'Evaluating the edited layout')
     edited, _ = field_metrics(hx[:, :dictionary_count], hb[:, :dictionary_count], data['source_area_weights'])
     loc, reason = localize(hx, data, sigma, active, request['seed'])

@@ -335,3 +335,41 @@ for (let i = 0; i < 260; i++) {
   };
   add(`combo-${i}`, Object.fromEntries(random() < 0.5 ? shuffle(Object.entries(fields)) : Object.entries(fields)));
 }
+
+// K-point designs (plan 0005 slice 6, decision K2) ----------------------------------------------------------------
+// Node accepts only 64 points. Python normalizes a study of a design of 8 to 63 points under the design-evaluation
+// rules in every protocol, with one electrode name per point (the nearest 10-05 labels for a coordinate source
+// without names); the variants it accepts are listed in ../divergences.json with Python's normalized study. Those
+// both refuse need no entry (tests/service/test_study_request.py checks Python's message).
+const gridK = (k, spacing = 6) => Array.from({ length: k }, (_, i) => [(i % 8) * spacing, Math.floor(i / 8) * spacing, 0]);
+const kDesign = (k, overrides = {}) =>
+  design({ name: `K${k} study`, xyz_mm: gridK(k), region_indices: Array.from({ length: k }, (_, i) => i % 2), ...overrides });
+const fourRegions = k => Array.from({ length: k }, (_, i) => i % 4);
+const K_STUDIES = {
+  'k8-four-regions': kDesign(8, { region_indices: fourRegions(8) }),
+  'k16-four-regions': kDesign(16, { region_indices: fourRegions(16) }),
+  'k16-names': kDesign(16, { electrode_names: NAMES.slice(0, 16) }),
+  'k16-source-without-names': kDesign(16, { source_metadata: SOURCES.v1 }),
+  'k63': kDesign(63),
+};
+for (const [lbl, value] of Object.entries(K_STUDIES))
+  for (const [kind, build] of Object.entries(BUILDERS)) add(`${lbl}-${kind}`, build({ design: value }));
+add('k8-noise-spatial-scenario', study({ design: kDesign(8), noise_model: NOISE.spatial20, conductivity_scenario: 'skull_x0.5' }));
+add('k16-grid-brain', gridStudy({ design: kDesign(16), noise_model: NOISE.brain }));
+add('k16-heads-names-and-source', headStudy({ design: kDesign(16, { electrode_names: NAMES.slice(0, 16), source_metadata: SOURCES.v2Labels }) }));
+add('k16-source-before-names', study({ design: { ...kDesign(16), source_metadata: SOURCES.v3Mni, electrode_names: NAMES.slice(0, 16) } }));
+add('k16-twelve-cases', study({ design: kDesign(16), cases: seeds(Array.from({ length: 12 }, (_, i) => i)) }));
+const K_STUDIES_REFUSED = {
+  'k7': study({ design: kDesign(7) }),
+  'k65': gridStudy({ design: kDesign(65) }),
+  'k16-names-15': study({ design: kDesign(16, { electrode_names: NAMES.slice(0, 15) }) }),
+  'k16-names-64': headStudy({ design: kDesign(16, { electrode_names: NAMES }) }),
+  'k16-names-repeated': gridStudy({ design: kDesign(16, { electrode_names: [...NAMES.slice(0, 15), NAMES[0]] }) }),
+  'k16-one-electrode-region': study({ design: kDesign(16, { region_indices: [...Array(15).fill(0), 1] }) }),
+  'k16-labels-15': gridStudy({ design: kDesign(16, { region_indices: Array.from({ length: 15 }, (_, i) => i % 2) }) }),
+  'k16-spacing': headStudy({ design: kDesign(16, { xyz_mm: gridK(16, 3.9) }) }),
+  'k16-source-invalid': study({ design: kDesign(16, { source_metadata: {} }) }),
+  'k16-grid-radius4': gridStudy({ design: kDesign(16), cases: [{ seed: 42, radius_mm: 4 }] }),
+  'k16-heads-scenario': headStudy({ design: kDesign(16), conductivity_scenario: 'skull_x2' }),
+};
+for (const [lbl, value] of Object.entries(K_STUDIES_REFUSED)) add(`${lbl}-refused`, value);

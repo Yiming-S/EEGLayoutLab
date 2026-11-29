@@ -3,9 +3,9 @@ README.md).
 
 ``fixture(request, layout)`` is check-source-reception.mjs's ``result()`` for any canonical request: v1, or v2's
 three modes with or without the atlas definition (the fields check-cross-region-contract.mjs's ``fixtureResult``
-adds), on the record's frozen layout, so the contract's validators accept it. Its source (``FIXTURE_SOURCE``) is
-also the body of ``FAKE_WORKER``, the stand-in for both reception workers: it reads ``{request, record}`` and writes
-that result to ``--output``, or fails or holds as ``R/stub/worker-mode.txt`` says; with ``--catalog`` it prints
+adds), on the record's frozen layout, so the contract's validators accept it (a layout of 8 to 63 points gets that
+many received candidate channels). Its source (``FIXTURE_SOURCE``) is also the body of ``FAKE_WORKER``, the
+stand-in for both reception workers: it reads ``{request, record}`` and writes that result to ``--output``, or fails or holds as ``R/stub/worker-mode.txt`` says; with ``--catalog`` it prints
 ``R/stub/catalog.txt`` (``exit:<n>``: fails with that code). ``Fixture`` is the test's ``fixture()``: a context stub
 whose ``bump()`` changes the key, the radius queue sharing the slot, and fake children.
 
@@ -83,6 +83,10 @@ def fixture(request, layout):
     """A result the validators accept for the canonical ``request`` and the record's frozen ``layout``."""
     matrix = [[1] * 400 for _ in range(64)]
     traces = {name: matrix for name in TRACES}
+    # A K-electrode layout (8 to 63 points) receives K candidate channels; its reconstructions stay 64.
+    k = len(layout['xyzMm']) if isinstance(layout.get('xyzMm'), list) else 64
+    received = traces if not 8 <= k < 64 else {
+        name: matrix if name.startswith('reconstructed_') else [[1] * 400 for _ in range(k)] for name in TRACES}
     mode = request.get('mode')
     scale = request['artifact_scale']
     result = {
@@ -92,7 +96,7 @@ def fixture(request, layout):
         'layout': {name: [list(row) if isinstance(row, list) else row for row in layout[name]]
                    for name in ('xyzMm', 'referenceXyzMm', 'regionIndices') if name in layout},
         'source': {'xyz_mm': [[1, 2, 3]]},
-        'waveforms': {'time_s': [i / 50 for i in range(400)], 'baseline': traces, 'candidate': traces},
+        'waveforms': {'time_s': [i / 50 for i in range(400)], 'baseline': traces, 'candidate': received},
         'conditions': [score(c, 0 if c == 'clean' else scale) for c in ('clean', 'ecg', 'eog', 'mixed')],
         'strength_curve': [score('clean', 0)] + [score(c, s) for c in ('ecg', 'eog', 'mixed')
                                                  for s in (0, 0.5, 1, 2, 4)],

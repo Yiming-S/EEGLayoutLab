@@ -16,6 +16,11 @@ export const FIELD_LAYERS: [FieldLayer, string][] = [
   ['reconstruction', '重建电位（标准64目标）'],
   ['residual', '重建残差（重建−真值）'],
 ];
+/**
+ * Each side's electrode values over the preview, on its own channels (the standard64 side's 64, the candidate's K of
+ * 8 to 64, plan 0005 slice 8), or for the reconstruction and its residual on the 64 standard target positions; one
+ * colour limit spans both sides.
+ */
 export function fieldFrames(
   result: SourceResult,
   condition: SourceCondition,
@@ -23,7 +28,7 @@ export function fieldFrames(
 ) {
   const target = layer === 'reconstruction' || layer === 'residual';
   const sides = (['baseline', 'candidate'] as const).map((side) =>
-    Array.from({ length: 64 }, (_, ch) =>
+    Array.from({ length: target ? 64 : result.waveforms[side].brain_uv.length }, (_, ch) =>
       combinedTrace(result.waveforms[side], ch, condition, target).map(
         (v, t) =>
           layer === 'residual'

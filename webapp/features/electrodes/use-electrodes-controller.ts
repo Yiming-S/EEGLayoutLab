@@ -7,7 +7,7 @@ import { useLanguage } from '@/components/language-provider';
 import { ApiError, followTask, submitTask, cancelTask, readTask, type TaskConnection, apiFetch } from '@/client/task-client';
 
 import { parseAR } from '@/lib/lab-workflow';
-import type { SavedSummary } from '@/lib/local-library';
+import type { SavedRecord, SavedSummary } from '@/lib/local-library';
 import {
   initialSlots,
   pointMap,
@@ -15,6 +15,10 @@ import {
   editHistory,
   slotKey,
   editorLink,
+  editorNamesParameter,
+  editorResultJSON,
+  editorSlotNames,
+  slotCount,
   type Slot,
   type EditorDomain,
   type EditorRequest,
@@ -32,6 +36,40 @@ const failure = (key: string) =>
     : key === 'region'
       ? '点位必须位于其原区域候选列表内。'
       : '操作未应用：启用电极之间需至少4 mm间距。';
+type SlotNames = { names: string[] | null; annotation?: string };
+/**
+ * The names of a parent's slots (plan 0005 slice 7): none for 64 points; for 8 to 63 the names the layout's page shows,
+ * i.e. the saved names the editor's address names for this parent (`annotation_id`, read as the layout page reads
+ * them), else the default 10-05 labels of its coordinates. A 64-point parent issues no request.
+ */
+async function parentSlotNames(domain: EditorDomain): Promise<SlotNames & { unread?: boolean }> {
+  if (slotCount(domain) === 64) return { names: null };
+  const q = new URLSearchParams(window.location.search),
+    id = domain.parent.id,
+    annotation = q.get('parent') === id ? q.get('annotation_id') : null;
+  if (!annotation || !/^[a-f0-9]{64}$/.test(annotation))
+    return { names: editorSlotNames(domain) };
+  try {
+    const response = await apiFetch(
+      '/api/local-compute/library/' + id + '?annotation_id=' + annotation,
+      { cache: 'no-store' },
+    );
+    if (!response.ok) throw new Error('names');
+    const { record } = (await response.json()) as { record?: SavedRecord };
+    const saved =
+      record?.id === id &&
+      record.electrode_annotation?.id === annotation &&
+      record.electrode_annotation.record_id === id
+        ? record.electrode_annotation.electrode_names
+        : null;
+    const names = editorSlotNames(domain, saved);
+    if (saved && JSON.stringify(names) === JSON.stringify(saved))
+      return { names, annotation };
+  } catch {
+    // The default labels below, with a notice.
+  }
+  return { names: editorSlotNames(domain), unread: true };
+}
 
 export function useElectrodesController() {
   const { tx, locale, date } = useLanguage();
@@ -42,6 +80,7 @@ export function useElectrodesController() {
   const [history, setHistory] = useState<EditHistory>(blank),
     [selection, setSelection] = useState<number[]>([]);
   const [savedDraftKey, setSavedDraftKey] = useState('');
+  const [named, setNamed] = useState<SlotNames>({ names: null });
   const [editMode, setEditMode] = useState(false),
     [ar, setAr] = useState(90),
     [candidate, setCandidate] = useState('');
@@ -175,7 +214,12 @@ export function useElectrodesController() {
         }
         if (draftError(values, d))
           throw new Error('Saved electrode draft is invalid');
+        const names = await parentSlotNames(d);
+        if (!alive.current) return;
+        if (names.unread)
+          setNotice('所选电极名称无法读取，已使用默认10-05名称。');
         setDomain(d);
+        setNamed({ names: names.names, annotation: names.annotation });
         setDigest(j.parent_digest!);
         setHistory({ past: [], present: values, future: [] });
         setSavedDraftKey(slotKey(values));
@@ -183,7 +227,11 @@ export function useElectrodesController() {
         setSelection([]);
         setLastResult(null);
         setEditMode(false);
-        const href = new URL(editorLink(id, ar), window.location.origin);
+        const href = new URL(
+          editorLink(id, ar) +
+            editorNamesParameter(slotCount(d), names.annotation),
+          window.location.origin,
+        );
         if (saved) href.searchParams.set('editorRecord', saved.key);
         const origin = new URLSearchParams(window.location.search).get(
           'returnTo',
@@ -269,6 +317,11 @@ export function useElectrodesController() {
         : [slot],
     );
   }, []);
+  // Every slot of the parent, active or removed: 64 or the parent's 8 to 63.
+  const selectAll = useCallback(
+    () => setSelection(slots.map((_, i) => i)),
+    [slots],
+  );
   const move = useCallback(
     (slot: number, bank_index: number) =>
       commit(slots.map((s, i) => (i === slot ? { ...s, bank_index } : s))),
@@ -377,14 +430,24 @@ export function useElectrodesController() {
         const values = saved?.request.slots ?? initialSlots(d);
         if (draftError(values, d))
           throw new Error('Saved electrode draft is invalid');
+        const names = await parentSlotNames(d);
+        if (!alive.current) return;
+        if (names.unread)
+          setNotice('所选电极名称无法读取，已使用默认10-05名称。');
         setDomain(d);
+        setNamed({ names: names.names, annotation: names.annotation });
         setDigest(completed.parent_digest!);
         setParentId(d.parent.id);
         setHistory({ past: [], present: values, future: [] });
         setSelection([]);
         setLastResult(null);
         setSavedDraftKey(slotKey(values));
-        window.history.replaceState(null, '', editorLink(d.parent.id, ar));
+        window.history.replaceState(
+          null,
+          '',
+          editorLink(d.parent.id, ar) +
+            editorNamesParameter(slotCount(d), names.annotation),
+        );
       } else {
         setLastResult(completed.result as EditorResult);
         setSavedDraftKey(
@@ -444,7 +507,9 @@ export function useElectrodesController() {
   };
   const exportResult = () => {
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }),
+      new Blob([editorResultJSON(result!, named.names)], {
+        type: 'application/json',
+      }),
     );
     const a = document.createElement('a');
     a.href = url;
@@ -464,6 +529,9 @@ export function useElectrodesController() {
     setHistory,
     selection,
     setSelection,
+    selectAll,
+    names: named.names,
+    annotation: named.annotation,
     editMode,
     setEditMode,
     ar,

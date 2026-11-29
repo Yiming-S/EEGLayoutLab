@@ -14,7 +14,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { editorLink } from '@/lib/electrode-editor';
+import {
+  editorLink,
+  editorNamesParameter,
+  slotCount,
+} from '@/lib/electrode-editor';
 import {
   localizedEditorParentTitle,
   localizedRecordTitle,
@@ -43,6 +47,9 @@ export default function ElectrodesPage() {
     setHistory,
     selection,
     setSelection,
+    selectAll,
+    names,
+    annotation,
     editMode,
     setEditMode,
     ar,
@@ -77,6 +84,8 @@ export default function ElectrodesPage() {
     exportResult,
   } = useElectrodesController();
   const { confirm, dialog } = useConfirmDialog();
+  // The parent's slot count: 64, or 8 to 63 since plan 0005 slice 7.
+  const parentCount = domain ? slotCount(domain) : null;
   const switchLayout = async (
     id: string,
     record?: Parameters<typeof loadLayout>[1],
@@ -109,6 +118,7 @@ export default function ElectrodesPage() {
         returnHref={
           domain
             ? editorLink(domain.parent.id, ar) +
+              editorNamesParameter(slotCount(domain), annotation) +
               (!originalLayout ? '&resume=1' : '')
             : '/electrodes?ar=' + ar
         }
@@ -119,7 +129,11 @@ export default function ElectrodesPage() {
             {tx('电极编辑：调整点位与启用数量')}
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            {tx('从已有布局创建副本。原区域边界不变，原始64点记录不被覆盖。')}
+            {tx(
+              parentCount === null
+                ? '从已有布局创建副本。原区域边界不变，原布局记录不被覆盖。'
+                : `从已有布局创建副本。原区域边界不变，原始${parentCount}点记录不被覆盖。`,
+            )}
           </p>
         </header>
         <DataReadinessNotice scope="electrodes" className="mb-4" />
@@ -275,6 +289,7 @@ export default function ElectrodesPage() {
                     domainMode="whole_surface"
                     radiusCm={3.5}
                     recordedLayout={layout}
+                    electrodeNames={names ?? undefined}
                     editor={editor}
                   />
                 </Suspense>
@@ -291,6 +306,8 @@ export default function ElectrodesPage() {
                 slots={slots}
                 selection={selection}
                 setSelection={setSelection}
+                selectAll={selectAll}
+                names={names}
                 select={select}
                 commit={commit}
                 history={history}
@@ -308,6 +325,7 @@ export default function ElectrodesPage() {
             <EditorComparisonSection
               result={result}
               activeCount={activeCount}
+              parentCount={slotCount(domain)}
               ar={ar}
               cached={job?.cached}
               exportResult={exportResult}

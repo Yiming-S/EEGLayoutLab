@@ -40,7 +40,7 @@ from .design_support import (  # noqa: E402
     done, parity_cases, perturbation, record_tree, robust_result, run_node, run_python, worker_root,
 )
 from .key_parity_support import needs_node  # noqa: E402
-from .library_support import robustness_block  # noqa: E402
+from .library_support import k_robustness_block, robustness_block  # noqa: E402
 from .radius_support import SETTLE, Spawner, until  # noqa: E402
 
 
@@ -705,6 +705,80 @@ def test_k_point_requests_are_accepted_in_their_canonical_form(count, regions):
         assert canonical({**raw, **extra}) == {**request, **extra}
 
 
+@pytest.mark.parametrize('count, radius', [(8, 3), (16, 6), (12, 10), (63, 6)])
+def test_k_point_grid_displacements_are_accepted_since_slice_5(count, radius):
+    """Plan 0005 slice 5: a K-point grid displacement keeps the canonical form of a K-point evaluation with its action,
+    with any noise model or data prior; Node refuses it with its 64-point message."""
+    from eeglayoutlab.jobs.design_result import design_refusal, node_refusal
+    from eeglayoutlab.schemas.registry import REQUEST_FORMATS
+
+    raw = k_request(count, action='perturb', radius_mm=radius)
+    request = canonical(raw)
+    assert request == {**canonical(k_request(count, radius_mm=radius)), 'action': 'perturb'}
+    assert list(request) == ['action', 'design', 'radius_mm', 'seed']
+    assert design_refusal(raw) is None and node_refusal(raw) == '需要64个互异的有限坐标'
+    assert REQUEST_FORMATS['design-evaluation'].normalize(raw) == {'request': request}
+    for extra in ({'noise_model': {'kind': 'spatial', 'rho': 0.5, 'length_mm': 20}},
+                  {'noise_model': {'kind': 'brain_background', 'fraction': 0.5}},
+                  {'data_prior': {'region_gain': [1] * 7, 'rho': 0, 'length_mm': None}}):
+        assert canonical({**raw, **extra}) == {**request, **extra}
+
+
+def k_trial(request: dict, position: int, **members: Any) -> dict:
+    """An unchanged displacement trial of a K-point request (``perturbation`` with one point per design point)."""
+    points = [list(p) for p in request['design']['xyz_mm']]
+    return perturbation(position, **{'xyz_mm': points, 'requested_xyz_mm': points,
+                                     'region_indices': request['design']['region_indices'],
+                                     'candidate_bank_indices': list(range(len(points))), **members})
+
+
+@pytest.mark.parametrize('count', [8, 16, 63])
+def test_a_k_point_displacement_result_has_one_point_per_design_point_in_each_trial(count):
+    request = canonical(k_request(count, action='perturb'))
+    points = request['design']['xyz_mm']
+    result = k_result(request, trials=[k_trial(request, i) for i in range(4)])
+    validate_design_result(result, request)
+    moved = [[x + 1, y, z] for x, y, z in points]
+    shifted = k_result(request, trials=[k_trial(request, i, xyz_mm=moved, actual_max_mm=1, actual_mean_mm=1,
+                                                 unchanged_fraction=0, target_error_max_mm=1) for i in range(4)])
+    validate_design_result(shifted, request)
+    half = [[x + 1, y, z] if i % 2 else [x, y, z] for i, (x, y, z) in enumerate(points)]
+    odd = count // 2  # the points moved by 1 mm
+    validate_design_result(k_result(request, trials=[k_trial(request, i, xyz_mm=half, actual_max_mm=1, actual_mean_mm=odd / count,
+        unchanged_fraction=(count - odd) / count, target_error_max_mm=1, minimum_chord_distance_mm=5) for i in range(4)]), request)
+    for change, message in (
+        ({'xyz_mm': DESIGN['xyz_mm']}, '偏移坐标或区域标签无效'),  # Node's 64 points
+        ({'xyz_mm': points[:-1]}, '偏移坐标或区域标签无效'),
+        ({'requested_xyz_mm': points + [[100, 100, 100]]}, '偏移坐标或区域标签无效'),
+        ({'candidate_bank_indices': list(range(64))}, '偏移坐标或区域标签无效'),
+        ({'candidate_bank_indices': [0] * count}, '偏移坐标或区域标签无效'),
+        ({'candidate_bank_indices': list(range(60, 60 + count))}, '偏移坐标或区域标签无效'),  # past candidate_count 64
+        ({'region_indices': DESIGN['region_indices']}, '偏移坐标或区域标签无效'),
+        ({'xyz_mm': [points[0]] + points[:-1]}, '偏移坐标或区域标签无效'),  # a repeated point
+        ({'unchanged_fraction': 1 - 1 / count}, '偏移几何量与坐标不一致'),
+        ({'actual_mean_mm': 1 / count}, '偏移几何量与坐标不一致'),
+        ({'actual_max_mm': 7, 'xyz_mm': [[x + 7, y, z] for x, y, z in points], 'actual_mean_mm': 7, 'unchanged_fraction': 0,
+          'target_error_max_mm': 7}, '偏移结果无效'),  # beyond the 6 mm radius
+    ):
+        bad = copy.deepcopy(result)
+        bad['trials'][1].update(change)
+        with pytest.raises(DesignResultError) as caught:
+            validate_design_result(bad, request)
+        assert str(caught.value) == message, change
+    # The trial count and the rejected-trial rules are the same as at 64.
+    with pytest.raises(DesignResultError, match='^偏移试验不完整$'):
+        validate_design_result(k_result(request, trials=[k_trial(request, i) for i in range(3)]), request)
+    rejected = copy.deepcopy(result)
+    rejected['trials'][2].update(status='geometry_rejected', field_relative=None, fixed_estimator_field_relative=None)
+    validate_design_result(rejected, request)
+    rejected['trials'][2]['field_relative'] = 1
+    with pytest.raises(DesignResultError, match='^几何失败不能携带评分$'):
+        validate_design_result(rejected, request)
+    # A 64-point displacement still takes 64 points per trial.
+    with pytest.raises(DesignResultError, match='^偏移坐标或区域标签无效$'):
+        validate_design_result({**baseline_result(), 'request': PERTURB, 'trials': [k_trial(request, i) for i in range(4)]}, PERTURB)
+
+
 K_REFUSALS = [
     ('7 points', k_request(7), '需要8–64个互异的有限坐标'),
     ('65 points', {**REQUEST, 'design': {**k_design(65), 'region_indices': [i % 2 for i in range(65)]}},
@@ -722,15 +796,28 @@ K_REFUSALS = [
     ('one-based', k_request(16, [1 + i % 2 for i in range(16)]), '区域编号错误'),
     ('spacing', {**REQUEST, 'design': {**k_design(16), 'xyz_mm': [[i * 3.9, 0, 0] for i in range(16)]}},
      '最小直线点距需达到4 mm'),
-    ('perturb', k_request(16, action='perturb'), '网格偏移目前只用于64点布局'),
-    ('perturb at 63', k_request(63, action='perturb', radius_mm=10), '网格偏移目前只用于64点布局'),
-    ('robustness', k_request(16, robustness='standard/1'), '稳健性评价目前只用于64点布局'),
-    ('robustness at 63', k_request(63, robustness='standard/1'), '稳健性评价目前只用于64点布局'),
+    # Session robustness of a K-point design uses standard/2 (slice 6); standard/1 stays the 64-point protocol.
+    ('robustness', k_request(16, robustness='standard/1'), '少于64点的布局使用稳健性协议standard/2'),
+    ('robustness at 63', k_request(63, robustness='standard/1'), '少于64点的布局使用稳健性协议standard/2'),
+    ('robustness at 8', k_request(8, robustness='standard/1'), '少于64点的布局使用稳健性协议standard/2'),
     # Node's option checks come first, as at 64; then the action, radius and seed before the K rules.
     ('perturb with robustness', k_request(16, action='perturb', robustness='standard/1'),
      '稳健性评价只用于坐标评价，不用于网格偏移'),
+    ('perturb with standard/2', k_request(16, action='perturb', robustness='standard/2'),
+     '稳健性评价只用于坐标评价，不用于网格偏移'),
+    ('standard/2 with a head', k_request(16, robustness='standard/2', head_id='ixi002'),
+     '稳健性评价只定义在Ernie名义头模上，不与电导率情景或其他头模同时使用'),
+    ('standard/2 with a scenario', k_request(16, robustness='standard/2', conductivity_scenario='skull_x2'),
+     '稳健性评价只定义在Ernie名义头模上，不与电导率情景或其他头模同时使用'),
     ('perturb with a bad radius', k_request(16, action='perturb', radius_mm=4), '计算动作、偏移或种子无效'),
-    ('unknown robustness', k_request(16, robustness='standard/2'), '不支持的稳健性协议'),
+    ('perturb with a head', k_request(16, action='perturb', head_id='ixi002'), '其他头模只用于坐标评价，不用于网格偏移'),
+    ('perturb with a scenario', k_request(16, action='perturb', conductivity_scenario='skull_x2'),
+     '电导率情景只用于坐标评价，不用于网格偏移'),
+    ('unknown robustness', k_request(16, robustness='standard/3'), '不支持的稳健性协议'),
+    ('robustness true', k_request(16, robustness=True), '不支持的稳健性协议'),
+    # Below 8 points standard/2 is no protocol (the option checks come first); standard/1 meets the K rules.
+    ('a 7-point standard/2 request', k_request(7, robustness='standard/2'), '不支持的稳健性协议'),
+    ('a 7-point standard/1 request', k_request(7, robustness='standard/1'), '需要8–64个互异的有限坐标'),
     ('prior with head', k_request(16, data_prior={'region_gain': [1] * 7, 'rho': 0, 'length_mm': None},
                                   head_id='ixi002'), '数据先验只定义在Ernie头模上'),
 ]
@@ -777,11 +864,33 @@ def test_64_point_requests_keep_nodes_refusals_and_messages():
                 canonical(raw)
 
 
-def test_robustness_studies_keep_64_point_designs():
-    """Studies take Node's designs only until slice 6: ``k_channels=False`` refuses a K-point design with Node's
-    message, and so does ``normalize_study_input``."""
+@pytest.mark.parametrize('count, regions', [(8, None), (16, [i % 4 for i in range(16)]), (63, None)])
+def test_k_point_robustness_requests_take_standard2(count, regions):
+    """Slice 6: a K-point design takes ``robustness: 'standard/2'`` under standard/1's conditions (an evaluation on
+    Ernie without a conductivity scenario), with any noise model or data prior; the canonical request keeps it."""
+    from eeglayoutlab.jobs.design_result import design_refusal, node_refusal
+    from eeglayoutlab.schemas.design_evaluation import canonical_json
+    from eeglayoutlab.schemas.registry import REQUEST_FORMATS
+
+    for extra in ({}, {'noise_model': {'kind': 'spatial', 'rho': 0.5, 'length_mm': 20}},
+                  {'noise_model': {'kind': 'brain_background', 'fraction': 0.5}},
+                  {'data_prior': {'region_gain': [1] * 7, 'rho': 0, 'length_mm': None}}):
+        raw = k_request(count, regions, robustness='standard/2', **extra)
+        request = canonical(raw)
+        assert request['robustness'] == 'standard/2'
+        assert list(request) == list(canonical({**ROBUST, **extra}))  # Node's key order, as at 64
+        assert canonical_json(request) == jsjson.stringify(request) == canonical_json(raw)
+        # Node knows standard/1 only and checks the options before the coordinates.
+        assert design_refusal(raw) is None and node_refusal(raw) == '不支持的稳健性协议'
+        assert REQUEST_FORMATS['design-evaluation'].normalize(raw) == {'request': request}
+        assert canonical(request) == request
+
+
+def test_k_point_robustness_studies_are_normalized():
+    """Studies take K-point designs from slice 6 in every protocol (``normalize_study_input``), while
+    ``k_channels=False`` still refuses a K-point design with Node's message."""
     from eeglayoutlab.jobs.design_result import normalize_design_request
-    from eeglayoutlab.jobs.studies import StudyError, normalize_study_input
+    from eeglayoutlab.jobs.studies import normalize_study_input
 
     assert normalize_design_request(REQUEST, k_channels=False) == canonical(REQUEST)
     with pytest.raises(DesignResultError, match='^需要64个互异的有限坐标$'):
@@ -789,8 +898,9 @@ def test_robustness_studies_keep_64_point_designs():
     for protocol, cases in (('noise_seeds', [{'seed': 1, 'radius_mm': 6}]),
                             ('heads', [{'head_id': 'ixi002', 'seed': 1, 'radius_mm': 6}]),
                             ('grid_displacements', [{'seed': 1, 'radius_mm': 6}])):
-        with pytest.raises(StudyError, match='^需要64个互异的有限坐标$'):
-            normalize_study_input({'protocol': protocol, 'design': k_design(16), 'cases': cases})
+        study = normalize_study_input({'protocol': protocol, 'design': k_design(16), 'cases': cases})
+        assert study['design'] == canonical(k_request(16))['design']
+        assert [request['design'] for request in study['requests']] == [study['design']]
 
 
 def test_a_k_point_result_has_one_evaluated_point_per_design_point():
@@ -808,11 +918,19 @@ def test_a_k_point_result_has_one_evaluated_point_per_design_point():
         validate_design_result(k_result(request, evaluated_xyz_mm=moved, projection_max_mm=1), request)
         with pytest.raises(DesignResultError, match='^投影距离与实际坐标不一致$'):
             validate_design_result(k_result(request, evaluated_xyz_mm=moved), request)
-        # A K result carries no trials and no robustness block: neither can be requested.
+        # A K evaluation carries no trials (a displacement does, below) and no robustness block unless requested.
         with pytest.raises(DesignResultError, match='^偏移试验不完整$'):
             validate_design_result(k_result(request, trials=[perturbation(0)]), request)
-        with pytest.raises(DesignResultError, match='^稳健性结果无效$'):
-            validate_design_result(k_result(request, robustness=robustness_block()), request)
+        for block in (robustness_block(), k_robustness_block(count)):
+            with pytest.raises(DesignResultError, match='^稳健性结果无效$'):
+                validate_design_result(k_result(request, robustness=block), request)
+        # Requested, the block is standard/2's for K points (slice 6).
+        robust = canonical(k_request(count, robustness='standard/2'))
+        validate_design_result(k_result(robust, robustness=k_robustness_block(count)), robust)
+        validate_design_result(k_result(robust, robustness=k_robustness_block(count, table=False)), robust)
+        for block in (None, robustness_block(), k_robustness_block(count - 1 if count > 8 else 9)):
+            with pytest.raises(DesignResultError, match='^稳健性结果无效$'):
+                validate_design_result(k_result(robust, **({} if block is None else {'robustness': block})), robust)
         with pytest.raises(DesignResultError, match='身份错误'):
             validate_design_result(k_result(canonical(k_request(count, seed=7))), request)
     # 64 points are unchanged: 63 evaluated points fail.
@@ -822,7 +940,8 @@ def test_a_k_point_result_has_one_evaluated_point_per_design_point():
 
 def test_a_k_point_evaluation_runs_through_the_service(tmp_path):
     """A K-point request is submitted, runs on the fake child with its own canonical request as input, and its
-    K-point result is cached and found again."""
+    K-point result is cached and found again; so are its grid displacement (slice 5) and its standard/2 robustness
+    (slice 6), while standard/1 is refused before a child starts."""
     async def scenario():
         fixture = Fixture(tmp_path)
         service, children = fixture.service, fixture.children
@@ -836,9 +955,31 @@ def test_a_k_point_evaluation_runs_through_the_service(tmp_path):
             await done(service)
             cached = await service.submit(k_request(16))
             assert cached['job']['cached'] is True and cached['job']['result']['evaluated_xyz_mm'] == request['design']['xyz_mm']
-            with pytest.raises(DesignResultError, match='^网格偏移目前只用于64点布局$'):
-                await service.submit(k_request(16, action='perturb'))
+            with pytest.raises(DesignResultError, match='^少于64点的布局使用稳健性协议standard/2$'):
+                await service.submit(k_request(16, robustness='standard/1'))
             assert len(children) == 1
+            # A grid displacement of the same design runs (slice 5) with four trials of 16 points.
+            moved = canonical(k_request(16, action='perturb'))
+            second = await service.submit(k_request(16, action='perturb'))
+            assert second['job']['status'] == 'running' and len(children) == 2
+            assert jsjson.parse(b''.join(children[1].inputs).decode('utf-8')) == moved
+            result = k_result(moved, trials=[k_trial(moved, i) for i in range(4)])
+            children[1].stdout(jsjson.stringify({'type': 'result', 'result': result}) + '\n')
+            children[1].close(0)
+            await done(service)
+            again = await service.submit(k_request(16, action='perturb'))
+            assert again['job']['cached'] is True and again['job']['result']['trials'] == result['trials']
+            # Session robustness of the same design under standard/2 (slice 6).
+            robust = canonical(k_request(16, robustness='standard/2'))
+            third = await service.submit(k_request(16, robustness='standard/2'))
+            assert third['job']['status'] == 'running' and len(children) == 3
+            assert jsjson.parse(b''.join(children[2].inputs).decode('utf-8')) == robust
+            result = k_result(robust, robustness=k_robustness_block(16))
+            children[2].stdout(jsjson.stringify({'type': 'result', 'result': result}) + '\n')
+            children[2].close(0)
+            await done(service)
+            again = await service.submit(k_request(16, robustness='standard/2'))
+            assert again['job']['cached'] is True and again['job']['result']['robustness'] == result['robustness']
         finally:
             service.dispose()
     run(scenario())

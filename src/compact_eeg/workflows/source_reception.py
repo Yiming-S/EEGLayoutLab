@@ -3,6 +3,24 @@
 This workflow is independently fingerprinted. The radius-optimization cache
 hashes the numerical core, not this workflows subpackage.
 There is no FEM calculation, layout optimization, or nearest-electrode remapping.
+
+The baseline is always the 64-electrode standard64 layout. Its v1 requests
+(``load_inputs``) take 64-electrode candidates only. The numerical functions
+also take a candidate of K = 8 to 63 electrodes (plan 0005 slice 8), which
+version 2 passes for a K-electrode layout:
+
+- the candidate has its own common average over its K rows, so K - 1
+  independent reference-free dimensions (the Helmert contrast of K);
+- its decoder maps those K - 1 contrasts to the same 63-dimensional clean
+  standard64 target (``fit_decoders``), so the reconstruction target and the
+  baseline side are those of a 64-electrode candidate;
+- its sensor noise has the same physical sigma and takes the first K rows of
+  the candidate's 64-row noise stream (``generate_latents``), so the 64-row
+  stream and every other draw stay as they are;
+- the ECG/EOG maps are the same analytic functions at its K coordinates, with
+  the standard64 calibration (``artifact_maps``).
+
+A 64-electrode candidate runs the operations of before.
 """
 from __future__ import annotations
 
@@ -37,6 +55,8 @@ REGION_ANCHORS_MM = {
 }
 CONDITIONS = ("clean", "ecg", "eog", "mixed")
 COMPONENTS = ("brain", "ecg", "eog", "noise")
+# Plan 0005 slice 8: a candidate of 8 to 64 electrodes against the 64-electrode standard64 baseline.
+MIN_CANDIDATE_ELECTRODES = 8
 
 
 def sha256_file(path: Path) -> str:
@@ -71,6 +91,16 @@ def average_reference(x: np.ndarray) -> np.ndarray:
     if a.ndim != 2 or not np.all(np.isfinite(a)):
         raise ValueError("Signals must be finite channel-by-time/column arrays")
     return a - a.mean(axis=0, keepdims=True)
+
+
+def candidate_count(baseline_h: np.ndarray, candidate_h: np.ndarray) -> int:
+    """The candidate's electrode count K: its rows when it has 8 to 63 over the columns of a two-dimensional
+    baseline field, else 64, for which every check of before applies unchanged."""
+    b, x = np.asarray(baseline_h), np.asarray(candidate_h)
+    if (b.ndim == 2 and x.ndim == 2 and MIN_CANDIDATE_ELECTRODES <= x.shape[0] < 64
+            and x.shape[1] == b.shape[1]):
+        return int(x.shape[0])
+    return 64
 
 
 def helmert(n: int = 64) -> np.ndarray:
@@ -190,16 +220,27 @@ def fit_decoders(baseline_h: np.ndarray, candidate_h: np.ndarray, area_weights: 
     series, test covariance, ECG or EOG. Both decoders target the same clean,
     average-referenced standard-64 field. The full-rank 63D Helmert system avoids
     treating 64 average-referenced channels as independent observations.
+
+    A candidate of K = 8 to 63 electrodes is observed through the K - 1
+    Helmert contrasts of its own common average, with the same white noise
+    (unit variance after the shared scaling) in each; its decoder (64 x K) maps
+    them to the 63 standard64 target contrasts. The signal scale stays the
+    baseline's. A 64-row candidate runs the operations of before.
     """
     b, x = np.asarray(baseline_h, float), np.asarray(candidate_h, float)
     w = np.asarray(area_weights, float)
-    if b.ndim != 2 or b.shape[0] != 64 or x.shape != b.shape or w.shape != (b.shape[1],):
+    k = candidate_count(b, x)
+    if k < 64:
+        if b.shape[0] != 64 or w.shape != (b.shape[1],):
+            raise ValueError(f"Decoder dictionary must be a 64-channel baseline and a {k}-channel candidate over the same sources and one area weight per source")
+    elif b.ndim != 2 or b.shape[0] != 64 or x.shape != b.shape or w.shape != (b.shape[1],):
         raise ValueError("Decoder dictionary must be matching 64-channel matrices and one area weight per source")
     if not all(np.all(np.isfinite(a)) for a in (b, x, w)) or np.any(w < 0) or w.sum() <= 0:
         raise ValueError("Invalid decoder dictionaries or nonnegative area weights")
     w = w / w.sum()
     contrast = helmert()
-    hb, hx = contrast @ b, contrast @ x
+    candidate_contrast = contrast if k == 64 else helmert(k)
+    hb, hx = contrast @ b, candidate_contrast @ x
     signal_std = float(SOURCE_MOMENT_AM * np.sqrt(np.sum(hb ** 2 * w) / 63))
     if not np.isfinite(signal_std) or signal_std <= 0:
         raise ValueError("Baseline prior must have nonzero reference-free signal power")
@@ -210,8 +251,8 @@ def fit_decoders(baseline_h: np.ndarray, candidate_h: np.ndarray, area_weights: 
     cbx = (hb * w) @ hx.T
     cxx = (hx * w) @ hx.T
     db = np.linalg.solve(cbb + ratio * np.eye(63), cbb.T).T
-    dx = np.linalg.solve(cxx + ratio * np.eye(63), cbx.T).T
-    return {"baseline": contrast.T @ db @ contrast, "candidate": contrast.T @ dx @ contrast,
+    dx = np.linalg.solve(cxx + ratio * np.eye(k - 1), cbx.T).T
+    return {"baseline": contrast.T @ db @ contrast, "candidate": contrast.T @ dx @ candidate_contrast,
             "signal_std_v": signal_std, "noise_std_v": signal_std * np.sqrt(ratio)}
 
 
@@ -243,9 +284,17 @@ def _unit_rms(x: np.ndarray) -> np.ndarray:
     return x / rms
 
 
-def generate_latents(seed: int, waveform: str, patch_weights: np.ndarray) -> dict:
+def generate_latents(seed: int, waveform: str, patch_weights: np.ndarray, candidate_rows: int = 64) -> dict:
+    """Seeded latent sources, ECG/EOG events and the two 64-row sensor-noise streams.
+
+    A candidate of ``candidate_rows`` = K = 8 to 63 electrodes takes the first K
+    rows of its stream (the first K x T draws); the streams are drawn as for 64.
+    """
     if waveform not in ("burst", "rhythm"):
         raise ValueError("Unknown waveform")
+    if (isinstance(candidate_rows, bool) or not isinstance(candidate_rows, int)
+            or not MIN_CANDIDATE_ELECTRODES <= candidate_rows <= 64):
+        raise ValueError("The candidate must have 8 to 64 noise rows")
     weights = np.asarray(patch_weights, float)
     if weights.ndim != 1 or not len(weights) or np.any(weights < 0) or not np.isfinite(weights).all() or weights.sum() <= 0:
         raise ValueError("Invalid generation patch weights")
@@ -275,7 +324,12 @@ def generate_latents(seed: int, waveform: str, patch_weights: np.ndarray) -> dic
     return {"time_s": t, "source_am": source, "ecg": _unit_rms(ecg), "eog": _unit_rms(eog),
             "ecg_beat_times_s": beats, "blink_times_s": blink_times.tolist(),
             "noise_baseline": np.random.default_rng(streams[2]).normal(size=(64, len(t))),
-            "noise_candidate": np.random.default_rng(streams[3]).normal(size=(64, len(t)))}
+            "noise_candidate": _first_rows(np.random.default_rng(streams[3]).normal(size=(64, len(t))), candidate_rows)}
+
+
+def _first_rows(noise: np.ndarray, rows: int) -> np.ndarray:
+    """The candidate's noise: the whole 64-row stream, or its first ``rows`` rows."""
+    return noise if rows == 64 else noise[:rows].copy()
 
 
 def raw_artifact_map(xyz: np.ndarray, kind: str) -> np.ndarray:
@@ -297,6 +351,8 @@ def raw_artifact_map(xyz: np.ndarray, kind: str) -> np.ndarray:
 
 
 def artifact_maps(baseline_xyz: np.ndarray, candidate_xyz: np.ndarray, signal_std_v: float) -> tuple[dict, dict]:
+    """ECG and EOG maps of both layouts, each average-referenced over its own electrodes (64 for the baseline, K for
+    a candidate of K = 8 to 64), with one voltage coefficient per kind calibrated on the standard64 map alone."""
     maps, calibration = {}, {}
     for kind, factor in (("ecg", 1.), ("eog", 3.)):
         b = raw_artifact_map(baseline_xyz, kind)
@@ -343,7 +399,9 @@ def evaluate_condition(parts: dict, target: np.ndarray, condition: str, scale: f
     result = {"condition": condition, "artifact_scale": float(scale)}
     for side in ("baseline", "candidate"):
         p = parts[side]
-        artifact = sum((p[k] * scale for k in active), np.zeros_like(target))
+        # The received artifact has the side's own rows (K for a K-electrode candidate); every reconstruction has
+        # the 64 rows of the standard64 target.
+        artifact = sum((p[k] * scale for k in active), np.zeros_like(p["brain"]))
         reconstructed = p["reconstructed_brain"] + p["reconstructed_noise"]
         reconstructed = reconstructed + sum((p["reconstructed_" + k] * scale for k in active), np.zeros_like(target))
         result[side] = metrics_for(target, reconstructed, p["brain"], artifact, p["noise"])
@@ -361,15 +419,19 @@ def preview(array: np.ndarray, multiplier: float = 1.) -> list:
 def simulate(inputs: dict, request: dict, progress: Callable[..., None] = lambda **kwargs: None) -> dict:
     n = inputs["dictionary_count"]
     b, x = np.asarray(inputs["baseline_h"]), np.asarray(inputs["candidate_h"])
-    if b.shape != x.shape or b.shape[0] != 64 or not np.isfinite(b).all() or not np.isfinite(x).all():
+    k = candidate_count(b, x)  # 64, or K = 8 to 63 candidate electrodes (version 2 only)
+    if (b.shape != x.shape if k == 64 else b.shape[1:] != x.shape[1:]) or b.shape[0] != 64 or not np.isfinite(b).all() or not np.isfinite(x).all():
         raise ValueError("Candidate and baseline fields must describe exactly the same finite source columns")
     progress(stage="decoder", progress=.20, message="冻结全脑先验与共同噪声，拟合两套场重建器")
     decoders = fit_decoders(b[:, :n], x[:, :n], inputs["area_weights"])
     ids, source_info = select_patch(inputs["generation_xyz_mm"], request["brain_region"])
     source_info["bank_source_indices"] = (n + ids).tolist()
-    latents = generate_latents(request["seed"], request["waveform"], inputs["generation_area_weights"][ids])
+    latents = generate_latents(request["seed"], request["waveform"], inputs["generation_area_weights"][ids], k)
     maps, calibration = artifact_maps(inputs["baseline_xyz_mm"], inputs["candidate_xyz_mm"], decoders["signal_std_v"])
-    progress(stage="propagation", progress=.40, message="同一皮层源、心搏与眨眼分别传递到两套64点布局")
+    if k == 64:
+        progress(stage="propagation", progress=.40, message="同一皮层源、心搏与眨眼分别传递到两套64点布局")
+    else:
+        progress(stage="propagation", progress=.40, message=f"同一皮层源、心搏与眨眼分别传递到标准64点与{k}点布局")
     parts = {}
     for side, h in (("baseline", b), ("candidate", x)):
         p = {"brain": average_reference(h[:, n + ids] @ latents["source_am"]),
@@ -394,7 +456,7 @@ def simulate(inputs: dict, request: dict, progress: Callable[..., None] = lambda
         waveforms[side] = {kind + "_uv": preview(values, 1e6 * (current_scale if kind in ("ecg", "eog", "reconstructed_ecg", "reconstructed_eog") else 1.)) for kind, values in parts[side].items()}
     source_info.update(waveform=request["waveform"], source_moment_norm_rms_nam=SOURCE_MOMENT_AM * 1e9,
                        patch_area_weights=(inputs["generation_area_weights"][ids] / inputs["generation_area_weights"][ids].sum()).tolist())
-    return {
+    result = {
         "schema_version": SCHEMA_VERSION, "status": "completed", "request": request,
         "protocol": {"sample_rate_hz": SAMPLE_RATE, "duration_s": DURATION,
             "preview_rate_hz": PREVIEW_RATE, "preview_duration_s": PREVIEW_DURATION,
@@ -424,6 +486,24 @@ def simulate(inputs: dict, request: dict, progress: Callable[..., None] = lambda
                     "baseline_clean_bipolar_rms_uv": amplitude_b * 1e6, "candidate_clean_bipolar_rms_uv": amplitude_x * 1e6},
         "conditions": conditions, "strength_curve": curve, "waveforms": waveforms,
     }
+    if k < 64:
+        candidate_protocol(result["protocol"], k)
+        result["protocol"]["reference"] = f"separate common-average reference for the standard64 layout and the {k}-electrode candidate; receiver index is not a common physical channel"
+    return result
+
+
+def candidate_protocol(protocol: dict, k: int) -> dict:
+    """The protocol of a candidate of K = 8 to 63 electrodes, in place: its electrode count, its K - 1 independent
+    reference-free dimensions and the K rules of its decoder and noise. The members and their order are those of a
+    64-electrode protocol, which is never passed here."""
+    if not MIN_CANDIDATE_ELECTRODES <= k < 64:
+        raise ValueError("A candidate protocol needs 8 to 63 electrodes")
+    protocol.update(
+        physical_electrode_count=k, independent_reference_dimensions=k - 1,
+        decoder=protocol["decoder"] + f"; the {k}-electrode candidate's decoder maps its {k - 1} Helmert contrasts to the 63 standard64 target contrasts",
+        noise=protocol["noise"] + f"; the {k}-electrode candidate takes the first {k} rows of its 64-row noise stream",
+    )
+    return protocol
 
 
 def run_experiment(root: Path, payload: object, progress: Callable[..., None] = lambda **kwargs: None) -> dict:

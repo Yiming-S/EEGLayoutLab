@@ -93,7 +93,8 @@ export function translateText(text: string, locale: Locale): string {
   const leading = text.match(/^\s*/)?.[0] ?? '';
   const trailing = text.match(/\s*$/)?.[0] ?? '';
   const result = translated(text.trim(), locale);
-  return leading + (locale === 'en' ? result.replace(/\b1 (regions|electrodes|sources|records|layouts|steps|points|trials)\b/g, (_, noun: string) => '1 ' + noun.slice(0, -1)) : result) + trailing;
+  // English joins listed items (Chinese 、) with commas, and a label (Chinese full-width colon, as in 头模：ixi002) with ': '.
+  return leading + (locale === 'en' ? result.replace(/\b1 (regions|electrodes|sources|records|layouts|steps|points|trials)\b/g, (_, noun: string) => '1 ' + noun.slice(0, -1)).replace(/、/g, ', ').replace(/：\s*/g, ': ') : result) + trailing;
 }
 
 /** Render-boundary adapter. Elements, callbacks, numbers and data objects keep identity. */

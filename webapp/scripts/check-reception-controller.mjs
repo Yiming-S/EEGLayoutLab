@@ -2,7 +2,10 @@ import * as taskClient from '../client/task-client.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { BRAIN_REGIONS, sourceKey, sourceBackLink } from '../lib/source-reception.ts';
+import { BRAIN_REGIONS, sourceKey, sourceBackLink, receptionNamesParameter } from '../lib/source-reception.ts';
+import { listedElectrodeCount, recordAnnotationId } from '../lib/local-library.ts';
+import { candidateChannelCount, receptionChannelNames } from '../lib/reception-channels.ts';
+import { defaultElectrodeNames } from '../lib/design-decision.ts';
 import { canonicalSourceRegions } from '../lib/source-regions.ts';
 import { parseAR } from '../lib/lab-workflow.ts';
 import { safeReturnHref } from '../lib/ui-language.ts';
@@ -23,7 +26,8 @@ const deferred = () => {
   const promise = new Promise(r => { resolve = r; });
   return { promise, resolve };
 };
-async function controller(t, fetchSource, { active = null, initial = b } = {}) {
+async function controller(t, fetchSource, { active = null, initial = b, search = `?record=${initial.record_id}`,
+  records = [a, b, c].map(r => ({ id: r.record_id, status: 'completed', dataset_id: 'strict_area' })) } = {}) {
   const calls = [];
   const harness = await createHookHarness({
     filename: new URL('../features/reception/use-reception-controller.ts', import.meta.url),
@@ -32,17 +36,17 @@ async function controller(t, fetchSource, { active = null, initial = b } = {}) {
       ...taskClient,
       useLanguage: () => ({ tx: value => value, locale: 'en' }),
       safeReturnHref, parseAR, canonicalSourceRegions, BRAIN_REGIONS, sourceKey, sourceBackLink,
+      listedElectrodeCount, recordAnnotationId, candidateChannelCount, receptionChannelNames, receptionNamesParameter,
     },
     globals: {
       window: {
-        location: { search: `?record=${initial.record_id}` },
+        location: { search },
         history: { replaceState() {} }, addEventListener() {}, removeEventListener() {},
       },
       fetch: async (url, options) => {
         calls.push(url);
-        if (url.endsWith('/layouts')) return json({ records: [a, b, c].map(r => ({
-          id: r.record_id, status: 'completed', dataset_id: 'strict_area',
-        })) });
+        // A fresh listing per reply, as the service sends it.
+        if (url.endsWith('/layouts')) return json({ records: records.map(r => ({ ...r })) });
         if (url.endsWith('/health')) return json({ token: 'token', active_job: active });
         return fetchSource(url, options);
       },
@@ -258,3 +262,56 @@ for (const status of [401, 403, 404]) {
     assert.equal(submissions, 0);
   });
 }
+
+// Plan 0005 slice 8: a layout of 8 to 63 electrodes keeps the names its address names; a 64-point page keeps its address.
+const kRecord = request('d'), kAnnotation = 'e'.repeat(64);
+const kXyz = Array.from({ length: 8 }, (_, i) => {
+  const azimuth = (2 * Math.PI * i) / 8, elevation = i % 2 ? 0.35 : 0.9;
+  return [90 * Math.cos(elevation) * Math.cos(azimuth), 90 * Math.cos(elevation) * Math.sin(azimuth), 90 * Math.sin(elevation)];
+});
+const kNames = ['Fp1', 'Fp2', 'C3', 'C4', 'O1', 'O2', 'T7', 'T8'];
+const kResult = { request: kRecord, layout: { xyzMm: kXyz, referenceXyzMm: [], regionIndices: kXyz.map((_, i) => i % 2) } };
+const kListing = [{ id: kRecord.record_id, status: 'completed', dataset_id: 'design_evaluation', electrode_count: 8 }];
+
+async function kController(t, library) {
+  return controller(t, async url => {
+    if (url.endsWith('/lookup')) return json({ hit: true, job: { ...sourceJob(kRecord, 'completed'), cached: true, result: kResult } });
+    if (url.includes('/api/local-compute/library/')) return library(url);
+    throw new Error('unexpected ' + url);
+  }, { initial: kRecord, records: kListing, search: `?record=${kRecord.record_id}&annotation_id=${kAnnotation}&ar=40` });
+}
+
+void test('a K-electrode result reads the saved names its address names and keeps them in its address', async t => {
+  const { harness, calls } = await kController(t, () => json({ record: {
+    id: kRecord.record_id, electrode_annotation: { id: kAnnotation, record_id: kRecord.record_id, electrode_names: kNames },
+  } }));
+  await harness.waitFor(s => s.result?.request.record_id === kRecord.record_id && s.channelNames?.[0] === 'Fp1');
+  assert.deepEqual(harness.current.channelNames, kNames);
+  assert.equal(harness.current.electrodeCount, 8);
+  assert.equal(harness.current.namesNotice, '');
+  assert.match(harness.current.here, new RegExp(`^/reception\\?record=${kRecord.record_id}&ar=40&annotation_id=${kAnnotation}&region=`));
+  assert.deepEqual(calls.filter(url => url.includes('/library/')), [`/api/local-compute/library/${kRecord.record_id}?annotation_id=${kAnnotation}`]);
+});
+
+void test('a K-electrode result whose saved names cannot be read uses the default 10-05 names and says so', async t => {
+  const { harness } = await kController(t, () => ({ ok: false, status: 404, json: async () => ({ error: 'Not found' }) }));
+  await harness.waitFor(s => s.result?.request.record_id === kRecord.record_id && s.namesNotice !== '');
+  assert.deepEqual(harness.current.channelNames, defaultElectrodeNames(kXyz));
+  assert.equal(harness.current.namesNotice, '所选电极名称无法读取，已使用默认10-05名称。');
+  assert.match(harness.current.here, new RegExp(`&annotation_id=${kAnnotation}&`));
+});
+
+void test('a 64-point result keeps its address and channel numbers when an annotation is named', async t => {
+  const { harness, calls } = await controller(t, async url => {
+    if (url.endsWith('/lookup')) return json({ hit: true, job: { ...sourceJob(b, 'completed'), cached: true, result: { request: b, layout: { xyzMm: Array.from({ length: 64 }, () => [0, 0, 90]) } } } });
+    throw new Error('unexpected ' + url);
+  }, { search: `?record=${b.record_id}&annotation_id=${kAnnotation}&ar=40` });
+  await harness.waitFor(s => s.result?.request.record_id === b.record_id);
+  await harness.flush();
+  assert.equal(harness.current.channelNames, null);
+  assert.equal(harness.current.electrodeCount, 64);
+  assert.equal(harness.current.namesNotice, '');
+  assert.doesNotMatch(harness.current.here, /annotation_id/);
+  assert.match(harness.current.here, new RegExp(`^/reception\\?record=${b.record_id}&ar=40&region=`));
+  assert.equal(calls.some(url => url.includes('/library/')), false);
+});

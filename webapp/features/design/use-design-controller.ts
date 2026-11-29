@@ -194,12 +194,13 @@ export function useDesignController() {
     currentStatus && ['queued', 'running', 'cancelling'].includes(currentStatus.status) ? '当前方案正在计算，完成后显示布局与指标。' :
     !choice ? '请先选择与区域数量兼容的位置组合。' : undefined;
   const comparison = comparisonLink(source, ar);
-  // Signal simulation and the electrode editor keep 64 channels, independent noise and the area prior.
+  // Signal simulation and the electrode editor keep independent noise and the area prior; both take layouts of 8 to
+  // 64 electrodes (plan 0005 slices 7 and 8).
   const shown = editing ? request : source?.request;
   const correlatedNoise = Boolean(shown?.noise_model || shown?.data_prior);
-  const nonStandardCount = Boolean(shown?.electrode_count);
   const savedId = layout ? editing ? currentStatus?.status === 'completed' ? currentStatus.key : null : source?.id ?? null : null;
-  const receptionId = correlatedNoise || nonStandardCount ? null : savedId;
+  const receptionId = correlatedNoise ? null : savedId;
+  const editorId = correlatedNoise ? null : savedId;
   // A search submitted with a scenario preset is labelled with it (plan 0005, slice 2), so its record is named by
   // the scenario; the label is workspace metadata outside the key. Once per record and page.
   const labelled = useRef(new Set<string>());
@@ -210,5 +211,5 @@ export function useDesignController() {
     // Best effort: a service without labels (the frozen Node host) refuses, and the title falls back to the prior.
     void saveRecordLabel(presetKey, { preset_id: dataPriorSource }).catch(() => undefined);
   }, [presetKey, submittedPrior, dataPriorSource]);
-  return { error, ready, ar, comparison, here, savedId, receptionId, correlatedNoise, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, pendingText, currentStatus };
+  return { error, ready, ar, comparison, here, savedId, receptionId, editorId, correlatedNoise, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, pendingText, currentStatus };
 }

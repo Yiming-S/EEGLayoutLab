@@ -1,9 +1,10 @@
-"""Design evaluation of layouts with 8 to 64 electrodes (plan 0005 slice 3, decisions K3 and K4).
+"""Design evaluation of layouts with 8 to 64 electrodes (plan 0005 slices 3 and 5, decisions K3 and K4).
 
 Synthetic dipole fields stand in for the frozen bank, so no data bundle or native
 runtime is needed. A K < 64 layout is scored with the radius search's definitions
-(LayoutSearchMetrics with count=K on the candidate bank); 64-electrode layouts
-keep the arithmetic that predates K layouts, operation for operation.
+(LayoutSearchMetrics with count=K on the candidate bank), nominally and after
+position offsets (slice 5); 64-electrode layouts keep the arithmetic that predates
+K layouts, operation for operation.
 """
 from contextlib import contextmanager
 from pathlib import Path
@@ -400,8 +401,14 @@ def test_validate_request_refuses_k_layouts_with_clear_messages():
     assert refusal(k_request(10, region_indices=[1] * 5 + [2] * 5)) == "Region labels must be zero-based and contiguous"
     assert refusal(k_request(10, region_indices=[0] * 9)) == "Invalid region labels"
     assert refusal(k_request(10, region_indices=[0.] * 5 + [1.] * 5)) == "Invalid region labels"
-    assert refusal({**k_request(10), "action": "perturb"}).startswith("Position offsets (action perturb) need a 64-electrode layout")
-    assert refusal({**k_request(10), "robustness": "standard/1"}).startswith("Session robustness needs a 64-electrode layout")
+    # Position offsets take K layouts since slice 5; session robustness since slice 6, under protocol standard/2.
+    for radius in (3, 6, 10):
+        perturb = {**k_request(10), "action": "perturb", "radius_mm": radius}
+        assert de.validate_request(perturb) is perturb
+    robust = {**k_request(10), "robustness": "standard/2"}
+    assert de.validate_request(robust) is robust
+    assert refusal({**k_request(10), "robustness": "standard/1"}) == \
+        'robustness must be "standard/2" for layouts of fewer than 64 electrodes'
     assert refusal({**k_request(10), "seed": -1}) == "Unsupported evaluation action, displacement or seed"
     close = k_request(10); close["design"]["xyz_mm"][1] = [close["design"]["xyz_mm"][0][0] + 3., *close["design"]["xyz_mm"][0][1:]]
     assert refusal(close) == "最小直线点距需达到4 mm；请修改坐标后计算。"
@@ -412,6 +419,7 @@ def test_validate_request_keeps_every_64_electrode_message():
     assert de.validate_request(base) is base
     assert de.validate_request({**base, "action": "perturb"})
     assert de.validate_request({**base, "robustness": "standard/1"})
+    assert refusal({**base, "robustness": "standard/2"}) == 'robustness must be "standard/1"'
     duplicate = k_request(64); duplicate["design"]["xyz_mm"][4] = duplicate["design"]["xyz_mm"][2]
     assert refusal(duplicate) == "Requires 64 distinct finite electrode coordinates"
     assert refusal(k_request(64, xyz_mm=[p[:2] for p in base["design"]["xyz_mm"]])) == "Requires 64 distinct finite electrode coordinates"
@@ -421,3 +429,254 @@ def test_validate_request_keeps_every_64_electrode_message():
     assert refusal({**base, "action": "search"}) == "Unsupported evaluation action, displacement or seed"
     close = k_request(64); close["design"]["xyz_mm"][1] = [close["design"]["xyz_mm"][0][0] + 3., *close["design"]["xyz_mm"][0][1:]]
     assert refusal(close) == "最小直线点距需达到4 mm；请修改坐标后计算。"
+
+
+# --- Position offsets for K electrodes (plan 0005 slice 5) ------------------------------------------------------
+
+def original_fixed_estimator(nominal, observed, reference, weights, snr_db=20, noise=None):
+    """fixed_estimator_retention before K layouts, operation for operation."""
+    c = helmert_contrast(64)
+    w = np.asarray(weights, float) / np.sum(weights)
+    t, a, b = (c @ x for x in (reference, nominal, observed))
+    scale = np.sqrt(np.sum(t * t * w) / 63)
+    t, a, b = t / scale, a / scale, b / scale
+    variance = 10. ** (-snr_db / 10)
+    if noise is None:
+        n_nominal = n_observed = n_reference = np.eye(63)
+    else:
+        n_nominal, n_observed, n_reference = (c @ noise[key] @ c.T for key in ('nominal', 'observed', 'reference'))
+    def estimator(h, n):
+        covariance = (h * w) @ h.T + variance * n
+        return cho_solve(cho_factor(covariance, lower=True), ((t * w) @ h.T).T).T
+    def explained(transform, h, n):
+        residual = t - transform @ h
+        error = np.sum(residual * residual * w) + variance * (np.sum(transform * transform) if noise is None else np.sum((transform @ n) * transform))
+        return float(1 - error / np.sum(t * t * w))
+    baseline = explained(estimator(t, n_reference), t, n_reference)
+    return explained(estimator(a, n_nominal), b, n_observed) / baseline
+
+
+def direct_fixed_estimator(nominal, observed, reference, weights, snr_db=20, noise=None):
+    """The frozen nominal LMMSE written out with other bases, for any K: the candidate is observed through its
+    differences to its first electrode (any invertible map of the K-1 reference-free channels gives the same
+    estimate), the target is the reference in an orthonormal zero-sum basis from a QR factorization (any such
+    basis explains the same energy), and the noise of each side is transformed with its own map."""
+    def zero_sum_basis(count):
+        q, _ = np.linalg.qr(np.eye(count) - 1. / count)
+        return q[:, :count - 1].T
+    def differences(count):
+        return np.hstack([-np.ones((count - 1, 1)), np.eye(count - 1)])
+    k = len(nominal)
+    w = np.asarray(weights, float) / np.sum(weights)
+    q, d = zero_sum_basis(64), differences(k)
+    target = q @ reference
+    scale2 = np.sum(target * target * w) / 63
+    variance = 10. ** (-snr_db / 10) * scale2
+    n = {key: np.eye(len(x)) if noise is None else noise[key] for key, x in
+         (('nominal', nominal), ('observed', observed), ('reference', reference))}
+    def explained(trained, trained_noise, seen, seen_noise):
+        covariance = (trained * w) @ trained.T + variance * trained_noise
+        transform = np.linalg.solve(covariance, trained @ (target * w).T).T
+        residual = target - transform @ seen
+        error = np.sum(residual * residual * w) + variance * np.trace(transform @ seen_noise @ transform.T)
+        return 1 - error / np.sum(target * target * w)
+    r = zero_sum_basis(64) @ reference  # the reference observes its own contrasts
+    baseline = explained(r, q @ n['reference'] @ q.T, r, q @ n['reference'] @ q.T)
+    return explained(d @ nominal, d @ n['nominal'] @ d.T, d @ observed, d @ n['observed'] @ d.T) / baseline
+
+
+@pytest.mark.parametrize("snr", [10, 20])
+@pytest.mark.parametrize("correlated", [False, True])
+def test_k64_fixed_estimator_follows_the_original_arithmetic_bit_for_bit(bank, snr, correlated):
+    d = bank["data"]
+    rng = np.random.default_rng(64 + snr)
+    rows, moved = layout(bank, 64, seed=snr), layout(bank, 64, seed=snr + 1)
+    fields = [d["candidate_leadfield_v_per_am"][rows, :N], d["candidate_leadfield_v_per_am"][moved, :N],
+              d["reference_leadfield_v_per_am"][:, :N]]
+    noise = None if not correlated else {name: noise_models.spatial_correlation(points, .5, 20) for name, points in
+        (("nominal", d["candidate_xyz_mm"][rows]), ("observed", d["candidate_xyz_mm"][moved]), ("reference", d["reference_xyz_mm"]))}
+    for nominal, observed, reference, weights in ((*fields, d["source_area_weights"]),
+                                                  (*rng.normal(size=(3, 64, 300)), rng.uniform(.1, 1, 300))):
+        assert de.fixed_estimator_retention(nominal, observed, reference, weights, snr, noise) == \
+            original_fixed_estimator(nominal, observed, reference, weights, snr, noise)
+
+
+@pytest.mark.parametrize("count", [8, 16, 40, 63, 64])
+@pytest.mark.parametrize("correlated", [False, True])
+def test_fixed_estimator_for_k_electrodes_is_the_frozen_lmmse(bank, count, correlated):
+    d = bank["data"]
+    rows, moved = layout(bank, count, seed=300 + count), layout(bank, count, seed=400 + count)
+    h, changed, hb = (d["candidate_leadfield_v_per_am"][rows, :N], d["candidate_leadfield_v_per_am"][moved, :N],
+                      d["reference_leadfield_v_per_am"][:, :N])
+    noise = None if not correlated else {name: noise_models.spatial_correlation(points, .5, 20) for name, points in
+        (("nominal", d["candidate_xyz_mm"][rows]), ("observed", d["candidate_xyz_mm"][moved]), ("reference", d["reference_xyz_mm"]))}
+    weights = d["source_area_weights"]
+    for snr in (10, 20):
+        assert de.fixed_estimator_retention(h, changed, hb, weights, snr, noise) == pytest.approx(
+            direct_fixed_estimator(h, changed, hb, weights, snr, noise), rel=1e-9, abs=1e-12)
+    # Unmoved electrodes: the frozen estimator is the matched one, i.e. the search's field retention with count=K.
+    model = None if not correlated else SPATIAL
+    own = search_engine(bank, model).make_state(rows, count=count).field_relative
+    assert de.fixed_estimator_retention(h, h, hb, weights, noise=None if noise is None else {**noise, "observed": noise["nominal"]}) \
+        == pytest.approx(own, rel=1e-10)
+    with pytest.raises(ValueError, match="K nominal and observed rows and 64 reference rows"):
+        de.fixed_estimator_retention(h, changed[:-1], hb, weights)
+    with pytest.raises(ValueError, match="K nominal and observed rows and 64 reference rows"):
+        de.fixed_estimator_retention(h, changed, hb[:-1], weights)
+
+
+def spread_rows(xyz, count, gap, seed=1):
+    """``count`` bank rows at least ``gap`` mm apart, in a shuffled order."""
+    chosen = []
+    for i in np.random.default_rng(seed).permutation(len(xyz)):
+        if all(np.linalg.norm(xyz[i] - xyz[j]) >= gap for j in chosen):
+            chosen.append(int(i))
+        if len(chosen) == count:
+            return np.array(chosen)
+    raise AssertionError("bank too sparse for the layout")
+
+
+@pytest.mark.parametrize("count, regions", [(8, 2), (12, 6), (16, 3), (40, 4), (63, 1)])
+def test_displaced_indices_give_k_distinct_nodes_within_the_cap(count, regions):
+    bank_xyz = cap(1200, 90.)
+    rows = spread_rows(bank_xyz, count, 22.)
+    xyz, labels = bank_xyz[rows], np.arange(count) % regions
+    allowed = np.ones(len(bank_xyz), bool)
+    allowed[rows[:2]] = False  # two electrodes must move off their own node
+    chosen, trial = de.displaced_indices(xyz, labels, bank_xyz, 10, np.random.default_rng(np.random.SeedSequence([42, 0])), allowed)
+    moved = bank_xyz[chosen]
+    assert chosen.shape == (count,) and len(set(chosen.tolist())) == count and allowed[chosen].all()
+    assert np.linalg.norm(moved - xyz, axis=1).max() <= 10 + 1e-7 and not np.isin(rows[:2], chosen).any()
+    assert np.array_equal(trial["xyz_mm"], moved) and trial["candidate_bank_indices"] == chosen.tolist()
+    assert trial["region_indices"] == labels.tolist() and len(trial["requested_xyz_mm"]) == count
+    # One random direction per region, of any count, drawn first from the trial's stream.
+    directions = np.random.default_rng(np.random.SeedSequence([42, 0])).normal(size=(regions, 3))
+    directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+    np.testing.assert_allclose(np.asarray(trial["requested_xyz_mm"]) - xyz, 10 * directions[labels], rtol=0, atol=1e-12)
+    assert trial["unchanged_fraction"] == np.mean(np.linalg.norm(moved - xyz, axis=1) <= 1e-7)
+    assert trial["minimum_chord_distance_mm"] == pytest.approx(float(np.min(np.linalg.norm(moved[:, None] - moved[None], axis=2)[np.triu_indices(count, 1)])))
+    again, same = de.displaced_indices(xyz, labels, bank_xyz, 10, np.random.default_rng(np.random.SeedSequence([42, 0])), allowed)
+    assert np.array_equal(again, chosen) and same == trial
+    # Without a free node within the cap for every electrode there is no assignment.
+    lonely = np.ones(len(bank_xyz), bool)
+    lonely[np.linalg.norm(bank_xyz - xyz[0], axis=1) <= 10] = False
+    with pytest.raises(ValueError, match="No distinct bank assignment within displacement cap"):
+        de.displaced_indices(xyz, labels, bank_xyz, 10, np.random.default_rng(1), lonely)
+
+
+@pytest.fixture(scope="module")
+def dense(bank):
+    """The synthetic bank with 1,200 candidates about 6 mm apart, so a 10 mm offset finds several nodes."""
+    candidates = cap(1200, 90.)
+    data = {**bank["data"], "candidate_xyz_mm": candidates, "candidate_leadfield_v_per_am": bank["field"](candidates),
+            "_allowed_bank": np.ones(len(candidates), bool)}
+    return {**bank, "data": data}
+
+
+def dense_engine(dense, model=None, prior=False):
+    d = dense["data"]
+    weights = dense["prior_weights"][0] if prior else d["source_area_weights"]
+    kernel = data_prior.kernel(PRIOR) if prior else noise_models.field_kernel(model)
+    return LayoutSearchMetrics(d["candidate_leadfield_v_per_am"][:, :N], d["reference_leadfield_v_per_am"][:, :N], weights,
+        noise_kernel=None if kernel is None else (d["candidate_xyz_mm"], d["reference_xyz_mm"], *kernel)), weights, kernel
+
+
+@pytest.mark.parametrize("count", [8, 16])
+@pytest.mark.parametrize("option", ["iid", "spatial", "prior"])
+def test_k_layout_offsets_score_each_trial_with_the_search_definitions(dense, count, option):
+    d = dense["data"]
+    rows = spread_rows(d["candidate_xyz_mm"], count, 25., seed=count)
+    labels = [i % 2 for i in range(count)]
+    extra = {"iid": {}, "spatial": {"noise_model": SPATIAL}, "prior": {"data_prior": PRIOR}}[option]
+    raw = request(d["candidate_xyz_mm"][rows], labels, **{**extra, "action": "perturb", "radius_mm": 10})
+    result = evaluate(dense, raw)
+    engine, weights, kernel = dense_engine(dense, SPATIAL if option == "spatial" else None, prior=option == "prior")
+    assert result["nominal"]["field_relative"] == pytest.approx(
+        engine.make_state(rows, count=count).field_relative, rel=1e-9)
+    hc, hb = d["candidate_leadfield_v_per_am"][:, :N], d["reference_leadfield_v_per_am"][:, :N]
+    trials = result["trials"]
+    assert [t["index"] for t in trials] == [0, 1, 2, 3] and all(t["status"] == "completed" for t in trials)
+    for i, trial in enumerate(trials):
+        chosen, expected = de.displaced_indices(d["candidate_xyz_mm"][rows], np.asarray(labels), d["candidate_xyz_mm"], 10,
+                                                np.random.default_rng(np.random.SeedSequence([42, i])), d["_allowed_bank"])
+        assert trial["candidate_bank_indices"] == chosen.tolist() and len(trial["xyz_mm"]) == count
+        assert {key: trial[key] for key in expected} == expected
+        assert trial["actual_max_mm"] > 0 and trial["unchanged_fraction"] < 1
+        # Field and sensitivity: the search's own scores of the displaced rows (count=K).
+        assert trial["field_relative"] == pytest.approx(engine.make_state(chosen, count=count).field_relative, rel=1e-9)
+        assert trial["sensitivity_tail"] == pytest.approx(engine.sensitivity_tail(chosen, count=count), rel=1e-9)
+        noise = None if kernel is None else {name: noise_models.spatial_correlation(points, *kernel) for name, points in
+            (("nominal", d["candidate_xyz_mm"][rows]), ("observed", d["candidate_xyz_mm"][chosen]), ("reference", d["reference_xyz_mm"]))}
+        assert trial["fixed_estimator_field_relative"] == de.fixed_estimator_retention(hc[rows], hc[chosen], hb, weights, noise=noise)
+        assert trial["fixed_estimator_field_relative"] == pytest.approx(
+            direct_fixed_estimator(hc[rows], hc[chosen], hb, weights, noise=noise), rel=1e-9)
+    assert list(result) == list(evaluate(dense, {**raw, "action": "evaluate"}))
+
+
+def test_k64_offsets_follow_the_original_arithmetic_bit_for_bit(dense):
+    """The perturbation loop of a 64-electrode layout before K layouts, operation for operation."""
+    d = dense["data"]
+    rows = spread_rows(d["candidate_xyz_mm"], 64, 20., seed=7)
+    labels = np.array([i % 4 for i in range(64)])
+    for extra in ({}, {"noise_model": SPATIAL}):
+        result = evaluate(dense, request(d["candidate_xyz_mm"][rows], labels.tolist(), action="perturb", radius_mm=10, **extra))
+        kernel = noise_models.field_kernel(extra.get("noise_model"))
+        hc, hb, weights = d["candidate_leadfield_v_per_am"], d["reference_leadfield_v_per_am"], d["source_area_weights"]
+        xyz, bank_xyz, reference_xyz = d["candidate_xyz_mm"][rows], d["candidate_xyz_mm"], d["reference_xyz_mm"]
+        for i, trial in enumerate(result["trials"]):
+            chosen, expected = de.displaced_indices(xyz, labels, bank_xyz, 10, np.random.default_rng(np.random.SeedSequence([42, i])), d["_allowed_bank"])
+            changed = hc[chosen, :N]
+            engine = LayoutSearchMetrics(changed, hb[:, :N], weights, noise_kernel=None if kernel is None else (bank_xyz[chosen], reference_xyz, *kernel))
+            correlations = None if kernel is None else {name: noise_models.spatial_correlation(points, *kernel) for name, points in
+                (("nominal", xyz), ("observed", bank_xyz[chosen]), ("reference", reference_xyz))}
+            assert trial == {**expected, "index": i, "status": "completed",
+                             "field_relative": engine.make_state(np.arange(64)).field_relative,
+                             "sensitivity_tail": engine.sensitivity_tail(np.arange(64)),
+                             "fixed_estimator_field_relative": original_fixed_estimator(hc[rows, :N], changed, hb[:, :N], weights, noise=correlations)}
+
+
+def test_k_offsets_reject_geometry_below_4_mm_and_need_bank_points(dense):
+    d = dense["data"]
+    xyz = d["candidate_xyz_mm"]
+    rows = spread_rows(xyz, 10, 25., seed=3)
+    # Two electrodes about 6.6 mm apart and a bank node between them; the other nodes are at least 6.5 mm apart, so
+    # within 6 mm an electrode keeps its node or one of the two takes the middle one, 3.3 mm from the other.
+    near = int(np.argsort(np.linalg.norm(xyz - xyz[rows[0]], axis=1))[1])
+    close = np.r_[rows[:9], near]
+    middle = (xyz[rows[0]] + xyz[near]) / 2
+    middle *= 90. / np.linalg.norm(middle)
+    crowded = {**dense, "data": {**d, "candidate_xyz_mm": np.vstack([xyz, middle]), "_allowed_bank": np.ones(len(xyz) + 1, bool),
+                                 "candidate_leadfield_v_per_am": np.vstack([d["candidate_leadfield_v_per_am"], dense["field"](middle[None])])}}
+    statuses = set()
+    for seed in range(12):
+        result = evaluate(crowded, request(xyz[close], [0] * 5 + [1] * 5, action="perturb", radius_mm=6, seed=seed))
+        for trial in result["trials"]:
+            statuses.add(trial["status"])
+            if trial["status"] == "geometry_rejected":
+                assert trial["minimum_chord_distance_mm"] < 4 - 1e-7 and trial["message"] == "偏移后点距小于4 mm"
+                assert trial["field_relative"] is None and trial["fixed_estimator_field_relative"] is None
+                assert "sensitivity_tail" not in trial and len(trial["xyz_mm"]) == 10
+    assert statuses == {"completed", "geometry_rejected"}
+    # Offsets index the bank: a point off the bank is refused, with the layout's own count.
+    off = xyz[rows].copy(); off[3] += [0, 0, .5]
+    with pytest.raises(ValueError) as caught:
+        evaluate(dense, request(off, [0] * 5 + [1] * 5, action="perturb"))
+    assert str(caught.value) == "网格偏移需要10点均存在于候选前向库。新坐标请使用“评价当前坐标”，执行FEM评价。"
+    full = xyz[spread_rows(xyz, 64, 20., seed=7)].copy(); full[0] += [0, 0, .5]
+    with pytest.raises(ValueError) as caught:
+        evaluate(dense, request(full, labels_for(64), action="perturb"))
+    assert str(caught.value) == "网格偏移需要64点均存在于候选前向库。新坐标请使用“评价当前坐标”，执行FEM评价。"
+
+
+def test_k_offset_results_pass_the_service_validator(dense):
+    pytest.importorskip("pydantic")
+    import json
+    from eeglayoutlab.jobs.design_result import normalize_design_request, validate_design_result
+    from eeglayoutlab.schemas import jsjson
+    d = dense["data"]
+    rows = spread_rows(d["candidate_xyz_mm"], 12, 25., seed=12)
+    raw = request(d["candidate_xyz_mm"][rows], [i % 3 for i in range(12)], action="perturb", radius_mm=10)
+    canonical = normalize_design_request(raw)  # the worker's input in the service
+    result = jsjson.parse(json.dumps(evaluate(dense, canonical), ensure_ascii=False, allow_nan=False))
+    validate_design_result(result, canonical)
+    assert len(result["trials"]) == 4 and all(len(t["candidate_bank_indices"]) == 12 for t in result["trials"])

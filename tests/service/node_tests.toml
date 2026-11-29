@@ -358,6 +358,100 @@ disposition = "N"
 [sites."check-coordinate-interop.mjs::MNE reads the .elc file in millimetres and places it in its fiducial head frame"]
 disposition = "N"
 
+[sites."check-coordinate-interop.mjs::label lists of 8 to 63 electrodes keep their names, cap positions and regions"]
+disposition = "N"
+note = "importer (plan 0005, slice 4); its Python mirror: tests/cli/test_k_coordinates.py"
+
+# --- check-coordinate-k-page.mjs --------------------------------------------------------------------------------------
+
+[sites."check-coordinate-k-page.mjs::BIDS, MNE and EEGLAB files of an 8-point design carry its edited names and read back"]
+disposition = "N"
+note = "coordinate page (plan 0005, slice 4)"
+
+[sites."check-coordinate-k-page.mjs::a 64-point import keeps its bare request, its robustness block and E1 … E64 when it has no names"]
+disposition = "N"
+note = "coordinate page (plan 0005, slice 4); the service's envelope: tests/service/test_annotations.py"
+
+[sites."check-coordinate-k-page.mjs::a running 8-point job comes back with the names it was submitted with, or the default names"]
+disposition = "N"
+note = "coordinate page (plan 0005, slice 4)"
+
+[sites."check-coordinate-k-page.mjs::a running 8-point offset test comes back on the coordinate page with its radius, seed and names"]
+disposition = "N"
+note = "coordinate page (plan 0005, slice 5)"
+
+[sites."check-coordinate-k-page.mjs::a saved 8-point search layout or evaluation is re-evaluated and offset-tested from the page with its names; an adaptive 64-point layout is not"]
+disposition = "N"
+note = "comparison and coordinate pages (plan 0005, slice 5)"
+
+[sites."check-coordinate-k-page.mjs::a saved or running 8-point robustness evaluation comes back with its standard/2 option; the protocol of the other count is refused"]
+disposition = "N"
+note = "coordinate and comparison pages (plan 0005, slice 6)"
+
+[sites."check-coordinate-k-page.mjs::a study draft of an 8-point design shows its count and names, and every protocol takes it"]
+disposition = "N"
+note = "interface studies in both languages (plan 0005, slice 6)"
+
+[sites."check-coordinate-k-page.mjs::an 8-point design is offset-tested with a design-submission/1 envelope: its names, action perturb and the chosen radius"]
+disposition = "N"
+note = "coordinate page (plan 0005, slice 5); the service's K envelope with action perturb: tests/service/test_annotations.py::test_a_k_point_envelope_carries_one_name_per_point, its K offsets: tests/service/test_design.py::test_k_point_grid_displacements_are_accepted_since_slice_5"
+
+[sites."check-coordinate-k-page.mjs::an 8-point offset result shows each trial with its own count and one coordinate row per electrode with its name, and exports them"]
+disposition = "N"
+note = "interface rendering in both languages (plan 0005, slice 5)"
+
+[sites."check-coordinate-k-page.mjs::an 8-point review has one row and one bar per point and its own count in the chart title"]
+disposition = "N"
+note = "coordinate page (plan 0005, slice 4)"
+
+[sites."check-coordinate-k-page.mjs::an 8-point study shows its names, its count and every trial's electrodes, and its export keeps the original bytes"]
+disposition = "N"
+note = "interface study detail in both languages (plan 0005, slice 6)"
+
+[sites."check-coordinate-k-page.mjs::an imported 8-point design gets default names and is evaluated nominally with a design-submission/1 envelope"]
+disposition = "N"
+note = "coordinate page (plan 0005, slice 4); the service's K envelope: tests/service/test_annotations.py::test_a_k_point_envelope_carries_one_name_per_point"
+
+[sites."check-coordinate-k-page.mjs::an imported 8-point design is a partial design named by the nearest unused 10-05 labels"]
+disposition = "N"
+note = "coordinate page (plan 0005, slice 4); the names' Python mirror: tests/cli/test_k_coordinates.py"
+
+[sites."check-coordinate-k-page.mjs::edited names follow the service rules: one per point, distinct, not blank, at most 128 units, no control characters"]
+disposition = "N"
+note = "coordinate page (plan 0005, slice 4); the service's rules: core.design_file.validate_design and jobs.annotations.electrode_names"
+
+[sites."check-coordinate-k-page.mjs::session robustness is sent as standard/2 for 8 to 63 points, with the names in design-submission/1, and as standard/1 for 64 points"]
+disposition = "N"
+note = "coordinate page request (plan 0005, slice 6, decision K5); the service validates the protocol per point count"
+
+[sites."check-coordinate-k-page.mjs::the comparison cards offer the offset test for every valid design, 8 points included, as the page controller does"]
+disposition = "N"
+note = "interface rendering in both languages (plan 0005, slice 5)"
+
+[sites."check-coordinate-k-page.mjs::the comparison note says which saved layouts this page re-evaluates and offset-tests when the selected one is no design"]
+disposition = "N"
+note = "interface text (plan 0005, slice 5)"
+
+[sites."check-coordinate-k-page.mjs::the comparison page offers the 3, 6 and 10 mm offset test and session robustness under standard/2 for an 8-point layout"]
+disposition = "N"
+note = "interface rendering in both languages (plan 0005, slices 5 and 6)"
+
+[sites."check-coordinate-k-page.mjs::the coordinate page shows an 8-point design with its count and editable names, its conditions with session robustness, its study link and its exports"]
+disposition = "N"
+note = "interface rendering in both languages (plan 0005, slices 4 and 6)"
+
+[sites."check-coordinate-k-page.mjs::the layout page offers re-evaluation and the offset test for every valid design, 8 points included, not an adaptive 64"]
+disposition = "N"
+note = "interface rule (plan 0005, slice 5); the listing's electrode_count: tests/service/test_compute_routes.py::test_a_k_point_evaluation_runs_and_its_record_and_names_are_in_the_library"
+
+[sites."check-coordinate-k-page.mjs::the standard/2 panel shows every single removal with its name and the random levels with standard64's own counts, in both languages"]
+disposition = "N"
+note = "interface rendering in both languages (plan 0005, slice 6)"
+
+[sites."check-coordinate-k-page.mjs::the study record picker offers 8-point layouts with their saved names and hands them over with names; the coordinate and layout pages link them"]
+disposition = "N"
+note = "interface studies (plan 0005, slice 6)"
+
 # --- check-coordinate-review.mjs --------------------------------------------------------------------------------------
 
 [sites."check-coordinate-review.mjs::reading a cached native-FEM result is labelled as a read while preserving the original scientific origin"]
@@ -395,6 +489,10 @@ note = "the source metadata is given literally; the BIDS reader and exportDesign
 [sites."check-coordinate-review.mjs::signal project summaries copy only verified original request fields, leave omissions absent and clone arrays"]
 disposition = "P"
 target = "tests/service/test_projects.py::test_signal_summaries_copy_only_verified_request_fields"
+
+[sites."check-coordinate-review.mjs::BIDS coordinate subsets of 8, 16 and 63 electrodes round-trip; 7, 65 and 64-electrode errors keep their messages"]
+disposition = "N"
+note = "importer (plan 0005, slice 4); its Python mirror: tests/cli/test_k_coordinates.py"
 
 # --- check-cross-region-contract.mjs ----------------------------------------------------------------------------------
 
@@ -581,6 +679,18 @@ disposition = "P"
 target = "tests/service/test_heads.py::test_head_listing_offers_only_complete_plain_package_directories_contained_in_the_project"
 note = "Node parity on many more package variants in test_heads_parity"
 
+[sites."check-design-decision.mjs::64-point designs keep every check and message"]
+disposition = "N"
+note = "validator (plan 0005, slice 4); its Python mirror: tests/cli/test_k_coordinates.py"
+
+[sites."check-design-decision.mjs::default names are the nearest unused 10-05 cap labels, without repeats; 64 points keep E1 … E64"]
+disposition = "N"
+note = "interface names (plan 0005, slice 4); its Python mirror: tests/cli/test_k_coordinates.py"
+
+[sites."check-design-decision.mjs::designs of 8 to 63 points take any allocation of at least 2 electrodes per region (plan 0005, decision K4)"]
+disposition = "N"
+note = "validator (plan 0005, slice 4); its Python mirror: tests/cli/test_k_coordinates.py"
+
 # --- check-design-robustness.mjs --------------------------------------------------------------------------------------
 
 [sites."check-design-robustness.mjs::robustness is an evaluate-only option on the nominal Ernie head and leaves default requests unchanged"]
@@ -634,6 +744,10 @@ disposition = "N"
 
 [sites."check-design-state.mjs::real controller keeps scientific objects and URL parameters while rejecting stale task presentation after parameter edits"]
 disposition = "N"
+
+[sites."check-design-state.mjs::a completed search of 8 to 63 electrodes offers the electrode editor and signal simulation, and correlated noise neither"]
+disposition = "N"
+note = "interface controller (plan 0005, slices 7 and 8)"
 
 # --- check-editor-ar-restoration.mjs ----------------------------------------------------------------------------------
 
@@ -694,6 +808,60 @@ note = "at the routes' body reader; over HTTP (one byte per ASGI message, 65,536
 
 [sites."check-electrode-annotations.mjs::opening and refreshing a saved evaluation restores original inputs, exact names, seed and radius with GET only"]
 disposition = "N"
+
+# --- check-electrode-editor-k.mjs -------------------------------------------------------------------------------------
+
+[sites."check-electrode-editor-k.mjs::a K parent has one stable slot per electrode: drafts keep its count and 2 active slots, slots move within their region and come back"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::a K parent's slots carry the names its layout page shows, saved names when read with them; 64 keeps E01–E64"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::the layout page draws and labels a K search with the names the editor gives its slots; a 64-point page keeps E1 … E64"]
+disposition = "N"
+note = "interface (plan 0005, slice 7 review)"
+
+[sites."check-electrode-editor-k.mjs::a project names a K layout entry as its layout page does; an edit's entry has no names to show"]
+disposition = "N"
+note = "interface (plan 0005, slice 7 review)"
+
+[sites."check-electrode-editor-k.mjs::the edited result exports its active slots' names for a K parent and the same bytes as before for 64"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::a K search with region boundaries under independent noise links to the editor, with the names it was read with; 64-point links are unchanged"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::the editor loads a K parent with its default names, selects all of its slots and evaluates K slots in its order"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::the editor names a K parent's slots with the saved names its address names, and keeps them in its address"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::a 64-point parent keeps its slots, its unnamed labels, its address and its export bytes"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::the slot sidebar lists a K parent's slots by name and a 64-point parent's by number, in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::the comparison names the parent's electrode count for K and keeps its 64-point texts word for word"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::the editor page introduces a K parent with its count, a 64-point one word for word and no parent without a count"]
+disposition = "N"
+note = "interface (plan 0005, slice 7)"
+
+[sites."check-electrode-editor-k.mjs::the design page offers the editor and signal simulation for K layouts, and no note limits signal simulation to 64 channels"]
+disposition = "N"
+note = "interface (plan 0005, slices 7 and 8)"
 
 # --- check-electrode-editor.mjs ---------------------------------------------------------------------------------------
 
@@ -828,6 +996,14 @@ disposition = "N"
 [sites."check-head-registration.mjs::another template head (MNE standard_1005 on fsaverage) lands near Ernie's own 10-05 positions"]
 disposition = "N"
 
+[sites."check-head-registration.mjs::8 to 63 digitized electrodes register with the same algorithm and take balanced regions of at least 2"]
+disposition = "N"
+note = "importer (plan 0005, slice 4); its Python mirror: tests/cli/test_k_coordinates.py"
+
+[sites."check-head-registration.mjs::balanced regions of 8 to 64 points: sizes of the points' own allocation, at least 2 per region, 64 unchanged"]
+disposition = "N"
+note = "importer (plan 0005, slice 4); its Python mirror: tests/cli/test_k_coordinates.py"
+
 # --- check-home-refresh.mjs -------------------------------------------------------------------------------------------
 
 [sites."check-home-refresh.mjs::home leads with the selected layout and separates saved area exploration from new radius designs"]
@@ -952,6 +1128,10 @@ disposition = "N"
 [sites."check-i18n.mjs::worker diagnostics and progress messages from evaluation sources render in English"]
 disposition = "N"
 
+[sites."check-i18n.mjs::the catalog translates the K refusals the design schema still gives and keeps none it retired"]
+disposition = "N"
+note = "interface catalog (plan 0005, slice 5 review); the service's K messages: tests/service/test_library_messages.py::test_design_refusals_carry_nodes_messages"
+
 [sites."check-i18n.mjs::noise-model record titles translate the base title and the noise suffix separately"]
 disposition = "N"
 
@@ -989,6 +1169,10 @@ disposition = "N"
 
 [sites."check-key-parity.mjs::stored requests are read from the completed records of the root"]
 disposition = "N"
+
+[sites."check-key-parity.mjs::a layout of 8 to 63 electrodes is checked on Python alone and kept out of the fixed lookups"]
+disposition = "N"
+note = "the K2 departures of check-key-parity-live.mjs (plan 0005, slice 7 review; slice 8: a signal-reception v2 request on a K layout)"
 
 # --- check-lab-workflow.mjs -------------------------------------------------------------------------------------------
 
@@ -1098,6 +1282,22 @@ disposition = "N"
 [sites."check-layout-exports.mjs::export menu and 2D figure export support sparse and adaptive layouts in both languages without automatic fetch"]
 disposition = "N"
 
+[sites."check-layout-exports.mjs::K design evaluations and K search layouts export design JSON, CSV, BIDS, MNI, MNE and EEGLAB with K rows and names"]
+disposition = "N"
+note = "interface exports (plan 0005, slice 4)"
+
+[sites."check-layout-exports.mjs::coordinate files refuse layouts outside 8–64 points or K4 with the export reason, and 64-point messages are unchanged"]
+disposition = "N"
+note = "interface exports (plan 0005, slice 4)"
+
+[sites."check-layout-exports.mjs::saved-layout details of a K layout draw it, offer the editor for a K search and signal simulation with its names"]
+disposition = "N"
+note = "interface rendering (plan 0005, slices 4, 7 and 8)"
+
+[sites."check-layout-exports.mjs::the export menu offers every format for K layouts in both languages and reads nothing until a click"]
+disposition = "N"
+note = "interface rendering (plan 0005, slice 4)"
+
 # --- check-layout-figure.mjs ------------------------------------------------------------------------------------------
 
 [sites."check-layout-figure.mjs::the projection puts the vertex at the centre, the landmark plane on the circle and the nose up"]
@@ -1111,6 +1311,10 @@ disposition = "N"
 
 [sites."check-layout-figure.mjs::side-by-side figures share a scale that fits both sets of electrodes"]
 disposition = "N"
+
+[sites."check-layout-figure.mjs::designs of 8 to 63 electrodes draw with their own names and regions (plan 0005 slice 4)"]
+disposition = "N"
+note = "interface figure (plan 0005, slice 4); the command line's: tests/cli/test_k_coordinates.py::test_the_command_line_designs_and_exports_k_point_files"
 
 # --- check-library-search.mjs -----------------------------------------------------------------------------------------
 
@@ -1698,6 +1902,10 @@ disposition = "N"
 disposition = "P"
 target = "tests/service/test_projects.py::test_layout_summaries_mark_whether_signal_simulation_accepts_the_layout"
 
+[sites."check-project-workflow.mjs::a saved layout of fewer electrodes opens with one name per point, and 64 points keep 64 names"]
+disposition = "N"
+note = "interface snapshot view (plan 0005, slice 4); the service's count: tests/service/test_project_routes.py::test_a_design_evaluation_of_fewer_electrodes_is_an_entry_bare_and_with_its_names"
+
 # --- check-queue-maintenance.mjs --------------------------------------------------------------------------------------
 
 [sites."check-queue-maintenance.mjs::initial maintenance is durable and permits cache reads and lookup misses"]
@@ -1789,7 +1997,7 @@ disposition = "N"
 [sites."check-reception-controller.mjs::late poll and cancellation replies cannot overwrite the newly restored task"]
 disposition = "N"
 
-[sites."check-reception-controller.mjs:197"]
+[sites."check-reception-controller.mjs:201"]
 disposition = "N"
 note = "title `a recovered task reaching ${status} stops polling and never becomes a cached result`"
 
@@ -1799,9 +2007,59 @@ disposition = "N"
 [sites."check-reception-controller.mjs::a transient connection error keeps the known task running and later recovers its result"]
 disposition = "N"
 
-[sites."check-reception-controller.mjs:242"]
+[sites."check-reception-controller.mjs:246"]
 disposition = "N"
 note = "title `a blocked HTTP ${status} task can reconnect without changing server state or resubmitting`"
+
+[sites."check-reception-controller.mjs::a K-electrode result reads the saved names its address names and keeps them in its address"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-controller.mjs::a K-electrode result whose saved names cannot be read uses the default 10-05 names and says so"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-controller.mjs::a 64-point result keeps its address and channel numbers when an annotation is named"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+# --- check-reception-k.mjs --------------------------------------------------------------------------------------------
+
+[sites."check-reception-k.mjs::a K result's candidate channels take the names its layout page shows, or the saved names it was read with"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-k.mjs::the hand-off to signal simulation names the saved electrode names for 8 to 63 points and keeps the 64-point address"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-k.mjs::the receiver comparison draws a K result's candidate channels at its own coordinates with their names, in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-k.mjs::a 64-point result keeps its receiver comparison and texts word for word"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-k.mjs::the reconstruction views of a K result stay on the 64 standard positions"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-k.mjs::the reception page lists layouts of 8 to 64 electrodes and names the selected count in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-k.mjs::a K scene's JSON export carries its channel names, and a 64-point export keeps its bytes"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-k.mjs::a project's K signal entry opens in its snapshot viewer with the candidate's channels and default names"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-k.mjs::a delivery opens a K signal entry received on its own channels and refuses a malformed one"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
 
 # --- check-reconciliation.mjs -----------------------------------------------------------------------------------------
 
@@ -1908,6 +2166,14 @@ note = "reads the Python-built deliveries in tests/service/fixtures/delivery (sl
 [sites."check-research-delivery-reader.mjs::a layout summary saying whether signal simulation accepts the layout opens, and only as a boolean"]
 disposition = "N"
 note = "summaryShape accepts a boolean simulation"
+
+[sites."check-research-delivery-reader.mjs::delivery reader opens layouts of 8 to 64 electrodes with one name per point"]
+disposition = "N"
+note = "interface reader (plan 0005, slice 4); the service's builder and verifier: tests/service/test_delivery.py::test_a_layout_of_fewer_electrodes_is_delivered_with_one_name_per_point"
+
+[sites."check-research-delivery-reader.mjs::delivery reader refuses 7 and 65 electrodes and names that do not match the points"]
+disposition = "N"
+note = "interface reader (plan 0005, slice 4); the service's builder and verifier: tests/service/test_delivery.py::test_a_layout_of_fewer_electrodes_is_delivered_with_one_name_per_point"
 
 # --- check-research-delivery.mjs --------------------------------------------------------------------------------------
 
@@ -2071,6 +2337,10 @@ disposition = "N"
 
 [sites."check-robustness-controller.mjs::study export selection change aborts the old response and keeps its errors out of the new study"]
 disposition = "N"
+
+[sites."check-robustness-controller.mjs::studies take designs of 8 to 64 electrodes, one of 8 to 63 with its names or the nearest 10-05 labels (plan 0005 slice 6)"]
+disposition = "N"
+note = "interface studies (plan 0005, slice 6)"
 
 # --- check-robustness-studies.mjs -------------------------------------------------------------------------------------
 
@@ -2780,6 +3050,10 @@ disposition = "N"
 [sites."check-workspace-navigation.mjs::record actions and workspace links expose simulation only for complete supported protocols"]
 disposition = "N"
 
+[sites."check-workspace-navigation.mjs::coordinate evaluations of 8 to 64 electrodes offer signal simulation with the names they were read with"]
+disposition = "N"
+note = "interface (plan 0005, slice 8)"
+
 [sites."check-workspace-navigation.mjs::layouts searched under correlated noise offer neither signal simulation nor electrode editing"]
 disposition = "N"
 
@@ -2848,12 +3122,12 @@ note = "retargeted in slice 4; slice 10 removed its default address. It computes
 [scripts."check-source-reception-live.mjs"]
 kind = "live"
 slice = 7
-note = "retargeted in slice 7; slice 10 removed its default address (Python service, or the legacy Node host at EEG_TEST_URL alone, with its visitor cookie). It computes a v1 reception of the first completed two-region AL,AR 35 mm cache row the library lists, whose code identity need not be current (a stale row is received with compatible false, as in Node), checks /api/community/records and the saved download, and writes its report under EEG_REPOSITORY_ROOT/webapp/outputs, so run it on a copy of the installation. Passes against serve"
+note = "retargeted in slice 7; slice 10 removed its default address (Python service, or the legacy Node host at EEG_TEST_URL alone, with its visitor cookie). It computes a v1 reception of the first completed two-region AL,AR 35 mm cache row the library lists, whose code identity need not be current (a stale row is received with compatible false, as in Node), checks /api/community/records and the saved download, and writes its report under EEG_REPOSITORY_ROOT/webapp/outputs, so run it on a copy of the installation. Passes against serve. Plan 0005 slice 8: the v1 layout is a 64-electrode one (no electrode_count), and on the Python service a K stage runs the reception page's v2 request on the first listed radius layout of 8 to 63 electrodes (K received candidate channels, 64 reconstructed and standard64 ones, protocol K and K-1, lookup hit, records list, saved download)"
 
 [scripts."check-key-parity-live.mjs"]
 kind = "live"
 slice = 10
-note = "new in slice 10, exit criterion 1 live (tier C). Lookups only, never a job: the Python service (EEG_SERVICE_RUNTIME or EEG_SERVICE_TOKEN, serve --cache-only) and the legacy Node host (--node or EEG_NODE_URL; EEG_REPOSITORY_ROOT=R, a temporary EEG_QUEUE_DIRECTORY, EEG_MAINTENANCE=1) on the same root (--root, EEG_REPOSITORY_ROOT or the runtime's), both cache-only. The libraries must hold the same rows with the same members (Node's visibility aside). 18 fixed lookups, the stored request of every completed record of the root's design, editor and reception trees, and every compatible radius cache row are looked up on both hosts; a stored record must hit with its own key and request, a cache row with its id. A key counts as compared only when both hosts hit with the same key; a miss on both is reported as not compared, and a run with a kind of key never compared fails unless --allow-incomplete. Its comparisons are in helpers/key-parity.mjs, tested offline by check-key-parity.mjs. Passes on a copy of the installation once each kind is stored (21 keys compared over the 5 kinds, 0 mismatches)"
+note = "new in slice 10, exit criterion 1 live (tier C). Lookups only, never a job: the Python service (EEG_SERVICE_RUNTIME or EEG_SERVICE_TOKEN, serve --cache-only) and the legacy Node host (--node or EEG_NODE_URL; EEG_REPOSITORY_ROOT=R, a temporary EEG_QUEUE_DIRECTORY, EEG_MAINTENANCE=1) on the same root (--root, EEG_REPOSITORY_ROOT or the runtime's), both cache-only. The libraries must hold the same rows with the same members (Node's visibility aside). 18 fixed lookups, the stored request of every completed record of the root's design, editor and reception trees, and every compatible radius cache row are looked up on both hosts; a stored record must hit with its own key and request, a cache row with its id. A key counts as compared only when both hosts hit with the same key; a miss on both is reported as not compared, and a run with a kind of key never compared fails unless --allow-incomplete. Its comparisons are in helpers/key-parity.mjs, tested offline by check-key-parity.mjs. Passes on a copy of the installation once each kind is stored (21 keys compared over the 5 kinds, 0 mismatches). Plan 0005 (K2, slice 7 review): a lookup that names a layout of 8 to 63 electrodes (a coordinate evaluation of 8 to 63 points, an editor request whose parent has 8 to 63 electrodes or that carries 8 to 63 slots) must be refused by Node and is checked on Python alone (python_only); the rows of K design evaluations are Python's alone; the fixed lookups take 64-electrode layouts and the first 64-electrode editor parent; slice 8: a signal-reception v2 request on such a layout is a departure too, v1 on one is refused by both"
 
 [scripts."check-head-viewer.mjs"]
 kind = "browser"

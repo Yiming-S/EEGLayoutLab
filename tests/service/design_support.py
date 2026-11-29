@@ -183,7 +183,7 @@ xyz = design['xyz_mm']
 chord = min(math.hypot(*(a - b for a, b in zip(p, q))) for i, p in enumerate(xyz) for q in xyz[i + 1:])
 trials = [{'index': i, 'status': 'completed', 'xyz_mm': xyz, 'requested_xyz_mm': xyz,
            'region_indices': design['region_indices'], 'actual_max_mm': 0, 'actual_mean_mm': 0,
-           'candidate_bank_indices': list(range(64)), 'unchanged_fraction': 1, 'minimum_chord_distance_mm': chord,
+           'candidate_bank_indices': list(range(len(xyz))), 'unchanged_fraction': 1, 'minimum_chord_distance_mm': chord,
            'target_error_max_mm': 0, 'field_relative': 1, 'fixed_estimator_field_relative': 1}
           for i in range(4 if request['action'] == 'perturb' else 0)]
 result = {'schema': 'design-evaluation/1', 'status': 'completed',
@@ -195,6 +195,15 @@ result = {'schema': 'design-evaluation/1', 'status': 'completed',
           'trials': trials}
 if request.get('robustness'):
     result['robustness'] = json.loads(%(robustness)r)
+    count = len(xyz)
+    if count < 64:  # standard/2 (plan 0005 slice 6)
+        block = result['robustness']
+        block['protocol'] = 'standard/2'
+        block['dropout']['single']['candidate'] = block['dropout']['single']['candidate'][:count]
+        block['dropout']['random'] = [
+            {'removed': removed, 'reference_removed': (128 * removed + count) // (2 * count), 'draws': level['draws'],
+             'candidate': level['candidate'], 'reference': level['reference']}
+            for removed, level in zip((-(-count // 8), -(-count // 4)), block['dropout']['random'])]
 print(json.dumps({'type': 'progress', 'progress': 0.75, 'message': '写入评价结果'}), flush=True)
 sys.stderr.write('worker stderr\n')
 print(json.dumps({'type': 'result', 'result': result}, ensure_ascii=False), flush=True)

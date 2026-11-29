@@ -70,12 +70,34 @@ void test('record actions and workspace links expose simulation only for complet
     const link = url(workspaceLinks('/library?record=' + id, 32, candidate, saved).reception);
     assert.equal(link.searchParams.get('record'), supported ? id : null, dataset_id);
   }
+  // A search's layout must have the electrode count it asked for; a coordinate evaluation of fewer than 8 is no layout.
   for (const candidate of [null, { ...record, status: 'no_layout' }, { ...record, layout: null },
-    { ...record, layout: { ...record.layout, xyzMm: record.layout.xyzMm.slice(0, 63) } }]) {
+    { ...record, layout: { ...record.layout, xyzMm: record.layout.xyzMm.slice(0, 63) } },
+    { ...record, dataset_id: 'design_evaluation', request: null, layout: { ...record.layout, xyzMm: record.layout.xyzMm.slice(0, 7) } }]) {
     assert.equal(canSimulateRecord(candidate), false);
     assert.equal(layoutCapabilities(candidate, saved).reception, false);
     if (candidate) assert.equal(savedLayoutActions(candidate, 32, '/library').reception, null);
   }
+});
+
+void test('coordinate evaluations of 8 to 64 electrodes offer signal simulation with the names they were read with', () => {
+  const annotation = 'c'.repeat(64);
+  for (const count of [8, 16, 63, 64]) {
+    const candidate = { ...record, dataset_id: 'design_evaluation', request: null, electrode_count: count,
+      electrode_annotation: { id: annotation, record_id: id, electrode_names: Array.from({ length: count }, (_, i) => 'N' + i) },
+      layout: { ...record.layout, xyzMm: record.layout.xyzMm.slice(0, count) } };
+    assert.equal(canSimulateRecord(candidate), true, String(count));
+    assert.equal(layoutCapabilities(candidate, saved).reception, true, String(count));
+    const action = url(savedLayoutActions(candidate, 32, '/library').reception);
+    assert.equal(action.pathname, '/reception');
+    assert.equal(action.searchParams.get('record'), id);
+    // A 64-point link keeps its address; a layout of 8 to 63 names its saved electrode names.
+    assert.equal(action.searchParams.get('annotation_id'), count < 64 ? annotation : null, String(count));
+    const link = url(workspaceLinks('/layout?id=' + id + '&annotation_id=' + annotation, 32, candidate, saved).reception);
+    assert.equal(link.searchParams.get('record'), id, String(count));
+  }
+  assert.equal(savedLayoutActions({ ...record, electrode_annotation: { id: annotation, record_id: id, electrode_names: [] } }, 32, '/library').reception,
+    savedLayoutActions(record, 32, '/library').reception);
 });
 
 void test('layouts searched under correlated noise offer neither signal simulation nor electrode editing', () => {
@@ -94,13 +116,25 @@ void test('layouts searched under correlated noise offer neither signal simulati
     layout: { ...record.layout, xyzMm: record.layout.xyzMm.slice(0, 24), regionElectrodeCounts: [8, 16] },
   };
   assert.equal(canCompareRecord(sparse), true);
-  assert.equal(canSimulateRecord(sparse), false);
-  assert.deepEqual(layoutCapabilities(sparse, saved), { design: true, edit: false, compare: true, reception: false });
+  assert.equal(canSimulateRecord(sparse), true);
+  // The editor (plan 0005 slice 7) and signal simulation (slice 8) take layouts of 8 to 64 electrodes.
+  assert.deepEqual(layoutCapabilities(sparse, saved), { design: true, edit: true, compare: true, reception: true });
   const sparseActions = savedLayoutActions(sparse, 32, '/library');
   assert.ok(sparseActions.compare);
   assert.ok(sparseActions.design);
-  assert.equal(sparseActions.edit, null);
-  assert.equal(sparseActions.reception, null);
+  assert.equal(url(sparseActions.edit).searchParams.get('parent'), id);
+  assert.equal(url(sparseActions.reception).searchParams.get('record'), id);
+  assert.equal(url(workspaceLinks('/library?record=' + id, 32, sparse, saved).reception).searchParams.get('record'), id);
+  // A search whose layout lacks the electrodes it asked for is not simulated.
+  assert.equal(canSimulateRecord({ ...sparse, layout: { ...sparse.layout, xyzMm: sparse.layout.xyzMm.slice(0, 23) } }), false);
+  assert.equal(url(workspaceLinks('/library?record=' + id, 32, sparse, saved).electrodes).searchParams.get('parent'), id);
+  // Under correlated noise or a data prior, a K layout is no parent either.
+  for (const request of [{ ...sparse.request, noise_model: noisy.request.noise_model }, { ...sparse.request, data_prior: { region_gain: [1, 1], rho: 0, length_mm: null } }]) {
+    const candidate = { ...sparse, request };
+    assert.equal(layoutCapabilities(candidate, saved).edit, false);
+    assert.equal(savedLayoutActions(candidate, 32, '/library').edit, null);
+    assert.equal(url(workspaceLinks('/library?record=' + id, 32, candidate, saved).electrodes).searchParams.has('parent'), false);
+  }
 });
 
 void test('drafts and edited copies never use their parent as a completed evaluation', () => {

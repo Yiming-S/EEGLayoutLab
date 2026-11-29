@@ -20,6 +20,19 @@ export function robustnessBlock({ table = true } = {}) {
       : { status: 'unavailable', reason: '重新佩戴试验需要预计算头皮节点表，本安装没有。' } };
 }
 
+/**
+ * The block of protocol standard/2 for a design of `count` (8 to 63) points (plan 0005, decision K5): one single-removal
+ * value per point, ⌈K/8⌉ and ⌈K/4⌉ removed at random with standard64 losing ⌊64·r/K + 1/2⌋, and impedance and
+ * re-placement as in standard/1.
+ */
+export function robustnessBlockK(count, options = {}) {
+  const block = robustnessBlock(options);
+  return { ...block, protocol: 'standard/2',
+    dropout: { single: { candidate: Array.from({ length: count }, (_, i) => .99 - i * 1e-3), reference: block.dropout.single.reference },
+      random: [Math.ceil(count / 8), Math.ceil(count / 4)].map((removed, i) => ({ removed, reference_removed: Math.floor((128 * removed + count) / (2 * count)), draws: 32,
+        candidate: stats(.98 - i * 1e-2, 32), reference: stats(.9993 - i * 1e-3, 32) })) } };
+}
+
 /** A scientific root with placeholder files for every input of a design-evaluation context identity. */
 export async function designContextRoot(prefix) {
   const root = await mkdtemp(join(tmpdir(), prefix));

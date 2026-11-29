@@ -31,7 +31,7 @@ Geometric construction and performance evaluation are separate steps. A layout i
 
 The production fixed-area collection has 30 conditions: five region counts, two placement domains, and three total-area caps (60, 120, and 180 cm²). An area cap and a radius cap define different design problems. Their scores and search results should retain the protocol attached to each record.
 
-Electrode-editor evaluations that change the active sensor count form a separate comparison. They do not inherit the fixed-64 scope merely because they started from a 64-point parent layout.
+Electrode-editor evaluations that change the active sensor count form a separate comparison. They do not inherit the fixed-64 scope merely because they started from a 64-point parent layout; the parent may also be a searched layout of 8 to 63 electrodes, whose edits are scored under the same protocol.
 
 ## Placement sites and terms
 
@@ -161,6 +161,32 @@ On the Ernie model (seed 42) the perturbations give these median retentions:
 With re-measured positions a compact layout can score above its nominal value, because the moved patches cover a different part of the head. The gap between the two re-placement scores is what re-digitizing each session recovers.
 
 The robustness block does not change the nominal scores, and it is not part of the decision thresholds. Robustness applies to `evaluate` on the nominal Ernie head only, without a conductivity scenario or another head. Spatially correlated noise of the request enters every perturbation. Brain background applies to localization only, so it does not change these field scores.
+
+### Layouts of 8 to 63 electrodes: `standard/2`
+
+`standard/1` is the protocol of 64-electrode layouts. A layout of K = 8 to 63 electrodes takes `robustness: "standard/2"` under the same conditions (plan 0005, decision K5). The layout is scored with the evaluation's own K-row engine, the radius search's definitions (`LayoutSearchMetrics` with `count=K`), at the same 20 dB and with the same seeded streams and draw counts. Standard64 is scored as in `standard/1`:
+
+| Perturbation | Layout of K electrodes | Standard64 reference |
+| --- | --- | --- |
+| Electrode dropout | Each of its K electrodes once; 32 random sets of `r1 = ceil(K/8)` and of `r2 = ceil(K/4)` | Its 64 single removals; for each level, 32 random sets of the same fraction, `m = floor(64 r / K + 1/2)` electrodes |
+| Unequal electrode noise | The first K of the 64 noise factors of each draw | All 64, as in `standard/1` |
+| Cap re-placement | The same rotations, with the first K of the 64 jitter rows of each trial; the original estimator with K rows and the K-row engine on the new positions | As in `standard/1` |
+
+For each dropout level the stream draws the 32 layout sets, then the 32 reference sets. The reference's impedance and re-placement results therefore equal those of `standard/1` for the same seed, and so does its single-removal summary; its random dropout sets differ, since they remove `m` electrodes. For K = 8, 12, 16 and 63 the levels are (r, m) = (1, 8) and (2, 16); (2, 11) and (3, 16); (2, 8) and (4, 16); (8, 8) and (16, 16). The block keeps `standard/1`'s fields with `protocol: "standard/2"`: K single-removal values, and two random levels that each name `removed` and `reference_removed`. A layout of fewer than 64 electrodes that asks for `standard/1`, or a 64-electrode layout that asks for `standard/2`, is refused.
+
+On the Ernie model (seed 42), the 8- and 16-electrode search layouts of the regression baseline (two regions, 35 mm, AL and AR masks) give these median retentions:
+
+| Perturbation | standard64 | 8 electrodes | 16 electrodes |
+| --- | --- | --- | --- |
+| None (nominal) | 100.00% | 62.86% | 66.23% |
+| One electrode removed (median over the electrodes) | 99.97% | 60.54% | 65.92% |
+| `r1` removed (8 of the reference) | 99.69% / 99.67% | 61.42% (1) | 65.46% (2) |
+| `r2` removed (16 of the reference) | 99.24% / 99.28% | 55.68% (2) | 64.19% (4) |
+| Unequal noise, `s` = 1.0 | 99.36% | 60.45% | 64.47% |
+| Re-placement 10 mm, original estimator | 97.10% | 61.17% | 64.27% |
+| Re-placement 10 mm, re-measured positions | 99.84% | 62.52% | 66.28% |
+
+The two standard64 values of a dropout row belong to the 8- and the 16-electrode run: the reference's random sets follow the layout's sets in the stream, so they differ between runs. The other standard64 values are those of `standard/1`.
 
 ## Multi-objective comparison
 

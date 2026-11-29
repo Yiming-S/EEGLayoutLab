@@ -904,7 +904,9 @@ def editor_steps(built: dict) -> list[dict]:
         {'method': 'POST', 'path': f'{_E}/jobs', 'body': {'action': 'prepare'}},
         {'method': 'POST', 'path': f'{_E}/jobs', 'body': {**p, 'seed': 2026}},
         {'method': 'POST', 'path': f'{_E}/jobs', 'body': {**done, 'seed': 2027}},
-        {'method': 'POST', 'path': f'{_E}/jobs', 'body': {**done, 'slots': done['slots'][1:]}},
+        # 7 slots, which both refuse (plan 0005 slice 7: Python takes 8 to 64 and refuses 8 to 63 for this 64-electrode
+        # parent in the context, test_editor_k.py).
+        {'method': 'POST', 'path': f'{_E}/jobs', 'body': {**done, 'slots': done['slots'][:7]}},
         {'method': 'POST', 'path': f'{_E}/jobs', 'body': evaluate(ids['cache'], built['digests']['cache'],
                                                                    tuple(range(63)))},
         {'method': 'POST', 'path': f'{_E}/jobs', 'body': None},

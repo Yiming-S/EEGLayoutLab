@@ -28,6 +28,8 @@ export function CoordinateReviewPanel({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  // One bar and row per evaluated point: 64, or the 8 to 63 points of a K design (plan 0005 slice 4).
+  const chartTitle = `${review.rows.length}电极投影位移分布（2.0 mm 合格上限）`;
   const displayedRows =
     review.evaluated && sortByMovement
       ? [...review.rows].sort(
@@ -81,7 +83,7 @@ export function CoordinateReviewPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-foreground">
-                {tx('64电极投影位移分布（2.0 mm 合格上限）')}
+                {tx(chartTitle)}
               </p>
               <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
                 {tx(
@@ -102,9 +104,9 @@ export function CoordinateReviewPanel({
           <svg
             viewBox="0 0 640 72"
             className="h-18 w-full overflow-visible"
-            aria-label={tx('64电极投影位移分布（2.0 mm 合格上限）')}
+            aria-label={tx(chartTitle)}
           >
-            <title>{tx('64电极投影位移分布（2.0 mm 合格上限）')}</title>
+            <title>{tx(chartTitle)}</title>
             <line
               x1={8}
               x2={632}

@@ -77,6 +77,52 @@ export const annotationNameCount = (points) =>
     ? points
     : 64;
 
+/**
+ * A signal result of a layout of 8 to 63 electrodes (plan 0005 slice 8, protocol source-reception/2): its candidate side
+ * receives on the layout's own K channels, with its own common average (`physical_electrode_count` K), while its
+ * reconstructions and the standard64 side stay on 64 channels. The shared contract (`validateReceptionResult`) counts
+ * 64 rows everywhere, so the candidate's K-row components are checked here and the contract sees the standard64 rows
+ * in their place. A 64-point result goes to the contract as it is.
+ */
+const RECEIVED = ['brain_uv', 'ecg_uv', 'eog_uv', 'noise_uv'];
+function contractView(payload, points) {
+  if (points === 64) return payload;
+  const waveforms = payload.waveforms,
+    candidate = waveforms?.candidate,
+    baseline = waveforms?.baseline,
+    n = waveforms?.time_s?.length;
+  requireValue(
+    payload.schema_version === 'source-reception/2' &&
+      object(payload.protocol) &&
+      payload.protocol.physical_electrode_count === points &&
+      payload.protocol.independent_reference_dimensions === points - 1 &&
+      object(candidate) &&
+      object(baseline) &&
+      RECEIVED.every(
+        (key) =>
+          Array.isArray(candidate[key]) &&
+          candidate[key].length === points &&
+          candidate[key].every(
+            (row) =>
+              Array.isArray(row) &&
+              row.length === n &&
+              row.every(Number.isFinite),
+          ),
+      ),
+    '交付信号结果格式无效',
+  );
+  return {
+    ...payload,
+    waveforms: {
+      ...waveforms,
+      candidate: {
+        ...candidate,
+        ...Object.fromEntries(RECEIVED.map((key) => [key, baseline[key]])),
+      },
+    },
+  };
+}
+
 const finiteOrNull = (value) =>
   value === null || (typeof value === 'number' && Number.isFinite(value));
 /** An entry's summary as the project service writes it; a layout's also says whether signal simulation accepts it. */
@@ -206,19 +252,24 @@ async function snapshotShape(snapshot, entry) {
       '交付编辑结果格式无效',
     );
   } else {
+    // The candidate's points: 64, or 8 to 63 under source-reception/2 (plan 0005 slice 8).
+    const received = layoutPoints(payload.layout);
     requireValue(
       ['source-reception/1', 'source-reception/2'].includes(
         payload.schema_version,
       ) &&
         object(payload.layout) &&
-        xyz(payload.layout.xyzMm, 64) &&
+        received >= LAYOUT_POINTS[0] &&
+        received <= LAYOUT_POINTS[1] &&
+        (received === 64 || payload.schema_version === 'source-reception/2') &&
+        xyz(payload.layout.xyzMm, received) &&
         xyz(payload.layout.referenceXyzMm, 64) &&
-        regions(payload.layout.regionIndices, 64),
+        regions(payload.layout.regionIndices, received),
       '交付信号结果格式无效',
     );
     try {
       validateReceptionResult(
-        payload,
+        contractView(payload, received),
         normalizeReceptionRequest(payload.request),
         { layout: payload.layout },
       );

@@ -12,7 +12,7 @@ export type DesignEvaluationRequest = Schemas['DesignEvaluationRequest'];
 export type DesignEvaluationBody = Schemas['DesignEvaluationBody'];
 /** The body of POST /api/local-compute/jobs and /lookup (a radius search), in its canonical form. */
 export type RadiusSearchRequest = Schemas['RadiusSearchRequest'];
-/** The body of POST /api/electrode-editor/jobs: a preparation or an evaluation of 64 stable slots. */
+/** The body of POST /api/electrode-editor/jobs: a preparation or an evaluation of the parent's 8 to 64 stable slots. */
 export type ElectrodeEditorRequest = Schemas['ElectrodeEditorRequest'];
 /** The body of POST /api/source-reception/jobs and /lookup: a v1 request (no mode) or a v2 request of one mode. */
 export type SourceReceptionRequest = Schemas['SourceReceptionRequest'];

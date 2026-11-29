@@ -8,6 +8,15 @@ projection path; see ``scalp_node_table``. Native solves are opt-in,
 single-threaded and protected by one process lock; the application's shared
 worker is the scheduler.
 This module never modifies v1 records, banks, objectives, or cache pointers.
+
+A record's layout has 64 electrodes or, since plan 0005 slice 8, K = 8 to 63
+distinct points (a radius search of ``electrode_count`` K, or a coordinate
+evaluation of K points). Every path returns one candidate row per point, in
+the record's order: the bank rows of a K search, and for a K evaluation its
+bank rows, the scalp-node table's rows or a native solve of its K points (a
+K-point design solve publishes no shared fields, so its reception solves once
+on its own). The standard64 reference keeps its 64 rows, and a 64-electrode
+record keeps every check and message of before.
 """
 from __future__ import annotations
 
@@ -35,6 +44,7 @@ from compact_eeg.artifacts import sha256_file
 from compact_eeg.forward_pilot import deterministic_npz_bytes
 
 PROVIDER_VERSION = "reception-exact-forward/2"
+MIN_CANDIDATE_ELECTRODES = 8  # a record of 8 to 64 points (plan 0005 slice 8)
 PROJECTION_TOLERANCE_MM = 1e-7
 CACHE_RELATIVE_ROOT = Path("results/v2/reception_forward")
 CATALOG_KEYS = ("source_xyz_mm", "source_normals", "source_area_weights",
@@ -87,6 +97,19 @@ def _matrix(value, rows, name):
     if a.shape != (rows, 3) or not np.all(np.isfinite(a)):
         raise ValueError(f"{name} must be a finite {rows}x3 array")
     return a
+
+
+def _candidate_matrix(value, name):
+    """A record's K x 3 coordinates of K = 8 to 63 finite points; anything else is checked as 64 points, with the
+    message of before."""
+    try:
+        a = np.asarray(value, dtype=np.float64)
+    except (TypeError, ValueError):
+        a = None
+    if (a is not None and a.ndim == 2 and a.shape[1] == 3 and MIN_CANDIDATE_ELECTRODES <= a.shape[0] < 64
+            and np.all(np.isfinite(a))):
+        return a
+    return _matrix(value, 64, name)
 
 
 def _load_bundle(root):
@@ -160,10 +183,11 @@ def _validate_record(root, record, bundle):
     layout = record.get("layout")
     if not isinstance(layout, dict):
         raise ValueError("Record has no complete layout")
-    xyz = _matrix(layout.get("xyzMm"), 64, "record coordinates")
+    xyz = _candidate_matrix(layout.get("xyzMm"), "record coordinates")
+    k = len(xyz)
     reference = _matrix(layout.get("referenceXyzMm"), 64, "record reference coordinates")
-    if len(np.unique(xyz, axis=0)) != 64:
-        raise ValueError("Record requires 64 distinct physical coordinates")
+    if len(np.unique(xyz, axis=0)) != k:
+        raise ValueError("Record requires 64 distinct physical coordinates" if k == 64 else f"Record requires {k} distinct physical coordinates")
     if not np.array_equal(reference, bundle["baseline_xyz"]):
         raise ValueError("Saved reference coordinates differ from the exact bank reference")
     proof = None
@@ -179,7 +203,7 @@ def _validate_record(root, record, bundle):
         result = wrapper.get("result")
         if wrapper.get("key") != record["id"] or not isinstance(result, dict) or result.get("schema") != "design-evaluation/1" or result.get("status") != "completed":
             raise ValueError("Design cache is not a completed matching evaluation")
-        actual = _matrix(result.get("evaluated_xyz_mm"), 64, "frozen evaluated coordinates")
+        actual = _matrix(result.get("evaluated_xyz_mm"), k, "frozen evaluated coordinates")
         if not np.array_equal(actual, xyz):
             raise ValueError("Record must use frozen evaluated_xyz_mm, not original requested or rounded coordinates")
         design = result.get("request", {}).get("design", {})
@@ -208,9 +232,11 @@ def _exact_rows(xyz, bank_xyz):
 
 
 def _inputs(bundle, xyz, candidate_h):
+    """The worker's inputs: the 64 standard64 rows and one candidate row per point of ``xyz`` (64, or 8 to 63)."""
     h = np.asarray(candidate_h, dtype=np.float64)
-    if h.shape != (64, 4352) or not np.all(np.isfinite(h)):
-        raise ValueError("Candidate forward field must be finite 64x4352")
+    k = len(xyz)
+    if h.shape != (k, 4352) or not np.all(np.isfinite(h)):
+        raise ValueError("Candidate forward field must be finite 64x4352" if k == 64 else f"Candidate forward field must be finite {k}x4352")
     catalog = bundle["catalog"]
     return {**catalog, "baseline_h": bundle["baseline_h"], "candidate_h": h,
         "baseline_xyz_mm": bundle["baseline_xyz"], "candidate_xyz_mm": xyz,
@@ -403,7 +429,7 @@ def _read_cache(root, entry, identity, bundle, xyz):
     for name, value in expected.items():
         if name not in arrays or not np.array_equal(arrays[name], value):
             raise ValueError(f"Native cache differs from frozen {name}")
-    evaluated = _matrix(arrays.get("evaluated_candidate_xyz_mm"), 64, "native evaluated coordinates")
+    evaluated = _matrix(arrays.get("evaluated_candidate_xyz_mm"), len(xyz), "native evaluated coordinates")
     if np.linalg.norm(evaluated - xyz, axis=1).max() > PROJECTION_TOLERANCE_MM:
         raise ValueError("Cached native projection moved the frozen design coordinates")
     inputs = _inputs(bundle, xyz, arrays["candidate_h"])
@@ -442,7 +468,7 @@ def _table_forward(root, bundle, xyz, record_provenance, base, progress):
     """
     progress(.08, "读取预计算头皮节点FEM前向场，按原投影路径叠加")
     candidate_h, evaluated, projection_max, qa = _run_table(root, xyz, progress)
-    evaluated = _matrix(evaluated, 64, "table evaluated coordinates")
+    evaluated = _matrix(evaluated, len(xyz), "table evaluated coordinates")
     movement = float(np.linalg.norm(evaluated - xyz, axis=1).max())
     if not np.isfinite(projection_max) or projection_max > PROJECTION_TOLERANCE_MM or movement > PROJECTION_TOLERANCE_MM:
         raise ValueError("Table re-projection moved frozen evaluated_xyz_mm by more than 1e-7 mm; old record coordinates may not change")
@@ -512,6 +538,8 @@ def design_forward_session(root, requested_xyz):
 
     The callback takes the exact later reception input and output from that
     request's unchanged projection/solve path. No future receipt is fabricated.
+    Only a 64-point design publishes here; a K-point one solves under the lock
+    alone, and its reception computes its own native fields.
     """
     root = Path(root).resolve()
     requested_xyz = _matrix(requested_xyz, 64, "design requested coordinates").copy()
@@ -569,6 +597,8 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
     new native solves require an explicit allow_native=True call from the shared
     application queue. The record itself must point to an immutable completed
     design result and contain its evaluated_xyz_mm exactly, not the draft points.
+    The record has 64 points or K = 8 to 63, and the candidate field one row
+    per point in its order.
     """
     root = Path(root).resolve()
     if type(allow_native) is not bool:
@@ -632,7 +662,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
                 candidate_h, evaluated, projection_max, qa = _run_native(root, xyz, progress)
                 runtime = {"python": sys.version, "numpy": np.__version__, "scipy": scipy.__version__,
                     "threadpools": threadpool_info(), "thread_limit": 1, "elapsed_seconds": time.perf_counter() - started}
-            evaluated = _matrix(evaluated, 64, "native evaluated coordinates")
+            evaluated = _matrix(evaluated, len(xyz), "native evaluated coordinates")
             observed_movement = float(np.linalg.norm(evaluated - xyz, axis=1).max())
             if not np.isfinite(projection_max) or projection_max > PROJECTION_TOLERANCE_MM or observed_movement > PROJECTION_TOLERANCE_MM:
                 raise ValueError("Native re-projection moved frozen evaluated_xyz_mm by more than 1e-7 mm; old record coordinates may not change")

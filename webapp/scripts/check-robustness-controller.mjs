@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError } from '../client/task-client.ts';
 import { createHookHarness } from './helpers/hook-harness.mjs';
-import { parseDesign } from '../lib/design-decision.ts';
+import { defaultElectrodeNames, parseDesign } from '../lib/design-decision.ts';
 import { createStudyInput, fillHeads, readStudyHandoff, saveStudyHandoff, studyDesign, studyRunning, STUDY_DRAFT_KEY, STUDY_DRAFT_LIMIT, studyCaseStatusLabel, studyStatusLabel } from '../features/robustness/robustness-draft.ts';
 const id = '18358bf4-143e-4431-8456-b99328462b37', otherId = '18358bf4-143e-4431-8456-b99328462b38';
 const date = '2026-11-14T00:00:00Z';
@@ -121,14 +121,31 @@ void test('study export selection change aborts the old response and keeps its e
   pending.reject(new Error('old export failed')); await work; await harness.flush();
   assert.equal(harness.current.error, ''); assert.equal(harness.current.busy, false); assert.deepEqual(saved, []);
 });
-void test('studies keep taking 64-electrode layouts while designs take 8 to 64 (plan 0005 slices 4 and 6)', async t => {
+void test('studies take designs of 8 to 64 electrodes, one of 8 to 63 with its names or the nearest 10-05 labels (plan 0005 slice 6)', async t => {
   const full = design(), sixteen = { ...full, xyz_mm: full.xyz_mm.slice(0, 16), region_indices: full.region_indices.slice(0, 16), electrode_names: full.electrode_names.slice(0, 16) };
-  assert.equal(studyDesign(full).xyz_mm.length, 64);
-  assert.throws(() => studyDesign(sixteen), /稳健性研究只接受64电极布局/);
-  assert.throws(() => saveStudyHandoff({ setItem() { assert.fail('a K layout is not handed to a study'); } }, sixteen), /稳健性研究只接受64电极布局/);
-  assert.throws(() => readStudyHandoff({ getItem: () => JSON.stringify({ schema: STUDY_DRAFT_KEY, design: sixteen }) }), /稳健性研究只接受64电极布局/);
-  assert.throws(() => createStudyInput(sixteen, 'noise_seeds', [{ seed: '42', radius: '6' }], 'title', ''), /稳健性研究只接受64电极布局/);
+  const { electrode_names: _names, ...unnamed } = sixteen;
+  assert.deepEqual(studyDesign(full), full); assert.deepEqual(studyDesign(sixteen), sixteen);
+  // Without names, a K design takes the labels the coordinate page gives it; a 64-point one stays without (E1 … E64).
+  assert.deepEqual(studyDesign(unnamed).electrode_names, defaultElectrodeNames(unnamed.xyz_mm));
+  assert.equal(new Set(studyDesign(unnamed).electrode_names).size, 16);
+  const { electrode_names: _fullNames, ...unnamedFull } = full;
+  assert.equal(studyDesign(unnamedFull).electrode_names, undefined);
+  // The coordinate and layout pages hand it over with its names, and the study request carries them.
+  let raw; saveStudyHandoff({ setItem(key, value) { assert.equal(key, STUDY_DRAFT_KEY); raw = value; } }, sixteen);
+  const restored = readStudyHandoff({ getItem: () => raw }); assert.deepEqual(restored, sixteen);
+  for (const [protocol, rows] of [['noise_seeds', [{ seed: '42', radius: '6' }]], ['grid_displacements', [{ seed: '42', radius: '3' }, { seed: '42', radius: '6' }]],
+    ['heads', [{ seed: '7', radius: '6', head: 'ixi002' }, { seed: '7', radius: '6', head: 'ernie_xh' }]]]) {
+    const input = createStudyInput(restored, protocol, rows, 'K study', '');
+    assert.deepEqual(input.design, sixteen, protocol); assert.equal(input.cases.length, rows.length);
+  }
+  assert.deepEqual(createStudyInput(unnamed, 'noise_seeds', [{ seed: '42', radius: '6' }], 'K study', '').design.electrode_names, defaultElectrodeNames(unnamed.xyz_mm));
+  // A file of 16 points becomes the draft; one of 7 points is refused with the design rule's message.
   const harness = await draftController(t);
-  await harness.act(state => state.readFile({ name: 'sixteen.json', size: 100, text: async () => JSON.stringify(sixteen) }));
-  assert.equal(harness.current.design, null); assert.match(harness.current.error, /稳健性研究只接受64电极布局/);
+  await harness.act(state => state.readFile({ name: 'sixteen.json', size: 100, text: async () => JSON.stringify(unnamed) }));
+  assert.equal(harness.current.design.xyz_mm.length, 16); assert.deepEqual(harness.current.design.electrode_names, defaultElectrodeNames(unnamed.xyz_mm));
+  assert.equal(harness.current.title, 'Original scientific name'); assert.equal(harness.current.error, '');
+  const seven = { ...unnamed, xyz_mm: unnamed.xyz_mm.slice(0, 7), region_indices: unnamed.region_indices.slice(0, 7) };
+  await harness.act(state => state.readFile({ name: 'seven.json', size: 100, text: async () => JSON.stringify(seven) }));
+  assert.equal(harness.current.design, null); assert.match(harness.current.error, /需要8–64行有限数值坐标/);
+  assert.throws(() => createStudyInput(null, 'noise_seeds', [{ seed: '42', radius: '6' }], 'title', ''), /请先导入8–64电极坐标/);
 });

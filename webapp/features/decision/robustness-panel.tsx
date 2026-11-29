@@ -1,8 +1,10 @@
+import { ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
 import { pct } from '@/lib/design-decision';
 import {
   criticalElectrodes,
   robustnessRows,
+  singleRemovals,
   type RobustnessBlock,
   type RobustnessRow,
   type RobustnessStats,
@@ -349,19 +351,77 @@ function RobustnessIntervalChart({
   );
 }
 
-/** Session robustness of one evaluated layout beside standard64 under the same draws. */
-export function RobustnessPanel({ block, names }: { block: RobustnessBlock; names?: string[] }) {
+/**
+ * Every electrode's single-removal retention, in design order with its name (protocol standard/2, a design of 8 to 63
+ * points), beside the spread of standard64's own 64 single removals.
+ */
+function SingleRemovalTable({ block, names }: { block: RobustnessBlock; names?: string[] }) {
   const { tx } = useLanguage();
+  const rows = singleRemovals(block, names), reference = block.dropout.single.reference;
+  return (
+    <details className="group/single mt-3 rounded-xl border border-border/75 bg-muted/25 p-3.5" data-single-removals={rows.length}>
+      <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium select-none [&::-webkit-details-marker]:hidden">
+        <span>{tx(`逐个移除每个电极（${rows.length}次）`)}</span>
+        <ChevronDown
+          aria-hidden
+          className="size-4 text-muted-foreground transition-transform group-open/single:rotate-180"
+        />
+      </summary>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">
+        {tx(`标准64逐个移除其64个电极：中位数${pct(reference.median)}，P10 ${pct(reference.p10)}，最小值${pct(reference.minimum)}。`)}
+      </p>
+      <div className="lab-table-frame mt-2 max-h-64">
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="border-b border-border/75 bg-muted/55 font-semibold text-ink-soft">
+              <th className="px-3 py-2">{tx('移除的电极')}</th>
+              <th className="px-3 py-2">{tx('移除后的重建保留率')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.index} className="border-b border-border/60 last:border-0" data-single-removal={row.index}>
+                <td className="px-3 py-1.5 font-medium">{row.name}</td>
+                <td className="px-3 py-1.5 font-mono tabular-nums">{tx(pct(row.retention))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+/**
+ * Session robustness of one evaluated layout beside standard64: under the same draws in standard/1, under the same
+ * random streams in standard/2, whose random-dropout sets of standard64 are its own draws.
+ */
+export function RobustnessPanel({ block, names }: { block: RobustnessBlock; names?: string[] }) {
+  const { tx, locale } = useLanguage();
   const rows = robustnessRows(block);
   const critical = criticalElectrodes(block, names);
+  // Protocol standard/2 (8 to 63 points, plan 0005 decision K5) adds its own description and every single removal;
+  // a 64-point block (standard/1) renders as before.
+  const k = block.protocol === 'standard/2';
   return (
-    <div className="mt-5">
+    <div className="mt-5" data-robustness-protocol={block.protocol}>
       <h4 className="font-semibold">{tx('跨会话稳健性')}</h4>
       <p className="mt-1 text-xs leading-5 text-muted-foreground">
-        {tx(
-          '重建保留率的中位数与P10，均相对未扰动的标准全头64；标准64在同一批随机抽样下计算。电极脱落后其余电极重新平均参考并重新估计；噪声不均时典型电极保持名义噪声，重建器已知各通道噪声；重新佩戴为整帽绕头中心随机轴旋转加2 mm独立抖动。',
-        )}
+        {k
+          ? tx(
+              '重建保留率的中位数与P10，均相对未扰动的标准全头64；标准64使用相同的随机流计算。电极脱落后其余电极重新平均参考并重新估计；噪声不均时典型电极保持名义噪声，重建器已知各通道噪声；重新佩戴为整帽绕头中心随机轴旋转加2 mm独立抖动。',
+            )
+          : tx(
+              '重建保留率的中位数与P10，均相对未扰动的标准全头64；标准64在同一批随机抽样下计算。电极脱落后其余电极重新平均参考并重新估计；噪声不均时典型电极保持名义噪声，重建器已知各通道噪声；重新佩戴为整帽绕头中心随机轴旋转加2 mm独立抖动。',
+            )}
       </p>
+      {k && (
+        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          {tx(
+            `协议standard/2（${block.dropout.single.candidate.length}个电极）：逐个移除每个电极；随机脱落八分之一和四分之一的电极（向上取整），标准64在同一随机流中另行抽样，脱落相同比例的电极（四舍五入）；电极噪声不均与重新佩戴使用与64电极布局相同的抽样，当前布局取其前${block.dropout.single.candidate.length}个电极的值。`,
+          )}
+        </p>
+      )}
       <RobustnessIntervalChart
         rows={rows}
         critical={critical}
@@ -395,9 +455,10 @@ export function RobustnessPanel({ block, names }: { block: RobustnessBlock; name
       )}
       <p className="mt-3 text-sm">
         {tx('单个电极脱落影响最大的电极：')}
-        {critical.map((item) => `${item.name} ${pct(item.retention)}`).join('，')}
+        {critical.map((item) => `${item.name} ${pct(item.retention)}`).join(locale === 'en' ? ', ' : '，')}
         {tx(`。标准64中位数${pct(block.dropout.single.reference.median)}。`)}
       </p>
+      {k && <SingleRemovalTable block={block} names={names} />}
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { useLanguage } from '@/components/language-provider';
 import biosemi from '@/lib/biosemi64-reference.json';
 import type { SourceResult } from '@/lib/source-reception';
 import type { fieldFrames } from '@/lib/source-field';
+import { candidateChannelCount, namedChannelLabel } from '@/lib/reception-channels';
 import type { receiverTraces, layoutPresentation } from './result-view-model';
 import { DeferredHeadViewer } from './deferred-head-viewer';
 
@@ -38,6 +39,8 @@ type Props = {
   amplitude: number;
   fields: ReturnType<typeof fieldFrames>;
   layouts: ReturnType<typeof layoutPresentation>;
+  /** The candidate channels' names for a layout of 8 to 63 electrodes (`receptionChannelNames`); none for 64. */
+  channelNames: string[] | null;
 };
 
 export function ReceiverComparison({
@@ -54,10 +57,14 @@ export function ReceiverComparison({
   amplitude,
   fields,
   layouts,
+  channelNames,
 }: Props) {
-  const { tx } = useLanguage();
+  const { tx, locale } = useLanguage();
   const [showHead, setShowHead] = useState([true, true]);
   const times = result.waveforms.time_s;
+  // The candidate's own channels: 64, or the 8 to 63 of a K layout (plan 0005 slice 8), named as its layout page names them.
+  const count = candidateChannelCount(result);
+  const names = count < 64 ? channelNames : null;
   const {
     counts,
     allocation,
@@ -71,7 +78,7 @@ export function ReceiverComparison({
         (['baseline', 'candidate'] as const).map((side, i) => (
           <section className="lab-panel min-w-0" key={side}>
             <h2 className="text-lg font-semibold">
-              {tx(i === 0 ? '标准全头64 · 接收' : '自定义64 · 接收')}
+              {tx(i === 0 ? '标准全头64 · 接收' : `自定义${count} · 接收`)}
             </h2>
             <label className="mt-3 lab-label">
               {tx('查看电极')}
@@ -85,13 +92,15 @@ export function ReceiverComparison({
                 }
               >
                 {tx(
-                  Array.from({ length: 64 }, (_, c) => (
+                  Array.from({ length: i === 0 ? 64 : count }, (_, c) => (
                     <option key={c} value={c}>
-                      {tx(
-                        i === 0
-                          ? biosemi.channels[c].name
-                          : `电极${c + 1} · 区域${result.layout.regionIndices[c] + 1}`,
-                      )}
+                      {i === 1 && names
+                        ? namedChannelLabel(names[c], result.layout.regionIndices[c], locale)
+                        : tx(
+                            i === 0
+                              ? biosemi.channels[c].name
+                              : `电极${c + 1} · 区域${result.layout.regionIndices[c] + 1}`,
+                          )}
                     </option>
                   )),
                 )}
@@ -195,6 +204,9 @@ export function ReceiverComparison({
                           ? baselineLayout
                           : candidateLayout
                       }
+                      electrodeNames={
+                        i === 1 && !fields.target ? (names ?? undefined) : undefined
+                      }
                       sourceXyzMm={result.source.xyz_mm}
                       sourceNormals={result.source.normals_mri}
                       sourceRegions={sourceRegions}
@@ -220,18 +232,20 @@ export function ReceiverComparison({
                 {tx(
                   'S编号标记为实际源点，颜色与所属源区域一致；选中源的曲线使用同色。',
                 )}
-                {tx(
-                  fields.target
-                    ? `标准目标 ${biosemi.channels[targetChannel].name}`
-                    : `接收电极 ${channels[i] + 1}`,
-                )}
-                ：
+                {fields.target || i === 0 || !names
+                  ? tx(
+                      fields.target
+                        ? `标准目标 ${biosemi.channels[targetChannel].name}`
+                        : `接收电极 ${channels[i] + 1}`,
+                    )
+                  : `${locale === 'en' ? 'Receiving electrode' : '接收电极'} ${names[channels[i]]}`}
+                {locale === 'en' ? ': ' : '：'}
                 {tx(
                   fields.sides[i][fields.target ? targetChannel : channels[i]][
                     time
                   ].toPrecision(4),
                 )}{' '}
-                μV。
+                {locale === 'en' ? 'μV.' : 'μV。'}
               </p>
             </details>
           </section>

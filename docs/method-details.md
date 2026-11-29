@@ -18,7 +18,7 @@ y_i(t) = Σ_q H_iq j_q(t) + epsilon_i(t),   q = 1, ..., Q
 - `epsilon`: noise added to the electrode observations. The main metrics use independent Gaussian electrode noise calibrated at the standard 64-electrode layout ([layout comparison](#layout-comparison)).
 - `y`: the sum of all source contributions at each electrode plus noise, in V. The interface shows waveforms in µV.
 
-For N electrodes and Q sources, `H` is N × Q, `j(t)` is Q × 1 and `y(t)` is N × 1. Automatic regional searches use N = 64 by default (or an optional `electrode_count` in `{8, 12, 16, 24, 32, 48}`), and the electrode editor can also change the number of active electrodes on a 64-electrode parent layout; in every case the reconstruction target remains the standard64 field.
+For N electrodes and Q sources, `H` is N × Q, `j(t)` is Q × 1 and `y(t)` is N × 1. Automatic regional searches use N = 64 by default (or an optional `electrode_count` in `{8, 12, 16, 24, 32, 48}`), and the electrode editor can also change the number of active electrodes on a parent layout of 8 to 64 electrodes; in every case the reconstruction target remains the standard64 field.
 
 ## Forward model
 
@@ -171,23 +171,23 @@ The record list shows the strict-area and radius layouts read-only. The historic
 
 ## Electrode editing
 
-The editor loads a recorded 64-electrode layout that has saved region boundaries. The 64 electrode slots keep stable numbers.
+The editor loads a recorded layout of K = 8 to 64 electrodes that has saved region boundaries and was searched under independent noise: a 64-electrode strict-area or radius layout, or a radius-search layout of 8 to 63 electrodes (`electrode_count`, plan 0005 slice 7) searched without a data prior: a data prior reweights the sources by region, while the editor scores every layout under the area source prior and independent noise. Its K electrode slots keep stable numbers in the parent's order, and an evaluation names all K of them. The interface shows the slots of a 64-electrode parent as `E01`–`E64`; those of a smaller parent carry the names its layout page shows (its saved electrode names when the editor is opened with them, otherwise the nearest unused 10-05 labels of its coordinates) and keep them when moved, and the JSON export of such an evaluation adds the active slots' `electrode_names`.
 
-- Disabling an electrode removes it; no electrode is added or redistributed. The region areas do not change.
+- Disabling an electrode removes it, and a disabled electrode can be enabled again; no electrode is added beyond the parent's K or redistributed. The region areas do not change.
 - A moved electrode snaps to a bank candidate with an existing FEM row, inside the recorded region of its slot and the exposure screen.
 - At least 2 electrodes must stay active, distinct and at least 4 mm apart.
 
 Evaluation uses only the forward rows of the active electrodes and recomputes the reference-free contrasts, the estimator and the metrics. N active electrodes give N − 1 reference-free dimensions; the target remains the 63-dimensional clean standard64 field. The noise keeps its standard64 calibration and is not rescaled when electrodes are removed.
 
-Standard64, the original layout and the edited layout are re-evaluated under one protocol. Localization uses the 4,096 dictionary sources, the 256 generation sources and 16 noise realizations per source. Noise is drawn for the 64 parent slots, and the same draws are restricted to the active slots before re-referencing. With 2 electrodes there is only one potential difference, so a source of unknown amplitude cannot be localized and localization is reported as unavailable.
+Standard64, the original layout and the edited layout are re-evaluated under one protocol. Localization uses the 4,096 dictionary sources, the 256 generation sources and 16 noise realizations per source. Noise is drawn for the 64 slots of the standard64 stream. A parent of K electrodes takes the first K of these physical channels (all 64 for a 64-electrode parent), and an edited layout the same draws of its active slots, each re-referenced before scoring; an edit that keeps every slot therefore scores exactly as its parent. With 2 electrodes there is only one potential difference, so a source of unknown amplitude cannot be localized and localization is reported as unavailable.
 
-Drafts and evaluated results are stored separately. Editing invalidates the earlier scores. Evaluations have their own cache and do not enter the fixed-64 curves. An edited layout cannot be passed to signal simulation, which requires 64 electrodes. The implementation is [`electrode_editor.py`](../src/compact_eeg/workflows/electrode_editor.py).
+Drafts and evaluated results are stored separately. Editing invalidates the earlier scores. Evaluations have their own cache and do not enter the fixed-64 curves. An edited layout cannot be passed to signal simulation, which takes searched and evaluated layouts only. The implementation is [`electrode_editor.py`](../src/compact_eeg/workflows/electrode_editor.py).
 
 ## Coordinate evaluation
 
-The layout comparison takes two records, shows their protocols, actual areas and placement ranges, and checks them against the requirements set for each metric. It exports a Markdown report, the full JSON and the 64 coordinates as CSV.
+The layout comparison takes two records, shows their protocols, actual areas and placement ranges, and checks them against the requirements set for each metric. It exports a Markdown report, the full JSON and each layout's coordinates (8 to 64 electrodes) as CSV.
 
-Imported coordinates are evaluated in the Ernie native frame, in millimetres: X to the right, Y anterior, Z superior. The template records the frame, the units, the 64 points and the zero-based region labels. Files in MNI space, in a digitizer head frame or in a montage format are first mapped onto Ernie ([coordinate file interface](coordinate-file-interface.md)). The 3D preview shows the input only and produces no score.
+Imported coordinates are evaluated in the Ernie native frame, in millimetres: X to the right, Y anterior, Z superior. The template records the frame, the units, the 8 to 64 points and the zero-based region labels: 64 points in balanced regions, or 8 to 63 in 1, 2, 3, 4 or 6 regions of at least 2 electrodes each, in any allocation (plan 0005, decision K4). Files in MNI space, in a digitizer head frame or in a montage format are first mapped onto Ernie ([coordinate file interface](coordinate-file-interface.md)). The 3D preview shows the input only and produces no score.
 
 On evaluation, points in the candidate bank reuse their FEM rows. Other points are projected onto the Ernie scalp:
 
@@ -199,9 +199,9 @@ Their rows come from the published scalp-node table when it is installed ([archi
 
 ### Grid displacement test
 
-The displacement test uses only bank candidates ([`design_evaluation.py`](../src/compact_eeg/workflows/design_evaluation.py)). Each region receives one random unit direction, and each electrode a target at displacement d (3, 6 or 10 mm) along its region's direction. 64 distinct admissible candidates, each within d of its original position, are assigned to the targets by minimizing the total squared distance to target. Four trials use deterministic seeds and are never redrawn because of their scores.
+The displacement test uses only bank candidates ([`design_evaluation.py`](../src/compact_eeg/workflows/design_evaluation.py)). Each region receives one random unit direction, and each electrode a target at displacement d (3, 6 or 10 mm) along its region's direction. One distinct admissible candidate per electrode (64, or the 8 to 63 of a smaller layout since plan 0005 slice 5), each within d of its electrode's original position, is assigned to the targets by minimizing the total squared distance to target. Every electrode of the layout must itself be a bank point. Four trials use deterministic seeds and are never redrawn because of their scores.
 
-Each trial reports the actual displacement, the target error, the fraction of unmoved electrodes and the minimum spacing. A trial whose spacing falls below 4 mm keeps its coordinates and the reason, without scores. The original region labels are kept; patch boundaries and connectivity are not recertified.
+Each trial reports the actual displacement, the target error, the fraction of unmoved electrodes and the minimum spacing. A trial whose spacing falls below 4 mm keeps its coordinates and the reason, without scores. The comparison page lists every trial's coordinates and exports each trial that passed the spacing check as a coordinate-import CSV; a rejected trial's points are closer than 4 mm, which every evaluation refuses, so it has no such export. The original region labels are kept; patch boundaries and connectivity are not recertified.
 
 ```text
 y_0 = H_0 j + epsilon,   y_δ = H_δ j + epsilon,   z = H_64 j
@@ -210,7 +210,19 @@ original:      the fixed LMMSE estimator of H_0, applied to y_δ
 E = 1 - expected(||z - estimate(y_δ)||²) / expected(||z||²)
 ```
 
-Both estimators target the clean standard64 field, and the physical noise scale is unchanged. The retention divides `E` by the standard64 value. These are expected errors under the source covariance, not results of finite training samples. The fixed estimator's explained-energy score can be negative: its error then exceeds that of predicting zero. [Repeated evaluation studies](robustness-studies.md#protocols) run the test over several seeds and radii.
+Both estimators target the clean standard64 field, and the physical noise scale is unchanged. A layout of K < 64 electrodes is seen through its K−1 reference-free contrasts (with K×K noise correlations under spatial noise), the standard64 target through its 63; its recalibrated score uses the radius search's definitions, as its nominal score does. The retention divides `E` by the standard64 value. These are expected errors under the source covariance, not results of finite training samples. The fixed estimator's explained-energy score can be negative: its error then exceeds that of predicting zero. [Repeated evaluation studies](robustness-studies.md#protocols) run the test over several seeds and radii, for layouts of 8 to 64 electrodes (since plan 0005 slice 6).
+
+### Session robustness
+
+An evaluation with `robustness` adds three between-session perturbations, each scored as field retention relative to the unperturbed standard64 reference at 20 dB, with standard64 scored beside the layout from the same seeded streams ([model and metrics](model-and-metrics.md#cross-session-robustness), [`design_robustness.py`](../src/compact_eeg/workflows/design_robustness.py)). Protocol `standard/1` is that of 64-electrode layouts, with standard64 under the same draws: each electrode removed in turn, 32 random sets each of 2, 4 and 8 removed electrodes, unequal electrode noise (`s` = 0.5 and 1.0, 32 draws each) and 16 cap re-placements per level (a rotation about the head centre that moves standard64 by 5 or 10 mm RMS, plus 2 mm independent jitter per axis), scored with the original estimator and on the re-measured positions.
+
+A layout of K = 8 to 63 electrodes takes protocol `standard/2` (plan 0005, decision K5) under the same conditions (an evaluation on the nominal Ernie head without a conductivity scenario), SNR, seeded streams, draw counts and statistics; a 64-electrode layout keeps `standard/1`, and each protocol is refused for the other electrode counts. The layout is scored with the evaluation's K-row engine (the radius search's definitions, `count=K`), the reference as in `standard/1`:
+
+- dropout: each of the K electrodes removed in turn; random removal of r1 = ceil(K/8) and r2 = ceil(K/4) electrodes, 32 draws each, while the reference loses the same fraction of its 64, m = floor(64 r / K + 1/2) (rounded half up). For each level the dropout stream draws the 32 layout subsets, then the 32 reference subsets. The reference's single-removal block is the summary of its 64 single removals;
+- unequal noise: each draw is the 64-factor vector of `standard/1`; the reference uses all 64 factors, the layout the first K;
+- re-placement: each trial draws its axis, angle and 64 jitter rows as in `standard/1`; the reference moves with all 64 rows, the layout with the first K, its original estimator has K rows (K−1 contrasts against the reference's 63) and its re-measured score is the K-row engine on the new positions.
+
+The reference's impedance and re-placement results, and its single-removal summary, therefore equal those of `standard/1` for the same seed. The `standard/2` block keeps the field names of `standard/1`, with `protocol: "standard/2"`, K single-removal values and a `reference_removed` count in each random level; K is the design's point count. For K = 8, 12, 16 and 63 the random levels (r, m) are (1, 8) and (2, 16); (2, 11) and (3, 16); (2, 8) and (4, 16); (8, 8) and (16, 16).
 
 ### Compute limits
 
@@ -227,17 +239,20 @@ Reception holds one completed layout fixed. The user chooses a single source, si
 e_X(t) = ẑ_X(t) - z(t)
 ```
 
+Since plan 0005 slice 8 the evaluated layout can have K = 8 to 64 electrodes: a radius-search layout of 8 to 63 electrodes (`electrode_count`) searched under independent noise without a data prior, or a coordinate evaluation of 8 to 63 points under the default protocol. A K-electrode layout receives the same sources through its own K × 4,352 forward rows and is re-referenced with its own common average, so it observes K − 1 contrasts; its decoder is the estimator of the 63-dimensional standard64 target from these contrasts under the same prior and noise standard deviation `sigma`. Its noise samples are the first K of the 64 rows of its noise stream. Its ECG and EOG maps are the same coordinate functions at its K points, with the standard64 calibration. The standard64 side is unchanged, and a 64-electrode layout keeps its operations bit for bit. Results keep their format: the layout's received traces have K channels, its reconstructions and every standard64 trace 64; the protocol states K and K − 1. Requests without a mode (the original protocol) remain 64-electrode.
+
 Reception uses the record's original coordinates. It runs no layout optimization and no new surface-admission check. Historical layouts keep their original coordinate protocol and are not compared with layouts under the current exposure screen; original records and multi-source analyses remain readable.
 
 Display rules:
 
-- Received potentials use each layout's 64-channel average reference. Electrode colours show the potential at the actual coordinates in µV: blue negative, red positive. Both layouts and all preview frames share one colour scale.
+- Received potentials use each layout's own average reference (64 channels, or K for a K-electrode layout). Electrode colours show the potential at the actual coordinates in µV: blue negative, red positive. Both layouts and all preview frames share one colour scale.
 - Reception maps use each layout's own coordinates. Reconstruction and residual maps use the average-referenced standard64 target field. Nothing is interpolated between electrodes.
+- A K-electrode layout's channels carry the names its layout page shows: its saved electrode names when the page's address names them (`annotation_id`, which the layout page, the layout list and a project pass on), else the nearest unused 10-05 labels of its coordinates. A 64-electrode layout's channels keep their numbers. The scene's JSON export of a K result adds these names as `electrode_names`.
 - Markers S1, S2, … are the actual generation sources, coloured by their source region; the selected source's trace has the same colour.
 - Dragging the time control or playing updates all potentials at the same time point. Clicking an electrode selects its channel; clicking a source selects its waveform.
 - The animation reads the anti-aliased preview: the full 20 s is filtered, resampled to 50 Hz and cut to the first 8 s. Scores always come from the full 200 Hz, 20 s simulation. The display shows quasi-static potentials, not a signal travelling over the scalp.
 
-After a coordinate evaluation, reception can use the saved evaluated coordinates. The first run computes and archives the 64 × 4,352 forward matrix of those coordinates; later scenarios reuse it, and changing the sources or interference recomputes only the signals. Original multi-source results, new source scenarios and new-coordinate forward matrices are cached separately.
+After a coordinate evaluation, reception can use the saved evaluated coordinates. The first run computes and archives the K × 4,352 forward matrix of those K coordinates (K = 8 to 64); later scenarios reuse it, and changing the sources or interference recomputes only the signals. Original multi-source results, new source scenarios and new-coordinate forward matrices are cached separately.
 
 The workflow organization follows [SEPIO](https://github.com/TBBL-UTHealth/SEPIO) and the source–field interaction follows the [MNE Dipole Simulator](https://github.com/mne-tools/dipole-simulator). Neither project's optimization objectives nor code were ported; this project keeps its fixed 64-electrode layouts and metric definitions.
 

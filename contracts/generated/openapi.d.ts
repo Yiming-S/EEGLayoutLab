@@ -497,7 +497,7 @@ export interface components {
              * Robustness
              * @default null
              */
-            robustness?: "standard/1" | null;
+            robustness?: ("standard/1" | "standard/2") | null;
             /** @default null */
             data_prior?: components["schemas"]["DataPrior"] | null;
         };
@@ -583,7 +583,8 @@ export interface components {
         /**
          * ElectrodeEditorEvaluation
          * @description Score the edited layout: ``parent_digest`` is the SHA-256 of the parent record's ``JSON.stringify`` text,
-         *     and the slots keep the parent's electrode order.
+         *     and the slots keep the parent's electrode order, one slot per parent electrode (8 to 64: a 64-electrode parent
+         *     has 64; plan 0005 slice 7).
          */
         ElectrodeEditorEvaluation: {
             /**
@@ -619,8 +620,8 @@ export interface components {
         ElectrodeEditorRequest: components["schemas"]["ElectrodeEditorPreparation"] | components["schemas"]["ElectrodeEditorEvaluation"];
         /**
          * ElectrodeEditorSlot
-         * @description One of the parent's 64 electrodes: the bank index of its position, which the worker checks against the
-         *     slot's region, and whether it is active.
+         * @description One of the parent's electrodes: the bank index of its position, which the worker checks against the slot's
+         *     region, and whether it is active.
          */
         ElectrodeEditorSlot: {
             /** Bank Index */
@@ -1188,8 +1189,9 @@ export interface components {
         };
         /**
          * StudyDesign
-         * @description The design of every case (``eeg-electrode-design/1``), with presentation metadata that never enters a
-         *     request: 64 electrode names and the coordinate source of an imported layout. Other design fields are dropped.
+         * @description The design of every case (``eeg-electrode-design/1``, 8 to 64 points), with presentation metadata that never
+         *     enters a request: one electrode name per point and the coordinate source of an imported layout. Other design
+         *     fields are dropped.
          */
         StudyDesign: {
             /**

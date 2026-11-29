@@ -3,6 +3,8 @@ import { canSimulateRecord } from './local-library.ts';
 import { assessment, parseAR, radiusDesignLink } from './lab-workflow.ts';
 import { safeReturnHref } from './ui-language.ts';
 import { decisionHref, jointDecisionThresholds } from './design-decision.ts';
+import { canEditRecord, editorNamesParameter } from './electrode-editor.ts';
+import { receptionNamesParameter, sourceExperimentLink } from './source-reception.ts';
 
 const overviewKeys = ['domain', 'area', 'r', 'metric'];
 const recordsKeys = [
@@ -71,7 +73,6 @@ export function savedLayoutActions(
 ) {
   const complete =
     record.status === 'completed' && (record.layout?.xyzMm.length ?? 0) >= 2;
-  const fixed64 = complete && record.layout?.xyzMm.length === 64;
   const current = ['strict_area', 'cache', 'design_evaluation'].includes(
     record.dataset_id,
   );
@@ -83,20 +84,21 @@ export function savedLayoutActions(
       : null;
   return {
     design: withReturn(radiusDesignLink(record, ar)),
-    edit:
-      fixed64 &&
-      ['strict_area', 'cache'].includes(record.dataset_id) &&
-      record.layout?.regionPatchVertexIndices?.length &&
-      !record.request?.noise_model && !record.request?.data_prior
-        ? withReturn(`/electrodes?parent=${record.id}&ar=${ar}`)
-        : null,
+    // A parent of 8 to 64 electrodes (plan 0005 slice 7); one of 8 to 63 read with its names keeps them in the editor.
+    edit: canEditRecord(record)
+      ? withReturn(`/electrodes?parent=${record.id}&ar=${ar}` +
+        editorNamesParameter(record.layout!.xyzMm.length, record.electrode_annotation?.id))
+      : null,
+    // A layout of 8 to 63 read with its electrode names keeps them on the comparison page (plan 0005 slices 4–5).
     compare:
       complete && current
-        ? withReturn(decisionHref([record.id], jointDecisionThresholds(ar)))
+        ? withReturn(decisionHref([record.id], jointDecisionThresholds(ar)) +
+          (record.electrode_annotation && (record.layout?.xyzMm.length ?? 64) < 64 ? '&annotation_a=' + record.electrode_annotation.id : ''))
         : null,
+    // A layout of 8 to 63 read with its electrode names keeps them on the reception page (plan 0005 slice 8).
     reception:
       canSimulateRecord(record)
-        ? `/reception?record=${record.id}&ar=${ar}&returnTo=${encodeURIComponent(back)}`
+        ? sourceExperimentLink(record.id, ar, back, receptionNamesParameter(record.layout!.xyzMm.length, record.electrode_annotation?.id))
         : null,
   };
 }

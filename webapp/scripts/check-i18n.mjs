@@ -56,6 +56,9 @@ void test('usage and methods are separate bilingual pages with preserved content
     assert.match(guide, /aria-current="page"[^>]*>User Guide|使用指南|User Guide/);
     assert.equal(USAGE_EXPLANATIONS.length, 7);
     for (const [, body] of USAGE_EXPLANATIONS) assert.ok(guide.includes(renderToStaticMarkup(React.createElement(React.Fragment, null, translateText(body, locale)))), body);
+    // Coordinate import evaluates designs of 8 to 64 points (plan 0005, slice 4); the guide says so in both languages.
+    assert.ok(visibleText(guide).includes(locale === 'en' ? 'Coordinate Import evaluates external 8–64-point designs' : '坐标导入既可评估外部8–64点坐标'), locale);
+    assert.ok(!visibleText(guide).includes(locale === 'en' ? 'external 64-point designs' : '外部64点坐标'), locale);
     for (const id of ['purpose', 'compare', 'design', 'electrodes', 'reception', 'reading', 'records']) {
       assert.equal((guide.match(new RegExp('id="usage-' + id + '"', 'g')) ?? []).length, 1);
       assert.ok(guide.includes('href="#usage-' + id + '"'));
@@ -129,6 +132,12 @@ void test('translation preserves numbers, absent metrics, raw objects, and schem
   assert.equal(translateText('FM + AL + AR', 'en'), 'FM + AL + AR');
   assert.equal(retentionTerminology('2区 · AL + AR · 半径≤35 mm'), '2区 · AL + AR · 半径≤35 mm');
   assert.equal(retentionTerminology('AL + AR · AR阈值90%'), 'AL + AR · 最低保留要求90%');
+  // Listed items keep 、 in Chinese and take commas in English.
+  assert.equal(translateText('低于参考线：场重建保留率、定位效用保留率', 'en').trim(), 'below reference line: Field reconstruction retention, Localization utility retention');
+  assert.equal(translateText('低于参考线：场重建保留率、定位效用保留率', 'zh-CN'), '低于参考线：场重建保留率、定位效用保留率');
+  // A short label template (头模：{{0}}) is below the template weight; its full-width colon still becomes ': '.
+  assert.equal(translateText('头模：ixi002', 'en'), 'Head model: ixi002');
+  assert.equal(translateText('头模：ixi002', 'zh-CN'), '头模：ixi002');
 });
 
 void test('template messages interpolate values and legacy titles without unresolved Han text', () => {
@@ -502,7 +511,8 @@ void test('research workflow catalog has unique sources, English text and matchi
 
 void test('worker diagnostics and progress messages from evaluation sources render in English', () => {
   const messages = [];
-  for (const file of ['src/compact_eeg/workflows/design_evaluation.py', 'src/compact_eeg/workflows/head_package.py', 'src/compact_eeg/workflows/scalp_node_table.py', 'src/compact_eeg/noise_models.py']) {
+  for (const file of ['src/compact_eeg/workflows/design_evaluation.py', 'src/compact_eeg/workflows/design_robustness.py', 'src/compact_eeg/workflows/head_package.py',
+    'src/compact_eeg/workflows/scalp_node_table.py', 'src/compact_eeg/noise_models.py']) {
     for (const line of fs.readFileSync(path.join(root, '..', file), 'utf8').split('\n')) {
       if (!/raise \w+\(|progress\(|message=/.test(line)) continue;
       // Scan literals in order so f-string fields quoted with the other quote stay inside their literal.
@@ -526,6 +536,19 @@ void test('worker diagnostics and progress messages from evaluation sources rend
   // The scenario vertex diagnostic is assembled from a separately chosen subject phrase.
   for (const who of ['标准64参照第3点', '第3个电极', '第3个电极（候选库编号 1234）'])
     assert.doesNotMatch(translateText(who + '所在面片的顶点 812 不在电导率情景所用的预计算头皮节点表中；需按当前顶点规则重新预计算头皮节点表。', 'en'), /[\u3400-\u9fff]|\{\{\d/, who);
+});
+
+void test('the catalog translates the K refusals the design schema still gives and keeps none it retired', () => {
+  // Plan 0005: a K-electrode refusal that holds "for now" (…目前只用于64点布局) is a constant of the design schema, and
+  // the slice that lifts it deletes the constant and its catalog entry together (slice 5: grid displacement; slice 6:
+  // session robustness, whose K refusal is now that of standard/1 for a K design).
+  const schema = fs.readFileSync(path.join(root, '..', 'src/eeglayoutlab/schemas/design_evaluation.py'), 'utf8');
+  const constants = [...schema.matchAll(/^K_\w+ = '([^']+)'$/gm)].map(match => match[1]), forNow = text => text.includes('目前只用于64点布局');
+  assert.ok(!constants.includes('稳健性评价目前只用于64点布局') && constants.includes('少于64点的布局使用稳健性协议standard/2') && constants.length >= 3,
+    constants.join(', '));
+  assert.deepEqual(Object.entries(catalog).filter(([id, entry]) => id.startsWith('server.') && forNow(entry.source)).map(([, entry]) => entry.source).sort(),
+    constants.filter(forNow).sort());
+  for (const text of constants) assert.doesNotMatch(translateText(text, 'en'), /[㐀-鿿]/, text);
 });
 
 void test('noise-model record titles translate the base title and the noise suffix separately', () => {
@@ -600,8 +623,17 @@ void test('correlated-noise layouts explain the missing simulation hand-off and 
     const blocked = render(ProjectWorkflowEditor, { project: project({ simulation: false }), owner: false, busy: false, save() {} }, locale);
     assert.doesNotMatch(blocked, /href="\/reception\?/);
     assert.match(blocked, locale === 'en' ? /not available for signal simulation/ : /该布局不进入信号仿真/);
-    const short = render(ProjectWorkflowEditor, { project: { ...project({ simulation: false }), entries: [{ ...entry({ simulation: false }), summary: { protocol: 'cache', electrode_count: 32, simulation: false } }] }, owner: false, busy: false, save() {} }, locale);
-    assert.match(short, locale === 'en' ? /64-electrode/ : /选择已评价的64电极候选布局/); assert.doesNotMatch(short, /该布局不进入信号仿真/);
+    // Plan 0005 slice 8: candidates of 8 to 64 electrodes go to signal simulation; fewer stay out.
+    const counted = (count, summary) => render(ProjectWorkflowEditor, { project: { ...project({ simulation: false }), entries: [{ ...entry({ simulation: false }), summary: { protocol: 'cache', electrode_count: count, ...summary } }] }, owner: false, busy: false, save() {} }, locale);
+    const short = counted(6, { simulation: false });
+    assert.match(short, locale === 'en' ? /candidate layout of 8 to 64 electrodes/ : /选择已评价的8–64电极候选布局/); assert.doesNotMatch(short, /该布局不进入信号仿真|href="\/reception\?/);
+    const sparseBlocked = counted(32, { simulation: false });
+    assert.match(sparseBlocked, locale === 'en' ? /accepts only evaluated layouts obtained under independent noise/ : /信号仿真只接受独立噪声下得到的已评价布局。/);
+    assert.doesNotMatch(sparseBlocked, /64-electrode|64电极|href="\/reception\?/);
+    assert.match(blocked, locale === 'en' ? /evaluated 64-electrode layouts/ : /已评价64电极布局。/);
+    for (const count of [8, 32, 63]) assert.match(counted(count, { simulation: true }), /href="\/reception\?record=a{64}"/);
+    if (locale === 'en') for (const content of [short, sparseBlocked]) assert.doesNotMatch(visibleText(content), /[㐀-鿿]/);
+    for (const source of ['选择已评价的8–64电极候选布局。', '该布局不进入信号仿真：信号仿真只接受独立噪声下得到的已评价布局。']) assert.doesNotMatch(translateText(source, 'en'), /[㐀-鿿，。：；、（）]/);
     for (const summary of [{}, { simulation: true }]) assert.match(render(ProjectWorkflowEditor, { project: project(summary), owner: false, busy: false, save() {} }, locale), /href="\/reception\?record=a{64}"/);
     if (locale === 'en') for (const content of [html, blocked]) assert.doesNotMatch(visibleText(content), /[㐀-鿿]/);
   }

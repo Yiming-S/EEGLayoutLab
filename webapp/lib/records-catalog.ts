@@ -1,5 +1,5 @@
 import type { EditorRecord, EditorRequest } from './electrode-editor';
-import type { SavedSummary } from './local-library';
+import { listedElectrodeCount, type SavedSummary } from './local-library.ts';
 import type { ComputeRequest } from './local-compute';
 import type { SourceRequest, SourceCondition } from './source-reception';
 import { canonicalSourceRegions } from './source-regions.ts';
@@ -65,7 +65,7 @@ export function buildRecordCatalog(layouts: SavedSummary[], editors: EditorRecor
   }
   return [
     ...layouts.map(summary => ({ id: summary.id, kind: summary.dataset_id === 'design_evaluation' ? 'coordinates' as const : 'layout' as const,
-      finished_at: summary.finished_at, electrode_count: summary.status === 'completed' ? (summary.request?.electrode_count ?? 64) : null,
+      finished_at: summary.finished_at, electrode_count: summary.status === 'completed' ? listedElectrodeCount(summary) : null,
       region_count: summary.region_count, locations: locationsFor(summary), summary })),
     ...editors.map(editor => ({ id: 'editor:' + editor.key, kind: 'editor' as const, finished_at: editor.finished_at,
       electrode_count: editor.electrode_count, region_count: editor.active_regions, parent_id: editor.parent_id,
@@ -73,7 +73,7 @@ export function buildRecordCatalog(layouts: SavedSummary[], editors: EditorRecor
     ...[...newestSignals.values()].map(receipt => {
       const request = receipt.request as SourceRequest, parent = parents.get(request.record_id);
       return { id: 'source:' + receipt.key, kind: 'source' as const, finished_at: receipt.finished_at ?? receipt.created_at,
-        electrode_count: receipt.catalog?.electrode_count ?? (parent?.status === 'completed' ? (parent.request?.electrode_count ?? 64) : null),
+        electrode_count: receipt.catalog?.electrode_count ?? (parent?.status === 'completed' ? listedElectrodeCount(parent) : null),
         region_count: receipt.catalog?.region_count ?? parent?.region_count ?? null, parent_id: request.record_id,
         locations: locationsFor(parent, receipt.catalog?.mask_codes, receipt.catalog?.location_mode), receipt, request };
     }),
@@ -102,8 +102,11 @@ export function matchesCatalogFilters(entry: CatalogEntry, view: CatalogView) {
     (!view.region || entry.region_count === view.region) && (!view.electrodes || entry.electrode_count === view.electrodes) &&
     (!view.location || entry.locations.includes(view.location));
 }
-export function editorRecordLink(record: Pick<EditorRecord, 'parent_id' | 'key'>, ar: number, returnTo: string) {
+/** An editor record's address; `annotation` names the saved electrode names of its parent of 8 to 63 electrodes, which
+ * the editor then gives its slots (plan 0005 slice 7). */
+export function editorRecordLink(record: Pick<EditorRecord, 'parent_id' | 'key'>, ar: number, returnTo: string, annotation?: string) {
   const q = new URLSearchParams({ parent: record.parent_id, editorRecord: record.key, ar: String(ar), returnTo });
+  if (annotation) q.set('annotation_id', annotation);
   return '/electrodes?' + q.toString();
 }
 /** Only DK40 requests round-trip through the current reception workspace. */

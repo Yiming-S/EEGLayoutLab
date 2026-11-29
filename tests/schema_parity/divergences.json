@@ -481,6 +481,1158 @@
     "accepted": true,
     "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026},\"electrode_names\":[\"😀\",\"电极\",\"é\",\" Fz \",\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"E6\",\"E7\",\"E8\",\"E9\",\"E10\",\"E11\",\"E12\",\"E13\",\"E14\",\"E15\",\"E16\"]}"
    }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k8-perturb",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0]],\"region_indices\":[0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k12-perturb-six-regions",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K12 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0]],\"region_indices\":[0,1,2,3,4,5,0,1,2,3,4,5]},\"radius_mm\":6,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-perturb",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-perturb-radius10",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":10,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-perturb-spatial",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"noise_model\":{\"kind\":\"spatial\",\"rho\":0.5,\"length_mm\":20}}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-perturb-brain",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"noise_model\":{\"kind\":\"brain_background\",\"fraction\":0.5}}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-perturb-prior",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"data_prior\":{\"region_gain\":[1,1.5,0.25,2.75,1000,0.001,12.34],\"rho\":0.3,\"length_mm\":20}}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-perturb-robustness-false",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k63-perturb",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0],[0,10,0],[5,10,0],[10,10,0],[15,10,0],[20,10,0],[25,10,0],[30,10,0],[35,10,0],[0,15,0],[5,15,0],[10,15,0],[15,15,0],[20,15,0],[25,15,0],[30,15,0],[35,15,0],[0,20,0],[5,20,0],[10,20,0],[15,20,0],[20,20,0],[25,20,0],[30,20,0],[35,20,0],[0,25,0],[5,25,0],[10,25,0],[15,25,0],[20,25,0],[25,25,0],[30,25,0],[35,25,0],[0,30,0],[5,30,0],[10,30,0],[15,30,0],[20,30,0],[25,30,0],[30,30,0],[35,30,0],[0,35,0],[5,35,0],[10,35,0],[15,35,0],[20,35,0],[25,35,0],[30,35,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":3,\"seed\":2026}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-envelope-perturb",
+   "slice": 5,
+   "reason": "Plan 0005 slice 5: a grid displacement (action perturb) of a design of 8 to 63 points moves each of its electrodes to a distinct candidate-bank node and is computed by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026},\"electrode_names\":[\"E1\",\"E2\",\"E3\",\"E4\",\"E5\",\"E6\",\"E7\",\"E8\",\"E9\",\"E10\",\"E11\",\"E12\",\"E13\",\"E14\",\"E15\",\"E16\"]}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k8-standard2",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0]],\"region_indices\":[0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k12-standard2-six-regions",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K12 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0]],\"region_indices\":[0,1,2,3,4,5,0,1,2,3,4,5]},\"radius_mm\":3,\"seed\":2026,\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-standard2",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-standard2-four-regions",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"radius_mm\":3,\"seed\":2026,\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-standard2-spatial",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"noise_model\":{\"kind\":\"spatial\",\"rho\":0.5,\"length_mm\":20},\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-standard2-brain",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"noise_model\":{\"kind\":\"brain_background\",\"fraction\":0.5},\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-standard2-iid",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-standard2-prior",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"robustness\":\"standard/2\",\"data_prior\":{\"region_gain\":[1,1.5,0.25,2.75,1000,0.001,12.34],\"rho\":0.3,\"length_mm\":20}}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-standard2-radius10-seed9999",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":10,\"seed\":9999,\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-standard2-first",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k63-standard2",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0],[0,10,0],[5,10,0],[10,10,0],[15,10,0],[20,10,0],[25,10,0],[30,10,0],[35,10,0],[0,15,0],[5,15,0],[10,15,0],[15,15,0],[20,15,0],[25,15,0],[30,15,0],[35,15,0],[0,20,0],[5,20,0],[10,20,0],[15,20,0],[20,20,0],[25,20,0],[30,20,0],[35,20,0],[0,25,0],[5,25,0],[10,25,0],[15,25,0],[20,25,0],[25,25,0],[30,25,0],[35,25,0],[0,30,0],[5,30,0],[10,30,0],[15,30,0],[20,30,0],[25,30,0],[30,30,0],[35,30,0],[0,35,0],[5,35,0],[10,35,0],[15,35,0],[20,35,0],[25,35,0],[30,35,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":3,\"seed\":2026,\"robustness\":\"standard/2\"}}"
+   }
+  },
+  {
+   "format": "design-evaluation",
+   "variant": "k16-envelope-standard2",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6 (decision K5): session robustness of a design of 8 to 63 points uses protocol standard/2 (an evaluation on Ernie without a conductivity scenario, as standard/1) and is computed by the Python service; Node accepts only 64 points and robustness standard/1, and asks for 64 electrode names.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"request\":{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 variant\",\"xyz_mm\":[[0,0,0],[5,0,0],[10,0,0],[15,0,0],[20,0,0],[25,0,0],[30,0,0],[35,0,0],[0,5,0],[5,5,0],[10,5,0],[15,5,0],[20,5,0],[25,5,0],[30,5,0],[35,5,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":2026,\"robustness\":\"standard/2\"},\"electrode_names\":[\"E1\",\"E2\",\"E3\",\"E4\",\"E5\",\"E6\",\"E7\",\"E8\",\"E9\",\"E10\",\"E11\",\"E12\",\"E13\",\"E14\",\"E15\",\"E16\"]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k8-four-regions-noise",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"noise_seeds\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,2,3,0,1,2,3]},\"annotation\":{},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,2,3,0,1,2,3]},\"radius_mm\":6,\"seed\":42},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,2,3,0,1,2,3]},\"radius_mm\":6,\"seed\":43}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k8-four-regions-grid",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"grid_displacements\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,2,3,0,1,2,3]},\"annotation\":{},\"requests\":[{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,2,3,0,1,2,3]},\"radius_mm\":3,\"seed\":42},{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,2,3,0,1,2,3]},\"radius_mm\":10,\"seed\":42}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k8-four-regions-heads",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"heads\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,2,3,0,1,2,3]},\"annotation\":{},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,2,3,0,1,2,3]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ernie_xh\"},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,2,3,0,1,2,3]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ixi002\"}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-four-regions-noise",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"noise_seeds\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"annotation\":{},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"radius_mm\":6,\"seed\":42},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"radius_mm\":6,\"seed\":43}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-four-regions-grid",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"grid_displacements\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"annotation\":{},\"requests\":[{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"radius_mm\":3,\"seed\":42},{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"radius_mm\":10,\"seed\":42}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-four-regions-heads",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"heads\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"annotation\":{},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ernie_xh\"},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,2,3,0,1,2,3,0,1,2,3,0,1,2,3]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ixi002\"}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-names-noise",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"noise_seeds\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"annotation\":{\"electrode_names\":[\"Channel 1\",\"Channel 2\",\"Channel 3\",\"Channel 4\",\"Channel 5\",\"Channel 6\",\"Channel 7\",\"Channel 8\",\"Channel 9\",\"Channel 10\",\"Channel 11\",\"Channel 12\",\"Channel 13\",\"Channel 14\",\"Channel 15\",\"Channel 16\"]},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":43}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-names-grid",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"grid_displacements\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"annotation\":{\"electrode_names\":[\"Channel 1\",\"Channel 2\",\"Channel 3\",\"Channel 4\",\"Channel 5\",\"Channel 6\",\"Channel 7\",\"Channel 8\",\"Channel 9\",\"Channel 10\",\"Channel 11\",\"Channel 12\",\"Channel 13\",\"Channel 14\",\"Channel 15\",\"Channel 16\"]},\"requests\":[{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":42},{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":10,\"seed\":42}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-names-heads",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"heads\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"annotation\":{\"electrode_names\":[\"Channel 1\",\"Channel 2\",\"Channel 3\",\"Channel 4\",\"Channel 5\",\"Channel 6\",\"Channel 7\",\"Channel 8\",\"Channel 9\",\"Channel 10\",\"Channel 11\",\"Channel 12\",\"Channel 13\",\"Channel 14\",\"Channel 15\",\"Channel 16\"]},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ernie_xh\"},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ixi002\"}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-source-without-names-noise",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"noise_seeds\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"annotation\":{\"source_metadata\":{\"schema\":\"electrode-coordinate-source/1\",\"format\":\"bids-electrodes/1\",\"electrodes_file\":\"sub-01_electrodes.tsv\",\"coordsystem_file\":\"sub-01_coordsystem.json\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"coordinate_system_description\":\"Ernie native frame in millimetres.\",\"region_index_base\":0,\"region_description\":\"Explicit zero-based EEGLayoutLab regions.\"},\"electrode_names\":[\"TTP7\",\"TPP8\",\"CPP6\",\"CP6\",\"TPP8h\",\"TP8h\",\"TTP8\",\"TTP8h\",\"T7\",\"TP8\",\"FTT10h\",\"T10h\",\"FTT8h\",\"FTT8\",\"T8h\",\"T8\"]},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":43}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-source-without-names-grid",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"grid_displacements\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"annotation\":{\"source_metadata\":{\"schema\":\"electrode-coordinate-source/1\",\"format\":\"bids-electrodes/1\",\"electrodes_file\":\"sub-01_electrodes.tsv\",\"coordsystem_file\":\"sub-01_coordsystem.json\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"coordinate_system_description\":\"Ernie native frame in millimetres.\",\"region_index_base\":0,\"region_description\":\"Explicit zero-based EEGLayoutLab regions.\"},\"electrode_names\":[\"TTP7\",\"TPP8\",\"CPP6\",\"CP6\",\"TPP8h\",\"TP8h\",\"TTP8\",\"TTP8h\",\"T7\",\"TP8\",\"FTT10h\",\"T10h\",\"FTT8h\",\"FTT8\",\"T8h\",\"T8\"]},\"requests\":[{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":42},{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":10,\"seed\":42}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-source-without-names-heads",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"heads\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"annotation\":{\"source_metadata\":{\"schema\":\"electrode-coordinate-source/1\",\"format\":\"bids-electrodes/1\",\"electrodes_file\":\"sub-01_electrodes.tsv\",\"coordsystem_file\":\"sub-01_coordsystem.json\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"coordinate_system_description\":\"Ernie native frame in millimetres.\",\"region_index_base\":0,\"region_description\":\"Explicit zero-based EEGLayoutLab regions.\"},\"electrode_names\":[\"TTP7\",\"TPP8\",\"CPP6\",\"CP6\",\"TPP8h\",\"TP8h\",\"TTP8\",\"TTP8h\",\"T7\",\"TP8\",\"FTT10h\",\"T10h\",\"FTT8h\",\"FTT8\",\"T8h\",\"T8\"]},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ernie_xh\"},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ixi002\"}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k63-noise",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"noise_seeds\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0],[0,12,0],[6,12,0],[12,12,0],[18,12,0],[24,12,0],[30,12,0],[36,12,0],[42,12,0],[0,18,0],[6,18,0],[12,18,0],[18,18,0],[24,18,0],[30,18,0],[36,18,0],[42,18,0],[0,24,0],[6,24,0],[12,24,0],[18,24,0],[24,24,0],[30,24,0],[36,24,0],[42,24,0],[0,30,0],[6,30,0],[12,30,0],[18,30,0],[24,30,0],[30,30,0],[36,30,0],[42,30,0],[0,36,0],[6,36,0],[12,36,0],[18,36,0],[24,36,0],[30,36,0],[36,36,0],[42,36,0],[0,42,0],[6,42,0],[12,42,0],[18,42,0],[24,42,0],[30,42,0],[36,42,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"annotation\":{},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0],[0,12,0],[6,12,0],[12,12,0],[18,12,0],[24,12,0],[30,12,0],[36,12,0],[42,12,0],[0,18,0],[6,18,0],[12,18,0],[18,18,0],[24,18,0],[30,18,0],[36,18,0],[42,18,0],[0,24,0],[6,24,0],[12,24,0],[18,24,0],[24,24,0],[30,24,0],[36,24,0],[42,24,0],[0,30,0],[6,30,0],[12,30,0],[18,30,0],[24,30,0],[30,30,0],[36,30,0],[42,30,0],[0,36,0],[6,36,0],[12,36,0],[18,36,0],[24,36,0],[30,36,0],[36,36,0],[42,36,0],[0,42,0],[6,42,0],[12,42,0],[18,42,0],[24,42,0],[30,42,0],[36,42,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":6,\"seed\":42},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0],[0,12,0],[6,12,0],[12,12,0],[18,12,0],[24,12,0],[30,12,0],[36,12,0],[42,12,0],[0,18,0],[6,18,0],[12,18,0],[18,18,0],[24,18,0],[30,18,0],[36,18,0],[42,18,0],[0,24,0],[6,24,0],[12,24,0],[18,24,0],[24,24,0],[30,24,0],[36,24,0],[42,24,0],[0,30,0],[6,30,0],[12,30,0],[18,30,0],[24,30,0],[30,30,0],[36,30,0],[42,30,0],[0,36,0],[6,36,0],[12,36,0],[18,36,0],[24,36,0],[30,36,0],[36,36,0],[42,36,0],[0,42,0],[6,42,0],[12,42,0],[18,42,0],[24,42,0],[30,42,0],[36,42,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":6,\"seed\":43}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k63-grid",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"grid_displacements\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0],[0,12,0],[6,12,0],[12,12,0],[18,12,0],[24,12,0],[30,12,0],[36,12,0],[42,12,0],[0,18,0],[6,18,0],[12,18,0],[18,18,0],[24,18,0],[30,18,0],[36,18,0],[42,18,0],[0,24,0],[6,24,0],[12,24,0],[18,24,0],[24,24,0],[30,24,0],[36,24,0],[42,24,0],[0,30,0],[6,30,0],[12,30,0],[18,30,0],[24,30,0],[30,30,0],[36,30,0],[42,30,0],[0,36,0],[6,36,0],[12,36,0],[18,36,0],[24,36,0],[30,36,0],[36,36,0],[42,36,0],[0,42,0],[6,42,0],[12,42,0],[18,42,0],[24,42,0],[30,42,0],[36,42,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"annotation\":{},\"requests\":[{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0],[0,12,0],[6,12,0],[12,12,0],[18,12,0],[24,12,0],[30,12,0],[36,12,0],[42,12,0],[0,18,0],[6,18,0],[12,18,0],[18,18,0],[24,18,0],[30,18,0],[36,18,0],[42,18,0],[0,24,0],[6,24,0],[12,24,0],[18,24,0],[24,24,0],[30,24,0],[36,24,0],[42,24,0],[0,30,0],[6,30,0],[12,30,0],[18,30,0],[24,30,0],[30,30,0],[36,30,0],[42,30,0],[0,36,0],[6,36,0],[12,36,0],[18,36,0],[24,36,0],[30,36,0],[36,36,0],[42,36,0],[0,42,0],[6,42,0],[12,42,0],[18,42,0],[24,42,0],[30,42,0],[36,42,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":3,\"seed\":42},{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0],[0,12,0],[6,12,0],[12,12,0],[18,12,0],[24,12,0],[30,12,0],[36,12,0],[42,12,0],[0,18,0],[6,18,0],[12,18,0],[18,18,0],[24,18,0],[30,18,0],[36,18,0],[42,18,0],[0,24,0],[6,24,0],[12,24,0],[18,24,0],[24,24,0],[30,24,0],[36,24,0],[42,24,0],[0,30,0],[6,30,0],[12,30,0],[18,30,0],[24,30,0],[30,30,0],[36,30,0],[42,30,0],[0,36,0],[6,36,0],[12,36,0],[18,36,0],[24,36,0],[30,36,0],[36,36,0],[42,36,0],[0,42,0],[6,42,0],[12,42,0],[18,42,0],[24,42,0],[30,42,0],[36,42,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":10,\"seed\":42}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k63-heads",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"heads\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0],[0,12,0],[6,12,0],[12,12,0],[18,12,0],[24,12,0],[30,12,0],[36,12,0],[42,12,0],[0,18,0],[6,18,0],[12,18,0],[18,18,0],[24,18,0],[30,18,0],[36,18,0],[42,18,0],[0,24,0],[6,24,0],[12,24,0],[18,24,0],[24,24,0],[30,24,0],[36,24,0],[42,24,0],[0,30,0],[6,30,0],[12,30,0],[18,30,0],[24,30,0],[30,30,0],[36,30,0],[42,30,0],[0,36,0],[6,36,0],[12,36,0],[18,36,0],[24,36,0],[30,36,0],[36,36,0],[42,36,0],[0,42,0],[6,42,0],[12,42,0],[18,42,0],[24,42,0],[30,42,0],[36,42,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"annotation\":{},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0],[0,12,0],[6,12,0],[12,12,0],[18,12,0],[24,12,0],[30,12,0],[36,12,0],[42,12,0],[0,18,0],[6,18,0],[12,18,0],[18,18,0],[24,18,0],[30,18,0],[36,18,0],[42,18,0],[0,24,0],[6,24,0],[12,24,0],[18,24,0],[24,24,0],[30,24,0],[36,24,0],[42,24,0],[0,30,0],[6,30,0],[12,30,0],[18,30,0],[24,30,0],[30,30,0],[36,30,0],[42,30,0],[0,36,0],[6,36,0],[12,36,0],[18,36,0],[24,36,0],[30,36,0],[36,36,0],[42,36,0],[0,42,0],[6,42,0],[12,42,0],[18,42,0],[24,42,0],[30,42,0],[36,42,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ernie_xh\"},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K63 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0],[0,12,0],[6,12,0],[12,12,0],[18,12,0],[24,12,0],[30,12,0],[36,12,0],[42,12,0],[0,18,0],[6,18,0],[12,18,0],[18,18,0],[24,18,0],[30,18,0],[36,18,0],[42,18,0],[0,24,0],[6,24,0],[12,24,0],[18,24,0],[24,24,0],[30,24,0],[36,24,0],[42,24,0],[0,30,0],[6,30,0],[12,30,0],[18,30,0],[24,30,0],[30,30,0],[36,30,0],[42,30,0],[0,36,0],[6,36,0],[12,36,0],[18,36,0],[24,36,0],[30,36,0],[36,36,0],[42,36,0],[0,42,0],[6,42,0],[12,42,0],[18,42,0],[24,42,0],[30,42,0],[36,42,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ixi002\"}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k8-noise-spatial-scenario",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"noise_seeds\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,0,1,0,1,0,1]},\"noise_model\":{\"kind\":\"spatial\",\"rho\":0.5,\"length_mm\":20},\"conductivity_scenario\":\"skull_x0.5\",\"annotation\":{},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42,\"noise_model\":{\"kind\":\"spatial\",\"rho\":0.5,\"length_mm\":20},\"conductivity_scenario\":\"skull_x0.5\"},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K8 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0]],\"region_indices\":[0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":43,\"noise_model\":{\"kind\":\"spatial\",\"rho\":0.5,\"length_mm\":20},\"conductivity_scenario\":\"skull_x0.5\"}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-grid-brain",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"grid_displacements\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"noise_model\":{\"kind\":\"brain_background\",\"fraction\":0.5},\"annotation\":{},\"requests\":[{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":3,\"seed\":42,\"noise_model\":{\"kind\":\"brain_background\",\"fraction\":0.5}},{\"action\":\"perturb\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":10,\"seed\":42,\"noise_model\":{\"kind\":\"brain_background\",\"fraction\":0.5}}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-heads-names-and-source",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"heads\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"annotation\":{\"electrode_names\":[\"Channel 1\",\"Channel 2\",\"Channel 3\",\"Channel 4\",\"Channel 5\",\"Channel 6\",\"Channel 7\",\"Channel 8\",\"Channel 9\",\"Channel 10\",\"Channel 11\",\"Channel 12\",\"Channel 13\",\"Channel 14\",\"Channel 15\",\"Channel 16\"],\"source_metadata\":{\"schema\":\"electrode-coordinate-source/2\",\"format\":\"electrode-labels/1\",\"electrodes_file\":\"sub-01_electrodes.tsv\",\"coordsystem_file\":null,\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"coordinate_system_description\":\"Ernie native frame in millimetres.\",\"region_index_base\":0,\"region_description\":\"Explicit zero-based EEGLayoutLab regions.\",\"conversion\":{\"method\":\"cap-labels/1\",\"mapping_id\":\"f3c1a9e07b2d4c6f8a1e0d9c7b5a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a\",\"input_coordinate_system\":\"EEG10-20_extended_SPM12\",\"input_unit\":null,\"max_surface_distance_mm\":null}}},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ernie_xh\"},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42,\"head_id\":\"ixi002\"}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-source-before-names",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"noise_seeds\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"annotation\":{\"electrode_names\":[\"Channel 1\",\"Channel 2\",\"Channel 3\",\"Channel 4\",\"Channel 5\",\"Channel 6\",\"Channel 7\",\"Channel 8\",\"Channel 9\",\"Channel 10\",\"Channel 11\",\"Channel 12\",\"Channel 13\",\"Channel 14\",\"Channel 15\",\"Channel 16\"],\"source_metadata\":{\"schema\":\"electrode-coordinate-source/3\",\"format\":\"bids-electrodes/1\",\"electrodes_file\":\"sub-01_electrodes.tsv\",\"coordsystem_file\":\"sub-01_coordsystem.json\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"coordinate_system_description\":\"Ernie native frame in millimetres.\",\"region_index_base\":0,\"region_description\":\"Explicit zero-based EEGLayoutLab regions.\",\"conversion\":{\"method\":\"ernie-mni-scalp/1\",\"mapping_id\":\"f3c1a9e07b2d4c6f8a1e0d9c7b5a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a\",\"input_coordinate_system\":\"MNI152NLin2009cAsym\",\"input_unit\":\"mm\",\"max_surface_distance_mm\":3.27},\"region_assignment\":{\"method\":\"balanced-spatial/1\",\"region_count\":6}}},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":42},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":43}]}"
+   }
+  },
+  {
+   "format": "robustness-study",
+   "variant": "k16-twelve-cases",
+   "slice": 6,
+   "reason": "Plan 0005 slice 6: a robustness study (noise seeds, grid displacements or heads) of a design of 8 to 63 points is normalized under the design-evaluation rules, with one electrode name per point (the nearest 10-05 labels for a coordinate source without names), and run by the Python service; Node accepts only 64 points.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"protocol\":\"noise_seeds\",\"title\":\"Robustness study\",\"notes\":\"\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"annotation\":{},\"requests\":[{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":0},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":1},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":2},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":3},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":4},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":5},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":6},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":7},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":8},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":9},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":10},{\"action\":\"evaluate\",\"design\":{\"schema\":\"eeg-electrode-design/1\",\"coordinate_system\":\"ernie_native_mm\",\"unit\":\"mm\",\"name\":\"K16 study\",\"xyz_mm\":[[0,0,0],[6,0,0],[12,0,0],[18,0,0],[24,0,0],[30,0,0],[36,0,0],[42,0,0],[0,6,0],[6,6,0],[12,6,0],[18,6,0],[24,6,0],[30,6,0],[36,6,0],[42,6,0]],\"region_indices\":[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1]},\"radius_mm\":6,\"seed\":11}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "slots-count-32",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true},{\"bank_index\":16,\"enabled\":true},{\"bank_index\":17,\"enabled\":true},{\"bank_index\":18,\"enabled\":true},{\"bank_index\":19,\"enabled\":true},{\"bank_index\":20,\"enabled\":true},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":true},{\"bank_index\":23,\"enabled\":true},{\"bank_index\":24,\"enabled\":true},{\"bank_index\":25,\"enabled\":true},{\"bank_index\":26,\"enabled\":true},{\"bank_index\":27,\"enabled\":true},{\"bank_index\":28,\"enabled\":true},{\"bank_index\":29,\"enabled\":true},{\"bank_index\":30,\"enabled\":true},{\"bank_index\":31,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "slots-count-62",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true},{\"bank_index\":16,\"enabled\":true},{\"bank_index\":17,\"enabled\":true},{\"bank_index\":18,\"enabled\":true},{\"bank_index\":19,\"enabled\":true},{\"bank_index\":20,\"enabled\":true},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":true},{\"bank_index\":23,\"enabled\":true},{\"bank_index\":24,\"enabled\":true},{\"bank_index\":25,\"enabled\":true},{\"bank_index\":26,\"enabled\":true},{\"bank_index\":27,\"enabled\":true},{\"bank_index\":28,\"enabled\":true},{\"bank_index\":29,\"enabled\":true},{\"bank_index\":30,\"enabled\":true},{\"bank_index\":31,\"enabled\":true},{\"bank_index\":32,\"enabled\":true},{\"bank_index\":33,\"enabled\":true},{\"bank_index\":34,\"enabled\":true},{\"bank_index\":35,\"enabled\":true},{\"bank_index\":36,\"enabled\":true},{\"bank_index\":37,\"enabled\":true},{\"bank_index\":38,\"enabled\":true},{\"bank_index\":39,\"enabled\":true},{\"bank_index\":40,\"enabled\":true},{\"bank_index\":41,\"enabled\":true},{\"bank_index\":42,\"enabled\":true},{\"bank_index\":43,\"enabled\":true},{\"bank_index\":44,\"enabled\":true},{\"bank_index\":45,\"enabled\":true},{\"bank_index\":46,\"enabled\":true},{\"bank_index\":47,\"enabled\":true},{\"bank_index\":48,\"enabled\":true},{\"bank_index\":49,\"enabled\":true},{\"bank_index\":50,\"enabled\":true},{\"bank_index\":51,\"enabled\":true},{\"bank_index\":52,\"enabled\":true},{\"bank_index\":53,\"enabled\":true},{\"bank_index\":54,\"enabled\":true},{\"bank_index\":55,\"enabled\":true},{\"bank_index\":56,\"enabled\":true},{\"bank_index\":57,\"enabled\":true},{\"bank_index\":58,\"enabled\":true},{\"bank_index\":59,\"enabled\":true},{\"bank_index\":60,\"enabled\":true},{\"bank_index\":61,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "slots-count-63",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true},{\"bank_index\":16,\"enabled\":true},{\"bank_index\":17,\"enabled\":true},{\"bank_index\":18,\"enabled\":true},{\"bank_index\":19,\"enabled\":true},{\"bank_index\":20,\"enabled\":true},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":true},{\"bank_index\":23,\"enabled\":true},{\"bank_index\":24,\"enabled\":true},{\"bank_index\":25,\"enabled\":true},{\"bank_index\":26,\"enabled\":true},{\"bank_index\":27,\"enabled\":true},{\"bank_index\":28,\"enabled\":true},{\"bank_index\":29,\"enabled\":true},{\"bank_index\":30,\"enabled\":true},{\"bank_index\":31,\"enabled\":true},{\"bank_index\":32,\"enabled\":true},{\"bank_index\":33,\"enabled\":true},{\"bank_index\":34,\"enabled\":true},{\"bank_index\":35,\"enabled\":true},{\"bank_index\":36,\"enabled\":true},{\"bank_index\":37,\"enabled\":true},{\"bank_index\":38,\"enabled\":true},{\"bank_index\":39,\"enabled\":true},{\"bank_index\":40,\"enabled\":true},{\"bank_index\":41,\"enabled\":true},{\"bank_index\":42,\"enabled\":true},{\"bank_index\":43,\"enabled\":true},{\"bank_index\":44,\"enabled\":true},{\"bank_index\":45,\"enabled\":true},{\"bank_index\":46,\"enabled\":true},{\"bank_index\":47,\"enabled\":true},{\"bank_index\":48,\"enabled\":true},{\"bank_index\":49,\"enabled\":true},{\"bank_index\":50,\"enabled\":true},{\"bank_index\":51,\"enabled\":true},{\"bank_index\":52,\"enabled\":true},{\"bank_index\":53,\"enabled\":true},{\"bank_index\":54,\"enabled\":true},{\"bank_index\":55,\"enabled\":true},{\"bank_index\":56,\"enabled\":true},{\"bank_index\":57,\"enabled\":true},{\"bank_index\":58,\"enabled\":true},{\"bank_index\":59,\"enabled\":true},{\"bank_index\":60,\"enabled\":true},{\"bank_index\":61,\"enabled\":true},{\"bank_index\":62,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "combo-52",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"0ff99307de549dc5462b36f74255ad90dd52e807716f1932c0f52a72bcb53ff1\",\"parent_digest\":\"1e79a986ae95419139dca97f2496ae9514248c6044e88778f11fd4d57c6018c9\",\"seed\":2026,\"slots\":[{\"bank_index\":850091,\"enabled\":true},{\"bank_index\":387059,\"enabled\":false},{\"bank_index\":677522,\"enabled\":false},{\"bank_index\":379797,\"enabled\":true},{\"bank_index\":470029,\"enabled\":true},{\"bank_index\":565107,\"enabled\":false},{\"bank_index\":161400,\"enabled\":false},{\"bank_index\":282210,\"enabled\":true},{\"bank_index\":889008,\"enabled\":false},{\"bank_index\":794031,\"enabled\":true},{\"bank_index\":647554,\"enabled\":false},{\"bank_index\":757244,\"enabled\":true},{\"bank_index\":657746,\"enabled\":true},{\"bank_index\":72911,\"enabled\":false},{\"bank_index\":258209,\"enabled\":true},{\"bank_index\":308775,\"enabled\":false},{\"bank_index\":529145,\"enabled\":false},{\"bank_index\":743440,\"enabled\":false},{\"bank_index\":794083,\"enabled\":false},{\"bank_index\":312447,\"enabled\":true},{\"bank_index\":977539,\"enabled\":true},{\"bank_index\":162434,\"enabled\":true},{\"bank_index\":841959,\"enabled\":true},{\"bank_index\":298772,\"enabled\":true},{\"bank_index\":815672,\"enabled\":true},{\"bank_index\":884769,\"enabled\":true},{\"bank_index\":617074,\"enabled\":false},{\"bank_index\":231073,\"enabled\":false},{\"bank_index\":379002,\"enabled\":true},{\"bank_index\":163993,\"enabled\":true},{\"bank_index\":50556,\"enabled\":true},{\"bank_index\":942354,\"enabled\":false},{\"bank_index\":851270,\"enabled\":false},{\"bank_index\":487360,\"enabled\":true},{\"bank_index\":970869,\"enabled\":true},{\"bank_index\":453200,\"enabled\":false},{\"bank_index\":231456,\"enabled\":true},{\"bank_index\":655259,\"enabled\":true},{\"bank_index\":118756,\"enabled\":false},{\"bank_index\":581406,\"enabled\":true},{\"bank_index\":288359,\"enabled\":false},{\"bank_index\":211924,\"enabled\":false},{\"bank_index\":514989,\"enabled\":false},{\"bank_index\":754060,\"enabled\":true},{\"bank_index\":660265,\"enabled\":false},{\"bank_index\":872400,\"enabled\":true},{\"bank_index\":37997,\"enabled\":false},{\"bank_index\":829713,\"enabled\":false},{\"bank_index\":135898,\"enabled\":true},{\"bank_index\":431657,\"enabled\":false},{\"bank_index\":621088,\"enabled\":true},{\"bank_index\":659590,\"enabled\":false},{\"bank_index\":675789,\"enabled\":false},{\"bank_index\":528723,\"enabled\":true},{\"bank_index\":726267,\"enabled\":true},{\"bank_index\":896834,\"enabled\":true},{\"bank_index\":553919,\"enabled\":false},{\"bank_index\":669709,\"enabled\":false},{\"bank_index\":303448,\"enabled\":true},{\"bank_index\":525074,\"enabled\":false},{\"bank_index\":137411,\"enabled\":false},{\"bank_index\":352719,\"enabled\":false},{\"bank_index\":569903,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "combo-124",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"2ec21fe69c127e055866a22522a4a8f8b49c42ba10ea244aa12d7190958be28f\",\"parent_digest\":\"8757d162f664af230e2dfe8a85c9bc387c4ab45d5aea03666065932fece54ee3\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":false},{\"bank_index\":1,\"enabled\":false},{\"bank_index\":2,\"enabled\":false},{\"bank_index\":3,\"enabled\":false},{\"bank_index\":4,\"enabled\":false},{\"bank_index\":5,\"enabled\":false},{\"bank_index\":6,\"enabled\":false},{\"bank_index\":7,\"enabled\":false},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":false},{\"bank_index\":10,\"enabled\":false},{\"bank_index\":11,\"enabled\":false},{\"bank_index\":12,\"enabled\":false},{\"bank_index\":13,\"enabled\":false},{\"bank_index\":14,\"enabled\":false},{\"bank_index\":15,\"enabled\":false},{\"bank_index\":16,\"enabled\":false},{\"bank_index\":17,\"enabled\":false},{\"bank_index\":18,\"enabled\":false},{\"bank_index\":19,\"enabled\":false},{\"bank_index\":20,\"enabled\":false},{\"bank_index\":21,\"enabled\":false},{\"bank_index\":22,\"enabled\":false},{\"bank_index\":23,\"enabled\":false},{\"bank_index\":24,\"enabled\":false},{\"bank_index\":25,\"enabled\":false},{\"bank_index\":26,\"enabled\":false},{\"bank_index\":27,\"enabled\":false},{\"bank_index\":28,\"enabled\":false},{\"bank_index\":29,\"enabled\":false},{\"bank_index\":30,\"enabled\":false},{\"bank_index\":31,\"enabled\":true},{\"bank_index\":32,\"enabled\":false},{\"bank_index\":33,\"enabled\":false},{\"bank_index\":34,\"enabled\":false},{\"bank_index\":35,\"enabled\":false},{\"bank_index\":36,\"enabled\":false},{\"bank_index\":37,\"enabled\":false},{\"bank_index\":38,\"enabled\":false},{\"bank_index\":39,\"enabled\":false},{\"bank_index\":40,\"enabled\":false},{\"bank_index\":41,\"enabled\":false},{\"bank_index\":42,\"enabled\":false},{\"bank_index\":43,\"enabled\":false},{\"bank_index\":44,\"enabled\":false},{\"bank_index\":45,\"enabled\":false},{\"bank_index\":46,\"enabled\":false},{\"bank_index\":47,\"enabled\":false},{\"bank_index\":48,\"enabled\":false},{\"bank_index\":49,\"enabled\":false},{\"bank_index\":50,\"enabled\":false},{\"bank_index\":51,\"enabled\":false},{\"bank_index\":52,\"enabled\":true},{\"bank_index\":53,\"enabled\":false},{\"bank_index\":54,\"enabled\":false},{\"bank_index\":55,\"enabled\":false},{\"bank_index\":56,\"enabled\":false},{\"bank_index\":57,\"enabled\":false},{\"bank_index\":58,\"enabled\":false},{\"bank_index\":59,\"enabled\":false},{\"bank_index\":60,\"enabled\":false},{\"bank_index\":61,\"enabled\":false},{\"bank_index\":62,\"enabled\":false}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "combo-294",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"14c2721fe7fb1d87072d4ebecf01509418bb714495028c917af476ab4cca6397\",\"parent_digest\":\"853479311c0fc05d8c2bb909ebd9fc114a0e6252c1e49ecdfd70cc183a56dd0f\",\"seed\":2026,\"slots\":[{\"bank_index\":607017,\"enabled\":false},{\"bank_index\":522847,\"enabled\":false},{\"bank_index\":582282,\"enabled\":true},{\"bank_index\":695071,\"enabled\":false},{\"bank_index\":500139,\"enabled\":true},{\"bank_index\":978041,\"enabled\":true},{\"bank_index\":865350,\"enabled\":false},{\"bank_index\":650931,\"enabled\":false},{\"bank_index\":654392,\"enabled\":true},{\"bank_index\":667550,\"enabled\":false},{\"bank_index\":539040,\"enabled\":true},{\"bank_index\":524003,\"enabled\":true},{\"bank_index\":567463,\"enabled\":true},{\"bank_index\":460689,\"enabled\":true},{\"bank_index\":259177,\"enabled\":true},{\"bank_index\":747802,\"enabled\":true},{\"bank_index\":882614,\"enabled\":true},{\"bank_index\":733721,\"enabled\":true},{\"bank_index\":873362,\"enabled\":false},{\"bank_index\":759671,\"enabled\":true},{\"bank_index\":161104,\"enabled\":false},{\"bank_index\":916333,\"enabled\":true},{\"bank_index\":639092,\"enabled\":true},{\"bank_index\":23165,\"enabled\":true},{\"bank_index\":471824,\"enabled\":true},{\"bank_index\":838391,\"enabled\":true},{\"bank_index\":172338,\"enabled\":false},{\"bank_index\":49616,\"enabled\":true},{\"bank_index\":572188,\"enabled\":true},{\"bank_index\":580584,\"enabled\":false},{\"bank_index\":149853,\"enabled\":true},{\"bank_index\":391984,\"enabled\":true},{\"bank_index\":104876,\"enabled\":false},{\"bank_index\":775600,\"enabled\":true},{\"bank_index\":498963,\"enabled\":true},{\"bank_index\":928000,\"enabled\":true},{\"bank_index\":239997,\"enabled\":true},{\"bank_index\":49896,\"enabled\":false},{\"bank_index\":996019,\"enabled\":true},{\"bank_index\":594697,\"enabled\":false},{\"bank_index\":893320,\"enabled\":true},{\"bank_index\":924831,\"enabled\":false},{\"bank_index\":733983,\"enabled\":true},{\"bank_index\":280510,\"enabled\":true},{\"bank_index\":135477,\"enabled\":true},{\"bank_index\":538761,\"enabled\":false},{\"bank_index\":254306,\"enabled\":true},{\"bank_index\":478408,\"enabled\":true},{\"bank_index\":893406,\"enabled\":true},{\"bank_index\":320704,\"enabled\":false},{\"bank_index\":29785,\"enabled\":true},{\"bank_index\":551945,\"enabled\":true},{\"bank_index\":297774,\"enabled\":false},{\"bank_index\":480117,\"enabled\":true},{\"bank_index\":277535,\"enabled\":true},{\"bank_index\":284919,\"enabled\":false},{\"bank_index\":177984,\"enabled\":false},{\"bank_index\":474905,\"enabled\":true},{\"bank_index\":322864,\"enabled\":false},{\"bank_index\":832898,\"enabled\":true},{\"bank_index\":695584,\"enabled\":true},{\"bank_index\":650566,\"enabled\":true},{\"bank_index\":186839,\"enabled\":false}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "combo-371",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"2357dd4d006fd3ed3bc197f8e37b26f5ccc53d5dda6e3d5045f31a0a2b20ae92\",\"parent_digest\":\"b35ceb6571b26d8710fbed89c3e4193c9acc8a26dc3eb47758080b063c3cd69f\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":false},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":false},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":false},{\"bank_index\":9,\"enabled\":false},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":false},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true},{\"bank_index\":16,\"enabled\":false},{\"bank_index\":17,\"enabled\":true},{\"bank_index\":18,\"enabled\":true},{\"bank_index\":19,\"enabled\":true},{\"bank_index\":20,\"enabled\":true},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":true},{\"bank_index\":23,\"enabled\":false},{\"bank_index\":24,\"enabled\":true},{\"bank_index\":25,\"enabled\":true},{\"bank_index\":26,\"enabled\":true},{\"bank_index\":27,\"enabled\":false},{\"bank_index\":28,\"enabled\":true},{\"bank_index\":29,\"enabled\":false},{\"bank_index\":30,\"enabled\":false},{\"bank_index\":31,\"enabled\":false},{\"bank_index\":32,\"enabled\":true},{\"bank_index\":33,\"enabled\":true},{\"bank_index\":34,\"enabled\":true},{\"bank_index\":35,\"enabled\":false},{\"bank_index\":36,\"enabled\":true},{\"bank_index\":37,\"enabled\":false},{\"bank_index\":38,\"enabled\":false},{\"bank_index\":39,\"enabled\":true},{\"bank_index\":40,\"enabled\":false},{\"bank_index\":41,\"enabled\":true},{\"bank_index\":42,\"enabled\":false},{\"bank_index\":43,\"enabled\":true},{\"bank_index\":44,\"enabled\":true},{\"bank_index\":45,\"enabled\":false},{\"bank_index\":46,\"enabled\":false},{\"bank_index\":47,\"enabled\":true},{\"bank_index\":48,\"enabled\":false},{\"bank_index\":49,\"enabled\":false},{\"bank_index\":50,\"enabled\":true},{\"bank_index\":51,\"enabled\":true},{\"bank_index\":52,\"enabled\":true},{\"bank_index\":53,\"enabled\":true},{\"bank_index\":54,\"enabled\":true},{\"bank_index\":55,\"enabled\":false},{\"bank_index\":56,\"enabled\":true},{\"bank_index\":57,\"enabled\":false},{\"bank_index\":58,\"enabled\":false},{\"bank_index\":59,\"enabled\":true},{\"bank_index\":60,\"enabled\":true},{\"bank_index\":61,\"enabled\":true},{\"bank_index\":62,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "combo-372",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"cfabcd807cc34f08b3b9ad62ec03318a36ac8e445ded5f1d4a7769683333020b\",\"parent_digest\":\"7abf30df5f2e45b5c24318a6841624de508fc335c6c5ac5c6f68b73e89b42d44\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":false},{\"bank_index\":1,\"enabled\":false},{\"bank_index\":2,\"enabled\":false},{\"bank_index\":3,\"enabled\":false},{\"bank_index\":4,\"enabled\":false},{\"bank_index\":5,\"enabled\":false},{\"bank_index\":6,\"enabled\":false},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":false},{\"bank_index\":10,\"enabled\":false},{\"bank_index\":11,\"enabled\":false},{\"bank_index\":12,\"enabled\":false},{\"bank_index\":13,\"enabled\":false},{\"bank_index\":14,\"enabled\":false},{\"bank_index\":15,\"enabled\":false},{\"bank_index\":16,\"enabled\":false},{\"bank_index\":17,\"enabled\":false},{\"bank_index\":18,\"enabled\":false},{\"bank_index\":19,\"enabled\":false},{\"bank_index\":20,\"enabled\":false},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":false},{\"bank_index\":23,\"enabled\":false},{\"bank_index\":24,\"enabled\":false},{\"bank_index\":25,\"enabled\":false},{\"bank_index\":26,\"enabled\":false},{\"bank_index\":27,\"enabled\":false},{\"bank_index\":28,\"enabled\":false},{\"bank_index\":29,\"enabled\":false},{\"bank_index\":30,\"enabled\":false},{\"bank_index\":31,\"enabled\":false},{\"bank_index\":32,\"enabled\":false},{\"bank_index\":33,\"enabled\":false},{\"bank_index\":34,\"enabled\":true},{\"bank_index\":35,\"enabled\":false},{\"bank_index\":36,\"enabled\":false},{\"bank_index\":37,\"enabled\":false},{\"bank_index\":38,\"enabled\":false},{\"bank_index\":39,\"enabled\":true},{\"bank_index\":40,\"enabled\":false},{\"bank_index\":41,\"enabled\":false},{\"bank_index\":42,\"enabled\":false},{\"bank_index\":43,\"enabled\":false},{\"bank_index\":44,\"enabled\":false},{\"bank_index\":45,\"enabled\":false},{\"bank_index\":46,\"enabled\":false},{\"bank_index\":47,\"enabled\":false},{\"bank_index\":48,\"enabled\":false},{\"bank_index\":49,\"enabled\":false},{\"bank_index\":50,\"enabled\":false},{\"bank_index\":51,\"enabled\":false},{\"bank_index\":52,\"enabled\":false},{\"bank_index\":53,\"enabled\":false},{\"bank_index\":54,\"enabled\":false},{\"bank_index\":55,\"enabled\":false},{\"bank_index\":56,\"enabled\":false},{\"bank_index\":57,\"enabled\":false},{\"bank_index\":58,\"enabled\":false},{\"bank_index\":59,\"enabled\":true},{\"bank_index\":60,\"enabled\":false},{\"bank_index\":61,\"enabled\":false},{\"bank_index\":62,\"enabled\":false}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "combo-382",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"d89c7fdb7391fd896fdf7eb1c95ee12295d10c278af573543196586e137e86b9\",\"parent_digest\":\"d95da4bda4250865a2d9f87d9140cc0536f35ce7dfadb87bbf507405c411293b\",\"seed\":2026,\"slots\":[{\"bank_index\":584838,\"enabled\":false},{\"bank_index\":722979,\"enabled\":true},{\"bank_index\":290788,\"enabled\":true},{\"bank_index\":222026,\"enabled\":false},{\"bank_index\":623583,\"enabled\":false},{\"bank_index\":204450,\"enabled\":false},{\"bank_index\":824588,\"enabled\":true},{\"bank_index\":730754,\"enabled\":false},{\"bank_index\":143559,\"enabled\":true},{\"bank_index\":626062,\"enabled\":false},{\"bank_index\":104808,\"enabled\":true},{\"bank_index\":642145,\"enabled\":false},{\"bank_index\":969581,\"enabled\":true},{\"bank_index\":655322,\"enabled\":true},{\"bank_index\":471182,\"enabled\":true},{\"bank_index\":270307,\"enabled\":true},{\"bank_index\":988250,\"enabled\":true},{\"bank_index\":159774,\"enabled\":true},{\"bank_index\":858579,\"enabled\":true},{\"bank_index\":296927,\"enabled\":false},{\"bank_index\":194589,\"enabled\":true},{\"bank_index\":122369,\"enabled\":true},{\"bank_index\":102467,\"enabled\":false},{\"bank_index\":975814,\"enabled\":true},{\"bank_index\":565391,\"enabled\":true},{\"bank_index\":322346,\"enabled\":false},{\"bank_index\":813761,\"enabled\":false},{\"bank_index\":638917,\"enabled\":true},{\"bank_index\":303929,\"enabled\":true},{\"bank_index\":939398,\"enabled\":true},{\"bank_index\":593925,\"enabled\":true},{\"bank_index\":311746,\"enabled\":true},{\"bank_index\":15507,\"enabled\":true},{\"bank_index\":687273,\"enabled\":true},{\"bank_index\":374319,\"enabled\":true},{\"bank_index\":75559,\"enabled\":false},{\"bank_index\":996950,\"enabled\":false},{\"bank_index\":622847,\"enabled\":false},{\"bank_index\":772252,\"enabled\":true},{\"bank_index\":657071,\"enabled\":false},{\"bank_index\":184323,\"enabled\":true},{\"bank_index\":542898,\"enabled\":true},{\"bank_index\":661209,\"enabled\":true},{\"bank_index\":141871,\"enabled\":true},{\"bank_index\":349357,\"enabled\":true},{\"bank_index\":71885,\"enabled\":true},{\"bank_index\":750038,\"enabled\":false},{\"bank_index\":103421,\"enabled\":true},{\"bank_index\":47306,\"enabled\":true},{\"bank_index\":412164,\"enabled\":false},{\"bank_index\":714119,\"enabled\":true},{\"bank_index\":252801,\"enabled\":false},{\"bank_index\":964926,\"enabled\":true},{\"bank_index\":108051,\"enabled\":true},{\"bank_index\":379520,\"enabled\":false},{\"bank_index\":597387,\"enabled\":false},{\"bank_index\":410077,\"enabled\":true},{\"bank_index\":929201,\"enabled\":true},{\"bank_index\":300809,\"enabled\":true},{\"bank_index\":460764,\"enabled\":false},{\"bank_index\":482356,\"enabled\":true},{\"bank_index\":4553,\"enabled\":false},{\"bank_index\":579226,\"enabled\":false}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k8",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k9",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k12",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k24",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true},{\"bank_index\":16,\"enabled\":true},{\"bank_index\":17,\"enabled\":true},{\"bank_index\":18,\"enabled\":true},{\"bank_index\":19,\"enabled\":true},{\"bank_index\":20,\"enabled\":true},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":true},{\"bank_index\":23,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k32",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true},{\"bank_index\":16,\"enabled\":true},{\"bank_index\":17,\"enabled\":true},{\"bank_index\":18,\"enabled\":true},{\"bank_index\":19,\"enabled\":true},{\"bank_index\":20,\"enabled\":true},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":true},{\"bank_index\":23,\"enabled\":true},{\"bank_index\":24,\"enabled\":true},{\"bank_index\":25,\"enabled\":true},{\"bank_index\":26,\"enabled\":true},{\"bank_index\":27,\"enabled\":true},{\"bank_index\":28,\"enabled\":true},{\"bank_index\":29,\"enabled\":true},{\"bank_index\":30,\"enabled\":true},{\"bank_index\":31,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k48",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true},{\"bank_index\":16,\"enabled\":true},{\"bank_index\":17,\"enabled\":true},{\"bank_index\":18,\"enabled\":true},{\"bank_index\":19,\"enabled\":true},{\"bank_index\":20,\"enabled\":true},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":true},{\"bank_index\":23,\"enabled\":true},{\"bank_index\":24,\"enabled\":true},{\"bank_index\":25,\"enabled\":true},{\"bank_index\":26,\"enabled\":true},{\"bank_index\":27,\"enabled\":true},{\"bank_index\":28,\"enabled\":true},{\"bank_index\":29,\"enabled\":true},{\"bank_index\":30,\"enabled\":true},{\"bank_index\":31,\"enabled\":true},{\"bank_index\":32,\"enabled\":true},{\"bank_index\":33,\"enabled\":true},{\"bank_index\":34,\"enabled\":true},{\"bank_index\":35,\"enabled\":true},{\"bank_index\":36,\"enabled\":true},{\"bank_index\":37,\"enabled\":true},{\"bank_index\":38,\"enabled\":true},{\"bank_index\":39,\"enabled\":true},{\"bank_index\":40,\"enabled\":true},{\"bank_index\":41,\"enabled\":true},{\"bank_index\":42,\"enabled\":true},{\"bank_index\":43,\"enabled\":true},{\"bank_index\":44,\"enabled\":true},{\"bank_index\":45,\"enabled\":true},{\"bank_index\":46,\"enabled\":true},{\"bank_index\":47,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k63",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true},{\"bank_index\":16,\"enabled\":true},{\"bank_index\":17,\"enabled\":true},{\"bank_index\":18,\"enabled\":true},{\"bank_index\":19,\"enabled\":true},{\"bank_index\":20,\"enabled\":true},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":true},{\"bank_index\":23,\"enabled\":true},{\"bank_index\":24,\"enabled\":true},{\"bank_index\":25,\"enabled\":true},{\"bank_index\":26,\"enabled\":true},{\"bank_index\":27,\"enabled\":true},{\"bank_index\":28,\"enabled\":true},{\"bank_index\":29,\"enabled\":true},{\"bank_index\":30,\"enabled\":true},{\"bank_index\":31,\"enabled\":true},{\"bank_index\":32,\"enabled\":true},{\"bank_index\":33,\"enabled\":true},{\"bank_index\":34,\"enabled\":true},{\"bank_index\":35,\"enabled\":true},{\"bank_index\":36,\"enabled\":true},{\"bank_index\":37,\"enabled\":true},{\"bank_index\":38,\"enabled\":true},{\"bank_index\":39,\"enabled\":true},{\"bank_index\":40,\"enabled\":true},{\"bank_index\":41,\"enabled\":true},{\"bank_index\":42,\"enabled\":true},{\"bank_index\":43,\"enabled\":true},{\"bank_index\":44,\"enabled\":true},{\"bank_index\":45,\"enabled\":true},{\"bank_index\":46,\"enabled\":true},{\"bank_index\":47,\"enabled\":true},{\"bank_index\":48,\"enabled\":true},{\"bank_index\":49,\"enabled\":true},{\"bank_index\":50,\"enabled\":true},{\"bank_index\":51,\"enabled\":true},{\"bank_index\":52,\"enabled\":true},{\"bank_index\":53,\"enabled\":true},{\"bank_index\":54,\"enabled\":true},{\"bank_index\":55,\"enabled\":true},{\"bank_index\":56,\"enabled\":true},{\"bank_index\":57,\"enabled\":true},{\"bank_index\":58,\"enabled\":true},{\"bank_index\":59,\"enabled\":true},{\"bank_index\":60,\"enabled\":true},{\"bank_index\":61,\"enabled\":true},{\"bank_index\":62,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k8-two-active",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":false},{\"bank_index\":3,\"enabled\":false},{\"bank_index\":4,\"enabled\":false},{\"bank_index\":5,\"enabled\":false},{\"bank_index\":6,\"enabled\":false},{\"bank_index\":7,\"enabled\":false}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k8-last-two-active",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":false},{\"bank_index\":1,\"enabled\":false},{\"bank_index\":2,\"enabled\":false},{\"bank_index\":3,\"enabled\":false},{\"bank_index\":4,\"enabled\":false},{\"bank_index\":5,\"enabled\":false},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16-two-active",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":false},{\"bank_index\":1,\"enabled\":false},{\"bank_index\":2,\"enabled\":false},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":false},{\"bank_index\":5,\"enabled\":false},{\"bank_index\":6,\"enabled\":false},{\"bank_index\":7,\"enabled\":false},{\"bank_index\":8,\"enabled\":false},{\"bank_index\":9,\"enabled\":false},{\"bank_index\":10,\"enabled\":false},{\"bank_index\":11,\"enabled\":false},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":false},{\"bank_index\":14,\"enabled\":false},{\"bank_index\":15,\"enabled\":false}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16-one-region-cleared",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":false},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":false},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":false},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":false},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":false},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":false},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":false},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":false}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k63-first-disabled",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":false},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true},{\"bank_index\":16,\"enabled\":true},{\"bank_index\":17,\"enabled\":true},{\"bank_index\":18,\"enabled\":true},{\"bank_index\":19,\"enabled\":true},{\"bank_index\":20,\"enabled\":true},{\"bank_index\":21,\"enabled\":true},{\"bank_index\":22,\"enabled\":true},{\"bank_index\":23,\"enabled\":true},{\"bank_index\":24,\"enabled\":true},{\"bank_index\":25,\"enabled\":true},{\"bank_index\":26,\"enabled\":true},{\"bank_index\":27,\"enabled\":true},{\"bank_index\":28,\"enabled\":true},{\"bank_index\":29,\"enabled\":true},{\"bank_index\":30,\"enabled\":true},{\"bank_index\":31,\"enabled\":true},{\"bank_index\":32,\"enabled\":true},{\"bank_index\":33,\"enabled\":true},{\"bank_index\":34,\"enabled\":true},{\"bank_index\":35,\"enabled\":true},{\"bank_index\":36,\"enabled\":true},{\"bank_index\":37,\"enabled\":true},{\"bank_index\":38,\"enabled\":true},{\"bank_index\":39,\"enabled\":true},{\"bank_index\":40,\"enabled\":true},{\"bank_index\":41,\"enabled\":true},{\"bank_index\":42,\"enabled\":true},{\"bank_index\":43,\"enabled\":true},{\"bank_index\":44,\"enabled\":true},{\"bank_index\":45,\"enabled\":true},{\"bank_index\":46,\"enabled\":true},{\"bank_index\":47,\"enabled\":true},{\"bank_index\":48,\"enabled\":true},{\"bank_index\":49,\"enabled\":true},{\"bank_index\":50,\"enabled\":true},{\"bank_index\":51,\"enabled\":true},{\"bank_index\":52,\"enabled\":true},{\"bank_index\":53,\"enabled\":true},{\"bank_index\":54,\"enabled\":true},{\"bank_index\":55,\"enabled\":true},{\"bank_index\":56,\"enabled\":true},{\"bank_index\":57,\"enabled\":true},{\"bank_index\":58,\"enabled\":true},{\"bank_index\":59,\"enabled\":true},{\"bank_index\":60,\"enabled\":true},{\"bank_index\":61,\"enabled\":true},{\"bank_index\":62,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16-moved",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":1000,\"enabled\":true},{\"bank_index\":1007,\"enabled\":true},{\"bank_index\":1014,\"enabled\":true},{\"bank_index\":1021,\"enabled\":true},{\"bank_index\":4711,\"enabled\":true},{\"bank_index\":1035,\"enabled\":true},{\"bank_index\":1042,\"enabled\":true},{\"bank_index\":1049,\"enabled\":true},{\"bank_index\":1056,\"enabled\":true},{\"bank_index\":1063,\"enabled\":true},{\"bank_index\":1070,\"enabled\":true},{\"bank_index\":1077,\"enabled\":true},{\"bank_index\":1084,\"enabled\":true},{\"bank_index\":1091,\"enabled\":true},{\"bank_index\":1098,\"enabled\":true},{\"bank_index\":1105,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16-duplicate-indices",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":5,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16-max-index",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":1000000,\"enabled\":true},{\"bank_index\":999999,\"enabled\":true},{\"bank_index\":999998,\"enabled\":true},{\"bank_index\":999997,\"enabled\":true},{\"bank_index\":999996,\"enabled\":true},{\"bank_index\":999995,\"enabled\":true},{\"bank_index\":999994,\"enabled\":true},{\"bank_index\":999993,\"enabled\":true},{\"bank_index\":999992,\"enabled\":true},{\"bank_index\":999991,\"enabled\":true},{\"bank_index\":999990,\"enabled\":true},{\"bank_index\":999989,\"enabled\":true},{\"bank_index\":999988,\"enabled\":true},{\"bank_index\":999987,\"enabled\":true},{\"bank_index\":999986,\"enabled\":true},{\"bank_index\":999985,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16-float-spellings",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16-exponent-spellings",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16-slot-keys-reversed",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k16-reordered",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true},{\"bank_index\":8,\"enabled\":true},{\"bank_index\":9,\"enabled\":true},{\"bank_index\":10,\"enabled\":true},{\"bank_index\":11,\"enabled\":true},{\"bank_index\":12,\"enabled\":true},{\"bank_index\":13,\"enabled\":true},{\"bank_index\":14,\"enabled\":true},{\"bank_index\":15,\"enabled\":true}]}"
+   }
+  },
+  {
+   "format": "electrode-editor",
+   "variant": "k8-pretty",
+   "slice": 7,
+   "reason": "Plan 0005 slice 7: an electrode-editor evaluation carries one stable slot per electrode of its parent, and a parent has 8 to 64 electrodes (a radius-search layout with electrode_count, or a 64-electrode layout), so the Python service accepts 8 to 64 slots and checks the count against the parent in the editor's context (jobs.editor.SLOT_COUNT_DIFFERS); Node accepts exactly 64.",
+   "node": {
+    "parsed": true,
+    "accepted": false,
+    "canonical_sha256": null
+   },
+   "python": {
+    "parsed": true,
+    "accepted": true,
+    "canonical": "{\"action\":\"evaluate\",\"parent_id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"parent_digest\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"seed\":2026,\"slots\":[{\"bank_index\":0,\"enabled\":true},{\"bank_index\":1,\"enabled\":true},{\"bank_index\":2,\"enabled\":true},{\"bank_index\":3,\"enabled\":true},{\"bank_index\":4,\"enabled\":true},{\"bank_index\":5,\"enabled\":true},{\"bank_index\":6,\"enabled\":true},{\"bank_index\":7,\"enabled\":true}]}"
+   }
   }
  ]
 }

@@ -34,11 +34,11 @@ formats below.
 | `/api/source-reception`, version 2 | `record_id`, `mode`, mode-specific source field, `waveform`, `artifact_scale`, `seed` | Mode selects exactly one source field, described below. Optional `region_definition` must equal `dk40-six-roi-v1`. |
 | `/api/design-evaluation` | `action`, `design`, `radius_mm`, `seed` | Action: `evaluate` or `perturb`. Perturbation radius: 3, 6, 10 mm. Seed: integer 0–9999. |
 | `/api/electrode-editor`, preparation | `action`, `parent_id` | Action: `prepare`. Parent is a lowercase 64-character hexadecimal identifier. |
-| `/api/electrode-editor`, evaluation | `action`, `parent_id`, `parent_digest`, `seed`, `slots` | Action: `evaluate`. Parent identity and digest are lowercase 64-character hexadecimal identifiers. Seed: 2026. |
+| `/api/electrode-editor`, evaluation | `action`, `parent_id`, `parent_digest`, `seed`, `slots` | Action: `evaluate`. Parent identity and digest are lowercase 64-character hexadecimal identifiers. Seed: 2026. Slots: one per parent electrode, 8 to 64. |
 | `/api/robustness-studies` | `protocol`, `design`, `cases` | Protocol: `noise_seeds`, `grid_displacements` or `heads`. 1–12 cases of `seed` and `radius_mm`, plus `head_id` in a cross-head study. Optional `title`, `notes`, `noise_model`, `conductivity_scenario`. |
 | `/api/projects`, create | `title`, `owner_name` | Optional `notes`. Title at most 200, name at most 120, notes at most 8000 UTF-16 units, without control characters other than tab and line breaks; title and name not blank. Texts are trimmed. No other fields. |
 | `/api/projects/<id>`, change | `revision` and at least one of `title`, `owner_name`, `notes`, `workflow` | `revision` is the project's current revision, a positive safe integer. `workflow`: `reference_entry_id`, `candidate_entry_id` (saved layouts of the project, or `null`) and `comparison_href` (`null` or a `/decision?` link of at most 4096 units naming both layouts' records with `a` and `b`, and optionally `ar`, `thresholdMode`, `sensitivity`, `localization`, `p90`). |
-| `/api/projects/<id>/entries`, attach | `revision`, `kind`, `record_id` or `receipt_id` | Kind: `layout`, `editor` (with `record_id`, a lowercase 64-character hexadecimal identifier) or `source` (with `receipt_id`, a completed signal task). Optional `annotation_id` (a layout's electrode-name annotation), `title`, `notes`. |
+| `/api/projects/<id>/entries`, attach | `revision`, `kind`, `record_id` or `receipt_id` | Kind: `layout`, `editor` (with `record_id`, a lowercase 64-character hexadecimal identifier) or `source` (with `receipt_id`, a completed signal task). Optional `annotation_id` (a layout's electrode-name annotation), `title`, `notes`. A layout has 8 to 64 electrodes; a design evaluation of fewer than 64 is an entry since plan 0005 slice 4, and its annotation has one name per point. |
 | `/api/projects/<id>/entries/<entry>`, change | `revision` and at least one of `title`, `notes` | Same text rules as the project. |
 | `/api/projects/<id>/entries/<entry>`, detach | `revision` | Sent as the body, or as the `If-Match` header. |
 
@@ -110,14 +110,22 @@ and `grid_displacements` studies keep one shared study identity. Such
 evaluations are not offered to signal simulation or to the decision page.
 
 Design evaluation with `action: "evaluate"` also accepts an optional
-`robustness`, whose only value is `"standard/1"`; absent, `null`, `false` or empty
+`robustness`: `"standard/1"` for a 64-point design, `"standard/2"` for a design
+of 8 to 63 points (plan 0005, slice 6); absent, `null`, `false` or empty
 means no robustness block and is omitted from canonical output. It cannot be
 combined with `conductivity_scenario` or `head_id`, and perturbation requests
 reject it. The result then carries `robustness`: `dropout` (`single` with 64
 values and the reference summary; `random` for 2, 4 and 8 removed electrodes),
 `impedance` (log SD 0.5 and 1.0) and `replacement` (`status: "completed"` with
 levels 5 and 10 mm, or `status: "unavailable"` with a `reason`). Each summary
-holds `median`, `p10`, `minimum` and `count`. Only such requests add
+holds `median`, `p10`, `minimum` and `count`. A `standard/2` block has the same
+fields and `protocol: "standard/2"`, with K values in `dropout.single.candidate`
+and two `random` levels, for `removed` = ceil(K/8) and ceil(K/4) of the layout's
+electrodes, each with `reference_removed` = floor(64 removed / K + 1/2) of the
+reference's; it names no electrode count, which is the design's. A design of
+fewer than 64 points with `standard/1` is refused with
+`少于64点的布局使用稳健性协议standard/2`, a 64-point design with `standard/2`
+with Node's `不支持的稳健性协议`. Only such requests add
 `src/compact_eeg/workflows/design_robustness.py` to the identity, so other
 requests keep their keys. Library records of such evaluations carry a
 `robustness` summary of the medians and remain default-protocol records. See
@@ -201,9 +209,18 @@ at least 4 mm spacing (existing numerical comparison tolerance: 1e-7 mm), plus
 one `region_indices` label per point, numbered from zero, for 1, 2, 3, 4, or 6
 regions. A 64-point design keeps the balanced allocation. A design of 8 to 63
 points (plan 0005, slice 3) may use any allocation with at least 2 electrodes
-per region, and is evaluated only: `perturb` and `robustness` take 64-point
-designs until slices 5 and 6, and the frozen Node host refuses such designs
-(`tests/schema_parity/divergences.json`). The HTTP normalizer copies the listed
+per region. Since slice 5 it also takes `perturb`: each trial moves every one of
+its electrodes to a distinct candidate-bank node within the radius and has one
+point, bank index and region label per design point. Since slice 6 it takes
+`robustness: "standard/2"` (above), and the frozen Node host refuses designs of
+fewer than 64 points (`tests/schema_parity/divergences.json`). Since slice 4 the interface imports
+such designs and submits them in a `design-submission/1` envelope with one name
+per point; there, a design without names gets the nearest unused 10-05 labels
+of the Ernie cap (`defaultElectrodeNames` in `webapp/lib/design-decision.ts`, mirrored
+by `core.design_file.default_electrode_names`); a 64-point design keeps
+`E1`–`E64`. The command lines do not: their exports write `E1`…`EK` for a
+K-point design without names, and `eeglayoutlab evaluate --design` submits such
+a design without names. The HTTP normalizer copies the listed
 design fields and sets `name` to the first 100 characters of a string, or the
 existing default `导入布局`. Additional design metadata is not forwarded.
 Unknown fields in the top-level request are rejected. Coordinates must already
@@ -218,13 +235,22 @@ seed and one radius and takes no conductivity scenario. The title (default
 `Robustness study`) is trimmed, not blank and at most 200 UTF-16 units; notes
 are at most 2000. The design's `electrode_names` and `source_metadata` are kept
 as the study's annotation, outside every request (a source without names gets
-`E1`–`E64`). Studies take 64-point designs until plan 0005 slice 6. The HTTP
+`E1`–`E64`). Since plan 0005 slice 6 a study takes a design of 8 to 63 points,
+under the design-evaluation rules, in every protocol, with one electrode name
+per point; a source without names then gets the nearest unused 10-05 labels of
+the Ernie cap (`core.design_file.default_electrode_names`). The frozen Node host
+refuses such studies (`tests/schema_parity/divergences.json`). The HTTP
 rules are the `robustness-study` format of
 `eeglayoutlab.schemas`, whose canonical value is the normalized study;
 `eeglayoutlab.jobs.studies.normalize_study_input` also gives Node's rejection
 messages.
 
-Editor requests keep 64 stable slots. Each slot contains only `bank_index` and
+Editor requests keep one stable slot per parent electrode, in the parent's
+order: 64, or the 8 to 63 of a radius-search layout searched with
+`electrode_count` (plan 0005 slice 7). The service accepts 8 to 64 slots and
+refuses a count other than the parent's with `The draft must retain K stable
+electrode slots`; the frozen Node host takes exactly 64
+(`tests/schema_parity/divergences.json`). Each slot contains only `bank_index` and
 boolean `enabled`; the HTTP index bound is integer 0–1,000,000. At least two
 slots must be enabled. The Python workflow additionally validates membership in
 the parent region, distinct active positions and minimum spacing against the
@@ -247,6 +273,33 @@ states include `queued`, `running`, `cancelling`, `completed`, `failed`,
 `cancelled`, and `timeout`; radius tasks can finish as `no_layout`. Browser
 connection state is tracked separately from these backend states. The extraction
 does not merge the result formats or rewrite historical records.
+
+The library listing (`GET /api/local-compute/library`) lists each saved coordinate
+evaluation without its layout and with `request: null`. Since plan 0005 slice 4,
+the row of an evaluation of 8 to 63 points also carries `electrode_count`, its
+number of points, before `layout_key`, so the interface's library, electrode
+filter, searches and layout page count its electrodes (Python only: the frozen
+Node host does not load such a record). The row of a 64-point evaluation is
+unchanged and has no `electrode_count`; the interface reads that as 64.
+
+Signal simulation (`source-reception/2`, plan 0005 slice 8) also takes a layout
+of 8 to 63 electrodes on the Python service: a completed radius search whose
+request has that `electrode_count` and that many points, or a saved coordinate
+evaluation of 8 to 63 points, under the rules of a 64-point layout (independent
+noise, no data prior or evaluation condition; `multi_source` without
+`region_definition` for evaluations only). `GET /api/source-reception/layouts`
+lists them among the 64-point rows, which keep their order; the row of such an
+evaluation ends with its `electrode_count`, as in the library listing. Requests
+are unchanged. The result keeps its format: the candidate's received traces
+(`waveforms.candidate.brain_uv`, `ecg_uv`, `eog_uv`, `noise_uv`) have K rows,
+its `reconstructed_*` traces and every `baseline` trace the 64 of the standard64
+target, and `layout` keeps the record's K points and K region labels. The
+protocol states `physical_electrode_count` K and
+`independent_reference_dimensions` K-1, and its `decoder` and `noise` texts (and
+the v1 engine's `reference`) name the candidate's rules. The frozen Node host and
+v1 requests take 64-point layouts only: v1's context is Node's, so it takes a K
+search and its worker then fails the job, and it refuses a K evaluation with
+Node's message. The interface sends v2 requests only.
 
 ## Shared library visibility (legacy Node host)
 

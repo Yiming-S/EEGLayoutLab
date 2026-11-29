@@ -331,6 +331,21 @@ def robustness_block(table: bool = True) -> dict:
             'replacement': replacement}
 
 
+def k_robustness_block(count: int, table: bool = True) -> dict:
+    """``robustness_block`` for a layout of ``count`` (8 to 63) electrodes: protocol ``standard/2``, one single
+    removal per electrode and two random levels that also name the electrodes removed from the reference (plan 0005
+    slice 6)."""
+    from eeglayoutlab.jobs.design_result import k_dropout_levels
+
+    block = robustness_block(table)
+    block['protocol'] = 'standard/2'
+    block['dropout']['single']['candidate'] = block['dropout']['single']['candidate'][:count]
+    block['dropout']['random'] = [
+        {'removed': removed, 'reference_removed': reference_removed, 'draws': 32, 'candidate': _stats(0.999 - i * 1e-3, 32),
+         'reference': _stats(0.9993 - i * 1e-3, 32)} for i, (removed, reference_removed) in enumerate(k_dropout_levels(count))]
+    return block
+
+
 def design_request(name: str, **extra: Any) -> dict:
     from eeglayoutlab.jobs.design_result import normalize_design_request
 

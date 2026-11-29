@@ -1,6 +1,6 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/language-provider';
@@ -12,6 +12,7 @@ import {
   type SourceResult,
 } from '@/lib/source-reception';
 import { reconstructionNotice } from '@/lib/source-result-reading';
+import { candidateChannelCount, candidateShortLabel, receptionChannelNames, receptionResultJSON } from '@/lib/reception-channels';
 import { ReceptionWaveformsSection } from './reception-waveforms-section';
 import { recordedForwardOrigin } from './result-provenance';
 import { fixed, pct } from './target-channel-topography';
@@ -28,6 +29,7 @@ export function ExperimentResult({
   receiptId,
   sourceResultKey,
   archived = false,
+  channelNames,
 }: {
   result: SourceResult;
   label: string;
@@ -38,19 +40,27 @@ export function ExperimentResult({
   receiptId?: string;
   sourceResultKey?: string;
   archived?: boolean;
+  /**
+   * The names the reception page read for the candidate channels of a layout of 8 to 63 electrodes (its saved names);
+   * without them, the default 10-05 labels its layout page shows. A 64-point result has none.
+   */
+  channelNames?: readonly string[] | null;
 }) {
-  const { tx } = useLanguage();
+  const { tx, locale } = useLanguage();
   const [condition, setCondition] = useState<SourceCondition>('mixed'),
     [channels, setChannels] = useState([0, 0]),
     [targetChannel, setTargetChannel] = useState(0);
 
   const score = result.conditions.find((s) => s.condition === condition)!,
     status = sourcePass(score.field_retention, ar);
+  // The candidate's channels: 64, or the 8 to 63 of a K layout with their names (plan 0005 slice 8).
+  const count = candidateChannelCount(result);
+  const names = useMemo(() => receptionChannelNames(result, channelNames), [result, channelNames]);
   const notice = reconstructionNotice(score);
 
   const download = () => {
     const u = URL.createObjectURL(
-      new Blob([JSON.stringify(result)], { type: 'application/json' }),
+      new Blob([receptionResultJSON(result, names)], { type: 'application/json' }),
     );
     const a = document.createElement('a');
     a.href = u;
@@ -155,7 +165,7 @@ export function ExperimentResult({
               <tr className="border-b">
                 <th className="py-2">{tx('指标')}</th>
                 <th>{tx('标准64')}</th>
-                <th>{tx('自定义64')}</th>
+                <th>{tx(candidateShortLabel(count))}</th>
               </tr>
             </thead>
             <tbody>
@@ -229,7 +239,7 @@ export function ExperimentResult({
           </p>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             {tx(
-              '这是自定义64与标准64的重建解释率之比（标准64记作100%刻度）。绝对重建质量见左侧重建解释率与均方误差；参考线 τ 仅作本场景相对对照标尺。',
+              `这是自定义${count}与标准64的重建解释率之比（标准64记作100%刻度）。绝对重建质量见左侧重建解释率与均方误差；参考线 τ 仅作本场景相对对照标尺。`,
             )}
           </p>
         </div>
@@ -242,6 +252,7 @@ export function ExperimentResult({
         setChannels={setChannels}
         targetChannel={targetChannel}
         setTargetChannel={setTargetChannel}
+        channelNames={names}
       />
       <details className="lab-panel">
         <summary className="cursor-pointer font-semibold">
@@ -268,7 +279,7 @@ export function ExperimentResult({
             >
               {tx('源波形与前向投影方法')}
             </a>
-            ；
+            {locale === 'en' ? '; ' : '；'}
             <a
               className="text-primary underline"
               href="https://pubmed.ncbi.nlm.nih.gov/23087632/"

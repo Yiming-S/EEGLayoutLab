@@ -808,10 +808,6 @@
     "source": "研究坐标草稿格式无效",
     "en": "Invalid coordinate draft format"
   },
-  "workflow_193": {
-    "source": "请先导入64电极坐标",
-    "en": "Import coordinates for 64 electrodes first"
-  },
   "workflow_194": {
     "source": "请填写研究名称；名称上限200字，备注上限2000字",
     "en": "Enter a study title. The title limit is 200 characters and the notes limit is 2,000 characters."
@@ -1004,10 +1000,6 @@
     "source": "创建研究草稿",
     "en": "Create a study draft"
   },
-  "workflow_242": {
-    "source": "导入64电极CSV或JSON",
-    "en": "Import 64-electrode CSV or JSON"
-  },
   "workflow_243": {
     "source": "使用导入的原始坐标；名称和来源说明独立保存。",
     "en": "Use the original imported coordinates. Names and source declarations are stored separately."
@@ -1027,10 +1019,6 @@
   "workflow_247": {
     "source": "改变定位噪声随机种子；固定原坐标及半径参数，每案例仍使用原16次定位噪声重复。",
     "en": "Vary the localization-noise seed while keeping coordinates and the radius parameter fixed. Each case retains the original 16 localization-noise repetitions."
-  },
-  "workflow_248": {
-    "source": "每案例执行原4次网格偏移；仅支持候选前向库中的64点，半径使用毫米。",
-    "en": "Each case runs the original four grid displacements. All 64 points must belong to the candidate forward bank. Radius is in millimetres."
   },
   "workflow_249": {
     "source": "固定半径参数（mm）",
@@ -1525,6 +1513,10 @@
     "source": "该布局不进入信号仿真：信号仿真只接受独立噪声下得到的已评价64电极布局。",
     "en": "This layout is not available for signal simulation: signal simulation accepts only evaluated 64-electrode layouts obtained under independent noise."
   },
+  "workflow_372_k": {
+    "source": "该布局不进入信号仿真：信号仿真只接受独立噪声下得到的已评价布局。",
+    "en": "This layout is not available for signal simulation: signal simulation accepts only evaluated layouts obtained under independent noise."
+  },
   "workflow_373": {
     "source": "布局映射到头模 {{0}} 后，有电极距该头模头皮 {{1}} mm，超过10 mm；该布局在此头模上不评价。",
     "en": "After mapping to head model {{0}}, an electrode lies {{1}} mm from that head model's scalp, more than 10 mm; the layout is not evaluated on this head model."
@@ -1894,8 +1886,8 @@
     "en": "64-channel target reconstruction map (click to select)"
   },
   "workflow_466": {
-    "source": "自定义64解释率",
-    "en": "Custom 64 R²"
+    "source": "自定义{{0}}解释率",
+    "en": "Custom {{0}} R²"
   },
   "workflow_467": {
     "source": "相对标准64差值",
@@ -1934,8 +1926,8 @@
     "en": "Threshold τ {{0}}% · Baseline 100%"
   },
   "workflow_476": {
-    "source": "原始64点竖线对照",
-    "en": "Line marks original 64-point value"
+    "source": "原始{{0}}点竖线对照",
+    "en": "Line marks original {{0}}-point value"
   },
   "workflow_477": {
     "source": "初始目标值",
@@ -1984,5 +1976,17 @@
   "workflow_488": {
     "source": "跟随系统",
     "en": "System"
+  },
+  "workflow_k_af4d67937c9f": {
+    "source": "导入8–64电极CSV或JSON",
+    "en": "Import an 8–64-electrode CSV or JSON"
+  },
+  "workflow_k_494f8f00622a": {
+    "source": "请先导入8–64电极坐标",
+    "en": "Import coordinates for 8–64 electrodes first"
+  },
+  "workflow_k_326864188c2f": {
+    "source": "每案例执行原4次网格偏移；每个电极须是候选前向库中的点，半径使用毫米。",
+    "en": "Each case runs the original four grid displacements. Every electrode must be a point of the candidate forward bank. Radius is in millimetres."
   }
 }

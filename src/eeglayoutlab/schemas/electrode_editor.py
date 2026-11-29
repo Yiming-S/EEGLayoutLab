@@ -2,13 +2,20 @@
 
 The body of ``POST /api/electrode-editor/jobs`` and the ``request`` of every editor cache record. A preparation
 names a parent layout of the library; an evaluation also carries the parent's digest, the fixed seed 2026 and the
-64 stable slots of the parent's electrodes, each a bank index and whether that electrode is active, at least two
-of them active.
+stable slots of the parent's electrodes, one per electrode in the parent's order, each a bank index and whether that
+electrode is active, at least two of them active.
 
 ``normalize_editor_request`` is a line-by-line port: it checks in Node's order and raises ``ValueError`` with
 Node's message, which the Node host returns from the editor's job endpoint. ``ElectrodeEditorRequest`` describes the
 canonical form for the OpenAPI document and accepts exactly what ``normalize_editor_request`` accepts. The canonical
 form keeps Node's key order; Node rejects every other field, so nothing is dropped.
+
+Plan 0005 slice 7 (decision K2): a parent may have K = 8 to 64 electrodes, so an evaluation carries 8 to 64 slots
+(``MIN_SLOT_COUNT`` to ``SLOT_COUNT``), where Node takes exactly 64. A count outside that range keeps Node's
+message. A request cannot know its parent's K: the editor's context checks the slot count against the parent
+(``jobs.editor.SLOT_COUNT_DIFFERS``), and the worker checks it again. A 64-slot request keeps Node's rules, order,
+messages and canonical bytes; requests of 8 to 63 slots, which Node refuses, are listed in
+``tests/schema_parity/divergences.json``.
 """
 from __future__ import annotations
 
@@ -22,11 +29,13 @@ from .types import integer
 
 __all__ = [
     'ElectrodeEditorRequest', 'ElectrodeEditorPreparation', 'ElectrodeEditorEvaluation', 'ElectrodeEditorSlot',
-    'normalize_editor_request', 'canonical', 'ACTIONS', 'SLOT_COUNT', 'MAX_BANK_INDEX', 'SEED', 'MIN_ACTIVE',
+    'normalize_editor_request', 'canonical', 'ACTIONS', 'SLOT_COUNT', 'MIN_SLOT_COUNT', 'MAX_BANK_INDEX', 'SEED',
+    'MIN_ACTIVE',
 ]
 
 ACTIONS = ('prepare', 'evaluate')
-SLOT_COUNT = 64
+SLOT_COUNT = 64  # Node's count, and the most slots a parent has
+MIN_SLOT_COUNT = 8  # plan 0005 slice 7: the fewest slots a parent has (an 8-electrode radius search)
 MAX_BANK_INDEX = 1_000_000
 SEED = 2026
 MIN_ACTIVE = 2
@@ -84,7 +93,8 @@ def normalize_editor_request(raw: Any) -> dict[str, Any]:
             or not (jsjson.is_number(seed) and jsjson.to_number(seed) == SEED)):
         raise ValueError(PROTOCOL)
     slots = raw.get('slots')
-    if not _is_array(slots) or len(slots) != SLOT_COUNT or any(_bad_slot(slot) for slot in slots):
+    if (not _is_array(slots) or not MIN_SLOT_COUNT <= len(slots) <= SLOT_COUNT
+            or any(_bad_slot(slot) for slot in slots)):
         raise ValueError(SLOTS)
     if sum(1 for slot in slots if slot['enabled']) < MIN_ACTIVE:
         raise ValueError(TOO_FEW_ACTIVE)
@@ -102,8 +112,8 @@ _EXACT = ConfigDict(extra='forbid')
 
 
 class ElectrodeEditorSlot(BaseModel):
-    """One of the parent's 64 electrodes: the bank index of its position, which the worker checks against the
-    slot's region, and whether it is active."""
+    """One of the parent's electrodes: the bank index of its position, which the worker checks against the slot's
+    region, and whether it is active."""
     model_config = _EXACT
     bank_index: integer(ge=0, le=MAX_BANK_INDEX)
     enabled: StrictBool
@@ -130,13 +140,14 @@ class ElectrodeEditorPreparation(BaseModel):
 
 class ElectrodeEditorEvaluation(BaseModel):
     """Score the edited layout: ``parent_digest`` is the SHA-256 of the parent record's ``JSON.stringify`` text,
-    and the slots keep the parent's electrode order."""
+    and the slots keep the parent's electrode order, one slot per parent electrode (8 to 64: a 64-electrode parent
+    has 64; plan 0005 slice 7)."""
     model_config = _EXACT
     action: Literal['evaluate']
     parent_id: Identifier
     parent_digest: Identifier
     seed: Literal[SEED]  # type: ignore[valid-type]
-    slots: Annotated[list[ElectrodeEditorSlot], Field(min_length=SLOT_COUNT, max_length=SLOT_COUNT,
+    slots: Annotated[list[ElectrodeEditorSlot], Field(min_length=MIN_SLOT_COUNT, max_length=SLOT_COUNT,
                                                        json_schema_extra=_at_least_two_active)]
 
     def canonical(self) -> dict[str, Any]:

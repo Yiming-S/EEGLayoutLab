@@ -17,8 +17,9 @@ import { CoordinateStudyLink } from '@/features/robustness/coordinate-study-link
 import { exportDesign, decisionHref, jointDecisionThresholds } from '@/lib/design-decision';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { assessment, METRICS, parseAR } from '@/lib/lab-workflow';
-import { evaluationLabels, layoutHref, primaryRecord, layoutEvaluations } from '@/lib/layout-page';
-import { canSimulateRecord, type RecordLabel, type SavedRecord, type SavedSummary } from '@/lib/local-library';
+import { evaluationLabels, layoutHref, offersConditionTests, primaryRecord, layoutEvaluations, withLayoutNames } from '@/lib/layout-page';
+import { canSimulateRecord, listedElectrodeCount, recordAnnotationId, type RecordLabel, type SavedRecord, type SavedSummary } from '@/lib/local-library';
+import { receptionNamesParameter, sourceExperimentLink } from '@/lib/source-reception';
 import { editorRecordLink, type ExperimentReceipt } from '@/lib/records-catalog';
 import type { EditorRecord } from '@/lib/electrode-editor';
 import { metricPercent, protocolName } from '@/lib/ui-language';
@@ -73,30 +74,37 @@ function useLayoutPage() {
   }, [ar, key]);
   // A new name shows at once in every title of the page; the next read of the library carries it too.
   const relabel = useCallback((recordId: string, label: RecordLabel | null) => setLibrary(rows => rows && rows.map(row => row.id !== recordId ? row : relabelled(row, label))), []);
-  return { ready: !!q, ar, key, id, records, shown, library, related, error, retry: () => setRetry(value => value + 1), select, relabel };
+  return { ready: !!q, search: q?.toString() ?? '', ar, key, id, records, shown, library, related, error, retry: () => setRetry(value => value + 1), select, relabel };
 }
 
 export default function LayoutWorkspace() {
   const { tx, locale, date } = useLanguage();
-  const { ready, ar, key, id, records, shown, library, related, error, retry, select, relabel } = useLayoutPage();
+  const { ready, search, ar, key, id, records, shown, library, related, error, retry, select, relabel } = useLayoutPage();
   const [full, setFull] = useState<SavedRecord | null>(null);
   const [fullError, setFullError] = useState('');
+  // The electrode names this page was opened with (`annotation_id` for the shown record): its details, exports and
+  // reproducibility bundle carry them, as the coordinate page's own exports do.
+  const annotation = shown ? recordAnnotationId('/layout?' + search, shown.id) : undefined;
   useEffect(() => {
     if (!shown) return;
     const controller = new AbortController();
-    readLibraryRecord(shown.id, { signal: controller.signal, errorMessage: '方案读取失败或完整性校验未通过' })
+    readLibraryRecord(shown.id, { signal: controller.signal, errorMessage: '方案读取失败或完整性校验未通过' }, annotation)
       .then(value => { if (value.record.id === shown.id) { setFull(value.record); setFullError(''); } })
       .catch(reason => { if (!controller.signal.aborted) setFullError(reason instanceof Error ? reason.message : '方案读取失败或完整性校验未通过'); });
     return () => controller.abort();
-  }, [shown]);
+  }, [shown, annotation]);
   const record = full?.id === shown?.id ? full : null;
-  const here = shown ? (key ? `/layout?key=${key}&id=${shown.id}&ar=${ar}` : layoutHref({ id: shown.id }, ar)) : '/layout';
+  const here = shown ? (key ? `/layout?key=${key}&id=${shown.id}&ar=${ar}` : layoutHref({ id: shown.id }, ar)) + (annotation ? '&annotation_id=' + annotation : '') : '/layout';
   const ids = new Set(records.map(row => row.id));
   const editors = related.editors.filter(editor => ids.has(editor.parent_id));
+  // An editor copy of the shown layout of 8 to 63 electrodes, read with its names, names its slots with them.
+  const editorNames = (parent: string) => shown && parent === shown.id && listedElectrodeCount(shown) < 64 ? annotation : undefined;
   const signals = related.signals.filter(receipt => receipt.kind === 'source-reception' && receipt.status === 'completed'
     && ids.has((receipt.request as { record_id?: string }).record_id ?? ''));
   const design = record?.layout && record.status === 'completed' ? (() => { try { return exportDesign(record); } catch { return null; } })() : null;
   const missing = ready && library && !shown;
+  // The comparison page's address, with the electrode names this page was opened with for a layout of 8 to 63.
+  const compare = shown ? withLayoutNames(decisionHref([shown.id], jointDecisionThresholds(ar)), shown, '/layout?' + search) : '';
   return <main className="lab-page">
     <SiteHeader current="layout" arPercent={ar} returnHref={here} selection={{ id: shown?.id ?? null, phase: 'saved' }} />
     <div className="lab-container space-y-5 pb-10">
@@ -167,15 +175,17 @@ export default function LayoutWorkspace() {
             <h2 id="layout-actions" className="text-lg font-semibold">{tx('对这个布局提问')}</h2>
             <p className="text-sm text-muted-foreground">{tx('一次请求就能回答的问题在这里发起；需要多次请求的问题是稳健性研究。')}</p>
             <div className="flex flex-wrap gap-2">
-              {['strict_area', 'cache', 'design_evaluation'].includes(shown.dataset_id) && shown.status === 'completed' && !shown.request?.allocation_mode && !shown.request?.electrode_count && <>
-                <a className={buttonVariants({ variant: 'default' })} href={decisionHref([shown.id], jointDecisionThresholds(ar))}>{tx('在其他条件下评价 · 位置偏移测试')}</a>
+              {offersConditionTests(shown) && <>
+                <a className={buttonVariants({ variant: 'default' })} href={compare}>{tx('在其他条件下评价 · 位置偏移测试')}</a>
               </>}
               {['strict_area', 'cache', 'design_evaluation'].includes(shown.dataset_id) && shown.status === 'completed' && (
-                <a className={buttonVariants({ variant: !shown.request?.allocation_mode && !shown.request?.electrode_count ? 'outline' : 'default' })} href={decisionHref([shown.id], jointDecisionThresholds(ar)) + '#compare-pick'}>{tx('与另一个布局对比')}</a>
+                <a className={buttonVariants({ variant: offersConditionTests(shown) ? 'outline' : 'default' })} href={compare + '#compare-pick'}>{tx('与另一个布局对比')}</a>
               )}
-              {record && canSimulateRecord(record) && <a className={buttonVariants({ variant: 'outline' })} href={`/reception?record=${shown.id}&ar=${ar}&returnTo=${encodeURIComponent(here)}`}>{tx('信号仿真')}</a>}
+              {/* A layout of 8 to 63 opened with its electrode names keeps them on the reception page (plan 0005 slice 8). */}
+              {record && canSimulateRecord(record) && <a className={buttonVariants({ variant: 'outline' })} href={sourceExperimentLink(shown.id, ar, here, receptionNamesParameter(record.layout!.xyzMm.length, annotation))}>{tx('信号仿真')}</a>}
             </div>
-            {design && design.xyz_mm.length === 64 && <CoordinateStudyLink design={design} />}
+            {/* Every valid design, 8 to 64 electrodes, with the names this page read it with (plan 0005 slice 6). */}
+            {design && <CoordinateStudyLink design={design} />}
           </section>
 
           {fullError && <p role="alert" className="lab-panel"><RuntimeMessage message={fullError} /></p>}
@@ -184,7 +194,7 @@ export default function LayoutWorkspace() {
           {(editors.length > 0 || signals.length > 0) && <section aria-labelledby="layout-related" className="lab-panel">
             <h2 id="layout-related" className="text-lg font-semibold">{tx('由这个布局派生的记录')}</h2>
             <ul className="mt-3 divide-y divide-border/65 text-sm">
-              {editors.map(editor => <li key={editor.key} className="flex flex-wrap items-center justify-between gap-2 py-2.5"><a className="font-medium text-primary underline-offset-4 hover:underline" href={editorRecordLink(editor, ar, here)}>{tx('编辑副本')} · {editor.electrode_count} {tx('电极')} · {editor.active_regions} {tx('区')}</a>{editor.finished_at && <span className="text-xs text-muted-foreground">{date(editor.finished_at, true)}</span>}</li>)}
+              {editors.map(editor => <li key={editor.key} className="flex flex-wrap items-center justify-between gap-2 py-2.5"><a className="font-medium text-primary underline-offset-4 hover:underline" href={editorRecordLink(editor, ar, here, editorNames(editor.parent_id))}>{tx('编辑副本')} · {editor.electrode_count} {tx('电极')} · {editor.active_regions} {tx('区')}</a>{editor.finished_at && <span className="text-xs text-muted-foreground">{date(editor.finished_at, true)}</span>}</li>)}
               {signals.map(receipt => <li key={receipt.key} className="flex flex-wrap items-center justify-between gap-2 py-2.5"><a className="font-medium text-primary underline-offset-4 hover:underline" href={`/library?record=source:${receipt.key}&ar=${ar}`}>{tx('信号实验')}</a><span className="text-xs text-muted-foreground">{date(receipt.finished_at ?? receipt.created_at, true)}</span></li>)}
             </ul>
           </section>}

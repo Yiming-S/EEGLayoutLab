@@ -15,7 +15,7 @@ from . import coordinate_source
 from .coordinate_source import JS_TRIM, CoordinateSource, utf16_length
 from .design_evaluation import ELECTRODES, MIN_ELECTRODES, DesignEvaluationRequest
 
-__all__ = ['DesignEvaluationBody', 'DesignSubmission', 'ElectrodeName', 'ElectrodeNames', 'ElectrodeNames64',
+__all__ = ['DesignEvaluationBody', 'DesignSubmission', 'ElectrodeName', 'ElectrodeNames',
            'canonical_submission', 'names_message', 'JS_TRIM']
 
 
@@ -45,10 +45,8 @@ def _names(minimum: int, maximum: int) -> Any:
                      AfterValidator(_distinct)]
 
 
-# One name per point: 8 to 64 (the envelope checks that the count is the design's).
+# One name per point: 8 to 64 (the envelope, and a robustness study's design, check that the count is the design's).
 ElectrodeNames = _names(MIN_ELECTRODES, ELECTRODES)
-# Robustness studies stay 64-point designs until plan 0005 slice 6.
-ElectrodeNames64 = _names(ELECTRODES, ELECTRODES)
 
 
 class DesignSubmission(BaseModel):

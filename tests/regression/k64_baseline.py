@@ -16,14 +16,37 @@ comparison when ``EEG_REGRESSION_ROOT`` names the root.
 
 Plan 0005 slice 3 added evaluations of the 8- and 16-electrode search layouts
 (``K_CASES`` and ``SEED_CASES``) and the check that a K-electrode search
-re-evaluates to its own scores (``consistency``, decision K3). ``--add`` records
-the cases the file lacks and leaves every recorded entry as it is, and only when
-every recorded case matches and the check passes; ``--write`` replaces the file.
+re-evaluates to its own scores (``consistency``, decision K3). Slice 5 added the
+grid displacements of those layouts (``OFFSET_CASES``) and two 64-electrode
+displacements whose trials pass the 4 mm check (``K64_OFFSET_CASES``), since every
+trial of ``evaluate-search-perturb`` is geometry-rejected and so has no score.
+Slice 6 added the session robustness of those layouts under protocol
+``standard/2`` (``K_ROBUSTNESS_CASES``). Slice 7 added the electrode editor on the balanced 64-electrode search
+layout (``EDITOR_CASES``), before it accepts K-electrode parents: its preparation and four edits under the protocol
+seed 2026 (every slot kept, ``removed_slots`` disabled, ``moved_slots`` moved, and both). The editor has no command;
+the runner builds the library record the service would pass for the search case (``editor_parent``) and runs the
+root's worker as the service does (``run_editor``). ``editor_cases`` names the cases of another parent; once the
+editor took K-electrode parents, the same cases on the 8- and 16-electrode search layouts (``K_EDITOR_CASES``), with
+the rules scaled to K (``removed_slots``: K // 8 slots). Slice 8 added signal simulation (``RECEPTION_CASES``), before
+it takes K-electrode layouts: the v2 modes of ``RECEPTIONS`` (single_source, multi_source and cross_region, with the
+atlas definition the reception page sends and without it) on the balanced 64-electrode search layout and on its saved
+coordinate evaluation (``evaluate-search-iid``), and one v1 request. Signal simulation has no command either; the
+runner gives the reception service the search's library record (``editor_parent``) or publishes the evaluation's run
+as the record the service would have saved (``evaluation_record``, the one record the baseline writes into the root),
+then runs the root's worker as the service does (``run_reception``) and records the scores, not the waveforms
+(``reception_scores``: conditions, strength curve, metrics, protocol, sources, events, waveform digests and the
+forward provider's rows). ``reception_cases`` names the cases of another layout: a search under independent noise or
+an evaluation under the default protocol. Once signal simulation took K-electrode layouts, the same v2 cases on the
+8- and 16-electrode search layouts and their saved evaluations (``K_RECEPTION_CASES``).
+``--add`` records the cases the file lacks and leaves every recorded entry as it
+is, and only when every recorded case matches and the check passes; ``--write``
+replaces the file.
 """
 from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+import hashlib
 import json
 import math
 import os
@@ -49,7 +72,8 @@ class Case:
     id: str
     command: str
     options: tuple[str, ...]
-    design: Optional[str] = None  # 'standard64' or the id of a search case (64 or, since slice 3, K electrodes)
+    design: Optional[str] = None  # 'standard64' or the id of a search case (64 or, since slice 3, K electrodes);
+    # for an editor case (slice 7), the search case whose layout is the parent
 
 
 K64_CASES: tuple[Case, ...] = (
@@ -72,9 +96,10 @@ K64_CASES: tuple[Case, ...] = (
          design='search-balanced-iid'),
 )
 
-# Plan 0005 slice 3: the layouts of the 8- and 16-electrode searches evaluated. Offsets and robustness stay
-# 64-electrode until slices 5 and 6. Their searches ran under independent noise, so the iid evaluations re-score
-# them under the search's own model, and the seeds give the spread of the evaluation's localization.
+# Plan 0005 slice 3: the layouts of the 8- and 16-electrode searches evaluated; their offsets are OFFSET_CASES
+# (slice 5), their robustness K_ROBUSTNESS_CASES (slice 6). Their searches ran under independent noise, so the iid
+# evaluations re-score them under the search's own model, and the seeds give the spread of the evaluation's
+# localization.
 K_CASES: tuple[Case, ...] = (
     Case('evaluate-k8-iid', 'evaluate', EVALUATE, design='search-k8'),
     Case('evaluate-k8-spatial20', 'evaluate', EVALUATE + ('--noise', 'spatial_20'), design='search-k8'),
@@ -87,7 +112,104 @@ SEEDS = (1, 2, 3, 4, 5)
 SEED_CASES: tuple[Case, ...] = tuple(
     Case(f'evaluate-{k}-iid-seed{seed}', 'evaluate', ('--radius', '6', '--seed', str(seed)), design=f'search-{k}')
     for k in ('k8', 'k16') for seed in SEEDS)
-CASES: tuple[Case, ...] = K64_CASES + K_CASES + SEED_CASES
+# Plan 0005 slice 5: the 6 mm grid displacements (four trials, seed 42) of the 8- and 16-electrode search layouts.
+OFFSET_CASES: tuple[Case, ...] = (
+    Case('evaluate-k8-perturb', 'evaluate', EVALUATE + ('--action', 'perturb'), design='search-k8'),
+    Case('evaluate-k16-perturb', 'evaluate', EVALUATE + ('--action', 'perturb'), design='search-k16'),
+)
+# Plan 0005 slice 5 review: every trial of evaluate-search-perturb is geometry-rejected, so no 64-electrode trial
+# score was recorded. The composite search layout displaced by 3 mm (seed 42) passes the 4 mm check in all four
+# trials, under independent and spatial noise; the slice 0 worker (41cecd4) gives these trials bit for bit.
+K64_OFFSET_CASES: tuple[Case, ...] = (
+    Case('evaluate-composite-perturb-3mm', 'evaluate', ('--radius', '3', '--seed', '42', '--action', 'perturb'),
+         design='search-balanced-composite'),
+    Case('evaluate-composite-perturb-3mm-spatial20', 'evaluate',
+         ('--radius', '3', '--seed', '42', '--action', 'perturb', '--noise', 'spatial_20'),
+         design='search-balanced-composite'),
+)
+# Plan 0005 slice 6: the session robustness (protocol standard/2, seed 42) of the 8- and 16-electrode search layouts.
+K_ROBUSTNESS_CASES: tuple[Case, ...] = (
+    Case('evaluate-k8-robustness', 'evaluate', EVALUATE + ('--robustness', 'standard/2'), design='search-k8'),
+    Case('evaluate-k16-robustness', 'evaluate', EVALUATE + ('--robustness', 'standard/2'), design='search-k16'),
+)
+# Plan 0005 slice 7: the electrode editor (``command`` 'editor'), whose cases name the edit in ``options``. Each edit
+# starts from the parent's own slots (every slot enabled at its original bank index, from ``prepare``); the flags say
+# whether it then disables ``removed_slots`` and whether it then applies ``moved_slots``.
+EDITS: dict[str, tuple[bool, bool]] = {
+    'identity': (False, False),
+    'remove': (True, False),
+    'move': (False, True),
+    'remove-move': (True, True),
+}
+
+
+def editor_cases(name: str, parent: str) -> tuple[Case, ...]:
+    """``editor-<name>-prepare`` and ``editor-<name>-<edit>`` for each of ``EDITS``, on the layout of the search case
+    ``parent`` (the cases' ``design``)."""
+    return (Case(f'editor-{name}-prepare', 'editor', ('--action', 'prepare'), design=parent),
+            *(Case(f'editor-{name}-{edit}', 'editor', ('--action', 'evaluate', '--edit', edit), design=parent)
+              for edit in EDITS))
+
+
+EDITOR_CASES: tuple[Case, ...] = editor_cases('64', 'search-balanced-iid')
+# Plan 0005 slice 7: the editor on the 8- and 16-electrode search layouts, once it takes K-electrode parents.
+K_EDITOR_CASES: tuple[Case, ...] = editor_cases('k8', 'search-k8') + editor_cases('k16', 'search-k16')
+
+# Plan 0005 slice 8: signal simulation (``command`` 'reception'), whose options are the request's fields as the page
+# and the API send them (``reception_request``). The ``interface`` variants carry what the reception page sends: the
+# atlas definition and its defaults (burst, artifact scale 1, seed 2026, the frontal ROI, frontal + occipital); the
+# ``plain`` ones the API's other paths: an explicit source without the atlas, the coordinate-anchor cross-region
+# sources, and, for a saved coordinate evaluation only, multi_source without the atlas, which runs the v1 engine
+# (a library layout's multi_source needs the atlas: LEGACY_MULTI). Source 2 is the frozen generation source in the
+# frontal ROI (left pars triangularis) next to the AL region.
+RECEPTION_REGION_DEFINITION = 'dk40-six-roi-v1'
+RECEPTION_INTERFACE = ('--region-definition', RECEPTION_REGION_DEFINITION,
+                       '--waveform', 'burst', '--artifact-scale', '1', '--seed', '2026')
+RECEPTION_PLAIN = ('--waveform', 'rhythm', '--artifact-scale', '2', '--seed', '7')
+RECEPTIONS: dict[str, tuple[str, ...]] = {
+    'single': ('--mode', 'single_source', '--source-index', '2', *RECEPTION_INTERFACE),
+    'single-plain': ('--mode', 'single_source', '--source-index', '2', *RECEPTION_PLAIN),
+    'multi': ('--mode', 'multi_source', '--brain-region', 'frontal', *RECEPTION_INTERFACE),
+    'multi-plain': ('--mode', 'multi_source', '--brain-region', 'frontal', *RECEPTION_PLAIN),
+    'cross': ('--mode', 'cross_region', '--brain-regions', 'frontal,occipital', *RECEPTION_INTERFACE),
+    'cross-plain': ('--mode', 'cross_region', '--brain-regions', 'frontal,occipital', *RECEPTION_PLAIN),
+}
+RECEPTION_EVALUATION_ONLY = ('multi-plain',)
+_LAYOUT_CASES: tuple[Case, ...] = (K64_CASES + K_CASES + SEED_CASES + OFFSET_CASES + K64_OFFSET_CASES
+                                   + K_ROBUSTNESS_CASES)
+
+
+def reception_cases(name: str, layout: str) -> tuple[Case, ...]:
+    """``reception-<name>-<variant>`` for each of ``RECEPTIONS`` on the layout of the case ``layout`` (the cases'
+    ``design``): a search case's (the library record of its layout) or an evaluation case's (its saved coordinate
+    evaluation), which alone takes ``multi-plain``. The layout is one the service simulates: a search under
+    independent noise, an evaluation under the default protocol (no noise model, conductivity scenario, head or
+    displacement; robustness adds a summary, not a condition)."""
+    case = next((case for case in _LAYOUT_CASES if case.id == layout), None)
+    if case is None or case.command not in ('search', 'evaluate'):
+        raise ValueError(f'{layout}: signal simulation takes the layout of a search or an evaluation case')
+    if {'--noise', '--conductivity', '--head', '--action'} & set(case.options[::2]):
+        raise ValueError(f'{layout}: signal simulation takes layouts under independent noise and the default protocol')
+    return tuple(Case(f'reception-{name}-{variant}', 'reception', options, design=layout)
+                 for variant, options in RECEPTIONS.items()
+                 if case.command == 'evaluate' or variant not in RECEPTION_EVALUATION_ONLY)
+
+
+# A v1 request (no mode, 64 electrodes only), with the plain variants' waveform, scale and seed: the v1 engine that
+# reception-64-evaluated-multi-plain runs through v2.
+RECEPTION_V1_CASES: tuple[Case, ...] = (
+    Case('reception-64-v1', 'reception', ('--brain-region', 'frontal', *RECEPTION_PLAIN), design='search-balanced-iid'),
+)
+RECEPTION_CASES: tuple[Case, ...] = (reception_cases('64', 'search-balanced-iid')
+                                     + reception_cases('64-evaluated', 'evaluate-search-iid') + RECEPTION_V1_CASES)
+# Plan 0005 slice 8: the same cases on the 8- and 16-electrode search layouts and their saved evaluations, once
+# signal simulation takes K-electrode layouts (v2 only).
+K_RECEPTION_CASES: tuple[Case, ...] = (reception_cases('k8', 'search-k8')
+                                       + reception_cases('k8-evaluated', 'evaluate-k8-iid')
+                                       + reception_cases('k16', 'search-k16')
+                                       + reception_cases('k16-evaluated', 'evaluate-k16-iid'))
+CASES: tuple[Case, ...] = (K64_CASES + K_CASES + SEED_CASES + OFFSET_CASES + K64_OFFSET_CASES + K_ROBUSTNESS_CASES
+                           + EDITOR_CASES + K_EDITOR_CASES + RECEPTION_CASES + K_RECEPTION_CASES)
 
 CONSISTENCY_TOLERANCE = 1e-9  # relative: field and sensitivity of a K search, re-evaluated
 
@@ -215,10 +337,310 @@ def scores(case: Case, run: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# --- The electrode editor (slice 7) ---------------------------------------------------------------------------
+
+EDITOR_SEED = 2026  # the editor's protocol seed (schemas.electrode_editor.SEED)
+EDITOR_WORKER = 'scripts/electrode_editor.py'  # jobs.editor.WORKER_SCRIPT
+EDITOR_TIMEOUT_MS = 600000  # jobs.design.TIMEOUT_MS
+EDITOR_SPACING_MM = 4.0  # a moved electrode keeps this from every other enabled one (the worker allows 4 - 1e-7)
+
+
+def _service() -> None:
+    """Make this checkout's ``eeglayoutlab`` importable (pytest has it on the path; the command line may not)."""
+    src = str(REPO / 'src')
+    if src not in sys.path:
+        sys.path.insert(0, src)
+
+
+def removed_slots(count: int) -> list[int]:
+    """The slots an edit disables in a parent of ``count`` electrodes: ``r = count // 8`` of them, at
+    ``(2j + 1) * count // (2r)`` for ``j < r``, the middle slot of each of ``r`` equal runs of the parent's order.
+    64: 4, 12, ..., 60 (four in each region of a 32/32 search layout); 16: 4 and 12; 8: 4."""
+    runs = count // 8
+    return [(2 * j + 1) * count // (2 * runs) for j in range(runs)]
+
+
+def moved_slots(slots: list[dict[str, Any]], labels: Sequence[int],
+                regions: Sequence[dict[str, Any]]) -> list[dict[str, int]]:
+    """One move per region of the parent, in region order, applied to ``slots`` in place so that each move sees the
+    ones before it. ``labels`` are the slots' regions (the parent's ``regionIndices``) and ``regions`` the admissible
+    bank points of each (``bank_indices`` and ``xyz_mm``, from ``prepare``). The region's first enabled slot, in the
+    parent's order, goes to the nearest of its region's bank points that no slot holds (an enabled or a disabled one)
+    and that lies at least ``EDITOR_SPACING_MM`` from every other enabled electrode; equal distances take the lower
+    bank index. A slot with no such point is passed over for the region's next. Returns ``[{slot, from, to}]``."""
+    import numpy as np
+
+    position = {index: point for region in regions for index, point in zip(region['bank_indices'], region['xyz_mm'])}
+    moves: list[dict[str, int]] = []
+    for region, admissible in enumerate(regions):
+        points = np.asarray(admissible['xyz_mm'], dtype=float)
+        for slot, label in enumerate(labels):
+            if label != region or not slots[slot]['enabled']:
+                continue
+            held = {other['bank_index'] for other in slots}
+            others = np.asarray([position[other['bank_index']] for index, other in enumerate(slots)
+                                 if other['enabled'] and index != slot], dtype=float)
+            here = np.asarray(position[slots[slot]['bank_index']], dtype=float)
+            choices = []
+            for point, index in zip(points, admissible['bank_indices']):
+                if index not in held and (not len(others)
+                                          or np.min(np.linalg.norm(others - point, axis=1)) >= EDITOR_SPACING_MM):
+                    choices.append((float(np.linalg.norm(point - here)), index))
+            if choices:
+                target = min(choices)[1]
+                moves.append({'slot': slot, 'from': slots[slot]['bank_index'], 'to': target})
+                slots[slot] = {'bank_index': target, 'enabled': True}
+                break
+    return moves
+
+
+def editor_slots(edit: str, prepared: dict[str, Any], labels: Sequence[int]) -> tuple[list[dict[str, Any]], dict]:
+    """The slots of an edit of ``EDITS`` (``prepared``: the parent's ``prepare`` result) and what the rules chose:
+    ``{removed, moved}``."""
+    remove, move = EDITS[edit]
+    original = prepared['original_indices']
+    removed = removed_slots(len(original)) if remove else []
+    slots = [{'bank_index': index, 'enabled': slot not in removed} for slot, index in enumerate(original)]
+    moved = moved_slots(slots, labels, prepared['regions']) if move else []
+    return slots, {'removed': removed, 'moved': moved}
+
+
+def editor_parent(root: Path, run: Any) -> dict[str, Any]:
+    """The library record the service passes for a search case's layout (the editor's parent, signal simulation's
+    record): what ``jobs.library.Library(root).get`` returns for the radius cache record the service publishes for
+    that search (``{key, request, result, result_sha256}``, the request normalized, as ``RadiusCache.read_cache``
+    gives it), with ``compatible`` as the library computes it.
+    ``run`` is the case's ``search.result.json`` read as the service reads JSON (``jsjson``). The command line
+    writes no service record (U10), so the record has no ``finished_at``; nothing the worker scores reads it."""
+    _service()
+    from eeglayoutlab.jobs.library import Library
+    from eeglayoutlab.jobs.radius import validate_worker_result
+    from eeglayoutlab.jobs.runtime import runtime_config
+    from eeglayoutlab.schemas import jsjson
+    from eeglayoutlab.schemas.radius_search import normalize_request
+
+    library = Library(str(root), runtime_config(str(root)))
+    request, result = normalize_request(run['request']), run['result']
+    validate_worker_result(result, request)
+    compatible = library.radius.identity_for(request)[1] == run['key']
+    if compatible:
+        try:
+            library.radius.verify_inputs(result)
+        except Exception:  # noqa: BLE001 - the library's rule: inputs that changed make the record incompatible
+            compatible = False
+    cache = {'key': run['key'], 'request': request, 'result': result, 'result_sha256': jsjson.sha256_hex(result)}
+    return library.cache_record(cache, compatible)
+
+
+def run_editor(root: Path, raw: dict[str, Any], parent: dict[str, Any]) -> dict[str, Any]:
+    """One editor job as ``jobs.editor.EditorJobs`` runs it: the request normalized, the parent's checks and digest
+    (``_parent_digest``), then ``<native interpreter> -u R/scripts/electrode_editor.py`` with ``{request, parent}`` on
+    stdin and one thread (``build_environment`` of ``evaluate`` and ``run_worker_sync``, the command line's
+    runner), the result checked by ``validate_editor_result`` and read back as the command line's result files are
+    (integral numbers as ``int``). The parent's region geometry is checked by the worker (``parent_domain``)."""
+    _service()
+    from eeglayoutlab.cli.run import build_environment, run_worker_sync
+    from eeglayoutlab.jobs.editor import EditorJobs
+    from eeglayoutlab.jobs.editor_records import validate_editor_result
+    from eeglayoutlab.schemas import jsjson
+    from eeglayoutlab.schemas.electrode_editor import normalize_editor_request
+
+    request = normalize_editor_request(raw)
+    EditorJobs._parent_digest(request, parent)
+    environment = build_environment('evaluate', {'root': str(root)})
+    result = run_worker_sync(environment, EDITOR_WORKER, {'request': request, 'parent': parent}, threads=1,
+                             timeout_ms=EDITOR_TIMEOUT_MS, label='editor')
+    validate_editor_result(result, request)
+    return json.loads(jsjson.stringify(result))
+
+
+def parent_digest(parent: dict[str, Any]) -> str:
+    """``sha256(JSON.stringify(parent))``, the evaluation request's ``parent_digest``."""
+    _service()
+    from eeglayoutlab.schemas import jsjson
+    return jsjson.sha256_hex(parent)
+
+
+def _digest(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def editor_scores(prepared: dict[str, Any], result: Optional[dict[str, Any]] = None,
+                  edit: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """The recorded part of a ``prepare`` result (``result`` None): the parent's bank indices, the number of
+    admissible bank points of each region and digests of their indices and coordinates. Of an evaluation: the
+    edit the rules chose, the counts, the active slots and their regions, the three metric blocks, the minimum
+    distance, a digest of the evaluated coordinates (bank rows, copied) and the noise protocol."""
+    if result is None:
+        regions = prepared['regions']
+        return {
+            'original_indices': prepared['original_indices'],
+            'region_bank_counts': [len(region['bank_indices']) for region in regions],
+            'region_bank_indices_sha256': _digest([region['bank_indices'] for region in regions]),
+            'region_xyz_mm_sha256': _digest([region['xyz_mm'] for region in regions]),
+        }
+    provenance = result['provenance']
+    return {
+        'edit': edit,
+        'electrode_count': result['electrode_count'],
+        'active_regions': result['active_regions'],
+        'declared_regions': result['declared_regions'],
+        'active_slots': result['active_slots'],
+        'region_indices': result['region_indices'],
+        'baseline': result['baseline'],
+        'parent_metrics': result['parent_metrics'],
+        'edited_metrics': result['edited_metrics'],
+        'minimum_distance_mm': result['minimum_distance_mm'],
+        'evaluated_xyz_mm_sha256': _digest(result['evaluated_xyz_mm']),
+        'noise': {key: provenance[key]
+                  for key in ('seed', 'physical_noise_std_v', 'noise_stream_sha256', 'noise_rule')},
+    }
+
+
+def editor_case(root: Path, case: Case, parent: dict[str, Any], prepared: dict[str, Any]) -> dict[str, Any]:
+    """The scores of an editor case on ``parent`` (``editor_parent``), whose ``prepare`` result is ``prepared``."""
+    options = dict(zip(case.options[::2], case.options[1::2]))
+    if options['--action'] == 'prepare':
+        return editor_scores(prepared)
+    labels = [int(label) for label in parent['layout']['regionIndices']]
+    slots, edit = editor_slots(options['--edit'], prepared, labels)
+    result = run_editor(root, {'action': 'evaluate', 'parent_id': parent['id'], 'parent_digest': parent_digest(parent),
+                               'seed': EDITOR_SEED, 'slots': slots}, parent)
+    return editor_scores(prepared, result, edit)
+
+
+# --- Signal reception (slice 8) -------------------------------------------------------------------------------
+
+RECEPTION_FORWARD = ('record_dataset_id', 'forward_mode', 'fem_recomputed', 'candidate_bank_indices',
+                     'candidate_coordinate_identity', 'reference_coordinate_identity')
+RECEPTION_TRACES = ('brain_uv', 'ecg_uv', 'eog_uv', 'noise_uv', 'reconstructed_brain_uv', 'reconstructed_ecg_uv',
+                    'reconstructed_eog_uv', 'reconstructed_noise_uv')
+
+
+def reception_request(case: Case, record_id: str) -> dict[str, Any]:
+    """The canonical request of a reception case on the record ``record_id`` (``normalize_reception_request``: v2
+    with ``--mode``, else v1)."""
+    _service()
+    from eeglayoutlab.schemas.source_reception import normalize_reception_request
+
+    options = dict(zip(case.options[::2], case.options[1::2]))
+    raw: dict[str, Any] = {'record_id': record_id}
+    for option, value in options.items():
+        name = option.removeprefix('--').replace('-', '_')
+        raw[name] = (value.split(',') if name == 'brain_regions' else
+                     json.loads(value) if name in ('source_index', 'artifact_scale', 'seed') else value)
+    return normalize_reception_request(raw)
+
+
+def evaluation_record(root: Path, run: dict[str, Any]) -> str:
+    """Publishes an evaluation case's run (``run``: its ``*.result.json``, read as the service reads JSON) as the saved
+    coordinate evaluation the service would have written, ``R/results/v2/design_evaluation_jobs/<key>/cache.json``
+    (``{key, identity, result, result_sha256}``; the command line has no ``finished_at``), unless that record is
+    already there, and returns the key: signal simulation reads a coordinate evaluation from the root's records
+    (``design_reception_record``), and its forward provider checks the record's bytes. A valid record already there
+    stays, as in the service, and must hold the same result but for the worker's ``elapsed_seconds``. This is the
+    one record the baseline writes into the root."""
+    _service()
+    from eeglayoutlab.jobs.records import RecordStore
+    from eeglayoutlab.schemas import jsjson
+
+    def timeless(value: dict[str, Any]) -> str:
+        return jsjson.stringify({name: item for name, item in value.items() if name != 'elapsed_seconds'})
+
+    store = RecordStore(str(root))
+    key, result = run['key'], run['result']
+    cache = {'key': key, 'identity': run['identity'], 'result': result, 'result_sha256': jsjson.sha256_hex(result)}
+    os.makedirs(store.path('design', key), exist_ok=True)
+    existing = store.publish_cache('design', key, cache)
+    if existing is not None and timeless(existing['result']) != timeless(result):
+        raise RuntimeError(f'{store.path("design", key, "cache.json")} holds another result for this key')
+    return key
+
+
+def run_reception(root: Path, request: dict[str, Any], records: dict[str, dict[str, Any]],
+                  batch: Path) -> dict[str, Any]:
+    """One reception job as ``jobs.reception.ReceptionJobs`` runs it: the context's checks and record (its library
+    is ``records``, by id; a saved coordinate evaluation comes from the root's records, as in the service), then
+    ``<interpreter> -u R/scripts/run_source_reception_v2.py --repository-root R --request B/request.json --output
+    B/result.json`` with ``{request, record}`` in ``request.json`` (v2: the native interpreter and one thread; v1:
+    ``run_source_reception.py`` under the search's interpreter and two threads), the result checked by
+    ``validate_reception_result`` and read back as the command line's result files are (integral numbers as
+    ``int``). The identity is not computed (cache keys are not compared): the forward identity and the runtime
+    digest are left out."""
+    import asyncio
+
+    _service()
+    from eeglayoutlab.jobs import nodefs
+    from eeglayoutlab.jobs.reception import (_THREAD_NAMES, TIMEOUT_MS, V1_SCRIPT, V2_SCRIPT, V2_TIMEOUT_MS,
+                                             ReceptionJobs, validate_reception_result)
+    from eeglayoutlab.jobs.records import atomic_json, read_file
+    from eeglayoutlab.jobs.runtime import runtime_config
+    from eeglayoutlab.jobs.runtime_digest import process_env
+    from eeglayoutlab.schemas import jsjson
+
+    class Records:
+        def get(self, id: Any) -> Any:
+            return records.get(id)
+
+    async def no_runtime(python: str, repository_root: str) -> dict[str, Any]:
+        return {'sha256': None}
+
+    config = runtime_config(str(root))
+    jobs = ReceptionJobs(config.repository_root, config.native_python, Records(), compute_python=config.python,
+                         native_context=lambda _: {'identity': None}, runtime=no_runtime)
+    record = asyncio.run(jobs.context(request))['record']
+    v2 = bool(request.get('mode'))
+    batch.mkdir(parents=True, exist_ok=True)
+    for stale in ('request.json', 'result.json'):
+        (batch / stale).unlink(missing_ok=True)
+    atomic_json(str(batch / 'request.json'), {'request': request, 'record': record})
+    threads = '1' if v2 else '2'
+    env = {**process_env(), **{name: threads for name in _THREAD_NAMES}, 'PYTHONDONTWRITEBYTECODE': '1'}
+    done = subprocess.run(
+        [config.native_python if v2 else config.python, '-u', str(root / (V2_SCRIPT if v2 else V1_SCRIPT)),
+         '--repository-root', config.repository_root, '--request', str(batch / 'request.json'),
+         '--output', str(batch / 'result.json')],
+        cwd=config.repository_root, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        timeout=(V2_TIMEOUT_MS if v2 else TIMEOUT_MS) / 1000)
+    if done.returncode != 0:
+        raise RuntimeError(f'reception worker failed ({done.returncode}):\n{done.stdout[-4000:]}{done.stderr[-4000:]}')
+    result = jsjson.parse(nodefs.decode(read_file(str(batch / 'result.json'))))
+    validate_reception_result(result, request, record)
+    return json.loads(jsjson.stringify(result))
+
+
+def reception_scores(result: dict[str, Any]) -> dict[str, Any]:
+    """The recorded part of a reception result: the four conditions and the 16 points of the strength curve (both
+    sides' metrics and the retention), the amplitude metrics, the protocol, the source block and the events, the
+    channel counts and SHA-256 digests of the waveform previews (not the waveforms), and the forward provider's
+    record of the candidate (mode, bank rows, coordinate identities)."""
+    waveforms, provenance = result['waveforms'], result['provenance']
+    return {
+        'conditions': result['conditions'],
+        'strength_curve': result['strength_curve'],
+        'metrics': result['metrics'],
+        'protocol': result['protocol'],
+        'source': result['source'],
+        'events': result['events'],
+        'waveforms': {
+            'channels': {side: len(waveforms[side]['brain_uv']) for side in ('baseline', 'candidate')},
+            **{f'{name}_sha256': _digest(waveforms[name])
+               for name in ('time_s', 'source_nam', 'ecg_latent', 'eog_latent')},
+            **{f'{side}_sha256': {trace: _digest(waveforms[side][trace]) for trace in RECEPTION_TRACES}
+               for side in ('baseline', 'candidate')},
+        },
+        'forward': {key: provenance[key] for key in RECEPTION_FORWARD if key in provenance},
+    }
+
+
 def run_cases(root: Path, work: Path, cases: Sequence[Case] = CASES) -> dict[str, dict[str, Any]]:
-    """Run every case on ``root`` (searches first, since evaluations use their designs)."""
+    """Run every case on ``root`` (searches first, since evaluations use their designs and editor cases their
+    layouts, and reception cases last, after the evaluations whose records they simulate; an editor or reception
+    case needs the case of its layout among ``cases``)."""
     work.mkdir(parents=True, exist_ok=True)
     designs: dict[str, Path] = {}
+    editors: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    layouts: dict[str, tuple[str, dict[str, dict[str, Any]]]] = {}
     captured: dict[str, dict[str, Any]] = {}
 
     def design(name: str) -> Path:
@@ -229,7 +651,43 @@ def run_cases(root: Path, work: Path, cases: Sequence[Case] = CASES) -> dict[str
             designs[name] = target
         return designs[name]
 
-    for case in sorted(cases, key=lambda c: c.command != 'search'):
+    def editor(name: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        """The parent record of the search case ``name`` and its ``prepare`` result, computed once."""
+        if name not in editors:
+            _service()
+            from eeglayoutlab.cli.science import read_json
+            parent = editor_parent(root, read_json(str(work / name / 'search.result.json')))
+            editors[name] = (parent, run_editor(root, {'action': 'prepare', 'parent_id': parent['id']}, parent))
+        return editors[name]
+
+    def layout(name: str) -> tuple[str, dict[str, dict[str, Any]]]:
+        """The record id of the layout of case ``name`` and the library records the reception service reads: a
+        search's layout record (``editor_parent``), or none for an evaluation, published into the root's records
+        (``evaluation_record``)."""
+        if name not in layouts:
+            _service()
+            from eeglayoutlab.cli.science import read_json
+            files = sorted((work / name).glob('*.result.json'))
+            if len(files) != 1:
+                raise RuntimeError(f'expected one result in {work / name}, found {len(files)}')
+            run = read_json(str(files[0]))
+            if run['service'] == 'radius-search':
+                record = editor_parent(root, run)
+                layouts[name] = (record['id'], {record['id']: record})
+            else:
+                layouts[name] = (evaluation_record(root, run), {})
+        return layouts[name]
+
+    order = {'search': 0, 'reception': 2}
+    for case in sorted(cases, key=lambda c: order.get(c.command, 1)):
+        if case.command == 'editor':
+            captured[case.id] = editor_case(root, case, *editor(case.design))
+            continue
+        if case.command == 'reception':
+            record_id, records = layout(case.design)
+            captured[case.id] = reception_scores(run_reception(root, reception_request(case, record_id), records,
+                                                               work / case.id))
+            continue
         out_dir = work / case.id
         out_dir.mkdir(parents=True, exist_ok=True)
         for stale in out_dir.glob('*.result.json'):

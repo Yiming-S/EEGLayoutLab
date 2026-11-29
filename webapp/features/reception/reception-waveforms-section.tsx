@@ -22,6 +22,7 @@ import {
   type SourceResult,
 } from '@/lib/source-reception';
 import { sourceRegion } from '@/lib/source-regions';
+import { candidateChannelCount } from '@/lib/reception-channels';
 import { ReceiverComparison } from './receiver-comparison';
 import {
   layoutPresentation,
@@ -50,6 +51,7 @@ export function ReceptionWaveformsSection({
   setChannels,
   targetChannel,
   setTargetChannel,
+  channelNames,
 }: {
   result: SourceResult;
   condition: SourceCondition;
@@ -58,8 +60,12 @@ export function ReceptionWaveformsSection({
   setChannels: Dispatch<SetStateAction<number[]>>;
   targetChannel: number;
   setTargetChannel: Dispatch<SetStateAction<number>>;
+  /** The candidate channels' names for a layout of 8 to 63 electrodes; none for 64. */
+  channelNames: string[] | null;
 }) {
   const { tx } = useLanguage();
+  // The candidate's channel count names its side: 64, or the 8 to 63 of a K layout (plan 0005 slice 8).
+  const count = candidateChannelCount(result);
   const { time, setTime, playing, setPlaying } = useResultPlayback(
     result.waveforms,
   );
@@ -232,14 +238,16 @@ export function ReceptionWaveformsSection({
           </div>
           <p className="mt-3 text-sm leading-6">
             {tx(
-              '两侧共用固定色标，范围由当前分量的全部预览时间和128个电极值确定。拖动时间或播放同步更新电位；点击电极联动通道，点击黄色源标记联动源波形。',
+              `两侧共用固定色标，范围由当前分量的全部预览时间和${fields.sides[0].length + fields.sides[1].length}个电极值确定。拖动时间或播放同步更新电位；点击电极联动通道，点击黄色源标记联动源波形。`,
             )}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
             {tx(
               fields.target
                 ? '重建与残差均显示在标准64个目标坐标。残差＝重建−干净脑真值。'
-                : '接收电位采用各自64通道平均参考；颜色表示实际电极电位，点间不做场插值。',
+                : count === 64
+                  ? '接收电位采用各自64通道平均参考；颜色表示实际电极电位，点间不做场插值。'
+                  : `接收电位分别采用标准64通道与自定义${count}通道平均参考；颜色表示实际电极电位，点间不做场插值。`,
             )}{' '}
             {tx(' 固定法向箭头只在具有原始方向记录的新实验中显示。')}
           </p>
@@ -258,6 +266,7 @@ export function ReceptionWaveformsSection({
           amplitude={amplitude}
           fields={fields}
           layouts={layouts}
+          channelNames={channelNames}
         />
         <section className="lab-panel">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -326,7 +335,7 @@ export function ReceptionWaveformsSection({
                     />
                     <Line
                       dataKey="candidate"
-                      name={tx('自定义64重建 μV')}
+                      name={tx(`自定义${count}重建 μV`)}
                       stroke="#128a80"
                       dot={false}
                       isAnimationActive={false}
@@ -335,7 +344,7 @@ export function ReceptionWaveformsSection({
                 </ResponsiveContainer>
               </div>
               <p className="mt-2 text-sm">
-                {tx('主色：干净脑真值 · 蓝色：标准64重建 · 绿色：自定义64重建')}
+                {tx(`主色：干净脑真值 · 蓝色：标准64重建 · 绿色：自定义${count}重建`)}
               </p>
             </div>
           </div>
@@ -392,7 +401,7 @@ export function ReceptionWaveformsSection({
                     />
                     <Line
                       dataKey="candidate"
-                      name={tx('自定义64重建解释率 %')}
+                      name={tx(`自定义${count}重建解释率 %`)}
                       stroke="#128a80"
                       dot={{ r: 3.5 }}
                       isAnimationActive={false}
@@ -411,7 +420,7 @@ export function ReceptionWaveformsSection({
               </div>
               <p className="text-sm">
                 {tx(
-                  '蓝色：标准64解释率 · 绿色：自定义64解释率 · 橙色虚线：相对标准64保留率（对照AR阈值线）。',
+                  `蓝色：标准64解释率 · 绿色：自定义${count}解释率 · 橙色虚线：相对标准64保留率（对照AR阈值线）。`,
                 )}
               </p>
               <p className="mt-2 text-sm">

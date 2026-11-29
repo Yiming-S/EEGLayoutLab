@@ -5,7 +5,8 @@ import { parseAR } from './lab-workflow.ts';
 import { validateCoordinateSource } from '../contracts/coordinate-source.mjs';
 import { CONDUCTIVITY_SCENARIOS, ELECTRODE_COUNTS, NOISE_MODEL_PRESETS, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import type { CoordinateSourceMetadata } from '../contracts/coordinate-source';
-import type { RobustnessBlock } from './design-robustness.ts';
+import { robustnessProtocol, type RobustnessBlock } from './design-robustness.ts';
+export { robustnessProtocol };
 import { inCatalogOrder, type DataPrior } from './local-compute.ts';
 import { ERNIE_MNI_MAPPING } from './ernie-mni.ts';
 import type { ConductivityScenarioId, DesignEvaluationBody, DesignEvaluationRequest, PerturbationRadius } from './api-types';
@@ -45,6 +46,12 @@ export type DesignTrial = {
   fixed_estimator_field_relative: number | null;
   status: string;
   message?: string;
+  /** One row per electrode of the design, 8 to 64 (plan 0005 slice 5): the bank points after this shift. */
+  xyz_mm?: [number, number, number][];
+  requested_xyz_mm?: [number, number, number][];
+  candidate_bank_indices?: number[];
+  region_indices?: number[];
+  minimum_chord_distance_mm?: number;
 };
 export type DesignResult = {
   forward_mode: string;
@@ -62,7 +69,7 @@ export type DesignResult = {
   };
   projection_max_mm: number;
   trials: DesignTrial[];
-  /** Present only for requests with `robustness: 'standard/1'`. */
+  /** Present only for requests with a robustness protocol: 'standard/1' for 64 points, 'standard/2' for 8 to 63. */
   robustness?: RobustnessBlock;
 };
 export type DesignJob = {
@@ -279,8 +286,9 @@ export function designSubmission(design: ElectrodeDesign, action: DesignEvaluati
   // Independent noise is the default and is omitted, preserving existing request keys; a data prior carries its own noise.
   const request: DesignEvaluationRequest = { action, design: scientificDesign(design), radius_mm, seed, ...(noise_model && !data_prior ? { noise_model } : {}),
     ...(conductivity_scenario && action === 'evaluate' ? { conductivity_scenario } : {}),
-    // Robustness is defined on the nominal Ernie head only.
-    ...(robustness && action === 'evaluate' && !conductivity_scenario ? { robustness: 'standard/1' as const } : {}),
+    // Robustness is defined on the nominal Ernie head only: standard/1 for 64 points, standard/2 for 8 to 63 (plan 0005,
+    // decision K5).
+    ...(robustness && action === 'evaluate' && !conductivity_scenario ? { robustness: robustnessProtocol(design.xyz_mm.length) } : {}),
     ...(data_prior ? { data_prior } : {}) };
   return design.electrode_names || design.source_metadata ? { schema: 'design-submission/1' as const, request,
     electrode_names: design.electrode_names ?? defaultElectrodeNames(design.xyz_mm),
@@ -301,14 +309,17 @@ export function restoreDesignEvaluation(bundle: unknown, record: SavedRecord) {
     : NOISE_MODEL_PRESETS.find(preset => JSON.stringify(preset.value ?? null) === JSON.stringify(request.noise_model))?.id;
   const conductivity_scenario = request.conductivity_scenario === undefined ? '' as const
     : isConductivityScenario(request.conductivity_scenario) ? request.conductivity_scenario : undefined;
-  if (noise_model_id === undefined || conductivity_scenario === undefined || ![undefined, 'standard/1'].includes(request.robustness as string))
+  // A saved robustness block is the protocol of its design's point count: standard/1 for 64, standard/2 for 8 to 63.
+  const points = (request.design as { xyz_mm?: unknown } | null | undefined)?.xyz_mm;
+  const protocol = robustnessProtocol(Array.isArray(points) ? points.length : DESIGN_ELECTRODES);
+  if (noise_model_id === undefined || conductivity_scenario === undefined || (request.robustness !== undefined && request.robustness !== protocol))
     throw new Error('保存的评价条件不在当前可选范围内');
   let data_prior: DataPrior | undefined;
   try { data_prior = normalizeDataPrior(request.data_prior) as DataPrior | undefined; } catch { throw new Error('保存的评价条件不在当前可选范围内'); }
   const design = validateDesign({ ...validateDesign(request.design), ...(record.electrode_annotation ? { electrode_names: record.electrode_annotation.electrode_names,
     ...(record.electrode_annotation.source_metadata ? { source_metadata: record.electrode_annotation.source_metadata } : {}) } : {}) });
   return { design, action: 'evaluate' as const, radius_mm: request.radius_mm as PerturbationRadius, seed: request.seed!, noise_model_id, conductivity_scenario,
-    robustness: request.robustness === 'standard/1', data_prior, result };
+    robustness: request.robustness === protocol, data_prior, result };
 }
 
 export function recordElectrodeCount(record: Pick<SavedRecord, 'layout' | 'request'>): number {
@@ -332,6 +343,16 @@ export function exportDesign(record: SavedRecord): ElectrodeDesign {
 export function tryExportDesign(record: SavedRecord | null | undefined): ElectrodeDesign | null {
   if (!record?.layout) return null;
   try { return exportDesign(record); } catch { return null; }
+}
+
+/**
+ * A saved layout the comparison page re-evaluates and offset-tests as it is: one whose coordinates are a valid design
+ * (`validateDesign`), i.e. 8 to 63 points under decision K4 in any allocation, or a balanced 64 (plan 0005 slice 5).
+ * An adaptive 64-point layout is no design and stays out. The page's controller, its pair cards and, through the
+ * listing, the layout page (`offersConditionTests`) use this one rule.
+ */
+export function tryComparisonDesign(record: SavedRecord | null | undefined): ElectrodeDesign | null {
+  return tryExportDesign(record);
 }
 
 /** Extract coordinates for any valid 2–64 electrode layout (balanced or adaptive) for 2D plotting and CSV export. */
@@ -392,6 +413,40 @@ export function designCSV(design: Pick<ElectrodeDesign, 'xyz_mm' | 'region_indic
     ),
   ].join('\n');
 }
+/**
+ * The rows of one offset trial, one per electrode of `design` (8 to 64): its name, region, the bank point it moved to,
+ * the distance from the submitted coordinates and the bank index. `null` when the trial has no coordinates for every
+ * electrode of the design (plan 0005 slice 5: nothing assumes 64 rows).
+ */
+export function offsetTrialRows(design: Pick<ElectrodeDesign, 'xyz_mm' | 'region_indices' | 'electrode_names'>, trial: DesignTrial) {
+  const count = design.xyz_mm.length, moved = trial.xyz_mm;
+  if (!Array.isArray(moved) || moved.length !== count || moved.some(p => !Array.isArray(p) || p.length !== 3 || !p.every(finite))) return null;
+  const regions = Array.isArray(trial.region_indices) && trial.region_indices.length === count ? trial.region_indices : design.region_indices;
+  const banks = Array.isArray(trial.candidate_bank_indices) && trial.candidate_bank_indices.length === count ? trial.candidate_bank_indices : null;
+  return moved.map((xyz, index) => ({
+    index, name: design.electrode_names?.[index] ?? `E${index + 1}`, region: regions[index], xyz_mm: xyz,
+    displacement_mm: Math.hypot(...xyz.map((value, axis) => value - design.xyz_mm[index][axis])),
+    candidate_bank_index: banks ? banks[index] : null,
+  }));
+}
+
+/** One offset trial's coordinates as an importable design CSV (`designCSV`) with the design's names; `null` as above. */
+export function offsetTrialCSV(design: Pick<ElectrodeDesign, 'xyz_mm' | 'region_indices' | 'electrode_names'>, trial: DesignTrial) {
+  const rows = offsetTrialRows(design, trial);
+  return rows && designCSV({ xyz_mm: rows.map(row => row.xyz_mm), region_indices: rows.map(row => row.region),
+    ...(design.electrode_names ? { electrode_names: design.electrode_names } : {}) });
+}
+
+/**
+ * The file "export this evaluation and the shifted coordinates" writes: the result as the service returned it and, when
+ * the design has names (every design of 8 to 63 points, plan 0005 slices 4 and 5), the names of its rows. A design
+ * without names, such as an unnamed 64-point import, writes the result alone, as before.
+ */
+export function positionEvaluationJSON(result: DesignResult, design: Pick<ElectrodeDesign, 'xyz_mm' | 'electrode_names'> | null) {
+  const names = design?.electrode_names;
+  return JSON.stringify(names && names.length === design.xyz_mm.length ? { ...result, electrode_names: names } : result, null, 2);
+}
+
 export function parseDesign(text: string, name = '导入布局') {
   if (text.trimStart().startsWith('{')) return validateDesign(JSON.parse(text));
   const rows = text.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n');

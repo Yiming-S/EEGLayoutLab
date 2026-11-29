@@ -11,12 +11,17 @@ message ``design_refusal`` finds: Node's checks of ``normalizeDesignRequest`` an
 retired after it was saved, or an edit with its checksum recomputed) gives Node's library warning.
 
 Plan 0005 slice 3 (decision K2): a design of 8 to 63 points, which Node refuses, is accepted with its own region
-rule (1/2/3/4/6 regions numbered from zero, at least 2 electrodes each) and evaluated only; its result has one
-evaluated point per design point. ``design_refusal`` gives Node's message for every request of a 64-point design
-(and one whose coordinates are not an array), and the K messages of ``schemas.design_evaluation`` otherwise.
-``node_refusal`` stays Node's check, 64 points only; ``normalize_design_request(raw, k_channels=False)`` uses it for
-the robustness studies, which stay 64-point until slice 6. Grid displacement trials and robustness blocks are
-requested only for 64-point designs, so their checks are unchanged.
+rule (1/2/3/4/6 regions numbered from zero, at least 2 electrodes each); its result has one evaluated point per design
+point. ``design_refusal`` gives Node's message for every request of a 64-point design (and one whose coordinates are
+not an array), and the K messages of ``schemas.design_evaluation`` otherwise. ``node_refusal`` stays Node's check, 64
+points only (``normalize_design_request(raw, k_channels=False)``). Since slice 5 a K-point design also takes grid
+displacements: each trial has one displaced point, bank index and region label per design point (``_check_trial``,
+Node's checks with the design's count in place of 64). Since slice 6 (decision K5) it takes session robustness under
+protocol ``standard/2`` with the conditions of ``standard/1``: Node's robustness check accepts ``standard/2`` where the
+design's coordinates are a list of 8 to 63 points, a K-point design with ``standard/1`` is refused after Node's action,
+radius and seed check (``K_ROBUSTNESS_PROTOCOL``), and its block (``valid_robustness(b, count)``) has one
+single-removal value per point and the two random-dropout levels of ``standard/2``; a 64-point design keeps Node's
+``standard/1``, checks and messages. The robustness studies take K-point designs too (``jobs.studies``).
 """
 from __future__ import annotations
 
@@ -28,7 +33,7 @@ from ..schemas import jsjson
 from .identity import UNDEFINED, JSTypeError, _member, _same, js_truthy, to_number
 
 __all__ = ['DesignResultError', 'ROBUSTNESS_LEVELS', 'FORWARD_MODES', 'normalize_design_request', 'node_refusal',
-           'design_refusal', 'same', 'validate_design_result', 'valid_robustness']
+           'design_refusal', 'same', 'validate_design_result', 'valid_robustness', 'k_dropout_levels']
 
 # webapp/contracts/scientific-options.mjs
 ROBUSTNESS_LEVELS = {'dropout': (2, 4, 8), 'impedance': (0.5, 1.0), 'replacement': (5, 10)}
@@ -49,7 +54,7 @@ class DesignResultError(ValueError):
 def normalize_design_request(raw: Any, *, k_channels: bool = True) -> dict:
     """``normalizeDesignRequest(raw)`` through the phase 1 schema, which also accepts designs of 8 to 63 points;
     raises ``DesignResultError`` with Node's message (``design_refusal``). With ``k_channels`` false only what Node
-    accepts is accepted, with Node's message (``node_refusal``): the robustness studies' 64-point designs."""
+    accepts is accepted, with Node's message (``node_refusal``): 64-point designs only."""
     from ..schemas.design_evaluation import normalize_design_request as normalize  # Pydantic: the service extra
     if not k_channels:
         message = node_refusal(raw)
@@ -138,12 +143,14 @@ def _head(value: Any, action: Any, scenario: Any) -> Any:
     return value
 
 
-def _robustness(value: Any, action: Any, scenario: Any, head: Any) -> None:
-    """``normalizeRobustness(value, action, scenario, head)``."""
+def _robustness(value: Any, action: Any, scenario: Any, head: Any, k_points: bool = False) -> None:
+    """``normalizeRobustness(value, action, scenario, head)``; with ``k_points`` (a design of 8 to 63 points, plan 0005
+    slice 6) ``standard/2`` is a protocol too, and ``_refuse`` refuses ``standard/1`` for it later."""
+    from ..schemas.design_evaluation import ROBUSTNESS_64, ROBUSTNESS_K, UNSUPPORTED_ROBUSTNESS
     if _absent(value) or _empty_string(value) or value is False:
         return
-    if not _same(value, 'standard/1'):
-        raise DesignResultError('不支持的稳健性协议')
+    if not (_same(value, ROBUSTNESS_64) or (k_points and _same(value, ROBUSTNESS_K))):
+        raise DesignResultError(UNSUPPORTED_ROBUSTNESS)
     if not _same(action, 'evaluate'):
         raise DesignResultError('稳健性评价只用于坐标评价，不用于网格偏移')
     if scenario or head:
@@ -213,8 +220,8 @@ def design_refusal(x: Any) -> Optional[str]:
     """The message the service refuses ``x`` with, or ``None`` when it accepts ``x`` (exactly when
     ``schemas.design_evaluation`` does): ``node_refusal``'s checks in Node's order, which give Node's message for a
     64-point design, with plan 0005's K-point designs (8 to 63 points) accepted. For those, the region labels are
-    one per point, the regions keep at least 2 electrodes each in any allocation, and after Node's action, radius
-    and seed check a grid displacement or a robustness block is refused (64 points only until slices 5 and 6)."""
+    one per point, the regions keep at least 2 electrodes each in any allocation, the robustness protocol is
+    ``standard/2`` (slice 6), and after Node's action, radius and seed check ``standard/1`` is refused."""
     try:
         _refuse(x, k_channels=True)
     except DesignResultError as error:
@@ -231,10 +238,17 @@ def _electrode_count(xyz: Any, k_channels: bool) -> Optional[int]:
     return len(xyz) if MIN_ELECTRODES <= len(xyz) < ELECTRODES else None
 
 
+def _k_points(design: Any, k_channels: bool) -> bool:
+    """Whether ``design``'s coordinates are a list of 8 to 63 points (checked later), for the robustness protocol."""
+    from ..schemas.design_evaluation import ELECTRODES, MIN_ELECTRODES
+    xyz = design.get('xyz_mm', UNDEFINED) if isinstance(design, dict) else UNDEFINED
+    return k_channels and isinstance(xyz, list) and MIN_ELECTRODES <= len(xyz) < ELECTRODES
+
+
 def _refuse(x: Any, k_channels: bool = False) -> None:
-    from ..schemas.design_evaluation import (BALANCED, COORDINATES, ELECTRODES, K_COORDINATES, K_PERTURB,
-                                             K_REGION_SIZE, K_ROBUSTNESS, MIN_REGION_ELECTRODES, REGION_NUMBERING,
-                                             SPACING, region_labels_message)
+    from ..schemas.design_evaluation import (BALANCED, COORDINATES, ELECTRODES, K_COORDINATES, K_REGION_SIZE,
+                                             K_ROBUSTNESS_PROTOCOL, MIN_REGION_ELECTRODES, REGION_NUMBERING,
+                                             ROBUSTNESS_64, SPACING, region_labels_message)
     if (not isinstance(x, dict) or any(key not in x for key in _REQUIRED)
             or any(key not in _FIELDS for key in x)):
         raise DesignResultError(_FIELD_ERROR)
@@ -242,7 +256,7 @@ def _refuse(x: Any, k_channels: bool = False) -> None:
     noise_model = _noise_model(x.get('noise_model', UNDEFINED))
     scenario = _scenario(x.get('conductivity_scenario', UNDEFINED), action)
     head = _head(x.get('head_id', UNDEFINED), action, scenario)
-    _robustness(x.get('robustness', UNDEFINED), action, scenario, head)
+    _robustness(x.get('robustness', UNDEFINED), action, scenario, head, _k_points(x['design'], k_channels))
     _data_prior(x.get('data_prior', UNDEFINED), noise_model, head)
     d = x['design']
     if (not isinstance(d, dict) or not _same(d.get('schema', UNDEFINED), 'eeg-electrode-design/1')
@@ -276,11 +290,8 @@ def _refuse(x: Any, k_channels: bool = False) -> None:
     if (not (isinstance(action, str) and action in ('evaluate', 'perturb'))
             or not _number_in(x['radius_mm'], (3, 6, 10)) or not jsjson.is_integer(seed) or seed < 0 or seed > 9999):
         raise DesignResultError('计算动作、偏移或种子无效')
-    if n < ELECTRODES:
-        if action != 'evaluate':
-            raise DesignResultError(K_PERTURB)
-        if js_truthy(x.get('robustness', UNDEFINED)):
-            raise DesignResultError(K_ROBUSTNESS)
+    if n < ELECTRODES and _same(x.get('robustness', UNDEFINED), ROBUSTNESS_64):
+        raise DesignResultError(K_ROBUSTNESS_PROTOCOL)
 
 
 def _schema_message(error: ValueError) -> str:
@@ -307,8 +318,8 @@ def _finite(value: Any) -> bool:
     return jsjson.is_number(value) and math.isfinite(jsjson.to_number(value))
 
 
-def _points(value: Any) -> bool:
-    return (isinstance(value, list) and len(value) == 64
+def _points(value: Any, count: int = 64) -> bool:
+    return (isinstance(value, list) and len(value) == count
             and all(isinstance(p, list) and len(p) == 3 and all(_finite(v) for v in p) for p in value))
 
 
@@ -385,25 +396,30 @@ def validate_design_result(r: Any, request: dict, admission: Any = UNDEFINED) ->
     for i, t in enumerate(trials):
         _check_trial(i, t, r, request)
     robustness = _member(r, 'robustness')
-    if not valid_robustness(robustness) if js_truthy(request.get('robustness')) else robustness is not UNDEFINED:
+    # A K-point design's block is standard/2's, with one single-removal value per point (plan 0005 slice 6).
+    if (not valid_robustness(robustness, len(design_xyz)) if js_truthy(request.get('robustness'))
+            else robustness is not UNDEFINED):
         raise DesignResultError('稳健性结果无效')
 
 
 def _check_trial(i: int, t: Any, r: dict, request: dict) -> None:
+    """Node's checks of one displacement trial, with ``size``, the design's point count, in place of 64 (plan 0005
+    slice 5): 64 for every request Node accepts."""
     design = request['design']
+    size = len(design['xyz_mm'])
     provenance = _member(r, 'provenance')
     count = UNDEFINED if provenance is None or provenance is UNDEFINED else _member(provenance, 'candidate_count')
     xyz, indices = _member(t, 'xyz_mm'), None
-    if (not _points(xyz) or not _points(_member(t, 'requested_xyz_mm'))
-            or len({_joined(p) for p in xyz}) != 64 or not jsjson.is_integer(count)
-            or not isinstance(indices := _member(t, 'candidate_bank_indices'), list) or len(indices) != 64
+    if (not _points(xyz, size) or not _points(_member(t, 'requested_xyz_mm'), size)
+            or len({_joined(p) for p in xyz}) != size or not jsjson.is_integer(count)
+            or not isinstance(indices := _member(t, 'candidate_bank_indices'), list) or len(indices) != size
             or not _distinct(indices) or any(not jsjson.is_integer(v) or v < 0 or v >= count for v in indices)
             or not same(_member(t, 'region_indices'), design['region_indices'])):
         raise DesignResultError('偏移坐标或区域标签无效')
     moved = [_gap(p, design['xyz_mm'][k]) for k, p in enumerate(xyz)]
     requested = t['requested_xyz_mm']
     target_error = max(_gap(p, requested[k]) for k, p in enumerate(xyz))
-    unchanged = sum(1 for v in moved if v <= 1e-7) / 64
+    unchanged = sum(1 for v in moved if v <= 1e-7) / size
     total = 0.0
     for v in moved:  # Array.prototype.reduce adds in order; Python 3.12's sum() compensates
         total += v
@@ -411,7 +427,7 @@ def _check_trial(i: int, t: Any, r: dict, request: dict) -> None:
                                       _member(t, 'actual_mean_mm'))
     target, fraction = _member(t, 'target_error_max_mm'), _member(t, 'unchanged_fraction')
     if (not _finite(chord) or abs(_minimum(xyz) - chord) > 1e-7 or not _close(max(moved), actual_max, 1e-7)
-            or not _finite(actual_mean) or abs(total / 64 - actual_mean) > 1e-7
+            or not _finite(actual_mean) or abs(total / size - actual_mean) > 1e-7
             or not _finite(target) or abs(target_error - target) > 1e-7 or not _close(unchanged, fraction, 1e-10)):
         raise DesignResultError('偏移几何量与坐标不一致')
     if (not _same(_member(t, 'index'), i) or _member(t, 'status') not in ('completed', 'geometry_rejected')
@@ -474,19 +490,43 @@ def _levels(items: Any, key: str, values: tuple, count: int) -> bool:
                     for i, level in enumerate(items)))
 
 
-def valid_robustness(b: Any) -> bool:
-    """``validRobustness(b)``: the structure and ranges of a robustness block (the numbers come from the worker)."""
-    if not js_truthy(b) or not _same(_member(b, 'protocol'), 'standard/1') or not _same(_member(b, 'snr_db'), 20):
+def k_dropout_levels(count: int) -> tuple:
+    """``standard/2``'s random-dropout levels of a design of ``count`` = K points (8 to 63; plan 0005 decision K5):
+    ``(r, m)`` for r = ceil(K/8) and ceil(K/4) of the K electrodes removed and m = floor(64 r / K + 1/2) of the
+    reference's 64, as ``compact_eeg.workflows.design_robustness.dropout_levels`` draws them."""
+    return tuple((removed, (128 * removed + count) // (2 * count)) for removed in (-(-count // 8), -(-count // 4)))
+
+
+def _k_levels(items: Any, count: int) -> bool:
+    """The random-dropout levels of a ``standard/2`` block: ``_levels``' checks, with each level's
+    ``reference_removed``."""
+    levels = k_dropout_levels(count)
+    return (isinstance(items, list) and len(items) == len(levels)
+            and all(_same(_member(level, 'removed'), levels[i][0])
+                    and _same(_member(level, 'reference_removed'), levels[i][1])
+                    and _same(_member(level, 'draws'), 32)
+                    and _summary(_member(level, 'candidate'), 32) and _summary(_member(level, 'reference'), 32)
+                    for i, level in enumerate(items)))
+
+
+def valid_robustness(b: Any, count: int = 64) -> bool:
+    """``validRobustness(b)``: the structure and ranges of a robustness block (the numbers come from the worker), for
+    a design of ``count`` points. At 64, Node's check of ``standard/1``. For 8 to 63 points (plan 0005 slice 6), the
+    ``standard/2`` block with the same checks: ``count`` single-removal values, the two random-dropout levels of
+    ``k_dropout_levels`` with their ``reference_removed``, and impedance and re-placement as in ``standard/1``."""
+    protocol = 'standard/1' if count == 64 else 'standard/2'
+    if not js_truthy(b) or not _same(_member(b, 'protocol'), protocol) or not _same(_member(b, 'snr_db'), 20):
         return False
     dropout = _member(b, 'dropout')
     if not js_truthy(dropout):
         return False
     single = _member(dropout, 'single')
     candidate = UNDEFINED if single is None or single is UNDEFINED else _member(single, 'candidate')
-    if (not isinstance(candidate, list) or len(candidate) != 64 or not all(_score(v) for v in candidate)
+    if (not isinstance(candidate, list) or len(candidate) != count or not all(_score(v) for v in candidate)
             or not _summary(_member(single, 'reference'), 64)):
         return False
-    if (not _levels(_member(dropout, 'random'), 'removed', ROBUSTNESS_LEVELS['dropout'], 32)
+    random = _member(dropout, 'random')
+    if (not (_levels(random, 'removed', ROBUSTNESS_LEVELS['dropout'], 32) if count == 64 else _k_levels(random, count))
             or not _levels(_member(b, 'impedance'), 'log_sd', ROBUSTNESS_LEVELS['impedance'], 32)):
         return False
     p = _member(b, 'replacement')

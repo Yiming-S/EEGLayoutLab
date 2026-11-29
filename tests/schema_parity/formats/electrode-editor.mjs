@@ -230,3 +230,57 @@ for (let i = 0; i < 60; i++) {
     ...(random() < 0.1 ? { parent_digest: randomHex() } : {}) };
   add(`combo-prepare-${i}`, Object.fromEntries(random() < 0.5 ? shuffle(Object.entries(fields)) : Object.entries(fields)));
 }
+
+// Parents of 8 to 63 electrodes (plan 0005 slice 7, decision K2) ------------------------------------------------------
+// An evaluation carries one slot per parent electrode, and a parent has 8 to 64; Node takes exactly 64. The variants
+// Python accepts are listed in ../divergences.json with Python's canonical text, as are the existing slots-count-32,
+// -62 and -63 and the random combinations with 63 slots that Node refuses only for their count; those both refuse need
+// no entry, and Python's messages for them are tested in tests/service/test_editor_request.py (K_MESSAGES). The slot
+// count against the parent's electrode count is the editor's context check, not the request's.
+const kEvaluate = (count, enabled = () => true, index = i => i, overrides = {}) =>
+  evaluate({ slots: slots(count, enabled, index), ...overrides });
+const K_ACCEPTED = {
+  'k8': kEvaluate(8),
+  'k9': kEvaluate(9),
+  'k12': kEvaluate(12),
+  'k16': kEvaluate(16),
+  'k24': kEvaluate(24),
+  'k32': kEvaluate(32),
+  'k48': kEvaluate(48),
+  'k63': kEvaluate(63),
+  'k8-two-active': kEvaluate(8, i => i < 2),
+  'k8-last-two-active': kEvaluate(8, i => i >= 6),
+  'k16-two-active': kEvaluate(16, i => i === 3 || i === 12),
+  'k16-one-region-cleared': kEvaluate(16, i => i % 2 === 0),
+  'k63-first-disabled': kEvaluate(63, i => i !== 0),
+  'k16-moved': kEvaluate(16, () => true, i => (i === 4 ? 4711 : 1000 + 7 * i)),
+  'k16-duplicate-indices': kEvaluate(16, () => true, () => 5),
+  'k16-max-index': kEvaluate(16, () => true, i => 1000000 - i),
+  'k16-float-spellings': kEvaluate(16, () => true, i => raw(`${i}.0`), { seed: raw('2.026e3') }),
+  'k16-exponent-spellings': kEvaluate(16, () => true, i => raw(`${i * 10}e-1`)),
+  'k16-slot-keys-reversed': evaluate({ slots: slots(16).map(s => ({ enabled: s.enabled, bank_index: s.bank_index })) }),
+  'k16-reordered': Object.fromEntries(Object.entries(kEvaluate(16)).reverse()),
+  'k8-pretty': raw(JSON.stringify(kEvaluate(8), null, 2)),
+};
+for (const [lbl, value] of Object.entries(K_ACCEPTED)) add(lbl, value);
+const K_REFUSED = {
+  'k7': kEvaluate(7),
+  'k3': kEvaluate(3),
+  'k65-disabled': kEvaluate(65, () => false),
+  'k8-one-active': kEvaluate(8, i => i === 0),
+  'k8-none-active': kEvaluate(8, () => false),
+  'k16-one-active': kEvaluate(16, i => i === 15),
+  'k63-none-active': kEvaluate(63, () => false),
+  'k16-null-slot': evaluate({ slots: [...slots(15), null] }),
+  'k16-negative-index': kEvaluate(16, () => true, i => (i === 7 ? -1 : i)),
+  'k16-index-over': kEvaluate(16, () => true, i => (i === 0 ? 1000001 : i)),
+  'k16-half-index': kEvaluate(16, () => true, i => (i === 2 ? 2.5 : i)),
+  'k16-enabled-number': evaluate({ slots: slots(16).map((s, i) => (i === 5 ? { ...s, enabled: 1 } : s)) }),
+  'k16-extra-slot-key': evaluate({ slots: slots(16).map((s, i) => (i === 9 ? { ...s, region: 0 } : s)) }),
+  'k8-bad-slot-and-none-active': evaluate({ slots: [...slots(7, () => false), { bank_index: -1, enabled: false }] }),
+  'k16-seed': kEvaluate(16, () => true, i => i, { seed: 2025 }),
+  'k16-digest': kEvaluate(16, () => true, i => i, { parent_digest: 'x' }),
+  'k16-extra-field': kEvaluate(16, () => true, i => i, { electrode_count: 16 }),
+  'k16-prepare-fields': prepare({ slots: slots(16) }),
+};
+for (const [lbl, value] of Object.entries(K_REFUSED)) add(lbl, value);

@@ -80,8 +80,12 @@
     "en": "Electrode Editor: positions and active channels"
   },
   "editor.intro": {
-    "source": "从已有布局创建副本。原区域边界不变，原始64点记录不被覆盖。",
-    "en": "Create a copy of a recorded layout. Keep its original region boundaries and preserve the original 64-electrode record."
+    "source": "从已有布局创建副本。原区域边界不变，原始{{0}}点记录不被覆盖。",
+    "en": "Create a copy of a recorded layout. Keep its original region boundaries and preserve the original {{0}}-electrode record."
+  },
+  "editor.introNoParent": {
+    "source": "从已有布局创建副本。原区域边界不变，原布局记录不被覆盖。",
+    "en": "Create a copy of a recorded layout. Keep its original region boundaries and preserve the original layout record."
   },
   "editor.choose": {
     "source": "选择来源布局",
@@ -236,8 +240,8 @@
     "en": "Standard full-head 64"
   },
   "editor.original": {
-    "source": "原始区域布局 · 64点",
-    "en": "Original regional layout · 64 electrodes"
+    "source": "原始区域布局 · {{0}}点",
+    "en": "Original regional layout · {{0}} electrodes"
   },
   "editor.current": {
     "source": "编辑布局 · {{0}}点",
@@ -322,5 +326,9 @@
   "editor.selectedCount": {
     "source": "已选中 {{0}} 个电极",
     "en": "{{0}} electrodes selected"
+  },
+  "editor.namesUnread": {
+    "source": "所选电极名称无法读取，已使用默认10-05名称。",
+    "en": "The selected electrode names could not be read; the default 10-05 names are used."
   }
 }

@@ -1,4 +1,4 @@
-import { validateDesign, type ElectrodeDesign, type NoiseModel } from "../../lib/design-decision.ts";
+import { defaultElectrodeNames, DESIGN_ELECTRODES, validateDesign, type ElectrodeDesign, type NoiseModel } from "../../lib/design-decision.ts";
 import type { CreateStudyInput } from "../../client/robustness";
 import type { StudyProtocol, StudyStatus } from "../../contracts/robustness-study";
 
@@ -69,11 +69,15 @@ export function fillHeads(rows: CaseDraft[], heads: { head_id: string }[]): Case
     return { ...row, seed: rows[0].seed, radius: rows[0].radius, head: keep ?? "" };
   });
 }
-/** Studies take 64-electrode layouts until plan 0005 slice 6; `validateDesign` also takes 8 to 63 points. */
+/**
+ * A study's design: any valid design, 8 to 64 points (plan 0005 slice 6). One of 8 to 63 points always carries one name
+ * per point, its own or else the nearest unused 10-05 cap labels, as on the coordinate page; a 64-point design is kept
+ * as it is (E1 … E64 when it has no names).
+ */
 export function studyDesign(input: unknown): ElectrodeDesign {
   const design = validateDesign(input);
-  if (design.xyz_mm.length !== 64) throw new Error("稳健性研究只接受64电极布局");
-  return design;
+  return design.xyz_mm.length < DESIGN_ELECTRODES && !design.electrode_names
+    ? { ...design, electrode_names: defaultElectrodeNames(design.xyz_mm) } : design;
 }
 export function saveStudyHandoff(storage: Pick<Storage, "setItem">, input: ElectrodeDesign) {
   const text = JSON.stringify({
@@ -103,7 +107,7 @@ export function createStudyInput(
   noise_model?: NoiseModel,
   conductivity_scenario?: string,
 ): CreateStudyInput {
-  if (!design) throw new Error("请先导入64电极坐标");
+  if (!design) throw new Error("请先导入8–64电极坐标");
   if (!title.trim() || title.length > 200 || notes.length > 2000)
     throw new Error("请填写研究名称；名称上限200字，备注上限2000字");
   if (

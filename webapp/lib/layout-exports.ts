@@ -1,5 +1,5 @@
 import type { SavedRecord } from './local-library';
-import { defaultElectrodeNames, designCSV, exportDesign, exportValidRecordCoordinates, type ElectrodeDesign, type RecordCoordinates } from './design-decision.ts';
+import { defaultElectrodeNames, designCSV, exportDesign, exportValidRecordCoordinates, tryExportDesign, type ElectrodeDesign, type RecordCoordinates } from './design-decision.ts';
 import { assessment } from './lab-workflow.ts';
 import type { Locale } from './i18n/core.ts';
 import type { CoordinateFile } from './bids-electrodes.ts';
@@ -56,14 +56,29 @@ export function layoutExportAvailability(record: SavedRecord): {
   }
 }
 
+/**
+ * The coordinates a saved layout's page draws in its 2D figure, whose names also label its 3D head: the record's valid
+ * coordinates, else for 8 to 63 points its importable design (a design evaluation whose count or allocation no search
+ * makes). A layout of 8 to 63 points without names takes the default labels its exports carry (the nearest unused
+ * 10-05 labels, as `layoutExportAvailability` gives them), which the electrode editor also gives a K parent's slots
+ * (plan 0005 slice 7); a 64-point layout keeps its names or none (E1 … E64).
+ */
+export function layoutPageCoordinates(record: SavedRecord): Pick<RecordCoordinates, 'xyz_mm' | 'region_indices' | 'electrode_names'> | null {
+  const layout = record.status === 'completed' ? record.layout : null;
+  const coords = exportValidRecordCoordinates(record) ?? (layout && layout.xyzMm.length < 64 ? tryExportDesign(record) : null);
+  if (!coords) return null;
+  const names = coords.electrode_names ?? (coords.xyz_mm.length < 64 ? defaultElectrodeNames(coords.xyz_mm) : undefined);
+  return { xyz_mm: coords.xyz_mm, region_indices: coords.region_indices, ...(names ? { electrode_names: names } : {}) };
+}
+
 const coordinateMime = (name: string) => name.endsWith('.tsv') ? 'text/tab-separated-values;charset=utf-8'
   : name.endsWith('.json') ? 'application/json' : 'text/plain;charset=utf-8';
 
 /**
  * The coordinate files of a saved layout's importable design, as the coordinate evaluation exports them
- * (`bids-electrodes.ts`, `montage-files.ts`): its points in order, its region labels and its electrode names (E1… for
- * a layout without names). Each file name starts with the record's stem, so the BIDS files keep one prefix. The MNI
- * files read the Ernie–MNI mapping (`surface`) only when asked; the exporters load on first use.
+ * (`bids-electrodes.ts`, `montage-files.ts`): its points in order, its region labels and its electrode names (those of
+ * `layoutExportAvailability`). Each file name starts with the record's stem, so the BIDS files keep one prefix. The
+ * MNI files read the Ernie–MNI mapping (`surface`) only when asked; the exporters load on first use.
  */
 export async function layoutCoordinateFiles(record: SavedRecord, kind: CoordinateExportKind,
   surface?: () => Promise<ErnieMniSurface>): Promise<ExportFile[]> {

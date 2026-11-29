@@ -24,6 +24,14 @@ void test('unified catalog keeps actual electrode counts, parent associations an
   assert.deepEqual(entries.filter(entry => matchesCatalogFilters(entry, view)).map(entry => entry.id), ['editor:' + edited.key]);
   const historical = parseCatalogView(new URLSearchParams('filter=cache'));
   assert.equal(entries.filter(entry => matchesCatalogFilters(entry, historical)).length, 2);
+  // A coordinate evaluation of 8 points is listed with its count (the service's listing, plan 0005 slice 4): the row,
+  // the electrode filter and a signal read of it say 8; a 64-point one has no such field and stays 64.
+  const partial = { ...coordinate, id: 'f'.repeat(64), electrode_count: 8 };
+  const read = { ...receipt, key: '9'.repeat(64), request: { ...sourceRequest, record_id: partial.id } };
+  const counted = buildRecordCatalog([partial, coordinate], [], [read]);
+  assert.deepEqual(counted.map(entry => [entry.kind, entry.electrode_count]), [['coordinates', 8], ['coordinates', 64], ['source', 8]]);
+  const byCount = count => counted.filter(entry => matchesCatalogFilters(entry, parseCatalogView(new URLSearchParams(`electrodes=${count}`)))).map(entry => entry.id);
+  assert.deepEqual(byCount(8), [partial.id, 'source:' + read.key]); assert.deepEqual(byCount(64), [coordinate.id]);
 });
 void test('repeated saved signal reads produce one row bound to the newest owned receipt', () => {
   const newer = { ...receipt, id: 'newest-receipt', created_at: '2026-10-04T00:00:00Z' };

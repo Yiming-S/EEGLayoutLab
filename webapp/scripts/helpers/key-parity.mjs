@@ -59,6 +59,65 @@ export function outcome(python, node, stored) {
   return { outcome: python.hit ? 'compared' : 'not_compared', differences: [] };
 }
 
+/**
+ * Plan 0005, decision K2: layouts of 8 to 63 electrodes, which the Python service takes and the frozen Node host
+ * refuses or does not load. `kLayoutIds` names the library's: a radius search with an `electrode_count` (64 is never
+ * written) and a design evaluation's row with `electrode_count` (Python's listing only, slice 4).
+ */
+const kCount = value => Number.isInteger(value) && value >= 8 && value < 64;
+export const kLayoutIds = rows => new Set(rows.filter(row => kCount(row?.electrode_count ?? row?.request?.electrode_count)).map(row => row.id));
+
+/**
+ * Whether a lookup is a K2 departure, which Python answers and Node refuses by design: a coordinate evaluation of 8
+ * to 63 points (slice 3), an electrode-editor request that names a parent of 8 to 63 electrodes (`kIds`, from
+ * `kLayoutIds`) or carries 8 to 63 slots (slice 7), or a signal-reception v2 request (one with a `mode`) on such a
+ * layout (slice 8). Such a lookup is checked on Python alone (`departureOutcome`). A v1 request (no `mode`) on a K
+ * layout is no departure: both hosts refuse it with Node's message.
+ */
+export function isDeparture(kind, body, kIds) {
+  if (kind === 'design-evaluation') return kCount(body?.design?.xyz_mm?.length);
+  if (kind === 'electrode-editor') return kIds.has(body?.parent_id) || kCount(body?.slots?.length);
+  if (kind === 'source-reception') return body?.mode !== undefined && kIds.has(body?.record_id);
+  return false;
+}
+
+/** The first editor parent that Node also takes, one of 64 electrodes (no `electrode_count`), for the fixed lookup. */
+export const nodeEditorParent = parents => parents.find(row => !kCount(row?.request?.electrode_count));
+
+/**
+ * The outcome of a K2 departure (`isDeparture`): Node must refuse it, and Python's answer is checked alone, a stored
+ * record's as `outcome` checks it: `python_only` (Python hits, with the stored record's key and request when given:
+ * nothing is compared with Node), `not_compared` (Python misses: an older identity), `python_refused` (Python refuses
+ * too, for example an edit whose parent changed) or `mismatch` (Node does not refuse, or Python's hit is not the
+ * stored record).
+ * @param {ReturnType<typeof summary>} python
+ * @param {ReturnType<typeof summary>} node
+ * @param {{ key: string, request?: unknown }} [stored]
+ */
+export function departureOutcome(python, node, stored) {
+  const found = [];
+  if (node.status === 200) found.push('node accepts');
+  if (stored && python.status === 200 && python.hit) {
+    if ('request' in stored && !isDeepStrictEqual(python.request, stored.request)) found.unshift('python request');
+    if (python.key !== stored.key) found.unshift('python key');
+  }
+  if (found.length) return { outcome: 'mismatch', differences: found };
+  if (python.status !== 200) return { outcome: 'python_refused', differences: [] };
+  return { outcome: python.hit ? 'python_only' : 'not_compared', differences: [] };
+}
+
+/**
+ * The library rows only Python lists by design (K2): the rows of design evaluations of 8 to 63 points, which Node does
+ * not load. They leave `only_python` for `python_only_k`; any other difference stays.
+ * @param {ReturnType<typeof libraryDifferences>} difference
+ * @param {{ id: string, dataset_id?: string, electrode_count?: unknown }[]} pythonRows
+ */
+export function libraryDepartures(difference, pythonRows) {
+  const k = new Set(pythonRows.filter(row => row.dataset_id === 'design_evaluation' && kCount(row.electrode_count)).map(row => row.id));
+  return { ...difference, only_python: difference.only_python.filter(id => !k.has(id)),
+    python_only_k: difference.only_python.filter(id => k.has(id)) };
+}
+
 /** Compared keys per kind; the kinds with none, which the run could not check. */
 export function coverage(results) {
   const counts = Object.fromEntries(KINDS.map(kind => [kind, 0]));

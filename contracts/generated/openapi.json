@@ -1322,7 +1322,10 @@
           "robustness": {
             "anyOf": [
               {
-                "const": "standard/1",
+                "enum": [
+                  "standard/1",
+                  "standard/2"
+                ],
                 "type": "string"
               },
               {
@@ -1524,7 +1527,7 @@
       },
       "ElectrodeEditorEvaluation": {
         "additionalProperties": false,
-        "description": "Score the edited layout: ``parent_digest`` is the SHA-256 of the parent record's ``JSON.stringify`` text,\nand the slots keep the parent's electrode order.",
+        "description": "Score the edited layout: ``parent_digest`` is the SHA-256 of the parent record's ``JSON.stringify`` text,\nand the slots keep the parent's electrode order, one slot per parent electrode (8 to 64: a 64-electrode parent\nhas 64; plan 0005 slice 7).",
         "properties": {
           "action": {
             "const": "evaluate",
@@ -1563,7 +1566,7 @@
             },
             "maxItems": 64,
             "minContains": 2,
-            "minItems": 64,
+            "minItems": 8,
             "title": "Slots",
             "type": "array"
           }
@@ -1619,7 +1622,7 @@
       },
       "ElectrodeEditorSlot": {
         "additionalProperties": false,
-        "description": "One of the parent's 64 electrodes: the bank index of its position, which the worker checks against the\nslot's region, and whether it is active.",
+        "description": "One of the parent's electrodes: the bank index of its position, which the worker checks against the slot's\nregion, and whether it is active.",
         "properties": {
           "bank_index": {
             "maximum": 1000000,
@@ -2754,7 +2757,7 @@
         "type": "object"
       },
       "StudyDesign": {
-        "description": "The design of every case (``eeg-electrode-design/1``), with presentation metadata that never enters a\nrequest: 64 electrode names and the coordinate source of an imported layout. Other design fields are dropped.",
+        "description": "The design of every case (``eeg-electrode-design/1``, 8 to 64 points), with presentation metadata that never\nenters a request: one electrode name per point and the coordinate source of an imported layout. Other design\nfields are dropped.",
         "properties": {
           "schema": {
             "const": "eeg-electrode-design/1",
@@ -2800,7 +2803,7 @@
               "type": "array"
             },
             "maxItems": 64,
-            "minItems": 64,
+            "minItems": 8,
             "title": "Xyz Mm",
             "type": "array"
           },
@@ -2809,7 +2812,7 @@
               "type": "integer"
             },
             "maxItems": 64,
-            "minItems": 64,
+            "minItems": 8,
             "title": "Region Indices",
             "type": "array"
           },
@@ -2820,7 +2823,7 @@
               "type": "string"
             },
             "maxItems": 64,
-            "minItems": 64,
+            "minItems": 8,
             "title": "Electrode Names",
             "type": "array",
             "uniqueItems": true

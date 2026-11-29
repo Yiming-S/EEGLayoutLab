@@ -5,7 +5,8 @@ import { writeFile } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { exportDesign } from '../lib/design-decision.ts';
 import { assertCacheOnly, scriptServer } from './helpers/service-session.mjs';
-import { coverage, coverageKind, libraryDifferences, outcome, storedRequests, summary } from './helpers/key-parity.mjs';
+import { coverage, coverageKind, departureOutcome, isDeparture, kLayoutIds, libraryDepartures, libraryDifferences, nodeEditorParent, outcome,
+  storedRequests, summary } from './helpers/key-parity.mjs';
 
 // Both hosts serve the same root R and run cache-only, so a lookup can never become a calculation:
 // - the Python service (eeglayoutlab serve <W> --root R --cache-only): EEG_SERVICE_RUNTIME (its
@@ -23,6 +24,11 @@ import { coverage, coverageKind, libraryDifferences, outcome, storedRequests, su
 //   identity misses on both (not compared);
 // - every radius-search cache row of the library that the current code can reuse (compatible): it must hit with its
 //   own id on both; a row of an older identity is only reported.
+// Plan 0005, decision K2: a layout of 8 to 63 electrodes is the Python service's alone. A lookup that names one (a
+// coordinate evaluation of 8 to 63 points, an editor request whose parent has 8 to 63 electrodes or that carries 8 to
+// 63 slots, a signal-reception v2 request on such a layout) must be refused by Node and is checked on Python alone, as
+// a stored record is; the rows of design
+// evaluations of 8 to 63 points are listed by Python only. The fixed set uses layouts Node takes (64 electrodes).
 // Both libraries must hold the same rows with the same members. Each kind of request key (radius search,
 // coordinate evaluation, electrode editor, signal reception v1 and v2) must have at least one key compared, or the
 // run fails as incomplete; compute one request of a missing kind on R, or pass --allow-incomplete to accept a
@@ -105,11 +111,13 @@ for (const { name, host } of [{ name: 'Python service', host: python }, { name: 
 
 // Both hosts list the same library: they serve one root.
 const [library, nodeLibrary] = [await python.get('/api/local-compute/library'), await legacy.get('/api/local-compute/library')];
-const libraryDifference = libraryDifferences(library.records, nodeLibrary.records);
+const libraryDifference = libraryDepartures(libraryDifferences(library.records, nodeLibrary.records), library.records);
+// The layouts of 8 to 63 electrodes (K2), which Node refuses.
+const kIds = kLayoutIds(library.records);
 for (const { id, members } of libraryDifference.differing) console.log(`MISMATCH  library row ${id} (${members.join(', ')})`);
 
 const HASH = /^[a-f0-9]{64}$/;
-const layouts = library.records.filter(row => row.status === 'completed' && HASH.test(row.id));
+const layouts = library.records.filter(row => row.status === 'completed' && HASH.test(row.id) && !kIds.has(row.id));
 assert.ok(layouts.length, 'The Python library lists no completed layout.');
 // The coordinate evaluations use the live script's saved strict-area layout when the root has it, else the first
 // completed layout whose record carries one; the signal experiments use the reception script's 32+32 layout.
@@ -129,6 +137,7 @@ const signalRow = layouts.find(row => row.dataset_id === 'cache' && row.request?
   && JSON.stringify(row.request.mask_codes) === JSON.stringify(['AL', 'AR'])) ?? designRow;
 const { heads = [] } = await python.get('/api/design-evaluation/heads');
 const { records: parents = [] } = await python.get('/api/electrode-editor/parents');
+const editorParent = nodeEditorParent(parents);
 
 const evaluation = { action: 'evaluate', design: design.value, radius_mm: 6, seed: 42 };
 const signal = { record_id: signalRow.id, waveform: 'burst', artifact_scale: 1, seed: 2026 };
@@ -148,7 +157,7 @@ const cases = [
   ['coordinate evaluation, data prior', 'design-evaluation', { ...evaluation, data_prior: { region_gain: [1.5, 1, 1, 1, 1, 1, 1], rho: 0.3, length_mm: 20 } }],
   ['coordinate perturbation', 'design-evaluation', { ...evaluation, action: 'perturb' }],
   ['coordinate perturbation, spatial noise', 'design-evaluation', { ...evaluation, action: 'perturb', noise_model: { kind: 'spatial', rho: 0.5, length_mm: 20 } }],
-  ...parents.length ? [['electrode editor preparation', 'electrode-editor', { action: 'prepare', parent_id: parents[0].id }]] : [],
+  ...editorParent ? [['electrode editor preparation', 'electrode-editor', { action: 'prepare', parent_id: editorParent.id }]] : [],
   ['signal reception v1', 'source-reception', { ...signal, brain_region: 'frontal' }],
   ['signal reception v2, single source', 'source-reception', { ...signal, mode: 'single_source', source_index: 2 }],
   ['signal reception v2, multiple sources', 'source-reception', { ...signal, mode: 'multi_source', brain_region: 'frontal' }],
@@ -157,10 +166,11 @@ const cases = [
 
 // The fixed lookups, then the root's stored requests.
 const lookups = [], storedLookups = [];
-const label = { compared: 'same', refused: 'refused alike', not_compared: 'not compared (miss on both)', mismatch: 'MISMATCH' };
+const label = { compared: 'same', refused: 'refused alike', not_compared: 'not compared (miss on both)', mismatch: 'MISMATCH',
+  python_only: 'Python only (K2, Node refuses)', python_refused: 'refused by Python, Node refuses (K2)' };
 async function compareLookup(list, name, kind, body, kindCoverage, stored) {
   const answers = { python: summary(await python.lookup(kind, body)), node: summary(await legacy.lookup(kind, body)) };
-  const result = outcome(answers.python, answers.node, stored);
+  const result = isDeparture(kind, body, kIds) ? departureOutcome(answers.python, answers.node, stored) : outcome(answers.python, answers.node, stored);
   list.push({ name, kind, coverage: kindCoverage, ...result, ...answers, body });
   console.log(`${label[result.outcome]}  ${name}: ${answers.python.status} ${answers.python.hit ?? answers.python.error}`
     + (result.differences.length ? `  (${result.differences.join(', ')})` : answers.python.hit ? `  ${answers.python.key}` : ''));
@@ -196,15 +206,18 @@ const report = {
     lookups_not_compared: count(lookups, 'not_compared'), lookup_mismatches: count(lookups, 'mismatch'),
     stored_requests: storedLookups.length, stored_compared: count(storedLookups, 'compared'), stored_refused_alike: count(storedLookups, 'refused'),
     stored_not_compared: count(storedLookups, 'not_compared'), stored_mismatches: count(storedLookups, 'mismatch'),
+    stored_python_only: count(storedLookups, 'python_only'), stored_python_refused: count(storedLookups, 'python_refused'),
+    library_python_only_k: libraryDifference.python_only_k.length,
     cache_rows: checkedRows.length, cache_row_mismatches: count(checkedRows, 'mismatch'), incompatible_cache_rows: cacheRows.length - checkedRows.length },
   keys_compared: covered.compared, not_compared_kinds: covered.missing,
-  inputs: { design_record: design.row, signal_record: signalRow.id, head: heads[0]?.head_id ?? null, editor_parent: parents[0]?.id ?? null },
+  inputs: { design_record: design.row, signal_record: signalRow.id, head: heads[0]?.head_id ?? null, editor_parent: editorParent?.id ?? null },
   library: { python_rows: library.records.length, node_rows: nodeLibrary.records.length, ...libraryDifference },
   lookups, stored_lookups: storedLookups, cache_rows: cacheRows,
   scope: 'Lookups only (POST /api/<kind>/lookup) on two cache-only hosts; no job was submitted. Only a lookup that hits on both hosts compares a key.',
 };
 if (output) await writeFile(output, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
 console.log(JSON.stringify({ passed: report.passed, complete: report.complete, mismatches, ...report.totals, keys_compared: covered.compared,
-  library: libraryDifference.only_python.length + libraryDifference.only_node.length + libraryDifference.differing.length ? libraryDifference : 'same',
+  library: libraryDifference.only_python.length + libraryDifference.only_node.length + libraryDifference.differing.length
+    ? { only_python: libraryDifference.only_python, only_node: libraryDifference.only_node, differing: libraryDifference.differing } : 'same',
   ...output ? { output } : {} }));
 if (!report.passed) process.exitCode = 1;

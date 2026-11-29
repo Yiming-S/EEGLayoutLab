@@ -7,6 +7,13 @@ seed and radius). ``normalize_study_input`` checks a study body in Node's order 
 canonical design-evaluation request; every refusal is ``StudyError`` (400) with Node's message, the messages of
 ``normalizeDesignRequest``, ``electrodeNames`` and ``validateCoordinateSource`` included.
 
+Plan 0005 slice 6 (decision K2): the design may have 8 to 63 points, which Node refuses, in every protocol. Its
+requests are those the design evaluation accepts (``normalize_design_request``, with its K messages), its names are
+one per point (``annotations.electrode_names(value, K)``), and a coordinate source without names gets the design's
+default names (``core.design_file.default_electrode_names``: the nearest unused 10-05 labels of the Ernie cap). A
+64-point design keeps Node's rules, messages, ``E1``..``E64`` and normalized study, byte for byte. Grid-displacement
+trials of a K-point design have K rows; the aggregation reads only their metrics.
+
 ``empirical_summary``, ``summarize_study_case`` and ``aggregate_study`` describe completed cases with type-7
 quantiles over finite readings, each case weighted once: JavaScript number semantics on IEEE doubles in Node's
 order of operations, so the JSON written with ``jsjson.stringify`` equals Node's (``NaN`` and infinities as
@@ -197,8 +204,8 @@ def _normalize(raw: Any) -> dict:
             request['conductivity_scenario'] = raw['conductivity_scenario']
         if heads:
             request['head_id'] = head_id
-        # Studies keep Node's 64-point designs, refusals and messages until plan 0005 slice 6.
-        requests.append(normalize_design_request(request, k_channels=False))
+        # Node's 64-point designs, refusals and messages, and designs of 8 to 63 points (plan 0005 slice 6).
+        requests.append(normalize_design_request(request))
     if heads and len(_distinct([request['head_id'] for request in requests])) != len(requests):
         raise StudyError(HEAD_REPEATED)
     # One shared seed pairs the noise draws across heads.
@@ -210,15 +217,16 @@ def _normalize(raw: Any) -> dict:
     if action == 'evaluate' and len(_distinct([request['radius_mm'] for request in requests])) != 1:
         raise StudyError(RADIUS_FIXED)
     design = raw['design']  # an object: normalizeDesignRequest accepted it
+    first = requests[0]
+    points = first['design']['xyz_mm']  # 64, or 8 to 63 (plan 0005 slice 6): one name per point
     annotation: dict = {}
     if _defined(design, 'electrode_names'):
-        annotation['electrode_names'] = annotations.electrode_names(design['electrode_names'])
+        annotation['electrode_names'] = annotations.electrode_names(design['electrode_names'], len(points))
     if _defined(design, 'source_metadata'):
         annotation['source_metadata'] = _coordinate_source(design['source_metadata'])
         # `annotation.electrode_names ??= ...`: the default names follow the source in key order.
         if 'electrode_names' not in annotation:
-            annotation['electrode_names'] = [f'E{index + 1}' for index in range(64)]
-    first = requests[0]
+            annotation['electrode_names'] = _default_names(points)
     out = {'protocol': protocol, 'title': jsjson.js_trim(title), 'notes': notes, 'design': first['design']}
     # One noise model for every case; absent means independent noise.
     if js_truthy(first.get('noise_model', UNDEFINED)):
@@ -228,6 +236,15 @@ def _normalize(raw: Any) -> dict:
     out['annotation'] = annotation
     out['requests'] = requests
     return out
+
+
+def _default_names(points: list) -> list:
+    """Node's ``E1``..``E64`` for a 64-point design; the nearest unused 10-05 labels of the Ernie cap for 8 to 63
+    points (``defaultElectrodeNames``, plan 0005 slice 6)."""
+    if len(points) == annotations.ELECTRODES:
+        return [f'E{index + 1}' for index in range(64)]
+    from ..core.design_file import default_electrode_names
+    return default_electrode_names(points)
 
 
 # --- Aggregation --------------------------------------------------------------------------------------------------

@@ -214,7 +214,7 @@ async function exportFiles(path, format, labels) {
     // As on the web page, names are hidden by default where they would overlap.
     const showNames = labels === undefined ? figureSpacing(design) >= 16 : labels === 'yes';
     return [{ name: 'layout.svg', text: layoutFigureSvg(design, {
-      title: design.name, subtitle: `64 electrodes · ${count} region${count > 1 ? 's' : ''} · Ernie template head`, region: index => `Region ${index + 1}`,
+      title: design.name, subtitle: `${design.xyz_mm.length} electrodes · ${count} region${count > 1 ? 's' : ''} · Ernie template head`, region: index => `Region ${index + 1}`,
       caption: ['Head frame from the Ernie template landmarks NAS, LPA and RPA (x toward RPA, y toward NAS); azimuthal equidistant projection by angle from the vertical axis.',
         'The circle is the NAS–LPA–RPA plane; electrodes below it lie outside. Positions are design positions on the template head, not measured positions.'] }, { labels: showNames }) }];
   }

@@ -61,6 +61,9 @@ export default function ReceptionPage() {
     result,
     returnHref,
     here,
+    electrodeCount,
+    channelNames,
+    namesNotice,
     busy,
     submit,
     cancel,
@@ -84,7 +87,8 @@ export default function ReceptionPage() {
           </div>
           <p className="mt-1.5 max-w-4xl text-sm leading-6 text-muted-foreground">
             {tx(
-              '选择已计算布局，再设置脑源位置、波形和干扰。对比标准全头64导与所选64电极布局的接收和重建；本页不重新优化电极位置。',
+              // The selected layout's count (plan 0005 slice 8): word for word at 64, 8–64 before a layout is chosen.
+              `选择已计算布局，再设置脑源位置、波形和干扰。对比标准全头64导与所选${electrodeCount ?? '8–64'}电极布局的接收和重建；本页不重新优化电极位置。`,
             )}
           </p>
         </header>
@@ -104,7 +108,7 @@ export default function ReceptionPage() {
               >
                 {tx('布局设计')}
               </a>
-              {tx('生成64个电极坐标。选择和浏览不会自动开始新仿真。')}
+              {tx('生成8–64个电极的布局。选择和浏览不会自动开始新仿真。')}
             </div>
           ),
         )}
@@ -123,7 +127,7 @@ export default function ReceptionPage() {
           <section className="lab-panel h-full" aria-label={tx('布局')}>
             <h2 className="text-base font-semibold">{tx('1 · 选择布局')}</h2>
             <label className="lab-label mt-3 block">
-              {tx('选择已计算布局（64电极）')}
+              {tx('选择已计算布局（8–64电极）')}
               <select
                 className="lab-select"
                 value={id}
@@ -432,6 +436,11 @@ export default function ReceptionPage() {
             ),
           )}
         </section>
+        {namesNotice && result && (
+          <output className="lab-panel block text-sm text-muted-foreground">
+            {tx(namesNotice)}
+          </output>
+        )}
         {tx(
           library && id && !selected && (
             <p role="alert" className="lab-panel">
@@ -451,6 +460,7 @@ export default function ReceptionPage() {
               cached={Boolean(job?.cached)}
               receiptId={job?.status === 'completed' ? job.id : undefined}
               sourceResultKey={job?.status === 'completed' ? job.key : undefined}
+              channelNames={channelNames}
               onReduceArtifacts={lowerArtifactScale(scale) === null ? undefined : () => setScale(lowerArtifactScale(scale)!)}
             />
             </Suspense>

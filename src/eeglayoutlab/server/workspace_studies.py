@@ -67,7 +67,7 @@ from typing import Any, AsyncIterable, Callable, Iterable, Optional, Union
 import uuid
 
 from ..jobs import nodefs, nodepath, records
-from ..jobs.annotations import electrode_names
+from ..jobs.annotations import design_point_count, electrode_names
 from ..jobs.design_result import normalize_design_request, validate_design_result
 from ..jobs.identity import UNDEFINED, _js_string, _same, js_truthy
 from ..jobs.kinds import resolve
@@ -378,7 +378,8 @@ def _check(record: Any) -> None:
     if not js_truthy(annotation) or any(key not in _ANNOTATION_KEYS for key in _object_keys(annotation)):
         raise _Invalid()
     if _get(annotation, 'electrode_names') is not UNDEFINED:
-        electrode_names(annotation['electrode_names'])
+        # One name per point of the study's design: 64, or 8 to 63 (plan 0005 slice 6).
+        electrode_names(annotation['electrode_names'], design_point_count(record))
     if _get(annotation, 'source_metadata') is not UNDEFINED:
         _coordinate_source(annotation['source_metadata'])
     protocol = record['protocol']
@@ -392,8 +393,8 @@ def _check(record: Any) -> None:
         if (not _same(field('index', UNDEFINED), index) or not _sha(field('key', UNDEFINED))
                 or not _includes(CASE_STATUSES, field('status', UNDEFINED))
                 or not (receipt is None or valid_project_id(receipt))
-                # A study's requests are 64-point designs, as normalize_study_input makes them (plan 0005 slice 6).
-                or jsjson.stringify(normalize_design_request(request, k_channels=False)) != _stringify(request)):
+                # Designs of 64 or 8 to 63 points, as normalize_study_input makes them (plan 0005 slice 6).
+                or jsjson.stringify(normalize_design_request(request)) != _stringify(request)):
             raise _Invalid()
         if (_stringify(_get(request, 'design')) != _stringify(get('design', UNDEFINED))
                 or _stringify(_get(request, 'noise_model')) != _stringify(get('noise_model', UNDEFINED))

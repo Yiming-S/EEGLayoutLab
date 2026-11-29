@@ -3,6 +3,19 @@
 Version 2 adds explicit single-source selection, cross-region source sets and
 audited native-coordinate forward providers. It does not add free dipole
 orientation or a new estimator.
+
+The candidate layout has 64 electrodes or, since plan 0005 slice 8, K = 8 to
+63 (a radius search of ``electrode_count`` K or a coordinate evaluation of K
+points, whose K forward rows the provider returns). The standard64 baseline,
+its noise, its decoder and the 63-dimensional clean standard64 target are the
+same for every K. A K-electrode candidate is average-referenced over its own K
+electrodes, decoded from its K - 1 Helmert contrasts to that target, receives
+the same physical noise sigma through the first K rows of its noise stream and
+the ECG/EOG maps at its own K coordinates under the standard64 calibration (the
+rules of ``source_reception``). Its result has the format of a 64-electrode
+one: the candidate's received traces have K rows, its reconstructions the 64
+rows of the target, and the protocol states K and K - 1. A 64-electrode
+candidate runs the operations of before.
 """
 from __future__ import annotations
 
@@ -211,18 +224,30 @@ def load_inputs(root: Path, payload: object, progress: Callable[..., None] | Non
     return request, record, inputs, provenance
 
 
+def _candidate_rows(b: np.ndarray, x: np.ndarray, n: int) -> int:
+    """K, the candidate's electrode count (64, or 8 to 63 over the same columns); refuses fields that do not share
+    the complete prior and generation-source columns, with the message of before."""
+    k = legacy.candidate_count(b, x)
+    if (b.shape != (64, n + GENERATION_COUNT) or (x.shape != b.shape if k == 64 else x.shape[1:] != b.shape[1:])
+            or not np.isfinite(b).all() or not np.isfinite(x).all()):
+        raise ValueError("Both forward matrices must share the complete prior and generation-source columns")
+    return k
+
+
 def _single_source_result(inputs: dict, request: dict, progress: Callable[..., None]) -> dict:
     n = int(inputs["dictionary_count"])
     b, x = np.asarray(inputs["baseline_h"]), np.asarray(inputs["candidate_h"])
     xyz, _ = _generation_geometry(inputs)
-    if b.shape != (64, n + GENERATION_COUNT) or x.shape != b.shape or not np.isfinite(b).all() or not np.isfinite(x).all():
-        raise ValueError("Both forward matrices must share the complete prior and generation-source columns")
+    k = _candidate_rows(b, x, n)
     index = request["source_index"]
     progress(stage="decoder", progress=.20, message="保持全脑先验与共同噪声；单源选择不参与重建器拟合")
     decoders = legacy.fit_decoders(b[:, :n], x[:, :n], inputs["area_weights"])
-    latents = legacy.generate_latents(request["seed"], request["waveform"], np.ones(1))
+    latents = legacy.generate_latents(request["seed"], request["waveform"], np.ones(1), k)
     maps, calibration = legacy.artifact_maps(inputs["baseline_xyz_mm"], inputs["candidate_xyz_mm"], decoders["signal_std_v"])
-    progress(stage="propagation", progress=.40, message="以原始皮层法向传播同一单源到两套64点布局")
+    if k == 64:
+        progress(stage="propagation", progress=.40, message="以原始皮层法向传播同一单源到两套64点布局")
+    else:
+        progress(stage="propagation", progress=.40, message=f"以原始皮层法向传播同一单源到标准64点与{k}点布局")
     parts = {}
     for side, h in (("baseline", b), ("candidate", x)):
         p = {"brain": legacy.average_reference(h[:, n + index:n + index + 1] @ latents["source_am"]),
@@ -250,7 +275,7 @@ def _single_source_result(inputs: dict, request: dict, progress: Callable[..., N
     for side in ("baseline", "candidate"):
         waveforms[side] = {kind + "_uv": legacy.preview(values, 1e6 * (scale if kind in (
             "ecg", "eog", "reconstructed_ecg", "reconstructed_eog") else 1.)) for kind, values in parts[side].items()}
-    return {
+    result = {
         "status": "completed", "request": request,
         "source": {"mode": "single_source", "region": "single_source", "source_index": index,
                    "selection_method": "explicit original off-dictionary generation source index; no source snapping or direction fitting",
@@ -287,6 +312,9 @@ def _single_source_result(inputs: dict, request: dict, progress: Callable[..., N
                     "candidate_clean_bipolar_rms_uv": amplitude_x * 1e6},
         "conditions": conditions, "strength_curve": curve, "waveforms": waveforms,
     }
+    if k < 64:
+        legacy.candidate_protocol(result["protocol"], k)
+    return result
 
 
 def _cross_region_result(inputs: dict, request: dict, progress: Callable[..., None], selection=None) -> dict:
@@ -294,14 +322,16 @@ def _cross_region_result(inputs: dict, request: dict, progress: Callable[..., No
     n = int(inputs["dictionary_count"])
     b, x = np.asarray(inputs["baseline_h"]), np.asarray(inputs["candidate_h"])
     xyz, _ = _generation_geometry(inputs)
-    if b.shape != (64, n + GENERATION_COUNT) or x.shape != b.shape or not np.isfinite(b).all() or not np.isfinite(x).all():
-        raise ValueError("Both forward matrices must share the complete prior and generation-source columns")
+    k = _candidate_rows(b, x, n)
     ids, weights, source = selection if selection is not None else select_cross_region_sources(xyz, request["brain_regions"], n)
     progress(stage="decoder", progress=.20, message="保持全脑先验与共同噪声；所选测试源不参与重建器拟合")
     decoders = legacy.fit_decoders(b[:, :n], x[:, :n], inputs["area_weights"])
-    latents = legacy.generate_latents(request["seed"], request["waveform"], weights)
+    latents = legacy.generate_latents(request["seed"], request["waveform"], weights, k)
     maps, calibration = legacy.artifact_maps(inputs["baseline_xyz_mm"], inputs["candidate_xyz_mm"], decoders["signal_std_v"])
-    progress(stage="propagation", progress=.40, message="将所选固定法向源共同传播到两套64点布局")
+    if k == 64:
+        progress(stage="propagation", progress=.40, message="将所选固定法向源共同传播到两套64点布局")
+    else:
+        progress(stage="propagation", progress=.40, message=f"将所选固定法向源共同传播到标准64点与{k}点布局")
     parts = {}
     for side, h in (("baseline", b), ("candidate", x)):
         p = {"brain": legacy.average_reference(h[:, n + ids] @ latents["source_am"]),
@@ -329,7 +359,7 @@ def _cross_region_result(inputs: dict, request: dict, progress: Callable[..., No
         waveforms[side] = {kind + "_uv": legacy.preview(values, 1e6 * (scale if kind in (
             "ecg", "eog", "reconstructed_ecg", "reconstructed_eog") else 1.)) for kind, values in parts[side].items()}
     source.update(waveform=request["waveform"], source_moment_norm_rms_nam=legacy.SOURCE_MOMENT_AM * 1e9)
-    return {
+    result = {
         "status": "completed", "request": request, "source": source,
         "protocol": {
             "sample_rate_hz": legacy.SAMPLE_RATE, "duration_s": legacy.DURATION,
@@ -362,6 +392,9 @@ def _cross_region_result(inputs: dict, request: dict, progress: Callable[..., No
                     "candidate_clean_bipolar_rms_uv": amplitude_x * 1e6},
         "conditions": conditions, "strength_curve": curve, "waveforms": waveforms,
     }
+    if k < 64:
+        legacy.candidate_protocol(result["protocol"], k)
+    return result
 
 
 def simulate(inputs: dict, raw_request: object, progress: Callable[..., None] = lambda **kwargs: None) -> dict:

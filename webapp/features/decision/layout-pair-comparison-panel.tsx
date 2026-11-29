@@ -10,7 +10,7 @@ import {
   exportRecordCoordinates,
   mm,
   recordElectrodeCount,
-  tryExportDesign,
+  tryComparisonDesign,
 } from '@/lib/design-decision';
 import { plotFigureSpacing, plotFigureSvg, sharedPlotFigureRadius } from '@/lib/layout-figure';
 import { cn } from '@/lib/utils';
@@ -37,7 +37,8 @@ export function LayoutPairComparisonPanel({
           slotKey = (slotIndex === 1 ? 'b' : 'a') as 'a' | 'b',
           slotName = slotIndex === 1 ? '方案B' : '方案A',
           plot = exportRecordCoordinates(record),
-          design = tryExportDesign(record);
+          // The offset-test target follows the controller's rule: a valid design of 8 to 63 points or a balanced 64.
+          design = tryComparisonDesign(record);
         return { record, slotKey, slotName, plot, design };
       }),
     [shown, ids],
@@ -178,7 +179,7 @@ export function LayoutPairComparisonPanel({
                   </Button>
                 ) : (
                   <span className="text-xs text-muted-foreground">
-                    {tx('仅64导均衡方案支持偏移测试')}
+                    {tx('仅8–63导布局和64导均衡方案支持偏移测试')}
                   </span>
                 )}
                 {card.svg && (

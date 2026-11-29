@@ -81,7 +81,7 @@ export function CoordinateImportFields({
         </label>
         <p className="text-xs leading-5 text-muted-foreground">
           {tx(
-            '数字化坐标和电极名称列表通常没有本软件的region列。选择区域数后，软件把64个电极按位置分成大小均衡的区域，并在坐标来源中记录分区方法。',
+            '数字化坐标和电极名称列表通常没有本软件的region列。选择区域数后，软件把8–64个电极按位置分成大小均衡的区域（每区至少2个电极），并在坐标来源中记录分区方法。',
           )}
         </p>
       </div>
@@ -164,7 +164,7 @@ export function CoordinateImportFields({
         </label>
         <p className="text-xs leading-5 text-muted-foreground">
           {tx(
-            '文件须含64个电极和Nz/LPA/RPA（或FidNz/FidT9/FidT10）基准点；.elc自带单位，.sfp没有单位字段，请先选择单位。本软件导出的文件按原坐标读回。',
+            '文件须含8–64个电极和Nz/LPA/RPA（或FidNz/FidT9/FidT10）基准点；.elc自带单位，.sfp没有单位字段，请先选择单位。本软件导出的文件按原坐标读回。',
           )}
         </p>
       </div>
@@ -193,7 +193,7 @@ export function CoordinateImportFields({
         </label>
         <p className="text-xs leading-5 text-muted-foreground">
           {tx(
-            '表头为name和region两列，共64行。位置取SimNIBS 10-05电极帽在Ernie头皮上的模板坐标，与标准64导参考同一来源；T3、T4、T5、T6按T7、T8、P7、P8读取。',
+            '表头为name和region两列，共8–64行。位置取SimNIBS 10-05电极帽在Ernie头皮上的模板坐标，与标准64导参考同一来源；T3、T4、T5、T6按T7、T8、P7、P8读取。',
           )}
         </p>
       </div>

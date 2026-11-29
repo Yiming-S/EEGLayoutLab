@@ -1243,7 +1243,8 @@ def test_the_editor_shares_the_queue_and_the_slot_with_the_coordinate_evaluation
 def test_a_parent_the_editor_refuses_is_a_400_with_nodes_message_and_nothing_is_queued(editor_site):
     """Each parent check in Node's order (no saved region boundaries, a noise model, a changed digest, a changed
     strict-area report, another geometry or surface admission) and the request format's refusals: a 400 with Node's
-    message from the lookup and the submit alike; nothing is queued or written."""
+    message from the lookup and the submit alike (since plan 0005 slice 7, 8 to 63 slots for this 64-electrode parent are
+    the context's slot-count refusal); nothing is queued or written."""
     from eeglayoutlab.jobs.editor import GEOMETRY_DIFFERS, NOT_A_PARENT, NOT_INDEPENDENT, PARENT_CHANGED, \
         REPORT_MISMATCH
 
@@ -1264,7 +1265,9 @@ def test_a_parent_the_editor_refuses_is_a_400_with_nodes_message_and_nothing_is_
         ([r['prepare']], 'Invalid editor request'),
         ({**r['prepare'], 'seed': 2026}, 'Invalid preparation fields'),
         ({**done, 'seed': 2027}, 'Invalid editor protocol'),
-        ({**done, 'slots': done['slots'][1:]}, 'Invalid stable electrode slots'),
+        ({**done, 'slots': done['slots'][:7]}, 'Invalid stable electrode slots'),
+        # Plan 0005 slice 7: 8 to 63 slots are a request (a K-electrode parent's); this parent has 64 (Node: SLOTS).
+        ({**done, 'slots': done['slots'][1:]}, 'The draft must retain 64 stable electrode slots'),
         (evaluate(ids['cache'], digests['cache'], tuple(range(63))), 'At least two active electrodes are required'),
     ]
     before = snapshot(root)
@@ -2008,9 +2011,11 @@ def test_the_reception_routes_answer_and_write_as_node_does(tmp_path):
 
 def test_a_k_point_evaluation_runs_and_its_record_and_names_are_in_the_library(design_site):
     """Plan 0005 slice 3: a 16-point design with 16 names runs on the stand-in worker to its stored record; the
-    annotation keeps one name per point, the library lists and shows the record, and the source-reception layouts
-    leave it out (signal simulation takes 64-point layouts until slice 8). A 16-point grid displacement is refused
-    before anything is queued."""
+    annotation keeps one name per point, the library lists it with its electrode count (slice 4) and shows the
+    record, and the source-reception layouts list it with that count (slice 8).
+    A 16-point standard/1 robustness request is refused before anything is queued (slice 6: K points use
+    standard/2); its grid displacement (slice 5) runs to four trials of 16 points and, like every displacement, is no
+    library row."""
     root, workspace = design_site
     design = DESIGN_REQUESTS['done']['design']
     k_design = {**design, 'xyz_mm': design['xyz_mm'][:16], 'region_indices': [0] * 2 + [1] * 14}
@@ -2018,8 +2023,8 @@ def test_a_k_point_evaluation_runs_and_its_record_and_names_are_in_the_library(d
     k_names = names('K')[:16]
     key = design_key(root, request)
     with serving(root, workspace) as (app, client):
-        refused = post(client, DESIGN_JOBS_PATH, {**request, 'action': 'perturb'})
-        assert refused.status_code == 400 and json_body(refused)['error'] == '网格偏移目前只用于64点布局'
+        refused = post(client, DESIGN_JOBS_PATH, {**request, 'robustness': 'standard/1'})
+        assert refused.status_code == 400 and json_body(refused)['error'] == '少于64点的布局使用稳健性协议standard/2'
         assert queue_file(workspace)['tasks'] == []
 
         body = {'schema': 'design-submission/1', 'request': request, 'electrode_names': k_names}
@@ -2034,7 +2039,12 @@ def test_a_k_point_evaluation_runs_and_its_record_and_names_are_in_the_library(d
         assert jsjson.parse(stored[f'{own}.json'][0])['electrode_names'] == k_names
 
         listing = json_body(client.get('/api/local-compute/library'))
-        assert any(row['id'] == key for row in listing['records'])
+        # Its row says its 16 electrodes before the layout key (slice 4: the summary has no request or layout to
+        # count); no other row, a 64-point evaluation's included, carries the field.
+        row = next(row for row in listing['records'] if row['id'] == key)
+        assert row['electrode_count'] == 16 and list(row)[-2:] == ['electrode_count', 'layout_key']
+        assert all('electrode_count' not in other for other in listing['records'] if other['id'] != key)
+        assert any(other['dataset_id'] == 'design_evaluation' for other in listing['records'] if other['id'] != key)
         answer = client.get(f'/api/local-compute/library/{key}?annotation_id={own}')
         assert answer.status_code == 200, answer.text
         record = json_body(answer)['record']
@@ -2042,6 +2052,43 @@ def test_a_k_point_evaluation_runs_and_its_record_and_names_are_in_the_library(d
         assert record['layout']['xyzMm'] == k_design['xyz_mm']
         assert record['electrode_annotation']['electrode_names'] == k_names
 
+        # Signal simulation lists it with its count (slice 8: it takes layouts of 8 to 63 electrodes).
         layouts = json_body(client.get('/api/source-reception/layouts'))
-        assert all(row.get('id') != key for row in layouts['records'])
+        assert [row['electrode_count'] for row in layouts['records'] if row.get('id') == key] == [16]
+
+        moved_request = {**request, 'action': 'perturb'}
+        moved_key = design_key(root, moved_request)
+        moved = submit_design(client, {**body, 'request': moved_request})['job']
+        assert (moved['status'], moved['key']) == ('queued', moved_key) and moved_key != key
+        moved = poll(client, moved['id'], kind='design-evaluation')
+        assert (moved['status'], moved['message']) == ('completed', '设计评价已完成并保存')
+        trials = moved['result']['trials']
+        assert len(trials) == 4 and all(len(trial['xyz_mm']) == len(trial['candidate_bank_indices']) == 16
+                                        and trial['region_indices'] == k_design['region_indices'] for trial in trials)
+        listing = json_body(client.get('/api/local-compute/library'))
+        assert moved_key not in {row['id'] for row in listing['records']} and key in {row['id'] for row in listing['records']}
+
+        # Session robustness of the same design under standard/2 (slice 6): one single removal per electrode.
+        robust_request = {**request, 'robustness': 'standard/2'}
+        robust_key = design_key(root, robust_request)
+        robust = submit_design(client, {**body, 'request': robust_request})['job']
+        assert (robust['status'], robust['key']) == ('queued', robust_key) and robust_key not in (key, moved_key)
+        robust_annotation = robust['annotation_id']
+        robust = poll(client, robust['id'], kind='design-evaluation')
+        assert (robust['status'], robust['message']) == ('completed', '设计评价已完成并保存')
+        block = robust['result']['robustness']
+        assert block['protocol'] == 'standard/2' and len(block['dropout']['single']['candidate']) == 16
+        assert [(level['removed'], level['reference_removed']) for level in block['dropout']['random']] == [(2, 8), (4, 16)]
+        # Its library row carries the robustness medians with the protocol and the layout's dropout levels.
+        listing = json_body(client.get('/api/local-compute/library'))
+        row = next(row for row in listing['records'] if row['id'] == robust_key)
+        assert row['electrode_count'] == 16
+        assert row['robustness']['protocol'] == 'standard/2' and row['robustness']['dropout']['removed'] == [2, 4]
+        answer = client.get(f'/api/local-compute/library/{robust_key}?annotation_id={robust_annotation}')
+        assert answer.status_code == 200, answer.text
+        record = json_body(answer)['record']
+        assert record['robustness']['protocol'] == 'standard/2'
+        assert record['electrode_annotation']['electrode_names'] == k_names
     assert (root / DESIGN_JOBS / key / 'cache.json').is_file()
+    assert (root / DESIGN_JOBS / moved_key / 'cache.json').is_file()
+    assert (root / DESIGN_JOBS / robust_key / 'cache.json').is_file()

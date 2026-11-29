@@ -36,6 +36,14 @@ Differences from Node, all deliberate:
 - ``result.json`` that is not JSON fails with Python's ``SyntaxError`` text after ``结果校验失败：``, not V8's.
 - Python hooks: ``finish_callbacks`` (called once a job is terminal and durable), ``aclose()``, ``active_pid()``
   and ``stored_finish()`` (the queue's startup promotion).
+- Layouts of 8 to 63 electrodes (plan 0005 slice 8, decision K2; ``reception_electrode_count``): v2 also takes a
+  completed radius search with an ``electrode_count`` of 8 to 63 and that many points, and a saved coordinate
+  evaluation of 8 to 63 points, under Node's other rules (independent noise, no data prior or evaluation condition,
+  the legacy multi-source protocol for evaluations only). Node refuses them with ``V2_LAYOUT``. Their results have
+  the format of a 64-electrode one with K candidate channels: the candidate's received traces (``brain_uv``,
+  ``ecg_uv``, ``eog_uv``, ``noise_uv``) have K rows, its reconstructions and every baseline trace 64
+  (``validate_source_result``, ``{K}通道波形无效`` for the K rows), and their saved layout K distinct points with K
+  region labels (``saved_result``). v1 stays 64-point: its context is Node's, and its worker refuses a K layout.
 """
 from __future__ import annotations
 
@@ -66,7 +74,7 @@ from .slot import ExecutionSlot, InstallationLock
 from .worker import STDERR_LIMIT, WorkerError, _tail, _utf8, start_worker
 
 __all__ = ['ReceptionJobs', 'ReceptionJob', 'ReceptionError', 'ReceptionResultError', 'validate_source_result',
-           'validate_reception_result', 'assert_independent_noise_parent', 'V1_SCRIPT', 'V2_SCRIPT', 'TIMEOUT_MS',
+           'validate_reception_result', 'assert_independent_noise_parent', 'reception_electrode_count', 'V1_SCRIPT', 'V2_SCRIPT', 'TIMEOUT_MS',
            'V2_TIMEOUT_MS', 'MAX_OUTPUT_BYTES', 'RESULT_LIMIT', 'CACHE_LIMIT', 'JOB_LIMIT', 'RUNNING',
            'V1_CACHE_SCHEMA', 'V2_CACHE_SCHEMA', 'V1_CODE', 'V2_CODE', 'ATLAS_CODE']
 
@@ -112,6 +120,9 @@ RESULT_TOO_LARGE = '结果超过安全大小限制'
 IDENTITY_CHANGED = '计算期间模型、源代码或原始布局已变化'
 CATALOG_INVALID = '源目录格式无效'
 NOT_ITERABLE = 'object is not iterable (cannot read property Symbol(Symbol.iterator))'
+# Plan 0005 slice 8 (Python only): a K-electrode candidate's received traces of the wrong row count.
+K_WAVEFORMS = '{}通道波形无效'
+MIN_K = 8
 
 
 class ReceptionError(DesignJobError):
@@ -209,6 +220,7 @@ def validate_source_result(result: Any, request: Any, record: Any) -> None:
         if not same(_opt(layout, name), _member(_member(record, 'layout'), name)):
             raise ReceptionResultError('源实验替换了冻结点位')
     wave = _member(result, 'waveforms')
+    k = _receiver_count(_member(record, 'layout'))
     n = _length(_opt(wave, 'time_s'))
     if not _same(n, 400):
         raise ReceptionResultError('时间轴无效')
@@ -218,9 +230,11 @@ def validate_source_result(result: Any, request: Any, record: Any) -> None:
     for side in ('baseline', 'candidate'):
         for key in _TRACES:
             a = _opt(_member(wave, side), key)
-            if (not isinstance(a, list) or len(a) != 64
+            # A K-electrode candidate receives K channels; every reconstruction has the 64 of the standard64 target.
+            rows = k if side == 'candidate' and not key.startswith('reconstructed_') else 64
+            if (not isinstance(a, list) or len(a) != rows
                     or any(not isinstance(row, list) or len(row) != 400 or not _all_finite(row) for row in a)):
-                raise ReceptionResultError('64通道波形无效')
+                raise ReceptionResultError('64通道波形无效' if rows == 64 else K_WAVEFORMS.format(rows))
     conditions, curve = _member(result, 'conditions'), _member(result, 'strength_curve')
     if (not isinstance(conditions, list) or len(conditions) != 4
             or _set_size([_member(c, 'condition') for c in conditions]) != 4
@@ -315,6 +329,30 @@ def validate_reception_result(result: Any, request: Any, record: Any) -> None:
             raise ReceptionResultError('Atlas source membership is inconsistent')
 
 
+def _receiver_count(layout: Any) -> int:
+    """The candidate's channel count for a result on ``layout`` (the record's frozen layout): its number of points
+    when ``xyzMm`` is a list of 8 to 63, else Node's 64."""
+    xyz = _opt(layout, 'xyzMm')
+    return len(xyz) if isinstance(xyz, list) and MIN_K <= len(xyz) < 64 else 64
+
+
+def reception_electrode_count(record: Any) -> Optional[int]:
+    """The electrode count K of a layout of 8 to 63 electrodes that signal simulation v2 takes beside Node's 64-point
+    ones (plan 0005 slice 8, K2): a radius-search record (``cache``) whose ``request.electrode_count`` is an integer
+    of 8 to 63 with that many points, or a saved coordinate evaluation (``design_evaluation``, no request count) of 8
+    to 63 points; ``None`` for every other record, which Node's rules decide. Status, noise and protocol are checked
+    by the context as for 64 points."""
+    xyz = _opt(_opt(record, 'layout'), 'xyzMm')
+    if not isinstance(xyz, list) or not MIN_K <= len(xyz) < 64:
+        return None
+    count, dataset = _opt(_opt(record, 'request'), 'electrode_count'), _opt(record, 'dataset_id')
+    if _same(dataset, 'cache'):
+        return len(xyz) if jsjson.is_integer(count) and _number(count) == len(xyz) else None
+    if _same(dataset, 'design_evaluation') and not js_truthy(count):
+        return len(xyz)
+    return None
+
+
 def assert_independent_noise_parent(record: Any) -> None:
     """``assertIndependentNoiseParent(record)``: signal simulation keeps independent noise; layouts searched under
     another noise model or data prior, and evaluations under another condition, are refused."""
@@ -324,11 +362,12 @@ def assert_independent_noise_parent(record: Any) -> None:
         raise ReceptionError(NOISE)
 
 
-def _valid_xyz(value: Any) -> bool:
-    """``validXYZ(coordinates)`` of ``savedResult``: 64 distinct points of three finite numbers."""
-    return (isinstance(value, list) and len(value) == 64
+def _valid_xyz(value: Any, count: int = 64) -> bool:
+    """``validXYZ(coordinates)`` of ``savedResult``: 64 distinct points of three finite numbers (``count`` of them:
+    a K-electrode layout's, plan 0005 slice 8)."""
+    return (isinstance(value, list) and len(value) == count
             and all(isinstance(point, list) and len(point) == 3 and _all_finite(point) for point in value)
-            and len({','.join(_js_string(v) for v in point) for point in value}) == 64)
+            and len({','.join(_js_string(v) for v in point) for point in value}) == count)
 
 
 # --- The service --------------------------------------------------------------------------------------------------
@@ -489,10 +528,12 @@ class ReceptionJobs:
             record = await call(design_reception_record, self.root, id, self.store)
         layout = _member(record, 'layout') if js_truthy(record) else None
         xyz = _member(layout, 'xyzMm') if js_truthy(layout) else None
+        # Python also takes a layout of 8 to 63 electrodes (plan 0005 slice 8, K2), which Node refuses here.
+        k_layout = js_truthy(record) and reception_electrode_count(record) is not None
         if (not js_truthy(record) or not _same(_member(record, 'status'), 'completed')
                 or not js_truthy(layout)
-                or js_truthy(_opt(_member(record, 'request'), 'electrode_count'))
-                or (isinstance(xyz, list) and len(xyz) != 64)
+                or (not k_layout and js_truthy(_opt(_member(record, 'request'), 'electrode_count')))
+                or (not k_layout and isinstance(xyz, list) and len(xyz) != 64)
                 or not _one_of(_member(record, 'dataset_id'), ('cache', 'strict_area', 'design_evaluation'))):
             raise ReceptionError(V2_LAYOUT)
         assert_independent_noise_parent(record)
@@ -603,8 +644,10 @@ class ReceptionJobs:
             raise ReceptionError(CACHE_MISMATCH)
         layout = _member(result, 'layout')
         regions = _opt(layout, 'regionIndices')
-        if (not _valid_xyz(_opt(layout, 'xyzMm')) or not _valid_xyz(_opt(layout, 'referenceXyzMm'))
-                or not isinstance(regions, list) or len(regions) != 64
+        # A result on a layout of 8 to 63 electrodes keeps its K points and K labels (plan 0005 slice 8).
+        count = _receiver_count(layout)
+        if (not _valid_xyz(_opt(layout, 'xyzMm'), count) or not _valid_xyz(_opt(layout, 'referenceXyzMm'))
+                or not isinstance(regions, list) or len(regions) != count
                 or _set_size(regions) not in (1, 2, 3, 4, 6)
                 or any(not jsjson.is_integer(region) or _number(region) < 0 or _number(region) >= _set_size(regions)
                        for region in regions)):
@@ -617,7 +660,7 @@ class ReceptionJobs:
         """``await savedResult(key, raw)``: the stored result of ``key`` for its original download, checked against
         the saved protocol, not today's model identity: the record verifies, its request is ``raw``'s, a v2 record
         re-derives ``key`` from its stored identity (which must hold a layout), its layout is 64 distinct points with
-        region labels, and the validator accepts it against the frozen layout. Raises ``ReceptionError`` with Node's
+        region labels (or 8 to 63, plan 0005 slice 8), and the validator accepts it against the frozen layout. Raises ``ReceptionError`` with Node's
         messages, the normalizer's and validator's errors, and what reading the record raises."""
         if not KEY.fullmatch(_js_string(key)):
             raise ReceptionError(INVALID_SAVED_KEY)

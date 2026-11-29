@@ -24,6 +24,9 @@ Known differences from Node, none of which reaches a key:
 - Warning texts carry Node's messages for Node's own errors, V8's for member reads of ``null`` and ``undefined``,
   and libuv's for system errors (``node_message``); a ``SyntaxError`` from a file that is not JSON carries Python's
   message.
+- A coordinate evaluation of 8 to 63 points (plan 0005 slices 3 and 4), which Node does not load, is listed with
+  ``electrode_count``, its number of points, before ``layout_key`` (``_design_listing``): its summary has no request
+  and no layout to count. A 64-point evaluation is listed as Node lists it.
 """
 from __future__ import annotations
 
@@ -98,6 +101,21 @@ class LibraryError(ValueError):
 
 
 # --- JavaScript values ------------------------------------------------------------------------------------------
+
+def _design_listing(record: dict) -> dict:
+    """The listing row of a coordinate evaluation (``design_reception_record`` with its layout key): its summary, with
+    ``electrode_count`` before ``layout_key`` for 8 to 63 points, so the interface's library, filters and searches
+    count its electrodes (plan 0005 slice 4; Python only, as Node refuses such a record). 64 points keep Node's row."""
+    listed = summary(record)
+    count = len(record['layout']['xyzMm'])
+    if count >= 64:
+        return listed
+    key = listed.pop('layout_key', UNDEFINED)
+    listed['electrode_count'] = count
+    if key is not UNDEFINED:
+        listed['layout_key'] = key
+    return listed
+
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -580,7 +598,7 @@ class Library:
                     continue
                 record = design_reception_record(self.root, key, self.store, conditions=True, with_layout_key=True)
                 if record:
-                    self.records[key] = summary(record)
+                    self.records[key] = _design_listing(record)
                 else:
                     self.records.pop(key, None)
                 self.loaded['coordinates:' + key] = stamp

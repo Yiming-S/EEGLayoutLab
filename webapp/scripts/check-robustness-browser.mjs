@@ -84,7 +84,7 @@ async function waitStudy(studyId, terminal = true) {
   throw new Error('Study did not reach a terminal state.');
 }
 async function draft(protocol, cases, title) {
-  if (!await page.locator('[data-study-design]').count()) { await fileInput(page, '导入64电极CSV或JSON').setInputFiles({ name: 'study-original.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)) }); await page.locator('[data-study-design]').waitFor(); }
+  if (!await page.locator('[data-study-design]').count()) { await fileInput(page, '导入8–64电极CSV或JSON').setInputFiles({ name: 'study-original.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)) }); await page.locator('[data-study-design]').waitFor(); }
   await label(page, '研究名称').fill(title); await label(page, '研究备注').fill('Browser acceptance: <b>plain text</b>');
   await label(page, '重复评估协议').selectOption(protocol);
   const countCases = () => page.getByLabel(new RegExp('^' + t('案例') + ' [0-9]+ ' + t('随机种子') + '$')).count();
@@ -136,8 +136,8 @@ try {
     assert.equal(requests.filter(entry => entry.transport === 'browser' && entry.method === 'POST' && entry.path === '/api/robustness-studies').length, 0); return { names: 64, original_points: 64, scientific_jobs: 0 };
   });
   await check('Invalid replacement files clear the prior valid design and duplicate cases are rejected before any POST', async () => {
-    await fileInput(page, '导入64电极CSV或JSON').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('not JSON') }); await page.getByRole('alert').waitFor(); assert.equal(await page.locator('[data-study-design]').count(), 0); assert.equal(await button(page, '保存研究草稿').isDisabled(), true);
-    await fileInput(page, '导入64电极CSV或JSON').setInputFiles({ name: 'study-original.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)) }); await page.locator('[data-study-design]').waitFor();
+    await fileInput(page, '导入8–64电极CSV或JSON').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('not JSON') }); await page.getByRole('alert').waitFor(); assert.equal(await page.locator('[data-study-design]').count(), 0); assert.equal(await button(page, '保存研究草稿').isDisabled(), true);
+    await fileInput(page, '导入8–64电极CSV或JSON').setInputFiles({ name: 'study-original.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)) }); await page.locator('[data-study-design]').waitFor();
     await button(page, '添加明确案例').click(); await page.getByLabel(`${t('案例')} 2 ${t('随机种子')}`, { exact: true }).fill('42'); await button(page, '保存研究草稿').click(); await page.getByText(t('案例的种子与半径组合不能重复'), { exact: true }).waitFor();
     await page.getByRole('button', { name: `${t('删除案例')} 2`, exact: true }).click(); return { invalid_file_cleared: true, duplicate_rejected: true, study_posts: 0 };
   });
@@ -173,7 +173,7 @@ try {
     await page.close(); page = await context.newPage(); await navigate('/robustness?study=' + gridStudy.id); await button(page, '编辑新的研究草稿').waitFor(); return { restored_names: 64, restored_points: 64, mutation_posts: 0 };
   });
   await check('Cancelling a saved draft retains both cancelled cases and never creates child receipts', async () => {
-    await button(page, '编辑新的研究草稿').click(); await fileInput(page, '导入64电极CSV或JSON').setInputFiles({ name: 'study-original.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)) }); await page.locator('[data-study-design]').waitFor(); cancelledStudy = await draft('noise_seeds', noiseInput.cases, 'Browser cancelled draft');
+    await button(page, '编辑新的研究草稿').click(); await fileInput(page, '导入8–64电极CSV或JSON').setInputFiles({ name: 'study-original.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)) }); await page.locator('[data-study-design]').waitFor(); cancelledStudy = await draft('noise_seeds', noiseInput.cases, 'Browser cancelled draft');
     const path = '/api/robustness-studies/' + cancelledStudy.id + '/cancel'; armed = { path, body: {} }; const [response] = await Promise.all([page.waitForResponse(value => new URL(value.url()).pathname === path && value.request().method() === 'POST'), button(page, '取消此研究').click()]); assert.equal(response.status(), 200);
     cancelledStudy = await waitStudy(cancelledStudy.id); assert.equal(cancelledStudy.status, 'cancelled'); assert.ok(cancelledStudy.cases.every(entry => entry.status === 'cancelled' && entry.receipt_id === null)); const value = await exportStudy(cancelledStudy, 'cancelled-study-export.json'); assert.ok(value.cases.every(entry => entry.cache === null && entry.cache_json === null)); await shot('04-draft-cancelled-en.png'); return { retained_cancelled_cases: 2, child_receipts: 0 };
   });

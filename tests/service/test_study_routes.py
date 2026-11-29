@@ -191,6 +191,47 @@ def test_a_study_is_a_draft_until_started_and_its_cases_run_as_coordinate_evalua
     assert not (root / 'results/web-service').exists()
 
 
+def test_k_point_studies_run_in_every_protocol_over_http(tmp_path):
+    """Plan 0005 slice 6: a study of a 16-point design is created, started and exported in each protocol; its
+    cases are 16-point coordinate evaluations on the stand-in worker (grid displacements with four 16-point trials),
+    the annotation keeps one name per point, and a source without names gets the nearest 10-05 labels."""
+    from eeglayoutlab.core.design_file import default_electrode_names
+
+    from .compute_support import DESIGN, SOURCE, STUDY_HEADS, names
+
+    root = study_compute_root(tmp_path / 'root')
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    design = {**DESIGN, 'name': 'K16 study', 'xyz_mm': DESIGN['xyz_mm'][:16], 'region_indices': [i % 4 for i in range(16)]}
+    cases = {'noise_seeds': [{'seed': 42, 'radius_mm': 6}, {'seed': 43, 'radius_mm': 6}],
+             'grid_displacements': [{'seed': 42, 'radius_mm': 3}, {'seed': 42, 'radius_mm': 10}],
+             'heads': [{'head_id': head, 'seed': 42, 'radius_mm': 6} for head in STUDY_HEADS]}
+    labels = names('K')[:16]
+    with studies(root, workspace) as (app, client):
+        for protocol, annotated in (('noise_seeds', {'electrode_names': labels}),
+                                    ('grid_displacements', {'electrode_names': labels, 'source_metadata': SOURCE}),
+                                    ('heads', {'source_metadata': SOURCE})):
+            draft = create(client, {'protocol': protocol, 'design': {**design, **annotated}, 'cases': cases[protocol]})
+            id = draft['id']
+            assert draft['status'] == 'draft' and draft['design'] == design
+            expected = annotated.get('electrode_names') or default_electrode_names(design['xyz_mm'])
+            assert draft['annotation']['electrode_names'] == expected
+            control(client, id, 'start')
+            done = settle(client, id)
+            assert done['status'] == 'completed' and done['aggregation']['completed_cases'] == 2, done
+            for case in done['cases']:
+                target = f'/api/design-evaluation/jobs/{case["receipt_id"]}?annotation_id={case["annotation_id"]}'
+                job = json_body(client.get(target))['job']
+                assert job['status'] == 'completed' and job['request']['design'] == design
+                assert job['electrode_annotation']['electrode_names'] == expected
+                result = job['result']
+                assert len(result['evaluated_xyz_mm']) == 16
+                assert [len(trial['xyz_mm']) for trial in result['trials']] == ([16] * 4 if protocol == 'grid_displacements'
+                                                                                 else [])
+            exported = client.get(f'{S}/{id}/export')
+            assert exported.status_code == 200 and len(json_body(exported)['cases']) == 2
+
+
 # --- The middleware --------------------------------------------------------------------------------------------------
 
 def test_the_study_paths_keep_nodes_order_statuses_messages_and_headers(site):

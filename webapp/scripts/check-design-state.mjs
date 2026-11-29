@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { NOISE_MODEL_PRESETS, noiseModelId } from '../contracts/scientific-options.mjs';
+import { ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, noiseModelId, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import assert from 'node:assert/strict';
 import { designViewState } from '../features/design/design-state.ts';
 import { inCatalogOrder, requestKey } from '../lib/local-compute.ts';
@@ -90,7 +90,7 @@ async function controller(t, search) {
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, inCatalogOrder, exactScenarioPreset, NOISE_MODEL_PRESETS, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
+      requestKey, inCatalogOrder, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
       apiJson, readLibraryRecord: (id, options) => apiJson('/api/local-compute/library/' + id, options),
       saveRecordLabel: async () => { throw new Error('Unexpected record label'); },
     },
@@ -109,6 +109,7 @@ void test('real design controller restores area records and creates the same rad
   assert.equal(harness.current.layout, source.layout);
   assert.equal(harness.current.metrics, source.metrics);
   assert.equal(harness.current.receptionId, source.id);
+  assert.equal(harness.current.editorId, source.id);
   await harness.act(state => state.startRadius());
   assert.equal(view(harness.current).phase, 'draft');
   assert.deepEqual(harness.current.request, request);
@@ -134,6 +135,7 @@ void test('real controller keeps scientific objects and URL parameters while rej
   assert.equal(harness.current.geometry, result.geometry);
   assert.equal(Object.is(harness.current.layout.xyzMm[0][1], -0), true);
   assert.equal(harness.current.receptionId, job.key);
+  assert.equal(harness.current.editorId, job.key);
   await harness.act(state => state.setAR(72));
   assert.equal(JSON.stringify({ request: harness.current.request, result, job }), before);
   const sameResultURL = new URL(harness.current.here, 'http://localhost');
@@ -150,4 +152,27 @@ void test('real controller keeps scientific objects and URL parameters while rej
   assert.equal(new URL(harness.current.here, 'http://localhost').searchParams.get('radius'), '40');
   assert.equal(JSON.stringify(result), JSON.stringify(job.result));
   assert.equal(calls.length, 2);
+});
+
+void test('a completed search of 8 to 63 electrodes offers the electrode editor and signal simulation, and correlated noise neither', async t => {
+  // Plan 0005 slices 7 and 8: the editor and signal simulation take layouts of 8 to 64 electrodes under independent noise.
+  const { harness } = await controller(t, `?from=${source.id}&ar=87`);
+  await harness.act(state => state.startRadius());
+  await harness.act(state => state.selectElectrodeCount(8));
+  const complete = async (key, current) => {
+    const layout = { ...source.layout, xyzMm: source.layout.xyzMm.slice(0, 8), regionIndices: source.layout.regionIndices.slice(0, 8) };
+    const result = { status: 'completed', request: { ...current }, layout, metrics: source.metrics, geometry: source.geometry };
+    await harness.act(state => { state.setComputed(result); state.setStatus({ id: 'task-' + key, key, request: { ...current }, status: 'completed', cached: true, result, progress: 1 }); });
+  };
+  assert.equal(harness.current.request.electrode_count, 8);
+  await complete('c'.repeat(64), harness.current.request);
+  assert.equal(harness.current.savedId, 'c'.repeat(64));
+  assert.equal(harness.current.editorId, 'c'.repeat(64));
+  assert.equal(harness.current.receptionId, 'c'.repeat(64));
+  await harness.act(state => state.selectNoiseModel('spatial_20'));
+  assert.ok(harness.current.request.noise_model);
+  await complete('d'.repeat(64), harness.current.request);
+  assert.equal(harness.current.savedId, 'd'.repeat(64));
+  assert.equal(harness.current.editorId, null);
+  assert.equal(harness.current.receptionId, null);
 });

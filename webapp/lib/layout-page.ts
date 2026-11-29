@@ -1,4 +1,4 @@
-import type { SavedSummary } from './local-library';
+import { listedElectrodeCount, recordAnnotationId, type SavedSummary } from './local-library.ts';
 import { protocolName, recordAllocationLabel, recordConditionLabels, recordElectrodeLabel, recordNoiseLabel, recordObjectiveLabel } from './ui-language.ts';
 
 /** Address of a layout's page: by its layout key, or by one of its records (the page finds the key). */
@@ -6,6 +6,37 @@ export function layoutHref(target: { key: string } | { id: string }, ar = 90) {
   const q = new URLSearchParams('key' in target ? { key: target.key } : { id: target.id });
   q.set('ar', String(ar));
   return '/layout?' + q.toString();
+}
+
+/**
+ * Whether a layout's page offers "evaluate under other conditions · offset test" (`/decision?a=<id>`): a completed
+ * layout whose coordinates the comparison page re-evaluates and offset-tests, a valid design (`tryComparisonDesign`):
+ * 8 to 63 electrodes under decision K4 in any allocation, or a balanced 64 (plan 0005 slice 5). A listing row has no
+ * layout, but what it says decides the same: of the layouts the service saves, the adaptive 64-electrode search is the
+ * only one that is no design (its regions are not balanced), and its request says so; a search of 8 to 63 electrodes
+ * names its count in its request, a coordinate evaluation of 8 to 63 points in `electrode_count`. A record without a
+ * layout is not completed. Other layouts' page offers the comparison with another layout only.
+ */
+export function offersConditionTests(record: SavedSummary) {
+  return ['strict_area', 'cache', 'design_evaluation'].includes(record.dataset_id) && record.status === 'completed'
+    && !(record.request?.allocation_mode === 'adaptive' && listedElectrodeCount(record) === 64);
+}
+
+/**
+ * A layout page's link to the comparison page (`decision`, i.e. `decisionHref([record.id], …)`, behind "evaluate under
+ * other conditions · offset test" and "compare with another layout") with the electrode names the page was opened
+ * with. A layout of 8 to 63 electrodes is evaluated and offset-tested with one name per electrode (plan 0005 slices 4
+ * and 5), and the comparison page reads a record's names only when its address names the annotation; so when the
+ * page's own address (`pageHref`) names one for this record (`annotation_id`, as the coordinate page's "open the
+ * layout's page" gives it), the link carries it as `annotation_a`. Without it the comparison page would name the
+ * electrodes with the default 10-05 labels. A 64-electrode layout keeps its link: unnamed, it goes out as a bare request.
+ */
+export function withLayoutNames(decision: string, record: SavedSummary, pageHref: string) {
+  const annotation = listedElectrodeCount(record) < 64 ? recordAnnotationId(pageHref, record.id) : undefined;
+  if (!annotation) return decision;
+  const url = new URL(decision, 'http://localhost');
+  url.searchParams.set('annotation_a', annotation);
+  return url.pathname + url.search + url.hash;
 }
 
 /** Nominal evaluations first, then robustness, then other conditions. */

@@ -85,9 +85,9 @@ HELP = """EEGLayoutLab command line
   eeglayoutlab design FILE... [--name NAME] [--regions 1|2|3|4|6] [--unit mm|cm|m] --out DESIGN.json
       Build a design of 8–64 electrodes from coordinate files: a BIDS pair (Ernie native, MNI,
       or a head frame such as CapTrak with NAS/LPA/RPA landmarks), an MNE .elc or EEGLAB .sfp
-      file, a 10-05 name list, the layout CSV, a design JSON, or a completed 8–64-channel
-      search run. Head-frame, .elc and .sfp coordinates are registered onto Ernie's scalp by
-      their landmarks.
+      file, a 10-05 name list, the layout CSV, a design JSON, or a completed search run of
+      8–63 channels or of 64 balanced channels (a 64-point design is balanced). Head-frame,
+      .elc and .sfp coordinates are registered onto Ernie's scalp by their landmarks.
       --regions assigns balanced spatial regions (at least 2 electrodes each) to files without
       a region column;
       --unit gives the unit of an .sfp file, which declares none.
@@ -100,11 +100,12 @@ HELP = """EEGLayoutLab command line
   eeglayoutlab evaluate REQUEST.json... --out-dir DIR
   eeglayoutlab evaluate --design DESIGN.json --radius 6 --seed 42
       [--action evaluate|perturb] [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
-      [--conductivity skull_x0.5|skull_x2] [--head HEAD_ID] [--robustness standard/1]
+      [--conductivity skull_x0.5|skull_x2] [--head HEAD_ID] [--robustness standard/1|standard/2]
       [--data-prior PRIOR.json] --out-dir DIR
-      Score fixed coordinates (8–64 electrodes), as /api/design-evaluation does. --robustness adds
-      electrode dropout, unequal electrode noise and cap re-placement (evaluate on Ernie only).
-      --action perturb and --robustness need 64 electrodes.
+      Score fixed coordinates (8–64 electrodes), as /api/design-evaluation does. --action perturb
+      moves every electrode to a distinct bank node within --radius (3, 6 or 10 mm; Ernie only).
+      --robustness adds electrode dropout, unequal electrode noise and cap re-placement (evaluate
+      on Ernie only): standard/1 for 64 electrodes, standard/2 for 8–63.
       --data-prior applies a prior from the prior command (replaces --noise; Ernie only).
 
   eeglayoutlab search REQUEST.json... [--data-prior PRIOR.json] --out-dir DIR
@@ -172,7 +173,7 @@ def add_commands(commands: Any) -> None:
     evaluate.add_argument('--noise', metavar='PRESET')
     evaluate.add_argument('--conductivity', metavar='SCENARIO')
     evaluate.add_argument('--head', metavar='HEAD_ID')
-    evaluate.add_argument('--robustness', metavar='standard/1')
+    evaluate.add_argument('--robustness', metavar='standard/1|standard/2')
     evaluate.add_argument('--data-prior', metavar='PRIOR.json')
     evaluate.add_argument('--root', metavar='DIR')
     evaluate.add_argument('--python', metavar='PATH')

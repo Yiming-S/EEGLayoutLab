@@ -4,7 +4,7 @@ import { NOISE_MODEL_PRESETS, normalizeDataPrior } from '../../contracts/scienti
 import { useLanguage } from '@/components/language-provider';
 
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { followTask, submitTask, cancelTask, isTaskRunning, type TaskConnection, apiFetch } from '@/client/task-client';
 
@@ -20,12 +20,15 @@ import {
   jointDecisionThresholds,
   parseDecisionThresholds,
   decisionHref,
+  defaultElectrodeNames,
+  DESIGN_ELECTRODES,
   exportDesign,
-  tryExportDesign,
+  tryComparisonDesign,
   designSubmission,
   isConductivityScenario,
   isPerturbationRadius,
   restoreDesignEvaluation,
+  robustnessProtocol,
   validateDesign,
   qualification,
   type ElectrodeDesign,
@@ -42,6 +45,16 @@ function evaluationIdentity(value: { action: string; design: unknown; radius_mm?
     noise: value.prior ? '' : value.noise, scenario: evaluate ? value.scenario : '', robustness: evaluate && !value.scenario && value.robustness, prior: value.prior });
 }
 
+/**
+ * A design of 8 to 63 points always carries one name per point (plan 0005 slice 4): its own, else the nearest unused
+ * 10-05 cap labels, which the page shows, lets the user edit and submits with an evaluation or an offset test (slice
+ * 5). A 64-point design is kept as it is.
+ */
+function namedDesign(design: ElectrodeDesign): ElectrodeDesign {
+  return design.xyz_mm.length < DESIGN_ELECTRODES && !design.electrode_names
+    ? { ...design, electrode_names: defaultElectrodeNames(design.xyz_mm) } : design;
+}
+
 export function useDecisionController(
   mode: 'compare' | 'coordinates' = 'compare',
 ) {
@@ -56,8 +69,9 @@ export function useDecisionController(
   const [draftNotice, setDraftNotice] = useState('');
   const [returnTo, setReturnTo] = useState('');
   const [thresholds, setThresholds] = useState<DecisionThresholds>(jointDecisionThresholds());
-  const [imported, setImported] = useState<ElectrodeDesign | null>(null),
+  const [imported, setImportedState] = useState<ElectrodeDesign | null>(null),
     [importError, setImportError] = useState('');
+  const setImported = (value: ElectrodeDesign | null) => setImportedState(value && namedDesign(value));
   const [pollRevision, setPollRevision] = useState(0);
   const [connection, setConnection] = useState<TaskConnection>('connected');
   const alive = useRef(true);
@@ -202,7 +216,7 @@ export function useDecisionController(
         }
         const saved = rows.find(row => row.saved);
         if (saved?.saved) {
-          const { design, action, radius_mm, seed, noise_model_id, conductivity_scenario, robustness: robust, data_prior, result } = saved.saved;
+          const { action, radius_mm, seed, noise_model_id, conductivity_scenario, robustness: robust, data_prior, result } = saved.saved, design = namedDesign(saved.saved.design);
           setImported(design); setTestTarget('import'); setAction(action); setRadius(radius_mm); setSeed(seed); setNoiseModelId(noise_model_id); setScenarioId(conductivity_scenario); setRobustness(robust);
           setDataPrior(data_prior ?? null); setDataPriorSource('');
           setJobIdentity(evaluationIdentity({ action, design, radius_mm, seed, noise: noise_model_id, scenario: conductivity_scenario, robustness: robust, prior: data_prior ?? null }));
@@ -217,6 +231,11 @@ export function useDecisionController(
     return () => controller.abort();
   }, [ids, ready, annotationRefs, restoredRecord]);
   const shown = records.filter((r) => ids.includes(r.id));
+  // The comparison page's link to the coordinate page names record A; for a layout of 8 to 63 electrodes it also carries
+  // the electrode names A was opened with (`annotation_a`), so a saved K evaluation reopens there with them rather than
+  // with the default 10-05 labels (plan 0005 slice 5). A 64-electrode record keeps its link.
+  const first = records.find((r) => r.id === ids[0]);
+  const coordinateNames = mode === 'compare' && first?.layout && first.layout.xyzMm.length < DESIGN_ELECTRODES ? annotationRefs[first.id] : undefined;
   const loaded =
     ready && ids.filter(Boolean).every((id) => shown.some((r) => r.id === id));
   const choices = library?.records.filter(canCompareRecord) ?? [];
@@ -224,11 +243,17 @@ export function useDecisionController(
   const targetRecord = shown.find(
     (r) => r.id === ids[testTarget === 'b' ? 1 : 0],
   );
-  const design =
-    testTarget === 'import'
-      ? imported
-      : tryExportDesign(targetRecord);
-  const requestIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness, prior: dataPrior });
+  // A saved layout is re-evaluated and offset-tested when it is a valid design (`tryComparisonDesign`, the pair cards'
+  // rule): 8 to 63 points, named as above, or a balanced 64 (plan 0005 slice 5).
+  const savedDesign = useMemo(() => {
+    const value = tryComparisonDesign(targetRecord);
+    return value && namedDesign(value);
+  }, [targetRecord]);
+  const design = testTarget === 'import' ? imported : savedDesign;
+  // Session robustness and position offsets take every design: a 64-point one is evaluated under standard/1, one of 8
+  // to 63 points under standard/2 (plan 0005 slice 6, decision K5), which `designSubmission` picks by the point count.
+  const robust = robustness;
+  const requestIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness: robust, prior: dataPrior });
   const result =
     jobIdentity === requestIdentity && job?.status === 'completed'
       ? job.result
@@ -283,6 +308,11 @@ export function useDecisionController(
         if (request.action !== 'evaluate' && request.action !== 'perturb') return;
         let restored: ElectrodeDesign, prior: DataPrior | undefined;
         try { restored = validateDesign(request.design); prior = normalizeDataPrior(request.data_prior) as DataPrior | undefined; } catch { return; }
+        // The request has no names; a K design gets back the names it was submitted with, when the job carries them.
+        if (restored.xyz_mm.length < DESIGN_ELECTRODES) {
+          try { restored = validateDesign({ ...restored, electrode_names: active.electrode_annotation?.electrode_names }); } catch { /* default names below */ }
+          restored = namedDesign(restored);
+        }
         const noise = NOISE_MODEL_PRESETS.find((preset) => JSON.stringify(preset.value ?? null) === JSON.stringify(request.noise_model ?? null))?.id ?? 'iid';
         const scenario = request.action === 'evaluate' ? (request.conductivity_scenario ?? '') : '';
         // A job whose scenario this page does not offer cannot be shown with its conditions.
@@ -290,7 +320,7 @@ export function useDecisionController(
         setImported(restored); setTestTarget('import');
         if (isPerturbationRadius(request.radius_mm)) setRadius(request.radius_mm);
         if (typeof request.seed === 'number') setSeed(request.seed);
-        const robust = request.action === 'evaluate' && request.robustness === 'standard/1';
+        const robust = request.action === 'evaluate' && request.robustness === robustnessProtocol(restored.xyz_mm.length);
         setAction(request.action); setNoiseModelId(noise); setScenarioId(scenario); setRobustness(robust); setDataPrior(prior ?? null); setDataPriorSource('');
         setJobIdentity(evaluationIdentity({ action: request.action, design: restored, radius_mm: request.radius_mm, seed: request.seed, noise, scenario, robustness: robust, prior: prior ?? null }));
         setJob(active); setPollRevision((value) => value + 1);
@@ -320,7 +350,7 @@ export function useDecisionController(
   const computing = busy || (isTaskRunning(job) && connection !== 'blocked');
   async function runEvaluation(action: 'evaluate' | 'perturb') {
     if (!design || computing) return;
-    const submittedIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness, prior: dataPrior });
+    const submittedIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness: robust, prior: dataPrior });
     setAction(action);
     setBusy(true);
     setComputeError('');
@@ -328,7 +358,7 @@ export function useDecisionController(
       const controller = new AbortController();
       requestController.current = controller;
       const data = await submitTask<{ job: DesignJob }>('design-evaluation',
-        designSubmission(design, action, radius, seed, noiseModel, scenarioId || undefined, robustness, dataPrior ?? undefined), { signal: controller.signal, errorMessage: '计算未启动' });
+        designSubmission(design, action, radius, seed, noiseModel, scenarioId || undefined, robust, dataPrior ?? undefined), { signal: controller.signal, errorMessage: '计算未启动' });
       if (!alive.current) return;
       setConnection('connected');
       setPollRevision(value => value + 1);
@@ -403,6 +433,7 @@ export function useDecisionController(
     showEvaluated,
     setShowEvaluated,
     here,
+    coordinateNames,
     shown,
     loaded,
     choices,

@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils';
 const Head = lazy(() => import('@/components/cluster-head-viewer').then((m) => ({ default: m.ClusterHeadViewer })));
 export default function DesignWorkspace() {
   const { tx, locale } = useLanguage();
-  const { error, ready, ar, comparison, here, savedId, receptionId, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, currentStatus } = useDesignController();
+  const { error, ready, ar, comparison, here, savedId, receptionId, editorId, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, currentStatus } = useDesignController();
   const computationRef = useRef<HTMLDivElement>(null);
   const state = designViewState({ ready, error, editing, hasLayout: !!layout, hasChoice: !!choice, currentStatus });
   const radiusRatio = Math.max(0, Math.min(1, (radius - 15) / (80 - 15)));
@@ -168,7 +168,7 @@ export default function DesignWorkspace() {
                 <span aria-hidden className={cn('size-2 rounded-full', layout ? 'bg-success' : 'bg-primary/60')} />
                 {tx(layout ? editing ? '已生成并评估的布局' : '总面积上限原记录 · 未修改点位' : choice ? '布局示意（非计算结果）' : '请先选择各区域部位')}
               </p>
-              {receptionId && layout?.regionPatchVertexIndices && <a className={buttonVariants({ size: 'sm' })} href={editorLink(receptionId, ar)}>{tx('编辑此布局的电极 →')}</a>}
+              {editorId && layout?.regionPatchVertexIndices && <a className={buttonVariants({ size: 'sm' })} href={editorLink(editorId, ar)}>{tx('编辑此布局的电极 →')}</a>}
             </div>
             {tx(choice || !editing ? <Suspense fallback={<div className="lab-panel min-h-[520px]">{tx("加载三维头部…")}</div>}><Head compact regionCount={count} allocation={actualAllocation} domainMode={!editing ? source?.mode.includes('whole') ? 'whole_surface' : 'low_hair' : choice!.mode} maskCodes={editing ? choice?.maskCodes : undefined} radiusCm={!editing ? (geometry?.common_graph_radius_mm ?? 35) / 10 : radius / 10} recordedLayout={layout ?? undefined} /></Suspense> : <div className="lab-panel min-h-[400px] grid place-items-center text-muted-foreground">{tx("选择位置组合后显示示意预览")}</div>)}
             {tx(geometry && <div className="mt-3 rounded-xl border border-border/80 bg-card/95 px-4 py-3 text-xs leading-6 text-ink-soft shadow-2xs font-mono tabular-nums">{tx("实际 ")}{tx(geometry.union_connected_component_count)} {tx(" 个分离区域 · 实际共用表面半径 ")}{tx(geometry.common_graph_radius_mm.toFixed(2))} {tx(" mm · 总面积 ")}{tx(geometry.union_area_cm2.toFixed(2))} {tx(" cm² · 最小电极直线间距 ")}{tx(geometry.minimum_chord_distance_mm.toFixed(2))} mm</div>)}
@@ -183,9 +183,9 @@ export default function DesignWorkspace() {
             <a className={buttonVariants({ size: 'sm', variant: 'outline' })} href={`/decision?a=${savedId}&ar=${ar}&thresholdMode=joint&returnTo=${encodeURIComponent(here)}#compare-pick`}>{tx('与另一个布局对比')}</a>
             {receptionId && <a className={buttonVariants({ size: 'sm', variant: 'outline' })} href={sourceExperimentLink(receptionId, ar, here)}>{tx('用同一脑源测试这个布局')}</a>}
             <span className="text-sm text-muted-foreground">{tx(receptionId ? '布局详情汇总这个布局在各条件下的评价；信号仿真对照标准64的时间波形与重建，加入模拟心电和眼电。'
-              : activeChannelTotal !== 64 ? '布局详情汇总这个布局在各条件下的评价并支持双栏对比；信号仿真与电极编辑仅适用于默认协议下的64导布局。'
                 : '布局详情汇总这个布局在各条件下的评价。空间相关噪声或数据先验下搜索的布局不进入信号仿真。')}</span>
-          </> : <span className="text-sm text-muted-foreground">{tx('计算出完整布局后，可打开布局详情、加入方案对比，或在64导默认协议下用同一脑源测试。')}</span>}
+          </> : <span className="text-sm text-muted-foreground">{tx(activeChannelTotal === 64 ? '计算出完整布局后，可打开布局详情、加入方案对比，或在64导默认协议下用同一脑源测试。'
+            : '计算出完整布局后，可打开布局详情、加入方案对比，或在默认协议下用同一脑源测试。')}</span>}
         </section>
         <p className="mt-5 text-sm text-muted-foreground"><a className="font-medium text-primary underline underline-offset-4" href={comparison}>{tx(source?.dataset_id === 'strict_area' ? '返回来源比较' : '查看已有结果')}</a> {tx(" · 新半径方案不会加入固定面积曲线；在")}<a className="font-medium text-primary underline underline-offset-4" href={'/library?ar=' + ar}>{tx("计算记录")}</a>{tx("中查看。")}</p>
       </>)}

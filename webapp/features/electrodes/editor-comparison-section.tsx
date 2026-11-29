@@ -126,6 +126,7 @@ function EditedDeltaBar({
 export function EditorComparisonSection({
   result,
   activeCount,
+  parentCount,
   ar,
   cached,
   exportResult,
@@ -133,6 +134,8 @@ export function EditorComparisonSection({
 }: {
   result: EditorResult | null | undefined;
   activeCount: number;
+  /** The parent's electrode count: 64, or 8 to 63 (plan 0005 slice 7). */
+  parentCount: number;
   ar: number;
   cached?: boolean;
   exportResult: () => void;
@@ -162,7 +165,7 @@ export function EditorComparisonSection({
         </h2>
         {result && (
           <span className="text-xs text-muted-foreground">
-            {tx('原始64点竖线对照')} · τ {ar}%
+            {tx(`原始${parentCount}点竖线对照`)} · τ {ar}%
           </span>
         )}
       </div>
@@ -184,7 +187,7 @@ export function EditorComparisonSection({
                   <th className="p-3">{tx('评价指标')}</th>
                   {[
                     '标准全头64导',
-                    '原始区域布局 · 64点',
+                    `原始区域布局 · ${parentCount}点`,
                     `编辑布局 · ${activeCount}点`,
                     '相对原布局变化',
                   ].map((t) => (

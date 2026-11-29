@@ -130,8 +130,15 @@ export function combinedTrace(
     return { brain: b, artifact, mixed: b + artifact + noise[channel][t] };
   });
 }
-export function sourceExperimentLink(id: string, ar: number, returnTo: string) {
-  return `/reception?record=${id}&ar=${ar}&returnTo=${encodeURIComponent(returnTo)}`;
+/**
+ * The reception page's address for a record read with saved electrode names (`annotation_id`): only a layout of 8 to
+ * 63 electrodes carries them (plan 0005 slice 8), and the page names its candidate channels with them; a 64-point
+ * layout keeps its link.
+ */
+export const receptionNamesParameter = (count: number, annotation: string | null | undefined) =>
+  count < 64 && annotation && /^[a-f0-9]{64}$/.test(annotation) ? '&annotation_id=' + annotation : '';
+export function sourceExperimentLink(id: string, ar: number, returnTo: string, names = '') {
+  return `/reception?record=${id}&ar=${ar}${names}&returnTo=${encodeURIComponent(returnTo)}`;
 }
 export function sourceBackLink(back: string, ar: number) {
   const url = new URL(back, 'http://localhost');

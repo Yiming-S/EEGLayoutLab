@@ -14,7 +14,8 @@ carries.
 The requests and results are check-electrode-editor.mjs's (``prepare``, ``evaluate``, ``prepare_result``,
 ``evaluate_result``). ``FAKE_WORKER`` stands in for ``scripts/electrode_editor.py``: it reads ``{request, parent}``
 and answers with a result the validator accepts, or, as ``R/editor-mode.txt`` says, fails, holds or echoes another
-request.
+request. A parent of 8 to 63 points (plan 0005 slice 7, ``k_parents``) prepares with one original index per point
+and its whole record as the echo, as the worker gives it.
 
 The parity of the run path: ``parity_cases`` builds the case roots and scripts, ``run_node`` runs Node's own
 ``ElectrodeEditorService`` over them (``parity/editor_run.mjs``, mode ``runs``) and ``run_python`` runs
@@ -278,13 +279,14 @@ if mode == 'hold':
     time.sleep(%(hold)d)
 layout = parent['layout']
 labels, xyz = layout['regionIndices'], layout['xyzMm']
+count = len(xyz)  # 64, or a parent of 8 to 63 (plan 0005 slice 7), which is echoed whole, as the worker echoes it
 if request['action'] == 'prepare':
     regions = parent['region_count']
     result = {'schema': 'electrode-editor/1', 'status': 'completed', 'request': request,
-              'parent': {'id': parent['id'], 'region_count': regions, 'label': parent['label']},
-              'original_indices': list(range(64)),
-              'regions': [{'bank_indices': [i for i in range(64) if labels[i] == r],
-                           'xyz_mm': [xyz[i] for i in range(64) if labels[i] == r]} for r in range(regions)]}
+              'parent': {'id': parent['id'], 'region_count': regions, 'label': parent['label']} if count == 64 else parent,
+              'original_indices': list(range(count)),
+              'regions': [{'bank_indices': [i for i in range(count) if labels[i] == r],
+                           'xyz_mm': [xyz[i] for i in range(count) if labels[i] == r]} for r in range(regions)]}
 else:
     metrics = json.loads(%(metrics)r)
     active = [i for i, slot in enumerate(request['slots']) if slot['enabled']]
@@ -436,8 +438,9 @@ def parity_cases(base: Path, parents: dict) -> list[dict]:
         ['submit', evaluate(ids['cache'], STALE)], ['lookup', evaluate(ids['cache'], STALE)],
         ['submit', evaluate(ids['cache-spatial'], STALE)], ['submit', evaluate(ids['missing'], STALE)],
         ['submit', evaluate(ids['cache-geometry'], digests['cache-geometry'])],
-        # The protocol's own refusals.
-        ['submit', {**p, 'seed': 2026}], ['submit', {**e, 'seed': 2027}], ['submit', {**e, 'slots': e['slots'][1:]}],
+        # The protocol's own refusals (7 slots: Python takes 8 to 64 since plan 0005 slice 7, and refuses 8 to 63 for
+        # this 64-electrode parent in the context, test_editor_k.py).
+        ['submit', {**p, 'seed': 2026}], ['submit', {**e, 'seed': 2027}], ['submit', {**e, 'slots': e['slots'][:7]}],
         ['submit', evaluate(ids['cache'], digests['cache'], tuple(range(63)))], ['submit', {'action': 'other'}],
         ['submit', None], ['lookup', []], ['jobs'],
         # The strict report rewritten in place (same size and times): the library keeps what it read, the input

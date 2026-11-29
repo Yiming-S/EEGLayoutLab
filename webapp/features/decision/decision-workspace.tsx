@@ -55,6 +55,7 @@ export default function DecisionPage({
     showEvaluated,
     setShowEvaluated,
     here,
+    coordinateNames,
     shown,
     loaded,
     choices,
@@ -78,10 +79,10 @@ export default function DecisionPage({
     (r) => r.id === ids[testTarget === 'b' ? 1 : 0],
   );
   // Every coordinate evaluation is a library record (labelled with its conditions);
-  // signal simulation takes only the default protocol.
+  // signal simulation takes only the default protocol, for designs of 8 to 64 electrodes (plan 0005 slice 8).
   const savedEvaluation = !!result && action === 'evaluate';
   const simulationReady =
-    savedEvaluation && noiseModelId === 'iid' && !scenarioId && !dataPrior;
+    savedEvaluation && noiseModelId === 'iid' && !scenarioId && !dataPrior && !!design;
 
   return (
     <main className="lab-page">
@@ -100,7 +101,7 @@ export default function DecisionPage({
             mode === 'coordinates' && testTarget === 'import' && !savedEvaluation
               ? 'draft'
               : 'saved',
-          channels: mode === 'coordinates' && design ? 64 : undefined,
+          channels: mode === 'coordinates' && design ? design.xyz_mm.length : undefined,
         }}
         arPercent={thresholds.field}
         returnHref={
@@ -119,7 +120,7 @@ export default function DecisionPage({
               {tx(
                 mode === 'coordinates'
                   ? '导入外部坐标结合场景/fMRI先验进行有限元评价，或通过受试者头围与正侧面头型照片标定生成个体专属电极方案。'
-                  : '选择两个已保存布局（支持8–64导及跨区自适应配额），并排核对约束、空间分布与三项保留率；64导均衡方案还可检查网格位置偏移。',
+                  : '选择两个已保存布局（支持8–64导及跨区自适应配额），并排核对约束、空间分布与三项保留率；8–63导布局和64导均衡方案还可检查网格位置偏移。',
               )}
             </p>
           </div>
@@ -226,6 +227,7 @@ export default function DecisionPage({
           showEvaluated={showEvaluated}
           setShowEvaluated={setShowEvaluated}
           here={here}
+          coordinateNames={coordinateNames}
           job={job}
           computeError={computeError}
           requestIdentity={requestIdentity}

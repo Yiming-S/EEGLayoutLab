@@ -71,7 +71,10 @@ def _robustness_absent(value: Any) -> Any:
     return None if value is None or value is False or (isinstance(value, str) and value == '') else value
 
 
-Robustness = Annotated[Literal['standard/1'] | None, BeforeValidator(_robustness_absent)]
+# Session-robustness protocols: Node's standard/1 for 64-point designs; standard/2 for designs of 8 to 63 points (plan
+# 0005 slice 6, decision K5), which the design-evaluation request checks against the design's point count.
+ROBUSTNESS_PROTOCOLS = ('standard/1', 'standard/2')
+Robustness = Annotated[Literal[ROBUSTNESS_PROTOCOLS] | None, BeforeValidator(_robustness_absent)]  # type: ignore[valid-type]
 
 
 def _four_significant_digits(value: float) -> float:

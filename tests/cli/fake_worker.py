@@ -32,9 +32,19 @@ def _balanced_regions(region_count: int) -> list[int]:
     return [r for r, sz in enumerate(sizes) for _ in range(sz)]
 
 
-def _robustness_block() -> dict[str, Any]:
+def _robustness_block(points: int = 64) -> dict[str, Any]:
     def summ(med: float, count: int) -> dict[str, Any]:
         return {'median': med, 'p10': med - 0.02, 'minimum': med - 0.05, 'count': count}
+
+    if points < 64:  # standard/2 (plan 0005 slice 6): one single removal per electrode, two random levels
+        block = _robustness_block()
+        block['protocol'] = 'standard/2'
+        block['dropout']['single']['candidate'] = [0.95] * points
+        block['dropout']['random'] = [
+            {'removed': removed, 'reference_removed': (128 * removed + points) // (2 * points), 'draws': 32,
+             'candidate': summ(0.92 - 0.01 * i, 32), 'reference': summ(0.96 - 0.01 * i, 32)}
+            for i, removed in enumerate((-(-points // 8), -(-points // 4)))]
+        return block
 
     return {
         'protocol': 'standard/1',
@@ -146,8 +156,9 @@ def _design_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
         for t_idx in range(4):
             moved_xyz = [[p[0] + 1.0, p[1], p[2]] for p in xyz]
             dists = []
-            for a in range(64):
-                for b in range(a + 1, 64):
+            count = len(moved_xyz)  # one moved point per design point: 64, or K (plan 0005 slice 5)
+            for a in range(count):
+                for b in range(a + 1, count):
                     dx = moved_xyz[a][0] - moved_xyz[b][0]
                     dy = moved_xyz[a][1] - moved_xyz[b][1]
                     dz = moved_xyz[a][2] - moved_xyz[b][2]
@@ -157,7 +168,7 @@ def _design_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
                 'status': 'completed',
                 'requested_xyz_mm': moved_xyz,
                 'xyz_mm': moved_xyz,
-                'candidate_bank_indices': list(range(t_idx, t_idx + 64)),
+                'candidate_bank_indices': list(range(t_idx, t_idx + count)),
                 'region_indices': list(request['design']['region_indices']),
                 'minimum_chord_distance_mm': min(dists),
                 'actual_max_mm': 1.0,
@@ -194,7 +205,7 @@ def _design_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
         },
     }
     if request.get('robustness'):
-        out['robustness'] = _robustness_block()
+        out['robustness'] = _robustness_block(len(xyz))
     return out
 
 

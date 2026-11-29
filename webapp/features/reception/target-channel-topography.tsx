@@ -8,6 +8,7 @@ import {
   type SourceCondition,
   type SourceResult,
 } from '@/lib/source-reception';
+import { candidateChannelCount, candidateShortLabel } from '@/lib/reception-channels';
 
 export const pct = (n: number | null | undefined) =>
   n == null ? '指标无法计算' : `${(n * 100).toFixed(2)}%`;
@@ -189,6 +190,8 @@ export function TargetChannelTopography({
 }) {
   const { tx } = useLanguage();
   const clipId = useId();
+  // The reconstruction targets are the 64 standard positions; the candidate is named by its own count (plan 0005 slice 8).
+  const count = candidateChannelCount(result);
   const [mapMode, setMapMode] = useState<'candidate' | 'delta'>('candidate');
   const [smoothField, setSmoothField] = useState(true);
   const channelScores = useMemo(
@@ -227,7 +230,7 @@ export function TargetChannelTopography({
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                {tx('自定义64解释率')}
+                {tx(`自定义${count}解释率`)}
               </button>
               <button
                 type="button"
@@ -336,7 +339,7 @@ export function TargetChannelTopography({
                 onClick={() => onSelectChannel(index)}
               >
                 <title>
-                  {`${pt.name} · ${tx('自定义64')} ${tx(pct(sc.cand))} · ${tx('标准64')} ${tx(pct(sc.base))}`}
+                  {`${pt.name} · ${tx(candidateShortLabel(count))} ${tx(pct(sc.cand))} · ${tx('标准64')} ${tx(pct(sc.base))}`}
                 </title>
                 {selected && (
                   <circle

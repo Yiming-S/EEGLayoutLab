@@ -330,9 +330,11 @@ def test_study_byte_parity_across_noise_seeds_displacements_heads_and_partial_fa
 def test_evaluate_scores_a_k_point_design_and_refuses_what_needs_64_points(
     tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Plan 0005 slice 3: ``evaluate --design`` scores a 16-point design, with one electrode name per point, and
-    refuses grid displacement and robustness for it until slices 5 and 6."""
-    from eeglayoutlab.schemas.design_evaluation import K_PERTURB, K_ROBUSTNESS
+    """Plan 0005 slice 3: ``evaluate --design`` scores a 16-point design, with one electrode name per point; since
+    slice 5 ``--action perturb`` runs its grid displacement, and since slice 6 ``--robustness standard/2`` its session
+    robustness (``standard/1`` is the 64-point protocol and is refused)."""
+    from eeglayoutlab.jobs.design_result import k_dropout_levels
+    from eeglayoutlab.schemas.design_evaluation import K_ROBUSTNESS_PROTOCOL
     from eeglayoutlab.schemas.submission import names_message
 
     root = design_root(tmp_path / 'root', table=True)
@@ -369,11 +371,75 @@ def test_evaluate_scores_a_k_point_design_and_refuses_what_needs_64_points(
     code, out_dir = evaluate('bare', 'bare-out')
     assert code == 0 and 'annotation' not in jsjson.parse((out_dir / 'request.result.json').read_text(encoding='utf-8'))
 
+    code, out_dir = evaluate('named', 'perturb-out', '--action', 'perturb', '--radius', '10')
+    assert code == 0
+    record = jsjson.parse((out_dir / 'request.result.json').read_text(encoding='utf-8'))
+    assert (record['request']['action'], record['request']['radius_mm']) == ('perturb', 10)
+    assert record['annotation'] == {'electrode_names': designs['named']['electrode_names']}
+    trials = record['result']['trials']
+    assert len(trials) == 4 and all(len(trial['xyz_mm']) == len(trial['candidate_bank_indices']) == 16
+                                    and trial['region_indices'] == regions for trial in trials)
+
+    code, out_dir = evaluate('named', 'standard2-out', '--robustness', 'standard/2')
+    assert code == 0
+    record = jsjson.parse((out_dir / 'request.result.json').read_text(encoding='utf-8'))
+    assert record['request']['robustness'] == 'standard/2'
+    assert record['annotation'] == {'electrode_names': designs['named']['electrode_names']}
+    block = record['result']['robustness']
+    assert block['protocol'] == 'standard/2' and len(block['dropout']['single']['candidate']) == 16
+    assert [(level['removed'], level['reference_removed']) for level in block['dropout']['random']] == \
+        list(k_dropout_levels(16)) == [(2, 8), (4, 16)]
+
     for tag, out, extra, message in (
-        ('bare', 'perturb-out', ('--action', 'perturb'), K_PERTURB),
-        ('bare', 'robust-out', ('--robustness', 'standard/1'), K_ROBUSTNESS),
+        ('bare', 'robust-out', ('--robustness', 'standard/1'), K_ROBUSTNESS_PROTOCOL),
         ('short-names', 'names-out', (), names_message(16)),
     ):
         code, out_dir = evaluate(tag, out, *extra)
         assert code == 1 and not (out_dir / 'request.result.json').exists()
         assert jsjson.parse((out_dir / 'request.error.json').read_text(encoding='utf-8'))['error'] == message
+
+
+def test_study_runs_a_k_point_design_in_every_protocol(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Plan 0005 slice 6: ``study`` takes a design of 8 to 63 points in each protocol, with one electrode name per
+    point or, for a coordinate source without names, the nearest 10-05 labels. Node refuses these designs, so the
+    outcome is checked on its own: every case is the K-point request, and grid displacements move K points."""
+    from eeglayoutlab.core.design_file import default_electrode_names
+
+    root = design_root(tmp_path / 'root', table=True, heads=HEADS)
+    fake_py = _make_fake_python(tmp_path)
+    monkeypatch.setenv('EEG_FAKE_WORKER_MODE', 'ok')
+    payload = _design_payload(named=True)
+    xyz, regions = payload['xyz_mm'][:16], [i % 4 for i in range(16)]
+    named = {**payload, 'xyz_mm': xyz, 'region_indices': regions, 'electrode_names': payload['electrode_names'][:16]}
+    sourced = {key: value for key, value in named.items() if key != 'electrode_names'}
+    cases = {'noise_seeds': [{'seed': 41, 'radius_mm': 6}, {'seed': 42, 'radius_mm': 6}],
+             'grid_displacements': [{'seed': 10, 'radius_mm': 3}, {'seed': 11, 'radius_mm': 6}],
+             'heads': [{'head_id': head, 'seed': 42, 'radius_mm': 6} for head in HEADS[:2]]}
+    for protocol, design in (('noise_seeds', named), ('grid_displacements', named), ('heads', sourced),
+                             ('noise_seeds', {**named, 'xyz_mm': xyz[:8], 'region_indices': regions[:8],
+                                              'electrode_names': named['electrode_names'][:8]})):
+        count = len(design['xyz_mm'])
+        path = tmp_path / f'{protocol}-{count}.json'
+        path.write_text(jsjson.stringify({'protocol': protocol, 'design': design, 'cases': cases[protocol]}),
+                        encoding='utf-8')
+        out_dir = tmp_path / f'{protocol}-{count}-out'
+        code, _, _ = run_python_cli_inproc(['study', str(path), '--root', root, '--python', str(fake_py),
+                                            '--out-dir', str(out_dir)], capsys)
+        assert code == 0, (protocol, (out_dir / 'study.error.json').read_text(encoding='utf-8')
+                           if (out_dir / 'study.error.json').exists() else None)
+        study = jsjson.parse((out_dir / 'study.json').read_text(encoding='utf-8'))
+        assert study['protocol'] == protocol and study['design']['xyz_mm'] == design['xyz_mm']
+        names = design.get('electrode_names') or default_electrode_names(design['xyz_mm'])
+        assert len(names) == count and study['annotation']['electrode_names'] == names
+        assert study['aggregation']['completed_cases'] == 2 and study['aggregation']['failed_cases'] == 0
+        for index in (1, 2):
+            record = jsjson.parse((out_dir / f'cases/0{index}.result.json').read_text(encoding='utf-8'))
+            result = record['result']
+            assert result['request']['design']['xyz_mm'] == design['xyz_mm']
+            assert len(result['evaluated_xyz_mm']) == count
+            if protocol == 'grid_displacements':
+                assert len(result['trials']) == 4 and all(len(trial['xyz_mm']) == count for trial in result['trials'])
+            else:
+                assert result['trials'] == []

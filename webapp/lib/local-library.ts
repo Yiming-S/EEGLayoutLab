@@ -23,6 +23,11 @@ export type SavedSummary = {
   robustness?: RobustnessSummary;
   /** Digest of the coordinates and region assignment; records of one layout share it (library list only). */
   layout_key?: string;
+  /**
+   * The points of a coordinate evaluation of 8 to 63 electrodes (library list only, Python service, plan 0005 slice 4):
+   * its summary has no request and no layout to count. Absent for 64 points and for every other record.
+   */
+  electrode_count?: number;
   /** The workspace's label of the record (client/record-labels.ts joins it; the service's records have none). */
   record_label?: RecordLabel;
 };
@@ -44,15 +49,32 @@ export function recordAnnotationId(href: string, recordId: string | null | undef
   const q = new URL(href, 'http://localhost').searchParams;
   const value = q.get('annotation_record') === recordId ? q.get('annotation_id') :
     q.get('a') === recordId ? q.get('annotation_a') : q.get('b') === recordId ? q.get('annotation_b') :
-    q.get('record') === recordId || q.get('id') === recordId ? q.get('annotation_id') : null;
+    q.get('record') === recordId || q.get('id') === recordId || q.get('parent') === recordId ? q.get('annotation_id') : null;
   return value && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
 }
 
+/** A listed record's electrode count: a coordinate evaluation of 8 to 63 points says it, a search its request; else 64. */
+export function listedElectrodeCount(record: Pick<SavedSummary, 'request' | 'electrode_count'>): number {
+  return record.electrode_count ?? record.request?.electrode_count ?? 64;
+}
+
+/** The fewest electrodes signal simulation takes (plan 0005 slice 8); the most is 64. */
+export const MIN_SIMULATION_ELECTRODES = 8;
+
+/**
+ * Whether signal simulation takes the record, as the service lists them (`/api/source-reception/layouts`): a completed
+ * layout searched or evaluated under the default protocol (independent noise, no data prior, no other evaluation
+ * condition) of 8 to 64 electrodes (plan 0005 slice 8). A search's layout has the count its request names (64 without
+ * one); a coordinate evaluation has 8 to 64 points.
+ */
 export function canSimulateRecord(record: SavedRecord | null | undefined) {
   // The simulation server rejects layouts searched or evaluated outside the default protocol.
+  const count = record?.layout?.xyzMm.length ?? 0;
   return !!record && record.status === 'completed' &&
     ['cache', 'strict_area', 'design_evaluation'].includes(record.dataset_id) &&
-    record.layout?.xyzMm.length === 64 && !record.request?.noise_model && !record.request?.data_prior && !record.evaluation_condition;
+    count >= MIN_SIMULATION_ELECTRODES && count <= 64 &&
+    (record.dataset_id === 'design_evaluation' || count === (record.request?.electrode_count ?? 64)) &&
+    !record.request?.noise_model && !record.request?.data_prior && !record.evaluation_condition;
 }
 
 export function designLink(record: SavedSummary, ar = 90) {

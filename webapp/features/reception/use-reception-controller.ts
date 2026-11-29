@@ -8,12 +8,14 @@ import { apiJson, followTask, submitTask, cancelTask, type TaskConnection, apiFe
 
 import { safeReturnHref } from '@/lib/ui-language';
 import { parseAR } from '@/lib/lab-workflow';
-import type { LocalLibrary } from '@/lib/local-library';
+import { listedElectrodeCount, recordAnnotationId, type LocalLibrary, type SavedRecord } from '@/lib/local-library';
+import { candidateChannelCount, receptionChannelNames } from '@/lib/reception-channels';
 import { canonicalSourceRegions, type SourceRegionId } from '@/lib/source-regions';
 import {
   BRAIN_REGIONS,
   sourceKey,
   sourceBackLink,
+  receptionNamesParameter,
   type SourceJob,
   type SourceRequest,
   type SourceCatalog,
@@ -34,6 +36,24 @@ const jobMessage = (job: SourceJob) =>
         : job.status === 'cancelling'
           ? '正在停止源实验'
           : job.message;
+
+/**
+ * The saved electrode names the page's address names for a record (`annotation_id`, read as the layout page reads
+ * them), for the candidate channels of a layout of 8 to 63 electrodes (plan 0005 slice 8); null when they cannot be
+ * read, and the page then names the channels with the default 10-05 labels.
+ */
+async function savedChannelNames(id: string, annotation: string, signal: AbortSignal): Promise<string[] | null> {
+  try {
+    const response = await apiFetch('/api/local-compute/library/' + id + '?annotation_id=' + annotation, { signal, cache: 'no-store' });
+    if (!response.ok) return null;
+    const { record } = (await response.json()) as { record?: SavedRecord };
+    return record?.id === id && record.electrode_annotation?.id === annotation && record.electrode_annotation.record_id === id &&
+      Array.isArray(record.electrode_annotation.electrode_names) ? record.electrode_annotation.electrode_names : null;
+  } catch (reason) {
+    if (signal.aborted) throw reason;
+    return null;
+  }
+}
 
 export function useReceptionController() {
   const { tx, locale } = useLanguage();
@@ -62,6 +82,9 @@ export function useReceptionController() {
     [submitting, setSubmitting] = useState(false);
   const [lookup, setLookup] = useState({ key: '', message: '' }),
     [error, setError] = useState({ key: '', message: '' });
+  // The electrode names the address named for its record, and those read for it (null: unreadable).
+  const [annotation, setAnnotation] = useState<{ record: string; id: string } | null>(null),
+    [savedNames, setSavedNames] = useState<{ record: string; annotation: string; names: string[] | null } | null>(null);
   useEffect(() => {
     const restore = () => {
       const q = new URLSearchParams(window.location.search),
@@ -73,6 +96,8 @@ export function useReceptionController() {
         return;
       }
       setFatal('');
+      const named = recordAnnotationId('/reception' + window.location.search, value);
+      setAnnotation(named ? { record: value, id: named } : null);
       setRegion('frontal');
       setWaveform('burst');
       setScale(1);
@@ -210,7 +235,27 @@ export function useReceptionController() {
       ? job.result
       : null;
   const returnHref = sourceBackLink(back, ar);
-  const here = `/reception?record=${id}&ar=${ar}&region=${region}&wave=${waveform}&scale=${scale}&seed=${seed}&sourceMode=${mode}&source=${singleIndex}${mode === 'cross_region' ? '&sources=' + encodeURIComponent(canonicalSourceRegions(crossRegions).join(',')) : ''}&returnTo=${encodeURIComponent(returnHref)}`;
+  // The layout's electrode count: its result's candidate channels, else as the list gives it (unknown before the list).
+  const resultCount = result?.layout ? candidateChannelCount(result) : null;
+  const electrodeCount = resultCount ?? (selected ? listedElectrodeCount(selected) : null);
+  // A layout of 8 to 63 keeps the names its address named (plan 0005 slice 8); a 64-point page keeps its address.
+  const savedAnnotation = annotation?.record === id ? annotation.id : undefined;
+  const namesParameter = receptionNamesParameter(electrodeCount ?? 0, savedAnnotation);
+  const namedResult = resultCount !== null && resultCount < 64;
+  useEffect(() => {
+    if (!namedResult || !savedAnnotation) return;
+    const c = new AbortController(), record = id, wanted = savedAnnotation;
+    void savedChannelNames(record, wanted, c.signal)
+      .then((names) => { if (!c.signal.aborted) setSavedNames({ record, annotation: wanted, names }); })
+      .catch(() => { /* Aborted: a newer record or annotation is being read. */ });
+    return () => c.abort();
+  }, [namedResult, id, savedAnnotation]);
+  const saved = savedAnnotation && savedNames?.record === id && savedNames.annotation === savedAnnotation ? savedNames : null;
+  // The candidate channels' names: the saved ones once read, else (and when unreadable) the default 10-05 labels.
+  const channelNames = result && namedResult ? receptionChannelNames(result, saved?.names) : null;
+  const namesNotice = !!saved && !!result && namedResult &&
+    JSON.stringify(channelNames) !== JSON.stringify(saved.names) ? '所选电极名称无法读取，已使用默认10-05名称。' : '';
+  const here = `/reception?record=${id}&ar=${ar}${namesParameter}&region=${region}&wave=${waveform}&scale=${scale}&seed=${seed}&sourceMode=${mode}&source=${singleIndex}${mode === 'cross_region' ? '&sources=' + encodeURIComponent(canonicalSourceRegions(crossRegions).join(',')) : ''}&returnTo=${encodeURIComponent(returnHref)}`;
   useEffect(() => {
     if (ready) window.history.replaceState(null, '', here);
   }, [ready, here]);
@@ -356,6 +401,9 @@ export function useReceptionController() {
     result,
     returnHref,
     here,
+    electrodeCount,
+    channelNames,
+    namesNotice,
     busy,
     submit,
     cancel,

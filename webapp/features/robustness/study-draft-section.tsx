@@ -87,7 +87,7 @@ export function StudyDraftSection({
           }}
         />
         <label className="lab-label">
-          {tx("导入64电极CSV或JSON")}
+          {tx("导入8–64电极CSV或JSON")}
           <FilePicker
             accept=".csv,.json,application/json,text/csv"
             onChange={(event) => {
@@ -106,7 +106,7 @@ export function StudyDraftSection({
           data-study-design
         >
           <p className="font-medium">
-            {design.name} · 64 {tx("电极")} ·{" "}
+            {design.name} · {design.xyz_mm.length} {tx("电极")} ·{" "}
             {new Set(design.region_indices).size} {tx("区")}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -210,7 +210,7 @@ export function StudyDraftSection({
             ? "改变定位噪声随机种子；固定原坐标及半径参数，每案例仍使用原16次定位噪声重复。"
             : protocol === "heads"
               ? "每案例把同一坐标经MNI映射到一个头模后评价，参考布局同样映射；电导率取默认值。案例构成跨头模分布，不代替Ernie生产结果。"
-              : "每案例执行原4次网格偏移；仅支持候选前向库中的64点，半径使用毫米。",
+              : "每案例执行原4次网格偏移；每个电极须是候选前向库中的点，半径使用毫米。",
         )}
       </p>
       {protocol === "heads" && heads?.length === 0 && (

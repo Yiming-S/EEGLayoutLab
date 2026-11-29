@@ -10,6 +10,14 @@ and ``parents`` of Node's ``webapp/server/electrode-editor-server.mjs`` (lines 6
   independent noise whose full record has saved region patches. Node first narrows the rows to one browser's
   view (``visible``); locally every row is visible, so there is no such filter.
 
+Plan 0005 slice 7 (decision K2): a parent may have 8 to 63 electrodes. ``parents`` also lists the radius layouts
+searched with an ``electrode_count`` (8 to 48) under independent noise and without a data prior whose full record
+has that many points and saved region patches, in the library's order among the 64-electrode ones, which Node leaves
+out; and a preparation result whose parent echo (the parent's library record, as the worker returns it) has a layout
+of 8 to 63 points must have one original index per point, where Node takes 64 whatever the parent. Evaluation
+results already follow their request's slots, and ``records`` lists those of every parent. For 64-electrode parents
+every check, message and row is Node's.
+
 Known differences from Node, none of which reaches a key: ``records`` sorts with V8's algorithm as Node 26 runs it
 (``jssort``), so with a row whose ``finished_at`` is not a string the sort fails (Node's ``TypeError``) exactly when
 Node 26's does, but 3 to 7 rows can fail on one side only under Node 22 or 24; and it compares ``finished_at``
@@ -37,6 +45,7 @@ _KEY = re.compile('[a-f0-9]{64}')
 _PARENT_DATASETS = ('strict_area', 'cache')
 _METRICS = ('sensitivity_tail', 'localization_relative', 'median_mm', 'p90_mm')
 _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
+_MIN_PARENT = 8  # plan 0005 slice 7: the fewest electrodes of a parent (jobs.editor.MIN_PARENT_ELECTRODES)
 
 
 class EditorResultError(ValueError):
@@ -102,7 +111,7 @@ def validate_editor_result(r: Any, request: Any) -> None:
         parent = _member(r, 'parent')
         regions = _member(r, 'regions')
         if (not _same(_opt(parent, 'id'), _member(request, 'parent_id'))
-                or not _same(_length(_member(r, 'original_indices')), 64)
+                or not _same(_length(_member(r, 'original_indices')), _prepared_count(parent))
                 or not _same(_length(regions), _member(parent, 'region_count'))
                 or any(_region_invalid(a) for a in _method(regions, 'r.regions', 'some'))):
             raise EditorResultError('Invalid editor region data')
@@ -133,6 +142,14 @@ def validate_editor_result(r: Any, request: Any) -> None:
         if (score is not None if expected is None
                 else not _finite(score) or abs(expected - jsjson.to_number(score)) > 1e-10):
             raise EditorResultError('Invalid editor decision score')
+
+
+def _prepared_count(parent: Any) -> int:
+    """The number of original indices a preparation has: Node's 64, or the point count of a parent echo whose layout
+    has 8 to 63 points (plan 0005 slice 7). It reads ``parent?.layout?.xyzMm``, so a missing parent fails where
+    Node's check does (``r.parent.region_count``)."""
+    xyz = _opt(_opt(parent, 'layout'), 'xyzMm')
+    return len(xyz) if isinstance(xyz, list) and _MIN_PARENT <= len(xyz) < 64 else 64
 
 
 def _region_invalid(a: Any) -> bool:
@@ -206,17 +223,26 @@ def _newest_first(a: dict, b: dict) -> int:
 
 def parents(library: Any) -> list[dict]:
     """``await parents()``: the library summaries (``Library.list()`` order) of completed strict-area and radius
-    layouts without a noise model whose full record (``Library.get``) has ``layout.regionPatchVertexIndices``.
-    ``library`` is a ``jobs.library.Library``; its errors propagate, as Node's do."""
+    layouts without a noise model whose full record (``Library.get``) has ``layout.regionPatchVertexIndices``:
+    Node's 64-electrode layouts and, since plan 0005 slice 7, radius layouts searched with an ``electrode_count`` and
+    no data prior whose record has that many points (8 to 63). ``library`` is a ``jobs.library.Library``; its errors
+    propagate, as Node's do."""
     rows = []
     for summary in library.list()['records']:
+        count = _opt(summary.get('request', UNDEFINED), 'electrode_count')
         if (not _same(summary.get('status', UNDEFINED), 'completed')
                 or summary.get('dataset_id', UNDEFINED) not in _PARENT_DATASETS
                 or js_truthy(_opt(summary.get('request', UNDEFINED), 'noise_model'))
-                or js_truthy(_opt(summary.get('request', UNDEFINED), 'electrode_count'))):
+                or (js_truthy(count) and (not _k_count(count)
+                                          or js_truthy(_opt(summary.get('request', UNDEFINED), 'data_prior'))))):
             continue
         record = library.get(summary['id'])
         if (js_truthy(_opt(_opt(record, 'layout'), 'regionPatchVertexIndices'))
-                and _same(_length(_opt(_opt(record, 'layout'), 'xyzMm')), 64)):
+                and _same(_length(_opt(_opt(record, 'layout'), 'xyzMm')), count if js_truthy(count) else 64)):
             rows.append(summary)
     return rows
+
+
+def _k_count(value: Any) -> bool:
+    """A radius request's ``electrode_count`` of a K parent: an integer of 8 to 63."""
+    return jsjson.is_integer(value) and _MIN_PARENT <= jsjson.to_number(value) < 64

@@ -40,7 +40,7 @@ from eeglayoutlab.jobs.identity import UNDEFINED, JSTypeError, _js_string, js_tr
 from eeglayoutlab.jobs.library import Library, _newest_first  # noqa: E402
 from eeglayoutlab.jobs.reception_records import received, summary  # noqa: E402
 from eeglayoutlab.jobs.records import RecordStore  # noqa: E402
-from eeglayoutlab.schemas.design_evaluation import K_COORDINATES, K_PERTURB, K_REGION_SIZE, K_ROBUSTNESS  # noqa: E402
+from eeglayoutlab.schemas.design_evaluation import K_COORDINATES, K_REGION_SIZE, K_ROBUSTNESS_PROTOCOL  # noqa: E402
 from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 
@@ -131,7 +131,9 @@ DESIGN_MESSAGES = (
 
 # Plan 0005 slice 3 (decision K2): the corpus variants Node refuses with its 64-point message where the service gives
 # another one on purpose: an array of 8 to 63 points is checked as a K-point design, any other length than 64 gets the
-# K coordinate message. Node's message holds for every other refused request, K-point ones included.
+# K coordinate message. Node's message holds for every other refused request, K-point ones included. Grid
+# displacements of K-point designs are accepted since slice 5, and their standard/2 robustness since slice 6 (listed
+# divergences); standard/1 for a K-point design has its own message.
 K_MESSAGES = {
     'xyz-63': '需要63个区域标签', 'xyz-65': K_COORDINATES, 'k65': K_COORDINATES, 'k7': K_COORDINATES,
     'k1': K_COORDINATES, 'k0': K_COORDINATES, 'k16-duplicate': K_COORDINATES, 'k16-duplicate-minus-zero': K_COORDINATES,
@@ -140,8 +142,12 @@ K_MESSAGES = {
     'k16-gap': '区域编号错误', 'k16-one-based': '区域编号错误', 'k16-label-float': '区域编号错误',
     'k16-one-electrode-region': K_REGION_SIZE, 'k8-four-regions-one-short': K_REGION_SIZE,
     'k16-spacing-below': '最小直线点距需达到4 mm', 'k16-radius4': '计算动作、偏移或种子无效',
-    'k16-seed-negative': '计算动作、偏移或种子无效', 'k16-perturb': K_PERTURB, 'k16-perturb-radius10': K_PERTURB,
-    'k63-perturb': K_PERTURB, 'k16-robustness': K_ROBUSTNESS, 'k63-robustness': K_ROBUSTNESS,
+    'k16-seed-negative': '计算动作、偏移或种子无效', 'k16-perturb-radius4': '计算动作、偏移或种子无效',
+    'k16-robustness': K_ROBUSTNESS_PROTOCOL, 'k63-robustness': K_ROBUSTNESS_PROTOCOL,
+    # Slice 6: standard/2 is a protocol for K points, so the action, head and scenario checks give their messages.
+    'k16-standard2-perturb': '稳健性评价只用于坐标评价，不用于网格偏移',
+    'k16-standard2-head': '稳健性评价只定义在Ernie名义头模上，不与电导率情景或其他头模同时使用',
+    'k16-standard2-scenario': '稳健性评价只定义在Ernie名义头模上，不与电导率情景或其他头模同时使用',
 }
 
 

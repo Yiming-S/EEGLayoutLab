@@ -405,3 +405,39 @@ def test_the_command_line_designs_and_exports_k_point_files(tmp_path: Path, caps
     assert code == 0, err
     assert jsjson.parse((out / 'electrodes.json').read_text(encoding='utf-8'))['region']['Description'] == \
         SPARSE_REGION_DESCRIPTION
+
+
+def _search_run(indices: list[int], regions: list[int], **request: Any) -> dict[str, Any]:
+    return {'schema': 'eeglayoutlab-cli-run/1', 'service': 'radius-search',
+            'request': {'region_count': len(set(regions)), 'radius_mm': 35, 'mode': 'preset', **request},
+            'result': {'status': 'completed', 'layout': {'xyzMm': [XYZ[i] for i in indices], 'regionIndices': regions}}}
+
+
+def test_the_command_line_designs_search_runs_of_8_to_63_channels_or_64_balanced_ones(tmp_path: Path, capsys) -> None:
+    """``design`` takes a completed search run of 8 to 63 channels or a balanced 64-channel one, as its help and
+    docs/command-line.md say; a 64-channel adaptive run, which ``export`` takes, is refused by the 64-point balanced
+    rule. A K design from a run has no names, and ``export`` writes ``E1``…``EK`` for it: the nearest 10-05 labels
+    are the interface's (docs/coordinate-file-interface.md, "Electrode names")."""
+    from eeglayoutlab.cli.science import HELP
+
+    runs = {'k8': _search_run(SUBSETS[8], [0] * 4 + [1] * 4, electrode_count=8, allocation_mode='adaptive'),
+            'balanced64': _search_run(list(range(64)), [int(i >= 32) for i in range(64)]),
+            'adaptive64': _search_run(list(range(64)), [0] * 40 + [1] * 24, allocation_mode='adaptive')}
+    designs = {}
+    for name, run in runs.items():
+        path = tmp_path / f'{name}.json'
+        path.write_text(jsjson.stringify(run), encoding='utf-8')
+        out = tmp_path / f'{name}-bids'
+        code, _, err = run_python_cli_inproc(['export', str(path), '--format', 'bids', '--out-dir', str(out)], capsys)
+        assert code == 0, (name, err)
+        code, _, err = run_python_cli_inproc(['design', str(path), '--out', str(tmp_path / f'{name}.design.json')], capsys)
+        designs[name] = (code, err)
+    assert designs['k8'][0] == 0 and designs['balanced64'][0] == 0
+    assert designs['adaptive64'][0] != 0 and '每区电极数须均衡分配，总数64。' in designs['adaptive64'][1]
+    k8 = jsjson.parse((tmp_path / 'k8.design.json').read_text(encoding='utf-8'))
+    assert len(k8['xyz_mm']) == 8 and 'electrode_names' not in k8
+    rows = (tmp_path / 'k8-bids' / 'electrodes.tsv').read_text(encoding='utf-8').splitlines()[1:]
+    assert [row.split('\t')[0] for row in rows] == [f'E{i + 1}' for i in range(8)]
+    assert 'a completed search run of 8–63 channels or of 64 balanced channels' in ' '.join(HELP.split())
+    doc = (ROOT / 'docs/command-line.md').read_text(encoding='utf-8')
+    assert 'of 8–63 channels or of 64 balanced channels (a 64-channel `adaptive` run is refused' in doc

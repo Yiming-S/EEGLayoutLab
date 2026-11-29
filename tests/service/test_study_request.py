@@ -5,6 +5,10 @@ records Node's message for every rejected study. ``tests/test_schema_parity.py``
 already compare acceptance and the normalized study's bytes through the registry; here the messages, which the
 Node host returns from ``POST /api/robustness-studies``, the status, the canonical input of
 ``schemas.robustness_study`` and Python values.
+
+Plan 0005 slice 6: studies of designs of 8 to 63 points. The variants Python accepts and Node refuses are listed in
+``tests/schema_parity/divergences.json``; the refused variants whose message is the K rules' (``K_MESSAGES``) are
+designs whose coordinates are not 64 points, which Node refuses with its 64-point message.
 """
 from __future__ import annotations
 
@@ -14,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from schema_parity_support import FORMATS, body_text, needs_node, require
+from schema_parity_support import FORMATS, body_text, expected_outcome, is_divergent, needs_node, require
 
 require('pydantic')
 
@@ -22,7 +26,9 @@ from eeglayoutlab.jobs import studies  # noqa: E402
 from eeglayoutlab.jobs.identity import UNDEFINED  # noqa: E402
 from eeglayoutlab.jobs.studies import StudyError, normalize_study_input  # noqa: E402
 from eeglayoutlab.schemas import jsjson, robustness_study  # noqa: E402
+from eeglayoutlab.schemas.design_evaluation import K_COORDINATES, K_REGION_SIZE  # noqa: E402
 from eeglayoutlab.schemas.registry import REQUEST_FORMATS  # noqa: E402
+from eeglayoutlab.schemas.submission import names_message  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 VARIANTS = FORMATS.get('robustness-study', [])
@@ -38,6 +44,15 @@ PASSED_ON = {'设计评价字段错误', '需要已配准的Ernie原生毫米坐
 DESIGN = {'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm', 'name': 'Original',
           'xyz_mm': [[(i % 8) * 6, (i // 8) * 6, 0] for i in range(64)], 'region_indices': [i % 2 for i in range(64)]}
 NAMES = [f'Channel {i + 1}' for i in range(64)]
+# The refused variants whose Python message is that of the K-point rules (slice 6); Node gives its 64-point one.
+K_MESSAGES = {
+    **{f'design-points63-{kind}': '需要63个区域标签' for kind in ('noise', 'grid', 'heads')},
+    'k7-refused': K_COORDINATES, 'k65-refused': K_COORDINATES, 'k16-names-15-refused': names_message(16),
+    'k16-names-64-refused': names_message(16), 'k16-names-repeated-refused': names_message(16),
+    'k16-one-electrode-region-refused': K_REGION_SIZE, 'k16-labels-15-refused': '需要16个区域标签',
+    'k16-spacing-refused': '最小直线点距需达到4 mm', 'k16-source-invalid-refused': studies.SOURCE,
+    'k16-grid-radius4-refused': '计算动作、偏移或种子无效',
+}
 
 
 def _outcome(value):
@@ -58,8 +73,29 @@ def _study(**overrides):
 def test_normalize_study_input_gives_node_study_or_node_message(variant):
     value = jsjson.parse(body_text(variant))
     before = copy.deepcopy(value)
-    assert _outcome(value) == (variant['canonical'], variant.get('error'))
+    if is_divergent('robustness-study', variant):
+        assert _outcome(value) == (expected_outcome('robustness-study', variant)['canonical'], None)
+    elif variant['name'] in K_MESSAGES:
+        assert variant.get('error') == '需要64个互异的有限坐标'
+        assert _outcome(value) == (None, K_MESSAGES[variant['name']])
+    else:
+        assert _outcome(value) == (variant['canonical'], variant.get('error'))
     assert value == before
+
+
+@needs_node
+def test_the_k_point_departures_are_corpus_variants():
+    names = {variant['name'] for variant in VARIANTS}
+    assert set(K_MESSAGES) <= names
+    divergent = [variant for variant in VARIANTS if is_divergent('robustness-study', variant)]
+    studies_ = [jsjson.parse(expected_outcome('robustness-study', variant)['canonical']) for variant in divergent]
+    assert {study['protocol'] for study in studies_} == set(studies.STUDY_PROTOCOLS)
+    assert {len(study['design']['xyz_mm']) for study in studies_} == {8, 16, 63}
+    assert all(len(study['annotation'].get('electrode_names', study['design']['xyz_mm'])) == len(study['design']['xyz_mm'])
+               for study in studies_)
+    assert {tuple(study['annotation']) for study in studies_} == {(), ('electrode_names',),
+                                                                ('electrode_names', 'source_metadata'),
+                                                                ('source_metadata', 'electrode_names')}
 
 
 @needs_node
@@ -82,17 +118,19 @@ def test_the_variants_cover_every_protocol_and_every_option():
 
 @needs_node
 def test_canonical_inputs_normalize_to_the_same_study():
-    # The canonical input the model validates is itself a study body that normalizes to the same study.
+    # The canonical input the model validates is itself a study body that normalizes to the same study; K-point
+    # studies (slice 6) included.
     for variant in VARIANTS:
-        if variant['accepted']:
-            normalized = jsjson.parse(variant['canonical'])
+        expected = expected_outcome('robustness-study', variant)
+        if expected['accepted']:
+            normalized = jsjson.parse(expected['canonical'])
             canonical_input = robustness_study.canonical_input(normalized)
-            assert _outcome(canonical_input) == (variant['canonical'], None)
+            assert _outcome(canonical_input) == (expected['canonical'], None)
             model = FORMAT.adapter.validate_python(canonical_input)
             assert jsjson.stringify(model.input_value()) == jsjson.stringify(canonical_input)
             # A model validated without Node's rules normalizes its own input to the same study.
             bare = type(model).model_validate(canonical_input)
-            assert jsjson.stringify(robustness_study.canonical(bare)) == variant['canonical']
+            assert jsjson.stringify(robustness_study.canonical(bare)) == expected['canonical']
 
 
 def test_the_registry_gives_the_normalized_study_and_node_message():

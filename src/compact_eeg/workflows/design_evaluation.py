@@ -8,7 +8,11 @@ unchanged reference defines the target and the physical noise scale throughout.
 A layout has 8 to 64 electrodes. Layouts of K < 64 electrodes are scored with
 the radius search's definitions (``LayoutSearchMetrics`` with ``count=K`` and
 ``evaluate_grid_localization(expected_electrodes=K)``) against the same 64-row
-standard64 reference; position offsets and session robustness still need 64.
+standard64 reference. Position offsets displace the K electrodes within the bank
+and score each trial with the same definitions (``fixed_estimator_retention`` with
+K-1 candidate contrasts against the 63 of the reference). Session robustness uses
+protocol ``standard/1`` at 64 electrodes and ``standard/2`` for K < 64
+(``design_robustness``, plan 0005 decision K5), with the K-row engine below.
 """
 from __future__ import annotations
 import json
@@ -82,10 +86,6 @@ def validate_request(raw):
             raise ValueError('Region allocation must be balanced and zero-based')
     if raw['action'] not in ('evaluate', 'perturb') or type(raw['radius_mm']) is not int or raw['radius_mm'] not in (3, 6, 10) or type(raw['seed']) is not int or not 0 <= raw['seed'] <= 9999:
         raise ValueError('Unsupported evaluation action, displacement or seed')
-    if subset and raw['action'] == 'perturb':
-        raise ValueError('Position offsets (action perturb) need a 64-electrode layout; evaluate layouts with fewer electrodes with action evaluate')
-    if subset and 'robustness' in raw:
-        raise ValueError('Session robustness needs a 64-electrode layout; evaluate layouts with fewer electrodes without the robustness field')
     if float(pdist(xyz).min()) < 4 - 1e-7:
         raise ValueError('最小直线点距需达到4 mm；请修改坐标后计算。')
     return raw
@@ -146,20 +146,31 @@ def localization_covariance(model, xyz_mm, dictionary_field, source_weights, sen
 def fixed_estimator_retention(nominal, observed, reference, weights, snr_db=20, noise=None):
     """Expected clean-target energy explained using a frozen nominal LMMSE.
 
-    ``noise`` optionally gives unit-diagonal physical 64x64 noise correlations
-    ``{'nominal', 'observed', 'reference'}``; the estimator assumes the nominal
-    layout's noise while the error uses the observed layout's noise.
+    ``nominal`` and ``observed`` hold the K candidate rows (8 <= K <= 64) and
+    are seen through their K-1 reference-free contrasts; ``reference`` is the
+    64-row standard64 target, which sets the scale (63 contrasts). ``noise``
+    optionally gives unit-diagonal physical noise correlations: ``'nominal'``
+    and ``'observed'`` K x K, ``'reference'`` 64 x 64. The estimator assumes the
+    nominal layout's noise while the error uses the observed layout's noise. At
+    K = 64 the operations are those of the 64-electrode protocol, bit for bit.
     """
     c = helmert_contrast(64)
+    k = len(nominal)
+    if len(observed) != k or len(reference) != 64:
+        raise ValueError('fixed-estimator fields need K nominal and observed rows and 64 reference rows')
+    p = c if k == 64 else helmert_contrast(k)
     w = np.asarray(weights, float) / np.sum(weights)
-    t, a, b = (c @ x for x in (reference, nominal, observed))
+    t = c @ reference
+    a, b = (p @ x for x in (nominal, observed))
     scale = np.sqrt(np.sum(t * t * w) / 63)
     t, a, b = t / scale, a / scale, b / scale
     variance = 10. ** (-snr_db / 10)
     if noise is None:
-        n_nominal = n_observed = n_reference = np.eye(63)
+        n_reference = np.eye(63)
+        n_nominal = n_observed = n_reference if k == 64 else np.eye(k - 1)
     else:
-        n_nominal, n_observed, n_reference = (c @ noise[key] @ c.T for key in ('nominal', 'observed', 'reference'))
+        n_nominal, n_observed = (p @ noise[key] @ p.T for key in ('nominal', 'observed'))
+        n_reference = c @ noise['reference'] @ c.T
     def estimator(h, n):
         covariance = (h * w) @ h.T + variance * n
         return cho_solve(cho_factor(covariance, lower=True), ((t * w) @ h.T).T).T
@@ -320,7 +331,12 @@ def head_space(root, head_id, ernie_points, data, progress):
 
 
 def displaced_indices(xyz, labels, bank_xyz, radius, rng, allowed=None):
-    """One global distinct-node assignment; no performance-based resampling."""
+    """One global distinct-node assignment; no performance-based resampling.
+
+    Each of the K electrodes (8 <= K <= 64) gets its own bank node within ``radius``
+    of it, nearest to the electrode moved by ``radius`` along its region's random
+    direction (one direction per region, for any region count).
+    """
     directions = rng.normal(size=(int(max(labels)) + 1, 3))
     directions /= np.linalg.norm(directions, axis=1, keepdims=True)
     target = xyz + radius * directions[labels]
@@ -330,7 +346,7 @@ def displaced_indices(xyz, labels, bank_xyz, radius, rng, allowed=None):
     if allowed is not None:
         cost[:, ~np.asarray(allowed, bool)] = 1e15
     row, chosen = linear_sum_assignment(cost)
-    if len(row) != 64 or np.any(cost[row, chosen] >= 1e15):
+    if len(row) != len(xyz) or np.any(cost[row, chosen] >= 1e15):
         raise ValueError('No distinct bank assignment within displacement cap')
     moved = bank_xyz[chosen]
     distance = np.linalg.norm(moved - xyz, axis=1)
@@ -577,7 +593,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
     in_bank = bool(np.all(distances[np.arange(k), ids] <= 1e-7) and len(np.unique(ids)) == k)
     exact_reference = bool(k == 64 and np.allclose(xyz, data['reference_xyz_mm'], atol=1e-7, rtol=0))
     if request['action'] == 'perturb' and not in_bank:
-        raise ValueError('网格偏移需要64点均存在于候选前向库。新坐标请使用“评价当前坐标”，执行FEM评价。')
+        raise ValueError(f'网格偏移需要{k}点均存在于候选前向库。新坐标请使用“评价当前坐标”，执行FEM评价。')
     progress(.08, f'核对{k}点坐标与前向模型')
     mode = 'cached_fem'; projected = xyz; projection_max = 0.; qa = {}
     if in_bank:
@@ -685,16 +701,18 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
             if trial['minimum_chord_distance_mm'] < 4 - 1e-7:
                 trial.update(status='geometry_rejected', message='偏移后点距小于4 mm', field_relative=None, fixed_estimator_field_relative=None)
             else:
+                # K displaced rows, scored as the nominal layout is (rows 0..K-1 of layout_engine, count=K).
                 changed = hc[chosen, :n]
                 changed_engine = field_engine(changed, bank_xyz[chosen])
-                trial['field_relative'] = changed_engine.make_state(np.arange(64)).field_relative
-                trial['sensitivity_tail'] = changed_engine.sensitivity_tail(np.arange(64))
+                trial['field_relative'] = changed_engine.make_state(np.arange(k), count=k).field_relative
+                trial['sensitivity_tail'] = changed_engine.sensitivity_tail(np.arange(k), count=k)
                 correlations = None if kernel is None else {name: noise_models.spatial_correlation(points, *kernel) for name, points in
                     (('nominal', projected), ('observed', bank_xyz[chosen]), ('reference', reference_xyz))}
                 trial['fixed_estimator_field_relative'] = fixed_estimator_retention(h[:, :n], changed, hb[:, :n], weights, noise=correlations)
             trials.append(trial)
     robustness = None
     if request.get('robustness'):
+        # standard/1 for 64 electrodes, standard/2 for the K rows of a smaller layout: its K-row engine, fields and points.
         from . import design_robustness
         vertices, faces, _ = ernie_scalp(root, data)
         robustness = design_robustness.evaluate({

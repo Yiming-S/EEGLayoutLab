@@ -23,6 +23,7 @@ __all__ = ['DESIGN_RECORD_LIMIT', 'DesignRecordError', 'HashArgumentError', 'des
            'received', 'robustness_summary', 'reception_layouts', 'summary']
 
 DESIGN_RECORD_LIMIT = 8 * 1024 * 1024
+K_MIN = 8  # the fewest electrodes of a layout signal simulation takes (plan 0005 slice 8)
 STRICT_AREA_POINTER = 'results/v2/current_strict_area_budget_study.json'
 
 
@@ -265,24 +266,40 @@ def design_reception_record(root: str, id: Any, store: Optional[RecordStore] = N
 def reception_layouts(library: Any) -> dict:
     """``await receptionLayouts(queue)``: the library's completed radius and strict-area layouts under independent
     noise, then every saved coordinate evaluation under the default protocol, with their warnings (not
-    deduplicated). ``library`` is a ``jobs.library.Library``. As the radius layouts of another electrode count, a
-    coordinate evaluation of fewer than 64 points (plan 0005 slice 3) is left out: signal simulation takes 64-point
-    layouts until slice 8."""
+    deduplicated). ``library`` is a ``jobs.library.Library``.
+
+    Node lists 64-point layouts only. Since plan 0005 slice 8 (K2) signal simulation also takes layouts of 8 to 63
+    electrodes, and the listing has them where the library has them: the radius layouts searched with an
+    ``electrode_count`` of 8 to 63 (the library holds such a record with that many points) among the radius and
+    strict-area rows, in the library's order, and the coordinate evaluations of 8 to 63 points among the
+    evaluations, whose rows end with their ``electrode_count`` as in the library's listing (a radius row has it in its
+    request). The 64-point rows, their order and their warnings are Node's."""
     listed = library.list()
     records = [record for record in listed['records']
                if record.get('dataset_id') in ('cache', 'strict_area') and _same(record.get('status'), 'completed')
                and not js_truthy(_option(record.get('request'), 'noise_model'))
                and not js_truthy(_option(record.get('request'), 'data_prior'))
-               and not js_truthy(_option(record.get('request'), 'electrode_count'))]
+               and (not js_truthy(_option(record.get('request'), 'electrode_count'))
+                    or _k_search(record))]
     warnings = list(listed['warnings'])
     for key in library.store.keys('design'):
         try:
             record = design_reception_record(library.root, key, library.store)
-            if record and len(record['layout']['xyzMm']) == 64:
-                records.append(summary(record))
+            count = len(record['layout']['xyzMm']) if record else 0
+            if record and K_MIN <= count <= 64:
+                row = summary(record)
+                if count < 64:  # as the library's row of such an evaluation (jobs.library._design_listing)
+                    row['electrode_count'] = count
+                records.append(row)
         except Exception as error:  # noqa: BLE001 - every failure is a warning in Node
             warnings.append(f'一条坐标评价记录未载入：{node_message(error)}')
     return {**listed, 'records': records, 'warnings': warnings}
+
+
+def _k_search(record: dict) -> bool:
+    """A radius search of 8 to 63 electrodes: its request's ``electrode_count`` is an integer of 8 to 63."""
+    count = _option(record.get('request'), 'electrode_count')
+    return _same(record.get('dataset_id'), 'cache') and jsjson.is_integer(count) and K_MIN <= jsjson.to_number(count) < 64
 
 
 def _option(value: Any, key: str) -> Any:

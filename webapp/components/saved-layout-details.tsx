@@ -8,11 +8,11 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { PerformanceSummary } from '@/components/performance-summary';
 import { LayoutExportMenu } from '@/components/layout-export-menu';
 import { LayoutFigureExport } from '@/components/layout-figure-export';
-import { exportValidRecordCoordinates, tryExportDesign } from '@/lib/design-decision';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { comparisonLink } from '@/lib/lab-workflow';
 import { metricDistance, protocolName } from '@/lib/ui-language';
 import { savedLayoutActions } from '@/lib/results-library';
+import { layoutPageCoordinates } from '@/lib/layout-exports';
 import { cn } from '@/lib/utils';
 import type { SavedRecord, SavedSummary } from '@/lib/local-library';
 import { apiFetch } from '@/client/task-client';
@@ -52,6 +52,10 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false }: 
     : record.dataset_id === 'offline_radius' ? '历史半径实验，允许区域相交' : protocolName(record.dataset_id);
   const layout = record.status === 'completed' ? record.layout : null;
   const allocation = Array.from({ length: record.region_count }, (_, region) => layout?.regionIndices.filter((index) => index === region).length ?? 0);
+  // The figure's coordinates and names; a layout of 8 to 63 points also names its 3D contacts with them (its saved names,
+  // else the default 10-05 labels its exports and the electrode editor use), a 64-point one keeps E1 … E64 there.
+  const figure = layoutPageCoordinates(record);
+  const headNames = layout && layout.xyzMm.length < 64 ? figure?.electrode_names : undefined;
   // One filled button for the most direct next step; the rest are outlined.
   const nextSteps = [
     actions.edit && { href: actions.edit, label: '编辑电极' },
@@ -93,7 +97,6 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false }: 
               </a>
             ))}
           </div>
-          {layout && layout.xyzMm.length !== 64 && <p className="text-xs text-muted-foreground">{tx('此布局少于64导：电极编辑与信号仿真目前仅适用于64导布局。')}</p>}
           {record.request?.data_prior && <p className="text-xs text-muted-foreground">{tx('此布局按数据先验（区域源功率与拟合噪声）搜索；分数只与相同数据先验的记录直接比较，不进入信号仿真和电极编辑。')}</p>}
           {record.request?.noise_model && <p className="text-xs text-muted-foreground">{tx('信号仿真使用独立噪声；空间相关噪声下搜索的布局不进入信号仿真')}</p>}
           {record.evaluation_condition && <p className="text-xs text-muted-foreground">{tx('此坐标评价使用非默认的噪声模型、电导率情景或头模；分数只与相同条件的评价直接比较，信号仿真只接受默认协议下的布局。')}</p>}
@@ -106,7 +109,7 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false }: 
     {record.status === 'no_layout' ? <p className="lab-panel text-sm leading-6">{tx('本次搜索未找到完整布局，尚无性能指标。相同版本和配置会复用这条搜索记录；可调整半径或位置范围后启动新计算。')}</p> : layout ?
       <div className="grid items-start gap-5 @min-[840px]:grid-cols-[minmax(0,1fr)_320px] @min-[1100px]:grid-cols-[minmax(0,1fr)_370px]">
         <div className="min-w-0 space-y-4">
-          <Suspense fallback={<div className="lab-panel min-h-[440px]">{tx('加载三维布局…')}</div>}><Head regionCount={record.region_count} allocation={allocation} domainMode={record.mode.includes('whole') ? 'whole_surface' : 'low_hair'} radiusCm={(record.radius_cap_mm ?? record.geometry?.common_graph_radius_mm ?? 35) / 10} recordedLayout={layout} compact={compact} /></Suspense>
+          <Suspense fallback={<div className="lab-panel min-h-[440px]">{tx('加载三维布局…')}</div>}><Head regionCount={record.region_count} allocation={allocation} domainMode={record.mode.includes('whole') ? 'whole_surface' : 'low_hair'} radiusCm={(record.radius_cap_mm ?? record.geometry?.common_graph_radius_mm ?? 35) / 10} recordedLayout={layout} electrodeNames={headNames} compact={compact} /></Suspense>
           <dl className="lab-panel grid gap-3 py-4 text-sm sm:grid-cols-2">
             <div className="lab-subpanel py-2.5">
               <dt className="text-xs text-muted-foreground">{tx('各区电极数')}</dt>
@@ -121,12 +124,8 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false }: 
         <PerformanceSummary metrics={record.metrics} ar={ar} returnHref={returnHref} basis={tx(basis)} compact={compact} />
       </div> : <p className="lab-panel">{tx('记录缺少完整坐标，无法显示布局或启动后续分析。')}</p>}
 
-    {(() => {
-      // A design evaluation of fewer than 64 points may hold any count and allocation; its importable design draws it.
-      const coords = exportValidRecordCoordinates(record) ?? (layout && layout.xyzMm.length < 64 ? tryExportDesign(record) : null);
-      return coords ? <LayoutFigureExport design={{ name: localizedRecordTitle(record, locale), xyz_mm: coords.xyz_mm, region_indices: coords.region_indices,
-        ...(coords.electrode_names ? { electrode_names: coords.electrode_names } : {}) }} className="lab-panel text-sm" /> : null;
-    })()}
+    {/* A design evaluation of fewer than 64 points may hold any count and allocation; its importable design draws it. */}
+    {figure && <LayoutFigureExport design={{ name: localizedRecordTitle(record, locale), ...figure }} className="lab-panel text-sm" />}
     <details className="group/prov lab-panel text-sm">
       <summary className="flex cursor-pointer list-none items-center justify-between font-semibold select-none [&::-webkit-details-marker]:hidden">
         <span>{tx('实验来源、保存信息与技术详情')}</span>

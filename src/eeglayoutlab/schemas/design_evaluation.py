@@ -5,9 +5,12 @@ the object Node returns, in Node's key order, and ``canonical_json()`` its
 ``JSON.stringify`` text, from which Node derives the cache key.
 
 Plan 0005 slice 3 (decisions K2, K4) also accepts designs of 8 to 63 distinct points, which Node refuses: their
-region labels number 1, 2, 3, 4 or 6 regions from zero, with at least 2 electrodes in each and any allocation, and
-they are evaluated only (no grid displacement, no robustness block). A 64-point design keeps Node's rules, balanced
-regions included, and its canonical form; the canonical form of a K-point design is built the same way.
+region labels number 1, 2, 3, 4 or 6 regions from zero, with at least 2 electrodes in each and any allocation. Since
+slice 5 they also take grid displacements (action ``perturb``), and since slice 6 session robustness under protocol
+``standard/2`` (decision K5), with the conditions of ``standard/1``; a K-point design with ``standard/1`` is refused
+(``K_ROBUSTNESS_PROTOCOL``), and a 64-point design keeps Node's ``standard/1`` only. A 64-point design keeps Node's
+rules, balanced regions included, and its canonical form; the canonical form of a K-point design is built the same
+way.
 """
 from __future__ import annotations
 
@@ -26,16 +29,19 @@ ELECTRODES = 64
 MIN_ELECTRODES = 8
 MIN_REGION_ELECTRODES = 2
 MIN_SPACING_MM = 4 - 1e-7
+# Session-robustness protocols (plan 0005 decision K5): Node's for 64 points, standard/2 for 8 to 63.
+ROBUSTNESS_64 = 'standard/1'
+ROBUSTNESS_K = 'standard/2'
 
-# Node's messages for a 64-point design (normalizeDesignRequest), and the K-point messages of plan 0005 slice 3.
+# Node's messages for a 64-point design (normalizeDesignRequest), and the K-point messages of plan 0005 slices 3 and 6.
 COORDINATES = '需要64个互异的有限坐标'
 K_COORDINATES = '需要8–64个互异的有限坐标'
 REGION_NUMBERING = '区域编号错误'
 BALANCED = '区域分配须均衡，总数64'
 K_REGION_SIZE = '每个区域至少需要2个电极'
 SPACING = '最小直线点距需达到4 mm'
-K_PERTURB = '网格偏移目前只用于64点布局'
-K_ROBUSTNESS = '稳健性评价目前只用于64点布局'
+UNSUPPORTED_ROBUSTNESS = '不支持的稳健性协议'
+K_ROBUSTNESS_PROTOCOL = '少于64点的布局使用稳健性协议standard/2'
 
 
 def region_labels_message(count: int) -> str:
@@ -128,12 +134,11 @@ class DesignEvaluationRequest(BaseModel):
             raise ValueError('稳健性评价只用于Ernie名义头模上的坐标评价')
         if self.data_prior and (self.effective_noise_model or self.head_id):
             raise ValueError('数据先验已包含噪声结构，且只定义在Ernie头模上')
-        # Plan 0005: grid displacements (slice 5) and robustness (slice 6) are for 64-point designs only.
-        if self.design.electrode_count < ELECTRODES:
-            if not evaluate:
-                raise ValueError(K_PERTURB)
-            if self.robustness:
-                raise ValueError(K_ROBUSTNESS)
+        # Plan 0005 slice 6: a K-point design takes standard/2 (standard/1 is refused), a 64-point one standard/1.
+        if self.robustness and self.design.electrode_count < ELECTRODES and self.robustness != ROBUSTNESS_K:
+            raise ValueError(K_ROBUSTNESS_PROTOCOL)
+        if self.robustness and self.design.electrode_count == ELECTRODES and self.robustness != ROBUSTNESS_64:
+            raise ValueError(UNSUPPORTED_ROBUSTNESS)
         return self
 
     def canonical(self) -> dict[str, Any]:

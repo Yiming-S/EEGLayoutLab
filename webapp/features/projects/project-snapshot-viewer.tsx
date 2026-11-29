@@ -5,11 +5,24 @@ import { LayoutFigureExport } from '@/components/layout-figure-export';
 import { PerformanceSummary } from '@/components/performance-summary';
 import { ExperimentResult } from '@/features/reception/experiment-result';
 import type { ProjectEntry } from '@/client/projects';
-import type { RecordCoordinates } from '@/lib/design-decision';
+import { defaultElectrodeNames, type RecordCoordinates } from '@/lib/design-decision';
 import { validateLayoutPlot } from '@/lib/layout-figure';
 import { metricDistance, metricPercent } from '@/lib/ui-language';
 import { projectSnapshotView, type ProjectSnapshotView } from './project-snapshot-view';
 import { ThresholdSlider } from '@/components/threshold-slider';
+
+/**
+ * The names of a layout entry's electrodes: its annotation's, else for 8 to 63 points the default 10-05 labels its
+ * layout page and exports show (plan 0005 slice 7); a 64-point layout without names has none (E1 … E64). An editor
+ * entry has none: its snapshot does not hold its parent's coordinates, which name a K parent's slots.
+ */
+function snapshotNames(view: Exclude<ProjectSnapshotView, { kind: 'source' }>): string[] | undefined {
+  if (view.kind !== 'layout') return undefined;
+  const xyz = view.record.layout?.xyzMm;
+  if (!xyz) return undefined;
+  return view.record.electrode_annotation?.electrode_names?.slice(0, xyz.length)
+    ?? (xyz.length >= 8 && xyz.length < 64 ? defaultElectrodeNames(xyz) : undefined);
+}
 
 function snapshotFigureDesign(
   entry: ProjectEntry,
@@ -21,10 +34,7 @@ function snapshotFigureDesign(
     view.kind === 'layout'
       ? view.record.layout!.regionIndices
       : Array<number>(xyz.length).fill(0);
-  const names =
-    view.kind === 'layout'
-      ? view.record.electrode_annotation?.electrode_names?.slice(0, xyz.length)
-      : undefined;
+  const names = snapshotNames(view);
   try {
     validateLayoutPlot({
       xyz_mm: xyz,
@@ -52,7 +62,8 @@ export function ProjectSnapshotViewer({ entry, snapshot }: { entry: ProjectEntry
     try {
       const view = projectSnapshotView(entry, snapshot);
       const figureDesign = view.kind === 'source' ? null : snapshotFigureDesign(entry, view);
-      return { ok: true as const, view, figureDesign };
+      const names = view.kind === 'source' ? undefined : snapshotNames(view);
+      return { ok: true as const, view, figureDesign, names };
     } catch (error) {
       return {
         ok: false as const,
@@ -61,7 +72,7 @@ export function ProjectSnapshotViewer({ entry, snapshot }: { entry: ProjectEntry
     }
   }, [entry, snapshot]);
   if (!parsed.ok) return <p role="alert">{tx(parsed.message)}</p>;
-  const { view, figureDesign } = parsed;
+  const { view, figureDesign, names } = parsed;
   if (view.kind === 'source') return <ExperimentResult result={view.result} label={entry.title} ar={ar} setAR={setAR} cached archived />;
   const xyz = view.kind === 'layout' ? view.record.layout!.xyzMm : view.result.evaluated_xyz_mm;
   return <div className="space-y-4">
@@ -80,7 +91,7 @@ export function ProjectSnapshotViewer({ entry, snapshot }: { entry: ProjectEntry
     {figureDesign && <LayoutFigureExport design={figureDesign} className="rounded-lg border p-4" />}
     <details className="rounded-lg border p-4"><summary className="cursor-pointer font-medium">{tx('查看已保存坐标')} · {xyz.length}</summary>
       <p className="mt-2 text-xs text-muted-foreground">{tx('坐标系：Ernie 原生空间，单位毫米。')}</p>
-      <div className="mt-3 max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>{tx('电极')}</th>{view.kind === 'layout' && <th>{tx('区域')}</th>}<th>X (mm)</th><th>Y (mm)</th><th>Z (mm)</th></tr></thead><tbody>{xyz.map((point, index) => <tr key={index}><td>{view.kind === 'layout' ? view.record.electrode_annotation?.electrode_names[index] ?? `E${index + 1}` : `E${index + 1}`}</td>{view.kind === 'layout' && <td>{view.record.layout!.regionIndices[index]}</td>}{point.map((value, axis) => <td key={axis} className="font-mono">{value.toFixed(6)}</td>)}</tr>)}</tbody></table></div>
+      <div className="mt-3 max-h-80 overflow-auto"><table className="w-full text-left text-sm"><thead><tr><th>{tx('电极')}</th>{view.kind === 'layout' && <th>{tx('区域')}</th>}<th>X (mm)</th><th>Y (mm)</th><th>Z (mm)</th></tr></thead><tbody>{xyz.map((point, index) => <tr key={index}><td>{names?.[index] ?? `E${index + 1}`}</td>{view.kind === 'layout' && <td>{view.record.layout!.regionIndices[index]}</td>}{point.map((value, axis) => <td key={axis} className="font-mono">{value.toFixed(6)}</td>)}</tr>)}</tbody></table></div>
     </details>
   </div>;
 }

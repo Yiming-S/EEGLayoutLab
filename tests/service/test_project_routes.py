@@ -278,8 +278,8 @@ def k_point_project(tmp_path: Path, workspace: Path) -> dict:
 
 def test_a_design_evaluation_of_fewer_electrodes_is_an_entry_bare_and_with_its_names(tmp_path, workspace):
     """Plan 0005 slice 4: a 16-point evaluation with 16 names is saved in a project bare and with its names; the
-    snapshots read back its 16 points, the named one its 16 names, and the summaries say 16 electrodes and no signal
-    simulation; the delivery holds both with the names, Python's verifier accepts it, and it survives the loss of
+    snapshots read back its 16 points, the named one its 16 names, and the summaries say 16 electrodes and, since
+    slice 8, signal simulation (an evaluation under the default protocol); the delivery holds both with the names, Python's verifier accepts it, and it survives the loss of
     the workspace's annotations. A 64-point evaluation is saved with its 64 names beside them, as before."""
     from eeglayoutlab.server.delivery import build_research_delivery, validate_research_delivery
     from eeglayoutlab.server.workspace_projects import ProjectStore
@@ -290,7 +290,7 @@ def test_a_design_evaluation_of_fewer_electrodes_is_an_entry_bare_and_with_its_n
     assert 'annotation_id' not in bare and named['annotation_id'] == k['annotation_id']
     for entry in (bare, named):
         assert entry['summary'] == {'protocol': 'design_evaluation', 'electrode_count': K_POINTS, 'region_count': 2,
-                                    'simulation': False}
+                                    'simulation': True}
     assert sixty_four['summary']['electrode_count'] == 64
     shown = k['snapshots']
     for snapshot in shown[:2]:
@@ -317,8 +317,9 @@ def test_a_design_evaluation_of_fewer_electrodes_is_an_entry_bare_and_with_its_n
     assert validate_research_delivery(rebuilt) is True
     assert [file['content'] for file in rebuilt['files'][1:]] == [file['content'] for file in delivery['files'][1:]]
 
-    # The verifier still takes one name per point from 8 to 64 only.
-    for count in (7, 65):
+    # The verifier refuses names that do not match the layout's 16 points, Node's 64 included, and counts inside the
+    # 8 to 64 bound alike; the bound itself is test_delivery.py's (7- and 65-point layouts).
+    for count in (7, 8, 15, 17, 63, 64, 65):
         changed = jsjson.parse(k['text'])
         snapshot = jsjson.parse(changed['files'][2]['content'])
         snapshot['electrode_annotation']['electrode_names'] = [f'N{i}' for i in range(count)]

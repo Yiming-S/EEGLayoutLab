@@ -46,8 +46,11 @@ Differences from Node, deliberate (plan, slice 9):
   is a layout entry like any other, bare or with its annotation of one name per point. A layout snapshot's annotation
   carries one name per point of its layout of 8 to 63 points (``jobs.annotations.snapshot_name_count``), where Node
   takes 64 names whatever the layout; a 64-point layout, or a snapshot without a K-point layout, keeps Node's 64.
-  The summary's ``simulation`` of a K-point layout is ``false``, as for every layout of fewer than 64 electrodes.
-  Searches of fewer electrodes are saved as before.
+  Searches of fewer electrodes are saved as before. Since plan 0005 slice 8, a layout's summary has ``simulation``
+  ``true`` for a layout of 8 to 63 electrodes that signal simulation takes (``jobs.reception.
+  reception_electrode_count``: a K search or a K-point coordinate evaluation, without a noise model, data prior or
+  evaluation condition), where Node's rule takes 64-point layouts only; a 64-point layout keeps Node's rule. A
+  signal entry of a K-electrode layout is saved as a 64-electrode one is, its summary's ``electrode_count`` K.
 """
 from __future__ import annotations
 
@@ -761,10 +764,17 @@ class ProjectService:
             # correlated noise.
             count = _length(_get(_get(record, 'layout'), 'xyzMm'))
             dataset = _get(record, 'dataset_id')
+            simulation = (isinstance(dataset, str) and dataset in COMPARISON_DATASETS
+                          and same(count, 64) and not truthy(_optional(_get(record, 'request'), 'noise_model')))
+            from ..jobs.reception import reception_electrode_count  # here: building the application loads no job module
+            if reception_electrode_count(record) is not None:
+                # A layout of 8 to 63 electrodes (plan 0005 slice 8): the reception context's rule.
+                request = _get(record, 'request')
+                simulation = not any(truthy(value) for value in (
+                    _optional(request, 'noise_model'), _optional(request, 'data_prior'),
+                    _get(record, 'evaluation_condition')))
             summary = _defined(('protocol', dataset), ('electrode_count', count),
-                               ('region_count', _get(record, 'region_count')),
-                               ('simulation', isinstance(dataset, str) and dataset in COMPARISON_DATASETS
-                                and same(count, 64) and not truthy(_optional(_get(record, 'request'), 'noise_model'))))
+                               ('region_count', _get(record, 'region_count')), ('simulation', simulation))
         elif kind == 'editor':
             editor = self.editor
             rows = await _call(editor.records)
