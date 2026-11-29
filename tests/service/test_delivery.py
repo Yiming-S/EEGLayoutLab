@@ -1082,6 +1082,45 @@ def test_the_delivery_fixtures_are_nodes_builds_of_the_checks_inputs(tmp_path):
 
 # --- What Python adds ------------------------------------------------------------------------------------------------
 
+def k_layout_input(points: int, names: int | None) -> dict:
+    """One layout entry of ``points`` electrodes with ``names`` electrode names (none for ``None``)."""
+    record = {'id': 'a' * 64, 'layout': {'xyzMm': [[i, -i, 90] for i in range(points)],
+                                         'regionIndices': [i % 2 for i in range(points)]},
+              'metrics': {'field_relative': 0.9, 'sensitivity_tail': 0.8, 'localization_relative': 0.7}}
+    extra = {} if names is None else {'electrode_annotation': {**ANNOTATION,
+                                                               'electrode_names': [f'N{i}' for i in range(names)]}}
+    members = {} if names is None else {'annotation_id': 'b' * 64}
+    return saved_input([('layout', 'a' * 64, {'record': record}, extra, members)])
+
+
+def test_a_layout_of_fewer_electrodes_is_delivered_with_one_name_per_point():
+    """Plan 0005 slice 4 (Python alone, decision K2): the builder and the verifier take one name per point of a
+    layout of 8 to 63 points (``annotations.snapshot_name_count``), and 64 names otherwise, as the interface's reader
+    (research-delivery-format.mjs, check-research-delivery-reader.mjs) counts them. Node takes 64 names whatever the
+    layout. The reader also refuses layouts of 7 or 65 points, whose shape this verifier (Node's) does not check."""
+    for points, names in ((8, 8), (16, 16), (63, 63), (64, 64), (16, None), (64, None)):
+        bundle = D.build_research_delivery(k_layout_input(points, names), now=lambda: DATE)
+        assert D.validate_research_delivery(bundle) is True
+        snapshot = jsjson.parse(bundle['files'][1]['content'])
+        assert len(snapshot['payload']['record']['layout']['xyzMm']) == points
+        assert len(snapshot.get('electrode_annotation', {}).get('electrode_names', [])) == (names or 0)
+    for points, names in ((16, 64), (16, 15), (16, 17), (64, 16), (64, 63), (7, 7), (65, 65)):
+        with pytest.raises(ProjectError) as caught:
+            D.build_research_delivery(k_layout_input(points, names), now=lambda: DATE)
+        assert (caught.value.status, caught.value.message) == (409, D.SNAPSHOT_MISMATCH), (points, names)
+        # The same names in a delivery whose checksums were recomputed.
+        bundle = D.build_research_delivery(k_layout_input(16, 16), now=lambda: DATE)
+        snapshot = jsjson.parse(bundle['files'][1]['content'])
+        snapshot['payload']['record']['layout'] = k_layout_input(points, names)['entries'][0]['snapshot_json'] and \
+            jsjson.parse(k_layout_input(points, names)['entries'][0]['snapshot_json'])['payload']['record']['layout']
+        snapshot['electrode_annotation']['electrode_names'] = [f'N{i}' for i in range(names)]
+        bundle['files'][1]['content'] = jsjson.stringify(snapshot)
+        rehash(bundle)
+        with pytest.raises(ProjectError) as caught:
+            D.validate_research_delivery(bundle)
+        assert (caught.value.status, caught.value.message) == (409, D.RECORD_MISMATCH), (points, names)
+
+
 def test_delivery_text_and_bound_follow_json_stringify():
     rng = random.Random(7)
     alphabet = ['a', '"', '\\', '\b', '\t', '\n', '\x0c', '\r', '\x00', '\x1f', '\x7f', 'é', '😀', '\ud800', '\udc00',
