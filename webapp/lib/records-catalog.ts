@@ -187,13 +187,17 @@ export function groupConditionVariants(entries: CatalogEntry[]): CatalogRow[] {
   return rows.map(row => row.kind === 'group' && row.entries.length === 1 ? { kind: 'entry', entry: row.entries[0] } : row);
 }
 
-/** The newest record per distinct condition; a rerun study does not count twice. */
+/**
+ * The newest record per distinct condition; a rerun study does not count twice. Searches at different seed indices
+ * (plan 0005 slice 12) are different conditions, not reruns: each localizes with its own noise stream.
+ */
 export function latestPerCondition(entries: CatalogEntry[]): CatalogEntry[] {
   const latest = new Map<string, CatalogEntry>();
   for (const entry of entries) {
     if (!('summary' in entry)) continue;
     const { dataset_id, evaluation_condition, request, robustness } = entry.summary;
-    const key = JSON.stringify([dataset_id, evaluation_condition ?? {}, request?.noise_model ?? null, request?.data_prior ?? null, !!robustness]);
+    const key = JSON.stringify([dataset_id, evaluation_condition ?? {}, request?.noise_model ?? null, request?.data_prior ?? null, !!robustness,
+      requestSeedIndex(request)]);
     const previous = latest.get(key);
     if (!previous || (Date.parse(entry.finished_at ?? '') || 0) > (Date.parse(previous.finished_at ?? '') || 0)) latest.set(key, entry);
   }

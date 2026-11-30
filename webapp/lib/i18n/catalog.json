@@ -7848,9 +7848,9 @@
     "source": "扫描按电极总数 × 每区半径 × 区域组合 × 数据先验 × 搜索种子的全部组合运行半径搜索，最多500个组合；噪声、配额、优化目标与最小间距取自上方表单。组合逐个提交，一次只运行一个，其他计算任务最多等待一个组合；服务重启后扫描自动继续。",
     "en": "A sweep runs the radius search for every combination of total electrodes × radius per region × region set × data prior × search seed, at most 500 combinations; the noise, quota, objective and minimum spacing come from the form above. Combinations are submitted one at a time and only one runs, so another computation waits for at most one combination; after a service restart the sweep continues by itself."
   },
-  "sweeps.5110acc8658c": {
-    "source": "表格逐个列出组合的结果，不做排名：每个组合只用一个搜索种子（0）。原型中，定位评分在种子之间的差异常与相邻半径或电极数之间的差异相当，单个种子不足以区分相近的组合。可点击数值列标题排序。",
-    "en": "The table lists each combination's results without ranking them: each combination uses one search seed (0). In the prototype, the localization score varied between seeds about as much as between neighbouring radii or electrode counts, so one seed cannot tell close combinations apart. Click a numeric column heading to sort."
+  "sweeps.42da983195b5": {
+    "source": "表格逐个列出组合的结果，不做排名：每个组合只用一个搜索种子（{{0}}）。原型中，定位评分在种子之间的差异常与相邻半径或电极数之间的差异相当，单个种子不足以区分相近的组合。可点击数值列标题排序。",
+    "en": "The table lists each combination's results without ranking them: each combination uses one search seed ({{0}}). In the prototype, the localization score varied between seeds about as much as between neighbouring radii or electrode counts, so one seed cannot tell close combinations apart. Click a numeric column heading to sort."
   },
   "sweeps.52e663949244": {
     "source": "每个组合用{{0}}个搜索种子运行，表格给出已完成种子的均值，下方为最小值–最大值。不做排名：范围重叠的组合无法区分；定位评分的种子范围常与相邻组合之间的差异相当。可点击数值列标题按均值排序。",

@@ -11,7 +11,7 @@
   reads with the same runs and keys; over HTTP, a sweep of 2 counts x 3 seeds runs 6 searches through one warm worker
   and its seed-0 runs are the stored results of an earlier one-seed sweep.
 - The command line: ``--seed-index 0`` is the request without it, ``--seed-index 3`` puts ``seed_index`` last and
-  ``--seed-index 10`` is refused before the worker starts.
+  ``--seed-index 10`` and an empty or blank value are refused before the worker starts.
 """
 from __future__ import annotations
 
@@ -269,7 +269,8 @@ def test_the_command_line_takes_the_seed_index_and_refuses_before_the_worker(tmp
     root = tmp_path / 'root'
     forward_inputs(root)
     env = cli_run.CliEnvironment(str(root), sys.executable, InputIntegrity(str(root)))
-    for bad in ('10', '-1', '1.5', 'one'):
+    # An empty or blank value is refused too (JavaScript's Number('') is 0, which would run seed 0 without a word).
+    for bad in ('10', '-1', '1.5', 'one', '', ' ', '\t'):
         with mock.patch.object(cli_run, 'runtime_identity', side_effect=AssertionError('the worker started')):
             with pytest.raises(ValueError) as caught:
                 cli_run.search_one(env, cli_run.search_request_from_options({**options, 'seed-index': bad}))

@@ -781,7 +781,8 @@ and `test_library_parity.py`, which holds a K8 search at seed index 1); the Pyth
   (deduplicated and sorted, `[0]` when absent, 1–10 values, counted in the 500), the expansion (a seed-0 run without
   the field); over HTTP on `sweep_support`'s root, a one-seed sweep whose record is the one of slice 11 and a sweep
   of 2 counts x 3 seeds whose seed-0 runs are its stored results while the other 4 run through the warm worker with
-  `seed_index` last; the command line's `--seed-index` (0 is no option, 10 refused before the worker starts).
+  `seed_index` last; the command line's `--seed-index` (0 is no option, 10 and a blank value refused before the worker
+  starts).
   The worker side is `tests/test_seed_index.py` (on a stand-in computer, the reference cached per noise stream).
 - `tests/cli/test_pareto_eeg_channels.py` compares `core/pareto.py` with `webapp/lib/pareto.ts` byte for byte
   through `tests/cli/parity/channels_pareto.mjs`, the new exports included (`summaryObjectives` with an electrode

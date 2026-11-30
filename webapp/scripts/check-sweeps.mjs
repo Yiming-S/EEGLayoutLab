@@ -340,14 +340,14 @@ void test('the results table lists every run with its scores, sorts numeric colu
   assert.deepEqual(sweeps.runLinks(runs[3], 90), { layout: null, design: `/design?saved=${keyOf(3)}&ar=90` });
   for (const item of [runs[4], runs[5], { ...runs[0], key: 'not-a-key' }]) assert.deepEqual(sweeps.runLinks(item, 90), { layout: null, design: null });
   assert.equal(sweeps.sweepPercent(0.6286065249700595), '62.86%'); assert.equal(sweeps.sweepPercent(null), '—'); assert.equal(sweeps.sweepNumber(50.123, 2), '50.12');
-  const { SweepResultsTable, SWEEP_NO_RANKING, SWEEP_RESULT_COLUMNS } = loadUI('features/design/sweep-results-table.tsx');
+  const { SweepResultsTable, sweepOneSeedNote, SWEEP_RESULT_COLUMNS } = loadUI('features/design/sweep-results-table.tsx');
   assert.equal(SWEEP_RESULT_COLUMNS.length, 17);
   for (const locale of ['zh-CN', 'en']) {
     const tr = value => translateText(value, locale);
     const html = render(SweepResultsTable, { runs, input: view().input, ar: 75, sweepId: SWEEP }, locale), visible = text(html);
     assert.equal([...html.matchAll(/data-sweep-run="/g)].length, 6);
     for (const label of SWEEP_RESULT_COLUMNS) assert.ok(visible.includes(tr(label).trim()), `${locale} ${label}`);
-    assert.ok(visible.includes(tr(SWEEP_NO_RANKING)), locale);
+    assert.ok(visible.includes(tr(sweepOneSeedNote(0))), locale);
     // Eleven numeric columns sort; the default order is by index.
     assert.equal([...html.matchAll(/data-sweep-sort="/g)].length, sweeps.SWEEP_SORT_KEYS.length);
     assert.match(html, /aria-sort="ascending"[^>]*>\s*<button[^>]*data-sweep-sort="index"/);
@@ -371,9 +371,16 @@ void test('the results table lists every run with its scores, sorts numeric colu
     const one = render(SweepResultsTable, { runs, input, ar: 75, sweepId: SWEEP }, 'zh-CN');
     assert.doesNotMatch(one, /data-sweep-view|data-sweep-per-seed|data-sweep-combination|data-sweep-run-seed|data-sweep-range/);
     assert.equal([...one.matchAll(/<th /g)].length, 17);
-    assert.ok(text(one).includes(SWEEP_NO_RANKING)); assert.ok(!text(one).includes(SWEEP_PER_SEED_TOGGLE));
+    assert.ok(text(one).includes(sweepOneSeedNote(0))); assert.ok(!text(one).includes(SWEEP_PER_SEED_TOGGLE));
   }
-  assert.ok(SWEEP_NO_RANKING.includes('每个组合只用一个搜索种子（0）') && !SWEEP_NO_RANKING.includes('目前'));
+  assert.ok(sweepOneSeedNote(0).includes('每个组合只用一个搜索种子（0）') && !sweepOneSeedNote(0).includes('目前'));
+  // A one-seed sweep at another index (the service takes any one of 0–9) names that seed, not 0.
+  const third = sixRuns().map(item => ({ ...item, axes: { ...item.axes, seed_index: 3 }, request: { ...item.request, seed_index: 3 } }));
+  for (const [locale, said, not] of [['zh-CN', '每个组合只用一个搜索种子（3）', '搜索种子（0）'], ['en', 'each combination uses one search seed (3)', 'search seed (0)']]) {
+    const one = text(render(SweepResultsTable, { runs: third, input: { ...view().input, seed_indices: [3] }, ar: 75, sweepId: SWEEP }, locale));
+    assert.ok(one.includes(said), locale); assert.ok(!one.includes(not), locale);
+    if (locale === 'en') assert.doesNotMatch(one, CHINESE);
+  }
   // Several seeds (plan 0005 slice 12): one row per combination with the mean and the minimum–maximum below, the seeds'
   // state, a link per completed seed and the design page of seed 0; the toggle lists each seed's run with its seed.
   const seeded = seedRuns(), combos = sweeps.sweepCombinations(seeded);
@@ -384,7 +391,7 @@ void test('the results table lists every run with its scores, sorts numeric colu
     assert.deepEqual([...html.matchAll(/data-sweep-combination="(\d+)"/g)].map(match => Number(match[1])), [0, 3, 6, 9]);
     assert.doesNotMatch(html, /data-sweep-run="/);
     assert.equal([...html.matchAll(/<th /g)].length, 17);
-    assert.ok(visible.includes(tr(sweepSeedsNote(3))), locale); assert.ok(!visible.includes(tr(SWEEP_NO_RANKING)), locale);
+    assert.ok(visible.includes(tr(sweepSeedsNote(3))), locale); assert.ok(!visible.includes(tr(sweepOneSeedNote(0))), locale);
     assert.ok(visible.includes(tr(SWEEP_PER_SEED_TOGGLE)), locale); assert.match(html, /data-sweep-per-seed/);
     assert.deepEqual([...html.matchAll(/data-sweep-seeds-completed="(\d)"/g)].map(match => Number(match[1])), [3, 2, 2, 0]);
     for (const combo of combos) assert.ok(visible.includes(tr(sweeps.combinationStatusLine(combo))), `${locale} ${combo.index}`);

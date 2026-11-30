@@ -2217,6 +2217,10 @@ disposition = "N"
 [sites."check-records-catalog.mjs::evaluations sharing a layout key fold into one row, whatever their protocol or condition"]
 disposition = "N"
 
+[sites."check-records-catalog.mjs::searches at two seed indices that found one layout fold into one row and count as two conditions"]
+disposition = "N"
+note = "interface (plan 0005, slice 12)"
+
 [sites."check-records-catalog.mjs::a running search reopens the design page with its electrode count as electrodes= and its seed index as seed="]
 disposition = "N"
 note = "interface (plan 0005, slice 12)"

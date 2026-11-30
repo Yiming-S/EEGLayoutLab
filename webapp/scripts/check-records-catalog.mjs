@@ -104,6 +104,22 @@ void test('evaluations sharing a layout key fold into one row, whatever their pr
   assert.equal(latestPerCondition(rows[0].entries).length, 3);
 });
 
+void test('searches at two seed indices that found one layout fold into one row and count as two conditions', () => {
+  // Plan 0005 slice 12: each seed localizes with its own noise stream, so the two records are not reruns of one condition.
+  const request = { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'], electrode_count: 8, min_spacing_mm: 10 };
+  const search = (id, seed, finished) => ({ ...parent, id: id.repeat(64), layout_key: 'k'.repeat(64), finished_at: finished,
+    request: { ...request, ...(seed ? { seed_index: seed } : {}) } });
+  const [one, three] = [search('1', 1, '2026-11-30T01:00:00Z'), search('3', 3, '2026-11-30T02:00:00Z')];
+  const rows = groupConditionVariants(buildRecordCatalog([three, one], [], []));
+  assert.deepEqual(rows.map(row => row.kind), ['group']);
+  assert.deepEqual(latestPerCondition(rows[0].entries).map(entry => entry.id).sort((a, b) => a.localeCompare(b)), [one.id, three.id]);
+  // A rerun at one seed index still counts once (the newer), and seed 0 is the request without the field.
+  const rerun = search('4', 3, '2026-11-30T03:00:00Z'), zero = search('5', 0, '2026-11-30T00:00:00Z');
+  const latest = latestPerCondition(groupConditionVariants(buildRecordCatalog([rerun, three, one, zero], [], []))[0].entries);
+  assert.deepEqual(latest.map(entry => entry.id).sort((a, b) => a.localeCompare(b)), [one.id, rerun.id, zero.id]);
+  assert.equal(latestPerCondition(groupConditionVariants(buildRecordCatalog([zero, search('6', 0, '2026-11-29T00:00:00Z')], [], []))[0].entries).length, 1);
+});
+
 void test('a running search reopens the design page with its electrode count as electrodes= and its seed index as seed=', () => {
   // Plan 0005 slice 12: the design page reads `electrodes` (the link wrote `k` before, which nothing read) and `seed`.
   const task = (request, status = 'running') => ({ kind: 'local-compute', status, request });

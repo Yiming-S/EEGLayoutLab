@@ -19,7 +19,9 @@ import { cn } from '@/lib/utils';
  * and a toggle that lists each seed's run. Numeric columns sort (a combination by its mean); nothing is ranked or marked
  * best, since the spread between seeds is often as large as the differences between neighbouring combinations.
  */
-export const SWEEP_NO_RANKING = '表格逐个列出组合的结果，不做排名：每个组合只用一个搜索种子（0）。原型中，定位评分在种子之间的差异常与相邻半径或电极数之间的差异相当，单个种子不足以区分相近的组合。可点击数值列标题排序。';
+/** The note of a sweep with one search seed per combination, which names that seed (the service takes any one of 0–9). */
+export const sweepOneSeedNote = (seed: number) =>
+  `表格逐个列出组合的结果，不做排名：每个组合只用一个搜索种子（${seed}）。原型中，定位评分在种子之间的差异常与相邻半径或电极数之间的差异相当，单个种子不足以区分相近的组合。可点击数值列标题排序。`;
 /** The note of a sweep with several seeds per combination. */
 export const sweepSeedsNote = (seeds: number) =>
   `每个组合用${seeds}个搜索种子运行，表格给出已完成种子的均值，下方为最小值–最大值。不做排名：范围重叠的组合无法区分；定位评分的种子范围常与相邻组合之间的差异相当。可点击数值列标题按均值排序。`;
@@ -200,12 +202,12 @@ export function SweepResultsTable({ runs, input, ar, sweepId, initialSort = DEFA
   const { tx } = useLanguage();
   const [sort, setSort] = useState<SweepSort>(initialSort);
   const [perSeed, setPerSeed] = useState(initialPerSeed);
-  const seeds = sweepSeedsOf(input).length, several = seeds > 1;
+  const seedIndices = sweepSeedsOf(input), seeds = seedIndices.length, several = seeds > 1;
   const onSort = (key: SweepSortKey) => setSort((value) => nextSort(value, key));
   return (
     <div className="space-y-2" data-sweep-results data-sweep-view={several ? perSeed ? 'seeds' : 'combinations' : undefined}>
       <h3 className="text-sm font-semibold">{tx(SWEEP_TABLE_TITLE)}</h3>
-      <p className="text-xs leading-5 text-muted-foreground" data-sweep-no-ranking>{tx(several ? sweepSeedsNote(seeds) : SWEEP_NO_RANKING)}</p>
+      <p className="text-xs leading-5 text-muted-foreground" data-sweep-no-ranking>{tx(several ? sweepSeedsNote(seeds) : sweepOneSeedNote(seedIndices[0] ?? 0))}</p>
       {several && <label className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
         <input type="checkbox" checked={perSeed} onChange={(event) => setPerSeed(event.target.checked)} data-sweep-per-seed />
         {tx(SWEEP_PER_SEED_TOGGLE)}

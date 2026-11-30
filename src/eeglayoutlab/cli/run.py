@@ -250,7 +250,10 @@ def search_request_from_options(options: dict[str, str]) -> dict[str, Any]:
     if 'min-spacing' in options:  # plan 0005 slice 9: 4 is dropped by the normalizer
         request['min_spacing_mm'] = jsmath.js_number(options['min-spacing'])
     if 'seed-index' in options:  # plan 0005 slice 12: index 0 is the request without the field
-        seed_index = jsmath.js_number(options['seed-index'])
+        raw_seed = options['seed-index']
+        # A blank value stays text, which normalize_request refuses as it refuses 10; Number('') is 0, which would run
+        # seed 0 without a word.
+        seed_index = jsmath.js_number(raw_seed) if jsjson.js_trim(raw_seed) else raw_seed
         if seed_index != 0:
             request['seed_index'] = seed_index
     return request
