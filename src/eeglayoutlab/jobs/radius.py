@@ -2,14 +2,18 @@
 
 - ``validate_worker_result`` is ``validateWorkerResult`` (line 65): a result is accepted only for the request it
   was computed for, with 64 distinct points at least 4 mm apart, balanced regions, the geometry of the request and
-  a consistent minimum of the three retention scores.
+  a consistent minimum of the three retention scores. Since plan 0005 slice 9 the points are at least the request's
+  ``min_spacing_mm`` apart (4 mm when it is left out, Node's check).
 - ``code_identity`` is ``codeIdentity`` (99-109): the raw bytes of the radius worker, its configuration, the bank and
   surface-mask pointers and every top-level ``src/compact_eeg/*.py`` (sorted by UTF-16 code units), read at
   ``nodepath.join(root, path)`` without a containment check, links followed (plan B8: unlike the design inputs).
 - ``RadiusCache`` is the read side of ``LocalComputeQueue``: ``identity_for`` (148-155, the key format of every
-  radius record), ``read_cache`` (157-170) and the input check of a cache hit (``InputIntegrity.verify``).
+  radius record), ``read_cache`` (157-170) and the input check of a cache hit (``InputIntegrity.verify``); since plan
+  0005 slice 9 also ``capacity``, the root's capacity table (``jobs.radius_capacity.CapacityTable``), whose check
+  the queue applies to a submission at a spacing other than 4 mm.
 - ``RadiusJobs`` adds the run path (111-303): ``health``, ``view``, ``lookup``, ``submit``, ``run``, ``finish``,
-  ``cancel`` and ``dispose``, with Node's messages, statuses and record bytes (see its docstring).
+  ``cancel`` and ``dispose``, with Node's messages, statuses and record bytes (see its docstring); since plan 0005
+  slice 11 also the warm worker of a sweep (``serve_keys``, ``serve_info``, ``release_serve``).
 
 The request format itself is ``eeglayoutlab.schemas.radius_search.normalize_request`` (``normalizeRequest``).
 ``lookup`` and ``submit`` key and compute ``submitted_request``, its masks in catalog order (plan 0005, decision
@@ -39,13 +43,16 @@ from .bundle import to_number as js_number
 from .fingerprint import runtime_identity
 from .identity import DATA_PRIOR_FILES, UNDEFINED, _js_string, _member, _same, js_truthy, request_key
 from .integrity import ADMISSION_POINTER, BANK_POINTER, InputIntegrity
+from .radius_capacity import CapacityTable
 from .records import RecordStore, node_message, read_file, scandir
+from .serve_worker import SERVE_ARGUMENT, ServeWorker, start_serve
 from .slot import ExecutionSlot, InstallationLock
-from .worker import WorkerError, start_worker
+from .worker import KILL_AFTER_SECONDS, WorkerError, start_worker
 
 __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusResultError', 'validate_worker_result',
            'code_identity', 'radius_identity', 'RadiusCache', 'normalize_request', 'submitted_request', 'RadiusJobs',
-           'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time']
+           'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time',
+           'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT']
 
 RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
 RADIUS_THREADS = 2
@@ -117,9 +124,12 @@ def validate_worker_result(result: Any, request: dict) -> None:
             or not _finite(area) or area <= 0):
         raise RadiusResultError('区域几何无效')
     xyz = layout['xyzMm']
+    # Plan 0005 slice 9: the request's spacing; 4 mm (Node's) when it has none.
+    raw_spacing = _member(request, 'min_spacing_mm')
+    spacing = 4 if raw_spacing in (None, UNDEFINED) else int(raw_spacing)
     for i in range(expected_count):
         for j in range(i + 1, expected_count):
-            if jsjson.hypot(*(a - b for a, b in zip(xyz[i], xyz[j]))) < 4 - 1e-7:
+            if jsjson.hypot(*(a - b for a, b in zip(xyz[i], xyz[j]))) < spacing - 1e-7:
                 raise RadiusResultError('电极间距不足')
     if not js_truthy(metrics):
         raise RadiusResultError('指标无效')
@@ -180,6 +190,8 @@ class RadiusCache:
             get_runtime = (lambda: None) if get_identity else (lambda: runtime_identity(self.python))
         self.get_runtime = get_runtime
         inputs = InputIntegrity(self.root)
+        # Plan 0005 slice 9: the capacity table of the root (configs/radius_capacity.json), read for each question.
+        self.capacity = CapacityTable(self.root)
         if verify_inputs is None:
             verify_inputs = ((lambda result: None) if get_identity
                              else (lambda result: inputs.verify(_member(result, 'provenance'))))
@@ -227,6 +239,13 @@ MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 JOB_LIMIT = 100
 RUNNING = ('queued', 'running', 'cancelling')
 DONE = ('completed', 'no_layout')
+LOADING = '正在加载本地头模与前向矩阵'
+# Plan 0005 slice 11: the warm worker of a sweep.
+REUSED = '复用已加载的本地前向矩阵'
+SERVE_IDLE_SECONDS = 60.0
+SERVE_RSS_LIMIT = 3 * 1024 ** 3  # bytes of peak resident memory past which the worker is not reused
+SERVE_REQUEST_LIMIT = 100  # requests one process serves at most
+SERVE_INFO_LIMIT = 200
 _log = logging.getLogger(__name__)
 
 
@@ -314,6 +333,11 @@ class RadiusJob:
         # Python: a stop asked for while the worker was being spawned (Node spawns synchronously).
         self.pending_stop: Optional[str] = None
         self.done: Optional[asyncio.Future] = None
+        # Plan 0005 slice 11: computed by the warm worker (its key was in serve_keys when it was submitted).
+        self.serve = False
+        self.serve_reuse = False
+        self.serve_worker: Optional[ServeWorker] = None
+        self.serve_info: Optional[dict] = None
 
     @property
     def pid(self) -> Optional[int]:
@@ -352,13 +376,31 @@ class RadiusJobs(RadiusCache):
       ``active`` is cleared and the permit released. The queue finalizes from it, where Node's polls ``busy()``.
     - ``clock`` (``Date.now()`` in milliseconds), ``random_uuid`` and ``spawn`` (``jobs.worker``'s hook) replace
       the time, the job identifiers and the process for tests, as Node's ``spawnProcess`` does.
+
+    The warm worker (plan 0005 slice 11, no Node counterpart). A job whose key is in ``serve_keys`` when it is
+    submitted (the sweep service adds the key of the run it submits) is computed by one ``python -u
+    R/scripts/run_local_radius_compute.py --serve`` process (``jobs.serve_worker``), which answers the next such job
+    too: the 174 MB bank is loaded once. Every other job runs its own worker as above, byte for byte as before. Per job
+    nothing else changes: the permit, the timeout and the output bound (from the handoff; the first job's handoff is
+    the spawn), the result validation, the input check, the records; a reused job's first message is ``REUSED``
+    instead of ``LOADING``, and its ``job.json`` alone gains ``worker: {mode: 'serve', reused, served}``
+    (``serve_info(job_id)`` keeps the same for the newest 200 such jobs). The process stays warm only after a validated
+    ``completed`` or ``no_layout`` result. It is retired (its input closed, then SIGTERM and SIGKILL to its group) when
+    a job fails, times out or is cancelled, when it reports a peak resident memory above ``SERVE_RSS_LIMIT`` or has
+    served ``SERVE_REQUEST_LIMIT`` jobs, after ``serve_idle_seconds`` idle, when a job of its own worker starts, on
+    ``release_serve()`` (the sweep service: no sweep runs) and on ``dispose``; before each handoff a fingerprint of the
+    code identity, the runtime, the data-prior files and the bank and admission pointers is compared with the one
+    taken at its spawn, and a mismatch spawns a fresh process. While it computes, its pid is the active job's, so the
+    queue's receipt and restart rules apply unchanged; idle, it holds no permit and no receipt, and it exits at the
+    end of its input when the service dies.
     """
 
     def __init__(self, root: str, python: str, *, timeout_ms: float = TIMEOUT_MS, spawn: Optional[Callable] = None,
                  get_identity: Optional[Callable[[], dict]] = None, get_runtime: Optional[Callable[[], Any]] = None,
                  verify_inputs: Optional[Callable[[Any], None]] = None,
                  execution_slot: Optional[ExecutionSlot] = None, clock: Optional[Callable[[], float]] = None,
-                 random_uuid: Optional[Callable[[], str]] = None, token: Optional[str] = None):
+                 random_uuid: Optional[Callable[[], str]] = None, token: Optional[str] = None,
+                 serve_idle_seconds: float = SERVE_IDLE_SECONDS, kill_after: float = KILL_AFTER_SECONDS):
         super().__init__(root, python, get_identity=get_identity, get_runtime=get_runtime,
                          verify_inputs=verify_inputs)
         self.execution_slot = execution_slot if execution_slot is not None else ExecutionSlot(
@@ -374,6 +416,14 @@ class RadiusJobs(RadiusCache):
         self.token = token if token is not None else secrets.token_hex(32)
         self.local_only: Optional[bool] = None
         self.finish_callbacks: list[Callable[[RadiusJob], Any]] = []
+        # Plan 0005 slice 11: the warm worker.
+        self.serve_keys: set[str] = set()
+        self.serve_idle_seconds = serve_idle_seconds
+        self.kill_after = kill_after
+        self._serve: Optional[ServeWorker] = None
+        self._serve_workers: set[ServeWorker] = set()
+        self._serve_info: dict[str, dict] = {}
+        self._serve_idle: Optional[asyncio.TimerHandle] = None
 
     def _date(self) -> str:
         """``new Date().toISOString()``."""
@@ -478,6 +528,7 @@ class RadiusJobs(RadiusCache):
                 return {'busy': True, 'maintenance': True}
             job = RadiusJob(id, key, request, 'queued', 'queued', 0, '等待计算进程启动', self._date(), result=None)
             job.release_execution, job.batch, job.cache_path, job.identity = release, batch, cache_path, identity
+            job.serve = key in self.serve_keys
             job.done = asyncio.get_running_loop().create_future()
             self.jobs[id] = job
             self.active = job
@@ -501,7 +552,14 @@ class RadiusJobs(RadiusCache):
             settled = asyncio.get_running_loop().create_future()
             settled.set_result(None)
             return settled
-        job.status, job.stage, job.message = 'running', 'starting', '正在加载本地头模与前向矩阵'
+        job.status, job.stage, job.message = 'running', 'starting', LOADING
+        if job.serve:
+            job.serve_reuse = self._claim_serve()
+            if job.serve_reuse:
+                job.message = REUSED
+        else:
+            # A job of its own worker: the warm one is not needed meanwhile.
+            self._retire_serve()
         return asyncio.ensure_future(self._start(job))
 
     async def _start(self, job: RadiusJob) -> None:
@@ -530,13 +588,19 @@ class RadiusJobs(RadiusCache):
             job.stderr = text
 
         try:
-            worker = await start_worker(
-                self.python, ['-u', nodepath.join(self.root, WORKER_SCRIPT)], cwd=self.root,
-                env={**os.environ, **WORKER_ENV}, input=job.request, timeout=self.timeout_ms / 1000,
-                max_output_bytes=MAX_OUTPUT_BYTES, on_event=on_event,
-                on_log=lambda text: job.events.append({'type': 'log', 'text': text}), on_stderr=on_stderr,
-                on_error=on_error, on_stop=on_stop,
-                on_close=lambda code, signal: self._closed(job, code, terminal[0]), spawn=self.spawn)
+            if job.serve:
+                worker: Any = await self._serve_handoff(
+                    job, on_event=on_event, on_log=lambda text: job.events.append({'type': 'log', 'text': text}),
+                    on_stderr=on_stderr, on_error=on_error, on_stop=on_stop,
+                    on_close=lambda code, signal: self._closed(job, code, terminal[0]))
+            else:
+                worker = await start_worker(
+                    self.python, ['-u', nodepath.join(self.root, WORKER_SCRIPT)], cwd=self.root,
+                    env={**os.environ, **WORKER_ENV}, input=job.request, timeout=self.timeout_ms / 1000,
+                    max_output_bytes=MAX_OUTPUT_BYTES, on_event=on_event,
+                    on_log=lambda text: job.events.append({'type': 'log', 'text': text}), on_stderr=on_stderr,
+                    on_error=on_error, on_stop=on_stop,
+                    on_close=lambda code, signal: self._closed(job, code, terminal[0]), spawn=self.spawn)
         except Exception as error:  # noqa: BLE001 - Node's catch: any spawn failure fails the job
             self.finish(job, 'failed', f'无法启动Python：{_message(error)}')
             return
@@ -583,6 +647,11 @@ class RadiusJobs(RadiusCache):
         job.progress = 1 if status in DONE else job.progress
         # Node builds job.json's value here, before its first await.
         value = {**self.view(job), 'events': job.events, 'stderr': job.stderr}
+        if job.serve:
+            # Plan 0005 slice 11: only a job of the warm worker says so; it stays warm after a result alone.
+            value['worker'] = dict(job.serve_info or {'mode': 'serve', 'reused': False, 'served': 0})
+            if job.serve_worker is not None:
+                self._after_serve(job.serve_worker, status in DONE and not job.cancel_reason)
         return asyncio.ensure_future(self._store(job, status, value))
 
     def _publish(self, job: RadiusJob) -> Any:
@@ -634,18 +703,131 @@ class RadiusJobs(RadiusCache):
         return True
 
     def dispose(self) -> None:
-        """``dispose()``: refuses new submits and stops the running worker (``server_restart``)."""
+        """``dispose()``: refuses new submits and stops the running worker (``server_restart``); an idle warm
+        worker gets the end of its input and SIGTERM at once."""
         self.disposed = True
         if self.active is not None:
             self.cancel(self.active.id, 'server_restart')
+        self._cancel_idle()
+        for worker in list(self._serve_workers):
+            if not worker.busy:
+                worker.kill()
 
     async def aclose(self) -> None:
-        """``dispose()``, then waits until the active job has finished and written its records (Python: the
-        service's shutdown, so no worker outlives it)."""
+        """``dispose()``, then waits until the active job has finished and written its records and every warm
+        worker's group has exited (Python: the service's shutdown, so no worker outlives it)."""
         self.dispose()
         job = self.active
         if job is not None and job.done is not None:
             await asyncio.shield(job.done)
+        for worker in list(self._serve_workers):
+            await worker.wait_closed()
+
+    # --- The warm worker (plan 0005 slice 11) ----------------------------------------------------------------------
+
+    def serve_info(self, job_id: Any) -> Optional[dict]:
+        """``{mode: 'serve', reused, served}`` of a job the warm worker computed (the newest 200), else ``None``."""
+        info = self._serve_info.get(job_id) if isinstance(job_id, str) else None
+        return dict(info) if info is not None else None
+
+    def release_serve(self) -> None:
+        """No sweep needs the warm worker any more: an idle one is retired now, a busy one after its job."""
+        worker = self._serve
+        if worker is None:
+            return
+        if worker.busy:
+            worker.retire_after = True
+        else:
+            self._retire_serve()
+
+    def serve_fingerprint(self) -> Optional[str]:
+        """What a warm worker must still match: the code identity, the runtime, the data-prior files and the bank
+        and admission pointers (raw bytes; a missing file is ``None``); ``None`` when one cannot be read otherwise,
+        which never matches."""
+        def digest(path: str) -> Optional[str]:
+            try:
+                return _sha256(read_file(nodepath.join(self.root, path)))
+            except OSError as error:
+                if getattr(error, 'code', None) == 'ENOENT' or error.errno == errno.ENOENT:
+                    return None
+                raise
+
+        try:
+            return jsjson.sha256_hex({'code': self.get_identity(), 'runtime': self.get_runtime(),
+                                      'priors': {path: digest(path) for path in DATA_PRIOR_FILES},
+                                      'pointers': {path: digest(path) for path in (BANK_POINTER, ADMISSION_POINTER)}})
+        except Exception:  # noqa: BLE001 - an input that cannot be read: a fresh worker reports it
+            return None
+
+    def _claim_serve(self) -> bool:
+        """Whether the next job can take the idle warm worker: it runs and its fingerprint is still the inputs'."""
+        worker = self._serve
+        if worker is None or not worker.usable or worker.busy or worker.retire_after:
+            return False
+        fingerprint = self.serve_fingerprint()
+        if fingerprint is None or fingerprint != worker.fingerprint:
+            self._retire_serve()
+            return False
+        self._cancel_idle()
+        return True
+
+    async def _serve_handoff(self, job: RadiusJob, **callbacks: Any) -> Any:
+        """The job's request handed to the warm worker, a fresh one spawned first unless ``run`` claimed it."""
+        worker = self._serve if job.serve_reuse else None
+        if worker is None or not worker.usable or worker.busy:
+            self._retire_serve()
+            fingerprint = self.serve_fingerprint()
+            worker = await start_serve(
+                self.python, ['-u', nodepath.join(self.root, WORKER_SCRIPT), SERVE_ARGUMENT], cwd=self.root,
+                env={**os.environ, **WORKER_ENV}, kill_after=self.kill_after, spawn=self.spawn,
+                on_exit=self._serve_exited)
+            worker.fingerprint = fingerprint
+            self._serve_workers.add(worker)
+            self._serve = worker
+        handle = worker.request(job.request, timeout=self.timeout_ms / 1000, max_output_bytes=MAX_OUTPUT_BYTES,
+                                **callbacks)
+        job.serve_worker = worker
+        job.serve_info = {'mode': 'serve', 'reused': handle.ordinal > 1, 'served': handle.ordinal}
+        self._serve_info[job.id] = job.serve_info
+        while len(self._serve_info) > SERVE_INFO_LIMIT:
+            del self._serve_info[next(iter(self._serve_info))]
+        return handle
+
+    def _after_serve(self, worker: ServeWorker, keep: bool) -> None:
+        """A warm worker's job has ended: it waits for the next one, or is retired."""
+        exhausted = ((worker.rss_peak_bytes is not None and worker.rss_peak_bytes > SERVE_RSS_LIMIT)
+                     or worker.served >= SERVE_REQUEST_LIMIT)
+        if (not keep or exhausted or worker.retire_after or self.disposed or worker is not self._serve
+                or not worker.usable or worker.busy):
+            if worker is self._serve:
+                self._retire_serve()
+            elif not worker.busy:
+                worker.retire()
+            return
+        self._cancel_idle()
+        self._serve_idle = asyncio.get_running_loop().call_later(self.serve_idle_seconds, self._idle_expired, worker)
+
+    def _idle_expired(self, worker: ServeWorker) -> None:
+        self._serve_idle = None
+        if worker is self._serve and not worker.busy:
+            self._retire_serve()
+
+    def _cancel_idle(self) -> None:
+        if self._serve_idle is not None:
+            self._serve_idle.cancel()
+            self._serve_idle = None
+
+    def _retire_serve(self) -> None:
+        worker, self._serve = self._serve, None
+        self._cancel_idle()
+        if worker is not None and not worker.closed:
+            worker.retire()
+
+    def _serve_exited(self, worker: ServeWorker) -> None:
+        self._serve_workers.discard(worker)
+        if worker is self._serve:
+            self._serve = None
+            self._cancel_idle()
 
 
 def _same_status(status: Any) -> bool:

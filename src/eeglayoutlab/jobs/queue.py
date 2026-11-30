@@ -912,7 +912,9 @@ class WorkspaceQueue:
         """``submit(kind, raw, visitor, lookupOnly, expectedKey, canAccept)``: ``{'hit': True, 'job'}`` for a stored
         result or a pending task of the same key, ``{'hit': False}`` for a lookup miss, else ``{'job'}`` for the new
         queued receipt. Raises ``QueueError`` (503 unavailable or cache-only, 429 queue full, 409 identity or study
-        admission changed, 404 unknown kind) and whatever the kind's normalizer or lookup raises."""
+        admission changed, 404 unknown kind) and whatever the kind's normalizer or lookup raises. A submission that
+        is no lookup and finds nothing passes the kind's ``check_capacity`` first (plan 0005 slice 9: the radius
+        search's capacity refusal, a 400)."""
         if can_accept is not None and not callable(can_accept):
             raise TypeError('Task admission guard must be a function.')
 
@@ -963,6 +965,10 @@ class WorkspaceQueue:
                 return {'hit': True, 'job': await self.view(existing, True, annotation['id'] if annotation else None)}
             if lookup_only:
                 return {'hit': False}
+            # Plan 0005 slice 9: a radius search its capacity table refuses (400), before the queue's own admission.
+            check_capacity = getattr(adapter, 'check_capacity', None)
+            if check_capacity is not None:
+                await check_capacity(prepared)
             if self.cache_only:
                 raise QueueError(MAINTENANCE, 503, admission_rejected=True)
             if sum(1 for task in self.tasks if pending(task)) >= self.max_queued:

@@ -14,14 +14,18 @@ import { SHOWCASE } from '@/lib/showcase';
 import { Switch } from '@/components/ui/switch';
 import { ApiError, apiJson, followTask, submitTask, cancelTask, type TaskConnection, apiFetch } from '@/client/task-client';
 import { MANUAL_COMPUTE_DEFAULT } from '@/lib/lab-workflow';
-import { currentAR, displayJob, jobRunning, matchingResult, requestKey,
+import { currentAR, displayJob, jobRunning, matchingResult, requestKey, requestSeedIndex, seedLabel,
   type ComputeHealth, type ComputeJob, type ComputeRequest, type ComputeResult } from '@/lib/local-compute';
 
-type Props = { request: ComputeRequest; arPercent: number; onResult: (result: ComputeResult | null) => void; onStatus?: (job: ComputeJob | null) => void; compact?: boolean };
+type Props = {
+  request: ComputeRequest; arPercent: number; onResult: (result: ComputeResult | null) => void; onStatus?: (job: ComputeJob | null) => void; compact?: boolean;
+  /** A refusal known before a run (plan 0005 slice 9: the capacity check), which disables a new computation; a saved result is still read. */
+  blocked?: string | null;
+};
 const pct = (value: number | null | undefined) => value == null ? '指标无法计算' : `${(value * 100).toFixed(2)}%`;
 const mm = (value: number | null | undefined) => value == null ? '指标无法计算' : `${value.toFixed(2)} mm`;
 
-export function LocalComputePanel({ request, arPercent, onResult, onStatus, compact = false }: Props) {
+export function LocalComputePanel({ request, arPercent, onResult, onStatus, compact = false, blocked = null }: Props) {
   const { tx } = useLanguage();
   const [health, setHealth] = useState<ComputeHealth | null>(null);
   const [connection, setConnection] = useState<'checking' | 'ready' | 'unavailable'>('checking');
@@ -48,6 +52,8 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
   const result = matchingResult(shownJob, request);
   const unsupported = request.mode === 'preset' && !!health &&
     request.mask_codes?.some((code) => !health.supported_masks.includes(code));
+  // The service refuses this submission too; a stored result of the same request is still read and shown.
+  const refused = !!blocked && !result;
 
   const refreshConnection = useCallback(() => {
     return apiFetch('/api/local-compute/health', { cache: 'no-store' }).then(async (response) => {
@@ -107,7 +113,7 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
   }, [jobId, job?.status, pollRevision, setError]);
 
   const submit = useCallback(async () => {
-    if (!health || connection !== 'ready' || submitting || busy || unsupported) return;
+    if (!health || connection !== 'ready' || submitting || busy || unsupported || refused) return;
     const submittedKey = requestKey(request);
     setSubmitting(true); setError('');
     try {
@@ -127,13 +133,13 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
       setError(reason instanceof Error ? reason.message : '无法启动计算');
     }
     finally { if (mounted.current) setSubmitting(false); }
-  }, [health, connection, submitting, busy, unsupported, request, setError]);
+  }, [health, connection, submitting, busy, unsupported, refused, request, setError]);
 
   // Debounce edits. If an older job is running, finish it first, then compute only the latest configuration.
   // AR is absent from the request/cache identity and never starts Python again.
   const attempted = useRef('');
   useEffect(() => {
-    if (!automatic || connection !== 'ready' || unsupported || busy || submitting || lookup.key !== currentKey || lookup.state !== 'miss') return;
+    if (!automatic || connection !== 'ready' || unsupported || refused || busy || submitting || lookup.key !== currentKey || lookup.state !== 'miss') return;
     const attempt = `${currentKey}:${retry}`;
     if (attempted.current === attempt || (job && requestKey(job.request) === currentKey && ['completed', 'no_layout'].includes(job.status))) return;
     const timer = setTimeout(() => {
@@ -142,7 +148,7 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
       void submit();
     }, 1000);
     return () => clearTimeout(timer);
-  }, [automatic, connection, unsupported, busy, submitting, currentKey, retry, job, submit, lookup]);
+  }, [automatic, connection, unsupported, refused, busy, submitting, currentKey, retry, job, submit, lookup]);
 
   const cancel = async () => {
     if (!health || !job) return;
@@ -173,6 +179,9 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
       </div>
       {!compact && <p className="mt-2 text-sm leading-6 text-ink-soft">
         {tx(`先查相同配置的已有记录；没有结果时才搜索${targetChannels}导最佳点位并保存。复用预计算的电位传递矩阵，直接计算各项指标。`)}</p>}
+      {request.min_spacing_mm && <p className="mt-1.5 text-xs leading-5 text-ink-soft" data-search-spacing={request.min_spacing_mm}>{tx(`本次搜索的最小电极间距为${request.min_spacing_mm} mm。`)}</p>}
+      {/* A search at another seed index says so (plan 0005 slice 12); seed 0 shows nothing, as before. */}
+      {requestSeedIndex(request) !== 0 && <p className="mt-1.5 text-xs leading-5 text-ink-soft" data-search-seed={requestSeedIndex(request)}>{tx(seedLabel(requestSeedIndex(request)))}</p>}
       {tx(connection === 'checking' ? <p className="mt-3 text-sm text-ink-soft">{tx("正在连接计算服务…")}</p> : connection === 'unavailable' && SHOWCASE ? <ShowcaseComputeNotice className="mt-3" /> : connection === 'unavailable' && health?.maintenance ? (
         <div className="mt-3 space-y-2 rounded-xl border border-warning/30 bg-warning-surface/70 p-3 text-sm leading-6 text-warning">
           <p>{tx("当前服务以只读缓存模式（--cache-only）启动，已有结果仍可查看；如需提交新计算，请去掉 --cache-only 重新启动。")}</p>
@@ -203,7 +212,7 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
           {!compact && <p className="mt-2 text-xs leading-5 text-ink-soft">{tx("关闭自动计算仍会读取已有结果。新计算：每次1个任务 · 2线程 · 运行上限180秒，超时后可重新提交。")}</p>}
           {tx(unsupported && <p className="mt-3 rounded-lg border border-warning/30 bg-warning-surface/70 px-3 py-2 text-sm leading-6 text-warning">{tx("该位置范围暂不可计算。请选择全头候选区、少毛发候选区或当前支持的部位组合。")}</p>)}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" className="flex-1" disabled={busy || submitting || !!unsupported}
+            <Button size="sm" className="flex-1" disabled={busy || submitting || !!unsupported || refused}
               onClick={() => { attempted.current = `${currentKey}:${retry + 1}`; setRetry((value) => value + 1); void submit(); }}>
               {tx(submitting || busy ? <LoaderCircle className="size-4 animate-spin" /> : <Play className="size-4" />)}
               {tx(result ? '读取已保存结果' : shownJob?.status === 'no_layout' && requestKey(shownJob.request) === currentKey ? '读取本次搜索记录' : '开始布局计算')}
@@ -238,7 +247,7 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
         </div>
           : thisJob && shownJob && ['failed', 'timeout', 'cancelled'].includes(shownJob.status) ? <p className="text-sm text-warning"><RuntimeMessage message={shownJob.message} status={shownJob.status} /></p>
           : busy ? null
-          : connection === 'ready' && !unsupported ? <p className="text-ink-soft">{tx(lookup.key !== currentKey || lookup.state === 'checking' ? '正在查找匹配的已有结果…' : lookup.state === 'error' ? '已有记录读取失败；未自动启动计算。' : automatic ? '没有匹配记录，等待参数稳定后计算…' : '没有匹配记录。点击按钮可计算并保存。')}</p> : null)}
+          : connection === 'ready' && !unsupported ? <p className="text-ink-soft">{tx(lookup.key !== currentKey || lookup.state === 'checking' ? '正在查找匹配的已有结果…' : lookup.state === 'error' ? '已有记录读取失败；未自动启动计算。' : refused ? '没有匹配记录；此请求超出区域容量，不会启动计算。' : automatic ? '没有匹配记录，等待参数稳定后计算…' : '没有匹配记录。点击按钮可计算并保存。')}</p> : null)}
       </output>
       {tx(error && <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-surface/70 px-3 py-2 text-sm leading-6 text-danger"><AlertTriangle className="mr-1 inline size-4" /><RuntimeMessage message={error} /></p>)}
       {tx(!compact && <><p className="mt-3 border-t border-border/70 pt-3 text-xs leading-5 text-ink-soft">

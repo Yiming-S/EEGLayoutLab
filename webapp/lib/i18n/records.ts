@@ -1,5 +1,5 @@
 import { translateText, type Locale } from './core.ts';
-import { labelNamesEvaluation, labelNamesRegions, recordAllocationLabel, recordBaseTitle, recordConditionLabels, recordElectrodeLabel, recordNameParts, recordNoiseLabel, recordObjectiveLabel, recordTitle } from '../ui-language.ts';
+import { labelNamesEvaluation, labelNamesRegions, recordAllocationLabel, recordBaseTitle, recordConditionLabels, recordElectrodeLabel, recordNameParts, recordNoiseLabel, recordObjectiveLabel, recordSeedParts, recordSpacingParts, recordTitle } from '../ui-language.ts';
 import type { SavedSummary } from '../local-library';
 import type { EditorRecord } from '../electrode-editor';
 
@@ -10,7 +10,8 @@ export function localizedRecordTitle(record: SavedSummary, locale: Locale): stri
     const count = labelNamesRegions(record.label, record.region_count) ? [] : [locale === 'en'
       ? `${record.region_count} ${record.region_count === 1 ? 'region' : 'regions'}` : `${record.region_count}个区域`];
     return [...recordNameParts(record), ...count, record.label, ...(labelNamesEvaluation(record.label) ? [] : [locale === 'en' ? 'evaluated coordinates' : '已评价坐标']),
-      ...recordConditionLabels(record).map(label => translateText(label, locale))].join(' · ');
+      ...recordConditionLabels(record).map(label => translateText(label, locale)),
+      ...recordSpacingParts(record)[1].map(label => translateText(label, locale))].join(' · ');
   }
   const noise = recordNoiseLabel(record);
   const allocation = recordAllocationLabel(record);
@@ -19,7 +20,9 @@ export function localizedRecordTitle(record: SavedSummary, locale: Locale): stri
   return [...recordNameParts(record), translateText(recordBaseTitle(record), locale), ...(noise ? [translateText(noise, locale)] : []),
     ...(allocation ? [translateText(allocation, locale)] : []),
     ...(objective ? [translateText(objective, locale)] : []),
-    ...(electrodes ? [translateText(electrodes, locale)] : [])].join(' · ');
+    ...(electrodes ? [translateText(electrodes, locale)] : []),
+    ...recordSpacingParts(record)[0].map(label => translateText(label, locale)),
+    ...recordSeedParts(record).map(label => translateText(label, locale))].join(' · ');
 }
 
 /** Use parent metadata for system titles; unknown names remain original data. */

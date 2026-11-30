@@ -16,7 +16,7 @@ from typing import Any
 from pydantic import TypeAdapter
 
 from .. import API_VERSION
-from ..schemas.registry import REQUEST_FORMATS
+from ..schemas.registry import REQUEST_FORMATS, SERVICE_FORMATS
 
 REF = '#/components/schemas/{model}'
 ERROR_SCHEMA = {
@@ -51,7 +51,7 @@ def _ref(name: str) -> dict[str, str]:
 
 @lru_cache(maxsize=1)
 def _document() -> str:
-    formats = list(REQUEST_FORMATS.values())
+    formats = [*REQUEST_FORMATS.values(), *SERVICE_FORMATS.values()]
     keyed, definitions = TypeAdapter.json_schemas(
         [(format.name, 'validation', format.adapter) for format in formats], ref_template=REF)
     components: dict[str, Any] = dict(definitions.get('$defs', {}))
@@ -68,7 +68,8 @@ def _document() -> str:
             'post': {
                 'operationId': 'normalize_' + format.name.replace('-', '_'),
                 'summary': f'Validate a {format.name} request and return its canonical form',
-                'description': f'Diagnostic endpoint. Reproduces {format.node}.',
+                'description': (f'Diagnostic endpoint. Reproduces {format.node}.' if format.node
+                                else 'Diagnostic endpoint. Python service only; the Node host has no such format.'),
                 'requestBody': {'required': True, 'content': {'application/json': {'schema': _ref(format.schema_name)}}},
                 'responses': {
                     '200': {'description': 'The canonical request.',

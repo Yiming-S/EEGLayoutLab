@@ -13,6 +13,14 @@ the signal-simulation layouts (``reception_records.reception_layouts``: ``recept
   older Node does not); the parents and layouts are compared as sets of record texts plus the ``finished_at`` order
   (Node sorts the library's labels with ``localeCompare``), the layouts' saved evaluations in Node's order, and the
   rest of the documents as text. Failures compare by Node's code where the error has one, else by message.
+- Plan 0005 (decision K2): layouts of 8 to 63 electrodes are Python's alone. Node must lack the K searches and K
+  evaluations in the parents and the layouts and the K evaluations in the library list; its warnings about the K
+  design records are checked against Python's, and the rest compares as above (``library_support.k_rows_view``,
+  ``k_library_view``, ``k_layouts_view``). The ``k-layouts`` root (the base root with the K searches of
+  test_editor_k.py and the K evaluations of test_reception_k.py) reaches each departure. Plan 0005 slice 9 (K8):
+  layouts at a wider spacing are Python's alone too, and Node does not load them at all; the ``spacing-layouts``
+  root (the base root with a 10 mm search and a 10 mm evaluation, ``library_support.spacing_layouts``) reaches
+  them; since slice 12 (K7) it also holds a K8 search at seed index 1, which Node does not load either.
 - With ``EEG_KEY_PARITY_ROOT`` (marked ``data_bundle``) the same comparison runs on that installation. Nothing is
   written under any root.
 """
@@ -45,9 +53,12 @@ from eeglayoutlab.schemas import jsjson  # noqa: E402
 
 from .key_parity_support import NODE_ENV, PRIOR, SPATIAL, needs_node  # noqa: E402
 from .library_support import (  # noqa: E402
-    WEBAPP, attempt, code_tree, forward_inputs, library_root, node_failure, node_generation, offline_datasets,
-    radius_result, sha, sorting_as_node, write, write_cache,
+    K_DESIGN_REFUSALS, K_REFUSALS, WEBAPP, attempt, code_tree, forward_inputs, k_design_records, k_layouts_view,
+    k_library_view, k_row, k_rows_view, library_root, node_failure, node_generation, offline_datasets, radius_result,
+    sha, sorting_as_node, spacing_layouts, spacing_row, write, write_cache,
 )
+from .test_editor_k import k_parents  # noqa: E402
+from .test_reception_k import k_designs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 EDITOR_JOBS = 'results/v2/electrode_editor_jobs'
@@ -298,7 +309,7 @@ def run_catalog_node(roots: list[dict], cases: list, scratch: Path) -> dict:
 CATALOG_DRIVER = r"""
 // Node reference of tests/service/test_catalogs.py: for each root a fresh LocalComputeQueue (with a queue directory
 // that is never created) and its editor and design services give the editor records and parents, the reception
-// layouts and the head packages; then validateEditorResult runs over the cases.
+// layouts, the head packages and the library list; then validateEditorResult runs over the cases.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -323,6 +334,7 @@ for (const item of spec.roots) {
     parents: await attempt(async () => JSON.stringify(await editor.parents())),
     layouts: await attempt(async () => JSON.stringify(await receptionLayouts(queue))),
     heads: await attempt(async () => JSON.stringify(await design.heads())),
+    list: await attempt(async () => JSON.stringify(await queue.library.list())),
   };
   editor.dispose(); design.dispose(); queue.dispose();
 }
@@ -334,13 +346,16 @@ process.exit(0);
 
 
 def python_catalogs(root: str) -> dict:
-    """The driver's entry for one root, computed with ``eeglayoutlab.jobs`` (one library, Node's call order)."""
+    """The driver's entry for one root, computed with ``eeglayoutlab.jobs`` (one library, Node's call order), and
+    ``k_designs``: the saved coordinate evaluations of 8 to 63 points, which only Python reads (K2)."""
     library = Library(root, runtime_config(root))
     return {
         'records': attempt(lambda: jsjson.stringify(records(library.store))),
         'parents': attempt(lambda: jsjson.stringify(parents(library))),
         'layouts': attempt(lambda: jsjson.stringify(reception_layouts(library))),
         'heads': attempt(lambda: jsjson.stringify(heads(library.root))),
+        'list': attempt(lambda: jsjson.stringify(library.list())),
+        'k_designs': k_design_records(root),
     }
 
 
@@ -359,20 +374,37 @@ def _finished(rows: list) -> list:
 
 
 def assert_same_catalogs(node: dict, python: dict) -> None:
+    """The catalogs of one root agree. Layouts of 8 to 63 electrodes are Python's alone (plan 0005, K2): Node must
+    lack their rows in the parents and the layouts, and its listings' warnings for the K design records
+    (``python['k_designs']``) are checked against the library lists (``k_layouts_view``, ``k_library_view``); the
+    rest compares as before."""
     for name in ('records', 'heads'):
         assert python[name] == node_failure(node[name]), name
+    lists = None
+    if not node['list']['ok']:
+        assert python['list'] == node_failure(node['list'])
+    else:
+        assert python['list']['ok'], python['list']
+        lists = jsjson.parse(python['list']['value']), jsjson.parse(node['list']['value'])
+        mine = k_library_view(*lists, python['k_designs'])
+        assert jsjson.stringify({**mine, 'records': None}) == jsjson.stringify({**lists[1], 'records': None})
+        assert _texts(mine['records']) == _texts(lists[1]['records'])
+        assert _finished(mine['records']) == _finished(lists[1]['records'])
     if not node['parents']['ok']:
         assert python['parents'] == node_failure(node['parents'])
     else:
         assert python['parents']['ok'], python['parents']
         mine, theirs = jsjson.parse(python['parents']['value']), jsjson.parse(node['parents']['value'])
+        mine = k_rows_view(mine, theirs)
         assert _texts(mine) == _texts(theirs)
         assert _finished(mine) == _finished(theirs)
     if not node['layouts']['ok']:
         assert python['layouts'] == node_failure(node['layouts'])
     else:
         assert python['layouts']['ok'], python['layouts']
+        assert lists is not None, 'the layouts begin with the library list'
         mine, theirs = jsjson.parse(python['layouts']['value']), jsjson.parse(node['layouts']['value'])
+        mine = k_layouts_view(mine, theirs, lists, python['k_designs'])
         mine_rows, theirs_rows = mine.pop('records'), theirs.pop('records')
         assert jsjson.stringify(mine) == jsjson.stringify(theirs)
         assert _texts(mine_rows) == _texts(theirs_rows)
@@ -610,6 +642,19 @@ def parity(tmp_path_factory):
     for name, finished in (*SORT_ROOTS.items(), ('sort-many', MANY)):
         sort_root(base / name, finished)
         roots[name] = base / name
+    # Plan 0005 (K2): the base root's records with radius layouts of 8 to 63 electrodes and coordinate evaluations of
+    # 8 and 16 points (a robustness summary, a noise model and a data prior among them), which only Python lists.
+    k_layouts = base / 'k-layouts'
+    catalog_root(k_layouts, base / 'k-outside', python)
+    k_parents(str(k_layouts))
+    k_designs(k_layouts)
+    roots['k-layouts'] = k_layouts
+    # Plan 0005 slice 9 (K8): the base root's records with a 10 mm search and a 10 mm evaluation, which only Python
+    # loads.
+    spaced = base / 'spacing-layouts'
+    spaced_keys = catalog_root(spaced, base / 'spacing-outside', python)
+    spaced_keys['spacing'] = spacing_layouts(spaced, spaced_keys['provenance'], python)
+    roots['spacing-layouts'] = spaced
     escaping = base / 'escaping'
     escaping.mkdir()
     code_tree(escaping)
@@ -646,7 +691,8 @@ def parity(tmp_path_factory):
     return roots, node, python, validated
 
 
-PARITY_ROOTS = ['base', 'symlinked', 'bare', 'minimal', 'reportless', 'escaping', 'closed', *SORT_ROOTS, 'sort-many']
+PARITY_ROOTS = ['base', 'symlinked', 'bare', 'minimal', 'reportless', 'k-layouts', 'spacing-layouts', 'escaping', 'closed',
+                *SORT_ROOTS, 'sort-many']
 
 
 @needs_node
@@ -667,8 +713,8 @@ def test_validate_editor_result_parity(parity):
 @needs_node
 def test_catalog_parity_covers_each_outcome(parity):
     """The roots reach what the comparison is for: every kind of editor row, parents of both datasets, layouts
-    with saved evaluations and warnings, a listed head, and each failure of a whole catalog."""
-    roots, node, _, _ = parity
+    with saved evaluations and warnings, a listed head, each failure of a whole catalog, and the K2 departures."""
+    roots, node, python, _ = parity
     base = {name: jsjson.parse(result['value']) for name, result in node['roots']['base'].items()}
     assert len(base['records']) == len(VALID_EDITOR)
     assert {row['dataset_id'] for row in base['parents']} == {'cache', 'strict_area'}
@@ -685,6 +731,40 @@ def test_catalog_parity_covers_each_outcome(parity):
     if 'closed' in roots:
         assert node['roots']['closed']['records']['code'] == 'EACCES'
         assert node['roots']['closed']['heads']['code'] == 'EACCES'
+    # The K root reaches each departure: Python's parents and layouts have K rows that Node's lack, Python's library
+    # lists K evaluations that Node's does not, and Node's listings warn about the K design records.
+    k_node = {name: jsjson.parse(result['value']) for name, result in node['roots']['k-layouts'].items()}
+    k_python = {name: jsjson.parse(result['value']) for name, result in python['k-layouts'].items()
+                if isinstance(result, dict) and result.get('ok')}
+
+    def k_ids(rows: list, but: str = '') -> set:
+        return {row['id'] for row in rows if k_row(row) and row['dataset_id'] != but}
+
+    assert k_ids(k_python['parents']) and not k_ids(k_node['parents'])
+    assert {row['dataset_id'] for row in k_python['layouts']['records'] if k_row(row)} == {'cache', 'design_evaluation'}
+    assert not k_ids(k_node['layouts']['records'])
+    # Both libraries list the K searches; only Python's the K evaluations.
+    assert k_ids(k_python['list']['records'], 'cache') and not k_ids(k_node['list']['records'], 'cache')
+    assert k_ids(k_node['list']['records']) == k_ids(k_python['list']['records'], 'design_evaluation')
+    assert python['k-layouts']['k_designs'] == 5
+    assert sum(warning in K_DESIGN_REFUSALS for warning in k_node['layouts']['warnings']) >= 5
+    # The spacing root (slice 9, K8): Python's library, parents and layouts have the 10 mm search and evaluation, and
+    # Node's have neither; Node warns about both. Slice 12 (K7): so is the K8 search at seed index 1, at 4 mm.
+    s_node = {name: jsjson.parse(result['value']) for name, result in node['roots']['spacing-layouts'].items()}
+    s_python = {name: jsjson.parse(result['value']) for name, result in python['spacing-layouts'].items()
+                if isinstance(result, dict) and result.get('ok')}
+    spaced = {row['id'] for row in s_python['list']['records'] if spacing_row(row)}
+    assert {row['dataset_id'] for row in s_python['list']['records'] if spacing_row(row)} == {'cache', 'design_evaluation'}
+    assert sorted((row['spacing_mm'], row['request'].get('seed_index') if row['request'] else None)
+                  for row in s_python['list']['records'] if row['id'] in spaced) == [(4, 1), (10, None), (10, None)]
+    assert any(row['request'] and row['request'].get('seed_index') == 1 for row in s_python['parents'])
+    assert any(row['id'] in spaced for row in s_python['parents'])
+    assert {row['dataset_id'] for row in s_python['layouts']['records'] if row['id'] in spaced} == {'cache', 'design_evaluation'}
+    for rows in (s_node['list']['records'], s_node['parents'], s_node['layouts']['records']):
+        assert not {row['id'] for row in rows} & spaced
+    assert python['spacing-layouts']['k_designs'] == 1
+    assert {warning for warning in s_node['list']['warnings'] if warning in K_REFUSALS} >= {
+        '一条坐标评价记录未载入：设计评价字段错误', '一条计算缓存未载入：缓存完整性校验未通过'}
     short = [node['roots'][name]['records']['ok'] for name in SHORT_ROOTS]
     assert short == [node_generation()['insertionLimit'] >= 7] * len(SHORT_ROOTS)
     outcomes = node['validate']

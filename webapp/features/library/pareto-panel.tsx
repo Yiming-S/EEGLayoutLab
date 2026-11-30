@@ -1,15 +1,25 @@
 import { useMemo, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
+import { listedElectrodeCount } from '@/lib/local-library';
+import { seedLabel } from '@/lib/local-compute';
 import type { CatalogEntry } from '@/lib/records-catalog';
 import {
   DEFAULT_OBJECTIVES,
   PARETO_OBJECTIVES,
+  PARETO_REFERENCE,
+  aggregateSeeds,
   comparisonGroup,
+  isStandard64Reference,
   paretoAnalysis,
   paretoRanks,
+  seedGroup,
+  seedIndexOf,
   summaryObjectives,
   type ObjectiveId,
+  type ObjectiveValues,
+  type ParetoObjective,
+  type SeedAggregate,
 } from '@/lib/pareto';
 import {
   conductivityScenarioLabel,
@@ -19,24 +29,28 @@ import {
 import { cn } from '@/lib/utils';
 
 type LayoutEntry = Extract<CatalogEntry, { summary: unknown }>;
-const format = (value: number, unit: string) =>
+/** One point of the panel: a record, or the seeds of one search merged (plan 0005 slice 12). */
+export type ParetoPoint = SeedAggregate<LayoutEntry>;
+export const format = (value: number, unit: string) =>
   unit === 'ratio'
     ? `${(100 * value).toFixed(2)}%`
     : unit === 'mm'
       ? `${value.toFixed(1)} mm`
-      : `${value.toFixed(1)} cm²`;
+      : unit === 'count'
+        ? Number.isInteger(value) ? String(value) : value.toFixed(1)
+        : `${value.toFixed(1)} cm²`;
 /**
  * Axis ticks at round steps (1, 2, 2.5 or 5 × 10^k) that cover the values. Every objective is
- * non-negative, so an axis never extends below zero.
+ * non-negative, so an axis never extends below zero. `minStep` keeps a count axis on whole numbers.
  */
-export function niceAxis(values: number[]): { ticks: number[]; step: number } {
+export function niceAxis(values: number[], minStep = 0): { ticks: number[]; step: number } {
   if (!values.length) return { ticks: [0, 0.25, 0.5, 0.75, 1], step: 0.25 };
   const lo = Math.min(...values),
     hi = Math.max(...values),
     range = hi - lo || Math.abs(hi) * 0.1 || 1;
   const raw = range / 4,
     magnitude = 10 ** Math.floor(Math.log10(raw)),
-    step = ([1, 2, 2.5, 5, 10].find((m) => m * magnitude >= raw) ?? 10) * magnitude;
+    step = Math.max(minStep, ([1, 2, 2.5, 5, 10].find((m) => m * magnitude >= raw) ?? 10) * magnitude);
   const start = Math.max(0, Math.floor((lo - range * 0.04) / step) * step),
     end = Math.ceil((hi + range * 0.04) / step) * step;
   const ticks: number[] = [];
@@ -48,7 +62,7 @@ const tickLabel = (value: number, unit: string, step: number) => {
   const scale = unit === 'ratio' ? 100 : 1,
     digits = Math.min(2, (String(Number((step * scale).toPrecision(6))).split('.')[1] ?? '').length);
   const text = (value * scale).toFixed(digits);
-  return unit === 'ratio' ? `${text}%` : unit === 'mm' ? `${text} mm` : `${text} cm²`;
+  return unit === 'ratio' ? `${text}%` : unit === 'mm' ? `${text} mm` : unit === 'count' ? text : `${text} cm²`;
 };
 const groupLabel = (key: string, locale: string): string[] => {
   const g = JSON.parse(key) as {
@@ -64,19 +78,63 @@ const groupLabel = (key: string, locale: string): string[] => {
   ].filter(Boolean);
 };
 
-/** Pareto ranks of the listed layouts under chosen objectives; one evaluation condition at a time. */
+// Texts of the seed merging and the standard64 reference (plan 0005 slice 12).
+export const REFERENCE_TOGGLE = '显示标准64参照';
+export const REFERENCE_ROW = '标准64参照（不参与排名）';
+export const referenceNote = (count: number) => `另有${count}条标准64记录作为参照绘制，不参与排名。`;
+export const seedNote = (groups: number) => `同一搜索设置的${groups}组种子结果各合并为一个点（均值；表格给出范围）。`;
+export const seedCount = (seeds: number) => `${seeds}个搜索种子`;
+export const DROPOUT_HINT = '“随机脱落4个电极”按固定个数计，只在64、25–32和13–16电极的记录上有值；跨电极数比较请用“随机脱落1/8电极”。';
+export const countLine = (points: number, records: number, front: number, merged: boolean) =>
+  merged ? `${points}个点（${records}条记录）参与比较，${front}个位于Pareto前沿。` : `${points}条记录参与比较，${front}条位于Pareto前沿。`;
+/** The standard64 value of an objective, where every record shares it (relative scores and 64 electrodes), else null. */
+export const referenceValue = (id: ObjectiveId): number | null => PARETO_REFERENCE[id] ?? null;
+
+/**
+ * The points of one comparison group (plan 0005 slice 12): each record's objectives with its listed electrode count
+ * (a search's request, a coordinate evaluation's points; 64 when neither says), the records that are standard64 itself
+ * set apart as the reference, and the rest merged by search settings across seed indices. The analysis ranks the points.
+ */
+export function paretoPoints(entries: readonly LayoutEntry[], objectives: ObjectiveId[]) {
+  const valued = entries.map((item) => ({
+    item,
+    values: summaryObjectives({ ...item.summary, electrode_count: listedElectrodeCount(item.summary) }) as ObjectiveValues,
+  }));
+  const references = valued.filter((entry) => isStandard64Reference(entry.values));
+  const points = aggregateSeeds(
+    valued
+      .filter((entry) => !references.includes(entry))
+      .map((entry) => ({ ...entry, group: seedGroup(entry.item.summary), seed: seedIndexOf(entry.item.summary) })),
+  );
+  const analysis = objectives.length ? paretoAnalysis(points.map((point) => ({ item: point, values: point.values })), objectives) : null;
+  return { references: references.map((entry) => entry.item), points, analysis };
+}
+const firstId = (point: ParetoPoint) => point.items[0].id;
+
+/**
+ * Pareto ranks of the listed layouts under chosen objectives; one evaluation condition at a time. Since plan 0005
+ * slice 12 a comparison spans electrode counts (the electrode count is an objective), the seeds of one search are one
+ * point (their mean, with whiskers and ranges), and standard64 itself is drawn as the reference and never ranked.
+ */
 export function ParetoPanel({
   entries,
   title,
   onChoose,
+  initialObjectives = DEFAULT_OBJECTIVES,
+  initialAxes = ['field', 'localization'],
+  initialShowReference = true,
 }: {
   entries: CatalogEntry[];
   title: (entry: CatalogEntry) => string;
   onChoose: (id: string) => void;
+  initialObjectives?: ObjectiveId[];
+  initialAxes?: [ObjectiveId, ObjectiveId];
+  initialShowReference?: boolean;
 }) {
   const { tx, locale } = useLanguage();
-  const [objectives, setObjectives] = useState<ObjectiveId[]>(DEFAULT_OBJECTIVES);
-  const [axes, setAxes] = useState<[ObjectiveId, ObjectiveId]>(['field', 'localization']);
+  const [objectives, setObjectives] = useState<ObjectiveId[]>(initialObjectives);
+  const [axes, setAxes] = useState<[ObjectiveId, ObjectiveId]>(initialAxes);
+  const [showReference, setShowReference] = useState(initialShowReference);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const groups = useMemo(() => {
     const map = new Map<string, LayoutEntry[]>();
@@ -89,14 +147,8 @@ export function ParetoPanel({
   }, [entries]);
   const [groupKey, setGroupKey] = useState('');
   const active = groups.find(([key]) => key === groupKey) ?? groups[0];
-  const analysis = useMemo(
-    () =>
-      active && objectives.length
-        ? paretoAnalysis(
-            active[1].map((item) => ({ item, values: summaryObjectives(item.summary) })),
-            objectives,
-          )
-        : null,
+  const { references, points, analysis } = useMemo(
+    () => (active ? paretoPoints(active[1], objectives) : { references: [], points: [], analysis: null }),
     [active, objectives],
   );
   if (!groups.length) return null;
@@ -106,18 +158,25 @@ export function ParetoPanel({
         ? list.filter((value) => value !== id)
         : PARETO_OBJECTIVES.map((o) => o.id).filter((o) => o === id || list.includes(o)),
     );
+  const merged = points.filter((point) => point.items.length > 1);
+  const records = (list: ParetoPoint[]) => list.reduce((sum, point) => sum + point.items.length, 0);
   const front = analysis?.rows.filter((row) => row.rank === 1) ?? [];
   const x = PARETO_OBJECTIVES.find((o) => o.id === axes[0])!,
     y = PARETO_OBJECTIVES.find((o) => o.id === axes[1])!;
-  const plotted = (active?.[1] ?? [])
-    .map((item) => ({ item, v: summaryObjectives(item.summary) }))
-    .filter((p) => Number.isFinite(p.v[x.id]) && Number.isFinite(p.v[y.id])) as {
-    item: LayoutEntry;
-    v: Record<ObjectiveId, number>;
-  }[];
-  const rankOf = new Map(analysis?.rows.map((row) => [row.item.id, row.rank]) ?? []);
-  const xAxis = niceAxis(plotted.map((p) => p.v[x.id])),
-    yAxis = niceAxis(plotted.map((p) => p.v[y.id]));
+  const plotted = points.filter((p) => Number.isFinite(p.values[x.id]) && Number.isFinite(p.values[y.id]));
+  const at = (p: ParetoPoint, id: ObjectiveId) => p.values[id] as number;
+  const rankOf = new Map(analysis?.rows.map((row) => [firstId(row.item), row.rank]) ?? []);
+  // The reference of an axis whose objective standard64 fixes (relative scores, 64 electrodes), while shown.
+  const xReference = showReference ? referenceValue(x.id) : null,
+    yReference = showReference ? referenceValue(y.id) : null;
+  const tableReference = showReference && !!analysis && analysis.objectives.some((o) => referenceValue(o.id) !== null);
+  // The axes cover the points, their seed ranges and the reference.
+  const extent = (o: ParetoObjective, reference: number | null) => [
+    ...plotted.flatMap((p) => [at(p, o.id), ...(p.ranges[o.id] ?? [])]),
+    ...(reference === null ? [] : [reference]),
+  ];
+  const xAxis = niceAxis(extent(x, xReference), x.unit === 'count' ? 1 : 0),
+    yAxis = niceAxis(extent(y, yReference), y.unit === 'count' ? 1 : 0);
   const [x0, x1] = [xAxis.ticks[0], xAxis.ticks[xAxis.ticks.length - 1]],
     [y0, y1] = [yAxis.ticks[0], yAxis.ticks[yAxis.ticks.length - 1]];
   const W = 560,
@@ -134,7 +193,7 @@ export function ParetoPanel({
   const envelopePath = (() => {
     if (plotted.length < 2 || x.id === y.id) return '';
     const ranks2d = paretoRanks(
-      plotted.map((p) => [p.v[x.id], p.v[y.id]]),
+      plotted.map((p) => [at(p, x.id), at(p, y.id)]),
       [x.direction, y.direction],
     ).rank;
     const sameSign = x.direction === y.direction;
@@ -142,19 +201,19 @@ export function ParetoPanel({
       .filter((_, idx) => ranks2d[idx] === 1)
       .sort(
         (a, b) =>
-          a.v[x.id] - b.v[x.id] ||
-          (sameSign ? b.v[y.id] - a.v[y.id] : a.v[y.id] - b.v[y.id]),
+          at(a, x.id) - at(b, x.id) ||
+          (sameSign ? at(b, y.id) - at(a, y.id) : at(a, y.id) - at(b, y.id)),
       );
     if (front2d.length < 2) return '';
-    const cmds = [`M ${px(front2d[0].v[x.id]).toFixed(2)} ${py(front2d[0].v[y.id]).toFixed(2)}`];
+    const cmds = [`M ${px(at(front2d[0], x.id)).toFixed(2)} ${py(at(front2d[0], y.id)).toFixed(2)}`];
     for (let i = 1; i < front2d.length; i++) {
       const prev = front2d[i - 1],
         curr = front2d[i],
-        cornerX = x.direction === 'max' ? prev.v[x.id] : curr.v[x.id],
-        cornerY = x.direction === 'max' ? curr.v[y.id] : prev.v[y.id];
+        cornerX = x.direction === 'max' ? at(prev, x.id) : at(curr, x.id),
+        cornerY = x.direction === 'max' ? at(curr, y.id) : at(prev, y.id);
       cmds.push(
         `L ${px(cornerX).toFixed(2)} ${py(cornerY).toFixed(2)}`,
-        `L ${px(curr.v[x.id]).toFixed(2)} ${py(curr.v[y.id]).toFixed(2)}`,
+        `L ${px(at(curr, x.id)).toFixed(2)} ${py(at(curr, y.id)).toFixed(2)}`,
       );
     }
     return cmds.join(' ');
@@ -176,8 +235,10 @@ export function ParetoPanel({
       : y.direction === 'max'
         ? '↖'
         : '↙';
-  const activePoint = plotted.find((p) => p.item.id === hoveredId) ?? null;
-  const activeRank = activePoint ? rankOf.get(activePoint.item.id) : undefined;
+  const activePoint = plotted.find((p) => firstId(p) === hoveredId) ?? null;
+  const activeRank = activePoint ? rankOf.get(firstId(activePoint)) : undefined;
+  const pointTitle = (p: ParetoPoint) => title(p.items[0]) + (p.items.length > 1 ? ` · ${tx(seedCount(p.items.length))}` : '');
+  const dropoutChosen = objectives.includes('dropout') || axes.includes('dropout');
 
   return (
     <details className="lab-panel mt-4">
@@ -214,6 +275,7 @@ export function ParetoPanel({
                   type="checkbox"
                   checked={objectives.includes(o.id)}
                   onChange={() => toggle(o.id)}
+                  data-pareto-objective={o.id}
                 />
                 {tx(o.label)}
                 {tx(o.direction === 'min' ? '（越小越好）' : '')}
@@ -222,18 +284,35 @@ export function ParetoPanel({
           </div>
         </fieldset>
       </div>
+      {dropoutChosen && (
+        <p className="mt-2 text-xs leading-5 text-muted-foreground" data-pareto-dropout-hint>
+          {tx(DROPOUT_HINT)}
+        </p>
+      )}
       {!objectives.length ? (
         <p className="mt-3 text-sm text-warning">{tx('请至少选择一个目标。')}</p>
       ) : (
         analysis && (
           <>
-            <p className="mt-3 text-sm">
-              {tx(`${analysis.rows.length}条记录参与比较，${front.length}条位于Pareto前沿。`)}
+            <p className="mt-3 text-sm" data-pareto-count={analysis.rows.length}>
+              {tx(countLine(analysis.rows.length, records(analysis.rows.map((row) => row.item)), front.length, merged.length > 0))}
               {analysis.excluded.length > 0 && (
                 <span className="text-muted-foreground">
                   {tx(
-                    `另有${analysis.excluded.length}条缺少所选目标（如面积只属于搜索记录，稳健性只属于加评稳健性的坐标评价），未参与。`,
+                    `另有${records(analysis.excluded)}条缺少所选目标（如面积只属于搜索记录，稳健性只属于加评稳健性的坐标评价），未参与。`,
                   )}
+                </span>
+              )}
+              {references.length > 0 && (
+                <span className="text-muted-foreground" data-pareto-reference-note={references.length}>
+                  {locale === 'en' && ' '}
+                  {tx(referenceNote(references.length))}
+                </span>
+              )}
+              {merged.length > 0 && (
+                <span className="text-muted-foreground" data-pareto-seed-note={merged.length}>
+                  {locale === 'en' && ' '}
+                  {tx(seedNote(merged.length))}
                 </span>
               )}
             </p>
@@ -252,43 +331,89 @@ export function ParetoPanel({
                   </tr>
                 </thead>
                 <tbody>
+                  {tableReference && (
+                    <tr className="border-b text-muted-foreground" data-pareto-reference-row>
+                      <td className="py-2 tabular-nums">—</td>
+                      <td>{tx(REFERENCE_ROW)}</td>
+                      {analysis.objectives.map((o) => {
+                        const value = referenceValue(o.id);
+                        return (
+                          <td key={o.id} className="tabular-nums">
+                            {value === null ? '—' : format(value, o.unit)}
+                          </td>
+                        );
+                      })}
+                      <td aria-hidden="true" />
+                    </tr>
+                  )}
                   {analysis.rows.slice(0, 20).map((row) => {
-                    const isHovered = hoveredId === row.item.id;
+                    const id = firstId(row.item),
+                      isHovered = hoveredId === id,
+                      seeds = row.item.items.length > 1;
                     return (
                       <tr
-                        key={row.item.id}
+                        key={id}
                         className={cn(
                           'border-b transition-colors last:border-0',
                           isHovered && 'bg-primary/10',
                         )}
-                        onMouseEnter={() => setHoveredId(row.item.id)}
+                        data-pareto-row={id}
+                        data-pareto-seeds={seeds ? row.item.seeds.join(',') : undefined}
+                        onMouseEnter={() => setHoveredId(id)}
                         onMouseLeave={() =>
-                          setHoveredId((cur) => (cur === row.item.id ? null : cur))
+                          setHoveredId((cur) => (cur === id ? null : cur))
                         }
                       >
                         <td className="py-2 tabular-nums font-medium">{row.rank}</td>
                         <td>
-                          {title(row.item)}
+                          {title(row.item.items[0])}
+                          {seeds && (
+                            <span className="block text-xs text-muted-foreground">
+                              {tx(seedCount(row.item.items.length))}
+                              {row.item.items.map((item, k) => (
+                                <span key={item.id}>
+                                  {' · '}
+                                  <button
+                                    type="button"
+                                    className="text-primary underline underline-offset-2"
+                                    data-pareto-seed-link={row.item.seeds[k]}
+                                    onClick={() => onChoose(item.id)}
+                                  >
+                                    {tx(seedLabel(row.item.seeds[k]))}
+                                  </button>
+                                </span>
+                              ))}
+                            </span>
+                          )}
                           {row.dominated_by > 0 && (
                             <span className="block text-xs text-muted-foreground">
                               {tx(`被${row.dominated_by}条记录全面超过`)}
                             </span>
                           )}
                         </td>
-                        {row.values.map((value, k) => (
-                          <td key={k} className="tabular-nums">
-                            {format(value, analysis.objectives[k].unit)}
-                          </td>
-                        ))}
+                        {row.values.map((value, k) => {
+                          const objective = analysis.objectives[k],
+                            range = seeds ? row.item.ranges[objective.id] : undefined;
+                          return (
+                            <td key={k} className="tabular-nums">
+                              {format(value, objective.unit)}
+                              {range && (
+                                <span className="block text-[10px] leading-4 text-muted-foreground" data-pareto-range={objective.id}>
+                                  {format(range[0], objective.unit)}–{format(range[1], objective.unit)}
+                                </span>
+                              )}
+                            </td>
+                          );
+                        })}
                         <td>
                           <Button
                             size="sm"
                             variant="outline"
-                            onFocus={() => setHoveredId(row.item.id)}
+                            onFocus={() => setHoveredId(id)}
                             onBlur={() =>
-                              setHoveredId((cur) => (cur === row.item.id ? null : cur))
+                              setHoveredId((cur) => (cur === id ? null : cur))
                             }
-                            onClick={() => onChoose(row.item.id)}
+                            onClick={() => onChoose(id)}
                           >
                             {tx('查看布局')}
                           </Button>
@@ -308,7 +433,7 @@ export function ParetoPanel({
         )
       )}
       <div className="mt-4 flex flex-wrap items-end justify-between gap-3 text-sm">
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-end gap-3">
           {(['横轴', '纵轴'] as const).map((name, k) => (
             <label key={name} className="lab-label">
               {tx(name)}
@@ -331,6 +456,15 @@ export function ParetoPanel({
               </select>
             </label>
           ))}
+          <label className="inline-flex items-center gap-1.5 pb-2 text-xs text-ink-soft">
+            <input
+              type="checkbox"
+              checked={showReference}
+              onChange={(event) => setShowReference(event.target.checked)}
+              data-pareto-reference-toggle
+            />
+            {tx(REFERENCE_TOGGLE)}
+          </label>
         </div>
         {plotted.length > 0 && (
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -365,6 +499,15 @@ export function ParetoPanel({
                 {tx('二维前沿包络')}
               </span>
             )}
+            {(xReference !== null || yReference !== null) && (
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-4 border-t border-dashed border-foreground/55"
+                />
+                {tx(REFERENCE_ROW)}
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -379,11 +522,11 @@ export function ParetoPanel({
                       #{activeRank}
                     </span>
                   )}
-                  {title(activePoint.item)}
+                  {pointTitle(activePoint)}
                 </span>
                 <span className="font-mono tabular-nums text-muted-foreground">
-                  {tx(x.label)} {format(activePoint.v[x.id], x.unit)} · {tx(y.label)}{' '}
-                  {format(activePoint.v[y.id], y.unit)}
+                  {tx(x.label)} {format(at(activePoint, x.id), x.unit)} · {tx(y.label)}{' '}
+                  {format(at(activePoint, y.id), y.unit)}
                 </span>
               </>
             ) : (
@@ -454,6 +597,47 @@ export function ParetoPanel({
               {tx(x.label)}
               {x.direction === 'min' ? tx('（越小越好）') : ''}
             </text>
+            {/* standard64: a line on each axis it fixes, a hollow diamond where both meet. */}
+            {xReference !== null && (
+              <line
+                x1={px(xReference)}
+                y1={T}
+                x2={px(xReference)}
+                y2={H - B}
+                stroke="currentColor"
+                strokeOpacity={0.55}
+                strokeDasharray="6 4"
+                data-pareto-reference-line="x"
+              >
+                <title>{tx(REFERENCE_ROW)}</title>
+              </line>
+            )}
+            {yReference !== null && (
+              <line
+                x1={L}
+                y1={py(yReference)}
+                x2={W - R}
+                y2={py(yReference)}
+                stroke="currentColor"
+                strokeOpacity={0.55}
+                strokeDasharray="6 4"
+                data-pareto-reference-line="y"
+              >
+                <title>{tx(REFERENCE_ROW)}</title>
+              </line>
+            )}
+            {xReference !== null && yReference !== null && (
+              <path
+                d={`M ${px(xReference).toFixed(2)} ${(py(yReference) - 6).toFixed(2)} l 6 6 l -6 6 l -6 -6 Z`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.4}
+                strokeOpacity={0.8}
+                data-pareto-reference-point
+              >
+                <title>{tx(REFERENCE_ROW)}</title>
+              </path>
+            )}
             {envelopePath && (
               <path
                 d={envelopePath}
@@ -465,24 +649,49 @@ export function ParetoPanel({
               />
             )}
             {plotted.map((p) => {
-              const rank = rankOf.get(p.item.id) ?? 3,
-                isHovered = hoveredId === p.item.id,
-                cx = px(p.v[x.id]),
-                cy = py(p.v[y.id]),
-                baseRadius = rank === 1 ? 5.2 : rank === 2 ? 4.3 : 3.5;
+              const id = firstId(p),
+                rank = rankOf.get(id) ?? 3,
+                isHovered = hoveredId === id,
+                cx = px(at(p, x.id)),
+                cy = py(at(p, y.id)),
+                baseRadius = rank === 1 ? 5.2 : rank === 2 ? 4.3 : 3.5,
+                xRange = p.items.length > 1 ? p.ranges[x.id] : undefined,
+                yRange = p.items.length > 1 ? p.ranges[y.id] : undefined;
               return (
                 <g
-                  key={p.item.id}
+                  key={id}
                   className="cursor-pointer"
-                  onMouseEnter={() => setHoveredId(p.item.id)}
+                  data-pareto-point={id}
+                  onMouseEnter={() => setHoveredId(id)}
                   onMouseLeave={() =>
-                    setHoveredId((cur) => (cur === p.item.id ? null : cur))
+                    setHoveredId((cur) => (cur === id ? null : cur))
                   }
-                  onClick={() => onChoose(p.item.id)}
+                  onClick={() => onChoose(id)}
                 >
                   <title>
-                    {`${title(p.item)} · ${tx(x.label)} ${format(p.v[x.id], x.unit)} · ${tx(y.label)} ${format(p.v[y.id], y.unit)}`}
+                    {`${pointTitle(p)} · ${tx(x.label)} ${format(at(p, x.id), x.unit)} · ${tx(y.label)} ${format(at(p, y.id), y.unit)}`}
                   </title>
+                  {/* The seeds' minimum–maximum on each axis with a range. */}
+                  {xRange && xRange[1] > xRange[0] && (
+                    <path
+                      d={`M ${px(xRange[0]).toFixed(2)} ${(cy - 3).toFixed(2)} v 6 M ${px(xRange[0]).toFixed(2)} ${cy.toFixed(2)} H ${px(xRange[1]).toFixed(2)} M ${px(xRange[1]).toFixed(2)} ${(cy - 3).toFixed(2)} v 6`}
+                      stroke="var(--primary)"
+                      strokeWidth={1}
+                      strokeOpacity={0.6}
+                      fill="none"
+                      data-pareto-whisker="x"
+                    />
+                  )}
+                  {yRange && yRange[1] > yRange[0] && (
+                    <path
+                      d={`M ${(cx - 3).toFixed(2)} ${py(yRange[0]).toFixed(2)} h 6 M ${cx.toFixed(2)} ${py(yRange[0]).toFixed(2)} V ${py(yRange[1]).toFixed(2)} M ${(cx - 3).toFixed(2)} ${py(yRange[1]).toFixed(2)} h 6`}
+                      stroke="var(--primary)"
+                      strokeWidth={1}
+                      strokeOpacity={0.6}
+                      fill="none"
+                      data-pareto-whisker="y"
+                    />
+                  )}
                   {(rank === 1 || isHovered) && (
                     <circle
                       cx={cx}

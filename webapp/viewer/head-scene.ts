@@ -494,7 +494,7 @@ export function createHeadScene(
           (p, i) =>
             i === drag!.slot ||
             !editor!.active[i] ||
-            Math.hypot(...p.map((v, k) => v - xyz[k])) >= 4 - 1e-7,
+            Math.hypot(...p.map((v, k) => v - xyz[k])) >= (editor!.spacingMm ?? 4) - 1e-7,
         );
       const contact = contactsLayer.contacts[drag.slot],
         point = contactsLayer.recordedPoint(xyz);

@@ -28,6 +28,7 @@ Historical radius studies, current local radius jobs, fixed-area results, import
 | Has continuous/global layout optimality been established? | No. Search is bounded and uses a finite candidate surface representation. |
 | Are ECG/EOG fields physiologically validated? | No. Reception interference fields are declared scenario assumptions. |
 | Are human EEG, MI/P300 classification, or wearable performance validated? | No. Those outcomes are outside the supplied evidence. |
+| Are the hardware sizing values sourced? | No. The S/M/L panel's mount limits (3.5/2.5 mm and 9/6.5 mm), its sizes and P10/P50/P90 tags (54.0/57.2/60.5 cm) and its three-size tier factor (0.34) are example values with no published source. A manufacturer replaces them with its own; the panel marks the mount limits, the sizes and the tier factor separately as example, partly example or user values, and its exports record the values, those markers and which values were changed. Its strokes and drifts come from a geometric morph of the layout to each size, not from measured heads or devices. |
 
 Independent-head validation remains incomplete. Neither additional noise repetitions nor new source locations within Ernie increase the number of independent heads. The IXI-derived head packages come from automatic charm segmentations of healthy adults. Their segmentation quality is not reviewed manually, and their scalp positions come from an MNI mapping of Ernie coordinates, not from measured electrode positions.
 

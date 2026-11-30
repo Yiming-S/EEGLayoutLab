@@ -27,7 +27,18 @@ rows, conditions consistent with the strength curve, a standard64 side the same 
 layout that simulates as its search, and v2's multi_source without the atlas equal to the v1 engine. Once signal
 simulation took K-electrode layouts, the same v2 cases on the 8- and 16-electrode search layouts and their saved
 evaluations (``K_RECEPTION_CASES``), which these checks also cover: K candidate channels and K - 1 dimensions, the
-standard64 side of the 64-electrode cases, and an evaluation that simulates as its search.
+standard64 side of the 64-electrode cases, and an evaluation that simulates as its search. Slice 9 added layouts at a
+minimum electrode spacing (``SPACING_CASES``, ``SPACING_EDITOR_CASES``, ``SPACING_RECEPTION_CASES``): every recorded
+layout, scored offset trial and edit keeps the spacing, a trial closer than it is geometry-rejected, and the search
+seed is that of the same search at 4 mm. Its review added two capacity counterexamples, not recorded in the baseline:
+requests every region holds on its own (``regions_fit``) for which the root's worker constructs no layout. Slice 11
+added the warm worker (``--serve``): the 8 search cases answered by one such process equal those of one-request
+workers in every member but ``elapsed_seconds``, ``total_elapsed_seconds`` and
+``diagnostics.dictionary_margin_proxy.elapsed_seconds`` (about a minute and a half). Slice 12 added the 8- and
+16-electrode searches at the search seed indices 1 and 2 (``SEARCH_SEED_CASES``): the seed index enters the search
+seed (which the electrode count does not) and draws the localization noise stream 2026090901 + index, recorded only
+for these cases; one warm worker answers them with the other searches, and a seed-0 search after a seed-2 one in one
+worker gives the recorded seed-0 scores (the worker's standard64 reference is cached per noise stream).
 """
 from __future__ import annotations
 
@@ -48,7 +59,9 @@ from .k64_baseline import (BASELINE, CASES, CONSISTENCY, CONSISTENCY_TOLERANCE, 
                            K_RECEPTION_CASES, RECEPTION_CASES, RECEPTION_EVALUATION_ONLY, RECEPTION_REGION_DEFINITION,
                            RECEPTION_TRACES, RECEPTION_V1_CASES, RECEPTIONS, REPO, SCHEMA, SEEDS, TOLERANCE, Case, add_cases,
                            code_mismatch, consistency, differences, editor_cases, editor_slots, load_baseline,
-                           moved_slots, reception_cases, reception_request, removed_slots, run_cases, sync_hint)
+                           moved_slots, reception_cases, reception_request, removed_slots, run_cases, sync_hint,
+                           SPACING_CASES, SPACING_EDITOR_CASES, SPACING_RECEPTION_CASES, SPACING_SEARCH,
+                           SEARCH_SEED_CASES, case_spacing_mm, scores as case_scores)
 
 REGRESSION_ROOT = os.environ.get('EEG_REGRESSION_ROOT')
 
@@ -474,6 +487,113 @@ def test_editor_edit_rules():
         {'removed': [], 'moved': [{'slot': 0, 'from': 1, 'to': 4}, {'slot': 3, 'from': 5, 'to': 6}]})
 
 
+def _minimum_chord(points):
+    return min(math.dist(p, q) for i, p in enumerate(points) for q in points[i + 1:])
+
+
+def test_spacing_cases_keep_their_spacing():
+    """Plan 0005 slice 9 (decision K8): the searches at 8 and 10 mm and the 10 mm layout's evaluation, offsets, head
+    mapping, edits and signal simulations. Every recorded layout keeps its spacing, the 3 mm offsets score the trials
+    that keep it and geometry-reject the others (without scores), every edit keeps the parent's spacing, the search
+    seed is that of the same search at 4 mm, and the evaluation of the 10 mm layout is at its bank points."""
+    scores = load_baseline(BASELINE)['scores']
+    assert [case.id for case in SPACING_CASES] == [
+        'search-k16-s8', SPACING_SEARCH, 'evaluate-k16-s8-perturb', 'evaluate-k32-s10-iid', 'evaluate-k32-s10-perturb',
+        'evaluate-k32-s10-head-ixi002']
+    assert SPACING_EDITOR_CASES == editor_cases('k32-s10', SPACING_SEARCH)
+    assert SPACING_RECEPTION_CASES == (reception_cases('k32-s10', SPACING_SEARCH)
+                                       + reception_cases('k32-s10-evaluated', 'evaluate-k32-s10-iid'))
+    spaced = SPACING_CASES + SPACING_EDITOR_CASES + SPACING_RECEPTION_CASES
+    later = spaced + SEARCH_SEED_CASES  # slice 12's cases follow
+    assert list(CASES[-len(later):]) == list(later)
+    assert all(case_spacing_mm(case) == 4 for case in CASES if case not in spaced)
+    assert scores['search-k16-s8']['search_seed'] == scores['search-k16']['search_seed']
+    searches = {case.id: case_spacing_mm(case) for case in SPACING_CASES if case.command == 'search'}
+    assert searches == {'search-k16-s8': 8, SPACING_SEARCH: 10}
+    for case in SPACING_CASES:
+        spacing, recorded = case_spacing_mm(case), scores[case.id]
+        if case.command == 'search':
+            count = int(dict(zip(case.options[::2], case.options[1::2]))['--electrodes'])
+            assert sum(recorded['geometry']['actual_region_counts']) == count
+            assert recorded['geometry']['minimum_chord_distance_mm'] + 1e-9 >= spacing
+            continue
+        assert searches[case.design] == spacing  # evaluated at its search's spacing
+        assert _minimum_chord(recorded['evaluated_xyz_mm']) >= spacing - 1e-7
+        for trial in recorded['trials']:
+            if trial['status'] == 'completed':
+                assert trial['minimum_chord_distance_mm'] >= spacing - 1e-7 and trial['field_relative'] is not None
+            else:
+                assert trial['status'] == 'geometry_rejected' and trial['minimum_chord_distance_mm'] < spacing - 1e-7
+                assert trial['field_relative'] is None and trial['fixed_estimator_field_relative'] is None
+    assert scores['evaluate-k32-s10-iid']['projection_max_mm'] == 0
+    statuses = {case: {trial['status'] for trial in scores[case]['trials']}
+                for case in ('evaluate-k16-s8-perturb', 'evaluate-k32-s10-perturb')}
+    assert statuses == {'evaluate-k16-s8-perturb': {'completed'}, 'evaluate-k32-s10-perturb': {'geometry_rejected'}}
+    for case in SPACING_EDITOR_CASES[1:]:
+        assert scores[case.id]['minimum_distance_mm'] >= 10 - 1e-7
+    moved = scores['editor-k32-s10-move']['edit']['moved']
+    assert len(moved) == 2 and all(step['from'] != step['to'] for step in moved)
+
+
+SEED_0_NOISE = 2026090901  # compact_eeg.local_radius_compute.SEED, the localization noise stream of seed index 0
+
+
+def test_search_seed_cases_draw_another_seed():
+    """Plan 0005 slice 12: the 8- and 16-electrode searches at the seed indices 1 and 2 come last. The seed index
+    enters the search seed and the electrode count does not, so search-k8-seed1 and search-k16-seed1 share theirs,
+    which differs from search-k8's (seed index 0, the seed of every search of before) and from the seed index 2's;
+    the localization noise stream is 2026090901 + index. Only these cases record the stream and the index, last."""
+    scores = load_baseline(BASELINE)['scores']
+    assert [case.id for case in SEARCH_SEED_CASES] == [
+        'search-k8-seed1', 'search-k8-seed2', 'search-k16-seed1', 'search-k16-seed2']
+    assert list(CASES[-len(SEARCH_SEED_CASES):]) == list(SEARCH_SEED_CASES)
+    for case in SEARCH_SEED_CASES:
+        options = dict(zip(case.options[::2], case.options[1::2]))
+        base, index = f"search-k{options['--electrodes']}", int(options['--seed-index'])
+        assert case.options == next(c for c in CASES if c.id == base).options + ('--seed-index', str(index))
+        recorded = scores[case.id]
+        assert list(recorded)[-2:] == ['localization_noise_seed', 'seed_index']
+        assert recorded['seed_index'] == index and recorded['localization_noise_seed'] == SEED_0_NOISE + index
+        assert len(recorded['candidate_bank_indices']) == int(options['--electrodes'])
+    assert scores['search-k8-seed1']['search_seed'] == scores['search-k16-seed1']['search_seed']
+    assert scores['search-k8-seed2']['search_seed'] == scores['search-k16-seed2']['search_seed'] == 1485197238
+    assert len({scores[case]['search_seed'] for case in ('search-k8', 'search-k8-seed1', 'search-k8-seed2')}) == 3
+    assert scores['search-k8']['search_seed'] == 741392345
+    before = [case for case in CASES if case not in SEARCH_SEED_CASES]
+    assert not any({'localization_noise_seed', 'seed_index'} & set(scores[case.id]) for case in before)
+
+
+def test_only_a_seed_case_records_the_noise_stream():
+    """Plan 0005 slice 12: ``scores`` adds the localization noise seed and the seed index of a search whose
+    provenance has a seed index, and leaves the scores of a search of before as they were."""
+    def run(**provenance):
+        return {'result': {'status': 'completed', 'metrics': {'field_relative': .5}, 'geometry': {},
+                           'layout': {'candidateBankIndices': [1, 2], 'regionIndices': [0, 1]},
+                           'provenance': {'search_seed': 7, 'localization_noise_seed': SEED_0_NOISE, **provenance}}}
+    plain = case_scores(SEARCH_SEED_CASES[0], run())
+    assert list(plain) == ['metrics', 'geometry', 'candidate_bank_indices', 'region_indices', 'search_seed']
+    seeded = run(seed_index=3)
+    seeded['result']['provenance']['localization_noise_seed'] = SEED_0_NOISE + 3
+    assert case_scores(SEARCH_SEED_CASES[0], seeded) == {**plain, 'localization_noise_seed': SEED_0_NOISE + 3,
+                                                         'seed_index': 3}
+
+
+def test_a_move_keeps_the_parents_spacing():
+    """Plan 0005 slice 9: ``moved_slots`` at a wider parent spacing passes over points the 4 mm rule takes."""
+    regions = [{'bank_indices': [1, 2, 3], 'xyz_mm': [[0, 0, 0], [5, 0, 0], [-12, 0, 0]]},
+               {'bank_indices': [7, 8], 'xyz_mm': [[12, 0, 0], [30, 0, 0]]}]  # point 2 is 7 mm from slot 1
+    slots = [{'bank_index': 1, 'enabled': True}, {'bank_index': 7, 'enabled': True}]
+    assert moved_slots(copy_slots(slots), [0, 1], regions) == [{'slot': 0, 'from': 1, 'to': 2},
+                                                               {'slot': 1, 'from': 7, 'to': 8}]
+    assert moved_slots(copy_slots(slots), [0, 1], regions, 10.0) == [{'slot': 0, 'from': 1, 'to': 3},
+                                                                     {'slot': 1, 'from': 7, 'to': 8}]
+    assert EDITOR_SPACING_MM == 4.0
+
+
+def copy_slots(slots):
+    return [dict(slot) for slot in slots]
+
+
 def test_differences_compare_numbers_within_tolerance_and_the_rest_exactly():
     assert differences({'a': 0.5, 'n': [1, 2]}, {'a': 0.5 + 5e-13, 'n': [1, 2]}) == []
     assert differences({'a': 0.5}, {'a': 0.5 + 2e-12}, 'x') == ['x.a: 0.5 != 0.500000000002']
@@ -560,6 +680,151 @@ def test_case_matches_the_baseline(captured, case_id):
 def test_k_evaluation_reproduces_its_search(captured, check):
     _, found = consistency(check, captured)
     assert not found, '\n'.join(found)
+
+
+@pytest.mark.parametrize('codes, radius, cap', [(('FL', 'FR'), 60, 60), (('PL', 'PL'), 80, 56.5)], ids=['FL-FR', 'PL-PL'])
+@pytest.mark.skipif(not REGRESSION_ROOT, reason='set EEG_REGRESSION_ROOT to a scratch scientific root')
+def test_a_request_every_region_holds_alone_can_still_find_no_layout(codes, radius, cap):
+    """Slice 9 review: the capacity table bounds each region on its own, so ``regions_fit`` is no promise of a layout.
+    At 10 mm with 64 electrodes, FL + FR at 60 mm and PL + PL at 80 mm need 32 per region, at most each region's lower
+    bound (32 and 41), yet the search, run by the root's worker as the service runs it, constructs no layout: the two
+    forehead regions are built side by side (one reaches 32 only with at most 23 beside it), and two regions of one
+    site may not touch, so their common radius stays at or below 56 mm (``cap``). Should a later search find one,
+    choose another counterexample; the verdict stays ``regions_fit`` either way."""
+    from eeglayoutlab.jobs import radius_capacity
+    from eeglayoutlab.schemas.radius_search import submitted_request
+
+    root = Path(REGRESSION_ROOT).resolve()
+    assert root != REPO.resolve(), 'run the regression on a scratch root, not on this checkout'
+    request = submitted_request({'region_count': 2, 'radius_mm': radius, 'mode': 'preset', 'mask_codes': list(codes),
+                                 'min_spacing_mm': 10})
+    answer = radius_capacity.assess(request, radius_capacity.read_table(str(root)))
+    assert answer['verdict'] == 'regions_fit'
+    assert all(r['required'] == 32 <= r['lower'] for r in answer['regions'])
+    done = subprocess.run([sys.executable, str(root / 'scripts/run_local_radius_compute.py')], input=json.dumps(request),
+                          cwd=root, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-4000:]
+    result = json.loads(done.stdout.strip().splitlines()[-1])['result']
+    assert result['status'] == 'no_layout'
+    assert result['message'] == ('在当前候选网格、10mm间距和有限搜索预算内，未构造出满足严格区域约束的64点布局；'
+                                 '这不是数学不可行证明。')
+    radii = [a['common_graph_radius_mm'] for a in result['diagnostics']['attempts'] if 'common_graph_radius_mm' in a]
+    assert radii and max(radii) <= cap
+
+
+# Plan 0005 slice 11: the members of a result that time the run, and differ between a warm and a fresh worker.
+ELAPSED = (('elapsed_seconds',), ('total_elapsed_seconds',), ('diagnostics', 'dictionary_margin_proxy', 'elapsed_seconds'))
+
+
+def search_request(case):
+    """The canonical radius request of a search case, as the command line builds it."""
+    from eeglayoutlab.cli.run import search_request_from_options
+    from eeglayoutlab.schemas.radius_search import submitted_request
+
+    flags = case.options
+    return submitted_request(search_request_from_options({flag[2:]: value for flag, value in zip(flags[::2], flags[1::2])}))
+
+
+def without_elapsed(result):
+    result = json.loads(json.dumps(result))
+    for path in ELAPSED:
+        owner = result
+        for key in path[:-1]:
+            owner = owner.get(key, {}) if isinstance(owner, dict) else {}
+        if isinstance(owner, dict):
+            owner.pop(path[-1], None)
+    return result
+
+
+def test_search_requests_of_the_baseline():
+    requests = [search_request(case) for case in CASES if case.command == 'search']
+    assert len(requests) == 12 and len({json.dumps(request) for request in requests}) == 12
+    assert requests[0] == {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR']}
+    # Slice 12: the seed cases end with their seed index; seed index 0 is the request without one.
+    assert [list(request)[-1] for request in requests[-4:]] == ['seed_index'] * 4
+    assert [request['seed_index'] for request in requests[-4:]] == [1, 2, 1, 2]
+    assert search_request(Case('k8-seed0', 'search', CASES[4].options + ('--seed-index', '0'))) == requests[4]
+    assert without_elapsed({'elapsed_seconds': 1, 'total_elapsed_seconds': 2, 'diagnostics': {
+        'dictionary_margin_proxy': {'elapsed_seconds': 3, 'value': 4}}, 'x': 5}) == {
+        'diagnostics': {'dictionary_margin_proxy': {'value': 4}}, 'x': 5}
+
+
+@pytest.mark.native_runtime
+@pytest.mark.skipif(not REGRESSION_ROOT, reason='set EEG_REGRESSION_ROOT to a scratch scientific root')
+def test_a_warm_worker_gives_the_one_shot_results():
+    """Plan 0005 slice 11: the 8 search cases through one ``--serve`` worker, in the order of the baseline, equal
+    each case run by its own one-request worker in every member but the three elapsed times. Slice 12 added the 4
+    searches at seed indices 1 and 2, which follow the others."""
+    from eeglayoutlab.jobs.radius import WORKER_ENV
+    from eeglayoutlab.schemas import jsjson
+
+    root = Path(REGRESSION_ROOT).resolve()
+    assert root != REPO.resolve(), 'run the regression on a scratch root, not on this checkout'
+    mismatch = code_mismatch(root)
+    assert not mismatch, f'{len(mismatch)} code files differ from this checkout; update the root:\n{sync_hint(root)}'
+    script = str(root / 'scripts/run_local_radius_compute.py')
+    env = {**os.environ, **WORKER_ENV}
+    requests = [search_request(case) for case in CASES if case.command == 'search']
+
+    def last_result(text):
+        events = [json.loads(line) for line in text.splitlines() if line.strip()]
+        return [event['result'] for event in events if event.get('type') == 'result'], events
+
+    fresh = []
+    for request in requests:
+        done = subprocess.run([sys.executable, '-u', script], input=jsjson.stringify(request), cwd=root, env=env,
+                              capture_output=True, text=True, timeout=600)
+        assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-4000:]
+        fresh.append(last_result(done.stdout)[0][-1])
+    lines = ''.join(jsjson.stringify(request) + '\n' for request in requests)
+    done = subprocess.run([sys.executable, '-u', script, '--serve'], input=lines, cwd=root, env=env,
+                          capture_output=True, text=True, timeout=1800)
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-4000:]
+    warm, events = last_result(done.stdout)
+    assert [event['served'] for event in events if event['type'] == 'ready'] == list(range(len(requests) + 1))
+    assert len(warm) == len(requests)
+    for case_request, one, served in zip(requests, fresh, warm):
+        assert without_elapsed(served) == without_elapsed(one), case_request
+
+
+@pytest.mark.native_runtime
+@pytest.mark.skipif(not REGRESSION_ROOT, reason='set EEG_REGRESSION_ROOT to a scratch scientific root')
+def test_a_warm_worker_gives_the_seed_0_scores_after_another_seed_index():
+    """Plan 0005 slice 12 (spec C2): one ``--serve`` worker answers the 8-electrode search at seed index 2, then at
+    seed index 0, then the 64-electrode balanced search at seed index 0. Each gives its recorded scores: the worker's
+    standard64 reference is cached per localization noise stream, so a seed-0 search after a seed-2 one does not
+    reuse the seed-2 reference (it would score localization 0.20898 instead of 0.20680). The seed-2 answer carries
+    search seed 1485197238, noise stream 2026090903 and the seed index in its provenance and request echo."""
+    from eeglayoutlab.jobs.radius import WORKER_ENV
+    from eeglayoutlab.schemas import jsjson
+
+    root = Path(REGRESSION_ROOT).resolve()
+    assert root != REPO.resolve(), 'run the regression on a scratch root, not on this checkout'
+    mismatch = code_mismatch(root)
+    assert not mismatch, f'{len(mismatch)} code files differ from this checkout; update the root:\n{sync_hint(root)}'
+    baseline = load_baseline(BASELINE)
+    cases = [next(case for case in CASES if case.id == name)
+             for name in ('search-k8-seed2', 'search-k8', 'search-balanced-iid')]
+    requests = [search_request(case) for case in cases]
+    lines = ''.join(jsjson.stringify(request) + '\n' for request in requests)
+    done = subprocess.run([sys.executable, '-u', str(root / 'scripts/run_local_radius_compute.py'), '--serve'],
+                          input=lines, cwd=root, env={**os.environ, **WORKER_ENV}, capture_output=True, text=True,
+                          timeout=1200)
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-4000:]
+    events = [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
+    served = [event['result'] for event in events if event.get('type') == 'result']
+    assert len(served) == len(cases)
+    for case, request, result in zip(cases, requests, served):
+        assert result['request'] == request
+        found = differences(baseline['scores'][case.id], case_scores(case, {'result': result}), case.id,
+                            baseline['tolerance'])
+        assert not found, '\n'.join(found[:40])
+    seeded, plain = served[0]['provenance'], served[1]['provenance']
+    assert (seeded['search_seed'], seeded['localization_noise_seed'], seeded['seed_index']) == (
+        1485197238, 2026090903, 2)
+    assert list(served[0]['request'])[-1] == 'seed_index'
+    assert (plain['search_seed'], plain['localization_noise_seed'], 'seed_index' in plain) == (
+        741392345, SEED_0_NOISE, False)
 
 
 @pytest.mark.native_runtime

@@ -5,7 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { exportDesign } from '../lib/design-decision.ts';
 import { assertCacheOnly, scriptServer } from './helpers/service-session.mjs';
-import { coverage, coverageKind, departureOutcome, isDeparture, kLayoutIds, libraryDepartures, libraryDifferences, nodeEditorParent, outcome,
+import { coverage, coverageKind, departureOutcome, isDeparture, kLayoutIds, libraryDepartures, libraryDifferences, nodeEditorParent, outcome, spacingLayoutIds,
   storedRequests, summary } from './helpers/key-parity.mjs';
 
 // Both hosts serve the same root R and run cache-only, so a lookup can never become a calculation:
@@ -112,8 +112,8 @@ for (const { name, host } of [{ name: 'Python service', host: python }, { name: 
 // Both hosts list the same library: they serve one root.
 const [library, nodeLibrary] = [await python.get('/api/local-compute/library'), await legacy.get('/api/local-compute/library')];
 const libraryDifference = libraryDepartures(libraryDifferences(library.records, nodeLibrary.records), library.records);
-// The layouts of 8 to 63 electrodes (K2), which Node refuses.
-const kIds = kLayoutIds(library.records);
+// The layouts of 8 to 63 electrodes (K2) and those at a wider spacing (K8, slice 9), which Node refuses.
+const kIds = kLayoutIds(library.records), spacingIds = spacingLayoutIds(library.records);
 for (const { id, members } of libraryDifference.differing) console.log(`MISMATCH  library row ${id} (${members.join(', ')})`);
 
 const HASH = /^[a-f0-9]{64}$/;
@@ -170,7 +170,7 @@ const label = { compared: 'same', refused: 'refused alike', not_compared: 'not c
   python_only: 'Python only (K2, Node refuses)', python_refused: 'refused by Python, Node refuses (K2)' };
 async function compareLookup(list, name, kind, body, kindCoverage, stored) {
   const answers = { python: summary(await python.lookup(kind, body)), node: summary(await legacy.lookup(kind, body)) };
-  const result = isDeparture(kind, body, kIds) ? departureOutcome(answers.python, answers.node, stored) : outcome(answers.python, answers.node, stored);
+  const result = isDeparture(kind, body, kIds, spacingIds) ? departureOutcome(answers.python, answers.node, stored) : outcome(answers.python, answers.node, stored);
   list.push({ name, kind, coverage: kindCoverage, ...result, ...answers, body });
   console.log(`${label[result.outcome]}  ${name}: ${answers.python.status} ${answers.python.hit ?? answers.python.error}`
     + (result.differences.length ? `  (${result.differences.join(', ')})` : answers.python.hit ? `  ${answers.python.key}` : ''));
@@ -186,9 +186,11 @@ for (const row of library.records.filter(item => item.dataset_id === 'cache' && 
   const answer = summary(await python.lookup('local-compute', row.request));
   if (row.compatible !== true) { cacheRows.push({ id: row.id, status: row.status, coverage: 'radius search', outcome: 'incompatible', python: answer }); continue; }
   const nodeAnswer = summary(await legacy.lookup('local-compute', row.request));
-  const result = outcome(answer, nodeAnswer, { key: row.id });
+  // A row at a wider spacing (slice 9) is Python's alone: Node refuses its request, and Python must find the row.
+  const departs = isDeparture('local-compute', row.request, kIds, spacingIds);
+  const result = departs ? departureOutcome(answer, nodeAnswer, { key: row.id }) : outcome(answer, nodeAnswer, { key: row.id });
   // A compatible row must hit: a miss on both is a mismatch here, not a lookup left uncompared.
-  if (result.outcome !== 'compared') { result.outcome = 'mismatch'; if (!result.differences.length) result.differences.push('python key'); }
+  if (result.outcome !== (departs ? 'python_only' : 'compared')) { result.outcome = 'mismatch'; if (!result.differences.length) result.differences.push('python key'); }
   cacheRows.push({ id: row.id, status: row.status, coverage: 'radius search', ...result, ...result.outcome === 'mismatch' ? { python: answer, node: nodeAnswer } : {} });
   if (result.outcome === 'mismatch') console.log(`MISMATCH  library cache row ${row.id} (${result.differences.join(', ')}): ${JSON.stringify({ python: answer, node: nodeAnswer })}`);
 }

@@ -59,6 +59,8 @@ MAPPING_QA = ("method", "same_subject_as_ernie", "reference_triangles_screened",
 # beyond it lie the outer ear, the face and, on ixi012, the lowest occipital row of candidates (10.3-11.8 mm).
 LAYOUT_PROJECTION_LIMIT_MM = 10.0  # mapping error tolerated between a mapped point and the head's scalp
 LAYOUT_MINIMUM_SPACING_MM = 3.0  # absolute floor: the 4 mm minimum design spacing less 25%
+# Plan 0005 slice 9: a layout designed at a minimum spacing s is screened at s less 25% (3 mm at 4 mm).
+LAYOUT_SPACING_FRACTION = 0.75
 
 
 class HeadPackageError(ValueError):
@@ -220,20 +222,22 @@ def supporting_rows(vertex_rows, weights, negligible=1e-12):
     return rows
 
 
-def layout_screen(eligible_vertex_mask, vertex_rows, xyz_mm, projection_mm):
+def layout_screen(eligible_vertex_mask, vertex_rows, xyz_mm, projection_mm, *,
+                  minimum_spacing_mm=LAYOUT_MINIMUM_SPACING_MM):
     """(triangles admissible, minimum spacing mm, maximum projection mm, passes) for electrodes mapped onto a head.
 
     One rule for layouts and for the mapped standard64 reference. Layouts keep at least 4 mm on Ernie; the
     mapped layout is the anatomically corresponding one, so its spacing follows the local head size. Mapped
     electrodes closer than 3 mm, or a mapped point more than 10 mm from the scalp, are refused. The spacing
     test is an absolute floor: it does not bound the relative loss, so a layout designed wider than 4 mm can
-    lose more than 25% locally and still pass.
+    lose more than 25% locally and still pass. A layout designed at a wider minimum spacing s (plan 0005 slice
+    9) is screened at ``minimum_spacing_mm`` = ``LAYOUT_SPACING_FRACTION`` x s; the reference keeps 3 mm.
     """
     from scipy.spatial.distance import pdist
     screened = bool(np.all(np.asarray(eligible_vertex_mask, bool)[np.asarray(vertex_rows)]))
     spacing = float(pdist(np.asarray(xyz_mm, float)).min())
     projection = float(np.max(projection_mm))
-    passes = screened and spacing >= LAYOUT_MINIMUM_SPACING_MM - 1e-7 and projection <= LAYOUT_PROJECTION_LIMIT_MM
+    passes = screened and spacing >= minimum_spacing_mm - 1e-7 and projection <= LAYOUT_PROJECTION_LIMIT_MM
     return screened, spacing, projection, passes
 
 
@@ -315,6 +319,6 @@ def load(root, head_id):
 
 __all__ = ["SCHEMA", "HEADS_RELATIVE_ROOT", "FILES", "HeadPackage", "HeadPackageError", "admissibility",
            "admission_directions", "available", "check_head_id", "deep_gauge", "exterior_scalp", "farthest_points",
-           "LAYOUT_MINIMUM_SPACING_MM", "LAYOUT_PROJECTION_LIMIT_MM", "layout_screen", "list_heads", "load", "map_points",
+           "LAYOUT_MINIMUM_SPACING_MM", "LAYOUT_SPACING_FRACTION", "LAYOUT_PROJECTION_LIMIT_MM", "layout_screen", "list_heads", "load", "map_points",
            "package_dir", "sample_sources", "supporting_rows", "table_identity", "table_vertices",
            "vertex_normals_and_areas"]

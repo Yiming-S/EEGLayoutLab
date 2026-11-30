@@ -37,7 +37,7 @@ const download = (id: string, text: string) => {
 export default function RobustnessWorkspace() {
   const { tx } = useLanguage(),
     controller = useRobustnessController();
-  const input = useStudyDesignDraft(controller.handoff, controller.study?.id);
+  const input = useStudyDesignDraft(controller.handoff, controller.study?.id, controller.handoffSpacing);
   const { design, title } = input;
   const [notes, setNotes] = useState("");
   const [protocol, setProtocol] = useState<StudyProtocol>("noise_seeds"),
@@ -91,6 +91,7 @@ export default function RobustnessWorkspace() {
           notes,
           noiseModel,
           protocol === "noise_seeds" ? scenarioId || undefined : undefined,
+          input.spacing,
         ),
       );
     } catch (caught) {

@@ -9,7 +9,7 @@ The top bar shows four of the five areas of the interface ([design 0004](design/
 | Area | Page | In the showcase |
 | --- | --- | --- |
 | Layout | Layout List, layout page | The records listed in [`webapp/showcase/curation.json`](../webapp/showcase/curation.json): the 30 total-area layouts of the current protocol, the 30 historical area layouts and one saved coordinate evaluation. Each opens its layout page with its evaluation, scores and 3D head |
-| | Region Design, Coordinate Import | Viewable; starting a calculation shows the read-only notice |
+| | Region Design, Coordinate Import | Viewable; starting a calculation shows the read-only notice. The layout sweeps of Region Design list none, and a sweep draft's check shows the notice |
 | | Electrode Editor | The curated layouts are listed; loading one into the editor needs the service, so the page shows the read-only notice instead |
 | Analysis | Compare Layouts | The curated records can be compared and their reports exported |
 | | Robustness studies | Viewable, with the curated layouts to start from; starting a study shows the read-only notice |
@@ -67,7 +67,7 @@ EEG_SERVICE_RUNTIME=/path/to/workspace/.eeglayoutlab/runtime.json npm run showca
 
 `build-showcase-data.mjs` signs in through `scripts/helpers/service-session.mjs` using `EEG_SERVICE_RUNTIME` (or `--runtime <workspace>/.eeglayoutlab/runtime.json`); `--from` alone remains supported for the legacy Node host until phase 4.
 
-Only `GET` requests are sent. Catalogs that list layouts (editor parents, reception layouts) are filtered to the curated records, so every listed entry opens. Paths under a home directory are written as `~/…`, and the script fails if any other local path remains. Selected experiment bundles are converted to display copies after checking the original result checksum; their new payload checksums are calculated after redaction. This conversion is deterministic and leaves the original files untouched. Records not in the curation, electrode-name annotations, editor results, signal records, studies and head packages are not published. To change what is shown, edit `curation.json` and run the script again.
+Only `GET` requests are sent. Catalogs that list layouts (editor parents, reception layouts) are filtered to the curated records, so every listed entry opens. Paths under a home directory are written as `~/…`, and the script fails if any other local path remains. Selected experiment bundles are converted to display copies after checking the original result checksum; their new payload checksums are calculated after redaction. This conversion is deterministic and leaves the original files untouched. Records not in the curation, electrode-name annotations, editor results, signal records, studies, sweeps and head packages are not published. To change what is shown, edit `curation.json` and run the script again.
 
 ## Building and checking
 

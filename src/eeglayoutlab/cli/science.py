@@ -41,7 +41,8 @@ SCIENCE_COMMANDS = frozenset({
     'design', 'export', 'evaluate', 'search', 'eeg-summary', 'prior', 'channels', 'pareto', 'study', 'help',
 })
 SEARCH_INLINE_OPTIONS = frozenset({
-    'regions', 'radius', 'mode', 'masks', 'electrodes', 'allocation', 'objective', 'noise',
+    'regions', 'radius', 'mode', 'masks', 'electrodes', 'allocation', 'objective', 'noise', 'min-spacing',
+    'seed-index',
 })
 _SEARCH_ELECTRODE_COUNTS = frozenset({8, 12, 16, 24, 32, 48, 64})
 _SPARSE_REGION_DESCRIPTION = SPARSE_REGION_DESCRIPTION
@@ -51,7 +52,7 @@ _ALLOWED_OPTIONS: dict[str, frozenset[str]] = {
     'export': frozenset({'format', 'labels', 'out-dir', 'root'}),
     'evaluate': frozenset({
         'design', 'radius', 'seed', 'action', 'noise', 'conductivity', 'head',
-        'robustness', 'data-prior', 'out-dir', 'root', 'python',
+        'robustness', 'data-prior', 'min-spacing', 'out-dir', 'root', 'python',
     }),
     'search': frozenset({'data-prior', 'out-dir', 'root', 'python', *SEARCH_INLINE_OPTIONS}),
     'eeg-summary': frozenset({'band', 'epoch', 'label', 'out-dir', 'root', 'python'}),
@@ -101,20 +102,25 @@ HELP = """EEGLayoutLab command line
   eeglayoutlab evaluate --design DESIGN.json --radius 6 --seed 42
       [--action evaluate|perturb] [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
       [--conductivity skull_x0.5|skull_x2] [--head HEAD_ID] [--robustness standard/1|standard/2]
-      [--data-prior PRIOR.json] --out-dir DIR
+      [--data-prior PRIOR.json] [--min-spacing 4|6|8|10|12] --out-dir DIR
       Score fixed coordinates (8–64 electrodes), as /api/design-evaluation does. --action perturb
       moves every electrode to a distinct bank node within --radius (3, 6 or 10 mm; Ernie only).
       --robustness adds electrode dropout, unequal electrode noise and cap re-placement (evaluate
       on Ernie only): standard/1 for 64 electrodes, standard/2 for 8–63.
       --data-prior applies a prior from the prior command (replaces --noise; Ernie only).
+      --min-spacing is the layout's minimum electrode spacing in mm (default 4), which the
+      coordinates, their offsets and the cross-head screen (three quarters of it) keep.
 
   eeglayoutlab search REQUEST.json... [--data-prior PRIOR.json] --out-dir DIR
   eeglayoutlab search --regions 1|2|3|4|6 --radius MM --mode whole_surface|low_hair|preset
       [--masks CODE,...] [--electrodes 8|12|16|24|32|48|64] [--allocation balanced|adaptive]
       [--objective default|composite]
       [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
-      [--data-prior PRIOR.json] --out-dir DIR
+      [--min-spacing 4|6|8|10|12] [--seed-index N] [--data-prior PRIOR.json] --out-dir DIR
       Search a layout for a region count and radius, as /api/local-compute does.
+      --min-spacing is the minimum electrode spacing in mm (default 4); a request whose regions
+      cannot hold its electrodes at that spacing is refused before the search starts.
+      --seed-index N  search seed and localization noise stream, 0–9 (default 0, the results of before).
 
   eeglayoutlab eeg-summary RECORDING... [--band 1,40] [--epoch 2] [--label TEXT] --out-dir DIR
       Covariance summary of recorded EEG (EDF/EDF+C, BDF, BrainVision .vhdr, EEGLAB .set):
@@ -134,8 +140,10 @@ HELP = """EEGLayoutLab command line
 
   eeglayoutlab pareto RUN.result.json... [--objectives LIST] --out PARETO.json
       Rank evaluate and search results by Pareto dominance. LIST is comma-separated from
-      field, sensitivity, localization, p90, area, dropout, impedance, replacement
-      (default field,sensitivity,localization). All inputs must share one evaluation condition.
+      field, sensitivity, localization, p90, area, electrode_count, dropout, dropout_eighth,
+      impedance, replacement (default field,sensitivity,localization). All inputs must share one
+      evaluation condition.
+      Search runs that differ only in --seed-index are merged into one row (mean; ranges, seeds and files listed).
 
   eeglayoutlab study STUDY.json --out-dir DIR
       Run every case of a robustness study (noise_seeds, grid_displacements or heads)
@@ -175,6 +183,7 @@ def add_commands(commands: Any) -> None:
     evaluate.add_argument('--head', metavar='HEAD_ID')
     evaluate.add_argument('--robustness', metavar='standard/1|standard/2')
     evaluate.add_argument('--data-prior', metavar='PRIOR.json')
+    evaluate.add_argument('--min-spacing', metavar='4|6|8|10|12')
     evaluate.add_argument('--root', metavar='DIR')
     evaluate.add_argument('--python', metavar='PATH')
     evaluate.add_argument('--out-dir', metavar='DIR')
@@ -189,6 +198,8 @@ def add_commands(commands: Any) -> None:
     search.add_argument('--allocation', metavar='balanced|adaptive')
     search.add_argument('--objective', metavar='OBJECTIVE')
     search.add_argument('--noise', metavar='PRESET')
+    search.add_argument('--min-spacing', metavar='4|6|8|10|12')
+    search.add_argument('--seed-index', metavar='N')
     search.add_argument('--data-prior', metavar='PRIOR.json')
     search.add_argument('--root', metavar='DIR')
     search.add_argument('--python', metavar='PATH')

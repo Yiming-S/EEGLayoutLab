@@ -9,6 +9,16 @@ The canonical form keeps Node's key order: ``region_count``, ``radius_mm``, ``mo
 only), ``noise_model`` and ``data_prior`` (only when not the default). A free mode drops an empty ``mask_codes``, and
 the independent noise model is dropped, so default requests keep their original cache keys.
 
+Plan 0005 slice 9 (decision K8) adds ``min_spacing_mm``, the minimum chord distance between electrode centres, which
+Node refuses as an unknown field (K2): 4 (the default), 6, 8, 10 or 12 mm. Absent, ``null`` and 4 are accepted and
+dropped, so every request of before keeps its canonical form and key; another of these values is kept after
+``electrode_count``; anything else is refused with ``SPACING_VALUE``.
+
+Plan 0005 slice 12 (decision K7) adds ``seed_index``, the index of the search seed and of the localization noise
+stream, which Node refuses as an unknown field (K2): an integer 0 to 9 (``1.0`` is 1). Absent, ``null`` and 0 are
+accepted and dropped, so every request of before keeps its canonical form and key; 1 to 9 is kept as the last key,
+after ``min_spacing_mm``; anything else is refused with ``SEED_INDEX_VALUE``, checked right after the spacing.
+
 ``submitted_request`` is what the service keys and computes (plan 0005, decision K6): the canonical request with its
 preset ``mask_codes`` in catalog order (``MASK_CODES``), repeats kept, so PR+PL and PL+PR are one request. This is
 the one place where the service departs from Node, which keeps the order as given. ``normalize_request`` keeps the
@@ -22,12 +32,16 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from . import jsjson
-from .options import DATA_PRIOR_LENGTHS_MM, SPATIAL_NOISE_LENGTHS_MM, DataPrior, SpatialNoise
+from . import options as _options  # SPACING_DESCRIPTION, SEED_INDEX_DESCRIPTION: not messages of this module
+from .options import (DATA_PRIOR_LENGTHS_MM, DEFAULT_SPACING_MM, NONDEFAULT_SEED_INDICES, NONDEFAULT_SPACINGS_MM,
+                      SEED_INDEX_VALUE, SPACING_VALUE, SPACINGS_MM, SPATIAL_NOISE_LENGTHS_MM, DataPrior, SpatialNoise,
+                      seed_index_or_none, spacing_or_none)
 from .types import js_integer
 
 __all__ = [
     'RadiusSearchRequest', 'normalize_request', 'submitted_request', 'in_catalog_order', 'canonical', 'MASK_CODES',
-    'REGION_COUNTS', 'RADII_MM', 'MODES', 'ELECTRODE_COUNTS',
+    'REGION_COUNTS', 'RADII_MM', 'MODES', 'ELECTRODE_COUNTS', 'SPACINGS_MM', 'NONDEFAULT_SPACINGS_MM',
+    'DEFAULT_SPACING_MM', 'SPACING_VALUE', 'request_spacing_mm', 'NONDEFAULT_SEED_INDICES', 'SEED_INDEX_VALUE',
 ]
 
 # Node's MASK_CODES (local-compute-server.mjs), compared by tests/test_schema_parity.py.
@@ -40,7 +54,7 @@ MIN_ADAPTIVE_REGION_ELECTRODES = 4
 RADII_MM = tuple(range(15, 81, 5))
 MODES = ('whole_surface', 'low_hair', 'preset')
 FIELDS = ('region_count', 'radius_mm', 'mode', 'mask_codes', 'noise_model', 'data_prior', 'allocation_mode',
-          'objective_mode', 'electrode_count')
+          'objective_mode', 'electrode_count', 'min_spacing_mm', 'seed_index')
 
 # Node's messages, verbatim.
 NOT_OBJECT = '配置必须是JSON对象'
@@ -172,6 +186,12 @@ def _electrode_count(value: Any, region_count: int, allocation_mode: str | None)
     return None if total == 64 else total
 
 
+def request_spacing_mm(request: Any) -> int:
+    """The minimum spacing of a canonical radius request: its ``min_spacing_mm``, else 4."""
+    value = request.get('min_spacing_mm') if isinstance(request, dict) else None
+    return DEFAULT_SPACING_MM if value is None else int(jsjson.to_number(value))
+
+
 def normalize_request(value: Any) -> dict[str, Any]:
     """``normalizeRequest(value)``: the canonical request; raises ``ValueError`` with Node's message where Node
     throws, checking in Node's order. ``value`` is a ``jsjson.parse`` value or plain Python data (tuples count as
@@ -189,10 +209,16 @@ def normalize_request(value: Any) -> dict[str, Any]:
     allocation_mode = _allocation_mode(value.get('allocation_mode'), region_count)
     objective_mode = _objective_mode(value.get('objective_mode'))
     electrode_count = _electrode_count(value.get('electrode_count'), region_count, allocation_mode)
+    # Plan 0005 slice 9: checked after the electrode count, as that count is; the default is dropped as 64 is.
+    spacing = spacing_or_none(value.get('min_spacing_mm'))
+    # Plan 0005 slice 12: checked after the spacing; index 0 is dropped as 4 mm is, and a seed is always the last key.
+    seed = seed_index_or_none(value.get('seed_index'))
     options = {**({'noise_model': noise_model} if noise_model else {}), **({'data_prior': prior} if prior else {}),
                **({'allocation_mode': allocation_mode} if allocation_mode else {}),
                **({'objective_mode': objective_mode} if objective_mode else {}),
-               **({'electrode_count': electrode_count} if electrode_count else {})}
+               **({'electrode_count': electrode_count} if electrode_count else {}),
+               **({'min_spacing_mm': spacing} if spacing else {}),
+               **({'seed_index': seed} if seed else {})}
     if not jsjson.is_integer(radius_mm) or jsjson.to_number(radius_mm) not in RADII_MM:
         raise ValueError(RADIUS)
     if not (isinstance(mode, str) and mode in MODES):
@@ -249,6 +275,10 @@ class RadiusSearchRequest(BaseModel):
     objective_mode: Literal['composite'] = Field(default=None, json_schema_extra=_absent_default)
     electrode_count: Annotated[Literal[NONDEFAULT_ELECTRODE_COUNTS], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
         default=None, json_schema_extra=_absent_default)
+    min_spacing_mm: Annotated[Literal[NONDEFAULT_SPACINGS_MM], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
+        default=None, json_schema_extra=_absent_default, description=_options.SPACING_DESCRIPTION)
+    seed_index: Annotated[Literal[NONDEFAULT_SEED_INDICES], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
+        default=None, json_schema_extra=_absent_default, description=_options.SEED_INDEX_DESCRIPTION)
 
     @model_validator(mode='before')
     @classmethod
@@ -270,6 +300,10 @@ class RadiusSearchRequest(BaseModel):
             out['objective_mode'] = self.objective_mode
         if self.electrode_count is not None:
             out['electrode_count'] = self.electrode_count
+        if self.min_spacing_mm is not None:
+            out['min_spacing_mm'] = self.min_spacing_mm
+        if self.seed_index is not None:
+            out['seed_index'] = self.seed_index
         return out
 
 

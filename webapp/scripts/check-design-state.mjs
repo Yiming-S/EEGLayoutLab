@@ -2,12 +2,13 @@ import test from 'node:test';
 import { ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, noiseModelId, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import assert from 'node:assert/strict';
 import { designViewState } from '../features/design/design-state.ts';
-import { inCatalogOrder, requestKey } from '../lib/local-compute.ts';
+import { inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES } from '../lib/local-compute.ts';
 import { exactScenarioPreset } from '../lib/scenario-presets.ts';
 import { comparisonLink, parseAR, REGION_COUNTS } from '../lib/lab-workflow.ts';
 import { MASK_NAMES } from '../lib/ui-language.ts';
 import { placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
 import { createHookHarness } from './helpers/hook-harness.mjs';
+import * as spacing from '../lib/spacing.ts';
 
 const input = { ready: true, error: '', editing: true, hasLayout: false, hasChoice: true, currentStatus: null };
 const stateFor = patch => designViewState({ ...input, ...patch });
@@ -79,20 +80,21 @@ void test('loaded results describe known cache and compute provenance without in
   assert.doesNotMatch(unknown.detail, /计算完成|未重新计算|缓存/);
 });
 
-async function controller(t, search) {
+async function controller(t, search, records = [source]) {
   const calls = [], history = [];
   const apiJson = async (url, options) => {
     calls.push({ url, options });
     if (url === '/data/experiment_protocol_v2.json') return { anatomical_preset_matrix: { 2: [{ masks: ['PL', 'PR'] }] } };
-    if (url === '/api/local-compute/library/' + source.id) return { record: source };
+    const record = records.find(item => url === '/api/local-compute/library/' + item.id);
+    if (record) return { record };
     throw new Error('Unexpected controller request: ' + url);
   };
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, inCatalogOrder, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
+      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
       apiJson, readLibraryRecord: (id, options) => apiJson('/api/local-compute/library/' + id, options),
-      saveRecordLabel: async () => { throw new Error('Unexpected record label'); },
+      saveRecordLabel: async () => { throw new Error('Unexpected record label'); }, ...spacing,
     },
     globals: { window: { location: { search }, matchMedia: () => ({ matches: false }), history: { replaceState: (_state, _title, href) => history.push(href) } } },
   });
@@ -175,4 +177,53 @@ void test('a completed search of 8 to 63 electrodes offers the electrode editor 
   assert.equal(harness.current.savedId, 'd'.repeat(64));
   assert.equal(harness.current.editorId, null);
   assert.equal(harness.current.receptionId, null);
+});
+
+void test('the design page takes the search seed last, restores it from a saved record and its address, and keys the request with it (plan 0005 slice 12)', async t => {
+  // The key: a seed index of 1 to 9 is the last member, after the spacing; 0 (or anything else) leaves the bytes of before.
+  const plain = { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['PR', 'PL'], electrode_count: 8, min_spacing_mm: 8 };
+  assert.equal(requestKey({ ...plain, seed_index: 2 }), requestKey(plain).slice(0, -1) + ',"seed_index":2}');
+  assert.deepEqual(Object.keys(JSON.parse(requestKey({ seed_index: 2, ...plain }))).slice(-2), ['min_spacing_mm', 'seed_index']);
+  for (const value of [0, null, undefined]) assert.equal(requestKey({ ...plain, seed_index: value }), requestKey(plain), String(value));
+  assert.notEqual(requestKey({ ...plain, seed_index: 1 }), requestKey({ ...plain, seed_index: 2 }));
+  assert.deepEqual([seedField(0), seedField(3), seedField(10)], [{}, { seed_index: 3 }, {}]);
+  assert.deepEqual([requestSeedIndex({ seed_index: 9 }), requestSeedIndex({}), requestSeedIndex(null), requestSeedIndex({ seed_index: 1.5 })], [9, 0, 0, 0]);
+  assert.deepEqual(['0', '7', '9', null, '10', '-1', '1.0', ' 3', 'x', ''].map(parseSeedParam), [0, 7, 9, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual([...SEED_INDICES], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  // A saved search at seed 2 reopens with it, its request the record's byte for byte.
+  const saved = freeze({ ...source, id: 'e'.repeat(64), dataset_id: 'cache', compatible: true, mode: 'preset', label: 'Unit-test seed record',
+    request: { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['PL', 'PR'], electrode_count: 8, min_spacing_mm: 8, seed_index: 2 } });
+  const { harness } = await controller(t, `?saved=${saved.id}&ar=87`, [saved]);
+  assert.equal(harness.current.seed, 2);
+  assert.equal(requestKey(harness.current.request), requestKey(saved.request));
+  assert.deepEqual(Object.keys(harness.current.request).slice(-2), ['min_spacing_mm', 'seed_index']);
+  assert.doesNotMatch(harness.current.here, /seed=/);
+  // Choosing another seed makes a draft whose address names it; seed 0 removes it, and the request is the one of before.
+  await harness.act(state => state.selectSeed(5));
+  assert.equal(harness.current.request.seed_index, 5); assert.match(harness.current.here, /[?&]seed=5(&|$)/);
+  assert.match(harness.current.here, /[?&]spacing=8&seed=5(&|$)/);
+  await harness.act(state => state.selectSeed(0));
+  assert.equal('seed_index' in harness.current.request, false); assert.doesNotMatch(harness.current.here, /seed=/);
+  assert.equal(JSON.stringify(harness.current.request), JSON.stringify({ region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['PL', 'PR'], electrode_count: 8, min_spacing_mm: 8 }));
+  // Anything but 0 to 9 is not a seed.
+  for (const value of [10, -1, 1.5, Number.NaN]) {
+    await harness.act(state => state.selectSeed(value));
+    assert.equal(harness.current.seed, 0, String(value));
+  }
+  // A draft address: an integer 0 to 9 is restored, anything else ignored (seed 0), never an invalid draft.
+  const draft = '?draft=1&r=2&radius=35&mode=whole_surface&electrodes=32';
+  const { harness: seeded } = await controller(t, draft + '&seed=7');
+  assert.equal(seeded.current.seed, 7);
+  assert.equal(JSON.stringify(seeded.current.request), JSON.stringify({ region_count: 2, radius_mm: 35, mode: 'whole_surface', electrode_count: 32, seed_index: 7 }));
+  assert.match(seeded.current.here, /[?&]seed=7(&|$)/);
+  for (const value of ['12', 'x', '-3', '0']) {
+    const { harness: ignored } = await controller(t, draft + '&seed=' + value);
+    assert.equal(ignored.current.ready, true, value); assert.equal(ignored.current.seed, 0, value);
+    assert.equal('seed_index' in ignored.current.request, false, value); assert.doesNotMatch(ignored.current.here, /seed=/, value);
+  }
+  // A new radius configuration from an area record starts at seed 0.
+  const { harness: area } = await controller(t, `?from=${source.id}&ar=87&draft=1&r=2&radius=35&mode=whole_surface&seed=4`);
+  assert.equal(area.current.seed, 4);
+  await area.act(state => state.startRadius());
+  assert.equal(area.current.seed, 0); assert.deepEqual(area.current.request, request);
 });

@@ -373,3 +373,14 @@ const K_STUDIES_REFUSED = {
   'k16-heads-scenario': headStudy({ design: kDesign(16), conductivity_scenario: 'skull_x2' }),
 };
 for (const [lbl, value] of Object.entries(K_STUDIES_REFUSED)) add(`${lbl}-refused`, value);
+
+// Minimum electrode spacing (plan 0005 slice 9, decision K8): a study's min_spacing_mm, copied into every case, which
+// Node refuses as an unknown field. Python accepts the variants listed in ../divergences.json; the others both
+// refuse, Python with the design evaluation's message (tests/service/test_study_request.py).
+const pitch12 = design({ xyz_mm: grid(12) });
+add('min-spacing-10-noise', study({ design: pitch12, min_spacing_mm: 10 }));
+add('min-spacing-12-heads', headStudy({ design: pitch12, min_spacing_mm: 12 }));
+add('min-spacing-8-grid-k16', gridStudy({ design: kDesign(16, { xyz_mm: gridK(16, 8) }), min_spacing_mm: 8 }));
+add('min-spacing-4-noise', study({ min_spacing_mm: 4 }));
+add('min-spacing-5-refused', study({ min_spacing_mm: 5 }));
+add('min-spacing-10-pitch6-refused', study({ min_spacing_mm: 10 }));

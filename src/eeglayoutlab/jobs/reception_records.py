@@ -228,7 +228,8 @@ def design_reception_record(root: str, id: Any, store: Optional[RecordStore] = N
         'status': 'completed',
         'region_count': len({jsjson.to_number(v) for v in design['region_indices']}),
         'mode': 'imported_coordinates',
-        'spacing_mm': 4,
+        # Plan 0005 slice 9: the evaluation's minimum spacing (4 mm unless its request names another).
+        'spacing_mm': request.get('min_spacing_mm', 4),
         'compatible': False,
         'request': None,
         'geometry': None,

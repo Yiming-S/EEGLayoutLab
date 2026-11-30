@@ -71,6 +71,11 @@ export default function DecisionPage({
     runEvaluation,
     cancel,
     preview,
+    spacingFields,
+    setSpacingFields,
+    spacingChoice,
+    spacing,
+    spacingProblem,
   } = useDecisionController(mode);
 
   const recordA = shown.find((r) => ids.indexOf(r.id) === 0),
@@ -242,6 +247,11 @@ export default function DecisionPage({
           preview={preview}
           savedEvaluation={savedEvaluation}
           simulationReady={simulationReady}
+          spacingFields={spacingFields}
+          setSpacingFields={setSpacingFields}
+          spacingChoice={spacingChoice}
+          spacing={spacing}
+          spacingProblem={spacingProblem}
         />
         {/* Import comes first; the requirements only re-judge the result above. */}
         {mode === 'coordinates' && (

@@ -330,5 +330,13 @@
   "editor.namesUnread": {
     "source": "所选电极名称无法读取，已使用默认10-05名称。",
     "en": "The selected electrode names could not be read; the default 10-05 names are used."
+  },
+  "editor.spacingErrorAt": {
+    "source": "操作未应用：启用电极之间需至少{{0}} mm间距。",
+    "en": "Change not applied: active electrodes must remain at least {{0}} mm apart."
+  },
+  "editor.movementAt": {
+    "source": "区内候选点吸附 · 最小点距{{0}} mm · 移除不补点 · 原编号保持不变",
+    "en": "Snap within original regions · {{0}} mm minimum spacing · No automatic replacement · Stable electrode IDs"
   }
 }

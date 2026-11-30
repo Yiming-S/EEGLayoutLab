@@ -297,6 +297,25 @@ def test_the_view_adds_the_parent_digest_of_the_context_or_of_the_result(tmp_pat
     assert service.view(odd)['parent_digest'] == 1
 
 
+def test_parents_refresh_the_library_once(base):
+    """The parent list refreshes the library once (its listing), not once more per record: a refresh re-reads and
+    verifies every compatible cache, so the old per-record refresh made the list quadratic (31 s for 50 parents on
+    a QA root). The rows are those of a refreshing ``get``."""
+    library = _service(base).library
+    expected = []
+    for summary in library.list()['records']:
+        expected.append((summary['id'], library.get(summary['id'])))
+    calls = []
+    refresh = library.refresh
+    library.refresh = lambda: (calls.append(1), refresh())[1]
+    rows = editor_parents(library)
+    assert len(calls) == 1
+    assert rows and {row['id'] for row in rows} <= {id for id, _ in expected}
+    library.refresh = refresh
+    assert jsjson.stringify(rows) == jsjson.stringify(editor_parents(library))
+    assert all(jsjson.stringify(library.get(id, refresh=False)) == jsjson.stringify(record) for id, record in expected)
+
+
 def test_records_and_parents_are_the_catalogs_of_slice_3(base, tmp_path):
     service = _service(base)
     assert service.parents() == editor_parents(service.library)

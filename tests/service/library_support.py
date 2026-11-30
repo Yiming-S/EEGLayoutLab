@@ -688,3 +688,205 @@ def records_by_text(list_text: str) -> tuple[list[str], dict]:
 
 def finished_order(list_text: str) -> list:
     return [record.get('finished_at') for record in jsjson.parse(list_text)['records']]
+
+
+# --- Plan 0005, decision K2: layouts only Python takes -------------------------------------------------------------
+# Layouts of 8 to 63 electrodes are the Python service's alone, and the frozen Node host leaves them out:
+# - radius searches with an ``electrode_count`` of 8 to 63: both libraries list them, but Node leaves every search with
+#   a count out of the editor's parents and the reception layouts (slices 7 and 8);
+# - coordinate evaluations of 8 to 63 points (slices 3 to 6), which Node does not load: its library leaves out their
+#   rows (and its dataset count with them), and its library and reception layouts warn about each record
+#   (``K_DESIGN_REFUSALS``).
+# The installation comparisons check that Node lacks them and compare the rest (``k_library_view``,
+# ``k_rows_view``, ``k_layouts_view``).
+
+# Node's design-record refusals (``normalizeDesignRequest``) of a coordinate evaluation of 8 to 63 points, as its
+# listings warn with them; since plan 0005 slice 9 (K8) also its refusals of a record at a wider spacing: an
+# evaluation's ``min_spacing_mm`` is an unknown field, and a radius cache whose request has one fails its check.
+K_DESIGN_REFUSALS = ('一条坐标评价记录未载入：需要64个互异的有限坐标', '一条坐标评价记录未载入：不支持的稳健性协议',
+                     '一条坐标评价记录未载入：设计评价字段错误')
+SPACING_CACHE_REFUSAL = '一条计算缓存未载入：缓存完整性校验未通过'
+K_REFUSALS = (*K_DESIGN_REFUSALS, SPACING_CACHE_REFUSAL)
+
+
+def k_count(value: Any) -> bool:
+    """Whether ``value`` is an electrode count of 8 to 63 (parsed JSON's floats included)."""
+    return (isinstance(value, (int, float)) and not isinstance(value, bool) and float(value).is_integer()
+            and 8 <= value < 64)
+
+
+def spacing_row(row: Any) -> bool:
+    """Whether a library or catalog row is a Python-only layout, as helpers/key-parity.mjs ``spacingLayoutIds`` reads
+    it: one at a minimum spacing of 6 to 12 mm (plan 0005 slice 9, K8), a search's by its request's
+    ``min_spacing_mm``, an evaluation's by its ``spacing_mm``, or a search at a seed index of 1 to 9 (its request's
+    ``seed_index``, slice 12, K7). Node loads none of them."""
+    if not isinstance(row, dict):
+        return False
+    request = row.get('request')
+    if isinstance(request, dict) and request.get('min_spacing_mm') in (6, 8, 10, 12):
+        return True
+    seed = request.get('seed_index') if isinstance(request, dict) else None
+    if isinstance(seed, (int, float)) and not isinstance(seed, bool) and float(seed).is_integer() and 1 <= seed <= 9:
+        return True  # parsed JSON's floats included
+    return row.get('dataset_id') == 'design_evaluation' and row.get('spacing_mm') in (6, 8, 10, 12)
+
+
+def k_row(row: Any) -> bool:
+    """Whether a library or catalog row is a layout Node does not take, as helpers/key-parity.mjs ``kLayoutIds``
+    reads it: one of 8 to 63 electrodes (an evaluation's row by its ``electrode_count``, a search's by its
+    request's), or one at a wider spacing (``spacing_row``, slice 9)."""
+    if not isinstance(row, dict):
+        return False
+    request = row.get('request')
+    return spacing_row(row) or k_count(row['electrode_count'] if 'electrode_count' in row
+                                       else request.get('electrode_count') if isinstance(request, dict) else None)
+
+
+def k_evaluation_ids(mine: Any, theirs: Any) -> set:
+    """The ids of the rows Python's library document ``mine`` lists and Node's ``theirs`` must not: coordinate
+    evaluations of 8 to 63 points, and every layout at a wider spacing (slice 9; ``set()`` when either is no
+    document)."""
+    if not isinstance(mine, dict):
+        return set()
+    ids = {row.get('id') for row in mine.get('records') or []
+           if (k_row(row) and row.get('dataset_id') == 'design_evaluation') or spacing_row(row)}
+    if ids and isinstance(theirs, dict):
+        listed = {row.get('id') for row in theirs.get('records') or [] if isinstance(row, dict)}
+        assert not ids & listed, ('Node lists a coordinate evaluation of 8 to 63 points', sorted(ids & listed))
+    return ids
+
+
+def k_design_records(root: Any) -> int:
+    """The saved coordinate evaluations under ``root`` whose request names 8 to 63 points or a minimum spacing
+    (slice 9) and that Python reads (``design_reception_record`` does not refuse them): Node's design record refuses
+    each with one of ``K_DESIGN_REFUSALS``."""
+    from eeglayoutlab.jobs.reception_records import design_reception_record
+    from eeglayoutlab.jobs.records import RecordStore
+
+    store = RecordStore(str(root))
+    try:
+        keys = store.keys('design')
+    except Exception:  # noqa: BLE001 - a tree that cannot be listed holds no record either host reads
+        return 0
+    count = 0
+    for key in keys:
+        try:
+            cache = store.read(store.path('design', key, 'cache.json'))
+            request = cache['result']['request']
+            points = request['design']['xyz_mm']
+            if not (isinstance(points, list) and 8 <= len(points) < 64) and 'min_spacing_mm' not in request:
+                continue
+            design_reception_record(str(root), key, store)
+        except Exception:  # noqa: BLE001 - refused by Python too: both hosts warn alike
+            continue
+        count += 1
+    return count
+
+
+def k_warnings(mine: list, theirs: list, *, exact: Optional[int] = None, at_most: Optional[int] = None) -> None:
+    """Node's warnings ``theirs`` are Python's ``mine`` with refusals of K design records added: ``mine`` in their
+    order among them, every other one of ``K_DESIGN_REFUSALS``, ``exact`` of them (a listing that warns once per
+    record) or at most ``at_most`` (a deduplicated one)."""
+    extra, matched = [], 0
+    for warning in theirs:
+        if matched < len(mine) and warning == mine[matched]:
+            matched += 1
+        else:
+            extra.append(warning)
+    assert matched == len(mine), ('Python warns where Node does not', mine, theirs)
+    assert all(warning in K_REFUSALS for warning in extra), ('Node warns for more than K records', extra)
+    if exact is not None:
+        assert len(extra) == exact, ('K refusals', len(extra), exact)
+    if at_most is not None:
+        assert len(extra) <= at_most, ('K refusals', len(extra), at_most)
+
+
+def k_library_view(mine: dict, theirs: dict, k_designs: int) -> dict:
+    """Python's library document ``mine`` as Node gives it: without the rows of coordinate evaluations of 8 to 63
+    points (``k_evaluation_ids``) and their dataset count, and with Node's warnings once Python's are among them with
+    only K refusals added (deduplicated: at most one of each, none without a K record)."""
+    ids = k_evaluation_ids(mine, theirs)
+    k_warnings(mine['warnings'], theirs['warnings'], at_most=len(K_REFUSALS) if k_designs or ids else 0)
+    # The rows Node leaves out, by dataset (coordinate evaluations, and radius searches at a wider spacing).
+    removed: dict = {}
+    for row in mine['records']:
+        if row.get('id') in ids:
+            removed[row.get('dataset_id')] = removed.get(row.get('dataset_id'), 0) + 1
+    datasets = [{**dataset, 'count': dataset['count'] - removed[dataset.get('id')]}
+                if isinstance(dataset, dict) and dataset.get('id') in removed else dataset
+                for dataset in mine['datasets']]
+    return {**mine, 'records': [row for row in mine['records'] if row.get('id') not in ids],
+            'warnings': theirs['warnings'], 'datasets': datasets}
+
+
+def k_rows_view(mine: list, theirs: list) -> list:
+    """Python's catalog rows ``mine`` (the editor's parents, the reception layouts) without those of layouts of 8 to
+    63 electrodes (``k_row``), which Node's ``theirs`` must not have."""
+    departing = {row.get('id') for row in mine if k_row(row)}
+    listed = {row.get('id') for row in theirs if isinstance(row, dict)}
+    assert not departing & listed, ('Node lists a layout of 8 to 63 electrodes', sorted(departing & listed))
+    return [row for row in mine if row.get('id') not in departing]
+
+
+def k_layouts_view(mine: dict, theirs: dict, lists: tuple[dict, dict], k_designs: int) -> dict:
+    """Python's reception-layouts document ``mine`` as Node gives it: without the rows of K layouts
+    (``k_rows_view``), with Node's library members (``lists``: Python's and Node's library documents, which both
+    hosts' layouts begin with; ``k_library_view`` compares them) and Node's warnings, once those after the library's
+    show Python's among them with one refusal per K design record (``k_designs``)."""
+    my_list, their_list = lists
+    count_mine, count_theirs = len(my_list['warnings']), len(their_list['warnings'])
+    assert mine['warnings'][:count_mine] == my_list['warnings'], 'Python layouts begin with its library warnings'
+    assert theirs['warnings'][:count_theirs] == their_list['warnings'], 'Node layouts begin with its library warnings'
+    k_warnings(mine['warnings'][count_mine:], theirs['warnings'][count_theirs:], exact=k_designs)
+    assert jsjson.stringify(mine['datasets']) == jsjson.stringify(my_list['datasets'])
+    assert jsjson.stringify(theirs['datasets']) == jsjson.stringify(their_list['datasets'])
+    return {**mine, 'records': k_rows_view(mine['records'], theirs['records']), 'warnings': theirs['warnings'],
+            'datasets': theirs['datasets']}
+
+
+# --- Plan 0005 slice 9 (decision K8): layouts at a wider spacing -------------------------------------------------
+# A radius search and a coordinate evaluation at 10 mm, which only Python loads: Node refuses ``min_spacing_mm`` in
+# either request, so its library leaves both out and warns about each (``K_REFUSALS``), answers 404 for their
+# records and bundles, and offers neither as an editor parent or a reception layout.
+SPACING_GRID = [[(i % 8) * 12.0, (i // 8) * 12.0, 0.0] for i in range(64)]
+SPACING_SEARCH = {'region_count': 2, 'radius_mm': 40, 'mode': 'whole_surface', 'min_spacing_mm': 10}
+# Plan 0005 slice 12 (K7): a K8 search at seed index 1 (4 mm), whose seed_index Node refuses as an unknown field, so
+# that its cache fails Node's check (``SPACING_CACHE_REFUSAL``) like a wider spacing's.
+SEED_SEARCH = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR'], 'electrode_count': 8,
+               'seed_index': 1}
+
+
+def spacing_layouts(root: Path, provenance: dict, python: str) -> dict[str, str]:
+    """Writes one radius search (with region patches, so the editor offers it) and one coordinate evaluation at
+    10 mm, and one K8 search at seed index 1 (``SEED_SEARCH``, patched too), into the library root ``root``; returns
+    their ids (``search``, ``evaluation``, ``seed``)."""
+    from eeglayoutlab.jobs.design_result import normalize_design_request
+    from eeglayoutlab.jobs.radius import RadiusCache
+    from eeglayoutlab.schemas.radius_search import normalize_request
+
+    radius = RadiusCache(str(root), python)
+    request = normalize_request(SPACING_SEARCH)
+    search = radius.identity_for(request)[1]
+    result = radius_result(request, provenance)
+    result['layout']['xyzMm'] = [list(point) for point in SPACING_GRID]
+    result['layout']['referenceXyzMm'] = grid(0.5)
+    result['layout']['regionPatchVertexIndices'] = [[k * 10 + j for j in range(3)] for k in range(2)]
+    result['layout']['regionAreasCm2'] = [12.5, 12.5]
+    write_cache(root, search, request, result, '2026-11-28T09:00:00Z')
+    design = {'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm',
+              'name': '10 mm fixture', 'xyz_mm': SPACING_GRID, 'region_indices': [float(i >= 32) for i in range(64)]}
+    evaluation_request = normalize_design_request({'action': 'evaluate', 'radius_mm': 6.0, 'seed': 42.0,
+                                                   'design': design, 'min_spacing_mm': 10})
+
+    def spaced(cache: dict) -> None:
+        cache['result']['evaluated_xyz_mm'] = [[x, y, 1] for x, y, _ in SPACING_GRID]
+        cache['result_sha256'] = jsjson.sha256_hex(cache['result'])
+    evaluation = design_record(root, evaluation_request, finished_at='2026-11-28T10:00:00Z', change=spaced)
+    seed_request = normalize_request(SEED_SEARCH)
+    seed = radius.identity_for(seed_request)[1]
+    seeded = radius_result(seed_request, provenance)
+    seeded['layout'].update(xyzMm=[list(point) for point in SPACING_GRID[:8]], regionIndices=[i % 2 for i in range(8)],
+                            referenceXyzMm=grid(0.5), regionPatchVertexIndices=[[k * 10 + j for j in range(3)] for k in range(2)],
+                            regionAreasCm2=[12.5, 12.5])
+    write_cache(root, seed, seed_request, seeded, '2026-11-28T11:00:00Z')
+    return {'search': search, 'evaluation': evaluation, 'seed': seed}

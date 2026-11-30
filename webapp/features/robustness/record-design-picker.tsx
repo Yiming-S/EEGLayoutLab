@@ -9,6 +9,7 @@ import { localizedRecordTitle } from '@/lib/i18n/records';
 import type { Locale } from '@/lib/i18n/core';
 import { groupByLayout } from '@/lib/layout-page';
 import { listedElectrodeCount, type LocalLibrary, type SavedRecord, type SavedSummary } from '@/lib/local-library';
+import { layoutSpacingMm, type SpacingMm } from '@/lib/spacing';
 import { studyDesign } from './robustness-draft';
 
 const STUDY_SOURCES = ['strict_area', 'cache', 'design_evaluation'];
@@ -37,7 +38,7 @@ export function studyDesignChoices(library: Pick<LocalLibrary, 'records' | 'elec
 }
 
 /** A study's coordinates taken from a saved layout: one choice per layout, nominal record named. */
-export function RecordDesignPicker({ disabled, onChoose }: { disabled?: boolean; onChoose: (design: ElectrodeDesign) => void }) {
+export function RecordDesignPicker({ disabled, onChoose }: { disabled?: boolean; onChoose: (design: ElectrodeDesign, spacing: SpacingMm) => void }) {
   const { tx, locale } = useLanguage();
   const [library, setLibrary] = useState<LocalLibrary | null>(null), [error, setError] = useState(''), [reading, setReading] = useState(false);
   const [value, setValue] = useState('');
@@ -59,7 +60,8 @@ export function RecordDesignPicker({ disabled, onChoose }: { disabled?: boolean;
       const { record } = await apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + choice.id + query, { errorMessage: '方案读取失败或完整性校验未通过' });
       // 8 to 64 electrodes; a K layout read without names takes the default labels.
       const design = studyDesign(exportDesign(record));
-      onChoose({ ...design, name: localizedRecordTitle({ ...record, evaluation_condition: undefined }, locale) });
+      // The layout's own minimum spacing goes with its coordinates (plan 0005 slice 9).
+      onChoose({ ...design, name: localizedRecordTitle({ ...record, evaluation_condition: undefined }, locale) }, layoutSpacingMm(record));
     } catch (reason) { setError(reason instanceof Error ? reason.message : '方案读取失败或完整性校验未通过'); setValue(''); }
     finally { setReading(false); }
   };

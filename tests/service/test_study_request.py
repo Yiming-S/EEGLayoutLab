@@ -9,6 +9,9 @@ Node host returns from ``POST /api/robustness-studies``, the status, the canonic
 Plan 0005 slice 6: studies of designs of 8 to 63 points. The variants Python accepts and Node refuses are listed in
 ``tests/schema_parity/divergences.json``; the refused variants whose message is the K rules' (``K_MESSAGES``) are
 designs whose coordinates are not 64 points, which Node refuses with its 64-point message.
+
+Plan 0005 slice 9: a study's ``min_spacing_mm``, which Node refuses as an unknown field (``CASES``). The variants
+Python accepts are listed too; the refused ones (``SPACING_MESSAGES``) give the design evaluation's message.
 """
 from __future__ import annotations
 
@@ -26,7 +29,7 @@ from eeglayoutlab.jobs import studies  # noqa: E402
 from eeglayoutlab.jobs.identity import UNDEFINED  # noqa: E402
 from eeglayoutlab.jobs.studies import StudyError, normalize_study_input  # noqa: E402
 from eeglayoutlab.schemas import jsjson, robustness_study  # noqa: E402
-from eeglayoutlab.schemas.design_evaluation import K_COORDINATES, K_REGION_SIZE  # noqa: E402
+from eeglayoutlab.schemas.design_evaluation import K_COORDINATES, K_REGION_SIZE, SPACING_VALUE, spacing_message  # noqa: E402
 from eeglayoutlab.schemas.registry import REQUEST_FORMATS  # noqa: E402
 from eeglayoutlab.schemas.submission import names_message  # noqa: E402
 
@@ -53,6 +56,8 @@ K_MESSAGES = {
     'k16-spacing-refused': '最小直线点距需达到4 mm', 'k16-source-invalid-refused': studies.SOURCE,
     'k16-grid-radius4-refused': '计算动作、偏移或种子无效',
 }
+# Slice 9: the refused spacings, which Node refuses as an unknown field.
+SPACING_MESSAGES = {'min-spacing-5-refused': SPACING_VALUE, 'min-spacing-10-pitch6-refused': spacing_message(10)}
 
 
 def _outcome(value):
@@ -78,6 +83,9 @@ def test_normalize_study_input_gives_node_study_or_node_message(variant):
     elif variant['name'] in K_MESSAGES:
         assert variant.get('error') == '需要64个互异的有限坐标'
         assert _outcome(value) == (None, K_MESSAGES[variant['name']])
+    elif variant['name'] in SPACING_MESSAGES:
+        assert variant.get('error') == studies.CASES
+        assert _outcome(value) == (None, SPACING_MESSAGES[variant['name']])
     else:
         assert _outcome(value) == (variant['canonical'], variant.get('error'))
     assert value == before
@@ -86,8 +94,9 @@ def test_normalize_study_input_gives_node_study_or_node_message(variant):
 @needs_node
 def test_the_k_point_departures_are_corpus_variants():
     names = {variant['name'] for variant in VARIANTS}
-    assert set(K_MESSAGES) <= names
-    divergent = [variant for variant in VARIANTS if is_divergent('robustness-study', variant)]
+    assert set(K_MESSAGES) <= names and set(SPACING_MESSAGES) <= names
+    divergent = [variant for variant in VARIANTS if is_divergent('robustness-study', variant)
+                 and not variant['name'].startswith('min-spacing-')]
     studies_ = [jsjson.parse(expected_outcome('robustness-study', variant)['canonical']) for variant in divergent]
     assert {study['protocol'] for study in studies_} == set(studies.STUDY_PROTOCOLS)
     assert {len(study['design']['xyz_mm']) for study in studies_} == {8, 16, 63}
@@ -96,6 +105,22 @@ def test_the_k_point_departures_are_corpus_variants():
     assert {tuple(study['annotation']) for study in studies_} == {(), ('electrode_names',),
                                                                 ('electrode_names', 'source_metadata'),
                                                                 ('source_metadata', 'electrode_names')}
+
+
+@needs_node
+def test_the_spacing_departures_copy_the_spacing_into_every_case():
+    """Plan 0005 slice 9: an accepted study at 6 to 12 mm keeps ``min_spacing_mm`` after the design (and the
+    conductivity scenario) and gives it to every case request; at 4 mm it is dropped everywhere."""
+    spaced = [jsjson.parse(expected_outcome('robustness-study', variant)['canonical']) for variant in VARIANTS
+              if variant['name'].startswith('min-spacing-') and is_divergent('robustness-study', variant)]
+    assert {study['protocol'] for study in spaced} == set(studies.STUDY_PROTOCOLS)
+    for study in spaced:
+        spacing = study.get('min_spacing_mm')
+        assert all(request.get('min_spacing_mm') == spacing for request in study['requests'])
+        keys = list(study)
+        if spacing is not None:
+            assert keys.index('min_spacing_mm') == keys.index('annotation') - 1
+    assert {study.get('min_spacing_mm') for study in spaced} == {None, 8, 10, 12}
 
 
 @needs_node

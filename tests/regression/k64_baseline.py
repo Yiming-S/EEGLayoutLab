@@ -37,7 +37,14 @@ then runs the root's worker as the service does (``run_reception``) and records 
 (``reception_scores``: conditions, strength curve, metrics, protocol, sources, events, waveform digests and the
 forward provider's rows). ``reception_cases`` names the cases of another layout: a search under independent noise or
 an evaluation under the default protocol. Once signal simulation took K-electrode layouts, the same v2 cases on the
-8- and 16-electrode search layouts and their saved evaluations (``K_RECEPTION_CASES``).
+8- and 16-electrode search layouts and their saved evaluations (``K_RECEPTION_CASES``). Slice 9 added layouts at
+a minimum electrode spacing (``SPACING_CASES``, decision K8): a 16-electrode search at 8 mm and a 32-electrode one
+at 10 mm, the first displaced by 3 mm at its spacing, the second evaluated at its spacing (independent noise, 3 mm
+offsets and the head ``ixi002``, whose screen is 7.5 mm), edited (``editor_cases``; a move keeps the parent's spacing, ``editor_spacing_mm``) and simulated
+(``reception_cases`` of the search and of its evaluation).
+Slice 12 added searches at a non-zero search seed index (``SEARCH_SEED_CASES``): the 8- and 16-electrode searches
+at seed indices 1 and 2, whose scores also record the localization noise seed and the seed index (recorded only for
+a request with a seed index, so that the cases of before keep their bytes).
 ``--add`` records the cases the file lacks and leaves every recorded entry as it
 is, and only when every recorded case matches and the check passes; ``--write``
 replaces the file.
@@ -132,6 +139,35 @@ K_ROBUSTNESS_CASES: tuple[Case, ...] = (
     Case('evaluate-k8-robustness', 'evaluate', EVALUATE + ('--robustness', 'standard/2'), design='search-k8'),
     Case('evaluate-k16-robustness', 'evaluate', EVALUATE + ('--robustness', 'standard/2'), design='search-k16'),
 )
+# Plan 0005 slice 9 (decision K8): searches at a minimum electrode spacing of 8 and 10 mm (AL + AR at 35 mm, whose
+# capacity table admits them); the 3 mm offsets (seed 42) of the 8 mm layout, whose four trials keep 8 mm and are
+# scored; and the 10 mm layout evaluated at its spacing: independent noise, 3 mm offsets (its four trials come closer
+# than 10 mm and are geometry-rejected) and the head ixi002 (screened at 7.5 mm). The 10 mm layout's edits and signal
+# simulations are SPACING_EDITOR_CASES and SPACING_RECEPTION_CASES.
+SPACING_SEARCH = 'search-k32-s10'
+SPACING_CASES: tuple[Case, ...] = (
+    Case('search-k16-s8', 'search', SEARCH + ('--electrodes', '16', '--min-spacing', '8')),
+    Case(SPACING_SEARCH, 'search', SEARCH + ('--electrodes', '32', '--min-spacing', '10')),
+    Case('evaluate-k16-s8-perturb', 'evaluate',
+         ('--radius', '3', '--seed', '42', '--action', 'perturb', '--min-spacing', '8'), design='search-k16-s8'),
+    Case('evaluate-k32-s10-iid', 'evaluate', EVALUATE + ('--min-spacing', '10'), design=SPACING_SEARCH),
+    Case('evaluate-k32-s10-perturb', 'evaluate',
+         ('--radius', '3', '--seed', '42', '--action', 'perturb', '--min-spacing', '10'), design=SPACING_SEARCH),
+    Case('evaluate-k32-s10-head-ixi002', 'evaluate', EVALUATE + ('--head', 'ixi002', '--min-spacing', '10'),
+         design=SPACING_SEARCH),
+)
+
+
+# Plan 0005 slice 12: the 8- and 16-electrode searches at the search seed indices 1 and 2 (another search seed and
+# localization noise stream); seed index 0, the searches of before, is search-k8 and search-k16.
+SEARCH_SEED_CASES: tuple[Case, ...] = tuple(
+    Case(f'search-k{count}-seed{seed}', 'search', SEARCH + ('--electrodes', str(count), '--seed-index', str(seed)))
+    for count in (8, 16) for seed in (1, 2))
+
+
+def case_spacing_mm(case: Case) -> int:
+    """The minimum electrode spacing a case names (``--min-spacing``), 4 mm without one."""
+    return int(dict(zip(case.options[::2], case.options[1::2])).get('--min-spacing', 4))
 # Plan 0005 slice 7: the electrode editor (``command`` 'editor'), whose cases name the edit in ``options``. Each edit
 # starts from the parent's own slots (every slot enabled at its original bank index, from ``prepare``); the flags say
 # whether it then disables ``removed_slots`` and whether it then applies ``moved_slots``.
@@ -176,7 +212,7 @@ RECEPTIONS: dict[str, tuple[str, ...]] = {
 }
 RECEPTION_EVALUATION_ONLY = ('multi-plain',)
 _LAYOUT_CASES: tuple[Case, ...] = (K64_CASES + K_CASES + SEED_CASES + OFFSET_CASES + K64_OFFSET_CASES
-                                   + K_ROBUSTNESS_CASES)
+                                   + K_ROBUSTNESS_CASES + SPACING_CASES + SEARCH_SEED_CASES)
 
 
 def reception_cases(name: str, layout: str) -> tuple[Case, ...]:
@@ -208,8 +244,13 @@ K_RECEPTION_CASES: tuple[Case, ...] = (reception_cases('k8', 'search-k8')
                                        + reception_cases('k8-evaluated', 'evaluate-k8-iid')
                                        + reception_cases('k16', 'search-k16')
                                        + reception_cases('k16-evaluated', 'evaluate-k16-iid'))
+# Plan 0005 slice 9: the editor and signal simulation of the 10 mm layout (the search's and its evaluation's).
+SPACING_EDITOR_CASES: tuple[Case, ...] = editor_cases('k32-s10', SPACING_SEARCH)
+SPACING_RECEPTION_CASES: tuple[Case, ...] = (reception_cases('k32-s10', SPACING_SEARCH)
+                                             + reception_cases('k32-s10-evaluated', 'evaluate-k32-s10-iid'))
 CASES: tuple[Case, ...] = (K64_CASES + K_CASES + SEED_CASES + OFFSET_CASES + K64_OFFSET_CASES + K_ROBUSTNESS_CASES
-                           + EDITOR_CASES + K_EDITOR_CASES + RECEPTION_CASES + K_RECEPTION_CASES)
+                           + EDITOR_CASES + K_EDITOR_CASES + RECEPTION_CASES + K_RECEPTION_CASES
+                           + SPACING_CASES + SPACING_EDITOR_CASES + SPACING_RECEPTION_CASES + SEARCH_SEED_CASES)
 
 CONSISTENCY_TOLERANCE = 1e-9  # relative: field and sensitivity of a K search, re-evaluated
 
@@ -317,14 +358,18 @@ def scores(case: Case, run: dict[str, Any]) -> dict[str, Any]:
     if result.get('status') != 'completed':
         raise RuntimeError(f'{case.id}: status {result.get("status")!r}')
     if case.command == 'search':
-        layout = result['layout']
-        return {
+        layout, provenance = result['layout'], result['provenance']
+        out = {
             'metrics': _numbers(result['metrics']),
             'geometry': _numbers(result['geometry']),
             'candidate_bank_indices': layout['candidateBankIndices'],
             'region_indices': layout['regionIndices'],
-            'search_seed': result['provenance']['search_seed'],
+            'search_seed': provenance['search_seed'],
         }
+        if 'seed_index' in provenance:  # slice 12: a case of SEARCH_SEED_CASES; the cases of before keep their bytes
+            out['localization_noise_seed'] = provenance['localization_noise_seed']
+            out['seed_index'] = provenance['seed_index']
+        return out
     out = {
         'nominal': _numbers(result['nominal']),
         'projection_max_mm': result['projection_max_mm'],
@@ -360,14 +405,15 @@ def removed_slots(count: int) -> list[int]:
     return [(2 * j + 1) * count // (2 * runs) for j in range(runs)]
 
 
-def moved_slots(slots: list[dict[str, Any]], labels: Sequence[int],
-                regions: Sequence[dict[str, Any]]) -> list[dict[str, int]]:
+def moved_slots(slots: list[dict[str, Any]], labels: Sequence[int], regions: Sequence[dict[str, Any]],
+                spacing_mm: float = EDITOR_SPACING_MM) -> list[dict[str, int]]:
     """One move per region of the parent, in region order, applied to ``slots`` in place so that each move sees the
     ones before it. ``labels`` are the slots' regions (the parent's ``regionIndices``) and ``regions`` the admissible
     bank points of each (``bank_indices`` and ``xyz_mm``, from ``prepare``). The region's first enabled slot, in the
     parent's order, goes to the nearest of its region's bank points that no slot holds (an enabled or a disabled one)
-    and that lies at least ``EDITOR_SPACING_MM`` from every other enabled electrode; equal distances take the lower
-    bank index. A slot with no such point is passed over for the region's next. Returns ``[{slot, from, to}]``."""
+    and that lies at least ``spacing_mm`` (the parent's spacing, ``EDITOR_SPACING_MM`` for a 4 mm parent) from every
+    other enabled electrode; equal distances take the lower bank index. A slot with no such point is passed over for
+    the region's next. Returns ``[{slot, from, to}]``."""
     import numpy as np
 
     position = {index: point for region in regions for index, point in zip(region['bank_indices'], region['xyz_mm'])}
@@ -384,7 +430,7 @@ def moved_slots(slots: list[dict[str, Any]], labels: Sequence[int],
             choices = []
             for point, index in zip(points, admissible['bank_indices']):
                 if index not in held and (not len(others)
-                                          or np.min(np.linalg.norm(others - point, axis=1)) >= EDITOR_SPACING_MM):
+                                          or np.min(np.linalg.norm(others - point, axis=1)) >= spacing_mm):
                     choices.append((float(np.linalg.norm(point - here)), index))
             if choices:
                 target = min(choices)[1]
@@ -394,14 +440,15 @@ def moved_slots(slots: list[dict[str, Any]], labels: Sequence[int],
     return moves
 
 
-def editor_slots(edit: str, prepared: dict[str, Any], labels: Sequence[int]) -> tuple[list[dict[str, Any]], dict]:
+def editor_slots(edit: str, prepared: dict[str, Any], labels: Sequence[int],
+                 spacing_mm: float = EDITOR_SPACING_MM) -> tuple[list[dict[str, Any]], dict]:
     """The slots of an edit of ``EDITS`` (``prepared``: the parent's ``prepare`` result) and what the rules chose:
-    ``{removed, moved}``."""
+    ``{removed, moved}``; a move keeps ``spacing_mm``, the parent's minimum spacing."""
     remove, move = EDITS[edit]
     original = prepared['original_indices']
     removed = removed_slots(len(original)) if remove else []
     slots = [{'bank_index': index, 'enabled': slot not in removed} for slot, index in enumerate(original)]
-    moved = moved_slots(slots, labels, prepared['regions']) if move else []
+    moved = moved_slots(slots, labels, prepared['regions'], spacing_mm) if move else []
     return slots, {'removed': removed, 'moved': moved}
 
 
@@ -432,16 +479,27 @@ def editor_parent(root: Path, run: Any) -> dict[str, Any]:
     return library.cache_record(cache, compatible)
 
 
+def editor_spacing_mm(parent: dict[str, Any]) -> float:
+    """The minimum spacing an edit of ``parent`` keeps (``jobs.editor_records.parent_spacing_mm``, plan 0005 slice 9):
+    ``EDITOR_SPACING_MM`` for a 4 mm parent, else its search's ``min_spacing_mm``."""
+    _service()
+    from eeglayoutlab.jobs.editor_records import parent_spacing_mm
+
+    spacing = parent_spacing_mm(parent)
+    return EDITOR_SPACING_MM if spacing == 4 else float(spacing)
+
+
 def run_editor(root: Path, raw: dict[str, Any], parent: dict[str, Any]) -> dict[str, Any]:
     """One editor job as ``jobs.editor.EditorJobs`` runs it: the request normalized, the parent's checks and digest
     (``_parent_digest``), then ``<native interpreter> -u R/scripts/electrode_editor.py`` with ``{request, parent}`` on
     stdin and one thread (``build_environment`` of ``evaluate`` and ``run_worker_sync``, the command line's
-    runner), the result checked by ``validate_editor_result`` and read back as the command line's result files are
-    (integral numbers as ``int``). The parent's region geometry is checked by the worker (``parent_domain``)."""
+    runner), the result checked by ``validate_editor_result`` at the parent's spacing (``EditorJobs.check_result``)
+    and read back as the command line's result files are (integral numbers as ``int``). The parent's region geometry
+    is checked by the worker (``parent_domain``)."""
     _service()
     from eeglayoutlab.cli.run import build_environment, run_worker_sync
     from eeglayoutlab.jobs.editor import EditorJobs
-    from eeglayoutlab.jobs.editor_records import validate_editor_result
+    from eeglayoutlab.jobs.editor_records import parent_spacing_mm, validate_editor_result
     from eeglayoutlab.schemas import jsjson
     from eeglayoutlab.schemas.electrode_editor import normalize_editor_request
 
@@ -450,7 +508,7 @@ def run_editor(root: Path, raw: dict[str, Any], parent: dict[str, Any]) -> dict[
     environment = build_environment('evaluate', {'root': str(root)})
     result = run_worker_sync(environment, EDITOR_WORKER, {'request': request, 'parent': parent}, threads=1,
                              timeout_ms=EDITOR_TIMEOUT_MS, label='editor')
-    validate_editor_result(result, request)
+    validate_editor_result(result, request, parent_spacing_mm(parent))
     return json.loads(jsjson.stringify(result))
 
 
@@ -503,7 +561,7 @@ def editor_case(root: Path, case: Case, parent: dict[str, Any], prepared: dict[s
     if options['--action'] == 'prepare':
         return editor_scores(prepared)
     labels = [int(label) for label in parent['layout']['regionIndices']]
-    slots, edit = editor_slots(options['--edit'], prepared, labels)
+    slots, edit = editor_slots(options['--edit'], prepared, labels, editor_spacing_mm(parent))
     result = run_editor(root, {'action': 'evaluate', 'parent_id': parent['id'], 'parent_digest': parent_digest(parent),
                                'seed': EDITOR_SEED, 'slots': slots}, parent)
     return editor_scores(prepared, result, edit)

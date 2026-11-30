@@ -14,6 +14,11 @@ default names (``core.design_file.default_electrode_names``: the nearest unused 
 64-point design keeps Node's rules, messages, ``E1``..``E64`` and normalized study, byte for byte. Grid-displacement
 trials of a K-point design have K rows; the aggregation reads only their metrics.
 
+Plan 0005 slice 9 (decision K8): a study may name the layout's minimum spacing (``min_spacing_mm``), which Node refuses
+as an unknown field. It is copied into every case request, as the noise model is, and checked there with the design
+evaluation's rules and messages; the normalized study has it after ``conductivity_scenario`` when it is not the 4 mm
+default (absent, ``null`` and 4 are dropped), so the studies of before keep their normalized form.
+
 ``empirical_summary``, ``summarize_study_case`` and ``aggregate_study`` describe completed cases with type-7
 quantiles over finite readings, each case weighted once: JavaScript number semantics on IEEE doubles in Node's
 order of operations, so the JSON written with ``jsjson.stringify`` equals Node's (``NaN`` and infinities as
@@ -53,7 +58,7 @@ STUDY_LIMITS = {
 TERMINAL_CASE_STATUSES = ('completed', 'failed', 'cancelled', 'failed_uncertain')
 QUANTILE_METHOD = 'type7_linear'
 DEFAULT_TITLE = 'Robustness study'
-_INPUT_KEYS = ('protocol', 'design', 'cases', 'title', 'notes', 'noise_model', 'conductivity_scenario')
+_INPUT_KEYS = ('protocol', 'design', 'cases', 'title', 'notes', 'noise_model', 'conductivity_scenario', 'min_spacing_mm')
 _FAILED = ('failed', 'failed_uncertain')
 _TITLE_UNITS = 200
 _NOTES_UNITS = 2000
@@ -202,6 +207,8 @@ def _normalize(raw: Any) -> dict:
             request['noise_model'] = raw['noise_model']
         if _defined(raw, 'conductivity_scenario'):
             request['conductivity_scenario'] = raw['conductivity_scenario']
+        if _defined(raw, 'min_spacing_mm'):  # plan 0005 slice 9
+            request['min_spacing_mm'] = raw['min_spacing_mm']
         if heads:
             request['head_id'] = head_id
         # Node's 64-point designs, refusals and messages, and designs of 8 to 63 points (plan 0005 slice 6).
@@ -233,6 +240,8 @@ def _normalize(raw: Any) -> dict:
         out['noise_model'] = first['noise_model']
     if js_truthy(first.get('conductivity_scenario', UNDEFINED)):
         out['conductivity_scenario'] = first['conductivity_scenario']
+    if js_truthy(first.get('min_spacing_mm', UNDEFINED)):  # plan 0005 slice 9: not the 4 mm default
+        out['min_spacing_mm'] = first['min_spacing_mm']
     out['annotation'] = annotation
     out['requests'] = requests
     return out

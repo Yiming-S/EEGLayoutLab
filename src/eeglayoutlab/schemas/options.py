@@ -76,6 +76,50 @@ def _robustness_absent(value: Any) -> Any:
 ROBUSTNESS_PROTOCOLS = ('standard/1', 'standard/2')
 Robustness = Annotated[Literal[ROBUSTNESS_PROTOCOLS] | None, BeforeValidator(_robustness_absent)]  # type: ignore[valid-type]
 
+# Plan 0005 slice 9 (decision K8): the minimum chord spacing between electrode centres in millimetres, which Node does
+# not know (K2). Absent, null and the 4 mm default are left out of every canonical request, so the requests of before
+# keep their keys; the radius search, the design evaluation and the robustness studies share these values.
+DEFAULT_SPACING_MM = 4
+SPACINGS_MM = (4, 6, 8, 10, 12)
+NONDEFAULT_SPACINGS_MM = (6, 8, 10, 12)
+SPACING_VALUE = '最小电极间距只支持4、6、8、10、12 mm'
+SPACING_DESCRIPTION = ('Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the '
+                       'default, and null are left out of the canonical request.')
+
+
+def spacing_or_none(value: Any) -> int | None:
+    """A non-default spacing (6, 8, 10 or 12), or ``None`` for the default (absent, ``null`` or 4); any other value,
+    a string or a boolean among them, raises ``ValueError(SPACING_VALUE)``."""
+    if value is None:
+        return None
+    if not jsjson.is_integer(value) or jsjson.to_number(value) not in SPACINGS_MM:
+        raise ValueError(SPACING_VALUE)
+    spacing = int(jsjson.to_number(value))
+    return None if spacing == DEFAULT_SPACING_MM else spacing
+
+
+MinSpacing = Annotated[Literal[SPACINGS_MM] | None, BeforeValidator(spacing_or_none),  # type: ignore[valid-type]
+                       Field(description=SPACING_DESCRIPTION)]
+
+# Plan 0005 slice 12 (decision K7): the index of the radius search's seed and localization noise stream, which Node does
+# not know (K2). Absent, null and 0 are left out of every canonical request, so the requests of before keep their keys.
+SEED_INDICES = tuple(range(10))
+NONDEFAULT_SEED_INDICES = tuple(range(1, 10))
+SEED_INDEX_VALUE = '搜索种子编号只支持0–9的整数'
+SEED_INDEX_DESCRIPTION = ('Index of the search seed and of the localization noise stream, 0 to 9 (plan 0005 slice '
+                          '12); 0, the default, and null are left out of the canonical request.')
+
+
+def seed_index_or_none(value: Any) -> int | None:
+    """A non-default seed index (1 to 9), or ``None`` for the default (absent, ``null`` or 0); any other value, a
+    string or a boolean among them, raises ``ValueError(SEED_INDEX_VALUE)``. ``1.0`` is 1, as in JavaScript."""
+    if value is None:
+        return None
+    if not jsjson.is_integer(value) or jsjson.to_number(value) not in SEED_INDICES:
+        raise ValueError(SEED_INDEX_VALUE)
+    seed = int(jsjson.to_number(value))
+    return seed or None
+
 
 def _four_significant_digits(value: float) -> float:
     if not jsjson.equals_to_precision(value, 4):

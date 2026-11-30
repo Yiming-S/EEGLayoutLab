@@ -24,6 +24,7 @@ import { editorRecordLink, type ExperimentReceipt } from '@/lib/records-catalog'
 import type { EditorRecord } from '@/lib/electrode-editor';
 import { metricPercent, protocolName } from '@/lib/ui-language';
 import { cn } from '@/lib/utils';
+import { layoutSpacingMm } from '@/lib/spacing';
 
 type Related = { editors: EditorRecord[]; signals: ExperimentReceipt[] };
 const ORIGIN: Record<string, string> = {
@@ -185,7 +186,8 @@ export default function LayoutWorkspace() {
               {record && canSimulateRecord(record) && <a className={buttonVariants({ variant: 'outline' })} href={sourceExperimentLink(shown.id, ar, here, receptionNamesParameter(record.layout!.xyzMm.length, annotation))}>{tx('信号仿真')}</a>}
             </div>
             {/* Every valid design, 8 to 64 electrodes, with the names this page read it with (plan 0005 slice 6). */}
-            {design && <CoordinateStudyLink design={design} />}
+            {/* A study of a layout searched or evaluated at a wider spacing keeps that spacing (plan 0005 slice 9). */}
+            {design && <CoordinateStudyLink design={design} spacing={layoutSpacingMm(record)} />}
           </section>
 
           {fullError && <p role="alert" className="lab-panel"><RuntimeMessage message={fullError} /></p>}

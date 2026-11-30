@@ -8,10 +8,19 @@ import { apiJson } from '@/client/task-client';
 import { ERNIE_MNI_MAPPING, type Point } from '@/lib/ernie-mni';
 import { ERNIE_CRANIAL_FRAME } from '@/lib/head-personalization';
 import {
+  HARDWARE_GEOMETRY_PARAMETER_IDS,
   analyzeHardwareSizing,
   exportHardwareCadCsv,
   exportHardwareCadJson,
+  formatCircumferenceCm,
+  formatPercentileTag,
+  hardwareParameterDrafts,
+  hardwareParameterSource,
+  parseHardwareParameterDrafts,
   podMountLabel,
+  sizeOutlineScale,
+  validateHardwareParameters,
+  type HardwareParameterDrafts,
   type PodMountType,
   type ShellSizingMode,
 } from '@/lib/hardware-sizing';
@@ -19,6 +28,7 @@ import { localizedRecordTitle } from '@/lib/i18n/records';
 import type { ElectrodeDesign } from '@/lib/design-decision';
 import type { SavedRecord, SavedSummary } from '@/lib/local-library';
 import { cn } from '@/lib/utils';
+import { HardwareParameterSourceBadge, HardwareParametersEditor } from './hardware-parameters-editor';
 
 function downloadDataUrl(filename: string, content: string, mime: string) {
   const anchor = document.createElement('a');
@@ -26,6 +36,13 @@ function downloadDataUrl(filename: string, content: string, mime: string) {
   anchor.download = filename;
   anchor.click();
 }
+
+// The S / M / L outlines of the top view at the default sizes; edited sizes scale them by their breadth and length.
+const SIZE_OUTLINES = [
+  { size: 'S', rx: 74.2, ry: 94.5, stroke: '#94a3b8', dash: '3 3' },
+  { size: 'M', rx: 78.3, ry: 100.6, stroke: '#2563eb', dash: undefined },
+  { size: 'L', rx: 82.6, ry: 107.0, stroke: '#0d9488', dash: '4 2' },
+] as const;
 
 const MOUNT_BADGE: Record<PodMountType, string> = {
   rigid_pod: 'bg-success-surface text-success ring-1 ring-inset ring-success/25',
@@ -40,6 +57,10 @@ export function HardwareSizingPanel({
 }) {
   const { tx, locale } = useLanguage();
   const [sizingMode, setSizingMode] = useState<ShellSizingMode>('three_size_sml');
+  // The hardware parameters as typed (plan 0005 slice 10): component state only, the example values on every visit.
+  const [parameterDrafts, setParameterDrafts] = useState<HardwareParameterDrafts>(() => hardwareParameterDrafts());
+  const parameters = useMemo(() => parseHardwareParameterDrafts(parameterDrafts), [parameterDrafts]);
+  const parameterProblems = useMemo(() => validateHardwareParameters(parameters), [parameters]);
   const [library, setLibrary] = useState<SavedSummary[]>([]);
   const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [selectedId, setSelectedId] = useState<string>('');
@@ -125,16 +146,20 @@ export function HardwareSizingPanel({
     !targetLayout &&
     (recordId ? failedId === recordId || loadedRecord?.id === recordId : libraryState === 'error');
 
+  // Invalid parameters pause the analysis and the exports until they are corrected.
   const report = useMemo(
     () =>
-      targetLayout &&
-      analyzeHardwareSizing(targetLayout.xyzMm, targetLayout.regionIndices, {
-        designName: targetLayout.name,
-        sizingMode,
-        electrodeNames: targetLayout.electrodeNames,
-      }),
-    [targetLayout, sizingMode],
+      targetLayout && !parameterProblems.length
+        ? analyzeHardwareSizing(targetLayout.xyzMm, targetLayout.regionIndices, {
+            designName: targetLayout.name,
+            sizingMode,
+            electrodeNames: targetLayout.electrodeNames,
+            parameters,
+          })
+        : null,
+    [targetLayout, sizingMode, parameters, parameterProblems],
   );
+  const { S: tierS, M: tierM, L: tierL } = parameters.sizes;
 
   return (
     <section
@@ -150,7 +175,7 @@ export function HardwareSizingPanel({
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
             {tx(
-              '面向头戴式脑电设备厂商：将选定的最佳布局（8–64导均可）投射至成人 S（P10）/ M（P50）/ L（P90）头围分档及长头型/圆阔头型极值，计算各电极位的三维壳体坐标、弹簧顶针法向行程与切向漂移包络，直接辅助刚性壳体、弹性悬臂或滑槽结构选型。',
+              `面向头戴式脑电设备厂商：将选定的最佳布局（8–64导均可）投射至成人 S（P${formatPercentileTag(tierS.percentile)}）/ M（P${formatPercentileTag(tierM.percentile)}）/ L（P${formatPercentileTag(tierL.percentile)}）头围分档及长头型/圆阔头型极值，计算各电极位的三维壳体坐标、弹簧顶针法向行程与切向漂移包络，直接辅助刚性壳体、弹性悬臂或滑槽结构选型。`,
             )}
           </p>
         </div>
@@ -181,6 +206,13 @@ export function HardwareSizingPanel({
           ))}
         </fieldset>
       </div>
+
+      <HardwareParametersEditor
+        drafts={parameterDrafts}
+        parameters={parameters}
+        problems={parameterProblems}
+        onChange={setParameterDrafts}
+      />
 
       <div className="grid items-start gap-5 lg:grid-cols-[1.12fr_0.88fr]">
         <div className="space-y-4">
@@ -248,16 +280,19 @@ export function HardwareSizingPanel({
           </div>
 
           <div className="rounded-xl border border-border/75 bg-muted/25 p-3.5">
-            <h3 className="text-xs font-semibold text-foreground">
-              {tx('各电极位机械结构选型建议汇总')}
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-foreground">
+                {tx('各电极位机械结构选型建议汇总')}
+              </h3>
+              <HardwareParameterSourceBadge source={report.parameterSources.mount_limits} group="mount_limits" />
+            </div>
             <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
               {(['rigid_pod', 'spring_plunger', 'slotted_rail'] as const).map((kind) => (
                 <div
                   key={kind}
                   className="flex items-center justify-between rounded-lg border border-border/80 bg-card px-3 py-2 text-xs"
                 >
-                  <span className="text-ink-soft">{tx(podMountLabel(kind))}</span>
+                  <span className="text-ink-soft">{tx(podMountLabel(kind, report.parameters))}</span>
                   <span className="font-mono text-sm font-semibold tabular-nums">
                     {report.summary.mountCounts[kind]}
                   </span>
@@ -267,8 +302,11 @@ export function HardwareSizingPanel({
             <p className="mt-2 text-xs leading-5 text-muted-foreground">
               {tx(
                 sizingMode === 'three_size_sml'
-                  ? '采用 S/M/L 三尺码分档壳体后，大跨度头围差异由尺码承接，单个尺码壳体主要只需吸收长圆头型差异，显著降低弹簧顶针所需行程。'
-                  : '单均码壳体需同时覆盖 54.0–60.5 cm 头围与长圆头型差异，外周颞区与额极电极通常需要更大行程的弹性悬臂或分档滑槽。',
+                  ? // The claim of a large reduction holds for the example sizes and factor; edited ones get what the factor does.
+                    hardwareParameterSource(report.parameters, HARDWARE_GEOMETRY_PARAMETER_IDS) === 'example_values_no_published_source'
+                    ? '采用 S/M/L 三尺码分档壳体后，大跨度头围差异由尺码承接，单个尺码壳体主要只需吸收长圆头型差异，显著降低弹簧顶针所需行程。'
+                    : `采用 S/M/L 三尺码分档壳体、覆盖系数为 ${report.parameters.threeSizeTierFactor} 时，每个尺码壳体覆盖 M 码到 S 码、M 码到 L 码位移的这一比例，再加上长圆头型差异。系数越大，所需行程与漂移越接近单均码壳体，系数为1时与之相同。`
+                  : `单均码壳体需同时覆盖 ${formatCircumferenceCm(report.parameters.sizes.S.circumferenceMm)}–${formatCircumferenceCm(report.parameters.sizes.L.circumferenceMm)} cm 头围与长圆头型差异，外周颞区与额极电极通常需要更大行程的弹性悬臂或分档滑槽。`,
               )}
             </p>
           </div>
@@ -305,7 +343,13 @@ export function HardwareSizingPanel({
             </>
           ) : (
             <output className="block rounded-xl border border-border/80 bg-card p-3 text-sm text-muted-foreground">
-              {tx(unavailable ? '指定记录无法读取，请刷新记录或重新选择。' : '读取方案目录…')}
+              {tx(
+                targetLayout && parameterProblems.length
+                  ? '硬件参数无效，分析与导出已暂停；请按参数区的提示修改。'
+                  : unavailable
+                    ? '指定记录无法读取，请刷新记录或重新选择。'
+                    : '读取方案目录…',
+              )}
             </output>
           )}
         </div>
@@ -327,24 +371,23 @@ export function HardwareSizingPanel({
           >
             <title>{tx('S、M、L多尺码传感器坐标散布与法向矢量俯视图')}</title>
             {/* S / M / L concentric cranial contours */}
-            {[
-              { rx: 74.2, ry: 94.5, stroke: '#94a3b8', dash: '3 3' },
-              { rx: 78.3, ry: 100.6, stroke: '#2563eb', dash: undefined },
-              { rx: 82.6, ry: 107.0, stroke: '#0d9488', dash: '4 2' },
-            ].map((c, idx) => (
-              <ellipse
-                key={idx}
-                cx="0"
-                cy="0"
-                rx={c.rx}
-                ry={c.ry}
-                fill="none"
-                stroke={c.stroke}
-                strokeOpacity={idx === 1 ? '0.65' : '0.4'}
-                strokeWidth={idx === 1 ? '1.5' : '1.1'}
-                strokeDasharray={c.dash}
-              />
-            ))}
+            {SIZE_OUTLINES.map((c, idx) => {
+              const scale = sizeOutlineScale(report.parameters, c.size);
+              return (
+                <ellipse
+                  key={idx}
+                  cx="0"
+                  cy="0"
+                  rx={c.rx * scale.x}
+                  ry={c.ry * scale.y}
+                  fill="none"
+                  stroke={c.stroke}
+                  strokeOpacity={idx === 1 ? '0.65' : '0.4'}
+                  strokeWidth={idx === 1 ? '1.5' : '1.1'}
+                  strokeDasharray={c.dash}
+                />
+              );
+            })}
             {report.electrodes.map((e) => {
               const ox = ERNIE_CRANIAL_FRAME.origin[0];
               const oy = ERNIE_CRANIAL_FRAME.origin[1];
@@ -384,7 +427,10 @@ export function HardwareSizingPanel({
       {report && (
       <details className="group/bom rounded-xl border border-border/75 bg-muted/20 p-3.5">
         <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
-          <span>{tx('展开逐通道 S / M / L 坐标、法向矢量与结构选型明细表')}</span>
+          <span className="flex flex-wrap items-center gap-2">
+            <span>{tx('展开逐通道 S / M / L 坐标、法向矢量与结构选型明细表')}</span>
+            <HardwareParameterSourceBadge source={report.parameterSource} />
+          </span>
           <ChevronDown
             aria-hidden
             className="size-4 text-muted-foreground transition-transform group-open/bom:rotate-180"
@@ -427,7 +473,7 @@ export function HardwareSizingPanel({
                         MOUNT_BADGE[e.mountType],
                       )}
                     >
-                      {tx(podMountLabel(e.mountType))}
+                      {tx(podMountLabel(e.mountType, report.parameters))}
                     </span>
                   </td>
                 </tr>

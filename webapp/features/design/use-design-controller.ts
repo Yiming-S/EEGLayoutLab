@@ -3,13 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiJson } from '@/client/task-client';
 import { readLibraryRecord, saveRecordLabel } from '@/client/record-labels';
 import { exactScenarioPreset } from '@/lib/scenario-presets';
-import { inCatalogOrder, requestKey, type ComputeRequest, type ComputeResult, type ComputeJob, type DataPrior, type SearchNoiseModel } from '@/lib/local-compute';
+import { inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, type ComputeRequest, type ComputeResult, type ComputeJob, type DataPrior, type SearchNoiseModel } from '@/lib/local-compute';
 import { dataPriorParam, parseDataPriorParam } from '@/lib/data-prior';
 import { ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, noiseModelId as presetIdFor, normalizeDataPrior } from '../../contracts/scientific-options.mjs';
 import { comparisonLink, parseAR, REGION_COUNTS } from '@/lib/lab-workflow';
 import type { SavedRecord } from '@/lib/local-library';
 import { MASK_NAMES } from '@/lib/ui-language';
 import { placementChoices, choiceFromSlots, type PlacementChoice as Choice, type PlacementProtocol as Protocol } from '@/lib/placement-options';
+import { DEFAULT_SPACING_FIELDS, fieldsForSpacing, parseSpacingParam, requestSpacingMm, spacingField, spacingFromFields, type SpacingFields } from '@/lib/spacing';
 
 const MASKS = MASK_NAMES;
 const choicesFor = (protocol: Protocol | null, count: number) => placementChoices(protocol, count, MASKS);
@@ -18,6 +19,8 @@ export const SEARCH_NOISE_PRESETS = NOISE_MODEL_PRESETS.filter((preset) => prese
 const searchNoise = (id: string) => SEARCH_NOISE_PRESETS.find((preset) => preset.id === id)?.value as SearchNoiseModel | undefined;
 export const minElectrodesFor = (regionCount: number, allocationMode: 'balanced' | 'adaptive') =>
   allocationMode === 'adaptive' ? regionCount * MIN_ADAPTIVE_REGION_ELECTRODES : regionCount * 2;
+// The sweep the page shows (plan 0005 slice 11): `sweep=<id>` in the address, a lowercase UUID; anything else is none.
+const SWEEP_PARAM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const coerceElectrodeCount = (current: number, regionCount: number, allocationMode: 'balanced' | 'adaptive') => {
   const minReq = minElectrodesFor(regionCount, allocationMode);
   return current >= minReq ? current : (ELECTRODE_COUNTS.find((k) => k >= minReq) ?? 64);
@@ -31,6 +34,10 @@ export function useDesignController() {
   const [allocationMode, setAllocationMode] = useState<'balanced' | 'adaptive'>('balanced');
   const [objectiveMode, setObjectiveMode] = useState<'min' | 'composite'>('min');
   const [electrodeCount, setElectrodeCount] = useState<number>(64);
+  // Electrode diameter plus edge gap gives the minimum spacing (plan 0005 slice 9); empty fields are the default 4 mm.
+  const [spacingFields, setSpacingFields] = useState<SpacingFields>(DEFAULT_SPACING_FIELDS);
+  // The search seed index (plan 0005 slice 12): 0, the default, gives the results of before.
+  const [seed, setSeed] = useState(0);
   const [computed, setComputed] = useState<ComputeResult | null>(null), [status, setStatus] = useState<ComputeJob | null>(null);
   const [notice, setNotice] = useState('');
   const [routeParams, setRouteParams] = useState('');
@@ -38,6 +45,7 @@ export function useDesignController() {
   const [customSlots, setCustomSlots] = useState<string[]>(['PL', 'PR']);
   const [noiseModelId, setNoiseModelId] = useState('iid');
   const [dataPrior, setDataPrior] = useState<DataPrior | null>(null), [dataPriorSource, setDataPriorSource] = useState('');
+  const [sweepId, selectSweep] = useState<string | null>(null);
   const settingsRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (settingsRef.current) settingsRef.current.open = window.matchMedia('(min-width: 64rem)').matches; }, [ready]);
   useEffect(() => {
@@ -46,6 +54,8 @@ export function useDesignController() {
       const q = new URLSearchParams(window.location.search);
       setRouteParams(q.toString());
       setAR(parseAR(q.get('ar')));
+      const sweep = q.get('sweep');
+      if (sweep && SWEEP_PARAM.test(sweep)) selectSweep(sweep);
       const p = await apiJson<Protocol>('/data/experiment_protocol_v2.json', { signal: controller.signal, cache: 'default', errorMessage: '设计配置未载入' });
       setProtocol(p);
       const id = q.get('saved') ?? q.get('from');
@@ -66,6 +76,8 @@ export function useDesignController() {
           setAllocationMode(r.allocation_mode === 'adaptive' && r.region_count > 1 ? 'adaptive' : 'balanced');
           setObjectiveMode(r.objective_mode === 'composite' ? 'composite' : 'min');
           setElectrodeCount(r.electrode_count ?? 64);
+          setSpacingFields(fieldsForSpacing(requestSpacingMm(r)));
+          setSeed(requestSeedIndex(r));
           setCustomSlots(r.mask_codes ? [...r.mask_codes] : []);
           setNoiseModelId(presetIdFor(r.noise_model));
           setDataPrior((normalizeDataPrior(r.data_prior) as DataPrior | undefined) ?? null);
@@ -84,10 +96,15 @@ export function useDesignController() {
         if (!['min', 'composite'].includes(obj)) throw new Error('草稿优化目标无效');
         const ec = q.has('electrodes') ? Number(q.get('electrodes')) : 64;
         if (!Number.isInteger(ec) || !ELECTRODE_COUNTS.includes(ec) || ec < minElectrodesFor(r, alloc as 'balanced' | 'adaptive')) throw new Error('草稿电极总数无效');
+        const sp = parseSpacingParam(q.get('spacing'));
+        if (sp === null) throw new Error('草稿最小电极间距无效');
         setRegions(r); setRadius(a); setChoiceId(mode === 'choose' ? '' : mode === 'preset' ? masks.join(',') : mode!);
         setAllocationMode(alloc as 'balanced' | 'adaptive');
         setObjectiveMode(obj as 'min' | 'composite');
         setElectrodeCount(ec);
+        setSpacingFields(fieldsForSpacing(sp));
+        // An integer 0 to 9; anything else is ignored.
+        setSeed(parseSeedParam(q.get('seed')));
         setCustomSlots(mode === 'preset' || mode === 'choose' ? masks : []);
         if (mode === 'preset') setExtraChoice({ id: masks.join(','), label: masks.map((m) => MASKS[m]).join(' + '), mode, maskCodes: masks });
         const noise = q.get('noise') ?? 'iid';
@@ -109,8 +126,11 @@ export function useDesignController() {
     return items;
   }, [protocol, regions, extraChoice]);
   const choice = choices.find((c) => c.id === choiceId);
+  const spacingChoice = useMemo(() => spacingFromFields(spacingFields), [spacingFields]);
+  // An invalid diameter or gap (a sum above 12 mm) has no spacing, and so no request: nothing runs until it is corrected.
+  const spacing = spacingChoice.ok ? spacingChoice.spacing : null;
   const request = useMemo<ComputeRequest | null>(() => {
-    if (!choice) return null;
+    if (!choice || spacing === null) return null;
     const noise_model = searchNoise(noiseModelId);
     // A data prior carries its own noise and replaces the noise model.
     // The service keys and computes the masks in catalog order; the result's region indices follow it.
@@ -118,8 +138,10 @@ export function useDesignController() {
       ...(noise_model && !dataPrior ? { noise_model } : {}), ...(dataPrior ? { data_prior: dataPrior } : {}),
       ...(allocationMode === 'adaptive' && regions > 1 ? { allocation_mode: 'adaptive' as const } : {}),
       ...(objectiveMode === 'composite' ? { objective_mode: 'composite' as const } : {}),
-      ...(electrodeCount !== 64 ? { electrode_count: electrodeCount as ComputeRequest['electrode_count'] } : {}) };
-  }, [choice, regions, radius, noiseModelId, dataPrior, allocationMode, objectiveMode, electrodeCount]);
+      ...(electrodeCount !== 64 ? { electrode_count: electrodeCount as ComputeRequest['electrode_count'] } : {}),
+      // Last, and only when not 4 mm or seed 0, so a request at the defaults keeps its bytes (plan 0005 slices 9 and 12).
+      ...spacingField(spacing), ...seedField(seed) };
+  }, [choice, regions, radius, noiseModelId, dataPrior, allocationMode, objectiveMode, electrodeCount, spacing, seed]);
   const result = editing && request && computed && requestKey(computed.request) === requestKey(request) ? computed : null;
   const currentStatus = request && status && requestKey(status.request) === requestKey(request) ? status : null;
   const layout = editing ? result?.layout : source?.layout;
@@ -128,7 +150,7 @@ export function useDesignController() {
   const metrics = editing ? result?.metrics : source?.metrics;
   const here = useMemo(() => {
     const q = new URLSearchParams(routeParams);
-    for (const key of ['saved', 'from', 'draft', 'r', 'radius', 'mode', 'masks', 'noise', 'prior', 'allocation', 'objective', 'electrodes', 'layoutRecord', 'layoutState', 'layoutChannels', 'layoutRegions']) q.delete(key);
+    for (const key of ['saved', 'from', 'draft', 'r', 'radius', 'mode', 'masks', 'noise', 'prior', 'allocation', 'objective', 'electrodes', 'spacing', 'seed', 'sweep', 'layoutRecord', 'layoutState', 'layoutChannels', 'layoutRegions']) q.delete(key);
     q.set('ar', String(ar));
     if (originId) q.set(originKind, originId);
     if (draft) {
@@ -140,9 +162,12 @@ export function useDesignController() {
       if (allocationMode === 'adaptive' && regions > 1) q.set('allocation', 'adaptive');
       if (objectiveMode === 'composite') q.set('objective', 'composite');
       if (electrodeCount !== 64) q.set('electrodes', String(electrodeCount));
+      if (spacing !== null && spacing !== 4) q.set('spacing', String(spacing));
+      if (seed) q.set('seed', String(seed));
     }
+    if (sweepId) q.set('sweep', sweepId);
     return '/design?' + q.toString();
-  }, [ar, originId, originKind, draft, regions, radius, choice, customSlots, noiseModelId, dataPrior, allocationMode, objectiveMode, electrodeCount, routeParams]);
+  }, [ar, originId, originKind, draft, regions, radius, choice, customSlots, noiseModelId, dataPrior, allocationMode, objectiveMode, electrodeCount, spacing, seed, sweepId, routeParams]);
   useEffect(() => { if (ready) window.history.replaceState(null, '', here); }, [ready, here]);
   const changeRegions = (n: number) => {
     if (n === regions) return;
@@ -178,6 +203,13 @@ export function useDesignController() {
   const selectObjectiveMode = (mode: 'min' | 'composite') => {
     setObjectiveMode(mode); setDraft(true);
   };
+  const selectSpacingFields = (fields: SpacingFields) => {
+    setSpacingFields({ diameter: fields.diameter, gap: fields.gap }); setDraft(true);
+  };
+  const selectSeed = (value: number) => {
+    if (!(SEED_INDICES as readonly number[]).includes(value)) return;
+    setSeed(value); setDraft(true);
+  };
   const selectElectrodeCount = (total: number) => {
     if (!ELECTRODE_COUNTS.includes(total) || total < minElectrodesFor(regions, allocationMode)) return;
     setElectrodeCount(total); setDraft(true);
@@ -185,6 +217,7 @@ export function useDesignController() {
   const startRadius = () => {
     if (!source) return;
     setRegions(source.region_count); setChoiceId(source.mode.includes('whole') ? 'whole_surface' : 'low_hair'); setRadius(35); setAllocationMode('balanced'); setObjectiveMode('min'); setElectrodeCount(64); setNoiseModelId('iid'); setDataPrior(null); setDataPriorSource('');
+    setSpacingFields(DEFAULT_SPACING_FIELDS); setSeed(0);
     setCustomSlots([]);
     setEditing(true); setDraft(true);
     setNotice('已新建每区半径约束方案：仅保留区域数和允许位置域，半径初始值为35 mm。区域中心、电极点位和场景效用指标将按新配置重新计算。');
@@ -192,7 +225,7 @@ export function useDesignController() {
   const pendingText = currentStatus?.status === 'no_layout' ? '本次搜索未找到完整布局。可扩大半径、减少电极总数或调整位置范围后再次计算。' :
     currentStatus && ['failed', 'timeout', 'cancelled'].includes(currentStatus.status) ? currentStatus.message :
     currentStatus && ['queued', 'running', 'cancelling'].includes(currentStatus.status) ? '当前方案正在计算，完成后显示布局与指标。' :
-    !choice ? '请先选择与区域数量兼容的位置组合。' : undefined;
+    !choice ? '请先选择与区域数量兼容的位置组合。' : spacing === null ? '请先修正电极直径与边缘间隙。' : undefined;
   const comparison = comparisonLink(source, ar);
   // Signal simulation and the electrode editor keep independent noise and the area prior; both take layouts of 8 to
   // 64 electrodes (plan 0005 slices 7 and 8).
@@ -211,5 +244,5 @@ export function useDesignController() {
     // Best effort: a service without labels (the frozen Node host) refuses, and the title falls back to the prior.
     void saveRecordLabel(presetKey, { preset_id: dataPriorSource }).catch(() => undefined);
   }, [presetKey, submittedPrior, dataPriorSource]);
-  return { error, ready, ar, comparison, here, savedId, receptionId, editorId, correlatedNoise, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, pendingText, currentStatus };
+  return { error, ready, ar, comparison, here, sweepId, selectSweep, savedId, receptionId, editorId, correlatedNoise, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, spacingFields, spacingChoice, spacing, selectSpacingFields, seed, selectSeed, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, pendingText, currentStatus };
 }

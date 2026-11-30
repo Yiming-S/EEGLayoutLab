@@ -393,3 +393,20 @@ add('k16-envelope-source-first', { schema: 'design-submission/1', source_metadat
 add('k16-envelope-perturb', { schema: 'design-submission/1', request: kRequest(16, { action: 'perturb' }), electrode_names: LABELS.slice(0, 16) });
 add('k16-envelope-standard2', { schema: 'design-submission/1', request: kRequest(16, { robustness: 'standard/2' }), electrode_names: LABELS.slice(0, 16) });
 add('k16-envelope-unicode-names', kEnvelope(16, { electrode_names: ['😀', '电极', 'é', ' Fz ', 'x'.repeat(128), ...LABELS.slice(5, 16)] }));
+
+// Minimum electrode spacing (plan 0005 slice 9, decision K8): the request's own min_spacing_mm, which Node refuses as
+// an unknown field. Python accepts 4 and null (both dropped) and 6 to 12 for coordinates at least that far apart,
+// listed in ../divergences.json; every other value, and coordinates closer than the spacing, both refuse, Python with
+// its own message (tests/service/test_library_messages.py).
+add('min-spacing-10-k64-pitch12', request({ min_spacing_mm: 10 }, { xyz_mm: grid(12) }));
+add('min-spacing-10-k8-pitch12', kRequest(8, { min_spacing_mm: 10 }, { xyz_mm: gridK(8, 12) }));
+add('min-spacing-12-k64-pitch12', request({ min_spacing_mm: 12 }, { xyz_mm: grid(12) }));
+add('min-spacing-4-dropped', request({ min_spacing_mm: 4 }));
+add('min-spacing-null-dropped', request({ min_spacing_mm: null }));
+add('min-spacing-12-perturb', request({ action: 'perturb', min_spacing_mm: 12 }, { xyz_mm: grid(12) }));
+add('min-spacing-first', { min_spacing_mm: 8, ...kRequest(16, { noise_model: SPATIAL }, { xyz_mm: gridK(16, 8) }) });
+for (const [lbl, value] of Object.entries({ 5: 5, 14: 14, string10: '10', true: true, half: raw('10.5') }))
+  add(`min-spacing-${lbl}-refused`, request({ min_spacing_mm: value }));
+add('min-spacing-10-pitch5-refused', request({ min_spacing_mm: 10 }));
+add('min-spacing-10-k16-pitch5-refused', kRequest(16, { min_spacing_mm: 10 }));
+add('min-spacing-12-pitch-below-refused', request({ min_spacing_mm: 12 }, { xyz_mm: grid(12 - 2e-7) }));

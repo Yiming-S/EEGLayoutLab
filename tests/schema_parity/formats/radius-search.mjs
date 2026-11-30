@@ -252,6 +252,31 @@ add('electrode-count-full-order-shuffled', {
   electrode_count: 24, objective_mode: 'composite', allocation_mode: 'adaptive',
   noise_model: SPATIAL, mask_codes: ['PL', 'FM'], mode: 'preset', radius_mm: 30, region_count: 2,
 });
+// Minimum electrode spacing (plan 0005 slice 9, decision K8), which Node refuses as an unknown field. Python accepts
+// 4 and null (both dropped) and 6, 8, 10 and 12 (kept as the last key), listed in ../divergences.json; every other
+// value both refuse, Python with its own message (tests/service/test_radius_search.py).
+for (const spacing of [6, 8, 10, 12]) add(`min-spacing-${spacing}`, preset({ min_spacing_mm: spacing }));
+add('min-spacing-4-dropped', preset({ min_spacing_mm: 4 }));
+add('min-spacing-null-dropped', preset({ min_spacing_mm: null }));
+add('min-spacing-10-free', free({ min_spacing_mm: 10 }));
+add('min-spacing-12-k8-adaptive-composite', preset({ electrode_count: 8, allocation_mode: 'adaptive', objective_mode: 'composite', min_spacing_mm: 12 }));
+add('min-spacing-float-10', preset({ min_spacing_mm: raw('10.0') }));
+add('min-spacing-first', { min_spacing_mm: 8, ...preset({ electrode_count: 16 }) });
+for (const [lbl, value] of Object.entries({ 5: 5, 14: 14, string10: '10', true: true, half: raw('10.5'), zero: 0, negative: -4, array: [10] }))
+  add(`min-spacing-${lbl}-refused`, preset({ min_spacing_mm: value }));
+// Seed index (plan 0005 slice 12, decision K7), which Node refuses as an unknown field. Python accepts 0 and null (both
+// dropped) and 1 to 9 (kept as the last key, after min_spacing_mm), listed in ../divergences.json; every other value
+// both refuse, Python with its own message (tests/service/test_radius_search.py).
+for (const seed of [1, 9]) add(`seed-index-${seed}`, preset({ seed_index: seed }));
+add('seed-index-0-dropped', preset({ seed_index: 0 }));
+add('seed-index-null-dropped', preset({ seed_index: null }));
+add('seed-index-float-1', preset({ seed_index: raw('1.0') }));
+add('seed-index-free-mode', free({ seed_index: 3 }));
+add('seed-index-with-spacing-10', preset({ electrode_count: 8, min_spacing_mm: 10, seed_index: 2 }));
+add('seed-index-k8-adaptive', preset({ electrode_count: 8, allocation_mode: 'adaptive', seed_index: 4 }));
+add('seed-index-first', { seed_index: 5, ...preset({ electrode_count: 16 }) });
+for (const [lbl, value] of [['10', 10], ['negative', -1], ['string', '1'], ['true', true], ['1.5', raw('1.5')], ['array', [1]]])
+  add(`seed-index-${lbl}-refused`, preset({ seed_index: value }));
 
 // Raw bytes: the body is decoded as UTF-8 with replacement before JSON.parse.
 for (const [lbl, bytes] of Object.entries({

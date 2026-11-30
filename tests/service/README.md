@@ -178,7 +178,8 @@ with one thread-pool worker and a queue directory that is only resolved, never c
 - `test_catalogs.py` and `test_heads.py`: the editor's records and parents, the reception layouts and the head
   packages, against Node's services (inline `CATALOG_DRIVER` and `HEADS_DRIVER`; the editor sort roots include
   rows that Node 26 sorts and Node 24 does not, compared with Python sorting at the running Node's limit);
-  `test_heads.py` ports check-design-decision.mjs:516.
+  `test_heads.py` ports check-design-decision.mjs:516. The catalog driver also gives the library list, which the
+  layouts begin with.
 - `test_library_parity.py`: both levels through `parity/library.mjs` (its header documents the spec): the library,
   every bundle and the four catalogs in its `roots` mode, and the HTTP routes against Node's composed
   `createLocalComputeService` (the middleware the Node host runs, its session pinned to one owner) on an ephemeral
@@ -189,6 +190,17 @@ with one thread-pool worker and a queue directory that is only resolved, never c
   other owners' annotations read by id) are asserted as such. The composed service writes its state under a
   scratch `serviceDirectory`. Usage:
   `node tests/service/parity/library.mjs <spec.json> <out.json>`.
+- Plan 0005, decision K2, in both modules: layouts of 8 to 63 electrodes are Python's alone. Node lists the K
+  searches in its library but leaves them out of the editor's parents and the reception layouts, and does not load
+  the coordinate evaluations of 8 to 63 points: its library leaves out their rows (and its dataset count with
+  them), answers their record and bundle 404, and its library and reception layouts warn about each such record
+  (one of `library_support.K_DESIGN_REFUSALS`; once per record in the layouts after the library's warnings, at most
+  once per message in the deduplicated library list). The comparisons check that Node lacks the K rows and that its
+  extra warnings are these refusals, one per K design record that Python reads (`k_design_records`), then compare
+  the rest as above (`k_rows_view`, `k_library_view`, `k_layouts_view`; `k_http_view` for the routes). The
+  `k-layouts` root of each module (the base root with the K searches of `test_editor_k.py` and the K evaluations of
+  `test_reception_k.py`) reaches each departure (`test_catalog_parity_covers_each_outcome`,
+  `test_the_k_root_reaches_each_k2_departure`).
 - `test_library_routes.py`: what the comparison cannot show: member order, annotation queries, Node's catch block,
   lazy construction, `EEG_COMPUTE_PYTHON`, concurrent requests, nothing written, and the HTTP half of
   check-coordinate-bundles.mjs:80.
@@ -197,7 +209,9 @@ With `EEG_KEY_PARITY_ROOT` the `data_bundle` tests of these modules run the port
 compare that installation with Node: the list and every record (the 342 offline radius, 30 strict-area and 30
 historical-area records, every cache row and every saved evaluation: the parent-digest inputs, B13), the bundle of
 every record (the frozen-bank coordinates exported with the installation's own interpreter; about 3 minutes), the
-catalogs, and the routes for every record and a sample of bundles.
+catalogs, and the routes for every record and a sample of bundles (of Node's records). The K2 departures above apply
+there too: on an installation holding layouts of 8 to 63 electrodes, their rows, records and warnings are checked as
+Python's alone.
 
 ## Job engine, queue and radius jobs
 
@@ -347,7 +361,7 @@ and scratch directories.
     difference: the library lists in a request thread); an `<id>.json` that disappears there is Node's 409 and 503.
   - `test_twenty_variants_do_not_bound_a_receipt`: the per-owner bound of 20 is dropped (R1), so one user's receipt
     takes Node's 100 per receipt; the :135 port asserts that the 101st is refused by the per-receipt bound.
-  - `parity/annotations.mjs` runs Node's `designSubmission` (2,915 envelopes) and `ElectrodeAnnotations` (1,840
+  - `parity/annotations.mjs` runs Node's `designSubmission` (2,923 envelopes) and `ElectrodeAnnotations` (1,840
     identities, 179 of them passed to `create`, 132 created) on the same inputs and owners. Node reads back the 130
     with a string key, and both hosts list their 125 distinct files; `test_parity_cases_reach_their_branches` pins
     these counts.
@@ -696,6 +710,87 @@ Slice 8 adds the robustness studies: their request format (`schemas.robustness_s
     (`PYTHONPATH=src:tests python -m tests.service.test_study_routes` writes it again), the study protocol must give
     the same requests, and Node's `normalizeDesignRequest` the same text (`parity/robustness_requests.mjs`, usage:
     `node tests/service/parity/robustness_requests.mjs <out.json>`).
+
+## Minimum electrode spacing
+
+Plan 0005 slice 9 (decision K8) adds a request's minimum electrode spacing (`min_spacing_mm`: 6, 8, 10 or 12 mm; 4 mm
+when absent), which Node refuses as an unknown field. The parity tests list its variants as departures
+(`test_radius_search.py`, `test_study_request.py`, `test_library_messages.py`, `test_key_parity.py`, and the
+`spacing-layouts` root of `test_catalogs.py` and `test_library_parity.py`); the Python outcome alone is tested here.
+
+- `test_spacing.py` (Python only): the three normalizers drop 4 and `null` and keep the other values last (a study's
+  in every case request), refusing anything else with `SPACING_VALUE` and closer points with `spacing_message`; the
+  result checks of a radius layout, an evaluation and its offset trials, and an edit at its parent's spacing; the
+  capacity verdicts and messages (`jobs.radius_capacity`) on synthetic tables, the table read only while it names the
+  root's pointer digests, and on the stored table no 4 mm request refused and two requests every region holds alone
+  (FL + FR at 60 mm, PL + PL at 80 mm, 10 mm) answered `regions_fit`, no promise of a layout (on a scratch root
+  `tests/regression/test_k64_baseline.py` shows that the search finds none); the library's 10 mm records; over HTTP
+  `POST /api/local-compute/capacity`, a submission the table refuses (400, nothing queued) and a 10 mm layout that
+  fails its result check; the command line's `--min-spacing` and `search_one`'s refusal before the worker starts.
+  The science side is `tests/test_min_spacing.py`.
+
+## Radius sweeps and the warm worker
+
+Plan 0005 slice 11 adds radius sweeps (`/api/radius-sweeps`, `server.radius_sweeps`) and the warm radius worker
+(`run_local_radius_compute.py --serve`, `jobs.serve_worker`, `RadiusJobs.serve_keys`). Node has neither, so the
+format is in `registry.SERVICE_FORMATS`, not in the parity table, and the tests are Python only.
+
+- `test_radius_sweep_request.py` (`schemas.radius_sweep`): the canonical input (defaults, sorted and deduplicated
+  counts and radii, preset codes in catalog order, region sets and priors deduplicated by their text), every
+  refusal with its message, the 500-combination bound counted after deduplication (500 accepted, 501 refused with
+  the template), the model and its schema, and the expansion order with each run's request or message.
+- `test_serve_worker.py` (`jobs.serve_worker`, the serve path of `RadiusJobs`): `FakeServeChild` plays the serve
+  protocol through the `spawn` hook. Consecutive serve jobs share one process and say so in `job.json`'s `worker`
+  member; a changed fingerprint (code, runtime, priors or bank pointers) spawns a fresh process; the RSS and
+  request-count limits and the 60 s idle time retire it; a failure, cancel, timeout or crash retires it (its group
+  killed); `dispose` ends an idle process and `aclose` waits for it. A one-shot job (a key not in `serve_keys`)
+  retires the warm process and writes `job.json`, its events and messages byte for byte as on a root that never had
+  one (pinned clock and job ids). The protocol tests run the real script on a temporary root with stub
+  `compact_eeg.local_radius_compute` and `threadpoolctl` modules under `<tmp>/src`: one load and one `ready` line per
+  request, status 2 for a bad line, 1 for a failed computation or load, 0 at end of input and 3 when its reader is
+  gone; where Python has no `resource` module (Windows) both modes run and the `ready` lines carry no peak.
+- `test_radius_sweeps.py` (`server.radius_sweeps`, `routes.sweeps`): the application with its lifespan over HTTP on
+  roots whose worker is `sweep_support.SWEEP_WORKER`, a stand-in that speaks both modes and logs its pid and
+  requests (`R/sweep-worker.log`), with a per-request plan (`no_layout`, `crash`, `hold`, `stale`) in
+  `R/sweep-worker.json`. A sweep runs every combination through one warm worker; refused and invalid runs are not
+  submitted and the preview writes nothing; a user's task waits for at most one sweep run; a changed code identity
+  fails the remaining runs; a full queue waits and a queue that refuses work pauses the sweep until a resume; cancel;
+  a failed write pauses and a resume writes again, and until its record is written the paused sweep counts as
+  running (no other sweep starts; the next creation writes it first, so a restart leaves it paused); a restart
+  resumes a running sweep, resubmits its interrupted run
+  and leaves no worker behind; submitted runs without a receipt are looked up by key; unreadable, tampered and
+  temporary records; the 100-sweep and size limits; the routes' query, method, path and body rules; and the
+  normalize endpoint and OpenAPI document.
+
+`tests/regression/test_k64_baseline.py` checks the 8 search requests of the baseline and, marked `native_runtime`
+and with `EEG_REGRESSION_ROOT`, runs them once each one-shot and all through one `--serve` worker: the results must
+be equal apart from `elapsed_seconds`, `total_elapsed_seconds` and
+`diagnostics.dictionary_margin_proxy.elapsed_seconds`.
+
+## Search seed index and Pareto aggregation
+
+Plan 0005 slice 12 adds a radius request's search seed index (`seed_index` 1–9; 0 when absent), which Node refuses
+as an unknown field, a sweep's `seed_indices`, and the Pareto objectives `electrode_count` and `dropout_eighth` with
+the merging of seed runs. The parity tests list the request's seed variants as departures (`test_radius_search.py`
+and the `seed-index-*` corpus variants, `test_key_parity.py`, and the `spacing-layouts` root of `test_catalogs.py`
+and `test_library_parity.py`, which holds a K8 search at seed index 1); the Python outcome alone is tested here.
+
+- `test_seed_index.py` (Python only): the result check compares the echoed index; the library's label
+  (` · 搜索种子N`) and a seed record with the members of a seed-0 one; a seed search as an editor parent (K8 at
+  index 1, 64 at index 2) and as a signal-simulation layout (v2, and v1 for 64 points); the sweep's `seed_indices`
+  (deduplicated and sorted, `[0]` when absent, 1–10 values, counted in the 500), the expansion (a seed-0 run without
+  the field); over HTTP on `sweep_support`'s root, a one-seed sweep whose record is the one of slice 11 and a sweep
+  of 2 counts x 3 seeds whose seed-0 runs are its stored results while the other 4 run through the warm worker with
+  `seed_index` last; the command line's `--seed-index` (0 is no option, 10 refused before the worker starts).
+  The worker side is `tests/test_seed_index.py` (on a stand-in computer, the reference cached per noise stream).
+- `tests/cli/test_pareto_eeg_channels.py` compares `core/pareto.py` with `webapp/lib/pareto.ts` byte for byte
+  through `tests/cli/parity/channels_pareto.mjs`, the new exports included (`summaryObjectives` with an electrode
+  count, `aggregateSeeds`, `isStandard64Reference`, `seedGroup`, `seedIndexOf`), and the `pareto` command with
+  Node's: byte for byte without seed runs or the electrode count, the documented departures otherwise.
+
+`tests/regression/test_k64_baseline.py` records the 8- and 16-electrode searches at seed indices 1 and 2
+(`SEARCH_SEED_CASES`, with their localization noise seed and index) and, on a scratch root, runs a seed-0 search
+after a seed-2 one through one `--serve` worker: both give their recorded scores.
 
 ## Research projects, deliveries and legacy import
 

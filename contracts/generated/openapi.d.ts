@@ -224,6 +224,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/normalize/radius-sweep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate a radius-sweep request and return its canonical form
+         * @description Diagnostic endpoint. Python service only; the Node host has no such format.
+         */
+        post: operations["normalize_radius_sweep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -410,6 +430,12 @@ export interface components {
             cases: components["schemas"]["HeadStudyCase"][];
             /** Noise Model */
             noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"];
+            /**
+             * Min Spacing Mm
+             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
+             * @enum {integer}
+             */
+            min_spacing_mm?: 6 | 8 | 10 | 12;
         };
         /**
          * CrossRegionReception
@@ -500,6 +526,12 @@ export interface components {
             robustness?: ("standard/1" | "standard/2") | null;
             /** @default null */
             data_prior?: components["schemas"]["DataPrior"] | null;
+            /**
+             * Min Spacing Mm
+             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
+             * @default null
+             */
+            min_spacing_mm?: (4 | 6 | 8 | 10 | 12) | null;
         };
         /** DesignSubmission */
         DesignSubmission: {
@@ -648,6 +680,22 @@ export interface components {
             method: "file";
         };
         /**
+         * FreeRegionSet
+         * @description A free-centre mode and its number of regions.
+         */
+        FreeRegionSet: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "low_hair" | "whole_surface";
+            /**
+             * Region Count
+             * @enum {integer}
+             */
+            region_count: 1 | 2 | 3 | 4 | 6;
+        };
+        /**
          * GridDisplacementStudy
          * @description Distinct seed/radius pairs of perturbation trials on Ernie.
          */
@@ -672,6 +720,12 @@ export interface components {
             cases: components["schemas"]["StudyCase"][];
             /** Noise Model */
             noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"];
+            /**
+             * Min Spacing Mm
+             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
+             * @enum {integer}
+             */
+            min_spacing_mm?: 6 | 8 | 10 | 12;
         };
         /**
          * HeadRegistration
@@ -914,6 +968,12 @@ export interface components {
             /** Noise Model */
             noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"];
             /**
+             * Min Spacing Mm
+             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
+             * @enum {integer}
+             */
+            min_spacing_mm?: 6 | 8 | 10 | 12;
+            /**
              * Conductivity Scenario
              * @default null
              */
@@ -925,6 +985,24 @@ export interface components {
             canonical: unknown;
             /** @description SHA-256 of JSON.stringify(canonical). */
             canonical_sha256: string;
+        };
+        /**
+         * PresetRegionSet
+         * @description 1, 2, 3, 4 or 6 preset locations, in catalog order, repeats allowed; ``region_count`` is their number.
+         */
+        PresetRegionSet: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "preset";
+            /**
+             * Region Count
+             * @enum {integer}
+             */
+            region_count: 1 | 2 | 3 | 4 | 6;
+            /** Mask Codes */
+            mask_codes: ("PL" | "PR" | "AL" | "AR" | "FL" | "FM" | "FR" | "OL" | "OR")[];
         };
         /**
          * ProjectCreate
@@ -1058,6 +1136,63 @@ export interface components {
              * @enum {integer}
              */
             electrode_count?: 8 | 12 | 16 | 24 | 32 | 48;
+            /**
+             * Min Spacing Mm
+             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
+             * @enum {integer}
+             */
+            min_spacing_mm?: 6 | 8 | 10 | 12;
+            /**
+             * Seed Index
+             * @description Index of the search seed and of the localization noise stream, 0 to 9 (plan 0005 slice 12); 0, the default, and null are left out of the canonical request.
+             * @enum {integer}
+             */
+            seed_index?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+        };
+        /**
+         * RadiusSweepInput
+         * @description Body of ``POST /api/radius-sweeps`` and ``/preview`` in its canonical form: counts and radii ascending
+         *     without repeats, region sets and priors without repeats, shared members left out at their defaults. At most 500
+         *     combinations (priors x region sets x counts x radii x seeds).
+         */
+        RadiusSweepInput: {
+            /**
+             * Title
+             * @default 布局扫描
+             */
+            title?: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes?: string;
+            /** Electrode Counts */
+            electrode_counts: (8 | 12 | 16 | 24 | 32 | 48 | 64)[];
+            /** Radii Mm */
+            radii_mm: (15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 80)[];
+            /** Regions */
+            regions: (components["schemas"]["PresetRegionSet"] | components["schemas"]["FreeRegionSet"])[];
+            /** Data Priors */
+            data_priors?: (components["schemas"]["DataPrior"] | null)[];
+            /** Seed Indices */
+            seed_indices?: (0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9)[];
+            noise_model?: components["schemas"]["SpatialNoise"];
+            /**
+             * Allocation Mode
+             * @constant
+             */
+            allocation_mode?: "adaptive";
+            /**
+             * Objective Mode
+             * @constant
+             */
+            objective_mode?: "composite";
+            /**
+             * Min Spacing Mm
+             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
+             * @enum {integer}
+             */
+            min_spacing_mm?: 6 | 8 | 10 | 12;
         };
         RobustnessStudyInput: components["schemas"]["NoiseSeedStudy"] | components["schemas"]["GridDisplacementStudy"] | components["schemas"]["CrossHeadStudy"];
         /**
@@ -1756,6 +1891,57 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SourceReceptionRequest"];
+            };
+        };
+        responses: {
+            /** @description The canonical request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NormalizedRequest"];
+                };
+            };
+            /** @description The body is not valid JSON or not a valid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The body is larger than 65,536 bytes. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The content type is not application/json. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    normalize_radius_sweep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RadiusSweepInput"];
             };
         };
         responses: {

@@ -10,6 +10,7 @@ import type { HeadPackageEntry } from "@/client/robustness";
 import type { StudyProtocol } from "@/contracts/robustness-study";
 import { EvaluationConditions } from "@/features/conditions/evaluation-conditions";
 import { RecordDesignPicker } from "./record-design-picker";
+import { isNondefaultSpacingMm, spacingLabel } from "@/lib/spacing";
 import {
   STUDY_CASE_LIMIT,
   STUDY_RADII,
@@ -81,9 +82,9 @@ export function StudyDraftSection({
       <div className="grid gap-4 rounded-xl border border-border/70 bg-muted/30 p-4 md:grid-cols-2">
         <RecordDesignPicker
           disabled={disabled}
-          onChoose={(chosen) => {
+          onChoose={(chosen, spacing) => {
             setFormError("");
-            input.chooseDesign(chosen);
+            input.chooseDesign(chosen, spacing);
           }}
         />
         <label className="lab-label">
@@ -108,6 +109,7 @@ export function StudyDraftSection({
           <p className="font-medium">
             {design.name} · {design.xyz_mm.length} {tx("电极")} ·{" "}
             {new Set(design.region_indices).size} {tx("区")}
+            {isNondefaultSpacingMm(input.spacing) && <span data-study-spacing> · {tx(spacingLabel(input.spacing))}</span>}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {tx("使用导入的原始坐标；名称和来源说明独立保存。")}

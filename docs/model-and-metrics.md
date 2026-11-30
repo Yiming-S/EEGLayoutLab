@@ -25,7 +25,7 @@ Both layouts are compared under the same source specification and the same physi
 
 The default layout-design comparison holds the physical measurement count at 64 (reference and ground/bias electrodes do not count toward those measurement points). Supported region counts are 1, 2, 3, 4, and 6, with default balanced allocations of 64; 32+32; 22+21+21; 16+16+16+16; and 11+11+11+11+10+10. Local radius search also supports optional reduced electrode counts (`8, 12, 16, 24, 32, 48`, requiring at least 2 electrodes per region in balanced mode) and cross-region `adaptive` channel allocation (`R >= 2`, preserving at least 4 electrodes per region); every layout is still scored against the same 63-dimensional reference-free `standard64` target field.
 
-The local radius search uses ROI-constrained paths on the surface edge graph, checks region separation, and enforces a 4 mm minimum straight-line sensor spacing. This graph radius approximates continuous surface distance. Area uses the original surface's vertex-area weights. A finite search that returns no layout has not proved mathematical infeasibility.
+The local radius search uses ROI-constrained paths on the surface edge graph, checks region separation, and enforces a 4 mm minimum straight-line sensor spacing by default, or the request's `min_spacing_mm` of 6, 8, 10 or 12 mm (electrode diameter plus edge gap; plan 0005 slice 9). This graph radius approximates continuous surface distance. At a wider spacing a region holds fewer electrodes; a stored capacity table bounds that number per region site, radius and spacing, and a search that needs more than the upper bound is refused before it runs ([method details](method-details.md#minimum-spacing-and-region-capacity)). Area uses the original surface's vertex-area weights. A finite search that returns no layout has not proved mathematical infeasibility.
 
 Geometric construction and performance evaluation are separate steps. A layout is geometrically feasible when it has 64 distinct electrodes with the required allocation per region, keeps the minimum spacing, lies inside the allowed regions and radius, and its regions meet the separation rule. It is accepted when the required metrics reach AR. When a search finds no layout, the record keeps the state of that search; whether the configuration is feasible remains open. Read the radius and area definitions and the search budget together with each result.
 
@@ -114,11 +114,11 @@ Coordinates and the standard64 reference are mapped from Ernie to MNI space and 
 
 - it lies more than 10 mm from that head's scalp before projection;
 - it lands on a non-admissible triangle, or on a vertex missing from the head's table;
-- it comes closer than 3 mm to another electrode.
+- it comes closer than 3 mm to another electrode (0.75 of the layout's `min_spacing_mm` for a layout evaluated at 6–12 mm: 4.5, 6, 7.5 or 9 mm).
 
 Both limits are tolerance conventions. The 10 mm limit bounds the mapping error that is accepted. Projection distances are continuous around it: beyond 10 mm lie the outer ear, the face and, on `ixi012`, the lowest occipital row of candidates (10.3–11.8 mm; the same points project 7–10 mm on `ixi002` and `ixi013`).
 
-Layouts keep at least 4 mm on Ernie. The mapped layout is the anatomically corresponding one, so its spacing follows the local head size. The 3 mm limit is an absolute floor, the 4 mm minimum less 25%. It does not bound the relative loss, so a layout designed wider than 4 mm can lose more than 25% locally and still pass.
+Layouts keep at least 4 mm on Ernie. The mapped layout is the anatomically corresponding one, so its spacing follows the local head size. The 3 mm limit is an absolute floor, the 4 mm minimum less 25%. It does not bound the relative loss, so a layout designed wider than 4 mm can lose more than 25% locally and still pass, unless its evaluation names that wider spacing (`min_spacing_mm`, plan 0005 slice 9): the floor is then the named spacing less 25%. The mapped standard64 reference keeps the 3 mm floor.
 
 Measured on the 356 library layouts that pass the Ernie screen, mapped onto `ixi002`, `ixi012` and `ixi013`:
 - at the 1st percentile, nearest-neighbour distances kept 0.75–0.83 of their Ernie value;
@@ -191,10 +191,10 @@ The two standard64 values of a dropout row belong to the 8- and the 16-electrode
 ## Multi-objective comparison
 
 The result library ranks completed layouts by Pareto dominance ([`lib/pareto.ts`](../webapp/lib/pareto.ts)). One layout dominates another when it is at least as good on every chosen objective and better on one; differences within 1e-12 are ties. Rank 1 is the front; rank *k* is the front once ranks below *k* are removed. The available objectives are:
-- maximized: field, amplitude and localization retention, and the robustness medians (4 electrodes dropped, unequal noise at `s` = 1.0, 10 mm re-placement with the original estimator);
-- minimized: localization P90 and the search's total patch area.
+- maximized: field, amplitude and localization retention, and the robustness medians (4 electrodes dropped, ceil(K/8) electrodes dropped, unequal noise at `s` = 1.0, 10 mm re-placement with the original estimator);
+- minimized: localization P90, the search's total patch area and the electrode count (plan 0005 slice 12), so one comparison spans layouts of different K.
 
-A record is compared only with records of the same evaluation condition (noise model, conductivity scenario, head) and of a current protocol. Historical experiments are interpreted under their own protocols. Records missing a chosen objective are listed as excluded. Area exists only for searches, and robustness only for evaluations that requested it. The command line ranks result files the same way (`pareto`).
+A record is compared only with records of the same evaluation condition (noise model, conductivity scenario, head) and of a current protocol. Historical experiments are interpreted under their own protocols. Records missing a chosen objective are listed as excluded. Area exists only for searches, and robustness only for evaluations that requested it. The fixed 4-electrode dropout has a value only at K = 13–16, 25–32 and 64 (the levels of the K-electrode protocol are ceil(K/8) and ceil(K/4)); the ceil(K/8) dropout exists for every K evaluated with robustness. Searches that differ only in their [seed index](method-details.md#search-seed-index) are one point: the mean over their seeds, with the min–max range. A standard64 evaluation (64 electrodes, field and amplitude retention 1) is the reference of every relative score: the library draws it as reference lines at 100 % and 64 electrodes and never ranks it. The command line ranks result files the same way (`pareto`), merging seed runs into one row; it does not set standard64 apart.
 
 ## Data-derived source prior
 

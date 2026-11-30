@@ -13,6 +13,7 @@ import {
 import { useLanguage } from '@/components/language-provider';
 import {
   editHistory,
+  editorSpacingMm,
   initialSlots,
   slotAccessibleName,
   slotLabel,
@@ -282,7 +283,8 @@ export function ElectrodeSlotSidebar({
           </p>
         )}
         <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">
-          {tx('区内候选点吸附 · 最小点距4 mm · 移除不补点 · 原编号保持不变')}
+          {/* The parent's own minimum spacing, read-only: 4 mm unless it was searched wider (plan 0005 slice 9). */}
+          {tx(`区内候选点吸附 · 最小点距${editorSpacingMm(domain)} mm · 移除不补点 · 原编号保持不变`)}
         </p>
         <div className="space-y-2">
           <Button className="w-full" disabled={busy} onClick={evaluate}>

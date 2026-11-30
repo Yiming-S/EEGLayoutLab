@@ -10,6 +10,9 @@ export { robustnessProtocol };
 import { inCatalogOrder, type DataPrior } from './local-compute.ts';
 import { ERNIE_MNI_MAPPING } from './ernie-mni.ts';
 import type { ConductivityScenarioId, DesignEvaluationBody, DesignEvaluationRequest, PerturbationRadius } from './api-types';
+import { DEFAULT_SPACING_MM, isNondefaultSpacingMm, spacingField, type SpacingMm } from './spacing.ts';
+// The spacing rules the comparison and coordinate pages use (plan 0005 slice 9), with the rest of this module.
+export { DEFAULT_SPACING_FIELDS, fieldsForSpacing, layoutSpacingMm, meetsSpacing, requestSpacingMm, spacingFromFields, spacingLabel, spacingRefusal } from './spacing.ts';
 
 export type NoiseModel = { kind: 'spatial'; rho: 0.5; length_mm: 10 | 20 | 40 } | { kind: 'brain_background'; fraction: 0.5 };
 
@@ -83,7 +86,7 @@ export type DesignJob = {
   key?: string;
   cached?: boolean;
   /** Normalized request echoed by the queue; present on receipts and active jobs. */
-  request?: { action?: string; design?: unknown; radius_mm?: number; seed?: number; noise_model?: unknown; conductivity_scenario?: string; robustness?: string; data_prior?: unknown };
+  request?: { action?: string; design?: unknown; radius_mm?: number; seed?: number; noise_model?: unknown; conductivity_scenario?: string; robustness?: string; data_prior?: unknown; min_spacing_mm?: unknown };
   annotation_id?: string;
   electrode_annotation?: SavedRecord['electrode_annotation'];
 };
@@ -282,14 +285,17 @@ export const isConductivityScenario = (value: unknown): value is ConductivitySce
   CONDUCTIVITY_SCENARIOS.some(scenario => scenario.id !== '' && scenario.id === value);
 
 export function designSubmission(design: ElectrodeDesign, action: DesignEvaluationRequest['action'], radius_mm: PerturbationRadius, seed: number,
-  noise_model?: NoiseModel, conductivity_scenario?: ConductivityScenarioId, robustness?: boolean, data_prior?: DataPrior): DesignEvaluationBody {
+  noise_model?: NoiseModel, conductivity_scenario?: ConductivityScenarioId, robustness?: boolean, data_prior?: DataPrior,
+  spacing: SpacingMm = DEFAULT_SPACING_MM): DesignEvaluationBody {
   // Independent noise is the default and is omitted, preserving existing request keys; a data prior carries its own noise.
   const request: DesignEvaluationRequest = { action, design: scientificDesign(design), radius_mm, seed, ...(noise_model && !data_prior ? { noise_model } : {}),
     ...(conductivity_scenario && action === 'evaluate' ? { conductivity_scenario } : {}),
     // Robustness is defined on the nominal Ernie head only: standard/1 for 64 points, standard/2 for 8 to 63 (plan 0005,
     // decision K5).
     ...(robustness && action === 'evaluate' && !conductivity_scenario ? { robustness: robustnessProtocol(design.xyz_mm.length) } : {}),
-    ...(data_prior ? { data_prior } : {}) };
+    ...(data_prior ? { data_prior } : {}),
+    // The minimum spacing the evaluation checks (plan 0005 slice 9): last, and only when not 4 mm.
+    ...spacingField(spacing) };
   return design.electrode_names || design.source_metadata ? { schema: 'design-submission/1' as const, request,
     electrode_names: design.electrode_names ?? defaultElectrodeNames(design.xyz_mm),
     ...(design.source_metadata ? { source_metadata: design.source_metadata } : {}) } : request;
@@ -297,7 +303,7 @@ export function designSubmission(design: ElectrodeDesign, action: DesignEvaluati
 
 /** Restore saved original inputs; evaluated coordinates remain a separate result. */
 export function restoreDesignEvaluation(bundle: unknown, record: SavedRecord) {
-  const value = bundle as { schema?: string; record_id?: string; reproduction?: { request?: { action?: string; design?: unknown; radius_mm?: number; seed?: number; noise_model?: unknown; conductivity_scenario?: unknown; head_id?: unknown; robustness?: unknown; data_prior?: unknown } }; original_record?: { result?: DesignResult & { request?: unknown } } };
+  const value = bundle as { schema?: string; record_id?: string; reproduction?: { request?: { action?: string; design?: unknown; radius_mm?: number; seed?: number; noise_model?: unknown; conductivity_scenario?: unknown; head_id?: unknown; robustness?: unknown; data_prior?: unknown; min_spacing_mm?: unknown } }; original_record?: { result?: DesignResult & { request?: unknown } } };
   const request = value?.reproduction?.request, result = value?.original_record?.result;
   if (value?.schema !== 'eeg-reproducibility-bundle/1' || value.record_id !== record.id || request?.action !== 'evaluate' ||
       !isPerturbationRadius(request.radius_mm) || !Number.isInteger(request.seed) || request.seed! < 0 || request.seed! > 9999 ||
@@ -312,14 +318,17 @@ export function restoreDesignEvaluation(bundle: unknown, record: SavedRecord) {
   // A saved robustness block is the protocol of its design's point count: standard/1 for 64, standard/2 for 8 to 63.
   const points = (request.design as { xyz_mm?: unknown } | null | undefined)?.xyz_mm;
   const protocol = robustnessProtocol(Array.isArray(points) ? points.length : DESIGN_ELECTRODES);
-  if (noise_model_id === undefined || conductivity_scenario === undefined || (request.robustness !== undefined && request.robustness !== protocol))
+  if (noise_model_id === undefined || conductivity_scenario === undefined || (request.robustness !== undefined && request.robustness !== protocol) ||
+      (request.min_spacing_mm !== undefined && !isNondefaultSpacingMm(request.min_spacing_mm)))
     throw new Error('保存的评价条件不在当前可选范围内');
+  // Absent at 4 mm (plan 0005 slice 9).
+  const spacing: SpacingMm = isNondefaultSpacingMm(request.min_spacing_mm) ? request.min_spacing_mm : DEFAULT_SPACING_MM;
   let data_prior: DataPrior | undefined;
   try { data_prior = normalizeDataPrior(request.data_prior) as DataPrior | undefined; } catch { throw new Error('保存的评价条件不在当前可选范围内'); }
   const design = validateDesign({ ...validateDesign(request.design), ...(record.electrode_annotation ? { electrode_names: record.electrode_annotation.electrode_names,
     ...(record.electrode_annotation.source_metadata ? { source_metadata: record.electrode_annotation.source_metadata } : {}) } : {}) });
   return { design, action: 'evaluate' as const, radius_mm: request.radius_mm as PerturbationRadius, seed: request.seed!, noise_model_id, conductivity_scenario,
-    robustness: request.robustness === protocol, data_prior, result };
+    robustness: request.robustness === protocol, data_prior, spacing, result };
 }
 
 export function recordElectrodeCount(record: Pick<SavedRecord, 'layout' | 'request'>): number {

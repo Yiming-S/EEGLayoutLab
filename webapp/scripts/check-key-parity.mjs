@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KINDS, coverage, coverageKind, departureOutcome, isDeparture, kLayoutIds, libraryDepartures, libraryDifferences, nodeEditorParent, outcome,
-  storedRequests, summary } from './helpers/key-parity.mjs';
+  spacingLayoutIds, storedRequests, summary } from './helpers/key-parity.mjs';
 
 // The comparisons of check-key-parity-live.mjs (tier C of design 0001 phase 2), offline.
 const key = 'a'.repeat(64), other = 'b'.repeat(64);
@@ -121,7 +121,8 @@ void test('a layout of 8 to 63 electrodes is checked on Python alone and kept ou
     ['design-evaluation', points(8), true], ['design-evaluation', points(63), true],
     ['design-evaluation', points(64), false], ['design-evaluation', points(7), false],
     ['local-compute', { ...request, electrode_count: 8 }, false],
-    // Signal reception v2 on a K layout (slice 8); v1 (no mode) on one is refused by both hosts, a 64 layout compared.
+    // Signal reception v2 on a K layout (slice 8); v1 (no mode) on one is no departure (both hosts form the same context
+    // for a K search, whose worker then fails, and refuse a K evaluation with V1_LAYOUT), a 64 layout compared.
     ['source-reception', { record_id: other, mode: 'single_source', source_index: 2 }, true],
     ['source-reception', { record_id: '1'.repeat(64), mode: 'cross_region', brain_regions: ['frontal', 'occipital'] }, true],
     ['source-reception', { record_id: other }, false], ['source-reception', { record_id: other, brain_region: 'frontal' }, false],
@@ -144,10 +145,57 @@ void test('a layout of 8 to 63 electrodes is checked on Python alone and kept ou
     { only_python: ['2'.repeat(64)], only_node: [], differing: [], python_only_k: ['1'.repeat(64)] });
   // The live script uses these rules, the fixed editor lookup on a 64-electrode parent and no K layout as an input.
   const script = readFileSync(new URL('./check-key-parity-live.mjs', import.meta.url), 'utf8');
-  assert.match(script, /isDeparture\(kind, body, kIds\) \? departureOutcome\(/);
+  assert.match(script, /isDeparture\(kind, body, kIds, spacingIds\) \? departureOutcome\(/);
   assert.match(script, /const editorParent = nodeEditorParent\(parents\);/);
   assert.match(script, /parent_id: editorParent\.id/);
   assert.doesNotMatch(script, /parents\[0\]/);
   assert.match(script, /const layouts = library\.records\.filter\([^\n]*!kIds\.has\(row\.id\)\)/);
   assert.match(script, /libraryDepartures\(libraryDifferences\(library\.records, nodeLibrary\.records\), library\.records\)/);
+});
+
+void test('a layout or request at a wider minimum spacing is checked on Python alone (plan 0005 slice 9)', () => {
+  // Decision K8: Node refuses `min_spacing_mm` and does not load a record that carries it; a 4 mm request has no field.
+  const wide = { id: other, dataset_id: 'cache', status: 'completed', request: { ...request, min_spacing_mm: 8 } };
+  const wideDesign = { id: '1'.repeat(64), dataset_id: 'design_evaluation', status: 'completed', request: null, spacing_mm: 10 };
+  const plainDesign = { id: '3'.repeat(64), dataset_id: 'design_evaluation', status: 'completed', request: null, spacing_mm: 4 };
+  const full = { id: key, dataset_id: 'cache', status: 'completed', request };
+  // An area record's spacing belongs to its own protocol: it is no departure.
+  const strict = { id: '2'.repeat(64), dataset_id: 'strict_area', status: 'completed', spacing_mm: 8 };
+  const rows = [wide, wideDesign, plainDesign, full, strict];
+  assert.deepEqual([...spacingLayoutIds(rows)], [other, '1'.repeat(64)]);
+  assert.deepEqual([...kLayoutIds(rows)], [other, '1'.repeat(64)]);
+  const kIds = kLayoutIds(rows), spacingIds = spacingLayoutIds(rows);
+  // The fixed editor lookup takes no parent searched at a wider spacing.
+  assert.equal(nodeEditorParent([wide, full]), full);
+  assert.equal(nodeEditorParent([wide]), undefined);
+  const evaluation = { action: 'evaluate', design: { xyz_mm: Array.from({ length: 64 }, (_, index) => [index, 0, 0]) }, radius_mm: 6, seed: 42 };
+  for (const [kind, body, departs] of [
+    ['local-compute', { ...request, min_spacing_mm: 6 }, true], ['local-compute', { ...request, min_spacing_mm: 12 }, true],
+    ['local-compute', request, false], ['local-compute', { ...request, electrode_count: 16 }, false],
+    ['design-evaluation', { ...evaluation, min_spacing_mm: 8 }, true], ['design-evaluation', evaluation, false],
+    ['electrode-editor', { action: 'prepare', parent_id: other }, true], ['electrode-editor', { action: 'prepare', parent_id: key }, false],
+    // Any reception request on a wider-spacing layout, v1 too: Node does not load the record.
+    ['source-reception', { record_id: other }, true], ['source-reception', { record_id: '1'.repeat(64), mode: 'single_source', source_index: 2 }, true],
+    ['source-reception', { record_id: key, brain_region: 'frontal' }, false], ['source-reception', { record_id: '3'.repeat(64) }, false],
+  ]) assert.equal(isDeparture(kind, body, kIds, spacingIds), departs, JSON.stringify([kind, body]));
+  // Without the spacing ids, a v1 reception request stays compared, as before.
+  assert.equal(isDeparture('source-reception', { record_id: other }, kIds), false);
+  // Plan 0005 slice 12: a radius record or request at a seed index of 1 to 9 is Python's alone the same way; 0 is no field.
+  const seeded = { id: '4'.repeat(64), dataset_id: 'cache', status: 'completed', request: { ...request, seed_index: 2 } };
+  assert.deepEqual([...spacingLayoutIds([seeded, full])], ['4'.repeat(64)]);
+  assert.deepEqual([...kLayoutIds([seeded, full])], ['4'.repeat(64)]);
+  assert.equal(nodeEditorParent([seeded, full]), full);
+  for (const [body, departs] of [[{ ...request, seed_index: 1 }, true], [{ ...request, seed_index: 9 }, true], [{ ...request, seed_index: 0 }, false],
+    [{ ...request, seed_index: 10 }, false]])
+    assert.equal(isDeparture('local-compute', body, kIds, spacingIds), departs, JSON.stringify(body));
+  assert.equal(isDeparture('source-reception', { record_id: seeded.id }, kLayoutIds([seeded]), spacingLayoutIds([seeded])), true);
+  assert.deepEqual(libraryDepartures(libraryDifferences([seeded, full], [full]), [seeded, full]).python_only_k, [seeded.id]);
+  // Node does not list the rows at a wider spacing; they are Python's alone.
+  const difference = libraryDifferences(rows, [plainDesign, full, strict]);
+  assert.deepEqual(libraryDepartures(difference, rows), { only_python: [], only_node: [], differing: [], python_only_k: ['1'.repeat(64), other].sort() });
+  // The live script looks a wider-spacing cache row up as a departure, which must be Python's hit.
+  const script = readFileSync(new URL('./check-key-parity-live.mjs', import.meta.url), 'utf8');
+  assert.match(script, /spacingIds = spacingLayoutIds\(library\.records\)/);
+  assert.match(script, /const departs = isDeparture\('local-compute', row\.request, kIds, spacingIds\);/);
+  assert.match(script, /result\.outcome !== \(departs \? 'python_only' : 'compared'\)/);
 });

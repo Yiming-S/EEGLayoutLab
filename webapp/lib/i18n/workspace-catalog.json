@@ -2187,5 +2187,149 @@
   "decision_compare_intro_offsets_k": {
     "source": "选择两个已保存布局（支持8–64导及跨区自适应配额），并排核对约束、空间分布与三项保留率；8–63导布局和64导均衡方案还可检查网格位置偏移。",
     "en": "Select two saved layouts (supporting 8–64 channels and adaptive regional quotas), compare constraints, spatial geometry and retention metrics side by side, and test grid position shifts on 8–63-channel layouts and 64-channel equal-split designs."
+  },
+  "spacing_label": {
+    "source": "最小间距{{0}} mm",
+    "en": "Minimum spacing {{0}} mm"
+  },
+  "spacing_control_legend": {
+    "source": "电极直径与最小间距",
+    "en": "Electrode diameter and minimum spacing"
+  },
+  "spacing_field_diameter": {
+    "source": "电极直径 (mm)",
+    "en": "Electrode diameter (mm)"
+  },
+  "spacing_field_gap": {
+    "source": "边缘间隙 (mm)",
+    "en": "Edge gap (mm)"
+  },
+  "spacing_result_default": {
+    "source": "最小电极间距：4 mm（默认）",
+    "en": "Minimum electrode spacing: 4 mm (default)"
+  },
+  "spacing_result": {
+    "source": "最小电极间距：{{0}} mm",
+    "en": "Minimum electrode spacing: {{0}} mm"
+  },
+  "spacing_result_rounded": {
+    "source": "直径与间隙之和{{0}} mm，向上取到最小电极间距{{1}} mm。",
+    "en": "Diameter plus gap is {{0}} mm, rounded up to a minimum electrode spacing of {{1}} mm."
+  },
+  "spacing_control_note": {
+    "source": "最小电极间距指电极中心之间的直线距离，取不小于“直径＋间隙”的最小可选值（4、6、8、10、12 mm）；两项留空为默认4 mm。",
+    "en": "Minimum electrode spacing is the straight-line distance between electrode centres: the smallest available value (4, 6, 8, 10 or 12 mm) not below diameter + gap. Leave both fields empty for the default 4 mm."
+  },
+  "spacing_preset_note": {
+    "source": "示例值，请按实际电极修改。",
+    "en": "Example values; change them to match your electrodes."
+  },
+  "spacing_preset_default": {
+    "source": "默认 4 mm",
+    "en": "Default 4 mm"
+  },
+  "spacing_preset": {
+    "source": "间距 {{0}} mm",
+    "en": "Spacing {{0}} mm"
+  },
+  "spacing_preset_fields": {
+    "source": "直径{{0}} + 间隙{{1}} mm",
+    "en": "Diameter {{0}} + gap {{1}} mm"
+  },
+  "spacing_field_invalid": {
+    "source": "电极直径与边缘间隙须为0–12 mm之间的数值，步长0.5 mm。",
+    "en": "Electrode diameter and edge gap must be numbers from 0 to 12 mm in steps of 0.5 mm."
+  },
+  "spacing_sum_refused": {
+    "source": "直径与间隙之和为{{0}} mm，超过12 mm；最小电极间距最多支持12 mm。",
+    "en": "Diameter plus gap is {{0}} mm, more than 12 mm; the minimum electrode spacing supports at most 12 mm."
+  },
+  "spacing_fix_fields": {
+    "source": "请先修正电极直径与边缘间隙。",
+    "en": "Correct the electrode diameter and edge gap first."
+  },
+  "spacing_draft_invalid": {
+    "source": "草稿最小电极间距无效",
+    "en": "Draft minimum electrode spacing is invalid"
+  },
+  "spacing_design_limits": {
+    "source": "支持8–64导（默认64导） · 最小电极直线间距{{0}} mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。",
+    "en": "Supports 8–64 channels (default 64) · minimum straight-line electrode spacing of {{0}} mm · one Ernie head model · nominal standard-64 SNR = 20 dB. All layouts use the same physical noise scale. The algorithm searches a finite candidate grid; placement domains are approximated using model coordinates."
+  },
+  "spacing_search_line": {
+    "source": "本次搜索的最小电极间距为{{0}} mm。",
+    "en": "This search uses a minimum electrode spacing of {{0}} mm."
+  },
+  "capacity_run_refused": {
+    "source": "没有匹配记录；此请求超出区域容量，不会启动计算。",
+    "en": "No matching record. This request exceeds the region capacity, so no computation will start."
+  },
+  "capacity_read_failed": {
+    "source": "无法读取容量表",
+    "en": "The capacity table could not be read"
+  },
+  "capacity_checking": {
+    "source": "正在检查各区容量…",
+    "en": "Checking region capacity…"
+  },
+  "capacity_heading": {
+    "source": "最小间距{{0}} mm、半径{{1}} mm下的各区容量",
+    "en": "Region capacity at {{0}} mm minimum spacing and a {{1}} mm radius"
+  },
+  "capacity_region": {
+    "source": "区域{{0}} · {{1}} · 可构造 ≥{{2}} · 上界 {{3}}",
+    "en": "Region {{0}} · {{1}} · constructed ≥{{2}} · upper bound {{3}}"
+  },
+  "capacity_region_required": {
+    "source": "区域{{0}} · {{1}} · 需要{{2}}个 · 可构造 ≥{{3}} · 上界 {{4}}",
+    "en": "Region {{0}} · {{1}} · needs {{2}} · constructed ≥{{3}} · upper bound {{4}}"
+  },
+  "capacity_total": {
+    "source": "合计 · 可构造 ≥{{0}} · 上界 {{1}}",
+    "en": "Total · constructed ≥{{0}} · upper bound {{1}}"
+  },
+  "capacity_total_required": {
+    "source": "合计 · 需要{{0}}个 · 可构造 ≥{{1}} · 上界 {{2}}",
+    "en": "Total · needs {{0}} · constructed ≥{{1}} · upper bound {{2}}"
+  },
+  "capacity_unavailable": {
+    "source": "当前模型数据没有对应的容量表，无法预先检查容量。",
+    "en": "The current model data has no matching capacity table, so capacity cannot be checked in advance."
+  },
+  "capacity_regions_fit": {
+    "source": "每个区域单独都能容纳所需电极（不超过其可构造下界），但这不保证整个布局可以构造：区域相互靠近或重叠时共同半径会缩小，区域之间也须保持最小间距。此请求可以运行，但搜索仍可能找不到完整布局。",
+    "en": "Each region alone has room for the electrodes it needs (no more than its constructed lower bound), but that does not guarantee the whole layout: the common radius shrinks when regions come close or overlap, and the minimum spacing also applies between regions. This request can run, but the search may still find no complete layout."
+  },
+  "capacity_uncertain": {
+    "source": "所需电极数介于可构造下界与容量上界之间：此请求可以运行，但搜索可能找不到完整布局。",
+    "en": "The required electrode count lies between the constructed lower bound and the capacity upper bound. This request can run, but the search may not find a complete layout."
+  },
+  "capacity_footnote": {
+    "source": "可构造为单个区域内贪心构造放置的电极数（下界）；上界为线性规划给出的单个区域最多电极数。",
+    "en": "Constructed is the number of electrodes a greedy construction placed in a single region (lower bound); the upper bound is the largest number of electrodes a linear program allows in a single region."
+  },
+  "decision_layout_spacing": {
+    "source": "按所选布局的最小电极间距{{0}} mm检查点距。",
+    "en": "Electrode spacing is checked against the selected layout's minimum electrode spacing of {{0}} mm."
+  },
+  "decision_offset_spacing": {
+    "source": "偏移后的点距按最小间距{{0}} mm检查。",
+    "en": "Spacing after displacement is checked against the {{0}} mm minimum spacing."
+  },
+  "seed_label": {
+    "source": "搜索种子{{0}}",
+    "en": "Search seed {{0}}"
+  },
+  "seed_control_label": {
+    "source": "搜索种子",
+    "en": "Search seed"
+  },
+  "seed_option_default": {
+    "source": "0（默认）",
+    "en": "0 (default)"
+  },
+  "seed_control_hint": {
+    "source": "改变搜索的随机起点与定位噪声实现；0与之前的结果相同。比较几个种子的结果，可以看出单次搜索的不确定程度。",
+    "en": "Changes the search's random start and the localization noise realization; 0 gives the results of before. Comparing a few seeds shows how uncertain a single search is."
   }
 }

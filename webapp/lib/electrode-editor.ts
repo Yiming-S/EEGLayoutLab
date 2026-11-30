@@ -1,6 +1,7 @@
 import type { SavedRecord } from './local-library';
 import type { XYZ } from '../../contracts/layout';
 import { defaultElectrodeNames } from './design-decision.ts';
+import { layoutSpacingMm, type SpacingMm } from './spacing.ts';
 export type { XYZ } from '../../contracts/layout';
 export type Slot = { bank_index: number; enabled: boolean };
 export type EditorRequest = {
@@ -64,6 +65,11 @@ export type EditorRecord = {
   metrics: EditorMetrics;
   request: EditorRequest;
 };
+/**
+ * The minimum spacing an edit keeps (plan 0005 slice 9): the parent's own, a radius-search parent's request value or
+ * 4 mm. The editor request names no spacing; the service reads it from the parent too.
+ */
+export const editorSpacingMm = (domain: Pick<EditorDomain, 'parent'> | null | undefined): SpacingMm => layoutSpacingMm(domain?.parent);
 export const initialSlots = (domain: EditorDomain): Slot[] =>
   domain.original_indices.map((bank_index) => ({ bank_index, enabled: true }));
 /** One stable slot per electrode of the parent, in the parent's order: 8 to 64 (plan 0005 slice 7). */
@@ -171,10 +177,11 @@ export function draftError(
   const points = pointMap(domain),
     active = slots
       .filter((s) => s.enabled)
-      .map((s) => points.get(s.bank_index)!);
+      .map((s) => points.get(s.bank_index)!),
+    spacing = editorSpacingMm(domain);
   for (let i = 0; i < active.length; i++)
     for (let j = i + 1; j < active.length; j++)
-      if (Math.hypot(...active[i].map((v, k) => v - active[j][k])) < 4 - 1e-7)
+      if (Math.hypot(...active[i].map((v, k) => v - active[j][k])) < spacing - 1e-7)
         return 'spacing';
   return null;
 }

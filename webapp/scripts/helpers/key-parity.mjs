@@ -65,24 +65,51 @@ export function outcome(python, node, stored) {
  * written) and a design evaluation's row with `electrode_count` (Python's listing only, slice 4).
  */
 const kCount = value => Number.isInteger(value) && value >= 8 && value < 64;
-export const kLayoutIds = rows => new Set(rows.filter(row => kCount(row?.electrode_count ?? row?.request?.electrode_count)).map(row => row.id));
+/**
+ * Plan 0005 slice 9 (decision K8): a minimum spacing of 6, 8, 10 or 12 mm, which only Python takes. A request names it
+ * as `min_spacing_mm` (absent at 4 mm); Node refuses the field and does not load a record that carries it.
+ */
+const wideSpacing = value => [6, 8, 10, 12].includes(value);
+/**
+ * Plan 0005 slice 12 (decision K7): a search seed index of 1 to 9, which only Python takes. A radius request names it
+ * as `seed_index` (absent at 0); Node refuses the field and does not load a record that carries it.
+ */
+const seedIndex = value => Number.isInteger(value) && value >= 1 && value <= 9;
+const seedRow = row => seedIndex(row?.request?.seed_index);
+/**
+ * Python-only radius rows: wider spacing (slice 9) or a seed index (slice 12); a design evaluation's row at a wider
+ * spacing.
+ */
+const spacingRow = row => wideSpacing(row?.request?.min_spacing_mm) || seedRow(row) || (row?.dataset_id === 'design_evaluation' && wideSpacing(row?.spacing_mm));
+/** The library's layouts at a wider spacing (slice 9) or searched at a seed index (slice 12), which Node does not list. */
+export const spacingLayoutIds = rows => new Set(rows.filter(spacingRow).map(row => row.id));
+/** The layouts Node does not take as inputs: those of 8 to 63 electrodes (K2), and the Python-only rows of `spacingRow`. */
+export const kLayoutIds = rows => new Set(rows.filter(row => kCount(row?.electrode_count ?? row?.request?.electrode_count) || spacingRow(row)).map(row => row.id));
 
 /**
  * Whether a lookup is a K2 departure, which Python answers and Node refuses by design: a coordinate evaluation of 8
  * to 63 points (slice 3), an electrode-editor request that names a parent of 8 to 63 electrodes (`kIds`, from
  * `kLayoutIds`) or carries 8 to 63 slots (slice 7), or a signal-reception v2 request (one with a `mode`) on such a
  * layout (slice 8). Such a lookup is checked on Python alone (`departureOutcome`). A v1 request (no `mode`) on a K
- * layout is no departure: both hosts refuse it with Node's message.
+ * layout is no departure: both hosts answer it alike, forming the same context for a K search (whose worker then
+ * fails) and refusing a K evaluation with `V1_LAYOUT`.
  */
-export function isDeparture(kind, body, kIds) {
-  if (kind === 'design-evaluation') return kCount(body?.design?.xyz_mm?.length);
+export function isDeparture(kind, body, kIds, spacingIds = new Set()) {
+  // Slice 9: a radius search or a coordinate evaluation at a wider spacing; a request naming a layout at one
+  // (`spacingIds`, from `spacingLayoutIds`, also in `kIds`), which Node does not load, whatever the request's version.
+  // Slice 12: a radius search at a seed index, and a request naming a layout searched at one (also in `spacingIds`).
+  if (kind === 'local-compute') return wideSpacing(body?.min_spacing_mm) || seedIndex(body?.seed_index);
+  if (kind === 'design-evaluation') return kCount(body?.design?.xyz_mm?.length) || wideSpacing(body?.min_spacing_mm);
   if (kind === 'electrode-editor') return kIds.has(body?.parent_id) || kCount(body?.slots?.length);
-  if (kind === 'source-reception') return body?.mode !== undefined && kIds.has(body?.record_id);
+  if (kind === 'source-reception') return (body?.mode !== undefined && kIds.has(body?.record_id)) || spacingIds.has(body?.record_id);
   return false;
 }
 
-/** The first editor parent that Node also takes, one of 64 electrodes (no `electrode_count`), for the fixed lookup. */
-export const nodeEditorParent = parents => parents.find(row => !kCount(row?.request?.electrode_count));
+/**
+ * The first editor parent that Node also takes, one of 64 electrodes (no `electrode_count`) at 4 mm (no
+ * `min_spacing_mm`) and seed index 0 (no `seed_index`), for the fixed lookup.
+ */
+export const nodeEditorParent = parents => parents.find(row => !kCount(row?.request?.electrode_count) && !wideSpacing(row?.request?.min_spacing_mm) && !seedRow(row));
 
 /**
  * The outcome of a K2 departure (`isDeparture`): Node must refuse it, and Python's answer is checked alone, a stored
@@ -107,13 +134,14 @@ export function departureOutcome(python, node, stored) {
 }
 
 /**
- * The library rows only Python lists by design (K2): the rows of design evaluations of 8 to 63 points, which Node does
- * not load. They leave `only_python` for `python_only_k`; any other difference stays.
+ * The library rows only Python lists by design: the rows of design evaluations of 8 to 63 points (K2), and every row
+ * at a wider spacing (K8, slice 9) or searched at a seed index (K7, slice 12), which Node does not load. They leave `only_python` for `python_only_k`; any other
+ * difference stays.
  * @param {ReturnType<typeof libraryDifferences>} difference
- * @param {{ id: string, dataset_id?: string, electrode_count?: unknown }[]} pythonRows
+ * @param {{ id: string, dataset_id?: string, electrode_count?: unknown, spacing_mm?: unknown, request?: { min_spacing_mm?: unknown, seed_index?: unknown } | null }[]} pythonRows
  */
 export function libraryDepartures(difference, pythonRows) {
-  const k = new Set(pythonRows.filter(row => row.dataset_id === 'design_evaluation' && kCount(row.electrode_count)).map(row => row.id));
+  const k = new Set(pythonRows.filter(row => (row.dataset_id === 'design_evaluation' && kCount(row.electrode_count)) || spacingRow(row)).map(row => row.id));
   return { ...difference, only_python: difference.only_python.filter(id => !k.has(id)),
     python_only_k: difference.only_python.filter(id => k.has(id)) };
 }

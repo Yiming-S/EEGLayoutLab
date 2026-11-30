@@ -235,6 +235,12 @@ class DesignJobs:
         """``validateDesignResult(result, request, admission)``."""
         validate_design_result(result, request, admission)
 
+    def check_result(self, result: Any, request: Any, ctx: Any) -> None:
+        """``this.validate(result, request, ctx.admission)``: every result check of the lookup, the submit and the
+        close goes through here, so a subclass may read more of the context (the editor its parent's spacing, plan 0005
+        slice 9)."""
+        self.validate(result, request, _get(ctx, 'admission'))
+
     def worker_input(self, job: DesignJob) -> Any:
         """``workerInput(j)``: what the worker reads on stdin."""
         return job.request
@@ -278,7 +284,7 @@ class DesignJobs:
             cache = await asyncio.to_thread(self.store.read, nodepath.join(directory, 'cache.json'))
             if not self._current(cache, _get(ctx, 'key')):
                 return {'hit': False}
-            self.validate(cache['result'], request, _get(ctx, 'admission'))
+            self.check_result(cache['result'], request, ctx)
             return {'hit': True, 'job': self.view(DesignJob(self.random_uuid(), _get(ctx, 'key'), 'completed', 1,
                                                             '设计评价已完成', cache['result'], cached=True,
                                                             request=request, ctx=ctx))}
@@ -313,7 +319,7 @@ class DesignJobs:
             try:
                 cache = await asyncio.to_thread(self.store.read, nodepath.join(directory, 'cache.json'))
                 if self._current(cache, key):
-                    self.validate(cache['result'], request, _get(ctx, 'admission'))
+                    self.check_result(cache['result'], request, ctx)
                     hit = DesignJob(self.random_uuid(), key, 'completed', 1, '设计评价已完成', cache['result'],
                                     cached=True)
                     self.remember(hit)
@@ -424,7 +430,7 @@ class DesignJobs:
             return self.finish(job, 'failed',
                                job.worker_error if job.worker_error is not None else '计算未完成，错误记录已保存')
         try:
-            self.validate(job.terminal, job.request, _get(job.ctx, 'admission'))
+            self.check_result(job.terminal, job.request, job.ctx)
         except Exception as error:  # noqa: BLE001 - Node's catch
             return self.finish(job, 'failed', node_message(error))
         return self._track(self._confirm(job))
@@ -460,7 +466,7 @@ class DesignJobs:
             cache = self._read(job.key)
             if not self._current(cache, job.key):
                 return None
-            self.validate(cache['result'], job.request, _get(job.ctx, 'admission'))
+            self.check_result(cache['result'], job.request, job.ctx)
             return cache
         except Exception as error:  # noqa: BLE001 - as Node's lookup: anything else is not a hit
             if _unreadable(error):

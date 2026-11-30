@@ -308,8 +308,8 @@ def test_other_head_scores_k_layouts_with_the_head_reference(bank):
     head_h, head_hb = d["candidate_leadfield_v_per_am"][rows] * 1.1, d["reference_leadfield_v_per_am"] * .9
     head_xyz, head_reference = d["candidate_xyz_mm"][rows] * 1.05, d["reference_xyz_mm"] * 1.05
     weights = d["source_area_weights"] * 1.3
-    def head_space(root, head_id, points, data, progress):
-        assert len(points) == 9
+    def head_space(root, head_id, points, data, progress, spacing_mm):
+        assert len(points) == 9 and spacing_mm == 4  # the request's minimum spacing (plan 0005 slice 9)
         return (head_h, head_hb, head_xyz, head_reference, weights, (d["source_xyz_mm"], d["generation_xyz_mm"], d["generation_area_weights"]),
                 {"head_package": {"mapping": {"same_subject_as_ernie": False}}, "scalp_node_table": {"table_id": "t"}})
     with patch.object(de, "head_space", side_effect=head_space):
@@ -346,7 +346,8 @@ def test_direct_fem_for_k_holds_the_native_lock_and_publishes_nothing(bank, tmp_
          patch.object(de, "native_field", side_effect=native_field), \
          patch("compact_eeg.workflows.reception_forward_provider.design_forward_session", side_effect=refused):
         result = evaluate(bank, request(points, labels_for(10)), root=tmp_path)
-    assert calls == [{}] and result["forward_mode"] == "direct_fem"
+    # The request's minimum spacing (plan 0005 slice 9) reaches the solve's projection: 4 mm by default.
+    assert calls == [{"spacing_mm": 4}] and result["forward_mode"] == "direct_fem"
     # 64 electrodes keep the reception session and its publisher.
     @contextmanager
     def session(root, xyz):
@@ -357,7 +358,7 @@ def test_direct_fem_for_k_holds_the_native_lock_and_publishes_nothing(bank, tmp_
          patch.object(de, "native_field", side_effect=native_field), \
          patch("compact_eeg.workflows.reception_forward_provider.design_forward_session", side_effect=session):
         evaluate(bank, request(points, labels_for(64)), root=tmp_path)
-    assert calls[-1] == {"reception_publisher": "publisher"}
+    assert calls[-1] == {"reception_publisher": "publisher", "spacing_mm": 4}
 
 
 def k_request(count=10, **design):

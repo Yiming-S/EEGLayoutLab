@@ -10,7 +10,7 @@ The SHA-256 digests and exact relative paths (`scripts/<name>.py`) of these **11
 | --- | --- | --- |
 | [`design_evaluation.py`](design_evaluation.py) | `evaluate`, `study`, `/api/design-evaluation` | Compatibility worker entry point delegating to `compact_eeg.workflows.design_evaluation` |
 | [`electrode_editor.py`](electrode_editor.py) | `/api/electrode-editor` | Compatibility worker entry point delegating to `compact_eeg.workflows.electrode_editor` |
-| [`run_local_radius_compute.py`](run_local_radius_compute.py) | `search`, `/api/local-compute` | Reads one regional radius-search request from `stdin` and streams NDJSON progress/results |
+| [`run_local_radius_compute.py`](run_local_radius_compute.py) | `search`, `/api/local-compute`, sweeps (`/api/radius-sweeps`) | Reads one regional radius-search request from `stdin` and streams NDJSON progress/results; with `--serve` (plan 0005 slice 11) it loads the forward bank once and answers one request per `stdin` line, each followed by a `ready` line, for the runs of a sweep. A request may end with `seed_index` 1–9 (plan 0005 slice 12; omitted for index 0, which the worker refuses), which enters the search seed and localizes the layout and the standard64 reference with noise stream 2026090901 + index; the warm worker keeps one reference per stream |
 | [`run_source_reception.py`](run_source_reception.py) | `/api/source-reception` (v1) | Bounded multi-source regional signal-reception worker |
 | [`run_source_reception_v2.py`](run_source_reception_v2.py) | `/api/source-reception` (v2) | Bounded single-dipole cortical signal-reception worker and frozen source catalog reader |
 | [`source_reception.py`](source_reception.py) | Legacy / compatibility imports | Compatibility entry point delegating to `compact_eeg.workflows.source_reception` |
@@ -43,6 +43,7 @@ Used by maintainers on a qualified SimNIBS host or during release qualification:
 | Script | Role |
 | --- | --- |
 | [`build_scalp_node_table.py`](build_scalp_node_table.py) | Solves or `--verify`-checks precomputed scalp-node FEM superposition tables (nominal, conductivity scenarios, or `--head <id>`) |
+| [`build_radius_capacity.py`](build_radius_capacity.py) | Builds or `--check`s `configs/radius_capacity.json`, the radius search's region capacity bounds at 6 to 12 mm spacing (plan 0005 slice 9) |
 | [`build_head_package.py`](build_head_package.py) | Builds a portable cross-head evaluation package (`results/v2/heads/<id>/`) from a SimNIBS `charm` segmentation |
 | [`build_ernie_mni_mapping.py`](build_ernie_mni_mapping.py) | Builds and verifies `ernie-scalp-mni.bin` and `ernie-mni-mapping.json` from the SimNIBS Ernie dataset |
 | [`export_source_roi.py`](export_source_roi.py) | Exports DK40-merged cortical ROI display buffers (`source-roi-cortex.bin`, `source-roi.json`) |

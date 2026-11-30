@@ -12,6 +12,7 @@ import type {
   StudyResponse,
   StudyDirectoryEntry,
 } from '../contracts/robustness-study';
+import type { NondefaultSpacingMm } from '../lib/spacing';
 
 export type CreateStudyInput = {
   protocol: StudyProtocol;
@@ -21,6 +22,8 @@ export type CreateStudyInput = {
   notes: string;
   noise_model?: NoiseModel;
   conductivity_scenario?: string;
+  /** Absent at the default 4 mm (plan 0005 slice 9). */
+  min_spacing_mm?: NondefaultSpacingMm;
 };
 const path = (id: string) => {
   if (

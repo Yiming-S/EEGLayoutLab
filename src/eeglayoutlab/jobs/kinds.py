@@ -21,6 +21,9 @@ hook:
   once the record passes the checks of Node's reconciliation (the coordinate evaluation, the electrode editor and
   signal reception: Node's reconciliation reads it from ``cache.json``). The queue's startup ``recover()`` uses it in
   place of the view's ``finished_at``.
+- ``await check_capacity(prepared)``: plan 0005 slice 9, the kind's check of a submission before it is queued (the
+  radius search's capacity table, ``jobs.radius_capacity``; nothing for the other kinds). It raises the refusal (a
+  ``ValueError`` with status 400); the queue calls it after a lookup found nothing, never on a lookup.
 - ``await saved_result(key, request)`` (signal reception only): the stored result of a completed receipt for its
   original download, checked against the protocol it was saved under, without preparing the identity again
   (Node's ``savedResult``; ``GET /api/community/records/<id>/result``).
@@ -121,10 +124,12 @@ def _pid(job: Any) -> Optional[int]:
 class ServiceAdapter:
     """``adapter(service, normalize, context)`` of community-adapters.mjs:5-13, plus ``on_finish``."""
 
-    def __init__(self, service: Any, normalize: Callable[[Any], Any], context: Callable[[Any], Any]):
+    def __init__(self, service: Any, normalize: Callable[[Any], Any], context: Callable[[Any], Any],
+                 capacity: Optional[Callable[[Any], Any]] = None):
         self.service = service
         self.normalize = normalize
         self.context = context
+        self.capacity = capacity
 
     async def prepare(self, raw: Any) -> dict:
         request = self.normalize(raw)
@@ -136,6 +141,11 @@ class ServiceAdapter:
 
     async def start(self, prepared: dict) -> dict:
         return await resolve(self.service.submit(prepared))
+
+    async def check_capacity(self, prepared: dict) -> None:
+        """Plan 0005 slice 9: ``capacity(request)`` of a submission, which raises its refusal; nothing without one."""
+        if self.capacity is not None:
+            await call(self.capacity, prepared['request'])
 
     def get(self, id: Any) -> Optional[dict]:
         job = self.service.jobs.get(id)
@@ -210,10 +220,13 @@ class ReceptionAdapter(StoredResultAdapter):
 
 def local_compute_adapter(service: Any) -> ServiceAdapter:
     """The radius search (``'local-compute'``): ``submitted_request`` (the canonical request, masks in catalog
-    order) and the service's ``identity_for``."""
+    order), the service's ``identity_for`` and, since plan 0005 slice 9, its capacity check (``capacity.check``,
+    ``jobs.radius_capacity.CapacityTable``) when it has one."""
     # Imported here: the radius-search format needs Pydantic, which the native runtime does not have.
     from ..schemas.radius_search import submitted_request
-    return ServiceAdapter(service, submitted_request, service.identity_for)
+    capacity = getattr(service, 'capacity', None)
+    return ServiceAdapter(service, submitted_request, service.identity_for,
+                          capacity=capacity.check if capacity is not None else None)
 
 
 def design_evaluation_adapter(service: Any) -> DesignAdapter:

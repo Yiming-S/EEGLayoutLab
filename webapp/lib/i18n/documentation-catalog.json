@@ -850,5 +850,41 @@
   "documentationManualSummary": {
     "source": "深入阅读：完整图文使用手册涵盖九大头皮解剖分区、外部坐标配准、真实脑电先验与通道子集筛选及全部14个命令行工具；完整安装手册提供Conda三行安装、数据包管理与排障指南。",
     "en": "Further reading: the Complete Illustrated User Manual covers the nine scalp placement masks, external coordinate registration, empirical EEG priors, channel-subset selection, and all 14 CLI commands; the Installation Manual covers the three-command Conda setup, data packages, and troubleshooting."
+  },
+  "roadmap.88a729177d0e": {
+    "source": "电极数",
+    "en": "Electrodes"
+  },
+  "roadmap.5d380a4c914b": {
+    "source": "随机脱落1/8电极（向上取整）后的重建保留率",
+    "en": "Reconstruction retention with 1/8 of the electrodes (rounded up) randomly dropped"
+  },
+  "roadmap.4961a0698e7d": {
+    "source": "显示标准64参照",
+    "en": "Show the standard 64 reference"
+  },
+  "roadmap.ceba2f98757d": {
+    "source": "标准64参照（不参与排名）",
+    "en": "Standard 64 reference (not ranked)"
+  },
+  "roadmap.c356afcce685": {
+    "source": "另有{{0}}条标准64记录作为参照绘制，不参与排名。",
+    "en": "{{0}} more standard 64 records are drawn as the reference and not ranked."
+  },
+  "roadmap.78ac4dc6a4e4": {
+    "source": "同一搜索设置的{{0}}组种子结果各合并为一个点（均值；表格给出范围）。",
+    "en": "The seed results of {{0}} search settings are each merged into one point (the mean; the table gives the range)."
+  },
+  "roadmap.82a025cbf5bf": {
+    "source": "{{0}}个搜索种子",
+    "en": "{{0}} search seeds"
+  },
+  "roadmap.c2f74f101d77": {
+    "source": "“随机脱落4个电极”按固定个数计，只在64、25–32和13–16电极的记录上有值；跨电极数比较请用“随机脱落1/8电极”。",
+    "en": "\"4 random electrodes dropped\" counts a fixed number of electrodes and has values only for records of 64, 25–32 and 13–16 electrodes; to compare across electrode counts use \"1/8 of the electrodes (rounded up) randomly dropped\"."
+  },
+  "roadmap.8db66277b665": {
+    "source": "{{0}}个点（{{1}}条记录）参与比较，{{2}}个位于Pareto前沿。",
+    "en": "{{0}} points ({{1}} records) compared, {{2}} on the Pareto front. "
   }
 }

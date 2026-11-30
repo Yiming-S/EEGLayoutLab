@@ -19,6 +19,7 @@ import {
   editorResultJSON,
   editorSlotNames,
   slotCount,
+  editorSpacingMm,
   type Slot,
   type EditorDomain,
   type EditorRequest,
@@ -30,12 +31,14 @@ import {
 export const running = (j: EditorJob | null) =>
   !!j && ['queued', 'running', 'cancelling'].includes(j.status);
 const blank: EditHistory = { past: [], present: [], future: [] };
-const failure = (key: string) =>
+/** At the default 4 mm the spacing message reads as before; a parent at a wider spacing names its own (plan 0005 slice 9). */
+const spacingFailure = (spacing: number) => `操作未应用：启用电极之间需至少${spacing} mm间距。`;
+const failure = (key: string, spacing = 4) =>
   key === 'count'
     ? '至少保留两个启用电极。'
     : key === 'region'
       ? '点位必须位于其原区域候选列表内。'
-      : '操作未应用：启用电极之间需至少4 mm间距。';
+      : spacingFailure(spacing);
 type SlotNames = { names: string[] | null; annotation?: string };
 /**
  * The names of a parent's slots (plan 0005 slice 7): none for 64 points; for 8 to 63 the names the layout's page shows,
@@ -299,7 +302,7 @@ export function useElectrodesController() {
       if (!domain || busy) return;
       const invalid = draftError(next, domain);
       if (invalid) {
-        setNotice(failure(invalid));
+        setNotice(failure(invalid, editorSpacingMm(domain)));
         return;
       }
       setHistory((h) => editHistory(h, next));
@@ -367,7 +370,9 @@ export function useElectrodesController() {
             onSelect: select,
             onMove: move,
             onInvalid: () =>
-              setNotice('操作未应用：启用电极之间需至少4 mm间距。'),
+              setNotice(spacingFailure(editorSpacingMm(domain))),
+            // Moves keep the parent's own minimum spacing (plan 0005 slice 9).
+            spacingMm: editorSpacingMm(domain),
           }
         : undefined,
     [domain, editMode, busy, slots, selection, select, move],
@@ -492,7 +497,7 @@ export function useElectrodesController() {
       }
       const invalid = draftError(draft.slots, domain!);
       if (invalid) {
-        setNotice(failure(invalid));
+        setNotice(failure(invalid, editorSpacingMm(domain)));
         return;
       }
       commit(draft.slots);

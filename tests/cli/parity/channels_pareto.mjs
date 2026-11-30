@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { comparisonGroup, dominates, paretoAnalysis, paretoRanks, summaryObjectives } from '../../../webapp/lib/pareto.ts';
+import { aggregateSeeds, comparisonGroup, dominates, isStandard64Reference, paretoAnalysis, paretoRanks, seedGroup, seedIndexOf, summaryObjectives }
+  from '../../../webapp/lib/pareto.ts';
 import { channelSubsets, generator } from '../../../webapp/lib/channel-subset.ts';
 import { channelSubsetFigureSvg } from '../../../webapp/lib/channel-subset-figure.ts';
 
@@ -25,6 +26,13 @@ const groupResults = spec.groupCases.map(record => comparisonGroup(record));
 const summaryObjResults = spec.summaryObjCases.map(record => JSON.stringify(summaryObjectives(record)));
 const dominatesResults = spec.dominatesCases.map(([a, b, dirs]) => dominates(a, b, dirs));
 const rankResults = spec.rankCases.map(([pts, dirs]) => paretoRanks(pts, dirs));
+// Plan 0005 slice 12: the seed merge, the standard64 reference and the search settings of a record.
+const aggregateResults = (spec.aggregateCases ?? []).map(entries => JSON.stringify(aggregateSeeds(entries)));
+const aggregatedParetoResults = (spec.aggregatedParetoCases ?? []).map(tc =>
+  JSON.stringify(paretoAnalysis(aggregateSeeds(tc.entries).map(point => ({ item: point, values: point.values })), tc.objectives), null, 2));
+const referenceResults = (spec.referenceCases ?? []).map(values => isStandard64Reference(values));
+const seedGroupResults = (spec.seedGroupCases ?? []).map(record => seedGroup(record));
+const seedIndexResults = (spec.seedGroupCases ?? []).map(record => seedIndexOf(record));
 
 const subsetResults = spec.subsetCases.map(tc => {
   try {
@@ -64,5 +72,10 @@ writeFileSync(outPath, JSON.stringify({
   summaryObjResults,
   dominatesResults,
   rankResults,
+  aggregateResults,
+  aggregatedParetoResults,
+  referenceResults,
+  seedGroupResults,
+  seedIndexResults,
   subsetResults,
 }));

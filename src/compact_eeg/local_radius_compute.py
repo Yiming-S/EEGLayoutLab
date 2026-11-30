@@ -87,11 +87,12 @@ def validate_request(raw):
     """Strict allow-list; never silently substitute an unsupported submask."""
     allowed_fields = {
         "region_count", "radius_mm", "mode", "mask_codes",
-        "noise_model", "data_prior", "allocation_mode", "objective_mode", "electrode_count",
+        "noise_model", "data_prior", "allocation_mode", "objective_mode", "electrode_count", "min_spacing_mm",
+        "seed_index",
     }
     if not isinstance(raw, dict) or set(raw) - allowed_fields:
         raise ValueError("Request contains unsupported fields")
-    # Default iid noise, balanced quota, min objective, and 64 electrodes are omitted so existing requests keep their canonical form and seed.
+    # Default iid noise, balanced quota, min objective, 64 electrodes, 4 mm spacing and seed index 0 are omitted so existing requests keep their canonical form and seed.
     noise = noise_models.normalize(raw.get("noise_model"), allow_brain_background=False)
     if "noise_model" in raw and (raw["noise_model"] is None or noise != raw["noise_model"]):
         raise ValueError("noise_model must be a non-default spatial preset in canonical form")
@@ -125,6 +126,16 @@ def validate_request(raw):
         if raw_ec < min_req:
             raise ValueError(f"electrode_count {raw_ec} is too small for region_count={count} (minimum {min_req})")
         electrode_count = int(raw_ec)
+    min_spacing = None  # plan 0005 slice 9: the minimum chord spacing between electrode centres, 4 mm when omitted
+    if "min_spacing_mm" in raw:
+        if type(raw["min_spacing_mm"]) is not int or raw["min_spacing_mm"] not in (6, 8, 10, 12):
+            raise ValueError("min_spacing_mm must be one of 6, 8, 10, 12 when provided; omit for 4 mm default")
+        min_spacing = raw["min_spacing_mm"]
+    seed_index = None  # plan 0005 slice 12: the search seed and localization stream index, 0 when omitted
+    if "seed_index" in raw:
+        if type(raw["seed_index"]) is not int or not 1 <= raw["seed_index"] <= 9:
+            raise ValueError("seed_index must be one of 1..9 when provided; omit for seed 0")
+        seed_index = raw["seed_index"]
     if type(radius) not in (float, int) or not np.isfinite(radius) or not 15 <= radius <= 80 or radius % 5:
         raise ValueError("radius_mm must be 15..80 in steps of 5 mm")
     if mode not in (*FREE_ROIS, "preset"):
@@ -141,15 +152,21 @@ def validate_request(raw):
             **({"noise_model": noise} if noise else {}), **({"data_prior": prior} if prior else {}),
             **({"allocation_mode": allocation_mode} if allocation_mode else {}),
             **({"objective_mode": objective_mode} if objective_mode else {}),
-            **({"electrode_count": electrode_count} if electrode_count else {})}
+            **({"electrode_count": electrode_count} if electrode_count else {}),
+            **({"min_spacing_mm": min_spacing} if min_spacing else {}),
+            **({"seed_index": seed_index} if seed_index else {})}
 
 
 SEED_NAMESPACE = "strict-radius-local/3-external-exposure"
 
 
 def search_seed(request):
-    """Search seed of a validated request; scoring/quota/objective/count modes share the same seed stream."""
-    excluded = ("noise_model", "data_prior", "allocation_mode", "objective_mode", "electrode_count")
+    """Search seed of a validated request; scoring/quota/objective/count/spacing modes share the same seed stream.
+
+    A ``seed_index`` (plan 0005 slice 12) is not excluded: present (1 to 9), it enters the hash and draws another
+    stream; omitted (index 0), the hash is the one of before.
+    """
+    excluded = ("noise_model", "data_prior", "allocation_mode", "objective_mode", "electrode_count", "min_spacing_mm")
     canonical = json.dumps({k: v for k, v in request.items() if k not in excluded}, sort_keys=True, separators=(",", ":"))
     return int.from_bytes(hashlib.sha256((SEED_NAMESPACE + canonical).encode()).digest()[:4], "little")
 
@@ -168,7 +185,8 @@ def _patch_pool_feasible(patch, allocation, adaptive_allocation, total_electrode
 
 
 def _signal_aware_center_shortlist(vertices, choices, rois, identical, limit, seed, domain, signal_power, *,
-                                   adaptive_allocation=False, total_electrodes=64, engine=None, use_margin_proxy=False):
+                                   adaptive_allocation=False, total_electrodes=64, engine=None, use_margin_proxy=False,
+                                   spacing_m=.004):
     """Combine geometric spread tuples with leadfield-power-ranked feasible tuples."""
     allocation = balanced_region_point_counts(len(rois), total_physical_nodes=total_electrodes)
     pool_cap = max(limit * 4, 96)
@@ -260,7 +278,7 @@ def _signal_aware_center_shortlist(vertices, choices, rois, identical, limit, se
                 pool = patch["bank_pools"][r_i]
                 pool_set = set(map(int, pool))
                 for cand_b in pool[np.argsort(-signal_power[pool], kind="stable")]:
-                    if len(sample_ids) and np.min(np.sum((xyz_bank[np.asarray(sample_ids)] - xyz_bank[int(cand_b)]) ** 2, axis=1)) < .004 ** 2:
+                    if len(sample_ids) and np.min(np.sum((xyz_bank[np.asarray(sample_ids)] - xyz_bank[int(cand_b)]) ** 2, axis=1)) < spacing_m ** 2:
                         continue
                     sample_ids.append(int(cand_b))
                     if sum(1 for x in sample_ids if x in pool_set) >= req_r:
@@ -270,7 +288,7 @@ def _signal_aware_center_shortlist(vertices, choices, rois, identical, limit, se
                 for cand_b in u_pool[np.argsort(-signal_power[u_pool], kind="stable")]:
                     if int(cand_b) in sample_ids:
                         continue
-                    if len(sample_ids) and np.min(np.sum((xyz_bank[np.asarray(sample_ids)] - xyz_bank[int(cand_b)]) ** 2, axis=1)) < .004 ** 2:
+                    if len(sample_ids) and np.min(np.sum((xyz_bank[np.asarray(sample_ids)] - xyz_bank[int(cand_b)]) ** 2, axis=1)) < spacing_m ** 2:
                         continue
                     sample_ids.append(int(cand_b))
                     if len(sample_ids) >= total_electrodes:
@@ -304,7 +322,7 @@ def _signal_aware_center_shortlist(vertices, choices, rois, identical, limit, se
 def select_radius_center_combinations(vertices, centers, region_rois, seed, *,
                                       maximum_combinations=None, domain=None, signal_power=None,
                                       adaptive_allocation=False, total_electrodes=64,
-                                      engine=None, use_margin_proxy=False):
+                                      engine=None, use_margin_proxy=False, spacing_m=.004):
     """Exhaust small frozen center spaces; retain bounded or signal-aware shortlist on large spaces."""
     rois = tuple(region_rois)
     if not rois:
@@ -324,7 +342,7 @@ def select_radius_center_combinations(vertices, centers, region_rois, seed, *,
         combinations = _signal_aware_center_shortlist(
             vertices, choices, rois, identical, limit, seed, domain, signal_power,
             adaptive_allocation=adaptive_allocation, total_electrodes=total_electrodes,
-            engine=engine, use_margin_proxy=use_margin_proxy)
+            engine=engine, use_margin_proxy=use_margin_proxy, spacing_m=spacing_m)
         method = (
             "signal_spread_and_dictionary_margin_shortlist"
             if (use_margin_proxy and engine is not None and engine.has_nonlocal_margin)
@@ -676,7 +694,7 @@ def _neighbor_center_proposals(domain, current_centers, region_r, outer_round, v
 
 def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **kwargs: None, *,
                           deadline_monotonic=None, adaptive_allocation=False, objective_mode="min",
-                          total_electrodes=64, enable_localization_proxy=True):
+                          total_electrodes=64, enable_localization_proxy=True, spacing_m=.004):
     """Convergent Fedorov coordinate ascent + joint center shift + Stage 1/3 margin screening."""
     if objective_mode not in ("min", "composite"):
         raise ValueError(f"Unsupported objective_mode: {objective_mode}")
@@ -723,7 +741,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
 
     def score(snapshot):
         nonlocal scored_count
-        geometry = domain.validate(snapshot, adaptive_allocation=adaptive, total_electrodes=total_electrodes)
+        geometry = domain.validate(snapshot, spacing_m=spacing_m, adaptive_allocation=adaptive, total_electrodes=total_electrodes)
         state = engine.make_state(snapshot["candidate_bank_indices"], snr_db=20, count=total_electrodes)
         sensitivity = engine.sensitivity_tail(state.indices, count=total_electrodes)
         if sensitivity is None or not np.isfinite(sensitivity) or not np.isfinite(state.field_relative):
@@ -763,18 +781,18 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             trial_rng = np.random.default_rng(np.random.SeedSequence([seed, i, trial]))
             if adaptive:
                 snapshot, achieved, added_p = _initial_adaptive_layout(
-                    xyz, centers, patch, signal_power, .004, trial, trial_rng,
+                    xyz, centers, patch, signal_power, spacing_m, trial, trial_rng,
                     objective_mode=objective_mode, total_electrodes=total_electrodes)
                 proposal_count += added_p
             else:
                 snapshot, achieved = _initial_layout(
-                    domain, centers, patch, allowed, .004, trial, trial_rng, total_physical_nodes=total_electrodes)
+                    domain, centers, patch, allowed, spacing_m, trial, trial_rng, total_physical_nodes=total_electrodes)
                 if snapshot is None:
                     selected, labels_acc, partial = [], [], []
                     ok = True
                     for r in (np.arange(len(centers)) if trial == 0 else trial_rng.permutation(len(centers))):
                         packed = _pack_region_with_backtrack(xyz, patch["bank_pools"][int(r)], int(allocation[int(r)]),
-                                                             selected, .004, trial_rng)
+                                                             selected, spacing_m, trial_rng)
                         if packed is None:
                             ok = False
                             partial.append(0)
@@ -805,7 +823,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                      progress=.40 + .05 * (wf_rank + 1) / max(1, len(wf_targets)))
             wf_rng = np.random.default_rng(np.random.SeedSequence([seed, 900, orig_i]))
             snapshot, achieved, added_p = _initial_adaptive_layout(
-                xyz, centers, patch, signal_power, .004, 0, wf_rng,
+                xyz, centers, patch, signal_power, spacing_m, 0, wf_rng,
                 engine=engine, objective_mode=objective_mode, total_electrodes=total_electrodes)
             proposal_count += added_p
             attempts.append({"centers": list(centers), "trial": "schur_waterfill", "achieved": achieved,
@@ -848,7 +866,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                     if (adaptive and reg_counts[r_old] > MIN_ADAPTIVE_REGION_ELECTRODES)
                     else patch["bank_pools"][r_old]
                 )
-                pool = _eligible_pool_by_spacing(xyz, raw_pool, others, .004)
+                pool = _eligible_pool_by_spacing(xyz, raw_pool, others, spacing_m)
                 if len(pool):
                     res = engine.best_pruned_exchange(
                         state, pos, pool, objective_floor=current["objective"],
@@ -910,7 +928,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                 deficit = max(0, MIN_ADAPTIVE_REGION_ELECTRODES - kept_counts[r])
                 for step in range(deficit):
                     rem_r = deficit - 1 - step
-                    pool = _eligible_pool_by_spacing(xyz, new_patch["bank_pools"][r], active_ids, .004)
+                    pool = _eligible_pool_by_spacing(xyz, new_patch["bank_pools"][r], active_ids, spacing_m)
                     if len(pool) <= rem_r:
                         return None
                     if len(active_ids) < 2:
@@ -933,7 +951,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                     repaired_labels[slot] = r
             for idx_u in range(slot_cursor, len(evicted_slots)):
                 rem_u = len(evicted_slots) - 1 - idx_u
-                pool = _eligible_pool_by_spacing(xyz, union_pool, active_ids, .004)
+                pool = _eligible_pool_by_spacing(xyz, union_pool, active_ids, spacing_m)
                 if len(pool) <= rem_u:
                     return None
                 p_state = engine.make_partial_state(active_ids, snr_db=20)
@@ -961,12 +979,12 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             slots = evicted_by_reg[r]
             for idx_s, slot in enumerate(slots):
                 rem_needed = len(slots) - 1 - idx_s
-                pool = _eligible_pool_by_spacing(xyz, new_patch["bank_pools"][r], active_ids, .004)
+                pool = _eligible_pool_by_spacing(xyz, new_patch["bank_pools"][r], active_ids, spacing_m)
                 if len(pool) <= rem_needed:
                     return None
                 if rem_needed > 0 and len(pool) <= 96:
                     d2 = np.sum((xyz[pool, None, :] - xyz[pool][None, :, :]) ** 2, axis=2)
-                    compat = pool[np.sum(np.sqrt(d2) + 1e-12 >= .004, axis=1) >= rem_needed]
+                    compat = pool[np.sum(np.sqrt(d2) + 1e-12 >= spacing_m, axis=1) >= rem_needed]
                     if len(compat):
                         pool = compat
                 if len(active_ids) < 2:
@@ -993,7 +1011,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         if adaptive:
             for trial in range(2):
                 snap, _, _ = _initial_adaptive_layout(
-                    xyz, new_centers, new_patch, signal_power, .004, trial, rng,
+                    xyz, new_centers, new_patch, signal_power, spacing_m, trial, rng,
                     objective_mode=objective_mode, total_electrodes=total_electrodes)
                 if snap is not None:
                     return (
@@ -1010,7 +1028,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             packed = None
             for _ in range(3):
                 packed = _pack_region_with_backtrack(xyz, new_patch["bank_pools"][r], int(allocation[r]),
-                                                     blocked, .004, rng, repair_depth=3, branch_width=4, max_nodes=96)
+                                                     blocked, spacing_m, rng, repair_depth=3, branch_width=4, max_nodes=96)
                 if packed is not None:
                     break
             if packed is None:
@@ -1022,7 +1040,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             return repaired, labels.copy()
         for trial in range(2):
             snap, _ = _initial_layout(
-                domain, new_centers, new_patch, allowed, .004, trial, rng, total_physical_nodes=total_electrodes)
+                domain, new_centers, new_patch, allowed, spacing_m, trial, rng, total_physical_nodes=total_electrodes)
             if snap is not None:
                 return np.asarray(snap["candidate_bank_indices"], dtype=np.int64), labels.copy()
         return None
@@ -1091,7 +1109,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         pairs = []
         for i in range(total_electrodes):
             for j in range(i + 1, total_electrodes):
-                if labels[i] == labels[j] and .004 <= dists[i, j] <= .0085:
+                if labels[i] == labels[j] and spacing_m <= dists[i, j] <= spacing_m * 2.125:
                     pairs.append((float(dists[i, j]), i, j))
         if not pairs:
             return current, state, []
@@ -1104,11 +1122,11 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                 break
             reg = int(labels[i])
             kept_62 = np.delete(ids, [i, j])
-            pool = _eligible_pool_by_spacing(xyz, patch["bank_pools"][reg], kept_62, .004)
+            pool = _eligible_pool_by_spacing(xyz, patch["bank_pools"][reg], kept_62, spacing_m)
             if not len(pool):
                 continue
-            near_i = np.sum((xyz[pool] - xyz[ids[i]]) ** 2, axis=1) <= .020 ** 2
-            near_j = np.sum((xyz[pool] - xyz[ids[j]]) ** 2, axis=1) <= .020 ** 2
+            near_i = np.sum((xyz[pool] - xyz[ids[i]]) ** 2, axis=1) <= (spacing_m * 5) ** 2
+            near_j = np.sum((xyz[pool] - xyz[ids[j]]) ** 2, axis=1) <= (spacing_m * 5) ** 2
             local_pool = pool[near_i | near_j]
             if not len(local_pool):
                 continue
@@ -1118,7 +1136,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             if not len(f_scores.candidate_indices):
                 continue
             second_base_pool = (
-                _eligible_pool_by_spacing(xyz, union_pool, kept_62, .004)
+                _eligible_pool_by_spacing(xyz, union_pool, kept_62, spacing_m)
                 if (adaptive and reg_counts[reg] > MIN_ADAPTIVE_REGION_ELECTRODES)
                 else local_pool
             )
@@ -1132,7 +1150,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                 pool_2 = second_base_pool[second_base_pool != p1]
                 if not len(pool_2):
                     continue
-                pool_2 = pool_2[np.sqrt(np.sum((xyz[pool_2] - xyz[p1]) ** 2, axis=1)) + 1e-12 >= .004]
+                pool_2 = pool_2[np.sqrt(np.sum((xyz[pool_2] - xyz[p1]) ** 2, axis=1)) + 1e-12 >= spacing_m]
                 if not len(pool_2):
                     continue
                 state_63 = engine.make_partial_state(np.append(kept_62, p1), snr_db=20)
@@ -1393,7 +1411,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                 "region_indices": w_labels[order].tolist(),
             }
             winner_snap["geometry"] = domain.validate(
-                winner_snap, adaptive_allocation=True, total_electrodes=total_electrodes)
+                winner_snap, spacing_m=spacing_m, adaptive_allocation=True, total_electrodes=total_electrodes)
 
     total_cands = max(1, pruning_totals["candidates"])
     diagnostics = {
@@ -1519,13 +1537,13 @@ class LocalRadiusComputer:
             self._engines[kernel] = self.engine.with_noise_kernel((self.candidate_xyz_mm, self.reference_xyz_mm, *kernel))
         return self._engines[kernel], self.weights, self.generation_weights
 
-    def _localize(self, field, layout_id, model=None, xyz=None, prior=None):
+    def _localize(self, field, layout_id, model=None, xyz=None, prior=None, noise_seed=SEED):
         engine, weights, generation = self.engine_for(model, prior) if prior is not None else (self.engine, self.weights, self.generation_weights)
         sigma = np.sqrt(engine.reference_mean_contrast_signal_power_v2 * .01)
         covariance = noise_models.localization_covariance(model, xyz, field[:, :self.n], weights, sigma * sigma, 1e-8)
         return evaluate_grid_localization(field[:, :self.n], field[:, self.n:], self.source_xyz_mm, self.generation_xyz_mm,
             source_moment_am=1e-8, physical_electrode_noise_std_v=sigma,
-            noise_seed=SEED, layout_id=layout_id, noise_repetitions=16, generation_source_weights=generation,
+            noise_seed=noise_seed, layout_id=layout_id, noise_repetitions=16, generation_source_weights=generation,
             physical_noise_covariance_v2=covariance, noise_model=noise_models.describe(model),
             expected_electrodes=int(field.shape[0]))
 
@@ -1536,7 +1554,11 @@ class LocalRadiusComputer:
         adaptive = request.get("allocation_mode") == "adaptive"
         objective_mode = request.get("objective_mode", "min")
         total_electrodes = int(request.get("electrode_count", 64))
+        spacing_mm = int(request.get("min_spacing_mm", 4))
+        spacing_m = spacing_mm / 1000
         seed = search_seed(request)
+        # Plan 0005 slice 12: the candidate and the standard64 reference are localized with the stream of the seed index.
+        noise_seed = SEED + request.get("seed_index", 0)
         rois = request_rois(request)
         progress(stage="geometry", message="构建ROI约束路径与不接触区域", progress=.16)
         domain = RadiusDomain(self.vertices, self.adjacency, self.bank_ids, self.areas, self.masks, self.centers, rois, request["radius_mm"] / 1000)
@@ -1553,18 +1575,18 @@ class LocalRadiusComputer:
             maximum_combinations=SEARCH_BUDGET["initial_center_combinations"],
             domain=domain, signal_power=engine.diagonal_signal_power(),
             adaptive_allocation=adaptive, total_electrodes=total_electrodes,
-            engine=engine, use_margin_proxy=use_margin_shortlist)
+            engine=engine, use_margin_proxy=use_margin_shortlist, spacing_m=spacing_m)
         winner, diagnostics = bounded_radius_search(
             domain, engine, combinations, seed, progress,
             deadline_monotonic=deadline, adaptive_allocation=adaptive,
             objective_mode=objective_mode, total_electrodes=total_electrodes,
-            enable_localization_proxy=enable_localization_proxy)
+            enable_localization_proxy=enable_localization_proxy, spacing_m=spacing_m)
         obj_desc = (
             "0.55*min(field_relative20,sensitivity_tail)+0.30*field_relative20+0.15*information_relative20"
             if objective_mode == "composite" else "min(field_relative20,sensitivity_tail)"
         )
-        provenance = {**self.provenance, "physical_electrode_count": total_electrodes,
-            "search_seed": seed, "localization_noise_seed": SEED,
+        provenance = {**self.provenance, "physical_electrode_count": total_electrodes, "minimum_chord_spacing_mm": spacing_mm,
+            "search_seed": seed, "localization_noise_seed": noise_seed,
             "region_roi_ids": list(rois), "center_selection": center_selection,
             "allocation_mode": "adaptive" if adaptive else "balanced",
             "objective_mode": objective_mode,
@@ -1574,6 +1596,8 @@ class LocalRadiusComputer:
             **({"composite_weights": list(COMPOSITE_WEIGHTS),
                 "search_seed_excludes_objective_mode": True} if objective_mode == "composite" else {}),
             **({"search_seed_excludes_electrode_count": True} if "electrode_count" in request else {}),
+            **({"search_seed_excludes_min_spacing_mm": True} if "min_spacing_mm" in request else {}),
+            **({"seed_index": request["seed_index"]} if "seed_index" in request else {}),
             **({"noise_model": noise_models.describe(model), "search_seed_excludes_noise_model": True} if model and not prior else {})}
         if prior is not None:
             prior_files = ["src/compact_eeg/workflows/data_prior.py", "src/compact_eeg/workflows/eeg_recording.py", data_prior.ATLAS_PATH]
@@ -1585,20 +1609,20 @@ class LocalRadiusComputer:
             "diagnostics": {**diagnostics, "center_combinations": [list(c) for c in combinations],
                 "center_selection": center_selection}}
         if winner is None:
-            result.update(message=f"在当前候选网格、4mm间距和有限搜索预算内，未构造出满足严格区域约束的{total_electrodes}点布局；这不是数学不可行证明。", elapsed_seconds=time.perf_counter() - started)
+            result.update(message=f"在当前候选网格、{spacing_mm}mm间距和有限搜索预算内，未构造出满足严格区域约束的{total_electrodes}点布局；这不是数学不可行证明。", elapsed_seconds=time.perf_counter() - started)
             return result
         selected = np.asarray(winner["candidate_bank_indices"], int)
         layout_id = hashlib.sha256(self.bank_ids[selected].astype("<i8").tobytes()).hexdigest()[:24]
-        geometry = domain.validate(winner, adaptive_allocation=adaptive, total_electrodes=total_electrodes)
+        geometry = domain.validate(winner, spacing_m=spacing_m, adaptive_allocation=adaptive, total_electrodes=total_electrodes)
         progress(stage="metrics", message="冻结点位，评价重建、敏感度及源定位", progress=.84)
         field = engine.evaluate(selected, snr_db=(20,), count=total_electrodes)
         condition = field["conditions"][0]
-        key = json.dumps([model, prior], sort_keys=True)
+        key = (json.dumps([model, prior], sort_keys=True), noise_seed)  # a warm worker serves several seed indices
         if key not in self._baselines:
-            self._baselines[key] = self._localize(self.hb, "local_radius_reference64", model, self.reference_xyz_mm, prior)
+            self._baselines[key] = self._localize(self.hb, "local_radius_reference64", model, self.reference_xyz_mm, prior, noise_seed)
         baseline = self._baselines[key]
         progress(stage="localization", message="计算冻结布局的离散源定位误差", progress=.92)
-        loc = self._localize(self.hc[selected], "local_radius_" + layout_id, model, self.candidate_xyz_mm[selected], prior)
+        loc = self._localize(self.hc[selected], "local_radius_" + layout_id, model, self.candidate_xyz_mm[selected], prior, noise_seed)
         reference_utility = baseline.report["source_lower10_utility_dmax50mm"]
         relative_loc = loc.report["source_lower10_utility_dmax50mm"] / reference_utility if reference_utility > 1e-12 else None
         values = [condition["field_retention_unclipped"], winner["sensitivity_tail"], relative_loc]

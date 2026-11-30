@@ -84,6 +84,11 @@ export function showcaseCommunityRecords() {
   return { schema: 'browser-experiment-records/1', scope: 'workspace', receipt_limit: 0, records: [] };
 }
 
+/** The empty sweep list of the design page's sweep section (the showcase stores no sweep and runs none). */
+export function showcaseSweeps() {
+  return { schema: 'eeglayoutlab-radius-sweeps/1', sweeps: [] };
+}
+
 /** Resolves the showcase source host: signs in to eeglayoutlab serve when a runtime or token is given, else uses --from. */
 export async function showcaseTarget({
   from,
@@ -180,6 +185,7 @@ async function main() {
     put(`/api/${kind}/health`, showcaseHealth(await get(`/api/${kind}/health`)));
   put('/api/community/records', showcaseCommunityRecords());
   put('/api/robustness-studies', { studies: [] });
+  put('/api/radius-sweeps', showcaseSweeps());
 
   await rm(out, { recursive: true, force: true });
   for (const [path, text] of files) {

@@ -29,13 +29,15 @@ formats below.
 | Service | Required fields | Rules |
 | --- | --- | --- |
 | `/api/data-status` | *(GET only)* | Returns read-only readiness booleans (`base_installed`, `scalp_node_table_installed`, `simnibs_available`, `installed_form`, `ready_for_search`, `ready_for_coordinate_evaluation`) and ready-to-run `commands` for missing model packages. |
-| `/api/local-compute` | `region_count`, `radius_mm`, `mode` | Counts: 1, 2, 3, 4, 6. Radius: 15–80 mm in steps of 5. Mode: `whole_surface`, `low_hair`, or `preset`. Optional `electrode_count`, `allocation_mode`, `objective_mode`, `noise_model`, `data_prior`. |
+| `/api/local-compute` | `region_count`, `radius_mm`, `mode` | Counts: 1, 2, 3, 4, 6. Radius: 15–80 mm in steps of 5. Mode: `whole_surface`, `low_hair`, or `preset`. Optional `electrode_count`, `allocation_mode`, `objective_mode`, `noise_model`, `data_prior`, `min_spacing_mm`, `seed_index`. |
 | `/api/source-reception`, legacy | `record_id`, `brain_region`, `waveform`, `artifact_scale`, `seed` | No `mode` field. Record is a lowercase 64-character hexadecimal identifier. |
 | `/api/source-reception`, version 2 | `record_id`, `mode`, mode-specific source field, `waveform`, `artifact_scale`, `seed` | Mode selects exactly one source field, described below. Optional `region_definition` must equal `dk40-six-roi-v1`. |
-| `/api/design-evaluation` | `action`, `design`, `radius_mm`, `seed` | Action: `evaluate` or `perturb`. Perturbation radius: 3, 6, 10 mm. Seed: integer 0–9999. |
+| `/api/local-compute/capacity` | the `/api/local-compute` request | Answers how many electrodes each region holds at the request's `min_spacing_mm`; reads and writes nothing else (below). |
+| `/api/radius-sweeps`, create and preview | `electrode_counts`, `radii_mm`, `regions` | Python service only (below). Counts: 1–7 of the radius counts; radii: 1–14 of the radius values; regions: 1–36 sets, each `{mode, region_count, mask_codes}` of the radius rules. Optional `title`, `notes`, `data_priors` (1–4, `null` the area prior), `seed_indices` (1–10 of 0–9, `[0]` when absent), `noise_model`, `allocation_mode`, `objective_mode`, `min_spacing_mm`. At most 500 combinations. No other fields. |
+| `/api/design-evaluation` | `action`, `design`, `radius_mm`, `seed` | Action: `evaluate` or `perturb`. Perturbation radius: 3, 6, 10 mm. Seed: integer 0–9999. Optional `min_spacing_mm`. |
 | `/api/electrode-editor`, preparation | `action`, `parent_id` | Action: `prepare`. Parent is a lowercase 64-character hexadecimal identifier. |
 | `/api/electrode-editor`, evaluation | `action`, `parent_id`, `parent_digest`, `seed`, `slots` | Action: `evaluate`. Parent identity and digest are lowercase 64-character hexadecimal identifiers. Seed: 2026. Slots: one per parent electrode, 8 to 64. |
-| `/api/robustness-studies` | `protocol`, `design`, `cases` | Protocol: `noise_seeds`, `grid_displacements` or `heads`. 1–12 cases of `seed` and `radius_mm`, plus `head_id` in a cross-head study. Optional `title`, `notes`, `noise_model`, `conductivity_scenario`. |
+| `/api/robustness-studies` | `protocol`, `design`, `cases` | Protocol: `noise_seeds`, `grid_displacements` or `heads`. 1–12 cases of `seed` and `radius_mm`, plus `head_id` in a cross-head study. Optional `title`, `notes`, `noise_model`, `conductivity_scenario`, `min_spacing_mm`. |
 | `/api/projects`, create | `title`, `owner_name` | Optional `notes`. Title at most 200, name at most 120, notes at most 8000 UTF-16 units, without control characters other than tab and line breaks; title and name not blank. Texts are trimmed. No other fields. |
 | `/api/projects/<id>`, change | `revision` and at least one of `title`, `owner_name`, `notes`, `workflow` | `revision` is the project's current revision, a positive safe integer. `workflow`: `reference_entry_id`, `candidate_entry_id` (saved layouts of the project, or `null`) and `comparison_href` (`null` or a `/decision?` link of at most 4096 units naming both layouts' records with `a` and `b`, and optionally `ar`, `thresholdMode`, `sensitivity`, `localization`, `p90`). |
 | `/api/projects/<id>/entries`, attach | `revision`, `kind`, `record_id` or `receipt_id` | Kind: `layout`, `editor` (with `record_id`, a lowercase 64-character hexadecimal identifier) or `source` (with `receipt_id`, a completed signal task). Optional `annotation_id` (a layout's electrode-name annotation), `title`, `notes`. A layout has 8 to 64 electrodes; a design evaluation of fewer than 64 is an entry since plan 0005 slice 4, and its annotation has one name per point. |
@@ -61,6 +63,61 @@ requests keep their original cache keys:
   `"composite"` (joint mutual-information and dictionary confusion-margin objective).
 
 Other fields are rejected.
+
+Since plan 0005 slice 9 radius, design-evaluation and robustness-study requests
+also accept `min_spacing_mm`, the layout's minimum chord distance between
+electrode centres: `4` (the default), `6`, `8`, `10` or `12`. Absent, `null` and
+`4` are omitted from canonical output, so every earlier request keeps its
+canonical JSON and key; another allowed value is the last key of a radius or
+design-evaluation request and follows `conductivity_scenario` in a study, which
+copies it into each case. Anything else is refused with
+`最小电极间距只支持4、6、8、10、12 mm`. The frozen Node host refuses the field
+(`tests/schema_parity/divergences.json`). The radius search places electrodes at
+least that far apart (its seed excludes the field; provenance records
+`minimum_chord_spacing_mm` and `search_seed_excludes_min_spacing_mm`). A design
+evaluation checks the coordinates against it after the design's own 4 mm rule
+(`最小直线点距需达到{s} mm`), keeps it after surface projection and in every
+offset trial, and screens a layout mapped to another head at three quarters of
+it (3 mm at 4 mm; the standard64 reference keeps 3 mm). Its library record has
+`spacing_mm`, as a radius record has (`4` when the request has none); a radius
+record's title adds ` · 最小间距{s} mm`. The electrode editor keeps the spacing
+of its parent: a radius record's `min_spacing_mm`, else 4 mm.
+
+Since plan 0005 slice 12 a radius request also accepts `seed_index`, the search
+seed and localization noise stream: an integer `0` (the default) to `9`. Absent,
+`null` and `0` are omitted from canonical output, so every earlier request keeps
+its canonical JSON and key; `1`–`9` (`1.0` is `1`) is the last key, after
+`min_spacing_mm`. Anything else (a string, a boolean, `1.5`, `-1`, `10`) is
+refused with `搜索种子编号只支持0–9的整数`. The frozen Node host refuses the
+field (`tests/schema_parity/divergences.json`). The index enters the search
+seed (which the electrode count and the spacing do not), and the layout and the
+standard64 reference are localized with noise stream `2026090901 + index`; the
+provenance records `search_seed`, `localization_noise_seed` and, for a non-zero
+index, `seed_index`, and the worker echoes the request with it. A radius record
+keeps the index in its `request` alone (no member of its own) and its title adds
+` · 搜索种子{n}`. Such a record is an electrode-editor parent and a
+signal-simulation layout as a seed-0 one is.
+
+`POST /api/local-compute/capacity` takes the body of a radius lookup and answers
+`200` with `{spacing_mm, radius_mm, available, verdict, message, regions,
+total}`: `regions` lists `{site, required, lower, upper}` per region in the
+submitted (catalog) order, `site` a mask code or the free mode, `required` the
+balanced count or `null` under adaptive allocation, `lower` a count one region
+of that site can be built with and `upper` a count none can exceed (`null` at 64
+or more), from `configs/radius_capacity.json`
+(`scripts/build_radius_capacity.py`); `total` is `{required, lower, upper}` over
+the regions. `verdict` is `regions_fit` (every region on its own has room for
+its share), `uncertain` (the regions need more than the table's construction
+placed) or `refused`, with the refusal's `message`. Only `refused` is certain:
+the bounds are per site, so under `regions_fit` too the search may construct no
+layout (the regions keep the spacing between them and their common radius
+shrinks when they would touch; FL + FR at 60 mm, 10 mm and 64 electrodes is
+`regions_fit` and finds none). A 4 mm request, or a root
+whose bank and surface-admission pointers differ from those the table names, is
+`available: false` with `verdict`, `message` and `total` `null` and no
+`regions`. A request the normalizer refuses is `400`. A radius submission the
+table refuses is `400` with the same message (`最小间距10 mm、半径20 mm时，AL区最多容纳10个电极（容量上界），本次需要11个。…`);
+a lookup is never refused, and no 4 mm request is.
 
 Radius and design-evaluation requests also accept an optional `noise_model`.
 Absent means the production model, independent equal-variance electrode noise;
@@ -274,6 +331,15 @@ states include `queued`, `running`, `cancelling`, `completed`, `failed`,
 connection state is tracked separately from these backend states. The extraction
 does not merge the result formats or rewrite historical records.
 
+A radius task run by the warm worker of a sweep (plan 0005 slice 11, Python
+only) has the same job record with one member more, `worker: {mode: "serve",
+reused, served}` (`reused` when its process had already computed a request,
+`served` the request's ordinal in that process), and its first message is
+`复用已加载的本地前向矩阵` when reused. Every other radius task's record is
+unchanged. The result is that of a worker started for the request alone except
+`elapsed_seconds`, `total_elapsed_seconds` and
+`diagnostics.dictionary_margin_proxy.elapsed_seconds`.
+
 The library listing (`GET /api/local-compute/library`) lists each saved coordinate
 evaluation without its layout and with `request: null`. Since plan 0005 slice 4,
 the row of an evaluation of 8 to 63 points also carries `electrode_count`, its
@@ -300,6 +366,99 @@ the v1 engine's `reference`) name the candidate's rules. The frozen Node host an
 v1 requests take 64-point layouts only: v1's context is Node's, so it takes a K
 search and its worker then fails the job, and it refuses a K evaluation with
 Node's message. The interface sends v2 requests only.
+
+## Radius sweeps (Python service only)
+
+Plan 0005 slice 11. A sweep runs the product of a few values of the radius
+search's parameters as radius-search tasks of the local user, one after another,
+through the workspace queue. The frozen Node host has no sweeps; the format
+`radius-sweep` is in `registry.SERVICE_FORMATS`, outside the parity table
+(`POST /api/normalize/radius-sweep` gives its canonical input, and the OpenAPI
+document describes it as a Python-only diagnostic format).
+
+| Method and path | Body | Answer |
+| --- | --- | --- |
+| `GET /api/radius-sweeps` | | `200` `{schema: "eeglayoutlab-radius-sweeps/1", sweeps}`: per sweep `{id, title, status, created_at, updated_at, finished_at, counts, last_error}`, newest first, then `{id, status: "unreadable"}` for a record that fails its checks |
+| `POST /api/radius-sweeps/preview` | the sweep input | `200` `{preview: {input, counts, runs}}`; writes nothing |
+| `POST /api/radius-sweeps` | the sweep input | `201` `{sweep}`; the sweep starts at once |
+| `GET /api/radius-sweeps/<id>` | | `200` `{sweep}` |
+| `POST /api/radius-sweeps/<id>/cancel` | `{}` | `200` `{sweep}` (`cancelling` while its submitted run ends, else `cancelled`) |
+| `POST /api/radius-sweeps/<id>/resume` | `{}` | `200` `{sweep}` of a `paused` sweep, now `running` |
+| `DELETE /api/radius-sweeps/<id>` | | `200` `{deleted: id}`; an unreadable record can be deleted |
+
+`<id>` is a lowercase UUID 4. Bodies are JSON (`415` otherwise) of at most 64 KiB
+(`413` `配置过大`); a query string, another method or another operation is
+refused with `不支持的扫描操作` (`400` or `405`). The writes need the session
+cookie, the same origin and `X-EEG-Compute-Token`, as every write does.
+
+The input. `electrode_counts` (1–7 of 8, 12, 16, 24, 32, 48, 64) and `radii_mm`
+(1–14 of 15–80 in steps of 5) are deduplicated and sorted. `regions` (1–36) are
+radius-request region sets: a preset `{mode: "preset", region_count,
+mask_codes}` (its codes put in catalog order, repeats kept) or a free mode
+`{mode, region_count}` (`mask_codes` absent or `[]`). `data_priors` (1–4; `null`
+the area prior, else a data-prior object of the radius request) and `regions`
+are deduplicated by their canonical JSON text, the first kept in place.
+`seed_indices` (plan 0005 slice 12) is 1–10 search seed indices of 0–9 (`1.0`
+is `1`), deduplicated and sorted; absent or `null` it is `[0]`, the input of
+slice 11, and the canonical input always has it. Anything else is refused with
+`种子编号列表须为0–9中的1–10个值`; the seeds count towards the 500
+combinations. `noise_model`, `allocation_mode`, `objective_mode`
+and `min_spacing_mm` are shared by every run and canonical as in the radius
+request (refused with its messages; a noise model with a data prior is refused
+with `数据先验已包含噪声结构，不能同时选择噪声模型`). `title` is trimmed, at most
+200 UTF-16 units, `布局扫描` when blank or absent; `notes`, kept as sent, at most
+2000 (`扫描标题或备注无效` otherwise). More than 500 combinations after
+deduplication, invalid ones included, is refused with
+`组合数为{n}，超过500个上限；请减少取值`.
+
+Runs. The runs are listed priors outermost, then region sets, electrode counts,
+radii and seeds; each is `{index, axes: {electrode_count, radius_mm, region_set,
+data_prior, seed_index}, request, key, capacity, status, message, ...}`.
+`request` is the canonical radius request and `key` its request key; a run's
+request carries its `seed_index` when it is not `0`, so a seed-0 run has the key
+of the same search submitted on its own or by a sweep of slice 11; a
+combination the radius normalizer refuses is `invalid` with its message and
+`request` and `key` `null`. `capacity` is the `/api/local-compute/capacity`
+answer for the request, and a `refused` verdict makes the run `refused` with its
+message. In a preview each run also says whether its key's record is `stored`,
+and `counts` gives `{total, invalid, refused, pending, stored}`. Creation
+refuses an input whose runs are all invalid or refused with `400`
+`所有组合都无法计算（配置无效或超出容量）；请调整取值`.
+
+The sweep. `{sweep}` is the record of `contracts/project-formats.md` plus
+`counts` (`total` and one count per run status) and `current`: `null`, or for
+the run being computed `{index, receipt_id, status, stage, progress, message}`.
+A sweep is `running`, `paused`, `cancelling`, `completed` or `cancelled`. A run
+is `invalid`, `refused`, `pending`, `submitted`, `completed`, `no_layout`,
+`failed`, `timeout` or `cancelled`; an ended run has `receipt_id`, `cached`
+(its record existed), `worker_reused` (computed by an already loaded worker;
+`null` when cached), `summary` (of a completed result: `layout_id`,
+`electrode_count`, the four scores, `median_mm`, `p90_mm`, `union_area_cm2`,
+`common_graph_radius_mm`, `minimum_chord_distance_mm`, `elapsed_seconds`),
+`submitted_at`, `finished_at` and `wall_seconds`. A paused sweep has
+`last_error` `{code, message}` with `code` `queue_unavailable` (the queue refused
+work, its message), `unconfirmed` (`提交结果未确认；继续时会先核对队列记录`) or
+`write_failed` (`扫描记录写入失败，扫描已暂停；请检查工作区后继续`); a sweep whose
+code identity changed is `completed` with `identity_changed`
+(`扫描建立后模型或代码已更新；请新建扫描`) and those runs `failed`.
+
+Refusals: `404` `扫描不存在`; `409` `扫描记录未通过完整性检查` (an unreadable record),
+`另一个扫描正在运行；请等待它完成或取消后再新建` (one sweep runs at a time; a sweep
+whose record still says `running` or `cancelling` after a failed write counts as
+running, and a create or resume first writes it again),
+`工作区最多保存100个扫描；请先删除不需要的扫描`, `正在运行的扫描不能删除；请先取消`,
+`只有已暂停的扫描可以继续` and `扫描已结束` (cancel of a finished sweep); `413`
+`配置过大` (a record above 2 MiB); `503` the queue's maintenance message
+(`--cache-only`) for a create or resume, and `计算服务正在重启` while the service
+stops. Every error has `{error, code}` with the transport codes above.
+
+Scheduling. A sweep submits its lowest pending run only when none of its runs is
+`submitted`, so a task the user submits waits for at most one sweep run; the
+radius task is the one `/api/local-compute` would run for that request (same key
+and records), and a stored result ends the run at once. A full queue (`429`) is
+asked again 5 s later. A restart resumes a `running` or `cancelling` sweep and
+submits again a run the restart interrupted; a `submitted` run without a receipt
+is looked up by key.
 
 ## Shared library visibility (legacy Node host)
 

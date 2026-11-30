@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { curateLibrary, redactHomePaths, showcaseCommunityRecords, showcaseHealth, showcaseDisplayCopy, showcaseTarget, SHOWCASE_DATA_SCHEMA as WRITTEN_SCHEMA } from './build-showcase-data.mjs';
+import { curateLibrary, redactHomePaths, showcaseCommunityRecords, showcaseHealth, showcaseDisplayCopy, showcaseSweeps, showcaseTarget, SHOWCASE_DATA_SCHEMA as WRITTEN_SCHEMA } from './build-showcase-data.mjs';
 import { SHOWCASE_INSTALL_URL, SHOWCASE_INSTALL_ZH_URL, showcaseInstallHref } from '../lib/showcase.ts';
 import { installShowcaseApi, showcaseFile, showcaseRefusal, SHOWCASE_DATA_SCHEMA, SHOWCASE_READ_ONLY_CODE } from '../lib/showcase-api.ts';
 import { guideStepHref } from '../lib/usage-guide.ts';
@@ -13,6 +13,8 @@ import { parseDesign, restoreDesignEvaluation } from '../lib/design-decision.ts'
 import * as decision from '../lib/design-decision.ts';
 import * as taskClient from '../client/task-client.ts';
 import { readRecordLabels, withRecordLabel } from '../client/record-labels.ts';
+import { listSweeps } from '../client/sweeps.ts';
+import { listRobustnessStudies } from '../client/robustness.ts';
 import * as displayCopies from '../lib/showcase-display-copy.ts';
 import { NOISE_MODEL_PRESETS, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import { safeReturnHref } from '../lib/ui-language.ts';
@@ -240,6 +242,25 @@ void test('the committed curation names records the committed data includes', as
   for (const record of published.records) assert.ok(index.paths.includes(`/api/local-compute/library/${record.id}`), record.id);
   const text = await Promise.all(index.paths.map((path) => readFile(new URL(`../showcase/api/${path.slice('/api/'.length)}.json`, import.meta.url), 'utf8')));
   assert.ok(!text.some((body) => /\/Users\/|\/home\/|\/private\/var\//.test(body)), 'no local path is published');
+});
+
+void test('the lists the design and robustness pages read on load answer empty from the committed data', async (t) => {
+  assert.deepEqual(showcaseSweeps(), { schema: 'eeglayoutlab-radius-sweeps/1', sweeps: [] });
+  const origin = 'https://showcase.example';
+  const network = async (input) => {
+    const url = String(input);
+    if (!url.startsWith('/showcase-api/')) return new Response('missing', { status: 404 });
+    try { return new Response(await readFile(new URL(`../showcase/api/${url.slice('/showcase-api/'.length)}`, import.meta.url)), { headers: { 'Content-Type': 'application/json' } }); }
+    catch { return new Response('missing', { status: 404 }); }
+  };
+  const saved = { window: globalThis.window, document: globalThis.document, fetch: globalThis.fetch };
+  globalThis.window = { fetch: network, location: { href: `${origin}/design`, origin } };
+  globalThis.document = { documentElement: { lang: 'en' } };
+  t.after(() => { globalThis.window = saved.window; globalThis.document = saved.document; globalThis.fetch = saved.fetch; });
+  installShowcaseApi();
+  globalThis.fetch = window.fetch;
+  assert.deepEqual(await listSweeps(), []);
+  assert.deepEqual(await listRobustnessStudies(), { studies: [] });
 });
 
 void test('in the showcase the guide opens the page of each step, except the workspace home it leaves out', async () => {

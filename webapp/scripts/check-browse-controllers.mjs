@@ -10,10 +10,11 @@ import * as layoutPages from '../lib/layout-page.ts';
 import * as recordLabels from '../lib/i18n/records.ts';
 import * as librarySearch from '../lib/library-search.ts';
 import { preserveResultsContext } from '../lib/results-library.ts';
-import { inCatalogOrder, requestKey } from '../lib/local-compute.ts';
+import { inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES } from '../lib/local-compute.ts';
 import { exactScenarioPreset } from '../lib/scenario-presets.ts';
 import { MASK_NAMES, protocolName } from '../lib/ui-language.ts';
 import { SOURCE_REGIONS } from '../lib/source-regions.ts';
+import * as spacing from '../lib/spacing.ts';
 
 const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value });
 const protocol = { anatomical_preset_matrix: { 2: [{ masks: ['PL', 'PR'] }] } };
@@ -39,8 +40,8 @@ async function controller(t, feature, search, fetchSource) {
     // The record labels are read through their own route (check-record-labels.mjs); here the library reads alone.
     imports: { apiJson, readLibrary: options => apiJson('/api/local-compute/library', options),
       readLibraryRecord: (id, options) => apiJson('/api/local-compute/library/' + id, options), saveRecordLabel: async () => null,
-      exactScenarioPreset, inCatalogOrder, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, presetIdFor: noiseModelId, ...workflow, ...placements, ...catalog, ...layoutPages, ...recordLabels, ...librarySearch, preserveResultsContext, requestKey,
-      MASK_NAMES, protocolName, SOURCE_REGIONS, useLanguage: () => ({ tx, locale: 'en' }) },
+      exactScenarioPreset, inCatalogOrder, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, presetIdFor: noiseModelId, ...workflow, ...placements, ...catalog, ...layoutPages, ...recordLabels, ...librarySearch, preserveResultsContext, requestKey, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES,
+      MASK_NAMES, protocolName, SOURCE_REGIONS, ...spacing, useLanguage: () => ({ tx, locale: 'en' }) },
     globals: { window, document: { getElementById: () => null }, fetch: (url, options) => {
       calls.push({ url, options }); return fetchSource(url, options, calls.length);
     } },

@@ -56,8 +56,9 @@ class DesignEvaluationTests(unittest.TestCase):
                 'reference_xyz_mm': xyz + 250, 'reference_leadfield_v_per_am': np.zeros((64, 4352)),
                 'dictionary_source_count': np.array(4096), 'source_area_weights': np.ones(4096), 'source_xyz_mm': np.zeros((4096, 3)),
                 'generation_xyz_mm': np.zeros((256, 3)), 'generation_area_weights': np.ones(256)}
-        def head_space(root, head_id, points, data, progress):
+        def head_space(root, head_id, points, data, progress, spacing_mm):
             assert_array_equal(points, xyz + .5)
+            assert spacing_mm == 4  # the request's minimum spacing (plan 0005 slice 9), 4 mm by default
             raise Reached
         forbidden = AssertionError('Ernie field computed for a head request')
         with patch.object(de, 'load_bank', return_value=(data, {'sha256': 'b' * 64}, {})), \

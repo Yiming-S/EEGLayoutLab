@@ -13,6 +13,11 @@ and score each trial with the same definitions (``fixed_estimator_retention`` wi
 K-1 candidate contrasts against the 63 of the reference). Session robustness uses
 protocol ``standard/1`` at 64 electrodes and ``standard/2`` for K < 64
 (``design_robustness``, plan 0005 decision K5), with the K-row engine below.
+
+A request may name the layout's minimum electrode spacing (``min_spacing_mm``: 6,
+8, 10 or 12 mm; 4 mm when it is left out, plan 0005 slice 9). The coordinates,
+their surface projections and the offset trials keep at least that spacing, and
+the cross-head screen requires 0.75 of it.
 """
 from __future__ import annotations
 import json
@@ -39,7 +44,9 @@ from compact_eeg.surface_admissibility import load_admissibility
 
 
 REQUIRED_FIELDS = {'action', 'design', 'radius_mm', 'seed'}
-OPTIONAL_FIELDS = {'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior'}
+OPTIONAL_FIELDS = {'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior', 'min_spacing_mm'}
+DEFAULT_SPACING_MM = 4
+NONDEFAULT_SPACINGS_MM = (6, 8, 10, 12)  # plan 0005 slice 9 (decision K8)
 MINIMUM_ELECTRODES = 8
 MINIMUM_REGION_ELECTRODES = 2
 
@@ -67,6 +74,8 @@ def validate_request(raw):
         from .data_prior import canonical
         if canonical(raw['data_prior']) != raw['data_prior'] or 'noise_model' in raw or 'head_id' in raw:
             raise ValueError('data_prior must be canonical; it replaces noise_model and applies to the Ernie head only')
+    if 'min_spacing_mm' in raw and (type(raw['min_spacing_mm']) is not int or raw['min_spacing_mm'] not in NONDEFAULT_SPACINGS_MM):
+        raise ValueError('min_spacing_mm must be one of 6, 8, 10, 12 when provided; omit for 4 mm default')
     d = raw['design']
     if not isinstance(d, dict) or d.get('schema') != 'eeg-electrode-design/1' or d.get('coordinate_system') != 'ernie_native_mm' or d.get('unit') != 'mm':
         raise ValueError('Requires Ernie native millimetre coordinates')
@@ -86,9 +95,15 @@ def validate_request(raw):
             raise ValueError('Region allocation must be balanced and zero-based')
     if raw['action'] not in ('evaluate', 'perturb') or type(raw['radius_mm']) is not int or raw['radius_mm'] not in (3, 6, 10) or type(raw['seed']) is not int or not 0 <= raw['seed'] <= 9999:
         raise ValueError('Unsupported evaluation action, displacement or seed')
-    if float(pdist(xyz).min()) < 4 - 1e-7:
-        raise ValueError('最小直线点距需达到4 mm；请修改坐标后计算。')
+    spacing = request_spacing_mm(raw)
+    if float(pdist(xyz).min()) < spacing - 1e-7:
+        raise ValueError(f'最小直线点距需达到{spacing} mm；请修改坐标后计算。')
     return raw
+
+
+def request_spacing_mm(request):
+    """The minimum electrode spacing of a validated request in millimetres: 4 unless ``min_spacing_mm`` is given."""
+    return request.get('min_spacing_mm', DEFAULT_SPACING_MM)
 
 
 def _check_subset_design(xyz, labels):
@@ -280,14 +295,15 @@ def scenario_fields(root, tables, points, data, h, hb, candidate_ids=None):
     return true[64:], true[:64], qa
 
 
-def head_space(root, head_id, ernie_points, data, progress):
+def head_space(root, head_id, ernie_points, data, progress, spacing_mm=DEFAULT_SPACING_MM):
     """Fields, sources and positions of a layout mapped onto an additional head package.
 
     The layout and the standard64 reference use the same mapping (barycentric
     interpolation of Ernie scalp vertices mapped through MNI, then projection).
     Layout electrodes must pass head_package.layout_screen on that head (within
-    10 mm of its scalp, on admissible triangles, at least 3 mm apart); the mapped
-    reference normalizes every score, so it must pass the same screen. Corners
+    10 mm of its scalp, on admissible triangles, at least 3 mm apart, or 0.75 of
+    the layout's minimum spacing when it is wider than 4 mm); the mapped
+    reference normalizes every score, so it must pass the same screen at 3 mm. Corners
     with zero barycentric weight do not count: a point on a vertex or an edge is
     judged and superposed by the vertices that carry it, as in scenario_fields.
     """
@@ -306,8 +322,10 @@ def head_space(root, head_id, ernie_points, data, progress):
     mapped = head_package.map_points(ernie_points, data['_surface_vertices_mm'], data['_surface_faces'],
                                      package.mapping['ernie_scalp_to_head_mm'], package.scalp['vertices_mm'], package.scalp['triangles'])
     rows = head_package.supporting_rows(mapped['vertex_rows'], mapped['barycentric_weights'])
+    floor = head_package.LAYOUT_SPACING_FRACTION * spacing_mm  # 3.0 at the 4 mm default
     screened, spacing, projection, passes = head_package.layout_screen(eligible, rows, mapped['projected_mm'],
-                                                                       mapped['mapping_projection_mm'])
+                                                                       mapped['mapping_projection_mm'],
+                                                                       minimum_spacing_mm=floor)
     screened = screened and bool(np.isin(rows, table.vertex_indices).all())
     if not (passes and screened):  # thresholds live in layout_screen; the message names the first failed test
         if projection > head_package.LAYOUT_PROJECTION_LIMIT_MM:
@@ -316,7 +334,7 @@ def head_space(root, head_id, ernie_points, data, progress):
         if not screened:
             raise ValueError(f'布局映射到头模 {head_id} 后，有电极落在外部曝光筛选未通过的面片；该布局在此头模上不评价。')
         shown = np.floor(spacing * 100 + 1e-9) / 100
-        raise ValueError(f'布局映射到头模 {head_id} 后最小电极间距为 {shown:.2f} mm，低于3 mm；该布局在此头模上不评价。')
+        raise ValueError(f'布局映射到头模 {head_id} 后最小电极间距为 {shown:.2f} mm，低于{floor:g} mm；该布局在此头模上不评价。')
     h = table.superpose(rows, mapped['barycentric_weights'])
     hb = table.superpose(package.mapping['reference_vertex_rows'], package.mapping['reference_weights'])
     if not (np.all(np.isfinite(h)) and np.all(np.isfinite(hb))):
@@ -382,7 +400,7 @@ def load_bank(root):
     return data, p, report
 
 
-def candidate_projector(vertices, faces, data):
+def candidate_projector(vertices, faces, data, spacing_mm=DEFAULT_SPACING_MM):
     """Admission, registration-distance and spacing checks for requested surface points."""
     import cortech
     def project_candidate(requested):
@@ -393,8 +411,8 @@ def candidate_projector(vertices, faces, data):
         distances = np.linalg.norm(requested - projected, axis=1)
         if distances.max() > 2:
             raise ValueError(f'坐标距Ernie表面最大{distances.max():.2f} mm，超过2 mm。请先完成配准。')
-        if pdist(projected).min() < 4 - 1e-7:
-            raise ValueError('表面投影后的电极点距小于4 mm。')
+        if pdist(projected).min() < spacing_mm - 1e-7:
+            raise ValueError(f'表面投影后的电极点距小于{spacing_mm} mm。')
         return projected
     return project_candidate
 
@@ -439,7 +457,7 @@ def source_exceptions(model):
     return np.flatnonzero(model.source_qa_arrays['containing_tissue_tag_or_minus_one'] == -1).tolist()
 
 
-def ernie_projection(root, points, data, progress):
+def ernie_projection(root, points, data, progress, spacing_mm=DEFAULT_SPACING_MM):
     """New coordinates of a head request: table_field's Ernie gate and projections, no Ernie field.
 
     The head package supplies every field, so no Ernie table or FEM is read;
@@ -448,7 +466,7 @@ def ernie_projection(root, points, data, progress):
     from . import scalp_node_table
     progress(.12, '读取Ernie头皮表面，检查坐标到表面的投影')
     vertices, faces, head_hashes = ernie_scalp(root, data)
-    projected = candidate_projector(vertices, faces, data)(points)
+    projected = candidate_projector(vertices, faces, data, spacing_mm)(points)
     projection = scalp_node_table.project(vertices, faces, np.vstack([data['reference_xyz_mm'], projected]))
     if projection['distances_mm'].max() > 1e-5:
         raise ValueError('Native surface re-projection moved fixed reference coordinates')
@@ -458,7 +476,7 @@ def ernie_projection(root, points, data, progress):
     return actual, float(np.linalg.norm(points - actual, axis=1).max()), qa
 
 
-def table_field(root, points, data, pointer, bank_report, progress, table=None):
+def table_field(root, points, data, pointer, bank_report, progress, table=None, spacing_mm=DEFAULT_SPACING_MM):
     """Superpose verified scalp-node rows along native_field's projection path and QA.
 
     No volume mesh or FEM solve is loaded. Each electrode's row is the
@@ -469,7 +487,7 @@ def table_field(root, points, data, pointer, bank_report, progress, table=None):
     started = time.perf_counter()
     progress(.12, '读取Ernie头皮表面，检查坐标到表面的投影')
     vertices, faces, head_hashes = ernie_scalp(root, data)
-    projected = candidate_projector(vertices, faces, data)(points)
+    projected = candidate_projector(vertices, faces, data, spacing_mm)(points)
     manifest = json.loads((root / pointer['path']).parents[2].joinpath('run_manifest.json').read_text())
     if head_hashes != manifest['identity']['head_hashes']:
         raise ValueError('新位置FEM头模与参照前向库不一致；需先统一头模和参照库。')
@@ -494,7 +512,8 @@ def table_field(root, points, data, pointer, bank_report, progress, table=None):
     return field[64:], actual, float(np.linalg.norm(points - actual, axis=1).max()), qa
 
 
-def native_field(root, points, data, pointer, bank_report, progress, *, reception_publisher=None):
+def native_field(root, points, data, pointer, bank_report, progress, *, reception_publisher=None,
+                 spacing_mm=DEFAULT_SPACING_MM):
     """Direct FEM for all requested points, no montage interpolation."""
     # This loader enforces the frozen head mesh, mapping and conductivity hashes.
     from .head_model import load_head
@@ -504,7 +523,7 @@ def native_field(root, points, data, pointer, bank_report, progress, *, receptio
     mesh, cond, vertices, faces, mapping, head_hashes = load_head(root)
     if not np.array_equal(faces, data['_surface_faces']) or not np.allclose(vertices, data['_surface_vertices_mm'], rtol=0, atol=1e-9):
         raise ValueError('Native and screened surface indexing differ')
-    project_candidate = candidate_projector(vertices, faces, data)
+    project_candidate = candidate_projector(vertices, faces, data, spacing_mm)
     projected = project_candidate(points)
     sources, normals = frozen_sources(root, pointer, bank_report, data, head_hashes)
     preparing_reception = False
@@ -585,6 +604,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
     tables = scenario_tables(root, scenario) if scenario is not None else None
     d = request['design']; xyz = np.asarray(d['xyz_mm']); labels = np.asarray(d['region_indices'])
     k = len(xyz)  # 8..64 electrodes; the standard64 reference keeps its 64 rows
+    spacing = request_spacing_mm(request)  # 4 mm unless the request names the layout's spacing
     bank_xyz = data['candidate_xyz_mm']; hc = data['candidate_leadfield_v_per_am']; hb = data['reference_leadfield_v_per_am']
     n = int(data['dictionary_source_count']); weights = data['source_area_weights']
     if n != 4096 or len(data['generation_xyz_mm']) != 256:
@@ -608,26 +628,28 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         projection_max = float(np.linalg.norm(projected - xyz, axis=1).max())
     elif head_id is not None:
         # The head package supplies every field below; only the Ernie surface gate runs here.
-        projected, projection_max, qa = ernie_projection(root, xyz, data, progress)
+        projected, projection_max, qa = ernie_projection(root, xyz, data, progress, spacing)
     else:
         from . import scalp_node_table
         if scalp_node_table.available(root):
             # A published table replaces the per-request solve; an invalid table is an error, not a fallback.
             h, projected, projection_max, qa = table_field(root, xyz, data, pointer, bank_report, progress,
-                                                           table=None if tables is None else tables[1])
+                                                           table=None if tables is None else tables[1],
+                                                           spacing_mm=spacing)
             mode = 'scalp_node_table'
         elif k == 64:
             from .reception_forward_provider import design_forward_session
             with design_forward_session(root, xyz) as publish:
                 h, projected, projection_max, qa = native_field(root, xyz, data, pointer, bank_report, progress,
-                                                               reception_publisher=publish)
+                                                               reception_publisher=publish, spacing_mm=spacing)
             mode = 'direct_fem'
         else:
             # Signal simulation takes 64 candidate channels, so nothing is published for it; the
             # design solve still holds the native lock that serializes direct FEM.
             from .reception_forward_provider import CACHE_RELATIVE_ROOT, _native_lock
             with _native_lock(Path(root).resolve() / CACHE_RELATIVE_ROOT):
-                h, projected, projection_max, qa = native_field(root, xyz, data, pointer, bank_report, progress)
+                h, projected, projection_max, qa = native_field(root, xyz, data, pointer, bank_report, progress,
+                                                               spacing_mm=spacing)
             mode = 'direct_fem'
     prior = request.get('data_prior')
     if prior is not None:
@@ -643,7 +665,8 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
     source_sets = (data['source_xyz_mm'], data['generation_xyz_mm'], generation_weights)
     if head_id is not None:
         # Every quantity below comes from the head package; evaluated_xyz_mm stays the Ernie layout.
-        h, hb, candidate_xyz, reference_xyz, weights, source_sets, head_qa = head_space(root, head_id, projected, data, progress)
+        h, hb, candidate_xyz, reference_xyz, weights, source_sets, head_qa = head_space(root, head_id, projected, data, progress,
+                                                                                        spacing)
         qa = {**qa, 'head': head_qa}
         mode = 'head_scalp_node_table'
     def field_engine(field, xyz):
@@ -698,8 +721,8 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
             progress(.87 + i * .025, f'网格位置偏移 {i + 1}/4')
             chosen, trial = displaced_indices(xyz, labels, bank_xyz, request['radius_mm'], np.random.default_rng(np.random.SeedSequence([request['seed'], i])), data['_allowed_bank'])
             trial.update(index=i, status='completed')
-            if trial['minimum_chord_distance_mm'] < 4 - 1e-7:
-                trial.update(status='geometry_rejected', message='偏移后点距小于4 mm', field_relative=None, fixed_estimator_field_relative=None)
+            if trial['minimum_chord_distance_mm'] < spacing - 1e-7:
+                trial.update(status='geometry_rejected', message=f'偏移后点距小于{spacing} mm', field_relative=None, fixed_estimator_field_relative=None)
             else:
                 # K displaced rows, scored as the nominal layout is (rows 0..K-1 of layout_engine, count=K).
                 changed = hc[chosen, :n]

@@ -16,7 +16,7 @@ from schema_parity_support import CASES, FORMATS, ROOT, body_bytes, case_id, exp
 require('fastapi')
 require('httpx')
 
-from eeglayoutlab.schemas.registry import REQUEST_FORMATS  # noqa: E402
+from eeglayoutlab.schemas.registry import REQUEST_FORMATS, SERVICE_FORMATS  # noqa: E402
 from eeglayoutlab.server.app import MAX_BODY_BYTES  # noqa: E402
 from eeglayoutlab.server.openapi import openapi_document, openapi_text  # noqa: E402
 from service.service_support import docs_site, loopback_client, make_app, static_export  # noqa: E402
@@ -164,11 +164,14 @@ def test_openapi_lists_every_format_without_framework_validation_errors():
     assert document['openapi'] == '3.1.0' and document['info']['version'] == '1'
     text = json.dumps(document)
     assert '"422"' not in text and 'HTTPValidationError' not in text
-    for format in REQUEST_FORMATS.values():
+    # Plan 0005 slice 11: the Python-only formats are documented as the others are.
+    assert not set(SERVICE_FORMATS) & set(REQUEST_FORMATS)
+    for format in (*REQUEST_FORMATS.values(), *SERVICE_FORMATS.values()):
         operation = document['paths'][f'/api/normalize/{format.name}']['post']
         assert operation['requestBody']['content']['application/json']['schema'] == {'$ref': f'#/components/schemas/{format.schema_name}'}
         assert format.schema_name in document['components']['schemas']
         assert sorted(operation['responses']) == ['200', '400', '413', '415']
+        assert ('Reproduces' in operation['description']) == bool(format.node)
     assert document['components']['schemas']['SpatialNoise']['properties']['rho']['const'] == 0.5
     response = client.get('/api/openapi.json')
     assert response.status_code == 200 and response.text == openapi_text()

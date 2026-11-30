@@ -31,6 +31,9 @@ options)`` and returns a child with ``pid``, ``kill(signal_name)``, ``end_input(
 the worker through ``feed_stdout``, ``feed_stderr``, ``feed_error``, ``feed_stdin_error`` and ``feed_close``. Such a
 child is signalled through ``kill`` and there is no group to wait for, as in Node.
 
+Plan 0005 slice 11: a real child also takes ``write(data)`` and ``close_input()``, which ``jobs.serve_worker`` uses to
+keep the input of a warm radius worker open between requests; this module's own workers never call them.
+
 Deliberate difference: an escaped worker cannot hang the service. Node waits for stdout and stderr to close and
 for the group to exit without a bound, so a process that leaves the group (``setsid``) while holding an output, or a
 member that cannot be killed, keeps the permit forever. Here completion is forced ``timeout + 2 * kill_after``
@@ -521,6 +524,22 @@ class _Process(asyncio.SubprocessProtocol):
         pipe.write(data)  # type: ignore[attr-defined]
         pipe.write_eof()  # type: ignore[attr-defined]
 
+    def write(self, data: bytes) -> None:
+        """``child.stdin.write(data)``, the pipe left open (``jobs.serve_worker``: one request per line). A child that
+        has exited gets nothing, as ``end_input``; a write that fails arrives as the input pipe's error."""
+        if self._exited:
+            return
+        pipe = self._transport.get_pipe_transport(0) if self._transport is not None else None
+        if pipe is None or pipe.is_closing():  # type: ignore[attr-defined]
+            return
+        pipe.write(data)  # type: ignore[attr-defined]
+
+    def close_input(self) -> None:
+        """``child.stdin.end()``: end of input once what was written is flushed (``jobs.serve_worker``)."""
+        pipe = self._transport.get_pipe_transport(0) if self._transport is not None else None
+        if pipe is not None and not pipe.is_closing():  # type: ignore[attr-defined]
+            pipe.write_eof()  # type: ignore[attr-defined]
+
     def resume(self) -> None:
         self._live = True
         if self._pending:
@@ -551,6 +570,12 @@ class _FailedSpawn:
         pass
 
     def end_input(self, data: bytes) -> None:
+        pass
+
+    def write(self, data: bytes) -> None:
+        pass
+
+    def close_input(self) -> None:
         pass
 
     def resume(self) -> None:

@@ -22,6 +22,8 @@ export type LayoutOptions = {
     onSelect: (slot: number, multiple: boolean) => void;
     onMove: (slot: number, bankIndex: number) => void;
     onInvalid: () => void;
+    /** The minimum spacing a move keeps: the parent layout's own, 4 mm when absent (plan 0005 slice 9). */
+    spacingMm?: number;
   };
   regionCount: number;
   allocation: number[];

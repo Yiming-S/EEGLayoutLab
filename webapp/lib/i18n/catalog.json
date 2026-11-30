@@ -3078,6 +3078,10 @@
     "source": "历史布局：沿用该记录的原始64点坐标进行源场景对照。其计算版本与当前布局搜索不同，本页不重新检验当前表面准入或区域分离条件；结果归属于原坐标协议。",
     "en": "Historical layout: source scenarios are compared using the record's original 64 coordinates. Its calculation version differs from the current layout search. This page does not recheck current surface admission or region-separation rules; results remain associated with the original coordinate protocol."
   },
+  "reception.e41490c70327": {
+    "source": "历史布局：沿用该记录的原始{{0}}点坐标进行源场景对照。其计算版本与当前布局搜索不同，本页不重新检验当前表面准入或区域分离条件；结果归属于原坐标协议。",
+    "en": "Historical layout: source scenarios are compared using the record's original {{0}} coordinates. Its calculation version differs from the current layout search. This page does not recheck current surface admission or region-separation rules; results remain associated with the original coordinate protocol."
+  },
   "reception.b70347472625": {
     "source": "查询相同源场景的缓存…",
     "en": "Checking the cache for the same source scenario…"
@@ -6545,16 +6549,16 @@
     "en": "Photo landmark calibration failed"
   },
   "scenario_personalize_142": {
-    "source": "刚性壳体直装（行程≤3.5 mm且漂移≤2.5 mm）",
-    "en": "Rigid Shell Pod (stroke ≤3.5 mm, drift ≤2.5 mm)"
+    "source": "刚性壳体直装（行程≤{{0}} mm且漂移≤{{1}} mm）",
+    "en": "Rigid Shell Pod (stroke ≤{{0}} mm, drift ≤{{1}} mm)"
   },
   "scenario_personalize_143": {
-    "source": "弹性顶针/硅胶悬臂（行程≤9 mm且漂移≤6.5 mm）",
-    "en": "Spring Plunger / Elastomer Arm (stroke ≤9 mm, drift ≤6.5 mm)"
+    "source": "弹性顶针/硅胶悬臂（行程≤{{0}} mm且漂移≤{{1}} mm）",
+    "en": "Spring Plunger / Elastomer Arm (stroke ≤{{0}} mm, drift ≤{{1}} mm)"
   },
   "scenario_personalize_144": {
-    "source": "分档滑槽/可调悬臂（行程>9 mm或漂移>6.5 mm）",
-    "en": "Slotted Detent Rail (stroke >9 mm or drift >6.5 mm)"
+    "source": "分档滑槽/可调悬臂（行程>{{0}} mm或漂移>{{1}} mm）",
+    "en": "Slotted Detent Rail (stroke >{{0}} mm or drift >{{1}} mm)"
   },
   "scenario_personalize_145": {
     "source": "研究草稿布局",
@@ -6573,8 +6577,8 @@
     "en": "Multi-Size (S/M/L) Sensor Coordinates & Mechanical Tolerance Analysis"
   },
   "scenario_personalize_149": {
-    "source": "面向头戴式脑电设备厂商：将选定的最佳布局（8–64导均可）投射至成人 S（P10）/ M（P50）/ L（P90）头围分档及长头型/圆阔头型极值，计算各电极位的三维壳体坐标、弹簧顶针法向行程与切向漂移包络，直接辅助刚性壳体、弹性悬臂或滑槽结构选型。",
-    "en": "For wearable EEG hardware engineering: projects any 8–64 channel layout across adult S (P10), M (P50), and L (P90) head sizes plus dolichocephalic/brachycephalic extremes to compute 3D pod coordinates, outward normal plunger strokes, and tangential drift envelopes."
+    "source": "面向头戴式脑电设备厂商：将选定的最佳布局（8–64导均可）投射至成人 S（P{{0}}）/ M（P{{1}}）/ L（P{{2}}）头围分档及长头型/圆阔头型极值，计算各电极位的三维壳体坐标、弹簧顶针法向行程与切向漂移包络，直接辅助刚性壳体、弹性悬臂或滑槽结构选型。",
+    "en": "For wearable EEG hardware engineering: projects any 8–64 channel layout across adult S (P{{0}}), M (P{{1}}), and L (P{{2}}) head sizes plus dolichocephalic/brachycephalic extremes to compute 3D pod coordinates, outward normal plunger strokes, and tangential drift envelopes."
   },
   "scenario_personalize_150": {
     "source": "头戴壳体分码策略",
@@ -6621,8 +6625,8 @@
     "en": "Splitting shells into S/M/L absorbs bulk head-circumference variance across sizes, leaving each shell mainly to accommodate dolicho-to-brachycephalic shape variation with much shorter plunger stroke."
   },
   "scenario_personalize_161": {
-    "source": "单均码壳体需同时覆盖 54.0–60.5 cm 头围与长圆头型差异，外周颞区与额极电极通常需要更大行程的弹性悬臂或分档滑槽。",
-    "en": "A single universal shell must span 54.0–60.5 cm circumferences plus cranial shape extremes, requiring longer-stroke compliant arms or slotted rails at temporal and frontopolar sites."
+    "source": "单均码壳体需同时覆盖 {{0}}–{{1}} cm 头围与长圆头型差异，外周颞区与额极电极通常需要更大行程的弹性悬臂或分档滑槽。",
+    "en": "A single universal shell must span {{0}}–{{1}} cm circumferences plus cranial shape extremes, requiring longer-stroke compliant arms or slotted rails at temporal and frontopolar sites."
   },
   "scenario_personalize_162": {
     "source": "导出硬件 CAD 坐标与法向表 CSV",
@@ -6691,6 +6695,238 @@
   "scenario_personalize_301": {
     "source": "漂移",
     "en": "drift"
+  },
+  "hardware_parameters_source_example": {
+    "source": "示例值，无公开来源",
+    "en": "Example values, no published source"
+  },
+  "hardware_parameters_source_user": {
+    "source": "用户输入值",
+    "en": "User values"
+  },
+  "hardware_parameters_source_partly": {
+    "source": "部分为示例值，无公开来源",
+    "en": "Partly example values, no published source"
+  },
+  "hardware_parameters_three_size_note": {
+    "source": "采用 S/M/L 三尺码分档壳体、覆盖系数为 {{0}} 时，每个尺码壳体覆盖 M 码到 S 码、M 码到 L 码位移的这一比例，再加上长圆头型差异。系数越大，所需行程与漂移越接近单均码壳体，系数为1时与之相同。",
+    "en": "With S/M/L three-size shells at a coverage factor of {{0}}, each shell covers that share of the M-to-S and M-to-L displacement plus the dolicho-to-brachycephalic shape variation. The larger the factor, the closer the required stroke and drift come to those of the one-size shell, and at 1 they are the same."
+  },
+  "hardware_parameters_archetype_s": {
+    "source": "S 小码（P{{0}} · 头围 {{1}} cm）",
+    "en": "Size S (P{{0}} · circumference {{1}} cm)"
+  },
+  "hardware_parameters_archetype_m": {
+    "source": "M 中码（P{{0}} · 头围 {{1}} cm）",
+    "en": "Size M (P{{0}} · circumference {{1}} cm)"
+  },
+  "hardware_parameters_archetype_l": {
+    "source": "L 大码（P{{0}} · 头围 {{1}} cm）",
+    "en": "Size L (P{{0}} · circumference {{1}} cm)"
+  },
+  "hardware_parameters_archetype_dolicho": {
+    "source": "长头型极值（头围 {{0}} cm · CI {{1}}）",
+    "en": "Dolichocephalic extreme (circumference {{0}} cm · CI {{1}})"
+  },
+  "hardware_parameters_archetype_brachy": {
+    "source": "圆阔头型极值（头围 {{0}} cm · CI {{1}}）",
+    "en": "Brachycephalic extreme (circumference {{0}} cm · CI {{1}})"
+  },
+  "hardware_parameters_summary": {
+    "source": "硬件参数：安装阈值、S/M/L 尺码与覆盖系数",
+    "en": "Hardware parameters: mount limits, S/M/L sizes and coverage factor"
+  },
+  "hardware_parameters_intro": {
+    "source": "默认数值是示例值，没有公开来源：安装阈值不是测得的器件极限，S/M/L 头围、头型与百分位标签也不是实测人群数据。请换成你的硬件与目标人群的数值。每组旁的标记说明其数值是示例值、部分为示例值还是用户输入值；分析与导出按这里的数值计算，导出文件记录所用数值、各组的标记与改动过的数值。",
+    "en": "The default values are example values with no published source: the mount limits are not measured device limits, and the S/M/L circumferences, head shapes and percentile tags are not measured population data. Replace them with values for your hardware and target population. The marker beside each group says whether its values are example values, partly example values or user values. The analysis and the exports use the values here, and the exports record them with the marker of each group and the values that were changed."
+  },
+  "hardware_parameters_mounts": {
+    "source": "安装结构阈值",
+    "en": "Mount limits"
+  },
+  "hardware_parameters_mount_column": {
+    "source": "安装结构",
+    "en": "Mount"
+  },
+  "hardware_parameters_stroke_column": {
+    "source": "法向行程上限 (mm)",
+    "en": "Maximum radial stroke (mm)"
+  },
+  "hardware_parameters_drift_column": {
+    "source": "切向漂移上限 (mm)",
+    "en": "Maximum tangential drift (mm)"
+  },
+  "hardware_parameters_rigid": {
+    "source": "刚性壳体直装",
+    "en": "Rigid shell pod"
+  },
+  "hardware_parameters_spring": {
+    "source": "弹性顶针/硅胶悬臂",
+    "en": "Spring plunger / elastomer arm"
+  },
+  "hardware_parameters_mount_rule": {
+    "source": "行程与漂移都不超过刚性上限时为刚性壳体直装；否则都不超过弹性上限时为弹性顶针；其余为分档滑槽。恰好等于上限的值归入较紧的一档。",
+    "en": "A site is a rigid shell pod when its stroke and drift are both at or below the rigid limits, else a spring plunger when both are at or below the spring limits, else a slotted rail. A value exactly on a limit belongs to the tighter mount."
+  },
+  "hardware_parameters_sizes": {
+    "source": "尺码与头型极值",
+    "en": "Sizes and shape extremes"
+  },
+  "hardware_parameters_size_column": {
+    "source": "尺码",
+    "en": "Size"
+  },
+  "hardware_parameters_percentile_column": {
+    "source": "百分位标签",
+    "en": "Percentile tag"
+  },
+  "hardware_parameters_circumference_column": {
+    "source": "头围 (mm)",
+    "en": "Circumference (mm)"
+  },
+  "hardware_parameters_vertex_column": {
+    "source": "颅顶高度 (mm)",
+    "en": "Vertex height (mm)"
+  },
+  "hardware_parameters_size_note": {
+    "source": "百分位只是标签，不参与计算。长头型与圆阔头型极值沿用 M 码头围。",
+    "en": "Percentiles are tags only and take no part in the calculation. The two shape extremes keep the M circumference."
+  },
+  "hardware_parameters_tier_factor": {
+    "source": "三尺码覆盖系数",
+    "en": "Three-size coverage factor"
+  },
+  "hardware_parameters_tier_note": {
+    "source": "三尺码模式下，每个尺码壳体覆盖 M 码到 S 码、M 码到 L 码位移的这一比例，再加上两种头型极值。",
+    "en": "In the three-size mode each shell covers this share of the M-to-S and M-to-L displacement, plus both shape extremes."
+  },
+  "hardware_parameters_reset": {
+    "source": "恢复示例值",
+    "en": "Restore example values"
+  },
+  "hardware_parameters_paused": {
+    "source": "硬件参数无效，分析与导出已暂停；请按参数区的提示修改。",
+    "en": "The hardware parameters are not valid, so the analysis and the exports are paused. Correct them as the parameter section says."
+  },
+  "hardware_parameters_name_rigid_stroke": {
+    "source": "刚性壳体直装的法向行程上限",
+    "en": "Rigid shell pod maximum radial stroke"
+  },
+  "hardware_parameters_name_rigid_drift": {
+    "source": "刚性壳体直装的切向漂移上限",
+    "en": "Rigid shell pod maximum tangential drift"
+  },
+  "hardware_parameters_name_spring_stroke": {
+    "source": "弹性顶针的法向行程上限",
+    "en": "Spring plunger maximum radial stroke"
+  },
+  "hardware_parameters_name_spring_drift": {
+    "source": "弹性顶针的切向漂移上限",
+    "en": "Spring plunger maximum tangential drift"
+  },
+  "hardware_parameters_name_s_percentile": {
+    "source": "S 码百分位标签",
+    "en": "Size S percentile tag"
+  },
+  "hardware_parameters_name_s_circumference": {
+    "source": "S 码头围",
+    "en": "Size S circumference"
+  },
+  "hardware_parameters_name_s_ci": {
+    "source": "S 码 CI",
+    "en": "Size S CI"
+  },
+  "hardware_parameters_name_s_vertex": {
+    "source": "S 码颅顶高度",
+    "en": "Size S vertex height"
+  },
+  "hardware_parameters_name_m_percentile": {
+    "source": "M 码百分位标签",
+    "en": "Size M percentile tag"
+  },
+  "hardware_parameters_name_m_circumference": {
+    "source": "M 码头围",
+    "en": "Size M circumference"
+  },
+  "hardware_parameters_name_m_ci": {
+    "source": "M 码 CI",
+    "en": "Size M CI"
+  },
+  "hardware_parameters_name_m_vertex": {
+    "source": "M 码颅顶高度",
+    "en": "Size M vertex height"
+  },
+  "hardware_parameters_name_l_percentile": {
+    "source": "L 码百分位标签",
+    "en": "Size L percentile tag"
+  },
+  "hardware_parameters_name_l_circumference": {
+    "source": "L 码头围",
+    "en": "Size L circumference"
+  },
+  "hardware_parameters_name_l_ci": {
+    "source": "L 码 CI",
+    "en": "Size L CI"
+  },
+  "hardware_parameters_name_l_vertex": {
+    "source": "L 码颅顶高度",
+    "en": "Size L vertex height"
+  },
+  "hardware_parameters_name_dolicho_ci": {
+    "source": "长头型极值 CI",
+    "en": "Dolichocephalic extreme CI"
+  },
+  "hardware_parameters_name_dolicho_vertex": {
+    "source": "长头型极值颅顶高度",
+    "en": "Dolichocephalic extreme vertex height"
+  },
+  "hardware_parameters_name_brachy_ci": {
+    "source": "圆阔头型极值 CI",
+    "en": "Brachycephalic extreme CI"
+  },
+  "hardware_parameters_name_brachy_vertex": {
+    "source": "圆阔头型极值颅顶高度",
+    "en": "Brachycephalic extreme vertex height"
+  },
+  "hardware_parameters_not_finite": {
+    "source": "{{0}}须为有限数值",
+    "en": "{{0}} must be a finite number"
+  },
+  "hardware_parameters_not_integer": {
+    "source": "{{0}}须为整数",
+    "en": "{{0}} must be a whole number"
+  },
+  "hardware_parameters_out_of_range": {
+    "source": "{{0}}须在{{1}}–{{2}}之间",
+    "en": "{{0}} must be between {{1}} and {{2}}"
+  },
+  "hardware_parameters_tier_range": {
+    "source": "三尺码覆盖系数须大于0且不超过1",
+    "en": "The three-size coverage factor must be above 0 and at most 1"
+  },
+  "hardware_parameters_rigid_stroke_above_spring": {
+    "source": "刚性壳体直装的法向行程上限不能高于弹性顶针的法向行程上限",
+    "en": "The rigid shell pod maximum radial stroke cannot be above the spring plunger maximum radial stroke"
+  },
+  "hardware_parameters_rigid_drift_above_spring": {
+    "source": "刚性壳体直装的切向漂移上限不能高于弹性顶针的切向漂移上限",
+    "en": "The rigid shell pod maximum tangential drift cannot be above the spring plunger maximum tangential drift"
+  },
+  "hardware_parameters_circumference_order": {
+    "source": "头围须满足 S 码 < M 码 < L 码",
+    "en": "Circumferences must satisfy S < M < L"
+  },
+  "hardware_parameters_percentile_order": {
+    "source": "百分位标签须满足 S 码 < M 码 < L 码",
+    "en": "Percentile tags must satisfy S < M < L"
+  },
+  "hardware_parameters_dolicho_order": {
+    "source": "长头型极值 CI 须小于 M 码 CI",
+    "en": "The dolichocephalic extreme CI must be below the size M CI"
+  },
+  "hardware_parameters_brachy_order": {
+    "source": "圆阔头型极值 CI 须大于 M 码 CI",
+    "en": "The brachycephalic extreme CI must be above the size M CI"
   },
   "unified_terminology_001": {
     "source": "先查相同配置的已有记录；没有结果时才搜索{{0}}导最佳点位并保存。复用预计算的电位传递矩阵，直接计算各项指标。",
@@ -7136,8 +7372,512 @@
     "source": "少于64点的布局使用稳健性协议standard/2",
     "en": "Layouts with fewer than 64 points use robustness protocol standard/2"
   },
+  "server.94bf259cb034": {
+    "source": "最小电极间距只支持4、6、8、10、12 mm",
+    "en": "Minimum electrode spacing supports only 4, 6, 8, 10 or 12 mm"
+  },
+  "server.9508a11857ed": {
+    "source": "最小间距{{0}} mm、半径{{1}} mm时，{{2}}区最多容纳{{3}}个电极（容量上界），本次需要{{4}}个。请增大半径、减少电极总数或减小间距。",
+    "en": "At {{0}} mm minimum spacing and a {{1}} mm radius, region {{2}} holds at most {{3}} electrodes (capacity upper bound); this request needs {{4}}. Increase the radius, lower the electrode count or reduce the spacing."
+  },
+  "server.39321f138426": {
+    "source": "最小间距{{0}} mm、半径{{1}} mm时，每个区域最多容纳{{2}}个电极（容量上界），本次需要{{3}}个。请增大半径、减少电极总数或减小间距。",
+    "en": "At {{0}} mm minimum spacing and a {{1}} mm radius, each region holds at most {{2}} electrodes (capacity upper bound); this request needs {{3}}. Increase the radius, lower the electrode count or reduce the spacing."
+  },
+  "server.77c60f2382e3": {
+    "source": "最小间距{{0}} mm、半径{{1}} mm时，各区合计最多容纳{{2}}个电极（容量上界），本次需要{{3}}个。请增大半径、减少电极总数或减小间距。",
+    "en": "At {{0}} mm minimum spacing and a {{1}} mm radius, the regions together hold at most {{2}} electrodes (capacity upper bound); this request needs {{3}}. Increase the radius, lower the electrode count or reduce the spacing."
+  },
+  "server.ff6006b8586e": {
+    "source": "在当前候选网格、{{0}}mm间距和有限搜索预算内，未构造出满足严格区域约束的{{1}}点布局；这不是数学不可行证明。",
+    "en": "Within the current candidate grid, {{0}} mm spacing, and bounded search budget, no {{1}}-electrode layout satisfying strict region constraints was constructed; this does not certify mathematical infeasibility."
+  },
+  "server.6fb307edf8a9": {
+    "source": "最小直线点距需达到{{0}} mm",
+    "en": "Minimum straight-line electrode spacing must be at least {{0}} mm"
+  },
+  "server.6e184136984c": {
+    "source": "最小直线点距需达到{{0}} mm；请修改坐标后计算。",
+    "en": "Minimum straight-line electrode spacing must be at least {{0}} mm. Edit the coordinates before calculating."
+  },
+  "server.2535873f09c0": {
+    "source": "表面投影后的电极点距小于{{0}} mm。",
+    "en": "Electrode spacing after surface projection is less than {{0}} mm."
+  },
+  "server.8e9e15582f86": {
+    "source": "偏移后点距小于{{0}} mm",
+    "en": "Electrode spacing after displacement is less than {{0}} mm"
+  },
+  "server.35452dabcc9c": {
+    "source": "扫描配置必须是JSON对象",
+    "en": "The sweep settings must be a JSON object"
+  },
+  "server.e842c2d27905": {
+    "source": "扫描配置含未支持字段",
+    "en": "The sweep settings contain unsupported fields"
+  },
+  "server.1448d9f99e1e": {
+    "source": "扫描标题或备注无效",
+    "en": "Invalid sweep title or notes"
+  },
+  "server.adc198bfba1d": {
+    "source": "布局扫描",
+    "en": "Layout sweep"
+  },
+  "server.326f26b929bc": {
+    "source": "电极总数列表须为8、12、16、24、32、48、64中的1–7个值",
+    "en": "The electrode counts must be 1–7 values from 8, 12, 16, 24, 32, 48 and 64"
+  },
+  "server.095ef2af50a3": {
+    "source": "半径列表须为15–80 mm（步长5 mm）中的1–14个值",
+    "en": "The radii must be 1–14 values from 15–80 mm in 5 mm steps"
+  },
+  "server.b04822d210fa": {
+    "source": "区域组合须为1–36项；每项是预设部位组合（1、2、3、4或6个部位）或自由中心模式加区域数",
+    "en": "Region sets must have 1–36 items; each is a preset location combination (1, 2, 3, 4 or 6 locations) or a free-centre mode with a region count"
+  },
+  "server.bc9a5a75e87b": {
+    "source": "数据先验列表须有1–4项（null表示面积先验）",
+    "en": "Data priors must have 1–4 items (null is the area prior)"
+  },
+  "server.e56d050ace16": {
+    "source": "种子编号列表须为0–9中的1–10个值",
+    "en": "The seed indices must be 1–10 values from 0 to 9"
+  },
+  "server.dd54e90e6f87": {
+    "source": "搜索种子编号只支持0–9的整数",
+    "en": "The search seed index must be an integer from 0 to 9"
+  },
+  "server.4814527d3f1f": {
+    "source": "组合数为{{0}}，超过500个上限；请减少取值",
+    "en": "The sweep has {{0}} combinations, more than the limit of 500; use fewer values"
+  },
+  "server.6e7ea17ab082": {
+    "source": "所有组合都无法计算（配置无效或超出容量）；请调整取值",
+    "en": "No combination can be computed (invalid settings or over capacity); change the values"
+  },
+  "server.8dbdf3d466c2": {
+    "source": "另一个扫描正在运行；请等待它完成或取消后再新建",
+    "en": "Another sweep is running; wait for it to finish or cancel it before creating a new one"
+  },
+  "server.b06b8ba39595": {
+    "source": "工作区最多保存100个扫描；请先删除不需要的扫描",
+    "en": "A workspace keeps at most 100 sweeps; delete sweeps you no longer need first"
+  },
+  "server.4c5345af82c1": {
+    "source": "扫描不存在",
+    "en": "Sweep not found"
+  },
+  "server.c9adc2264535": {
+    "source": "扫描记录未通过完整性检查",
+    "en": "The sweep record failed its integrity checks"
+  },
+  "server.4c5f2f858acb": {
+    "source": "正在运行的扫描不能删除；请先取消",
+    "en": "A running sweep cannot be deleted; cancel it first"
+  },
+  "server.c51e7f904f9c": {
+    "source": "只有已暂停的扫描可以继续",
+    "en": "Only a paused sweep can be resumed"
+  },
+  "server.00b32cd9c074": {
+    "source": "扫描已结束",
+    "en": "The sweep has already ended"
+  },
+  "server.b5d93c164b5f": {
+    "source": "不支持的扫描操作",
+    "en": "Unsupported sweep operation"
+  },
+  "server.04cbccc30ca1": {
+    "source": "扫描建立后模型或代码已更新；请新建扫描",
+    "en": "The model or code changed after the sweep was created; create a new sweep"
+  },
+  "server.68246d7226b4": {
+    "source": "提交结果未确认；继续时会先核对队列记录",
+    "en": "The submission was not confirmed; resuming checks the queue records first"
+  },
+  "server.d89b89ef5bb9": {
+    "source": "扫描记录写入失败，扫描已暂停；请检查工作区后继续",
+    "en": "The sweep record could not be written and the sweep is paused; check the workspace, then resume"
+  },
+  "server.7042ec0ef0c6": {
+    "source": "复用已加载的本地前向矩阵",
+    "en": "Reusing the loaded local forward matrices"
+  },
   "robustness.3603f73ab2a1": {
     "source": "重建保留率的中位数与P10，均相对未扰动的标准全头64；标准64使用相同的随机流计算。电极脱落后其余电极重新平均参考并重新估计；噪声不均时典型电极保持名义噪声，重建器已知各通道噪声；重新佩戴为整帽绕头中心随机轴旋转加2 mm独立抖动。",
     "en": "Median and P10 of reconstruction retention, both relative to the unperturbed standard full-head 64; standard 64 is computed from the same random streams. After dropout the remaining electrodes are re-referenced to their average and the estimator is retrained. With unequal noise the typical electrode keeps the nominal noise and the estimator knows each channel's noise. Re-placement rotates the whole cap about the head centre around a random axis, with 2 mm independent jitter."
+  },
+  "sweeps.72b25e8cabde": {
+    "source": "每个维度至少选择一个取值。",
+    "en": "Choose at least one value on every axis."
+  },
+  "sweeps.a68ad98ea9f4": {
+    "source": "面积先验",
+    "en": "Area prior"
+  },
+  "sweeps.b8158c19aba0": {
+    "source": "扫描运行中",
+    "en": "Sweep running"
+  },
+  "sweeps.862e4b15c852": {
+    "source": "扫描已暂停",
+    "en": "Sweep paused"
+  },
+  "sweeps.cf2e1526744e": {
+    "source": "正在取消扫描",
+    "en": "Cancelling the sweep"
+  },
+  "sweeps.abb5c6044e01": {
+    "source": "扫描已完成",
+    "en": "Sweep completed"
+  },
+  "sweeps.0e17a03e2816": {
+    "source": "扫描已取消",
+    "en": "Sweep cancelled"
+  },
+  "sweeps.ce96c58d4480": {
+    "source": "扫描记录无法读取",
+    "en": "Sweep record unreadable"
+  },
+  "sweeps.95e301a7eeb0": {
+    "source": "配置无效",
+    "en": "Invalid settings"
+  },
+  "sweeps.94f7b2fcb159": {
+    "source": "超出容量",
+    "en": "Over capacity"
+  },
+  "sweeps.a92ef96c8347": {
+    "source": "待运行",
+    "en": "Pending"
+  },
+  "sweeps.bc37a6110a07": {
+    "source": "已提交",
+    "en": "Submitted"
+  },
+  "sweeps.2ef2605dac3a": {
+    "source": "未找到布局",
+    "en": "No layout found"
+  },
+  "sweeps.28384d7afd2e": {
+    "source": "失败",
+    "en": "Failed"
+  },
+  "sweeps.e512cf016f96": {
+    "source": "超时",
+    "en": "Timed out"
+  },
+  "sweeps.1f0eb99b7ed0": {
+    "source": "运行中",
+    "en": "Running"
+  },
+  "sweeps.0b58e0113da6": {
+    "source": "正在取消",
+    "en": "Cancelling"
+  },
+  "sweeps.76412e75b8da": {
+    "source": "无容量表",
+    "en": "No capacity table"
+  },
+  "sweeps.5ad1032aa257": {
+    "source": "各区单独可容纳",
+    "en": "Each region fits alone"
+  },
+  "sweeps.cd0dbedea533": {
+    "source": "容量不确定",
+    "en": "Capacity uncertain"
+  },
+  "sweeps.deaf37ffbf1f": {
+    "source": "超出容量上界",
+    "en": "Above the capacity bound"
+  },
+  "sweeps.44b90f7d28dc": {
+    "source": "已存结果",
+    "en": "Stored result"
+  },
+  "sweeps.ee6e5b66aefd": {
+    "source": "复用进程",
+    "en": "Reused worker"
+  },
+  "sweeps.e4343b60c924": {
+    "source": "新进程",
+    "en": "Fresh worker"
+  },
+  "sweeps.e1979baf14f0": {
+    "source": "扫描编号无效",
+    "en": "Invalid sweep ID"
+  },
+  "sweeps.2ea7458cba43": {
+    "source": "扫描记录格式无效",
+    "en": "The sweep record has an invalid format"
+  },
+  "sweeps.e87030233665": {
+    "source": "扫描列表无法读取",
+    "en": "The sweep list cannot be read"
+  },
+  "sweeps.1742e26d98b6": {
+    "source": "扫描无法读取",
+    "en": "The sweep cannot be read"
+  },
+  "sweeps.03ef9445feee": {
+    "source": "扫描预览无法读取",
+    "en": "The sweep preview cannot be read"
+  },
+  "sweeps.ce6a898a6fca": {
+    "source": "扫描无法创建",
+    "en": "The sweep cannot be created"
+  },
+  "sweeps.514a7b019369": {
+    "source": "扫描无法取消",
+    "en": "The sweep cannot be cancelled"
+  },
+  "sweeps.8ebe43803516": {
+    "source": "扫描无法继续",
+    "en": "The sweep cannot be resumed"
+  },
+  "sweeps.a58181cff5d8": {
+    "source": "扫描无法删除",
+    "en": "The sweep cannot be deleted"
+  },
+  "sweeps.475ae407172d": {
+    "source": "操作返回前连接中断。请刷新扫描列表，核对已保存状态后再操作。",
+    "en": "The connection dropped before the operation returned. Refresh the sweep list and check the saved state before acting again."
+  },
+  "sweeps.9e28a156a128": {
+    "source": "扫描连接中断",
+    "en": "Sweep connection interrupted"
+  },
+  "sweeps.a0a07048cef0": {
+    "source": "扫描操作失败",
+    "en": "The sweep operation failed"
+  },
+  "sweeps.876575cabe02": {
+    "source": "各组合结果",
+    "en": "Results per combination"
+  },
+  "sweeps.b150df8f2455": {
+    "source": "按此列排序",
+    "en": "Sort by this column"
+  },
+  "sweeps.aa51dc187fc2": {
+    "source": "每区半径（mm）",
+    "en": "Radius per region (mm)"
+  },
+  "sweeps.d8272b3c5f19": {
+    "source": "容量",
+    "en": "Capacity"
+  },
+  "sweeps.9fdcd8b6b7cf": {
+    "source": "定位中位误差（mm）",
+    "en": "Median localization error (mm)"
+  },
+  "sweeps.1da14f1a818c": {
+    "source": "总面积（cm²）",
+    "en": "Total area (cm²)"
+  },
+  "sweeps.e34a24f63a34": {
+    "source": "最近电极对（mm）",
+    "en": "Closest electrode pair (mm)"
+  },
+  "sweeps.e784153c702a": {
+    "source": "计算用时（s）",
+    "en": "Computation time (s)"
+  },
+  "sweeps.b1b186246fab": {
+    "source": "结果来源",
+    "en": "Result source"
+  },
+  "sweeps.47101231812b": {
+    "source": "在设计页打开",
+    "en": "Open on the design page"
+  },
+  "sweeps.80288e791d13": {
+    "source": "新建每区半径约束方案后才能新建扫描。",
+    "en": "Create a per-region radius configuration before creating a sweep."
+  },
+  "sweeps.725f3ac4bc87": {
+    "source": "扫描建立后立即开始运行；同一工作区一次只运行一个扫描。",
+    "en": "A sweep starts as soon as it is created; a workspace runs one sweep at a time."
+  },
+  "sweeps.b5329da67439": {
+    "source": "已选择空间相关噪声：扫描只使用面积先验（数据先验自带噪声结构）。",
+    "en": "Spatially correlated noise is selected: the sweep uses only the area prior (a data prior carries its own noise structure)."
+  },
+  "sweeps.b34cccaa73c4": {
+    "source": "在上方表单选择其他位置组合或数据先验后，可继续加入（区域组合最多36项，数据先验最多4项）。",
+    "en": "Choose another placement combination or data prior in the form above to add it (at most 36 region sets and 4 data priors)."
+  },
+  "sweeps.6fdc158c920b": {
+    "source": "删除扫描记录及其进度；已计算的结果仍保留在计算记录中。此操作无法撤销。",
+    "en": "Deletes the sweep record and its progress; the computed results stay in the computation records. This cannot be undone."
+  },
+  "sweeps.b46d71c73732": {
+    "source": "扫描状态无法读取，已停止自动刷新。",
+    "en": "The sweep status cannot be read; automatic refresh has stopped."
+  },
+  "sweeps.b5118e793a14": {
+    "source": "组合数：{{0}}（上限500）",
+    "en": "Combinations: {{0}} (limit 500)"
+  },
+  "sweeps.0c82cc766c69": {
+    "source": "{{0}}个待运行（其中{{1}}个已有结果，直接读取） · {{2}}个超出容量 · {{3}}个配置无效",
+    "en": "{{0}} to run ({{1}} already stored, read directly) · {{2}} over capacity · {{3}} invalid"
+  },
+  "sweeps.09c7fba3c004": {
+    "source": "已结束{{0}}/{{1}}个组合",
+    "en": "{{0}}/{{1}} combinations ended"
+  },
+  "sweeps.378b027a1a54": {
+    "source": "当前组合 #{{0}}",
+    "en": "Current combination #{{0}}"
+  },
+  "sweeps.6003359a0379": {
+    "source": "正在读取扫描列表…",
+    "en": "Reading the sweep list…"
+  },
+  "sweeps.e8becb6ff38a": {
+    "source": "还没有保存的扫描。",
+    "en": "No saved sweeps yet."
+  },
+  "sweeps.975fe8e0922f": {
+    "source": "已保存扫描",
+    "en": "Saved sweeps"
+  },
+  "sweeps.ebe4708fba58": {
+    "source": "新建扫描",
+    "en": "New sweep"
+  },
+  "sweeps.6135d4159e89": {
+    "source": "移除",
+    "en": "Remove"
+  },
+  "sweeps.956c35c08fd3": {
+    "source": "加入当前位置组合",
+    "en": "Add the current placement combination"
+  },
+  "sweeps.116e98d2631f": {
+    "source": "加入面积先验",
+    "en": "Add the area prior"
+  },
+  "sweeps.f3848aced68b": {
+    "source": "加入当前数据先验",
+    "en": "Add the current data prior"
+  },
+  "sweeps.7de1ab5ea28c": {
+    "source": "共用设置（取自上方表单）",
+    "en": "Shared settings (from the form above)"
+  },
+  "sweeps.f58d889e55b5": {
+    "source": "扫描标题",
+    "en": "Sweep title"
+  },
+  "sweeps.3317fda7ea1b": {
+    "source": "扫描备注",
+    "en": "Sweep notes"
+  },
+  "sweeps.1cb53fdb0a7a": {
+    "source": "正在核对各组合的容量与已有结果…",
+    "en": "Checking the capacity and stored results of each combination…"
+  },
+  "sweeps.ac22efaaa638": {
+    "source": "逐个组合查看容量与状态",
+    "en": "Capacity and status of each combination"
+  },
+  "sweeps.743497b67cd2": {
+    "source": "开始扫描",
+    "en": "Start sweep"
+  },
+  "sweeps.70403791a994": {
+    "source": "放弃草稿",
+    "en": "Discard draft"
+  },
+  "sweeps.07ec86e0f1d4": {
+    "source": "创建时间",
+    "en": "Created"
+  },
+  "sweeps.f50276449943": {
+    "source": "结束时间",
+    "en": "Ended"
+  },
+  "sweeps.ef47ecd2c6a1": {
+    "source": "扫描进度",
+    "en": "Sweep progress"
+  },
+  "sweeps.96f06211f218": {
+    "source": "正在重新连接扫描…",
+    "en": "Reconnecting to the sweep…"
+  },
+  "sweeps.c45660e7a02b": {
+    "source": "继续扫描",
+    "en": "Resume sweep"
+  },
+  "sweeps.323d825eab5d": {
+    "source": "取消扫描",
+    "en": "Cancel sweep"
+  },
+  "sweeps.9fa0a98e1181": {
+    "source": "删除扫描",
+    "en": "Delete sweep"
+  },
+  "sweeps.58d708e042b7": {
+    "source": "关闭扫描",
+    "en": "Close sweep"
+  },
+  "sweeps.7b1182d650af": {
+    "source": "共用设置",
+    "en": "Shared settings"
+  },
+  "sweeps.538ae827dc55": {
+    "source": "刷新扫描列表",
+    "en": "Refresh sweep list"
+  },
+  "sweeps.bc1e09fb4a50": {
+    "source": "按当前设置新建扫描",
+    "en": "New sweep from the current settings"
+  },
+  "sweeps.d58d42d9f6a2": {
+    "source": "正在提交扫描操作…",
+    "en": "Submitting the sweep operation…"
+  },
+  "sweeps.24bb692ad278": {
+    "source": "正在读取扫描…",
+    "en": "Reading the sweep…"
+  },
+  "sweeps.25509fb6b09c": {
+    "source": "扫描按电极总数 × 每区半径 × 区域组合 × 数据先验 × 搜索种子的全部组合运行半径搜索，最多500个组合；噪声、配额、优化目标与最小间距取自上方表单。组合逐个提交，一次只运行一个，其他计算任务最多等待一个组合；服务重启后扫描自动继续。",
+    "en": "A sweep runs the radius search for every combination of total electrodes × radius per region × region set × data prior × search seed, at most 500 combinations; the noise, quota, objective and minimum spacing come from the form above. Combinations are submitted one at a time and only one runs, so another computation waits for at most one combination; after a service restart the sweep continues by itself."
+  },
+  "sweeps.5110acc8658c": {
+    "source": "表格逐个列出组合的结果，不做排名：每个组合只用一个搜索种子（0）。原型中，定位评分在种子之间的差异常与相邻半径或电极数之间的差异相当，单个种子不足以区分相近的组合。可点击数值列标题排序。",
+    "en": "The table lists each combination's results without ranking them: each combination uses one search seed (0). In the prototype, the localization score varied between seeds about as much as between neighbouring radii or electrode counts, so one seed cannot tell close combinations apart. Click a numeric column heading to sort."
+  },
+  "sweeps.52e663949244": {
+    "source": "每个组合用{{0}}个搜索种子运行，表格给出已完成种子的均值，下方为最小值–最大值。不做排名：范围重叠的组合无法区分；定位评分的种子范围常与相邻组合之间的差异相当。可点击数值列标题按均值排序。",
+    "en": "Each combination ran with {{0}} search seeds; the table shows the mean over the completed seeds with the minimum–maximum below. Nothing is ranked: combinations whose ranges overlap cannot be told apart, and the seed range of the localization score is often as large as the difference between neighbouring combinations. Click a numeric column heading to sort by the mean."
+  },
+  "sweeps.ef72e5e0bfd1": {
+    "source": "搜索种子数",
+    "en": "Search seeds"
+  },
+  "sweeps.a60cab11daaf": {
+    "source": "1（种子0）",
+    "en": "1 (seed 0)"
+  },
+  "sweeps.ff205923aa75": {
+    "source": "3（种子0–2）",
+    "en": "3 (seeds 0–2)"
+  },
+  "sweeps.aa0bee7d4be1": {
+    "source": "逐个种子列出",
+    "en": "List each seed"
+  },
+  "sweeps.5e20fc223736": {
+    "source": "种子",
+    "en": "Seed"
+  },
+  "sweeps.f9853029f627": {
+    "source": "{{0}}/{{1}}个种子",
+    "en": "{{0}} of {{1}} seeds"
   }
 }

@@ -40,7 +40,9 @@ from eeglayoutlab.jobs.identity import UNDEFINED, JSTypeError, _js_string, js_tr
 from eeglayoutlab.jobs.library import Library, _newest_first  # noqa: E402
 from eeglayoutlab.jobs.reception_records import received, summary  # noqa: E402
 from eeglayoutlab.jobs.records import RecordStore  # noqa: E402
-from eeglayoutlab.schemas.design_evaluation import K_COORDINATES, K_REGION_SIZE, K_ROBUSTNESS_PROTOCOL  # noqa: E402
+from eeglayoutlab.schemas.design_evaluation import (  # noqa: E402
+    K_COORDINATES, K_REGION_SIZE, K_ROBUSTNESS_PROTOCOL, SPACING_VALUE, spacing_message,
+)
 from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 
@@ -148,6 +150,10 @@ K_MESSAGES = {
     'k16-standard2-perturb': '稳健性评价只用于坐标评价，不用于网格偏移',
     'k16-standard2-head': '稳健性评价只定义在Ernie名义头模上，不与电导率情景或其他头模同时使用',
     'k16-standard2-scenario': '稳健性评价只定义在Ernie名义头模上，不与电导率情景或其他头模同时使用',
+    # Slice 9: a min_spacing_mm Node refuses as an unknown field; Python names the allowed values or the spacing.
+    **{f'min-spacing-{label}-refused': SPACING_VALUE for label in ('5', '14', 'string10', 'true', 'half')},
+    'min-spacing-10-pitch5-refused': spacing_message(10), 'min-spacing-10-k16-pitch5-refused': spacing_message(10),
+    'min-spacing-12-pitch-below-refused': spacing_message(12),
 }
 
 
@@ -336,12 +342,14 @@ def _departures() -> dict[str, Any]:
 @needs_node
 def test_design_refusals_carry_nodes_messages(node):
     """A stored request ``normalizeDesignRequest`` refuses gives Node's message; one it accepts is accepted. The
-    departures of plan 0005 slice 3 are all designs whose coordinates are not 64 points, and Node refuses each."""
+    departures of plan 0005 slice 3 are all designs whose coordinates are not 64 points, and those of slice 9
+    requests with ``min_spacing_mm``; Node refuses each."""
     _, out = node
     departures = _departures()
     assert {v['name'] for v in FORMATS['design-evaluation']} >= set(K_MESSAGES)
     for text in departures:
-        assert len(jsjson.parse(text)['design']['xyz_mm']) != 64, text[:200]
+        request = jsjson.parse(text)
+        assert len(request['design']['xyz_mm']) != 64 or 'min_spacing_mm' in request, text[:200]
     assert all(message is not None for text, message in out['designs'] if text in departures)
     found = [(text[:200], departures.get(text, message), _refusal(text)) for text, message in out['designs']
              if _refusal(text) != departures.get(text, message)]

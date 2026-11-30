@@ -7,6 +7,7 @@ import { useLanguage } from "@/components/language-provider";
 import { coordinateSourceFiles } from "@/contracts/coordinate-source.mjs";
 import { OffsetTrialCoordinates } from "@/features/decision/offset-trial-coordinates";
 import type { RobustnessStudy } from "@/contracts/robustness-study";
+import { isNondefaultSpacingMm, spacingLabel } from "@/lib/spacing";
 import {
   conductivityScenarioLabel,
   noiseModelLabel,
@@ -63,6 +64,10 @@ export function StudyDetailSection({
               {tx(noiseModelLabel(study.noise_model))}
               {study.conductivity_scenario && (
                 <> · {tx(conductivityScenarioLabel(study.conductivity_scenario))}</>
+              )}
+              {/* The layout's minimum spacing, when not 4 mm (plan 0005 slice 9). */}
+              {isNondefaultSpacingMm(study.min_spacing_mm) && (
+                <span data-study-spacing> · {tx(spacingLabel(study.min_spacing_mm))}</span>
               )}{" "}
               · {date(study.created_at, true)}
             </p>

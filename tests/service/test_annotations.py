@@ -1023,10 +1023,11 @@ def test_parity_cases_reach_their_branches(parity):
     created = [value for (_, step), value in outcomes.items() if step == 'create' and value['ok']]
     assert any('source_metadata' in jsjson.parse(value['value']) for value in created)
     # The counts the plan and tests/service/README.md give: envelopes, identities, creates attempted, files created,
-    # the files with a string key Node reads back, and the distinct ones both hosts list.
+    # the files with a string key Node reads back, and the distinct ones both hosts list. Plan 0005 slice 9 added 8
+    # design-evaluation variants that both hosts refuse (min_spacing_mm), so 2,923 envelopes.
     listed = os.listdir(parity['listed'].joinpath(*WORKSPACE_ANNOTATIONS))
     assert (len(submissions), len(IDENTITY_CASES), sum(case.create for case in IDENTITY_CASES), len(created),
-            len(parity['node']['reads']), len(listed)) == (2915, 1840, 179, 132, 130, 125)
+            len(parity['node']['reads']), len(listed)) == (2923, 1840, 179, 132, 130, 125)
     assert identities['repeat/labels']['create']['value'] == identities['owner/local']['create']['value']
     assert identities['repeat/array-key']['create'] == {'ok': False, 'message': NOT_FOUND, 'status': 404, 'safe': True}
     assert identities['key/array']['create']['ok'] and identities['key/nested-array']['create']['ok']

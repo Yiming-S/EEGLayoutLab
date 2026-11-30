@@ -11,6 +11,13 @@ slice 5 they also take grid displacements (action ``perturb``), and since slice 
 (``K_ROBUSTNESS_PROTOCOL``), and a 64-point design keeps Node's ``standard/1`` only. A 64-point design keeps Node's
 rules, balanced regions included, and its canonical form; the canonical form of a K-point design is built the same
 way.
+
+Plan 0005 slice 9 (decision K8) adds the request's own ``min_spacing_mm``, which Node refuses as an unknown field: the
+layout's minimum electrode spacing, 4 (the default), 6, 8, 10 or 12 mm, which the evaluated coordinates, their
+projections, the offset trials and the cross-head screen (0.75 of it) keep. Absent, ``null`` and 4 are accepted and
+dropped, so every request of before keeps its canonical form and key; another of these values is kept as the last key,
+after ``data_prior``; anything else is refused with ``SPACING_VALUE``. The design's own 4 mm check comes first and is
+unchanged; a request at a wider spacing then refuses closer points with ``spacing_message(s)``.
 """
 from __future__ import annotations
 
@@ -20,7 +27,8 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from . import jsjson
-from .options import ConductivityScenario, DataPrior, HeadId, IidNoise, NoiseModel, Robustness
+from .options import (DEFAULT_SPACING_MM, SPACING_VALUE, ConductivityScenario, DataPrior, HeadId, IidNoise, MinSpacing,
+                      NoiseModel, Robustness)
 from .types import JsInteger, integer, js_integer, number
 
 DEFAULT_DESIGN_NAME = '导入布局'
@@ -42,6 +50,11 @@ K_REGION_SIZE = '每个区域至少需要2个电极'
 SPACING = '最小直线点距需达到4 mm'
 UNSUPPORTED_ROBUSTNESS = '不支持的稳健性协议'
 K_ROBUSTNESS_PROTOCOL = '少于64点的布局使用稳健性协议standard/2'
+
+
+def spacing_message(spacing_mm: int) -> str:
+    """``最小直线点距需达到4 mm`` (Node's ``SPACING``) for a request at ``spacing_mm`` (plan 0005 slice 9)."""
+    return f'最小直线点距需达到{spacing_mm} mm'
 
 
 def region_labels_message(count: int) -> str:
@@ -118,6 +131,7 @@ class DesignEvaluationRequest(BaseModel):
     head_id: HeadId = None
     robustness: Robustness = None
     data_prior: DataPrior | None = None
+    min_spacing_mm: MinSpacing = None
 
     @property
     def effective_noise_model(self):
@@ -139,7 +153,17 @@ class DesignEvaluationRequest(BaseModel):
             raise ValueError(K_ROBUSTNESS_PROTOCOL)
         if self.robustness and self.design.electrode_count == ELECTRODES and self.robustness != ROBUSTNESS_64:
             raise ValueError(UNSUPPORTED_ROBUSTNESS)
+        # Plan 0005 slice 9: the layout's own spacing, after the design's 4 mm check.
+        if self.min_spacing_mm is not None:
+            for p, q in combinations(self.design.xyz_mm, 2):
+                if jsjson.hypot(*(a - b for a, b in zip(p, q))) < self.min_spacing_mm - 1e-7:
+                    raise ValueError(spacing_message(self.min_spacing_mm))
         return self
+
+    @property
+    def spacing_mm(self) -> int:
+        """The layout's minimum electrode spacing: ``min_spacing_mm``, else 4."""
+        return DEFAULT_SPACING_MM if self.min_spacing_mm is None else self.min_spacing_mm
 
     def canonical(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -158,6 +182,8 @@ class DesignEvaluationRequest(BaseModel):
             out['robustness'] = self.robustness
         if self.data_prior:
             out['data_prior'] = self.data_prior.canonical()
+        if self.min_spacing_mm is not None:
+            out['min_spacing_mm'] = self.min_spacing_mm
         return out
 
 

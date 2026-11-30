@@ -1,5 +1,7 @@
 import type { SavedSummary } from './local-library';
 import { scenarioPresetFor } from './scenario-presets.ts';
+import { recordSpacingLabel } from './spacing.ts';
+import { requestSeedIndex, seedLabel } from './local-compute.ts';
 import { allocationModeLabel, conductivityScenarioLabel, dataPriorLabel, electrodeCountLabel, noiseModelLabel, objectiveModeLabel } from '../contracts/scientific-options.mjs';
 
 // Display vocabulary only: preserve calculation keys, record IDs and raw data.
@@ -91,7 +93,27 @@ export function recordTitle(record: SavedSummary) {
   const allocation = recordAllocationLabel(record);
   const objective = recordObjectiveLabel(record);
   const electrodes = recordElectrodeLabel(record);
-  return [...recordNameParts(record), recordBaseTitle(record), ...(noise ? [noise] : []), ...(allocation ? [allocation] : []), ...(objective ? [objective] : []), ...(electrodes ? [electrodes] : []), ...recordConditionLabels(record)].join(' · ');
+  const [searched, evaluated] = recordSpacingParts(record);
+  return [...recordNameParts(record), recordBaseTitle(record), ...(noise ? [noise] : []), ...(allocation ? [allocation] : []), ...(objective ? [objective] : []), ...(electrodes ? [electrodes] : []),
+    ...searched, ...recordSeedParts(record), ...recordConditionLabels(record), ...evaluated].join(' · ');
+}
+/**
+ * A radius search's seed index in its title when it is not 0 (plan 0005 slice 12): `搜索种子2`, after its spacing. A
+ * search at seed 0 (every search of before) and every other record have none.
+ */
+export function recordSeedLabel(record: Pick<SavedSummary, 'request'>) {
+  const seed = requestSeedIndex(record.request);
+  return seed ? seedLabel(seed) : '';
+}
+export const recordSeedParts = (record: Pick<SavedSummary, 'request'>) => { const label = recordSeedLabel(record); return label ? [label] : []; };
+/**
+ * A record's minimum spacing in its title when it is not 4 mm (plan 0005 slice 9): a radius search's after its
+ * electrode count, a coordinate evaluation's at the end. A 4 mm record's title is unchanged.
+ */
+export function recordSpacingParts(record: SavedSummary): [string[], string[]] {
+  const label = recordSpacingLabel(record);
+  if (!label) return [[], []];
+  return record.dataset_id === 'design_evaluation' ? [[], [label]] : [[label], []];
 }
 /** The user-given name of a record, first in its title; it is data and never translated. */
 export function recordNameParts(record: SavedSummary): string[] {

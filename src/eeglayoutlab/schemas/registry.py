@@ -3,6 +3,10 @@
 A format validates the value ``JSON.parse`` gives (``jsjson.parse``) and returns the value that Node's
 normalizer returns, to be written with ``jsjson.stringify``. The service, the OpenAPI document and the
 parity tests (``tests/schema_parity``) all read this table, so a format is added here and nowhere else.
+
+``SERVICE_FORMATS`` holds the formats the Python service alone has (plan 0005 slice 11: the radius sweep), which have
+no Node normalizer to compare with: the OpenAPI document and the diagnostic endpoints read them too, the parity tests
+do not (their ``node`` is ``''``).
 """
 from __future__ import annotations
 
@@ -12,8 +16,8 @@ from typing import Any, Callable, Mapping
 
 from pydantic import TypeAdapter
 
-from . import (coordinate_source, electrode_editor, options, projects, radius_search, robustness_study,
-               source_reception, study_options, submission)
+from . import (coordinate_source, electrode_editor, options, projects, radius_search, radius_sweep,
+               robustness_study, source_reception, study_options, submission)
 
 
 @dataclass(frozen=True)
@@ -27,7 +31,7 @@ class RequestFormat:
     canonical: Callable[[Any], dict[str, Any]]
     """Canonical value of a validated body, in Node's key order."""
     node: str
-    """The Node code this format reproduces until the Node host is retired."""
+    """The Node code this format reproduces until the Node host is retired; ``''`` for a Python-only format."""
     options: Mapping[str, tuple[Any, ...]] = field(default_factory=dict)
     """Lists of allowed values that have a Node counterpart; the parity tests compare the two."""
 
@@ -145,6 +149,21 @@ REQUEST_FORMATS: dict[str, RequestFormat] = {
             node='normalizeReceptionRequest, with normalizeSourceRequest for requests without mode '
                  '(webapp/contracts/source-reception.mjs)',
             options={'source_regions': source_reception.SOURCE_REGIONS},
+        ),
+    )
+}
+
+
+# Python-only formats (no Node counterpart), kept out of REQUEST_FORMATS and so out of the parity tests.
+SERVICE_FORMATS: dict[str, RequestFormat] = {
+    format.name: format
+    for format in (
+        RequestFormat(
+            name='radius-sweep',
+            schema_name='RadiusSweepInput',
+            body=radius_sweep.RadiusSweepInput,
+            canonical=radius_sweep.canonical,
+            node='',
         ),
     )
 }

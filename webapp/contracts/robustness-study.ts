@@ -40,6 +40,8 @@ export type StudyRequest = {
   noise_model?: NoiseModel;
   conductivity_scenario?: string;
   head_id?: string;
+  /** The layout's minimum spacing, 6, 8, 10 or 12 mm; absent at 4 mm (plan 0005 slice 9). */
+  min_spacing_mm?: number;
 };
 export type StudyCaseSummary = {
   nominal: DesignResult['nominal'];
@@ -93,6 +95,8 @@ export type RobustnessStudy = {
   design: StudyRequest['design'];
   noise_model?: NoiseModel;
   conductivity_scenario?: string;
+  /** The layout's minimum spacing for every case, 6, 8, 10 or 12 mm; absent at 4 mm (plan 0005 slice 9). */
+  min_spacing_mm?: number;
   annotation: {
     electrode_names?: string[];
     source_metadata?: CoordinateSourceMetadata;

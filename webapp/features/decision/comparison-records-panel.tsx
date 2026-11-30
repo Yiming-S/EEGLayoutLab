@@ -5,6 +5,7 @@ import { useLanguage } from '@/components/language-provider';
 import { OutcomeBadge } from '@/components/retention-bar';
 import type { SavedRecord } from '@/lib/local-library';
 import { protocolName } from '@/lib/ui-language';
+import { layoutSpacingMm } from '@/lib/spacing';
 import {
   decisionCriteriaSummary,
   decisionThresholdMode,
@@ -473,6 +474,11 @@ export function ComparisonRecordsPanel({
                     '实际最小直线点距',
                     (r: SavedRecord) => mm(r.geometry?.minimum_chord_distance_mm),
                   ],
+                  // The minimum spacing each layout was searched or evaluated under, only when one is not 4 mm
+                  // (plan 0005 slice 9); a comparison of 4 mm layouts keeps its rows.
+                  ...(shown.some((r) => layoutSpacingMm(r) !== 4)
+                    ? [['最小电极间距', (r: SavedRecord) => `${layoutSpacingMm(r)} mm`] as const]
+                    : []),
                   ['信号重建保留率', (r: SavedRecord) => pct(r.metrics?.field_relative)],
                   [
                     '幅度保留率（最差10%）',

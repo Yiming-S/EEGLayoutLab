@@ -6,7 +6,8 @@ of 64 electrodes, or (plan 0005 slice 7) a radius-search layout of 8 to 63 (``el
 are K stable slots in the parent's order, each a bank row inside the recorded admissible region of its slot's
 region. An evaluation names all K slots: a slot can be moved within its inherited region or disabled, and a disabled
 slot can be enabled again; no slot is added beyond the parent's K. At least two slots stay active, distinct and at
-least 4 mm apart.
+least the parent's minimum spacing apart (``parent_spacing_mm``: a radius layout's ``min_spacing_mm``, 4 mm when it has
+none and for every strict-area layout; plan 0005 slice 9).
 
 Scores are those of the fixed protocol for every K: the field and amplitude metrics of the active rows against the
 63-dimensional standard64 target (``field_metrics``), and localization with the paired physical noise of the 64
@@ -34,6 +35,15 @@ from compact_eeg.prototype_localization import _layout_noise_generator
 
 SCHEMA = 'electrode-editor/1'
 MIN_PARENT_ELECTRODES = 8  # plan 0005 slice 7: parents of 8 to 64 electrodes
+DEFAULT_SPACING_MM = 4
+
+
+def parent_spacing_mm(parent):
+    """The minimum electrode spacing of a parent library record in millimetres (plan 0005 slice 9): the
+    ``min_spacing_mm`` of a radius layout's request, else 4 (every strict-area layout, and a radius layout without it)."""
+    request = parent.get('request') if parent.get('dataset_id') == 'cache' else None
+    value = request.get('min_spacing_mm') if isinstance(request, dict) else None
+    return DEFAULT_SPACING_MM if value is None else int(value)
 
 
 def parent_domain(parent, data, pointer, root, current_geometry_sha):
@@ -75,9 +85,9 @@ def parent_domain(parent, data, pointer, root, current_geometry_sha):
     return original, labels, allowed
 
 
-def validate_slots(slots, original, labels, allowed, bank_xyz):
+def validate_slots(slots, original, labels, allowed, bank_xyz, spacing_mm=DEFAULT_SPACING_MM):
     """The parent's K slots (``original``), each in its inherited region, at least two active ones distinct and at
-    least 4 mm apart; returns the active slots and their bank rows."""
+    least ``spacing_mm`` (the parent's, 4 mm by default) apart; returns the active slots and their bank rows."""
     count = len(original)
     if not isinstance(slots, list) or len(slots) != count:
         raise ValueError(f'The draft must retain {count} stable electrode slots')
@@ -90,8 +100,8 @@ def validate_slots(slots, original, labels, allowed, bank_xyz):
     if not 2 <= len(active) <= count:
         raise ValueError('At least two active electrodes are required')
     indices = np.array([slots[i]['bank_index'] for i in active], dtype=int)
-    if len(np.unique(indices)) != len(indices) or pdist(bank_xyz[indices]).min() < 4 - 1e-7:
-        raise ValueError('Active electrodes must be distinct and at least 4 mm apart')
+    if len(np.unique(indices)) != len(indices) or pdist(bank_xyz[indices]).min() < spacing_mm - 1e-7:
+        raise ValueError(f'Active electrodes must be distinct and at least {spacing_mm} mm apart')
     return active, indices
 
 
@@ -149,7 +159,8 @@ def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
         return {'schema': SCHEMA, 'status': 'completed', 'request': request,
                 'parent': parent, 'original_indices': original.tolist(),
                 'regions': [{'bank_indices': a.tolist(), 'xyz_mm': data['candidate_xyz_mm'][a].tolist()} for a in allowed]}
-    active, chosen = validate_slots(request['slots'], original, labels, allowed, data['candidate_xyz_mm'])
+    active, chosen = validate_slots(request['slots'], original, labels, allowed, data['candidate_xyz_mm'],
+                                    parent_spacing_mm(parent))
     dictionary_count = int(data['dictionary_source_count'])
     if dictionary_count != 4096 or len(data['generation_xyz_mm']) != 256:
         raise ValueError('Editor requires the frozen 4096/256 source protocol')

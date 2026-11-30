@@ -10,14 +10,17 @@ import {
   type CreateStudyInput,
 } from "../../client/robustness";
 import type { RobustnessStudy, StudyDirectoryEntry } from "../../contracts/robustness-study";
-import { readStudyHandoff, studyRunning } from "./robustness-draft";
+import { readStudyHandoff, readStudyHandoffSpacing, studyRunning } from "./robustness-draft";
 import type { ElectrodeDesign } from "../../lib/design-decision";
+import type { SpacingMm } from "../../lib/spacing";
 
 /** Mutation outcomes are recovered with reads. Navigation and polling never submit cases. */
 export function useRobustnessController() {
   const [directory, setDirectory] = useState<StudyDirectoryEntry[]>([]),
     [study, setStudy] = useState<RobustnessStudy | null>(null);
   const [handoff, setHandoff] = useState<ElectrodeDesign | null>(null),
+    // The coordinate page's minimum spacing, handed over with its coordinates (plan 0005 slice 9).
+    [handoffSpacing, setHandoffSpacing] = useState<SpacingMm>(4),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   const [busy, setBusy] = useState(false),
@@ -112,7 +115,7 @@ export function useRobustnessController() {
       if (!mounted.current) return;
       const q = new URLSearchParams(window.location.search);
       if (q.get('draft') === '1') {
-        try { const draft = readStudyHandoff(window.sessionStorage); setHandoff(draft); setNotice(draft ? '已恢复原始坐标与名称草稿；尚未创建或启动研究。' : '没有可恢复的坐标草稿，请重新导入。'); }
+        try { const draft = readStudyHandoff(window.sessionStorage); setHandoff(draft); setHandoffSpacing(readStudyHandoffSpacing(window.sessionStorage)); setNotice(draft ? '已恢复原始坐标与名称草稿；尚未创建或启动研究。' : '没有可恢复的坐标草稿，请重新导入。'); }
         catch (caught) { setError(caught instanceof Error ? caught.message : '研究坐标草稿无法恢复'); }
       }
       void refreshDirectory();
@@ -218,6 +221,7 @@ export function useRobustnessController() {
     directory,
     study,
     handoff,
+    handoffSpacing,
     notice,
     error,
     busy,

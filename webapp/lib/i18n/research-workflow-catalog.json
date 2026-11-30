@@ -1514,8 +1514,8 @@
     "en": "This layout is not available for signal simulation: signal simulation accepts only evaluated 64-electrode layouts obtained under independent noise."
   },
   "workflow_372_k": {
-    "source": "该布局不进入信号仿真：信号仿真只接受独立噪声下得到的已评价布局。",
-    "en": "This layout is not available for signal simulation: signal simulation accepts only evaluated layouts obtained under independent noise."
+    "source": "项目记录将此布局标为不进入信号仿真，可能因为它保存于信号仿真接受8–63电极布局之前；信号仿真页按当前规则检查。",
+    "en": "The project record marks this layout as not available for signal simulation, possibly because it was saved before signal simulation accepted 8 to 63 electrodes. The signal simulation page checks it under the current rules."
   },
   "workflow_373": {
     "source": "布局映射到头模 {{0}} 后，有电极距该头模头皮 {{1}} mm，超过10 mm；该布局在此头模上不评价。",
@@ -1988,5 +1988,9 @@
   "workflow_k_326864188c2f": {
     "source": "每案例执行原4次网格偏移；每个电极须是候选前向库中的点，半径使用毫米。",
     "en": "Each case runs the original four grid displacements. Every electrode must be a point of the candidate forward bank. Radius is in millimetres."
+  },
+  "workflow_spacing_00711056099c": {
+    "source": "布局映射到头模 {{0}} 后最小电极间距为 {{1}} mm，低于{{2}} mm；该布局在此头模上不评价。",
+    "en": "After mapping to head model {{0}}, the minimum electrode spacing is {{1}} mm, below {{2}} mm; the layout is not evaluated on this head model."
   }
 }

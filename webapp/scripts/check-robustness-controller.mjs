@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ApiError } from '../client/task-client.ts';
 import { createHookHarness } from './helpers/hook-harness.mjs';
 import { defaultElectrodeNames, parseDesign } from '../lib/design-decision.ts';
-import { createStudyInput, fillHeads, readStudyHandoff, saveStudyHandoff, studyDesign, studyRunning, STUDY_DRAFT_KEY, STUDY_DRAFT_LIMIT, studyCaseStatusLabel, studyStatusLabel } from '../features/robustness/robustness-draft.ts';
+import { createStudyInput, fillHeads, readStudyHandoff, readStudyHandoffSpacing, saveStudyHandoff, studyDesign, studyRunning, STUDY_DRAFT_KEY, STUDY_DRAFT_LIMIT, studyCaseStatusLabel, studyStatusLabel } from '../features/robustness/robustness-draft.ts';
 const id = '18358bf4-143e-4431-8456-b99328462b37', otherId = '18358bf4-143e-4431-8456-b99328462b38';
 const date = '2026-11-14T00:00:00Z';
 const result = (studyId = id, status = 'draft', revision = 1) => ({ schema: 'eeg-robustness-study/1', id: studyId, status, revision, title: studyId, protocol: 'noise_seeds', created_at: date, updated_at: date, cases: [], aggregation: { completed_cases: 0 } });
@@ -13,7 +13,7 @@ async function controller(t, overrides = {}, query = '') {
   const calls = [], history = [], api = { list: async () => ({ studies: [] }), read: async studyId => ({ study: result(studyId) }), create: async () => ({ study: result() }), act: async (studyId, action) => ({ study: result(studyId, action === 'cancel' ? 'cancelled' : 'running', 2) }), export: async () => '{"original":"wire"}', ...overrides };
   const bind = name => async (...args) => { calls.push({ name, args }); return api[name](...args); };
   const harness = await createHookHarness({ filename: new URL('../features/robustness/use-robustness-controller.ts', import.meta.url), exportName: 'useRobustnessController',
-    imports: { ApiError, readStudyHandoff, studyRunning, listRobustnessStudies: bind('list'), readRobustnessStudy: bind('read'), createRobustnessStudy: bind('create'), actOnRobustnessStudy: bind('act'), exportRobustnessStudy: bind('export') },
+    imports: { ApiError, readStudyHandoff, readStudyHandoffSpacing, studyRunning, listRobustnessStudies: bind('list'), readRobustnessStudy: bind('read'), createRobustnessStudy: bind('create'), actOnRobustnessStudy: bind('act'), exportRobustnessStudy: bind('export') },
     globals: { window: { location: { search: query }, sessionStorage: { getItem: () => null }, history: { replaceState(_state, _unused, path) { history.push(path); } } } },
   });
   t.after(() => harness.dispose()); await harness.flush(); return { harness, calls, history };

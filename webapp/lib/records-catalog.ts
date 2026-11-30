@@ -1,10 +1,11 @@
 import type { EditorRecord, EditorRequest } from './electrode-editor';
 import { listedElectrodeCount, type SavedSummary } from './local-library.ts';
-import type { ComputeRequest } from './local-compute';
+import { requestSeedIndex, type ComputeRequest } from './local-compute.ts';
 import type { SourceRequest, SourceCondition } from './source-reception';
 import { canonicalSourceRegions } from './source-regions.ts';
 import { libraryViewLink, MASK_NAMES, parseLibraryView } from './ui-language.ts';
 import { layoutHref } from './layout-page.ts';
+import { isNondefaultSpacingMm } from './spacing.ts';
 
 export type ExperimentReceipt = {
   id: string; key: string; kind: string; status: string; created_at: string; finished_at?: string | null;
@@ -126,9 +127,15 @@ export function activeTaskLink(task: ExperimentReceipt, ar = 90, returnTo = '/li
   if (task.kind === 'local-compute') {
     const q = new URLSearchParams({ ar: String(ar), draft: '1', r: String(request.region_count), radius: String(request.radius_mm), mode: String(request.mode) });
     if (Array.isArray(request.mask_codes) && request.mask_codes.length) q.set('masks', request.mask_codes.join(','));
-    if (typeof request.electrode_count === 'number' && request.electrode_count !== 64) q.set('k', String(request.electrode_count));
+    // The design page reads the electrode count as `electrodes` (plan 0005 slice 12; the link wrote `k` before).
+    if (typeof request.electrode_count === 'number' && request.electrode_count !== 64) q.set('electrodes', String(request.electrode_count));
     if (request.allocation_mode === 'adaptive') q.set('allocation', 'adaptive');
     if (request.objective_mode === 'composite') q.set('objective', 'composite');
+    // A search at a wider minimum spacing reopens with it (plan 0005 slice 9); a 4 mm link is unchanged.
+    if (isNondefaultSpacingMm(request.min_spacing_mm)) q.set('spacing', String(request.min_spacing_mm));
+    // A search at another seed index reopens with it (plan 0005 slice 12); a seed-0 link is unchanged.
+    const seed = requestSeedIndex(request);
+    if (seed) q.set('seed', String(seed));
     return '/design?' + q.toString();
   }
   if (task.kind === 'design-evaluation') return '/coordinates';

@@ -725,11 +725,11 @@ disposition = "N"
 [sites."check-design-state.mjs::unsubmitted configurations distinguish a complete choice from missing region locations"]
 disposition = "N"
 
-[sites."check-design-state.mjs:52"]
+[sites."check-design-state.mjs:53"]
 disposition = "N"
 note = "title `${status} reports the confirmed task state without an estimated percentage`"
 
-[sites."check-design-state.mjs:61"]
+[sites."check-design-state.mjs:62"]
 disposition = "N"
 note = "title `${status} does not present a draft as a completed result`"
 
@@ -748,6 +748,10 @@ disposition = "N"
 [sites."check-design-state.mjs::a completed search of 8 to 63 electrodes offers the electrode editor and signal simulation, and correlated noise neither"]
 disposition = "N"
 note = "interface controller (plan 0005, slices 7 and 8)"
+
+[sites."check-design-state.mjs::the design page takes the search seed last, restores it from a saved record and its address, and keys the request with it (plan 0005 slice 12)"]
+disposition = "N"
+note = "interface (plan 0005, slice 12)"
 
 # --- check-editor-ar-restoration.mjs ----------------------------------------------------------------------------------
 
@@ -963,6 +967,52 @@ disposition = "N"
 [sites."check-fixed64-results.mjs::public payload contains hashes but no local home paths"]
 disposition = "N"
 
+# --- check-hardware-parameters.mjs ------------------------------------------------------------------------------------
+
+[sites."check-hardware-parameters.mjs::a mount is chosen inclusively at each default limit and moves to the next one just past it"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::custom mount limits move the boundaries and the labels state them"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::at the example defaults every report and export equals the code before the slice"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::labels read word for word as before at the defaults"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::edited values change the labels, the classification and the report, and are marked as edited"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::the validator names each problem and the analysis refuses invalid parameters"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::the exports record the parameters used and their source markers under the same schema"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::the panel shows the example-values label by the mount recommendations and in a collapsed parameter section, in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::the parameter section shows edited values, their markers and every validation message in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::a partial edit keeps the example marker on the values it leaves at their defaults, in the report, both exports and the badges"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
+[sites."check-hardware-parameters.mjs::the three-size note and the section intro state what the values do once they are edited"]
+disposition = "N"
+note = "interface (plan 0005, slice 10)"
+
 # --- check-head-registration.mjs --------------------------------------------------------------------------------------
 
 [sites."check-head-registration.mjs::the closed-form similarity fit and the landmark frame recover an exact transform"]
@@ -1173,6 +1223,10 @@ disposition = "N"
 [sites."check-key-parity.mjs::a layout of 8 to 63 electrodes is checked on Python alone and kept out of the fixed lookups"]
 disposition = "N"
 note = "the K2 departures of check-key-parity-live.mjs (plan 0005, slice 7 review; slice 8: a signal-reception v2 request on a K layout)"
+
+[sites."check-key-parity.mjs::a layout or request at a wider minimum spacing is checked on Python alone (plan 0005 slice 9)"]
+disposition = "N"
+note = "interface (plan 0005, slice 9): the K8 departures of check-key-parity-live.mjs"
 
 # --- check-lab-workflow.mjs -------------------------------------------------------------------------------------------
 
@@ -1592,6 +1646,20 @@ reason = "R2"
 disposition = "D"
 reason = "R2"
 
+# --- check-pareto-panel.mjs -------------------------------------------------------------------------------------------
+
+[sites."check-pareto-panel.mjs::the panel counts each record's listed electrodes, keeps standard64 apart as the reference and merges the seeds of one search before ranking"]
+disposition = "N"
+note = "interface (plan 0005, slice 12)"
+
+[sites."check-pareto-panel.mjs::the reference row and lines exist only for field, sensitivity, localization and the electrode count, and hide with the toggle"]
+disposition = "N"
+note = "interface (plan 0005, slice 12)"
+
+[sites."check-pareto-panel.mjs::merged seeds show their count, ranges, whiskers and a link per seed, the dropout hint follows the fixed four, in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 12)"
+
 # --- check-pareto.mjs -------------------------------------------------------------------------------------------------
 
 [sites."check-pareto.mjs::non-dominated sorting ranks fronts and treats ties as equal"]
@@ -1602,6 +1670,14 @@ disposition = "N"
 
 [sites."check-pareto.mjs::library records give their objectives and only same-condition current records are grouped"]
 disposition = "N"
+
+[sites."check-pareto.mjs::the electrode count and the eighth dropout compare layouts across K (plan 0005 slice 12)"]
+disposition = "N"
+note = "Pareto library (plan 0005, slice 12); tests/cli/test_pareto_eeg_channels.py compares core/pareto.py with it byte for byte"
+
+[sites."check-pareto.mjs::standard64 is the reference and searches of several seeds merge into one point (plan 0005 slice 12)"]
+disposition = "N"
+note = "Pareto library (plan 0005, slice 12); tests/cli/test_pareto_eeg_channels.py compares core/pareto.py with it byte for byte"
 
 [sites."check-pareto.mjs::the pareto command ranks result files of one condition"]
 disposition = "P"
@@ -2141,6 +2217,10 @@ disposition = "N"
 [sites."check-records-catalog.mjs::evaluations sharing a layout key fold into one row, whatever their protocol or condition"]
 disposition = "N"
 
+[sites."check-records-catalog.mjs::a running search reopens the design page with its electrode count as electrodes= and its seed index as seed="]
+disposition = "N"
+note = "interface (plan 0005, slice 12)"
+
 # --- check-research-delivery-reader.mjs -------------------------------------------------------------------------------
 
 [sites."check-research-delivery-reader.mjs:45"]
@@ -2678,6 +2758,10 @@ note = "showcase downloads are separate from original local computation bundles"
 disposition = "N"
 note = "browser controller treats a verified showcase copy as coordinates without a completed scientific job"
 
+[sites."check-showcase.mjs::the lists the design and robustness pages read on load answer empty from the committed data"]
+disposition = "N"
+note = "static showcase build tooling and browser shim, not the Node host"
+
 [sites."check-showcase.mjs::the showcase library keeps the curated records and their dataset counts, without visitor fields"]
 disposition = "N"
 note = "static showcase build tooling and browser shim, not the Node host"
@@ -2844,6 +2928,52 @@ target = "tests/service/test_bundle.py::test_synthetic_completed_native_record_r
 disposition = "P"
 target = "tests/service/test_source.py::test_v2_validator_rejects_wrong_source_identity_before_accepting_display_data"
 
+# --- check-spacing.mjs ------------------------------------------------------------------------------------------------
+
+[sites."check-spacing.mjs::electrode diameter plus edge gap gives the smallest spacing not below their sum; a sum above 12 mm is refused"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::the presets are example values for dry electrodes, and a spacing reopens with its own fields"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::a request at 4 mm carries no spacing member and keeps its bytes; any other spacing is its last member"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::the design page takes the spacing after the electrode total, keeps it in its address and leaves a 4 mm request as it was"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::the capacity answer is shown per region before a run; a refused request is not run, and a 4 mm request asks nothing"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::the spacing control shows the presets, the two fields and the spacing they give, in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::records name a spacing other than 4 mm after their electrode count or at the end, in both languages; 4 mm titles are unchanged"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::the coordinate page submits the typed spacing last, refuses points closer than it before submitting and keeps it in its draft"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::a saved layout is evaluated and offset-tested at its own spacing, shown read-only"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::the editor keeps its parent's own minimum spacing and names it"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
+[sites."check-spacing.mjs::the service and worker messages at a wider spacing render in English, and the 4 mm ones keep their text"]
+disposition = "N"
+note = "interface (plan 0005, slice 9)"
+
 # --- check-surface-patches.mjs ----------------------------------------------------------------------------------------
 
 [sites."check-surface-patches.mjs::barycentric dual patches integrate one third of each incident triangle"]
@@ -2852,6 +2982,68 @@ disposition = "N"
 [sites."check-surface-patches.mjs::current native two-region patches preserve 32+32 and match the reported areas"]
 disposition = "N"
 note = "dataTest; reads the current strict-area report through its checksummed pointer"
+
+# --- check-sweeps.mjs -------------------------------------------------------------------------------------------------
+
+[sites."check-sweeps.mjs::a sweep input is built from the design page search: sorted axes, region sets in catalog order, the shared settings last, seeds 0–2 by default"]
+disposition = "N"
+note = "interface (plan 0005, slices 11 and 12)"
+
+[sites."check-sweeps.mjs::the count is the product of the axes; an empty axis or more than 500 combinations disable creation with the service message"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::capacity per run: regions_fit neutral, uncertain a warning, refused with its message, a dash at 4 mm and for invalid runs"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::seed combinations average their completed seeds in seed order, sort by the mean with missing values last and link each seed"]
+disposition = "N"
+note = "interface (plan 0005, slice 12)"
+
+[sites."check-sweeps.mjs::the results table lists every run with its scores, sorts numeric columns with missing values last, links each layout and ranks nothing and aggregates seeds"]
+disposition = "N"
+note = "interface (plan 0005, slices 11 and 12)"
+
+[sites."check-sweeps.mjs::the buttons follow the sweep status: cancel while running, resume and cancel when paused, delete once ended or damaged"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::the sweep hook lists, opens the selected sweep, polls it while it runs and writes only on an action"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::a paused sweep resumes and cancels through the client; an older answer never replaces a newer revision"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::a refusal shows the service message; an unknown outcome blocks writes until the list is read again"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::a damaged sweep is shown with delete, a missing one leaves the address, three failed polls stop polling, and a poll that recovers clears only its own error"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::the draft previews its input after a pause, only for 1 to 500 combinations, and a shared noise model allows only the area prior"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::the sweep section renders in both languages, and English has no Chinese text"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::the service messages of the sweep schema and store translate to English"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::the client sends the session token on every write, checks what the service answers and refuses a malformed id"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::the design page shows its sweeps below the next step, keeps the selected sweep in its address and leaves its single search as it was"]
+disposition = "N"
+note = "interface (plan 0005, slice 11)"
 
 # --- check-task-client.mjs --------------------------------------------------------------------------------------------
 
@@ -3127,7 +3319,7 @@ note = "retargeted in slice 7; slice 10 removed its default address (Python serv
 [scripts."check-key-parity-live.mjs"]
 kind = "live"
 slice = 10
-note = "new in slice 10, exit criterion 1 live (tier C). Lookups only, never a job: the Python service (EEG_SERVICE_RUNTIME or EEG_SERVICE_TOKEN, serve --cache-only) and the legacy Node host (--node or EEG_NODE_URL; EEG_REPOSITORY_ROOT=R, a temporary EEG_QUEUE_DIRECTORY, EEG_MAINTENANCE=1) on the same root (--root, EEG_REPOSITORY_ROOT or the runtime's), both cache-only. The libraries must hold the same rows with the same members (Node's visibility aside). 18 fixed lookups, the stored request of every completed record of the root's design, editor and reception trees, and every compatible radius cache row are looked up on both hosts; a stored record must hit with its own key and request, a cache row with its id. A key counts as compared only when both hosts hit with the same key; a miss on both is reported as not compared, and a run with a kind of key never compared fails unless --allow-incomplete. Its comparisons are in helpers/key-parity.mjs, tested offline by check-key-parity.mjs. Passes on a copy of the installation once each kind is stored (21 keys compared over the 5 kinds, 0 mismatches). Plan 0005 (K2, slice 7 review): a lookup that names a layout of 8 to 63 electrodes (a coordinate evaluation of 8 to 63 points, an editor request whose parent has 8 to 63 electrodes or that carries 8 to 63 slots) must be refused by Node and is checked on Python alone (python_only); the rows of K design evaluations are Python's alone; the fixed lookups take 64-electrode layouts and the first 64-electrode editor parent; slice 8: a signal-reception v2 request on such a layout is a departure too, v1 on one is refused by both"
+note = "new in slice 10, exit criterion 1 live (tier C). Lookups only, never a job: the Python service (EEG_SERVICE_RUNTIME or EEG_SERVICE_TOKEN, serve --cache-only) and the legacy Node host (--node or EEG_NODE_URL; EEG_REPOSITORY_ROOT=R, a temporary EEG_QUEUE_DIRECTORY, EEG_MAINTENANCE=1) on the same root (--root, EEG_REPOSITORY_ROOT or the runtime's), both cache-only. The libraries must hold the same rows with the same members (Node's visibility aside). 18 fixed lookups, the stored request of every completed record of the root's design, editor and reception trees, and every compatible radius cache row are looked up on both hosts; a stored record must hit with its own key and request, a cache row with its id. A key counts as compared only when both hosts hit with the same key; a miss on both is reported as not compared, and a run with a kind of key never compared fails unless --allow-incomplete. Its comparisons are in helpers/key-parity.mjs, tested offline by check-key-parity.mjs. Passes on a copy of the installation once each kind is stored (21 keys compared over the 5 kinds, 0 mismatches). Plan 0005 (K2, slice 7 review): a lookup that names a layout of 8 to 63 electrodes (a coordinate evaluation of 8 to 63 points, an editor request whose parent has 8 to 63 electrodes or that carries 8 to 63 slots) must be refused by Node and is checked on Python alone (python_only); the rows of K design evaluations are Python's alone; the fixed lookups take 64-electrode layouts and the first 64-electrode editor parent; slice 8: a signal-reception v2 request on such a layout is a departure too; v1 on one is no departure (both hosts form the same context for a K search, whose worker then fails, and refuse a K evaluation with V1_LAYOUT)"
 
 [scripts."check-head-viewer.mjs"]
 kind = "browser"

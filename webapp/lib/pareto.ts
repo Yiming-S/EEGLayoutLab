@@ -4,18 +4,27 @@
  * A layout dominates another when it is at least as good on every chosen objective and better on one.
  * Rank 1 is the Pareto front; rank k is the front after removing ranks below k. Only layouts evaluated
  * under the same protocol and condition are compared, since their scores are the same quantity.
+ *
+ * Plan 0005 slice 12: the electrode count is an objective (minimized), so one comparison spans K; `dropout_eighth`
+ * is the field retention after random dropout of ceil(K/8) electrodes, which every K has, while `dropout` keeps its
+ * fixed 4 electrodes. Searches that differ only in their seed index are merged into one point (`aggregateSeeds`), and
+ * standard64 itself is the reference of every relative score (`PARETO_REFERENCE`), drawn but never ranked.
+ * src/eeglayoutlab/core/pareto.py mirrors this module exactly.
  */
 import type { SavedSummary } from './local-library';
 
-export type ObjectiveId = 'field' | 'sensitivity' | 'localization' | 'p90' | 'area' | 'dropout' | 'impedance' | 'replacement';
-export type ParetoObjective = { id: ObjectiveId; label: string; direction: 'max' | 'min'; unit: 'ratio' | 'mm' | 'cm2' };
+export type ObjectiveId = 'field' | 'sensitivity' | 'localization' | 'p90' | 'area' | 'electrode_count' | 'dropout' | 'dropout_eighth'
+  | 'impedance' | 'replacement';
+export type ParetoObjective = { id: ObjectiveId; label: string; direction: 'max' | 'min'; unit: 'ratio' | 'mm' | 'cm2' | 'count' };
 export const PARETO_OBJECTIVES: ParetoObjective[] = [
   { id: 'field', label: '重建保留率', direction: 'max', unit: 'ratio' },
   { id: 'sensitivity', label: '幅度保留率', direction: 'max', unit: 'ratio' },
   { id: 'localization', label: '相对定位评分', direction: 'max', unit: 'ratio' },
   { id: 'p90', label: '定位误差P90', direction: 'min', unit: 'mm' },
   { id: 'area', label: '电极贴片总面积', direction: 'min', unit: 'cm2' },
+  { id: 'electrode_count', label: '电极数', direction: 'min', unit: 'count' },
   { id: 'dropout', label: '随机脱落4个电极后的重建保留率', direction: 'max', unit: 'ratio' },
+  { id: 'dropout_eighth', label: '随机脱落1/8电极（向上取整）后的重建保留率', direction: 'max', unit: 'ratio' },
   { id: 'impedance', label: '电极噪声不均（对数标准差1.0）后的重建保留率', direction: 'max', unit: 'ratio' },
   { id: 'replacement', label: '重新佩戴10 mm后的重建保留率（沿用原重建器）', direction: 'max', unit: 'ratio' },
 ];
@@ -28,8 +37,14 @@ const level = (levels: number[] | undefined, values: (number | null)[] | undefin
   return index >= 0 ? values?.[index] ?? null : null;
 };
 
-/** Objective values of a library record; null where the record did not compute them. */
-export function summaryObjectives(record: Pick<SavedSummary, 'metrics' | 'geometry' | 'robustness'>): ObjectiveValues {
+/**
+ * Objective values of a library record; null where the record did not compute them. `electrode_count` is the caller's
+ * (a library row's `listedElectrodeCount`, say), null when not given. `dropout_eighth` reads the first random-dropout
+ * level of a `standard/2` block (ceil(K/8) removed) and the 8-electrode level of a `standard/1` block (64 electrodes,
+ * also blocks without a protocol); `dropout` keeps the fixed 4-electrode level, so it has a value only at K = 13-16,
+ * 25-32 and 64.
+ */
+export function summaryObjectives(record: Pick<SavedSummary, 'metrics' | 'geometry' | 'robustness'> & { electrode_count?: number | null }): ObjectiveValues {
   const m = record.metrics, robust = record.robustness;
   return {
     field: m?.field_relative ?? null, sensitivity: m?.sensitivity_tail ?? null, localization: m?.localization_relative ?? null,
@@ -37,7 +52,61 @@ export function summaryObjectives(record: Pick<SavedSummary, 'metrics' | 'geomet
     dropout: level(robust?.dropout.removed, robust?.dropout.candidate, 4),
     impedance: level(robust?.impedance.log_sd, robust?.impedance.candidate, 1),
     replacement: level(robust?.replacement?.rms_mm, robust?.replacement?.fixed.candidate, 10),
+    electrode_count: finite(record.electrode_count) ? record.electrode_count : null,
+    dropout_eighth: robust?.protocol === 'standard/2' ? robust.dropout?.candidate?.[0] ?? null : level(robust?.dropout.removed, robust?.dropout.candidate, 8),
   };
+}
+
+/** standard64's own values: every relative score is relative to standard64 in the same condition. */
+export const PARETO_REFERENCE: Readonly<Partial<Record<ObjectiveId, number>>> = { field: 1, sensitivity: 1, localization: 1, electrode_count: 64 };
+
+/** Values that are standard64's own: 64 electrodes with field and sensitivity retention 1 (within 1e-9). */
+export function isStandard64Reference(values: ObjectiveValues) {
+  const { field, sensitivity, electrode_count: count } = values;
+  return finite(count) && finite(field) && finite(sensitivity) && count === 64 && Math.abs(field - 1) <= 1e-9 && Math.abs(sensitivity - 1) <= 1e-9;
+}
+
+/** The search settings of a radius record without its seed index (its request's `JSON.stringify`), else null. */
+export function seedGroup(record: Pick<SavedSummary, 'dataset_id' | 'request'>): string | null {
+  const request: unknown = record.request;
+  if (record.dataset_id !== 'cache' || !request || typeof request !== 'object' || Array.isArray(request)) return null;
+  return JSON.stringify(Object.fromEntries(Object.entries(request).filter(([key]) => key !== 'seed_index')));
+}
+
+/** A record's search seed index: its request's `seed_index` when an integer 1-9, else 0. */
+export function seedIndexOf(record: Pick<SavedSummary, 'request'>): number {
+  const request: unknown = record.request;
+  const seed = request && typeof request === 'object' ? (request as { seed_index?: unknown }).seed_index : undefined;
+  return typeof seed === 'number' && Number.isInteger(seed) && seed >= 1 && seed <= 9 ? seed : 0;
+}
+
+export type SeedAggregate<T> = { items: T[]; seeds: number[]; values: ObjectiveValues; ranges: Partial<Record<ObjectiveId, [number, number]>> };
+/**
+ * Entries of one group (`seedGroup`) merged into one point per group, in order of first appearance; a null group, or a
+ * seed its group's point already holds, stays a point of its own. Members are listed by seed; each objective is the
+ * mean of the members (summed in seed order) with its [min, max], or null without a range when a member lacks it.
+ */
+export function aggregateSeeds<T>(entries: { item: T; values: ObjectiveValues; group: string | null; seed: number }[]): SeedAggregate<T>[] {
+  const buckets: (typeof entries)[] = [], byGroup = new Map<string, (typeof entries)>();
+  for (const entry of entries) {
+    const bucket = entry.group === null ? undefined : byGroup.get(entry.group);
+    if (bucket && !bucket.some(member => member.seed === entry.seed)) { bucket.push(entry); continue; }
+    const created = [entry];
+    buckets.push(created);
+    if (entry.group !== null && !bucket) byGroup.set(entry.group, created);
+  }
+  return buckets.map(bucket => {
+    const members = [...bucket].sort((a, b) => a.seed - b.seed);
+    const values: ObjectiveValues = {}, ranges: SeedAggregate<T>['ranges'] = {};
+    for (const { id } of PARETO_OBJECTIVES) {
+      const numbers = members.map(member => member.values[id]);
+      if (!numbers.every(finite)) { values[id] = null; continue; }
+      const listed = numbers as number[];
+      values[id] = listed.reduce((sum, value) => sum + value) / listed.length;
+      ranges[id] = [Math.min(...listed), Math.max(...listed)];
+    }
+    return { items: members.map(member => member.item), seeds: members.map(member => member.seed), values, ranges };
+  });
 }
 
 /**

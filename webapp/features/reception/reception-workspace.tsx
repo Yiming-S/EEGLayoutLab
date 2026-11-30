@@ -364,7 +364,8 @@ export default function ReceptionPage() {
             selected?.dataset_id === 'cache' && !selected.compatible && (
               <p className="rounded-xl border border-warning/30 bg-warning-surface/75 p-3 text-xs leading-5 text-warning">
                 {tx(
-                  '历史布局：沿用该记录的原始64点坐标进行源场景对照。其计算版本与当前布局搜索不同，本页不重新检验当前表面准入或区域分离条件；结果归属于原坐标协议。',
+                  // The selected layout's count (plan 0005 slice 8): word for word at 64.
+                  `历史布局：沿用该记录的原始${electrodeCount ?? 64}点坐标进行源场景对照。其计算版本与当前布局搜索不同，本页不重新检验当前表面准入或区域分离条件；结果归属于原坐标协议。`,
                 )}
               </p>
             ),

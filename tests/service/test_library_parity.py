@@ -23,8 +23,17 @@ both hosts run, editor records, head packages and electrode-name annotations; a 
 whose radius code includes a linked file (B8), an empty root, and roots whose annotation storage is tampered,
 holds a stray file, is a link, cannot be listed, or belongs to another owner.
 
+Layouts of 8 to 63 electrodes are Python's alone (plan 0005, decision K2): Python lists, reads and bundles the
+coordinate evaluations of 8 to 63 points, which Node does not load (it answers their record and bundle 404 and warns
+about each), and offers K searches and evaluations in the editor's parents and the reception layouts, which Node
+leaves out. ``library_differences`` and ``k_http_view`` check that Node lacks them and compare the rest; the
+``k-layouts`` root reaches each departure. Since plan 0005 slice 9 (K8) the same holds for layouts at a wider
+spacing, searches included, which Node does not load at all; the ``spacing-layouts`` root (a 10 mm search and a
+10 mm evaluation, ``library_support.spacing_layouts``) reaches them.
+
 With ``EEG_KEY_PARITY_ROOT`` (marked ``data_bundle``) the routes are compared on that installation: the list,
-every record, the catalogs and a sample of bundles of each dataset. Nothing is written under any root.
+every record, the catalogs and a sample of bundles of each dataset (Node's records only). Nothing is written under
+any root.
 """
 from __future__ import annotations
 
@@ -56,13 +65,16 @@ from eeglayoutlab.server.workspace import UserContext  # noqa: E402
 from .bundle_support import HISTORY_REQUESTS, Packer, bundle_root, fake_interpreters  # noqa: E402
 from .key_parity_support import run_library_node  # noqa: E402
 from .library_support import (  # noqa: E402
-    NODE_ANNOTATIONS, RADIUS_REQUESTS, annotation, annotations, attempt, finished_order, library_root, node_failure,
-    records_by_text, sha, write_annotation,
+    K_DESIGN_REFUSALS, K_REFUSALS, NODE_ANNOTATIONS, RADIUS_REQUESTS, annotation, annotations, attempt,
+    finished_order, k_design_records, k_evaluation_ids, k_layouts_view, k_library_view, k_row, k_rows_view,
+    library_root, node_failure, records_by_text, sha, spacing_layouts, spacing_row, write_annotation,
 )
 from .service_support import PORT, TOKENS, asgi_request  # noqa: E402
 from .test_catalogs import (  # noqa: E402
     _finished, _texts, assert_same_catalogs, editor_records, head_package, patched_caches,
 )
+from .test_editor_k import k_parents  # noqa: E402
+from .test_reception_k import k_designs  # noqa: E402
 
 OWNER = 'browser-parity'
 OTHER = 'browser-other'
@@ -159,6 +171,8 @@ def python_library(item: dict, packer: Packer) -> dict:
         entry['parents'] = attempt(lambda: jsjson.stringify(parents(library)))
         entry['layouts'] = attempt(lambda: jsjson.stringify(reception_layouts(library)))
         entry['heads'] = attempt(lambda: jsjson.stringify(heads(library.root, InputIntegrity(library.root))))
+    # The saved coordinate evaluations of 8 to 63 points, which only Python reads (plan 0005, K2).
+    entry['k_designs'] = k_design_records(library.root)
     return entry
 
 
@@ -230,6 +244,49 @@ def http_difference(node: dict, python: dict, root: Optional[str] = None) -> Opt
     return (node['target'], theirs[max(0, index - 150):index + 150], mine[max(0, index - 150):index + 150])
 
 
+PARENTS = '/api/electrode-editor/parents'
+
+
+def k_http_view(node: list[dict], python: list[dict], k_ids: set, k_designs: int) -> list[Optional[dict]]:
+    """Python's answers as Node gives them, by position (plan 0005, K2): ``None`` for a route of a coordinate
+    evaluation of 8 to 63 points (``k_ids``), its record or its bundle, which Node, not loading the record, must
+    answer 404 ``not_found`` while Python answers 200; the library list, the editor's parents and the reception
+    layouts without the rows only Python lists (``k_library_view``, ``k_rows_view``, ``k_layouts_view``, the layouts
+    against the list answers; ``k_designs`` K design records); every other answer as it is."""
+    def body(answer: dict) -> Any:
+        return jsjson.parse(answer['body']) if answer['status'] == 200 and 'body' in answer else None
+
+    def listed(answers: list[dict], redact: bool) -> Any:
+        found = next((answer for answer in answers if answer['target'] == LIBRARY), None)
+        value = body(found) if found is not None else None
+        return redact_payload(value) if redact else value
+
+    lists = listed(python, True), listed(node, False)
+    departing = {f'{LIBRARY}/{id}{suffix}' for id in k_ids for suffix in ('', '/bundle')}
+    out: list[Optional[dict]] = []
+    for theirs, mine in zip(node, python, strict=True):
+        target = theirs['target']
+        if target in departing:
+            assert (theirs['status'], jsjson.parse(theirs['body']).get('code'), mine['status']) == (
+                404, 'not_found', 200), target
+            out.append(None)
+            continue
+        view, other = body(mine), body(theirs)
+        if view is None or other is None or target not in (LIBRARY, PARENTS, LAYOUTS):
+            out.append(mine)
+            continue
+        view = redact_payload(view)
+        if target == LIBRARY:
+            view = k_library_view(view, other, k_designs)
+        elif target == PARENTS:
+            view = {**view, 'records': k_rows_view(view['records'], other['records'])}
+        else:
+            assert lists[0] is not None and lists[1] is not None, 'the layouts begin with the library list'
+            view = k_layouts_view(view, other, lists, k_designs)
+        out.append({**mine, 'body': jsjson.stringify(view)})
+    return out
+
+
 def test_list_bodies_compare_records_as_a_set_and_annotations_by_owner(tmp_path):
     """List bodies agree when only the order of records with the same ``finished_at`` differs (Node's follows the
     locale's collation) and when Python lists another owner's annotation; not when a record, the ``finished_at``
@@ -265,19 +322,31 @@ def test_list_bodies_compare_records_as_a_set_and_annotations_by_owner(tmp_path)
 
 
 def library_differences(node: dict, python: dict) -> list:
-    """The library-level members on which the two hosts differ."""
+    """The library-level members on which the two hosts differ. The coordinate evaluations of 8 to 63 points are
+    Python's alone (plan 0005, K2): Python lists, reads and bundles them, Node does none of it, and its warnings
+    about them are checked as such (``k_library_view``)."""
     found: list = []
     if (node['root'], node['python']) != (python['root'], python['python']):
         found.append(('config', (node['root'], node['python']), (python['root'], python['python'])))
+    both = node['list']['ok'] and python['list']['ok']
+    k_ids = k_evaluation_ids(jsjson.parse(python['list']['value']), jsjson.parse(node['list']['value'])) if both \
+        else set()
     for name in ('identity', 'get', 'bundle'):
-        assert set(node[name]) == set(python[name]), name
+        assert not k_ids & set(node[name]), name
+        assert all(python[name][key]['ok'] and python[name][key]['value'] not in (None, 'null')
+                   for key in k_ids & set(python[name])), name
+        assert set(node[name]) == set(python[name]) - k_ids, name
         found += [(name, key, node_failure(result), python[name][key]) for key, result in node[name].items()
                   if python[name][key] != node_failure(result)]
-    if not node['list']['ok'] or not python['list']['ok']:
+    if not both:
         if python['list'] != node_failure(node['list']):
             found.append(('list', node_failure(node['list']), python['list']))
     else:
         theirs, mine = node['list']['value'], python['list']['value']
+        try:
+            mine = jsjson.stringify(k_library_view(jsjson.parse(mine), jsjson.parse(theirs), python['k_designs']))
+        except AssertionError as error:
+            found.append(('list K2', str(error)[:600]))
         if records_by_text(theirs) != records_by_text(mine) or finished_order(theirs) != finished_order(mine):
             found.append(('list', theirs[:300], mine[:300]))
     if 'records' in node:
@@ -423,6 +492,19 @@ def parity(tmp_path_factory):
         if kind == 'closed':
             closed = base / name / NODE_ANNOTATIONS
 
+    # Plan 0005 (K2): a library root with radius layouts of 8 to 63 electrodes and coordinate evaluations of 8 and 16
+    # points (a robustness summary, a noise model and a data prior among them), which only Python lists and reads.
+    k_root = base / 'k-layouts'
+    k_built = library_root(k_root, python)
+    keys['k-layouts'] = {**k_built, 'searches': k_parents(str(k_root)), 'evaluations': k_designs(k_root)}
+    roots['k-layouts'] = k_root
+    # Plan 0005 slice 9 (K8): a library root with a 10 mm search and a 10 mm evaluation, which only Python loads.
+    spacing_root = base / 'spacing-layouts'
+    spacing_built = library_root(spacing_root, python)
+    keys['spacing-layouts'] = {**spacing_built,
+                               'spacing': spacing_layouts(spacing_root, spacing_built['provenance'], python)}
+    roots['spacing-layouts'] = spacing_root
+
     extra = [built['radius'][name] for name in ('malformed', 'unreadable', 'missing', 'other-code')]
     extra += [design['missing'], design['checksum'], sha('no such record')]
     listed = [row['id'] for row in Library(str(root), runtime_config(str(root), python, env={})).list()['records']]
@@ -453,6 +535,22 @@ def parity(tmp_path_factory):
                   'ids': [record], 'bundles': [record], 'catalogs': True,
                   'http': [LIBRARY, *CATALOGS, f'{LIBRARY}/{record}', f'{LIBRARY}/{record}/bundle',
                            *unknown_targets(record)]})
+    k_keys = keys['k-layouts']
+    k_library = Library(str(k_root), runtime_config(str(k_root), python, env={}))
+    k_listed = [row['id'] for row in k_library.list()['records']]
+    k_bundled = [k_keys['searches']['k8'], k_keys['evaluations']['design-k8'], k_keys['design']['default']]
+    items.append({'id': 'k-layouts', 'root': str(k_root), 'python': python, 'catalogs': True,
+                  'bundles': [k_keys['searches']['k8'], k_keys['design']['default']],
+                  'http': [LIBRARY, *CATALOGS, *(f'{LIBRARY}/{id}' for id in k_listed),
+                           *(f'{LIBRARY}/{id}/bundle' for id in k_bundled)]})
+    s_keys = keys['spacing-layouts']
+    s_library = Library(str(spacing_root), runtime_config(str(spacing_root), python, env={}))
+    s_listed = [row['id'] for row in s_library.list()['records']]
+    s_bundled = [*s_keys['spacing'].values(), s_keys['design']['default']]
+    items.append({'id': 'spacing-layouts', 'root': str(spacing_root), 'python': python, 'catalogs': True,
+                  'bundles': [s_keys['design']['default']],
+                  'http': [LIBRARY, *CATALOGS, *(f'{LIBRARY}/{id}' for id in s_listed),
+                           *(f'{LIBRARY}/{id}/bundle' for id in s_bundled)]})
     for name in roots:
         if name.startswith('annotations-'):
             item = keys[name]
@@ -483,7 +581,15 @@ def parity(tmp_path_factory):
             'python': python_out}
 
 
-ROOTS = ['base', 'symlinked', 'linked-code', 'bare', *(f'annotations-{kind}' for kind in ANNOTATION_KINDS)]
+ROOTS = ['base', 'symlinked', 'linked-code', 'bare', 'k-layouts', 'spacing-layouts',
+         *(f'annotations-{kind}' for kind in ANNOTATION_KINDS)]
+
+
+def root_k_ids(node: dict, python: dict) -> set:
+    """The coordinate evaluations of 8 to 63 points Python's library lists on one root and Node's does not (K2)."""
+    if not (node['list']['ok'] and python['list']['ok']):
+        return set()
+    return k_evaluation_ids(jsjson.parse(python['list']['value']), jsjson.parse(node['list']['value']))
 
 
 def _skip_missing(parity: dict, root: str) -> None:
@@ -506,13 +612,74 @@ def test_http_parity(root, parity):
     _skip_missing(parity, root)
     expected = known(parity['roots'], parity['keys'])
     found = []
-    for node, python in zip(parity['node'][root]['http'], parity['python'][root]['http'], strict=True):
-        if (root, node['target']) in expected:
+    theirs, mine = parity['node'][root], parity['python'][root]
+    # Layouts of 8 to 63 electrodes are Python's alone (plan 0005, K2); on the other roots the view changes nothing.
+    viewed = k_http_view(theirs['http'], mine['http'], root_k_ids(theirs, mine), mine['k_designs'])
+    for node, python in zip(theirs['http'], viewed, strict=True):
+        if (root, node['target']) in expected or python is None:
             continue
         difference = http_difference(node, python, parity['items'][root]['root'])
         if difference is not None:
             found.append(difference)
     assert found == []
+
+
+@needs_node
+def test_the_k_root_reaches_each_k2_departure(parity):
+    """Plan 0005 (K2): on the K root Python lists, reads and offers layouts of 8 to 63 electrodes that Node leaves
+    out, and Node warns about its K design records, so the comparisons above check the departures."""
+    node, python = parity['node']['k-layouts'], parity['python']['k-layouts']
+    keys = parity['keys']['k-layouts']
+    assert root_k_ids(node, python) == set(keys['evaluations'].values())
+    assert python['k_designs'] == len(keys['evaluations'])
+    theirs = {answer['target']: answer for answer in node['http']}
+    mine = {answer['target']: answer for answer in python['http']}
+    for id in keys['evaluations'].values():
+        assert (theirs[f'{LIBRARY}/{id}']['status'], mine[f'{LIBRARY}/{id}']['status']) == (404, 200)
+    assert (theirs[f'{LIBRARY}/{keys["evaluations"]["design-k8"]}/bundle']['status'],
+            mine[f'{LIBRARY}/{keys["evaluations"]["design-k8"]}/bundle']['status']) == (404, 200)
+    for id in keys['searches'].values():
+        assert theirs[f'{LIBRARY}/{id}']['status'] == mine[f'{LIBRARY}/{id}']['status'] == 200
+    layouts = [jsjson.parse(answers[LAYOUTS]['body'])['records'] for answers in (mine, theirs)]
+    assert {row['dataset_id'] for row in layouts[0] if k_row(row)} == {'cache', 'design_evaluation'}
+    assert not any(k_row(row) for row in layouts[1])
+    parents_rows = [jsjson.parse(answers[PARENTS]['body'])['records'] for answers in (mine, theirs)]
+    assert any(k_row(row) for row in parents_rows[0]) and not any(k_row(row) for row in parents_rows[1])
+    refusals = [sum(warning in K_DESIGN_REFUSALS for warning in jsjson.parse(answers[LAYOUTS]['body'])['warnings'])
+                for answers in (theirs, mine)]
+    assert refusals[0] - refusals[1] >= len(keys['evaluations'])
+
+
+@needs_node
+def test_the_spacing_root_reaches_each_k8_departure(parity):
+    """Plan 0005 slice 9 (K8): on the spacing root Python lists, reads, bundles and offers the 10 mm search and
+    evaluation, with their ``spacing_mm``; Node loads neither (404 for their record and bundle) and warns about
+    each. Slice 12 (K7): so is the K8 search at seed index 1, at 4 mm, whose label names its seed."""
+    node, python = parity['node']['spacing-layouts'], parity['python']['spacing-layouts']
+    spaced = parity['keys']['spacing-layouts']['spacing']
+    assert root_k_ids(node, python) == set(spaced.values())
+    assert python['k_designs'] == 1
+    theirs = {answer['target']: answer for answer in node['http']}
+    mine = {answer['target']: answer for answer in python['http']}
+    for id in spaced.values():
+        for suffix in ('', '/bundle'):
+            assert (theirs[f'{LIBRARY}/{id}{suffix}']['status'], mine[f'{LIBRARY}/{id}{suffix}']['status']) == (404, 200)
+    rows = {row['id']: row for row in jsjson.parse(mine[LIBRARY]['body'])['records']}
+    assert {rows[id]['spacing_mm'] for id in (spaced['search'], spaced['evaluation'])} == {10}
+    assert rows[spaced['search']]['label'].endswith(' · 最小间距10 mm')
+    assert rows[spaced['seed']]['spacing_mm'] == 4 and rows[spaced['seed']]['compatible'] is True
+    assert rows[spaced['seed']]['label'] == '2区 · AL + AR · 半径≤35 mm · 8导 · 搜索种子1'
+    assert rows[spaced['seed']]['request']['seed_index'] == 1
+    assert all(spacing_row(rows[id]) for id in spaced.values())
+    layouts = [jsjson.parse(answers[LAYOUTS]['body'])['records'] for answers in (mine, theirs)]
+    assert {row['id'] for row in layouts[0]} >= set(spaced.values())
+    assert not {row['id'] for row in layouts[1]} & set(spaced.values())
+    parents_rows = [jsjson.parse(answers[PARENTS]['body'])['records'] for answers in (mine, theirs)]
+    for id in (spaced['search'], spaced['seed']):
+        assert id in {row['id'] for row in parents_rows[0]}
+        assert id not in {row['id'] for row in parents_rows[1]}
+    warnings = set(jsjson.parse(theirs[LIBRARY]['body'])['warnings']) & set(K_REFUSALS)
+    assert warnings >= {'一条坐标评价记录未载入：设计评价字段错误', '一条计算缓存未载入：缓存完整性校验未通过'}
 
 
 def _error(answer: dict) -> Optional[str]:
@@ -639,9 +806,11 @@ def test_real_root_library_routes_parity(tmp_path):
     watched = [Path(REAL_ROOT) / name for name in ('results/v2', 'webapp/public/data', 'scripts', 'src')]
     before = [snapshot(path) for path in watched]
     rows = Library(REAL_ROOT, runtime_config(REAL_ROOT, env={})).list()['records']
+    # The coordinate evaluations of 8 to 63 points, which Node does not load (plan 0005, K2): Python's alone.
+    k_ids = {row['id'] for row in rows if k_row(row) and row['dataset_id'] == 'design_evaluation'}
     sample, taken = [], dict.fromkeys(REAL_BUNDLES, 0)
     for row in rows:
-        if taken.get(row['dataset_id'], 0) < REAL_BUNDLES.get(row['dataset_id'], 0):
+        if row['id'] not in k_ids and taken.get(row['dataset_id'], 0) < REAL_BUNDLES.get(row['dataset_id'], 0):
             taken[row['dataset_id']] += 1
             sample.append(row['id'])
     http = [LIBRARY, *CATALOGS, *(f'{LIBRARY}/{row["id"]}' for row in rows), *(f'{LIBRARY}/{id}/bundle' for id in sample)]
@@ -651,11 +820,14 @@ def test_real_root_library_routes_parity(tmp_path):
     python = python_library(item, Packer())
     python['http'] = python_http(item, tmp_path / 'workspace')
     assert library_differences(node, python) == []
+    viewed = k_http_view(node['http'], python['http'], k_ids, python['k_designs'])
     found = [difference for difference in (http_difference(theirs, mine, REAL_ROOT) for theirs, mine in zip(
-        node['http'], python['http'], strict=True)) if difference is not None]
+        node['http'], viewed, strict=True) if mine is not None) if difference is not None]
     assert found == []
     datasets: dict[str, int] = {}
     for answer in node['http'][len(CATALOGS) + 1:len(CATALOGS) + 1 + len(rows)]:
+        if answer['target'] in {f'{LIBRARY}/{id}' for id in k_ids}:
+            continue
         assert answer['status'] == 200, answer['target']
         dataset = jsjson.parse(answer['body'])['record']['dataset_id']
         datasets[dataset] = datasets.get(dataset, 0) + 1

@@ -17,7 +17,8 @@ message, then the canonical input is validated against the model of its protocol
 gives the same normalized study.
 
 Plan 0005 slice 6: the design has 8 to 64 points under the design-evaluation rules (``ElectrodeDesign``), with one
-electrode name per point; a 64-point design keeps Node's rules and canonical form.
+electrode name per point; a 64-point design keeps Node's rules and canonical form. Plan 0005 slice 9: an optional
+``min_spacing_mm`` (6, 8, 10 or 12; left out at the 4 mm default), the layout's minimum spacing, applies to every case.
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ from pydantic import (AfterValidator, BaseModel, BeforeValidator, ConfigDict, Fi
 from . import coordinate_source, jsjson
 from .coordinate_source import CoordinateSource
 from .design_evaluation import ElectrodeDesign
-from .options import ConductivityScenario, NoiseModel
+from .options import NONDEFAULT_SPACINGS_MM, SPACING_DESCRIPTION, ConductivityScenario, NoiseModel
 from .submission import ElectrodeNames, names_message
 from .types import integer, js_integer
 
@@ -134,6 +135,8 @@ class _Study(BaseModel):
     design: StudyDesign
     cases: list[Any]
     noise_model: NoiseModel = Field(default=None, json_schema_extra=_absent_default)
+    min_spacing_mm: Annotated[Literal[NONDEFAULT_SPACINGS_MM], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
+        default=None, json_schema_extra=_absent_default, description=SPACING_DESCRIPTION)
     _normalized: Optional[dict] = PrivateAttr(default=None)
 
     def input_value(self) -> dict[str, Any]:
@@ -146,6 +149,8 @@ class _Study(BaseModel):
         scenario = getattr(self, 'conductivity_scenario', None)
         if scenario is not None:
             out['conductivity_scenario'] = scenario
+        if self.min_spacing_mm is not None:
+            out['min_spacing_mm'] = self.min_spacing_mm
         return out
 
 
@@ -188,7 +193,7 @@ def canonical_input(normalized: dict[str, Any]) -> dict[str, Any]:
         'cases': [{**({'head_id': request['head_id']} if 'head_id' in request else {}),
                    'seed': request['seed'], 'radius_mm': request['radius_mm']} for request in normalized['requests']],
     }
-    for key in ('noise_model', 'conductivity_scenario'):
+    for key in ('noise_model', 'conductivity_scenario', 'min_spacing_mm'):
         if key in normalized:
             out[key] = normalized[key]
     return out

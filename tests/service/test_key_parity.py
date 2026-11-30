@@ -460,7 +460,10 @@ RADIUS_REAL_CONFIGS = ('default', 'explicit', 'env', 'env-empty')
 @needs_node
 def test_real_root_radius_key_parity(tmp_path):
     """The radius identity on the installation: each configuration, and every stored radius request, whose key is
-    its directory's exactly when the record is current (the library's ``compatible``)."""
+    its directory's exactly when the record is current (the library's ``compatible``).
+
+    Plan 0005 slice 9 (decision K8): a stored request with ``min_spacing_mm`` is Python's alone. Node refuses it as
+    an unknown field; Python's identity is formed for it."""
     stored = {}
     directory = Path(REAL_ROOT) / 'results/v2/local_app_jobs'
     for entry in sorted(directory.iterdir()) if directory.is_dir() else ():
@@ -471,10 +474,34 @@ def test_real_root_radius_key_parity(tmp_path):
              for config in RADIUS_REAL_CONFIGS for name, request in RADIUS_KEY_REQUESTS.items()]
     cases += [{'id': f'real/default/stored-{key}', 'root': REAL_ROOT, 'request': request} for key, request in stored.items()]
     node = {result['id']: result for result in run_library_node({'identities': cases}, tmp_path)['identities']}
+    spaced = {f'real/default/stored-{key}' for key, request in stored.items() if _spacing_request(request)}
     for case in cases:
+        if case['id'] in spaced:  # K8: Node refuses the field; Python's identity is checked alone.
+            assert not node[case['id']]['ok'] and radius_outcome(case)['ok'], case['id']
+            continue
         assert radius_outcome(case) == node_outcome(node[case['id']]), case['id']
-    assert stored and all(node[f'real/default/stored-{key}']['ok'] for key in stored)
+    assert stored and all(node[f'real/default/stored-{key}']['ok'] for key in stored
+                          if f'real/default/stored-{key}' not in spaced)
     assert node['real/default/whole']['ok']
+    if spaced:
+        print(f'\nstored radius requests at a wider spacing, Python only (K8): {len(spaced)} of {len(stored)}')
+
+
+def _spacing_request(request: Any) -> bool:
+    """Whether a request names a minimum spacing other than 4 mm (plan 0005 slice 9, K8) or a seed index other than 0
+    (slice 12, K7), which only Python takes."""
+    return isinstance(request, dict) and (request.get('min_spacing_mm') not in (None, 4)
+                                          or request.get('seed_index') not in (None, 0))
+
+
+def _spacing_record(record: Any) -> bool:
+    """Whether a library record was searched or evaluated at a wider spacing (slice 9, K8): a radius search's
+    ``request.min_spacing_mm`` or a coordinate evaluation's ``spacing_mm``. Node does not load such a record."""
+    if not isinstance(record, dict):
+        return False
+    if record.get('dataset_id') == 'cache':
+        return _spacing_request(record.get('request'))
+    return record.get('dataset_id') == 'design_evaluation' and record.get('spacing_mm') not in (None, 4)
 
 
 # --- The design submission envelope (slice 5) ---------------------------------------------------------------------
@@ -782,7 +809,10 @@ def test_real_root_editor_context_parity(tmp_path):
     Plan 0005 slice 7 (decision K2): a parent of 8 to 63 electrodes (a K radius search), and every stored request
     that names one, is Python's alone. Node refuses each with its parent message; Python prepares an offered one or
     refuses it for its geometry alone, and a stored one is prepared, evaluated or refused for its geometry or a
-    changed parent. Only the 64-electrode parents and their requests are compared with Node."""
+    changed parent. Only the 64-electrode parents and their requests are compared with Node.
+
+    Plan 0005 slice 9 (decision K8): a parent searched at a wider spacing is Python's alone too, whatever its
+    electrode count: Node does not load the record and refuses it as no parent."""
     require('pydantic')
     from eeglayoutlab.jobs.editor_records import parents
     from eeglayoutlab.jobs.library import Library
@@ -802,7 +832,8 @@ def test_real_root_editor_context_parity(tmp_path):
     node = run_editor_node(cases, tmp_path, reuse=True)['by_id']
     python = EditorCases(tmp_path, reuse=True)
     outcomes = {case['id']: python.run(case) for case in cases}
-    k_cases = {case['id'] for case in cases if _k_parent(library, _parent_id(case['request']))}
+    k_cases = {case['id'] for case in cases if _k_parent(library, _parent_id(case['request']))
+               or _spacing_record(library.get(_parent_id(case['request'])))}
     for case in cases:
         if case['id'] not in k_cases:
             assert outcomes[case['id']] == node_outcome(node[case['id']]), case['id']
@@ -814,7 +845,7 @@ def test_real_root_editor_context_parity(tmp_path):
         allowed = ('geometry',) if case['id'].startswith('real/prepare-') else ('geometry', 'digest')
         outcome = outcomes[case['id']]
         assert outcome['ok'] or outcome.get('message') in [EDITOR_MESSAGES[name] for name in allowed], case['id']
-        if outcome['ok']:
+        if outcome['ok'] and not _spacing_record(library.get(_parent_id(case['request']))):
             prepared = jsjson.parse(outcome['parent'])
             assert 8 <= len(prepared['layout']['xyzMm']) < 64, case['id']
     refused = [id for id in offered if not outcomes[f'real/prepare-{id}']['ok']]
@@ -833,7 +864,8 @@ def test_real_root_editor_context_parity(tmp_path):
         print(f'editor cache {key[:12]} {stored[key]["action"]}: {state}')
     print(f'editor parents prepared: {len(offered) - len(refused)} of {len(offered)}; refused for their geometry or '
           f'admission: {", ".join(id[:12] for id in refused) or "none"}')
-    print(f'editor cases of 8- to 63-electrode parents, Python only (K2): {len(k_cases)} of {len(cases)}')
+    print(f'editor cases of 8- to 63-electrode or wider-spacing parents, Python only (K2, K8): {len(k_cases)} of '
+          f'{len(cases)}')
 
 
 def _parent_id(request: Any) -> Any:
@@ -1121,7 +1153,10 @@ def test_real_root_reception_caches_rederive_their_keys(tmp_path):
     Plan 0005 slice 8 (decision K2): a v2 request on a layout of 8 to 63 electrodes is Python's alone. Node refuses
     it: a K search with ``V2_LAYOUT``, a K-point evaluation with its design check's message (it does not load the
     record); Python's context takes it or refuses it for something other than its layout, noise or protocol (inputs
-    move on), and its original download and finish time are read back as for 64."""
+    move on), and its original download and finish time are read back as for 64.
+
+    Plan 0005 slice 9 (decision K8): a request of either version on a layout at a wider spacing is Python's alone
+    too: Node does not load the record and refuses it."""
     require('pydantic')
     import asyncio
     import time
@@ -1148,12 +1183,16 @@ def test_real_root_reception_caches_rederive_their_keys(tmp_path):
     config = py_runtime.runtime_config(REAL_ROOT, env={})
     library = Library(config.repository_root, config)
     k_keys = {key: kind for key, request in requests.items() if (kind := _k_reception(library, request))}
+    spaced = {key for key, request in requests.items() if _spacing_reception(library, request)}
     service = ReceptionJobs(config.repository_root, config.native_python, Library(config.repository_root, config),
                             compute_python=config.python, execution_slot=ExecutionSlot())
     try:
         for (kind, key), cache in stored.items():
             outcome = outcomes[key]
-            if key in k_keys:  # K2: Node refuses the layout; Python's outcome is checked alone.
+            if key in spaced:  # K8: Node does not load the layout; Python's outcome is checked alone.
+                assert not node_outcome(node[key])['ok'], key
+                assert outcome['ok'] or outcome.get('message') not in (V2_LAYOUT, NOISE, LEGACY_MULTI), key
+            elif key in k_keys:  # K2: Node refuses the layout; Python's outcome is checked alone.
                 refusal = COORDINATES if k_keys[key] == 'design_evaluation' else V2_LAYOUT
                 assert node_outcome(node[key]) == {'id': key, 'ok': False, 'config': outcome['config'],
                                                    'message': refusal}, key
@@ -1176,6 +1215,21 @@ def test_real_root_reception_caches_rederive_their_keys(tmp_path):
                   + (' (8 to 63 electrodes, Python only)' if key in k_keys else ''))
     finally:
         asyncio.run(service.aclose())
+
+
+def _spacing_reception(library: Any, request: Any) -> bool:
+    """Whether a reception request names a layout searched or evaluated at a wider spacing (plan 0005 slice 9, K8),
+    which Node does not load."""
+    from eeglayoutlab.jobs.reception_records import design_reception_record
+
+    id = request.get('record_id') if isinstance(request, dict) else None
+    record = library.get(id)
+    if record is None:
+        try:
+            record = design_reception_record(library.root, id, library.store)
+        except Exception:  # noqa: BLE001 - a record that fails its checks is refused by both, as Node's
+            return False
+    return _spacing_record(record)
 
 
 def _k_reception(library: Any, request: Any) -> Optional[str]:

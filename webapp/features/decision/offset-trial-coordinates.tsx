@@ -8,9 +8,9 @@ import { downloadTextFile } from './decision-download';
 
 /**
  * Every offset trial's electrodes, one row per electrode of the design (8 to 64, plan 0005 slice 5) with its name, and
- * the trial's coordinates as an importable CSV when the trial passed the 4 mm spacing check: a geometry-rejected
- * trial's points are closer than 4 mm, which every evaluation refuses, so it lists its coordinates only. A trial without
- * a full set of coordinates is left out.
+ * the trial's coordinates as an importable CSV when the trial completed, i.e. passed the layout's minimum-spacing check
+ * (4 mm, or the spacing of the search or evaluation, plan 0005 slice 9): a geometry-rejected trial has a pair closer
+ * than that spacing, so it lists its coordinates only. A trial without a full set of coordinates is left out.
  */
 export function OffsetTrialCoordinates({ design, trials }: { design: ElectrodeDesign; trials: DesignResult['trials'] }) {
   const { tx } = useLanguage();

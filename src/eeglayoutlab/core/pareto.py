@@ -2,6 +2,12 @@
 
 Pure Python floats, V8 TimSort (``jobs/jssort.py``) and ``schemas/jsjson`` only (no ``numpy``, no stdlib ``json``,
 no ``pydantic``).
+
+Plan 0005 slice 12 mirrors the objectives ``electrode_count`` and ``dropout_eighth``, ``PARETO_REFERENCE``,
+``is_standard64_reference``, ``seed_group``, ``seed_index_of`` and ``aggregate_seeds`` of ``lib/pareto.ts``. The CLI
+report departs from the frozen Node CLI only with new inputs (K2): a run's electrode count is known (Node's is
+``null``), and search runs that differ only in their seed index are merged into one row. Without seed runs and
+without the ``electrode_count`` objective it is Node's report byte for byte.
 """
 from __future__ import annotations
 
@@ -12,8 +18,9 @@ from ..jobs.jssort import array_sort
 from ..schemas import jsjson
 
 __all__ = [
-    'PARETO_SCHEMA', 'PARETO_OBJECTIVES', 'DEFAULT_OBJECTIVES',
+    'PARETO_SCHEMA', 'PARETO_OBJECTIVES', 'DEFAULT_OBJECTIVES', 'PARETO_REFERENCE',
     'robustness_summary_from_block', 'summary_objectives', 'comparison_group',
+    'is_standard64_reference', 'seed_group', 'seed_index_of', 'aggregate_seeds',
     'dominates', 'pareto_ranks', 'pareto_analysis', 'run_objectives', 'pareto_cli_report',
 ]
 
@@ -26,13 +33,18 @@ PARETO_OBJECTIVES: tuple[dict[str, str], ...] = (
     {'id': 'localization', 'label': '相对定位评分', 'direction': 'max', 'unit': 'ratio'},
     {'id': 'p90', 'label': '定位误差P90', 'direction': 'min', 'unit': 'mm'},
     {'id': 'area', 'label': '电极贴片总面积', 'direction': 'min', 'unit': 'cm2'},
+    {'id': 'electrode_count', 'label': '电极数', 'direction': 'min', 'unit': 'count'},
     {'id': 'dropout', 'label': '随机脱落4个电极后的重建保留率', 'direction': 'max', 'unit': 'ratio'},
+    {'id': 'dropout_eighth', 'label': '随机脱落1/8电极（向上取整）后的重建保留率', 'direction': 'max', 'unit': 'ratio'},
     {'id': 'impedance', 'label': '电极噪声不均（对数标准差1.0）后的重建保留率', 'direction': 'max', 'unit': 'ratio'},
     {'id': 'replacement', 'label': '重新佩戴10 mm后的重建保留率（沿用原重建器）', 'direction': 'max', 'unit': 'ratio'},
 )
 
 DEFAULT_OBJECTIVES: tuple[str, ...] = ('field', 'sensitivity', 'localization')
 _OBJECTIVE_BY_ID: dict[str, dict[str, str]] = {obj['id']: obj for obj in PARETO_OBJECTIVES}
+_OBJECTIVE_IDS: tuple[str, ...] = tuple(obj['id'] for obj in PARETO_OBJECTIVES)
+# standard64's own values: every relative score is relative to standard64 in the same condition.
+PARETO_REFERENCE: dict[str, int] = {'field': 1, 'sensitivity': 1, 'localization': 1, 'electrode_count': 64}
 
 
 def _finite(value: Any) -> bool:
@@ -123,8 +135,15 @@ def robustness_summary_from_block(block: Any) -> dict[str, Any]:
     return out
 
 
+def _first_level(values: Any) -> Any:
+    """``values?.[0] ?? null`` for a list of levels."""
+    if not isinstance(values, list) or not values:
+        return None
+    return None if values[0] is None else values[0]
+
+
 def summary_objectives(record: dict[str, Any]) -> dict[str, Any]:
-    """``summaryObjectives(record)`` from ``webapp/lib/pareto.ts``."""
+    """``summaryObjectives(record)`` from ``webapp/lib/pareto.ts``; ``record['electrode_count']`` is the caller's."""
     m = record.get('metrics') if isinstance(record, dict) else None
     m_dict = m if isinstance(m, dict) else {}
     geom = record.get('geometry') if isinstance(record, dict) else None
@@ -135,6 +154,7 @@ def summary_objectives(record: dict[str, Any]) -> dict[str, Any]:
     impedance = r_dict.get('impedance') if isinstance(r_dict.get('impedance'), dict) else {}
     replacement = r_dict.get('replacement') if isinstance(r_dict.get('replacement'), dict) else {}
     fixed_rep = replacement.get('fixed') if isinstance(replacement.get('fixed'), dict) else {}
+    count = record.get('electrode_count') if isinstance(record, dict) else None
     return {
         'field': m_dict.get('field_relative') if m_dict.get('field_relative') is not None else None,
         'sensitivity': m_dict.get('sensitivity_tail') if m_dict.get('sensitivity_tail') is not None else None,
@@ -144,6 +164,9 @@ def summary_objectives(record: dict[str, Any]) -> dict[str, Any]:
         'dropout': _level(dropout.get('removed'), dropout.get('candidate'), 4.0),
         'impedance': _level(impedance.get('log_sd'), impedance.get('candidate'), 1.0),
         'replacement': _level(replacement.get('rms_mm'), fixed_rep.get('candidate'), 10.0),
+        'electrode_count': count if _finite(count) else None,
+        'dropout_eighth': (_first_level(dropout.get('candidate')) if r_dict.get('protocol') == 'standard/2'
+                           else _level(dropout.get('removed'), dropout.get('candidate'), 8.0)),
     }
 
 
@@ -165,6 +188,69 @@ def comparison_group(record: dict[str, Any]) -> Any:
     if prior:
         group['prior'] = prior
     return jsjson.stringify(group)
+
+
+def is_standard64_reference(values: dict[str, Any]) -> bool:
+    """``isStandard64Reference(values)``: 64 electrodes with field and sensitivity retention 1 (within ``1e-9``)."""
+    count, field, sensitivity = values.get('electrode_count'), values.get('field'), values.get('sensitivity')
+    return (_finite(count) and _finite(field) and _finite(sensitivity) and float(count) == 64
+            and abs(float(field) - 1) <= 1e-9 and abs(float(sensitivity) - 1) <= 1e-9)
+
+
+def seed_group(record: dict[str, Any]) -> str | None:
+    """``seedGroup(record)``: a radius record's request without ``seed_index`` as ``JSON.stringify`` text, else
+    ``None``."""
+    request = record.get('request') if isinstance(record, dict) else None
+    if record.get('dataset_id') != 'cache' or not isinstance(request, dict):
+        return None
+    return jsjson.stringify({key: value for key, value in request.items() if key != 'seed_index'})
+
+
+def seed_index_of(record: dict[str, Any]) -> int:
+    """``seedIndexOf(record)``: the request's ``seed_index`` when an integer 1 to 9, else 0."""
+    request = record.get('request') if isinstance(record, dict) else None
+    seed = request.get('seed_index') if isinstance(request, dict) else None
+    if jsjson.is_integer(seed) and 1 <= jsjson.to_number(seed) <= 9:
+        return int(jsjson.to_number(seed))
+    return 0
+
+
+def aggregate_seeds(entries: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``aggregateSeeds(entries)``: ``[{item, values, group, seed}]`` merged into ``[{items, seeds, values, ranges}]``,
+    one per group in order of first appearance; a ``None`` group, or a seed its group already holds, stays alone.
+    Each objective is the mean of the members (summed in seed order with ``+``, never ``fsum``) and its
+    ``[min, max]``, or ``None`` without a range when a member lacks it."""
+    buckets: list[list[dict[str, Any]]] = []
+    by_group: dict[str, list[dict[str, Any]]] = {}
+    for entry in entries:
+        group = entry.get('group')
+        bucket = None if group is None else by_group.get(group)
+        if bucket is not None and not any(member['seed'] == entry['seed'] for member in bucket):
+            bucket.append(entry)
+            continue
+        created = [entry]
+        buckets.append(created)
+        if group is not None and bucket is None:
+            by_group[group] = created
+    out: list[dict[str, Any]] = []
+    for bucket in buckets:
+        members = array_sort(list(bucket), lambda a, b: float(a['seed'] - b['seed']))
+        values: dict[str, Any] = {}
+        ranges: dict[str, list[float]] = {}
+        for oid in _OBJECTIVE_IDS:
+            numbers = [(member.get('values') or {}).get(oid) for member in members]
+            if not all(_finite(number) for number in numbers):
+                values[oid] = None
+                continue
+            listed = [float(number) for number in numbers]
+            total = listed[0]
+            for number in listed[1:]:
+                total = total + number
+            values[oid] = total / len(listed)
+            ranges[oid] = [min(listed), max(listed)]
+        out.append({'items': [member['item'] for member in members], 'seeds': [member['seed'] for member in members],
+                    'values': values, 'ranges': ranges})
+    return out
 
 
 def dominates(a: Sequence[float], b: Sequence[float], directions: Sequence[str]) -> bool:
@@ -244,7 +330,9 @@ def pareto_analysis(items: Sequence[dict[str, Any]], objectives: Sequence[str]) 
 
 
 def run_objectives(path: str, run: Any) -> dict[str, Any]:
-    """``runObjectives(path)`` from ``webapp/scripts/eeglayoutlab.mjs``."""
+    """``runObjectives(path)`` from ``webapp/scripts/eeglayoutlab.mjs``, with two Python-only members (plan 0005 slice
+    12): the values carry the run's ``electrode_count`` (Node's is ``null``), and the item its ``group``
+    (``seed_group`` of a search run, else ``None``) and ``seed`` (a search run's seed index, else 0)."""
     if not isinstance(run, dict) or run.get('schema') != RUN_SCHEMA or not run.get('result'):
         raise ValueError(f'{path} is not an evaluate or search result of this tool')
     request = run.get('request') if isinstance(run.get('request'), dict) else {}
@@ -255,6 +343,7 @@ def run_objectives(path: str, run: Any) -> dict[str, Any]:
             raise ValueError(f'{path}: perturbation runs have no single nominal score')
         design = request.get('design') if isinstance(request.get('design'), dict) else {}
         rob_raw = result.get('robustness')
+        points = design.get('xyz_mm')
         return {
             'name': design.get('name'),
             'condition': {
@@ -267,7 +356,10 @@ def run_objectives(path: str, run: Any) -> dict[str, Any]:
                 'metrics': result.get('nominal'),
                 'geometry': None,
                 'robustness': robustness_summary_from_block(rob_raw) if rob_raw else None,
+                'electrode_count': len(points) if isinstance(points, list) else None,
             }),
+            'group': None,
+            'seed': 0,
         }
     if service == 'radius-search':
         if result.get('status') != 'completed':
@@ -285,13 +377,35 @@ def run_objectives(path: str, run: Any) -> dict[str, Any]:
             'values': summary_objectives({
                 'metrics': result.get('metrics'),
                 'geometry': result.get('geometry'),
+                'electrode_count': request.get('electrode_count') or 64,
             }),
+            'group': seed_group({'dataset_id': 'cache', 'request': request}),
+            'seed': seed_index_of({'request': request}),
         }
     raise ValueError(f'{path}: unknown service {service}')
 
 
+def _row_name(aggregate: dict[str, Any]) -> str:
+    """Node's name for one run (with ``, seed index <n>`` for a lone run at another index), or the base name and the
+    seeds of a merged search (``, seeds 0, 1, 2``)."""
+    name, seeds = aggregate['items'][0]['name'], aggregate['seeds']
+    if len(seeds) > 1:
+        return f"{name}, seeds {', '.join(str(seed) for seed in seeds)}"
+    return f'{name}, seed index {seeds[0]}' if seeds[0] else name
+
+
+def _merged(aggregate: dict[str, Any]) -> dict[str, Any]:
+    """The members a merged row adds: its seeds and files in seed order."""
+    if len(aggregate['items']) < 2:
+        return {}
+    return {'seeds': list(aggregate['seeds']), 'files': [item['file'] for item in aggregate['items']]}
+
+
 def pareto_cli_report(file_runs: Sequence[tuple[str, Any]], objectives_list: str | None = None) -> dict[str, Any]:
-    """``pareto(files, list)`` from ``webapp/scripts/eeglayoutlab.mjs``."""
+    """``pareto(files, list)`` from ``webapp/scripts/eeglayoutlab.mjs``. Plan 0005 slice 12: the items are merged by
+    ``aggregate_seeds`` after the condition check; a merged row is named with its seeds and lists ``seeds``,
+    ``files`` and the ``ranges`` of the chosen objectives after its values (an excluded one ``seeds`` and ``files``).
+    Without seed runs every row is Node's."""
     objectives = (
         [jsjson.js_trim(v) for v in objectives_list.split(',')]
         if objectives_list
@@ -306,8 +420,10 @@ def pareto_cli_report(file_runs: Sequence[tuple[str, Any]], objectives_list: str
             'the results use different noise models, data priors, conductivity scenarios or heads; '
             'compare one condition at a time'
         )
+    aggregates = aggregate_seeds([{'item': item, 'values': item['values'], 'group': item['group'], 'seed': item['seed']}
+                                  for item in items])
     analysis = pareto_analysis(
-        [{'item': item, 'values': item['values']} for item in items],
+        [{'item': aggregate, 'values': aggregate['values']} for aggregate in aggregates],
         objectives,
     )
     chosen = analysis['objectives']
@@ -318,20 +434,23 @@ def pareto_cli_report(file_runs: Sequence[tuple[str, Any]], objectives_list: str
         'condition': items[0]['condition'],
         'rows': [
             {
-                'file': row['item']['file'],
-                'name': row['item']['name'],
+                'file': row['item']['items'][0]['file'],
+                'name': _row_name(row['item']),
                 'rank': row['rank'],
                 'dominated_by': row['dominated_by'],
                 'values': {obj['id']: row['values'][k] for k, obj in enumerate(chosen)},
+                **({**_merged(row['item']), 'ranges': {obj['id']: list(row['item']['ranges'][obj['id']]) for obj in chosen}}
+                   if len(row['item']['items']) > 1 else {}),
             }
             for row in analysis['rows']
         ],
         'excluded': [
             {
-                'file': item['file'],
-                'name': item['name'],
-                'missing': [oid for oid in objectives if not _finite(item['values'].get(oid))],
+                'file': aggregate['items'][0]['file'],
+                'name': _row_name(aggregate),
+                'missing': [oid for oid in objectives if not _finite(aggregate['values'].get(oid))],
+                **_merged(aggregate),
             }
-            for item in analysis['excluded']
+            for aggregate in analysis['excluded']
         ],
     }

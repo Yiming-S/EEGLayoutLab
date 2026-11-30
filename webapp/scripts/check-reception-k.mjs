@@ -130,14 +130,25 @@ void test('the hand-off to signal simulation names the saved electrode names for
   const layoutPage = fs.readFileSync(path.join(root, 'features/layout/layout-workspace.tsx'), 'utf8');
   assert.match(layoutPage, /canSimulateRecord\(record\) && <a [^>]*href=\{sourceExperimentLink\(shown\.id, ar, here, receptionNamesParameter\(record\.layout!\.xyzMm\.length, annotation\)\)\}/);
   const { ProjectWorkflowEditor } = loadUI('features/projects/project-workflow-editor.tsx');
-  const project = (count, annotation) => ({ id: 'p', workflow: { reference_entry_id: null, candidate_entry_id: 'layout', comparison_href: null },
+  const project = (count, annotation, simulation = true) => ({ id: 'p', workflow: { reference_entry_id: null, candidate_entry_id: 'layout', comparison_href: null },
     entries: [{ id: 'layout', kind: 'layout', title: 'Layout', record_id: recordId, ...(annotation ? { annotation_id: annotation } : {}),
-      summary: { protocol: 'design_evaluation', electrode_count: count, simulation: true } }] });
+      summary: { protocol: 'design_evaluation', electrode_count: count, simulation } }] });
   for (const locale of ['zh-CN', 'en']) {
-    const props = (count, annotation) => ({ project: project(count, annotation), owner: false, busy: false, save() {} });
+    const props = (count, annotation, simulation) => ({ project: project(count, annotation, simulation), owner: false, busy: false, save() {} });
     assert.match(render(ProjectWorkflowEditor, props(8, annotationId), locale), new RegExp(`href="/reception\\?record=${recordId}&amp;annotation_id=${annotationId}"`));
     assert.match(render(ProjectWorkflowEditor, props(8), locale), new RegExp(`href="/reception\\?record=${recordId}"`));
     assert.match(render(ProjectWorkflowEditor, props(64, annotationId), locale), new RegExp(`href="/reception\\?record=${recordId}"`));
+    // An entry of 8 to 63 electrodes attached before slice 8 was stored with simulation: false whatever its protocol (a
+    // named 8-point import of the slice 4 live check): no refusal, a note and the link; a 64-point false still refuses.
+    const stale = render(ProjectWorkflowEditor, props(8, annotationId, false), locale), en = locale === 'en';
+    assert.match(stale, new RegExp(`href="/reception\\?record=${recordId}&amp;annotation_id=${annotationId}"`));
+    assert.ok(visible(stale).includes(translateText('项目记录将此布局标为不进入信号仿真，可能因为它保存于信号仿真接受8–63电极布局之前；信号仿真页按当前规则检查。', locale)), locale);
+    assert.doesNotMatch(visible(stale), /独立噪声|independent noise/);
+    const refused = render(ProjectWorkflowEditor, props(64, undefined, false), locale);
+    assert.doesNotMatch(refused, /href="\/reception\?/);
+    assert.ok(visible(refused).includes(translateText('该布局不进入信号仿真：信号仿真只接受独立噪声下得到的已评价64电极布局。', locale)), locale);
+    // Step 3 only: step 1's "Saved layout copies：" label is older and out of this check.
+    if (en) for (const html of [stale, refused]) noChinese(visible(html.match(/<li[^>]*><strong>3 · [\s\S]*?<\/li>/)[0]), 'workflow');
   }
 });
 
@@ -252,7 +263,14 @@ void test('the reception page lists layouts of 8 to 64 electrodes and names the 
     const full = visible(renderPage(locale, { id: records[2].id, selected: records[2], electrodeCount: 64 }));
     assert.ok(full.includes(translateText('选择已计算布局，再设置脑源位置、波形和干扰。对比标准全头64导与所选64电极布局的接收和重建；本页不重新优化电极位置。', locale)), locale);
     assert.ok(!full.includes(translateText('所选电极名称无法读取，已使用默认10-05名称。', locale)));
-    if (en) for (const html of [text, k, full]) assert.doesNotMatch(html.replace(/2区 · [^<]*?mm/g, ''), /[㐀-鿿]/);
+    // A historical search's warning names its own point count, word for word at 64 (slice 8 review).
+    const historical = (record, count) => visible(renderPage(locale, { id: record.id, selected: { ...record, compatible: false }, electrodeCount: count }));
+    const old64 = historical(records[2], 64), old8 = historical(records[0], 8);
+    assert.ok(old64.includes(translateText('历史布局：沿用该记录的原始64点坐标进行源场景对照。其计算版本与当前布局搜索不同，本页不重新检验当前表面准入或区域分离条件；结果归属于原坐标协议。', locale)), locale);
+    assert.ok(old8.includes(en ? "Historical layout: source scenarios are compared using the record's original 8 coordinates." : '历史布局：沿用该记录的原始8点坐标进行源场景对照。'), locale);
+    assert.doesNotMatch(old8, /原始64点坐标|original 64 coordinates/);
+    assert.doesNotMatch(visible(renderPage(locale, { id: records[0].id, selected: { ...records[0], compatible: true }, electrodeCount: 8 })), /历史布局：|Historical layout:/);
+    if (en) for (const html of [text, k, full, old64, old8]) assert.doesNotMatch(html.replace(/2区 · [^<]*?mm/g, ''), /[㐀-鿿]/);
   }
 });
 

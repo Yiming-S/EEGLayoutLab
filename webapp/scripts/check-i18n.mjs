@@ -627,13 +627,16 @@ void test('correlated-noise layouts explain the missing simulation hand-off and 
     const counted = (count, summary) => render(ProjectWorkflowEditor, { project: { ...project({ simulation: false }), entries: [{ ...entry({ simulation: false }), summary: { protocol: 'cache', electrode_count: count, ...summary } }] }, owner: false, busy: false, save() {} }, locale);
     const short = counted(6, { simulation: false });
     assert.match(short, locale === 'en' ? /candidate layout of 8 to 64 electrodes/ : /选择已评价的8–64电极候选布局/); assert.doesNotMatch(short, /该布局不进入信号仿真|href="\/reception\?/);
-    const sparseBlocked = counted(32, { simulation: false });
-    assert.match(sparseBlocked, locale === 'en' ? /accepts only evaluated layouts obtained under independent noise/ : /信号仿真只接受独立噪声下得到的已评价布局。/);
-    assert.doesNotMatch(sparseBlocked, /64-electrode|64电极|href="\/reception\?/);
+    // An entry of 8 to 63 electrodes attached before slice 8 has simulation: false whatever its protocol: no refusal,
+    // a note and the link (the reception page decides).
+    const sparseStale = counted(32, { simulation: false });
+    assert.match(sparseStale, locale === 'en' ? /possibly because it was saved before signal simulation accepted 8 to 63 electrodes/ : /可能因为它保存于信号仿真接受8–63电极布局之前/);
+    assert.match(sparseStale, /href="\/reception\?record=a{64}"/);
+    assert.doesNotMatch(sparseStale, /64-electrode|64电极|independent noise|独立噪声/);
     assert.match(blocked, locale === 'en' ? /evaluated 64-electrode layouts/ : /已评价64电极布局。/);
     for (const count of [8, 32, 63]) assert.match(counted(count, { simulation: true }), /href="\/reception\?record=a{64}"/);
-    if (locale === 'en') for (const content of [short, sparseBlocked]) assert.doesNotMatch(visibleText(content), /[㐀-鿿]/);
-    for (const source of ['选择已评价的8–64电极候选布局。', '该布局不进入信号仿真：信号仿真只接受独立噪声下得到的已评价布局。']) assert.doesNotMatch(translateText(source, 'en'), /[㐀-鿿，。：；、（）]/);
+    if (locale === 'en') for (const content of [short, sparseStale]) assert.doesNotMatch(visibleText(content), /[㐀-鿿]/);
+    for (const source of ['选择已评价的8–64电极候选布局。', '项目记录将此布局标为不进入信号仿真，可能因为它保存于信号仿真接受8–63电极布局之前；信号仿真页按当前规则检查。']) assert.doesNotMatch(translateText(source, 'en'), /[㐀-鿿，。：；、（）]/);
     for (const summary of [{}, { simulation: true }]) assert.match(render(ProjectWorkflowEditor, { project: project(summary), owner: false, busy: false, save() {} }, locale), /href="\/reception\?record=a{64}"/);
     if (locale === 'en') for (const content of [html, blocked]) assert.doesNotMatch(visibleText(content), /[㐀-鿿]/);
   }

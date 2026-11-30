@@ -24,6 +24,7 @@ from ..jobs.fingerprint import runtime_identity
 from ..jobs.identity import UNDEFINED, JSTypeError, _js_string, _member, _same, design_context, js_truthy, request_key, to_number
 from ..jobs.integrity import InputIntegrity
 from ..jobs.radius import code_identity, radius_identity, submitted_request, validate_worker_result
+from ..jobs.radius_capacity import check as capacity_check, read_table as read_capacity_table
 from ..jobs.records import node_message
 from ..jobs.runtime import installed_environment, repository_root, runtime_config
 from ..jobs.studies import aggregate_study, normalize_study_input, summarize_study_case
@@ -203,6 +204,8 @@ def request_from_options(options: dict[str, str]) -> dict[str, Any]:
         request['head_id'] = options['head']
     if options.get('robustness'):
         request['robustness'] = options['robustness']
+    if 'min-spacing' in options:  # plan 0005 slice 9: 4 is dropped by the normalizer
+        request['min_spacing_mm'] = jsmath.js_number(options['min-spacing'])
     if js_truthy(electrode_names):
         envelope: dict[str, Any] = {
             'schema': 'design-submission/1',
@@ -244,6 +247,12 @@ def search_request_from_options(options: dict[str, str]) -> dict[str, Any]:
         request['objective_mode'] = obj_aliases.get(options['objective'], options['objective'])
     if noise_val:
         request['noise_model'] = noise_val
+    if 'min-spacing' in options:  # plan 0005 slice 9: 4 is dropped by the normalizer
+        request['min_spacing_mm'] = jsmath.js_number(options['min-spacing'])
+    if 'seed-index' in options:  # plan 0005 slice 12: index 0 is the request without the field
+        seed_index = jsmath.js_number(options['seed-index'])
+        if seed_index != 0:
+            request['seed_index'] = seed_index
     return request
 
 
@@ -280,8 +289,10 @@ def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
 
 def search_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
     """``searchOne(env, raw)`` from ``webapp/scripts/eeglayoutlab.mjs``, with the masks in catalog order
-    (``submitted_request``, plan 0005 decision K6), as the service computes them."""
+    (``submitted_request``, plan 0005 decision K6), as the service computes them. A request its root's capacity
+    table refuses (plan 0005 slice 9) raises that refusal before the worker starts."""
     request = submitted_request(raw)
+    capacity_check(request, read_capacity_table(env.root) if request.get('min_spacing_mm') is not None else None)
     runtime = runtime_identity(env.python)
     identity = radius_identity(env.root, request, code_identity(env.root), runtime)
     result = run_worker_sync(

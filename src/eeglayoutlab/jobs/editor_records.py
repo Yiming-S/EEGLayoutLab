@@ -18,6 +18,11 @@ of 8 to 63 points must have one original index per point, where Node takes 64 wh
 results already follow their request's slots, and ``records`` lists those of every parent. For 64-electrode parents
 every check, message and row is Node's.
 
+Plan 0005 slice 9: an edited layout keeps the parent's minimum spacing (``parent_spacing_mm``: a radius parent's
+``request.min_spacing_mm``, else 4 mm). ``validate_editor_result`` takes it as ``spacing_mm`` (Node's 4 by default): the
+run path passes the parent's (``jobs.editor.EditorJobs.check_result``); ``records`` reads no parent and keeps Node's 4 mm
+check, which every parent's spacing meets.
+
 Known differences from Node, none of which reaches a key: ``records`` sorts with V8's algorithm as Node 26 runs it
 (``jssort``), so with a row whose ``finished_at`` is not a string the sort fails (Node's ``TypeError``) exactly when
 Node 26's does, but 3 to 7 rows can fail on one side only under Node 22 or 24; and it compares ``finished_at``
@@ -37,7 +42,7 @@ from .identity import UNDEFINED, JSTypeError, _js_string, _member, _same, js_tru
 from .records import RecordStore
 
 __all__ = ['EDITOR_RESULT_SCHEMA', 'RESTORED_AS', 'EditorResultError', 'validate_editor_result', 'records',
-           'parents']
+           'parents', 'parent_spacing_mm']
 
 EDITOR_RESULT_SCHEMA = 'electrode-editor/1'
 RESTORED_AS = 'draft_requires_current_evaluation'
@@ -101,9 +106,19 @@ def _defined(members: list[tuple[str, Any]]) -> dict:
 
 # --- validateEditorResult ---------------------------------------------------------------------------------------
 
-def validate_editor_result(r: Any, request: Any) -> None:
+def parent_spacing_mm(parent: Any) -> int:
+    """The minimum electrode spacing of a parent library record (plan 0005 slice 9): a radius layout's
+    ``request.min_spacing_mm``, else 4 (a strict-area layout, a radius layout without it, or no parent)."""
+    if not isinstance(parent, dict) or not _same(parent.get('dataset_id', UNDEFINED), 'cache'):
+        return 4
+    value = _opt(parent.get('request', UNDEFINED), 'min_spacing_mm')
+    return int(jsjson.to_number(value)) if jsjson.is_number(value) else 4
+
+
+def validate_editor_result(r: Any, request: Any, spacing_mm: int = 4) -> None:
     """``validateEditorResult(r, request)``: raises ``EditorResultError`` with Node's message, or ``JSTypeError``
-    where V8 throws one; returns ``None`` for a result Node accepts."""
+    where V8 throws one; returns ``None`` for a result Node accepts. ``spacing_mm`` is the parent's minimum spacing
+    (plan 0005 slice 9; Node's 4 mm by default)."""
     if (not _same(_opt(r, 'schema'), EDITOR_RESULT_SCHEMA) or not _same(_member(r, 'status'), 'completed')
             or not same(_member(r, 'request'), request)):
         raise EditorResultError('Editor result identity mismatch')
@@ -126,7 +141,7 @@ def validate_editor_result(r: Any, request: Any) -> None:
     if not same([i for i, on in enumerate(enabled) if on], _member(r, 'active_slots')):
         raise EditorResultError('Stable electrode identities changed')
     distance = _member(r, 'minimum_distance_mm')
-    if (not _finite(distance) or jsjson.to_number(distance) < 4 - 1e-7
+    if (not _finite(distance) or jsjson.to_number(distance) < spacing_mm - 1e-7
             or any(_point_invalid(p) for p in _method(_member(r, 'evaluated_xyz_mm'), 'r.evaluated_xyz_mm', 'some'))):
         raise EditorResultError('Invalid edited geometry')
     for m in (_member(r, 'baseline'), _member(r, 'parent_metrics'), _member(r, 'edited_metrics')):
@@ -226,7 +241,8 @@ def parents(library: Any) -> list[dict]:
     layouts without a noise model whose full record (``Library.get``) has ``layout.regionPatchVertexIndices``:
     Node's 64-electrode layouts and, since plan 0005 slice 7, radius layouts searched with an ``electrode_count`` and
     no data prior whose record has that many points (8 to 63). ``library`` is a ``jobs.library.Library``; its errors
-    propagate, as Node's do."""
+    propagate, as Node's do. The listing refreshes the library once and each record is then read without another
+    refresh (Node refreshes on every ``get``; the rows are the same unless the store changes during the call)."""
     rows = []
     for summary in library.list()['records']:
         count = _opt(summary.get('request', UNDEFINED), 'electrode_count')
@@ -236,7 +252,7 @@ def parents(library: Any) -> list[dict]:
                 or (js_truthy(count) and (not _k_count(count)
                                           or js_truthy(_opt(summary.get('request', UNDEFINED), 'data_prior'))))):
             continue
-        record = library.get(summary['id'])
+        record = library.get(summary['id'], refresh=False)
         if (js_truthy(_opt(_opt(record, 'layout'), 'regionPatchVertexIndices'))
                 and _same(_length(_opt(_opt(record, 'layout'), 'xyzMm')), count if js_truthy(count) else 64)):
             rows.append(summary)

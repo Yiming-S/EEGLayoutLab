@@ -654,6 +654,65 @@
           }
         }
       }
+    },
+    "/api/normalize/radius-sweep": {
+      "post": {
+        "operationId": "normalize_radius_sweep",
+        "summary": "Validate a radius-sweep request and return its canonical form",
+        "description": "Diagnostic endpoint. Python service only; the Node host has no such format.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RadiusSweepInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The canonical request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NormalizedRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid JSON or not a valid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is larger than 65,536 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The content type is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1084,6 +1143,17 @@
               }
             ],
             "title": "Noise Model"
+          },
+          "min_spacing_mm": {
+            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
+            "enum": [
+              6,
+              8,
+              10,
+              12
+            ],
+            "title": "Min Spacing Mm",
+            "type": "integer"
           }
         },
         "required": [
@@ -1345,6 +1415,26 @@
               }
             ],
             "default": null
+          },
+          "min_spacing_mm": {
+            "anyOf": [
+              {
+                "enum": [
+                  4,
+                  6,
+                  8,
+                  10,
+                  12
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
+            "title": "Min Spacing Mm"
           }
         },
         "required": [
@@ -1676,6 +1766,37 @@
         "title": "FileRegionAssignment",
         "type": "object"
       },
+      "FreeRegionSet": {
+        "additionalProperties": false,
+        "description": "A free-centre mode and its number of regions.",
+        "properties": {
+          "mode": {
+            "enum": [
+              "whole_surface",
+              "low_hair"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "region_count": {
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              6
+            ],
+            "title": "Region Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "region_count"
+        ],
+        "title": "FreeRegionSet",
+        "type": "object"
+      },
       "GridDisplacementStudy": {
         "additionalProperties": false,
         "description": "Distinct seed/radius pairs of perturbation trials on Ernie.",
@@ -1731,6 +1852,17 @@
               }
             ],
             "title": "Noise Model"
+          },
+          "min_spacing_mm": {
+            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
+            "enum": [
+              6,
+              8,
+              10,
+              12
+            ],
+            "title": "Min Spacing Mm",
+            "type": "integer"
           }
         },
         "required": [
@@ -2189,6 +2321,17 @@
             ],
             "title": "Noise Model"
           },
+          "min_spacing_mm": {
+            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
+            "enum": [
+              6,
+              8,
+              10,
+              12
+            ],
+            "title": "Min Spacing Mm",
+            "type": "integer"
+          },
           "conductivity_scenario": {
             "anyOf": [
               {
@@ -2231,6 +2374,55 @@
           "canonical",
           "canonical_sha256"
         ]
+      },
+      "PresetRegionSet": {
+        "additionalProperties": false,
+        "description": "1, 2, 3, 4 or 6 preset locations, in catalog order, repeats allowed; ``region_count`` is their number.",
+        "properties": {
+          "mode": {
+            "const": "preset",
+            "title": "Mode",
+            "type": "string"
+          },
+          "region_count": {
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              6
+            ],
+            "title": "Region Count",
+            "type": "integer"
+          },
+          "mask_codes": {
+            "items": {
+              "enum": [
+                "PL",
+                "PR",
+                "AL",
+                "AR",
+                "FL",
+                "FM",
+                "FR",
+                "OL",
+                "OR"
+              ],
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Mask Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "region_count",
+          "mask_codes"
+        ],
+        "title": "PresetRegionSet",
+        "type": "object"
       },
       "ProjectCreate": {
         "additionalProperties": false,
@@ -2485,6 +2677,33 @@
             ],
             "title": "Electrode Count",
             "type": "integer"
+          },
+          "min_spacing_mm": {
+            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
+            "enum": [
+              6,
+              8,
+              10,
+              12
+            ],
+            "title": "Min Spacing Mm",
+            "type": "integer"
+          },
+          "seed_index": {
+            "description": "Index of the search seed and of the localization noise stream, 0 to 9 (plan 0005 slice 12); 0, the default, and null are left out of the canonical request.",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "title": "Seed Index",
+            "type": "integer"
           }
         },
         "required": [
@@ -2493,6 +2712,160 @@
           "mode"
         ],
         "title": "RadiusSearchRequest",
+        "type": "object"
+      },
+      "RadiusSweepInput": {
+        "additionalProperties": false,
+        "description": "Body of ``POST /api/radius-sweeps`` and ``/preview`` in its canonical form: counts and radii ascending\nwithout repeats, region sets and priors without repeats, shared members left out at their defaults. At most 500\ncombinations (priors x region sets x counts x radii x seeds).",
+        "properties": {
+          "title": {
+            "default": "布局扫描",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Notes",
+            "type": "string"
+          },
+          "electrode_counts": {
+            "items": {
+              "enum": [
+                8,
+                12,
+                16,
+                24,
+                32,
+                48,
+                64
+              ],
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Electrode Counts",
+            "type": "array"
+          },
+          "radii_mm": {
+            "items": {
+              "enum": [
+                15,
+                20,
+                25,
+                30,
+                35,
+                40,
+                45,
+                50,
+                55,
+                60,
+                65,
+                70,
+                75,
+                80
+              ],
+              "type": "integer"
+            },
+            "maxItems": 14,
+            "minItems": 1,
+            "title": "Radii Mm",
+            "type": "array"
+          },
+          "regions": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "low_hair": "#/components/schemas/FreeRegionSet",
+                  "preset": "#/components/schemas/PresetRegionSet",
+                  "whole_surface": "#/components/schemas/FreeRegionSet"
+                },
+                "propertyName": "mode"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/PresetRegionSet"
+                },
+                {
+                  "$ref": "#/components/schemas/FreeRegionSet"
+                }
+              ]
+            },
+            "maxItems": 36,
+            "minItems": 1,
+            "title": "Regions",
+            "type": "array"
+          },
+          "data_priors": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/DataPrior"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Data Priors",
+            "type": "array"
+          },
+          "seed_indices": {
+            "items": {
+              "enum": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9
+              ],
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Seed Indices",
+            "type": "array"
+          },
+          "noise_model": {
+            "$ref": "#/components/schemas/SpatialNoise"
+          },
+          "allocation_mode": {
+            "const": "adaptive",
+            "title": "Allocation Mode",
+            "type": "string"
+          },
+          "objective_mode": {
+            "const": "composite",
+            "title": "Objective Mode",
+            "type": "string"
+          },
+          "min_spacing_mm": {
+            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
+            "enum": [
+              6,
+              8,
+              10,
+              12
+            ],
+            "title": "Min Spacing Mm",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "electrode_counts",
+          "radii_mm",
+          "regions"
+        ],
+        "title": "RadiusSweepInput",
         "type": "object"
       },
       "RobustnessStudyInput": {

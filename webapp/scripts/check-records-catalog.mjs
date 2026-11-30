@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRecordCatalog, groupConditionVariants, latestPerCondition, parseCatalogView, catalogViewLink, matchesCatalogFilters, savedSourceLink, completedTaskLink, editorRecordLink } from '../lib/records-catalog.ts';
+import { buildRecordCatalog, groupConditionVariants, latestPerCondition, parseCatalogView, catalogViewLink, matchesCatalogFilters, savedSourceLink, completedTaskLink, editorRecordLink, activeTaskLink } from '../lib/records-catalog.ts';
 import { sourceKey } from '../lib/source-reception.ts';
 
 const parent = { id: 'a'.repeat(64), dataset_id: 'cache', label: 'AL + AR', region_count: 2, mode: 'preset',
@@ -102,4 +102,23 @@ void test('evaluations sharing a layout key fold into one row, whatever their pr
   assert.deepEqual(rows[0].entries.map(entry => entry.id), [skull.id, nominal.id, imported.id]);
   // Each protocol and condition counts once.
   assert.equal(latestPerCondition(rows[0].entries).length, 3);
+});
+
+void test('a running search reopens the design page with its electrode count as electrodes= and its seed index as seed=', () => {
+  // Plan 0005 slice 12: the design page reads `electrodes` (the link wrote `k` before, which nothing read) and `seed`.
+  const task = (request, status = 'running') => ({ kind: 'local-compute', status, request });
+  const base = { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'] };
+  assert.equal(activeTaskLink(task(base)), '/design?ar=90&draft=1&r=2&radius=35&mode=preset&masks=AL%2CAR');
+  assert.equal(activeTaskLink(task({ ...base, electrode_count: 8 }), 75), '/design?ar=75&draft=1&r=2&radius=35&mode=preset&masks=AL%2CAR&electrodes=8');
+  assert.equal(activeTaskLink(task({ ...base, electrode_count: 64 })), activeTaskLink(task(base)));
+  assert.equal(activeTaskLink(task({ ...base, electrode_count: 16, min_spacing_mm: 8, seed_index: 2 }), 90),
+    '/design?ar=90&draft=1&r=2&radius=35&mode=preset&masks=AL%2CAR&electrodes=16&spacing=8&seed=2');
+  assert.equal(activeTaskLink(task({ ...base, seed_index: 9 }, 'queued')), '/design?ar=90&draft=1&r=2&radius=35&mode=preset&masks=AL%2CAR&seed=9');
+  for (const link of [activeTaskLink(task({ ...base, electrode_count: 8, seed_index: 2 }))]) {
+    const q = new URL(link, 'http://localhost').searchParams;
+    assert.equal(q.has('k'), false); assert.equal(q.get('electrodes'), '8'); assert.equal(q.get('seed'), '2');
+  }
+  // Seed 0, absent or anything outside 1 to 9 writes no seed.
+  for (const value of [0, undefined, null, 10, 1.5, '2']) assert.doesNotMatch(activeTaskLink(task({ ...base, seed_index: value })), /seed=/, String(value));
+  assert.equal(activeTaskLink(task({ ...base, seed_index: 2 }, 'completed')), null);
 });

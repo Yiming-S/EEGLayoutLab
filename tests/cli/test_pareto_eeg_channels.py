@@ -12,8 +12,8 @@ import pytest
 
 from eeglayoutlab.core.channel_subset import channel_subsets, generator
 from eeglayoutlab.core.pareto import (
-    comparison_group, dominates, pareto_analysis, pareto_ranks,
-    robustness_summary_from_block, summary_objectives,
+    aggregate_seeds, comparison_group, dominates, is_standard64_reference, pareto_analysis, pareto_ranks,
+    robustness_summary_from_block, seed_group, seed_index_of, summary_objectives,
 )
 from eeglayoutlab.figures.channel_subset import channel_subset_figure_svg
 from eeglayoutlab.schemas import jsjson
@@ -131,6 +131,26 @@ def _svg_text_for(report: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _k_block(count: int) -> dict[str, Any]:
+    """A robustness block of ``count`` electrodes: standard/2 levels ceil(K/8) and ceil(K/4) (plan 0005 decision K5), or
+    standard/1's 2, 4 and 8 at 64."""
+    levels = [2, 4, 8] if count == 64 else [-(-count // 8), -(-count // 4)]
+    return {
+        'protocol': 'standard/1' if count == 64 else 'standard/2',
+        'dropout': {'random': [{'removed': removed, 'candidate': {'median': 0.95 - 0.01 * i}, 'reference': {'median': 0.99}}
+                               for i, removed in enumerate(levels)]},
+        'impedance': [{'log_sd': 1, 'candidate': {'median': 0.9}, 'reference': {'median': 0.94}}],
+    }
+
+
+def _seed_entry(item: str, seed: int, field: Any, group: Any = 'g', extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    """An entry of ``aggregateSeeds``: its field (``None`` leaves the objective out), sensitivity and count."""
+    values: dict[str, Any] = {'sensitivity': 0.2, 'electrode_count': 8, **(extra or {})}
+    if field is not None:
+        values['field'] = field
+    return {'item': item, 'values': values, 'group': group, 'seed': seed}
+
+
 @needs_node
 def test_mulberry32_pareto_and_channel_subsets_match_node_byte_for_byte(tmp_path: Path) -> None:
     train_a = _summary('s1', _spd_covariance(101))
@@ -210,6 +230,60 @@ def test_mulberry32_pareto_and_channel_subsets_match_node_byte_for_byte(tmp_path
             'robustness': robustness_summary_from_block(rob_block),
         },
         {'metrics': {'field_relative': 0.85}, 'geometry': None},
+        # Plan 0005 slice 12: the caller's electrode count and the dropout of ceil(K/8) electrodes.
+        {'metrics': {'field_relative': 0.62}, 'geometry': None, 'electrode_count': 8,
+         'robustness': robustness_summary_from_block(_k_block(8))},
+        {'metrics': {'field_relative': 0.66}, 'geometry': None, 'electrode_count': 16,
+         'robustness': robustness_summary_from_block(_k_block(16))},
+        {'metrics': {'field_relative': 0.7}, 'geometry': None, 'electrode_count': 32,
+         'robustness': robustness_summary_from_block(_k_block(32))},
+        {'metrics': {'field_relative': 1}, 'geometry': None, 'electrode_count': 64,
+         'robustness': robustness_summary_from_block(_k_block(64))},
+        {'metrics': {'field_relative': 1}, 'geometry': None, 'electrode_count': 64,
+         'robustness': robustness_summary_from_block({key: value for key, value in _k_block(64).items() if key != 'protocol'})},
+        {'metrics': {'field_relative': 0.6}, 'geometry': None, 'electrode_count': 12,
+         'robustness': robustness_summary_from_block({**_k_block(12), 'dropout': {'random': []}})},
+        {'metrics': {'field_relative': 0.6}, 'geometry': None, 'electrode_count': 'eight',
+         'robustness': robustness_summary_from_block({**_k_block(24), 'dropout': {'random': [{'removed': 3, 'candidate': None}]}})},
+        {'metrics': None, 'geometry': None, 'electrode_count': 24.0},
+    ]
+    entry = _seed_entry
+    aggregate_cases = [
+        [],
+        [entry('a', 0, 0.1)],
+        [entry('s2', 2, 0.3), entry('alone', 0, 0.9, None), entry('s0', 0, 0.1), entry('again', 2, 0.5),
+         entry('s1', 1, 0.2), entry('other', 0, 0.4, 'h'), entry('gap', 3, None), entry('late', 4, 0.7)],
+        [entry('b', 2, 0.3), entry('a', 0, 0.1), entry('c', 1, 0.2)],
+        [entry('x', 0, 0.1, 'g', {'p90': 9}), entry('y', 1, 0.3, 'g', {'p90': 11.5, 'area': 3})],
+        [entry('m', 1, -0.0), entry('n', 0, 0.0)],
+    ]
+    aggregated_pareto_cases = [
+        {'entries': [entry('a', 0, 0.1), entry('b', 1, 0.3), entry('c', 0, 0.25, 'h'), entry('d', 1, None, 'h')],
+         'objectives': ['field', 'electrode_count']},
+        {'entries': aggregate_cases[2], 'objectives': ['field']},
+    ]
+    reference_cases = [
+        {'field': 1, 'sensitivity': 1, 'electrode_count': 64},
+        {'field': 1 + 1e-10, 'sensitivity': 1 - 1e-10, 'electrode_count': 64, 'localization': 0.8},
+        {'field': 1, 'sensitivity': 1 - 2e-9, 'electrode_count': 64},
+        {'field': 1, 'sensitivity': 1, 'electrode_count': 63},
+        {'field': 1, 'sensitivity': None, 'electrode_count': 64},
+        {'field': 1, 'sensitivity': 1},
+        {'field': 1, 'sensitivity': 1, 'electrode_count': 64.0},
+    ]
+    search = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR'], 'electrode_count': 8}
+    seed_group_cases = [
+        {'dataset_id': 'cache', 'request': search},
+        {'dataset_id': 'cache', 'request': {**search, 'seed_index': 2}},
+        {'dataset_id': 'cache', 'request': {'seed_index': 9, **search, 'min_spacing_mm': 10}},
+        {'dataset_id': 'cache', 'request': {}},
+        {'dataset_id': 'cache', 'request': None},
+        {'dataset_id': 'cache', 'request': [1]},
+        {'dataset_id': 'design_evaluation', 'request': {'seed_index': 1}},
+        {'dataset_id': 'cache', 'request': {**search, 'seed_index': 10}},
+        {'dataset_id': 'cache', 'request': {**search, 'seed_index': 1.5}},
+        {'dataset_id': 'cache', 'request': {**search, 'seed_index': '1'}},
+        {'dataset_id': 'cache', 'request': {**search, 'seed_index': 1.0}},
     ]
 
     spec = {
@@ -227,6 +301,10 @@ def test_mulberry32_pareto_and_channel_subsets_match_node_byte_for_byte(tmp_path
             [[[1, 1], [2, 0], [0, 2], [0.5, 0.5], [1, 1], [0, 0], [0.4, 0.4]], ['max', 'max']],
             [[[1, 10], [1, 5], [2, 5]], ['max', 'min']],
         ],
+        'aggregateCases': aggregate_cases,
+        'aggregatedParetoCases': aggregated_pareto_cases,
+        'referenceCases': reference_cases,
+        'seedGroupCases': seed_group_cases,
         'subsetCases': subset_cases,
     }
     node_out = run_node_driver(DRIVER, spec, tmp_path)
@@ -250,6 +328,16 @@ def test_mulberry32_pareto_and_channel_subsets_match_node_byte_for_byte(tmp_path
     assert [jsjson.stringify(summary_objectives(r)) for r in summary_obj_cases] == node_out['summaryObjResults']
     assert [dominates(a, b, d) for a, b, d in spec['dominatesCases']] == node_out['dominatesResults']
     assert [pareto_ranks(pts, d) for pts, d in spec['rankCases']] == node_out['rankResults']
+    assert [jsjson.stringify(aggregate_seeds(entries)) for entries in aggregate_cases] == node_out['aggregateResults']
+    assert [
+        jsjson.stringify(pareto_analysis([{'item': point, 'values': point['values']} for point in aggregate_seeds(tc['entries'])],
+                                         tc['objectives']), indent=2)
+        for tc in aggregated_pareto_cases
+    ] == node_out['aggregatedParetoResults']
+    assert [is_standard64_reference(values) for values in reference_cases] == node_out['referenceResults']
+    assert [seed_group(record) for record in seed_group_cases] == node_out['seedGroupResults']
+    assert [seed_index_of(record) for record in seed_group_cases] == node_out['seedIndexResults']
+    assert node_out['seedIndexResults'] == [0, 2, 9, 0, 0, 0, 1, 0, 0, 0, 1]
 
     for idx, tc in enumerate(subset_cases):
         expected = node_out['subsetResults'][idx]
@@ -344,6 +432,108 @@ def test_the_pareto_command_ranks_result_files_of_one_condition(
         p_code, _, p_err = run_python_cli_inproc(bad_args, capsys)
         assert n_bad.returncode == p_code == 2
         assert p_err == n_bad.stderr
+
+
+def _search_run(field: float, localization: float, count: int | None = None, seed: int = 0, **extra: Any) -> dict[str, Any]:
+    request: dict[str, Any] = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR'], **extra}
+    if count is not None:
+        request['electrode_count'] = count
+    if seed:
+        request['seed_index'] = seed
+    return {
+        'schema': 'eeglayoutlab-cli-run/1',
+        'service': 'radius-search',
+        'request': request,
+        'result': {
+            'status': 'completed',
+            'metrics': {'field_relative': field, 'sensitivity_tail': 0.2, 'localization_relative': localization, 'p90_mm': 20},
+            'geometry': {'union_area_cm2': 10},
+        },
+    }
+
+
+def _write_runs(directory: Path, runs: dict[str, Any]) -> list[str]:
+    files = []
+    for name, run in runs.items():
+        path = directory / f'{name}.json'
+        path.write_text(json.dumps(run), encoding='utf-8')
+        files.append(str(path))
+    return files
+
+
+def test_the_pareto_command_ranks_the_electrode_count_and_merges_seed_runs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Plan 0005 slice 12, Python only (K2): a run's electrode count is an objective, search runs that differ only in
+    their seed index are one row (mean summed in seed order, ranges, seeds and files), and a lone seed run says its
+    index."""
+    files = _write_runs(tmp_path, {
+        'k8': _search_run(0.63, 0.21, 8), 'k16': _search_run(0.66, 0.24, 16), 'k64': _search_run(0.70, 0.33),
+        'k16-small': _search_run(0.60, 0.20, 16, radius_mm=30),
+    })
+    out = tmp_path / 'count.json'
+    code, stdout, stderr = run_python_cli_inproc(['pareto', *files, '--objectives', 'field,electrode_count', '--out', str(out)], capsys)
+    assert code == 0, stderr
+    report = json.loads(out.read_text(encoding='utf-8'))
+    assert report['objectives'] == ['field', 'electrode_count']
+    assert report['directions'] == {'field': 'max', 'electrode_count': 'min'}
+    assert [(row['name'], row['rank'], row['values']['electrode_count']) for row in report['rows']] == [
+        ('search 2 regions, 35 mm, preset', 1, 64), ('search 2 regions, 35 mm, preset', 1, 16),
+        ('search 2 regions, 35 mm, preset', 1, 8), ('search 2 regions, 30 mm, preset', 2, 16)]
+    assert [row['file'] for row in report['rows']] == [files[2], files[1], files[0], files[3]]
+    assert report['excluded'] == []
+    assert stdout.splitlines()[0] == '1\tsearch 2 regions, 35 mm, preset\t0.7\t64'
+
+    seeds = _write_runs(tmp_path, {
+        'seed2': _search_run(0.6286, 0.2150, 8, seed=2), 'seed0': _search_run(0.6286, 0.2068, 8),
+        'k16': _search_run(0.6623, 0.2355, 16), 'seed1': _search_run(0.6286, 0.1890, 8, seed=1),
+        'alone': _search_run(0.6000, 0.1000, 8, seed=1, radius_mm=30),
+    })
+    out = tmp_path / 'seeds.json'
+    code, stdout, stderr = run_python_cli_inproc(['pareto', *seeds, '--objectives', 'field,localization', '--out', str(out)], capsys)
+    assert code == 0, stderr
+    report = json.loads(out.read_text(encoding='utf-8'))
+    merged = next(row for row in report['rows'] if 'seeds' in row)
+    assert merged['name'] == 'search 2 regions, 35 mm, preset, seeds 0, 1, 2'
+    assert merged['file'] == seeds[1]
+    assert list(merged) == ['file', 'name', 'rank', 'dominated_by', 'values', 'seeds', 'files', 'ranges']
+    assert merged['seeds'] == [0, 1, 2] and merged['files'] == [seeds[1], seeds[3], seeds[0]]
+    assert merged['values'] == {'field': (0.6286 + 0.6286 + 0.6286) / 3, 'localization': (0.2068 + 0.1890 + 0.2150) / 3}
+    assert merged['ranges'] == {'field': [0.6286, 0.6286], 'localization': [0.1890, 0.2150]}
+    names = [row['name'] for row in report['rows']]
+    assert 'search 2 regions, 30 mm, preset, seed index 1' in names
+    assert names.count('search 2 regions, 35 mm, preset') == 1  # the K16 run, alone at seed 0
+    assert len(report['rows']) == 3 and report['excluded'] == []
+    assert 'seeds 0, 1, 2' in stdout
+    # A merged row missing a chosen objective is excluded with its seeds and files.
+    code, _, stderr = run_python_cli_inproc(['pareto', *seeds, '--objectives', 'field,dropout', '--out', str(out)], capsys)
+    assert code == 0 and 'wrote' in stderr
+    excluded = json.loads(out.read_text(encoding='utf-8'))['excluded']
+    assert excluded[0] == {'file': seeds[1], 'name': 'search 2 regions, 35 mm, preset, seeds 0, 1, 2', 'missing': ['dropout'],
+                           'seeds': [0, 1, 2], 'files': [seeds[1], seeds[3], seeds[0]]}
+
+
+@needs_node
+def test_the_pareto_command_departs_from_node_only_with_new_inputs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Search runs of several electrode counts without seeds give Node's bytes for the objectives of before; Node knows
+    no run's electrode count, so it excludes every run when that objective is chosen."""
+    files = _write_runs(tmp_path, {'k8': _search_run(0.63, 0.21, 8), 'k16': _search_run(0.66, 0.24, 16),
+                                   'k64': _search_run(0.70, 0.33), 'again': _search_run(0.63, 0.21, 8)})
+    for objectives in ('field,localization', 'field,dropout_eighth,area'):
+        node_out, py_out = tmp_path / f'node-{objectives}.json', tmp_path / f'py-{objectives}.json'
+        n_res = run_node_cli(['pareto', *files, '--objectives', objectives, '--out', str(node_out)])
+        p_code, p_stdout, _ = run_python_cli_inproc(['pareto', *files, '--objectives', objectives, '--out', str(py_out)], capsys)
+        assert n_res.returncode == p_code == 0
+        assert p_stdout == n_res.stdout
+        assert py_out.read_bytes() == node_out.read_bytes()
+    node_out, py_out = tmp_path / 'node-count.json', tmp_path / 'py-count.json'
+    assert run_node_cli(['pareto', *files, '--objectives', 'field,electrode_count', '--out', str(node_out)]).returncode == 0
+    assert run_python_cli_inproc(['pareto', *files, '--objectives', 'field,electrode_count', '--out', str(py_out)], capsys)[0] == 0
+    node_report, py_report = (json.loads(path.read_text(encoding='utf-8')) for path in (node_out, py_out))
+    assert node_report['rows'] == [] and [row['missing'] for row in node_report['excluded']] == [['electrode_count']] * 4
+    assert [row['values']['electrode_count'] for row in py_report['rows']] == [64, 16, 8, 8]
 
 
 @needs_node

@@ -1,6 +1,7 @@
 import { defaultElectrodeNames, DESIGN_ELECTRODES, validateDesign, type ElectrodeDesign, type NoiseModel } from "../../lib/design-decision.ts";
 import type { CreateStudyInput } from "../../client/robustness";
 import type { StudyProtocol, StudyStatus } from "../../contracts/robustness-study";
+import { DEFAULT_SPACING_MM, requestSpacingMm, spacingField, type SpacingMm } from "../../lib/spacing.ts";
 
 export const STUDY_DRAFT_KEY = "eeg-robustness-coordinate-draft/1";
 export const STUDY_DRAFT_LIMIT = 65536;
@@ -79,10 +80,12 @@ export function studyDesign(input: unknown): ElectrodeDesign {
   return design.xyz_mm.length < DESIGN_ELECTRODES && !design.electrode_names
     ? { ...design, electrode_names: defaultElectrodeNames(design.xyz_mm) } : design;
 }
-export function saveStudyHandoff(storage: Pick<Storage, "setItem">, input: ElectrodeDesign) {
+export function saveStudyHandoff(storage: Pick<Storage, "setItem">, input: ElectrodeDesign, spacing: SpacingMm = DEFAULT_SPACING_MM) {
   const text = JSON.stringify({
     schema: "eeg-robustness-coordinate-draft/1",
     design: studyDesign(input),
+    // The coordinate page's minimum spacing, only when not 4 mm (plan 0005 slice 9).
+    ...spacingField(spacing),
   });
   if (new TextEncoder().encode(text).byteLength > STUDY_DRAFT_LIMIT)
     throw new Error("研究坐标草稿超过64 KiB");
@@ -98,6 +101,15 @@ export function readStudyHandoff(storage: Pick<Storage, "getItem">): ElectrodeDe
     throw new Error("研究坐标草稿格式无效");
   return studyDesign(value.design);
 }
+/** The minimum spacing a coordinate draft was handed over with: 4 mm when it names none (plan 0005 slice 9). */
+export function readStudyHandoffSpacing(storage: Pick<Storage, "getItem">): SpacingMm {
+  try {
+    const raw = storage.getItem(STUDY_DRAFT_KEY);
+    return raw ? requestSpacingMm(JSON.parse(raw)) : DEFAULT_SPACING_MM;
+  } catch {
+    return DEFAULT_SPACING_MM;
+  }
+}
 export function createStudyInput(
   design: ElectrodeDesign | null,
   protocol: StudyProtocol,
@@ -106,6 +118,7 @@ export function createStudyInput(
   notes: string,
   noise_model?: NoiseModel,
   conductivity_scenario?: string,
+  spacing: SpacingMm = DEFAULT_SPACING_MM,
 ): CreateStudyInput {
   if (!design) throw new Error("请先导入8–64电极坐标");
   if (!title.trim() || title.length > 200 || notes.length > 2000)
@@ -141,7 +154,9 @@ export function createStudyInput(
   if (protocol !== "grid_displacements" && new Set(cases.map((row) => row.radius_mm)).size !== 1)
     throw new Error("随机种子研究和跨头模研究的所有案例须保持同一半径参数");
   const input = { protocol, design: studyDesign(design), cases, title: title.trim(), notes, ...(noise_model ? { noise_model } : {}),
-    ...(conductivity_scenario && protocol === "noise_seeds" ? { conductivity_scenario } : {}) };
+    ...(conductivity_scenario && protocol === "noise_seeds" ? { conductivity_scenario } : {}),
+    // Every case is evaluated at the layout's own minimum spacing; absent at 4 mm (plan 0005 slice 9).
+    ...spacingField(spacing) };
   if (new TextEncoder().encode(JSON.stringify(input)).byteLength > 65536)
     throw new Error("研究请求超过64 KiB");
   return input;

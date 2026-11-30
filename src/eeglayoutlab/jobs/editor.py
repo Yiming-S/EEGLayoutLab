@@ -29,6 +29,10 @@ with ``DATA_PRIOR_PARENT``, since the editor scores under the area source prior)
 evaluation whose slot count is not its parent's electrode count is refused with ``SLOT_COUNT_DIFFERS`` (naming the
 parent's count) after Node's parent checks and digest, before the design context. A 64-electrode parent with 64
 slots meets Node's checks, messages and identity unchanged.
+
+Plan 0005 slice 9: the result checks of the lookup, the submit and the close (``check_result``) take the parent's
+minimum spacing (``editor_records.parent_spacing_mm``: a radius parent's ``min_spacing_mm``, else 4 mm), which the
+worker enforces on the active slots; the request format and identity do not change.
 """
 from __future__ import annotations
 
@@ -38,7 +42,7 @@ from ..schemas import jsjson
 from ..schemas.electrode_editor import normalize_editor_request
 from . import nodefs, nodepath
 from .design import DesignJob, DesignJobError, DesignJobs
-from .editor_records import _length, parents, records, validate_editor_result
+from .editor_records import _length, parent_spacing_mm, parents, records, validate_editor_result
 from .identity import EDITOR_WORKFLOW, UNDEFINED, _member, _path, _same, js_truthy, request_key
 from .reception_records import _spread
 
@@ -131,6 +135,11 @@ class EditorJobs(DesignJobs):
     def validate(self, result: Any, request: Any, admission: Any = UNDEFINED) -> None:
         """``validateEditorResult(result, request)``; ``admission`` is ignored, as Node drops the extra argument."""
         validate_editor_result(result, request)
+
+    def check_result(self, result: Any, request: Any, ctx: Any) -> None:
+        """``validateEditorResult(result, request)`` at the minimum spacing of the context's parent (plan 0005 slice 9;
+        4 mm for every parent Node knows, and for a job without a context)."""
+        validate_editor_result(result, request, parent_spacing_mm(_opt(ctx, 'parent')))
 
     async def context(self, request: Any) -> dict:
         """``await context(request)``: ``{identity, admission, key, parent, parent_digest}``. Raises

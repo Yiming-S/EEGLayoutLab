@@ -9,6 +9,12 @@
 - ``GET /api/{kind}/jobs/<id>[?annotation_id=<64 hex>]``: 200 ``{job}``, the receipt's view with its result.
 - ``POST /api/{kind}/jobs/<id>/cancel``: 202 ``{job}``; no body is read.
 
+``POST /api/local-compute/capacity`` (plan 0005 slice 9, no Node counterpart) takes a lookup's body and answers 200
+with the capacity of its regions at its spacing (``jobs.radius_capacity.assess``: ``{spacing_mm, radius_mm,
+available, verdict, message, regions, total}``; unavailable for a 4 mm request or when the root's table does not match
+its bank), a request the normalizer refuses with 400 and its message; it reads nothing else and writes nothing. A
+submission the table refuses is a 400 with the same message (``WorkspaceQueue.submit``), a lookup never.
+
 A coordinate evaluation (``design-evaluation``) of 8 to 64 points (64 in Node; plan 0005 slice 3) may come as a
 ``design-submission/1`` envelope with one electrode name per point and source metadata: its request is the
 evaluated one, and the names become the receipt's electrode-name annotation
@@ -109,6 +115,7 @@ if TYPE_CHECKING:
     from ...jobs.runtime import RuntimeConfig
     from ...jobs.slot import ExecutionSlot
     from ..app import ServiceConfig
+    from ..radius_sweeps import SweepService
     from ..workspace_projects import ProjectService
     from ..workspace_studies import RobustnessStudyService
 
@@ -158,7 +165,8 @@ class ComputeHost:
     ``WorkspaceQueue`` (tests set a timeout, a clock or a bound there before the lifespan starts); ``study_options``
     to ``RobustnessStudyService`` (its poll interval, clock or identifiers), except ``store``, which holds options of
     its ``StudyStore``; ``project_options`` to ``ProjectService`` (a ``delivery``, a ``bundle``), except ``store``,
-    which holds options of its ``ProjectStore`` (its clock, identifiers and keys).
+    which holds options of its ``ProjectStore`` (its clock, identifiers and keys); ``sweep_options`` to
+    ``radius_sweeps.SweepService`` (plan 0005 slice 11: its poll, retry, clock, identifiers and limits).
     ``failure`` is the message of a start that failed, or of the queue's last write at shutdown when it failed; the
     command line reports it and exits 1, as Node's host does when its ``dispose`` throws (start.mjs)."""
 
@@ -173,6 +181,7 @@ class ComputeHost:
         self.queue_options: dict[str, Any] = {}
         self.study_options: dict[str, Any] = {}
         self.project_options: dict[str, Any] = {}
+        self.sweep_options: dict[str, Any] = {}
         self.slot: Optional[ExecutionSlot] = None
         self.radius: Optional[RadiusJobs] = None
         self.design: Optional[DesignJobs] = None
@@ -182,6 +191,7 @@ class ComputeHost:
         self.queue: Optional[WorkspaceQueue] = None
         self.studies: Optional[RobustnessStudyService] = None
         self.projects: Optional[ProjectService] = None
+        self.sweeps: Optional[SweepService] = None
         self._runtime: Optional[RuntimeConfig] = None
         self._library: Optional[Callable[[], Library]] = None
         self.failure: Optional[str] = None
@@ -200,6 +210,13 @@ class ComputeHost:
         from ..workspace_studies import STUDIES
 
         return nodepath.join(nodepath.resolve(self.config.user.workspace), STUDIES)
+
+    @property
+    def sweep_directory(self) -> str:
+        """The radius sweeps' directory, ``W/sweeps`` (plan 0005 slice 11)."""
+        from ..radius_sweeps import SWEEPS
+
+        return nodepath.join(nodepath.resolve(self.config.user.workspace), SWEEPS)
 
     @property
     def project_directory(self) -> str:
@@ -270,6 +287,8 @@ class ComputeHost:
             await self.queue.start()
             self.studies = self._study_service(self.queue, self.design.root)
             self.projects = self._project_service()
+            # Plan 0005 slice 11: after the queue's restart rules and recovery, so a running sweep resumes on them.
+            self.sweeps = self._sweep_service()
         except QueueStateError as error:
             self.failure = str(error)
             raise
@@ -308,6 +327,13 @@ class ComputeHost:
                               editor=self.editor, queue=self.queue, annotations=self.annotations,
                               before_write=self._admit, **options)
 
+    def _sweep_service(self) -> 'SweepService':
+        """The radius sweeps of the workspace (``W/sweeps``) over the queue and the radius search, on the running loop
+        (their recovery starts at once)."""
+        from ..radius_sweeps import SweepService
+
+        return SweepService(self.queue, self.radius, self.sweep_directory, **self.sweep_options)
+
     def _admit(self) -> None:
         """Node's ``admit`` (local-compute-server.mjs:445-449) without the resource gate (R2): a study write that
         is not a cancellation, and every project write, is refused once the services stop."""
@@ -345,17 +371,20 @@ class ComputeHost:
         # Node's dispose: the studies stop and the projects close before the scheduler (no new pump, submission,
         # study or project write).
         self._disposing = True
-        studies, projects = self.studies, self.projects
+        studies, projects, sweeps = self.studies, self.projects, self.sweeps
         if studies is not None:
             studies.stop()
+        if sweeps is not None:
+            sweeps.stop()
         if projects is not None:
             projects.close()
         queue.stop_scheduling()
         for service in self._services():
             service.dispose()
-        # The scheduler is written last: while a study is pumped or written or a project written, close() writes it
-        # once they are done.
+        # The scheduler is written last: while a study or a sweep is pumped or written or a project written, close()
+        # writes it once they are done.
         if not ((studies is not None and (studies.inflight or studies.store.pending_writes))
+                or (sweeps is not None and (sweeps.inflight or sweeps.pending_writes))
                 or (projects is not None and projects.store.pending_writes)):
             queue.dispose()
 
@@ -371,9 +400,11 @@ class ComputeHost:
         if queue is None:
             return
         self._disposing = True
-        studies, projects = self.studies, self.projects
+        studies, projects, sweeps = self.studies, self.projects, self.sweeps
         if studies is not None:
             studies.stop()
+        if sweeps is not None:
+            sweeps.stop()
         if projects is not None:
             projects.close()
         queue.stop_scheduling()
@@ -387,6 +418,9 @@ class ComputeHost:
         if studies is not None:
             # Node's studies.flush() and studies.close() before scheduler.dispose(); a failed recovery is logged.
             await studies.aclose()
+        if sweeps is not None:
+            # Plan 0005 slice 11: the sweeps' pumps and writes, before the queue's last write.
+            await sweeps.aclose()
         for service in services:
             await service.aclose()
         await queue.close()
@@ -394,6 +428,15 @@ class ComputeHost:
             reason = getattr(queue.unsaved, 'strerror', None) or str(queue.unsaved)
             self.failure = (f'Cannot write the workspace queue {queue.path} at shutdown: {reason}. The next start '
                             'applies its restart rules to the file as it was.')
+
+    async def capacity(self, raw: Any) -> dict:
+        """Plan 0005 slice 9: the capacity answer of a radius request (``jobs.radius_capacity.assess``), its body
+        normalized as a lookup's (``submitted_request``, whose refusals propagate)."""
+        from ...jobs.kinds import call
+        from ...schemas.radius_search import submitted_request
+
+        assert self.radius is not None
+        return await call(self.radius.capacity.assess, submitted_request(raw))
 
     async def catalog(self) -> Any:
         """``sourceCatalog``: the 256 frozen generation sources of signal reception (``ReceptionJobs.catalog``)."""
@@ -520,8 +563,20 @@ def add_routes(app: FastAPI, config: 'ServiceConfig', compute: ComputeHost) -> N
             return error_response(500, UNREADABLE)
         return json_response(200, value)
 
+    async def capacity(request: Request) -> Response:
+        if compute.wired('local-compute') is None or compute.radius is None:
+            return error_response(404, UNKNOWN_ENDPOINT)
+        raw = await read_json_body(request, BODY_LIMITS['local-compute'])
+        try:
+            value = await compute.capacity(raw)
+        except Exception as error:  # noqa: BLE001 - as the job routes
+            return failure_response(error)
+        return json_response(200, value)
+
     app.add_api_route('/api/source-reception/catalog', catalog, methods=['GET'], include_in_schema=False,
                       name='reception_catalog')
+    app.add_api_route('/api/local-compute/capacity', capacity, methods=['POST'], include_in_schema=False,
+                      name='capacity_local_compute')
     # The identifier is read from the path parameters rather than declared as a parameter (routes.library).
     for kind in KINDS:
         name = kind.replace('-', '_')

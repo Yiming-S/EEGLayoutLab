@@ -18,6 +18,8 @@ export type ElectrodeEditorRequest = Schemas['ElectrodeEditorRequest'];
 export type SourceReceptionRequest = Schemas['SourceReceptionRequest'];
 /** The body of POST /api/robustness-studies: one design in 1 to 12 explicit cases of one protocol. */
 export type RobustnessStudyInput = Schemas['RobustnessStudyInput'];
+/** The body of POST /api/radius-sweeps and /preview: the axes of a sweep of radius searches and their shared settings. */
+export type RadiusSweepInput = Schemas['RadiusSweepInput'];
 /** The body of POST /api/projects: a new research project. */
 export type ProjectCreate = Schemas['ProjectCreate'];
 /** The body of PATCH /api/projects/<id>: the project's texts or comparison settings at its current revision. */

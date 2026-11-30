@@ -14,6 +14,7 @@ import type { LocalLibrary, SavedRecord } from '@/lib/local-library';
 import type { DataPrior } from '@/lib/local-compute';
 import type { ConductivityScenarioId, PerturbationRadius } from '@/lib/api-types';
 import { isShowcaseDisplayCopy, verifyShowcaseDisplayCopy } from '@/lib/showcase-display-copy';
+import type { SpacingFields, SpacingMm } from '@/lib/spacing';
 
 import {
   comparisonNotes,
@@ -31,6 +32,13 @@ import {
   robustnessProtocol,
   validateDesign,
   qualification,
+  DEFAULT_SPACING_FIELDS,
+  fieldsForSpacing,
+  layoutSpacingMm,
+  meetsSpacing,
+  requestSpacingMm,
+  spacingFromFields,
+  spacingRefusal,
   type ElectrodeDesign,
   type DecisionThresholds,
   type DesignJob,
@@ -38,11 +46,19 @@ import {
 } from '@/lib/design-decision';
 
 /** What a result was computed for: the fields the request carries, after the defaults each option implies. */
-function evaluationIdentity(value: { action: string; design: unknown; radius_mm?: number; seed?: number; noise: string; scenario: string; robustness: boolean; prior: DataPrior | null }) {
+function evaluationIdentity(value: { action: string; design: unknown; radius_mm?: number; seed?: number; noise: string; scenario: string; robustness: boolean; prior: DataPrior | null; spacing: SpacingMm | null }) {
   const evaluate = value.action === 'evaluate';
   return JSON.stringify({ action: value.action, design: value.design, radius_mm: value.radius_mm, seed: value.seed,
     // A data prior carries its own noise, so the noise choice is not part of the request.
-    noise: value.prior ? '' : value.noise, scenario: evaluate ? value.scenario : '', robustness: evaluate && !value.scenario && value.robustness, prior: value.prior });
+    noise: value.prior ? '' : value.noise, scenario: evaluate ? value.scenario : '', robustness: evaluate && !value.scenario && value.robustness, prior: value.prior,
+    spacing: value.spacing });
+}
+
+/** A coordinate draft keeps the typed diameter and edge gap, when there are any. */
+function draftSpacingFields(value: unknown): SpacingFields | null {
+  const fields = value as Partial<SpacingFields> | null | undefined;
+  if (!fields || typeof fields.diameter !== 'string' || typeof fields.gap !== 'string' || fields.diameter.length > 16 || fields.gap.length > 16) return null;
+  return { diameter: fields.diameter, gap: fields.gap };
 }
 
 /**
@@ -95,6 +111,8 @@ export function useDecisionController(
     [robustness, setRobustness] = useState(false),
     [dataPrior, setDataPrior] = useState<DataPrior | null>(null),
     [dataPriorSource, setDataPriorSource] = useState('');
+  // The electrode diameter and edge gap typed for imported coordinates (plan 0005 slice 9).
+  const [spacingFields, setSpacingFields] = useState<SpacingFields>(DEFAULT_SPACING_FIELDS);
   const noiseModel = NOISE_MODEL_PRESETS.find((preset) => preset.id === noiseModelId)?.value as NoiseModel | undefined;
   const [action, setAction] = useState<'evaluate' | 'perturb'>('evaluate');
   const [showEvaluated, setShowEvaluated] = useState(true);
@@ -122,6 +140,8 @@ export function useDecisionController(
             if (NOISE_MODEL_PRESETS.some((preset) => preset.id === draft.noise_model_id)) setNoiseModelId(draft.noise_model_id);
             if (draft.conductivity_scenario === '' || isConductivityScenario(draft.conductivity_scenario)) setScenarioId(draft.conductivity_scenario);
             if (draft.robustness === true) setRobustness(true);
+            const fields = draftSpacingFields(draft.spacing_fields);
+            if (fields) setSpacingFields(fields);
             try {
               const prior = normalizeDataPrior(draft.data_prior) as DataPrior | undefined;
               if (prior) { setDataPrior(prior); setDataPriorSource(typeof draft.data_prior_source === 'string' ? draft.data_prior_source.slice(0, 200) : ''); }
@@ -216,10 +236,10 @@ export function useDecisionController(
         }
         const saved = rows.find(row => row.saved);
         if (saved?.saved) {
-          const { action, radius_mm, seed, noise_model_id, conductivity_scenario, robustness: robust, data_prior, result } = saved.saved, design = namedDesign(saved.saved.design);
+          const { action, radius_mm, seed, noise_model_id, conductivity_scenario, robustness: robust, data_prior, spacing, result } = saved.saved, design = namedDesign(saved.saved.design);
           setImported(design); setTestTarget('import'); setAction(action); setRadius(radius_mm); setSeed(seed); setNoiseModelId(noise_model_id); setScenarioId(conductivity_scenario); setRobustness(robust);
-          setDataPrior(data_prior ?? null); setDataPriorSource('');
-          setJobIdentity(evaluationIdentity({ action, design, radius_mm, seed, noise: noise_model_id, scenario: conductivity_scenario, robustness: robust, prior: data_prior ?? null }));
+          setDataPrior(data_prior ?? null); setDataPriorSource(''); setSpacingFields(fieldsForSpacing(spacing));
+          setJobIdentity(evaluationIdentity({ action, design, radius_mm, seed, noise: noise_model_id, scenario: conductivity_scenario, robustness: robust, prior: data_prior ?? null, spacing }));
           setJob({ id: 'saved-' + saved.record.id, key: saved.record.id, status: 'completed', message: '已载入保存的坐标评价。', progress: 1, result, cached: true,
             ...(saved.record.electrode_annotation ? { annotation_id: saved.record.electrode_annotation.id, electrode_annotation: saved.record.electrode_annotation } : {}) });
         }
@@ -250,10 +270,16 @@ export function useDecisionController(
     return value && namedDesign(value);
   }, [targetRecord]);
   const design = testTarget === 'import' ? imported : savedDesign;
+  // The minimum spacing an evaluation checks (plan 0005 slice 9): the typed diameter and edge gap for imported
+  // coordinates, a saved layout's own spacing otherwise (shown read-only). Null while the typed fields are invalid.
+  const spacingChoice = spacingFromFields(spacingFields);
+  const spacing: SpacingMm | null = testTarget === 'import' ? (spacingChoice.ok ? spacingChoice.spacing : null) : layoutSpacingMm(targetRecord);
+  // Coordinates closer than a non-default spacing are refused before submitting; the service refuses them as well.
+  const spacingProblem = design && spacing !== null && spacing !== 4 && !meetsSpacing(design.xyz_mm, spacing) ? spacingRefusal(spacing) : '';
   // Session robustness and position offsets take every design: a 64-point one is evaluated under standard/1, one of 8
   // to 63 points under standard/2 (plan 0005 slice 6, decision K5), which `designSubmission` picks by the point count.
   const robust = robustness;
-  const requestIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness: robust, prior: dataPrior });
+  const requestIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness: robust, prior: dataPrior, spacing });
   const result =
     jobIdentity === requestIdentity && job?.status === 'completed'
       ? job.result
@@ -283,14 +309,15 @@ export function useDecisionController(
       sessionStorage.setItem(
         'eeg-coordinate-tab-draft',
         JSON.stringify({ design: imported, seed, radius_mm: radius, action, noise_model_id: noiseModelId, conductivity_scenario: scenarioId, robustness,
-          ...(dataPrior ? { data_prior: dataPrior, data_prior_source: dataPriorSource } : {}) }),
+          ...(dataPrior ? { data_prior: dataPrior, data_prior_source: dataPriorSource } : {}),
+          ...(spacingFields.diameter || spacingFields.gap ? { spacing_fields: spacingFields } : {}) }),
       );
     } catch {
       void Promise.resolve().then(() =>
         setDraftNotice('当前标签页无法暂存坐标；离开前请保留原始文件。'),
       );
     }
-  }, [mode, imported, seed, radius, action, noiseModelId, scenarioId, robustness, dataPrior, dataPriorSource]);
+  }, [mode, imported, seed, radius, action, noiseModelId, scenarioId, robustness, dataPrior, dataPriorSource, spacingFields]);
   useEffect(() => {
     if (ready) window.history.replaceState(null, '', here);
   }, [ready, here]);
@@ -317,12 +344,15 @@ export function useDecisionController(
         const scenario = request.action === 'evaluate' ? (request.conductivity_scenario ?? '') : '';
         // A job whose scenario this page does not offer cannot be shown with its conditions.
         if (scenario !== '' && !isConductivityScenario(scenario)) return;
+        const jobSpacing = requestSpacingMm(request);
+        if (request.min_spacing_mm !== undefined && request.min_spacing_mm !== jobSpacing) return;
         setImported(restored); setTestTarget('import');
         if (isPerturbationRadius(request.radius_mm)) setRadius(request.radius_mm);
         if (typeof request.seed === 'number') setSeed(request.seed);
         const robust = request.action === 'evaluate' && request.robustness === robustnessProtocol(restored.xyz_mm.length);
         setAction(request.action); setNoiseModelId(noise); setScenarioId(scenario); setRobustness(robust); setDataPrior(prior ?? null); setDataPriorSource('');
-        setJobIdentity(evaluationIdentity({ action: request.action, design: restored, radius_mm: request.radius_mm, seed: request.seed, noise, scenario, robustness: robust, prior: prior ?? null }));
+        setSpacingFields(fieldsForSpacing(jobSpacing));
+        setJobIdentity(evaluationIdentity({ action: request.action, design: restored, radius_mm: request.radius_mm, seed: request.seed, noise, scenario, robustness: robust, prior: prior ?? null, spacing: jobSpacing }));
         setJob(active); setPollRevision((value) => value + 1);
         setDraftNotice('已恢复离开前提交的坐标评价，正在继续查询进度。');
       })
@@ -349,8 +379,8 @@ export function useDecisionController(
   }, [jobId, jobStatus, pollRevision]);
   const computing = busy || (isTaskRunning(job) && connection !== 'blocked');
   async function runEvaluation(action: 'evaluate' | 'perturb') {
-    if (!design || computing) return;
-    const submittedIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness: robust, prior: dataPrior });
+    if (!design || computing || spacing === null || spacingProblem) return;
+    const submittedIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness: robust, prior: dataPrior, spacing });
     setAction(action);
     setBusy(true);
     setComputeError('');
@@ -358,7 +388,7 @@ export function useDecisionController(
       const controller = new AbortController();
       requestController.current = controller;
       const data = await submitTask<{ job: DesignJob }>('design-evaluation',
-        designSubmission(design, action, radius, seed, noiseModel, scenarioId || undefined, robust, dataPrior ?? undefined), { signal: controller.signal, errorMessage: '计算未启动' });
+        designSubmission(design, action, radius, seed, noiseModel, scenarioId || undefined, robust, dataPrior ?? undefined, spacing), { signal: controller.signal, errorMessage: '计算未启动' });
       if (!alive.current) return;
       setConnection('connected');
       setPollRevision(value => value + 1);
@@ -429,6 +459,11 @@ export function useDecisionController(
     dataPrior,
     dataPriorSource,
     setDataPrior: (value: DataPrior | null, source = '') => { setDataPrior(value); setDataPriorSource(value ? source : ''); },
+    spacingFields,
+    setSpacingFields,
+    spacingChoice,
+    spacing,
+    spacingProblem,
     action,
     showEvaluated,
     setShowEvaluated,

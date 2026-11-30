@@ -10,6 +10,7 @@ import {
   NOISE_MODEL_PRESETS,
 } from '../../contracts/scientific-options.mjs';
 import { RuntimeMessage } from '@/components/runtime-message';
+import { SpacingControl } from '@/components/spacing-control';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/language-provider';
 import { EvaluationConditions } from '@/features/conditions/evaluation-conditions';
@@ -37,6 +38,7 @@ import { standard2Levels } from '@/lib/design-robustness';
 import { layoutHref } from '@/lib/layout-page';
 import type { ComputedLayout, DataPrior } from '@/lib/local-compute';
 import type { SavedRecord } from '@/lib/local-library';
+import { isNondefaultSpacingMm, spacingLabel, type SpacingChoice, type SpacingFields, type SpacingMm } from '@/lib/spacing';
 import { CoordinateFileExports } from './coordinate-file-exports';
 import { CoordinateImportFields } from './coordinate-import-fields';
 import { CoordinateReviewPanel } from './coordinate-review-panel';
@@ -107,6 +109,11 @@ export function PositionEvaluationSection({
   preview,
   savedEvaluation,
   simulationReady,
+  spacingFields,
+  setSpacingFields,
+  spacingChoice,
+  spacing = 4,
+  spacingProblem = '',
 }: {
   mode: 'compare' | 'coordinates';
   ids: string[];
@@ -153,6 +160,14 @@ export function PositionEvaluationSection({
   preview: ComputedLayout | undefined;
   savedEvaluation: boolean;
   simulationReady: boolean;
+  /** The typed electrode diameter and edge gap of imported coordinates (plan 0005 slice 9). */
+  spacingFields?: SpacingFields;
+  setSpacingFields?: (fields: SpacingFields) => void;
+  spacingChoice?: SpacingChoice;
+  /** The minimum spacing the evaluation checks; null while the typed fields are invalid. */
+  spacing?: SpacingMm | null;
+  /** Why the coordinates cannot be evaluated at that spacing, if they cannot. */
+  spacingProblem?: string;
 }) {
   const { tx, locale } = useLanguage();
   const presentation = result ? evaluationPresentation(job, result) : null;
@@ -165,6 +180,10 @@ export function PositionEvaluationSection({
   const namesBase = design ? JSON.stringify([design.xyz_mm, design.region_indices, names]) : '';
   const [nameDraft, setNameDraft] = useState<{ base: string; values: string[]; message: string; invalid: Set<number> } | null>(null);
   const pendingNames = nameDraft?.base === namesBase && namesEditable ? nameDraft : null;
+  // Plan 0005 slice 9: imported coordinates take a typed spacing, a saved layout its own; nothing runs while the
+  // typed fields are invalid or the points are closer than the spacing.
+  const spacingInput = mode === 'coordinates' && testTarget === 'import' && spacingFields && setSpacingFields && spacingChoice;
+  const spacingBlocked = spacing === null || !!spacingProblem;
   const renameElectrode = (index: number, value: string) => {
     if (!design) return;
     const values = (pendingNames?.values ?? names).map((name, i) => (i === index ? value : name));
@@ -241,10 +260,24 @@ export function PositionEvaluationSection({
                 {tx(new Set(design.region_indices).size)}
                 {tx('区 · 最小直线点距 ')}
                 {tx(minimumDistance(design).toFixed(2))} mm
+                {isNondefaultSpacingMm(spacing) && <span data-evaluation-spacing> · {tx(spacingLabel(spacing))}</span>}
               </p>
             ),
           )}
+          {!spacingInput && isNondefaultSpacingMm(spacing) && (
+            <p className="text-xs leading-5 text-muted-foreground" data-layout-spacing>
+              {tx(`按所选布局的最小电极间距${spacing} mm检查点距。`)}
+            </p>
+          )}
+          {spacingProblem && (
+            <p role="alert" className="text-sm text-danger" data-spacing-problem>
+              <RuntimeMessage message={spacingProblem} />
+            </p>
+          )}
           <div className="lab-subpanel grid grid-cols-2 gap-3">
+            {spacingInput && (
+              <SpacingControl className="col-span-2" fields={spacingFields} choice={spacingChoice} onChange={setSpacingFields} disabled={computing} />
+            )}
             {mode === 'compare' && (
               <label className="lab-label">
                 {tx('网格偏移上限')}
@@ -320,11 +353,14 @@ export function PositionEvaluationSection({
               {tx(
                 '网格测试固定区域标签，对每区施加同方向目标偏移，再匹配邻近候选点。输出实际位移、目标匹配误差和未移动比例；这是离散网格敏感性检查。',
               )}
+              {isNondefaultSpacingMm(spacing) && (
+                <span data-offset-spacing>{locale === 'en' ? ' ' : ''}{tx(`偏移后的点距按最小间距${spacing} mm检查。`)}</span>
+              )}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
             <Button
-              disabled={!design || computing || !!pendingNames}
+              disabled={!design || computing || !!pendingNames || spacingBlocked}
               onClick={() => runEvaluation('evaluate')}
             >
               {tx('评价当前坐标')}
@@ -332,7 +368,7 @@ export function PositionEvaluationSection({
             {mode === 'compare' && (
               <Button
                 variant="outline"
-                disabled={!design || computing}
+                disabled={!design || computing || spacingBlocked}
                 onClick={() => runEvaluation('perturb')}
               >
                 {tx('运行4次网格偏移')}
@@ -473,7 +509,7 @@ export function PositionEvaluationSection({
             </details>
           )}
           {design && <CoordinateReviewPanel design={design} result={result} />}
-          {design && mode === 'coordinates' && <CoordinateStudyLink design={design} />}
+          {design && mode === 'coordinates' && <CoordinateStudyLink design={design} spacing={spacing} />}
           {mode === 'coordinates' && design && <CoordinateFileExports design={design} />}
           {mode === 'coordinates' && design && <LayoutFigureExport design={design} />}
         </div>
@@ -501,6 +537,7 @@ export function PositionEvaluationSection({
                     · {tx('数据生成头模电导率')} · {tx(conductivityScenarioLabel(scenarioId))}
                   </>
                 )}
+                {isNondefaultSpacingMm(spacing) && <span data-result-spacing> · {tx(spacingLabel(spacing))}</span>}
               </p>
             </div>
             <p className="rounded-xl border border-border/75 bg-muted/30 px-3.5 py-2.5 text-sm font-mono tabular-nums">

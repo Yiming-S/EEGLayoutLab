@@ -2,19 +2,21 @@
 
 ``create_app(config)`` builds the service of one process. Every request passes the access checks of
 ``server.access`` first (guard, session cookie, CSRF token for writes); then paths under ``/api/`` go to the JSON
-API and every other path to the static interface (``server.static``). The API has, so far, the health routes of
-the four task kinds (``routes.health``), the read-only library and catalogs (``routes.library``), the job routes of
-every kind with the workspace queue behind them (``routes.compute``), the task menu's status
-(``routes.community``), the robustness studies (``routes.studies``, which, like Node's study middleware, claim every
-path under ``/api/robustness-studies`` before the other API routes and answer as that middleware does), the research
-projects and their deliveries (``routes.projects``, which claim every path under ``/api/projects`` next, as Node's
-project middleware does), the record labels of the workspace (``routes.record_labels``, which the Node host does not
-have) and, for every request format, a diagnostic endpoint that returns the canonical request.
+API and every other path to the static interface (``server.static``). The API has, so far, the health routes of the
+four task kinds (``routes.health``), the read-only library and catalogs (``routes.library``), the job routes of
+every kind with the workspace queue behind them (``routes.compute``), the task menu's status (``routes.community``),
+the robustness studies (``routes.studies``, which, like Node's study middleware, claim every path under
+``/api/robustness-studies`` before the other API routes and answer as that middleware does), the research projects
+and their deliveries (``routes.projects``, which claim every path under ``/api/projects`` next, as Node's project
+middleware does), the radius sweeps (``routes.sweeps``, plan 0005 slice 11, Python only, which claim every path
+under ``/api/radius-sweeps`` after them), the record labels of the workspace (``routes.record_labels``, which the
+Node host does not have) and, for every request format, a diagnostic endpoint that returns the canonical request.
 
 The ASGI lifespan starts the job services (``routes.compute.ComputeHost``: the workspace queue in
 ``W/.eeglayoutlab`` with its restart rules and recovery, the radius search, the execution slot, then the studies in
-``W/studies`` with their restart recovery and the projects in ``W/projects``) and stops them on shutdown in Node's
-order; a queue file that cannot be used fails the startup (``lifespan.startup.failed``) and stays as it was.
+``W/studies`` with their restart recovery, the projects in ``W/projects`` and the radius sweeps in ``W/sweeps``) and
+stops them on shutdown in Node's order; a queue file that cannot be used fails the startup
+(``lifespan.startup.failed``) and stays as it was.
 
 The transport follows the route that serves the Node host's job submissions (``communityMiddleware`` in
 webapp/server/community-queue.mjs), so the interface sees the same answers:
@@ -43,7 +45,7 @@ from starlette.exceptions import HTTPException
 
 from .. import API_VERSION
 from ..schemas import jsjson
-from ..schemas.registry import REQUEST_FORMATS, RequestFormat
+from ..schemas.registry import REQUEST_FORMATS, SERVICE_FORMATS, RequestFormat
 
 if TYPE_CHECKING:
     from ..jobs.runtime import RuntimeConfig
@@ -237,7 +239,7 @@ def _api(config: ServiceConfig, compute: 'ComputeHost') -> FastAPI:
     compute_routes.add_routes(app, config, compute)
     community.add_routes(app, config, compute)
     record_labels.add_routes(app, config)
-    for format in REQUEST_FORMATS.values():
+    for format in (*REQUEST_FORMATS.values(), *SERVICE_FORMATS.values()):
         app.add_api_route(f'/api/normalize/{format.name}', normalize_endpoint(format), methods=['POST'],
                           include_in_schema=False)
 
@@ -259,6 +261,7 @@ class Service:
         from .routes.compute import ComputeHost
         from .routes.projects import ProjectRoutes
         from .routes.studies import StudyRoutes
+        from .routes.sweeps import SweepRoutes
         from .static import DocsSite, StaticExport
 
         self.config = config
@@ -266,6 +269,7 @@ class Service:
         self.api = _api(config, self.compute)
         self.studies = StudyRoutes(self.compute)
         self.projects = ProjectRoutes(self.compute)
+        self.sweeps = SweepRoutes(self.compute)
         self.static = StaticExport(config.static_dir)
         self.docs = DocsSite(config.docs_dir)
         self.access = AccessControl(self._route, config.tokens, config.port)
@@ -276,6 +280,8 @@ class Service:
             await self.studies(scope, receive, send)
         elif self.projects.claims(path):
             await self.projects(scope, receive, send)
+        elif self.sweeps.claims(path):
+            await self.sweeps(scope, receive, send)
         elif path.startswith('/api/'):
             await self.api(scope, receive, send)
         elif path == '/docs' or path.startswith('/docs/'):

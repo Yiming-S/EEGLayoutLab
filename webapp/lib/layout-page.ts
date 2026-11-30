@@ -1,5 +1,5 @@
 import { listedElectrodeCount, recordAnnotationId, type SavedSummary } from './local-library.ts';
-import { protocolName, recordAllocationLabel, recordConditionLabels, recordElectrodeLabel, recordNoiseLabel, recordObjectiveLabel } from './ui-language.ts';
+import { protocolName, recordAllocationLabel, recordConditionLabels, recordElectrodeLabel, recordNoiseLabel, recordObjectiveLabel, recordSeedParts, recordSpacingParts } from './ui-language.ts';
 
 /** Address of a layout's page: by its layout key, or by one of its records (the page finds the key). */
 export function layoutHref(target: { key: string } | { id: string }, ar = 90) {
@@ -69,10 +69,14 @@ export function groupByLayout(records: SavedSummary[]) {
   return rows.map(group => group.sort(byCondition));
 }
 
-/** The conditions of one evaluation, one label each: protocol, allocation, noise, non-default conditions, robustness. */
+/**
+ * The conditions of one evaluation, one label each: protocol, electrodes, spacing and seed index (plan 0005 slices 9
+ * and 12), allocation, noise, non-default conditions, robustness.
+ */
 export function evaluationLabels(record: SavedSummary) {
   const noise = recordNoiseLabel(record), allocation = recordAllocationLabel(record), objective = recordObjectiveLabel(record), electrodes = recordElectrodeLabel(record);
-  return [protocolName(record.dataset_id), ...(electrodes ? [electrodes] : []), ...(allocation ? [allocation] : []), ...(objective ? [objective] : []), ...(noise ? [noise] : []), ...recordConditionLabels(record), ...(record.robustness ? ['跨会话稳健性'] : [])];
+  const [searched, evaluated] = recordSpacingParts(record);
+  return [protocolName(record.dataset_id), ...(electrodes ? [electrodes] : []), ...searched, ...recordSeedParts(record), ...(allocation ? [allocation] : []), ...(objective ? [objective] : []), ...(noise ? [noise] : []), ...recordConditionLabels(record), ...evaluated, ...(record.robustness ? ['跨会话稳健性'] : [])];
 }
 
 const completed = (records: SavedSummary[]) => records.filter(record => record.status === 'completed' && finished(record));

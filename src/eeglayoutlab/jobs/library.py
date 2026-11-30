@@ -27,6 +27,13 @@ Known differences from Node, none of which reaches a key:
 - A coordinate evaluation of 8 to 63 points (plan 0005 slices 3 and 4), which Node does not load, is listed with
   ``electrode_count``, its number of points, before ``layout_key`` (``_design_listing``): its summary has no request
   and no layout to count. A 64-point evaluation is listed as Node lists it.
+- A radius search at a minimum spacing other than 4 mm (``request.min_spacing_mm``, plan 0005 slice 9), which Node's
+  normalizer refuses (its cache does not load there), has that ``spacing_mm`` and ``最小间距<s> mm`` at the end of its
+  label; a coordinate evaluation with one has that ``spacing_mm`` (``design_reception_record``). Every other record
+  keeps ``spacing_mm`` 4 (the historical ones their stored value).
+- A radius search with a seed index 1 to 9 (``request.seed_index``, plan 0005 slice 12), which Node's normalizer
+  refuses too, has `` · 搜索种子<n>`` at the end of its label, after the spacing part; the index lives only in its
+  ``request`` (no record field), so no parent digest of before changes.
 """
 from __future__ import annotations
 
@@ -48,7 +55,7 @@ from .records import KEY, RecordStore, error_code, node_message, read_file, real
 
 __all__ = ['LIBRARY_SCHEMA', 'DATASETS', 'RETENTION', 'INPUT_WARNING', 'LibraryError', 'PathArgumentError',
            'domain_label', 'noise_model_label', 'data_prior_label', 'allocation_mode_label', 'objective_mode_label',
-           'electrode_count_label', 'validate_saved_record', 'radius_records', 'area_records', 'summary', 'Library']
+           'electrode_count_label', 'spacing_label', 'seed_label', 'validate_saved_record', 'radius_records', 'area_records', 'summary', 'Library']
 
 LIBRARY_SCHEMA = 'local-data-library/1'
 DATASETS = (
@@ -286,6 +293,16 @@ def objective_mode_label(value: Any) -> str:
 def electrode_count_label(value: Any) -> str:
     """``electrodeCountLabel(value)`` (scientific-options.mjs)."""
     return f'{_js_string(value)}导' if jsjson.is_number(value) and not _same(value, 64) else ''
+
+
+def spacing_label(value: Any) -> str:
+    """Plan 0005 slice 9: ``最小间距10 mm`` for a non-default minimum spacing, ``''`` for none or the 4 mm default."""
+    return f'最小间距{_js_string(value)} mm' if jsjson.is_number(value) and not _same(value, 4) else ''
+
+
+def seed_label(value: Any) -> str:
+    """Plan 0005 slice 12: ``搜索种子2`` for a seed index 1 to 9, ``''`` for none or index 0."""
+    return f'搜索种子{_js_string(value)}' if jsjson.is_integer(value) and 1 <= jsjson.to_number(value) <= 9 else ''
 
 
 # --- Records ----------------------------------------------------------------------------------------------------
@@ -624,10 +641,17 @@ class Library:
             label += ' · ' + objective_mode_label(request['objective_mode'])
         if js_truthy(request.get('electrode_count')):
             label += ' · ' + electrode_count_label(request['electrode_count'])
+        # Plan 0005 slice 9: a search at a wider minimum spacing says so, and its record carries it.
+        spacing = request.get('min_spacing_mm', 4)
+        if js_truthy(request.get('min_spacing_mm')):
+            label += ' · ' + spacing_label(spacing)
+        # Plan 0005 slice 12: a search at another seed index says so; the index stays in the request alone.
+        if js_truthy(request.get('seed_index')):
+            label += ' · ' + seed_label(request['seed_index'])
         record: dict[str, Any] = {
             'id': cache['key'], 'dataset_id': 'cache', 'status': r['status'], 'label': label,
             'region_count': request['region_count'], 'radius_cap_mm': request['radius_mm'], 'mode': mode,
-            'spacing_mm': 4, 'compatible': compatible, 'request': request,
+            'spacing_mm': spacing, 'compatible': compatible, 'request': request,
         }
         if cache.get('finished_at', UNDEFINED) is not UNDEFINED:
             record['finished_at'] = cache['finished_at']
@@ -668,13 +692,16 @@ class Library:
                 'retention': RETENTION,
             }
 
-    def get(self, id: Any) -> Optional[dict]:
+    def get(self, id: Any, *, refresh: bool = True) -> Optional[dict]:
         """``await get(id)``: the full record (with layout and provenance), or ``None``; only 64 lowercase hex
-        digits are looked up, never a path."""
+        digits are looked up, never a path. ``refresh=False`` skips the reload for a caller that has just listed
+        the library (``editor_records.parents``): a refresh re-reads every compatible cache to verify its inputs,
+        so one per record made the editor's parent list quadratic (31 s for 50 parents on a QA root)."""
         if not (isinstance(id, str) and KEY.fullmatch(id)):
             return None
         with self._lock:
-            self.refresh()
+            if refresh:
+                self.refresh()
             row = self.records.get(id)
             if row is not None and row.get('dataset_id') == 'design_evaluation':
                 return design_reception_record(self.root, id, self.store, conditions=True)

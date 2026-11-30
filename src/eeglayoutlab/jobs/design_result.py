@@ -22,6 +22,12 @@ design's coordinates are a list of 8 to 63 points, a K-point design with ``stand
 radius and seed check (``K_ROBUSTNESS_PROTOCOL``), and its block (``valid_robustness(b, count)``) has one
 single-removal value per point and the two random-dropout levels of ``standard/2``; a 64-point design keeps Node's
 ``standard/1``, checks and messages. The robustness studies take K-point designs too (``jobs.studies``).
+
+Plan 0005 slice 9 (decision K8): a request may name the layout's minimum spacing (``min_spacing_mm``: 6, 8, 10 or 12;
+absent, ``null`` and 4 mean the 4 mm default and are dropped), which Node refuses as an unknown field. ``design_refusal``
+checks its value after the data prior (``SPACING_VALUE``) and, after every check of before, refuses points closer than
+it (``spacing_message``); a result's evaluated coordinates and completed offset trials keep at least that spacing,
+with Node's messages. ``node_refusal`` stays Node's: the field is unknown (``设计评价字段错误``).
 """
 from __future__ import annotations
 
@@ -33,7 +39,8 @@ from ..schemas import jsjson
 from .identity import UNDEFINED, JSTypeError, _member, _same, js_truthy, to_number
 
 __all__ = ['DesignResultError', 'ROBUSTNESS_LEVELS', 'FORWARD_MODES', 'normalize_design_request', 'node_refusal',
-           'design_refusal', 'same', 'validate_design_result', 'valid_robustness', 'k_dropout_levels']
+           'design_refusal', 'same', 'validate_design_result', 'valid_robustness', 'k_dropout_levels',
+           'request_spacing_mm']
 
 # webapp/contracts/scientific-options.mjs
 ROBUSTNESS_LEVELS = {'dropout': (2, 4, 8), 'impedance': (0.5, 1.0), 'replacement': (5, 10)}
@@ -41,6 +48,8 @@ FORWARD_MODES = ('cached_fem', 'direct_fem', 'scalp_node_table')
 _FIELD_ERROR = '设计评价字段错误'
 _REQUIRED = ('action', 'design', 'radius_mm', 'seed')
 _FIELDS = (*_REQUIRED, 'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior')
+# Plan 0005 slice 9: the Python service's fields; Node's are _FIELDS.
+_SERVICE_FIELDS = (*_FIELDS, 'min_spacing_mm')
 _SPATIAL_LENGTHS_MM = (10, 20, 40)
 _SCENARIOS = ('skull_x0.5', 'skull_x2')
 _HEAD_ID = re.compile('[a-z0-9]+(?:[_-][a-z0-9]+)*')
@@ -180,6 +189,23 @@ def _data_prior(value: Any, noise_model: Any, head: Any) -> None:
         raise DesignResultError('数据先验只定义在Ernie头模上')
 
 
+def _spacing(value: Any) -> int:
+    """The request's minimum spacing in millimetres (plan 0005 slice 9): 4 for absent, ``null`` and 4, else the
+    value of ``SPACINGS_MM``; ``SPACING_VALUE`` for anything else."""
+    from ..schemas.options import DEFAULT_SPACING_MM, SPACING_VALUE, spacing_or_none
+    try:
+        spacing = spacing_or_none(None if value is UNDEFINED else value)
+    except ValueError:
+        raise DesignResultError(SPACING_VALUE) from None
+    return DEFAULT_SPACING_MM if spacing is None else spacing
+
+
+def request_spacing_mm(request: Any) -> int:
+    """The minimum spacing of a canonical design request: its ``min_spacing_mm``, else 4 (plan 0005 slice 9)."""
+    value = request.get('min_spacing_mm', UNDEFINED) if isinstance(request, dict) else UNDEFINED
+    return 4 if value is None or value is UNDEFINED else int(jsjson.to_number(value))
+
+
 def _set_size(values: list) -> int:
     """``new Set(values).size`` (SameValueZero: ``-0`` is ``0``, ``NaN`` is itself, objects by identity)."""
     seen = set()
@@ -248,9 +274,10 @@ def _k_points(design: Any, k_channels: bool) -> bool:
 def _refuse(x: Any, k_channels: bool = False) -> None:
     from ..schemas.design_evaluation import (BALANCED, COORDINATES, ELECTRODES, K_COORDINATES, K_REGION_SIZE,
                                              K_ROBUSTNESS_PROTOCOL, MIN_REGION_ELECTRODES, REGION_NUMBERING,
-                                             ROBUSTNESS_64, SPACING, region_labels_message)
+                                             ROBUSTNESS_64, SPACING, region_labels_message, spacing_message)
+    fields = _SERVICE_FIELDS if k_channels else _FIELDS
     if (not isinstance(x, dict) or any(key not in x for key in _REQUIRED)
-            or any(key not in _FIELDS for key in x)):
+            or any(key not in fields for key in x)):
         raise DesignResultError(_FIELD_ERROR)
     action = x['action']
     noise_model = _noise_model(x.get('noise_model', UNDEFINED))
@@ -258,6 +285,7 @@ def _refuse(x: Any, k_channels: bool = False) -> None:
     head = _head(x.get('head_id', UNDEFINED), action, scenario)
     _robustness(x.get('robustness', UNDEFINED), action, scenario, head, _k_points(x['design'], k_channels))
     _data_prior(x.get('data_prior', UNDEFINED), noise_model, head)
+    spacing = _spacing(x.get('min_spacing_mm', UNDEFINED))  # 4 for Node's requests, which have no such field
     d = x['design']
     if (not isinstance(d, dict) or not _same(d.get('schema', UNDEFINED), 'eeg-electrode-design/1')
             or not _same(d.get('coordinate_system', UNDEFINED), 'ernie_native_mm')
@@ -292,6 +320,11 @@ def _refuse(x: Any, k_channels: bool = False) -> None:
         raise DesignResultError('计算动作、偏移或种子无效')
     if n < ELECTRODES and _same(x.get('robustness', UNDEFINED), ROBUSTNESS_64):
         raise DesignResultError(K_ROBUSTNESS_PROTOCOL)
+    if spacing != 4:  # plan 0005 slice 9: the layout's own spacing, after the design's 4 mm check
+        for i in range(n):
+            for j in range(i + 1, n):
+                if _gap(points[i], points[j]) < spacing - 1e-7:
+                    raise DesignResultError(spacing_message(spacing))
 
 
 def _schema_message(error: ValueError) -> str:
@@ -385,7 +418,9 @@ def validate_design_result(r: Any, request: dict, admission: Any = UNDEFINED) ->
             or any(not isinstance(p, list) or len(p) != 3 or not all(_finite(v) for v in p)
                    or _gap(p, design_xyz[i]) > 2 + 1e-7 for i, p in enumerate(evaluated))):
         raise DesignResultError('结果投影坐标无效')
-    if _minimum(evaluated) < 4 - 1e-7:
+    # Plan 0005 slice 9: the request's spacing (Node's 4 mm when it has none).
+    spacing = request_spacing_mm(request)
+    if _minimum(evaluated) < spacing - 1e-7:
         raise DesignResultError('实际评价坐标点距不足')
     adjustment = max(_gap(p, design_xyz[i]) for i, p in enumerate(evaluated))
     if abs(adjustment - projection) > 1e-7:
@@ -435,7 +470,8 @@ def _check_trial(i: int, t: Any, r: dict, request: dict) -> None:
             or not _finite(fraction) or fraction < 0 or fraction > 1):
         raise DesignResultError('偏移结果无效')
     field, fixed = _member(t, 'field_relative'), _member(t, 'fixed_estimator_field_relative')
-    if t['status'] == 'completed' and (not _finite(field) or not _finite(fixed) or chord < 4 - 1e-7):
+    if t['status'] == 'completed' and (not _finite(field) or not _finite(fixed)
+                                       or chord < request_spacing_mm(request) - 1e-7):
         raise DesignResultError('偏移评分或点距无效')
     if t['status'] != 'completed' and (field is not None or fixed is not None):
         raise DesignResultError('几何失败不能携带评分')
