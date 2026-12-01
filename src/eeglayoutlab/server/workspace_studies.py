@@ -54,6 +54,10 @@ Differences from Node, deliberate (design 0001, phase 2, slice 8; plan section 5
   fails the check (Node parses those). Every time this store writes is ``toISOString()``.
 - The store's file work runs in worker threads, one serialized write at a time; the clock, the identifiers and the
   poll interval can be injected.
+- ``present`` checks a completed case's snapshot bytes, size and SHA-256 on every read, as Node does, but runs
+  ``validate_study_cache`` and ``summarizeStudyCase`` once per snapshot, case key and request: the store keeps the
+  summaries of the last ``SUMMARY_MEMO`` such snapshots it validated (Node validates on every read). An export
+  validates every snapshot again.
 """
 from __future__ import annotations
 
@@ -62,7 +66,9 @@ import hashlib
 import logging
 import re
 import stat
+import threading
 import time
+from collections import OrderedDict
 from typing import Any, AsyncIterable, Callable, Iterable, Optional, Union
 import uuid
 
@@ -91,6 +97,7 @@ STUDIES = 'studies'  # W/studies
 BODY_LIMIT = 65536
 SNAPSHOT_FILES = 36
 POLL_SECONDS = 0.5
+SUMMARY_MEMO = 256  # validated case summaries a store keeps for present (least recently used dropped)
 DESIGN_KIND = 'design-evaluation'
 DESIGN_RECORDS = 'results/v2/design_evaluation_jobs'  # a literal path (B20)
 SUBMISSION_SCHEMA = 'design-submission/1'
@@ -486,6 +493,9 @@ class StudyStore:
         self.limits = {**STUDY_LIMITS, **(limits or {})}
         self.random_uuid = random_uuid or (lambda: str(uuid.uuid4()))
         self.owner = owner
+        # _summary_sync's summaries by snapshot, case key and request; reads run in worker threads.
+        self._summaries: OrderedDict[str, dict] = OrderedDict()
+        self._summaries_lock = threading.Lock()
 
     @property
     def directory(self) -> str:
@@ -596,8 +606,8 @@ class StudyStore:
             walk(self.directory)
         return total
 
-    def snapshot_sync(self, record: dict, entry: dict) -> tuple[Any, str]:
-        """``snapshot(record, entry)``: the case's archived cache and its exact text."""
+    def _snapshot_bytes(self, record: dict, entry: dict) -> bytes:
+        """``snapshot(record, entry)`` up to its parse: the case's archived cache bytes, of its size and SHA-256."""
         folder = nodepath.join(self.io.record_directory(record['id']), 'snapshots')
         self.io.safe_directory(folder)
         data = self.io.file(nodepath.join(folder, _js_string(entry.get('source_sha256', UNDEFINED)) + '.json'),
@@ -605,7 +615,33 @@ class StudyStore:
         if not _same(len(data), entry.get('source_bytes', UNDEFINED)) or not _same(
                 _digest(data), entry.get('source_sha256', UNDEFINED)):
             raise StudyError(SNAPSHOT_CHECKSUM, 409)
+        return data
+
+    def snapshot_sync(self, record: dict, entry: dict) -> tuple[Any, str]:
+        """``snapshot(record, entry)``: the case's archived cache and its exact text."""
+        data = self._snapshot_bytes(record, entry)
         return validate_study_cache(_parse(data), entry), jsjson.decode_body(data)
+
+    def _summary_sync(self, record: dict, entry: dict) -> dict:
+        """``summarizeStudyCase(snapshot(record, entry).cache.result)``. The bytes are read and checked on every
+        call. ``validate_study_cache`` and the summary depend only on them (their SHA-256) and the case's key and
+        request, so a snapshot that passed with the same ones gives a copy of its kept summary instead of being
+        validated again (about 8 ms a case, on every poll of a running study); one that fails is never kept."""
+        data = self._snapshot_bytes(record, entry)
+        memo = hashlib.sha256(repr((entry['source_sha256'], _get(entry, 'key'), _get(entry, 'request')))
+                              .encode('utf-8', 'surrogatepass')).hexdigest()
+        with self._summaries_lock:
+            summary = self._summaries.get(memo)
+            if summary is not None:
+                self._summaries.move_to_end(memo)
+        if summary is None:
+            summary = summarize_study_case(validate_study_cache(_parse(data), entry).get('result', UNDEFINED))
+            with self._summaries_lock:
+                self._summaries[memo] = summary
+                self._summaries.move_to_end(memo)
+                while len(self._summaries) > SUMMARY_MEMO:
+                    self._summaries.popitem(last=False)
+        return _clone(summary)
 
     def present_sync(self, id: Any, export: bool = False) -> dict:
         """``present(id, owner, exportCache)``: the study as the browser sees it (no owner, network or identity
@@ -620,9 +656,11 @@ class StudyStore:
             entry.pop('identity_sha256', None)
             entry['summary'] = None
             cache = cache_json = None
-            if entry['status'] == 'completed':
+            if entry['status'] == 'completed' and export:
                 cache, cache_json = self.snapshot_sync(record, entry)
                 entry['summary'] = summarize_study_case(cache.get('result', UNDEFINED))
+            elif entry['status'] == 'completed':
+                entry['summary'] = self._summary_sync(record, entry)
             if export:
                 source = entry.get('source_sha256')
                 caches.append({'index': entry['index'], 'key': entry['key'],

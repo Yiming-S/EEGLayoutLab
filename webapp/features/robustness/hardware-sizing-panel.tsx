@@ -1,5 +1,5 @@
 'use client';
-import { readLibrary } from '@/client/record-labels';
+import { LIBRARY_TIMEOUT_MS, readLibrary } from '@/client/record-labels';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
@@ -88,6 +88,7 @@ export function HardwareSizingPanel({
     const ctrl = new AbortController();
     apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + recordId, {
       signal: ctrl.signal,
+      timeoutMs: LIBRARY_TIMEOUT_MS,
     })
       .then((res) => setLoadedRecord(res.record))
       .catch(() => {

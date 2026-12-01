@@ -35,6 +35,9 @@ cp data/manifest.json data/packages.json data/SOURCES.md data/README.md "${root}
 cp -R webapp/public "${root}/webapp/"
 cp -R webapp/dist/client "${root}/webapp/dist/"
 cp "${SRC_DIR}/THIRD_PARTY_WEB_LICENSES.txt" "${root}/webapp/dist/client/THIRD_PARTY_WEB_LICENSES.txt"
+# The .br/.gz sidecars that npm run build writes (scripts/precompress-models.mjs, about 31 MB) are left out, as
+# build-showcase.mjs leaves them out: the service sends the original bytes only and answers 404 for them (static.py).
+find "${root}/webapp/dist/client" -type f \( -name '*.br' -o -name '*.gz' \) -delete
 if command -v mkdocs >/dev/null 2>&1; then
   mkdocs build --strict --site-dir "${root}/site"
 fi

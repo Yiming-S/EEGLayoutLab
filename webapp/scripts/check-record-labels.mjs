@@ -1,5 +1,6 @@
 // Record labels and mask order (plan 0005, slice 2): titles name the scenario preset and the user-given name, the
 // client joins the service's labels to its records, and requests list their masks in catalog order.
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inCatalogOrder, requestKey } from '../lib/local-compute.ts';
@@ -123,4 +124,55 @@ void test('a library read waits for a slow first listing instead of failing at 1
   assert.equal(listing.aborted, true);
   finish();
   await assert.rejects(own);
+});
+
+void test('a saved record read waits for a slow first read instead of failing at 15 s', async t => {
+  // A first read of one record after a start refreshes the whole library: 15.2-15.9 s on the QA root, so opening
+  // /design?saved=<id> as the first request failed with 所选方案无法读取.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const id = 'a'.repeat(64);
+  let reading, finish;
+  t.mock.method(globalThis, 'fetch', (url, init = {}) => {
+    if (url === '/api/record-labels') return Promise.resolve(reply({ error: 'Not Found' }, 404));
+    if (url !== '/api/local-compute/library/' + id) throw new Error('Unexpected request ' + url);
+    reading = init.signal;
+    return new Promise(resolve => { finish = () => resolve(reply({ record: record('a') })); });
+  });
+  const read = readLibraryRecord(id);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(15_001);
+  assert.equal(reading.aborted, false);
+  finish();
+  assert.equal((await read).record.id, id);
+  // It still gives up in the end, and a caller's own limit wins.
+  const slow = readLibraryRecord(id, { errorMessage: '所选方案无法读取' });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(LIBRARY_TIMEOUT_MS);
+  assert.equal(reading.aborted, true);
+  finish();
+  await assert.rejects(slow, /所选方案无法读取/);
+  const own = readLibraryRecord(id, { timeoutMs: 1000 });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(1000);
+  assert.equal(reading.aborted, true);
+  finish();
+  await assert.rejects(own);
+  // The interface's own apiJson reads of one record give the same limit (its apiFetch reads have none).
+  const reads = [], short = [];
+  const walk = directory => {
+    for (const entry of readdirSync(new URL(`../${directory}/`, import.meta.url), { withFileTypes: true })) {
+      const path = `${directory}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(ts|tsx|mjs)$/.test(entry.name)) {
+        const source = readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+        for (const call of source.matchAll(/apiJson(?:<[^>]*>)?\(\s*'\/api\/local-compute\/library\/'[^}]*}/g)) {
+          reads.push(path);
+          if (!/timeoutMs: (?:options\.timeoutMs \?\? )?LIBRARY_TIMEOUT_MS/.test(call[0])) short.push(path);
+        }
+      }
+    }
+  };
+  for (const directory of ['app', 'client', 'components', 'features', 'lib']) walk(directory);
+  assert.ok(reads.length >= 4, reads.join(', '));
+  assert.deepEqual(short, []);
 });

@@ -754,6 +754,112 @@ def test_archive_checks_exact_cache_binding_and_rejects_corrupted_or_symlinked_s
     _run(body)
 
 
+def test_present_keeps_validated_case_summaries_and_still_checks_every_snapshot_it_reads(tmp_path, monkeypatch):
+    # A GET validates a completed case's snapshot once per snapshot, case key and request (batch 1); its bytes, size
+    # and SHA-256 are checked on every read, and an export validates every snapshot again.
+    from eeglayoutlab.server import workspace_studies
+    checked = []
+    validate = workspace_studies.validate_study_cache
+
+    def counted(cache, entry):
+        checked.append(int(entry['index']))
+        return validate(cache, entry)
+    monkeypatch.setattr(workspace_studies, 'validate_study_cache', counted)
+
+    async def body():
+        async def fresh(id, export=False):
+            """``present`` of a store that has validated nothing yet: the output or the refusal."""
+            store = StudyStore(f.store.directory)
+            try:
+                return jsjson.stringify(await store.present(id, export))
+            except StudyError as error:
+                return (type(error), error.message, error.status)
+            finally:
+                store.close()
+
+        async def refused(id):
+            error = await _raises(f.store.present(id), 409, StudyError)
+            assert (type(error), error.message, error.status) == await fresh(id)
+            return error.message
+
+        async with StudyFixture(tmp_path) as f:
+            id = (await f.service.create(study_input()))['study']['id']
+            await f.service.start(id)
+            await f.flush()
+            folder = Path(f.store.directory) / id
+            record = jsjson.parse((folder / 'study.json').read_text(encoding='utf-8'))
+            snapshots = [folder / 'snapshots' / (entry['source_sha256'] + '.json') for entry in record['cases']]
+            originals = [path.read_bytes() for path in snapshots]
+            checked.clear()
+            first = jsjson.stringify(await f.store.present(id))
+            assert checked == [0, 1] and len(f.store._summaries) == 2
+            checked.clear()
+            again = await f.store.present(id)
+            assert jsjson.stringify(again) == first == await fresh(id) and checked == [0, 1]  # only fresh() validated
+            checked.clear()
+            # Each read gets its own copy of a kept summary.
+            again['cases'][0]['summary']['nominal']['field_relative'] = -1
+            assert jsjson.stringify(await f.store.present(id)) == first and checked == []
+            # An export is unchanged and validates every snapshot, kept or not.
+            exported = jsjson.stringify(await f.store.present(id, True))
+            assert checked == [0, 1] and exported == await fresh(id, True)
+            assert jsjson.stringify(jsjson.parse(exported)['study']) == first
+            checked.clear()
+
+            # A changed or corrupted snapshot is refused as before, kept summary or not; restored, it is served again.
+            snapshots[1].write_bytes(originals[1] + b' ')
+            assert await refused(id) == 'Study snapshot checksum mismatch.'
+            assert checked == [0]  # fresh() validates case 0 before it reads case 1
+            snapshots[1].write_bytes(originals[1][:-1] + b'x')
+            assert await refused(id) == 'Study snapshot checksum mismatch.' and checked == [0, 0]
+            checked.clear()
+            snapshots[1].write_bytes(originals[1])
+            assert jsjson.stringify(await f.store.present(id)) == first and checked == []
+
+            def rewrite(change):
+                changed = jsjson.parse(jsjson.stringify(record))
+                change(changed['cases'])
+                (folder / 'study.json').write_text(jsjson.stringify(changed), encoding='utf-8')
+
+            # Another case's snapshot, or the same snapshot for another request, is validated again and refused.
+            def swap(cases):
+                cases[0]['source_sha256'], cases[0]['source_bytes'] = (cases[1]['source_sha256'],
+                                                                       cases[1]['source_bytes'])
+            rewrite(swap)
+            assert await refused(id) == 'Study scientific cache identity mismatch.'
+            assert checked == [0, 0]  # this store, then fresh()
+            checked.clear()
+            rewrite(lambda cases: cases[0]['request'].update(seed=44))
+            assert await refused(id) == 'Study scientific cache identity mismatch.' and checked == [0, 0]
+            checked.clear()
+            assert len(f.store._summaries) == 2  # nothing that failed is kept
+
+            # Other bytes of the same cache are another snapshot: validated once, with the same summary.
+            spaced = originals[0] + b' '
+            sha256 = hashlib.sha256(spaced).hexdigest()
+            (folder / 'snapshots' / (sha256 + '.json')).write_bytes(spaced)
+
+            def respace(cases):
+                cases[0]['source_sha256'], cases[0]['source_bytes'] = sha256, len(spaced)
+            rewrite(respace)
+            moved = await f.store.present(id)
+            assert checked == [0] and len(f.store._summaries) == 3
+            assert jsjson.stringify(moved['cases']) == jsjson.stringify(
+                [{**entry, **({'source_sha256': sha256, 'source_bytes': len(spaced)} if entry['index'] == 0 else {})}
+                 for entry in jsjson.parse(first)['cases']])
+            assert jsjson.stringify(moved) == await fresh(id)
+
+            # At most SUMMARY_MEMO summaries are kept, the least recently used dropped first.
+            monkeypatch.setattr(workspace_studies, 'SUMMARY_MEMO', 1)
+            f.store._summaries.clear()
+            checked.clear()
+            for _ in range(2):
+                assert jsjson.stringify(await f.store.present(id)) == jsjson.stringify(moved)
+                assert len(f.store._summaries) == 1
+            assert checked == [0, 1, 0, 1]
+    _run(body)
+
+
 def test_metadata_total_byte_and_unsafe_root_limits_fail_before_scientific_submission(tmp_path):
     # Node's site also caps the studies of a browser (429); the workspace has no study count cap (R1).
     async def body():

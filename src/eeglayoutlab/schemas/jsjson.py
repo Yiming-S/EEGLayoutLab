@@ -160,8 +160,28 @@ def js_trim(text: str) -> str:
 
 # --- JSON.stringify ---------------------------------------------------------
 
+_MAX_SAFE_INTEGER = 2**53
+
+
 def number_to_string(value: float) -> str:
     """ECMA-262 Number::toString(10), with JSON.stringify's NaN/Infinity -> null."""
+    # Exact shortcuts. repr() writes a float positionally only for 1e-4 <= |x| < 1e16, inside ECMAScript's positional
+    # range 1e-6 <= |x| < 1e21, with the same shortest round-trip digits, so the text is repr() without a final '.0'.
+    # type() rather than isinstance() leaves bools, int subclasses and numpy scalars to the general path.
+    kind = type(value)
+    if kind is float:
+        text = repr(value)
+        if 'e' not in text and 'n' not in text:  # not exponent form, not inf or nan
+            if value == 0:
+                return '0'  # also -0
+            return text[:-2] if text.endswith('.0') else text
+    elif kind is int and -_MAX_SAFE_INTEGER <= value <= _MAX_SAFE_INTEGER:
+        return str(value)  # an exact double
+    return _number_to_string_slow(value)
+
+
+def _number_to_string_slow(value: float) -> str:
+    """``number_to_string`` for every value, through ``Decimal``."""
     if isinstance(value, bool):
         raise TypeError('bool is not a number')
     if isinstance(value, int):
@@ -200,8 +220,20 @@ def _utf16_units(text: str) -> list[int]:
     return [data[i] | data[i + 1] << 8 for i in range(0, len(data), 2)]
 
 
+# What QuoteJSONString changes: code units below U+0020, '"', '\\' and surrogates. A Python str holds a non-BMP
+# character as one code point, so a surrogate here is a lone one or half of a pair stored as two code points.
+_QUOTE_SPECIAL = re.compile(r'[\x00-\x1f"\\\ud800-\udfff]')
+
+
 def quote(text: str) -> str:
     """ECMA-262 QuoteJSONString over UTF-16 code units (well-formed JSON.stringify)."""
+    if _QUOTE_SPECIAL.search(text) is None:
+        return '"' + text + '"'  # nothing to escape: U+007F, U+2028, U+2029, U+FEFF and non-BMP text are written as is
+    return _quote_slow(text)
+
+
+def _quote_slow(text: str) -> str:
+    """``quote`` for every string, one UTF-16 code unit at a time."""
     units = _utf16_units(text)
     out: list[str] = ['"']
     i = 0

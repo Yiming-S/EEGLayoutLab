@@ -123,6 +123,45 @@ def _read_pointer(root: str, relative: str) -> Any:
     return jsjson.parse(nodefs.decode(read_file(nodepath.join(root, relative))))
 
 
+# The last strict-area report's ``baseline.reference_xyz_mm`` by the SHA-256 of its bytes: every record still reads
+# and checks the report, but its 4.8 MB are parsed once per report, not once per record. Swapped whole (one tuple),
+# so threads share it without a lock.
+_reference_memo: Optional[tuple[str, Any]] = None
+
+
+def _copy(value: Any) -> Any:
+    """A parsed JSON value's own copy: new arrays and objects, the same immutable scalars. Iterative, as
+    ``jsjson.parse`` takes any nesting depth."""
+    if not isinstance(value, (list, dict)):
+        return value
+    top: Any = [] if isinstance(value, list) else {}
+    stack = [(value, top)]
+    while stack:
+        source, target = stack.pop()
+        for key, item in (enumerate(source) if isinstance(source, list) else source.items()):
+            if isinstance(item, (list, dict)):
+                child: Any = [] if isinstance(item, list) else {}
+                stack.append((item, child))
+            else:
+                child = item
+            if isinstance(target, list):
+                target.append(child)
+            else:
+                target[key] = child
+    return top
+
+
+def _reference_xyz(report: bytes, digest: str) -> Any:
+    """``JSON.parse(report).baseline.reference_xyz_mm`` of the report whose bytes hash to ``digest``, parsed once
+    per digest (a failed parse or member read raises as before and is not kept); each caller gets its own copy."""
+    global _reference_memo
+    memo = _reference_memo
+    if memo is None or memo[0] != digest:
+        memo = (digest, _member(_member(jsjson.parse(nodefs.decode(report)), 'baseline'), 'reference_xyz_mm'))
+        _reference_memo = memo
+    return _copy(memo[1])
+
+
 def _js_min(*values: Any) -> float:
     """``Math.min(...values)`` of numbers: ``-0`` is smaller than ``+0``, ``NaN`` wins (Python's ``min`` keeps the
     first of two zeros)."""
@@ -215,9 +254,10 @@ def design_reception_record(root: str, id: Any, store: Optional[RecordStore] = N
         raise nodepath.InvalidArgTypeError(
             f'The "path" argument must be of type string. Received {received(report_path)}')
     report = read_file(nodepath.join(root, report_path))
-    if not _same(_sha256(report), _member(pointer, 'sha256')):
+    digest = _sha256(report)
+    if not _same(digest, _member(pointer, 'sha256')):
         raise DesignRecordError('参照坐标报告校验失败')
-    baseline = _member(_member(jsjson.parse(nodefs.decode(report)), 'baseline'), 'reference_xyz_mm')
+    baseline = _reference_xyz(report, digest)
     design = raw_request['design']
     nominal = r['nominal']
     scores = [_member(nominal, key) for key in ('field_relative', 'sensitivity_tail', 'localization_relative')]

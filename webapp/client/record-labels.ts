@@ -40,7 +40,8 @@ export function withRecordLabel<T extends SavedSummary>(record: T, labels: Label
 /**
  * How long a library read may take. The service's first listing after a start reads every saved record (about 0.1 s
  * for each design evaluation), which passes apiJson's 15 s default on a root with a few hundred evaluations, so
- * every page's first read failed until a reload; later listings take under a second.
+ * every page's first read failed until a reload; later listings take under a second. A first read of one record
+ * refreshes the whole library the same way (15.2-15.9 s on the QA root), so it has the same limit.
  */
 export const LIBRARY_TIMEOUT_MS = 60_000;
 
@@ -56,7 +57,10 @@ export async function readLibrary(options: ApiOptions = {}): Promise<LocalLibrar
 /** `GET /api/local-compute/library/<id>[?annotation_id=…]` with its label joined. */
 export async function readLibraryRecord(id: string, options: ApiOptions = {}, annotationId?: string): Promise<{ record: SavedRecord }> {
   const query = annotationId ? '?annotation_id=' + encodeURIComponent(annotationId) : '';
-  const [value, labels] = await Promise.all([apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + id + query, options), readRecordLabels(options.signal)]);
+  const [value, labels] = await Promise.all([
+    apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + id + query, { ...options, timeoutMs: options.timeoutMs ?? LIBRARY_TIMEOUT_MS }),
+    readRecordLabels(options.signal),
+  ]);
   return value?.record ? { ...value, record: withRecordLabel(value.record, labels) } : value;
 }
 

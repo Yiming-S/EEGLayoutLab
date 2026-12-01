@@ -28,6 +28,9 @@ for relative in (
 ):
     assert (root / relative).is_file(), f'missing {relative}'
 assert not list(root.rglob('__pycache__')), 'bytecode in the root tree'
+# The build's .br/.gz sidecars are left out (build.sh): the service never serves them (server/static.py).
+sidecars = [p for p in (root / 'webapp/dist/client').rglob('*') if p.suffix in ('.br', '.gz')]
+assert not sidecars, f'precompressed sidecars in the interface: {sidecars[:3]}'
 
 # compact_eeg exists once, in the root tree, so the code that runs is the code that is hashed.
 assert importlib.util.find_spec('compact_eeg') is None, 'compact_eeg is importable from site-packages'

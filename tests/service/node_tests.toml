@@ -2876,6 +2876,10 @@ note = "interface client (plan 0005, slice 2); the routes: tests/service/test_re
 disposition = "N"
 note = "interface client timeout (plan 0005, slice 14 browser check); the service's listing: tests/service/test_library_routes.py"
 
+[sites."check-record-labels.mjs::a saved record read waits for a slow first read instead of failing at 15 s"]
+disposition = "N"
+note = "interface client timeout (batch 1); the service's record read: tests/service/test_library_routes.py"
+
 # --- check-service-session.mjs ----------------------------------------------------------------------------------------
 
 [sites."check-service-session.mjs::runtime.json gives the root when it names one, and only a non-empty string"]

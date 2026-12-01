@@ -1,5 +1,5 @@
 'use client';
-import { readLibrary } from '@/client/record-labels';
+import { LIBRARY_TIMEOUT_MS, readLibrary } from '@/client/record-labels';
 import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
@@ -57,7 +57,7 @@ export function RecordDesignPicker({ disabled, onChoose }: { disabled?: boolean;
     setReading(true);
     try {
       const query = choice.annotation_id ? '?annotation_id=' + choice.annotation_id : '';
-      const { record } = await apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + choice.id + query, { errorMessage: '方案读取失败或完整性校验未通过' });
+      const { record } = await apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + choice.id + query, { errorMessage: '方案读取失败或完整性校验未通过', timeoutMs: LIBRARY_TIMEOUT_MS });
       // 8 to 64 electrodes; a K layout read without names takes the default labels.
       const design = studyDesign(exportDesign(record));
       // The layout's own minimum spacing goes with its coordinates (plan 0005 slice 9).

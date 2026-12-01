@@ -50,7 +50,7 @@ BUILDER_CODE = ("scripts/build_scalp_node_table.py", "src/compact_eeg/workflows/
                 "src/compact_eeg/workflows/reception_forward_provider.py")
 SCENARIO_DATA = ("configs/conductivity_scenarios.json",)  # read from --repository-root, like the head and bank
 SUPERPOSITION_TOLERANCE = 1e-9  # relative Frobenius, table vs direct FEM at standard64
-SECONDS_PER_NODE = (0.16, 0.47)  # observed single-thread range on the M3 Ultra, 2026-11-20
+SECONDS_PER_NODE = (0.08, 0.34)  # wall s x jobs / rows of the 30 builds of 2026-11-20..30: 0.082-0.135, 0.337 contended
 
 
 def emit(**values):

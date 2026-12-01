@@ -20,7 +20,11 @@ Known differences from Node, none of which reaches a key:
   string fails the listing exactly when Node's sort throws only where ICU orders the compared texts as code units
   do (for the author's installation, without ``LANG`` or under ``en_US``, not under ``zh_CN``, which puts Han
   before Latin), and only on Node 26: Node 22 and 24 sort 3 to 7 records differently (``jssort``).
-- Memo stamps are ``st_mtime_ns`` and size where Node uses ``mtimeMs``; they never leave the process.
+- Memo stamps are ``st_mtime_ns`` and size where Node uses ``mtimeMs``; they never leave the process. A compatible
+  radius record whose file keeps its stamp is not read again for the forward-input check (Node's refresh reads it
+  each time, :171): the check still runs on every refresh, on the provenance kept from the last read
+  (``verify_inputs`` gets ``{provenance}``, all it reads). A coordinate evaluation that lists no row (a perturbation
+  trial, another action) is not rebuilt until its file changes either (Node rebuilds it each time, :186).
 - Warning texts carry Node's messages for Node's own errors, V8's for member reads of ``null`` and ``undefined``,
   and libuv's for system errors (``node_message``); a ``SyntaxError`` from a file that is not JSON carries Python's
   message.
@@ -530,6 +534,10 @@ class Library:
         self._lock = threading.RLock()
         # Layout keys of resident full records, by id: (the layout they were computed from, the key).
         self._layout_keys: dict[str, tuple] = {}
+        # What ``verify_inputs`` reads of each resident radius record, by id: (its file's stamp, ``{provenance}``).
+        self._inputs: dict[str, tuple] = {}
+        # Coordinate evaluations listed without a row (perturbation trials, other actions) at their file's stamp.
+        self._no_rows: set[str] = set()
 
     # Node: offline(datasetId, file, convert, digest)
     def _offline(self, dataset_id: str, file: str, convert: Callable[[Any, dict], list], digest: Any = None) -> None:
@@ -581,6 +589,8 @@ class Library:
         for id, row in list(self.records.items()):
             if row.get('dataset_id') == 'cache' and id not in known:
                 del self.records[id]
+        for id in [id for id in self._inputs if id not in known]:
+            del self._inputs[id]
         code = self.radius.get_identity()
         for key in keys:
             path = nodepath.join(directory, key, 'cache.json')
@@ -588,7 +598,8 @@ class Library:
                 info = stat(path)
                 stamp = (info.st_mtime_ns, info.st_size)
                 row = self.records.get(key)
-                if self.loaded.get(key) != stamp or row is None:
+                inputs = self._inputs.get(key)
+                if self.loaded.get(key) != stamp or row is None or inputs is None or inputs[0] != stamp:
                     cache = self.radius.read_cache(key)
                     if not cache:
                         raise LibraryError('缓存完整性校验未通过')
@@ -599,6 +610,10 @@ class Library:
                         keyed['layout_key'] = key_of_layout
                     self.records[key] = keyed
                     self.loaded[key] = stamp
+                    # Node reads the record again for the input check; its provenance is all the check reads.
+                    provenance = _member(cache['result'], 'provenance')
+                    inputs = (stamp, {} if provenance is UNDEFINED else {'provenance': provenance})
+                    self._inputs[key] = inputs
                 row = self.records[key]
                 # The radius cache owns the key formula (code identity, threads and, off macOS, the runtime).
                 request = _member(row, 'request')
@@ -611,15 +626,15 @@ class Library:
                         raise
                     row['compatible'] = False
                 if row['compatible']:
-                    cache = self.radius.read_cache(key)
                     try:
-                        self.radius.verify_inputs(_member(cache, 'result'))
+                        self.radius.verify_inputs(inputs[1])
                     except Exception:  # noqa: BLE001
                         row['compatible'] = False
                         self.warnings.append(INPUT_WARNING)
             except Exception as error:  # noqa: BLE001
                 self.records.pop(key, None)
                 self.loaded.pop(key, None)
+                self._inputs.pop(key, None)
                 if error_code(error) != 'ENOENT':
                     self.warnings.append(f'一条计算缓存未载入：{node_message(error)}')
         coordinate_directory = self.store.directory('design')
@@ -628,21 +643,26 @@ class Library:
         for id, row in list(self.records.items()):
             if row.get('dataset_id') == 'design_evaluation' and id not in known:
                 del self.records[id]
+        self._no_rows &= known
         for key in coordinate_keys:
             try:
                 info = stat(nodepath.join(coordinate_directory, key, 'cache.json'))
                 stamp = (info.st_mtime_ns, info.st_size)
-                if self.loaded.get('coordinates:' + key) == stamp and key in self.records:
+                # A record without a row returns before the reference report is read: its file alone decides it.
+                if self.loaded.get('coordinates:' + key) == stamp and (key in self.records or key in self._no_rows):
                     continue
                 record = design_reception_record(self.root, key, self.store, conditions=True, with_layout_key=True)
                 if record:
                     self.records[key] = _design_listing(record)
+                    self._no_rows.discard(key)
                 else:
                     self.records.pop(key, None)
+                    self._no_rows.add(key)
                 self.loaded['coordinates:' + key] = stamp
             except Exception as error:  # noqa: BLE001
                 self.records.pop(key, None)
                 self.loaded.pop('coordinates:' + key, None)
+                self._no_rows.discard(key)
                 if error_code(error) != 'ENOENT':
                     self.warnings.append(f'一条坐标评价记录未载入：{node_message(error)}')
 
