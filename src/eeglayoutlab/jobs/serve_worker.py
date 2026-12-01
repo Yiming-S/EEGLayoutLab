@@ -1,5 +1,6 @@
 """A warm radius worker (plan 0005 slice 11): one ``scripts/run_local_radius_compute.py --serve`` process answers
-the runs of a sweep one after another, so the forward bank is loaded once. A service module: no part of an identity.
+the runs of a sweep (since batch 2 any Ernie searches) one after another, so the forward bank is loaded once. A service
+module: no part of an identity.
 
 ``await start_serve(executable, args, ...)`` spawns the process as ``jobs.worker.start_worker`` spawns a worker (the
 shell off, a new session that leads its own process group, the same ``spawn`` hook for tests), with its input left
@@ -22,7 +23,8 @@ over (``JSON.stringify`` of it and a newline) and returns a ``ServeRequest``, wh
 SIGTERM ``kill_after`` seconds later if it is still there and SIGKILL ``kill_after`` after that; ``kill()`` closes the
 input and sends SIGTERM at once (the service's synchronous stop). Either is forced complete ``3 * kill_after`` after it
 was asked for. ``closed`` and ``wait_closed()`` tell when the process and its group are gone; ``on_exit(worker)`` is
-called then. ``served`` counts the requests handed over; ``rss_peak_bytes`` is the last peak the worker reported.
+called then. ``served`` counts the requests handed over; ``rss_peak_bytes`` is the last peak the worker reported;
+``fingerprint`` and ``data_prior`` (the prior whose engine the process holds) are the caller's.
 """
 from __future__ import annotations
 
@@ -146,6 +148,8 @@ class ServeWorker:
         self.rss_peak_bytes: Optional[int] = None
         self.load_seconds: Optional[float] = None
         self.fingerprint: Optional[str] = None
+        self.data_prior: Optional[str] = None
+        """Set by the caller (batch 2): ``JSON.stringify`` of the data prior it has computed with, if any."""
         self.retire_after = False
         """Set by the caller: retire once the request in progress has ended."""
         self._stdout = _StringDecoder()

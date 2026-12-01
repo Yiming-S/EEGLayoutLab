@@ -243,7 +243,8 @@ def parents(library: Any) -> list[dict]:
     no data prior whose record has that many points (8 to 63); since slice 15 never a search on another head.
     ``library`` is a ``jobs.library.Library``; its errors propagate, as Node's do. The listing refreshes the library
     once and each record is then read without another refresh (Node refreshes on every ``get``; the rows are the same
-    unless the store changes during the call)."""
+    unless the store changes during the call), and a radius record whose file keeps the full stamp its row was built
+    at is not read again: ``Library.layout_shape`` keeps what this reads of its layout."""
     rows = []
     for summary in library.list()['records']:
         count = _opt(summary.get('request', UNDEFINED), 'electrode_count')
@@ -255,9 +256,13 @@ def parents(library: Any) -> list[dict]:
                 or (js_truthy(count) and (not _k_count(count)
                                           or js_truthy(_opt(summary.get('request', UNDEFINED), 'data_prior'))))):
             continue
-        record = library.get(summary['id'], refresh=False)
-        if (js_truthy(_opt(_opt(record, 'layout'), 'regionPatchVertexIndices'))
-                and _same(_length(_opt(_opt(record, 'layout'), 'xyzMm')), count if js_truthy(count) else 64)):
+        shape = getattr(library, 'layout_shape', None)
+        if shape is not None:
+            patches, points = shape(summary['id'])
+        else:
+            layout = _opt(library.get(summary['id'], refresh=False), 'layout')
+            patches, points = js_truthy(_opt(layout, 'regionPatchVertexIndices')), _length(_opt(layout, 'xyzMm'))
+        if patches and _same(points, count if js_truthy(count) else 64):
             rows.append(summary)
     return rows
 

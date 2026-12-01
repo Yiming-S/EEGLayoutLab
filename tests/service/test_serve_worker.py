@@ -8,6 +8,14 @@ fresh one when the fingerprint changed, and none kept after a failure, a cancell
 memory over the limit, the 100th job, 60 s idle (shortened here), a one-shot job or ``dispose``. A one-shot job keeps
 its records byte for byte. The protocol tests run the real script on a temporary root whose ``compact_eeg`` and
 ``threadpoolctl`` are stubs.
+
+Batch 2: the service computes every Ernie search in the warm worker (``serve_searches``, on by default), not only a
+sweep's: an ordinary search spawns or reuses it and publishes the ``cache.json`` a one-shot run publishes; it waits
+``search_idle_seconds`` after such a search (a sweep's run keeps ``serve_idle_seconds``); it gives way to another kind
+of job holding the permit, a paused slot or a personal head's build (``memory_wanted``), to a search with another data
+prior and to ``retire_serve()`` (which a personal head's build awaits before it counts the available memory,
+test_personal_heads.py, with ``idle_serve_bytes()`` the memory it frees); a cancelled search's process is gone and the
+next search spawns a fresh one; a search on another head stays one-shot (test_head_search_jobs.py).
 """
 from __future__ import annotations
 
@@ -255,12 +263,13 @@ def test_a_job_that_does_not_end_with_a_result_retires_its_process(tmp_path, end
 
 
 def test_a_one_shot_job_retires_the_warm_process_and_keeps_its_bytes(tmp_path):
-    """The same one-shot job, on a service that never had a warm worker and on one with a warm worker and serve
-    keys of other requests: the same worker input, the same records, byte for byte, and no ``worker`` member."""
+    """The same one-shot job (``serve_searches`` off), on a service that never had a warm worker and on one with a
+    warm worker and serve keys of other requests: the same worker input, the same records, byte for byte, and no
+    ``worker`` member."""
     async def one_shot(root: Path, warm: bool) -> tuple[bytes, Spawner]:
         root.mkdir()
         spawner = Spawner()
-        jobs = make_jobs(root, spawner)
+        jobs = make_jobs(root, spawner, serve_searches=False)
         if warm:
             serve(jobs, OTHER, THIRD)
             await jobs.submit(OTHER)
@@ -306,6 +315,265 @@ def test_dispose_ends_an_idle_process_and_aclose_waits_for_it(tmp_path):
         assert child.input_closed and child.kills == []
         await asyncio.wait_for(jobs.aclose(), 2)
         assert child.kills[:1] == ['SIGTERM'] and not jobs._serve_workers
+    run(scenario())
+
+
+# --- Batch 2: every Ernie search ----------------------------------------------------------------------------------
+
+async def answered(jobs: RadiusJobs, child: FakeServeChild, request: dict, served: int) -> Any:
+    """``request`` submitted to the warm worker ``child`` and answered as its ``served``-th request."""
+    job = jobs.jobs[(await jobs.submit(request))['job']['id']]
+    assert job.message == REUSED
+    child.answer(request, served)
+    await until(lambda: jobs.active is None)
+    return job
+
+
+def cache_bytes(root: Path, key: str) -> bytes:
+    return (root / 'results/v2/local_app_jobs' / key / 'cache.json').read_bytes()
+
+
+def test_an_ordinary_search_is_served_and_the_next_one_reuses_its_process(tmp_path):
+    async def scenario():
+        spawner = Spawner()
+        jobs = make_jobs(tmp_path, spawner)
+        assert jobs.serve_searches is True and not jobs.serve_keys
+        first = (await jobs.submit(REQUEST))['job']
+        child = spawner.children[0]
+        assert child.args == ['-u', str(tmp_path / WORKER_SCRIPT), '--serve'] and first['message'] == LOADING
+        assert child.writes == [(jsjson.stringify(REQUEST) + '\n').encode()] and child.inputs == []
+        child.ready(0)
+        child.answer(REQUEST, 1)
+        await until(lambda: jobs.active is None)
+        one = jobs.jobs[first['id']]
+        assert one.status == 'completed' and record(tmp_path, one)['worker'] == {'mode': 'serve', 'reused': False,
+                                                                                'served': 1}
+        two = await answered(jobs, child, OTHER, 2)
+        assert len(spawner.children) == 1 and child.writes[1] == (jsjson.stringify(OTHER) + '\n').encode()
+        assert two.status == 'completed' and record(tmp_path, two)['worker'] == {'mode': 'serve', 'reused': True,
+                                                                                'served': 2}
+        assert [event['type'] for event in record(tmp_path, two)['events']] == ['progress', 'result']
+        assert jobs.serve_info(two.id) == {'mode': 'serve', 'reused': True, 'served': 2}
+        assert not child.input_closed and child.kills == []
+        jobs.dispose()
+        assert child.input_closed and child.kills == ['SIGTERM']
+    run(scenario())
+
+
+def test_a_served_search_publishes_the_cache_record_of_a_one_shot_run(tmp_path):
+    """The same search with the same worker answer (a stand-in has no timing to vary), served after another search
+    and run one-shot: the same ``cache.json``, byte for byte; only ``job.json`` differs (``worker``)."""
+    async def search(root: Path, serve_searches: bool) -> tuple[bytes, dict]:
+        root.mkdir()
+        spawner = Spawner()
+        jobs = make_jobs(root, spawner, serve_searches=serve_searches)
+        if serve_searches:
+            first = (await jobs.submit(OTHER))['job']
+            spawner.children[0].ready(0)
+            spawner.children[0].answer(OTHER, 1)
+            await until(lambda: jobs.active is None)
+            assert jobs.jobs[first['id']].status == 'completed'
+        jobs.clock, jobs.random_uuid = PinnedClock(1795420800000, 1500), PinnedIds()
+        job = jobs.jobs[(await jobs.submit(REQUEST))['job']['id']]
+        child = spawner.children[-1]
+        if serve_searches:
+            assert len(spawner.children) == 1 and job.message == REUSED
+            child.answer(REQUEST, 2)
+        else:
+            child.stdout({'type': 'progress', 'progress': 0.5, 'stage': 'geometry', 'message': 'g'})
+            child.stdout({'type': 'result', 'result': result_for(REQUEST)})
+            child.close(0)
+        await until(lambda: jobs.active is None)
+        assert job.status == 'completed'
+        data, written = cache_bytes(root, job.key), record(root, job)
+        jobs.dispose()
+        return data, written
+
+    served, served_job = run(search(tmp_path / 'served', True))
+    one_shot, one_shot_job = run(search(tmp_path / 'one-shot', False))
+    assert served == one_shot
+    assert served_job.pop('worker') == {'mode': 'serve', 'reused': True, 'served': 2} and 'worker' not in one_shot_job
+    assert served_job == one_shot_job
+
+
+def test_an_ordinary_search_waits_its_own_idle_time_and_a_sweep_run_keeps_its_own(tmp_path):
+    async def scenario():
+        spawner = Spawner()
+        jobs = make_jobs(tmp_path, spawner, serve_idle_seconds=60, search_idle_seconds=0.1)
+        assert radius_module.SEARCH_IDLE_SECONDS == 120 and radius_module.SERVE_IDLE_SECONDS == 60
+        serve(jobs, OTHER)  # a sweep's run
+        job = (await jobs.submit(OTHER))['job']
+        child = spawner.children[0]
+        child.ready(0)
+        child.answer(OTHER, 1)
+        await until(lambda: jobs.active is None)
+        await asyncio.sleep(0.3)
+        assert not child.input_closed and jobs.jobs[job['id']].serve_idle == 60
+        # An ordinary search reuses the sweep's process, which then waits 0.1 s only.
+        two = await answered(jobs, child, REQUEST, 2)
+        assert two.serve_idle == 0.1 and record(tmp_path, two)['worker']['reused'] is True
+        await until(lambda: child.input_closed, 2)
+        child.close(0)
+        await until(lambda: jobs._serve is None and not jobs._serve_workers, 2)
+        # The next search spawns a fresh process.
+        await jobs.submit(THIRD)
+        assert len(spawner.children) == 2 and jobs.active.message == LOADING
+        jobs.dispose()
+    run(scenario())
+
+
+@pytest.mark.parametrize('other', ['permit', 'paused', 'build'])
+def test_an_idle_warm_worker_gives_way_to_another_kind_of_job(tmp_path, monkeypatch, other):
+    """A coordinate evaluation, an edit or a signal simulation takes the permit the services share: the idle warm
+    worker is retired at the next look; a paused slot (``--cache-only``) and a personal head's build, which runs
+    outside the permit (``memory_wanted``), retire it too. The permit the search service takes for its own next search
+    does not."""
+    monkeypatch.setattr(radius_module, 'SERVE_WATCH_SECONDS', 0.01)
+
+    async def scenario():
+        spawner = Spawner()
+        jobs = make_jobs(tmp_path, spawner)
+        building = [False]
+        jobs.memory_wanted = lambda: building[0]
+        job = (await jobs.submit(REQUEST))['job']
+        child = spawner.children[0]
+        child.ready(0)
+        child.answer(REQUEST, 1)
+        await until(lambda: jobs.active is None)
+        assert jobs.jobs[job['id']].status == 'completed'
+        two = await answered(jobs, child, OTHER, 2)
+        assert record(tmp_path, two)['worker']['reused'] is True and not child.input_closed
+        await asyncio.sleep(0.1)
+        assert not child.input_closed and jobs._serve is not None
+        release = None
+        if other == 'permit':
+            release = jobs.execution_slot.acquire(object())  # another kind of job
+            assert release is not None
+        elif other == 'build':
+            building[0] = True
+            release = lambda: None  # noqa: E731 - a search during the build still runs
+        else:
+            jobs.execution_slot.pause()
+        await until(lambda: child.input_closed, 2)
+        assert jobs._serve is None
+        child.close(0)
+        await until(lambda: not jobs._serve_workers, 2)
+        if release is not None:
+            release()
+            await jobs.submit(THIRD)
+            assert len(spawner.children) == 2 and jobs.active.message == LOADING
+        else:
+            assert await jobs.submit(THIRD) == {'busy': True, 'maintenance': True}
+            assert len(spawner.children) == 1
+        jobs.dispose()
+    run(scenario())
+
+
+def test_retire_serve_lets_a_personal_head_build_count_the_memory_without_the_warm_worker(tmp_path):
+    """A personal head's build checks the available memory (``jobs.personal_heads.Requirements``, 48 GiB) before it
+    starts, outside the permit; awaiting ``retire_serve()`` first means an idle warm worker has exited by then. A busy
+    one is left to its job and retired after it."""
+    async def scenario():
+        spawner = Spawner()
+        jobs = make_jobs(tmp_path, spawner, kill_after=1.0)
+        job = (await jobs.submit(REQUEST))['job']
+        child = spawner.children[0]
+        child.ready(0)
+        child.answer(REQUEST, 1)
+        await until(lambda: jobs.active is None)
+        assert jobs.jobs[job['id']].status == 'completed'
+        assert jobs.idle_serve_bytes() == 1_000_000  # the peak the worker reported
+        counted: list[bool] = []
+
+        async def build() -> None:
+            await jobs.retire_serve()
+            counted.append(any(not worker.closed for worker in jobs._serve_workers))  # the memory row is read now
+
+        task = asyncio.ensure_future(build())
+        await until(lambda: child.input_closed, 2)
+        await asyncio.sleep(0.1)
+        assert not task.done() and child.kills == []
+        child.close(0)  # the worker ends at the end of its input
+        await asyncio.wait_for(task, 2)
+        assert counted == [False] and jobs._serve is None and not jobs._serve_workers
+        assert jobs.idle_serve_bytes() == 0
+        # A busy warm worker: retire_serve returns at once and the process ends after its job.
+        busy = jobs.jobs[(await jobs.submit(OTHER))['job']['id']]
+        fresh = spawner.children[1]
+        fresh.ready(0)
+        assert jobs.idle_serve_bytes() == 0
+        await asyncio.wait_for(jobs.retire_serve(), 1)
+        assert not fresh.input_closed and jobs._serve.retire_after
+        fresh.answer(OTHER, 1)
+        await until(lambda: jobs.active is None)
+        assert busy.status == 'completed' and fresh.input_closed and jobs._serve is None
+        jobs.dispose()
+    run(scenario())
+
+
+def test_cancelling_a_served_search_ends_its_process_and_the_next_search_still_runs(tmp_path):
+    """A search that reused the warm worker is cancelled: the whole process is stopped (it computes nothing else), the
+    job is ``cancelled`` with no ``cache.json``, and the next search spawns a fresh process and completes."""
+    async def scenario():
+        spawner = Spawner()
+        jobs = make_jobs(tmp_path, spawner)
+        first = (await jobs.submit(REQUEST))['job']
+        child = spawner.children[0]
+        child.ready(0)
+        child.answer(REQUEST, 1)
+        await until(lambda: jobs.active is None)
+        assert jobs.jobs[first['id']].status == 'completed'
+        second = (await jobs.submit(OTHER))['job']
+        assert second['message'] == REUSED and jobs.active_pid() == 4000
+        assert jobs.cancel(second['id'])
+        assert jobs.jobs[second['id']].status == 'cancelling' and child.kills == ['SIGTERM']
+        child.close(None, 'SIGTERM')
+        await until(lambda: jobs.active is None)
+        cancelled = jobs.jobs[second['id']]
+        assert (cancelled.status, cancelled.message) == ('cancelled', '任务已停止')
+        assert record(tmp_path, cancelled)['worker'] == {'mode': 'serve', 'reused': True, 'served': 2}
+        assert not (tmp_path / 'results/v2/local_app_jobs' / cancelled.key / 'cache.json').exists()
+        await until(lambda: jobs._serve is None and not jobs._serve_workers, 2)
+        third = (await jobs.submit(OTHER))['job']
+        fresh = spawner.children[1]
+        assert len(spawner.children) == 2 and third['message'] == LOADING
+        fresh.ready(0)
+        fresh.answer(OTHER, 1)
+        await until(lambda: jobs.active is None)
+        done = jobs.jobs[third['id']]
+        assert done.status == 'completed' and record(tmp_path, done)['worker'] == {'mode': 'serve', 'reused': False,
+                                                                                  'served': 1}
+        jobs.dispose()
+    run(scenario())
+
+
+def test_a_search_with_another_data_prior_gets_a_fresh_process(tmp_path):
+    """Each data prior's engine stays in the process (about 0.6 GiB): a warm worker that has computed with one prior
+    takes searches with that prior or none, and one with another prior retires it."""
+    first_prior = {'region_gain': [0.645, 0.6881, 1.227, 2.626, 0.645, 0.645, 0.5804], 'rho': 0.25, 'length_mm': 20}
+    second_prior = {**first_prior, 'rho': 0.2, 'length_mm': 15}
+
+    async def scenario():
+        code_tree(tmp_path)  # the data-prior files of the identity
+        spawner = Spawner()
+        jobs = make_jobs(tmp_path, spawner)
+        requests = [submitted_request({**REQUEST, 'data_prior': first_prior}),
+                    submitted_request({**OTHER, 'data_prior': first_prior}),
+                    submitted_request(REQUEST),
+                    submitted_request({**THIRD, 'data_prior': second_prior}),
+                    submitted_request({**OTHER, 'data_prior': second_prior})]
+        for index, request in enumerate(requests):
+            job = jobs.jobs[(await jobs.submit(request))['job']['id']]
+            child = spawner.children[-1]
+            if job.message == LOADING:
+                child.ready(0)
+            child.answer(request, job.serve_info['served'])
+            await until(lambda: jobs.active is None)
+            assert job.status == 'completed', (index, job.message)
+        assert [len(child.writes) for child in spawner.children] == [3, 2]
+        assert spawner.children[0].input_closed and not spawner.children[1].input_closed
+        assert jobs._serve.data_prior == jsjson.stringify(requests[3]['data_prior'])
+        jobs.dispose()
     run(scenario())
 
 

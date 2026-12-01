@@ -5,7 +5,10 @@ is a fake, the service started with its lifespan, and Node's composed service ov
 does, and plays the step of ``R/fake-radius-plan.json`` for it (keyed ``<region_count>/<radius_mm>/<mode>``):
 stdout lines, a stderr text, a wait (``hold`` seconds, until it is stopped), then a result line and an exit status.
 A result echoes the request it was given unless the step is ``stale``. Both hosts run the same script with the
-same interpreter, so the records they write can be compared.
+same interpreter, so the records they write can be compared: ``serving`` builds the radius search with
+``serve_searches=False``, Node's one worker per job. With ``--serve`` the script speaks the warm worker's protocol (a
+``ready`` line, then per request line its step and another ``ready``; a step's non-zero status ends it), which the
+service uses for every Ernie search since batch 2 (``eeglayoutlab serve`` on such a root).
 
 ``compute_root`` builds the root: the radius code (``library_support.code_tree``), the fake worker, the forward
 inputs and the plan; the results it plans carry a provenance that ``InputIntegrity.verify`` accepts and whose
@@ -111,25 +114,46 @@ import os
 import sys
 import time
 
-request = json.loads(sys.stdin.read())
-with open(os.path.join(os.getcwd(), 'fake-radius-plan.json'), encoding='utf-8') as handle:
-    plan = json.load(handle)
-step = plan['%s/%s/%s' % (request['region_count'], request['radius_mm'], request['mode'])]
-for line in step.get('stdout', []):
-    sys.stdout.write(line + '\n')
+
+def play(request):
+    with open(os.path.join(os.getcwd(), 'fake-radius-plan.json'), encoding='utf-8') as handle:
+        plan = json.load(handle)
+    step = plan['%s/%s/%s' % (request['region_count'], request['radius_mm'], request['mode'])]
+    for line in step.get('stdout', []):
+        sys.stdout.write(line + '\n')
+        sys.stdout.flush()
+    if step.get('stderr'):
+        sys.stderr.write(step['stderr'])
+        sys.stderr.flush()
+    if step.get('hold'):
+        time.sleep(step['hold'])
+    if 'result' in step:
+        result = step['result']
+        if not step.get('stale'):
+            result['request'] = request
+        sys.stdout.write(json.dumps({'type': 'result', 'result': result}, ensure_ascii=False) + '\n')
+        sys.stdout.flush()
+    return step.get('exit', 0)
+
+
+def ready(served):
+    sys.stdout.write(json.dumps({'type': 'ready', 'served': served, 'rss_peak_bytes': 1000000}) + '\n')
     sys.stdout.flush()
-if step.get('stderr'):
-    sys.stderr.write(step['stderr'])
-    sys.stderr.flush()
-if step.get('hold'):
-    time.sleep(step['hold'])
-if 'result' in step:
-    result = step['result']
-    if not step.get('stale'):
-        result['request'] = request
-    sys.stdout.write(json.dumps({'type': 'result', 'result': result}, ensure_ascii=False) + '\n')
-    sys.stdout.flush()
-sys.exit(step.get('exit', 0))
+
+
+if sys.argv[1:] == ['--serve']:
+    ready(0)
+    served = 0
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            sys.exit(0)
+        status = play(json.loads(line))
+        if status:
+            sys.exit(status)
+        served += 1
+        ready(served)
+sys.exit(play(json.loads(sys.stdin.read())))
 '''
 
 # The planned requests: a completed layout with progress, no layout, a crash, a held worker, a result for another
@@ -190,12 +214,13 @@ def serving(root: Path, workspace: Path, *, cache_only: bool = False, clear_inte
             csrf: bool = True, lifespan: bool = True) -> Iterator[tuple[Service, Any]]:
     """The application on ``root`` and ``workspace`` with its lifespan running (not with ``lifespan`` false: no
     compute service is started), and a loopback client that holds the session cookie (and sends the CSRF token
-    unless ``csrf`` is false)."""
+    unless ``csrf`` is false). The radius search runs one worker per job, as Node's does, unless ``radius_options``
+    says ``serve_searches``."""
     config = dataclasses.replace(service_config(root, None, workspace),
                                  runtime=runtime_config(str(root), sys.executable, env={}),
                                  cache_only=cache_only, clear_interrupted=clear_interrupted)
     app = create_app(config)
-    app.compute.radius_options.update(radius_options or {})
+    app.compute.radius_options.update({'serve_searches': False, **(radius_options or {})})
     app.compute.queue_options.update(queue_options or {})
     client = loopback_client(app, csrf=csrf)
     if not lifespan:

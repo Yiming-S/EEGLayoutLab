@@ -288,6 +288,10 @@ note = "serve takes a new port on every start, so a tab of an earlier run gets a
 [sites."check-community-status.mjs::the component reads the status through the model and shows no visitor count or access-log notice"]
 disposition = "N"
 
+[sites."check-community-status.mjs::the task menu reads the status every 15 s only while its page is visible, and at once when it shows again"]
+disposition = "N"
+note = "pollWhileVisible (components/community-status-model.ts); added in batch 2"
+
 # --- check-coordinate-bundles.mjs -------------------------------------------------------------------------------------
 
 [sites."check-coordinate-bundles.mjs::coordinate bundle preserves input and evaluated coordinates separately without inventing search history"]
@@ -3266,6 +3270,14 @@ disposition = "N"
 
 [sites."check-task-client.mjs::an incompatible API header stops observation instead of retrying"]
 disposition = "N"
+
+[sites."check-task-client.mjs::a young task is read every 250 ms for its first 3 s, then every 900 ms, one request at a time"]
+disposition = "N"
+note = "followTask's schedule; added in batch 2"
+
+[sites."check-task-client.mjs::the young reads keep the bounded retries and the abort"]
+disposition = "N"
+note = "added in batch 2"
 
 # --- check-viewer-assets.mjs ------------------------------------------------------------------------------------------
 

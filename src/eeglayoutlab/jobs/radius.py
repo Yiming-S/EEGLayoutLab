@@ -13,7 +13,8 @@
   the queue applies to a submission at a spacing other than 4 mm.
 - ``RadiusJobs`` adds the run path (111-303): ``health``, ``view``, ``lookup``, ``submit``, ``run``, ``finish``,
   ``cancel`` and ``dispose``, with Node's messages, statuses and record bytes (see its docstring); since plan 0005
-  slice 11 also the warm worker of a sweep (``serve_keys``, ``serve_info``, ``release_serve``).
+  slice 11 also the warm worker of a sweep (``serve_keys``, ``serve_info``, ``release_serve``), which since batch 2
+  computes every Ernie search (``serve_searches``, ``retire_serve``).
 
 The request format itself is ``eeglayoutlab.schemas.radius_search.normalize_request`` (``normalizeRequest``).
 ``lookup`` and ``submit`` key and compute ``submitted_request``, its masks in catalog order (plan 0005, decision
@@ -66,7 +67,7 @@ __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusRes
            'code_identity', 'radius_identity', 'RadiusCache', 'normalize_request', 'submitted_request', 'RadiusJobs',
            'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time',
            'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT',
-           'HEAD_WORKER_SCRIPT']
+           'SEARCH_IDLE_SECONDS', 'SERVE_WATCH_SECONDS', 'HEAD_WORKER_SCRIPT']
 
 RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
 RADIUS_THREADS = 2
@@ -294,6 +295,10 @@ SERVE_IDLE_SECONDS = 60.0
 SERVE_RSS_LIMIT = 3 * 1024 ** 3  # bytes of peak resident memory past which the worker is not reused
 SERVE_REQUEST_LIMIT = 100  # requests one process serves at most
 SERVE_INFO_LIMIT = 200
+# Batch 2: the warm worker of any other search waits this long for the next one (SERVE_IDLE_SECONDS after a sweep's
+# job), and an idle one checks this often whether another kind of job holds the permit or the slot is paused.
+SEARCH_IDLE_SECONDS = 120.0
+SERVE_WATCH_SECONDS = 0.5
 _log = logging.getLogger(__name__)
 
 
@@ -381,8 +386,10 @@ class RadiusJob:
         # Python: a stop asked for while the worker was being spawned (Node spawns synchronously).
         self.pending_stop: Optional[str] = None
         self.done: Optional[asyncio.Future] = None
-        # Plan 0005 slice 11: computed by the warm worker (its key was in serve_keys when it was submitted).
+        # Plan 0005 slice 11: computed by the warm worker (its key was in serve_keys when it was submitted; since
+        # batch 2 any Ernie search of a service with serve_searches), which then waits serve_idle seconds.
         self.serve = False
+        self.serve_idle = SERVE_IDLE_SECONDS
         self.serve_reuse = False
         self.serve_worker: Optional[ServeWorker] = None
         self.serve_info: Optional[dict] = None
@@ -424,23 +431,34 @@ class RadiusJobs(RadiusCache):
       ``active`` is cleared and the permit released. The queue finalizes from it, where Node's polls ``busy()``.
     - ``clock`` (``Date.now()`` in milliseconds), ``random_uuid`` and ``spawn`` (``jobs.worker``'s hook) replace
       the time, the job identifiers and the process for tests, as Node's ``spawnProcess`` does.
+    - Every Ernie search runs in the warm worker (below, batch 2), so its ``job.json`` ends with a ``worker`` member,
+      a reused job's first message is ``REUSED`` and its events have no loading lines; ``cache.json`` is the same
+      apart from the timing members. ``serve_searches=False`` gives Node's one worker per job (the parity tests).
 
     The warm worker (plan 0005 slice 11, no Node counterpart). A job whose key is in ``serve_keys`` when it is
-    submitted (the sweep service adds the key of the run it submits) is computed by one ``python -u
-    R/scripts/run_local_radius_compute.py --serve`` process (``jobs.serve_worker``), which answers the next such job
-    too: the 174 MB bank is loaded once. Every other job runs its own worker as above, byte for byte as before. Per job
-    nothing else changes: the permit, the timeout and the output bound (from the handoff; the first job's handoff is
-    the spawn), the result validation, the input check, the records; a reused job's first message is ``REUSED``
-    instead of ``LOADING``, and its ``job.json`` alone gains ``worker: {mode: 'serve', reused, served}``
-    (``serve_info(job_id)`` keeps the same for the newest 200 such jobs). The process stays warm only after a validated
-    ``completed`` or ``no_layout`` result. It is retired (its input closed, then SIGTERM and SIGKILL to its group) when
-    a job fails, times out or is cancelled, when it reports a peak resident memory above ``SERVE_RSS_LIMIT`` or has
-    served ``SERVE_REQUEST_LIMIT`` jobs, after ``serve_idle_seconds`` idle, when a job of its own worker starts, on
-    ``release_serve()`` (the sweep service: no sweep runs) and on ``dispose``; before each handoff a fingerprint of the
-    code identity, the runtime, the data-prior files and the bank and admission pointers is compared with the one
-    taken at its spawn, and a mismatch spawns a fresh process. While it computes, its pid is the active job's, so the
-    queue's receipt and restart rules apply unchanged; idle, it holds no permit and no receipt, and it exits at the
-    end of its input when the service dies.
+    submitted (the sweep service adds the key of the run it submits) and, since batch 2, every Ernie search when
+    ``serve_searches`` is on (the default) is computed by one ``python -u R/scripts/run_local_radius_compute.py
+    --serve`` process (``jobs.serve_worker``), which answers the next such job too: the 174 MB bank is loaded once.
+    A search on another head, and with ``serve_searches=False`` every job whose key is not in ``serve_keys``, runs its
+    own worker as above, byte for byte as before. Per job nothing else changes: the permit, the timeout and the output
+    bound (from the handoff; the first job's handoff is the spawn), the result validation, the input check, the
+    records; a reused job's first message is ``REUSED`` instead of ``LOADING``, and its ``job.json`` alone gains
+    ``worker: {mode: 'serve', reused, served}`` (``serve_info(job_id)`` keeps the same for the newest 200 such jobs).
+    The process stays warm only after a validated ``completed`` or ``no_layout`` result: ``serve_idle_seconds`` after a
+    sweep's job, ``search_idle_seconds`` after any other. It is retired (its input closed, then SIGTERM and SIGKILL to
+    its group) when a job fails, times out or is cancelled, when it reports a peak resident memory above
+    ``SERVE_RSS_LIMIT`` or has served ``SERVE_REQUEST_LIMIT`` jobs, when a search with a data prior other than the one
+    it has computed with comes (each prior's engine stays in the process, about 0.6 GiB), after its idle time, when a
+    job of its own worker starts (a search on another head), when another kind of job holds the permit, the slot is
+    paused or work outside the permit wants the memory (``memory_wanted``: the host's personal head build; checked
+    every ``SERVE_WATCH_SECONDS`` while it is idle), on ``release_serve()`` (the sweep service: no sweep runs), on
+    ``retire_serve()`` (which also waits for its exit: a personal head's build awaits it before it counts the available
+    memory, and so does a listing of the heads that the memory of the idle workers, ``idle_serve_bytes()``, alone keeps
+    below the bound) and on ``dispose``; before each handoff a fingerprint of the code identity, the runtime, the
+    data-prior files and the bank and admission pointers is compared with the one taken at its spawn, and a mismatch
+    spawns a fresh process. While it computes, its pid is the active job's, so the queue's receipt and restart rules
+    apply unchanged; idle, it holds no permit and no receipt, and it exits at the end of its input when the service
+    dies.
     """
 
     def __init__(self, root: str, python: str, *, timeout_ms: float = TIMEOUT_MS, spawn: Optional[Callable] = None,
@@ -450,7 +468,8 @@ class RadiusJobs(RadiusCache):
                  random_uuid: Optional[Callable[[], str]] = None, token: Optional[str] = None,
                  serve_idle_seconds: float = SERVE_IDLE_SECONDS, kill_after: float = KILL_AFTER_SECONDS,
                  native_python: Optional[str] = None, personal_heads: Any = None,
-                 get_head_runtime: Optional[Callable[[], Any]] = None):
+                 get_head_runtime: Optional[Callable[[], Any]] = None, serve_searches: bool = True,
+                 search_idle_seconds: float = SEARCH_IDLE_SECONDS):
         super().__init__(root, python, get_identity=get_identity, get_runtime=get_runtime,
                          verify_inputs=verify_inputs, native_python=native_python, personal_heads=personal_heads,
                          get_head_runtime=get_head_runtime)
@@ -470,11 +489,18 @@ class RadiusJobs(RadiusCache):
         # Plan 0005 slice 11: the warm worker.
         self.serve_keys: set[str] = set()
         self.serve_idle_seconds = serve_idle_seconds
+        # Batch 2: every Ernie search, not only a sweep's.
+        self.serve_searches = serve_searches
+        self.search_idle_seconds = search_idle_seconds
         self.kill_after = kill_after
         self._serve: Optional[ServeWorker] = None
         self._serve_workers: set[ServeWorker] = set()
         self._serve_info: dict[str, dict] = {}
         self._serve_idle: Optional[asyncio.TimerHandle] = None
+        self._serve_watch: Optional[asyncio.TimerHandle] = None
+        # Batch 2: whether work outside the permit wants the machine's memory now (set by the host: a personal head's
+        # build runs); an idle warm worker then gives way at its next look.
+        self.memory_wanted: Optional[Callable[[], bool]] = None
 
     def _date(self) -> str:
         """``new Date().toISOString()``."""
@@ -579,8 +605,11 @@ class RadiusJobs(RadiusCache):
                 return {'busy': True, 'maintenance': True}
             job = RadiusJob(id, key, request, 'queued', 'queued', 0, '等待计算进程启动', self._date(), result=None)
             job.release_execution, job.batch, job.cache_path, job.identity = release, batch, cache_path, identity
-            # Plan 0005 slice 15: a search on another head never runs in the warm worker.
-            job.serve = key in self.serve_keys and not is_head_search(request)
+            # Plan 0005 slice 15: a search on another head never runs in the warm worker. Batch 2: any other search
+            # does when serve_searches is on, not only a sweep's (serve_keys), whose worker keeps its idle time.
+            sweep = key in self.serve_keys
+            job.serve = (sweep or self.serve_searches) and not is_head_search(request)
+            job.serve_idle = self.serve_idle_seconds if sweep else self.search_idle_seconds
             job.done = asyncio.get_running_loop().create_future()
             self.jobs[id] = job
             self.active = job
@@ -606,7 +635,7 @@ class RadiusJobs(RadiusCache):
             return settled
         job.status, job.stage, job.message = 'running', 'starting', LOADING
         if job.serve:
-            job.serve_reuse = self._claim_serve()
+            job.serve_reuse = self._claim_serve(job)
             if job.serve_reuse:
                 job.message = REUSED
         else:
@@ -756,7 +785,7 @@ class RadiusJobs(RadiusCache):
             # Plan 0005 slice 11: only a job of the warm worker says so; it stays warm after a result alone.
             value['worker'] = dict(job.serve_info or {'mode': 'serve', 'reused': False, 'served': 0})
             if job.serve_worker is not None:
-                self._after_serve(job.serve_worker, status in DONE and not job.cancel_reason)
+                self._after_serve(job.serve_worker, status in DONE and not job.cancel_reason, job.serve_idle)
         return asyncio.ensure_future(self._store(job, status, value))
 
     def _publish(self, job: RadiusJob) -> Any:
@@ -845,6 +874,21 @@ class RadiusJobs(RadiusCache):
         else:
             self._retire_serve()
 
+    async def retire_serve(self) -> None:
+        """Batch 2: ``release_serve()``, then waits until every warm worker that is not computing has exited, so its
+        memory is free (at most ``3 * kill_after`` seconds each: its input is closed, SIGTERM and SIGKILL follow). For
+        work outside the permit that counts the machine's memory first, such as a personal head's build."""
+        self.release_serve()
+        for worker in list(self._serve_workers):
+            if not worker.busy:
+                await worker.wait_closed()
+
+    def idle_serve_bytes(self) -> int:
+        """Batch 2: the memory of the warm workers that are not computing, what ``retire_serve()`` frees: the last
+        peak resident memory each reported (``SERVE_RSS_LIMIT`` for one that reported none)."""
+        return sum(SERVE_RSS_LIMIT if worker.rss_peak_bytes is None else worker.rss_peak_bytes
+                   for worker in self._serve_workers if not worker.busy and not worker.closed)
+
     def serve_fingerprint(self) -> Optional[str]:
         """What a warm worker must still match: the code identity, the runtime, the data-prior files and the bank
         and admission pointers (raw bytes; a missing file is ``None``); ``None`` when one cannot be read otherwise,
@@ -864,13 +908,16 @@ class RadiusJobs(RadiusCache):
         except Exception:  # noqa: BLE001 - an input that cannot be read: a fresh worker reports it
             return None
 
-    def _claim_serve(self) -> bool:
-        """Whether the next job can take the idle warm worker: it runs and its fingerprint is still the inputs'."""
+    def _claim_serve(self, job: RadiusJob) -> bool:
+        """Whether ``job`` can take the idle warm worker: it runs, its fingerprint is still the inputs' and it has
+        computed with no data prior other than the job's (batch 2: the engine of each prior stays in the process)."""
         worker = self._serve
         if worker is None or not worker.usable or worker.busy or worker.retire_after:
             return False
         fingerprint = self.serve_fingerprint()
-        if fingerprint is None or fingerprint != worker.fingerprint:
+        prior = _prior_text(job.request)
+        if (fingerprint is None or fingerprint != worker.fingerprint
+                or (prior is not None and worker.data_prior is not None and prior != worker.data_prior)):
             self._retire_serve()
             return False
         self._cancel_idle()
@@ -889,6 +936,9 @@ class RadiusJobs(RadiusCache):
             worker.fingerprint = fingerprint
             self._serve_workers.add(worker)
             self._serve = worker
+        prior = _prior_text(job.request)
+        if prior is not None:
+            worker.data_prior = prior
         handle = worker.request(job.request, timeout=self.timeout_ms / 1000, max_output_bytes=MAX_OUTPUT_BYTES,
                                 **callbacks)
         job.serve_worker = worker
@@ -898,8 +948,8 @@ class RadiusJobs(RadiusCache):
             del self._serve_info[next(iter(self._serve_info))]
         return handle
 
-    def _after_serve(self, worker: ServeWorker, keep: bool) -> None:
-        """A warm worker's job has ended: it waits for the next one, or is retired."""
+    def _after_serve(self, worker: ServeWorker, keep: bool, idle: float) -> None:
+        """A warm worker's job has ended: it waits ``idle`` seconds for the next one, or is retired."""
         exhausted = ((worker.rss_peak_bytes is not None and worker.rss_peak_bytes > SERVE_RSS_LIMIT)
                      or worker.served >= SERVE_REQUEST_LIMIT)
         if (not keep or exhausted or worker.retire_after or self.disposed or worker is not self._serve
@@ -910,17 +960,35 @@ class RadiusJobs(RadiusCache):
                 worker.retire()
             return
         self._cancel_idle()
-        self._serve_idle = asyncio.get_running_loop().call_later(self.serve_idle_seconds, self._idle_expired, worker)
+        loop = asyncio.get_running_loop()
+        self._serve_idle = loop.call_later(idle, self._idle_expired, worker)
+        self._serve_watch = loop.call_later(SERVE_WATCH_SECONDS, self._watch, worker)
 
     def _idle_expired(self, worker: ServeWorker) -> None:
         self._serve_idle = None
         if worker is self._serve and not worker.busy:
             self._retire_serve()
 
+    def _watch(self, worker: ServeWorker) -> None:
+        """Batch 2: an idle warm worker gives the machine up once another kind of job holds the permit (a coordinate
+        evaluation, an edit, a signal simulation), the slot is paused or ``memory_wanted()`` (a personal head's build
+        runs); else it looks again later. The permit this service holds itself (``submitting``, ``active``) does not
+        count."""
+        self._serve_watch = None
+        if worker is not self._serve or worker.busy:
+            return
+        slot = self.execution_slot
+        if (slot.paused or (slot.busy and self.active is None and not self.submitting)
+                or (self.memory_wanted is not None and self.memory_wanted())):
+            self._retire_serve()
+            return
+        self._serve_watch = asyncio.get_running_loop().call_later(SERVE_WATCH_SECONDS, self._watch, worker)
+
     def _cancel_idle(self) -> None:
-        if self._serve_idle is not None:
-            self._serve_idle.cancel()
-            self._serve_idle = None
+        for timer in (self._serve_idle, self._serve_watch):
+            if timer is not None:
+                timer.cancel()
+        self._serve_idle = self._serve_watch = None
 
     def _retire_serve(self) -> None:
         worker, self._serve = self._serve, None
@@ -938,3 +1006,10 @@ class RadiusJobs(RadiusCache):
 def _same_status(status: Any) -> bool:
     """``['completed', 'no_layout'].includes(status)``."""
     return isinstance(status, str) and status in DONE
+
+
+def _prior_text(request: Any) -> Optional[str]:
+    """``JSON.stringify`` of a request's data prior, ``None`` for the area prior (batch 2: the prior whose engine a
+    warm worker builds)."""
+    prior = _member(request, 'data_prior') if isinstance(request, Mapping) else None
+    return jsjson.stringify(prior) if js_truthy(prior) else None

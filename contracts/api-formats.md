@@ -397,12 +397,14 @@ states include `queued`, `running`, `cancelling`, `completed`, `failed`,
 connection state is tracked separately from these backend states. The extraction
 does not merge the result formats or rewrite historical records.
 
-A radius task run by the warm worker of a sweep (plan 0005 slice 11, Python
-only) has the same job record with one member more, `worker: {mode: "serve",
-reused, served}` (`reused` when its process had already computed a request,
-`served` the request's ordinal in that process), and its first message is
-`复用已加载的本地前向矩阵` when reused. Every other radius task's record is
-unchanged. The result is that of a worker started for the request alone except
+A radius task run by the warm worker (Python only: since plan 0005 slice 11 a
+sweep's runs, and since 0.3.0 every search on the Ernie head) has the same job
+record with one member more, `worker: {mode: "serve", reused, served}`
+(`reused` when its process had already computed a request, `served` the
+request's ordinal in that process), and its first message is
+`复用已加载的本地前向矩阵` when reused; a reused task has no loading events. A
+search on another head, every task of `eeglayoutlab search` and every Node task
+keep the record of before. The result is that of a worker started for the request alone except
 `elapsed_seconds`, `total_elapsed_seconds` and
 `diagnostics.dictionary_margin_proxy.elapsed_seconds`.
 

@@ -349,13 +349,18 @@ class ComputeHost:
 
     def _personal_head_service(self) -> 'PersonalHeadService':
         """The personal heads of the workspace (``W/heads``) over the root and the native interpreter, on the running
-        loop (their recovery starts at once)."""
+        loop (their recovery starts at once). Batch 2: a build, and a listing short of memory by what they hold, first
+        retire the radius search's idle warm processes; while a build runs, a search keeps none."""
         from ..personal_heads import PersonalHeadService
 
-        runtime = self._runtime
-        assert runtime is not None
-        return PersonalHeadService(runtime.repository_root, runtime.native_python, self.config.user.workspace,
-                                   cache_only=self.config.cache_only, **self.personal_head_options)
+        runtime, radius = self._runtime, self.radius
+        assert runtime is not None and radius is not None
+        service = PersonalHeadService(runtime.repository_root, runtime.native_python, self.config.user.workspace,
+                                      cache_only=self.config.cache_only,
+                                      **{'release_memory': radius.retire_serve, 'held_memory': radius.idle_serve_bytes,
+                                         **self.personal_head_options})
+        radius.memory_wanted = lambda: service.active is not None
+        return service
 
     def _admit(self) -> None:
         """Node's ``admit`` (local-compute-server.mjs:445-449) without the resource gate (R2): a study write that

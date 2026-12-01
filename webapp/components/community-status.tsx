@@ -7,7 +7,7 @@ import { RuntimeMessage } from './runtime-message';
 import { activeTaskLink, completedTaskLink, type ExperimentReceipt } from '@/lib/records-catalog';
 import { downloadExperimentReceipt } from './catalog-experiment-details';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { fetchCommunityStatus, type CommunityStatus } from './community-status-model';
+import { fetchCommunityStatus, pollWhileVisible, type CommunityStatus } from './community-status-model';
 import {
   ApiError, cancelTask, isServiceUnreachable, readTask, SERVICE_CONNECTION_EVENT, SERVICE_UNREACHABLE_MESSAGE, SESSION_REOPEN_MESSAGE,
 } from '@/client/task-client';
@@ -25,8 +25,9 @@ export type Offline = 'loading' | 'expired' | 'unreachable' | 'failed' | null;
 /** The reopen advice for a tab whose service has ended, else null. */
 export const reopenMessage = (offline: Offline) =>
   offline === 'expired' ? SESSION_REOPEN_MESSAGE : offline === 'unreachable' ? SERVICE_UNREACHABLE_MESSAGE : null;
-/** The workspace's latest tasks, refreshed every 15 s and at once when a request of the page finds the session ended
- * or no server (SERVICE_CONNECTION_EVENT); shared by the header indicator and the workspace home. */
+/** The workspace's latest tasks, refreshed every 15 s while the page is visible, at once when it becomes visible
+ * again (a hidden page is not read: pollWhileVisible) and when a request of the page finds the session ended or no
+ * server (SERVICE_CONNECTION_EVENT); shared by the header indicator and the workspace home. */
 export function useTaskStatus() {
   const [status, setStatus] = useState<Status | null>(null);
   const [offline, setOffline] = useState<Offline>('loading');
@@ -47,12 +48,11 @@ export function useTaskStatus() {
       } finally { inflight = false; }
     };
     void refresh();
-    const timer = setInterval(() => { void refresh(); }, 15000);
-    document.addEventListener('visibilitychange', refresh);
+    const stopPolling = pollWhileVisible(() => { void refresh(); });
     window.addEventListener(SERVICE_CONNECTION_EVENT, refresh);
     return () => {
-      stopped = true; clearInterval(timer);
-      document.removeEventListener('visibilitychange', refresh); window.removeEventListener(SERVICE_CONNECTION_EVENT, refresh);
+      stopped = true; stopPolling();
+      window.removeEventListener(SERVICE_CONNECTION_EVENT, refresh);
     };
   }, []);
   const act = async (task: Task, cancel: boolean) => {

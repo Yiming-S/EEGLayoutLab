@@ -670,7 +670,7 @@ def test_a_real_worker_process_completes_through_the_transport(tmp_path):
     write(root, WORKER_SCRIPT, WORKER % {'names': list(WORKER_ENV), 'result': jsjson.stringify(result)})
 
     async def scenario():
-        jobs = RadiusJobs(str(root), sys.executable, get_identity=lambda: {}, timeout_ms=60000)
+        jobs = RadiusJobs(str(root), sys.executable, get_identity=lambda: {}, timeout_ms=60000, serve_searches=False)
         first = await jobs.submit(REQUEST)
         assert isinstance(jobs.active_pid(), int)
         pid = jobs.active_pid()

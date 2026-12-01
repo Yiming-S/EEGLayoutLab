@@ -686,6 +686,70 @@ def test_build_is_refused_by_requirements_and_in_cache_only_mode(tmp_path):
     run(scenario())
 
 
+def test_idle_warm_search_processes_are_not_counted_against_a_build(tmp_path):
+    """Batch 2: a radius search's warm process idles up to 2 minutes after the search, and the available memory leaves
+    out what it holds. A build retires it (and waits) before it counts; a listing does when the memory row is its only
+    failing row and that memory could make it pass, then counts again; otherwise the process stays for the next
+    search."""
+    bench = Bench(tmp_path)
+    state: dict[str, Any] = {'total': 49.0, 'held': 2 * ph.GIB, 'disk': True}
+    events: list[str] = []
+
+    class Memory(FakeRequirements):
+        def rows(self, cache_only: bool = False) -> list[dict]:
+            events.append('rows')
+            available = state['total'] - state['held'] / ph.GIB
+            rows = [{'id': 'memory', 'ok': False, 'value': available, 'message': ph.R5.format(f'{available:.1f}')}
+                    if row['id'] == 'memory' and available < ph.MEMORY_REQUIRED_GIB else row
+                    for row in super().rows(cache_only)]
+            return [row if row['id'] != 'disk' or state['disk'] else
+                    {'id': 'disk', 'ok': False, 'value': 1.0, 'message': ph.R6.format('1.0')} for row in rows]
+
+    async def release() -> None:
+        events.append('release')
+        state['held'] = 0
+
+    bench.requirements = Memory()
+
+    async def listed(service: PersonalHeadService) -> dict:
+        events.clear()
+        status, body = await call(service, 'GET', PREFIX)
+        assert status == 200, body
+        return next(row for row in body['requirements'] if row['id'] == 'memory')
+
+    async def scenario():
+        service = bench.service(release_memory=release, held_memory=lambda: state['held'])
+        # 47.0 GiB available, 2 GiB in the idle process: retired, counted again.
+        assert (await listed(service))['ok'] and events == ['rows', 'release', 'rows'] and state['held'] == 0
+        # 38.0 GiB: the process could not make it pass, so it stays.
+        state.update(total=40.0, held=2 * ph.GIB)
+        assert (await listed(service))['value'] == 38.0 and events == ['rows'] and state['held']
+        # Another row fails too, or no process holds anything: nothing is retired.
+        state.update(total=49.0, disk=False)
+        assert not (await listed(service))['ok'] and events == ['rows'] and state['held']
+        state.update(disk=True, held=0)
+        state['total'] = 47.0
+        assert not (await listed(service))['ok'] and events == ['rows']
+        # A build retires the process before it counts, also when the memory suffices with it.
+        id = await draft(service)
+        state.update(total=60.0, held=2 * ph.GIB, disk=False)
+        events.clear()
+        assert await start(service, id) == (409, {'error': ph.R6.format('1.0'), 'code': 'compute_busy'})
+        assert events == ['release', 'rows'] and state['held'] == 0
+        await service.aclose()
+        # A service without the hooks (the default) retires nothing.
+        state.update(total=49.0, held=2 * ph.GIB, disk=True)
+        service = bench.service()
+        assert not (await listed(service))['ok'] and events == ['rows']
+        await service.aclose()
+        # Cache-only: the service row fails as well.
+        service = bench.service(cache_only=True, release_memory=release, held_memory=lambda: state['held'])
+        assert not (await listed(service))['ok'] and events == ['rows']
+        await service.aclose()
+
+    run(scenario())
+
+
 # --- The build ------------------------------------------------------------------------------------------------------
 
 def package_calls(bench: Bench) -> list[list[str]]:
@@ -1228,4 +1292,11 @@ def test_routes_claim_the_prefix_and_answer_404_until_the_service_starts(tmp_pat
         answer = client.get(PREFIX)
         assert answer.status_code == 200 and answer.json()['heads'][0]['id'] == id
         assert app.compute.personal_heads is not None
+        # Batch 2: the radius search's idle warm processes give way to a build (test_serve_worker.py).
+        heads, radius = app.compute.personal_heads, app.compute.radius
+        assert heads.release_memory == radius.retire_serve and heads.held_memory == radius.idle_serve_bytes
+        assert radius.memory_wanted() is False
+        heads.active = object()
+        assert radius.memory_wanted() is True
+        heads.active = None
     assert app.compute.personal_heads.closed

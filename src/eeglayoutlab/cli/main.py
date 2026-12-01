@@ -31,6 +31,8 @@ Starts the local service for one workspace (design 0001, decision 6):
   a crash left a spawn whose outcome is unknown (a receipt with ``starting`` and no worker) or the pid of a worker
   that blocks dispatch while a process with that pid lives, once the person has checked that no worker of the
   earlier run is still computing.
+- **Library warm-up** (batch 2): once the service has started, one library listing runs in a background thread
+  (``ServiceConfig.warm_library``), so the first page that lists the library finds the records read.
 
 The service stops on SIGINT or SIGTERM: the runtime file is removed at once, so that a second ``serve`` during the
 graceful shutdown waits for the lock instead of opening an instance that no longer answers. The handlers are
@@ -298,7 +300,7 @@ def _run(workspace: Workspace, root: str, static: str, port: int, browser: bool,
                 return _fail(f'cannot write {workspace.runtime_path}: {error.strerror}')
             config = ServiceConfig(root=root, port=bound, tokens=tokens, user=workspace.user_context(root),
                                    static_dir=static, docs_dir=docs, cache_only=cache_only,
-                                   clear_interrupted=clear_interrupted)
+                                   clear_interrupted=clear_interrupted, warm_library=True)
             app = create_app(config)
             apps.append(app)
             server = Server(uvicorn.Config(

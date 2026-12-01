@@ -4,13 +4,18 @@
 The record's bytes enter keys built on it (the editor's parent digest, reception v2's ``record_provenance``), so
 it is built member by member in Node's order. ``provenance.design_result`` holds the literal path
 ``results/v2/design_evaluation_jobs/<id>/cache.json`` (plan B20) and the SHA-256 of the file's exact bytes.
+
+Known differences from Node, none of which reaches a key: ``reception_layouts`` reads the pointer and the reference
+report once per call, not once per evaluation (each evaluation that reads them still fails with its own warning when
+they do not check), and keeps each evaluation's row by its file's full stamp (``_read_stamp``) and the report's
+SHA-256, so an unchanged evaluation is not read again (Node rebuilds every one, :120); a failure is never kept.
 """
 from __future__ import annotations
 
 import errno
 import hashlib
 import math
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from ..schemas import jsjson
 from ..schemas.layout_key import layout_key
@@ -39,6 +44,13 @@ class HashArgumentError(TypeError):
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _read_stamp(info: Any) -> tuple:
+    """The full stamp a memo of a file's reading is kept by: a write, ``chmod``, ``chown``, ACL change or replacement
+    moves it where the modification time and size stay (the fields of ``runtime_digest._stamp``)."""
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid, info.st_size, info.st_mtime_ns,
+            info.st_ctime_ns)
 
 
 def _hash_json(value: Any) -> str:
@@ -127,6 +139,10 @@ def _read_pointer(root: str, relative: str) -> Any:
 # and checks the report, but its 4.8 MB are parsed once per report, not once per record. Swapped whole (one tuple),
 # so threads share it without a lock.
 _reference_memo: Optional[tuple[str, Any]] = None
+# The rows of ``reception_layouts`` by (root, store root), then by key: (the record file's ``_read_stamp``, the
+# reference report's SHA-256, or ``None`` for a record that returns before reading it, the row or ``None``). Each
+# root's table is swapped whole at the end of a call, so threads share it without a lock.
+_layout_rows: dict[tuple, dict[str, tuple]] = {}
 
 
 def _copy(value: Any) -> Any:
@@ -211,6 +227,28 @@ def design_reception_record(root: str, id: Any, store: Optional[RecordStore] = N
     Raises ``DesignRecordError`` (Node's messages) for a record that fails its checks, and Node's system errors
     (``node_message`` writes their text) for an unreadable record or reference report.
     """
+    return _design_record(root, id, store, conditions, with_layout_key, lambda: _reference(root))
+
+
+def _reference(root: str) -> tuple[str, Any]:
+    """The checked strict-area report of the pointer: ``(its SHA-256, baseline.reference_xyz_mm)``. Raises Node's
+    errors for a pointer or report that cannot be read or does not check."""
+    pointer = _read_pointer(root, STRICT_AREA_POINTER)
+    report_path = _member(pointer, 'report')
+    if not isinstance(report_path, str):  # path.join's check
+        raise nodepath.InvalidArgTypeError(
+            f'The "path" argument must be of type string. Received {received(report_path)}')
+    report = read_file(nodepath.join(root, report_path))
+    digest = _sha256(report)
+    if not _same(digest, _member(pointer, 'sha256')):
+        raise DesignRecordError('参照坐标报告校验失败')
+    return digest, _reference_xyz(report, digest)
+
+
+def _design_record(root: str, id: Any, store: Optional[RecordStore], conditions: bool, with_layout_key: bool,
+                   reference: Callable[[], tuple[str, Any]]) -> Optional[dict]:
+    """``design_reception_record`` whose reference report, once the record needs it, is ``reference()``
+    (``_reference``'s value)."""
     if not (isinstance(id, str) and KEY.fullmatch(id)):
         return None
     store = store or RecordStore(root)
@@ -248,16 +286,7 @@ def design_reception_record(root: str, id: Any, store: Optional[RecordStore] = N
     variant = len(condition) > 0
     if variant and not conditions:
         return None
-    pointer = _read_pointer(root, STRICT_AREA_POINTER)
-    report_path = _member(pointer, 'report')
-    if not isinstance(report_path, str):  # path.join's check
-        raise nodepath.InvalidArgTypeError(
-            f'The "path" argument must be of type string. Received {received(report_path)}')
-    report = read_file(nodepath.join(root, report_path))
-    digest = _sha256(report)
-    if not _same(digest, _member(pointer, 'sha256')):
-        raise DesignRecordError('参照坐标报告校验失败')
-    baseline = _reference_xyz(report, digest)
+    baseline = reference()[1]
     design = raw_request['design']
     nominal = r['nominal']
     scores = [_member(nominal, key) for key in ('field_relative', 'sensitivity_tail', 'localization_relative')]
@@ -326,18 +355,67 @@ def reception_layouts(library: Any) -> dict:
                and (not js_truthy(_option(record.get('request'), 'electrode_count'))
                     or _k_search(record))]
     warnings = list(listed['warnings'])
-    for key in library.store.keys('design'):
+    root, store = library.root, library.store
+    table = (root, getattr(store, 'root', root))
+    kept, rows = _layout_rows.get(table, {}), {}
+    outcome: list = []
+
+    def reference() -> tuple[str, Any]:
+        """``_reference(root)``, read once per call: a failure fails each record that reads it, as before."""
+        if not outcome:
+            try:
+                outcome.append((True, _reference(root)))
+            except Exception as error:  # noqa: BLE001 - raised again for each record
+                outcome.append((False, error))
+        ok, value = outcome[0]
+        if not ok:
+            raise value
+        return value
+
+    for key in store.keys('design'):
         try:
-            record = design_reception_record(library.root, key, library.store)
-            count = len(record['layout']['xyzMm']) if record else 0
-            if record and K_MIN <= count <= 64:
-                row = summary(record)
-                if count < 64:  # as the library's row of such an evaluation (jobs.library._design_listing)
-                    row['electrode_count'] = count
+            row = _layout_row(root, key, store, kept, rows, reference)
+            if row is not None:
                 records.append(row)
         except Exception as error:  # noqa: BLE001 - every failure is a warning in Node
             warnings.append(f'一条坐标评价记录未载入：{node_message(error)}')
+    _layout_rows[table] = rows
     return {**listed, 'records': records, 'warnings': warnings}
+
+
+def _layout_row(root: str, key: str, store: Any, kept: dict, rows: dict,
+                reference: Callable[[], tuple[str, Any]]) -> Optional[dict]:
+    """The row ``reception_layouts`` lists for the saved evaluation ``key``, or ``None``: ``design_reception_record``
+    under the default protocol, kept (in ``rows``) by the full stamp of its file, taken before it is read, and the
+    SHA-256 of the report it read, if any. A kept row is given again, as a copy, while the file keeps that stamp
+    and the report that digest (the report is still checked); a failure is not kept."""
+    try:
+        info = stat(store.contained(store.path('design', key, 'cache.json')))
+    except Exception:  # noqa: BLE001 - the build reads the file again and answers or raises as before
+        info = None
+    stamp = None if info is None else _read_stamp(info)
+    entry = kept.get(key)
+    if stamp is not None and entry is not None and entry[0] == stamp and (
+            entry[1] is None or reference()[0] == entry[1]):
+        rows[key] = entry
+        return _copy(entry[2])
+    digests = []
+
+    def read() -> tuple[str, Any]:
+        value = reference()
+        digests.append(value[0])
+        return value
+
+    record = _design_record(root, key, store, False, False, read)
+    count = len(record['layout']['xyzMm']) if record else 0
+    row = None
+    if record and K_MIN <= count <= 64:
+        row = summary(record)
+        if count < 64:  # as the library's row of such an evaluation (jobs.library._design_listing)
+            row['electrode_count'] = count
+    if stamp is not None:
+        rows[key] = (stamp, digests[0] if digests else None, _copy(row))
+    return row
 
 
 def _k_search(record: dict) -> bool:

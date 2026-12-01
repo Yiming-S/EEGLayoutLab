@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { COMMUNITY_STATUS_PATH, REQUEST_TIMEOUT_MS, fetchCommunityStatus, readCommunityStatus } from '../components/community-status-model.ts';
+import { COMMUNITY_STATUS_PATH, REQUEST_TIMEOUT_MS, STATUS_INTERVAL_MS, fetchCommunityStatus, pollWhileVisible, readCommunityStatus } from '../components/community-status-model.ts';
 import { ApiError, isServiceUnreachable, SERVICE_CONNECTION_EVENT, SERVICE_UNREACHABLE_MESSAGE, SESSION_REOPEN_MESSAGE } from '../client/task-client.ts';
 
 // GET /api/community/status of the Python service's workspace queue; the legacy Node host adds a visitor count.
@@ -113,4 +113,44 @@ void test('the component reads the status through the model and shows no visitor
   // Task actions go through the task client, which sends the session token and reads an expired session.
   assert.match(component, /cancelTask</); assert.match(component, /readTask</);
   assert.doesNotMatch(component, /fetch\(/);
+});
+
+void test('the task menu reads the status every 15 s only while its page is visible, and at once when it shows again', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  const show = hidden => { page.hidden = hidden; page.dispatchEvent(new Event('visibilitychange')); };
+  let reads = 0;
+  const stop = pollWhileVisible(() => { reads++; }, page);
+  assert.equal(STATUS_INTERVAL_MS, 15000);
+  t.mock.timers.tick(15000);
+  assert.equal(reads, 1);
+  // A hidden page is not read, however long it stays hidden; hiding it reads nothing either.
+  show(true);
+  t.mock.timers.tick(10 * 60000);
+  assert.equal(reads, 1);
+  // Shown again: one read at once, then every 15 s from then on.
+  t.mock.timers.tick(7000);
+  show(false);
+  assert.equal(reads, 2);
+  t.mock.timers.tick(14999);
+  assert.equal(reads, 2);
+  t.mock.timers.tick(1);
+  assert.equal(reads, 3);
+  stop();
+  t.mock.timers.tick(60000);
+  show(true); show(false);
+  assert.equal(reads, 3);
+  // A page that starts hidden is first read when it is shown.
+  const later = pollWhileVisible(() => { reads++; }, Object.assign(page, { hidden: true }));
+  t.mock.timers.tick(60000);
+  assert.equal(reads, 3);
+  show(false);
+  t.mock.timers.tick(15000);
+  assert.equal(reads, 5);
+  later();
+  // The hook starts it with its first read and stops it on unmount.
+  const component = readFileSync(new URL('../components/community-status.tsx', import.meta.url), 'utf8');
+  assert.match(component, /void refresh\(\);\n\s*const stopPolling = pollWhileVisible\(\(\) => \{ void refresh\(\); \}\);/);
+  assert.match(component, /stopped = true; stopPolling\(\);/);
+  assert.doesNotMatch(component, /setInterval|visibilitychange/);
 });

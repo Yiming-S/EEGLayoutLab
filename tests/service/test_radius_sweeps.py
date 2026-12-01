@@ -177,10 +177,13 @@ def test_capacity_and_invalid_runs_are_not_submitted_and_the_preview_writes_noth
                 sweeps.NONE_RUNNABLE)
 
 
-def test_a_user_task_waits_for_at_most_one_sweep_run(site):
+@pytest.mark.parametrize('serve_searches', [True, False])
+def test_a_user_task_waits_for_at_most_one_sweep_run(site, serve_searches):
+    """Batch 2: the user's search is computed by the sweep's warm worker too; with ``serve_searches`` off it runs its
+    own worker, which retires the warm one (slice 11)."""
     root, workspace = site
     set_plan(root, {'8/30': 'hold'}, hold=1.0)
-    with sweep_serving(root, workspace) as (app, client):
+    with sweep_serving(root, workspace, radius_options={'serve_searches': serve_searches}) as (app, client):
         id = create(client, sweep_body())['id']
         current_running(client, id)
         refusal(post(client, SWEEPS, sweep_body()), 409, sweeps.ACTIVE)
@@ -197,11 +200,19 @@ def test_a_user_task_waits_for_at_most_one_sweep_run(site):
             time.sleep(0.01)
         done = body(client.get(f'{SWEEPS}/{id}'))['sweep']
         assert done['status'] == 'completed'
-        # The one-shot task ran between run 0 and run 1 and retired the warm worker.
-        assert [run['worker_reused'] for run in done['runs']] == [False, False, True, True]
         events = [entry['event'] for entry in worker_log(root)]
-        assert events[:4] == ['spawn', 'request', 'eof', 'oneshot'] or events[:4] == ['spawn', 'request', 'oneshot',
-                                                                                        'eof']
+        if serve_searches:
+            # The user's task ran between run 0 and run 1 in the same warm worker.
+            assert [run['worker_reused'] for run in done['runs']] == [False, True, True, True]
+            wait_until(lambda: worker_log(root)[-1]['event'] == 'eof')
+            log = worker_log(root)
+            assert [entry['event'] for entry in log] == ['spawn'] + ['request'] * 5 + ['eof']
+            assert len({entry['pid'] for entry in log}) == 1 and log[2]['request'] == USER_REQUEST
+        else:
+            # The one-shot task ran between run 0 and run 1 and retired the warm worker.
+            assert [run['worker_reused'] for run in done['runs']] == [False, False, True, True]
+            assert events[:4] == ['spawn', 'request', 'eof', 'oneshot'] or events[:4] == ['spawn', 'request',
+                                                                                            'oneshot', 'eof']
         tasks = {task['id']: task for task in queue_file(workspace)['tasks']}
         assert tasks[user_id]['finished_at'] <= tasks[done['runs'][1]['receipt_id']]['finished_at']
 

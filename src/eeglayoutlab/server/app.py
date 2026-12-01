@@ -19,7 +19,9 @@ The ASGI lifespan starts the job services (``routes.compute.ComputeHost``: the w
 ``W/studies`` with their restart recovery, the projects in ``W/projects``, the radius sweeps in ``W/sweeps`` and the
 personal heads in ``W/heads``) and stops them on shutdown in Node's order (a personal head's build first: its process
 group is killed and the build recorded as interrupted); a queue file that cannot be used fails the startup
-(``lifespan.startup.failed``) and stays as it was.
+(``lifespan.startup.failed``) and stays as it was. With ``ServiceConfig.warm_library`` (``eeglayoutlab serve``), once
+the startup is complete, one library listing runs in a background thread (``Service._warm_library``), so that the
+first listing a page asks for finds the records read.
 
 The transport follows the route that serves the Node host's job submissions (``communityMiddleware`` in
 webapp/server/community-queue.mjs), so the interface sees the same answers:
@@ -40,6 +42,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import logging
 import re
+import threading
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional
 
 from fastapi import FastAPI, Request, Response
@@ -114,6 +117,11 @@ class ServiceConfig:
     clear_interrupted: bool = False
     """``eeglayoutlab serve --clear-interrupted``: spawn intents and worker pids of an interrupted run no longer block
     dispatch."""
+    warm_library: bool = False
+    """``eeglayoutlab serve``: one library listing in a background thread once the service has started
+    (``Service._warm_library``). Off by default: the tests run the application in process (Starlette's
+    ``TestClient`` runs its lifespan), where a listing at a moment of its own would race their reads and file
+    changes."""
 
 
 def json_response(status: int, value: Any) -> Response:
@@ -278,6 +286,7 @@ class Service:
         self.static = StaticExport(config.static_dir)
         self.docs = DocsSite(config.docs_dir)
         self.access = AccessControl(self._route, config.tokens, config.port)
+        self._stopping = threading.Event()
 
     async def _route(self, scope: Any, receive: Any, send: Any) -> None:
         path = raw_path(scope)
@@ -309,7 +318,10 @@ class Service:
                     await send({'type': 'lifespan.startup.failed', 'message': ''})
                     raise
                 await send({'type': 'lifespan.startup.complete'})
+                if self.config.warm_library:
+                    self._warm_library()
             elif message['type'] == 'lifespan.shutdown':
+                self._stopping.set()
                 try:
                     await self.compute.close()
                 except Exception as error:  # noqa: BLE001 - logged; the process exits anyway
@@ -318,6 +330,33 @@ class Service:
                     return
                 await send({'type': 'lifespan.shutdown.complete'})
                 return
+
+    def _warm_library(self) -> Optional[threading.Thread]:
+        """One library listing in a daemon thread, started once the startup is complete: the first listing reads
+        every saved record (some 4 s on a large root), which the first page would otherwise wait for. It is the
+        listing route's reading (``routes.library.LibraryRoutes.listing``) without its answer. ``Library`` runs its
+        calls one at a time, so a request that comes meanwhile waits for it, then lists from what it has read. It
+        writes nothing, and a failure is left to the page's own request to report. A daemon thread never keeps the
+        process alive; a shutdown that has begun skips what is left of it. Returns the thread, or ``None`` when the
+        library routes are not wired."""
+        library = self.compute.library
+        if library is None:
+            return None
+
+        def warm() -> None:
+            try:
+                if self._stopping.is_set():
+                    return
+                built = library()
+                built.list()
+                if not self._stopping.is_set():
+                    built.annotations.list()
+            except Exception:  # noqa: BLE001 - the page's own request reports it
+                pass
+
+        thread = threading.Thread(target=warm, name='library-warm-up', daemon=True)
+        thread.start()
+        return thread
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if scope['type'] == 'lifespan':

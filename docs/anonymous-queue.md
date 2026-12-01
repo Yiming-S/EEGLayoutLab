@@ -11,8 +11,9 @@ computations. Open it to see the recent tasks, queue positions, cancellation
 controls and downloadable results. Refreshing a page does not delete a task.
 
 The interface reads these counts from `GET /api/community/status` every 15
-seconds, when the page becomes visible, and at once when a request of the page
-finds the session ended or no service. It shows no visitor count and sends no
+seconds while the page is visible (a hidden page is not read), once when the
+page becomes visible again, and at once when a request of the page finds the
+session ended or no service. It shows no visitor count and sends no
 heartbeat, on either host: the Node host's `online_visitors` and its
 `POST /api/community/heartbeat` are no longer used, so that host's visitor count
 and visit log do not see the current interface. An unavailable service displays

@@ -26,6 +26,12 @@ to the step's process group and ``SIGKILL`` 20 s later; a shutdown does the same
 ``running`` or ``cancelling`` becomes ``failed`` (``interrupted``) or ``cancelled``, after its process group is killed
 when it is still alive on this boot and names P. Builds never restart by themselves; a ready head never changes.
 
+Memory (batch 2). A radius search's process stays warm for up to 2 minutes after the search (``jobs.radius``), about
+1 to 2 GiB that the available memory then leaves out. A build retires such idle processes, and waits for their exit,
+before it counts the memory (``release_memory``); a listing does so when the memory row is its only failing row and
+their memory (``held_memory``) could make it pass, and counts again. Otherwise a listing leaves them for the next
+search. While a build runs, a search keeps no warm process (``RadiusJobs.memory_wanted``, set by the host).
+
 HTTP (``{error, code}`` with the application's codes; a query is 400, another method 405):
 ``GET /api/personal-heads`` (requirements, the active head and every head, newest first), ``POST`` (``{label}``),
 ``GET|PATCH|DELETE /<id>``, ``PUT /<id>/scans/t1|t2``, ``DELETE /<id>/scans/t2`` and ``POST /<id>/build|cancel|resume``
@@ -345,7 +351,9 @@ class PersonalHeadService:
     ``rows(cache_only)``); ``commands`` replaces the argv prefixes ``builder`` and ``table``; ``lock_path`` the Mac
     lock; ``clock`` (milliseconds); ``ids`` (a head id); ``limits`` (``heads``, ``record_bytes``, ``upload_bytes``,
     ``decompressed_bytes``); ``poll_seconds``, ``write_seconds`` and ``grace_seconds``; ``boot_id`` and
-    ``group_commands`` (the orphan probes)."""
+    ``group_commands`` (the orphan probes). ``release_memory`` (a coroutine function) and ``held_memory`` (bytes) are
+    the radius search's idle warm processes (the host passes ``RadiusJobs.retire_serve`` and ``idle_serve_bytes``);
+    without them nothing is retired."""
 
     def __init__(self, root: str, python: str, workspace: str, *, cache_only: bool = False,
                  probes: Optional[ph.Probes] = None, requirements: Any = None,
@@ -354,7 +362,9 @@ class PersonalHeadService:
                  limits: Optional[Mapping[str, int]] = None, poll_seconds: float = POLL_SECONDS,
                  write_seconds: float = WRITE_SECONDS, grace_seconds: float = GRACE_SECONDS,
                  boot_id: Optional[Callable[[], Optional[str]]] = None,
-                 group_commands: Optional[Callable[[int], list]] = None):
+                 group_commands: Optional[Callable[[int], list]] = None,
+                 release_memory: Optional[Callable[[], Awaitable[None]]] = None,
+                 held_memory: Optional[Callable[[], int]] = None):
         self.root = root
         self.python = python
         self.workspace = nodepath.resolve(workspace)
@@ -376,6 +386,8 @@ class PersonalHeadService:
         self.grace_seconds = grace_seconds
         self.boot_id = boot_id or kernel_boot_id
         self.group_commands = group_commands or globals()['group_commands']
+        self.release_memory = release_memory
+        self.held_memory = held_memory
         self.active: Optional[_Build] = None
         # Builds that have ended (lock released) whose last record write is still pending: served from memory.
         self._finishing: dict[str, _Build] = {}
@@ -685,8 +697,26 @@ class PersonalHeadService:
             return build.folder, build.record
         return await asyncio.to_thread(self._load_sync, id)
 
+    async def _rows(self, cache_only: bool, build: bool = False) -> list[dict]:
+        """``requirements.rows(cache_only)`` without the idle warm search processes where they decide it: a build
+        retires them first; a listing whose only failing row is the memory, which their memory could make pass,
+        retires them and counts again (the row's value is rounded down to 0.1 GiB)."""
+        if build and self.release_memory is not None:
+            await self.release_memory()
+        rows = await asyncio.to_thread(self.requirements.rows, cache_only)
+        if build or self.release_memory is None or self.held_memory is None:
+            return rows
+        failing = [row for row in rows if not row.get('ok')]
+        if len(failing) != 1 or failing[0].get('id') != 'memory' or not isinstance(failing[0].get('value'), float):
+            return rows
+        held = self.held_memory()
+        if held <= 0 or (failing[0]['value'] + 0.1) * ph.GIB + held < ph.MEMORY_REQUIRED_GIB * ph.GIB:
+            return rows
+        await self.release_memory()
+        return await asyncio.to_thread(self.requirements.rows, cache_only)
+
     async def list(self) -> dict:
-        rows = await asyncio.to_thread(self.requirements.rows, self.cache_only)
+        rows = await self._rows(self.cache_only)
         build = self.active
         memory = {item.id: _view(item.record) for item in (*self._finishing.values(), build) if item is not None}
         heads = await asyncio.to_thread(self._list_sync, memory)
@@ -886,7 +916,7 @@ class PersonalHeadService:
                 raise PersonalHeadError(S1, 409)
             fd = await asyncio.to_thread(self._acquire_sync)
             try:
-                rows = await asyncio.to_thread(self.requirements.rows, False)
+                rows = await self._rows(False, build=True)
                 refusal = ph.first_refusal(rows)
                 if refusal is not None:
                     raise PersonalHeadError(refusal['message'], 409)

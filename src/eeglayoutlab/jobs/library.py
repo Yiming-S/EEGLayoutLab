@@ -27,6 +27,19 @@ Known differences from Node, none of which reaches a key:
   provenance kept from the last read (``verify_inputs`` gets ``{provenance}``, all it reads). A coordinate
   evaluation that lists no row (a perturbation trial, another action) is not rebuilt while its file keeps its full
   stamp either (Node rebuilds it each time, :186).
+- ``get(id)`` refreshes only what that record depends on, where Node's refreshes every record (:219): the offline
+  datasets, both record listings, the code identity and the removals, as ``refresh`` does them, then the steps of
+  that id and of every listed record without a row (``_refresh_for``), so each row is added where and when a full
+  refresh adds it (``list()``'s stable sort keeps that order among the rows its comparator ties on, such as
+  evaluations without ``finished_at`` under one label). The first ``get`` of a process, with no row yet, is thus a
+  full refresh. Each other step reads and writes its own id's row and memos only, so ``get`` answers as after a
+  full refresh and a later ``list()``, which refreshes every record, is unchanged, short of what a long-lived
+  library alone can show: a file rewritten under its old modification time and size, whose kept row may then be
+  another of its versions (as with Node's memo), and a resident record that fails and is read again between two
+  full refreshes, whose row keeps its place where Node's ``get`` drops it and adds it again last (tied rows alone
+  show it). An id in two datasets (never by digest, but a directory can take any name) runs the full refresh.
+  ``editor_records.parents`` reads a radius record's layout from what was kept when its row was built
+  (``layout_shape``) while its file keeps that full stamp.
 - Warning texts carry Node's messages for Node's own errors, V8's for member reads of ``null`` and ``undefined``,
   and libuv's for system errors (``node_message``); a ``SyntaxError`` from a file that is not JSON carries Python's
   message.
@@ -60,7 +73,7 @@ from .design_result import _distinct
 from .head_search import is_head_search
 from .identity import UNDEFINED, IdentityError, JSTypeError, _js_string, _member, _same, js_truthy
 from .radius import RadiusCache
-from .reception_records import _spread, design_reception_record, received, summary
+from .reception_records import _read_stamp, _spread, design_reception_record, received, summary
 from .records import KEY, RecordStore, error_code, node_message, read_file, realpath, stat
 
 __all__ = ['LIBRARY_SCHEMA', 'DATASETS', 'RETENTION', 'INPUT_WARNING', 'LibraryError', 'PathArgumentError',
@@ -138,17 +151,16 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _read_stamp(info: Any) -> tuple:
-    """The full stamp a memo of a file's reading is kept by: a write, ``chmod``, ``chown``, ACL change or replacement
-    moves it where the modification time and size stay (the fields of ``runtime_digest._stamp``)."""
-    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid, info.st_size, info.st_mtime_ns,
-            info.st_ctime_ns)
-
-
 def _inputs_of(cache: dict) -> dict:
     """What ``verify_inputs`` reads of a radius record (``read_cache``'s value): ``{provenance}``."""
     provenance = _member(cache['result'], 'provenance')
     return {} if provenance is UNDEFINED else {'provenance': provenance}
+
+
+def _layout_shape(layout: Any) -> tuple:
+    """What ``editor_records.parents`` reads of a record's layout: whether ``layout?.regionPatchVertexIndices`` is
+    truthy, and ``layout?.xyzMm?.length``."""
+    return js_truthy(_opt(layout, 'regionPatchVertexIndices')), _length(_opt(layout, 'xyzMm'))
 
 
 def _id_for(dataset: str, id: str) -> str:
@@ -555,6 +567,11 @@ class Library:
         # Coordinate evaluations listed without a row (perturbation trials, other actions), by id: their file's
         # ``_read_stamp``.
         self._no_rows: dict[str, tuple] = {}
+        # What ``editor_records.parents`` reads of each resident radius record's layout, by id: (the ``_read_stamp``
+        # of the file its row was built from, ``_layout_shape``).
+        self._layouts: dict[str, tuple] = {}
+        # The ids of each loaded offline dataset (``_refresh_for`` looks for an id in two datasets).
+        self._offline_ids: dict[str, frozenset] = {}
 
     # Node: offline(datasetId, file, convert, digest)
     def _offline(self, dataset_id: str, file: str, convert: Callable[[Any, dict], list], digest: Any = None) -> None:
@@ -574,10 +591,61 @@ class Library:
         for row in rows:
             self.records[row['id']] = row
         self.loaded[dataset_id] = fingerprint
+        self._offline_ids[dataset_id] = frozenset(row['id'] for row in rows)
 
     def refresh(self) -> None:
         """``await refresh()``: reloads what changed and recomputes every radius record's ``compatible``."""
         self.warnings = []
+        self._refresh_offline()
+        directory = self.store.directory('radius')
+        keys = self.store.keys('radius')
+        # Only summary metadata remains resident for the cache; full arrays load on demand.
+        self._forget('cache', set(keys))
+        code = self.radius.get_identity()
+        for key in keys:
+            self._refresh_radius(directory, key, code)
+        coordinate_directory = self.store.directory('design')
+        coordinate_keys = self.store.keys('design')
+        self._forget('design_evaluation', set(coordinate_keys))
+        for key in coordinate_keys:
+            self._refresh_coordinates(coordinate_directory, key)
+
+    def _refresh_for(self, id: str) -> None:
+        """``refresh()`` as far as ``get(id)`` reads it and as far as the order of ``records`` goes: the offline
+        datasets, both listings, the code identity and the removals as ``refresh`` does them, raising what it raises
+        (the coordinate listing comes before the radius steps, which never raise), then, in listing order, the steps
+        of ``id`` and of every listed key without a row (a new record, one that failed, one listed without a row).
+        Those are the steps that add rows, so rows are added at the refresh and in the order a full refresh adds
+        them (a row added at a later one would come after rows added with it); a step that keeps a row leaves it in
+        its place. ``warnings`` then holds this refresh's only; ``list()`` refreshes in full before it reads them.
+
+        A step reads and writes only its own id's row and memos, so the other steps can wait for the next refresh.
+        That holds while no id is in two datasets: an offline dataset that reloads replaces the row of each of its
+        ids, a radius step reads whatever row its key has and a coordinate step keeps any row of its key. Ids are
+        SHA-256 digests of different texts, but a record directory can take any name, so with an id in two
+        datasets every step runs, as in ``refresh``."""
+        self.warnings = []
+        self._refresh_offline()
+        directory = self.store.directory('radius')
+        keys = self.store.keys('radius')
+        known = set(keys)
+        self._forget('cache', known)
+        code = self.radius.get_identity()
+        coordinate_directory = self.store.directory('design')
+        coordinate_keys = self.store.keys('design')
+        coordinates = set(coordinate_keys)
+        shared = not known.isdisjoint(coordinates) or any(
+            not ids.isdisjoint(known) or not ids.isdisjoint(coordinates) for ids in self._offline_ids.values())
+        for key in keys if shared else [key for key in keys if key == id or key not in self.records]:
+            self._refresh_radius(directory, key, code)
+        self._forget('design_evaluation', coordinates)
+        for key in coordinate_keys if shared else [key for key in coordinate_keys
+                                                   if key == id or key not in self.records]:
+            self._refresh_coordinates(coordinate_directory, key)
+
+    def _refresh_offline(self) -> None:
+        """The offline datasets, each reloaded when its file or digest changed; a failure drops the dataset's rows
+        with Node's warning."""
         for dataset in ('offline_radius', 'historical_area', 'strict_area'):
             try:
                 if dataset == 'offline_radius':
@@ -597,98 +665,97 @@ class Library:
                     if row.get('dataset_id') == dataset:
                         del self.records[id]
                 self.loaded.pop(dataset, None)
+                self._offline_ids.pop(dataset, None)
                 label = next(d['label'] for d in DATASETS if d['id'] == dataset)
                 self.warnings.append(f"{label}：{'数据未提供' if error_code(error) == 'ENOENT' else node_message(error)}")
-        directory = self.store.directory('radius')
-        keys = self.store.keys('radius')
-        known = set(keys)
-        # Only summary metadata remains resident for the cache; full arrays load on demand.
+
+    def _forget(self, dataset_id: str, known: set) -> None:
+        """Drops the rows of ``dataset_id`` (``cache`` or ``design_evaluation``) whose key is no longer listed, and
+        their memos."""
         for id, row in list(self.records.items()):
-            if row.get('dataset_id') == 'cache' and id not in known:
+            if row.get('dataset_id') == dataset_id and id not in known:
                 del self.records[id]
-        for id in [id for id in self._inputs if id not in known]:
-            del self._inputs[id]
-        code = self.radius.get_identity()
-        for key in keys:
-            path = nodepath.join(directory, key, 'cache.json')
+        for memo in (self._inputs, self._layouts) if dataset_id == 'cache' else (self._no_rows,):
+            for id in [id for id in memo if id not in known]:
+                del memo[id]
+
+    def _refresh_radius(self, directory: str, key: str, code: dict) -> None:
+        """One radius record: its row, rebuilt when its file changed, and its ``compatible``."""
+        path = nodepath.join(directory, key, 'cache.json')
+        try:
+            info = stat(path)
+            stamp = (info.st_mtime_ns, info.st_size)
+            row = self.records.get(key)
+            if self.loaded.get(key) != stamp or row is None:
+                cache = self.radius.read_cache(key)
+                if not cache:
+                    raise LibraryError('缓存完整性校验未通过')
+                row = self.cache_record(cache, False)
+                keyed = summary(row)
+                key_of_layout = _layout_key(row.get('layout'))
+                if key_of_layout:
+                    keyed['layout_key'] = key_of_layout
+                self.records[key] = keyed
+                self.loaded[key] = stamp
+                self._inputs[key] = (_read_stamp(info), _inputs_of(cache))
+                self._layouts[key] = (_read_stamp(info), _layout_shape(row.get('layout')))
+            row = self.records[key]
+            # The radius cache owns the key formula (code identity, threads and, off macOS, the runtime).
+            request = _member(row, 'request')
             try:
-                info = stat(path)
-                stamp = (info.st_mtime_ns, info.st_size)
-                row = self.records.get(key)
-                if self.loaded.get(key) != stamp or row is None:
+                row['compatible'] = self.radius.identity_for(request, code)[1] == key
+            except IdentityError:
+                # Plan 0005 slice 15: a search on a head this service cannot identify (a personal head of
+                # another workspace, a deleted head or table) stays listed, not compatible, without a warning.
+                if not is_head_search(request):
+                    raise
+                row['compatible'] = False
+            if row['compatible']:
+                # Node reads the record again for the input check (:171); only a file whose full stamp moved is.
+                inputs = self._inputs.get(key)
+                if inputs is None or inputs[0] != _read_stamp(info):
                     cache = self.radius.read_cache(key)
-                    if not cache:
-                        raise LibraryError('缓存完整性校验未通过')
-                    row = self.cache_record(cache, False)
-                    keyed = summary(row)
-                    key_of_layout = _layout_key(row.get('layout'))
-                    if key_of_layout:
-                        keyed['layout_key'] = key_of_layout
-                    self.records[key] = keyed
-                    self.loaded[key] = stamp
-                    self._inputs[key] = (_read_stamp(info), _inputs_of(cache))
-                row = self.records[key]
-                # The radius cache owns the key formula (code identity, threads and, off macOS, the runtime).
-                request = _member(row, 'request')
+                    inputs = (_read_stamp(info), _inputs_of(cache)) if cache else None
+                    if inputs is None:
+                        self._inputs.pop(key, None)
+                    else:
+                        self._inputs[key] = inputs
                 try:
-                    row['compatible'] = self.radius.identity_for(request, code)[1] == key
-                except IdentityError:
-                    # Plan 0005 slice 15: a search on a head this service cannot identify (a personal head of
-                    # another workspace, a deleted head or table) stays listed, not compatible, without a warning.
-                    if not is_head_search(request):
-                        raise
+                    self.radius.verify_inputs(_member(cache, 'result') if inputs is None else inputs[1])
+                except Exception:  # noqa: BLE001
                     row['compatible'] = False
-                if row['compatible']:
-                    # Node reads the record again for the input check (:171); only a file whose full stamp moved is.
-                    inputs = self._inputs.get(key)
-                    if inputs is None or inputs[0] != _read_stamp(info):
-                        cache = self.radius.read_cache(key)
-                        inputs = (_read_stamp(info), _inputs_of(cache)) if cache else None
-                        if inputs is None:
-                            self._inputs.pop(key, None)
-                        else:
-                            self._inputs[key] = inputs
-                    try:
-                        self.radius.verify_inputs(_member(cache, 'result') if inputs is None else inputs[1])
-                    except Exception:  # noqa: BLE001
-                        row['compatible'] = False
-                        self.warnings.append(INPUT_WARNING)
-            except Exception as error:  # noqa: BLE001
-                self.records.pop(key, None)
-                self.loaded.pop(key, None)
-                self._inputs.pop(key, None)
-                if error_code(error) != 'ENOENT':
-                    self.warnings.append(f'一条计算缓存未载入：{node_message(error)}')
-        coordinate_directory = self.store.directory('design')
-        coordinate_keys = self.store.keys('design')
-        known = set(coordinate_keys)
-        for id, row in list(self.records.items()):
-            if row.get('dataset_id') == 'design_evaluation' and id not in known:
-                del self.records[id]
-        for id in [id for id in self._no_rows if id not in known]:
-            del self._no_rows[id]
-        for key in coordinate_keys:
-            try:
-                info = stat(nodepath.join(coordinate_directory, key, 'cache.json'))
-                stamp = (info.st_mtime_ns, info.st_size)
-                # A record without a row returns before the reference report is read: its file alone decides it.
-                if self.loaded.get('coordinates:' + key) == stamp and (
-                        key in self.records or self._no_rows.get(key) == _read_stamp(info)):
-                    continue
-                record = design_reception_record(self.root, key, self.store, conditions=True, with_layout_key=True)
-                if record:
-                    self.records[key] = _design_listing(record)
-                    self._no_rows.pop(key, None)
-                else:
-                    self.records.pop(key, None)
-                    self._no_rows[key] = _read_stamp(info)
-                self.loaded['coordinates:' + key] = stamp
-            except Exception as error:  # noqa: BLE001
-                self.records.pop(key, None)
-                self.loaded.pop('coordinates:' + key, None)
+                    self.warnings.append(INPUT_WARNING)
+        except Exception as error:  # noqa: BLE001
+            self.records.pop(key, None)
+            self.loaded.pop(key, None)
+            self._inputs.pop(key, None)
+            self._layouts.pop(key, None)
+            if error_code(error) != 'ENOENT':
+                self.warnings.append(f'一条计算缓存未载入：{node_message(error)}')
+
+    def _refresh_coordinates(self, directory: str, key: str) -> None:
+        """One saved coordinate evaluation: its row, rebuilt when its file changed."""
+        try:
+            info = stat(nodepath.join(directory, key, 'cache.json'))
+            stamp = (info.st_mtime_ns, info.st_size)
+            # A record without a row returns before the reference report is read: its file alone decides it.
+            if self.loaded.get('coordinates:' + key) == stamp and (
+                    key in self.records or self._no_rows.get(key) == _read_stamp(info)):
+                return
+            record = design_reception_record(self.root, key, self.store, conditions=True, with_layout_key=True)
+            if record:
+                self.records[key] = _design_listing(record)
                 self._no_rows.pop(key, None)
-                if error_code(error) != 'ENOENT':
-                    self.warnings.append(f'一条坐标评价记录未载入：{node_message(error)}')
+            else:
+                self.records.pop(key, None)
+                self._no_rows[key] = _read_stamp(info)
+            self.loaded['coordinates:' + key] = stamp
+        except Exception as error:  # noqa: BLE001
+            self.records.pop(key, None)
+            self.loaded.pop('coordinates:' + key, None)
+            self._no_rows.pop(key, None)
+            if error_code(error) != 'ENOENT':
+                self.warnings.append(f'一条坐标评价记录未载入：{node_message(error)}')
 
     def cache_record(self, cache: dict, compatible: bool) -> dict:
         """``cacheRecord(cache, compatible)``: a radius cache record (``read_cache``'s value) as a library record."""
@@ -762,14 +829,15 @@ class Library:
 
     def get(self, id: Any, *, refresh: bool = True) -> Optional[dict]:
         """``await get(id)``: the full record (with layout and provenance), or ``None``; only 64 lowercase hex
-        digits are looked up, never a path. ``refresh=False`` skips the reload for a caller that has just listed
-        the library (``editor_records.parents``): a refresh re-reads every compatible cache to verify its inputs,
-        so one per record made the editor's parent list quadratic (31 s for 50 parents on a QA root)."""
+        digits are looked up, never a path. The refresh before the lookup is ``_refresh_for(id)``, what a full
+        refresh does for that record and for the records without a row (on a QA root after a listing, 2 ms where a
+        full refresh takes 40 ms; as the first call of a process it is a full refresh, 3.6 s). ``refresh=False``
+        skips it for a caller that has just listed the library."""
         if not (isinstance(id, str) and KEY.fullmatch(id)):
             return None
         with self._lock:
             if refresh:
-                self.refresh()
+                self._refresh_for(id)
             row = self.records.get(id)
             if row is not None and row.get('dataset_id') == 'design_evaluation':
                 return design_reception_record(self.root, id, self.store, conditions=True)
@@ -777,3 +845,19 @@ class Library:
                 return dict(row) if row is not None else None
             cache = self.radius.read_cache(id)
             return self.cache_record(cache, row['compatible']) if cache else None
+
+    def layout_shape(self, id: Any) -> tuple:
+        """``_layout_shape`` of ``get(id, refresh=False)``'s layout, what ``editor_records.parents`` reads of it. A
+        resident radius record whose file (``read_cache``'s, links resolved) keeps the full stamp its row was built
+        at is not read again (12 ms of a QA root's records each): its shape was kept then."""
+        with self._lock:
+            row = self.records.get(id) if isinstance(id, str) and KEY.fullmatch(id) else None
+            kept = self._layouts.get(id) if row is not None and row.get('dataset_id') == 'cache' else None
+            if kept is not None:
+                try:
+                    info = stat(self.store.contained(self.store.path('radius', id, 'cache.json')))
+                except Exception:  # noqa: BLE001 - get reads the file again and answers or raises as before
+                    info = None
+                if info is not None and _read_stamp(info) == kept[0]:
+                    return kept[1]
+            return _layout_shape(_opt(self.get(id, refresh=False), 'layout'))

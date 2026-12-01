@@ -5,7 +5,9 @@ Ports, with the stub adapters of check-community-queue.mjs:11-38 (``queue_suppor
 check-queue-maintenance.mjs (the invariants that hold without operator maintenance, R6),
 check-product-operations-integration.mjs:131 and check-cross-region-contract.mjs:124; the receipt rules of
 check-reconciliation.mjs as the queue's startup recovery. Then what Python adds: crash consistency of
-``queue.json``, a corrupt file kept as it is, a launch the stop refuses before the last write, the reboot and
+``queue.json``, its incremental writes (each receipt's text kept while its content is unchanged: random changes
+compared byte for byte with a full ``JSON.stringify`` after every write, and V8's errors for values it refuses), a
+corrupt file kept as it is, a launch the stop refuses before the last write, the reboot and
 ``clear_interrupted`` rules for an unconfirmed spawn, finalization from the completion callback, retention, the
 cache-only mode, and the local-compute adapter over the radius service surface. Last, the views and status of
 scripted scenarios against Node's own ``CommunityQueue`` (``parity/queue_views.mjs``).
@@ -13,9 +15,11 @@ scripted scenarios against Node's own ``CommunityQueue`` (``parity/queue_views.m
 from __future__ import annotations
 
 import asyncio
+import copy
 import errno
 import os
 from pathlib import Path
+import random
 import re
 import stat
 import time
@@ -1027,6 +1031,297 @@ def test_a_failed_last_write_at_dispose_is_kept_for_the_service_to_report(tmp_pa
     g._save = full
     g.dispose()
     assert isinstance(g.unsaved, OSError) and g.unsaved.errno == errno.ENOSPC and g.failure
+
+
+# --- Python: incremental writes of queue.json ----------------------------------------------------------------------
+
+_TEXTS = ('', 'a', '当前配置已计算', 'non-BMP \U0001F600', 'lone \ud800 and \udfff',
+          'a pair as two \ud83d\ude00', 'controls \x00\x08\x1f "quoted" \\ \u2028\u2029\x7f', 'long ' * 40)
+_NUMBERS = (0, 1, -1, 1.0, 1.5, -0.0, 0.1 + 0.2, 1e21, 1e-7, 123456789.125, 2**53, 2**53 + 1, 2**64, float('nan'),
+            float('inf'))
+# Array-index names come first in V8's order, whatever their insertion order.
+_NAMES = ('a', 'b', 'mode', 'mask_codes', '0', '1', '2', '10', '01', '-1', '1.5', '4294967294', '4294967295', 'é', '')
+_OPTIONAL = ('finished_at', 'message', 'backend_id', 'worker_pid', 'starting', 'annotation_refs')
+
+
+def _value(rng: random.Random, depth: int = 0) -> Any:
+    """Random JSON data with what decides a text: V8's key order, JS numbers, escapes, arrays as tuples."""
+    roll = rng.random()
+    if depth < 3 and roll < 0.25:
+        return _members(rng, depth + 1)
+    if depth < 3 and roll < 0.4:
+        items = [_value(rng, depth + 1) for _ in range(rng.randrange(4))]
+        return tuple(items) if rng.random() < 0.2 else items
+    return rng.choice((None, True, False) + _NUMBERS + _TEXTS)
+
+
+def _members(rng: random.Random, depth: int = 1) -> dict:
+    return {rng.choice(_NAMES): _value(rng, depth) for _ in range(rng.randrange(5))}
+
+
+def _containers(value: Any) -> list:
+    """The dicts and lists inside ``value`` (tuples are walked, not changed)."""
+    found, pending = [], [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            found.append(item)
+            pending.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            if isinstance(item, list):
+                found.append(item)
+            pending.extend(item)
+    return found
+
+
+def _new_receipt(rng: random.Random, n: int) -> dict:
+    task = receipt(n, rng.choice(STATUSES), request={'n': n, **_members(rng)}, catalog=_members(rng),
+                   cached=rng.random() < 0.3)
+    for name in _OPTIONAL:
+        if rng.random() < 0.3:
+            task[name] = _value(rng)
+    return task
+
+
+def _change(q: WorkspaceQueue, rng: random.Random, shared: list) -> None:
+    """One change of the kinds the queue makes to its receipts in place (and a few it never makes)."""
+    tasks = q.tasks
+    if not tasks or rng.random() < 0.08:
+        q.sequence += 1
+        tasks.append(_new_receipt(rng, q.sequence))  # _receipt
+        return
+    task = rng.choice(tasks)
+    kind = rng.randrange(15)
+    if kind == 0:  # a status with its members (tick, cancel, recover, restart)
+        task['status'] = rng.choice(STATUSES)
+        task['message'] = rng.choice(_TEXTS)
+        task['finished_at'] = iso(rng.randrange(2**41))
+        task['progress'] = rng.choice((0, 1, 0.5))
+    elif kind == 1:  # an optional member dropped (pop, del)
+        task.pop(rng.choice(_OPTIONAL), None)
+    elif kind == 2:  # a member set again after its removal moves to the end
+        name = rng.choice(list(task))
+        task[name] = task.pop(name)
+    elif kind == 3:  # the catalog merged ({**catalog, **new})
+        task['catalog'] = {**(task.get('catalog') or {}), **_members(rng)}
+    elif kind == 4:  # a nested container changed in place
+        target = rng.choice(_containers(task['request']) + _containers(task.get('catalog')))
+        if isinstance(target, dict):
+            if target and rng.random() < 0.4:
+                del target[rng.choice(list(target))]
+            else:
+                target[rng.choice(_NAMES)] = _value(rng, 2)
+        elif target and rng.random() < 0.4:
+            target.pop(rng.randrange(len(target)))
+        else:
+            target.append(_value(rng, 2))
+    elif kind == 5:  # annotation references appended in place or replaced
+        refs = task.get('annotation_refs')
+        if isinstance(refs, list) and rng.random() < 0.5:
+            refs.append(str(uuid.uuid4()))
+        else:
+            task['annotation_refs'] = [str(uuid.uuid4())]
+    elif kind == 6:  # the same number as another type
+        task['progress'] = rng.choice((1, 1.0, True, 0, 0.0, -0.0, False))
+    elif kind == 7:  # an array as a tuple and back
+        codes = task['request'].get('mask_codes')
+        task['request']['mask_codes'] = (list(codes) if isinstance(codes, tuple) else
+                                         tuple(codes) if isinstance(codes, list) else ('PL', 'PR'))
+    elif kind == 8:  # a receipt removed in place
+        tasks.remove(task)
+    elif kind == 9:  # a receipt replaced by an equal copy
+        tasks[next(i for i, item in enumerate(tasks) if item is task)] = copy.deepcopy(task)
+    elif kind == 10:  # the list reordered (the queue never does)
+        rng.shuffle(tasks)
+    elif kind == 11:  # one list shared by two receipts, then changed in place
+        task['catalog'] = {**(task.get('catalog') or {}), 'shared': shared}
+        rng.choice(tasks)['request']['shared'] = shared
+        shared.append(_value(rng, 2))
+    elif kind == 12:  # the file's own members
+        q.sequence += rng.randrange(3)
+        q.boot = rng.choice((None, 'boot-1', 'boot-2'))
+    elif kind == 13:  # the list replaced by a filtered copy (retain_receipts, a submit taken back)
+        q.tasks = [item for item in tasks if item is not task]
+    # kind 14: nothing changed
+
+
+def _file_state(q: WorkspaceQueue) -> dict:
+    state = {'schema': QUEUE_SCHEMA, 'sequence': q.sequence, 'boot_id': q.boot, 'tasks': q.tasks}
+    if q.boot is None:
+        del state['boot_id']
+    return state
+
+
+@pytest.mark.parametrize('seed', range(8))
+def test_incremental_writes_equal_a_full_stringify_after_every_change(tmp_path, monkeypatch, seed):
+    """``queue.json`` keeps each receipt's text while its content is unchanged (``WorkspaceQueue._serialize``): after
+    every write of a random sequence of the changes the queue makes in place, the file is ``JSON.stringify`` of the
+    whole state (``records.json_bytes``), byte for byte."""
+    monkeypatch.setattr(records, 'fsync', lambda fd: None)  # the bytes are under test here, not the disk
+    rng = random.Random(seed)
+    # Loaded receipts first (every number a float, as JSON.parse gives them), then changes in memory.
+    state_file(tmp_path, [receipt(n, rng.choice(('completed', 'failed', 'queued')), request={'n': n, **_members(rng)},
+                                  catalog=_members(rng)) for n in range(1, 16)], boot='boot-1')
+    q, _ = make(tmp_path, boot_id=lambda: 'boot-1', receipt_limits={'computed': 24, 'cached': 6})
+    assert (tmp_path / 'queue.json').read_bytes() == records.json_bytes(_file_state(q))
+    shared: list = []
+    for step in range(200):
+        _change(q, rng, shared)
+        q._persist()
+        assert (tmp_path / 'queue.json').read_bytes() == records.json_bytes(_file_state(q)), step
+    assert os.listdir(tmp_path) == ['queue.json']
+    q.dispose()
+    assert (tmp_path / 'queue.json').read_bytes() == records.json_bytes(_file_state(q))
+
+
+def test_a_write_stringifies_only_the_receipts_whose_content_changed(tmp_path, monkeypatch):
+    q, _ = make(tmp_path, boot_id=lambda: 'boot-1')
+    stringify, json_bytes = jsjson.stringify, records.json_bytes
+    texts: list = []
+    whole: list = []
+
+    def counted(value: Any, *rest: Any) -> str:
+        if isinstance(value, dict) and 'id' in value:
+            texts.append(value['id'])
+        return stringify(value, *rest)
+
+    def whole_state(value: Any) -> bytes:
+        whole.append(value)
+        return json_bytes(value)
+    monkeypatch.setattr(jsjson, 'stringify', counted)
+    monkeypatch.setattr(records, 'json_bytes', whole_state)
+
+    def write() -> list:
+        texts.clear()
+        q._persist()
+        assert (tmp_path / 'queue.json').read_bytes() == stringify(_file_state(q)).encode('utf-8')
+        return list(texts)
+
+    q.tasks = [receipt(n, 'completed', request={'n': n, 'mask_codes': ['PL']}) for n in range(1, 6)]
+    q.sequence = 5
+    ids = [task['id'] for task in q.tasks]
+    assert write() == ids
+    assert write() == []
+    q.tasks[2]['status'], q.tasks[2]['message'] = 'failed', '计算进程未返回结果'
+    assert write() == [ids[2]]
+    q.tasks[0]['request']['mask_codes'].append('PR')  # in place, deep inside
+    assert write() == [ids[0]]
+    q.tasks[4]['progress'] = q.tasks[4].pop('progress')  # same members, another order
+    assert write() == [ids[4]]
+    q.tasks[1] = copy.deepcopy(q.tasks[1])  # another object, the same content
+    q.tasks.reverse()
+    del q.tasks[0]
+    q.boot = None
+    assert write() == []
+    q.tasks[0]['progress'] = 1.0  # the same text from another type: written again, unchanged
+    assert write() == [ids[3]]
+    assert whole == []
+    q.dispose()
+
+
+@pytest.mark.parametrize('circle, undo', [
+    (lambda tasks: tasks[1]['request'].__setitem__('self', tasks[1]), lambda tasks: tasks[1]['request'].pop('self')),
+    (lambda tasks: tasks[0]['catalog'].__setitem__('all', tasks), lambda tasks: tasks[0]['catalog'].pop('all')),
+    (lambda tasks: tasks[1]['request'].__setitem__('deep', [[{'up': tasks[1]['request']}]]),
+     lambda tasks: tasks[1]['request'].pop('deep')),
+], ids=['itself', 'the task list', 'nested'])
+def test_a_receipt_that_contains_itself_fails_the_write_with_v8s_error_and_keeps_the_file(tmp_path, circle, undo):
+    q, _ = make(tmp_path, boot_id=lambda: 'boot-1')
+    q.tasks = [receipt(1, 'completed'), receipt(2, 'completed')]
+    q.sequence = 2
+    q._persist()
+    before = (tmp_path / 'queue.json').read_bytes()
+    circle(q.tasks)
+    with pytest.raises(TypeError) as expected:  # the state the write sees: retention makes a new task list
+        records.json_bytes({**_file_state(q), 'tasks': retain_receipts(q.tasks, q.receipt_limits)})
+    with pytest.raises(TypeError) as raised:
+        q._persist()
+    assert str(raised.value) == str(expected.value) and 'Converting circular structure to JSON' in str(raised.value)
+    assert q.failure and (tmp_path / 'queue.json').read_bytes() == before and os.listdir(tmp_path) == ['queue.json']
+    undo(q.tasks)
+    assert q._recover_persistence() and q.failure is None
+    assert (tmp_path / 'queue.json').read_bytes() == records.json_bytes(_file_state(q))
+    q.dispose()
+
+
+def test_a_value_json_stringify_refuses_fails_the_write_as_before(tmp_path):
+    """A non-string key spelled as a key already written (``1`` for ``"1"``), a set, bytes: the error of a full
+    ``JSON.stringify`` of the state, and the file stays."""
+    q, _ = make(tmp_path, boot_id=lambda: 'boot-1')
+    q.tasks = [receipt(1, 'completed', request={'1': 'x', 'n': 1})]
+    q.sequence = 1
+    q._persist()
+    before = (tmp_path / 'queue.json').read_bytes()
+    for request in ({1: 'x', 'n': 1}, {'1': 'x', 'n': {1, 2}}, {'1': 'x', 'n': b'x'}, {'1': 'x', 'n': object()}):
+        q.tasks[0]['request'] = request
+        with pytest.raises(TypeError) as expected:
+            records.json_bytes(_file_state(q))
+        with pytest.raises(TypeError) as raised:
+            q._persist()
+        assert str(raised.value) == str(expected.value)
+        assert (tmp_path / 'queue.json').read_bytes() == before and os.listdir(tmp_path) == ['queue.json']
+    q.tasks[0]['request'] = {'1': 'x', 'n': 1}
+    assert q._recover_persistence()
+    assert (tmp_path / 'queue.json').read_bytes() == before
+    q.dispose()
+
+
+def test_values_pickle_refuses_are_written_by_the_full_stringify(tmp_path):
+    """Subclasses of the JSON types that ``pickle`` cannot name (local classes) and nesting deeper than its recursion
+    goes are written as before."""
+    class Text(str):
+        pass
+
+    class Members(dict):
+        pass
+    deep: list = []
+    for _ in range(3000):
+        deep = [deep]
+    q, _ = make(tmp_path, boot_id=lambda: 'boot-1')
+    q.tasks = [receipt(1, 'completed', request=Members(n=1, label=Text('x'))), receipt(2, 'completed'),
+               receipt(3, 'completed', request={'n': 3, 'deep': deep})]
+    q.sequence = 3
+    q._persist()
+    assert (tmp_path / 'queue.json').read_bytes() == records.json_bytes(_file_state(q))
+    q.tasks[0]['request']['label'] = Text('y')
+    q.tasks[1]['status'] = 'failed'
+    q._persist()
+    assert (tmp_path / 'queue.json').read_bytes() == records.json_bytes(_file_state(q))
+    q.tasks = q.tasks[1:2]
+    q._persist()
+    assert (tmp_path / 'queue.json').read_bytes() == records.json_bytes(_file_state(q))
+    q.dispose()
+
+
+class _Text(str):
+    """A ``str`` subclass that ``pickle`` names (a module-level class)."""
+
+
+def test_a_receipt_text_is_kept_by_the_types_of_its_values_too(tmp_path):
+    """Values ``marshal`` writes alike (a NumPy string and the ``bytes`` of its buffer) or ``json.dumps`` alike (a
+    ``str`` subclass and ``str``) select no text of the other: each write is the full ``JSON.stringify`` of the
+    state, or fails with its error and keeps the file."""
+    numpy = pytest.importorskip('numpy')
+    q, _ = make(tmp_path, boot_id=lambda: 'boot-1')
+    q.tasks = [receipt(1, 'completed', request={'n': 1, 'label': numpy.str_('a')})]
+    q.sequence = 1
+    q._persist()
+    before = (tmp_path / 'queue.json').read_bytes()
+    assert before == records.json_bytes(_file_state(q))
+    q.tasks[0]['request']['label'] = b'a\x00\x00\x00'
+    with pytest.raises(TypeError) as expected:
+        records.json_bytes(_file_state(q))
+    with pytest.raises(TypeError) as raised:
+        q._persist()
+    assert str(raised.value) == str(expected.value) == 'not JSON data: bytes'
+    assert (tmp_path / 'queue.json').read_bytes() == before and os.listdir(tmp_path) == ['queue.json']
+    q.tasks[0]['request']['label'] = _Text('a')
+    assert q._recover_persistence()
+    assert (tmp_path / 'queue.json').read_bytes() == records.json_bytes(_file_state(q)) == before
+    q.tasks[0]['request']['label'] = 'a'
+    q._persist()
+    assert (tmp_path / 'queue.json').read_bytes() == before
+    q.dispose()
 
 
 def test_boot_id_is_the_kernels():

@@ -160,17 +160,24 @@ type FollowOptions<T extends TaskState> = {
   service: string; initial: T; signal: AbortSignal;
   onJob: (job: T) => void;
   onConnection: (connection: TaskConnection, error?: ApiError) => void;
-  firstDelayMs?: number; intervalMs?: number; maxFailures?: number; maxRetryMs?: number;
+  firstDelayMs?: number; youngIntervalMs?: number; youngForMs?: number; intervalMs?: number;
+  maxFailures?: number; maxRetryMs?: number;
 };
 
-/** One request at a time, bounded recovery, cancellation and stale-response protection. */
+/**
+ * One request at a time, bounded recovery, cancellation and stale-response protection. A task is read every
+ * `youngIntervalMs` (250 ms) until the observation has waited `youngForMs` (3 s) in all, then every `intervalMs`
+ * (900 ms): a stored result or a short computation ends within seconds, and would otherwise wait up to 0.9 s more to
+ * be shown. A failed read waits `intervalMs`, doubled per failure up to `maxRetryMs`.
+ */
 export async function followTask<T extends TaskState>({
   service, initial, signal, onJob, onConnection,
-  firstDelayMs = 300, intervalMs = 900, maxFailures = 5, maxRetryMs = 10000,
+  firstDelayMs = 250, youngIntervalMs = 250, youngForMs = 3000, intervalMs = 900, maxFailures = 5, maxRetryMs = 10000,
 }: FollowOptions<T>): Promise<T> {
-  let current = initial, failures = 0, delay = firstDelayMs;
+  let current = initial, failures = 0, delay = firstDelayMs, waited = 0;
   while (isTaskRunning(current)) {
     await wait(delay, signal);
+    waited += delay;
     try {
       const next = await readTask<T>(service, current.id, signal, initial.annotation_id);
       if (signal.aborted) throw abortError();
@@ -178,7 +185,7 @@ export async function followTask<T extends TaskState>({
       failures = 0;
       onConnection('connected');
       onJob(current);
-      delay = intervalMs;
+      delay = waited < youngForMs ? youngIntervalMs : intervalMs;
     } catch (error) {
       if (signal.aborted) throw abortError();
       const failure = error instanceof ApiError ? error : new ApiError('任务连接中断');

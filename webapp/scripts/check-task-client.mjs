@@ -7,7 +7,7 @@ import { translateText } from '../lib/i18n/core.ts';
 
 const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value });
 const initial = { id: 'task-a', status: 'running', progress: 0.2 };
-const fast = { firstDelayMs: 0, intervalMs: 0, maxRetryMs: 0 };
+const fast = { firstDelayMs: 0, youngIntervalMs: 0, intervalMs: 0, maxRetryMs: 0 };
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 
 void test('temporary disconnection preserves server state and recovers the same task', async t => {
@@ -235,4 +235,63 @@ void test('an incompatible API header stops observation instead of retrying', as
   await assert.rejects(followTask({ ...fast, service: 'source-reception', initial,
     signal: new AbortController().signal, onJob() {}, onConnection() {} }), error => error.status === 426);
   assert.equal(calls, 1);
+});
+
+void test('a young task is read every 250 ms for its first 3 s, then every 900 ms, one request at a time', async t => {
+  // A stored result or a short computation ends within seconds: at 900 ms it would wait up to 0.9 s more to be shown.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const reads = [], answer = deferred();
+  let open = 0, most = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    reads.push(Date.now()); open++; most = Math.max(most, open);
+    if (reads.length === 3) await answer.promise;  // a slow answer: the next read waits for it
+    open--;
+    return json({ job: { ...initial, status: reads.length === 16 ? 'completed' : 'running' } });
+  });
+  const jobs = [];
+  const observed = followTask({ service: 'local-compute', initial, signal: new AbortController().signal,
+    onJob: job => jobs.push(job.status), onConnection() {} });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  while (Date.now() < 7000) {
+    await settle();
+    if (reads.length === 3 && open) {
+      t.mock.timers.tick(400);  // the third answer comes 400 ms late, and no read starts meanwhile
+      await settle();
+      assert.equal(reads.length, 3);
+      answer.resolve();
+      continue;
+    }
+    t.mock.timers.tick(50);
+  }
+  await settle();
+  // 12 reads 250 ms apart (3 s of waiting, the late answer's 400 ms aside), then 900 ms apart.
+  assert.deepEqual(reads, [250, 500, 750, 1400, 1650, 1900, 2150, 2400, 2650, 2900, 3150, 3400, 4300, 5200, 6100, 7000]);
+  assert.equal(most, 1);
+  assert.equal((await observed).status, 'completed');
+  assert.equal(jobs.length, 16);
+});
+
+void test('the young reads keep the bounded retries and the abort', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const reads = [], states = [], controller = new AbortController();
+  t.mock.method(globalThis, 'fetch', async () => {
+    reads.push(Date.now());
+    if (reads.length <= 2) throw new TypeError('Offline');
+    return json({ job: initial });
+  });
+  const observed = followTask({ service: 'local-compute', initial, signal: controller.signal,
+    onJob() {}, onConnection: state => states.push(state) });
+  const rejected = assert.rejects(observed, { name: 'AbortError' });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  while (Date.now() < 4100) { await settle(); t.mock.timers.tick(50); }
+  await settle();
+  // A failed read waits 900 ms, then 1800 ms (doubled per failure), as before; then the task is young again for
+  // what is left of its 3 s of waiting (250 + 900 + 1800 = 2950 ms waited so far).
+  assert.deepEqual(reads, [250, 1150, 2950, 3200, 4100]);
+  assert.deepEqual(states, ['reconnecting', 'reconnecting', 'connected', 'connected', 'connected']);
+  controller.abort();
+  await rejected;
+  t.mock.timers.tick(10000);
+  await settle();
+  assert.equal(reads.length, 5);
 });

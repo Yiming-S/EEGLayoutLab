@@ -204,6 +204,21 @@ with one thread-pool worker and a queue directory that is only resolved, never c
 - `test_library_routes.py`: what the comparison cannot show: member order, annotation queries, Node's catch block,
   lazy construction, `EEG_COMPUTE_PYTHON`, concurrent requests, nothing written, and the HTTP half of
   check-coordinate-bundles.mjs:80.
+- `test_library_memo.py`: the memos of a long-lived library give a fresh read's bytes: the strict-area report parsed
+  once per digest (each caller gets its own reference points; a changed report is parsed again, a mismatch fails
+  every record), a radius record and an evaluation without a row read again only when its file's full stamp
+  changes, including a same-size rewrite under a restored mtime and a `chmod`.
+- `test_library_targeted.py`: `get(id)` refreshes only what that id depends on (offline datasets, both listings,
+  the identity, removals, then the steps of the id and of every listed key without a row; a cold library and an id
+  in two datasets take the full refresh). On eleven roots its bytes, or its exception and message, equal those of
+  `refresh()` then `get(refresh=False)` for every id, and the later `list()`, its order and its warnings are
+  unchanged, tied records included; a root changed step by step (new files, same-size rewrites, `chmod 0`, input and
+  code changes, removals, collisions) gives the same bytes in a targeted, a full-refresh and a get-only library. The
+  reception layouts keep unchanged rows and repeat every warning; the editor's parents read no unchanged radius
+  record.
+- `test_library_warm_up.py`: `eeglayoutlab serve` lists the library once in a daemon thread at start
+  (`ServiceConfig.warm_library`); startup and shutdown do not wait for it, a failure says nothing until a request
+  reports it, an application built without the flag never warms up, and the `serve` subprocess starts the thread.
 
 With `EEG_KEY_PARITY_ROOT` the `data_bundle` tests of these modules run the ports of the Node data tests and
 compare that installation with Node: the list and every record (the 342 offline radius, 30 strict-area and 30
@@ -260,7 +275,9 @@ workers; the Node references write only under their case roots and scratch direc
   (`queue_support.Stubs`), the scheduler tests of check-community-queue.mjs, the queue tests of
   check-abuse-limits.mjs and check-queue-maintenance.mjs (without the maintenance flag), check-reconciliation.mjs as
   startup recovery, check-cross-region-contract.mjs:124 and check-product-operations-integration.mjs:131. Then
-  crash consistency of `queue.json`, corrupt files kept byte for byte, a failed last write at `dispose` kept for
+  crash consistency of `queue.json`, its incremental writes (only a receipt whose pickle bytes are new is stringified
+  again: random in-place changes compared byte for byte with a full stringify, V8's errors for circles and refused
+  values, values that `marshal` or `json.dumps` would confuse), corrupt files kept byte for byte, a failed last write at `dispose` kept for
   the service, a launch the stop refuses before that write (still queued, no unconfirmed spawn), the boot id and
   `clear_interrupted` (for an unconfirmed spawn and for a recorded worker pid; a clock set forward is no reboot),
   process-group liveness, the installation lock held by another workspace before the task
@@ -742,10 +759,15 @@ format is in `registry.SERVICE_FORMATS`, not in the parity table, and the tests 
 - `test_serve_worker.py` (`jobs.serve_worker`, the serve path of `RadiusJobs`): `FakeServeChild` plays the serve
   protocol through the `spawn` hook. Consecutive serve jobs share one process and say so in `job.json`'s `worker`
   member; a changed fingerprint (code, runtime, priors or bank pointers) spawns a fresh process; the RSS and
-  request-count limits and the 60 s idle time retire it; a failure, cancel, timeout or crash retires it (its group
-  killed); `dispose` ends an idle process and `aclose` waits for it. A one-shot job (a key not in `serve_keys`)
-  retires the warm process and writes `job.json`, its events and messages byte for byte as on a root that never had
-  one (pinned clock and job ids). The protocol tests run the real script on a temporary root with stub
+  request-count limits and the idle times (60 s after a sweep's job, 120 s after any other search) retire it, and
+  so do a search with another data prior, another kind of job holding the permit, a paused slot, `memory_wanted`
+  and `retire_serve` (which waits for the exit; `idle_serve_bytes` counts what it frees); a failure, cancel, timeout
+  or crash retires it (its group killed); `dispose` ends an idle process and `aclose` waits for it. Every Ernie
+  search is served by default (`serve_searches`); a one-shot job (a head search, or any job with
+  `serve_searches=False`, which the parity helpers `radius_support.make_jobs`, `compute_support.serving` and
+  `test_head_search_jobs.jobs_for` default to) retires the warm process and writes `job.json`, its events and
+  messages byte for byte as on a root that never had one (pinned clock and job ids). `compute_support`'s stand-in
+  worker speaks `--serve` for the `eeglayoutlab serve` subprocess tests. The protocol tests run the real script on a temporary root with stub
   `compact_eeg.local_radius_compute` and `threadpoolctl` modules under `<tmp>/src`: one load and one `ready` line per
   request, status 2 for a bad line, 1 for a failed computation or load, 0 at end of input and 3 when its reader is
   gone; where Python has no `resource` module (Windows) both modes run and the `ready` lines carry no peak.
@@ -833,7 +855,9 @@ only; a personal-head evaluation is a K2 departure in the key-parity helper.
   (F11), cancel of the whole group after the grace, resume, shutdown (a shutdown during a cancel records the cancel)
   and restart recovery (only this boot's orphans whose commands name the head are killed); a rename while the
   build's last write is pending keeps the build's end; one build per workspace and per computer (the lock file); the service
-  log withholding error text that stays in the head's `logs/service.log`; the routes through the application.
+  log withholding error text that stays in the head's `logs/service.log`; the routes through the application. A build
+  or resume first ends the idle warm search workers (`release_memory`), and a listing does so only when their
+  memory alone keeps the memory row below 48 GiB; without the hooks nothing is retired.
 - `test_personal_head_identity.py`: `workspace:` rows stay inside the workspace (`..`, absolute, links, empty,
   without a workspace); a personal head's design identity has the rows of a published head's, from the workspace,
   then the two wrapper files, and every existing key is unchanged; the refusals of a missing, draft, failed,

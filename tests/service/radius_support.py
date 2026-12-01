@@ -8,6 +8,9 @@ The parity of the run path: ``parity_cases`` builds the case roots and scripts, 
 ``LocalComputeQueue`` over them, and ``run_python`` runs ``RadiusJobs`` over the same steps (the module docstring of
 ``parity/radius_run.mjs`` defines them). Each root is built again at the same path for Python, so the bytes
 written, messages with paths included, can be compared as they are.
+
+Node runs one worker per job, so ``make_jobs`` and ``run_python`` build ``RadiusJobs`` with ``serve_searches=False``
+(batch 2: the service computes every Ernie search in its warm worker; test_serve_worker.py covers that path).
 """
 from __future__ import annotations
 
@@ -136,6 +139,7 @@ def make_jobs(root: Path, spawn: Any, **options: Any) -> RadiusJobs:
     """``makeQueue()`` of check-local-compute.mjs: a fixed (empty) code identity unless one is given."""
     options.setdefault('get_identity', lambda: {})
     options.setdefault('timeout_ms', 3000)
+    options.setdefault('serve_searches', False)
     return RadiusJobs(str(root), 'python3', spawn=spawn, **options)
 
 
@@ -352,7 +356,7 @@ async def run_case(item: dict) -> dict:
         return RadiusJobs(item['root'], item['python'], timeout_ms=item['timeoutMs'],
                           spawn=Spawner(thrown, children),
                           get_identity=(lambda: identity) if identity is not None else None,
-                          clock=clock, random_uuid=ids)
+                          clock=clock, random_uuid=ids, serve_searches=False)
 
     jobs, current = make({}), None
 

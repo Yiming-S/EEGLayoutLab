@@ -8,8 +8,10 @@ A task (a receipt) has Node's members (jobs.md section 5.2) without ``owners`` a
 ``sequence``, ``kind``, ``key``, ``request``, ``status``, ``created_at``, ``progress``, ``cached``, ``catalog`` and,
 when set, ``finished_at``, ``message``, ``backend_id``, ``worker_pid``, ``starting`` and ``annotation_refs`` (a
 list of annotation ids). ``boot_id`` names the boot of the machine that last wrote the file (left out when it
-cannot be read). The file is written as Node writes records (``records.atomic_json``: a new temporary, fsync,
-rename, fsync of the directory), so a crash leaves the previous file or the new one, never a mix.
+cannot be read). The file is written as Node writes records (``records.atomic_json``'s bytes and calls: a new
+temporary, fsync, rename, fsync of the directory), so a crash leaves the previous file or the new one, never a mix.
+Each receipt's text is kept between writes and serialized again only when its content changed
+(``WorkspaceQueue._serialize``).
 
 Behaviour follows Node statement by statement, with one ``asyncio.Lock`` in place of ``serial()`` around submit,
 cancel and dispatch:
@@ -74,6 +76,7 @@ from datetime import datetime, timedelta, timezone
 import logging
 import math
 import os
+import pickle
 import re
 import stat
 import sys
@@ -472,6 +475,7 @@ class WorkspaceQueue:
         self._stopped_launch: Optional[str] = None  # the launch in flight when scheduling stopped
         self._lock = asyncio.Lock()
         self._outcomes: dict[str, dict] = {}
+        self._texts: dict[bytes, bytes] = {}  # a receipt's UTF-8 text by its pickle bytes, as of the last write
         self._recoverable: list[str] = []
         self._wakeup: Optional[asyncio.Event] = None
         self._dispatcher: Optional[asyncio.Task] = None
@@ -668,10 +672,45 @@ class WorkspaceQueue:
     # Persistence --------------------------------------------------------------------------------------------------
 
     def _save(self) -> None:
-        state = {'schema': QUEUE_SCHEMA, 'sequence': self.sequence, 'boot_id': self.boot, 'tasks': self.tasks}
+        # records.atomic_json(path, state), call for call, with the bytes of _serialize. Still on the event loop: the
+        # caller goes on, and any other coroutine runs, only once the rename and the directory's sync are done.
+        records._replace(self.path, self._serialize)
+
+    def _serialize(self) -> bytes:
+        """``records.json_bytes(state)`` of the queue file, byte for byte, stringifying only the receipts whose content
+        changed since the last write.
+
+        A receipt's ``pickle`` bytes select its text from the last write: they name the type of every value (so ``1``,
+        ``1.0``, ``True`` and ``"1"``, a list and a tuple, a ``str`` and its subclasses differ) and keep the key order,
+        and equal bytes unpickle to the same values in the same shape, so to the same text (``marshal`` does not: it
+        writes any buffer, such as a NumPy string, as ``bytes``). The file is compact, so a receipt's text does not
+        depend on its place. A receipt whose bytes are new is checked for a circle (``records._check_acyclic``;
+        ``stringify`` would never return) and stringified; one that refuses either, or that ``pickle`` refuses (nesting
+        deeper than its recursion, an object it cannot reduce), sends the whole state through ``json_bytes``, which
+        raises V8's error as before (its message names the path from the state) or writes the value. A receipt whose
+        bytes were seen was written, so it has no circle, and the state, which only receipts can make circular, has
+        none."""
+        head = {'schema': QUEUE_SCHEMA, 'sequence': self.sequence, 'boot_id': self.boot}
         if self.boot is None:
-            del state['boot_id']
-        records.atomic_json(self.path, state)
+            del head['boot_id']
+        texts: dict[bytes, bytes] = {}
+        parts = []
+        try:
+            for task in self.tasks:
+                content = pickle.dumps(task, 5)
+                text = self._texts.get(content)
+                if text is None:
+                    records._check_acyclic(task)
+                    # stringify escapes every lone surrogate, so the texts encode one by one as the whole does.
+                    text = jsjson.stringify(task).encode('utf-8')
+                texts[content] = text
+                parts.append(text)
+            prefix = jsjson.stringify(head)[:-1].encode('utf-8')
+        except Exception:  # noqa: BLE001 - the whole state raises what JSON.stringify raises, or is written
+            self._texts = {}
+            return records.json_bytes({**head, 'tasks': self.tasks})
+        self._texts = texts
+        return prefix + b',"tasks":[' + b','.join(parts) + b']}'
 
     def _persist(self) -> None:
         """``persist()``: retention, then the atomic write; a failure stops the queue until a write succeeds."""

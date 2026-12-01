@@ -55,6 +55,8 @@ def jobs_for(tmp_path: Path, **options: Any) -> tuple[RadiusJobs, Spawner, str, 
     root, workspace = head_search_root(tmp_path)
     spawner = Spawner()
     options.setdefault('verify_inputs', lambda result: None)
+    # radius_support's children speak the one-request protocol only; the warm worker is test_serve_worker.py's.
+    options.setdefault('serve_searches', False)
     jobs = RadiusJobs(root, 'python3', spawn=spawner, get_identity=lambda: {}, timeout_ms=3000, native_python=NATIVE,
                       personal_heads=PersonalHeadDirectory(str(workspace)), **options)
     return jobs, spawner, root, workspace
@@ -127,7 +129,8 @@ class _Warm:
 
 @run_async
 async def test_a_head_job_never_takes_the_warm_worker_and_retires_it(tmp_path):
-    jobs, spawner, root, _workspace = jobs_for(tmp_path)
+    """Not as a sweep's run nor, since batch 2, as a search of a service that serves every Ernie search."""
+    jobs, spawner, root, _workspace = jobs_for(tmp_path, serve_searches=True)
     jobs.serve_keys.add(jobs.identity_for(HEAD)[1])
     warm = _Warm()
     jobs._serve = warm
@@ -138,10 +141,11 @@ async def test_a_head_job_never_takes_the_warm_worker_and_retires_it(tmp_path):
     child.complete(radius_result(HEAD, {'code_sha256': head_code(root)}))
     await finished(job)
     assert job.status == 'completed'
-    # An Ernie job of the same root still spawns the radius worker under the compute interpreter.
+    # An Ernie job of the same root spawns the warm radius worker under the compute interpreter.
     job = await submitted(jobs, K64)
-    assert spawner.children[-1].executable == 'python3'
-    assert spawner.children[-1].args == ['-u', os.path.join(root, WORKER_SCRIPT)]
+    assert job.serve is True and spawner.children[-1].executable == 'python3'
+    assert spawner.children[-1].args == ['-u', os.path.join(root, WORKER_SCRIPT), '--serve']
+    jobs.dispose()
 
 
 @run_async
