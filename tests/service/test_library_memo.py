@@ -3,15 +3,18 @@
 
 - ``design_reception_record`` still reads the strict-area report and checks its SHA-256 for every record, but parses
   it once per SHA-256 and keeps only ``baseline.reference_xyz_mm``; every caller gets its own copy.
-- ``Library.refresh`` keeps, by the stamp of the record's file, the provenance a radius record was read with (the
-  forward-input check still runs on every refresh) and the absence of a row of a coordinate evaluation that lists
-  none. A touched, changed or removed file is read again or dropped, as the resident rows are.
+- ``Library.refresh`` keeps, by the full stamp of the record's file (``_read_stamp``), the provenance a radius record
+  was read with (the forward-input check still runs on every refresh) and the absence of a row of a coordinate
+  evaluation that lists none. A touched, changed or removed file is read again or dropped, as the resident rows are,
+  and so is one changed in place (a ``chmod``, a rewrite under the same modification time and size), as Node, which
+  reads both each time, reads it.
 """
 from __future__ import annotations
 
 import os
 from pathlib import Path
 import shutil
+import time
 
 import pytest
 
@@ -59,6 +62,17 @@ def bump(file: Path) -> None:
     """Moves the modification time one second on: the same bytes under another stamp."""
     info = file.stat()
     os.utime(file, ns=(info.st_atime_ns, info.st_mtime_ns + 1_000_000_000))
+
+
+def rewrite_in_place(file: Path, data: bytes) -> None:
+    """Writes ``data`` under the file's modification time (the same size: only ``st_ctime_ns`` moves)."""
+    info = file.stat()
+    file.write_bytes(data)
+    os.utime(file, ns=(info.st_atime_ns, info.st_mtime_ns))
+    while file.stat().st_ctime_ns == info.st_ctime_ns:  # a coarse clock
+        time.sleep(0.001)
+        os.utime(file, ns=(info.st_atime_ns, info.st_mtime_ns))
+    assert (file.stat().st_mtime_ns, file.stat().st_size) == (info.st_mtime_ns, info.st_size)
 
 
 def design_file(root: Path, key: str) -> Path:
@@ -233,4 +247,60 @@ def test_an_evaluation_without_a_row_is_rebuilt_only_when_its_file_changes(tmp_p
     built.clear()
     assert jsjson.stringify(library.list()) == first and built == []
     shutil.rmtree(perturb.parent)
-    assert jsjson.stringify(library.list()) == first and library._no_rows == set()
+    assert jsjson.stringify(library.list()) == first and library._no_rows == {}
+
+
+@pytest.mark.skipif(not hasattr(os, 'geteuid') or os.geteuid() == 0, reason='root reads a file of mode 000')
+def test_a_file_changed_in_place_is_read_again(tmp_path, monkeypatch):
+    """A ``chmod`` or a rewrite that keeps the modification time and size moves the full stamp: the radius record is
+    read again for the input check and the evaluation without a row is rebuilt, so a file made unreadable drops its
+    row with Node's warning (as a fresh library lists it) and a record that no longer checks fails the input check,
+    as in Node's refresh, which reads both each time."""
+    root = tmp_path / 'root'
+    keys = evaluations(root)
+    library, radius = library_of(root)
+    key = radius.identity_for(REQUEST)[1]
+    file = write_cache(root, key, REQUEST, radius_result(REQUEST, PROVENANCE), FINISHED)
+    perturb = design_file(root, keys['perturb'])
+    reads, built = [], []
+    read_cache = radius.read_cache
+    monkeypatch.setattr(radius, 'read_cache',
+                        lambda key, request=None: (reads.append(key), read_cache(key, request))[1])
+    build = library_module.design_reception_record
+    monkeypatch.setattr(library_module, 'design_reception_record',
+                        lambda root, key, *args, **options: (built.append(key), build(root, key, *args, **options))[1])
+    first = jsjson.stringify(library.list())
+    stamps = [(target.stat().st_mtime_ns, target.stat().st_size) for target in (file, perturb)]
+
+    for target in (file, perturb):
+        target.chmod(0o600)
+    reads.clear()
+    built.clear()
+    assert jsjson.stringify(library.list()) == first and reads == [key] and built == [keys['perturb']]
+    assert jsjson.stringify(library.list()) == first and reads == [key] and built == [keys['perturb']]
+
+    for target in (file, perturb):
+        target.chmod(0)
+    try:
+        assert [(target.stat().st_mtime_ns, target.stat().st_size) for target in (file, perturb)] == stamps
+        listed = library.list()
+        fresh = library_of(root)[0].list()
+        missing = library.get(key)
+    finally:
+        for target in (file, perturb):
+            target.chmod(0o644)
+    assert jsjson.stringify(listed) == jsjson.stringify(fresh) and missing is None
+    assert [warning.split('EACCES')[0] for warning in listed['warnings']] == ['一条计算缓存未载入：',
+                                                                                '一条坐标评价记录未载入：']
+    assert key not in [row['id'] for row in listed['records']]
+    assert jsjson.stringify(library.list()) == first
+
+    data = file.read_bytes()
+    assert data.count(b'strict-radius-local/7') == 1
+    rewrite_in_place(file, data.replace(b'strict-radius-local/7', b'strict-radius-local/8'))
+    reads.clear()
+    for _ in range(2):
+        listed = library.list()
+        rows = [row for row in listed['records'] if row['id'] == key]
+        assert len(rows) == 1 and rows[0]['compatible'] is False and listed['warnings'] == [INPUT_WARNING]
+    assert reads == [key] * 2 and key not in library._inputs
