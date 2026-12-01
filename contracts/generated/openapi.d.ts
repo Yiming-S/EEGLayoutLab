@@ -1148,6 +1148,11 @@ export interface components {
              * @enum {integer}
              */
             seed_index?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+            /**
+             * Head Id
+             * @description Head the candidates are scored on (plan 0005 slice 15): a head package of the root or a personal head of the workspace; left out (or null) for the Ernie template head. Not with a data_prior.
+             */
+            head_id?: string;
         };
         /**
          * RadiusSweepInput

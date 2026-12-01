@@ -1,0 +1,121 @@
+"""A radius search on another head (plan 0005 slice 15): its identity and its refusal messages, for the radius jobs
+(``jobs.radius``), the library and the command line. JSON only: the search itself is
+``compact_eeg.workflows.head_search`` (``scripts/run_head_radius_compute.py``), run by the native interpreter.
+
+A request with ``head_id`` (``schemas.radius_search``) searches the Ernie bank's candidates mapped onto that head and
+scores them there; its record keeps Ernie coordinates. Its identity is the radius identity of the request's code plus
+what only such a search reads::
+
+    {version: 'local-radius-queue/1',
+     code: {...code identity, ...HEAD_SEARCH_WORKFLOW, ...PERSONAL_HEAD_WORKFLOW for a personal head},
+     threads: 2,
+     head: {schema: 'head-radius-search/1', digests: {head package and table rows, native interpreter rows}},
+     runtime?: runtime identity of the native interpreter (off macOS)}
+
+The head rows are ``jobs.identity.head_rows``' (the design identity's): an R head's under ``results/v2/heads/<id>/``,
+a personal head's as ``workspace:heads/<id>/...``, so no absolute path enters the identity. A request without
+``head_id`` never comes here: its identity and key are those it had before the slice.
+
+The worker refuses three cases before it searches, with an error line whose ``code`` is in ``REFUSAL_CODES`` and
+whose other members are numbers and a site code; ``refusal_message`` turns a validated line into the message the job
+shows. The worker's own text is never shown.
+"""
+from __future__ import annotations
+
+import hashlib
+import math
+from typing import Any, Optional
+
+from ..schemas import jsjson
+from ..schemas.radius_search import HEAD_DATA_PRIOR, MASK_CODES, MODES
+from . import nodepath
+from .identity import (HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW, IdentityError, _member, _path, _same,
+                       head_rows, head_table_row, interpreter_rows, js_truthy)
+from .records import read_file
+
+__all__ = ['SCHEMA', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'SITES', 'REFUSAL_CODES', 'NOT_PRECOMPUTED',
+           'TABLE_MISMATCH', 'head_search_identity', 'refusal_message', 'is_head_search']
+
+SCHEMA = 'head-radius-search/1'
+# The quota's share floor (compact_eeg.workflows.head_search.SHARE_FLOOR), for the message.
+SHARE_FLOOR = 0.8
+# The 11 sites of a request: the nine preset masks and the two free modes.
+SITES = (*MASK_CODES, *(mode for mode in MODES if mode != 'preset'))
+REFUSAL_CODES = ('head_region_capacity', 'head_region_share', 'head_reference_screen')
+NOT_PRECOMPUTED = '该头模或其头皮节点表尚未预计算'
+TABLE_MISMATCH = '头模头皮节点表身份不匹配'
+_RADIUS_VERSION = 'local-radius-queue/1'
+_RADIUS_THREADS = 2
+
+
+def is_head_search(request: Any) -> bool:
+    """Whether a radius request searches on another head (it has a ``head_id``)."""
+    return isinstance(request, dict) and js_truthy(request.get('head_id'))
+
+
+def head_search_identity(root: str, request: Any, code: dict, inputs: Any, native_python: Optional[str],
+                         personal: Any = None, runtime: Any = None) -> dict:
+    """The identity of a head search (module docstring). ``code`` is the radius code identity
+    (``jobs.radius.code_identity``), ``inputs`` an ``InputIntegrity`` of ``root`` (with the workspace for a personal
+    head), ``personal`` the workspace's ``PersonalHeadDirectory`` and ``runtime`` the native interpreter's runtime
+    identity. Raises ``IdentityError``: the messages of ``head_rows``, ``NOT_PRECOMPUTED`` without a native
+    interpreter or for an R head whose package or table is missing (``NOT_READY`` for a personal head),
+    ``TABLE_MISMATCH`` when the table's manifest is not the one ``table.json`` names, and ``HEAD_DATA_PRIOR``."""
+    if not js_truthy(native_python):
+        raise IdentityError(NOT_PRECOMPUTED)
+    if js_truthy(_member(request, 'data_prior')):
+        raise IdentityError(HEAD_DATA_PRIOR)
+    rows, head_table, prefix = head_rows(root, _member(request, 'head_id'), personal)
+    rows += interpreter_rows(root, native_python)
+    try:
+        digests = inputs.digest_all([_path(path) for path in rows])
+    except FileNotFoundError:
+        if prefix:
+            from .personal_heads import NOT_READY
+            raise IdentityError(NOT_READY) from None
+        raise IdentityError(NOT_PRECOMPUTED) from None
+    if not _same(digests[head_table_row(head_table, prefix)], _member(head_table, 'manifest_sha256')):
+        raise IdentityError(TABLE_MISMATCH)
+    workflow = HEAD_SEARCH_WORKFLOW + (PERSONAL_HEAD_WORKFLOW if prefix else ())
+    # Raw bytes, links followed, as the radius code identity reads its files.
+    workflow_digests = {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in workflow}
+    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': {**code, **workflow_digests},
+                                'threads': _RADIUS_THREADS, 'head': {'schema': SCHEMA, 'digests': digests}}
+    if js_truthy(runtime):
+        identity['runtime'] = runtime
+    return identity
+
+
+def _count(value: Any) -> Optional[int]:
+    if jsjson.is_integer(value) and not isinstance(value, bool) and value >= 0:
+        return int(value)
+    return None
+
+
+def _share_text(share: float) -> str:
+    """A share in percent with one decimal, rounded down (0.7999 is 79.9, never 80.0)."""
+    tenths = math.floor(share * 1000 + 1e-9)
+    return f'{tenths // 10}.{tenths % 10}'
+
+
+def refusal_message(head_id: Any, event: Any) -> Optional[str]:
+    """The message of a worker's refusal line ``event`` on head ``head_id``, or ``None`` when it is not a valid one:
+    ``code`` in ``REFUSAL_CODES``; for a region refusal ``site`` one of ``SITES``, ``kept``, ``needed`` and
+    ``candidates`` integers of at least 0 and ``share`` a finite number in [0, 1]."""
+    if not isinstance(event, dict) or not isinstance(head_id, str) or not head_id:
+        return None
+    code = event.get('code')
+    if code == 'head_reference_screen':
+        return f'头模 {head_id} 上映射后的标准64参照未通过映射筛选；该头模不用于搜索'
+    if code not in ('head_region_capacity', 'head_region_share'):
+        return None
+    site = event.get('site')
+    kept, needed, candidates = (_count(event.get(name)) for name in ('kept', 'needed', 'candidates'))
+    share = event.get('share')
+    if (site not in SITES or kept is None or needed is None or candidates is None
+            or not jsjson.is_number(share) or isinstance(share, bool) or not math.isfinite(share)
+            or not 0 <= share <= 1):
+        return None
+    if code == 'head_region_capacity':
+        return f'头模 {head_id} 上 {site} 区只剩 {kept} 个候选电极位置，少于该区需要的 {needed} 个电极；此配置不在该头模上搜索'
+    return f'头模 {head_id} 上 {site} 区只保留了 {_share_text(float(share))}% 的候选电极位置（下限80%）；此配置不在该头模上搜索'

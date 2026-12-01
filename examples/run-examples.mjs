@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Runs the three examples through the command line and compares their scores with expected.json.
+ * Runs examples 1–3 through the command line and compares their scores with expected.json. Example 4 (8 electrodes)
+ * is Python only: it is reported as not compared, and --update-expected keeps its scores.
  *
  *   node examples/run-examples.mjs [--root DIR] [--out-dir DIR] [--skip-cross-head] [--update-expected]
  *
@@ -19,6 +20,9 @@ const update = args.includes('--update-expected'), skipCrossHead = args.includes
 const root = resolve(option('--root') ?? process.env.EEG_REPOSITORY_ROOT ?? repository);
 const out = resolve(option('--out-dir') ?? join(here, 'outputs'));
 const TOLERANCE = 1e-6;
+// Example 4 has 8 electrodes, which the frozen Node host refuses (it takes 64-point designs only): it runs in the
+// Python command line alone (eeglayoutlab examples run), is not compared here, and --update-expected keeps its scores.
+const PYTHON_ONLY = new Set(['04-eight-channel']);
 
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
 function run(...parameters) {
@@ -72,6 +76,8 @@ if (update && Object.keys(notRun).length) {
   console.error(`\n--update-expected needs every example; not run: ${Object.keys(notRun).join(', ')}`);
   process.exitCode = 1;
 } else if (update) {
+  const kept = existsSync(expectedPath) ? readJson(expectedPath).scores : {};
+  for (const name of PYTHON_ONLY) if (kept[name]) scores[name] = kept[name];
   writeFileSync(expectedPath, JSON.stringify({ schema: 'eeglayoutlab-examples-expected/1', tolerance: TOLERANCE, scores }, null, 2) + '\n');
   console.log(`\nwrote ${expectedPath}`);
 } else {
@@ -82,7 +88,8 @@ if (update && Object.keys(notRun).length) {
   };
   const skipped = [];
   for (const name of Object.keys(expected)) {
-    if (scores[name]) compare(expected[name], scores[name], name);
+    if (PYTHON_ONLY.has(name)) skipped.push(`${name} (Python only)`);
+    else if (scores[name]) compare(expected[name], scores[name], name);
     else if (name in notRun && skipCrossHead) skipped.push(name);
     else differences.push(`${name}: not run (${notRun[name] ?? 'no scores'})`);
   }

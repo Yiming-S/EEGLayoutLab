@@ -101,7 +101,7 @@ export type HardwareParameterField = {
 /**
  * The accepted ranges. Mount limits 0–30 mm. Percentile tags 1–99. Circumference 460–680 mm and CI 65–95, the range
  * the shell morph accepts (`dimensionsFromCircumferenceAndCi`). Vertex height 100–170 mm, wider than the adult
- * 112–152 mm of the photo calibration. Tier factor above 0 and at most 1.
+ * 104–152 mm of the photo calibration. Tier factor above 0 and at most 1.
  */
 const MOUNT_RANGE = { unit: 'mm', min: 0, max: 30, step: 0.1 } as const;
 const SIZE_RANGES = {

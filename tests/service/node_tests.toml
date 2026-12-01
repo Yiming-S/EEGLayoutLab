@@ -1054,6 +1054,48 @@ note = "importer (plan 0005, slice 4); its Python mirror: tests/cli/test_k_coord
 disposition = "N"
 note = "importer (plan 0005, slice 4); its Python mirror: tests/cli/test_k_coordinates.py"
 
+# --- check-head-search.mjs --------------------------------------------------------------------------------------------
+
+[sites."check-head-search.mjs::the request names a head as its last member and leaves it out for Ernie"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
+[sites."check-head-search.mjs::the design page keeps the head in its address, reads it back from a record, and runs nothing with a data prior"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
+[sites."check-head-search.mjs::a completed head search hides the editor and signal simulation and the page shows where its scores come from"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
+[sites."check-head-search.mjs::the limits text names the head a search scores on in place of the Ernie head, in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
+[sites."check-head-search.mjs::the selector offers Ernie first, the packages, then the ready personal heads by label, in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
+[sites."check-head-search.mjs::the share table reads the regions of the provenance, one decimal per share, and leaves out a malformed table"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
+[sites."check-head-search.mjs::a head seeds no sweep: the section offers no new sweep and says why, in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
+[sites."check-head-search.mjs::a head search is titled by its head in both languages, and the library shows a personal head by its id"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
+[sites."check-head-search.mjs::a head search is its own condition, compares with evaluations on its head, and never enters the editor or signal simulation"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
+[sites."check-head-search.mjs::every service message and interface text of a head search has its English in the catalog"]
+disposition = "N"
+note = "interface (plan 0005, slice 15)"
+
 # --- check-home-refresh.mjs -------------------------------------------------------------------------------------------
 
 [sites."check-home-refresh.mjs::home leads with the selected layout and separates saved area exploration from new radius designs"]
@@ -1202,6 +1244,10 @@ note = "local web onboarding banners and runtime hints for missing base or scalp
 [sites."check-i18n.mjs::2D scalp mask selector, channel subset map, snapshot layout figure, smooth topography, and paired comparison render bilingually"]
 disposition = "N"
 
+[sites."check-i18n.mjs::Pareto objective labels and the coordinate result line carry no trailing colon in English"]
+disposition = "N"
+note = "interface catalog (plan 0005, slice 16): the English of 重建保留率 has no colon"
+
 # --- check-key-parity.mjs ---------------------------------------------------------------------------------------------
 
 [sites."check-key-parity.mjs::a lookup that misses on both hosts compares no key"]
@@ -1227,6 +1273,14 @@ note = "the K2 departures of check-key-parity-live.mjs (plan 0005, slice 7 revie
 [sites."check-key-parity.mjs::a layout or request at a wider minimum spacing is checked on Python alone (plan 0005 slice 9)"]
 disposition = "N"
 note = "interface (plan 0005, slice 9): the K8 departures of check-key-parity-live.mjs"
+
+[sites."check-key-parity.mjs::a design evaluation on a personal head is checked on Python alone (plan 0005 slice 14)"]
+disposition = "N"
+note = "interface (plan 0005, slice 14): the K2 departure of check-key-parity-live.mjs (a design evaluation on a personal head)"
+
+[sites."check-key-parity.mjs::a radius search on another head is checked on Python alone, and so are its library rows (plan 0005 slice 15)"]
+disposition = "N"
+note = "interface (plan 0005, slice 15): the K2 departure of check-key-parity-live.mjs (a radius search with head_id, and the rows of such searches)"
 
 # --- check-lab-workflow.mjs -------------------------------------------------------------------------------------------
 
@@ -1576,6 +1630,64 @@ disposition = "N"
 disposition = "E"
 note = "about webapp/server; retire in phase 4"
 
+# --- check-nearest-heads.mjs ------------------------------------------------------------------------------------------
+
+[sites."check-nearest-heads.mjs::the measurement mirror gives Ernie the service's equator values, and the fit reference is that equator's ellipse"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::the nearest heads are the three candidates closest by normalized circumference and CI, never Ernie's subject"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::the rounded scales pick the unrounded SDs' nearest heads except near ties, as the documentation counts"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::far is strictly beyond 2, and a score range takes only finite values"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::the service listing is read only in its own schema and definition, with positive scales"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::a head evaluation is the coordinate page's request with head_id after the seed, and the page restores none"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::the Ernie row is scored on Ernie's cross-head package, so a run compares like with like and every job names a head"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::the geometric fit scales against Ernie's measured equator, which moves the hardware sizing numbers"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::the photo solve puts the crown on the fit's reference, so photos of Ernie's proportions scale the crown as the length"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::before a run the panel lists the subject, the nearest heads with their distances and Ernie for reference"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::after a run each head shows its queue position, progress, refusal or scores, and two completed heads a range"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::far heads, a changed subject and photo mode each add their note in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::loading, an unreadable listing, no heads and an invalid source are explained in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
+[sites."check-nearest-heads.mjs::the personalizer says geometric fit, hands the panel the imported layout with the page's spacing, and keeps English free of Chinese"]
+disposition = "N"
+note = "interface (plan 0005, slice 13)"
+
 # --- check-operations.mjs ---------------------------------------------------------------------------------------------
 
 [sites."check-operations.mjs::operations settings are bounded and kept outside scientific parameters"]
@@ -1699,6 +1811,60 @@ disposition = "N"
 
 [sites."check-performance-reading.mjs::every metric keeps its explanation and bilingual plain-language question"]
 disposition = "N"
+
+# --- check-personal-heads.mjs -----------------------------------------------------------------------------------------
+
+[sites."check-personal-heads.mjs::the service listing is read in its own schema, with every status of a record and damaged rows"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::the head lists of studies take the packages first, then the ready personal heads oldest first, each id once"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::a head option names a personal head by its label and tag in both languages, and a package as before"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::a heads study offers the ready personal heads by label and its detail shows a label beside the id the request names"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::stages, steps, progress, elapsed time and the requirement rows read in both languages, and only a build is polled"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::an upload sends the raw file with the session token, the octet-stream type and the percent-encoded name"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::every write carries the session token and an exact body, and the answers are checked"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::the section shows the requirements, every status of a head and its buttons in both languages"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::a draft builds once its T1 and every requirement are there, and the section explains loading, errors and no heads"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::a log tail shows only for the build end it was read for, and a scan row never names a file it did not store"]
+disposition = "N"
+note = "interface (plan 0005, slice 14, review fix)"
+
+[sites."check-personal-heads.mjs::a ready head evaluates the study layout beside Ernie's cross-head package, and says when there is no layout"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::the robustness page renders the section below the study and merges the ready personal heads into a heads study"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::every service message of the personal heads has its English in the catalog"]
+disposition = "N"
+note = "interface (plan 0005, slice 14)"
 
 # --- check-personalization-and-sizing.mjs -----------------------------------------------------------------------------
 
@@ -2705,6 +2871,10 @@ note = "interface titles (plan 0005, slice 2)"
 [sites."check-record-labels.mjs::the client joins labels to the library and saves them with the session token"]
 disposition = "N"
 note = "interface client (plan 0005, slice 2); the routes: tests/service/test_record_labels.py"
+
+[sites."check-record-labels.mjs::a library read waits for a slow first listing instead of failing at 15 s"]
+disposition = "N"
+note = "interface client timeout (plan 0005, slice 14 browser check); the service's listing: tests/service/test_library_routes.py"
 
 # --- check-service-session.mjs ----------------------------------------------------------------------------------------
 

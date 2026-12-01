@@ -55,7 +55,7 @@ from .service_support import PORT, TOKENS, asgi_request  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = '/api/local-compute/library'
 CATALOGS = ('/api/electrode-editor/records', '/api/electrode-editor/parents', '/api/source-reception/layouts',
-            '/api/design-evaluation/heads')
+            '/api/design-evaluation/heads', '/api/design-evaluation/head-measurements')
 WORKSPACE_ANNOTATIONS = 'annotations/electrode-names'
 PUBLIC_KEYS = ['schema', 'id', 'record_id', 'request_sha256', 'electrode_names']
 
@@ -244,7 +244,8 @@ def test_other_paths_and_methods_are_unknown(app, base):
             (f'{LIBRARY}/{record[:-1]}', '未知计算接口'), (f'{LIBRARY}/{"A" * 64}/bundle', '未知计算接口'),
             (f'{LIBRARY}/{record}/visibility', '未知计算接口'), (f'{LIBRARY}/{record}/bundle/', '未知计算接口'),
             ('/api/local-compute/%6Cibrary', '未知计算接口'), ('/api/electrode-editor/records/', 'Unknown editor endpoint'),
-            ('/api/source-reception/layouts/', '未知源实验接口'), ('/api/design-evaluation/heads/', '未知设计评价接口')):
+            ('/api/source-reception/layouts/', '未知源实验接口'), ('/api/design-evaluation/heads/', '未知设计评价接口'),
+            ('/api/design-evaluation/head-measurements/', '未知设计评价接口')):
         assert get(app, target) == (404, {'error': message, 'code': 'not_found'}), target
     for target in (LIBRARY, f'{LIBRARY}/{record}', f'{LIBRARY}/{record}/bundle', *CATALOGS):
         assert asgi_request(app, 'HEAD', target).status == 404, target
@@ -286,7 +287,8 @@ def test_building_the_application_imports_no_library_module(tmp_path):
         "print(sorted(name for name in sys.modules if name.startswith('eeglayoutlab.jobs.')))\n")
     loaded = subprocess.run([sys.executable, '-c', script], check=True, capture_output=True, text=True,
                             cwd=ROOT, env={**os.environ, 'PYTHONPATH': str(ROOT / 'src')}).stdout
-    for name in ('library', 'bundle', 'annotations', 'radius', 'editor_records', 'reception_records', 'design_heads'):
+    for name in ('library', 'bundle', 'annotations', 'radius', 'editor_records', 'reception_records', 'design_heads',
+                 'head_measurements'):
         assert f"'eeglayoutlab.jobs.{name}'" not in loaded, loaded
 
 

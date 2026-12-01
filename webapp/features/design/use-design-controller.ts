@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiJson } from '@/client/task-client';
 import { readLibraryRecord, saveRecordLabel } from '@/client/record-labels';
 import { exactScenarioPreset } from '@/lib/scenario-presets';
-import { inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, type ComputeRequest, type ComputeResult, type ComputeJob, type DataPrior, type SearchNoiseModel } from '@/lib/local-compute';
+import { headField, inCatalogOrder, parseHeadParam, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, type ComputeRequest, type ComputeResult, type ComputeJob, type DataPrior, type SearchNoiseModel } from '@/lib/local-compute';
 import { dataPriorParam, parseDataPriorParam } from '@/lib/data-prior';
 import { ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, noiseModelId as presetIdFor, normalizeDataPrior } from '../../contracts/scientific-options.mjs';
 import { comparisonLink, parseAR, REGION_COUNTS } from '@/lib/lab-workflow';
@@ -38,6 +38,8 @@ export function useDesignController() {
   const [spacingFields, setSpacingFields] = useState<SpacingFields>(DEFAULT_SPACING_FIELDS);
   // The search seed index (plan 0005 slice 12): 0, the default, gives the results of before.
   const [seed, setSeed] = useState(0);
+  // The head the search scores on (plan 0005 slice 15): '' is the Ernie template head, the default.
+  const [head, setHead] = useState('');
   const [computed, setComputed] = useState<ComputeResult | null>(null), [status, setStatus] = useState<ComputeJob | null>(null);
   const [notice, setNotice] = useState('');
   const [routeParams, setRouteParams] = useState('');
@@ -78,6 +80,7 @@ export function useDesignController() {
           setElectrodeCount(r.electrode_count ?? 64);
           setSpacingFields(fieldsForSpacing(requestSpacingMm(r)));
           setSeed(requestSeedIndex(r));
+          setHead(parseHeadParam(r.head_id ?? null) ?? '');
           setCustomSlots(r.mask_codes ? [...r.mask_codes] : []);
           setNoiseModelId(presetIdFor(r.noise_model));
           setDataPrior((normalizeDataPrior(r.data_prior) as DataPrior | undefined) ?? null);
@@ -105,6 +108,9 @@ export function useDesignController() {
         setSpacingFields(fieldsForSpacing(sp));
         // An integer 0 to 9; anything else is ignored.
         setSeed(parseSeedParam(q.get('seed')));
+        const headParam = parseHeadParam(q.get('head'));
+        if (headParam === null) throw new Error('草稿头模无效');
+        setHead(headParam);
         setCustomSlots(mode === 'preset' || mode === 'choose' ? masks : []);
         if (mode === 'preset') setExtraChoice({ id: masks.join(','), label: masks.map((m) => MASKS[m]).join(' + '), mode, maskCodes: masks });
         const noise = q.get('noise') ?? 'iid';
@@ -129,8 +135,10 @@ export function useDesignController() {
   const spacingChoice = useMemo(() => spacingFromFields(spacingFields), [spacingFields]);
   // An invalid diameter or gap (a sum above 12 mm) has no spacing, and so no request: nothing runs until it is corrected.
   const spacing = spacingChoice.ok ? spacingChoice.spacing : null;
+  // Data priors apply to Ernie only (decision K12): a head with a data prior has no request, so nothing runs.
+  const headPriorRefused = !!head && !!dataPrior;
   const request = useMemo<ComputeRequest | null>(() => {
-    if (!choice || spacing === null) return null;
+    if (!choice || spacing === null || headPriorRefused) return null;
     const noise_model = searchNoise(noiseModelId);
     // A data prior carries its own noise and replaces the noise model.
     // The service keys and computes the masks in catalog order; the result's region indices follow it.
@@ -139,9 +147,9 @@ export function useDesignController() {
       ...(allocationMode === 'adaptive' && regions > 1 ? { allocation_mode: 'adaptive' as const } : {}),
       ...(objectiveMode === 'composite' ? { objective_mode: 'composite' as const } : {}),
       ...(electrodeCount !== 64 ? { electrode_count: electrodeCount as ComputeRequest['electrode_count'] } : {}),
-      // Last, and only when not 4 mm or seed 0, so a request at the defaults keeps its bytes (plan 0005 slices 9 and 12).
-      ...spacingField(spacing), ...seedField(seed) };
-  }, [choice, regions, radius, noiseModelId, dataPrior, allocationMode, objectiveMode, electrodeCount, spacing, seed]);
+      // Last, and only when not 4 mm, seed 0 or Ernie, so a request at the defaults keeps its bytes (plan 0005 slices 9, 12, 15).
+      ...spacingField(spacing), ...seedField(seed), ...headField(head) };
+  }, [choice, regions, radius, noiseModelId, dataPrior, allocationMode, objectiveMode, electrodeCount, spacing, seed, head, headPriorRefused]);
   const result = editing && request && computed && requestKey(computed.request) === requestKey(request) ? computed : null;
   const currentStatus = request && status && requestKey(status.request) === requestKey(request) ? status : null;
   const layout = editing ? result?.layout : source?.layout;
@@ -150,7 +158,7 @@ export function useDesignController() {
   const metrics = editing ? result?.metrics : source?.metrics;
   const here = useMemo(() => {
     const q = new URLSearchParams(routeParams);
-    for (const key of ['saved', 'from', 'draft', 'r', 'radius', 'mode', 'masks', 'noise', 'prior', 'allocation', 'objective', 'electrodes', 'spacing', 'seed', 'sweep', 'layoutRecord', 'layoutState', 'layoutChannels', 'layoutRegions']) q.delete(key);
+    for (const key of ['saved', 'from', 'draft', 'r', 'radius', 'mode', 'masks', 'noise', 'prior', 'allocation', 'objective', 'electrodes', 'spacing', 'seed', 'head', 'sweep', 'layoutRecord', 'layoutState', 'layoutChannels', 'layoutRegions']) q.delete(key);
     q.set('ar', String(ar));
     if (originId) q.set(originKind, originId);
     if (draft) {
@@ -164,10 +172,11 @@ export function useDesignController() {
       if (electrodeCount !== 64) q.set('electrodes', String(electrodeCount));
       if (spacing !== null && spacing !== 4) q.set('spacing', String(spacing));
       if (seed) q.set('seed', String(seed));
+      if (head) q.set('head', head);
     }
     if (sweepId) q.set('sweep', sweepId);
     return '/design?' + q.toString();
-  }, [ar, originId, originKind, draft, regions, radius, choice, customSlots, noiseModelId, dataPrior, allocationMode, objectiveMode, electrodeCount, spacing, seed, sweepId, routeParams]);
+  }, [ar, originId, originKind, draft, regions, radius, choice, customSlots, noiseModelId, dataPrior, allocationMode, objectiveMode, electrodeCount, spacing, seed, head, sweepId, routeParams]);
   useEffect(() => { if (ready) window.history.replaceState(null, '', here); }, [ready, here]);
   const changeRegions = (n: number) => {
     if (n === regions) return;
@@ -210,6 +219,11 @@ export function useDesignController() {
     if (!(SEED_INDICES as readonly number[]).includes(value)) return;
     setSeed(value); setDraft(true);
   };
+  const selectHead = (value: string) => {
+    const next = parseHeadParam(value);
+    if (next === null) return;
+    setHead(next); setDraft(true);
+  };
   const selectElectrodeCount = (total: number) => {
     if (!ELECTRODE_COUNTS.includes(total) || total < minElectrodesFor(regions, allocationMode)) return;
     setElectrodeCount(total); setDraft(true);
@@ -217,7 +231,7 @@ export function useDesignController() {
   const startRadius = () => {
     if (!source) return;
     setRegions(source.region_count); setChoiceId(source.mode.includes('whole') ? 'whole_surface' : 'low_hair'); setRadius(35); setAllocationMode('balanced'); setObjectiveMode('min'); setElectrodeCount(64); setNoiseModelId('iid'); setDataPrior(null); setDataPriorSource('');
-    setSpacingFields(DEFAULT_SPACING_FIELDS); setSeed(0);
+    setSpacingFields(DEFAULT_SPACING_FIELDS); setSeed(0); setHead('');
     setCustomSlots([]);
     setEditing(true); setDraft(true);
     setNotice('已新建每区半径约束方案：仅保留区域数和允许位置域，半径初始值为35 mm。区域中心、电极点位和场景效用指标将按新配置重新计算。');
@@ -231,9 +245,11 @@ export function useDesignController() {
   // 64 electrodes (plan 0005 slices 7 and 8).
   const shown = editing ? request : source?.request;
   const correlatedNoise = Boolean(shown?.noise_model || shown?.data_prior);
+  // A layout searched on another head scores on that head; the editor and signal simulation evaluate on Ernie (slice 15).
+  const headSearch = Boolean(shown?.head_id);
   const savedId = layout ? editing ? currentStatus?.status === 'completed' ? currentStatus.key : null : source?.id ?? null : null;
-  const receptionId = correlatedNoise ? null : savedId;
-  const editorId = correlatedNoise ? null : savedId;
+  const receptionId = correlatedNoise || headSearch ? null : savedId;
+  const editorId = correlatedNoise || headSearch ? null : savedId;
   // A search submitted with a scenario preset is labelled with it (plan 0005, slice 2), so its record is named by
   // the scenario; the label is workspace metadata outside the key. Once per record and page.
   const labelled = useRef(new Set<string>());
@@ -244,5 +260,5 @@ export function useDesignController() {
     // Best effort: a service without labels (the frozen Node host) refuses, and the title falls back to the prior.
     void saveRecordLabel(presetKey, { preset_id: dataPriorSource }).catch(() => undefined);
   }, [presetKey, submittedPrior, dataPriorSource]);
-  return { error, ready, ar, comparison, here, sweepId, selectSweep, savedId, receptionId, editorId, correlatedNoise, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, spacingFields, spacingChoice, spacing, selectSpacingFields, seed, selectSeed, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, pendingText, currentStatus };
+  return { error, ready, ar, comparison, here, sweepId, selectSweep, savedId, receptionId, editorId, correlatedNoise, headSearch, head, selectHead, headPriorRefused, result, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, spacingFields, spacingChoice, spacing, selectSpacingFields, seed, selectSeed, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, pendingText, currentStatus };
 }

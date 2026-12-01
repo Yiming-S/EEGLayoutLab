@@ -513,6 +513,34 @@ def test_the_pareto_command_ranks_the_electrode_count_and_merges_seed_runs(
                            'seeds': [0, 1, 2], 'files': [seeds[1], seeds[3], seeds[0]]}
 
 
+def test_the_pareto_command_ranks_a_search_on_another_head_with_that_head_s_evaluations(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Plan 0005 slice 15, Python only (K2), review fix: a search run with ``head_id`` (``eeglayoutlab search --head``)
+    is that head's condition. It is refused beside an Ernie search and accepted beside an evaluation on that head."""
+    evaluation = {
+        'schema': 'eeglayoutlab-cli-run/1', 'service': 'design-evaluation',
+        'request': {'action': 'evaluate', 'radius_mm': 6, 'seed': 42, 'head_id': 'ixi002',
+                    'design': {'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm',
+                               'name': 'on ixi002', 'xyz_mm': [[0, 0, i] for i in range(8)], 'region_indices': [0] * 8}},
+        'result': {'nominal': {'field_relative': 0.6259, 'sensitivity_tail': 0.1936, 'localization_relative': 0.2316,
+                               'p90_mm': 20}},
+    }
+    files = _write_runs(tmp_path, {'ernie': _search_run(0.6286, 0.2068, 8),
+                                   'head': _search_run(0.6259, 0.2170, 8, head_id='ixi002'),
+                                   'evaluation': evaluation, 'other': _search_run(0.6779, 0.2473, 8, head_id='ixi035')})
+    out = tmp_path / 'head.json'
+    for pair in ((files[0], files[1]), (files[1], files[3])):
+        code, _, stderr = run_python_cli_inproc(['pareto', *pair, '--out', str(out)], capsys)
+        assert code == 2 and 'different noise models, data priors, conductivity scenarios or heads' in stderr
+    code, _, stderr = run_python_cli_inproc(['pareto', files[1], files[2], '--objectives', 'field,localization',
+                                             '--out', str(out)], capsys)
+    assert code == 0, stderr
+    report = json.loads(out.read_text(encoding='utf-8'))
+    assert report['condition'] == {'noise': None, 'scenario': None, 'head': 'ixi002', 'prior': None}
+    assert sorted(row['name'] for row in report['rows']) == ['on ixi002', 'search 2 regions, 35 mm, preset']
+
+
 @needs_node
 def test_the_pareto_command_departs_from_node_only_with_new_inputs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]

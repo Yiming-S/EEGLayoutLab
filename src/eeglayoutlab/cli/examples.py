@@ -1,8 +1,9 @@
 """``eeglayoutlab examples run [--root DIR] [--out-dir DIR] [--skip-cross-head] [--update-expected]``
 (``examples/run-examples.mjs``, phase 3 slice 7; decision U14).
 
-Runs the 13 reproducible example steps in process and compares their 24 scores against ``R/examples/expected.json``
-within ``1e-6``. In a checkout the default output directory is ``R/examples/outputs``; in the installed form it is
+Runs the 18 reproducible example steps in process and compares their 39 scores against ``R/examples/expected.json``
+within ``1e-6``. ``--skip-cross-head`` leaves out example 3 only; example 4 (plan 0005 slice 16) needs only ``base``.
+In a checkout the default output directory is ``R/examples/outputs``; in the installed form it is
 ``./eeglayoutlab-examples`` and any ``--out-dir`` inside ``R`` (or ``--update-expected``) is refused with exit 2.
 """
 from __future__ import annotations
@@ -39,6 +40,30 @@ def _pick(mapping: dict[str, Any], keys: Sequence[str]) -> dict[str, Any]:
 def _evaluation_scores(path: str) -> dict[str, Any]:
     nominal = science_cli.read_json(path)['result']['nominal']
     return _pick(nominal, _EVALUATION_KEYS)
+
+
+def _robustness_scores(path: str) -> dict[str, Any]:
+    """Example 4's session-robustness scores (``standard/2``): the worst single removal, the medians of the two
+    random-removal levels (found by ``removed``) and of the two impedance levels (found by ``log_sd``). Re-placement
+    needs the scalp-node table, so it is not compared (only ``base`` is needed); the result file keeps it."""
+    robustness = science_cli.read_json(path)['result'].get('robustness')
+    if not isinstance(robustness, dict) or robustness.get('protocol') != 'standard/2':
+        raise RuntimeError(f'{path} has no standard/2 robustness block')
+
+    def median(levels: Any, field: str, value: float, what: str) -> Any:
+        for level in levels if isinstance(levels, list) else []:
+            if isinstance(level, dict) and level.get(field) == value:
+                return level['candidate']['median']
+        raise RuntimeError(f'{path}: the robustness block has no {what}')
+
+    dropout = robustness['dropout']
+    return {
+        'single_removal_minimum': min(dropout['single']['candidate']),
+        'random_removed_1_median': median(dropout['random'], 'removed', 1, 'random removal of 1 electrode'),
+        'random_removed_2_median': median(dropout['random'], 'removed', 2, 'random removal of 2 electrodes'),
+        'impedance_log_sd_0.5_median': median(robustness['impedance'], 'log_sd', 0.5, 'impedance level log SD 0.5'),
+        'impedance_log_sd_1_median': median(robustness['impedance'], 'log_sd', 1, 'impedance level log SD 1'),
+    }
 
 
 def _inside_root(candidate: str, root: str) -> bool:
@@ -165,6 +190,28 @@ def run_examples(
                 'field_relative': group['nominal']['field_relative'],
                 'localization_relative': group['nominal']['localization_relative'],
             }
+
+        # 4. Eight electrodes in two ear regions: search, design, files, and evaluation with session robustness
+        # (standard/2). It needs only base, so it also runs under --skip-cross-head.
+        ex4 = ex('04-eight-channel')
+        search4_path = nodepath.join(ex4, 'search.result.json')
+        design4 = nodepath.join(ex4, 'design.json')
+        run_step('search', nodepath.join(examples_dir, '04-eight-channel/search.json'), '--out-dir', ex4)
+        search4 = science_cli.read_json(search4_path)['result']
+        run_step('design', search4_path, '--name', 'compact 8 electrodes 35 mm', '--out', design4)
+        for fmt in ('bids', 'svg'):
+            run_step('export', design4, '--format', fmt, '--out-dir', nodepath.join(ex4, 'files'))
+        run_step('evaluate', '--design', design4, '--radius', '6', '--seed', '42', '--robustness', 'standard/2',
+                 '--out-dir', ex4)
+        result4 = nodepath.join(ex4, 'request.result.json')
+        scores['04-eight-channel'] = {
+            'search': {
+                **_pick(search4['metrics'], _SEARCH_KEYS),
+                'union_area_cm2': search4['geometry']['union_area_cm2'],
+            },
+            'evaluation': _evaluation_scores(result4),
+            'robustness': _robustness_scores(result4),
+        }
     except Exception as error:  # noqa: BLE001
         return _error_exit(str(error))
 

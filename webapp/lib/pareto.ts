@@ -112,13 +112,15 @@ export function aggregateSeeds<T>(entries: { item: T; values: ObjectiveValues; g
 /**
  * Records whose scores are the same quantity: current-protocol datasets with identical noise model,
  * conductivity scenario, head and data prior. Historical experiments are interpreted under their own protocols.
+ * A radius search on another head (plan 0005 slice 15) names its head in its request, so it joins the evaluations on
+ * that head and never Ernie's.
  */
 export function comparisonGroup(record: Pick<SavedSummary, 'dataset_id' | 'status' | 'compatible' | 'request' | 'evaluation_condition'>) {
   const current = record.dataset_id === 'design_evaluation' || record.dataset_id === 'strict_area' || (record.dataset_id === 'cache' && record.compatible);
   if (!current || record.status !== 'completed') return null;
   const c = record.evaluation_condition;
   const prior = record.request?.data_prior ?? c?.data_prior;
-  return JSON.stringify({ noise: record.request?.noise_model ?? c?.noise_model ?? null, scenario: c?.conductivity_scenario ?? null, head: c?.head_id ?? null,
+  return JSON.stringify({ noise: record.request?.noise_model ?? c?.noise_model ?? null, scenario: c?.conductivity_scenario ?? null, head: c?.head_id ?? record.request?.head_id ?? null,
     ...(prior ? { prior } : {}) });
 }
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { inCatalogOrder, requestKey } from '../lib/local-compute.ts';
 import { localizedRecordTitle, recordSearchText } from '../lib/i18n/records.ts';
 import { SCENARIO_PRIOR_PRESETS, exactScenarioPreset, scenarioPresetFor } from '../lib/scenario-presets.ts';
-import { readLibrary, readLibraryRecord, readRecordLabels, saveRecordLabel, RECORD_LABEL_EVENT, RECORD_LABELS_SCHEMA } from '../client/record-labels.ts';
+import { readLibrary, readLibraryRecord, readRecordLabels, saveRecordLabel, LIBRARY_TIMEOUT_MS, RECORD_LABEL_EVENT, RECORD_LABELS_SCHEMA } from '../client/record-labels.ts';
 
 const HAN = /[㐀-鿿]/;
 const [ssvep, motor] = SCENARIO_PRIOR_PRESETS;
@@ -92,4 +92,35 @@ void test('the client joins labels to the library and saves them with the sessio
   }
   labels = reply({ error: 'Not Found' }, 404);
   assert.deepEqual((await readLibrary()).records.map(row => row.record_label ?? null), [null, null]);
+});
+
+void test('a library read waits for a slow first listing instead of failing at 15 s', async t => {
+  // A service's first listing after a start reads every record and took 15.1 s on the QA root (169 design evaluations).
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let listing, finish;
+  t.mock.method(globalThis, 'fetch', (url, init = {}) => {
+    if (url === '/api/record-labels') return Promise.resolve(reply({ error: 'Not Found' }, 404));
+    if (url !== '/api/local-compute/library') throw new Error('Unexpected request ' + url);
+    listing = init.signal;
+    return new Promise(resolve => { finish = () => resolve(reply({ schema: 'local-data-library/1', records: [record('a')], warnings: [] })); });
+  });
+  const read = readLibrary();
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(15_001);
+  assert.equal(listing.aborted, false);
+  finish();
+  assert.deepEqual((await read).records.map(row => row.id), ['a'.repeat(64)]);
+  // It still gives up in the end, and a caller's own limit wins.
+  const slow = readLibrary({ errorMessage: '方案目录暂时无法读取，请稍后重试。' });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(LIBRARY_TIMEOUT_MS);
+  assert.equal(listing.aborted, true);
+  finish();
+  await assert.rejects(slow, /方案目录暂时无法读取/);
+  const own = readLibrary({ timeoutMs: 1000 });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(1000);
+  assert.equal(listing.aborted, true);
+  finish();
+  await assert.rejects(own);
 });

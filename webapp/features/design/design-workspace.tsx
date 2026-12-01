@@ -29,18 +29,28 @@ import { CapacityNotice } from './capacity-notice';
 import { useCapacity } from './use-capacity';
 import { SweepSection, sweepSeedHint } from './sweep-section';
 import { SeedControl } from './seed-control';
+import { HeadSelect, useDesignHeads } from './head-select';
+import { HeadSearchNote } from './head-search-note';
+import { HEAD_NEXT_STEP, headLimitsPart } from '@/lib/head-search';
 
 const Head = lazy(() => import('@/components/cluster-head-viewer').then((m) => ({ default: m.ClusterHeadViewer })));
 const DESIGN_LIMITS = '支持8–64导（默认64导） · 最小电极直线间距4 mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。';
-/** The limits text names the request's spacing; at the default it is the 4 mm text word for word (plan 0005 slice 9). */
-export const designLimitsText = (spacing: number | null) =>
-  spacing === null || spacing === 4 ? DESIGN_LIMITS : DESIGN_LIMITS.replace('最小电极直线间距4 mm', `最小电极直线间距${spacing} mm`);
+/**
+ * The limits text names the request's spacing (plan 0005 slice 9) and, for a search on another head, that head in place
+ * of the Ernie head (slice 15); at the default spacing on Ernie it is the 4 mm text word for word.
+ */
+export const designLimitsText = (spacing: number | null, head = '') => {
+  const text = spacing === null || spacing === 4 ? DESIGN_LIMITS : DESIGN_LIMITS.replace('最小电极直线间距4 mm', `最小电极直线间距${spacing} mm`);
+  return head ? text.replace('单Ernie头模', headLimitsPart(head)) : text;
+};
 export default function DesignWorkspace() {
   const { tx, locale } = useLanguage();
-  const { error, ready, ar, comparison, here, sweepId, selectSweep, savedId, receptionId, editorId, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, spacingFields, spacingChoice, spacing, selectSpacingFields, seed, selectSeed, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, currentStatus } = useDesignController();
+  const { error, ready, ar, comparison, here, sweepId, selectSweep, savedId, receptionId, editorId, headSearch, head, selectHead, headPriorRefused, result, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, spacingFields, spacingChoice, spacing, selectSpacingFields, seed, selectSeed, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, currentStatus } = useDesignController();
   const computationRef = useRef<HTMLDivElement>(null);
   // At a spacing other than 4 mm the regions' capacity is checked before a run (plan 0005 slice 9).
   const capacity = useCapacity(editing ? request : null);
+  // The heads a search may score on (plan 0005 slice 15), read once the page edits a search.
+  const headLists = useDesignHeads(ready && editing);
   const state = designViewState({ ready, error, editing, hasLayout: !!layout, hasChoice: !!choice, currentStatus });
   const radiusRatio = Math.max(0, Math.min(1, (radius - 15) / (80 - 15)));
   const activeChannelTotal = editing ? electrodeCount : (layout?.xyzMm?.length ?? 64);
@@ -159,6 +169,7 @@ export default function DesignWorkspace() {
                 <EvaluationConditions action="search" values={{ noiseModelId, dataPrior, dataPriorSource }}
                   hints={{ noise: '空间相关噪声使相邻电极共享部分噪声，搜索与评价同时使用；结果与独立噪声分开保存。' }}
                   onChange={(patch) => { if (patch.noiseModelId !== undefined) selectNoiseModel(patch.noiseModelId); if ('dataPrior' in patch) selectDataPrior(patch.dataPrior ?? null, patch.dataPriorSource); }} />
+                <HeadSelect value={head} lists={headLists} priorRefused={headPriorRefused} onChange={selectHead} />
               </>)}
             </div>
             <ThresholdSlider className="border-t border-border/70 pt-4" value={ar} onChange={setAR} ariaLabel="设计接受阈值AR" term="ar" hint="只更新结果判断，不改变点位或运行计算。" />
@@ -167,7 +178,7 @@ export default function DesignWorkspace() {
                 <span>{tx("计算设置与限制")}</span>
                 <ChevronDown aria-hidden className="size-4 text-muted-foreground transition-transform group-open/limits:rotate-180" />
               </summary>
-              <p className="mt-2.5 text-xs leading-6 text-muted-foreground">{tx(designLimitsText(spacing))}</p>
+              <p className="mt-2.5 text-xs leading-6 text-muted-foreground">{tx(designLimitsText(spacing, head))}</p>
               <a href={methodLink(here, ar, '#local-compute')} className="mt-2 lab-link-pill">{tx("完整方法")}</a>
             </details>
             {/* The run button stays in view while the settings above scroll. */}
@@ -189,6 +200,7 @@ export default function DesignWorkspace() {
             </div>
             {tx(choice || !editing ? <Suspense fallback={<div className="lab-panel min-h-[520px]">{tx("加载三维头部…")}</div>}><Head compact regionCount={count} allocation={actualAllocation} domainMode={!editing ? source?.mode.includes('whole') ? 'whole_surface' : 'low_hair' : choice!.mode} maskCodes={editing ? choice?.maskCodes : undefined} radiusCm={!editing ? (geometry?.common_graph_radius_mm ?? 35) / 10 : radius / 10} recordedLayout={layout ?? undefined} /></Suspense> : <div className="lab-panel min-h-[400px] grid place-items-center text-muted-foreground">{tx("选择位置组合后显示示意预览")}</div>)}
             {tx(geometry && <div className="mt-3 rounded-xl border border-border/80 bg-card/95 px-4 py-3 text-xs leading-6 text-ink-soft shadow-2xs font-mono tabular-nums">{tx("实际 ")}{tx(geometry.union_connected_component_count)} {tx(" 个分离区域 · 实际共用表面半径 ")}{tx(geometry.common_graph_radius_mm.toFixed(2))} {tx(" mm · 总面积 ")}{tx(geometry.union_area_cm2.toFixed(2))} {tx(" cm² · 最小电极直线间距 ")}{tx(geometry.minimum_chord_distance_mm.toFixed(2))} mm</div>)}
+            {editing && layout && request?.head_id && <HeadSearchNote head={request.head_id} provenance={result?.provenance} />}
           </div>
           <div className="xl:sticky xl:top-[calc(var(--workspace-header-height,7rem)+1rem)]"><PerformanceSummary compact metrics={metrics} ar={ar} returnHref={here} basis={tx(editing ? '每区半径上限约束搜索；新结果自动保存为计算记录' : '总面积上限约束原实验；只读，不触发计算')} empty={tx('计算完成后，这里显示当前实验场景的三项仿真效用与定位误差画像。')} emptyTitle={tx('尚无评价结果')} /></div>
           </div>
@@ -200,12 +212,12 @@ export default function DesignWorkspace() {
             <a className={buttonVariants({ size: 'sm', variant: 'outline' })} href={`/decision?a=${savedId}&ar=${ar}&thresholdMode=joint&returnTo=${encodeURIComponent(here)}#compare-pick`}>{tx('与另一个布局对比')}</a>
             {receptionId && <a className={buttonVariants({ size: 'sm', variant: 'outline' })} href={sourceExperimentLink(receptionId, ar, here)}>{tx('用同一脑源测试这个布局')}</a>}
             <span className="text-sm text-muted-foreground">{tx(receptionId ? '布局详情汇总这个布局在各条件下的评价；信号仿真对照标准64的时间波形与重建，加入模拟心电和眼电。'
-                : '布局详情汇总这个布局在各条件下的评价。空间相关噪声或数据先验下搜索的布局不进入信号仿真。')}</span>
+                : headSearch ? HEAD_NEXT_STEP : '布局详情汇总这个布局在各条件下的评价。空间相关噪声或数据先验下搜索的布局不进入信号仿真。')}</span>
           </> : <span className="text-sm text-muted-foreground">{tx(activeChannelTotal === 64 ? '计算出完整布局后，可打开布局详情、加入方案对比，或在64导默认协议下用同一脑源测试。'
             : '计算出完整布局后，可打开布局详情、加入方案对比，或在默认协议下用同一脑源测试。')}</span>}
         </section>
         {/* Sweeps of the radius search (plan 0005 slice 11): seeded by this page's search, which they leave unchanged. */}
-        <SweepSection seed={editing ? request : null} seedHint={sweepSeedHint({ editing, hasChoice: !!choice, spacingOk: spacing !== null })}
+        <SweepSection seed={editing ? request : null} seedHint={sweepSeedHint({ editing, hasChoice: !!choice, spacingOk: spacing !== null, head: !!head })}
           selectedId={sweepId} onSelect={selectSweep} ar={ar} />
         <p className="mt-5 text-sm text-muted-foreground"><a className="font-medium text-primary underline underline-offset-4" href={comparison}>{tx(source?.dataset_id === 'strict_area' ? '返回来源比较' : '查看已有结果')}</a> {tx(" · 新半径方案不会加入固定面积曲线；在")}<a className="font-medium text-primary underline underline-offset-4" href={'/library?ar=' + ar}>{tx("计算记录")}</a>{tx("中查看。")}</p>
       </>)}

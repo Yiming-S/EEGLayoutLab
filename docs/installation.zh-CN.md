@@ -73,7 +73,7 @@ eeglayoutlab serve ~/eeglayoutlab-workspace --cache-only
 
 ## 4. 真机计算自检（`doctor --smoke`）与模型数据包管理
 
-右上角队列角标显示 `0` 仅代表本地网页服务已连通；若要用一次**真实的新计算**确认 Python 数值环境、`cortech` 头皮网格投影及模型数据全部正常工作，请随时在终端运行（约 10–15 秒）：
+右上角队列角标显示 `0` 仅代表本地网页服务已连通；若要用一次**真实的新计算**确认 Python 数值环境、`cortech` 头皮网格投影及模型数据全部正常工作，请随时在终端运行（约 20–30 秒）：
 
 ```sh
 eeglayoutlab doctor --smoke
@@ -81,7 +81,7 @@ eeglayoutlab doctor --smoke
 
 ![终端安装与真机自检标准检查点示意图：数据包完整性核验、doctor --smoke 真机计算自检与 quickstart 启动输出](images/install-terminal-checkpoints.zh-CN.svg)
 
-`doctor --smoke` 会在自动清理的临时目录中完整跑通标准 64 导设计生成、BIDS / MNE / EEGLAB / SVG 导出、双区域半径搜索以及独立坐标评估，并逐项核对计算得分与 [`examples/expected.json`](../examples/expected.json) 基准值的绝对误差不超过 `1e-6`。如果只想快速查看各项环境状态而不跑计算，运行 `eeglayoutlab doctor` 即可。
+`doctor --smoke` 会在自动清理的临时目录中完整跑通示例 1、2、4：标准 64 导设计生成、BIDS / MNE / EEGLAB / SVG 导出、双区域半径搜索、独立坐标评估，以及 8 导搜索及其 `standard/2` 跨会次稳健性评价（在参考用 M 系列 Mac 上约 26 秒），并逐项核对计算得分与 [`examples/expected.json`](../examples/expected.json) 基准值的绝对误差不超过 `1e-6`。如果只想快速查看各项环境状态而不跑计算，运行 `eeglayoutlab doctor` 即可。
 
 ### 网页端缺数据即时提示与免重启热刷新
 

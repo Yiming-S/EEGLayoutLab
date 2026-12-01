@@ -607,11 +607,14 @@ def test_differences_compare_numbers_within_tolerance_and_the_rest_exactly():
 
 
 def test_code_mismatch_names_files_that_differ(tmp_path):
-    for tree in ('src', 'scripts', 'configs', 'contracts'):
-        (tmp_path / tree).mkdir()
+    for tree in ('src', 'scripts', 'configs', 'contracts', 'examples/outputs'):
+        (tmp_path / tree).mkdir(parents=True)
     (tmp_path / 'src/extra.py').write_text('x = 1\n', encoding='utf-8')
+    (tmp_path / 'examples/outputs/run.json').write_text('{}\n', encoding='utf-8')
     mismatch = code_mismatch(tmp_path)
     assert 'src/extra.py' in mismatch and 'scripts/design_evaluation.py' in mismatch
+    # Slice 16: a root without this checkout's examples differs; run outputs are never compared.
+    assert 'examples/expected.json' in mismatch and 'examples/outputs/run.json' not in mismatch
     assert 'rsync -a --delete' in sync_hint(tmp_path)
 
 

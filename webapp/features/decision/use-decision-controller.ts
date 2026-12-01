@@ -29,6 +29,7 @@ import {
   isConductivityScenario,
   isPerturbationRadius,
   restoreDesignEvaluation,
+  restorableCoordinateRequest,
   robustnessProtocol,
   validateDesign,
   qualification,
@@ -332,7 +333,8 @@ export function useDecisionController(
       .then((health: { active_job?: DesignJob | null } | null) => {
         const active = health?.active_job, request = active?.request;
         if (controller.signal.aborted || !active || !request || !isTaskRunning(active) || jobSnapshot.current) return;
-        if (request.action !== 'evaluate' && request.action !== 'perturb') return;
+        // Only the page's own kind of job: an Ernie evaluation or offset test, not a job on another head.
+        if (!restorableCoordinateRequest(request)) return;
         let restored: ElectrodeDesign, prior: DataPrior | undefined;
         try { restored = validateDesign(request.design); prior = normalizeDataPrior(request.data_prior) as DataPrior | undefined; } catch { return; }
         // The request has no names; a K design gets back the names it was submitted with, when the job carries them.

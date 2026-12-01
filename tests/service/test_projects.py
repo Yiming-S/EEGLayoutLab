@@ -716,7 +716,8 @@ def test_building_the_project_service_loads_no_library_module(tmp_path):
         "print(sorted(name for name in sys.modules if name.startswith('eeglayoutlab.jobs.')))\n")
     loaded = subprocess.run([sys.executable, '-c', script], check=True, capture_output=True, text=True, cwd=ROOT,
                             env={**os.environ, 'PYTHONPATH': str(ROOT / 'src')}).stdout
-    for name in ('library', 'bundle', 'annotations', 'radius', 'editor_records', 'reception_records', 'design_heads'):
+    for name in ('library', 'bundle', 'annotations', 'radius', 'editor_records', 'reception_records', 'design_heads',
+                 'head_measurements'):
         assert f"'eeglayoutlab.jobs.{name}'" not in loaded, loaded
 
 

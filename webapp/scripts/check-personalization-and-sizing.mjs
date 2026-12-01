@@ -147,7 +147,7 @@ await test('anthropometric & photo-landmark head personalization preserves refer
     /超出成人范围 67–92/,
   );
   assert.throws(
-    // CI stays ≈ 82 but the side view implies a ~185 mm vertex height.
+    // CI stays ≈ 82 but the side view implies a ~171 mm vertex height.
     () => calibrateFromPhotoLandmarks({ ...frontA, vertexTop: [0.5, 0.022] }, { ...sideA, tragus: [0.5, 0.739] }, 582),
     /颅顶高度 .* 超出成人范围/,
   );
@@ -164,20 +164,21 @@ await test('anthropometric & photo-landmark head personalization preserves refer
   ];
   const regions8 = [0, 0, 0, 0, 1, 1, 1, 1];
 
-  // Reference preset stays within sub-millimeter rounding of Ernie native coordinates
+  // The Ernie preset (Ernie's measured equator, 600.7 mm and CI 74.7; plan 0005 slice 13, decision G) leaves Ernie's
+  // coordinates within the rounding of its circumference and CI to one decimal.
   const refPreset = SUBJECT_HEAD_PRESETS.find((p) => p.id === 'ernie_reference');
   const refMorphed = morphLayoutToSubject(sample8, regions8, refPreset);
-  assert.ok(refMorphed.maxShiftMm < 0.35, `expected near-zero shift on reference, got ${refMorphed.maxShiftMm}`);
+  assert.ok(refMorphed.maxShiftMm < 0.05, `expected near-zero shift on reference, got ${refMorphed.maxShiftMm}`);
   assert.ok(ERNIE_CRANIAL_FRAME.breadthMm > 140 && ERNIE_CRANIAL_FRAME.lengthMm > 185);
 
-  // Large dolichocephalic subject shifts coordinates by several millimetres while preserving safe spacing
-  const largePreset = SUBJECT_HEAD_PRESETS.find((p) => p.id === 'large_dolicho');
-  const largeMorphed = morphLayoutToSubject(sample8, regions8, largePreset);
-  assert.ok(largeMorphed.meanShiftMm > 3.0);
-  assert.equal(largeMorphed.spacingSafe, true);
+  // A compact brachycephalic subject shifts coordinates by several millimetres while preserving safe spacing
+  const compactPreset = SUBJECT_HEAD_PRESETS.find((p) => p.id === 'compact_brachy');
+  const compactMorphed = morphLayoutToSubject(sample8, regions8, compactPreset);
+  assert.ok(compactMorphed.meanShiftMm > 3.0);
+  assert.equal(compactMorphed.spacingSafe, true);
 
-  const csv = exportPersonalizedMontageCsv(largeMorphed);
-  const json = JSON.parse(exportPersonalizedMontageJson(largeMorphed, 'Ear-8'));
+  const csv = exportPersonalizedMontageCsv(compactMorphed);
+  const json = JSON.parse(exportPersonalizedMontageJson(compactMorphed, 'Ear-8'));
   assert.match(csv, /schema=eeg-personalized-montage\/1/);
   assert.equal(json.schema, 'eeg-personalized-montage/1');
   assert.equal(json.xyz_mm.length, 8);

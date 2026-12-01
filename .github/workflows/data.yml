@@ -232,7 +232,7 @@ jobs:
           "$TEST_PY" -B -m pytest tests -m 'data_bundle and not native_runtime' \
             --ignore=tests/service -q -p no:cacheprovider
           python -m pytest tests/service/test_key_parity.py -m 'data_bundle and not native_runtime' -q
-      - name: Run reproducible examples 1 and 2 against expected.json
+      - name: Run reproducible examples 1, 2 and 4 against expected.json
         run: |
           if [ "${{ matrix.os }}" = "macos-15" ]; then
             eeglayoutlab examples run --skip-cross-head --python "$RUNNER_TEMP/compute-macos-arm64/bin/python"

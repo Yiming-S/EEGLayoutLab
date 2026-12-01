@@ -86,10 +86,18 @@ export type DesignJob = {
   key?: string;
   cached?: boolean;
   /** Normalized request echoed by the queue; present on receipts and active jobs. */
-  request?: { action?: string; design?: unknown; radius_mm?: number; seed?: number; noise_model?: unknown; conductivity_scenario?: string; robustness?: string; data_prior?: unknown; min_spacing_mm?: unknown };
+  request?: { action?: string; design?: unknown; radius_mm?: number; seed?: number; noise_model?: unknown; conductivity_scenario?: string; head_id?: string; robustness?: string; data_prior?: unknown; min_spacing_mm?: unknown };
   annotation_id?: string;
   electrode_annotation?: SavedRecord['electrode_annotation'];
 };
+/**
+ * Whether the coordinate page may take a running job back as its own evaluation: an evaluation or position-offset
+ * test of Ernie. A job on another head (`head_id`, the nearest-heads panel of plan 0005 slice 13) is not the page's,
+ * and restoring it would show it as an Ernie coordinate evaluation.
+ */
+export function restorableCoordinateRequest<R extends NonNullable<DesignJob['request']>>(request: R): request is R & { action: 'evaluate' | 'perturb' } {
+  return (request.action === 'evaluate' || request.action === 'perturb') && (request.head_id === undefined || request.head_id === null);
+}
 const finite = (n: unknown): n is number =>
   typeof n === 'number' && Number.isFinite(n);
 function hasNameControl(value: string) {
@@ -586,8 +594,9 @@ export function comparisonNotes(records: SavedRecord[]) {
   if (!identityA || !identityB || identityA !== identityB)
     notes.push('模型或计算版本身份未匹配，需要同协议复评。');
   // Scores under another noise model, conductivity scenario or head are a different quantity.
+  // A radius search on another head names it in its request (plan 0005 slice 15).
   const condition = (r: SavedRecord) => JSON.stringify({ noise: r.request?.noise_model ?? r.evaluation_condition?.noise_model ?? null,
-    scenario: r.evaluation_condition?.conductivity_scenario ?? null, head: r.evaluation_condition?.head_id ?? null });
+    scenario: r.evaluation_condition?.conductivity_scenario ?? null, head: r.evaluation_condition?.head_id ?? r.request?.head_id ?? null });
   if (condition(a) !== condition(b))
     notes.push('评价条件不同（噪声模型、电导率情景或头模）：分数不可直接比较。');
   if (recordElectrodeCount(a) !== recordElectrodeCount(b))

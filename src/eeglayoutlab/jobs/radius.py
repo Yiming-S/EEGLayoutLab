@@ -20,6 +20,16 @@ The request format itself is ``eeglayoutlab.schemas.radius_search.normalize_requ
 K6), where Node keeps the order given; stored records are read with ``normalize_request``, in their own order.
 The runtime member comes from ``runtime_identity`` of the compute interpreter (``RuntimeConfig.python``, Node's
 ``computePython``), never from the native one; it is ``None`` on macOS, so identities there have no ``runtime``.
+
+Searches on another head (plan 0005 slice 15, Python only). A request with ``head_id`` has the identity of
+``jobs.head_search.head_search_identity``: the code identity plus the head-search code, and the head's package and
+table rows and the native interpreter's rows (``head``), with the native interpreter's runtime; ``identity_for``
+raises ``IdentityError`` without a native interpreter. ``lookup`` and ``submit`` compute it in a worker thread. Such
+a job runs ``native_python -u R/scripts/run_head_radius_compute.py`` (with ``--head-root <W/heads/id>`` for a personal
+head, resolved again at the spawn), never the warm worker; a refusal line of the worker (``REFUSAL_CODES``) fails the
+job with ``refusal_message``, built here from its validated numbers, and for a personal head every text the job
+stores or shows names the workspace ``workspace:`` (``personal_heads.private_text``). Requests without ``head_id``
+take exactly the path they took before.
 """
 from __future__ import annotations
 
@@ -41,10 +51,13 @@ from ..schemas.radius_search import MASK_CODES, normalize_request, submitted_req
 from . import nodepath
 from .bundle import to_number as js_number
 from .fingerprint import runtime_identity
-from .identity import DATA_PRIOR_FILES, UNDEFINED, _js_string, _member, _same, js_truthy, request_key
+from .head_search import REFUSAL_CODES, head_search_identity, is_head_search, refusal_message
+from .identity import DATA_PRIOR_FILES, UNDEFINED, IdentityError, _js_string, _member, _same, js_truthy, request_key
 from .integrity import ADMISSION_POINTER, BANK_POINTER, InputIntegrity
+from .personal_heads import is_personal, private_text
 from .radius_capacity import CapacityTable
 from .records import RecordStore, node_message, read_file, scandir
+from .runtime import installed_environment
 from .serve_worker import SERVE_ARGUMENT, ServeWorker, start_serve
 from .slot import ExecutionSlot, InstallationLock
 from .worker import KILL_AFTER_SECONDS, WorkerError, start_worker
@@ -52,7 +65,8 @@ from .worker import KILL_AFTER_SECONDS, WorkerError, start_worker
 __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusResultError', 'validate_worker_result',
            'code_identity', 'radius_identity', 'RadiusCache', 'normalize_request', 'submitted_request', 'RadiusJobs',
            'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time',
-           'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT']
+           'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT',
+           'HEAD_WORKER_SCRIPT']
 
 RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
 RADIUS_THREADS = 2
@@ -177,18 +191,33 @@ class RadiusCache:
     ``python`` is the compute interpreter (``RuntimeConfig.python``), whose fingerprint is the identity's runtime
     off macOS. As in Node, a ``get_identity`` override (a test fixture) also turns the runtime off and makes the
     input check a no-op unless those are given too.
+
+    Plan 0005 slice 15: ``native_python`` (``RuntimeConfig.native_python``) runs and identifies a search on another
+    head, and ``personal_heads`` (the workspace's ``PersonalHeadDirectory``) resolves a personal one; ``head_inputs``
+    digests their rows (``environment:`` and ``workspace:`` rows too). A head search's runtime is the native
+    interpreter's (``get_head_runtime``; off, as the radius one, under a ``get_identity`` override).
     """
 
     def __init__(self, root: str, python: str, *, get_identity: Optional[Callable[[], dict]] = None,
                  get_runtime: Optional[Callable[[], Any]] = None,
-                 verify_inputs: Optional[Callable[[Any], None]] = None):
+                 verify_inputs: Optional[Callable[[Any], None]] = None, native_python: Optional[str] = None,
+                 personal_heads: Any = None, get_head_runtime: Optional[Callable[[], Any]] = None):
         self.root = nodepath.resolve(root)
         self.python = python
         self.store = RecordStore(self.root)
         self.get_identity = get_identity or (lambda: code_identity(self.root))
+        if get_head_runtime is None:
+            get_head_runtime = ((lambda: None) if get_identity or not native_python
+                                else (lambda: runtime_identity(native_python)))
         if get_runtime is None:
             get_runtime = (lambda: None) if get_identity else (lambda: runtime_identity(self.python))
         self.get_runtime = get_runtime
+        self.native_python = native_python
+        self.personal_heads = personal_heads
+        self.get_head_runtime = get_head_runtime
+        self.head_inputs = InputIntegrity(
+            self.root, installed_environment(self.root),
+            workspace=personal_heads.path if personal_heads is not None else None)
         inputs = InputIntegrity(self.root)
         # Plan 0005 slice 9: the capacity table of the root (configs/radius_capacity.json), read for each question.
         self.capacity = CapacityTable(self.root)
@@ -198,12 +227,29 @@ class RadiusCache:
         self.verify_inputs = verify_inputs
 
     def identity_for(self, request: Any, code: Optional[dict] = None) -> tuple[dict, str]:
-        """``identityFor(request, code = this.getIdentity())``: the identity and its key."""
+        """``identityFor(request, code = this.getIdentity())``: the identity and its key. A request with ``head_id``
+        (plan 0005 slice 15) has ``head_search_identity``'s; without a native interpreter it raises
+        ``IdentityError('该头模或其头皮节点表尚未预计算')``."""
+        if is_head_search(request):
+            if not self.native_python:
+                raise IdentityError('该头模或其头皮节点表尚未预计算')
+            if code is None:
+                code = self.get_identity()
+            identity = head_search_identity(self.root, request, code, self.head_inputs, self.native_python,
+                                            self.personal_heads, self.get_head_runtime())
+            return identity, request_key(request, identity)
         if code is None:
             code = self.get_identity()
         runtime = self.get_runtime()
         identity = radius_identity(self.root, request, code, runtime)
         return identity, request_key(request, identity)
+
+    async def identity_off_loop(self, request: Any) -> tuple[dict, str]:
+        """``identity_for(request)``: a head search's in a worker thread (its first table digest takes about half a
+        second), any other request's at once, as before."""
+        if is_head_search(request):
+            return await asyncio.to_thread(self.identity_for, request)
+        return self.identity_for(request)
 
     def read_cache(self, key: str, request: Optional[dict] = None) -> Optional[dict]:
         """``await readCache(key, request)``: the stored ``{key, request, result, result_sha256, finished_at}`` with
@@ -231,6 +277,8 @@ class RadiusCache:
 # --- The run path ------------------------------------------------------------------------------------------------
 
 WORKER_SCRIPT = 'scripts/run_local_radius_compute.py'
+# Plan 0005 slice 15: the worker of a search on another head, run by the native interpreter.
+HEAD_WORKER_SCRIPT = 'scripts/run_head_radius_compute.py'
 # The worker's threads (B10): Node's environment overrides, added to the service's own environment.
 WORKER_ENV = {'OMP_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2',
               'VECLIB_MAXIMUM_THREADS': '2', 'PYTHONUNBUFFERED': '1'}
@@ -400,9 +448,12 @@ class RadiusJobs(RadiusCache):
                  verify_inputs: Optional[Callable[[Any], None]] = None,
                  execution_slot: Optional[ExecutionSlot] = None, clock: Optional[Callable[[], float]] = None,
                  random_uuid: Optional[Callable[[], str]] = None, token: Optional[str] = None,
-                 serve_idle_seconds: float = SERVE_IDLE_SECONDS, kill_after: float = KILL_AFTER_SECONDS):
+                 serve_idle_seconds: float = SERVE_IDLE_SECONDS, kill_after: float = KILL_AFTER_SECONDS,
+                 native_python: Optional[str] = None, personal_heads: Any = None,
+                 get_head_runtime: Optional[Callable[[], Any]] = None):
         super().__init__(root, python, get_identity=get_identity, get_runtime=get_runtime,
-                         verify_inputs=verify_inputs)
+                         verify_inputs=verify_inputs, native_python=native_python, personal_heads=personal_heads,
+                         get_head_runtime=get_head_runtime)
         self.execution_slot = execution_slot if execution_slot is not None else ExecutionSlot(
             InstallationLock(self.root))
         self.timeout_ms = timeout_ms
@@ -463,7 +514,7 @@ class RadiusJobs(RadiusCache):
         normalizer's ``ValueError``, ``IdentityError`` when the forward inputs of a hit changed, and ``EACCES`` or
         ``EPERM`` reading the record."""
         request = submitted_request(raw)
-        key = _key_of(identity_key) if identity_key is not None else self.identity_for(request)[1]
+        key = _key_of(identity_key) if identity_key is not None else (await self.identity_off_loop(request))[1]
         same = next((job for job in self.jobs.values() if _same(job.key, key) and job.status in DONE), None)
         if same is not None:
             await self._verify(same.result)
@@ -503,7 +554,7 @@ class RadiusJobs(RadiusCache):
         release: Optional[Callable[[], None]] = None
         job: Optional[RadiusJob] = None
         try:
-            identity, key = self.identity_for(request)
+            identity, key = await self.identity_off_loop(request)
             # Reading a ready result does not consume compute capacity, even while another job runs.
             stored = await self.lookup(request, {'key': key})
             if stored['hit']:
@@ -528,7 +579,8 @@ class RadiusJobs(RadiusCache):
                 return {'busy': True, 'maintenance': True}
             job = RadiusJob(id, key, request, 'queued', 'queued', 0, '等待计算进程启动', self._date(), result=None)
             job.release_execution, job.batch, job.cache_path, job.identity = release, batch, cache_path, identity
-            job.serve = key in self.serve_keys
+            # Plan 0005 slice 15: a search on another head never runs in the warm worker.
+            job.serve = key in self.serve_keys and not is_head_search(request)
             job.done = asyncio.get_running_loop().create_future()
             self.jobs[id] = job
             self.active = job
@@ -562,6 +614,32 @@ class RadiusJobs(RadiusCache):
             self._retire_serve()
         return asyncio.ensure_future(self._start(job))
 
+    def _personal(self, job: RadiusJob) -> bool:
+        """Plan 0005 slice 15: the job searches on a personal head of this workspace's directory."""
+        return (self.personal_heads is not None and isinstance(job.request, Mapping)
+                and is_personal(job.request.get('head_id')))
+
+    def _private(self, job: RadiusJob, text: Any) -> Any:
+        """``text`` with the workspace written ``workspace:`` for a search on a personal head
+        (``personal_heads.private_text``); any other job's text unchanged."""
+        return private_text(self.personal_heads, text) if self._personal(job) else text
+
+    def _private_event(self, job: RadiusJob, event: Any) -> Any:
+        """An event as stored: for a search on a personal head, its text members through ``private_text``; any
+        other job's event itself."""
+        if not isinstance(event, dict) or not self._personal(job):
+            return event
+        return {name: private_text(self.personal_heads, value) for name, value in event.items()}
+
+    async def _head_arguments(self, job: RadiusJob) -> list[str]:
+        """The worker's arguments of a search on another head: its script, and ``--head-root P`` for a personal
+        head, P resolved again now (``IdentityError(NOT_READY)`` when it is no longer a ready head)."""
+        arguments = ['-u', nodepath.join(self.root, HEAD_WORKER_SCRIPT)]
+        if self._personal(job):
+            folder = await asyncio.to_thread(self.personal_heads.directory, job.request['head_id'])
+            arguments += ['--head-root', folder]
+        return arguments
+
     async def _start(self, job: RadiusJob) -> None:
         terminal: list[Any] = [None]  # terminalResult
 
@@ -573,32 +651,43 @@ class RadiusJobs(RadiusCache):
                 stage = event.get('stage', UNDEFINED)
                 job.stage = _js_string(stage if js_truthy(stage) else 'computing')
                 message = event.get('message', UNDEFINED)
-                job.message = _js_string(message if js_truthy(message) else '正在计算')
+                job.message = self._private(job, _js_string(message if js_truthy(message) else '正在计算'))
             elif _same(kind, 'result'):
                 terminal[0] = event.get('result', UNDEFINED)
-            job.events.append(event)
+            job.events.append(self._private_event(job, event))
 
         def on_stop(reason: str) -> None:
             job.cancel_reason, job.status, job.message = reason, 'cancelling', '正在停止计算'
 
         def on_error(error: WorkerError) -> None:
-            job.spawn_error = error.message
+            job.spawn_error = self._private(job, error.message)
 
         def on_stderr(text: str) -> None:
-            job.stderr = text
+            job.stderr = self._private(job, text)
 
+        def on_log(text: str) -> None:
+            job.events.append({'type': 'log', 'text': self._private(job, text)})
+
+        python, arguments = self.python, ['-u', nodepath.join(self.root, WORKER_SCRIPT)]
+        if is_head_search(job.request):
+            # Plan 0005 slice 15: the native interpreter runs a search on another head.
+            try:
+                python, arguments = self.native_python, await self._head_arguments(job)
+            except IdentityError as error:
+                self.finish(job, 'failed', _message(error))
+                return
         try:
             if job.serve:
                 worker: Any = await self._serve_handoff(
-                    job, on_event=on_event, on_log=lambda text: job.events.append({'type': 'log', 'text': text}),
+                    job, on_event=on_event, on_log=on_log,
                     on_stderr=on_stderr, on_error=on_error, on_stop=on_stop,
                     on_close=lambda code, signal: self._closed(job, code, terminal[0]))
             else:
                 worker = await start_worker(
-                    self.python, ['-u', nodepath.join(self.root, WORKER_SCRIPT)], cwd=self.root,
+                    python, arguments, cwd=self.root,
                     env={**os.environ, **WORKER_ENV}, input=job.request, timeout=self.timeout_ms / 1000,
                     max_output_bytes=MAX_OUTPUT_BYTES, on_event=on_event,
-                    on_log=lambda text: job.events.append({'type': 'log', 'text': text}), on_stderr=on_stderr,
+                    on_log=on_log, on_stderr=on_stderr,
                     on_error=on_error, on_stop=on_stop,
                     on_close=lambda code, signal: self._closed(job, code, terminal[0]), spawn=self.spawn)
         except Exception as error:  # noqa: BLE001 - Node's catch: any spawn failure fails the job
@@ -634,15 +723,31 @@ class RadiusJobs(RadiusCache):
             expected_count = 64 if raw_ec in (None, UNDEFINED) else int(raw_ec)
             self.finish(job, status, '当前配置已计算' if status == 'completed' else f'本次搜索预算内未构造出{expected_count}点布局')
         else:
+            refusal = self._refusal(job, code)
+            if refusal is not None:
+                # Plan 0005 slice 15: the head search's refusal, built here from its validated numbers.
+                self.finish(job, 'failed', refusal)
+                return
             self.finish(job, 'failed', f'Python启动失败：{job.spawn_error}' if job.spawn_error
                         else '计算未成功完成；错误记录已保存，可重新计算')
+
+    def _refusal(self, job: RadiusJob, code: Optional[int]) -> Optional[str]:
+        """The message of a head search's refusal: a non-zero exit whose last event is an error line with a code
+        of ``REFUSAL_CODES`` that ``refusal_message`` validates; ``None`` otherwise."""
+        if code == 0 or job.spawn_error or not is_head_search(job.request) or not job.events:
+            return None
+        event = job.events[-1]
+        if (not isinstance(event, dict) or not _same(event.get('type', UNDEFINED), 'error')
+                or event.get('code', UNDEFINED) not in REFUSAL_CODES):
+            return None
+        return refusal_message(job.request['head_id'], event)
 
     def finish(self, job: RadiusJob, status: str, message: str) -> Awaitable[None]:
         """``finish(job, status, message)``: Node's synchronous part (status, stage, message, ``finished_at``,
         progress 1 for a result) happens now; the returned task writes ``job.json`` and, for a result, publishes
         ``cache.json``, then clears ``active``, releases the permit, trims ``jobs`` to 100 and calls the
         ``finish_callbacks``. A failed write makes the job ``failed`` with ``计算记录保存失败：<Node's message>``."""
-        job.status, job.stage, job.message = status, status, message
+        job.status, job.stage, job.message = status, status, self._private(job, message)
         job.finished_at = self._date()
         job.progress = 1 if status in DONE else job.progress
         # Node builds job.json's value here, before its first await.

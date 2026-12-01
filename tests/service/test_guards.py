@@ -80,16 +80,21 @@ def identity_inputs() -> list[str]:
     - radius ``codeIdentity``: the script, the configuration and every top-level ``src/compact_eeg/*.py`` (so a
       new module changes every radius key and fails here);
     - the workflow lists and ``DATA_PRIOR_FILES``;
-    - the fixed code files of the design, editor and reception (v1 and v2 ``code``) identities;
+    - the fixed code files of the design, editor and reception (v1 and v2 ``code``) identities, and the personal-head
+      workflow that enters only a personal head's design keys (plan 0005 slice 14);
+    - the code of a search on another head, which enters only such a search's keys (plan 0005 slice 15);
     - the worker inputs under ``webapp/public/models`` and ``webapp/public/data`` (library records and ROI files).
     The pointers and data under ``results/`` are not in git, and CI has none.
     """
     from eeglayoutlab.jobs.identity import (
-        DATA_PRIOR_FILES, DESIGN_WORKFLOW, EDITOR_WORKFLOW, RECEPTION_V2_WORKFLOW, RECEPTION_WORKFLOW,
+        DATA_PRIOR_FILES, DESIGN_WORKFLOW, EDITOR_WORKFLOW, HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW,
+        RECEPTION_V2_WORKFLOW, RECEPTION_WORKFLOW,
     )
     paths = {'scripts/run_local_radius_compute.py', 'configs/single_head_optimization.json'}
     paths |= {f'src/compact_eeg/{entry.name}' for entry in (ROOT / 'src/compact_eeg').iterdir() if entry.name.endswith('.py')}
     paths |= {*DESIGN_WORKFLOW, *RECEPTION_WORKFLOW, *RECEPTION_V2_WORKFLOW, *EDITOR_WORKFLOW, *DATA_PRIOR_FILES}
+    paths |= set(PERSONAL_HEAD_WORKFLOW)
+    paths |= set(HEAD_SEARCH_WORKFLOW)
     # webapp/server/runtime/scientific-context.mjs
     paths |= {'src/compact_eeg/surface_admissibility.py', 'scripts/design_evaluation.py', 'scripts/inspect_ernie_cortical_forward.py',
               'src/compact_eeg/cortical_fem.py', 'src/compact_eeg/layout_search_metrics.py', 'src/compact_eeg/noise_models.py',

@@ -50,7 +50,9 @@ Differences from Node, deliberate (plan, slice 9):
   ``true`` for a layout of 8 to 63 electrodes that signal simulation takes (``jobs.reception.
   reception_electrode_count``: a K search or a K-point coordinate evaluation, without a noise model, data prior or
   evaluation condition), where Node's rule takes 64-point layouts only; a 64-point layout keeps Node's rule. A
-  signal entry of a K-electrode layout is saved as a 64-electrode one is, its summary's ``electrode_count`` K.
+  signal entry of a K-electrode layout is saved as a 64-electrode one is, its summary's ``electrode_count`` K. Since
+  plan 0005 slice 15, a search on another head (``request.head_id``, which Node never stores) has ``simulation``
+  ``false`` at any electrode count, as ``jobs.reception.assert_independent_noise_parent`` refuses it.
 """
 from __future__ import annotations
 
@@ -761,16 +763,19 @@ class ProjectService:
             payload = await _call(self.bundle, self.root, record, self.python)
             record_id = _get(record, 'id')
             # Same rule as the library's canSimulateRecord: signal simulation rejects layouts searched under
-            # correlated noise.
+            # correlated noise, and (plan 0005 slice 15) layouts searched on another head, whose scores are that
+            # head's; Node stores no request with head_id, so its records keep Node's rule.
             count = _length(_get(_get(record, 'layout'), 'xyzMm'))
             dataset = _get(record, 'dataset_id')
+            head = truthy(_optional(_get(record, 'request'), 'head_id'))
             simulation = (isinstance(dataset, str) and dataset in COMPARISON_DATASETS
-                          and same(count, 64) and not truthy(_optional(_get(record, 'request'), 'noise_model')))
+                          and same(count, 64) and not truthy(_optional(_get(record, 'request'), 'noise_model'))
+                          and not head)
             from ..jobs.reception import reception_electrode_count  # here: building the application loads no job module
             if reception_electrode_count(record) is not None:
                 # A layout of 8 to 63 electrodes (plan 0005 slice 8): the reception context's rule.
                 request = _get(record, 'request')
-                simulation = not any(truthy(value) for value in (
+                simulation = not head and not any(truthy(value) for value in (
                     _optional(request, 'noise_model'), _optional(request, 'data_prior'),
                     _get(record, 'evaluation_condition')))
             summary = _defined(('protocol', dataset), ('electrode_count', count),

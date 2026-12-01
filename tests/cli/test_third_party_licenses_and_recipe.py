@@ -7,6 +7,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tomllib
 
 from service.installed_support import fake_prefix
 
@@ -14,6 +15,10 @@ from .cli_support import NODE, ROOT, needs_node
 
 LICENSE_SCRIPT = ROOT / 'webapp/scripts/third-party-licenses.mjs'
 RECIPE_DIR = ROOT / 'packaging/conda-forge/eeglayoutlab'
+
+
+def _project_version() -> str:
+    return tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']['version']
 
 
 @needs_node
@@ -101,7 +106,7 @@ def test_conda_recipe_yaml_and_run_test_pass_in_installed_prefix(tmp_path: Path)
         k: v for k, v in os.environ.items()
         if k not in ('EEG_REPOSITORY_ROOT', 'EEG_COMPUTE_PYTHON', 'PYTHONPATH')
     }
-    clean_env['EEG_PACKAGE_VERSION'] = '0.2.0'
+    clean_env['EEG_PACKAGE_VERSION'] = _project_version()
     clean_env['PATH'] = f"{prefix.path / 'bin'}:{clean_env.get('PATH', '')}"
 
     res = prefix.run(run_test_code, env=clean_env)
@@ -194,11 +199,30 @@ def test_github_workflows_and_release_readiness_parse_cleanly() -> None:
     assert {'conda-packages', 'web-bundles', 'versioned-docs', 'draft-release'} == set(release_wf['jobs'])
 
     res = subprocess.run(
-        [sys.executable, str(ROOT / 'scripts/prepare_release_v021.py'), '--check'],
+        [sys.executable, str(ROOT / 'scripts/prepare_release.py'), '--check'],
         cwd=ROOT,
         check=True,
         capture_output=True,
         text=True,
     )
     assert '[ OK ]' in res.stdout
+    version = _project_version()
+    assert f'EEG Layout Lab {version} Pre-Release Check' in res.stdout
+    assert f'Version {version} agrees across all 7 version fields' in res.stdout
 
+
+def test_release_check_reads_the_changelog_heading_of_the_version(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location('prepare_release', ROOT / 'scripts/prepare_release.py')
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    changelog = tmp_path / 'CHANGELOG.md'
+    changelog.write_text('# Changelog\n\nIntro.\n\n## 0.3.0 — 2026-11\n\n### Added\n', encoding='utf-8')
+    assert module.check_changelog(tmp_path, '0.3.0') == (True, ['CHANGELOG.md opens with "## 0.3.0 — 2026-11"'])
+    assert module.check_changelog(tmp_path, '0.3.1') == (False, [])
+    changelog.write_text('# Changelog\n\n## Unreleased\n\n## 0.3.0 — 2026-11\n', encoding='utf-8')
+    assert module.check_changelog(tmp_path, '0.3.0') == (False, [])
+    changelog.write_text('# Changelog\n\n## 0.3.0 — 2026-11-30\n', encoding='utf-8')
+    assert module.check_changelog(tmp_path, '0.3.0') == (False, [])

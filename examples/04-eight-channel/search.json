@@ -1,0 +1,7 @@
+{
+  "region_count": 2,
+  "radius_mm": 35,
+  "mode": "preset",
+  "mask_codes": ["AL", "AR"],
+  "electrode_count": 8
+}

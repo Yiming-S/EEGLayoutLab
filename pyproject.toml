@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "compact-eeg"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local-first design, evaluation, and comparison of compact multi-region EEG electrode layouts"
 license = "GPL-3.0-only"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]

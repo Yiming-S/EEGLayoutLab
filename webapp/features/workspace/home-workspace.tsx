@@ -81,7 +81,7 @@ function StartHere({ ar, example, onClose }: { ar: number; example: string | nul
   const { tx } = useLanguage();
   const goals = [
     { href: '/design?ar=' + ar, icon: Search, title: '按实验场景搜索最佳布局', text: '结合任务脑源先验（EEG/fMRI）、佩戴部位与8–64导通道预算，数字仿真寻优最佳电极排布。' },
-    { href: '/coordinates?ar=' + ar, icon: Import, title: '个体头型适配与坐标评估', text: '通过多视角头型照片/人类学参数或BIDS/.elc/.sfp文件，生成个体化电极方案并仿真评估。' },
+    { href: '/coordinates?ar=' + ar, icon: Import, title: '个体头型适配与坐标评估', text: '导入BIDS/.elc/.sfp坐标做仿真评价，或按头围、头长宽指数与正侧面照片把布局几何拟合到个体头型，并在相近头模上评分。' },
     { href: '/robustness?ar=' + ar, icon: FlaskConical, title: '硬件分尺码与公差设计参考', text: '评估不同头型（S/M/L及长头/圆头）的电极偏移、弹性行程与跨被试稳健性，输出硬件CAD参考。' },
   ];
   const rules = [
@@ -102,7 +102,7 @@ function StartHere({ ar, example, onClose }: { ar: number; example: string | nul
               {tx('面向实验场景与头戴硬件的脑电布局仿真平台')}
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-6.5 text-ink-soft">
-              {tx('根据具体实验范式、任务脑功能激活先验（EEG/fMRI）与穿戴形态约束，对8–64导电极方案进行有限元数字仿真寻优；支持个体头型照片配准定制，并为硬件厂商提供分尺码与机械公差参考。')}
+              {tx('根据具体实验范式、任务脑功能激活先验（EEG/fMRI）与穿戴形态约束，对8–64导电极方案进行有限元数字仿真寻优；支持按个体头型做几何拟合，并为硬件厂商提供分尺码与机械公差参考。')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

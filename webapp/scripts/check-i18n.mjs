@@ -19,6 +19,7 @@ import { COPYRIGHT_NOTICE, copyrightHref, isCopyrightHash } from '../lib/copyrig
 import { documentationHref, METHOD_CONTENTS } from '../lib/documentation.ts';
 import { USAGE_EXPLANATIONS, guideManualHrefs } from '../lib/usage-guide.ts';
 import { preserveResultsContext, resultsViewHref, resultQualification, savedLayoutActions } from '../lib/results-library.ts';
+import { PARETO_OBJECTIVES } from '../lib/pareto.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 // Compile UI fixtures in memory for server-render unit tests; this is not a
@@ -837,4 +838,16 @@ void test('2D scalp mask selector, channel subset map, snapshot layout figure, s
       assert.match(placementHtml, /当前共24个电极，跨区自适应配额/);
     }
   }
+});
+
+void test('Pareto objective labels and the coordinate result line carry no trailing colon in English', () => {
+  // Plan 0005, slice 16: 重建保留率 read "Reconstruction retention: " in English, so the Pareto axis and picker showed a
+  // colon and the coordinate result line read "Reconstruction retention:  62.86 % · Amplitude retention 25.78 %".
+  for (const objective of PARETO_OBJECTIVES) {
+    const english = translateText(objective.label, 'en');
+    assert.doesNotMatch(english, /[\u3400-\u9fff]/, objective.id);
+    assert.doesNotMatch(english, /:\s*$/, objective.id);
+  }
+  assert.equal(translateText('重建保留率', 'en'), 'Reconstruction retention');
+  assert.equal(translateText('重建保留率 ', 'en'), 'Reconstruction retention ');
 });

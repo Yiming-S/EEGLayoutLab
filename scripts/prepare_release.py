@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Local pre-release verifier for EEG Layout Lab v0.2.1 (never pushes, tags or uploads).
+"""Local pre-release verifier for the EEG Layout Lab version in pyproject.toml (never pushes, tags or uploads).
 
 Checks:
-1. Version consistency across pyproject.toml, webapp/package.json, recipe.yaml, CITATION.cff and .zenodo.json,
-   and confirms every data package in data/packages.json accepts code version 0.2.1 (`>=0.2.0,<1.0.0`).
+1. Version consistency across the seven version fields (pyproject.toml, webapp/package.json, the top level and
+   `packages[""]` of webapp/package-lock.json, recipe.yaml, CITATION.cff and .zenodo.json), and confirms every
+   data package in data/packages.json accepts that version (`>=0.2.0,<1.0.0`).
 2. Default public data packages (`base` + `scalp-node-table`) in data/packages.json and data/manifest.json,
    plus optional local archive/manifest digest verification when `--verify-archives DIR` is supplied.
 3. Three-command onboarding (`quickstart`, `doctor`, `scripts/setup_local.py`) and local web UI missing-data
@@ -11,6 +12,8 @@ Checks:
 4. All 7 GitHub Actions workflows parse cleanly with read-only top-level permissions, and release metadata
    files (`CITATION.cff`, `.zenodo.json`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md`, `mkdocs.yml`)
    are present and valid.
+5. CHANGELOG.md: its first `## ` heading is `## X.Y.Z — YYYY-MM` for that version. A missing heading is reported
+   as the next step, not as a failure: the script reports readiness and does not block work in progress.
 """
 from __future__ import annotations
 
@@ -71,11 +74,22 @@ def _extract_regex(path: Path, pattern: str, label: str) -> str:
     return match.group(1)
 
 
+VERSION_RE = re.compile(r'^[0-9]+\.[0-9]+\.[0-9]+$')
+ACCEPTS_CODE = '>=0.2.0,<1.0.0'
+
+
+def _version_tuple(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split('.'))
+
+
 def check_versions(root: Path) -> tuple[str, list[str]]:
     notes: list[str] = []
     py_ver = _extract_regex(root / 'pyproject.toml', r'^version\s*=\s*"([^"]+)"', 'pyproject.toml')
     pkg_json = json.loads((root / 'webapp/package.json').read_text(encoding='utf-8'))
     web_ver = str(pkg_json.get('version', ''))
+    lock_json = json.loads((root / 'webapp/package-lock.json').read_text(encoding='utf-8'))
+    lock_ver = str(lock_json.get('version', ''))
+    lock_root_ver = str(((lock_json.get('packages') or {}).get('') or {}).get('version', ''))
     recipe_ver = _extract_regex(
         root / 'packaging/conda-forge/eeglayoutlab/recipe.yaml',
         r'^\s*version:\s*"?([0-9]+\.[0-9]+\.[0-9]+)"?',
@@ -88,6 +102,8 @@ def check_versions(root: Path) -> tuple[str, list[str]]:
     versions = {
         'pyproject.toml': py_ver,
         'webapp/package.json': web_ver,
+        'webapp/package-lock.json': lock_ver,
+        'webapp/package-lock.json packages[""]': lock_root_ver,
         'recipe.yaml': recipe_ver,
         'CITATION.cff': cff_ver,
         '.zenodo.json': zen_ver,
@@ -96,13 +112,22 @@ def check_versions(root: Path) -> tuple[str, list[str]]:
     if len(unique) != 1:
         raise ValueError(f'Version mismatch across metadata files: {versions}')
     current = next(iter(unique))
-    if current not in {'0.2.0', '0.2.1'}:
-        raise ValueError(f'Unexpected version {current!r}; expected 0.2.0 (pre-bump) or 0.2.1 (ready to tag)')
-    notes.append(f'Metadata version synchronized at {current} across all 5 manifest files')
+    if not VERSION_RE.fullmatch(current):
+        raise ValueError(f'Version {current!r} is not of the form X.Y.Z')
+    notes.append(f'Version {current} agrees across all {len(versions)} version fields')
     return current, notes
 
 
-def check_data_packages(root: Path, archive_dir: Path | None = None) -> list[str]:
+def check_changelog(root: Path, version: str) -> tuple[bool, list[str]]:
+    """True when the first ``## `` heading of CHANGELOG.md is ``## {version} — YYYY-MM``."""
+    lines = (root / 'CHANGELOG.md').read_text(encoding='utf-8').splitlines()
+    first = next((line for line in lines if line.startswith('## ')), None)
+    if first is not None and re.fullmatch(rf'## {re.escape(version)} — [0-9]{{4}}-[0-9]{{2}}', first):
+        return True, [f'CHANGELOG.md opens with "{first}"']
+    return False, []
+
+
+def check_data_packages(root: Path, version: str, archive_dir: Path | None = None) -> list[str]:
     notes: list[str] = []
     packages_doc = json.loads((root / 'data/packages.json').read_text(encoding='utf-8'))
     if packages_doc.get('schema') != 'eeglayoutlab-data-index/1':
@@ -111,11 +136,15 @@ def check_data_packages(root: Path, archive_dir: Path | None = None) -> list[str
     if len(packages) != 15:
         raise ValueError(f'Expected 15 entries in data/packages.json, found {len(packages)}')
 
+    if not _version_tuple('0.2.0') <= _version_tuple(version) < _version_tuple('1.0.0'):
+        raise ValueError(f'Version {version} is outside the data packages\' accepts_code range {ACCEPTS_CODE}')
     by_name = {pkg['name']: pkg for pkg in packages}
     for pkg in packages:
         accepts = pkg.get('accepts_code')
-        if accepts != '>=0.2.0,<1.0.0':
-            raise ValueError(f"Package {pkg['name']} accepts_code={accepts!r} does not cover 0.2.1")
+        if accepts != ACCEPTS_CODE:
+            raise ValueError(
+                f"Package {pkg['name']} accepts_code={accepts!r} is not {ACCEPTS_CODE} (version {version})"
+            )
 
     for name, expected in EXPECTED_DEFAULT_PACKAGES.items():
         if name not in by_name:
@@ -134,7 +163,7 @@ def check_data_packages(root: Path, archive_dir: Path | None = None) -> list[str
         raise ValueError(f'Expected 21 files in data/manifest.json, found {len(base_files)}')
 
     notes.append(
-        'data/packages.json verified: 15 packages accept >=0.2.0,<1.0.0; '
+        f'data/packages.json verified: 15 packages accept {ACCEPTS_CODE}, which covers {version}; '
         'base (0.41 GB, 21 files) + scalp-node-table (1.40 GB) digests match pinned values'
     )
 
@@ -218,7 +247,9 @@ def check_workflows_and_release_metadata(root: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description='Verify local readiness for EEG Layout Lab v0.2.1 release.')
+    parser = argparse.ArgumentParser(
+        description='Verify local readiness for a release of the EEG Layout Lab version in pyproject.toml.'
+    )
     parser.add_argument('--root', type=Path, default=ROOT, help='Repository root to inspect')
     parser.add_argument('--check', action='store_true', default=True, help='Run non-mutating pre-release checks')
     parser.add_argument(
@@ -233,24 +264,25 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         current_ver, ver_notes = check_versions(root)
-        data_notes = check_data_packages(root, args.verify_archives)
+        data_notes = check_data_packages(root, current_ver, args.verify_archives)
         ui_notes = check_onboarding_and_ui_guidance(root)
         wf_notes = check_workflows_and_release_metadata(root)
+        changelog_ready, changelog_notes = check_changelog(root, current_ver)
     except Exception as exc:  # noqa: BLE001
-        print(f'[FAIL] v0.2.1 readiness check failed: {exc}', file=sys.stderr)
+        print(f'[FAIL] release readiness check failed: {exc}', file=sys.stderr)
         return 1
 
-    print('EEG Layout Lab v0.2.1 Pre-Release Check')
-    for line in [*ver_notes, *data_notes, *ui_notes, *wf_notes]:
+    print(f'EEG Layout Lab {current_ver} Pre-Release Check')
+    for line in [*ver_notes, *data_notes, *ui_notes, *wf_notes, *changelog_notes]:
         print(f'  [ OK ] {line}')
 
-    if current_ver == '0.2.0':
+    if changelog_ready:
         print(
-            '  [NEXT] Version manifests are currently at 0.2.0. When ready to cut v0.2.1, update the 5 version '
-            'fields to 0.2.1, add the v0.2.1 header in CHANGELOG.md, and follow docs/release-v0.2.1-checklist.md.'
+            f'  [READY] The version fields and CHANGELOG.md are at {current_ver}; ready for the maintainer\'s '
+            f'commit and v{current_ver} tag (docs/release-checklist.md).'
         )
     else:
-        print('  [READY] Version manifests are set to 0.2.1; ready for maintainer commit and v0.2.1 tag.')
+        print(f'  [NEXT] add "## {current_ver} — YYYY-MM" to CHANGELOG.md (docs/release-checklist.md).')
     return 0
 
 

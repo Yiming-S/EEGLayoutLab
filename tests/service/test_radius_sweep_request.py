@@ -62,6 +62,8 @@ def test_every_rule_refuses_with_its_message():
     assert refused([BASE]) == refused(None) == sweep.BODY
     for member in ('data_prior', 'electrode_count', 'radius_mm', 'mode', 'seed_index', 'name'):
         assert refused({**BASE, member: None}) == sweep.FIELDS_MESSAGE
+    # Plan 0005 slice 15: a sweep runs on the Ernie template head only.
+    assert refused({**BASE, 'head_id': 'ixi002'}) == sweep.FIELDS_MESSAGE
     for title, notes in ((1, ''), ('a' * 201, ''), ('😀' * 101, ''), ('t', 'n' * 2001), ('t', 4), (None, 3)):
         value = {**BASE, 'title': title, 'notes': notes}
         if title is None:

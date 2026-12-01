@@ -5,7 +5,7 @@ schema_version: 1
 
 context:
   name: eeglayoutlab
-  version: "0.2.0"
+  version: "0.3.0"
   python_min: "3.11"
 
 package:

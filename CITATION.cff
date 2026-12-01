@@ -5,10 +5,8 @@ type: software
 authors:
   - family-names: Shen
     given-names: Yiming
-  - family-names: Wang
-    given-names: Yi
-version: 0.2.0
-date-released: "2026-11-26"
+version: 0.3.0
+date-released: "2026-11-30"
 license: GPL-3.0-only
 keywords:
   - EEG

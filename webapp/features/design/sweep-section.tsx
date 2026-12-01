@@ -4,6 +4,7 @@ import { RuntimeMessage } from '@/components/runtime-message';
 import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
 import type { ComputeRequest } from '@/lib/local-compute';
+import { HEAD_SWEEP_ONLY } from '@/lib/head-search';
 import {
   SWEEP_CURRENT_LABELS, SWEEP_DEFAULT_TITLE, SWEEP_ELECTRODE_COUNTS, SWEEP_NOTES_LIMIT, SWEEP_RADII_MM, SWEEP_RUN_LIMIT,
   SWEEP_RUN_STATUSES, SWEEP_SEED_CHOICES, SWEEP_SEED_LABELS, SWEEP_STATUS_LABELS, SWEEP_TITLE_LIMIT, priorLabel, regionSetLabel, regionSetTitle, runStatusLabel, sharedLabels,
@@ -21,9 +22,13 @@ export const SWEEP_ADD_HINT = '在上方表单选择其他位置组合或数据�
 export const SWEEP_DELETE_MESSAGE = '删除扫描记录及其进度；已计算的结果仍保留在计算记录中。此操作无法撤销。';
 export const SWEEP_BLOCKED = '扫描状态无法读取，已停止自动刷新。';
 
-/** Why the page's search cannot seed a sweep: a read-only area record, no placement choice, or an invalid spacing. */
-export function sweepSeedHint({ editing, hasChoice, spacingOk }: { editing: boolean; hasChoice: boolean; spacingOk: boolean }) {
+/**
+ * Why the page's search cannot seed a sweep: a read-only area record, a head other than Ernie (sweeps run on the Ernie
+ * template head only, plan 0005 slice 15, decision R2), no placement choice, or an invalid spacing.
+ */
+export function sweepSeedHint({ editing, hasChoice, spacingOk, head = false }: { editing: boolean; hasChoice: boolean; spacingOk: boolean; head?: boolean }) {
   if (!editing) return SWEEP_SEED_HINT;
+  if (head) return HEAD_SWEEP_ONLY;
   if (!hasChoice) return '请先选择与区域数量兼容的位置组合。';
   return spacingOk ? null : '请先修正电极直径与边缘间隙。';
 }
@@ -248,8 +253,11 @@ export function SweepSection({ seed, seedHint, selectedId, onSelect, ar }: {
   seed: ComputeRequest | null; seedHint: string | null; selectedId: string | null; onSelect: (id: string | null) => void; ar: number;
 }) {
   const { tx } = useLanguage();
+  // A search on another head seeds no sweep (decision R2): the section then offers no new sweep and says why.
+  const usable = seed && !seed.head_id ? seed : null;
+  const hint = seed?.head_id ? HEAD_SWEEP_ONLY : seedHint;
   const sweeps = useSweeps({ selectedId, onSelect });
-  const draft = useSweepDraft(seed);
+  const draft = useSweepDraft(usable);
   const { confirm, dialog } = useConfirmDialog();
   const writes = sweeps.busy || sweeps.uncertain;
   const create = async () => {
@@ -267,10 +275,10 @@ export function SweepSection({ seed, seedHint, selectedId, onSelect, ar }: {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" disabled={sweeps.busy} onClick={sweeps.reload}>{tx('刷新扫描列表')}</Button>
-          <Button type="button" size="sm" disabled={!seed || writes} onClick={() => { sweeps.close(); draft.start(); }} data-sweep-new>{tx('按当前设置新建扫描')}</Button>
+          <Button type="button" size="sm" disabled={!usable || writes} onClick={() => { sweeps.close(); draft.start(); }} data-sweep-new>{tx('按当前设置新建扫描')}</Button>
         </div>
       </div>
-      {!seed && seedHint && <p className="text-xs text-muted-foreground" data-sweep-seed-hint>{tx(seedHint)}</p>}
+      {!usable && hint && <p className="text-xs text-muted-foreground" data-sweep-seed-hint>{tx(hint)}</p>}
       <SweepDirectory entries={sweeps.directory} listed={sweeps.listed} selectedId={selectedId} onOpen={sweeps.open} />
       {sweeps.error && <p role="alert" className="text-sm text-danger"><RuntimeMessage message={sweeps.error} /></p>}
       {sweeps.busy && <output aria-live="polite" className="block text-sm text-primary">{tx('正在提交扫描操作…')}</output>}

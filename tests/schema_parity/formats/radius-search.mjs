@@ -277,6 +277,19 @@ add('seed-index-k8-adaptive', preset({ electrode_count: 8, allocation_mode: 'ada
 add('seed-index-first', { seed_index: 5, ...preset({ electrode_count: 16 }) });
 for (const [lbl, value] of [['10', 10], ['negative', -1], ['string', '1'], ['true', true], ['1.5', raw('1.5')], ['array', [1]]])
   add(`seed-index-${lbl}-refused`, preset({ seed_index: value }));
+// Search on another head (plan 0005 slice 15), which Node refuses as an unknown field. Python accepts a head id (a
+// short lowercase identifier, at most 40 characters) as the last key and drops null, listed in ../divergences.json;
+// every other value, and a head id with a data prior, both refuse, Python with its own message
+// (tests/service/test_radius_search.py).
+add('head-id-ixi002', preset({ head_id: 'ixi002' }));
+add('head-id-personal', preset({ electrode_count: 8, head_id: 'personal-0123456789ab' }));
+add('head-id-null-dropped', preset({ head_id: null }));
+add('head-id-with-spacing-and-seed', preset({ electrode_count: 8, min_spacing_mm: 10, seed_index: 2, head_id: 'ixi035' }));
+add('head-id-first', { head_id: 'ixi002', ...preset({ electrode_count: 16 }) });
+add('head-id-spatial-noise', free({ noise_model: SPATIAL, head_id: 'ernie_xh' }));
+for (const [lbl, value] of [['uppercase', 'IXI002'], ['41-chars', 'a'.repeat(41)], ['number', 2]])
+  add(`head-id-${lbl}-refused`, preset({ head_id: value }));
+add('head-id-with-data-prior-refused', free({ data_prior: PRIOR, head_id: 'ixi002' }));
 
 // Raw bytes: the body is decoded as UTF-8 with replacement before JSON.parse.
 for (const [lbl, bytes] of Object.entries({

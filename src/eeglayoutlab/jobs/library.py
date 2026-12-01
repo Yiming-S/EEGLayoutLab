@@ -34,6 +34,9 @@ Known differences from Node, none of which reaches a key:
 - A radius search with a seed index 1 to 9 (``request.seed_index``, plan 0005 slice 12), which Node's normalizer
   refuses too, has `` · 搜索种子<n>`` at the end of its label, after the spacing part; the index lives only in its
   ``request`` (no record field), so no parent digest of before changes.
+- A radius search on another head (``request.head_id``, plan 0005 slice 15), which Node's normalizer refuses too, has
+  `` · 头模：<id>`` at the end of its label, after the seed part (a personal head by its id, never its name); the
+  head lives only in its ``request``.
 """
 from __future__ import annotations
 
@@ -48,14 +51,15 @@ from ..schemas.layout_key import layout_key as _key_of
 from . import jssort, nodefs, nodepath
 from .annotations import ElectrodeAnnotations
 from .design_result import _distinct
-from .identity import UNDEFINED, JSTypeError, _js_string, _member, _same, js_truthy
+from .head_search import is_head_search
+from .identity import UNDEFINED, IdentityError, JSTypeError, _js_string, _member, _same, js_truthy
 from .radius import RadiusCache
 from .reception_records import _spread, design_reception_record, received, summary
 from .records import KEY, RecordStore, error_code, node_message, read_file, realpath, stat
 
 __all__ = ['LIBRARY_SCHEMA', 'DATASETS', 'RETENTION', 'INPUT_WARNING', 'LibraryError', 'PathArgumentError',
            'domain_label', 'noise_model_label', 'data_prior_label', 'allocation_mode_label', 'objective_mode_label',
-           'electrode_count_label', 'spacing_label', 'seed_label', 'validate_saved_record', 'radius_records', 'area_records', 'summary', 'Library']
+           'electrode_count_label', 'spacing_label', 'seed_label', 'head_label', 'validate_saved_record', 'radius_records', 'area_records', 'summary', 'Library']
 
 LIBRARY_SCHEMA = 'local-data-library/1'
 DATASETS = (
@@ -305,6 +309,12 @@ def seed_label(value: Any) -> str:
     return f'搜索种子{_js_string(value)}' if jsjson.is_integer(value) and 1 <= jsjson.to_number(value) <= 9 else ''
 
 
+def head_label(value: Any) -> str:
+    """Plan 0005 slice 15: ``头模：ixi002`` for a radius search on another head (the interface's title part, as
+    evaluations on a head are labelled), ``''`` for none (the Ernie template head)."""
+    return f'头模：{value}' if isinstance(value, str) and value else ''
+
+
 # --- Records ----------------------------------------------------------------------------------------------------
 
 def _xyz(value: Any, expected_len: int = 64) -> bool:
@@ -508,7 +518,10 @@ class Library:
     def __init__(self, root: str, config: Any, workspace_annotations_dir: Optional[str] = None, *,
                  radius: Optional[RadiusCache] = None):
         self.root = nodepath.resolve(root)
-        self.radius = radius if radius is not None else RadiusCache(self.root, config.python)
+        # Plan 0005 slice 15: the native interpreter identifies a search on another head; without a personal-head
+        # directory, a search on a personal head is not compatible here.
+        self.radius = radius if radius is not None else RadiusCache(
+            self.root, config.python, native_python=getattr(config, 'native_python', None))
         self.store: RecordStore = self.radius.store
         self.records: dict[str, dict] = {}
         self.loaded: dict[str, Any] = {}
@@ -588,7 +601,15 @@ class Library:
                     self.loaded[key] = stamp
                 row = self.records[key]
                 # The radius cache owns the key formula (code identity, threads and, off macOS, the runtime).
-                row['compatible'] = self.radius.identity_for(_member(row, 'request'), code)[1] == key
+                request = _member(row, 'request')
+                try:
+                    row['compatible'] = self.radius.identity_for(request, code)[1] == key
+                except IdentityError:
+                    # Plan 0005 slice 15: a search on a head this service cannot identify (a personal head of
+                    # another workspace, a deleted head or table) stays listed, not compatible, without a warning.
+                    if not is_head_search(request):
+                        raise
+                    row['compatible'] = False
                 if row['compatible']:
                     cache = self.radius.read_cache(key)
                     try:
@@ -648,6 +669,9 @@ class Library:
         # Plan 0005 slice 12: a search at another seed index says so; the index stays in the request alone.
         if js_truthy(request.get('seed_index')):
             label += ' · ' + seed_label(request['seed_index'])
+        # Plan 0005 slice 15: a search on another head says so; the head stays in the request alone.
+        if is_head_search(request):
+            label += ' · ' + head_label(request['head_id'])
         record: dict[str, Any] = {
             'id': cache['key'], 'dataset_id': 'cache', 'status': r['status'], 'label': label,
             'region_count': request['region_count'], 'radius_cap_mm': request['radius_mm'], 'mode': mode,

@@ -2083,7 +2083,7 @@
   },
   "decision.7b2a5ef4d756": {
     "source": "重建保留率",
-    "en": "Reconstruction retention: "
+    "en": "Reconstruction retention"
   },
   "decision.35038ca874a4": {
     "source": "· 幅度保留率",
@@ -6100,9 +6100,9 @@
     "source": "头模与个体适配是什么？",
     "en": "What are head models and personalization?"
   },
-  "scenario_personalize_035": {
-    "source": "用于三维电场仿真的头部几何模型。默认使用Ernie有限元头模，同时支持个体头型照片/解剖尺度配准与跨头模尺码公差评估。",
-    "en": "3D anatomical head models for electric-field simulation. Uses the Ernie FEM head by default, with individual head-photo/anthropometric calibration and multi-size hardware tolerance analysis."
+  "personalize.d0790972440d": {
+    "source": "用于三维电场仿真的头部几何模型。默认使用Ernie有限元头模；也支持按头围、头长宽指数或照片标志点把布局几何拟合到个体头型、在相近的其他头模上评分，以及跨头型尺码公差评估。",
+    "en": "The head geometry used for 3D electric-field simulation. The Ernie finite-element head is the default; a layout can also be geometrically fitted to an individual head from circumference, cephalic index or photo landmarks, scored on the nearest other head models, and checked for size tolerances across head shapes."
   },
   "scenario_personalize_036": {
     "source": "按实验场景搜索最佳布局",
@@ -6116,9 +6116,9 @@
     "source": "个体头型适配与坐标评估",
     "en": "Personalize Head Shape & Evaluate"
   },
-  "scenario_personalize_039": {
-    "source": "通过多视角头型照片/人类学参数或BIDS/.elc/.sfp文件，生成个体化电极方案并仿真评估。",
-    "en": "Calibrate individual montages from front/side head photos, anthropometrics, or BIDS/.elc/.sfp coordinates and evaluate via FEM."
+  "personalize.1f5129f72e03": {
+    "source": "导入BIDS/.elc/.sfp坐标做仿真评价，或按头围、头长宽指数与正侧面照片把布局几何拟合到个体头型，并在相近头模上评分。",
+    "en": "Evaluate BIDS/.elc/.sfp coordinates by simulation, or geometrically fit a layout to an individual head from circumference, cephalic index and front/side photos and score it on the nearest head models."
   },
   "scenario_personalize_040": {
     "source": "硬件分尺码与公差设计参考",
@@ -6144,9 +6144,9 @@
     "source": "面向实验场景与头戴硬件的脑电布局仿真平台",
     "en": "Scenario-Driven EEG Layout Digital Twin & Hardware Sizing Workbench"
   },
-  "scenario_personalize_046": {
-    "source": "根据具体实验范式、任务脑功能激活先验（EEG/fMRI）与穿戴形态约束，对8–64导电极方案进行有限元数字仿真寻优；支持个体头型照片配准定制，并为硬件厂商提供分尺码与机械公差参考。",
-    "en": "Simulate and optimize 8–64 channel EEG layouts under task functional priors (EEG/fMRI) and wearable constraints, personalize montages from subject head photos, and export S/M/L mechanical tolerances for headset engineering."
+  "personalize.80dc37442f0c": {
+    "source": "根据具体实验范式、任务脑功能激活先验（EEG/fMRI）与穿戴形态约束，对8–64导电极方案进行有限元数字仿真寻优；支持按个体头型做几何拟合，并为硬件厂商提供分尺码与机械公差参考。",
+    "en": "Simulate and optimize 8–64 channel EEG layouts under task functional priors (EEG/fMRI) and wearable constraints, geometrically fit layouts to individual heads, and export S/M/L mechanical tolerances for headset engineering."
   },
   "scenario_personalize_047": {
     "source": "怎么读仿真效能画像",
@@ -6189,8 +6189,8 @@
     "en": "The solved cephalic index {{0}} is outside the adult range 67–92. Check the landmark positions."
   },
   "photo_calibration_height_range": {
-    "source": "解算颅顶高度 {{0}} mm 超出成人范围 112–152 mm，请检查标志点位置",
-    "en": "The solved vertex height of {{0}} mm is outside the adult range 112–152 mm. Check the landmark positions."
+    "source": "解算颅顶高度 {{0}} mm 超出成人范围 104–152 mm，请检查标志点位置",
+    "en": "The solved vertex height of {{0}} mm is outside the adult range 104–152 mm. Check the landmark positions."
   },
   "scenario_personalize_053": {
     "source": "场景参考线 τ",
@@ -6224,9 +6224,9 @@
     "source": "坐标导入、评价与个体头型适配",
     "en": "Coordinate Import, Evaluation & Head Personalization"
   },
-  "scenario_personalize_061": {
-    "source": "导入外部坐标结合场景/fMRI先验进行有限元评价，或通过受试者头围与正侧面头型照片标定生成个体专属电极方案。",
-    "en": "Import coordinates for FEM evaluation with scenario/fMRI priors, or calibrate individualized montages from head circumference and front/side head photos."
+  "personalize.ee17ae75891d": {
+    "source": "导入外部坐标结合场景/fMRI先验进行有限元评价，或按受试者头围、头长宽指数与正侧面照片把布局几何拟合到其头型，并在相近头模上评分。",
+    "en": "Import coordinates for FEM evaluation with scenario/fMRI priors, or geometrically fit a layout to a subject's head from circumference, cephalic index and front/side photos and score it on the nearest head models."
   },
   "scenario_personalize_062": {
     "source": "稳态视觉诱发 SSVEP（枕区主导）",
@@ -6372,9 +6372,9 @@
     "source": "紧凑圆阔头型（头围 53.8 cm · CI 82.5）",
     "en": "Compact Brachycephalic (53.8 cm · CI 82.5)"
   },
-  "scenario_personalize_098": {
-    "source": "标准中头型基准（头围 56.5 cm · CI 77.6）",
-    "en": "Standard Mesocephalic Reference (56.5 cm · CI 77.6)"
+  "personalize.8ed6330fda40": {
+    "source": "Ernie模板头（头围 60.1 cm · CI 74.7）",
+    "en": "Ernie template head (circumference 60.1 cm · CI 74.7)"
   },
   "scenario_personalize_099": {
     "source": "大头围长头型（头围 60.6 cm · CI 73.2）",
@@ -6424,17 +6424,113 @@
     "source": "已导入布局",
     "en": "Imported Layout"
   },
-  "scenario_personalize_111": {
-    "source": "个体头型适配 · 照片标志点与三维解剖配准",
-    "en": "Individual Head Personalization · Photo Landmarks & 3D Cranial Morphing"
+  "personalize.00f4bfbcfdb7": {
+    "source": "个体头型几何拟合 · 头围、头长宽指数与照片标志点",
+    "en": "Head geometric fit · circumference, cephalic index and photo landmarks"
   },
-  "scenario_personalize_112": {
-    "source": "针对具体使用者的个体化电极布局建议",
-    "en": "Subject-Specific Electrode Montage Recommendation"
+  "personalize.dbd4ef8cae99": {
+    "source": "按受试者头型对布局做几何拟合",
+    "en": "Geometric fit of a layout to a subject's head"
   },
-  "scenario_personalize_113": {
-    "source": "不同头围、长圆头型（头长宽指数 CI）与颅顶曲率会让最佳电极落点产生数毫米至十余毫米偏移。上传受试者正侧面头型照片点选标志点，或直接输入头围与头型参数，即可将该实验场景的最佳布局映射为该受试者的专属三维电极坐标。",
-    "en": "Differences in head circumference, cephalic index (CI), and crown height shift optimal electrode sites by several to over ten millimetres. Mark anatomical landmarks on front/side photos or set cranial dimensions to morph any layout into personalized 3D subject coordinates."
+  "personalize.380a3553e5c0": {
+    "source": "按受试者的头围、头长宽指数（CI）与颅顶高度，把布局在左右、前后和上下三个方向上缩放到受试者头型（几何拟合）。这不是基于MRI的个体解剖配准，拟合后的坐标也不会重新评分；下方“相近头模评分”给出该布局在与受试者头型最接近的头模上的评分。",
+    "en": "The layout is scaled left–right, front–back and up–down to the subject's head circumference, cephalic index (CI) and crown height (a geometric fit). This is not an MRI-based anatomical registration, and the fitted coordinates are not scored again; \"Scores on the nearest heads\" below gives the layout's scores on the head models closest to the subject's head."
+  },
+  "personalize.77e8692e25c8": {
+    "source": "相近头模评分",
+    "en": "Scores on the nearest heads"
+  },
+  "personalize.26c3c2cb6c92": {
+    "source": "按头围与头长宽指数找出与受试者最接近的{{0}}个头模（距离 = √((ΔC/{{1}} mm)² + (ΔCI/{{2}})²)），并在这些头模上评价该布局本身（不是拟合后的坐标）。",
+    "en": "The {{0}} head models closest to the subject in circumference and cephalic index are found (distance = √((ΔC/{{1}} mm)² + (ΔCI/{{2}})²)), and the layout itself, not the fitted coordinates, is evaluated on them."
+  },
+  "personalize.979bbc06da4b": {
+    "source": "头模的头围是其标准64导赤道上20个电极（Fpz–T8–Oz–T7一圈）连成的折线长度，比沿头皮的光滑曲线短约3 mm；头长宽指数 = 100 × T7–T8距离 ÷ Fpz–Oz距离。卷尺头围和卡尺头长宽指数与此定义相近但不相同。",
+    "en": "A head model's circumference is the length of the polygon through the 20 electrodes of its standard64 equator (the Fpz–T8–Oz–T7 ring), about 3 mm shorter than the smooth curve along the scalp; its cephalic index is 100 × the T7–T8 distance ÷ the Fpz–Oz distance. A tape circumference and a caliper cephalic index are close to these definitions but not the same."
+  },
+  "personalize.1baa06395c96": {
+    "source": "照片模式的头长宽指数由耳屏间宽与鼻根–枕外隆凸长求得；在这些头模上，这一定义与赤道定义相差−4.6至+2.9。",
+    "en": "In photo mode the cephalic index comes from the tragus-to-tragus width and the nasion–inion length; on these head models that definition differs from the equator one by −4.6 to +2.9."
+  },
+  "personalize.1506793e57e5": {
+    "source": "在相近头模上评价",
+    "en": "Evaluate on the nearest heads"
+  },
+  "personalize.3865483de52d": {
+    "source": "距离",
+    "en": "Distance"
+  },
+  "personalize.4dcebc257dd0": {
+    "source": "受试者头型或布局已改变：表中评分对应上次评价时的头模和布局。",
+    "en": "The subject's head or the layout has changed: the scores below belong to the heads and layout of the last evaluation."
+  },
+  "personalize.4c7dc75ff955": {
+    "source": "Ernie（设计头模，参照）",
+    "en": "Ernie (design head, reference)"
+  },
+  "personalize.7467e23b02b5": {
+    "source": "范围（{{0}}个头模）",
+    "en": "Range ({{0}} heads)"
+  },
+  "personalize.6529fe9fcb7b": {
+    "source": "较远",
+    "en": "far"
+  },
+  "personalize.ab8888e560dc": {
+    "source": "受试者",
+    "en": "Subject"
+  },
+  "personalize.6ecd01ae9a36": {
+    "source": "头围",
+    "en": "Circumference"
+  },
+  "personalize.c26a8a7e8fed": {
+    "source": "标“较远”的头模与受试者的距离超过{{0}}（约为头模间典型差异的两倍），其评分对该受试者的参考价值较低。",
+    "en": "Heads marked \"far\" lie more than {{0}} from the subject (about twice the typical spread between head models); their scores say less about this subject."
+  },
+  "personalize.c211f2e906fb": {
+    "source": "{{0}}与Ernie是同一被试，不作为相近头模。",
+    "en": "{{0}} is the same subject as Ernie and is not offered as a nearest head."
+  },
+  "personalize.d69e3c6d0ca8": {
+    "source": "Ernie行在{{0}}上评分，即按跨头协议打包的Ernie：其源采样与其他头模行相同，评分可直接比较；坐标评价页的Ernie评分用生产源采样，与此不同，定位一项尤甚。",
+    "en": "The Ernie row is scored on {{0}}, Ernie packaged under the cross-head protocol: it samples sources as the other head rows do, so the scores compare directly; the coordinate page's Ernie score uses the production sources and differs from it, in localization especially."
+  },
+  "personalize.126875327852": {
+    "source": "没有可用的跨头协议Ernie头模（与Ernie同一被试，如ernie_xh），Ernie行不评分：坐标评价页的Ernie评分用生产源采样，不能与其他头模行直接比较。",
+    "en": "No head of Ernie's subject under the cross-head protocol (such as ernie_xh) is available, so the Ernie row is not scored: the coordinate page's Ernie score uses the production sources and does not compare directly with the other head rows."
+  },
+  "personalize.b0c819ada80a": {
+    "source": "没有可用的头模测量；请先用 eeglayoutlab data install --examples 安装头模。",
+    "en": "No head measurements are available; install the head models with eeglayoutlab data install --examples first."
+  },
+  "personalize.cf9eedb6db86": {
+    "source": "头模测量无法读取",
+    "en": "The head measurements could not be read"
+  },
+  "personalize.52e34177e053": {
+    "source": "正在读取头模测量…",
+    "en": "Reading the head measurements…"
+  },
+  "personalize.e0f83e887efa": {
+    "source": "评价条件：独立噪声、默认电导率、种子42、扰动半径6 mm、最小间距{{0}} mm。",
+    "en": "Conditions: independent noise, default conductivities, seed 42, perturbation radius 6 mm, minimum spacing {{0}} mm."
+  },
+  "personalize.24b899e4a86e": {
+    "source": "每个头模约需2–4秒；已算过的组合立即读取。",
+    "en": "Each head takes about 2–4 s; combinations already computed are read at once."
+  },
+  "personalize.1953d34b5c65": {
+    "source": "请先完成照片标志点解算。",
+    "en": "Solve the photo landmarks first."
+  },
+  "personalize.da26e10ae203": {
+    "source": "该布局不能提交为坐标评价（例如跨区自适应配额的64点布局），因此不能在其他头模上评分。",
+    "en": "This layout cannot be submitted as a coordinate evaluation (for example an adaptive 64-point layout), so it cannot be scored on other heads."
+  },
+  "personalize.0d06a4dd822a": {
+    "source": "坐标导入的电极间距设置无效，请先在上方修正。",
+    "en": "The spacing settings of the coordinate import are invalid; correct them above first."
   },
   "scenario_personalize_114": {
     "source": "个体头型标定方式",
@@ -7140,9 +7236,9 @@
     "source": "已测范围内低于参考线 τ",
     "en": "Below reference line τ across tested range"
   },
-  "unified_terminology_058": {
-    "source": "工作区：最近的布局、计算任务、稳健性研究和项目。布局：新建布局（区域场景搜索、坐标导入与头型配准、电极编辑）和布局列表。分析：方案对比、稳健性与硬件尺码研究、信号仿真和通道子集。研究结果：总面积研究与历史批次。文档：本指南与建模原理。",
-    "en": "Workspace: recent layouts, tasks, robustness studies, and projects. Layout: create layouts (scenario region search, coordinate import & head personalization, electrode editor) and the layout list. Analysis: layout comparison, robustness & S/M/L hardware sizing, signal simulation, and channel subsets. Findings: total-area study and historical batches. Documentation: this guide and Models & Methods."
+  "personalize.7abcba8e0fbd": {
+    "source": "工作区：最近的布局、计算任务、稳健性研究和项目。布局：新建布局（区域场景搜索、坐标导入与头型几何拟合、电极编辑）和布局列表。分析：方案对比、稳健性与硬件尺码研究、信号仿真和通道子集。研究结果：总面积研究与历史批次。文档：本指南与建模原理。",
+    "en": "Workspace: recent layouts, tasks, robustness studies, and projects. Layout: create layouts (scenario region search, coordinate import & head geometric fit, electrode editor) and the layout list. Analysis: layout comparison, robustness & S/M/L hardware sizing, signal simulation, and channel subsets. Findings: total-area study and historical batches. Documentation: this guide and Models & Methods."
   },
   "unified_terminology_059": {
     "source": "总面积研究比较相同总面积上限下1、2、3、4、6个区域各保留多少信号（本历史批次固定64导）。选择一行查看点位与三项保留率；查看、筛选和调整场景参考线 τ 不会启动新计算。",
@@ -7152,9 +7248,9 @@
     "source": "3. 新建布局与个体适配",
     "en": "3. Creating & personalizing layouts"
   },
-  "unified_terminology_061": {
-    "source": "区域设计支持8、12、16、24、32、48、64七档导数、均分或跨区自适应配额，并可加载真实EEG或fMRI（NIfTI/MNI152峰值）任务先验；坐标导入既可评估外部8–64点坐标，也可通过头围/头长宽指数或正侧面头型照片标定生成个体化3D电极坐标；电极编辑可从已有8–64点布局删减或微调点位。",
-    "en": "Region Design supports 8, 12, 16, 24, 32, 48, or 64 channels with equal or adaptive quotas and empirical EEG or fMRI (NIfTI / MNI152 peak) task priors; Coordinate Import evaluates external 8–64-point designs and morphs 8–64 channel layouts to individual 3D heads via circumference/cephalic-index sliders or front/lateral photos; Electrode Editor prunes or relocates channels on saved 8–64-point layouts."
+  "personalize.072cf9b6fdb6": {
+    "source": "区域设计支持8、12、16、24、32、48、64七档导数、均分或跨区自适应配额，并可加载真实EEG或fMRI（NIfTI/MNI152峰值）任务先验；坐标导入既可评估外部8–64点坐标，也可按头围/头长宽指数或正侧面头型照片把布局几何拟合到个体头型，并在三个相近头模上评分；电极编辑可从已有8–64点布局删减或微调点位。",
+    "en": "Region Design supports 8, 12, 16, 24, 32, 48, or 64 channels with equal or adaptive quotas and empirical EEG or fMRI (NIfTI / MNI152 peak) task priors; Coordinate Import evaluates external 8–64-point designs and geometrically fits 8–64 channel layouts to an individual head from circumference/cephalic-index sliders or front/lateral photos and scores them on the three nearest head models; Electrode Editor prunes or relocates channels on saved 8–64-point layouts."
   },
   "unified_terminology_062": {
     "source": "5. 稳健性与硬件尺码公差",
@@ -7180,9 +7276,9 @@
     "source": "先看已归档的总面积基准实验：相同面积上限下，区域数量如何影响信号保留？跨记录比较前先核对实验协议、面积或半径约束以及电极总数。",
     "en": "Start with the archived total-area benchmark: under a matched area cap, how does region count shape signal retention? Verify protocol, area or radius bounds, and channel count before comparing records."
   },
-  "unified_terminology_068": {
-    "source": "按实验范式选择布置范围、区域数、8–64导通道预算、每区半径上限及可选EEG/fMRI先验后计算；也可进入坐标导入做外部坐标评价或个体头型照片配准。",
-    "en": "Select placement domain, region count, 8–64 channel budget, per-region radius cap, and optional EEG/fMRI priors to search, or open Coordinate Import for external montage evaluation and head-photo personalization."
+  "personalize.2ef31e92747d": {
+    "source": "按实验范式选择布置范围、区域数、8–64导通道预算、每区半径上限及可选EEG/fMRI先验后计算；也可进入坐标导入做外部坐标评价或个体头型几何拟合。",
+    "en": "Select placement domain, region count, 8–64 channel budget, per-region radius cap, and optional EEG/fMRI priors to search, or open Coordinate Import for external montage evaluation and head geometric fit."
   },
   "unified_terminology_069": {
     "source": "布局列表每个布局一行；“查看布局”打开详情页，从那里发起跨条件评价、方案对比、稳健性研究、信号仿真、编辑和导出。",
@@ -7196,9 +7292,9 @@
     "source": "研究项目把多个布局、对比条件和交付包整理在一起，便于导出和交给合作者离线审阅。方案对比与详情页支持简明报告、JSON和坐标CSV导出。",
     "en": "Research Projects group layouts, comparison settings, and delivery packages for offline collaborator review; Compare Layouts and Layout Detail export Markdown summaries, JSON, and coordinate CSVs."
   },
-  "unified_terminology_072": {
-    "source": "深入阅读：完整图文使用手册涵盖九大头皮解剖分区、场景参考线 τ 解读、EEG/fMRI先验映射、个体头型照片配准、硬件 S/M/L 尺码公差、通道子集筛选及全部14个命令行工具；完整安装手册提供Conda三行安装、数据包管理与排障指南。",
-    "en": "Read further: the Complete Illustrated User Manual covers the nine scalp masks, scenario reference line τ, EEG/fMRI priors, head-photo personalization, wearable S/M/L hardware sizing, channel subsets, and all 14 CLI commands; the Installation Manual covers 3-line Conda setup, data packages, and troubleshooting."
+  "personalize.503d0b043d2d": {
+    "source": "深入阅读：完整图文使用手册涵盖九大头皮解剖分区、场景参考线 τ 解读、EEG/fMRI先验映射、个体头型几何拟合、硬件 S/M/L 尺码公差、通道子集筛选及全部14个命令行工具；完整安装手册提供Conda三行安装、数据包管理与排障指南。",
+    "en": "Read further: the Complete Illustrated User Manual covers the nine scalp masks, scenario reference line τ, EEG/fMRI priors, head geometric fit, wearable S/M/L hardware sizing, channel subsets, and all 14 CLI commands; the Installation Manual covers 3-line Conda setup, data packages, and troubleshooting."
   },
   "design_decision.f6066896fdcf": {
     "source": "需要{{0}}行有限数值坐标，每行包含x、y、z。",
@@ -7879,5 +7975,553 @@
   "sweeps.f9853029f627": {
     "source": "{{0}}/{{1}}个种子",
     "en": "{{0}} of {{1}} seeds"
+  },
+  "server.d0a732c1bdf5": {
+    "source": "个人头模只能在 macOS 上构建（本机系统：{{0}}）",
+    "en": "Personal heads can only be built on macOS (this system: {{0}})"
+  },
+  "server.5f6d9d97d0ba": {
+    "source": "构建需要 Rosetta 2 来运行 SimNIBS 自带的 x86_64 程序；请运行 softwareupdate --install-rosetta --agree-to-license 后重试",
+    "en": "The build needs Rosetta 2 to run SimNIBS's bundled x86_64 tools; run softwareupdate --install-rosetta --agree-to-license and try again"
+  },
+  "server.5b9e2a189cf6": {
+    "source": "缺少 SimNIBS 4.6.0 运行环境（charm）；请先运行 python3 scripts/setup_local.py",
+    "en": "The SimNIBS 4.6.0 runtime (charm) is missing; run python3 scripts/setup_local.py first"
+  },
+  "server.fed103bd29fd": {
+    "source": "缺少完整的 Ernie m2m 文件夹及其 MNI 变换（data/external/simnibs4_examples/m2m_ernie/toMNI）；请放入 SimNIBS 示例数据集 v4.1 的 m2m_ernie 文件夹",
+    "en": "The full Ernie m2m folder with its MNI transforms (data/external/simnibs4_examples/m2m_ernie/toMNI) is missing; put the m2m_ernie folder of the SimNIBS example dataset v4.1 there"
+  },
+  "server.ed564944851b": {
+    "source": "Ernie 的 m2m 文件夹不是冻结的 Ernie 头模",
+    "en": "The Ernie m2m folder is not the frozen Ernie head"
+  },
+  "server.efbed649f31b": {
+    "source": "可用内存 {{0}} GiB，低于构建所需的 48 GiB；请关闭其他程序后重试",
+    "en": "{{0}} GiB of memory is available, below the 48 GiB the build needs; close other programs and try again"
+  },
+  "server.12dd692c5d52": {
+    "source": "无法读取本机可用内存",
+    "en": "The available memory cannot be read"
+  },
+  "server.600aa82ad5b5": {
+    "source": "工作区所在磁盘剩余 {{0}} GiB，低于构建所需的 6 GiB",
+    "en": "The workspace's disk has {{0}} GiB free, below the 6 GiB the build needs"
+  },
+  "server.c8213b4d382c": {
+    "source": "服务以只读缓存模式运行，不能构建个人头模",
+    "en": "The service runs in cache-only mode and cannot build personal heads"
+  },
+  "server.48c42350e5df": {
+    "source": "工作区或运行环境的路径含有空格，charm 无法处理；请移到不含空格的路径",
+    "en": "The workspace or runtime path contains spaces, which charm cannot handle; move it to a path without spaces"
+  },
+  "server.2f7d16ae47b8": {
+    "source": "另一个个人头模正在构建；请等待它完成或取消后再开始",
+    "en": "Another personal head is being built; wait for it to finish or cancel it first"
+  },
+  "server.e76f25df5f82": {
+    "source": "本机另一个工作区正在构建个人头模；同一时间只能构建一个",
+    "en": "Another workspace on this Mac is building a personal head; only one build can run at a time"
+  },
+  "server.4fc4abe906ac": {
+    "source": "个人头模不存在",
+    "en": "The personal head does not exist"
+  },
+  "server.c63fbe3a6846": {
+    "source": "个人头模记录未通过完整性检查",
+    "en": "The personal head's record failed its integrity check"
+  },
+  "server.5d646555ac3e": {
+    "source": "工作区最多保存20个个人头模；请先删除不需要的头模",
+    "en": "A workspace holds at most 20 personal heads; delete heads you no longer need first"
+  },
+  "server.5855099130f4": {
+    "source": "只有草稿状态的个人头模可以开始构建",
+    "en": "Only a draft personal head can be built"
+  },
+  "server.2f59ddc96ef5": {
+    "source": "只有失败或已取消的构建可以继续",
+    "en": "Only a failed or cancelled build can be resumed"
+  },
+  "server.10c9d5127bcf": {
+    "source": "构建开始后不能更换影像；请删除该头模后重新创建",
+    "en": "Scans cannot be changed once a build has started; delete the head and create it again"
+  },
+  "server.5fafc4eedd3e": {
+    "source": "正在构建的个人头模不能删除；请先取消",
+    "en": "A personal head being built cannot be deleted; cancel it first"
+  },
+  "server.0bc2ca306a32": {
+    "source": "请先上传 T1 影像",
+    "en": "Upload a T1 scan first"
+  },
+  "server.d1cf9ab5b51e": {
+    "source": "名称须为1至80个字符",
+    "en": "The name must have 1 to 80 characters"
+  },
+  "server.0b9dfd2de241": {
+    "source": "不支持的个人头模操作",
+    "en": "Unsupported personal head operation"
+  },
+  "server.0d594d9fd5c6": {
+    "source": "只有正在构建的个人头模可以取消",
+    "en": "Only a personal head being built can be cancelled"
+  },
+  "server.483b75d91945": {
+    "source": "该头模正在上传影像；请等待上传完成",
+    "en": "A scan is being uploaded to this head; wait for it to finish"
+  },
+  "server.2105f9cd2863": {
+    "source": "影像须以 application/octet-stream 上传",
+    "en": "The scan must be uploaded as application/octet-stream"
+  },
+  "server.9d5ff92b5457": {
+    "source": "上传须带 Content-Length",
+    "en": "The upload must carry Content-Length"
+  },
+  "server.11b87bc507e1": {
+    "source": "影像文件不能超过 1 GiB",
+    "en": "A scan file cannot exceed 1 GiB"
+  },
+  "server.cc03e4940221": {
+    "source": "不是 NIfTI 影像（需要单个 .nii 或 .nii.gz 文件）",
+    "en": "Not a NIfTI image (a single .nii or .nii.gz file is needed)"
+  },
+  "server.b68521eddcad": {
+    "source": "不支持 .hdr/.img 成对文件；请转换为单个 .nii.gz 文件",
+    "en": ".hdr/.img pairs are not supported; convert them to a single .nii.gz file"
+  },
+  "server.bf649a8d50b1": {
+    "source": "影像须为三维（当前维度 {{0}}）",
+    "en": "The image must be three-dimensional (dimensions now {{0}})"
+  },
+  "server.22637d813736": {
+    "source": "每个方向须有64至1024个体素（当前 {{0}}）",
+    "en": "Each axis must have 64 to 1024 voxels (now {{0}})"
+  },
+  "server.ba57c2e93000": {
+    "source": "体素尺寸须在0.3至2.0 mm之间（当前 {{0}} mm）",
+    "en": "Voxel sizes must lie between 0.3 and 2.0 mm (now {{0}} mm)"
+  },
+  "server.4527e894077a": {
+    "source": "视野过小（{{0}} mm）；需覆盖整个头部，每个方向至少100 mm",
+    "en": "The field of view is too small ({{0}} mm); it must cover the whole head, at least 100 mm along each axis"
+  },
+  "server.3489fd63a5b9": {
+    "source": "不支持的体素数据类型 {{0}}",
+    "en": "Unsupported voxel data type {{0}}"
+  },
+  "server.910a645a40c9": {
+    "source": "影像文件不完整或已损坏",
+    "en": "The image file is incomplete or damaged"
+  },
+  "server.77baf7ba84f7": {
+    "source": "影像的空间单位须为毫米",
+    "en": "The image's spatial unit must be millimetres"
+  },
+  "server.19e1f44297bd": {
+    "source": "上传未完成",
+    "en": "The upload did not complete"
+  },
+  "server.e60f818539ec": {
+    "source": "影像解压后超过 2 GiB",
+    "en": "The image exceeds 2 GiB when decompressed"
+  },
+  "server.6c732ca8fe91": {
+    "source": "{{0}} 的 qform_code 为 0，charm 不接受；请在影像软件中修正头文件后重新上传",
+    "en": "The qform_code of {{0}} is 0, which charm refuses; fix the header in imaging software and upload it again"
+  },
+  "server.f61ccd534374": {
+    "source": "{{0}} 的 qform 与 sform 相差 {{1}}，超过舍入误差；请在影像软件中使两者一致后重新上传",
+    "en": "The qform and sform of {{0}} differ by {{1}}, more than rounding; make them agree in imaging software and upload it again"
+  },
+  "server.a0ef0d5ad1e5": {
+    "source": "无法读取影像 {{0}}",
+    "en": "The scan {{0}} cannot be read"
+  },
+  "server.807c3521eb30": {
+    "source": "charm 在{{0}}阶段失败（退出码 {{1}}）；文件已保留，可以继续构建或查看日志",
+    "en": "charm failed during {{0}} (exit code {{1}}); the files are kept: resume the build or read the log"
+  },
+  "server.893f5f67d1ee": {
+    "source": "配准与分割",
+    "en": "registration and segmentation"
+  },
+  "server.3c45b51de619": {
+    "source": "皮层表面",
+    "en": "cortical surfaces"
+  },
+  "server.e41ecc67ca28": {
+    "source": "网格",
+    "en": "mesh"
+  },
+  "server.c833f6afeb8d": {
+    "source": "皮层源点插值质量检查未通过（有源点距灰质超过 3 mm），该扫描的分割可能有误，不能发布为头模",
+    "en": "The cortical source check failed (a source lies more than 3 mm from grey matter); the scan's segmentation may be wrong, so the head cannot be published"
+  },
+  "server.9b2511306553": {
+    "source": "映射到该头模的标准64导参考布局未通过布局筛选，不能发布为头模",
+    "en": "The standard64 reference mapped onto this head fails the layout screen, so the head cannot be published"
+  },
+  "server.87b1a513a667": {
+    "source": "头皮节点表构建失败；文件已保留，可以继续构建或查看日志",
+    "en": "The scalp-node table build failed; the files are kept: resume the build or read the log"
+  },
+  "server.0bca00eb801e": {
+    "source": "构建完成，但头模或其头皮节点表未通过完整性核对",
+    "en": "The build finished, but the head or its scalp-node table failed the integrity check"
+  },
+  "server.0e20d0a3af1a": {
+    "source": "服务重启时构建被中断；文件已保留，可以继续构建",
+    "en": "The build was interrupted by a service restart; the files are kept and the build can be resumed"
+  },
+  "server.c68b27aecc92": {
+    "source": "构建在{{0}}阶段失败；文件已保留，可以继续构建或查看日志",
+    "en": "The build failed at the {{0}} stage; the files are kept: resume the build or read the log"
+  },
+  "server.5587c6a5f697": {
+    "source": "构建进程被系统终止（信号 {{0}}），可能是内存不足；请关闭其他程序后继续构建",
+    "en": "The build process was terminated by the system (signal {{0}}), possibly for lack of memory; close other programs and resume the build"
+  },
+  "server.395fe2177961": {
+    "source": "该个人头模不在此工作区或尚未构建完成",
+    "en": "This personal head is not in this workspace or is not built yet"
+  },
+  "server.9be5d865698b": {
+    "source": "个人头模编号与头模目录不一致",
+    "en": "The personal head id does not match its folder"
+  },
+  "personalHeads.3a5be34dc67f": {
+    "source": "个人头模（MRI）",
+    "en": "Personal heads (MRI)"
+  },
+  "personalHeads.aff8d96f321d": {
+    "source": "用本机上的 T1 加权 MRI（T2 可选）构建受试者自己的头模，再用于单次评价和跨头模研究。构建在本机运行，通常约需1小时，需要至少48 GiB可用内存和6 GiB磁盘剩余空间（建成的头模约占2 GiB）。",
+    "en": "Build a subject's own head model from a T1-weighted MRI on this Mac (T2 optional), then use it in single evaluations and cross-head studies. The build runs on this Mac, usually takes about an hour, and needs at least 48 GiB of available memory and 6 GiB of free disk (a finished head takes about 2 GiB)."
+  },
+  "personalHeads.a51fb1fb4633": {
+    "source": "影像和头模只保存在本工作区的 heads 文件夹中，不会离开本机；结果库中的评价记录只含得分和头模编号，不含名称或影像。",
+    "en": "Scans and head models stay in this workspace's heads folder and never leave this Mac; evaluation records in the result library hold scores and the head's id only, never its name or images."
+  },
+  "personalHeads.06dc922b1aff": {
+    "source": "构建条件",
+    "en": "Build requirements"
+  },
+  "personalHeads.7c3edafab577": {
+    "source": "SimNIBS 4.6.0 运行环境",
+    "en": "SimNIBS 4.6.0 runtime"
+  },
+  "personalHeads.644a91dc9920": {
+    "source": "Ernie 的 MNI 变换",
+    "en": "Ernie's MNI transforms"
+  },
+  "personalHeads.c8e962848aa1": {
+    "source": "路径不含空格",
+    "en": "Paths without spaces"
+  },
+  "personalHeads.cf042c52500a": {
+    "source": "可用内存 {{0}} GiB（需要 ≥ 48 GiB）",
+    "en": "Available memory {{0}} GiB (≥ 48 GiB needed)"
+  },
+  "personalHeads.bb688900e97f": {
+    "source": "磁盘剩余 {{0}} GiB（需要 ≥ 6 GiB）",
+    "en": "Free disk {{0}} GiB (≥ 6 GiB needed)"
+  },
+  "personalHeads.77195e34fe0c": {
+    "source": "可用内存按“活动监视器”的口径计算：总内存减去 App 内存、联动内存和被压缩内存。",
+    "en": "Available memory is counted as Activity Monitor counts it: total memory less app, wired and compressed memory."
+  },
+  "personalHeads.c25fb86b1e96": {
+    "source": "重新检查",
+    "en": "Check again"
+  },
+  "personalHeads.3309c0ef1a91": {
+    "source": "名称（仅保存在本工作区）",
+    "en": "Name (kept in this workspace only)"
+  },
+  "personalHeads.8772441c020b": {
+    "source": "新建个人头模",
+    "en": "New personal head"
+  },
+  "personalHeads.497ead1946b6": {
+    "source": "T1 加权影像（必需）",
+    "en": "T1-weighted scan (required)"
+  },
+  "personalHeads.a9940032e60a": {
+    "source": "T2 加权影像（可选）",
+    "en": "T2-weighted scan (optional)"
+  },
+  "personalHeads.ce8d2278c27c": {
+    "source": "选择 NIfTI 文件",
+    "en": "Choose a NIfTI file"
+  },
+  "personalHeads.916afcd85322": {
+    "source": "更换",
+    "en": "Replace"
+  },
+  "personalHeads.891078872428": {
+    "source": "移除 T2",
+    "en": "Remove T2"
+  },
+  "personalHeads.c83f83bafbf4": {
+    "source": "单个 .nii 或 .nii.gz 文件，不超过 1 GiB；体素0.3–2.0 mm，覆盖整个头部。",
+    "en": "A single .nii or .nii.gz file of at most 1 GiB, with voxels of 0.3–2.0 mm covering the whole head."
+  },
+  "personalHeads.89dc78866ce4": {
+    "source": "开始构建",
+    "en": "Start the build"
+  },
+  "personalHeads.946f6ed01833": {
+    "source": "取消构建",
+    "en": "Cancel the build"
+  },
+  "personalHeads.b9fa2e8baf8a": {
+    "source": "继续构建",
+    "en": "Resume the build"
+  },
+  "personalHeads.c00a2fe5f6da": {
+    "source": "删除该个人头模及其全部文件（影像副本、charm 输出、头模包和头皮节点表）？此操作无法撤销；您的原始影像文件不受影响，结果库中的评价记录会保留。",
+    "en": "Delete this personal head and all its files (scan copies, charm output, head package and scalp-node table)? This cannot be undone; your original scan files are not affected, and evaluation records in the result library are kept."
+  },
+  "personalHeads.2be422c43f34": {
+    "source": "构建中",
+    "en": "Building"
+  },
+  "personalHeads.4d99c976beb8": {
+    "source": "可用",
+    "en": "Ready"
+  },
+  "personalHeads.e46e7511825a": {
+    "source": "记录损坏",
+    "en": "Damaged record"
+  },
+  "personalHeads.5514769c1de5": {
+    "source": "检查影像",
+    "en": "Checking the scans"
+  },
+  "personalHeads.2cce4935b53a": {
+    "source": "charm 分割与网格",
+    "en": "charm segmentation and mesh"
+  },
+  "personalHeads.ecd339ed38a3": {
+    "source": "头模包",
+    "en": "Head package"
+  },
+  "personalHeads.81a78d2e594c": {
+    "source": "头皮节点表",
+    "en": "Scalp-node table"
+  },
+  "personalHeads.2e81b3dff580": {
+    "source": "核对",
+    "en": "Verification"
+  },
+  "personalHeads.4f395f4f4794": {
+    "source": "配准",
+    "en": "registration"
+  },
+  "personalHeads.88a998a101b4": {
+    "source": "分割",
+    "en": "segmentation"
+  },
+  "personalHeads.7cb53a4f8ef1": {
+    "source": "网格后处理",
+    "en": "mesh post-processing"
+  },
+  "personalHeads.d3aac3bf4a6c": {
+    "source": "头皮",
+    "en": "scalp"
+  },
+  "personalHeads.c9807032bc0d": {
+    "source": "可放置区域",
+    "en": "placeable area"
+  },
+  "personalHeads.a9958ded798e": {
+    "source": "皮层源点",
+    "en": "cortical sources"
+  },
+  "personalHeads.81c43e82ed06": {
+    "source": "源点检查",
+    "en": "source check"
+  },
+  "personalHeads.a4dd16128fec": {
+    "source": "参考布局映射",
+    "en": "reference mapping"
+  },
+  "personalHeads.552bd620eba2": {
+    "source": "求解节点 {{0}}/{{1}}",
+    "en": "solving nodes {{0}}/{{1}}"
+  },
+  "personalHeads.ec8969b0f2ba": {
+    "source": "已用 {{0}} · 通常共需约1小时",
+    "en": "{{0}} elapsed · usually about an hour in all"
+  },
+  "personalHeads.12f2bb5af5ca": {
+    "source": "失败阶段：{{0}}",
+    "en": "Failed stage: {{0}}"
+  },
+  "personalHeads.24cc8d515f68": {
+    "source": "日志末尾（英文）",
+    "en": "End of the log (English)"
+  },
+  "personalHeads.b6729ec0b2d9": {
+    "source": "文件已保留，可以继续构建。",
+    "en": "The files are kept; the build can be resumed."
+  },
+  "personalHeads.b4347a7f345f": {
+    "source": "可放置头皮顶点 {{0}} 个 · 源点最大回退 {{1}} mm · 参考布局最小间距 {{2}} mm",
+    "en": "{{0}} placeable scalp vertices · largest source fallback {{1}} mm · reference minimum spacing {{2}} mm"
+  },
+  "personalHeads.4ecc5507b491": {
+    "source": "占用磁盘 {{0}}",
+    "en": "Disk use {{0}}"
+  },
+  "personalHeads.f3158d0359db": {
+    "source": "影像的 qform 与 sform 仅有舍入差异，构建时使用了 --forceqform。",
+    "en": "The scans' qform and sform differ by rounding only; the build used --forceqform."
+  },
+  "personalHeads.b14959e1e322": {
+    "source": "在此头模上评价当前布局",
+    "en": "Evaluate the current layout on this head"
+  },
+  "personalHeads.13fcdd050cbd": {
+    "source": "请先在上方准备研究布局。",
+    "en": "Prepare the study layout above first."
+  },
+  "personalHeads.8e1f1ee6ec13": {
+    "source": "个人头模",
+    "en": "personal head"
+  },
+  "personalHeads.ec1c87857b62": {
+    "source": "还没有个人头模。",
+    "en": "No personal heads yet."
+  },
+  "personalHeads.e9ce812b04bf": {
+    "source": "个人头模列表读取失败",
+    "en": "The personal heads could not be read"
+  },
+  "personalHeads.6148b38691e3": {
+    "source": "正在上传…",
+    "en": "Uploading…"
+  },
+  "personalHeads.52a1dbde11c9": {
+    "source": "正在读取个人头模…",
+    "en": "Reading the personal heads…"
+  },
+  "personalHeads.5cf715cc5652": {
+    "source": "尚未上传",
+    "en": "Not uploaded yet"
+  },
+  "personalHeads.72be934d8501": {
+    "source": "正在提交个人头模操作…",
+    "en": "Submitting the personal head operation…"
+  },
+  "personalHeads.95bd62d4f6c0": {
+    "source": "构建进度",
+    "en": "Build progress"
+  },
+  "personalHeads.f75db9e6c958": {
+    "source": "删除个人头模",
+    "en": "Delete the personal head"
+  },
+  "personalHeads.611ec65765d9": {
+    "source": "研究布局已改变：表中评分对应上次评价时的布局。",
+    "en": "The study layout has changed: the scores shown are for the layout evaluated last."
+  },
+  "personalHeads.1d73deb082bb": {
+    "source": "Ernie一行在{{0}}上评分（按跨头协议打包的Ernie），与个人头模的源采样相同，评分可直接比较。",
+    "en": "The Ernie row is scored on {{0}}, Ernie packaged under the cross-head protocol, whose sources are sampled as on the personal head, so the scores compare directly."
+  },
+  "personalHeads.cc6c1cdda852": {
+    "source": "没有跨头协议的Ernie头模（如ernie_xh），Ernie一行不评分。",
+    "en": "No cross-head Ernie head (such as ernie_xh) is installed, so the Ernie row is not scored."
+  },
+  "personalHeads.9d7b14dbda09": {
+    "source": "个人头模编号无效",
+    "en": "Invalid personal head id"
+  },
+  "personalHeads.81669f3268fe": {
+    "source": "个人头模无法读取",
+    "en": "The personal head could not be read"
+  },
+  "personalHeads.ae0a01ceb482": {
+    "source": "个人头模记录格式无效",
+    "en": "The personal head record has an invalid format"
+  },
+  "personalHeads.f743f3fa7eba": {
+    "source": "个人头模操作失败",
+    "en": "The personal head operation failed"
+  },
+  "personalHeads.2393d96e2cf0": {
+    "source": "影像上传失败",
+    "en": "The scan upload failed"
+  },
+  "server.b43968f83145": {
+    "source": "数据先验只用于Ernie模板头；在其他头模上搜索只用面积先验",
+    "en": "Data priors apply to the Ernie template head only; a search on another head uses the area prior only"
+  },
+  "server.65fe9bfbade4": {
+    "source": "头模 {{0}} 上 {{1}} 区只剩 {{2}} 个候选电极位置，少于该区需要的 {{3}} 个电极；此配置不在该头模上搜索",
+    "en": "On head {{0}}, region {{1}} keeps too few candidate electrode positions ({{2}}; it needs at least {{3}}); this configuration is not searched on that head"
+  },
+  "server.e673f3ae7b07": {
+    "source": "头模 {{0}} 上 {{1}} 区只保留了 {{2}}% 的候选电极位置（下限80%）；此配置不在该头模上搜索",
+    "en": "On head {{0}}, region {{1}} keeps only {{2}}% of its candidate electrode positions (minimum 80%); this configuration is not searched on that head"
+  },
+  "server.ee3ff6c428b6": {
+    "source": "头模 {{0}} 上映射后的标准64参照未通过映射筛选；该头模不用于搜索",
+    "en": "On head {{0}} the mapped standard64 reference fails the mapping screen; this head is not used for search"
+  },
+  "server.705e3736c7c4": {
+    "source": "映射候选电极位置到头模 {{0}}",
+    "en": "Mapping candidate electrode positions onto head {{0}}"
+  },
+  "design.9bbe20e9b5fd": {
+    "source": "Ernie模板头（默认）",
+    "en": "Ernie template head (default)"
+  },
+  "design.41a6b37918f5": {
+    "source": "分数在头模 {{0}} 上按跨头协议计算；电极坐标和区域显示在Ernie模板头上。",
+    "en": "Scores are computed on head {{0}} under the cross-head protocol; electrode positions and regions are shown on the Ernie template head."
+  },
+  "design.f483d73d58d1": {
+    "source": "各区域保留的候选位置",
+    "en": "Candidate positions kept per region"
+  },
+  "design.29369743fe45": {
+    "source": "区域部位",
+    "en": "Region"
+  },
+  "design.ebc028d5d341": {
+    "source": "保留候选",
+    "en": "Kept"
+  },
+  "design.ec1dbd6fd25a": {
+    "source": "Ernie候选",
+    "en": "Ernie"
+  },
+  "design.997ff12ae387": {
+    "source": "保留比例",
+    "en": "Share"
+  },
+  "design.181002abaf09": {
+    "source": "与Ernie的比较请在 ernie_xh 上搜索，不要与Ernie模板头上的分数直接比较。",
+    "en": "To compare with Ernie, search on ernie_xh; do not compare directly with scores on the Ernie template head."
+  },
+  "design.e4c2939a0333": {
+    "source": "参数扫描只在Ernie模板头上运行",
+    "en": "Parameter sweeps run on the Ernie template head only"
+  },
+  "design.76e7e127825b": {
+    "source": "草稿头模无效",
+    "en": "Invalid draft head model"
+  },
+  "design.edf36baf7ccd": {
+    "source": "布局详情汇总这个布局在各条件下的评价。在其他头模上搜索的布局不进入电极编辑和信号仿真。",
+    "en": "The layout’s page gathers its evaluations under every condition. Layouts searched on another head do not enter the electrode editor or signal simulation."
+  },
+  "design.97fe754a885e": {
+    "source": "支持8–64导（默认64导） · 最小电极直线间距{{0}} mm · 头模 {{1}}（跨头协议） · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。",
+    "en": "Supports 8–64 channels (default 64) · minimum straight-line electrode spacing of {{0}} mm · head model {{1}} (cross-head protocol) · nominal standard-64 SNR = 20 dB. All layouts use the same physical noise scale. The algorithm searches a finite candidate grid; placement domains are approximated using model coordinates."
   }
 }

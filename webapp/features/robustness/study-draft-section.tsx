@@ -6,11 +6,11 @@ import { Button } from "@/components/ui/button";
 import { FilePicker } from "@/components/ui/file-picker";
 import { RuntimeMessage } from "@/components/runtime-message";
 import { useLanguage } from "@/components/language-provider";
-import type { HeadPackageEntry } from "@/client/robustness";
 import type { StudyProtocol } from "@/contracts/robustness-study";
 import { EvaluationConditions } from "@/features/conditions/evaluation-conditions";
 import { RecordDesignPicker } from "./record-design-picker";
 import { isNondefaultSpacingMm, spacingLabel } from "@/lib/spacing";
+import { headOptionText, type HeadListEntry } from "@/lib/personal-heads";
 import {
   STUDY_CASE_LIMIT,
   STUDY_RADII,
@@ -44,6 +44,8 @@ export function StudyDraftSection({
   heads,
   headsError,
   setHeadsError,
+  personalHeadsError = "",
+  onReloadHeads,
   formError,
   setFormError,
   onCreate,
@@ -63,9 +65,13 @@ export function StudyDraftSection({
   setScenarioId: Dispatch<SetStateAction<string>>;
   notes: string;
   setNotes: Dispatch<SetStateAction<string>>;
-  heads: HeadPackageEntry[] | null;
+  /** The scientific root's head packages, then the ready personal heads (plan 0005 slice 14). */
+  heads: HeadListEntry[] | null;
   headsError: string;
   setHeadsError: Dispatch<SetStateAction<string>>;
+  /** The personal heads could not be listed; the packages are still offered. */
+  personalHeadsError?: string;
+  onReloadHeads?: () => void;
   formError: string;
   setFormError: Dispatch<SetStateAction<string>>;
   onCreate: () => Promise<void>;
@@ -234,6 +240,20 @@ export function StudyDraftSection({
           >
             {tx("重新读取头模列表")}
           </Button>
+        </div>
+      )}
+      {protocol === "heads" && !headsError && personalHeadsError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 text-sm text-warning"
+          data-study-personal-heads-error
+        >
+          <RuntimeMessage message={personalHeadsError} />
+          {onReloadHeads && (
+            <Button type="button" size="sm" variant="outline" onClick={onReloadHeads}>
+              {tx("重新读取头模列表")}
+            </Button>
+          )}
         </div>
       )}
       {protocol !== "grid_displacements" && (
@@ -439,8 +459,7 @@ export function StudyDraftSection({
                       <option value="">{tx("选择头模")}</option>
                       {(heads ?? []).map((head) => (
                         <option key={head.head_id} value={head.head_id}>
-                          {head.head_id}
-                          {head.dataset ? ` · ${head.dataset}` : ""}
+                          {headOptionText(head, tx)}
                         </option>
                       ))}
                     </select>

@@ -18,6 +18,19 @@ Rules that keep the keys equal (design 0001 phase 2 plan, section 4):
 - the managed-runtime rows are added only when ``python`` is exactly ``nodepath.join(root, runtime, 'bin/python')``,
   and directory listings are filtered and sorted as Node's (B6);
 - ``python`` is ``RuntimeConfig.native_python``, never the service's own interpreter (B5).
+
+Personal heads (plan 0005 slice 14, Python only): a ``head_id`` that is a personal head id (``personal-`` and 12
+hexadecimal digits) names a head of the workspace, not of R. Its package files and table enter the identity as
+``workspace:heads/<id>/results/v2/heads/<id>/...`` rows, where an R head's rows sit, followed by
+``PERSONAL_HEAD_WORKFLOW``, the worker that loads the head from the workspace. ``design_context`` takes the workspace's
+resolver (``personal``, a ``jobs.personal_heads.PersonalHeadDirectory``); without one, or for a head that is not a
+ready head of that workspace, it refuses with ``该个人头模不在此工作区或尚未构建完成``. Every other request keeps its
+rows, their order and its key.
+
+Searches on another head (plan 0005 slice 15, Python only): ``head_rows`` (a head's package and table rows, as above)
+and ``interpreter_rows`` (the runtime rows of an interpreter) are the parts of ``design_context`` that the identity of
+a radius search on another head (``jobs.head_search.head_search_identity``) shares; ``HEAD_SEARCH_WORKFLOW`` is the
+code such a search adds to the radius code identity. ``design_context`` gives the bytes it gave before.
 """
 from __future__ import annotations
 
@@ -33,8 +46,10 @@ from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_
 
 __all__ = [
     'WORKFLOW_BASE', 'DESIGN_WORKFLOW', 'RECEPTION_WORKFLOW', 'RECEPTION_V2_WORKFLOW', 'EDITOR_WORKFLOW',
+    'PERSONAL_HEAD_WORKFLOW', 'HEAD_SEARCH_WORKFLOW',
     'DATA_PRIOR_FILES', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS', 'IdentityError', 'JSTypeError', 'DesignContext',
-    'js_truthy', 'to_number', 'request_key', '_environment_rows', 'design_context',
+    'js_truthy', 'to_number', 'request_key', '_environment_rows', 'design_context', 'head_rows', 'head_table_row',
+    'interpreter_rows',
 ]
 
 # webapp/server/project-paths.mjs:16-38. Actual implementations must be fingerprinted, not just legacy CLI shims.
@@ -58,6 +73,17 @@ RECEPTION_V2_WORKFLOW = (
     _WORKFLOWS + 'shared_native_forward.py',
 )
 EDITOR_WORKFLOW = (_WORKFLOWS + 'electrode_editor.py',)
+# Plan 0005 slice 14: the worker of an evaluation on a personal head (Python only).
+PERSONAL_HEAD_WORKFLOW = (_WORKFLOWS + 'personal_head.py', 'scripts/personal_head_evaluation.py')
+# Plan 0005 slice 15: the code of a radius search on another head beside the radius code identity (Python only;
+# compact_eeg.workflows.head_search.CODE_FILES).
+HEAD_SEARCH_WORKFLOW = (
+    *WORKFLOW_BASE,
+    _WORKFLOWS + 'head_package.py',
+    _WORKFLOWS + 'scalp_node_table.py',
+    _WORKFLOWS + 'head_search.py',
+    'scripts/run_head_radius_compute.py',
+)
 # webapp/contracts/scientific-options.mjs:110
 DATA_PRIOR_FILES = (
     'src/compact_eeg/workflows/data_prior.py',
@@ -335,14 +361,75 @@ def _environment_rows(prefix: str, python: Optional[str] = None, *,
     return rows
 
 
+def head_rows(root: str, head_id: Any, personal: Any = None) -> tuple[list[Any], Any, str]:
+    """``(rows, head_table, prefix)`` of a truthy ``head_id``: the head package's files and its table's manifest,
+    index and rows, read from its ``table.json`` (an R head under ``root``; a personal head, through ``personal``, a
+    ``PersonalHeadDirectory``, as ``workspace:heads/<id>/...`` rows with ``prefix`` ``workspace:heads/<id>/``).
+    Raises ``IdentityError``: ``头模编号无效``, ``该头模或其头皮节点表尚未预计算`` for an R head without a table, and
+    ``NOT_READY`` for a personal head that is not a ready head of that workspace or whose table leaves its folder."""
+    if not _HEAD_ID.fullmatch(_js_string(head_id)):
+        raise IdentityError('头模编号无效')
+    from .personal_heads import NOT_READY, is_personal
+    head = f'results/v2/heads/{_js_string(head_id)}'
+    prefix = ''
+    if is_personal(head_id):
+        # A personal head: its package and table are read from W/heads/<id> and named relative to W.
+        if personal is None:
+            raise IdentityError(NOT_READY)
+        base = personal.directory(head_id)
+        prefix = f'workspace:heads/{head_id}/'
+        try:
+            head_table = _read_json(base, nodepath.join(head, 'table.json'))
+        except FileNotFoundError:
+            raise IdentityError(NOT_READY) from None
+        manifest = _member(head_table, 'manifest_path')
+        # The table stays inside the head's own folder.
+        if (not isinstance(manifest, str) or not manifest.startswith(f'{head}/table/')
+                or any(part in ('', '.', '..') for part in manifest.split('/'))):
+            raise IdentityError(NOT_READY)
+    else:
+        try:
+            head_table = _read_json(root, nodepath.join(head, 'table.json'))
+        except FileNotFoundError:
+            raise IdentityError('该头模或其头皮节点表尚未预计算') from None
+    directory = nodepath.dirname(_path(_member(head_table, 'manifest_path')))
+    rows: list[Any] = [f'{prefix}{head}/{name}' for name in _HEAD_PACKAGE_FILES]
+    rows += [head_table_row(head_table, prefix),
+             prefix + nodepath.join(directory, 'index.npz'), prefix + nodepath.join(directory, 'rows.npy')]
+    return rows, head_table, prefix
+
+
+def head_table_row(head_table: Any, prefix: str) -> Any:
+    """The digest row of a head table's manifest: its ``manifest_path``, after ``prefix`` for a personal head."""
+    return prefix + _path(_member(head_table, 'manifest_path')) if prefix else _member(head_table, 'manifest_path')
+
+
+def interpreter_rows(root: str, python: str, prefix: Optional[str] = None,
+                     package_file: Optional[str] = None) -> list[str]:
+    """The rows that identify the interpreter ``python``: the managed native runtime's (SimNIBS) or the Linux table
+    runtime's when ``python`` is exactly ``nodepath.join(root, runtime, 'bin/python')``, the installed environment's
+    (``_environment_rows``) when it is that environment's interpreter, else none."""
+    if python == nodepath.join(root, NATIVE_RUNTIME_RELATIVE, 'bin/python'):
+        return _runtime_rows(root, NATIVE_RUNTIME_RELATIVE, python, _NATIVE_DIST_INFO, simnibs=True)
+    if python == nodepath.join(root, TABLE_RUNTIME_RELATIVE, 'bin/python'):
+        # The Linux table runtime has no SimNIBS; its conda records and the projection packages identify it.
+        return _runtime_rows(root, TABLE_RUNTIME_RELATIVE, python, _TABLE_DIST_INFO, simnibs=False)
+    environment = installed_environment(root, prefix=prefix, package_file=package_file)
+    if environment is not None and python == nodepath.join(environment, 'bin/python'):
+        return _environment_rows(environment, python)
+    return []
+
+
 def design_context(root: str, python: str, inputs: Any, request: Any, *,
-                   prefix: Optional[str] = None, package_file: Optional[str] = None) -> DesignContext:
+                   prefix: Optional[str] = None, package_file: Optional[str] = None,
+                   personal: Any = None) -> DesignContext:
     """``scientificContext({root, python, inputs}, request)``: the shared frozen-model identity.
 
     ``root`` is the configured root string (``RuntimeConfig.repository_root``), ``python`` the native
     interpreter string (``RuntimeConfig.native_python``) and ``inputs`` an ``InputIntegrity`` of that root.
     Preserves Node's file order in a checkout, so the serialized identity and key are Node's; in the installed
-    form (U17), adds ``_environment_rows`` when ``python`` is the environment's own interpreter.
+    form (U17), adds ``_environment_rows`` when ``python`` is the environment's own interpreter. ``personal`` is the
+    workspace's ``PersonalHeadDirectory`` (plan 0005 slice 14; ``inputs`` then resolves its ``workspace:`` rows).
     """
     p = _read_json(root, _BANK_POINTER)
     admission = _read_json(root, _ADMISSION_POINTER)
@@ -410,32 +497,18 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
     # An additional head adds its package files and its own table only when requested.
     head_table: Any = None
     head_id = _option(request, 'head_id')
+    head_prefix = ''
     if js_truthy(head_id):
-        if not _HEAD_ID.fullmatch(_js_string(head_id)):
-            raise IdentityError('头模编号无效')
-        head = f'results/v2/heads/{_js_string(head_id)}'
-        try:
-            head_table = _read_json(root, nodepath.join(head, 'table.json'))
-        except FileNotFoundError:
-            raise IdentityError('该头模或其头皮节点表尚未预计算') from None
-        directory = nodepath.dirname(_path(_member(head_table, 'manifest_path')))
-        files += [f'{head}/{name}' for name in _HEAD_PACKAGE_FILES]
-        files += [_member(head_table, 'manifest_path'),
-                  nodepath.join(directory, 'index.npz'), nodepath.join(directory, 'rows.npy')]
+        rows, head_table, head_prefix = head_rows(root, head_id, personal)
+        files += rows
+        if head_prefix:
+            files += PERSONAL_HEAD_WORKFLOW
     # The robustness module enters the identity only for requests that use it.
     if js_truthy(_option(request, 'robustness')):
         files.append('src/compact_eeg/workflows/design_robustness.py')
     if js_truthy(_option(request, 'data_prior')):
         files += DATA_PRIOR_FILES
-    if python == nodepath.join(root, NATIVE_RUNTIME_RELATIVE, 'bin/python'):
-        files += _runtime_rows(root, NATIVE_RUNTIME_RELATIVE, python, _NATIVE_DIST_INFO, simnibs=True)
-    elif python == nodepath.join(root, TABLE_RUNTIME_RELATIVE, 'bin/python'):
-        # The Linux table runtime has no SimNIBS; its conda records and the projection packages identify it.
-        files += _runtime_rows(root, TABLE_RUNTIME_RELATIVE, python, _TABLE_DIST_INFO, simnibs=False)
-    else:
-        environment = installed_environment(root, prefix=prefix, package_file=package_file)
-        if environment is not None and python == nodepath.join(environment, 'bin/python'):
-            files += _environment_rows(environment, python)
+    files += interpreter_rows(root, python, prefix, package_file)
     # Object.fromEntries(await Promise.all(...)): a repeated path keeps its first position.
     digests = inputs.digest_all([_path(path) for path in files])
     if not _same(digests[_member(p, 'path')], _member(p, 'sha256')):
@@ -452,7 +525,7 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
             and not _same(digests[_member(scenario_table, 'manifest_path')], _member(scenario_table, 'manifest_sha256'))):
         raise IdentityError('电导率情景头皮节点表身份不匹配')
     if (js_truthy(head_table)
-            and not _same(digests[_member(head_table, 'manifest_path')], _member(head_table, 'manifest_sha256'))):
+            and not _same(digests[head_table_row(head_table, head_prefix)], _member(head_table, 'manifest_sha256'))):
         raise IdentityError('头模头皮节点表身份不匹配')
     runtime = runtime_identity(python)
     identity: dict[str, Any] = {

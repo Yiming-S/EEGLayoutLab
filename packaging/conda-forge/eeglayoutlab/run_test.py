@@ -37,7 +37,7 @@ from eeglayoutlab.data.store import code_version  # noqa: E402
 from eeglayoutlab.jobs.identity import _environment_rows  # noqa: E402
 from eeglayoutlab.jobs.runtime import default_repository_root, installed_environment, runtime_config  # noqa: E402
 
-expected_version = os.environ.get('EEG_PACKAGE_VERSION', '0.2.0')
+expected_version = os.environ.get('EEG_PACKAGE_VERSION', '0.3.0')
 assert code_version() == expected_version, f'{code_version()} != {expected_version}'
 pkg_index = load_index(root / 'data/packages.json')
 assert len(pkg_index.entries) >= 2 and 'base' in pkg_index.by_name

@@ -199,3 +199,53 @@ void test('a layout or request at a wider minimum spacing is checked on Python a
   assert.match(script, /const departs = isDeparture\('local-compute', row\.request, kIds, spacingIds\);/);
   assert.match(script, /result\.outcome !== \(departs \? 'python_only' : 'compared'\)/);
 });
+
+void test('a design evaluation on a personal head is checked on Python alone (plan 0005 slice 14)', () => {
+  // Decision K1: Node does not know the workspace's personal heads and refuses such a request as a missing head; an
+  // installed head of the scientific root (ixi002) is compared on both hosts as before.
+  const evaluation = { action: 'evaluate', design: { xyz_mm: Array.from({ length: 64 }, (_, index) => [index, 0, 0]) }, radius_mm: 6, seed: 42 };
+  const kIds = new Set(), spacingIds = new Set();
+  for (const [kind, body, departs] of [
+    ['design-evaluation', { ...evaluation, head_id: 'personal-0123456789ab' }, true],
+    ['design-evaluation', { ...evaluation, head_id: 'personal-f00dfacecafe', min_spacing_mm: 8 }, true],
+    ['design-evaluation', { ...evaluation, head_id: 'ixi002' }, false],
+    ['design-evaluation', { ...evaluation, head_id: 'ernie_xh' }, false],
+    ['design-evaluation', evaluation, false],
+    // Only `personal-` and 12 lower-case hex digits name a personal head.
+    ['design-evaluation', { ...evaluation, head_id: 'personal-0123456789AB' }, false],
+    ['design-evaluation', { ...evaluation, head_id: 'personal-0123456789a' }, false],
+    ['design-evaluation', { ...evaluation, head_id: 'personal-0123456789abc' }, false],
+    ['design-evaluation', { ...evaluation, head_id: 'xpersonal-0123456789ab' }, false],
+    // A radius search on any head other than Ernie is a departure of its own since slice 15 (the next test).
+    ['local-compute', { region_count: 2, radius_mm: 35, mode: 'whole_surface', head_id: 'personal-0123456789ab' }, true],
+  ]) assert.equal(isDeparture(kind, body, kIds, spacingIds), departs, JSON.stringify([kind, body.head_id, body.min_spacing_mm]));
+  // Python's answer is checked alone: a hit is python_only, Node's refusal as a missing head is expected.
+  const nodeRefuses = refused('该头模或其头皮节点表尚未预计算');
+  assert.deepEqual(departureOutcome(hit(), nodeRefuses, { key, request }), { outcome: 'python_only', differences: [] });
+  assert.deepEqual(departureOutcome(refused('该个人头模不在此工作区或尚未构建完成'), nodeRefuses), { outcome: 'python_refused', differences: [] });
+});
+
+void test('a radius search on another head is checked on Python alone, and so are its library rows (plan 0005 slice 15)', () => {
+  // Decisions K1 and R1: `head_id` is the last member of a radius request (absent for Ernie). Node refuses the field
+  // ('配置含未支持字段'), so a lookup with it is Python's alone, whatever the head; one without it is compared as before.
+  const kIds = new Set(), spacingIds = new Set();
+  for (const [body, departs] of [
+    [{ ...request, head_id: 'ixi002' }, true], [{ ...request, head_id: 'ernie_xh' }, true], [{ ...request, head_id: 'personal-0123456789ab' }, true],
+    [{ ...request, electrode_count: 8, min_spacing_mm: 10, seed_index: 2, head_id: 'ixi035' }, true],
+    [request, false], [{ ...request, electrode_count: 8 }, false], [{ ...request, head_id: '' }, false], [{ ...request, head_id: null }, false],
+  ]) assert.equal(isDeparture('local-compute', body, kIds, spacingIds), departs, JSON.stringify(body));
+  const nodeRefuses = refused('配置含未支持字段');
+  assert.deepEqual(departureOutcome(hit(key, { ...request, head_id: 'ixi002' }), nodeRefuses, { key }), { outcome: 'python_only', differences: [] });
+  assert.deepEqual(departureOutcome(miss, nodeRefuses), { outcome: 'not_compared', differences: [] });
+  // A head-search row is Python's alone in the library and as an input: no fixed lookup, editor parent or reception
+  // request takes it as a compared layout.
+  const ernie = { id: key, dataset_id: 'cache', status: 'completed', request };
+  const onHead = { id: '5'.repeat(64), dataset_id: 'cache', status: 'completed', request: { ...request, head_id: 'ixi002' } };
+  assert.deepEqual([...spacingLayoutIds([onHead, ernie])], [onHead.id]);
+  assert.deepEqual([...kLayoutIds([onHead, ernie])], [onHead.id]);
+  assert.equal(nodeEditorParent([onHead, ernie]), ernie);
+  assert.equal(isDeparture('source-reception', { record_id: onHead.id }, kLayoutIds([onHead]), spacingLayoutIds([onHead])), true);
+  assert.equal(isDeparture('electrode-editor', { action: 'prepare', parent_id: onHead.id }, kLayoutIds([onHead]), spacingLayoutIds([onHead])), true);
+  assert.deepEqual(libraryDepartures(libraryDifferences([onHead, ernie], [ernie]), [onHead, ernie]),
+    { only_python: [], only_node: [], differing: [], python_only_k: [onHead.id] });
+});

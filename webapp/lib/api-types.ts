@@ -35,3 +35,25 @@ export type ProjectEntryDelete = Schemas['ProjectEntryDelete'];
 export type PerturbationRadius = DesignEvaluationRequest['radius_mm'];
 export type ConductivityScenarioId = NonNullable<DesignEvaluationRequest['conductivity_scenario']>;
 export type DataPriorRequest = NonNullable<DesignEvaluationRequest['data_prior']>;
+
+/**
+ * `provenance.head_search` of a radius search on another head (plan 0005 slice 15, `head-radius-search/1`): the Ernie
+ * candidates mapped onto the head, what was kept and why the others were dropped, the share kept per site of the request,
+ * and two scalars of the layout on the head. The layout itself stays in Ernie coordinates (decision C1); no head
+ * coordinate, path or personal label is in it.
+ */
+export type HeadSearchRegion = { site: string; ernie_candidates: number; kept_candidates: number; share: number };
+export type HeadSearchProvenance = {
+  schema: 'head-radius-search/1';
+  head: { head_id: string; table_id?: string; protocol?: string } & Record<string, unknown>;
+  spacing_mm: number;
+  share_floor: number;
+  candidates: {
+    ernie_allowed: number; kept: number; kept_sha256?: string;
+    dropped: { projection_over_10mm: number; head_inadmissible: number; outside_table: number; spacing_cover: number };
+    spacing_conflict_pairs: number;
+  };
+  /** The request's sites in request order. */
+  regions: HeadSearchRegion[];
+  layout_on_head: { minimum_spacing_mm: number; maximum_projection_mm: number };
+};

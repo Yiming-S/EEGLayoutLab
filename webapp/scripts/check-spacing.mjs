@@ -21,7 +21,7 @@ import * as spacing from '../lib/spacing.ts';
 import { ERNIE_MNI_MAPPING } from '../lib/ernie-mni.ts';
 import { localize, translateText } from '../lib/i18n/core.ts';
 import { localizedRecordTitle } from '../lib/i18n/records.ts';
-import { capacityRefusal, capacityState, inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES } from '../lib/local-compute.ts';
+import { capacityRefusal, capacityState, inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam } from '../lib/local-compute.ts';
 import { draftError, editorSpacingMm } from '../lib/electrode-editor.ts';
 import { evaluationLabels } from '../lib/layout-page.ts';
 import { activeTaskLink } from '../lib/records-catalog.ts';
@@ -182,7 +182,7 @@ async function designController(t, search) {
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
+      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
       apiJson, readLibraryRecord: async () => { throw new Error('Unexpected record read'); }, saveRecordLabel: async () => { throw new Error('Unexpected record label'); }, ...spacing,
     },
     globals: { window: { location: { search }, matchMedia: () => ({ matches: false }), history: { replaceState: (_state, _title, href) => history.push(href) } } },

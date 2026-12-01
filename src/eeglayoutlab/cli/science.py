@@ -42,7 +42,7 @@ SCIENCE_COMMANDS = frozenset({
 })
 SEARCH_INLINE_OPTIONS = frozenset({
     'regions', 'radius', 'mode', 'masks', 'electrodes', 'allocation', 'objective', 'noise', 'min-spacing',
-    'seed-index',
+    'seed-index', 'head',
 })
 _SEARCH_ELECTRODE_COUNTS = frozenset({8, 12, 16, 24, 32, 48, 64})
 _SPARSE_REGION_DESCRIPTION = SPARSE_REGION_DESCRIPTION
@@ -116,11 +116,13 @@ HELP = """EEGLayoutLab command line
       [--masks CODE,...] [--electrodes 8|12|16|24|32|48|64] [--allocation balanced|adaptive]
       [--objective default|composite]
       [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
-      [--min-spacing 4|6|8|10|12] [--seed-index N] [--data-prior PRIOR.json] --out-dir DIR
+      [--min-spacing 4|6|8|10|12] [--seed-index N] [--head HEAD_ID] [--data-prior PRIOR.json] --out-dir DIR
       Search a layout for a region count and radius, as /api/local-compute does.
       --min-spacing is the minimum electrode spacing in mm (default 4); a request whose regions
       cannot hold its electrodes at that spacing is refused before the search starts.
       --seed-index N  search seed and localization noise stream, 0–9 (default 0, the results of before).
+      --head HEAD_ID  search on a published head of the root (not a data prior): Ernie's candidates
+      mapped onto that head, scored there; the result keeps Ernie coordinates.
 
   eeglayoutlab eeg-summary RECORDING... [--band 1,40] [--epoch 2] [--label TEXT] --out-dir DIR
       Covariance summary of recorded EEG (EDF/EDF+C, BDF, BrainVision .vhdr, EEGLAB .set):
@@ -200,6 +202,7 @@ def add_commands(commands: Any) -> None:
     search.add_argument('--noise', metavar='PRESET')
     search.add_argument('--min-spacing', metavar='4|6|8|10|12')
     search.add_argument('--seed-index', metavar='N')
+    search.add_argument('--head', metavar='HEAD_ID')
     search.add_argument('--data-prior', metavar='PRIOR.json')
     search.add_argument('--root', metavar='DIR')
     search.add_argument('--python', metavar='PATH')

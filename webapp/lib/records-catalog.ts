@@ -1,6 +1,6 @@
 import type { EditorRecord, EditorRequest } from './electrode-editor';
 import { listedElectrodeCount, type SavedSummary } from './local-library.ts';
-import { requestSeedIndex, type ComputeRequest } from './local-compute.ts';
+import { isHeadId, requestHead, requestSeedIndex, type ComputeRequest } from './local-compute.ts';
 import type { SourceRequest, SourceCondition } from './source-reception';
 import { canonicalSourceRegions } from './source-regions.ts';
 import { libraryViewLink, MASK_NAMES, parseLibraryView } from './ui-language.ts';
@@ -136,6 +136,8 @@ export function activeTaskLink(task: ExperimentReceipt, ar = 90, returnTo = '/li
     // A search at another seed index reopens with it (plan 0005 slice 12); a seed-0 link is unchanged.
     const seed = requestSeedIndex(request);
     if (seed) q.set('seed', String(seed));
+    // A search on another head reopens on it (plan 0005 slice 15); an Ernie link is unchanged.
+    if (isHeadId(request.head_id)) q.set('head', request.head_id);
     return '/design?' + q.toString();
   }
   if (task.kind === 'design-evaluation') return '/coordinates';
@@ -189,7 +191,8 @@ export function groupConditionVariants(entries: CatalogEntry[]): CatalogRow[] {
 
 /**
  * The newest record per distinct condition; a rerun study does not count twice. Searches at different seed indices
- * (plan 0005 slice 12) are different conditions, not reruns: each localizes with its own noise stream.
+ * (plan 0005 slice 12) are different conditions, not reruns: each localizes with its own noise stream. So are searches
+ * on different heads (slice 15): a head search and the Ernie search of the same request score on different heads.
  */
 export function latestPerCondition(entries: CatalogEntry[]): CatalogEntry[] {
   const latest = new Map<string, CatalogEntry>();
@@ -197,7 +200,7 @@ export function latestPerCondition(entries: CatalogEntry[]): CatalogEntry[] {
     if (!('summary' in entry)) continue;
     const { dataset_id, evaluation_condition, request, robustness } = entry.summary;
     const key = JSON.stringify([dataset_id, evaluation_condition ?? {}, request?.noise_model ?? null, request?.data_prior ?? null, !!robustness,
-      requestSeedIndex(request)]);
+      requestSeedIndex(request), requestHead(request) || null]);
     const previous = latest.get(key);
     if (!previous || (Date.parse(entry.finished_at ?? '') || 0) > (Date.parse(previous.finished_at ?? '') || 0)) latest.set(key, entry);
   }

@@ -274,12 +274,15 @@ def reception_layouts(library: Any) -> dict:
     ``electrode_count`` of 8 to 63 (the library holds such a record with that many points) among the radius and
     strict-area rows, in the library's order, and the coordinate evaluations of 8 to 63 points among the
     evaluations, whose rows end with their ``electrode_count`` as in the library's listing (a radius row has it in its
-    request). The 64-point rows, their order and their warnings are Node's."""
+    request). The 64-point rows, their order and their warnings are Node's. A search on another head (slice 15) is
+    never listed."""
     listed = library.list()
     records = [record for record in listed['records']
                if record.get('dataset_id') in ('cache', 'strict_area') and _same(record.get('status'), 'completed')
                and not js_truthy(_option(record.get('request'), 'noise_model'))
                and not js_truthy(_option(record.get('request'), 'data_prior'))
+               # Plan 0005 slice 15: a search on another head was scored there; signal simulation runs on Ernie.
+               and not js_truthy(_option(record.get('request'), 'head_id'))
                and (not js_truthy(_option(record.get('request'), 'electrode_count'))
                     or _k_search(record))]
     warnings = list(listed['warnings'])

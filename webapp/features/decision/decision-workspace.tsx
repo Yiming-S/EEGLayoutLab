@@ -124,7 +124,7 @@ export default function DecisionPage({
             <p className="mt-1.5 text-sm text-muted-foreground">
               {tx(
                 mode === 'coordinates'
-                  ? '导入外部坐标结合场景/fMRI先验进行有限元评价，或通过受试者头围与正侧面头型照片标定生成个体专属电极方案。'
+                  ? '导入外部坐标结合场景/fMRI先验进行有限元评价，或按受试者头围、头长宽指数与正侧面照片把布局几何拟合到其头型，并在相近头模上评分。'
                   : '选择两个已保存布局（支持8–64导及跨区自适应配额），并排核对约束、空间分布与三项保留率；8–63导布局和64导均衡方案还可检查网格位置偏移。',
               )}
             </p>
@@ -258,7 +258,7 @@ export default function DecisionPage({
           <DecisionRequirements thresholds={thresholds} onChange={setThresholds} />
         )}
         {mode === 'coordinates' && (
-          <HeadPhotoPersonalizer importedDesign={design} />
+          <HeadPhotoPersonalizer importedDesign={design} importedSpacing={spacing} />
         )}
         <section className="lab-panel">
           <h2 className="text-lg font-semibold">{tx('验证阶段')}</h2>

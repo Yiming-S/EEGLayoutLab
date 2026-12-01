@@ -20,7 +20,7 @@ on:
         type: string
         default: ''
       skip_cross_head:
-        description: 'Run examples 1 and 2 from the cached default set instead of downloading the 11 heads'
+        description: 'Run examples 1, 2 and 4 from the cached default set instead of downloading the 11 heads'
         required: false
         type: boolean
         default: false

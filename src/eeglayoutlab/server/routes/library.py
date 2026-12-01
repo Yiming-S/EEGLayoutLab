@@ -9,13 +9,15 @@
   (``jobs.bundle.experiment_bundle`` with the compute interpreter, as Node passes ``queue.python``), the annotation
   added to the bundle and to its record; 404 ``记录不存在``;
 - ``GET /api/electrode-editor/records`` and ``/parents``, ``GET /api/source-reception/layouts`` and
-  ``GET /api/design-evaluation/heads``.
+  ``GET /api/design-evaluation/heads``;
+- ``GET /api/design-evaluation/head-measurements`` (plan 0005, slice 13; Python only, no Node counterpart): the
+  circumference and cephalic index of Ernie and of each listed head (``jobs.head_measurements.listing``).
 
-Each body is Node's text on the same root, without the public service's visibility machinery: no ``visibility``
-member on records, no ``library_scope``, and every record is listed and readable. Electrode-name annotations are
-read without regard to their owner, from ``W/annotations/electrode-names/`` first, then Node's
-``R/results/v2/design_evaluation_jobs/electrode_annotations/`` (``jobs.annotations``). Warnings keep the server
-paths that Node's ``redactPaths`` replaces (path redaction is not carried over, phase 2 plan).
+Each body but the head measurements is Node's text on the same root, without the public service's visibility
+machinery: no ``visibility`` member on records, no ``library_scope``, and every record is listed and readable.
+Electrode-name annotations are read without regard to their owner, from ``W/annotations/electrode-names/`` first,
+then Node's ``R/results/v2/design_evaluation_jobs/electrode_annotations/`` (``jobs.annotations``). Warnings keep the
+server paths that Node's ``redactPaths`` replaces (path redaction is not carried over, phase 2 plan).
 
 Errors follow Node's catch block for these routes, not the generic 500 of the others: an annotation error keeps its
 status and message (Node's ``annotationSafe``: the query, a missing or foreign annotation, storage that needs
@@ -195,6 +197,11 @@ class LibraryRoutes:
 
         return json_response(200, {'heads': heads(self.runtime().repository_root, self.inputs())})
 
+    def head_measurements(self) -> Response:
+        from ...jobs.head_measurements import listing
+
+        return json_response(200, listing(self.runtime().repository_root, self.inputs()))
+
 
 def add_routes(app: FastAPI, config: 'ServiceConfig', radius: Optional[Callable[[], Any]] = None) -> LibraryRoutes:
     """The routes; ``radius`` gives the running ``RadiusJobs`` (or ``None``) when the library is first built."""
@@ -224,6 +231,7 @@ def add_routes(app: FastAPI, config: 'ServiceConfig', radius: Optional[Callable[
         ('/api/electrode-editor/parents', 'editor_parents', plain(routes.editor_parents)),
         ('/api/source-reception/layouts', 'reception_layouts', plain(routes.layouts)),
         ('/api/design-evaluation/heads', 'design_heads', plain(routes.heads)),
+        ('/api/design-evaluation/head-measurements', 'design_head_measurements', plain(routes.head_measurements)),
     ):
         # Plain functions: FastAPI runs them in its worker threads, since every answer reads files.
         app.add_api_route(path, endpoint, methods=['GET'], include_in_schema=False, name=name)

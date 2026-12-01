@@ -115,6 +115,7 @@ if TYPE_CHECKING:
     from ...jobs.runtime import RuntimeConfig
     from ...jobs.slot import ExecutionSlot
     from ..app import ServiceConfig
+    from ..personal_heads import PersonalHeadService
     from ..radius_sweeps import SweepService
     from ..workspace_projects import ProjectService
     from ..workspace_studies import RobustnessStudyService
@@ -166,7 +167,10 @@ class ComputeHost:
     to ``RobustnessStudyService`` (its poll interval, clock or identifiers), except ``store``, which holds options of
     its ``StudyStore``; ``project_options`` to ``ProjectService`` (a ``delivery``, a ``bundle``), except ``store``,
     which holds options of its ``ProjectStore`` (its clock, identifiers and keys); ``sweep_options`` to
-    ``radius_sweeps.SweepService`` (plan 0005 slice 11: its poll, retry, clock, identifiers and limits).
+    ``radius_sweeps.SweepService`` (plan 0005 slice 11: its poll, retry, clock, identifiers and limits);
+    ``personal_head_options`` to ``personal_heads.PersonalHeadService`` (plan 0005 slice 14: its probes, commands,
+    lock path, clock, identifiers, limits and intervals). The coordinate evaluation reads the workspace's personal
+    heads through ``jobs.personal_heads.PersonalHeadDirectory`` (unless ``design_options`` gives one).
     ``failure`` is the message of a start that failed, or of the queue's last write at shutdown when it failed; the
     command line reports it and exits 1, as Node's host does when its ``dispose`` throws (start.mjs)."""
 
@@ -182,6 +186,7 @@ class ComputeHost:
         self.study_options: dict[str, Any] = {}
         self.project_options: dict[str, Any] = {}
         self.sweep_options: dict[str, Any] = {}
+        self.personal_head_options: dict[str, Any] = {}
         self.slot: Optional[ExecutionSlot] = None
         self.radius: Optional[RadiusJobs] = None
         self.design: Optional[DesignJobs] = None
@@ -192,6 +197,7 @@ class ComputeHost:
         self.studies: Optional[RobustnessStudyService] = None
         self.projects: Optional[ProjectService] = None
         self.sweeps: Optional[SweepService] = None
+        self.personal_heads: Optional[PersonalHeadService] = None
         self._runtime: Optional[RuntimeConfig] = None
         self._library: Optional[Callable[[], Library]] = None
         self.failure: Optional[str] = None
@@ -232,6 +238,7 @@ class ComputeHost:
         from ...jobs.editor import EditorJobs
         from ...jobs.kinds import community_adapters
         from ...jobs.library import Library
+        from ...jobs.personal_heads import PersonalHeadDirectory
         from ...jobs.queue import WorkspaceQueue
         from ...jobs.radius import RadiusJobs
         from ...jobs.reception import ReceptionJobs
@@ -240,12 +247,16 @@ class ComputeHost:
 
         runtime = self.runtime() if self.runtime is not None else runtime_config(self.config.root)
         slot = ExecutionSlot(InstallationLock(runtime.repository_root))
+        # Plan 0005 slices 14 and 15: the workspace's personal heads, for the coordinate evaluation and the search on
+        # another head (run by the native interpreter).
+        heads = PersonalHeadDirectory(self.config.user.workspace)
         radius = RadiusJobs(runtime.repository_root, runtime.python, execution_slot=slot,
-                            token=self.config.tokens.csrf, **self.radius_options)
+                            token=self.config.tokens.csrf,
+                            **{'native_python': runtime.native_python, 'personal_heads': heads, **self.radius_options})
         # Node's DesignEvaluationService and ElectrodeEditorService: the queue's root, record store and slot, and the
         # native interpreter.
         design = DesignJobs(runtime.repository_root, runtime.native_python, execution_slot=slot, store=radius.store,
-                            **self.design_options)
+                            **{'personal_heads': heads, **self.design_options})
         # The library reads the same two directories (routes.library).
         workspace_annotations = nodepath.join(self.config.user.workspace, *WORKSPACE_ANNOTATIONS)
         # The library routes' library (create_app), else one of its own; either is built when first needed.
@@ -289,6 +300,8 @@ class ComputeHost:
             self.projects = self._project_service()
             # Plan 0005 slice 11: after the queue's restart rules and recovery, so a running sweep resumes on them.
             self.sweeps = self._sweep_service()
+            # Plan 0005 slice 14: the personal heads (their recovery fails or cancels a build a stopped service left).
+            self.personal_heads = self._personal_head_service()
         except QueueStateError as error:
             self.failure = str(error)
             raise
@@ -334,6 +347,16 @@ class ComputeHost:
 
         return SweepService(self.queue, self.radius, self.sweep_directory, **self.sweep_options)
 
+    def _personal_head_service(self) -> 'PersonalHeadService':
+        """The personal heads of the workspace (``W/heads``) over the root and the native interpreter, on the running
+        loop (their recovery starts at once)."""
+        from ..personal_heads import PersonalHeadService
+
+        runtime = self._runtime
+        assert runtime is not None
+        return PersonalHeadService(runtime.repository_root, runtime.native_python, self.config.user.workspace,
+                                   cache_only=self.config.cache_only, **self.personal_head_options)
+
     def _admit(self) -> None:
         """Node's ``admit`` (local-compute-server.mjs:445-449) without the resource gate (R2): a study write that
         is not a cancellation, and every project write, is refused once the services stop."""
@@ -372,6 +395,9 @@ class ComputeHost:
         # study or project write).
         self._disposing = True
         studies, projects, sweeps = self.studies, self.projects, self.sweeps
+        if self.personal_heads is not None:
+            # Plan 0005 slice 14: a personal head's build is stopped first (SIGTERM to its process group).
+            self.personal_heads.stop()
         if studies is not None:
             studies.stop()
         if sweeps is not None:
@@ -401,6 +427,9 @@ class ComputeHost:
             return
         self._disposing = True
         studies, projects, sweeps = self.studies, self.projects, self.sweeps
+        if self.personal_heads is not None:
+            # Plan 0005 slice 14: a personal head's build is stopped first (SIGTERM to its process group).
+            self.personal_heads.stop()
         if studies is not None:
             studies.stop()
         if sweeps is not None:
@@ -421,6 +450,10 @@ class ComputeHost:
         if sweeps is not None:
             # Plan 0005 slice 11: the sweeps' pumps and writes, before the queue's last write.
             await sweeps.aclose()
+        if self.personal_heads is not None:
+            # Plan 0005 slice 14: the build's process group gone (SIGKILL after the grace period) and recorded as
+            # interrupted.
+            await self.personal_heads.aclose()
         for service in services:
             await service.aclose()
         await queue.close()

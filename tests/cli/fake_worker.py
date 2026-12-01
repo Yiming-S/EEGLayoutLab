@@ -100,6 +100,7 @@ def _design_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
     design_name = request['design'].get('name', '')
     head_id = request.get('head_id')
     drift = 1e-3 if mode == 'examples_drift' else 0.0
+    expected: dict[str, Any] = {}
 
     if mode in ('examples_expected', 'examples_drift'):
         expected = json.loads((root / 'examples/expected.json').read_text(encoding='utf-8'))['scores']
@@ -128,6 +129,13 @@ def _design_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
             med_mm, p90_mm = 20.0, 45.0
         elif design_name == 'standard64':
             s = expected['01-standard64']
+            field_rel = s['field_relative'] + drift
+            sens_tail = s['sensitivity_tail']
+            loc_rel = s['localization_relative']
+            med_mm = s['median_mm']
+            p90_mm = s['p90_mm']
+        elif len(xyz) == 8 and '04-eight-channel' in expected:  # example 4 (plan 0005 slice 16)
+            s = expected['04-eight-channel']['evaluation']
             field_rel = s['field_relative'] + drift
             sens_tail = s['sensitivity_tail']
             loc_rel = s['localization_relative']
@@ -206,7 +214,24 @@ def _design_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
     }
     if request.get('robustness'):
         out['robustness'] = _robustness_block(len(xyz))
+        if request['robustness'] == 'standard/2' and len(xyz) == 8 and '04-eight-channel' in expected:
+            _example4_robustness(out['robustness'], expected['04-eight-channel']['robustness'], drift)
     return out
+
+
+def _example4_robustness(block: dict[str, Any], want: dict[str, Any], drift: float) -> None:
+    """Example 4's compared robustness scores put into the synthetic standard/2 block of 8 points: the worst single
+    removal, the random levels by ``removed`` and the impedance levels by ``log_sd``."""
+    def summary(median: float) -> dict[str, Any]:  # ordered as the result check wants: minimum <= p10 <= median
+        return {'median': median, 'p10': median - 0.02, 'minimum': median - 0.05, 'count': 32}
+
+    worst = want['single_removal_minimum'] + drift
+    block['dropout']['single']['candidate'] = [worst + 0.01 * (i % 3) for i in range(8)]
+    for level in block['dropout']['random']:
+        level['candidate'] = summary(want[f"random_removed_{level['removed']}_median"] + drift)
+    for level in block['impedance']:
+        name = '0.5' if level['log_sd'] == 0.5 else '1'
+        level['candidate'] = summary(want[f'impedance_log_sd_{name}_median'] + drift)
 
 
 def _radius_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, Any]:
@@ -246,7 +271,10 @@ def _radius_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
         sizes = [total // regions + (1 if r < total % regions else 0) for r in range(regions)]
         reg_indices = [r for r, sz in enumerate(sizes) for _ in range(sz)]
     if mode in ('examples_expected', 'examples_drift'):
-        s = json.loads((root / 'examples/expected.json').read_text(encoding='utf-8'))['scores']['02-compact-search']['search']
+        expected = json.loads((root / 'examples/expected.json').read_text(encoding='utf-8'))['scores']
+        # Example 4 (plan 0005 slice 16) is the 8-electrode search; every other search is example 2's.
+        example = '04-eight-channel' if total == 8 and '04-eight-channel' in expected else '02-compact-search'
+        s = expected[example]['search']
         metrics = {
             'field_relative': s['field_relative'],
             'sensitivity_tail': s['sensitivity_tail'],

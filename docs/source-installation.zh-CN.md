@@ -93,7 +93,7 @@ python3.11 -m venv .venv
 
 服务会打印地址 `http://127.0.0.1:<端口>/open?token=…`，并在就绪后用浏览器打开它。请使用这个页面：该地址负责让浏览器登录本地服务，而且每次启动的端口都不同，所以书签或手动输入的地址无法打开应用。使用期间保持终端运行；结束使用时，在终端按 **Control + C** 停止服务。
 
-若要一次性验证科学计算环境与模型数据均已就绪（在 M 系列 Mac 上约 13–35 秒），可在另一终端窗口运行示例 1 和示例 2：
+若要一次性验证科学计算环境与模型数据均已就绪（在 M 系列 Mac 上约 25–45 秒，参考机实测 26 秒），可在另一终端窗口运行示例 1、2、4：
 
 ```sh
 .venv/bin/eeglayoutlab examples run --skip-cross-head
@@ -132,7 +132,7 @@ python3 scripts/bootstrap_runtime.py --execute
 .runtime/compute-linux-64/bin/python scripts/build_scalp_node_table.py --verify
 ```
 
-环境安装在 `.runtime/compute-linux-64/`。没有 `.runtime/simnibs-4.6.0/` 时，网页服务和命令行会自动选用它。2026-11-21 在 Docker `linux/amd64`（Apple M3 Ultra 上经 Rosetta 模拟）中验证：三个示例与 `expected.json` 的差异都在 1e-6 以内，与 Mac 结果的最大差为 4.1e-14。2026-11-23 在实体 x86_64 机器（Ubuntu 26.04.1 LTS，Intel Core i9-14900K）上复验：模型数据用 `eeglayoutlab data install` 安装并校验；三个示例与 `expected.json` 一致，与同一代码的 Mac 结果最大差为 3.5e-14；评价进程峰值内存 375 MiB，半径搜索 699 MiB。完整说明见[英文版](source-installation.md#linux-x86_64)。
+环境安装在 `.runtime/compute-linux-64/`。没有 `.runtime/simnibs-4.6.0/` 时，网页服务和命令行会自动选用它。2026-11-21 在 Docker `linux/amd64`（Apple M3 Ultra 上经 Rosetta 模拟）中验证：示例 1–3（当时的全部示例）与 `expected.json` 的差异都在 1e-6 以内，与 Mac 结果的最大差为 4.1e-14。2026-11-23 在实体 x86_64 机器（Ubuntu 26.04.1 LTS，Intel Core i9-14900K）上复验：模型数据用 `eeglayoutlab data install` 安装并校验；示例 1–3 与 `expected.json` 一致，与同一代码的 Mac 结果最大差为 3.5e-14；评价进程峰值内存 375 MiB，半径搜索 699 MiB。完整说明见[英文版](source-installation.md#linux-x86_64)。
 
 ## Windows
 

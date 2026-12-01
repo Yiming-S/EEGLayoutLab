@@ -5,11 +5,16 @@ service interpreter rule (U8): ``search`` runs and fingerprints ``config.python`
 ``EEG_COMPUTE_PYTHON``, else managed runtime, else installed ``P/bin/python``, else ``python3``); ``evaluate`` and
 ``study`` use ``config.native_python``. Writes no service records, queue files or workspace state (U10), and never
 imports Python's stdlib ``json`` (B21).
+
+Plan 0005 slice 15: ``search --head HEAD_ID`` (or a request with ``head_id``) searches on a published head of the root
+with ``config.native_python`` and ``scripts/run_head_radius_compute.py``; its identity is the service's
+(``jobs.head_search.head_search_identity``, no personal heads: a personal id fails with the service's message), so its
+key equals the service's, and a refusal of the worker fails with the service's message.
 """
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import importlib.util
 import math
 import os
@@ -21,6 +26,7 @@ from ..jobs import nodepath
 from ..jobs.annotations import design_submission
 from ..jobs.design_result import normalize_design_request, validate_design_result
 from ..jobs.fingerprint import runtime_identity
+from ..jobs.head_search import REFUSAL_CODES, head_search_identity, is_head_search, refusal_message
 from ..jobs.identity import UNDEFINED, JSTypeError, _js_string, _member, _same, design_context, js_truthy, request_key, to_number
 from ..jobs.integrity import InputIntegrity
 from ..jobs.radius import code_identity, radius_identity, submitted_request, validate_worker_result
@@ -55,6 +61,8 @@ class CliEnvironment:
     root: str
     python: str
     inputs: InputIntegrity
+    # Plan 0005 slice 15: the native interpreter, which runs a search on another head.
+    native_python: Optional[str] = None
 
 
 def _error_text(error: BaseException) -> str:
@@ -71,7 +79,8 @@ def build_environment(command: str, options: dict[str, str]) -> CliEnvironment:
     config = runtime_config(root, options.get('python'))
     python_exe = config.python if command == 'search' else config.native_python
     inputs = InputIntegrity(config.repository_root, installed_environment(config.repository_root))
-    return CliEnvironment(root=config.repository_root, python=python_exe, inputs=inputs)
+    return CliEnvironment(root=config.repository_root, python=python_exe, inputs=inputs,
+                          native_python=config.native_python)
 
 
 async def _run_worker_async(
@@ -82,6 +91,7 @@ async def _run_worker_async(
     threads: int,
     timeout_ms: int,
     label: str,
+    refusal: Optional[Any] = None,
 ) -> Any:
     terminal: list[Any] = [None]
     failure: list[Optional[str]] = [None]
@@ -113,7 +123,9 @@ async def _run_worker_async(
         if _same(ev_type, 'result'):
             terminal[0] = event.get('result', UNDEFINED)
         if _same(ev_type, 'error'):
-            failure[0] = _js_string(event.get('message', UNDEFINED))
+            # Plan 0005 slice 15: a head search's refusal line has numbers, not a message.
+            refused = refusal(event) if refusal is not None else None
+            failure[0] = refused if refused is not None else _js_string(event.get('message', UNDEFINED))
 
     def on_stderr(text: str) -> None:
         if not js_truthy(failure[0]):
@@ -160,8 +172,10 @@ def run_worker_sync(
     threads: int,
     timeout_ms: int,
     label: str,
+    refusal: Optional[Any] = None,
 ) -> Any:
-    return asyncio.run(_run_worker_async(env, script, request, threads=threads, timeout_ms=timeout_ms, label=label))
+    return asyncio.run(_run_worker_async(env, script, request, threads=threads, timeout_ms=timeout_ms, label=label,
+                                         refusal=refusal))
 
 
 def with_data_prior(raw: Any, prior: Optional[dict[str, Any]]) -> Any:
@@ -256,6 +270,8 @@ def search_request_from_options(options: dict[str, str]) -> dict[str, Any]:
         seed_index = jsmath.js_number(raw_seed) if jsjson.js_trim(raw_seed) else raw_seed
         if seed_index != 0:
             request['seed_index'] = seed_index
+    if 'head' in options:  # plan 0005 slice 15: a blank id is refused by normalize_request, never Ernie
+        request['head_id'] = options['head']
     return request
 
 
@@ -296,11 +312,22 @@ def search_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
     table refuses (plan 0005 slice 9) raises that refusal before the worker starts."""
     request = submitted_request(raw)
     capacity_check(request, read_capacity_table(env.root) if request.get('min_spacing_mm') is not None else None)
-    runtime = runtime_identity(env.python)
-    identity = radius_identity(env.root, request, code_identity(env.root), runtime)
-    result = run_worker_sync(
-        env, 'scripts/run_local_radius_compute.py', request, threads=2, timeout_ms=180000, label='search'
-    )
+    if is_head_search(request):
+        # Plan 0005 slice 15: the native interpreter, the service's head-search identity and worker.
+        head_id = request['head_id']
+        env = replace(env, python=env.native_python or env.python)
+        identity = head_search_identity(env.root, request, code_identity(env.root), env.inputs, env.python,
+                                        None, runtime_identity(env.python))
+        result = run_worker_sync(
+            env, 'scripts/run_head_radius_compute.py', request, threads=2, timeout_ms=180000, label='search',
+            refusal=lambda event: (refusal_message(head_id, event) if event.get('code', UNDEFINED) in REFUSAL_CODES
+                                   else None))
+    else:
+        runtime = runtime_identity(env.python)
+        identity = radius_identity(env.root, request, code_identity(env.root), runtime)
+        result = run_worker_sync(
+            env, 'scripts/run_local_radius_compute.py', request, threads=2, timeout_ms=180000, label='search'
+        )
     validate_worker_result(result, request)
     provenance = _member(result, 'provenance')
     code_sha = _member(provenance, 'code_sha256') if isinstance(provenance, dict) else UNDEFINED

@@ -1,5 +1,6 @@
 import mapping from '../public/data/ernie-mni-mapping.json' with { type: 'json' };
 import type { Point } from './ernie-mni.ts';
+import { ERNIE_HEAD_MEASUREMENTS } from './head-measurements.ts';
 
 export type CephalicClass = 'dolichocephalic' | 'mesocephalic' | 'brachycephalic';
 
@@ -98,7 +99,10 @@ export function dimensionsFromCircumferenceAndCi(circumferenceMm: number, cephal
   return { lengthMm, breadthMm };
 }
 
-/** Ernie template fiducial frame & baseline anthropometric dimensions. */
+/**
+ * Ernie's fiducial frame: the origin and axes the geometric fit scales along, and the fiducial breadth (LPA–RPA) and
+ * length (Nz–Iz) that the hardware sizing's ellipsoid normals use. The fit's scale reference is `ERNIE_FIT_REFERENCE`.
+ */
 export const ERNIE_CRANIAL_FRAME = (() => {
   const Nz = mapping.landmarks.native_mm.Nz as Point;
   const LPA = mapping.landmarks.native_mm.LPA as Point;
@@ -135,6 +139,23 @@ export const ERNIE_CRANIAL_FRAME = (() => {
   };
 })();
 
+/**
+ * The breadth and length the geometric fit scales a subject's head against (plan 0005 slice 13, decision G): the ellipse
+ * of Ernie's measured equator (`ERNIE_HEAD_MEASUREMENTS`, C 600.69 mm and CI 74.72; L 217.73 mm, W 162.69 mm), the same
+ * model a subject's tape circumference and CI go through, so a subject with Ernie's own measurements is not moved.
+ */
+export const ERNIE_FIT_REFERENCE = dimensionsFromCircumferenceAndCi(
+  ERNIE_HEAD_MEASUREMENTS.circumferenceMm,
+  ERNIE_HEAD_MEASUREMENTS.cephalicIndex,
+);
+
+/**
+ * Ernie's nasion–inion length (`ERNIE_CRANIAL_FRAME.lengthMm`, 201.85 mm) over the length of the fit reference
+ * (217.73 mm): the photo solve turns a subject's tape-ellipse length into the nasion–inion length that the side photo
+ * shows, on the reference the fit scales against.
+ */
+export const PHOTO_NASION_INION_PER_FIT_LENGTH = ERNIE_CRANIAL_FRAME.lengthMm / ERNIE_FIT_REFERENCE.lengthMm;
+
 export function classifyCephalicIndex(ci: number): CephalicClass {
   if (ci < 75.0) return 'dolichocephalic';
   if (ci <= 80.0) return 'mesocephalic';
@@ -162,9 +183,9 @@ export const SUBJECT_HEAD_PRESETS: readonly SubjectHeadProfile[] = [
   },
   {
     id: 'ernie_reference',
-    label: '标准中头型基准（头围 56.5 cm · CI 77.6）',
-    circumferenceMm: Number(ERNIE_CRANIAL_FRAME.circumferenceMm.toFixed(1)),
-    cephalicIndex: Number(ERNIE_CRANIAL_FRAME.cephalicIndex.toFixed(1)),
+    label: 'Ernie模板头（头围 60.1 cm · CI 74.7）',
+    circumferenceMm: Number(ERNIE_HEAD_MEASUREMENTS.circumferenceMm.toFixed(1)),
+    cephalicIndex: Number(ERNIE_HEAD_MEASUREMENTS.cephalicIndex.toFixed(1)),
     vertexHeightMm: Number(ERNIE_CRANIAL_FRAME.vertexHeightMm.toFixed(1)),
   },
   {
@@ -186,8 +207,13 @@ export const SUBJECT_HEAD_PRESETS: readonly SubjectHeadProfile[] = [
 const dist2D = (a: PhotoLandmark2D, b: PhotoLandmark2D) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /**
- * Calibrates a subject's 3D cranial anthropometric profile from front + lateral photo landmarks
- * normalized to each photo's aspect-preserved metric plane, anchored by measured head circumference (mm).
+ * The head profile of a geometric fit (three-axis scaling) from front and side photo landmarks, normalized to each
+ * photo's aspect-preserved plane and anchored by the measured tape circumference (mm). The cephalic index is the
+ * tragus-to-tragus width over the nasion–inion length, which differs from the equator definition of the head models.
+ * The crown height is the subject's nasion–inion length over the side photo's length-to-height ratio; that length is
+ * the tape ellipse's length on the fit's reference (`ERNIE_FIT_REFERENCE`) times Ernie's own nasion–inion length over
+ * that reference's (`PHOTO_NASION_INION_PER_FIT_LENGTH`, 0.927), so photos with Ernie's proportions scale the crown as
+ * the fit scales the length (plan 0005 slice 13, decision G).
  */
 export function calibrateFromPhotoLandmarks(
   front: FrontPhotoLandmarks,
@@ -218,9 +244,11 @@ export function calibrateFromPhotoLandmarks(
     throw new Error(`解算头长宽指数 ${rawCi.toFixed(1)} 超出成人范围 67–92，请检查标志点位置`);
   }
   const { lengthMm } = dimensionsFromCircumferenceAndCi(circumferenceMm, rawCi);
-  const rawHeightMm = lengthMm / lengthToHeight;
-  if (!(rawHeightMm >= 112 && rawHeightMm <= 152)) {
-    throw new Error(`解算颅顶高度 ${rawHeightMm.toFixed(0)} mm 超出成人范围 112–152 mm，请检查标志点位置`);
+  const rawHeightMm = (lengthMm * PHOTO_NASION_INION_PER_FIT_LENGTH) / lengthToHeight;
+  // 104 mm, not 112: with the crown on the fit reference (decision G) photos with Ernie's proportions solve about 7 % lower
+  // than before, and 104 keeps every tape value accepted before (down to about 486 mm) accepted.
+  if (!(rawHeightMm >= 104 && rawHeightMm <= 152)) {
+    throw new Error(`解算颅顶高度 ${rawHeightMm.toFixed(0)} mm 超出成人范围 104–152 mm，请检查标志点位置`);
   }
 
   return {
@@ -248,8 +276,9 @@ function minPairwiseDistance(points: readonly Point[]): number {
 }
 
 /**
- * Maps a layout's Ernie native scalp coordinates onto an individual subject's 3D cranial geometry
- * using fiducial-pinned anisotropic cranial shell deformation in the Neuromag anatomical frame.
+ * Geometric fit (three-axis scaling) of a layout's Ernie native coordinates to a subject's head profile: left–right
+ * and front–back by the subject's breadth and length against `ERNIE_FIT_REFERENCE`, up–down by the crown height,
+ * in Ernie's fiducial frame. It is not an anatomical registration, and the fitted coordinates are not scored.
  */
 export function morphLayoutToSubject(
   templateXyzMm: readonly Point[],
@@ -264,8 +293,8 @@ export function morphLayoutToSubject(
     profile.circumferenceMm,
     profile.cephalicIndex,
   );
-  const sx = breadthMm / ERNIE_CRANIAL_FRAME.breadthMm;
-  const sy = lengthMm / ERNIE_CRANIAL_FRAME.lengthMm;
+  const sx = breadthMm / ERNIE_FIT_REFERENCE.breadthMm;
+  const sy = lengthMm / ERNIE_FIT_REFERENCE.lengthMm;
   const sz = profile.vertexHeightMm / ERNIE_CRANIAL_FRAME.vertexHeightMm;
 
   const { origin, ex, ey, ez } = ERNIE_CRANIAL_FRAME;

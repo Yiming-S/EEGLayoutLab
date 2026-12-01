@@ -80,7 +80,7 @@ Checking that the web UI loads only confirms that the HTTP service is running. T
 eeglayoutlab doctor --smoke
 ```
 
-In about 10–15 seconds, `doctor --smoke` inspects the scientific root, worker interpreter, installed packages, and web assets, then runs Examples 1 and 2 in an isolated temporary directory (`standard64` design, BIDS/MNE/EEGLAB/SVG exports, a 2-region search, and an independent coordinate evaluation), verifying that every numerical metric matches [`examples/expected.json`](../examples/expected.json) within `1e-6`. Run `eeglayoutlab doctor` (without `--smoke`) for an instant non-computing health check.
+In about 20–30 seconds (examples 1, 2 and 4 took 26 seconds on the reference Apple Silicon Mac), `doctor --smoke` inspects the scientific root, worker interpreter, installed packages, and web assets, then runs Examples 1, 2 and 4 in an isolated temporary directory (`standard64` design, BIDS/MNE/EEGLAB/SVG exports, a 2-region search, an independent coordinate evaluation, and an 8-electrode search evaluated with session robustness `standard/2`), verifying that every numerical metric matches [`examples/expected.json`](../examples/expected.json) within `1e-6`. Run `eeglayoutlab doctor` (without `--smoke`) for an instant non-computing health check.
 
 ### In-browser missing-data guidance & hot reload
 

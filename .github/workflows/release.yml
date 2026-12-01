@@ -18,10 +18,10 @@ on:
   workflow_dispatch:
     inputs:
       version_label:
-        description: 'Version label for dry-run archive naming (e.g. v0.2.1)'
+        description: 'Version label for dry-run archive naming (e.g. v0.3.0)'
         required: false
         type: string
-        default: 'v0.2.1-dryrun'
+        default: 'v0.3.0-dryrun'
 
 permissions:
   contents: read
@@ -164,7 +164,7 @@ jobs:
             mike set-default --deploy-prefix docs --branch docs-versions --push latest
           else
             # Dry-run into a local branch without pushing on workflow_dispatch.
-            mike deploy --update-aliases --deploy-prefix docs --branch docs-versions-dryrun "0.2" latest
+            mike deploy --update-aliases --deploy-prefix docs --branch docs-versions-dryrun "0.3" latest
             mike set-default --deploy-prefix docs --branch docs-versions-dryrun latest
           fi
 

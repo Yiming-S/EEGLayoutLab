@@ -1,0 +1,315 @@
+"""Personal heads in the design-evaluation identity (plan 0005 slice 14, spec D1b).
+
+- The snapshot: every request that is not on a personal head keeps the identity and key it had before the slice.
+  The constants were computed with the code before ``jobs/identity.py`` changed, on synthetic roots built by
+  ``key_parity_support.design_root``: Ernie, two R heads, a conductivity scenario, robustness and a data prior on a
+  root with the nominal table, and Ernie and an R head under the managed runtime (whose identity names the
+  interpreter by its absolute path, so only its digest rows are compared). ``runtime`` (``None`` on macOS, the
+  interpreter's fingerprint elsewhere) is left out of the compared identity, so the snapshot holds on any host.
+- ``workspace:`` rows resolve inside the workspace W only (not ``..``, not an absolute path, not a link out of W, not
+  without a workspace), and rows without the prefix never resolve against W.
+- A ready personal head adds its package and table as ``workspace:heads/<id>/...`` rows where an R head adds its rows,
+  followed by ``PERSONAL_HEAD_WORKFLOW``; a head that is missing, a draft, failed, damaged, a link, or asked for
+  without the workspace's resolver is refused with ``NOT_READY``, and a changed table manifest with the R heads'
+  message.
+- ``DesignJobs`` spawns ``scripts/personal_head_evaluation.py --head-root <real P>`` for a personal head and the usual
+  worker otherwise; a head deleted between the submission and the start fails the job with ``NOT_READY``.
+- A personal job's worker error, progress message and stderr reach the job view and R's ``job.json`` with the workspace
+  path, as configured and real, written ``workspace:`` (review fix: a head folder gone while its worker ran put
+  ``<W>/heads/<id>/...`` into R); an R head's job keeps its texts verbatim.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+from pathlib import Path
+import shutil
+from typing import Any, Optional
+
+import pytest
+
+from eeglayoutlab.jobs import nodepath
+from eeglayoutlab.jobs import personal_heads as ph
+from eeglayoutlab.jobs.design import DesignJobs
+from eeglayoutlab.jobs.identity import PERSONAL_HEAD_WORKFLOW, IdentityError, design_context, request_key
+from eeglayoutlab.jobs.integrity import InputIntegrity
+from eeglayoutlab.jobs.personal_heads import PersonalHeadDirectory
+from eeglayoutlab.jobs.runtime import runtime_config
+from eeglayoutlab.schemas import jsjson
+
+from .key_parity_support import design_root
+from .radius_support import Spawner, until
+from .test_design_identity import PRIOR, REQUEST
+
+SNAPSHOT_CASES = {
+    'ernie': REQUEST,
+    'head-ixi002': {**REQUEST, 'head_id': 'ixi002'},
+    'head-a_b-c': {**REQUEST, 'head_id': 'a_b-c'},
+    'scenario': {**REQUEST, 'conductivity_scenario': 'skull_x2'},
+    'robustness': {**REQUEST, 'robustness': 'standard/1'},
+    'prior': {**REQUEST, 'data_prior': PRIOR},
+}
+# (key, sha256 of the identity without ``runtime``), computed before the slice changed identity.py.
+SNAPSHOT = {
+    'ernie': ('340c57101c424f98eee7c39e32f28e7e7a8806920c9c0858fe76a2a634bb55cb',
+              'a9a43690f099f5730c998963bd7485b7d869a2fd53731c1f744a68c5ef636d91'),
+    'head-ixi002': ('e952141b8ce61863aa7a24308a26c58cbef9b21b9f3f6c21c15b9ab02538c0c3',
+                    '80df53357e7a59cda5b6bf7960ec56f4bd8b2cde5921fc04e8784ab2cf306bc3'),
+    'head-a_b-c': ('3059571e0cc1af89e0f0b969d8ac180f1b55e7cc592f2265ca6ef575e571fa8a',
+                   'f68f6d4a8d5db3693ee52559ea412e80f2af4f1bbeb56b94f9b7ebda3cfc8c7c'),
+    'scenario': ('a304fe1ea01473da1f14ea8fdfaa54f161c027d544d9f1c3fc7d05052e2f5635',
+                 'a614a3772d827b6ad760949057dc7172fccafd1a158156601f5994969ba044cf'),
+    'robustness': ('1478782192cb77847bc3ac6da04462cf2e8013fdedd80cb1026175303b5ad9a4',
+                   '78bb1d83a72faa8494aa7182cd85f34ef6cff13e2cec3520fd5007f776a76c3b'),
+    'prior': ('09f344c07eaab94be21f3876ef358846e822fd46001141feb63c5c708b572f45',
+              '958bc3af0f1ebc452c5c9dcb63b401659885dcf58051668ff4d490d1b7e98962'),
+}
+# sha256 of the ``digests`` member under the managed runtime (48 and 57 rows).
+MANAGED_SNAPSHOT = {
+    'ernie': '2f6ba3d5b3c1b73f85a100128eb469951f739dc0617021d9ed010dd6c0b9f36e',
+    'head-ixi002': '639bc04c159325410691faf594ee7f210703beb1c42b9f58495f765a698220fc',
+}
+
+
+def _without_runtime(identity: dict) -> dict:
+    return {key: value for key, value in identity.items() if key != 'runtime'}
+
+
+def test_requests_off_personal_heads_keep_their_identity_and_key(tmp_path):
+    root = design_root(tmp_path / 'a', table=True, heads=('ixi002', 'a_b-c'), scenarios=('skull_x2',))
+    config = runtime_config(root, 'python3', env={})
+    inputs = InputIntegrity(config.repository_root)
+    found = {}
+    for name, request in SNAPSHOT_CASES.items():
+        context = design_context(config.repository_root, config.native_python, inputs, request)
+        identity = _without_runtime(context.identity)
+        found[name] = (request_key(request, identity), jsjson.sha256_hex(identity))
+        if 'runtime' not in context.identity:
+            assert context.key == found[name][0]
+    assert found == SNAPSHOT
+
+
+def test_requests_off_personal_heads_keep_their_rows_under_the_managed_runtime(tmp_path):
+    root = design_root(tmp_path / 'b', heads=('ixi002',), runtime='simnibs')
+    config = runtime_config(root, None, env={})
+    inputs = InputIntegrity(config.repository_root)
+    found = {name: jsjson.sha256_hex(design_context(config.repository_root, config.native_python, inputs,
+                                                     SNAPSHOT_CASES[name]).identity['digests'])
+             for name in MANAGED_SNAPSHOT}
+    assert found == MANAGED_SNAPSHOT
+
+
+# --- Personal heads (the rows the slice adds) -------------------------------------------------------------------------
+
+PERSONAL = 'personal-0123456789ab'
+TABLE_ID = 'p' * 64
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def personal_head(workspace: Path, id: str = PERSONAL, status: str = 'ready', *, manifest_sha: Optional[str] = None,
+                  manifest_path: Optional[str] = None) -> Path:
+    """A head of the workspace with placeholder package and table files and a record in ``status``."""
+    folder = workspace / 'heads' / id
+    head = folder / 'results/v2/heads' / id
+    for name in ('package.json', 'scalp.npz', 'admissibility.npz', 'sources.npz', 'mapping.npz'):
+        (head / name).parent.mkdir(parents=True, exist_ok=True)
+        (head / name).write_text(f'{id} {name}', encoding='utf-8')
+    for part in ('manifest.json', 'index.npz', 'rows.npy'):
+        (head / 'table' / TABLE_ID).mkdir(parents=True, exist_ok=True)
+        (head / 'table' / TABLE_ID / part).write_text(f'personal {part}', encoding='utf-8')
+    (head / 'table.json').write_text(jsjson.stringify({
+        'schema': 'scalp-node-superposition/1', 'table_id': TABLE_ID,
+        'manifest_path': manifest_path or f'results/v2/heads/{id}/table/{TABLE_ID}/manifest.json',
+        'manifest_sha256': manifest_sha or _sha('personal manifest.json')}), encoding='utf-8')
+    now = '2026-11-30T10:00:00.000Z'
+    ready = status == 'ready'
+    record = {'schema': ph.SCHEMA, 'id': id, 'label': 'L', 'status': status, 'created_at': now, 'updated_at': now,
+              'finished_at': now if ready else None, 'revision': 1, 'scans': {'t1': None, 't2': None}, 'build': None,
+              'error': None, 'package': {'package_sha256': 'x'} if ready else None, 'measurements': None,
+              'disk_bytes': None}
+    (folder / 'head.json').write_text(jsjson.stringify(record), encoding='utf-8')
+    return folder
+
+
+def personal_root(tmp_path: Path) -> tuple[str, Path]:
+    """The design root with an R head and the personal-head worker files, and a workspace."""
+    root = design_root(tmp_path / 'r', table=True, heads=('ixi002',))
+    for path in PERSONAL_HEAD_WORKFLOW:
+        (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
+        (Path(root) / path).write_text('code', encoding='utf-8')
+    workspace = tmp_path / 'w'
+    workspace.mkdir()
+    return root, workspace
+
+
+def test_workspace_rows_resolve_inside_the_workspace_only(tmp_path):
+    root, workspace = personal_root(tmp_path)
+    folder = personal_head(workspace)
+    relative = f'heads/{PERSONAL}/results/v2/heads/{PERSONAL}/scalp.npz'
+    inputs = InputIntegrity(root, workspace=str(workspace))
+    assert inputs.digest('workspace:' + relative) == _sha(f'{PERSONAL} scalp.npz')
+    (tmp_path / 'outside.txt').write_text('outside', encoding='utf-8')
+    (workspace / 'link.txt').symlink_to(tmp_path / 'outside.txt')
+    for row in ('workspace:../outside.txt', f'workspace:{tmp_path}/outside.txt', 'workspace:link.txt',
+                'workspace:'):
+        with pytest.raises(IdentityError, match='输入文件超出本项目'):
+            InputIntegrity(root, workspace=str(workspace)).digest(row)
+    with pytest.raises(IdentityError, match='输入文件超出本项目'):
+        InputIntegrity(root).digest('workspace:' + relative)
+    # A row without the prefix never resolves against W.
+    with pytest.raises(FileNotFoundError):
+        inputs.digest(relative)
+    assert folder.is_dir()
+
+
+def test_a_ready_personal_head_adds_workspace_rows_where_an_r_head_adds_its_rows(tmp_path):
+    root, workspace = personal_root(tmp_path)
+    personal_head(workspace)
+    config = runtime_config(root, 'python3', env={})
+    inputs = InputIntegrity(config.repository_root, workspace=str(workspace))
+    directory = PersonalHeadDirectory(str(workspace))
+    r_head = design_context(config.repository_root, config.native_python, inputs, {**REQUEST, 'head_id': 'ixi002'})
+    mine = design_context(config.repository_root, config.native_python, inputs, {**REQUEST, 'head_id': PERSONAL},
+                          personal=directory)
+    expected = []
+    for row in r_head.identity['digests']:
+        if row.startswith('results/v2/heads/ixi002/'):
+            row = row.replace('results/v2/heads/ixi002/', f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/')
+            row = row.replace('h' * 64, TABLE_ID)
+        expected.append(row)
+    last_head_row = max(i for i, row in enumerate(expected) if row.startswith('workspace:'))
+    expected[last_head_row + 1:last_head_row + 1] = list(PERSONAL_HEAD_WORKFLOW)
+    assert list(mine.identity['digests']) == expected
+    assert mine.identity['digests'][f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/table/{TABLE_ID}/'
+                                    'manifest.json'] == _sha('personal manifest.json')
+    assert not any(str(tmp_path) in row or os.path.realpath(tmp_path) in row for row in mine.identity['digests'])
+    assert mine.key != r_head.key
+    # The same request with a robustness option keeps the workflow rows right after the head rows.
+    robust = design_context(config.repository_root, config.native_python, inputs,
+                            {**REQUEST, 'head_id': PERSONAL, 'robustness': 'standard/1'}, personal=directory)
+    rows = list(robust.identity['digests'])
+    assert rows.index(PERSONAL_HEAD_WORKFLOW[1]) + 1 == rows.index('src/compact_eeg/workflows/design_robustness.py')
+
+
+def test_a_personal_head_that_is_not_ready_here_is_refused(tmp_path):
+    root, workspace = personal_root(tmp_path)
+    config = runtime_config(root, 'python3', env={})
+    inputs = InputIntegrity(config.repository_root, workspace=str(workspace))
+    directory = PersonalHeadDirectory(str(workspace))
+    request = {**REQUEST, 'head_id': PERSONAL}
+
+    def refusal(personal: Any = directory, raw: dict = request) -> str:
+        with pytest.raises(IdentityError) as caught:
+            design_context(config.repository_root, config.native_python, inputs, raw, personal=personal)
+        return str(caught.value)
+
+    assert refusal() == ph.NOT_READY  # missing
+    for status in ('draft', 'failed'):
+        personal_head(workspace, status=status)
+        assert refusal() == ph.NOT_READY
+    personal_head(workspace)
+    assert refusal(personal=None) == ph.NOT_READY
+    (workspace / 'heads' / PERSONAL / 'head.json').write_text('{"damaged": true}', encoding='utf-8')
+    assert refusal() == ph.NOT_READY
+    personal_head(workspace, manifest_sha=_sha('another manifest'))
+    assert refusal() == '头模头皮节点表身份不匹配'
+    personal_head(workspace, manifest_path=f'results/v2/heads/ixi002/table/{TABLE_ID}/manifest.json')
+    assert refusal() == ph.NOT_READY
+    personal_head(workspace, manifest_path=f'results/v2/heads/{PERSONAL}/table/../../x/manifest.json')
+    assert refusal() == ph.NOT_READY
+    # A head folder that is a link is not a head of this workspace.
+    other = tmp_path / 'elsewhere'
+    other.mkdir()
+    (workspace / 'heads' / PERSONAL).rename(other / PERSONAL)
+    (workspace / 'heads' / PERSONAL).symlink_to(other / PERSONAL)
+    assert refusal() == ph.NOT_READY
+
+
+def test_design_jobs_spawn_the_personal_worker_with_the_head_root(tmp_path):
+    root, workspace = personal_root(tmp_path)
+    folder = personal_head(workspace)
+    requests = {'ernie': REQUEST, 'r-head': {**REQUEST, 'head_id': 'ixi002'},
+                'personal': {**REQUEST, 'head_id': PERSONAL}}
+
+    async def spawned(raw: dict, **options: Any) -> tuple[list, dict]:
+        spawner = Spawner()
+        jobs = DesignJobs(root, 'python3', spawn=spawner, personal_heads=PersonalHeadDirectory(str(workspace)),
+                          **options)
+        answer = await jobs.submit(raw)
+        await until(lambda: spawner.children or jobs.active is None)
+        job = jobs.jobs[answer['job']['id']]
+        args = list(spawner.children[0].args) if spawner.children else []
+        for child in spawner.children:
+            child.close(1)
+        await until(lambda: jobs.active is None)
+        view = jobs.view(job)
+        jobs.dispose()
+        await jobs.aclose()
+        return args, view
+
+    base = nodepath.resolve(root)
+    for name in ('ernie', 'r-head'):
+        args, _ = asyncio.run(spawned(requests[name]))
+        assert args == ['-u', f'{base}/scripts/design_evaluation.py']
+    args, _ = asyncio.run(spawned(requests['personal']))
+    assert args == ['-u', f'{base}/scripts/personal_head_evaluation.py', '--head-root', os.path.realpath(folder)]
+    # A head deleted between the submission and the start fails the job with the resolver's message.
+    context = {'identity': {'x': 1}, 'admission': None, 'key': 'e' * 64}
+    shutil.rmtree(folder)
+    args, view = asyncio.run(spawned(requests['personal'], context=lambda request: context))
+    assert args == [] and view['status'] == 'failed' and view['message'] == ph.NOT_READY
+
+
+def test_a_personal_job_never_carries_the_workspace_path_into_its_texts_or_r(tmp_path):
+    root, workspace = personal_root(tmp_path)
+    folder = personal_head(workspace)
+    alias = tmp_path / 'alias'
+    alias.symlink_to(workspace, target_is_directory=True)
+    configured, real = nodepath.resolve(str(alias)), os.path.realpath(workspace)
+    assert configured != real
+    missing = f'heads/{PERSONAL}/results/v2/heads/{PERSONAL}/scalp.npz'
+
+    async def failed(raw: dict) -> tuple[dict, list]:
+        spawner = Spawner()
+        jobs = DesignJobs(root, 'python3', spawn=spawner, personal_heads=PersonalHeadDirectory(str(alias)))
+        answer = await jobs.submit(raw)
+        await until(lambda: spawner.children or jobs.active is None)
+        job = jobs.jobs[answer['job']['id']]
+        child = spawner.children[0]
+        child.stderr(f'RuntimeWarning in {configured}/{missing}\nunder {real}\n')
+        progress = {'type': 'progress', 'progress': 0.5, 'message': f'reading {real}/{missing}'}
+        child.stdout(jsjson.stringify(progress) + '\n')
+        await until(lambda: job.message != '准备本地坐标评价')
+        running = job.message
+        child.stdout(jsjson.stringify({'type': 'error',
+                                       'message': f"[Errno 2] No such file or directory: '{real}/{missing}'"}) + '\n')
+        child.close(1)
+        await until(lambda: jobs.active is None)
+        view = jobs.view(job)
+        jobs.dispose()
+        await jobs.aclose()
+        stored = [jsjson.parse(path.read_text(encoding='utf-8'))
+                  for path in Path(root).glob('results/v2/design_evaluation_jobs/*/*/job.json')]
+        return {'running': running, **view}, stored
+
+    view, stored = asyncio.run(failed({**REQUEST, 'head_id': PERSONAL}))
+    assert view['running'] == f'reading workspace:{missing}'
+    assert view['status'] == 'failed'
+    assert view['message'] == f"[Errno 2] No such file or directory: 'workspace:{missing}'"
+    assert len(stored) == 1 and stored[0]['message'] == view['message']
+    assert stored[0]['stderr'] == f'RuntimeWarning in workspace:{missing}\nunder workspace:\n'
+    for path in Path(root).rglob('*'):
+        if path.is_file():
+            text = path.read_text(encoding='utf-8', errors='replace')
+            assert configured not in text and real not in text, path
+    assert folder.exists()
+    # A job on an R head keeps the worker's texts as they are.
+    shutil.rmtree(Path(root) / 'results/v2/design_evaluation_jobs')
+    view, stored = asyncio.run(failed({**REQUEST, 'head_id': 'ixi002'}))
+    assert view['running'] == f'reading {real}/{missing}'
+    assert view['message'] == f"[Errno 2] No such file or directory: '{real}/{missing}'"
+    assert stored[0]['stderr'] == f'RuntimeWarning in {configured}/{missing}\nunder {real}\n'

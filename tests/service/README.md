@@ -793,6 +793,101 @@ and `test_library_parity.py`, which holds a K8 search at seed index 1); the Pyth
 (`SEARCH_SEED_CASES`, with their localization noise seed and index) and, on a scratch root, runs a seed-0 search
 after a seed-2 one through one `--serve` worker: both give their recorded scores.
 
+## Head measurements
+
+Plan 0005 slice 13 adds `GET /api/design-evaluation/head-measurements` (`jobs.head_measurements`), the
+circumference and cephalic index of Ernie and of each listed head for the personalizer's nearest-heads panel. Node
+has no such route, so the tests are Python only; `/heads` keeps its parity tests unchanged.
+
+- `test_head_measurements.py`: the standard64 names against the interface's golden list and the equator rows;
+  Ernie's golden standard64 against the slice's table (and the checkout's bank reference equal to it when the bank
+  is restored, read only); a regular 20-gon and an ellipse with known answers, rotation, translation and scale; the
+  refused arrays (shape, NaN or infinity anywhere, Fpz = Oz, T7 = T8, non-numeric values). On tmp roots built with
+  `test_heads.py`'s package fixture: values in `heads()`'s order, a digest mismatch, a member missing, a file that is
+  not a zip, a pickled array, a short array, the `same_subject_as_ernie` flag and the bank pointer's failures each
+  give `null` and keep the head; the digest cache (no second `numpy.load`, new content under a new digest, a file
+  that changes while it is read is not measured). The route: its body and headers, `/heads` unchanged, the
+  paths below it and other methods as on `/heads`, and a 500 without details.
+
+The interface's side, `webapp/scripts/check-nearest-heads.mjs` (14 tests: the measurement mirror, the nearest heads
+and how the rounded scales agree with the unrounded SDs, the photo solve's crown on the fit reference, the panel's
+requests with the Ernie row on `ernie_xh` and its rendering in both languages), is mapped in `node_tests.toml` as
+interface-only (`N`).
+
+## Personal heads
+
+Plan 0005 slice 14 adds the personal-head build service (`server.personal_heads`, `routes.personal_heads`,
+`jobs.personal_heads`) and the evaluation of a design on a personal head. Node has none of it, so the tests are Python
+only; a personal-head evaluation is a K2 departure in the key-parity helper.
+
+- `test_personal_heads.py`, with stubbed steps: a stub script stands in for the package builder and the table builder
+  (its scenario chooses charm's log markers, emits, holds that ignore `SIGTERM`, a grandchild in the process group
+  and the real scripts' failure lines) and writes a synthetic package and table into P; its waits and holds end
+  after 300 s, so a failed test leaves no stub running. The upload check accepts
+  NIfTI-1 and NIfTI-2, gzipped or not, and refuses each rule with its message; records, modes, labels and limits;
+  unreadable heads are listed, refused and deletable, and temporaries go at start; the upload transport (media type,
+  length, size, short and long bodies, file names, replacing a scan); the Activity Monitor memory formula and each
+  requirement row, with the memory and disk values rounded down (47.97 GiB reads 47.9); the full build (argv, stage order, monotone weighted progress, charm markers, the table's shard
+  lines, the summary and measurements, no absolute path in the record); the check step's `--forceqform` verdict and
+  its refusals back to draft; every failure message with its kept files and log tail; a step killed from outside
+  (F11), cancel of the whole group after the grace, resume, shutdown (a shutdown during a cancel records the cancel)
+  and restart recovery (only this boot's orphans whose commands name the head are killed); a rename while the
+  build's last write is pending keeps the build's end; one build per workspace and per computer (the lock file); the service
+  log withholding error text that stays in the head's `logs/service.log`; the routes through the application.
+- `test_personal_head_identity.py`: `workspace:` rows stay inside the workspace (`..`, absolute, links, empty,
+  without a workspace); a personal head's design identity has the rows of a published head's, from the workspace,
+  then the two wrapper files, and every existing key is unchanged; the refusals of a missing, draft, failed,
+  damaged or escaping head and of a manifest of another table; `DesignJobs` spawns the wrapper with `--head-root`
+  for a personal head and re-resolves the head when the task starts; a personal job's worker error, progress message
+  and stderr reach its view and R's `job.json` with the workspace path written `workspace:`, while an R head's job
+  keeps them verbatim.
+
+The science side is `tests/test_personal_head.py` (the wrapper's binding and errors, and a native check that the k8
+design scores on a clone of IXI002 in a private folder as the K=64 baseline's `evaluate-k8-head-ixi002`, bit for bit)
+and `tests/test_head_package.py` (`--package-root`, the refusal of a personal id without it, the scan preview).
+`test_guards.py` lists the wrapper files among the identity inputs, and `test_access.py` checks the prefix's session
+and token guards.
+
+## Search on another head
+
+Plan 0005 slice 15 adds a radius request's `head_id` (`jobs.head_search`, the head branch of `jobs.radius`), which Node
+refuses as an unknown field. The parity tests list the accepted `head-id-*` corpus variants as departures
+(`test_radius_search.py`, `tests/schema_parity/divergences.json`); the Python outcome alone is tested here.
+
+- `test_head_search_identity.py`: a snapshot, taken before the slice changed `jobs/identity.py` and `jobs/radius.py`,
+  of the `Rad` identities and keys of eight Ernie requests and the design identities and keys of an Ernie, an R-head,
+  a personal-head and a scenario request (also under the managed runtime); an R head's identity rows (its six package
+  files and its table's manifest, index and rows; the head-search code in `code`), a personal head's `workspace:` rows
+  and wrapper code, no absolute path; the refusals (an unknown head, a personal head not ready or of no workspace, a
+  manifest of another table, no native interpreter, a data prior, a removed table); the worker's code list read from
+  `compact_eeg.workflows.head_search` without importing it; `jobs/head_search.py` imports no `compact_eeg` and no
+  `json`; the three refusal messages and the events they refuse to format; `eeglayoutlab search --head` forms the
+  service's key, runs the head worker under the native interpreter and refuses a personal head, a data prior and a
+  blank id.
+- `test_head_search_jobs.py`, with the stub worker of `radius_support`: the spawn (native interpreter, the head worker,
+  `--head-root` resolved at the spawn for a personal head, a head no longer ready failing without a process), the warm
+  worker neither used nor kept, each refusal line's message and the generic one for a malformed line or an Ernie job,
+  a refusal not cached, a personal job's progress message, log, stderr, `job.json` and `request.json` naming the
+  workspace only as `workspace:`, the provenance code check over the head-search code; the library's `compatible`
+  for a head search (a deleted personal head, a cache without the native interpreter) with no new warning, its label
+  ending ` · 头模：<id>` and its row Python-only for the installation checks (`library_support.spacing_row`); the editor
+  parents, the signal-simulation listing and parent check, the editor's parent check and the comparison groups; a
+  project's layout snapshot says `simulation: false` for a head search at 8 and 64 electrodes (review fix).
+- `tests/cli/test_pareto_eeg_channels.py`: `eeglayoutlab pareto` puts a search run with `head_id` in its head's
+  condition, refused beside an Ernie search and ranked with an evaluation on that head (review fix).
+- `test_radius_search.py` and `test_radius_sweep_request.py`: the request's head id (last key, null dropped, the
+  pattern, 40 characters, a data prior) and a sweep with one, refused.
+
+The science side is `tests/test_head_search.py`: the cover, the site needs and the request split anywhere; on the QA
+scratch root's IXI002 and IXI035 (read only, skipped without them; `native_runtime`), the K8 AL+AR 35 mm search with
+the prototype's numbers bit for bit, its re-evaluation (reference field and sensitivity equal, field within 1e-13,
+the rows of `head_space`), the diagnostics' snapshots and trace in Ernie bank indices with the initial layout in
+its regions and the provenance naming the head (review fix), the cover at 4 to 12 mm and its guarantee, the quota
+refusals, IXI035 at 10 mm, a head
+read from a personal-style folder, and the worker process on a root of this checkout's code and the scratch root's
+data (the same result, peak memory below 4 GiB). `test_guards.py` lists the head-search code among the identity
+inputs.
+
 ## Research projects, deliveries and legacy import
 
 Slice 9 adds the research projects: their request formats (`schemas.projects`), the store and service

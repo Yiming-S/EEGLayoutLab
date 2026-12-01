@@ -1,15 +1,17 @@
 "use client";
 /* oxlint-disable next/no-html-link-for-pages -- preserve established local navigation */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DataReadinessNotice } from "@/components/data-readiness-notice";
 import { Button } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site-header";
 import { RuntimeMessage } from "@/components/runtime-message";
 import { useLanguage } from "@/components/language-provider";
 import type { StudyProtocol } from "@/contracts/robustness-study";
-import { listHeadPackages, type HeadPackageEntry } from "@/client/robustness";
+import { listHeadPackages } from "@/client/robustness";
+import { listPersonalHeads, PERSONAL_HEADS_UNREADABLE } from "@/client/personal-heads";
 import { NOISE_MODEL_PRESETS } from "../../contracts/scientific-options.mjs";
 import type { NoiseModel } from "@/lib/design-decision";
+import { mergeHeadLists, personalHeadLabels, type HeadListEntry, type PersonalHeadView } from "@/lib/personal-heads";
 import { useRobustnessController } from "./use-robustness-controller";
 import { useStudyDesignDraft } from "./use-study-design-draft";
 import { useStudyExport } from "./use-study-export";
@@ -22,6 +24,7 @@ import {
 import { HardwareSizingPanel } from "./hardware-sizing-panel";
 import { StudyDraftSection } from "./study-draft-section";
 import { StudyDetailSection } from "./study-detail-section";
+import { PersonalHeadsSection } from "./personal-heads-section";
 
 const download = (id: string, text: string) => {
   const href = URL.createObjectURL(
@@ -46,16 +49,36 @@ export default function RobustnessWorkspace() {
   const [noiseModelId, setNoiseModelId] = useState("iid"),
     [scenarioId, setScenarioId] = useState("");
   const [formError, setFormError] = useState("");
-  const [heads, setHeads] = useState<HeadPackageEntry[] | null>(null),
-    [headsError, setHeadsError] = useState("");
+  const [heads, setHeads] = useState<HeadListEntry[] | null>(null),
+    [headsError, setHeadsError] = useState(""),
+    [personalHeadsError, setPersonalHeadsError] = useState("");
+  // The workspace's personal heads as the personal-head section last read them: their labels name personal ids in
+  // a study's detail (display only, plan 0005 slice 14, decision L1).
+  const [personalHeads, setPersonalHeads] = useState<PersonalHeadView[]>([]);
+  const personalLabels = useMemo(() => personalHeadLabels(personalHeads), [personalHeads]);
+  // A personal head became ready, was renamed or was deleted: read the study's head list again.
+  const refreshStudyHeads = useCallback(() => setHeads(null), []);
 
+  // The heads of a `heads` study: the scientific root's packages, then the ready personal heads (plan 0005 slice 14).
+  // A failed personal list leaves the packages usable.
   useEffect(() => {
     if (protocol !== "heads" || heads || headsError) return;
     const abort = new AbortController();
-    listHeadPackages(abort.signal)
-      .then(({ heads: found }) => {
-        setHeads(found);
-        setCases((rows) => fillHeads(rows, found));
+    Promise.all([
+      listHeadPackages(abort.signal),
+      listPersonalHeads(abort.signal).then(
+        (listing) => listing.heads,
+        (caught) => {
+          if (abort.signal.aborted) throw caught;
+          return null;
+        },
+      ),
+    ])
+      .then(([{ heads: found }, personal]) => {
+        const merged = mergeHeadLists(found, personal ?? []);
+        setPersonalHeadsError(personal ? "" : PERSONAL_HEADS_UNREADABLE);
+        setHeads(merged);
+        setCases((rows) => fillHeads(rows, merged));
       })
       .catch((caught) => {
         if (!abort.signal.aborted)
@@ -209,6 +232,8 @@ export default function RobustnessWorkspace() {
             heads={heads}
             headsError={headsError}
             setHeadsError={setHeadsError}
+            personalHeadsError={personalHeadsError}
+            onReloadHeads={refreshStudyHeads}
             formError={formError}
             setFormError={setFormError}
             onCreate={create}
@@ -220,8 +245,15 @@ export default function RobustnessWorkspace() {
             controller={controller}
             disabled={disabled}
             exporting={exporting}
+            personalLabels={personalLabels}
           />
         )}
+        <PersonalHeadsSection
+          design={design}
+          spacing={input.spacing}
+          onListing={setPersonalHeads}
+          onReadyHeadsChange={refreshStudyHeads}
+        />
         <HardwareSizingPanel draftDesign={design} />
       </div>
     </main>

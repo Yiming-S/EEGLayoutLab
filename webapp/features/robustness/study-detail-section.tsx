@@ -38,11 +38,14 @@ export function StudyDetailSection({
   controller,
   disabled,
   exporting,
+  personalLabels,
 }: {
   study: RobustnessStudy;
   controller: RobustnessController;
   disabled: boolean;
   exporting: StudyExporter;
+  /** The labels of the workspace's personal heads by id (display only, plan 0005 slice 14, decision L1). */
+  personalLabels?: ReadonlyMap<string, string>;
 }) {
   const { tx, date } = useLanguage();
   // The study's design with the names of its points (8 to 64, plan 0005 slice 6) for the per-trial electrode tables.
@@ -284,8 +287,20 @@ export function StudyDetailSection({
                     {entry.index + 1}
                   </th>
                   {study.protocol === "heads" && (
-                    <td className="px-3 py-2.5 font-mono text-xs">
-                      {entry.request.head_id}
+                    <td className="px-3 py-2.5 font-mono text-xs" data-study-case-head={entry.request.head_id}>
+                      {/* A personal head shows its label when the workspace still lists it; the request names the id. */}
+                      {entry.request.head_id && personalLabels?.get(entry.request.head_id) ? (
+                        <>
+                          <span className="font-sans text-sm" data-study-case-head-label>
+                            {personalLabels.get(entry.request.head_id)}
+                          </span>
+                          <span className="block text-[11px] text-muted-foreground">
+                            {entry.request.head_id}
+                          </span>
+                        </>
+                      ) : (
+                        entry.request.head_id
+                      )}
                     </td>
                   )}
                   <td className="px-3 py-2.5 font-mono tabular-nums">

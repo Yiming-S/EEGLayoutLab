@@ -1,5 +1,6 @@
 """File digests for scientific identities: Node's ``InputIntegrity`` (``webapp/server/local-input-integrity.mjs``),
-extended in the installed form with a second base for ``environment:`` rows (design 0002, phase 3 slice 3)."""
+extended in the installed form with a second base for ``environment:`` rows (design 0002, phase 3 slice 3) and, for
+personal heads (plan 0005 slice 14), a third for ``workspace:`` rows."""
 from __future__ import annotations
 
 import hashlib
@@ -11,11 +12,12 @@ from ..schemas import jsjson
 from . import nodefs, nodepath
 from .identity import UNDEFINED, IdentityError, JSTypeError, _js_string, _member, _path, _same, js_truthy
 
-__all__ = ['InputIntegrity', 'BANK_POINTER', 'ADMISSION_POINTER', 'ENVIRONMENT_PREFIX']
+__all__ = ['InputIntegrity', 'BANK_POINTER', 'ADMISSION_POINTER', 'ENVIRONMENT_PREFIX', 'WORKSPACE_PREFIX']
 
 BANK_POINTER = 'results/v2/current_multiregion_bank.json'
 ADMISSION_POINTER = 'results/v2/current_surface_admissibility.json'
 ENVIRONMENT_PREFIX = 'environment:'
+WORKSPACE_PREFIX = 'workspace:'
 _SHA256 = re.compile('[a-f0-9]{64}')
 
 
@@ -40,27 +42,51 @@ class InputIntegrity:
     never resolve against ``environment``. A missing file raises ``FileNotFoundError``, as Node rejects with
     ``ENOENT``; every system error carries Node's syscall and path (``nodefs.system_error``), so its message is
     Node's. The memo never enters a key.
+
+    When ``workspace`` is given (the workspace W of the service, plan 0005 slice 14), rows prefixed with
+    ``workspace:`` resolve against the real path of W (``realpath(3)``, taken at the first such row, since the
+    service builds this object before the queue creates W) and must stay inside it, as ``environment:`` rows stay
+    inside P: a personal head's package and table live in ``W/heads/<id>/`` and enter its identity as
+    ``workspace:heads/<id>/...``. Without ``workspace`` such a row is refused with ``输入文件超出本项目``, and
+    non-prefixed rows never resolve against W.
     """
 
-    def __init__(self, root: str, environment: Optional[str] = None):
+    def __init__(self, root: str, environment: Optional[str] = None, workspace: Optional[str] = None):
         self.root = nodefs.realpath_sync(nodepath.resolve(root))
         self.environment = (nodefs.realpath_sync(nodepath.resolve(environment))
                             if environment is not None else None)
+        self._workspace = nodepath.resolve(workspace) if workspace is not None else None
+        self._workspace_real: Optional[str] = None
         self._memo: dict[str, tuple[tuple[int, int, int, int, int], str]] = {}
 
-    def _resolve_entry(self, path: Any) -> tuple[bool, Any, str]:
+    @property
+    def workspace(self) -> Optional[str]:
+        """The real path of W, or ``None`` without a workspace; raises Node's system error while W is missing."""
+        if self._workspace is None:
+            return None
+        if self._workspace_real is None:
+            self._workspace_real = nodefs.realpath(self._workspace)
+        return self._workspace_real
+
+    def _resolve_entry(self, path: Any) -> tuple[Optional[str], Any, str]:
+        """``(base, sub, resolved)``: ``base`` is ``'environment'``, ``'workspace'`` or ``None`` for the root."""
         if isinstance(path, str) and path.startswith(ENVIRONMENT_PREFIX):
             sub = path[len(ENVIRONMENT_PREFIX):]
             base = self.environment if self.environment is not None else self.root
-            return True, sub, nodepath.resolve(base, sub)
-        return False, path, nodepath.resolve(self.root, path)
+            return 'environment', sub, nodepath.resolve(base, sub)
+        if isinstance(path, str) and path.startswith(WORKSPACE_PREFIX):
+            sub = path[len(WORKSPACE_PREFIX):]
+            base = self.workspace if self.workspace is not None else self.root
+            return 'workspace', sub, nodepath.resolve(base, sub)
+        return None, path, nodepath.resolve(self.root, path)
 
-    def _real_entry(self, is_environment: bool, sub: Any, resolved: str) -> str:
-        if is_environment:
-            if self.environment is None or not sub or nodepath.is_absolute(sub):
+    def _real_entry(self, kind: Optional[str], sub: Any, resolved: str) -> str:
+        if kind is not None:
+            base = self.environment if kind == 'environment' else self.workspace
+            if base is None or not sub or nodepath.is_absolute(sub):
                 raise IdentityError('输入文件超出本项目')
             path = nodefs.realpath(resolved)
-            if not path.startswith(self.environment + '/'):
+            if not path.startswith(base + '/'):
                 raise IdentityError('输入文件超出本项目')
             return path
         path = nodefs.realpath(resolved)
@@ -105,7 +131,7 @@ class InputIntegrity:
         entries = [self._resolve_entry(path) for path in files]
         for _, _, resolved in entries:
             nodefs.check_path(resolved)
-        real = [self._real_entry(is_env, sub, resolved) for is_env, sub, resolved in entries]
+        real = [self._real_entry(kind, sub, resolved) for kind, sub, resolved in entries]
         stamps = [_stamp(nodefs.stat(path)) for path in real]
         known = [self._known(path, stamp) for path, stamp in zip(real, stamps)]
         for path, digest in zip(real, known):

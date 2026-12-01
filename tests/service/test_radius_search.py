@@ -8,7 +8,8 @@ messages, which the Node host returns from ``POST /api/local-compute/jobs`` and 
 Plan 0005 slice 9: ``min_spacing_mm``, which Node refuses as an unknown field. The variants Python accepts are listed
 in ``tests/schema_parity/divergences.json``; the refused ones (``min-spacing-*-refused``) give Python's
 ``SPACING_VALUE`` where Node gives ``UNKNOWN_FIELD``. Plan 0005 slice 12: ``seed_index`` likewise, the refused ones
-(``seed-index-*-refused``) giving ``SEED_INDEX_VALUE``.
+(``seed-index-*-refused``) giving ``SEED_INDEX_VALUE``. Plan 0005 slice 15: ``head_id`` likewise, the refused ones
+(``head-id-*-refused``) giving ``HEAD_ID_VALUE``, or ``HEAD_DATA_PRIOR`` with a data prior.
 """
 from __future__ import annotations
 
@@ -34,7 +35,11 @@ SPACING_REFUSED = {variant['name']: radius_search.SPACING_VALUE for variant in V
 # Plan 0005 slice 12: the message of a seed_index both refuse.
 SEED_REFUSED = {variant['name']: radius_search.SEED_INDEX_VALUE for variant in VARIANTS
                 if variant['name'].startswith('seed-index-') and variant['name'].endswith('-refused')}
-PYTHON_REFUSED = {**SPACING_REFUSED, **SEED_REFUSED}
+# Plan 0005 slice 15: the head ids both refuse, and a head id with a data prior.
+HEAD_REFUSED = {variant['name']: radius_search.HEAD_DATA_PRIOR if 'data-prior' in variant['name']
+                else radius_search.HEAD_ID_VALUE for variant in VARIANTS
+                if variant['name'].startswith('head-id-') and variant['name'].endswith('-refused')}
+PYTHON_REFUSED = {**SPACING_REFUSED, **SEED_REFUSED, **HEAD_REFUSED}
 
 
 def _outcome(value):
@@ -73,10 +78,11 @@ def test_the_spacing_departures_are_corpus_variants():
     assert {request.get('min_spacing_mm') for request in divergent.values()} == {None, 6, 8, 10, 12}
     assert {request['mode'] for request in divergent.values()} == {'preset', 'whole_surface'}
     assert any(request.get('allocation_mode') == 'adaptive' for request in divergent.values())
-    # The spacing is the last key, or the one before a seed index (plan 0005 slice 12).
+    # The spacing is the last key, or the one before a seed index (plan 0005 slice 12) and a head id (slice 15).
     for request in divergent.values():
         if 'min_spacing_mm' in request:
-            assert list(request)[-1] == 'min_spacing_mm' or list(request)[-2:] == ['min_spacing_mm', 'seed_index']
+            keys = [key for key in request if key != 'head_id']
+            assert keys[-1] == 'min_spacing_mm' or keys[-2:] == ['min_spacing_mm', 'seed_index']
     assert len(SPACING_REFUSED) >= 5 and not set(SPACING_REFUSED) & set(divergent)
 
 
@@ -96,6 +102,48 @@ def test_the_seed_departures_are_corpus_variants():
     assert {request['mode'] for request in divergent.values()} == {'preset', 'whole_surface'}
     assert any(request.get('allocation_mode') == 'adaptive' for request in divergent.values())
     assert len(SEED_REFUSED) >= 6 and not set(SEED_REFUSED) & set(divergent)
+
+
+@needs_node
+def test_the_head_departures_are_corpus_variants():
+    """Plan 0005 slice 15: a head id is kept as the last key (after a spacing and a seed index), null is dropped, in
+    preset and free modes and with a noise model; the refused spellings and a data prior are refused by both."""
+    divergent = {variant['name']: jsjson.parse(expected_outcome('radius-search', variant)['canonical'])
+                 for variant in VARIANTS if is_divergent('radius-search', variant) and variant['name'].startswith('head-id-')}
+    assert len(divergent) == 6 and len(HEAD_REFUSED) == 4 and not set(HEAD_REFUSED) & set(divergent)
+    assert all(list(request)[-1] == 'head_id' for name, request in divergent.items() if name != 'head-id-null-dropped')
+    assert 'head_id' not in divergent['head-id-null-dropped']
+    assert list(divergent['head-id-with-spacing-and-seed'])[-3:] == ['min_spacing_mm', 'seed_index', 'head_id']
+    assert {request['mode'] for request in divergent.values()} == {'preset', 'whole_surface'}
+    assert set(HEAD_REFUSED.values()) == {radius_search.HEAD_ID_VALUE, radius_search.HEAD_DATA_PRIOR}
+
+
+@pytest.mark.parametrize('value, expected', [
+    (None, None), ('ixi002', 'ixi002'), ('personal-0123456789ab', 'personal-0123456789ab'), ('ernie_xh', 'ernie_xh'),
+    ('a' * 40, 'a' * 40), ('a' * 41, ValueError), ('IXI002', ValueError), ('', ValueError), ('ixi 002', ValueError),
+    ('ixi--002', ValueError), ('-ixi', ValueError), (2, ValueError), (True, ValueError), (['ixi002'], ValueError),
+])
+def test_the_head_id_is_a_short_lowercase_identifier_kept_as_the_last_key(value, expected):
+    base = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR'], 'electrode_count': 8,
+            'min_spacing_mm': 10, 'seed_index': 2}
+    if expected is ValueError:
+        assert _outcome({**base, 'head_id': value}) == (None, radius_search.HEAD_ID_VALUE)
+        assert _outcome({'head_id': value, **base}) == (None, radius_search.HEAD_ID_VALUE)
+        return
+    request = normalize_request({'head_id': value, **base})
+    if expected is None:
+        assert request == normalize_request(base) and 'head_id' not in request
+    else:
+        assert list(request)[-3:] == ['min_spacing_mm', 'seed_index', 'head_id'] and request['head_id'] == expected
+    assert radius_search.RadiusSearchRequest.model_validate({**base, 'head_id': value}).canonical() == request
+    assert submitted_request({'head_id': value, **base, 'mask_codes': ['AR', 'AL']}) == request
+
+
+def test_a_head_id_with_a_data_prior_is_refused():
+    prior = {'region_gain': [1, 1.5, 0.25, 2.75, 1000, 0.001, 12.34], 'rho': 0.3, 'length_mm': 20}
+    base = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR'], 'data_prior': prior}
+    assert _outcome({**base, 'head_id': 'ixi002'}) == (None, radius_search.HEAD_DATA_PRIOR)
+    assert _outcome({**base, 'head_id': None})[1] is None
 
 
 @pytest.mark.parametrize('value, expected', [

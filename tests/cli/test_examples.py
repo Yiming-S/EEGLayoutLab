@@ -53,17 +53,22 @@ def test_examples_run_matches_expected_handles_skip_missing_heads_drift_and_upda
     full_root = _examples_root(tmp_path / 'full', with_heads=True)
     out_all = tmp_path / 'out-all'
 
-    # 1. All 3 examples match expected.json within 1e-6 -> exit 0
+    # 1. All 4 examples match expected.json within 1e-6 -> exit 0
     monkeypatch.setenv('EEG_FAKE_WORKER_MODE', 'examples_expected')
     code, out, _ = run_python_cli_inproc(
         ['examples', 'run', '--root', str(full_root), '--out-dir', str(out_all), '--python', str(fake_py)],
         capsys,
     )
     assert code == 0, out
-    assert 'All scores of 3 of 3 examples match expected.json within 0.000001.' in out
+    assert 'All scores of 4 of 4 examples match expected.json within 0.000001.' in out
     assert (out_all / '01-standard64/files/layout.svg').is_file()
     assert (out_all / '02-compact-search/files/layout.svg').is_file()
     assert (out_all / '03-cross-head/study.json').is_file()
+    # Example 4 (plan 0005 slice 16): an 8-electrode search, its BIDS and SVG files, and standard/2 robustness.
+    assert (out_all / '04-eight-channel/files/layout.svg').is_file()
+    assert (out_all / '04-eight-channel/files/electrodes.tsv').is_file()
+    evaluated = jsjson.parse((out_all / '04-eight-channel/request.result.json').read_text(encoding='utf-8'))
+    assert evaluated['request']['robustness'] == 'standard/2' and len(evaluated['request']['design']['xyz_mm']) == 8
 
     # 2. Score drift > 1e-6 -> exit 1 with differences reported
     monkeypatch.setenv('EEG_FAKE_WORKER_MODE', 'examples_drift')
@@ -92,9 +97,9 @@ def test_examples_run_matches_expected_handles_skip_missing_heads_drift_and_upda
         capsys,
     )
     assert code == 0
-    assert 'All scores of 2 of 3 examples match expected.json within 0.000001. Not compared: 03-cross-head.' in out
+    assert 'All scores of 3 of 4 examples match expected.json within 0.000001. Not compared: 03-cross-head.' in out
 
-    # 4. --update-expected refuses when --skip-cross-head leaves out an example, writes expected.json when all 3 run
+    # 4. --update-expected refuses when --skip-cross-head leaves out an example, writes expected.json when all 4 run
     code, _, err = run_python_cli_inproc(
         [
             'examples', 'run', '--root', str(full_root), '--out-dir', str(tmp_path / 'out-upd-skip'),
@@ -113,12 +118,17 @@ def test_examples_run_matches_expected_handles_skip_missing_heads_drift_and_upda
         capsys,
     )
     assert code == 0 and f'wrote {full_root / "examples/expected.json"}' in out
+    rewritten = jsjson.parse((full_root / 'examples/expected.json').read_text(encoding='utf-8'))['scores']
+    assert list(rewritten) == ['01-standard64', '02-compact-search', '03-cross-head', '04-eight-channel']
+    assert sorted(rewritten['04-eight-channel']['robustness']) == [
+        'impedance_log_sd_0.5_median', 'impedance_log_sd_1_median', 'random_removed_1_median',
+        'random_removed_2_median', 'single_removal_minimum']
 
 
 def test_examples_run_in_installed_form_uses_cwd_default_and_refuses_root_or_update(tmp_path: Path) -> None:
     fake_py = _make_fake_python(tmp_path)
     prefix = fake_prefix(tmp_path / 'P')
-    # Lay synthetic data pointers/tables into P/share/eeglayoutlab/root so examples 1 & 2 run end-to-end!
+    # Lay synthetic data pointers/tables into P/share/eeglayoutlab/root so examples 1, 2 and 4 run end-to-end!
     synth = _examples_root(tmp_path / 'synth', with_heads=False)
     for rel in ('results', 'configs/ernie_fem_point_pilot.json', 'configs/single_head_optimization.json',
                 'data/admission.npz', 'data/candidates.npz', 'data/report.json',
@@ -151,4 +161,5 @@ def test_examples_run_in_installed_form_uses_cwd_default_and_refuses_root_or_upd
     assert res_ok.returncode == 0, res_ok.stderr + '\n' + res_ok.stdout
     assert (work_cwd / 'eeglayoutlab-examples/01-standard64/request.result.json').is_file()
     assert (work_cwd / 'eeglayoutlab-examples/02-compact-search/request.result.json').is_file()
+    assert (work_cwd / 'eeglayoutlab-examples/04-eight-channel/request.result.json').is_file()
     assert not (prefix.root / 'examples/outputs').exists()

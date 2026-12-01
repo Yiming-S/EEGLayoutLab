@@ -221,7 +221,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument('--rebuild-webapp', action='store_true',
                         help='run npm ci && npm run build even when webapp/dist/client already exists')
     parser.add_argument('--smoke', action='store_true',
-                        help='run end-to-end smoke calculation (Examples 1 & 2) after setup completes')
+                        help='run end-to-end smoke calculation (Examples 1, 2 & 4) after setup completes')
     parser.add_argument('--serve', nargs='?', const='', default=None, metavar='WORKSPACE',
                         help='launch the web application immediately after setup (default: ~/eeglayoutlab-workspace)')
     parser.add_argument('--no-browser', action='store_true', help='with --serve, print the URL without opening a browser')

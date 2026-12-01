@@ -22,7 +22,9 @@ export function localizedRecordTitle(record: SavedSummary, locale: Locale): stri
     ...(objective ? [translateText(objective, locale)] : []),
     ...(electrodes ? [translateText(electrodes, locale)] : []),
     ...recordSpacingParts(record)[0].map(label => translateText(label, locale)),
-    ...recordSeedParts(record).map(label => translateText(label, locale))].join(' · ');
+    ...recordSeedParts(record).map(label => translateText(label, locale)),
+    // A search on another head ends with it (plan 0005 slice 15), as its untranslated title does.
+    ...recordConditionLabels(record).map(label => translateText(label, locale))].join(' · ');
 }
 
 /** Use parent metadata for system titles; unknown names remain original data. */

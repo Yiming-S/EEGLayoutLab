@@ -7,10 +7,18 @@ import { FilePicker } from '@/components/ui/file-picker';
 import { apiJson } from '@/client/task-client';
 import { ERNIE_MNI_MAPPING, type Point } from '@/lib/ernie-mni';
 import { localizedRecordTitle } from '@/lib/i18n/records';
-import type { ElectrodeDesign } from '@/lib/design-decision';
+import { layoutSpacingMm, tryExportDesign, validateDesign, type ElectrodeDesign } from '@/lib/design-decision';
 import type { SavedRecord, SavedSummary } from '@/lib/local-library';
+import { DEFAULT_SPACING_MM, type SpacingMm } from '@/lib/spacing';
+import {
+  NEAREST_INVALID_DESIGN,
+  NEAREST_INVALID_SPACING,
+  NearestHeadsPanel,
+  type NearestHeadsSource,
+} from './nearest-heads-panel';
 import {
   ERNIE_CRANIAL_FRAME,
+  ERNIE_FIT_REFERENCE,
   SUBJECT_HEAD_PRESETS,
   calibrateFromPhotoLandmarks,
   classifyCephalicIndex,
@@ -51,6 +59,44 @@ const SIDE_KEYS: readonly [keyof SidePhotoLandmarks, string][] = [
   ['vertexTop', '颅顶最高点 Cz'],
 ];
 
+// Without a saved layout or an import: the labelled 16-ch frontal + bilateral ear example from the Ernie cap.
+const EXAMPLE_NAMES = [
+  'Fp1', 'Fpz', 'Fp2', 'AF7', 'AF3', 'AF4', 'AF8', 'Fz',
+  'FT7', 'T7', 'TP7', 'P7', 'FT8', 'T8', 'TP8', 'P8',
+];
+const EXAMPLE_SOURCE = (() => {
+  const mapByName = new Map(
+    ERNIE_MNI_MAPPING.labels.positions_mm.map((r) => [
+      String(r[0]),
+      [Number(r[1]), Number(r[2]), Number(r[3])] as Point,
+    ]),
+  );
+  const pts = EXAMPLE_NAMES.map((n) => mapByName.get(n)!).filter(Boolean);
+  return {
+    name: '16导前额+双耳周穿戴示例',
+    xyzMm: pts,
+    regionIndices: pts.map((_, i) => (i < 8 ? 0 : i < 12 ? 1 : 2)),
+    electrodeNames: EXAMPLE_NAMES,
+  };
+})();
+// The example as the design the nearest-heads panel evaluates: named by the Chinese constant in every language, so its
+// request and key do not depend on the language.
+const EXAMPLE_DESIGN: ElectrodeDesign | null = (() => {
+  try {
+    return validateDesign({
+      schema: 'eeg-electrode-design/1',
+      coordinate_system: 'ernie_native_mm',
+      unit: 'mm',
+      name: EXAMPLE_SOURCE.name,
+      xyz_mm: EXAMPLE_SOURCE.xyzMm,
+      region_indices: EXAMPLE_SOURCE.regionIndices,
+    });
+  } catch {
+    return null;
+  }
+})();
+const NO_PANEL_SOURCE: NearestHeadsSource = { design: null, spacing: null, problem: null };
+
 function downloadTextDataUrl(filename: string, content: string, mime: string) {
   const anchor = document.createElement('a');
   anchor.href = `data:${mime};charset=utf-8,${encodeURIComponent(content)}`;
@@ -69,8 +115,11 @@ function readImageDataUrl(file: File): Promise<string> {
 
 export function HeadPhotoPersonalizer({
   importedDesign,
+  importedSpacing,
 }: {
   importedDesign: ElectrodeDesign | null;
+  /** The coordinate page's spacing for the imported design; null while its fields are invalid (default 4 mm). */
+  importedSpacing?: SpacingMm | null;
 }) {
   const { tx, locale } = useLanguage();
   const [mode, setMode] = useState<'anthropometric' | 'photo'>('anthropometric');
@@ -105,7 +154,8 @@ export function HeadPhotoPersonalizer({
     const ctrl = new AbortController();
     readLibrary({ signal: ctrl.signal })
       .then((res) => {
-        setLibrary(res.records.filter((r) => r.status === 'completed'));
+        // An evaluation on another head is no source: its coordinates are the Ernie design it evaluated.
+        setLibrary(res.records.filter((r) => r.status === 'completed' && !r.evaluation_condition?.head_id));
         setLibraryState('ready');
       })
       .catch(() => {
@@ -145,24 +195,7 @@ export function HeadPhotoPersonalizer({
     if (!recordId) {
       if (importedSource) return importedSource;
       if (libraryState === 'loading') return null;
-      // No saved layout and no import: the labelled 16-ch frontal + bilateral ear example from the Ernie cap.
-      const compactNames = [
-        'Fp1', 'Fpz', 'Fp2', 'AF7', 'AF3', 'AF4', 'AF8', 'Fz',
-        'FT7', 'T7', 'TP7', 'P7', 'FT8', 'T8', 'TP8', 'P8',
-      ];
-      const mapByName = new Map(
-        ERNIE_MNI_MAPPING.labels.positions_mm.map((r) => [
-          String(r[0]),
-          [Number(r[1]), Number(r[2]), Number(r[3])] as Point,
-        ]),
-      );
-      const pts = compactNames.map((n) => mapByName.get(n)!).filter(Boolean);
-      return {
-        name: '16导前额+双耳周穿戴示例',
-        xyzMm: pts,
-        regionIndices: pts.map((_, i) => (i < 8 ? 0 : i < 12 ? 1 : 2)),
-        electrodeNames: compactNames,
-      };
+      return EXAMPLE_SOURCE;
     }
     if (loadedRecord?.id !== recordId || !loadedRecord.layout?.xyzMm?.length) return null;
     return {
@@ -173,6 +206,25 @@ export function HeadPhotoPersonalizer({
       electrodeNames: undefined,
     };
   }, [recordId, importedSource, libraryState, loadedRecord, locale]);
+  // The layout the nearest-heads panel evaluates: the source itself as a design, never its geometric fit, at its own
+  // spacing (the coordinate page's for an import, the record's for a saved layout, 4 mm for the example).
+  const panelSource: NearestHeadsSource = useMemo(() => {
+    if (!recordId) {
+      if (importedDesign) {
+        const spacing = importedSpacing === undefined ? DEFAULT_SPACING_MM : importedSpacing;
+        return { design: importedDesign, spacing, problem: spacing === null ? NEAREST_INVALID_SPACING : null };
+      }
+      if (libraryState === 'loading') return NO_PANEL_SOURCE;
+      return EXAMPLE_DESIGN
+        ? { design: EXAMPLE_DESIGN, spacing: DEFAULT_SPACING_MM, problem: null }
+        : { design: null, spacing: null, problem: NEAREST_INVALID_DESIGN };
+    }
+    if (loadedRecord?.id !== recordId) return NO_PANEL_SOURCE;
+    const design = tryExportDesign(loadedRecord);
+    return design
+      ? { design, spacing: layoutSpacingMm(loadedRecord), problem: null }
+      : { design: null, spacing: null, problem: NEAREST_INVALID_DESIGN };
+  }, [recordId, importedDesign, importedSpacing, libraryState, loadedRecord]);
   const sourceUnavailable =
     !activeSource &&
     (recordId ? failedId === recordId || loadedRecord?.id === recordId : libraryState === 'error');
@@ -225,6 +277,11 @@ export function HeadPhotoPersonalizer({
     ...SIDE_KEYS.filter(([k]) => !placedSide.has(k)).map(([, label]) => label),
   ];
   const photoPending = mode === 'photo' && !photoSolved;
+  // The subject the nearest heads are found for: none while a photo solve is pending.
+  const person = useMemo(
+    () => (photoPending ? null : { circumferenceMm, cephalicIndex }),
+    [photoPending, circumferenceMm, cephalicIndex],
+  );
 
   const regionColors = ['#2563eb', '#0d9488', '#d97706', '#9333ea', '#e11d48', '#0284c7'];
 
@@ -236,13 +293,13 @@ export function HeadPhotoPersonalizer({
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
         <div className="max-w-3xl">
-          <p className="lab-eyebrow">{tx('个体头型适配 · 照片标志点与三维解剖配准')}</p>
+          <p className="lab-eyebrow">{tx('个体头型几何拟合 · 头围、头长宽指数与照片标志点')}</p>
           <h2 id="head-personalizer-heading" className="mt-1 text-lg font-semibold">
-            {tx('针对具体使用者的个体化电极布局建议')}
+            {tx('按受试者头型对布局做几何拟合')}
           </h2>
           <p className="mt-1 text-sm leading-6 text-muted-foreground">
             {tx(
-              '不同头围、长圆头型（头长宽指数 CI）与颅顶曲率会让最佳电极落点产生数毫米至十余毫米偏移。上传受试者正侧面头型照片点选标志点，或直接输入头围与头型参数，即可将该实验场景的最佳布局映射为该受试者的专属三维电极坐标。',
+              '按受试者的头围、头长宽指数（CI）与颅顶高度，把布局在左右、前后和上下三个方向上缩放到受试者头型（几何拟合）。这不是基于MRI的个体解剖配准，拟合后的坐标也不会重新评分；下方“相近头模评分”给出该布局在与受试者头型最接近的头模上的评分。',
             )}
           </p>
         </div>
@@ -716,8 +773,8 @@ export function HeadPhotoPersonalizer({
             <ellipse
               cx="0"
               cy="0"
-              rx={ERNIE_CRANIAL_FRAME.breadthMm / 2}
-              ry={ERNIE_CRANIAL_FRAME.lengthMm / 2}
+              rx={ERNIE_FIT_REFERENCE.breadthMm / 2}
+              ry={ERNIE_FIT_REFERENCE.lengthMm / 2}
               fill="none"
               stroke="currentColor"
               strokeOpacity="0.3"
@@ -776,6 +833,7 @@ export function HeadPhotoPersonalizer({
         </div>
         )}
       </div>
+      <NearestHeadsPanel source={panelSource} person={person} photoMode={mode === 'photo'} />
     </section>
   );
 }

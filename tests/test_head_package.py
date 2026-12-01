@@ -73,9 +73,9 @@ def test_deep_gauge_is_a_white_matter_node_near_its_centroid():
     assert gauge == 5
 
 
-def write_package(root, mapping=None, manifest=None):
+def write_package(root, mapping=None, manifest=None, head_id="synthetic"):
     xyz, faces = sphere(80, 90)
-    directory = root / hp.package_dir("synthetic")
+    directory = root / hp.package_dir(head_id)
     directory.mkdir(parents=True, exist_ok=True)
     eligible = xyz[:, 2] > -30
     arrays = {
@@ -90,7 +90,7 @@ def write_package(root, mapping=None, manifest=None):
         (directory / name).write_bytes(deterministic_npz_bytes(value))
         files[name] = table.sha256_file(directory / name)
     (directory / "package.json").write_bytes(hp.json_bytes({
-        "schema": hp.SCHEMA, "head_id": "synthetic", "files": files, "gauge_node_one_based": 7, "dataset": {},
+        "schema": hp.SCHEMA, "head_id": head_id, "files": files, "gauge_node_one_based": 7, "dataset": {},
         "source_protocol": hp.SOURCE_PROTOCOL, "source_qa": {}, "admission": {},
         "ernie": {"bank_candidate_sha256": "c" * 64}, **(manifest or {})}))
     return faces, eligible
@@ -278,6 +278,7 @@ def test_stages_finished_by_an_equivalent_builder_version_are_reused(builder, tm
     current = builder.stage_code(stage)
     inputs = {"bank_sha256": "b", "code_sha256": current}
     assert "959eb642cf62907ef9315dc6820917ace9656bde5d83de5bdb12234f40fcc01c" in builder.SAME_STAGE_CODE[path]
+    assert "4be1d2920c0c2e8ab4aa72921671e08dbb6b3e7a1b9960e957a337e7cd3a62d0" in builder.SAME_STAGE_CODE[path]
     for earlier in builder.SAME_STAGE_CODE[path]:
         assert earlier not in current.values()
         for recorded, bank, reused in (({**current, path: earlier}, "b", True), ({**current, path: earlier}, "c", False),
@@ -444,6 +445,146 @@ def test_build_reads_target_mesh_keeps_alias_paths_and_reuses_stage_bytes(builde
     assert manifest["files"] == digests
     assert (directory / "stages.json").read_bytes() == original_stages
     assert {name: (directory / name).read_bytes() for name in hp.FILES} == originals
+
+
+PERSONAL = "personal-0123456789ab"
+
+
+def test_package_root_receives_the_package_and_names_its_inputs_under_it(builder, monkeypatch, tmp_path):
+    """--package-root P (plan 0005 slice 14): the package is written and loaded under P, the m2m folder and mesh are
+    recorded by their paths under P and the Ernie m2m folder by its path under the repository root R."""
+    simnibs = pytest.importorskip("simnibs")
+    from simnibs.mesh_tools import mesh_io
+    from types import SimpleNamespace
+
+    root = tmp_path / "root"
+    frozen_ernie(root)
+    package_root = tmp_path / "workspace/heads" / PERSONAL
+    m2m = package_root / "charm" / f"m2m_{PERSONAL}"
+    (m2m / "surfaces").mkdir(parents=True)
+    (m2m / f"{PERSONAL}.msh").write_bytes(b"frozen mesh")  # Ernie's bytes: the identity mapping, no transforms
+    central = [m2m / "surfaces" / f"{side}.central.gii" for side in ("lh", "rh")]
+    spheres = [m2m / "surfaces" / f"{side}.sphere.reg.gii" for side in ("lh", "rh")]
+    for path in [*central, *spheres]:
+        path.write_bytes(path.name.encode())
+    templates = Path(simnibs.__file__).parent / "resources/templates"
+    atlas = [(templates / f"fsaverage_surf/{side}.sphere.gii", templates / f"fsaverage_atlases/{side}.aparc_DK40.annot")
+             for side in ("lh", "rh")]
+    write_package(package_root, mapping={"reference_xyz_mm": np.zeros((64, 3)), "reference_projection_mm": np.zeros(64)},
+                  head_id=PERSONAL)
+    directory = package_root / hp.package_dir(PERSONAL)
+    with np.load(directory / "sources.npz") as archive:
+        sources = {key: archive[key] for key in archive.files}
+    sources.update(source_normals=np.zeros((4096, 3)), generation_normals=np.zeros((256, 3)))
+    (directory / "sources.npz").write_bytes(deterministic_npz_bytes(sources))
+    digests = {name: table.sha256_file(directory / name) for name in hp.FILES}
+    inputs = {
+        "scalp.npz": {"mesh_sha256": table.sha256_file(m2m / f"{PERSONAL}.msh"), "rule": "largest tag-1005 component"},
+        "admissibility.npz": {"scalp_sha256": digests["scalp.npz"], "directions": hp.ADMISSION_DIRECTION_COUNTS,
+                              "rotation_rad": hp.ADMISSION_ROTATION_RAD},
+        "sources.npz": {"central_sha256": [table.sha256_file(p) for p in central],
+                        "sphere_reg_sha256": [table.sha256_file(p) for p in spheres],
+                        "atlas_sha256": [[table.sha256_file(p) for p in pair] for pair in atlas], "protocol": hp.SOURCE_PROTOCOL},
+        "mapping.npz": {"scalp_sha256": digests["scalp.npz"], "ernie_candidates_sha256": "c", "bank_sha256": "b",
+                        "same_subject": True, "transforms_sha256": None},
+    }
+    (directory / "stages.json").write_text(json.dumps({
+        name: {"inputs": {**inputs[name], "code_sha256": builder.stage_code(name)}, "sha256": digests[name]}
+        for name in hp.FILES}))
+    mesh = SimpleNamespace(nodes=SimpleNamespace(node_number=np.array([1]), node_coord=np.zeros((1, 3))),
+                           elm=SimpleNamespace(elm_type=np.array([4]), tag1=np.array([1]),
+                                               node_number_list=np.ones((1, 4), int), nr=1,
+                                               get_tetrahedra=lambda *args: np.array([0])))
+    reads = []
+    monkeypatch.setattr(mesh_io, "read_msh", lambda path: reads.append(path) or mesh)
+    monkeypatch.setattr(hp, "deep_gauge", lambda *args: 1)
+    monkeypatch.setattr(builder.de, "checked_native_model", lambda *args, **kwargs: (None, {
+        "fallback_distance_mm": {"maximum": 0.}, "interpolation_row_sum_max_error": 0.}))
+    monkeypatch.setattr(builder.de, "source_exceptions", lambda model: [])
+    monkeypatch.setattr(builder.de, "load_bank", lambda root: ({}, {"sha256": "b"}, {"candidate_sha256": "c"}))
+    monkeypatch.setattr(builder, "reference_screen", lambda *args: (True, 5., 0.))
+    loads = []
+    load = hp.load
+    monkeypatch.setattr(hp, "load", lambda where, head: loads.append(Path(where)) or load(where, head))
+    def unexpected_recompute(*args, **kwargs):
+        pytest.fail("the finished stages under P are reused")
+    for name in ("exterior_scalp", "admissibility", "sample_sources", "map_points"):
+        monkeypatch.setattr(hp, name, unexpected_recompute)
+    args = argparse.Namespace(head_id=PERSONAL, t1=None, m2m=str(m2m), ernie_m2m="data/external/m2m_ernie",
+                              dataset="personal MRI", subject=PERSONAL, package_root=str(package_root))
+    builder.build(args, root)
+    assert reads == [str(m2m / f"{PERSONAL}.msh")]
+    assert loads == [package_root.resolve()]
+    manifest = load(package_root, PERSONAL).manifest
+    assert manifest["inputs"]["m2m"] == f"charm/m2m_{PERSONAL}"
+    assert manifest["inputs"]["mesh"] == f"charm/m2m_{PERSONAL}/{PERSONAL}.msh"
+    assert manifest["inputs"]["ernie_m2m"] == "data/external/m2m_ernie"
+    written = (directory / "package.json").read_text()
+    assert str(package_root) not in written and str(root) not in written
+    assert not (root / "results").exists() and not (root / "data/external/heads").exists()
+    # A subject folder in R is outside P: refused before any stage.
+    inside_root = root / "data/external/m2m_other"
+    inside_root.mkdir()
+    with pytest.raises(SystemExit, match="outside the repository root"):
+        builder.build(argparse.Namespace(**{**vars(args), "m2m": str(inside_root)}), root)
+
+
+@pytest.mark.parametrize("source", [["--t1", "t1.nii.gz"], ["--m2m", "m2m_x"]])
+def test_personal_head_without_a_package_root_is_refused_before_any_output(builder, monkeypatch, tmp_path, capsys, source):
+    root = tmp_path / "root"
+    ernie = frozen_ernie(root)
+    def unexpected_charm(*args, **kwargs):
+        pytest.fail("a personal head is never built in the repository root")
+    monkeypatch.setattr(builder, "run_charm", unexpected_charm)
+    args = argparse.Namespace(head_id=PERSONAL, t1="t1.nii.gz" if source[0] == "--t1" else None, t2=None,
+                              m2m=str(root / "data/external/m2m_ernie"), ernie_m2m=str(ernie),
+                              charm_resume=False, charm_forceqform=False, dataset="d", subject="s")
+    with pytest.raises(SystemExit, match="pass --package-root"):
+        builder.build(args, root)
+    for execute in ([], ["--execute"]):
+        monkeypatch.setattr(sys, "argv", ["build", "--repository-root", str(root), "--head-id", PERSONAL, *source,
+                                          "--dataset", "d", "--subject", "s", *execute])
+        with pytest.raises(SystemExit) as stopped:
+            builder.main()
+        assert stopped.value.code == builder.PERSONAL_WITHOUT_ROOT
+        assert capsys.readouterr().out == ""  # not even the plan line
+    assert not (root / "results").exists() and not (root / "data/external/heads").exists()
+    monkeypatch.setattr(sys, "argv", ["build", "--repository-root", str(root), "--package-root", str(tmp_path / "absent"),
+                                      "--head-id", PERSONAL, *source, "--dataset", "d", "--subject", "s"])
+    with pytest.raises(SystemExit) as stopped:
+        builder.main()
+    assert stopped.value.code == 2
+    assert not (tmp_path / "absent").exists()
+
+
+def test_scan_preview_reports_each_header_as_charm_judges_it(builder, monkeypatch, tmp_path, capsys):
+    nib = pytest.importorskip("nibabel")
+    affine = np.diag([1., 1., 1.2, 1.])
+    affine[:3, 3] = [-90., -126., -72.]
+    def scan(name, sform, qform_code=1):
+        image = nib.Nifti1Image(np.zeros((4, 5, 6), np.int16), affine)
+        image.set_qform(affine, code=qform_code)
+        image.set_sform(sform, code=1)
+        nib.save(image, tmp_path / name)
+        return str(tmp_path / name)
+    offset = affine.copy()
+    offset[0, 3] += 0.5
+    t1, t2 = scan("t1.nii.gz", affine), scan("t2.nii.gz", offset)
+    monkeypatch.setattr(sys, "argv", ["build", "--repository-root", str(tmp_path), "--head-id", "h1", "--t1", t1,
+                                      "--t2", t2, "--dataset", "d", "--subject", "s"])
+    assert builder.main() == 0
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [line["stage"] for line in lines] == ["plan", "scans"]
+    first, second = lines[1]["scans"]
+    assert first == {"role": "t1", "shape": [4, 5, 6], "zooms_mm": pytest.approx([1., 1., 1.2]), "datatype": "int16",
+                     "qform_code": 1, "sform_code": 1, "qform_sform_max_abs_difference": pytest.approx(0., abs=1e-6),
+                     "allclose": True}
+    assert second["role"] == "t2" and second["allclose"] is False
+    assert second["qform_sform_max_abs_difference"] == pytest.approx(0.5, abs=1e-5)
+    rows = builder.scan_headers(scan("coded.nii.gz", affine, qform_code=0), str(tmp_path / "missing.nii.gz"))
+    assert rows[0]["qform_code"] == 0 and rows[0]["allclose"] is True
+    assert rows[1]["role"] == "t2" and set(rows[1]) == {"role", "error"}
+    assert builder.scan_headers(t1, None) == [first]
 
 
 def test_every_stage_is_keyed_by_the_code_it_runs(builder):

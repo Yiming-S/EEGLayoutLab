@@ -2704,6 +2704,13 @@
             ],
             "title": "Seed Index",
             "type": "integer"
+          },
+          "head_id": {
+            "description": "Head the candidates are scored on (plan 0005 slice 15): a head package of the root or a personal head of the workspace; left out (or null) for the Ernie template head. Not with a data_prior.",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$",
+            "title": "Head Id",
+            "type": "string"
           }
         },
         "required": [

@@ -198,7 +198,8 @@ def test_open_takes_only_get(app):
 
 def test_without_the_cookie_the_api_and_the_pages_answer_401(app):
     client = loopback_client(app, authenticate=False)
-    for path in ('/api/local-compute/health', '/api/design-evaluation/health', '/api/openapi.json', '/api/nope'):
+    for path in ('/api/local-compute/health', '/api/design-evaluation/health', '/api/openapi.json', '/api/nope',
+                 '/api/personal-heads', '/api/personal-heads/personal-0123456789ab'):
         assert_error(client.get(path), 401, 'authentication_required', SESSION_EXPIRED)
     for path in ('/', '/design', '/favicon.svg', '/_next/static/chunks/app-3f2a.js', '/nope'):
         response = client.get(path)
@@ -317,6 +318,10 @@ def test_token_matches_follows_node(value):
     ('/api/robustness-studies/' + 'a' * 36 + '/start', 'Refresh the page before changing a study.'),
     ('/api/community/heartbeat', '刷新页面后重试'),
     ('/design', COMPUTE_REFUSED),
+    # Personal heads (plan 0005 slice 14) keep the default refusal: access.py does not change.
+    ('/api/personal-heads', COMPUTE_REFUSED),
+    ('/api/personal-heads/personal-0123456789ab', COMPUTE_REFUSED),
+    ('/api/personal-heads/personal-0123456789ab/scans/t1', COMPUTE_REFUSED),
 ])
 @pytest.mark.parametrize('method', ['POST', 'PATCH', 'PUT', 'DELETE'])
 def test_every_write_needs_the_csrf_token_with_the_route_message(app, path, message, method):
@@ -380,6 +385,7 @@ def test_production_host_preserves_ui_routing_and_local_api_guards(app, client):
     ('/api/local-compute', '未知计算接口'),
     ('/api/local-compute/library/' + 'A' * 64, '未知计算接口'),
     ('/api/design-evaluation/heads/x', '未知设计评价接口'),
+    ('/api/design-evaluation/head-measurements/x', '未知设计评价接口'),
     ('/api/source-reception/unknown', '未知源实验接口'),
     ('/api/electrode-editor/unknown', 'Unknown editor endpoint'),
     ('/api/local-compute/jobs', 'Unknown queue endpoint'),

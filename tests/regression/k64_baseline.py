@@ -302,7 +302,9 @@ def consistency(check: Consistency, captured: dict[str, dict[str, Any]]) -> tupl
     return report, failures
 
 
-CODE_TREES = ('src', 'scripts', 'configs', 'contracts')
+# examples (plan 0005 slice 16): test_examples_match_expected reads the root's examples/expected.json, so a stale
+# copy without example 4 would compare nothing for it; run outputs (examples/outputs) are left out.
+CODE_TREES = ('src', 'scripts', 'configs', 'contracts', 'examples')
 
 
 def _tree_digests(base: Path) -> dict[str, str]:
@@ -310,14 +312,18 @@ def _tree_digests(base: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     for tree in CODE_TREES:
         for path in sorted((base / tree).rglob('*')):
+            relative = path.relative_to(base)
+            if relative.parts[:2] == ('examples', 'outputs'):
+                continue
             if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc':
-                out[str(path.relative_to(base))] = hashlib.sha256(path.read_bytes()).hexdigest()
+                out[str(relative)] = hashlib.sha256(path.read_bytes()).hexdigest()
     return out
 
 
 def code_mismatch(root: Path) -> list[str]:
-    """Files of ``src``, ``scripts``, ``configs`` and ``contracts`` that differ between this checkout and
-    ``root``. Workers run the root's own scripts, so a regression run is meaningful only when this is empty."""
+    """Files of ``src``, ``scripts``, ``configs``, ``contracts`` and ``examples`` (not its ``outputs``) that differ
+    between this checkout and ``root``. Workers run the root's own scripts and the examples test reads the root's
+    ``examples/expected.json``, so a regression run is meaningful only when this is empty."""
     here, there = _tree_digests(REPO), _tree_digests(root)
     return sorted(name for name in set(here) | set(there) if here.get(name) != there.get(name))
 

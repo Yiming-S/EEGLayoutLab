@@ -14,6 +14,15 @@ and the identity slice 1's scientific context (``identity.design_context``); the
 ``R/results/v2/design_evaluation_jobs/<key>/`` with ``<uuid>/request.json`` (``{request, identity}``, before the
 spawn), ``<uuid>/job.json`` (the view with ``stderr``, at the end) and, for a completed result, ``cache.json``
 (``{key, identity, result, result_sha256, finished_at}``), whose bytes enter the reception v2 keys (B14).
+
+Personal heads (plan 0005 slice 14, Python only): given the workspace's ``PersonalHeadDirectory``
+(``personal_heads``), the identity resolves a personal ``head_id`` through it (``identity.design_context``), and the
+worker of such a request is ``scripts/personal_head_evaluation.py --head-root <P>`` (``PERSONAL_WORKER_SCRIPT``), P
+being resolved again when the worker starts: a head deleted or no longer ready meanwhile fails the job with
+``该个人头模不在此工作区或尚未构建完成``. Every other request spawns as before. A personal job's texts (its messages, the
+worker's error and stderr) name the workspace W only as ``workspace:`` (``private_text``), as its identity rows do: a
+worker that fails on a file of the head's folder (an ``OSError`` once the folder is gone) would otherwise carry W's
+absolute path into R's ``job.json``, the queue and a study.
 """
 from __future__ import annotations
 
@@ -28,18 +37,21 @@ import uuid
 from ..schemas import jsjson
 from . import nodepath
 from .design_result import normalize_design_request, same, validate_design_result
-from .identity import UNDEFINED, _js_string, _same, design_context, js_truthy, to_number
+from .identity import UNDEFINED, IdentityError, _js_string, _same, design_context, js_truthy, to_number
 from .integrity import InputIntegrity
+from .personal_heads import NOT_READY, PersonalHeadDirectory, is_personal, private_text
 from .radius import RadiusJobError, iso_time
 from .records import RecordStore, error_code, node_message
 from .runtime import installed_environment
 from .slot import ExecutionSlot, InstallationLock
 from .worker import WorkerError, start_worker
 
-__all__ = ['DesignJobs', 'DesignJob', 'DesignJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'TIMEOUT_MS',
-           'MAX_OUTPUT_BYTES', 'JOB_LIMIT', 'RUNNING']
+__all__ = ['DesignJobs', 'DesignJob', 'DesignJobError', 'WORKER_SCRIPT', 'PERSONAL_WORKER_SCRIPT', 'WORKER_ENV',
+           'TIMEOUT_MS', 'MAX_OUTPUT_BYTES', 'JOB_LIMIT', 'RUNNING']
 
 WORKER_SCRIPT = 'scripts/design_evaluation.py'
+# Plan 0005 slice 14: the worker of an evaluation on a personal head of the workspace.
+PERSONAL_WORKER_SCRIPT = 'scripts/personal_head_evaluation.py'
 # The worker's threads: one, as the identity says (``threads: 1``), added to the service's own environment.
 WORKER_ENV = {'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1',
               'VECLIB_MAXIMUM_THREADS': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
@@ -165,6 +177,8 @@ class DesignJobs:
       whose context it computes again, as Node's adapter passes the request.
     - ``clock`` (``Date.now()`` in milliseconds), ``random_uuid`` and ``spawn`` (``jobs.worker``'s hook) replace the
       time, the job identifiers and the process for tests, as Node's ``spawnProcess`` does.
+    - ``personal_heads`` (plan 0005 slice 14): the workspace's personal heads; without ``inputs`` the integrity then
+      also resolves ``workspace:`` rows against the workspace.
     """
 
     record_kind = 'design'
@@ -173,15 +187,19 @@ class DesignJobs:
     def __init__(self, root: str, python: str, *, spawn: Optional[Callable] = None, timeout_ms: float = TIMEOUT_MS,
                  context: Optional[Callable[[Any], Any]] = None, store: Optional[RecordStore] = None,
                  execution_slot: Optional[ExecutionSlot] = None, inputs: Optional[InputIntegrity] = None,
-                 clock: Optional[Callable[[], float]] = None, random_uuid: Optional[Callable[[], str]] = None):
+                 clock: Optional[Callable[[], float]] = None, random_uuid: Optional[Callable[[], str]] = None,
+                 personal_heads: Optional[PersonalHeadDirectory] = None):
         self.root = nodepath.resolve(root)
+        self.personal_heads = personal_heads
         self.store = store if store is not None else RecordStore(self.root)
         self.execution_slot = execution_slot if execution_slot is not None else ExecutionSlot(
             InstallationLock(self.root))
         self.spawn = spawn
         self.timeout_ms = timeout_ms
         self.context_override = context
-        self.inputs = inputs if inputs is not None else InputIntegrity(self.root, installed_environment(self.root))
+        self.inputs = inputs if inputs is not None else InputIntegrity(
+            self.root, installed_environment(self.root),
+            workspace=personal_heads.path if personal_heads is not None else None)
         self.jobs: dict[str, DesignJob] = {}
         self.active: Optional[DesignJob] = None
         self.submitting = False
@@ -206,7 +224,7 @@ class DesignJobs:
         return await call(self._scientific_context, request)
 
     def _scientific_context(self, request: Any) -> dict:
-        context = design_context(self.root, self.python, self.inputs, request)
+        context = design_context(self.root, self.python, self.inputs, request, personal=self.personal_heads)
         return {'identity': context.identity, 'admission': context.admission, 'key': context.key}
 
     def view(self, job: DesignJob) -> dict:
@@ -244,6 +262,16 @@ class DesignJobs:
     def worker_input(self, job: DesignJob) -> Any:
         """``workerInput(j)``: what the worker reads on stdin."""
         return job.request
+
+    def private_text(self, job: DesignJob, text: Any) -> Any:
+        """Plan 0005 slice 14: for a job on a personal head, ``text`` with the workspace's absolute path (as configured
+        and real) written ``workspace:`` (``<W>/heads/<id>/x`` becomes ``workspace:heads/<id>/x``, the spelling of the
+        identity's rows); any other job's text, and a value that is not a string, unchanged."""
+        if not isinstance(text, str) or self.personal_heads is None:
+            return text
+        if not is_personal(job.request.get('head_id') if isinstance(job.request, Mapping) else None):
+            return text
+        return private_text(self.personal_heads, text)
 
     # --- Lookups and submits --------------------------------------------------------------------------------------
 
@@ -389,24 +417,36 @@ class DesignJobs:
             if _same(kind, 'progress') and not job.cancel_reason:
                 number = to_number(event.get('progress', UNDEFINED))
                 job.progress = max(job.progress, min(0.99, number if js_truthy(number) else 0))
-                job.message = _js_string(event.get('message', UNDEFINED))
+                job.message = self.private_text(job, _js_string(event.get('message', UNDEFINED)))
             if _same(kind, 'result'):
                 job.terminal = event.get('result', UNDEFINED)
             if _same(kind, 'error'):
-                job.worker_error = _js_string(event.get('message', UNDEFINED))
+                job.worker_error = self.private_text(job, _js_string(event.get('message', UNDEFINED)))
 
         def on_stderr(text: str) -> None:
-            job.stderr = text
+            job.stderr = self.private_text(job, text)
 
         def on_error(error: WorkerError) -> None:
-            job.worker_error = error.message
+            job.worker_error = self.private_text(job, error.message)
 
         def on_stop(reason: str) -> None:
             job.cancel_reason, job.status, job.message = reason, 'cancelling', '正在停止计算'
 
+        args = ['-u', nodepath.join(self.root, self.script_name or WORKER_SCRIPT)]
+        head_id = job.request.get('head_id') if isinstance(job.request, Mapping) else None
+        if is_personal(head_id):
+            # The head's folder, resolved again: it may have been deleted since the context was computed.
+            try:
+                if self.personal_heads is None:
+                    raise IdentityError(NOT_READY)
+                folder = await asyncio.to_thread(self.personal_heads.directory, head_id)
+            except Exception as error:  # noqa: BLE001 - the job fails with the resolver's message
+                self.finish(job, 'failed', node_message(error))
+                return
+            args = ['-u', nodepath.join(self.root, PERSONAL_WORKER_SCRIPT), '--head-root', folder]
         try:
             worker = await start_worker(
-                self.python, ['-u', nodepath.join(self.root, self.script_name or WORKER_SCRIPT)], cwd=self.root,
+                self.python, args, cwd=self.root,
                 env={**os.environ, **WORKER_ENV}, input=self.worker_input(job), timeout=self.timeout_ms / 1000,
                 max_output_bytes=MAX_OUTPUT_BYTES, on_event=on_event, on_stderr=on_stderr, on_error=on_error,
                 on_stop=on_stop, on_close=lambda code, signal: self.close(job, code), spawn=self.spawn)
@@ -449,8 +489,9 @@ class DesignJobs:
         completed; for a result progress 1 and the ``cache.json`` value with ``finished_at``) happens now; the
         returned task publishes ``cache.json``, then writes ``job.json``, then clears ``active``, releases the
         permit and calls the ``finish_callbacks``. A failed write makes the job ``failed`` with
-        ``结果保存失败：<Node's message>`` (``job.json`` is not written when ``cache.json`` failed)."""
-        job.status, job.message = status, message
+        ``结果保存失败：<Node's message>`` (``job.json`` is not written when ``cache.json`` failed). A personal job's
+        message goes through ``private_text``."""
+        job.status, job.message = status, self.private_text(job, message)
         if status != 'completed':
             job.result = None
         cache = None

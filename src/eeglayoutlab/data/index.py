@@ -245,7 +245,7 @@ def load_index(path: pathlib.Path) -> DataIndex:
 
 
 def examples_packages(root: Optional[pathlib.Path] = None) -> tuple[str, ...]:
-    """The packages needed for all three examples: default set plus the eleven heads of example 3."""
+    """The packages needed for every example: the default set plus the eleven heads of example 3."""
     heads_file = (root / 'examples/03-cross-head/heads.json') if root is not None else None
     if heads_file is not None and heads_file.is_file():
         try:

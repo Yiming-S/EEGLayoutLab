@@ -37,9 +37,19 @@ export function withRecordLabel<T extends SavedSummary>(record: T, labels: Label
   return label ? { ...record, record_label: label } : record;
 }
 
+/**
+ * How long a library read may take. The service's first listing after a start reads every saved record (about 0.1 s
+ * for each design evaluation), which passes apiJson's 15 s default on a root with a few hundred evaluations, so
+ * every page's first read failed until a reload; later listings take under a second.
+ */
+export const LIBRARY_TIMEOUT_MS = 60_000;
+
 /** `GET /api/local-compute/library` with the labels joined to its records. */
 export async function readLibrary(options: ApiOptions = {}): Promise<LocalLibrary> {
-  const [library, labels] = await Promise.all([apiJson<LocalLibrary>('/api/local-compute/library', options), readRecordLabels(options.signal)]);
+  const [library, labels] = await Promise.all([
+    apiJson<LocalLibrary>('/api/local-compute/library', { ...options, timeoutMs: options.timeoutMs ?? LIBRARY_TIMEOUT_MS }),
+    readRecordLabels(options.signal),
+  ]);
   return Array.isArray(library?.records) ? { ...library, records: library.records.map(record => withRecordLabel(record, labels)) } : library;
 }
 

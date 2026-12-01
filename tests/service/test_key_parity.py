@@ -463,7 +463,9 @@ def test_real_root_radius_key_parity(tmp_path):
     its directory's exactly when the record is current (the library's ``compatible``).
 
     Plan 0005 slice 9 (decision K8): a stored request with ``min_spacing_mm`` is Python's alone. Node refuses it as
-    an unknown field; Python's identity is formed for it."""
+    an unknown field; Python's identity is formed for it. Slice 15: a stored head search is Python's alone too; its
+    identity needs the native interpreter and the head (``test_head_search_identity.py``), so Node's refusal alone is
+    checked here."""
     stored = {}
     directory = Path(REAL_ROOT) / 'results/v2/local_app_jobs'
     for entry in sorted(directory.iterdir()) if directory.is_dir() else ():
@@ -477,7 +479,8 @@ def test_real_root_radius_key_parity(tmp_path):
     spaced = {f'real/default/stored-{key}' for key, request in stored.items() if _spacing_request(request)}
     for case in cases:
         if case['id'] in spaced:  # K8: Node refuses the field; Python's identity is checked alone.
-            assert not node[case['id']]['ok'] and radius_outcome(case)['ok'], case['id']
+            assert not node[case['id']]['ok'], case['id']
+            assert case['request'].get('head_id') is not None or radius_outcome(case)['ok'], case['id']
             continue
         assert radius_outcome(case) == node_outcome(node[case['id']]), case['id']
     assert stored and all(node[f'real/default/stored-{key}']['ok'] for key in stored
@@ -488,10 +491,11 @@ def test_real_root_radius_key_parity(tmp_path):
 
 
 def _spacing_request(request: Any) -> bool:
-    """Whether a request names a minimum spacing other than 4 mm (plan 0005 slice 9, K8) or a seed index other than 0
-    (slice 12, K7), which only Python takes."""
+    """Whether a request names a minimum spacing other than 4 mm (plan 0005 slice 9, K8), a seed index other than 0
+    (slice 12, K7) or a head (slice 15), which only Python takes."""
     return isinstance(request, dict) and (request.get('min_spacing_mm') not in (None, 4)
-                                          or request.get('seed_index') not in (None, 0))
+                                          or request.get('seed_index') not in (None, 0)
+                                          or request.get('head_id') is not None)
 
 
 def _spacing_record(record: Any) -> bool:

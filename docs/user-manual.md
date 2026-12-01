@@ -6,13 +6,13 @@ This manual covers every feature of **EEGLayoutLab** across both the interactive
 
 ## 1. Overview and end-to-end research workflow
 
-Many BCI, sleep, ambulatory, forehead, and peri-auricular (ear-EEG) applications do not aim to replicate a whole-head 64-channel cap; instead, developers optimize electrode placement for a specific experimental paradigm, target cortical network, and wearable form factor. EEGLayoutLab provides scenario-driven digital simulation on realistic finite-element head models (SimNIBS subject **Ernie**, plus 11 cross-subject validation heads), treating whole-head `standard64` strictly as a **100% physical normalization ruler** rather than a universal pass/fail threshold while supporting EEG/fMRI functional priors, individual head-photo personalization, and S/M/L wearable hardware tolerance CAD analysis.
+Many BCI, sleep, ambulatory, forehead, and peri-auricular (ear-EEG) applications do not aim to replicate a whole-head 64-channel cap; instead, developers optimize electrode placement for a specific experimental paradigm, target cortical network, and wearable form factor. EEGLayoutLab provides scenario-driven digital simulation on realistic finite-element head models (SimNIBS subject **Ernie**, plus 11 cross-subject validation heads), treating whole-head `standard64` strictly as a **100% physical normalization ruler** rather than a universal pass/fail threshold while supporting EEG/fMRI functional priors, geometric fit of layouts to individual heads, and S/M/L wearable hardware tolerance CAD analysis.
 
 ![End-to-end six-stage research workflow map from layout creation and coordinate import to stress-testing, signal simulation, and offline project deliveries](images/research-workflow-map.svg)
 
 Every workflow in the browser and on the command line shares the **same request normalization, scientific provenance hash, and result cache**:
 
-1. **Design, Personalize, or Import (`/design`, `/coordinates`)**: Search for optimal `8, 12, 16, 24, 32, 48, or 64` channel layouts under EEG/fMRI task priors, import 10-05 / BIDS / MNI / `.elc` / `.sfp` coordinates, or morph any `8–64` channel layout onto an individual's 3D head geometry via anthropometric sliders and front/lateral head-photo landmarks.
+1. **Design, Personalize, or Import (`/design`, `/coordinates`)**: Search for optimal `8, 12, 16, 24, 32, 48, or 64` channel layouts under EEG/fMRI task priors, import 10-05 / BIDS / MNI / `.elc` / `.sfp` coordinates, or geometrically fit any `8–64` channel layout to an individual head from circumference, cephalic index or front/side photo landmarks and score the layout on the three nearest head models.
 2. **Refine or Select Subsets (`/electrodes`, `/channels`)**: Relocate or disable individual electrodes on a saved layout of 8 to 64 electrodes and re-score, or select `K`-channel subsets directly from empirical EEG recording covariances.
 3. **Compare & Rank (`/library`, `/decision`)**: Rank candidate layouts by multi-objective Pareto dominance, adjust the **Scenario Reference Line (`τ`)** (`35%` light wearable, `60%` targeted ROI, `85%` dense array) without recomputing, and run side-by-side Scheme A vs. Scheme B comparisons.
 4. **Stress-Test & Size Hardware (`/coordinates`, `/robustness`)**: Evaluate layouts under spatially correlated noise, skull-conductivity mismatch (`skull_x0.5`, `skull_x2`), cross-session dropout/impedance/cap re-placement, multi-case batch studies (`noise_seeds`, `grid_displacements`, 11 `heads`), and adult `S / M / L` head-tier spring-plunger tolerance CAD analysis.
@@ -49,7 +49,7 @@ Understanding the nine anatomical scalp masks and the three core retention metri
 
 ### Placement domains and anatomical region codes
 
-When designing a regional layout, you constrain where patch centers and electrodes may sit on the admissible Ernie scalp mesh (`4,847` candidate vertices with at least `4 mm` inter-electrode spacing):
+When designing a regional layout, you constrain where patch centers and electrodes may sit on the admissible Ernie scalp mesh (`4,847` candidate vertices; the minimum electrode spacing is `4 mm` by default and can be set to `6–12 mm`, see below):
 
 - **Whole Scalp (`whole_surface` / `whole_scalp_free`)**: Patches may be placed anywhere on the admissible scalp surface.
 - **Low-Hair Scalp (`low_hair` / `low_hair_free`)**: Restricts placement to forehead and peri-auricular / low-hair regions suitable for wearable headbands or ear-EEG patches.
@@ -86,7 +86,7 @@ Open **Findings → Total-Area Study** to inspect the 30-condition fixed-area ca
    - `standard64` itself is the reference, not a candidate. With **Show the standard 64 reference** (on by default), the plot draws a dashed line on each axis whose `standard64` value is fixed (`100%` for the three relative scores, `64` electrodes), a hollow diamond where two such lines meet, and the table a **Standard 64 reference (not ranked)** row. P90, area and the robustness objectives get no reference, because their `standard64` values differ by record. Records of `standard64` itself are counted in a note and never ranked.
 2. Click **View layout** on any row to open its dedicated **Layout Page (`/layout`)**:
    - **3D Head Stage**: Drag to orbit, scroll to zoom, toggle between candidate electrodes (colored by region) and the faint `standard64` reference positions, and inspect cortical ROI surfaces.
-   - **All Evaluations of One Geometry**: If the same 64 coordinates have been evaluated under nominal Ernie, correlated noise, skull conductivity scenarios, or other heads, all evaluations are grouped cleanly on one page—nominal Ernie first—with direct action buttons to **Compare**, **Edit Electrodes**, **Simulate Signals**, or **Create Robustness Study**.
+   - **All Evaluations of One Geometry**: If the same coordinates (8–64 electrodes) have been evaluated under nominal Ernie, correlated noise, skull conductivity scenarios, or other heads, all evaluations are grouped cleanly on one page—nominal Ernie first—with direct action buttons to **Compare**, **Edit Electrodes**, **Simulate Signals**, or **Create Robustness Study**.
 
 ## 5. Designing regional layouts (`Layout → Region Design`)
 
@@ -95,7 +95,7 @@ Use **Layout → Region Design (`/design`)** to discover optimal electrode place
 1. **Choose region count (`1, 2, 3, 4, or 6`), placement mode, and channel quota**: Pick **Whole Scalp**, **Low-Hair**, or **Preset Masks** (for example `2` regions on `AL` + `AR`, or `3` regions on `PL` + `PR` + `FM`), and choose **Equal split per region** (default) or **Adaptive cross-region quota** (`R >= 2`, keeping at least 4 anchor electrodes per region).
 2. **Set per-region geodesic radius cap (`15–80 mm`, step `5 mm`), channel count (`K`), and search objective**:
    - Adjust the maximum geodesic radius per patch (e.g., `20–45 mm`) and choose **Lower-tail minimax** (default) or **Subspace-info composite**.
-   - Choose total electrodes `K` from **`8, 12, 16, 24, 32, 48, or 64`** (default `64`). Notably, under tight patch caps (`25–35 mm`), `24` or `32` well-placed electrodes often match or exceed `64` crowded electrodes on out-of-sample localization retention while halving hardware channels.
+   - Choose total electrodes `K` from **`8, 12, 16, 24, 32, 48, or 64`** (default `64`). Notably, under tight patch caps (`25–35 mm`), `24` or `32` well-placed electrodes often match or exceed `64` crowded electrodes on out-of-sample localization retention while halving hardware channels, at one search seed. Localization varies between search seeds (for example `40.0–44.1%` for `24` electrodes at `45 mm` over seeds `0–2`), so compare layouts over several seeds (see [Validation scope](validation.md#layouts-of-8-to-64-electrodes-plan-0005)).
    - Under **Electrode diameter and minimum spacing**, enter your electrode's **diameter** and the **edge gap** to keep between neighbours (`0–12 mm`, step `0.5 mm`). The search then keeps every pair of electrode centres at least the smallest available spacing (`4, 6, 8, 10 or 12 mm`) not below their sum apart. Leave both fields empty for the default `4 mm`; the presets **Spacing 8 mm**, **Spacing 10 mm** and **Spacing 12 mm** fill in example dry-electrode values (a diameter of `6`, `8` or `10 mm` plus a `2 mm` gap) to adjust to your hardware. At a spacing other than `4 mm`, the page lists each region's capacity before a run (the electrodes a construction placed and an upper bound no region can exceed): a request above an upper bound is refused and **Start search** is disabled, and a request between the two bounds may run without finding a complete layout. When every region alone has room for its share, the request may still end without a layout, because the regions also keep the spacing between them and their common radius shrinks when they come close. Increase the radius, lower `K` or reduce the spacing. The record and its title keep the spacing (for example `… · 16 channels · Minimum spacing 10 mm`), and the electrode editor, coordinate evaluations of that layout and its robustness studies use it.
    - Next to the minimum spacing, **Search seed** takes `0 (default)` to `9`. The seed sets the search's random start and its localization-noise realization: seed `0` is the search of before, with the same request, layout and scores bit for bit (this version changed the search code, so a search saved by an earlier version is computed once more and its new record names the new code), and any other seed is a separate search saved as its own record. Its title names the seed (for example `… · 16 channels · Search seed 2`), the page address keeps it (`&seed=2`), and reopening the record restores it. Running the same settings at a few seeds shows how much one search varies; a sweep (below) does this for you.
 3. **Optional noise model, cognitive paradigm preset, or EEG / fMRI prior**: Keep default independent sensor noise (`iid`), choose spatially correlated noise (`spatial_10`, `spatial_20`, `spatial_40`), or generate an `eeg-data-prior/1` cortical prior directly in the browser from cognitive scenario presets (SSVEP occipital, SMR motor imagery, frontal working memory, bilateral auditory/sleep ear-EEG), MNI152 activation peak coordinates, binary NIfTI-1 (`.nii` / `.nii.gz`) statistical volumes, or recorded-EEG fits.
@@ -117,6 +117,16 @@ A **sweep** runs the same radius search for every combination of the values you 
 
 The selected sweep is kept in the page address (`&sweep=<id>`), so a reload or a shared link reopens it.
 
+### Search on another head (`/design`)
+
+Next to the noise model and the data prior, **Head model** chooses the head a search scores its layouts on: **Ernie template head (default)**, a head package of your installation (`ernie_xh` and the IXI heads, as **Robustness Studies** lists them), or a personal head built from MRI that is ready in this workspace, listed by its name with the tag **personal head** (*Python service only*).
+
+- **What it does.** The search keeps Ernie's candidate positions, regions, radius and spacing rule, maps the candidates onto the chosen head and scores every layout there with the head's own lead fields, package sources and mapped standard64 reference: the cross-head protocol of **Scores on the nearest heads**. The saved layout stays in Ernie coordinates, so the 3D view, the layout page, exports, re-evaluation and studies take it like any other layout. A head search takes about 8–15 s; it never reuses the warm search process.
+- **Candidates kept per region.** Candidates that land more than 10 mm from the head's scalp, or on vertices the head does not admit, are dropped, and so are a few ear-region candidates whose mapping would bring two of them closer than three quarters of the minimum spacing. The result lists **Candidate positions kept per region** (kept, on Ernie, share). A region that keeps fewer candidates than the electrodes it must hold, or less than 80% of its Ernie candidates, refuses the search with a message naming the head and the region; nothing is saved.
+- **Comparing with Ernie.** Scores on another head follow the cross-head protocol and are not comparable with a search on the Ernie template head. For the fair comparison, search on `ernie_xh`. As on Ernie, the localization score of the search and that of a later evaluation of its layout on the same head differ, since each draws its own noise.
+- **Limits.** Data priors apply to the Ernie template head only: with another head chosen, a data prior runs nothing and the page says so. Layout sweeps run on Ernie only. A layout searched on another head is not offered to the electrode editor or to signal simulation, which evaluate on Ernie, on the layout page or in a project. **Calculation settings and limits** names the chosen head in place of the Ernie head.
+- **Records.** A head search is its own record, titled with its head (for example `… · 8 channels · Head model: ixi002`). The layout list keeps it apart from the Ernie search of the same settings, and the Pareto comparison (and `eeglayoutlab pareto`) groups it with the evaluations on that head. Records name a personal head by its id, never by its name. The page address keeps the head (`&head=ixi002`), and reopening the record restores it. A record on a personal head of another workspace stays listed but cannot be reused there.
+
 ## 6. Importing custom coordinates and editing electrodes
 
 ![Coordinate import, landmark ICP registration, scalp-node-table evaluation, export formats, and recorded EEG prior/subset pipelines](images/coordinate-and-eeg-pipeline.svg)
@@ -126,7 +136,7 @@ The selected sweep is kept in the page address (`&sweep=<id>`), so a reload or a
 Evaluate any existing cap, CAD layout, or digitized montage registered to the Ernie head model (requires `scalp-node-table` or SimNIBS; see [Coordinate file interface](coordinate-file-interface.md) for exact file schemas):
 
 1. **Select input file(s)** — five formats are accepted directly in the browser and via `eeglayoutlab design`:
-   - **10-05 label list (`.tsv` / `.csv` / `.txt`)**: 64 standard 10-05 names (legacy aliases `T3/T4/T5/T6` automatically map to `T7/T8/P7/P8`), with an optional region column.
+   - **10-05 label list (`.tsv` / `.csv` / `.txt`)**: 8 to 64 standard 10-05 names (legacy aliases `T3/T4/T5/T6` automatically map to `T7/T8/P7/P8`), with an optional region column.
    - **BIDS pair (`*_electrodes.tsv` + `*_coordsystem.json`)**: Supports Ernie native millimeters (`ernie_native_mm`), MNI template space (`MNI152NLin2009bAsym` / `fsaverage` nonlinear surface transfer), or **digitized subject head frames** containing fiducial landmarks (`NAS` / `LPA` / `RPA`, aligned via 500-iteration similarity ICP).
    - **MNE-Python montage (`.elc`)** or **EEGLAB montage (`.sfp`)** with explicit unit declaration (`mm`, `cm`, or `m`).
    - **Design JSON (`eeg-electrode-design/1`)** or **Importable layout CSV / Reproducibility bundle**.
@@ -135,7 +145,7 @@ Evaluate any existing cap, CAD layout, or digitized montage registered to the Er
    - Electrode names and coordinate-source metadata are saved privately in `<workspace>/annotations/electrode-names/` so your custom labels persist across sessions without changing numerical cache keys.
 3. **Choose evaluation condition**: Run **Evaluate** (or **Position-offset perturbation**) with configurable jitter radius (`mm`, default `6 mm`), random seed (`42`), optional noise model, skull conductivity (`skull_x0.5` / `skull_x2`), or cross-session robustness (dropout, contact-impedance spread, and cap re-placement; `standard/1` for 64 electrodes, `standard/2` for 8–63). Imported coordinates take an electrode diameter and edge gap as on Region Design (default `4 mm`); a saved layout keeps the spacing it was searched or evaluated at. Points closer than that spacing are refused, offset trials closer than it are rejected without scores, and a cross-head evaluation requires `0.75` of it on the other head.
 4. **Export in standard neuroinformatics formats**: Download your design as Ernie native BIDS, MNI BIDS, MNE `.elc`, EEGLAB `.sfp`, CSV, 2D publication SVG/PNG layout figure, or full reproducibility JSON bundle.
-5. **Individual head-photo & anthropometric personalization**: In the **Individual Head Personalization** panel on `/coordinates`, select any `8–64` channel layout, adjust subject head circumference (`50–63 cm`), cephalic index (`CI`), and crown height—or upload front and lateral head photos to mark 5 surface landmarks (`Nz`, `Iz`, `LPA`, `RPA`, `Cz`)—and export personalized 3D subject coordinates (`eeg-personalized-montage/1` CSV/JSON).
+5. **Geometric fit to an individual head**: In the head geometric fit panel on `/coordinates`, select any `8–64` channel layout and set the subject's head circumference (slider `50.0–63.5 cm`), cephalic index (`CI`, slider `70–89`) and crown height (`114–150 mm`). Alternatively, upload a front and a side photo, click seven points (left tragus, right tragus and top of the head on the front photo; nasion, inion, tragus and top of the head on the side photo) and type a tape circumference (`480–650 mm`); a photo solution outside CI `67–92` or crown height `112–152 mm` is refused. The layout is scaled along three axes. This is a geometric fit, not an MRI-based anatomical registration. The fitted coordinates can be exported (`eeg-personalized-montage/1` CSV/JSON) but are not scored. **Scores on the nearest heads** evaluates the layout itself on the three head models whose circumference and CI are closest to the subject's and, for reference, on `ernie_xh`, Ernie under the same cross-head protocol; the production Ernie score of the coordinate evaluation samples other sources and is not directly comparable with these rows (see [Model and metrics](model-and-metrics.md#head-measurements-and-nearest-heads)).
 
 ### Electrode Editor (`Layout → Electrode Editor`, `/electrodes`)
 
@@ -168,6 +178,41 @@ To run a multi-case forward study:
    - **`heads`**: Projects and evaluates the layout across up to 11 anatomical head packages (`ernie_xh` + 10 `ixi*` subjects; install via `eeglayoutlab data install --examples`).
 3. Click **Save draft**, then **Start study**. Each case runs through the shared workspace queue and archives an immutable snapshot under `<workspace>/studies/<id>/snapshots/`. If you stop `eeglayoutlab serve` mid-batch, reopen `/robustness` next time and click **Resume study**—completed cases are reused immediately.
 4. Once finished, inspect case-by-case status (including any geometry-rejected trials on extreme shifts) and empirical Type-7 quantiles (**Median**, **P10**, **P90**) across all three retention metrics.
+
+### Personal head from MRI (`/robustness`)
+
+The **Personal heads (MRI)** card on `/robustness` builds a head model of your own subject from a T1-weighted MRI (a T2-weighted scan is optional) on this computer. Once ready, the head can be evaluated on its own and joins **`heads`** studies beside the packaged heads.
+
+**Build requirements.** The card lists them with a mark each; **Check again** reads them anew. A build or a resume starts only when all of them hold:
+
+- **macOS**, and on Apple silicon **Rosetta 2** (SimNIBS's bundled tools are x86_64): `softwareupdate --install-rosetta --agree-to-license`.
+- The **SimNIBS 4.6.0 runtime** with charm: `python3 scripts/setup_local.py`.
+- **Ernie's MNI transforms**: the complete `m2m_ernie` folder of the SimNIBS example dataset v4.1 (a download of about 1.1 GB that the installation does not include) at `data/external/simnibs4_examples/m2m_ernie`, with `toMNI/Conform2MNI_nonl.nii.gz`. It maps the reference layout onto the new head.
+- **At least 48 GiB of available memory**, counted as Activity Monitor counts it (total memory less app, wired and compressed memory). charm peaks at 34–38 GB; close other programs if the row fails.
+- **At least 6 GiB free** on the workspace's disk (a finished head takes about 2 GiB).
+- **No spaces** in the paths of the workspace or the runtime: charm cannot handle them.
+
+A service started in cache-only mode cannot build personal heads.
+
+**Building a head.**
+
+1. Enter a name and click **New personal head**. The name (1–80 characters) is only shown in this workspace; you can rename the head at any time.
+2. Choose the **T1** file (required) and, if you have one, the **T2** file. Each is a single `.nii` or `.nii.gz` file of at most 1 GiB: a 3-D image, 64–1024 voxels along each axis, voxel sizes 0.3–2.0 mm, at least 100 mm along each axis (the whole head), spatial units in millimetres. Convert `.hdr/.img` pairs to one `.nii.gz` file first. The card shows each stored scan's name, dimensions, voxel size and data type; scans can be replaced, and the T2 removed, until the build starts.
+3. Click **Start the build**. The stages are **Checking the scans**, **charm segmentation and mesh** (about 35 min), **Head package** (3–4 min), **Scalp-node table** (15–25 min) and **Verification**: about 55–70 min in all. The card shows the stage, the step, the percentage and the elapsed time, and refreshes every 2 seconds while a build runs.
+
+- **The scan check** applies charm's own header rule. A qform and sform that differ only by rounding are accepted and the build uses `--forceqform` (the ready head says so); a `qform_code` of 0 or a larger difference returns the head to its draft with a message, so that you can fix the header in imaging software and upload the scan again.
+- **One build at a time**: one per workspace and one per computer, across workspaces. Evaluations and searches keep running beside it.
+- **Cancel the build** stops it within about 20 seconds. A failed or cancelled build keeps its files and shows **Resume the build**. A failure shows its stage, its message and, on request, the end of the English log. charm's finished work is reused where it can be (an interrupted segmentation reruns charm, about 35 min); the table starts again. If the service stops during a build, the head is marked failed (cancelled, if you had cancelled it) and is not restarted on its own; resume it when you are ready.
+
+**A ready head** shows its placeable scalp vertices, the largest source fallback, the reference layout's minimum spacing, its head circumference and cephalic index, and the disk it takes. It cannot be changed: to rebuild it, delete it and create a new one.
+
+- **Evaluate the current layout on this head** scores the study layout prepared above (8 to 64 electrodes, at its minimum spacing) on the personal head and, beside it, on Ernie's cross-head package `ernie_xh`, under the conditions the nearest-heads panel uses (independent noise, default conductivities, seed 42, displacement radius 6 mm).
+- In a **`heads`** study the ready personal heads follow the packaged heads in each case's head list, named by their label and tagged *personal head*. A personal head can only be used in the workspace that built it.
+- Names are for display only. Requests, study exports and result records name a personal head by its id (`personal-` and 12 hexadecimal digits), never by its name.
+
+**Privacy.** The scans, charm's output and the scalp mesh identify a face. They stay in `<workspace>/heads/<id>/` and never leave this computer. The result library keeps only an evaluation's scores and the head's id: no name, file name, path or image.
+
+**Deleting** a head removes it and all its files: the scan copies, charm's output, the head package and the scalp-node table. This cannot be undone. Your original scan files elsewhere are untouched, and evaluation records already in the result library are kept. A running build must be cancelled first. A workspace keeps at most 20 personal heads.
 
 ## 8. Simulating cortical signals (`Analysis → Signal Simulation`, `/reception`)
 
@@ -232,7 +277,7 @@ Use **Workspace → Research Projects (`/projects`)** to curate paper figures, s
 
 ## 11. Command-line automation quick reference
 
-Every scientific operation can be scripted headlessly without Node.js or a browser (full option details in [Command line](command-line.md); in a source checkout prefix `eeglayoutlab` with `.venv/bin/`):
+Every scientific operation can be scripted headlessly without Node.js or a browser (full option details in [Command line](command-line.md); in a source checkout prefix `eeglayoutlab` with `.venv/bin/`). A refused request is reported with the service's own message, which is in Chinese (for example `failed: 搜索种子编号只支持0–9的整数`); the run writes `<name>.error.json` and exits with status 1.
 
 | Subcommand | Purpose | Typical example |
 | --- | --- | --- |
@@ -240,7 +285,7 @@ Every scientific operation can be scripted headlessly without Node.js or a brows
 | `doctor` | Inspect installation health (`--smoke` runs real calc check) | `eeglayoutlab doctor --smoke` |
 | `serve` | Launch local web service (`--no-browser`, `--cache-only`) | `eeglayoutlab serve ~/my-workspace --no-browser` |
 | `data` | Manage model data packages (`list`, `install`, `verify`, `compose`, `remove`) | `eeglayoutlab data install scalp-node-table` |
-| `design` | Convert 10-05, BIDS (native/MNI/landmarks), `.elc`, `.sfp`, CSV, or 64-channel balanced search run into `DESIGN.json` | `eeglayoutlab design cap64.elc --regions 4 --out cap64.json` |
+| `design` | Convert 10-05, BIDS (native/MNI/landmarks), `.elc`, `.sfp`, CSV, or a search run (8–63 channels, or 64 balanced) into `DESIGN.json` | `eeglayoutlab design cap64.elc --regions 4 --out cap64.json` |
 | `export` | Export `DESIGN.json` or any `8–64` channel search `.result.json` to `bids`, `mni`, `mne` (`.elc`), `eeglab` (`.sfp`), or 2D `svg` | `eeglayoutlab export search.result.json --format svg --out-dir figs/` |
 | `search` | Run regional radius search from JSON request(s) or inline `--regions`/`--radius`/`--mode` flags | `eeglayoutlab search --regions 2 --radius 30 --mode preset --masks AL,AR --electrodes 24 --out-dir runs/` |
 | `evaluate` | Evaluate or perturb `DESIGN.json` / request JSONs | `eeglayoutlab evaluate --design cap64.json --radius 6 --seed 42 --out-dir runs/` |
@@ -249,7 +294,7 @@ Every scientific operation can be scripted headlessly without Node.js or a brows
 | `eeg-summary` | Compute privacy-preserving band covariance summaries from raw EEG | `eeglayoutlab eeg-summary sub-*.vhdr --band 8,13 --out-dir cov/` |
 | `prior` | Fit regional cortical source & noise prior from covariance summaries | `eeglayoutlab prior cov/ --out alpha-prior.json` |
 | `channels` | Compare greedy vs 10-20 vs random `K`-channel subsets (+ SVG plot) | `eeglayoutlab channels cov/ --counts 8,16,32 --out sub.json --figure sub.svg` |
-| `examples run` | Reproduce the 3 benchmark examples against `examples/expected.json` | `eeglayoutlab examples run --skip-cross-head` |
+| `examples run` | Reproduce the four examples against `examples/expected.json`; `--skip-cross-head` runs 1, 2 and 4 | `eeglayoutlab examples run --skip-cross-head` |
 
 ### End-to-end CLI recipe (from 10-05 labels to evaluation, Pareto table, and MNE/SVG export)
 
@@ -267,6 +312,22 @@ eeglayoutlab export /tmp/standard64.json --format mne --out-dir /tmp/exports
 eeglayoutlab export /tmp/standard64.json --format mni --out-dir /tmp/exports/mni
 eeglayoutlab export /tmp/standard64.json --format svg --labels yes --out-dir /tmp/exports
 ```
+
+### 8-electrode CLI recipe (example 4)
+
+```sh
+# 1. Search an 8-electrode layout in the two ear regions (AL + AR) at 35 mm
+eeglayoutlab search examples/04-eight-channel/search.json --out-dir /tmp/k8
+
+# 2. Turn the search run into a design and write its BIDS files
+eeglayoutlab design /tmp/k8/search.result.json --name "compact 8 electrodes 35 mm" --out /tmp/k8/design.json
+eeglayoutlab export /tmp/k8/design.json --format bids --out-dir /tmp/k8/files
+
+# 3. Evaluate it with session robustness for 8–63 electrodes
+eeglayoutlab evaluate --design /tmp/k8/design.json --radius 6 --seed 42 --robustness standard/2 --out-dir /tmp/k8
+```
+
+`standard/2` removes 1 and 2 of the 8 electrodes at random (8 and 16 of the reference's 64) and lists every single removal in `/tmp/k8/request.result.json`.
 
 ## 12. Frequently asked questions (FAQ)
 

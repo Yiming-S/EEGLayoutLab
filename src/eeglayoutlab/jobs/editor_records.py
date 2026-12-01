@@ -240,15 +240,18 @@ def parents(library: Any) -> list[dict]:
     """``await parents()``: the library summaries (``Library.list()`` order) of completed strict-area and radius
     layouts without a noise model whose full record (``Library.get``) has ``layout.regionPatchVertexIndices``:
     Node's 64-electrode layouts and, since plan 0005 slice 7, radius layouts searched with an ``electrode_count`` and
-    no data prior whose record has that many points (8 to 63). ``library`` is a ``jobs.library.Library``; its errors
-    propagate, as Node's do. The listing refreshes the library once and each record is then read without another
-    refresh (Node refreshes on every ``get``; the rows are the same unless the store changes during the call)."""
+    no data prior whose record has that many points (8 to 63); since slice 15 never a search on another head.
+    ``library`` is a ``jobs.library.Library``; its errors propagate, as Node's do. The listing refreshes the library
+    once and each record is then read without another refresh (Node refreshes on every ``get``; the rows are the same
+    unless the store changes during the call)."""
     rows = []
     for summary in library.list()['records']:
         count = _opt(summary.get('request', UNDEFINED), 'electrode_count')
         if (not _same(summary.get('status', UNDEFINED), 'completed')
                 or summary.get('dataset_id', UNDEFINED) not in _PARENT_DATASETS
                 or js_truthy(_opt(summary.get('request', UNDEFINED), 'noise_model'))
+                # Plan 0005 slice 15: a search on another head was scored there; the editor scores on Ernie.
+                or js_truthy(_opt(summary.get('request', UNDEFINED), 'head_id'))
                 or (js_truthy(count) and (not _k_count(count)
                                           or js_truthy(_opt(summary.get('request', UNDEFINED), 'data_prior'))))):
             continue

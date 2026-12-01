@@ -19,6 +19,14 @@ stream, which Node refuses as an unknown field (K2): an integer 0 to 9 (``1.0`` 
 accepted and dropped, so every request of before keeps its canonical form and key; 1 to 9 is kept as the last key,
 after ``min_spacing_mm``; anything else is refused with ``SEED_INDEX_VALUE``, checked right after the spacing.
 
+Plan 0005 slice 15 adds ``head_id``, the head the search scores its candidates on (an R head or a personal head of the
+workspace), which Node refuses as an unknown field (K2): a string of at most 40 characters of the head-id pattern
+(``[a-z0-9]+(?:[_-][a-z0-9]+)*``), else ``HEAD_ID_VALUE``. Absent and ``null`` are dropped, so every request of before
+keeps its canonical form and key; a head is kept as the last key, after ``seed_index``, and checked right after the
+seed index. A ``data_prior`` with a head is refused with ``HEAD_DATA_PRIOR`` (decision K12; the worker's text,
+``compact_eeg.workflows.head_search``, which the service does not import). A sweep never takes a head
+(``radius_sweep``).
+
 ``submitted_request`` is what the service keys and computes (plan 0005, decision K6): the canonical request with its
 preset ``mask_codes`` in catalog order (``MASK_CODES``), repeats kept, so PR+PL and PL+PR are one request. This is
 the one place where the service departs from Node, which keeps the order as given. ``normalize_request`` keeps the
@@ -27,9 +35,10 @@ request already in catalog order keeps its key.
 """
 from __future__ import annotations
 
+import re
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
 
 from . import jsjson
 from . import options as _options  # SPACING_DESCRIPTION, SEED_INDEX_DESCRIPTION: not messages of this module
@@ -42,6 +51,7 @@ __all__ = [
     'RadiusSearchRequest', 'normalize_request', 'submitted_request', 'in_catalog_order', 'canonical', 'MASK_CODES',
     'REGION_COUNTS', 'RADII_MM', 'MODES', 'ELECTRODE_COUNTS', 'SPACINGS_MM', 'NONDEFAULT_SPACINGS_MM',
     'DEFAULT_SPACING_MM', 'SPACING_VALUE', 'request_spacing_mm', 'NONDEFAULT_SEED_INDICES', 'SEED_INDEX_VALUE',
+    'HEAD_ID_VALUE', 'HEAD_DATA_PRIOR', 'head_id_or_none',
 ]
 
 # Node's MASK_CODES (local-compute-server.mjs), compared by tests/test_schema_parity.py.
@@ -54,7 +64,7 @@ MIN_ADAPTIVE_REGION_ELECTRODES = 4
 RADII_MM = tuple(range(15, 81, 5))
 MODES = ('whole_surface', 'low_hair', 'preset')
 FIELDS = ('region_count', 'radius_mm', 'mode', 'mask_codes', 'noise_model', 'data_prior', 'allocation_mode',
-          'objective_mode', 'electrode_count', 'min_spacing_mm', 'seed_index')
+          'objective_mode', 'electrode_count', 'min_spacing_mm', 'seed_index', 'head_id')
 
 # Node's messages, verbatim.
 NOT_OBJECT = '配置必须是JSON对象'
@@ -78,6 +88,10 @@ RADIUS = '半径须为15–80 mm，步长5 mm'
 MODE = '不支持的区域模式'
 PRESET_MASKS = '该组合的细分解剖掩膜尚未建立；请选择已支持的耳后、耳周、前额或眶周代理区域'
 FREE_MASKS = '自由中心模式不接受指定掩膜'
+# Plan 0005 slice 15 (Python only): the head of a search on another head.
+HEAD_ID_VALUE = '头模编号无效'
+HEAD_DATA_PRIOR = '数据先验只用于Ernie模板头；在其他头模上搜索只用面积先验'
+_HEAD_ID = re.compile('[a-z0-9]+(?:[_-][a-z0-9]+)*')
 
 
 # --- Node's rules ----------------------------------------------------------------
@@ -186,6 +200,16 @@ def _electrode_count(value: Any, region_count: int, allocation_mode: str | None)
     return None if total == 64 else total
 
 
+def head_id_or_none(value: Any) -> str | None:
+    """A head id (a string of at most 40 characters of the head-id pattern), or ``None`` when absent or ``null``;
+    anything else raises ``ValueError(HEAD_ID_VALUE)``."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > 40 or not _HEAD_ID.fullmatch(value):
+        raise ValueError(HEAD_ID_VALUE)
+    return value
+
+
 def request_spacing_mm(request: Any) -> int:
     """The minimum spacing of a canonical radius request: its ``min_spacing_mm``, else 4."""
     value = request.get('min_spacing_mm') if isinstance(request, dict) else None
@@ -213,12 +237,17 @@ def normalize_request(value: Any) -> dict[str, Any]:
     spacing = spacing_or_none(value.get('min_spacing_mm'))
     # Plan 0005 slice 12: checked after the spacing; index 0 is dropped as 4 mm is, and a seed is always the last key.
     seed = seed_index_or_none(value.get('seed_index'))
+    # Plan 0005 slice 15: checked after the seed index; a head is always the last key and never takes a data prior.
+    head = head_id_or_none(value.get('head_id'))
+    if head is not None and prior:
+        raise ValueError(HEAD_DATA_PRIOR)
     options = {**({'noise_model': noise_model} if noise_model else {}), **({'data_prior': prior} if prior else {}),
                **({'allocation_mode': allocation_mode} if allocation_mode else {}),
                **({'objective_mode': objective_mode} if objective_mode else {}),
                **({'electrode_count': electrode_count} if electrode_count else {}),
                **({'min_spacing_mm': spacing} if spacing else {}),
-               **({'seed_index': seed} if seed else {})}
+               **({'seed_index': seed} if seed else {}),
+               **({'head_id': head} if head is not None else {})}
     if not jsjson.is_integer(radius_mm) or jsjson.to_number(radius_mm) not in RADII_MM:
         raise ValueError(RADIUS)
     if not (isinstance(mode, str) and mode in MODES):
@@ -279,6 +308,10 @@ class RadiusSearchRequest(BaseModel):
         default=None, json_schema_extra=_absent_default, description=_options.SPACING_DESCRIPTION)
     seed_index: Annotated[Literal[NONDEFAULT_SEED_INDICES], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
         default=None, json_schema_extra=_absent_default, description=_options.SEED_INDEX_DESCRIPTION)
+    head_id: Annotated[str, StringConstraints(strict=True, max_length=40, pattern=r'^[a-z0-9]+(?:[_-][a-z0-9]+)*$')] = Field(
+        default=None, json_schema_extra=_absent_default, description=(
+            'Head the candidates are scored on (plan 0005 slice 15): a head package of the root or a personal head of '
+            'the workspace; left out (or null) for the Ernie template head. Not with a data_prior.'))
 
     @model_validator(mode='before')
     @classmethod
@@ -304,6 +337,8 @@ class RadiusSearchRequest(BaseModel):
             out['min_spacing_mm'] = self.min_spacing_mm
         if self.seed_index is not None:
             out['seed_index'] = self.seed_index
+        if self.head_id is not None:
+            out['head_id'] = self.head_id
         return out
 
 

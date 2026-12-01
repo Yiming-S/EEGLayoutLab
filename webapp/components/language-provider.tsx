@@ -25,8 +25,8 @@ export function LanguageProvider({ initialLocale, children }: { initialLocale: L
     document.documentElement.lang = locale;
     const description = document.querySelector('meta[name="description"]');
     description?.setAttribute('content', locale === 'en'
-      ? 'Design scenario-driven 8–64 channel EEG layouts with fMRI/EEG priors, individual head personalization, and wearable hardware sizing simulations.'
-      : '结合实验范式、EEG/fMRI功能先验、个体头型配准与硬件尺码公差，对8–64导脑电电极布局进行有限元数字仿真寻优。');
+      ? 'Design scenario-driven 8–64 channel EEG layouts with fMRI/EEG priors, geometric fit to individual heads, and wearable hardware sizing simulations.'
+      : '结合实验范式、EEG/fMRI功能先验、个体头型几何拟合与硬件尺码公差，对8–64导脑电电极布局进行有限元数字仿真寻优。');
   }, [locale]);
   useEffect(() => {
     const restore = window.setTimeout(() => {

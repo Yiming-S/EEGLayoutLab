@@ -355,9 +355,11 @@ def reception_electrode_count(record: Any) -> Optional[int]:
 
 def assert_independent_noise_parent(record: Any) -> None:
     """``assertIndependentNoiseParent(record)``: signal simulation keeps independent noise; layouts searched under
-    another noise model or data prior, and evaluations under another condition, are refused."""
+    another noise model or data prior, and evaluations under another condition, are refused; since plan 0005 slice 15
+    also a search on another head (its scores are that head's)."""
     request = _opt(record, 'request')
     if (js_truthy(_opt(request, 'noise_model')) or js_truthy(_opt(request, 'data_prior'))
+            or js_truthy(_opt(request, 'head_id'))
             or js_truthy(_opt(record, 'evaluation_condition'))):
         raise ReceptionError(NOISE)
 

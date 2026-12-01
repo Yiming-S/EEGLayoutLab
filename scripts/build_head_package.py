@@ -16,12 +16,25 @@ root is refused; link it under the root instead.
     # existing m2m folder (Ernie under the cross-head protocol)
     .runtime/simnibs-4.6.0/bin/python scripts/build_head_package.py --head-id ernie_xh \\
         --m2m data/external/simnibs4_examples/m2m_ernie --dataset "SimNIBS example dataset v4.1" --subject ernie --execute
-    # new subject: charm first (1-2 h, peak 34-38 GB RAM; run one at a time)
+    # new subject: charm first (about 35 min, 33-39 measured; peak 34-38 GB RAM; run one at a time)
     .runtime/simnibs-4.6.0/bin/python scripts/build_head_package.py --head-id ixi002 \\
         --t1 IXI002-Guys-0828-T1.nii.gz --t2 IXI002-Guys-0828-T2.nii.gz --dataset IXI --subject IXI002-Guys-0828 --execute
+    # personal head (plan 0005 slice 14; the service runs this in the workspace's W/heads/<id> folder P)
+    .runtime/simnibs-4.6.0/bin/python scripts/build_head_package.py --repository-root R --package-root P \\
+        --head-id personal-0123456789ab --t1 P/inputs/t1.nii.gz --t2 P/inputs/t2.nii.gz \\
+        --dataset "personal MRI" --subject personal-0123456789ab --execute
 
 The scalp-node table is built afterwards with
-``scripts/build_scalp_node_table.py --head <head-id> --jobs 4 --execute``.
+``scripts/build_scalp_node_table.py --head <head-id> --jobs 3 --execute`` (about 10 GiB per worker, so about
+30 GiB; every published head was built with 3 workers and ``--block-size 8``), for a personal head with
+``--repository-root P``.
+
+With ``--package-root P`` (an existing directory) the package is written to ``P/results/v2/heads/<id>/``, charm
+works in ``P/charm`` instead of ``R/data/external/heads/<id>``, and package.json names the m2m folder and mesh by
+their paths under P; the Ernie m2m folder, the forward bank and the configuration stay in the repository root R.
+A head id starting with ``personal-`` is refused without it, so nothing in R is ever named so. The preview of a
+build from scans (``--t1`` without ``--execute``) also reports each scan's header as charm will judge it: its
+qform and sform codes and whether the two matrices are ``np.allclose`` with charm's tolerances.
 """
 from __future__ import annotations
 
@@ -62,8 +75,11 @@ STAGE_CODE = {"scalp.npz": ("src/compact_eeg/workflows/head_package.py",),
 SAME_STAGE_CODE = {"scripts/build_head_package.py": frozenset({
     "f19914806fb2c40a5885838834ddd4e5b15afa5ccc26bbae16436a4a862e611e",  # 0.2.0: recorded input paths with links followed
     "959eb642cf62907ef9315dc6820917ace9656bde5d83de5bdb12234f40fcc01c",  # input aliases and preflight only; same stage arrays
+    "4be1d2920c0c2e8ab4aa72921671e08dbb6b3e7a1b9960e957a337e7cd3a62d0",  # --package-root and the scans preview only; same stage arrays
 })}
 CHARM_LABELS = Path("label_prep/tissue_labeling_upsampled.nii.gz")  # written after the MNI warps
+PERSONAL_PREFIX = "personal-"
+PERSONAL_WITHOUT_ROOT = "personal heads are built in their workspace folder; pass --package-root"
 LICENSES = {"IXI": {"license": "CC BY-SA 3.0", "url": "https://brain-development.org/ixi-dataset/",
                     "attribution": "IXI dataset, https://brain-development.org/ixi-dataset/"}}
 
@@ -165,6 +181,32 @@ def charm_plan(stages, inputs, m2m_exists, mesh_sha256, labels_ready, registered
     return ("resume" if labels_ready and not registered else "rerun"), asserted
 
 
+def scan_headers(t1, t2):
+    """Each scan's header as charm judges it (charm_main._check_q_and_s_form): qform_code 0 is refused, and the qform
+    and sform matrices must be np.allclose with rtol 1e-5 and atol 1e-6 unless --forceqform. A scan nibabel cannot
+    read is reported with its error."""
+    import math
+    import nibabel as nib
+    rows = []
+    for role, path in (("t1", t1), ("t2", t2)):
+        if not path:
+            continue
+        try:
+            image = nib.load(str(path))
+            header = image.header
+            qform, sform = image.get_qform(), image.get_sform()
+            difference = float(np.max(np.abs(np.asarray(qform, float) - np.asarray(sform, float))))
+            rows.append({"role": role, "shape": [int(v) for v in image.shape],
+                         "zooms_mm": [float(v) for v in header.get_zooms()[:3]],
+                         "datatype": image.get_data_dtype().name,
+                         "qform_code": int(header["qform_code"]), "sform_code": int(header["sform_code"]),
+                         "qform_sform_max_abs_difference": difference if math.isfinite(difference) else None,
+                         "allclose": bool(np.allclose(qform, sform, rtol=1e-5, atol=1e-6))})
+        except Exception as error:  # noqa: BLE001 - reported per scan; the service refuses the build
+            rows.append({"role": role, "error": str(error)})
+    return rows
+
+
 def charm_manifest_inputs(charm):
     """package.json fields describing how the charm folder was obtained."""
     return {"charm_resumed": bool(charm["operator_asserted"]), "charm_action": charm["action"],
@@ -241,17 +283,22 @@ def run_charm(head_id, t1, t2, work, stages, save_stages, resume_requested, forc
 def build(args, root):
     started = time.perf_counter()
     head_id = hp.check_head_id(args.head_id)
+    # A personal head's package, charm folder and recorded paths live under its own root P (plan 0005 slice 14).
+    package_root = Path(args.package_root).resolve() if getattr(args, "package_root", None) else None
+    if head_id.startswith(PERSONAL_PREFIX) and package_root is None:
+        raise SystemExit(PERSONAL_WITHOUT_ROOT)
+    out_root = package_root or root
     ernie_m2m = Path(os.path.abspath(root / args.ernie_m2m))
     recorded_ernie = recorded_path(root, ernie_m2m)
     if not args.t1:
         m2m = Path(os.path.abspath(args.m2m))
-        recorded_path(root, m2m)
+        recorded_path(out_root, m2m)
     # Refuse unusable reference inputs before creating output or starting a long charm run.
     if not ernie_m2m.is_dir() or not (ernie_m2m / "ernie.msh").is_file():
         raise SystemExit(f"--ernie-m2m must name an existing m2m folder containing ernie.msh: {ernie_m2m}")
     if sha256_file(ernie_m2m / "ernie.msh") != json.loads((root / "configs/ernie_fem_point_pilot.json").read_text())["mesh_sha256"]:
         raise SystemExit("The Ernie m2m folder is not the frozen Ernie head")
-    directory = root / hp.package_dir(head_id)
+    directory = out_root / hp.package_dir(head_id)
     directory.mkdir(parents=True, exist_ok=True)
     stage_path = directory / "stages.json"
     stages = json.loads(stage_path.read_text()) if stage_path.is_file() else {}
@@ -259,14 +306,14 @@ def build(args, root):
         stage_path.write_text(json.dumps(stages, indent=1))
     inputs = {}
     if args.t1:
-        m2m = run_charm(head_id, args.t1, args.t2, root / "data/external/heads" / head_id, stages, save_stages, args.charm_resume,
-                        args.charm_forceqform)
+        work = package_root / "charm" if package_root is not None else root / "data/external/heads" / head_id
+        m2m = run_charm(head_id, args.t1, args.t2, work, stages, save_stages, args.charm_resume, args.charm_forceqform)
         inputs["t1_sha256"] = stages["charm"]["inputs"]["t1_sha256"]
         if args.t2:
             inputs["t2_sha256"] = stages["charm"]["inputs"]["t2_sha256"]
     # The subject name belongs to the target folder; the recorded path keeps the user's alias.
     mesh_path = m2m / f"{m2m.resolve().name.removeprefix('m2m_')}.msh"
-    paths = {"m2m": recorded_path(root, m2m), "mesh": recorded_path(root, mesh_path), "ernie_m2m": recorded_ernie}
+    paths = {"m2m": recorded_path(out_root, m2m), "mesh": recorded_path(out_root, mesh_path), "ernie_m2m": recorded_ernie}
     central = [m2m / "surfaces" / f"{side}.central.gii" for side in ("lh", "rh")]
     spheres = [m2m / "surfaces" / f"{side}.sphere.reg.gii" for side in ("lh", "rh")]
     import simnibs
@@ -398,7 +445,7 @@ def build(args, root):
     tmp = directory / "package.json.tmp"
     tmp.write_bytes(hp.json_bytes(manifest))
     os.replace(tmp, directory / "package.json")
-    package = hp.load(root, head_id)
+    package = hp.load(out_root, head_id)
     emit(stage="published", head_id=head_id, package_sha256=package.manifest_sha256, gauge=gauge,
          table_vertices=int(len(hp.table_vertices(package))), seconds=round(time.perf_counter() - started, 1),
          mapping=manifest["mapping"], source_qa=manifest["source_qa"]["fallback_distance_mm"])
@@ -407,6 +454,9 @@ def build(args, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repository-root", default=str(SOURCE_ROOT))
+    parser.add_argument("--package-root", help="an existing folder that receives results/v2/heads/<id>/ and the charm "
+                                               "folder (a personal head's folder in the workspace); the Ernie inputs "
+                                               "stay in the repository root")
     parser.add_argument("--head-id", required=True)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--m2m", help="existing SimNIBS m2m folder under the repository root (a link there is fine)")
@@ -426,10 +476,17 @@ def main():
     args = parser.parse_args()
     if (args.charm_resume or args.charm_forceqform) and not args.t1:
         parser.error("--charm-resume and --charm-forceqform apply to charm builds (--t1)")
+    if args.head_id.startswith(PERSONAL_PREFIX) and not args.package_root:
+        raise SystemExit(PERSONAL_WITHOUT_ROOT)
     root = Path(args.repository_root).resolve()
+    if args.package_root and not Path(args.package_root).is_dir():
+        parser.error("--package-root must name an existing folder")
+    out_root = Path(args.package_root).resolve() if args.package_root else root
     hp.check_head_id(args.head_id)
-    emit(stage="plan", head_id=args.head_id, output=str(root / hp.package_dir(args.head_id)),
+    emit(stage="plan", head_id=args.head_id, output=str(out_root / hp.package_dir(args.head_id)),
          charm=bool(args.t1), execute=args.execute)
+    if args.t1 and not args.execute:
+        emit(stage="scans", scans=scan_headers(args.t1, args.t2))
     if args.execute:
         build(args, root)
     return 0

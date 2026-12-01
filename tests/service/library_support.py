@@ -719,11 +719,15 @@ def spacing_row(row: Any) -> bool:
     """Whether a library or catalog row is a Python-only layout, as helpers/key-parity.mjs ``spacingLayoutIds`` reads
     it: one at a minimum spacing of 6 to 12 mm (plan 0005 slice 9, K8), a search's by its request's
     ``min_spacing_mm``, an evaluation's by its ``spacing_mm``, or a search at a seed index of 1 to 9 (its request's
-    ``seed_index``, slice 12, K7). Node loads none of them."""
+    ``seed_index``, slice 12, K7), or a search on another head (its request's ``head_id``, slice 15). Node loads none
+    of them."""
     if not isinstance(row, dict):
         return False
     request = row.get('request')
     if isinstance(request, dict) and request.get('min_spacing_mm') in (6, 8, 10, 12):
+        return True
+    head = request.get('head_id') if isinstance(request, dict) else None
+    if row.get('dataset_id') == 'cache' and isinstance(head, str) and head != '':
         return True
     seed = request.get('seed_index') if isinstance(request, dict) else None
     if isinstance(seed, (int, float)) and not isinstance(seed, bool) and float(seed).is_integer() and 1 <= seed <= 9:

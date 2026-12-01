@@ -1,7 +1,7 @@
 import type { SavedSummary } from './local-library';
 import { scenarioPresetFor } from './scenario-presets.ts';
 import { recordSpacingLabel } from './spacing.ts';
-import { requestSeedIndex, seedLabel } from './local-compute.ts';
+import { requestHead, requestSeedIndex, seedLabel } from './local-compute.ts';
 import { allocationModeLabel, conductivityScenarioLabel, dataPriorLabel, electrodeCountLabel, noiseModelLabel, objectiveModeLabel } from '../contracts/scientific-options.mjs';
 
 // Display vocabulary only: preserve calculation keys, record IDs and raw data.
@@ -77,8 +77,16 @@ export function recordObjectiveLabel(record: SavedSummary) {
 export function recordElectrodeLabel(record: SavedSummary) {
   return record.request?.electrode_count ? electrodeCountLabel(record.request.electrode_count) : '';
 }
-/** The non-default evaluation conditions of a saved coordinate evaluation, one label each. */
+/**
+ * The non-default evaluation conditions of a saved coordinate evaluation, one label each; a radius search on another
+ * head (plan 0005 slice 15) is labelled with its head as evaluations are (`头模：ixi002`). The library shows a personal
+ * head by its id: its label is the workspace's and never enters a record (decision L1).
+ */
 export function recordConditionLabels(record: SavedSummary): string[] {
+  if (record.dataset_id === 'cache') {
+    const head = requestHead(record.request);
+    return head ? [`头模：${head}`] : [];
+  }
   const condition = record.dataset_id === 'design_evaluation' ? record.evaluation_condition : undefined;
   if (!condition) return [];
   return [

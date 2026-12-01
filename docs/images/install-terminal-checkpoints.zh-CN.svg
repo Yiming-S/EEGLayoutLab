@@ -29,7 +29,7 @@
     <text x="54" y="14" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="700" fill="#BFDBFE">2 · 真机自检</text>
     <text x="122" y="14" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#FAF9F5">$ eeglayoutlab doctor --smoke</text>
     <text x="122" y="36" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#4ADE80">[ OK ] Base model data: ready (21/21 files) · [ OK ] Scalp-node table: ready</text>
-    <text x="122" y="56" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#4ADE80">[ OK ] Smoke calculation passed: Examples 1 &amp; 2 matched expected.json within 1e-6</text>
+    <text x="122" y="56" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" fill="#4ADE80">[ OK ] Smoke calculation passed: Examples 1, 2 &amp; 4 matched expected.json within 1e-6</text>
   </g>
 
   <line x1="58" y1="312" x2="1062" y2="312" stroke="#27272A" />

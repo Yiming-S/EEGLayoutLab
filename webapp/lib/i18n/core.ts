@@ -39,6 +39,10 @@ export function retentionTerminology(text: string): string {
   const protectedText = text.replace(/\b(?:PL|PR|AL|AR|FL|FM|FR|OL|OR)(?:\s*[,+]\s*(?:PL|PR|AL|AR|FL|FM|FR|OL|OR))+\b/g, (codes) => {
     regions.push(codes);
     return `\uE010${regions.length - 1}\uE011`;
+  }).replace(/\b(?:PL|PR|AL|AR|FL|FM|FR|OL|OR)(?=\s*区)/g, (code) => {
+    // A single code before 区 ("AR区", "AR 区") names a region, as in the service's capacity and head-search refusals.
+    regions.push(code);
+    return `\uE010${regions.length - 1}\uE011`;
   });
   // "AR/VR" (augmented reality) is not the threshold abbreviation.
   const threshold = /(?<!VR\s*\/\s*)\bAR\b(?!\s*\/\s*VR)/g;

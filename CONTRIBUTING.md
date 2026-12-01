@@ -17,8 +17,8 @@ Git contains application source, display assets, configuration, documentation an
 | Tier | Inputs and scope | Commands |
 | --- | --- | --- |
 | Fast | Source, packaged browser assets and synthetic fixtures; no external scientific bundle or native runtime | Commands below; also `.github/workflows/checks.yml` on Linux x86_64 and macOS arm64 |
-| Data | Verified default data packages (`base` + `scalp-node-table`) composed into a clean checkout | `.github/workflows/data.yml` on Linux x86_64 and macOS arm64 (`data verify`, `data compose`, `pytest -m data_bundle`, real-root key parity and examples 1–2) |
-| Package | Locally built `cortech` and `eeglayoutlab` conda packages installed into a fresh environment outside any checkout | `.github/workflows/package.yml` on Linux x86_64 and macOS arm64 (`rattler-build`, `data install --examples`, `data verify` and examples 1–3) |
+| Data | Verified default data packages (`base` + `scalp-node-table`) composed into a clean checkout | `.github/workflows/data.yml` on Linux x86_64 and macOS arm64 (`data verify`, `data compose`, `pytest -m data_bundle`, real-root key parity and examples 1, 2 and 4) |
+| Package | Locally built `cortech` and `eeglayoutlab` conda packages installed into a fresh environment outside any checkout | `.github/workflows/package.yml` on Linux x86_64 and macOS arm64 (`rattler-build`, `data install --examples`, `data verify` and examples 1–4, or 1, 2 and 4 with `skip_cross_head`) |
 | Native | Qualified Python/SimNIBS environment and native inputs | Environment check plus integration with `--native` (manual on Apple Silicon macOS) |
 | Browser | Running `eeglayoutlab serve --cache-only` and Chrome on precomputed fixtures | `.github/workflows/browser.yml` (`scripts/build-browser-fixtures.mjs`, viewer checks and cache-only bilingual workflows); live v2/cancellation checks manual |
 

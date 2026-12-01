@@ -9,13 +9,16 @@ the robustness studies (``routes.studies``, which, like Node's study middleware,
 ``/api/robustness-studies`` before the other API routes and answer as that middleware does), the research projects
 and their deliveries (``routes.projects``, which claim every path under ``/api/projects`` next, as Node's project
 middleware does), the radius sweeps (``routes.sweeps``, plan 0005 slice 11, Python only, which claim every path
-under ``/api/radius-sweeps`` after them), the record labels of the workspace (``routes.record_labels``, which the
-Node host does not have) and, for every request format, a diagnostic endpoint that returns the canonical request.
+under ``/api/radius-sweeps`` after them), the personal heads (``routes.personal_heads``, plan 0005 slice 14, Python
+only, which claim every path under ``/api/personal-heads`` after the sweeps), the record labels of the workspace
+(``routes.record_labels``, which the Node host does not have) and, for every request format, a diagnostic endpoint
+that returns the canonical request.
 
 The ASGI lifespan starts the job services (``routes.compute.ComputeHost``: the workspace queue in
 ``W/.eeglayoutlab`` with its restart rules and recovery, the radius search, the execution slot, then the studies in
-``W/studies`` with their restart recovery, the projects in ``W/projects`` and the radius sweeps in ``W/sweeps``) and
-stops them on shutdown in Node's order; a queue file that cannot be used fails the startup
+``W/studies`` with their restart recovery, the projects in ``W/projects``, the radius sweeps in ``W/sweeps`` and the
+personal heads in ``W/heads``) and stops them on shutdown in Node's order (a personal head's build first: its process
+group is killed and the build recorded as interrupted); a queue file that cannot be used fails the startup
 (``lifespan.startup.failed``) and stays as it was.
 
 The transport follows the route that serves the Node host's job submissions (``communityMiddleware`` in
@@ -259,6 +262,7 @@ class Service:
     def __init__(self, config: ServiceConfig):
         from .access import AccessControl
         from .routes.compute import ComputeHost
+        from .routes.personal_heads import PersonalHeadRoutes
         from .routes.projects import ProjectRoutes
         from .routes.studies import StudyRoutes
         from .routes.sweeps import SweepRoutes
@@ -270,6 +274,7 @@ class Service:
         self.studies = StudyRoutes(self.compute)
         self.projects = ProjectRoutes(self.compute)
         self.sweeps = SweepRoutes(self.compute)
+        self.personal_heads = PersonalHeadRoutes(self.compute)
         self.static = StaticExport(config.static_dir)
         self.docs = DocsSite(config.docs_dir)
         self.access = AccessControl(self._route, config.tokens, config.port)
@@ -282,6 +287,8 @@ class Service:
             await self.projects(scope, receive, send)
         elif self.sweeps.claims(path):
             await self.sweeps(scope, receive, send)
+        elif self.personal_heads.claims(path):
+            await self.personal_heads(scope, receive, send)
         elif path.startswith('/api/'):
             await self.api(scope, receive, send)
         elif path == '/docs' or path.startswith('/docs/'):

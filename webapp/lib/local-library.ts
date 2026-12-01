@@ -64,7 +64,7 @@ export const MIN_SIMULATION_ELECTRODES = 8;
 /**
  * Whether signal simulation takes the record, as the service lists them (`/api/source-reception/layouts`): a completed
  * layout searched or evaluated under the default protocol (independent noise, no data prior, no other evaluation
- * condition) of 8 to 64 electrodes (plan 0005 slice 8). A search's layout has the count its request names (64 without
+ * condition, on Ernie: a search on another head is not taken, plan 0005 slice 15) of 8 to 64 electrodes (slice 8). A search's layout has the count its request names (64 without
  * one); a coordinate evaluation has 8 to 64 points.
  */
 export function canSimulateRecord(record: SavedRecord | null | undefined) {
@@ -74,7 +74,7 @@ export function canSimulateRecord(record: SavedRecord | null | undefined) {
     ['cache', 'strict_area', 'design_evaluation'].includes(record.dataset_id) &&
     count >= MIN_SIMULATION_ELECTRODES && count <= 64 &&
     (record.dataset_id === 'design_evaluation' || count === (record.request?.electrode_count ?? 64)) &&
-    !record.request?.noise_model && !record.request?.data_prior && !record.evaluation_condition;
+    !record.request?.noise_model && !record.request?.data_prior && !record.request?.head_id && !record.evaluation_condition;
 }
 
 export function designLink(record: SavedSummary, ar = 90) {

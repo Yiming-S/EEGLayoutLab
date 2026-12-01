@@ -90,7 +90,9 @@ export function canEditRecord(record: SavedRecord | null | undefined) {
     ['strict_area', 'cache'].includes(record.dataset_id) &&
     !!record.layout?.regionPatchVertexIndices?.length &&
     !record.request?.noise_model &&
-    !record.request?.data_prior
+    !record.request?.data_prior &&
+    // A search on another head scores on that head; the editor evaluates on Ernie (plan 0005 slice 15).
+    !record.request?.head_id
   );
 }
 const validNames = (names: unknown, count: number): names is string[] =>

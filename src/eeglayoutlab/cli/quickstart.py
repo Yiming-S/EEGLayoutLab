@@ -6,7 +6,7 @@
   runs the reproducible smoke calculation (``--verify``), selects ``~/eeglayoutlab-workspace`` by default when
   not already inside a workspace, and opens the local web application.
 - ``doctor`` inspects the scientific root, compute interpreter, numerical dependencies, installed model data,
-  and web interface bundle, and with ``--smoke`` executes Examples 1 & 2 in a temporary directory against
+  and web interface bundle, and with ``--smoke`` executes Examples 1, 2 & 4 in a temporary directory against
   ``examples/expected.json`` to confirm end-to-end calculation readiness.
 
 No stdlib ``json`` import: ``test_guards.py`` enforces ``eeglayoutlab.schemas.jsjson`` across ``cli/``.
@@ -170,7 +170,7 @@ def add_commands(commands: Any, root_help: str, port_type: Any) -> None:
     doctor.add_argument('--data-dir', metavar='D', help='user data package directory')
     doctor.add_argument('--python', metavar='PATH', help='explicit compute Python interpreter to inspect')
     doctor.add_argument('--smoke', action='store_true',
-                        help='run Examples 1 & 2 in a temporary directory and verify scores against expected.json')
+                        help='run Examples 1, 2 & 4 in a temporary directory and verify scores against expected.json')
 
 
 def ensure_quickstart_data(
@@ -405,12 +405,12 @@ def run_doctor(args: argparse.Namespace) -> int:
         if failures:
             print('[SKIP] Smoke calculation skipped until the items above are resolved.', flush=True)
             return 1
-        print('Running reproducible smoke calculation (Examples 1 & 2)...', flush=True)
+        print('Running reproducible smoke calculation (Examples 1, 2 & 4)...', flush=True)
         rc = run_smoke_examples(root, include_cross_head=False, python=args.python)
         if rc != 0:
             print('[FAIL] Smoke calculation did not match examples/expected.json.', flush=True)
             return 1
-        print('[ OK ] Smoke calculation: Examples 1 & 2 matched examples/expected.json within 1e-6.', flush=True)
+        print('[ OK ] Smoke calculation: Examples 1, 2 & 4 matched examples/expected.json within 1e-6.', flush=True)
 
     if failures == 0:
         print('All required checks passed. Launch anytime with: eeglayoutlab quickstart', flush=True)
@@ -450,7 +450,8 @@ def run_quickstart(args: argparse.Namespace) -> int:
             return rc
 
     if args.verify:
-        print('Verifying installation with a real calculation (Examples 1 & 2)...', flush=True)
+        which = 'Examples 1–4' if args.examples else 'Examples 1, 2 & 4'  # --examples adds example 3's heads
+        print(f'Verifying installation with a real calculation ({which})...', flush=True)
         rc = run_smoke_examples(root, include_cross_head=args.examples)
         if rc != 0:
             return rc

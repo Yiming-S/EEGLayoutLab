@@ -1,5 +1,5 @@
 import type { DomainMode, RecordedLayout } from '../../contracts/layout';
-import type { DataPriorRequest } from './api-types';
+import type { DataPriorRequest, HeadSearchProvenance } from './api-types';
 import type { NondefaultSpacingMm } from './spacing';
 
 export type ComputeRequest = {
@@ -21,6 +21,11 @@ export type ComputeRequest = {
   min_spacing_mm?: NondefaultSpacingMm;
   /** Optional index of the search seed and localization noise stream, 1 to 9 (plan 0005 slice 12); absent means 0. */
   seed_index?: number;
+  /**
+   * Optional head the search scores on (plan 0005 slice 15): a package of the scientific root or a ready personal head
+   * of the workspace; absent means the Ernie template head. The last member; never together with a data prior (K12).
+   */
+  head_id?: string;
 };
 /** Region gains in DATA_PRIOR_REGIONS order and the fitted noise correlation (eeg-data-prior/1 request value). */
 export type DataPrior = DataPriorRequest;
@@ -47,6 +52,8 @@ export type ComputeResult = {
     minimum_chord_distance_mm: number;
     union_connected_component_count: number;
   } | null;
+  /** The worker's provenance; a search on another head adds `head_search` (plan 0005 slice 15). */
+  provenance?: { head_search?: HeadSearchProvenance } & Record<string, unknown>;
 };
 export type ComputeJob = {
   id: string;
@@ -101,9 +108,34 @@ export function parseSeedParam(value: string | null): number {
 /** A seed index's short label, as titles and the design page show it (none at 0). */
 export const seedLabel = (seed: number) => `搜索种子${seed}`;
 
+/**
+ * The head of a search (plan 0005 slice 15): '' is the Ernie template head, the default, left out of a request so that
+ * every request of before keeps its bytes and key; any other value is a head id, the request's last member. The
+ * service's pattern (`[a-z0-9]+(?:[_-][a-z0-9]+)*`, at most 40 characters) covers the packages of the scientific root
+ * (`ixi002`, `ernie_xh`) and the personal heads (`personal-` and 12 hex digits).
+ */
+export const HEAD_ID = /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/;
+export const HEAD_ID_LIMIT = 40;
+export const isHeadId = (value: unknown): value is string => typeof value === 'string' && value.length <= HEAD_ID_LIMIT && HEAD_ID.test(value);
+/** The member a request carries for a head: none for Ernie (''), else `head_id`. */
+export const headField = (head: string): { head_id?: string } => (head ? { head_id: head } : {});
+/** The design page's `head` address parameter: absent or empty is Ernie (''), a head id is kept, anything else is null (invalid). */
+export function parseHeadParam(value: string | null): string | null {
+  if (value === null || value === '') return '';
+  return isHeadId(value) ? value : null;
+}
+/** The head of a request or record request: its `head_id` when it is a head id, else '' (Ernie). */
+export const requestHead = (request: { head_id?: unknown } | null | undefined): string => (isHeadId(request?.head_id) ? request.head_id : '');
+/**
+ * Data priors apply to the Ernie template head only (plan 0005, decision K12): a search on another head with a data
+ * prior is refused by the service with this text, and the design page runs nothing for it.
+ */
+export const HEAD_DATA_PRIOR = '数据先验只用于Ernie模板头；在其他头模上搜索只用面积先验';
+
 /** The request as the service keys it, masks in catalog order: the body of lookups and submissions, and the
- * comparison of a request with a job's, a result's or a record's. A seed index of 1 to 9 is the last member, so
- * searches that differ only in their seed are different requests. */
+ * comparison of a request with a job's, a result's or a record's. A seed index of 1 to 9 is the last member but one, so
+ * searches that differ only in their seed are different requests; a head (plan 0005 slice 15) is the last member, so a
+ * search on another head and the Ernie search of the same settings are different requests. */
 export function requestKey(request: ComputeRequest) {
   return JSON.stringify({ region_count: request.region_count, radius_mm: request.radius_mm,
     mode: request.mode, ...(request.mode === 'preset' ? { mask_codes: request.mask_codes && inCatalogOrder(request.mask_codes) } : {}),
@@ -113,7 +145,8 @@ export function requestKey(request: ComputeRequest) {
     ...(request.objective_mode ? { objective_mode: request.objective_mode } : {}),
     ...(request.electrode_count ? { electrode_count: request.electrode_count } : {}),
     ...(request.min_spacing_mm ? { min_spacing_mm: request.min_spacing_mm } : {}),
-    ...seedField(request.seed_index ?? DEFAULT_SEED_INDEX) });
+    ...seedField(request.seed_index ?? DEFAULT_SEED_INDEX),
+    ...(request.head_id ? { head_id: request.head_id } : {}) });
 }
 
 /**

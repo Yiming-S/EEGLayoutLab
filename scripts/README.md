@@ -1,16 +1,18 @@
 # Repository scripts (`scripts/`)
 
-This directory holds **33 operational, build, and worker entry-point scripts** grouped into four distinct roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)); the scripts below either serve as internal subprocess entry points spawned by the service/CLI or support source-checkout setup, offline model-package building, and release verification.
+This directory holds **36 operational, build, and worker entry-point scripts** grouped into four distinct roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)); the scripts below either serve as internal subprocess entry points spawned by the service/CLI or support source-checkout setup, offline model-package building, and release verification.
 
-## 1. Identity-locked worker & runtime entry points (11 files — do not edit or move)
+## 1. Identity-locked worker & runtime entry points (13 files — do not edit or move)
 
-The SHA-256 digests and exact relative paths (`scripts/<name>.py`) of these **11 files** are pinned in [`tests/service/identity_inputs.json`](../tests/service/identity_inputs.json) and participate directly in scientific cache keys (`D`, `Rad`, `E`, `V1`, `V2`, `St`). **Do not rename, move, or reformat them** outside an explicit protocol/identity decision ([design 0003](../docs/design/0003-identity-at-1.0.md)):
+The SHA-256 digests and exact relative paths (`scripts/<name>.py`) of these **13 files** are pinned in [`tests/service/identity_inputs.json`](../tests/service/identity_inputs.json) and participate directly in scientific cache keys (`D`, `Rad`, `E`, `V1`, `V2`, `St`). **Do not rename, move, or reformat them** outside an explicit protocol/identity decision ([design 0003](../docs/design/0003-identity-at-1.0.md)):
 
 | Script | Invoked by | Role |
 | --- | --- | --- |
 | [`design_evaluation.py`](design_evaluation.py) | `evaluate`, `study`, `/api/design-evaluation` | Compatibility worker entry point delegating to `compact_eeg.workflows.design_evaluation` |
 | [`electrode_editor.py`](electrode_editor.py) | `/api/electrode-editor` | Compatibility worker entry point delegating to `compact_eeg.workflows.electrode_editor` |
 | [`run_local_radius_compute.py`](run_local_radius_compute.py) | `search`, `/api/local-compute`, sweeps (`/api/radius-sweeps`) | Reads one regional radius-search request from `stdin` and streams NDJSON progress/results; with `--serve` (plan 0005 slice 11) it loads the forward bank once and answers one request per `stdin` line, each followed by a `ready` line, for the runs of a sweep. A request may end with `seed_index` 1–9 (plan 0005 slice 12; omitted for index 0, which the worker refuses), which enters the search seed and localizes the layout and the standard64 reference with noise stream 2026090901 + index; the warm worker keeps one reference per stream |
+| [`run_head_radius_compute.py`](run_head_radius_compute.py) | `search --head`, `/api/local-compute` with `head_id` | Radius search on another head (plan 0005 slice 15): one request on `stdin`, NDJSON out, one request per process (never the warm worker); `--head-root P` reads a personal head's folder. Delegates to `compact_eeg.workflows.head_search` |
+| [`personal_head_evaluation.py`](personal_head_evaluation.py) | `/api/design-evaluation` with a personal `head_id` | Design evaluation on a personal head built from MRI (plan 0005 slice 14): `--head-root P`, the request on `stdin`. Delegates to `compact_eeg.workflows.personal_head` |
 | [`run_source_reception.py`](run_source_reception.py) | `/api/source-reception` (v1) | Bounded multi-source regional signal-reception worker |
 | [`run_source_reception_v2.py`](run_source_reception_v2.py) | `/api/source-reception` (v2) | Bounded single-dipole cortical signal-reception worker and frozen source catalog reader |
 | [`source_reception.py`](source_reception.py) | Legacy / compatibility imports | Compatibility entry point delegating to `compact_eeg.workflows.source_reception` |
@@ -52,7 +54,7 @@ Used by maintainers on a qualified SimNIBS host or during release qualification:
 | [`prepare_verification_workspace.py`](prepare_verification_workspace.py) | Builds an isolated QA checkout under `artifacts/` (preview by default; `--execute` to write) |
 | [`verify_native_release.py`](verify_native_release.py) | Runs the fresh native FEM release gate against an immutable reference bundle ([native release gate](../docs/native-release-gate.md)) |
 | [`release_manifest.py`](release_manifest.py) | Records current Git commit, data manifest digest, and selected runtime identity |
-| [`prepare_release_v021.py`](prepare_release_v021.py) | Read-only pre-release readiness checker (`--check`, `--verify-archives DIR`; never pushes or tags) |
+| [`prepare_release.py`](prepare_release.py) | Read-only pre-release readiness checker for the version in `pyproject.toml`: seven version fields, data packages and the CHANGELOG heading (`--check`, `--verify-archives DIR`; never pushes or tags) |
 
 ## 4. Legacy Node-host operations & cache warming (6 files — retained until Phase 4)
 

@@ -183,7 +183,9 @@ def comparison_group(record: dict[str, Any]) -> Any:
     group: dict[str, Any] = {
         'noise': noise if noise is not None else None,
         'scenario': cond.get('conductivity_scenario') if cond.get('conductivity_scenario') is not None else None,
-        'head': cond.get('head_id') if cond.get('head_id') is not None else None,
+        # Plan 0005 slice 15: a search on another head groups with the evaluations on that head.
+        'head': (cond.get('head_id') if cond.get('head_id') is not None
+                 else req.get('head_id') if req.get('head_id') is not None else None),
     }
     if prior:
         group['prior'] = prior
@@ -332,7 +334,9 @@ def pareto_analysis(items: Sequence[dict[str, Any]], objectives: Sequence[str]) 
 def run_objectives(path: str, run: Any) -> dict[str, Any]:
     """``runObjectives(path)`` from ``webapp/scripts/eeglayoutlab.mjs``, with two Python-only members (plan 0005 slice
     12): the values carry the run's ``electrode_count`` (Node's is ``null``), and the item its ``group``
-    (``seed_group`` of a search run, else ``None``) and ``seed`` (a search run's seed index, else 0)."""
+    (``seed_group`` of a search run, else ``None``) and ``seed`` (a search run's seed index, else 0). A search run's
+    condition names its ``head_id`` (slice 15), so a search on another head ranks with evaluations on that head and
+    never with Ernie's runs."""
     if not isinstance(run, dict) or run.get('schema') != RUN_SCHEMA or not run.get('result'):
         raise ValueError(f'{path} is not an evaluate or search result of this tool')
     request = run.get('request') if isinstance(run.get('request'), dict) else {}
@@ -371,7 +375,9 @@ def run_objectives(path: str, run: Any) -> dict[str, Any]:
             'condition': {
                 'noise': request.get('noise_model') if request.get('noise_model') is not None else None,
                 'scenario': None,
-                'head': None,
+                # A search on another head (plan 0005 slice 15, Python only) is that head's condition, as an evaluation
+                # there is; Node's search runs have no head_id.
+                'head': request.get('head_id') if request.get('head_id') is not None else None,
                 'prior': request.get('data_prior') if request.get('data_prior') is not None else None,
             },
             'values': summary_objectives({

@@ -35,7 +35,7 @@ Once installed in `ENV`, no `--root` or `EEG_COMPUTE_PYTHON` is needed:
 
 ```bash
 ENV/bin/eeglayoutlab data install --from /path/to/mirror        # installs & auto-composes base + scalp-node-table
-ENV/bin/eeglayoutlab examples run --skip-cross-head             # runs examples 1 & 2 into ./eeglayoutlab-examples
+ENV/bin/eeglayoutlab examples run --skip-cross-head             # runs examples 1, 2 & 4 into ./eeglayoutlab-examples
 ENV/bin/eeglayoutlab serve                                      # starts local web workspace on 127.0.0.1
 ```
 

@@ -75,7 +75,8 @@ export default function LibraryWorkspace() {
     const key = 'summary' in first ? first.summary.layout_key : undefined;
     const values = distinct.flatMap(entry => { const value = score(entry); return value != null && Number.isFinite(value) ? [value] : []; });
     const passed = distinct.filter(entry => rowOutcome(entry, ar) === 'pass').length;
-    const kinds = [...new Set(distinct.flatMap(entry => 'summary' in entry ? Object.keys(entry.summary.evaluation_condition ?? {}) : []))]
+    // A radius search on another head (plan 0005 slice 15) counts as a head condition, as an evaluation on one does.
+    const kinds = [...new Set(distinct.flatMap(entry => 'summary' in entry ? [...Object.keys(entry.summary.evaluation_condition ?? {}), ...entry.summary.request?.head_id ? ['head_id'] : []] : []))]
       .map(key => tx(({ head_id: '头模', noise_model: '噪声模型', conductivity_scenario: '电导率', data_prior: '数据先验' } as Record<string, string>)[key] ?? key));
     return [<tr key={row.key} className={cn('border-b border-border/65 transition-colors max-md:block max-md:py-3 md:hover:bg-primary/[0.03]', expanded && 'border-b-0 bg-muted/20', row.entries.some(entry => entry.id === id) && 'bg-primary/[0.055]')}>
       <th className="font-medium leading-6 max-md:block md:max-w-[360px] md:px-4 md:py-3.5">{groupTitle(first)}
