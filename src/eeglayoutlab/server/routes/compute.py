@@ -15,6 +15,11 @@ available, verdict, message, regions, total}``; unavailable for a 4 mm request o
 its bank), a request the normalizer refuses with 400 and its message; it reads nothing else and writes nothing. A
 submission the table refuses is a 400 with the same message (``WorkspaceQueue.submit``), a lookup never.
 
+Batch 3 (Python only): a radius submission may carry the run's time limit, ``time_limit_seconds`` (30 to 900 whole
+seconds, default 135; ``schemas.radius_search.RadiusSearchSubmission``), beside the request members. ``jobs`` keeps it
+with the task (``jobs.kinds.RadiusAdapter``), a lookup and the capacity answer ignore it, and an invalid one is a 400
+``时间上限须为30–900秒的整数`` everywhere; it enters neither the request nor its key.
+
 A coordinate evaluation (``design-evaluation``) of 8 to 64 points (64 in Node; plan 0005 slice 3) may come as a
 ``design-submission/1`` envelope with one electrode name per point and source metadata: its request is the
 evaluated one, and the names become the receipt's electrode-name annotation
@@ -469,12 +474,15 @@ class ComputeHost:
 
     async def capacity(self, raw: Any) -> dict:
         """Plan 0005 slice 9: the capacity answer of a radius request (``jobs.radius_capacity.assess``), its body
-        normalized as a lookup's (``submitted_request``, whose refusals propagate)."""
+        normalized as a lookup's (``submitted_request``, whose refusals propagate). Batch 3: as a lookup, it takes the
+        run's time limit off first (``split_submission``: a valid one is ignored, an invalid one refused with
+        ``TIME_LIMIT``)."""
         from ...jobs.kinds import call
-        from ...schemas.radius_search import submitted_request
+        from ...schemas.radius_search import split_submission, submitted_request
 
         assert self.radius is not None
-        return await call(self.radius.capacity.assess, submitted_request(raw))
+        request, _run = split_submission(raw)
+        return await call(self.radius.capacity.assess, submitted_request(request))
 
     async def catalog(self) -> Any:
         """``sourceCatalog``: the 256 frozen generation sources of signal reception (``ReceptionJobs.catalog``)."""

@@ -12,13 +12,18 @@ export type DesignEvaluationRequest = Schemas['DesignEvaluationRequest'];
 export type DesignEvaluationBody = Schemas['DesignEvaluationBody'];
 /** The body of POST /api/local-compute/jobs and /lookup (a radius search), in its canonical form. */
 export type RadiusSearchRequest = Schemas['RadiusSearchRequest'];
+/**
+ * The body of POST /api/local-compute/jobs with a run option (batch 3): the request plus `time_limit_seconds`, 30 to 900,
+ * left out for the default 135. The option enters neither the request nor its key; /lookup never takes it.
+ */
+export type RadiusSearchSubmission = Schemas['RadiusSearchSubmission'];
 /** The body of POST /api/electrode-editor/jobs: a preparation or an evaluation of the parent's 8 to 64 stable slots. */
 export type ElectrodeEditorRequest = Schemas['ElectrodeEditorRequest'];
 /** The body of POST /api/source-reception/jobs and /lookup: a v1 request (no mode) or a v2 request of one mode. */
 export type SourceReceptionRequest = Schemas['SourceReceptionRequest'];
 /** The body of POST /api/robustness-studies: one design in 1 to 12 explicit cases of one protocol. */
 export type RobustnessStudyInput = Schemas['RobustnessStudyInput'];
-/** The body of POST /api/radius-sweeps and /preview: the axes of a sweep of radius searches and their shared settings. */
+/** The body of POST /api/radius-sweeps and /preview: the axes of a sweep of radius searches, their shared settings and the runs' time limit. */
 export type RadiusSweepInput = Schemas['RadiusSweepInput'];
 /** The body of POST /api/projects: a new research project. */
 export type ProjectCreate = Schemas['ProjectCreate'];

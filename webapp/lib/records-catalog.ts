@@ -1,6 +1,6 @@
 import type { EditorRecord, EditorRequest } from './electrode-editor';
 import { listedElectrodeCount, type SavedSummary } from './local-library.ts';
-import { isHeadId, requestHead, requestSeedIndex, type ComputeRequest } from './local-compute.ts';
+import { DEADLINE_MESSAGE, isHeadId, requestHead, requestSeedIndex, type ComputeRequest } from './local-compute.ts';
 import type { SourceRequest, SourceCondition } from './source-reception';
 import { canonicalSourceRegions } from './source-regions.ts';
 import { libraryViewLink, MASK_NAMES, parseLibraryView } from './ui-language.ts';
@@ -9,6 +9,8 @@ import { isNondefaultSpacingMm } from './spacing.ts';
 
 export type ExperimentReceipt = {
   id: string; key: string; kind: string; status: string; created_at: string; finished_at?: string | null;
+  /** The view's message; a radius receipt the time limit cut (batch 3) keeps `DEADLINE_MESSAGE`. */
+  message?: string;
   request: SourceRequest | EditorRequest | ComputeRequest | { action: 'prepare'; parent_id: string } | { action: 'evaluate' | 'perturb'; design: { name: string } };
   catalog?: {
     parent_id?: string; parent_label?: string; region_count?: number; electrode_count?: number;
@@ -146,8 +148,14 @@ export function activeTaskLink(task: ExperimentReceipt, ar = 90, returnTo = '/li
   return task.kind === 'source-reception' ? savedSourceLink(task.request as SourceRequest, ar, returnTo) : null;
 }
 
+/** Whether a finished radius receipt's search was cut by its time limit (batch 3): its result is not in the library. */
+export const taskDeadlineReached = (task: Pick<ExperimentReceipt, 'kind' | 'status' | 'message'>) =>
+  task.kind === 'local-compute' && ['completed', 'no_layout'].includes(task.status) && task.message === DEADLINE_MESSAGE;
+
 export function completedTaskLink(task: ExperimentReceipt, ar = 90, returnTo = '/library'): string | null {
   if (!['completed', 'no_layout'].includes(task.status)) return null;
+  // A search the time limit cut was never saved: the layout page would find no record (batch 3).
+  if (taskDeadlineReached(task)) return null;
   if (task.kind === 'local-compute') return layoutHref({ id: task.key }, ar);
   if (task.kind === 'design-evaluation') return 'action' in task.request && task.request.action === 'evaluate' ? layoutHref({ id: task.key }, ar) : null;
   if (task.kind === 'electrode-editor') return 'parent_id' in task.request && 'action' in task.request && task.request.action === 'evaluate'

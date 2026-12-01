@@ -23,7 +23,7 @@ export const SCAN_ROLES: readonly ScanRole[] = ['t1', 't2'];
 export const BUILD_STAGES = ['check', 'charm', 'package', 'table', 'verify'] as const;
 export type BuildStage = (typeof BUILD_STAGES)[number];
 /** The weight of each stage in the build's progress (spec C7b). */
-export const STAGE_WEIGHTS: Record<BuildStage, number> = { check: 0.01, charm: 0.6, package: 0.07, table: 0.31, verify: 0.01 };
+export const STAGE_WEIGHTS: Record<BuildStage, number> = { check: 0.01, charm: 0.82, package: 0.07, table: 0.09, verify: 0.01 };
 /** The longest label the service accepts (S11). */
 export const PERSONAL_HEAD_LABEL_LIMIT = 80;
 /** Polling while a build runs or is being cancelled. */
@@ -253,13 +253,16 @@ export const STEP_LABELS: Record<string, string> = {
   scalp: '头皮', admissibility: '可放置区域', sources: '皮层源点', source_qa: '源点检查', mapping: '参考布局映射',
 };
 export const nodesLabel = (completed: number, total: number) => `求解节点 ${completed}/${total}`;
+export const sourcesLabel = (completed: number, total: number) => `求解源点 ${completed}/${total}`;
 /**
- * The step now running, or null: the table's `nodes` with its solved and total nodes, a package emit's stage (`…_start`
- * names the stage it starts), else a step id that has no name is left out.
+ * The step now running, or null: the table's `source_solves` (one solve per cortical source, how the service builds
+ * the table) or `nodes` (a node-load build) with its solved and total count, a package emit's stage (`…_start` names
+ * the stage it starts), else a step id that has no name is left out.
  */
 export function stepLabel(build: Pick<PersonalBuild, 'step' | 'step_detail'> | null | undefined): string | null {
   const step = build?.step;
   if (!step) return null;
+  if (step === 'source_solves') return build.step_detail ? sourcesLabel(build.step_detail.completed, build.step_detail.total) : null;
   if (step === 'nodes') return build.step_detail ? nodesLabel(build.step_detail.completed, build.step_detail.total) : null;
   return STEP_LABELS[step] ?? STEP_LABELS[step.replace(/_start$/, '')] ?? null;
 }

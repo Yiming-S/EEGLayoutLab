@@ -7,6 +7,10 @@ parent digest for every kind of job, the catalogs, the factory, shared capacity 
 real worker process; and the byte parity of every record the run path writes with Node's own
 ``ElectrodeEditorService`` (``parity/editor_run.mjs``) on editor roots, where the library, the design context and
 the digests are the real ones on both sides.
+
+Since optimization batch 3 the parent digest is the digest of the parent's layout (``parent_layout_digest``), not of
+the whole library record as in Node; the parity tests run under Node's formula (``node_identity_rules``,
+tests/conftest.py), the others under Python's.
 """
 from __future__ import annotations
 
@@ -29,7 +33,8 @@ from eeglayoutlab.jobs.editor import (  # noqa: E402
     WORKER_SCRIPT, EditorContextError, EditorJobs, editor_jobs,
 )
 from eeglayoutlab.jobs.editor_records import (  # noqa: E402
-    EditorResultError, parents as editor_parents, records as editor_records, validate_editor_result,
+    PARENT_LAYOUT_MEMBERS, PARENT_LAYOUT_SCHEMA, PARENT_PROVENANCE_MEMBERS, EditorResultError, parent_layout,
+    parent_layout_digest, parents as editor_parents, records as editor_records, validate_editor_result,
 )
 from eeglayoutlab.jobs.identity import design_context, request_key  # noqa: E402
 from eeglayoutlab.jobs.integrity import InputIntegrity  # noqa: E402
@@ -200,14 +205,14 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
     service = _service(base)
     ids = base['ids']
     parent = parent_records(base['root'], ids, 'python3')['cache']
-    request = evaluate(ids['cache'], jsjson.sha256_hex(parent))
+    request = evaluate(ids['cache'], parent_layout_digest(parent))
     context = _context(service, request)
     design = design_context(service.root, service.python, InputIntegrity(service.root), request)
     assert list(context) == ['identity', 'admission', 'key', 'parent', 'parent_digest']
     assert list(context['identity']) == [*design.identity, 'parent_digest', 'editor_sha256',
                                          'editor_implementation_sha256']
     assert context['identity'] == {**design.identity, 'schema': EDITOR_CACHE_SCHEMA,
-                                   'parent_digest': jsjson.sha256_hex(parent),
+                                   'parent_digest': parent_layout_digest(parent),
                                    'editor_sha256': digest('editor worker'),
                                    'editor_implementation_sha256': {EDITOR_CODE: digest('editor code')}}
     assert context['admission'] == design.admission
@@ -221,6 +226,87 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
     # The strict-area parent's geometry is its report's.
     strict = _context(service, prepare(ids['strict']))
     assert strict['parent']['provenance']['file'] == REPORT and 'geometry_sha256' not in strict['parent']['provenance']
+
+
+# The projection of a radius parent at 10 mm (not a fixture record: it pins the serialization itself).
+PINNED_PARENT = {
+    'id': 'run-1', 'dataset_id': 'cache', 'label': 'K8 radius', 'region_count': 2, 'mode': 'radius', 'spacing_mm': 4,
+    'compatible': True, 'request': {'region_count': 2, 'radius_mm': 35, 'min_spacing_mm': 10},
+    'provenance': {'file': 'results/v2/local_app_jobs/run-1/cache.json', 'sha256': 'a' * 64,
+                   'geometry_sha256': 'b' * 64, 'surface_admissibility_sha256': 'c' * 64, 'run_id': 'r'},
+    'status': 'completed', 'finished_at': '2026-12-01T08:00:00Z',
+    'layout': {'id': 'run-1', 'xyzMm': [[1.5, -2.25, 80.0], [-1.5, 2.25, 79.5]], 'regionIndices': [0, 1],
+               'referenceXyzMm': [0, -90.5, 10], 'regionPatchVertexIndices': [[3, 1], [2]],
+               'regionAreasCm2': [1.25, 0.5]},
+    'metrics': {'x': 1},
+}
+PINNED_TEXT = ('{"schema":"electrode-editor-parent/1","id":"run-1","dataset_id":"cache","region_count":2,'
+               '"spacing_mm":10,"layout":{"xyzMm":[[1.5,-2.25,80],[-1.5,2.25,79.5]],"regionIndices":[0,1],'
+               '"regionPatchVertexIndices":[[3,1],[2]],"referenceXyzMm":[0,-90.5,10]},"provenance":{"sha256":"'
+               + 'a' * 64 + '","geometry_sha256":"' + 'b' * 64 + '","surface_admissibility_sha256":"' + 'c' * 64
+               + '"}}')
+PINNED_DIGEST = '0d2f413823eb1883451ef544c4cdcbfb7680342ce62ff872a4e1dc38aa8483c2'
+
+
+def test_the_parent_digest_covers_the_layout_and_nothing_else(base):
+    """Batch 3 (decision 3): ``parent_digest`` is the digest of ``parent_layout``: the schema tag, id, dataset,
+    region count, effective minimum spacing, the layout's points, region labels, patches and reference, and the report,
+    region geometry and surface admission digests, in that order. Status and display members (``compatible`` first),
+    other layout and provenance members and the record's member order never move it; the projection's text and
+    digest are pinned; a partial echo and ``null`` have one."""
+    import copy
+
+    assert PARENT_LAYOUT_SCHEMA == 'electrode-editor-parent/1'
+    assert PARENT_LAYOUT_MEMBERS == ('xyzMm', 'regionIndices', 'regionPatchVertexIndices', 'referenceXyzMm')
+    assert PARENT_PROVENANCE_MEMBERS == ('sha256', 'geometry_sha256', 'surface_admissibility_sha256')
+    assert jsjson.stringify(parent_layout(PINNED_PARENT)) == PINNED_TEXT
+    assert parent_layout_digest(PINNED_PARENT) == digest(PINNED_TEXT) == PINNED_DIGEST
+    assert parent_layout_digest(PINNED_PARENT) != jsjson.sha256_hex(PINNED_PARENT)
+    # The spacing is the effective one: a radius parent's request.min_spacing_mm, 4 without it; nothing else of the
+    # request enters.
+    spacing = {**PINNED_PARENT, 'request': {**PINNED_PARENT['request'], 'radius_mm': 40, 'seed_index': 3}}
+    assert parent_layout_digest(spacing) == PINNED_DIGEST
+    without = {**PINNED_PARENT, 'request': {'region_count': 2, 'radius_mm': 35}}
+    four = {**PINNED_PARENT, 'request': {**PINNED_PARENT['request'], 'min_spacing_mm': 4}}
+    assert parent_layout(without)['spacing_mm'] == parent_layout(four)['spacing_mm'] == 4
+    assert parent_layout_digest(without) == parent_layout_digest(four) != PINNED_DIGEST
+    eight = {**PINNED_PARENT, 'request': {**PINNED_PARENT['request'], 'min_spacing_mm': 8}}
+    assert parent_layout_digest(eight) not in (PINNED_DIGEST, parent_layout_digest(four))
+    assert parent_layout_digest({**PINNED_PARENT, 'request': None}) == parent_layout_digest(four)
+    assert parent_layout(None) == {'schema': PARENT_LAYOUT_SCHEMA, 'spacing_mm': 4, 'layout': {}, 'provenance': {}}
+    assert parent_layout({'id': 'x', 'region_count': 2, 'label': 'y'}) == {
+        'schema': PARENT_LAYOUT_SCHEMA, 'id': 'x', 'region_count': 2, 'spacing_mm': 4, 'layout': {}, 'provenance': {}}
+
+    records = parent_records(base['root'], base['ids'], 'python3')
+    for name in EDITOR_ACCEPTED:
+        parent = records[name]
+        projection = parent_layout(parent)
+        assert list(projection) == ['schema', 'id', 'dataset_id', 'region_count', 'spacing_mm', 'layout',
+                                    'provenance'], name
+        assert projection['layout'] == {key: parent['layout'][key] for key in PARENT_LAYOUT_MEMBERS}
+        assert parent_layout_digest(parent) == jsjson.sha256_hex(projection) != jsjson.sha256_hex(parent)
+        same = [('compatible', not parent.get('compatible')), ('label', 'x'), ('finished_at', 'x'), ('status', 'x'),
+                ('metrics', None), ('geometry', None), ('electrode_names', ['A']), ('spacing_mm', 99)]
+        for key, value in same:
+            assert parent_layout_digest({**parent, key: value}) == parent_layout_digest(parent), (name, key)
+        moved = copy.deepcopy(parent)
+        moved['layout']['regionAreasCm2'] = [1.0]
+        moved['layout']['id'] = 'elsewhere'
+        moved['provenance']['file'] = 'elsewhere.json'
+        assert parent_layout_digest(dict(reversed(list(moved.items())))) == parent_layout_digest(parent), name
+        for path in (('layout', 'xyzMm', 0, 0), ('layout', 'regionIndices', 0),
+                     ('layout', 'regionPatchVertexIndices', 0, 0), ('layout', 'referenceXyzMm', 0, 0)):
+            changed = copy.deepcopy(parent)
+            target = changed
+            for step in path[:-1]:
+                target = target[step]
+            target[path[-1]] = target[path[-1]] + 1
+            assert parent_layout_digest(changed) != parent_layout_digest(parent), (name, path)
+        for key in ('id', 'dataset_id', 'region_count'):
+            assert parent_layout_digest({**parent, key: 'x'}) != parent_layout_digest(parent), (name, key)
+        for key in PARENT_PROVENANCE_MEMBERS:
+            changed = {**parent, 'provenance': {**parent['provenance'], key: 'e' * 64}}
+            assert parent_layout_digest(changed) != parent_layout_digest(parent), (name, key)
 
 
 def test_the_library_may_be_a_factory_or_answer_asynchronously(base):
@@ -284,7 +370,7 @@ def test_the_view_adds_the_parent_digest_of_the_context_or_of_the_result(tmp_pat
                                      'result': None, 'cached': False, 'parent_digest': DIGEST}
     prepared = prepare_result(prepare(PARENT))
     cached = DesignJob('b', 'k', 'completed', 1, 'done', prepared, cached=True)
-    assert service.view(cached)['parent_digest'] == jsjson.sha256_hex(prepared['parent'])
+    assert service.view(cached)['parent_digest'] == parent_layout_digest(prepared['parent'])
     evaluated = DesignJob('c', 'k', 'completed', 1, 'done', node_result(request), cached=True)
     assert service.view(evaluated)['parent_digest'] == DIGEST
     failed = DesignJob('d', 'k', 'failed', 0, 'x', None, request=request, ctx={'identity': {}})
@@ -359,17 +445,17 @@ def test_a_real_worker_process_prepares_evaluates_fails_and_stops_through_the_tr
             cache = _parse(root / EDITOR_JOBS / job.key / 'cache.json')
             assert list(cache) == ['key', 'identity', 'result', 'result_sha256', 'finished_at']
             assert (cache['key'], cache['result']) == (job.key, job.result)
-            assert cache['identity']['parent_digest'] == jsjson.sha256_hex(parent)
+            assert cache['identity']['parent_digest'] == parent_layout_digest(parent)
             assert job.key == request_key(prepare(ids['cache']), cache['identity'])
             assert _parse(Path(job.batch) / 'request.json') == {'request': prepare(ids['cache']),
                                                                 'identity': cache['identity']}
             view = service.view(job)
-            assert view['parent_digest'] == jsjson.sha256_hex(parent)
+            assert view['parent_digest'] == parent_layout_digest(parent)
             assert _parse(Path(job.batch) / 'job.json') == {**view, 'stderr': 'editor stderr\n'}
             hit = await service.lookup(prepare(ids['cache']))
-            assert hit['hit'] is True and hit['job']['parent_digest'] == jsjson.sha256_hex(parent)
+            assert hit['hit'] is True and hit['job']['parent_digest'] == parent_layout_digest(parent)
 
-            request = evaluate(ids['cache'], jsjson.sha256_hex(parent), (3, 40))
+            request = evaluate(ids['cache'], parent_layout_digest(parent), (3, 40))
             evaluated = await service.submit(request)
             await done(service)
             job = service.jobs[evaluated['job']['id']]

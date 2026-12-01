@@ -4,10 +4,14 @@
   identities and keys of an Ernie, an R-head, a personal-head and a conductivity-scenario request (also under the
   managed runtime), are those of the code before the slice. The constants were computed with ``compute_snapshot``
   before ``jobs/identity.py`` and ``jobs/radius.py`` changed, on synthetic roots (``key_parity_support.radius_root``);
-  ``runtime`` (``None`` on macOS) is left out of the compared identity, so the snapshot holds on any host.
-- The head search's own identity (``jobs.head_search.head_search_identity`` through ``RadiusCache.identity_for``): an R
-  head's package and table rows, a personal head's as ``workspace:`` rows only, the head-search code in ``code``, no
-  absolute path, and the refusals; the refusal messages; the command line's identity and key equal the service's.
+  ``runtime`` (``None`` on macOS) is left out of the compared identity, so the snapshot holds on any host. Since
+  optimization batch 3 the snapshot is a comparison with the frozen Node rules: it runs under ``node_identity_rules``
+  (``tests/conftest.py``) on roots without the batch-3 worker code (``worker_code=False``).
+- The head search's own identity (``jobs.head_search.head_search_identity`` through ``RadiusCache.identity_for``), under
+  the batch-3 rules: an R head's package and table rows, a personal head's as ``workspace:`` rows only, the radius
+  worker's code then ``HEAD_SEARCH_WORKFLOW`` (and ``PERSONAL_HEAD_SEARCH_WORKFLOW`` on a personal head) in ``code``,
+  the interpreter's fingerprint in ``runtime`` on every platform, no absolute path, and the refusals; the refusal
+  messages; the command line's identity and key equal the service's.
 """
 from __future__ import annotations
 
@@ -23,11 +27,12 @@ from eeglayoutlab.cli.science import parse_science_args
 from eeglayoutlab.jobs import head_search
 from eeglayoutlab.jobs.head_search import (HEAD_DATA_PRIOR, NOT_PRECOMPUTED, TABLE_MISMATCH, head_search_identity,
                                            refusal_message)
-from eeglayoutlab.jobs.identity import (HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW, IdentityError, design_context,
-                                        request_key)
+from eeglayoutlab.jobs.fingerprint import runtime_identity
+from eeglayoutlab.jobs.identity import (HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW,
+                                        RADIUS_WORKER_CODE, IdentityError, design_context, request_key)
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.personal_heads import NOT_READY, PersonalHeadDirectory
-from eeglayoutlab.jobs.radius import RadiusCache, code_identity
+from eeglayoutlab.jobs.radius import CODE_FILES as RADIUS_CODE_FILES, RadiusCache, code_identity
 from eeglayoutlab.jobs.runtime import installed_environment, runtime_config
 from eeglayoutlab.schemas import jsjson
 
@@ -63,10 +68,12 @@ def _without_runtime(identity: dict) -> dict:
     return {key: value for key, value in identity.items() if key != 'runtime'}
 
 
-def snapshot_root(base: Path, runtime: Any = None) -> tuple[str, Path]:
+def snapshot_root(base: Path, runtime: Any = None, worker_code: bool = False) -> tuple[str, Path]:
     """A radius and design root with the R head ``ixi002``, the scenario ``skull_x2``, the personal-head worker files
-    and a workspace holding one ready personal head."""
-    root = radius_root(base / 'r', table=True, heads=('ixi002',), scenarios=('skull_x2',), runtime=runtime)
+    and a workspace holding one ready personal head; ``worker_code`` adds the files the batch-3 rules hash (the
+    snapshot's root is the one of before batch 3)."""
+    root = radius_root(base / 'r', table=True, heads=('ixi002',), scenarios=('skull_x2',), runtime=runtime,
+                       worker_code=worker_code)
     for path in PERSONAL_HEAD_WORKFLOW:
         (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
         (Path(root) / path).write_text('code', encoding='utf-8')
@@ -155,9 +162,9 @@ NATIVE = 'native-python'  # neither a managed runtime nor an installed environme
 
 
 def head_search_root(base: Path) -> tuple[str, Path]:
-    """``snapshot_root`` plus the head-search code files (the design root has head_package.py and
-    scalp_node_table.py already)."""
-    root, workspace = snapshot_root(base)
+    """``snapshot_root`` with the batch-3 worker code plus the head-search code files (the design root has
+    head_package.py and scalp_node_table.py already)."""
+    root, workspace = snapshot_root(base, worker_code=True)
     for path in HEAD_SEARCH_WORKFLOW:
         target = Path(root) / path
         if not target.exists():
@@ -181,13 +188,18 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     identity, key = head_cache(root, workspace).identity_for(request)
     head = 'results/v2/heads/ixi002'
     table = f'{head}/table/' + 'h' * 64
-    assert list(identity) == ['version', 'code', 'threads', 'head']
+    assert list(identity) == ['version', 'code', 'threads', 'head', 'runtime']
     assert identity['version'] == 'local-radius-queue/1' and identity['threads'] == 2
+    # The head worker's interpreter, on every platform (batch 3): NATIVE cannot run, so {'python': None}.
+    assert identity['runtime'] == runtime_identity(NATIVE) == {'python': None}
     assert identity['head']['schema'] == 'head-radius-search/1'
     assert list(identity['head']['digests']) == [*(f'{head}/{name}' for name in HEAD_FILES), f'{table}/manifest.json',
                                                  f'{table}/index.npz', f'{table}/rows.npy']
     code = code_identity(root)
+    assert list(code) == [*RADIUS_CODE_FILES, *RADIUS_WORKER_CODE]
     assert list(identity['code']) == [*code, *HEAD_SEARCH_WORKFLOW]
+    assert 'src/compact_eeg/workflows/paths.py' not in identity['code']
+    assert 'src/compact_eeg/forward_pilot.py' in HEAD_SEARCH_WORKFLOW
     assert {path: identity['code'][path] for path in code} == code
     assert not set(PERSONAL_HEAD_WORKFLOW) & set(identity['code'])
     assert key == request_key(request, identity)
@@ -202,8 +214,9 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     identity, key = head_cache(root, workspace).identity_for(request)
     prefix = f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/'
     assert identity['head']['digests'] and all(row.startswith(prefix) for row in identity['head']['digests'])
-    assert list(identity['code'])[-len(PERSONAL_HEAD_WORKFLOW):] == list(PERSONAL_HEAD_WORKFLOW)
-    assert set(HEAD_SEARCH_WORKFLOW) <= set(identity['code'])
+    assert list(identity['code']) == [*code_identity(root), *HEAD_SEARCH_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW]
+    assert PERSONAL_HEAD_SEARCH_WORKFLOW == PERSONAL_HEAD_WORKFLOW[:1]  # the design worker's script is not hashed
+    assert identity['runtime'] == runtime_identity(NATIVE)
     text = jsjson.stringify(identity)
     assert not any(path in text for path in _absolute_paths(root, workspace))
     assert key == request_key(request, identity)
@@ -250,7 +263,7 @@ def test_the_head_search_code_is_the_worker_s_code_list():
               and node.targets[0].id in ('CODE_FILES', 'PERSONAL_CODE_FILES', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR',
                                          'HEAD_REFUSAL_CODES', 'SCHEMA')}
     assert values['CODE_FILES'] == HEAD_SEARCH_WORKFLOW
-    assert set(values['PERSONAL_CODE_FILES']) <= set(PERSONAL_HEAD_WORKFLOW)
+    assert values['PERSONAL_CODE_FILES'] == PERSONAL_HEAD_SEARCH_WORKFLOW
     assert values['SHARE_FLOOR'] == head_search.SHARE_FLOOR and values['SCHEMA'] == head_search.SCHEMA
     assert values['HEAD_DATA_PRIOR'] == HEAD_DATA_PRIOR and values['HEAD_REFUSAL_CODES'] == head_search.REFUSAL_CODES
 

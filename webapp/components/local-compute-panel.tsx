@@ -14,7 +14,9 @@ import { SHOWCASE } from '@/lib/showcase';
 import { Switch } from '@/components/ui/switch';
 import { ApiError, apiJson, followTask, submitTask, cancelTask, type TaskConnection, apiFetch } from '@/client/task-client';
 import { MANUAL_COMPUTE_DEFAULT } from '@/lib/lab-workflow';
-import { currentAR, displayJob, jobRunning, matchingResult, requestKey, requestSeedIndex, seedLabel,
+import { DEFAULT_TIME_LIMIT_SECONDS, TIME_LIMIT_EVENT, TIME_LIMIT_RANGE_SECONDS, TIME_LIMIT_STEP_SECONDS, TIME_LIMIT_STORAGE_KEY,
+  currentAR, displayJob, jobDeadlineReached, jobRunning, matchingResult, parseTimeLimit, readTimeLimit, requestKey, requestSeedIndex,
+  seedLabel, storeTimeLimit, submissionBody,
   type ComputeHealth, type ComputeJob, type ComputeRequest, type ComputeResult } from '@/lib/local-compute';
 
 type Props = {
@@ -23,6 +25,61 @@ type Props = {
   blocked?: string | null;
 };
 const pct = (value: number | null | undefined) => value == null ? '指标无法计算' : `${(value * 100).toFixed(2)}%`;
+/** What a new calculation does (batch 3): the search stops at a fixed amount of work; the time limit is a safety net. */
+export const PANEL_LIMITS = '关闭自动计算仍会读取已有结果。新计算：每次1个任务 · 2线程；搜索在固定计算量处停止，时间上限只作保险，达到上限的结果不保存到结果库。';
+export const TIME_LIMIT_LABEL = '时间上限（秒）';
+export const TIME_LIMIT_HINT = '30–900秒，默认135秒；只保存在本浏览器。';
+/** A result the run's time limit cut (batch 3): shown, but not saved to the result library. */
+export const PANEL_DEADLINE = '已达到时间上限：显示的是截至此时的最佳布局，未保存到结果库；可提高时间上限后重新计算。';
+/** A search the run's time limit cut before it built a layout (`no_layout`): nothing was saved, so nothing is reused. */
+export const PANEL_DEADLINE_NO_LAYOUT = '已达到时间上限：截至此时未构造出完整布局，本次记录未保存到结果库；可提高时间上限后重新计算。';
+
+/**
+ * This viewer's time limit (batch 3), kept in this browser (`readTimeLimit`, `storeTimeLimit`, every access in
+ * try/catch) and read after mount, so the server render has the default; read again when another field of the page
+ * (`TIME_LIMIT_EVENT`) or another tab (`storage`) stores one. `limit` is the last valid value, `text` what the field
+ * shows, `change` takes a typed value and `settle` puts the field back to `limit`.
+ */
+export function useTimeLimit() {
+  const [limit, setLimit] = useState(DEFAULT_TIME_LIMIT_SECONDS);
+  const [text, setText] = useState(String(DEFAULT_TIME_LIMIT_SECONDS));
+  useEffect(() => {
+    const restore = () => {
+      const stored = readTimeLimit();
+      setLimit(stored);
+      setText((current) => (parseTimeLimit(current) === stored ? current : String(stored)));
+    };
+    const timer = window.setTimeout(restore, 0);
+    const sync = (event: Event) => {
+      if (!(event instanceof StorageEvent) || event.key === null || event.key === TIME_LIMIT_STORAGE_KEY) restore();
+    };
+    window.addEventListener(TIME_LIMIT_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => { window.clearTimeout(timer); window.removeEventListener(TIME_LIMIT_EVENT, sync); window.removeEventListener('storage', sync); };
+  }, []);
+  const change = useCallback((value: string) => {
+    setText(value);
+    const parsed = parseTimeLimit(value);
+    if (parsed !== null) { setLimit(parsed); storeTimeLimit(parsed); }
+  }, []);
+  const settle = useCallback(() => setText(String(limit)), [limit]);
+  return { limit, text, change, settle };
+}
+
+/** The time-limit field of a new calculation or sweep: 30 to 900 s in steps of 5, and what it means. */
+export function TimeLimitField({ id, control, className = '' }: { id: string; control: ReturnType<typeof useTimeLimit>; className?: string }) {
+  const { tx } = useLanguage();
+  return <div className={className} data-time-limit-field>
+    <label className="flex flex-wrap items-center gap-2 text-sm text-foreground" htmlFor={id}>
+      {tx(TIME_LIMIT_LABEL)}
+      <input id={id} type="number" inputMode="numeric" min={TIME_LIMIT_RANGE_SECONDS[0]} max={TIME_LIMIT_RANGE_SECONDS[1]}
+        step={TIME_LIMIT_STEP_SECONDS} className="lab-input w-24 py-1 font-mono text-sm tabular-nums" value={control.text}
+        data-time-limit={control.limit} aria-invalid={parseTimeLimit(control.text) === null ? true : undefined}
+        onChange={(event) => control.change(event.target.value)} onBlur={control.settle} />
+    </label>
+    <p className="mt-1 text-xs leading-5 text-ink-soft">{tx(TIME_LIMIT_HINT)}</p>
+  </div>;
+}
 const mm = (value: number | null | undefined) => value == null ? '指标无法计算' : `${value.toFixed(2)} mm`;
 
 export function LocalComputePanel({ request, arPercent, onResult, onStatus, compact = false, blocked = null }: Props) {
@@ -38,6 +95,8 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
   const [errorState, setErrorState] = useState({ key: '', message: '' });
   const [retry, setRetry] = useState(0);
   const [lookup, setLookup] = useState({ key: '', state: 'checking' as 'checking' | 'hit' | 'miss' | 'error' });
+  const timeLimitControl = useTimeLimit();
+  const timeLimit = timeLimitControl.limit;
   const currentKey = requestKey(request);
   const latestKey = useRef(currentKey);
   useEffect(() => { latestKey.current = currentKey; }, [currentKey]);
@@ -50,6 +109,8 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
   const setError = useCallback((message: string) => setErrorState({ key: latestKey.current, message }), []);
   const shownJob = displayJob(job, storedJob, request);
   const result = matchingResult(shownJob, request);
+  // Batch 3: the time limit cut this request's search, with a layout (shown, not saved) or without one (no_layout).
+  const deadline = !!shownJob && requestKey(shownJob.request) === currentKey && jobDeadlineReached(shownJob);
   const unsupported = request.mode === 'preset' && !!health &&
     request.mask_codes?.some((code) => !health.supported_masks.includes(code));
   // The service refuses this submission too; a stored result of the same request is still read and shown.
@@ -114,10 +175,11 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
 
   const submit = useCallback(async () => {
     if (!health || connection !== 'ready' || submitting || busy || unsupported || refused) return;
-    const submittedKey = requestKey(request);
+    // The request as the service keys it, and the viewer's time limit (batch 3) when it is not the default.
+    const body = submissionBody(request, timeLimit);
     setSubmitting(true); setError('');
     try {
-      const data = await submitTask<{ job?: ComputeJob }>('local-compute', submittedKey, {
+      const data = await submitTask<{ job?: ComputeJob }>('local-compute', body, {
         errorMessage: '计算服务忙，请稍后再试',
       });
       if (!mounted.current) return;
@@ -133,7 +195,7 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
       setError(reason instanceof Error ? reason.message : '无法启动计算');
     }
     finally { if (mounted.current) setSubmitting(false); }
-  }, [health, connection, submitting, busy, unsupported, refused, request, setError]);
+  }, [health, connection, submitting, busy, unsupported, refused, request, timeLimit, setError]);
 
   // Debounce edits. If an older job is running, finish it first, then compute only the latest configuration.
   // AR is absent from the request/cache identity and never starts Python again.
@@ -206,16 +268,17 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
               <Switch id="automatic-local-compute" checked={automatic} onCheckedChange={setAutomatic} />
               {tx("无已有结果时自动启动计算")}
             </label>
+            <TimeLimitField id="local-compute-time-limit" control={timeLimitControl} className="mt-2.5" />
             {compact && <p className="mt-2 text-xs leading-5 text-ink-soft">{tx(`先查相同配置的已有记录；没有结果时才搜索${targetChannels}导最佳点位并保存。复用预计算的电位传递矩阵，直接计算各项指标。`)}</p>}
-            {compact && <p className="mt-1.5 text-xs leading-5 text-ink-soft">{tx("关闭自动计算仍会读取已有结果。新计算：每次1个任务 · 2线程 · 运行上限180秒，超时后可重新提交。")}</p>}
+            {compact && <p className="mt-1.5 text-xs leading-5 text-ink-soft">{tx(PANEL_LIMITS)}</p>}
           </details>
-          {!compact && <p className="mt-2 text-xs leading-5 text-ink-soft">{tx("关闭自动计算仍会读取已有结果。新计算：每次1个任务 · 2线程 · 运行上限180秒，超时后可重新提交。")}</p>}
+          {!compact && <p className="mt-2 text-xs leading-5 text-ink-soft">{tx(PANEL_LIMITS)}</p>}
           {tx(unsupported && <p className="mt-3 rounded-lg border border-warning/30 bg-warning-surface/70 px-3 py-2 text-sm leading-6 text-warning">{tx("该位置范围暂不可计算。请选择全头候选区、少毛发候选区或当前支持的部位组合。")}</p>)}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" className="flex-1" disabled={busy || submitting || !!unsupported || refused}
               onClick={() => { attempted.current = `${currentKey}:${retry + 1}`; setRetry((value) => value + 1); void submit(); }}>
               {tx(submitting || busy ? <LoaderCircle className="size-4 animate-spin" /> : <Play className="size-4" />)}
-              {tx(result ? '读取已保存结果' : shownJob?.status === 'no_layout' && requestKey(shownJob.request) === currentKey ? '读取本次搜索记录' : '开始布局计算')}
+              {tx(result && !deadline ? '读取已保存结果' : shownJob?.status === 'no_layout' && !deadline && requestKey(shownJob.request) === currentKey ? '读取本次搜索记录' : '开始布局计算')}
             </Button>
             {tx(busy && <Button size="sm" variant="outline" onClick={() => void cancel()}><Square className="size-4" />{tx("停止")}</Button>)}
           </div>
@@ -226,8 +289,9 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
           <progress aria-label={tx("仿真任务进度")} max={1} value={job.progress} className="mt-2 h-2 w-full accent-primary" />
         </div>)}
       <output className="mt-2.5 block text-xs leading-5" aria-live="polite">
-        {tx(result?.metrics && compact ? <p className="font-medium text-primary">{tx(shownJob?.cached ? '已有结果已读取，未重新计算。' : '计算完成，结果已自动保存。')}</p> : result?.metrics ? <>
-          <p className="flex items-center gap-2 text-sm font-semibold text-primary"><CheckCircle2 className="size-4" />{tx(shownJob?.cached ? '已读取已有结果 · 未重新计算' : '新计算完成 · 已保存到结果库')}</p>
+        {tx(result?.metrics && compact ? <p className={deadline ? 'font-medium text-warning' : 'font-medium text-primary'} data-deadline-reached={deadline || undefined}>{tx(deadline ? PANEL_DEADLINE : shownJob?.cached ? '已有结果已读取，未重新计算。' : '计算完成，结果已自动保存。')}</p> : result?.metrics ? <>
+          {deadline ? <p className="flex items-start gap-2 text-sm font-semibold text-warning" data-deadline-reached><AlertTriangle className="mt-0.5 size-4 shrink-0" />{tx(PANEL_DEADLINE)}</p>
+            : <p className="flex items-center gap-2 text-sm font-semibold text-primary"><CheckCircle2 className="size-4" />{tx(shownJob?.cached ? '已读取已有结果 · 未重新计算' : '新计算完成 · 已保存到结果库')}</p>}
           <dl className="mt-3 divide-y divide-border/60 rounded-xl border border-border/70 bg-card/85 px-3 py-1 text-sm text-foreground">
             {tx([
               ['信号重建保留率', pct(result.metrics.field_relative)],
@@ -241,9 +305,9 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
           <p className="mt-3 text-sm font-semibold">{tx("场景参考线 τ = ")}{tx(arPercent)}%：{tx(pass === null ? '指标未定义，无法对照' : pass ? '综合下界 G 高于场景参考线' : '综合下界 G 低于场景参考线（全头64导仅作100%刻度）')}</p>
           {tx(result.geometry && <p className="mt-2 text-xs leading-5 text-ink-soft">
             {tx("实际")}{tx(result.geometry.union_connected_component_count)}{tx("个分离区域 · 半径")}{tx((result.geometry.common_graph_radius_mm / 10).toFixed(2))} {tx(" cm · 总面积")}{tx(result.geometry.union_area_cm2.toFixed(2))} {tx(" cm²。设定值为半径上限，实际半径由区域分离约束共同确定。")}</p>)}
-        </> : thisJob && shownJob?.status === 'no_layout' ? <div className="rounded-xl border border-warning/30 bg-warning-surface/70 p-3 text-sm text-warning">
+        </> : thisJob && shownJob?.status === 'no_layout' ? <div className="rounded-xl border border-warning/30 bg-warning-surface/70 p-3 text-sm text-warning" data-deadline-reached={deadline || undefined}>
           <p>{tx(shownJob.cached ? '已读取搜索记录：' : '')}{tx(`本次搜索未找到完整${targetChannels}导布局，尚无性能指标。参考线 τ 仅用于效用对照，布局构造由间距、半径和区域分离要求决定。`)}</p>
-          <p className="mt-2">{tx("相同版本和参数会复用这条记录。可增大半径或扩大允许位置范围后启动新搜索；该配置的整体几何可行性仍待判定。")}</p>
+          <p className={deadline ? 'mt-2 font-semibold' : 'mt-2'}>{tx(deadline ? PANEL_DEADLINE_NO_LAYOUT : "相同版本和参数会复用这条记录。可增大半径或扩大允许位置范围后启动新搜索；该配置的整体几何可行性仍待判定。")}</p>
         </div>
           : thisJob && shownJob && ['failed', 'timeout', 'cancelled'].includes(shownJob.status) ? <p className="text-sm text-warning"><RuntimeMessage message={shownJob.message} status={shownJob.status} /></p>
           : busy ? null

@@ -29,6 +29,11 @@ from scipy.spatial.distance import cdist
 
 from .metrics import helmert_contrast
 
+# The nominal reference SNR: physical electrode noise variance = REFERENCE_NOISE_RATIO times the standard64
+# reference's mean contrast signal power (10 ** (-REFERENCE_SNR_DB / 10), written as the literal so every
+# caller gets the same double on every platform).
+REFERENCE_SNR_DB = 20
+REFERENCE_NOISE_RATIO = .01
 SPATIAL_RHO = (0.5,)
 SPATIAL_LENGTH_MM = (10, 20, 40)
 BACKGROUND_FRACTION = (0.5,)
@@ -71,7 +76,7 @@ def describe(model):
     # kappa / signal-prior scale is fraction * 10^(-20/10) at the nominal 20 dB reference SNR.
     return {"kind": "brain_background", "background_fraction_at_reference": model["fraction"],
             "background_prior": "dictionary sources, cortical-area weights", "applies_to": ["localization"],
-            "background_scale_relative_to_signal_prior": model["fraction"] * 10 ** (-20 / 10),
+            "background_scale_relative_to_signal_prior": model["fraction"] * REFERENCE_NOISE_RATIO,
             "calibration": "equal_total_contrast_noise_trace_at_reference; per-direction whitened noise is not preserved"}
 
 
@@ -108,7 +113,7 @@ def background_scale(reference_dictionary_field, source_weights, sensor_variance
 
 
 def localization_covariance(model, xyz_mm, dictionary_field, source_weights, sensor_variance, moment_am, kappa=None):
-    """Physical 64x64 noise covariance (V^2) for localization, or None for iid."""
+    """Physical K x K noise covariance (V^2) for localization of K electrodes, or None for iid."""
     if model is None:
         return None
     if model["kind"] == "spatial":
@@ -117,9 +122,9 @@ def localization_covariance(model, xyz_mm, dictionary_field, source_weights, sen
     weights = weights / weights.sum()
     field = np.asarray(dictionary_field, dtype=float) * moment_am
     background = (field * weights) @ field.T
-    covariance = (1 - model["fraction"]) * sensor_variance * np.eye(64) + kappa * background
+    covariance = (1 - model["fraction"]) * sensor_variance * np.eye(len(field)) + kappa * background
     return .5 * (covariance + covariance.T)
 
 
-__all__ = ["normalize", "describe", "field_kernel", "gaussian_cross", "spatial_correlation",
+__all__ = ["REFERENCE_SNR_DB", "REFERENCE_NOISE_RATIO", "normalize", "describe", "field_kernel", "gaussian_cross", "spatial_correlation",
            "background_scale", "localization_covariance"]

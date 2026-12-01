@@ -42,7 +42,7 @@ The standard64 cap stays the denominator of every ratio.
 - **Identity.**
   - A key is `sha256(JSON.stringify({request, identity}))`.
   - The design identity hashes `design_evaluation.py`, `layout_search_metrics.py`, `metrics.py`, `noise_models.py`, `prototype_localization.py` and more (`src/eeglayoutlab/jobs/identity.py:338-466`). Editor and reception v2 identities embed it.
-  - The radius identity hashes every top-level `src/compact_eeg/*.py` (`jobs/radius.py:136-145`).
+  - The radius identity hashes every top-level `src/compact_eeg/*.py` (`jobs/radius.py:136-145`). (Since 0.3.0 it hashes `jobs.radius.CODE_FILES` and the 16 modules the radius worker imports, `jobs.identity.RADIUS_WORKER_CODE`.)
   - So **any edit of the science code changes these keys**. Old records stay readable and comparable; the same request is computed again under a new key.
 - **Heads.**
   - 11 heads (`ernie_xh` and 10 IXI) exist only in the scratch root `artifacts/qa-portable-heads-2026-11-23` (45 GB). Their T1/T2 sources are in `artifacts/heads-sources`.
@@ -56,7 +56,7 @@ The standard64 cap stays the denominator of every ratio.
   - A head package has its own scalp, admissibility, sources, a scalp-node table over every admissible vertex, and the Ernie→head vertex map (`mapping.npz`).
 - **Search cost.**
   - 3–12 s per job at R=2, K=8. About 3.2 s of that is reloading the 174 MB bank in a fresh worker.
-  - Budget 135 s, timeout 180 s.
+  - Budget 135 s, timeout 180 s. (Since 0.3.0 a work budget of 12,000,000 units, a time limit of 135 s by default as a safety net, and a timeout of 180 s plus the limit's excess over 135 s.)
   - Localization uses 256 sources × 16 noise repetitions.
 - **Mask order** is kept on purpose. It changes the seed, the remainder allocation and the localization stream. At 35 mm, PL+PR gave 0.302/0.318 and PR+PL gave 0.328/0.284.
 - **Capacity at 10 mm** (greedy lower bound on the real bank, per region): 5–6 at 20 mm, 9–11 at 30 mm, 14–17 at 40 mm. K=64 does not fit in six regions of 20–30 mm.
@@ -74,7 +74,7 @@ The standard64 cap stays the denominator of every ratio.
   - Heads are cloned from `artifacts/qa-portable-heads-2026-11-23`.
   - The user is asked before the first such run.
   - No downloads are needed. If one becomes necessary, ask first with source and size.
-- **No new top-level `src/compact_eeg/*.py`.** New science code goes under `src/compact_eeg/workflows/`, which only the identities that list it hash.
+- **No new top-level `src/compact_eeg/*.py`.** New science code goes under `src/compact_eeg/workflows/`, which only the identities that list it hash. (Since 0.3.0 a new top-level module changes no radius key unless the radius worker imports it, which `tests/test_code_closure.py` checks.)
 - **Nothing public without the user:** no push, tag or release.
 - **Done for a slice:**
   - typecheck, lint, `test:fast`, `test:i18n` and build;
@@ -158,7 +158,7 @@ Slices 0–2 come first: every later slice needs the divergence list, the baseli
   - every K-electrode search of the baseline evaluates to its own field and sensitivity within 1e-9, and to a localization within the seed spread;
   - the K=64 baseline is unchanged.
 - **Done on 2026-11-28.**
-  - **Worker.** `design_evaluation.py` takes 8–63 distinct points under K4's region rule; 64 points keep every check and message, the balanced allocation included. `layout_engine` stacks the K rows onto the reference rows (above). `localization_covariance` gives `brain_background` a K×K sensor term; its background scale stays calibrated at the 64-row reference, so every layout sees the same physical background. `mismatch_field_retention` contrasts K candidate rows (K−1 dimensions) against the 64-row reference target. Direct FEM for K points holds the native lock and publishes no reception fields, since signal simulation takes 64 channels until slice 8. A 64-point request runs the same operations as before. Position offsets and robustness refuse K < 64 with a message.
+  - **Worker.** `design_evaluation.py` takes 8–63 distinct points under K4's region rule; 64 points keep every check and message, the balanced allocation included. `layout_engine` stacks the K rows onto the reference rows (above). `localization_covariance` (since 0.3.0 only `compact_eeg.noise_models.localization_covariance`) gives `brain_background` a K×K sensor term; its background scale stays calibrated at the 64-row reference, so every layout sees the same physical background. `mismatch_field_retention` contrasts K candidate rows (K−1 dimensions) against the 64-row reference target. Direct FEM for K points holds the native lock and publishes no reception fields, since signal simulation takes 64 channels until slice 8. A 64-point request runs the same operations as before. Position offsets and robustness refuse K < 64 with a message.
   - **Service.** `schemas.design_evaluation` and `submission`, `jobs.design_result` (`design_refusal`; `node_refusal` stays Node's check), `core.design_file.validate_design`, the annotations, `eeglayoutlab evaluate` and `eeglayoutlab design` (from a K search run or a K design JSON) accept K designs with one name per point. Studies, the importers and signal simulation stay 64-point; K design records are left out of the reception layouts. A K design record is refused as a project entry, with or without its names, by 400 "Only 64-electrode design evaluations can be saved in a project for now." (`workspace_projects.resolve_snapshot`), so no K design record reaches a snapshot or delivery before slice 4; K-electrode searches are saved in projects as before. The result format stays `design-evaluation/1`, with no new keys.
   - **Divergences.** `formats/design-evaluation.mjs` gained 61 K variants. The 30 that Python accepts (24 requests, 6 envelopes) are listed in `divergences.json`. The 31 that both refuse need no entry; their K messages are tested in Python. Two existing corpus variants (`xyz-63`, `xyz-65`) and the existing hand-made 63-point request of `test_library_messages.py` stay refused, now with the K message (`K_MESSAGES` and `_departures` there).
   - **Identity (K1).** `design_evaluation.py` is a key input, so the keys of `D`, and of `E`, `V2` and `St` built on it, change, K=64 included; `Rad` and `V1` do not, and no top-level `src/compact_eeg/*.py` changed. `identity_inputs.json` is updated.

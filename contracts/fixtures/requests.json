@@ -749,6 +749,17 @@
       "valid": false
     },
     {
+      "name": "radius-time-limit-is-not-a-request-field",
+      "service": "radius",
+      "request": {
+        "region_count": 2,
+        "radius_mm": 30,
+        "mode": "whole_surface",
+        "time_limit_seconds": 300
+      },
+      "valid": false
+    },
+    {
       "name": "design-fixed-coordinates",
       "service": "design",
       "request": {

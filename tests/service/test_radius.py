@@ -31,7 +31,7 @@ from schema_parity_support import require
 require('pydantic')
 
 from eeglayoutlab.jobs import radius as radius_module  # noqa: E402
-from eeglayoutlab.jobs.identity import DATA_PRIOR_FILES, request_key  # noqa: E402
+from eeglayoutlab.jobs.identity import RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE, request_key  # noqa: E402
 from eeglayoutlab.jobs.library import Library  # noqa: E402
 from eeglayoutlab.jobs.radius import (  # noqa: E402
     CODE_FILES, RADIUS_IDENTITY_VERSION, WORKER_ENV, WORKER_SCRIPT, RadiusCache, RadiusJobError, RadiusJobs,
@@ -42,7 +42,7 @@ from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
 from eeglayoutlab.jobs.slot import InstallationLock, execution_lock_path  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 
-from .key_parity_support import NODE_ENV, PRIOR, needs_node  # noqa: E402
+from .key_parity_support import NODE_ENV, PRIOR, needs_node, node_code_identity  # noqa: E402
 from .library_support import (  # noqa: E402
     CODE_NAMES, WEBAPP, code_tree, forward_inputs, radius_result, sha, write, write_cache,
 )
@@ -233,26 +233,39 @@ def _code_root(tmp_path: Path) -> Path:
     return root
 
 
-def test_code_identity_lists_top_level_python_files_in_code_unit_order(tmp_path):
+def test_code_identity_hashes_the_worker_modules_after_the_code_files(tmp_path):
+    """Batch 3 (decision 4): ``CODE_FILES``, then the worker's modules (``RADIUS_WORKER_CODE``, in UTF-16 order);
+    other top-level names are not hashed. Node's rule (every top-level ``.py`` in code-unit order) is
+    ``node_code_identity``, which the comparisons with Node use."""
     root = _code_root(tmp_path)
     identity = code_identity(str(root))
-    names = ['Z.py', 'a.py', 'b.py', 'ä.py', '\U0001F600.py', 'ｚ.py']
-    assert list(identity) == [*CODE_FILES, *(f'src/compact_eeg/{name}' for name in names)]
-    assert identity['src/compact_eeg/a.py'] == sha('a.py')
+    assert list(identity) == [*CODE_FILES, *RADIUS_WORKER_CODE]
+    assert list(RADIUS_WORKER_CODE) == sorted(RADIUS_WORKER_CODE, key=lambda path: path.encode('utf-16-be'))
+    assert identity['src/compact_eeg/local_radius_compute.py'] == sha('local_radius_compute.py')
     assert identity['scripts/run_local_radius_compute.py'] == sha('worker')
-    assert 'src/compact_eeg/notes.txt' not in identity and set(CODE_NAMES) - set(names) == {'notes.txt', 'cache.pyc'}
+    names = ['Z.py', 'a.py', 'b.py', 'ä.py', '\U0001F600.py', 'ｚ.py']
+    assert not any(f'src/compact_eeg/{name}' in identity for name in names)
+    node = [path.rsplit('/', 1)[1] for path in node_code_identity(str(root)) if path.startswith('src/compact_eeg/')]
+    assert [name for name in node if name in names] == names
+    assert 'notes.txt' not in node and set(CODE_NAMES) - set(names) == {'notes.txt', 'cache.pyc'}
 
 
 def test_code_identity_follows_links_and_fails_like_node(tmp_path):
     root = _code_root(tmp_path)
     outside = tmp_path / 'outside.py'
     outside.write_text('outside', encoding='utf-8')
-    (root / 'src/compact_eeg/linked.py').symlink_to(outside)
-    assert code_identity(str(root))['src/compact_eeg/linked.py'] == sha('outside')
-    (root / 'src/compact_eeg/package.py').mkdir()
+    (root / 'src/compact_eeg/metrics.py').unlink()
+    (root / 'src/compact_eeg/metrics.py').symlink_to(outside)
+    assert code_identity(str(root))['src/compact_eeg/metrics.py'] == sha('outside')
+    (root / 'src/compact_eeg/protocol.py').unlink()
+    (root / 'src/compact_eeg/protocol.py').mkdir()
     with pytest.raises(OSError) as caught:
         code_identity(str(root))
     assert error_code(caught.value) == 'EISDIR'
+    (root / 'src/compact_eeg/protocol.py').rmdir()
+    with pytest.raises(OSError) as caught:
+        code_identity(str(root))
+    assert error_code(caught.value) == 'ENOENT'
     with pytest.raises(OSError) as caught:
         code_identity(str(tmp_path / 'missing'))
     assert error_code(caught.value) == 'ENOENT'
@@ -265,8 +278,8 @@ def test_radius_identity_adds_prior_files_and_runtime_only_when_present(tmp_path
     assert jsjson.stringify(plain) == jsjson.stringify(
         {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2})
     prior = radius_identity(str(root), {**REQUEST, 'data_prior': PRIOR}, code, {'python': 'x'})
-    assert list(prior['code']) == [*code, *DATA_PRIOR_FILES]
-    assert prior['code'][DATA_PRIOR_FILES[0]] == sha(DATA_PRIOR_FILES[0]) and prior['runtime'] == {'python': 'x'}
+    assert list(prior['code']) == [*code, *RADIUS_PRIOR_CODE]  # batch 3: the workflow package first
+    assert prior['code'][RADIUS_PRIOR_CODE[0]] == sha(RADIUS_PRIOR_CODE[0]) and prior['runtime'] == {'python': 'x'}
     assert 'runtime' not in radius_identity(str(root), REQUEST, code, '')
     cache = RadiusCache(str(root), 'python3', get_identity=lambda: code)
     identity, key = cache.identity_for(REQUEST)

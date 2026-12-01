@@ -3,6 +3,10 @@
 Run as ``<python> -u <root>/scripts/<worker_script>`` via a tiny ``#!/bin/sh`` wrapper passed to ``--python``.
 Reads the canonical JSON request from stdin and emits NDJSON events matching ``design_evaluation.py`` and
 ``run_local_radius_compute.py``, with failure and example-score modes controlled by ``EEG_FAKE_WORKER_MODE``.
+
+Batch 3: like the real radius worker it takes a top-level ``time_limit_seconds`` (the run's time limit) off its input
+before it reads the request; mode ``deadline`` makes a search result whose ``diagnostics.search_stop`` says the limit
+cut it. With ``EEG_FAKE_WORKER_INPUT_LOG`` set, it appends each input it reads, as read, to that file.
 """
 from __future__ import annotations
 
@@ -315,6 +319,12 @@ def main() -> int:
     raw_stdin = sys.stdin.read()
     request = json.loads(raw_stdin)
     mode = os.environ.get('EEG_FAKE_WORKER_MODE', 'ok')
+    if os.environ.get('EEG_FAKE_WORKER_INPUT_LOG'):
+        with open(os.environ['EEG_FAKE_WORKER_INPUT_LOG'], 'a', encoding='utf-8') as handle:
+            handle.write(raw_stdin.strip() + '\n')
+    limit = None
+    if script.endswith('radius_compute.py') and isinstance(request, dict):
+        limit = request.pop('time_limit_seconds', None)
 
     _emit({'type': 'progress', 'progress': 0.25, 'message': 'step 1'})
     _emit({'type': 'progress', 'progress': 1.0, 'message': 'done'})
@@ -344,7 +354,12 @@ def main() -> int:
         _emit({'type': 'result', 'result': _design_result(root, request, mode)})
         return 0
     if script.endswith('run_local_radius_compute.py'):
-        _emit({'type': 'result', 'result': _radius_result(root, request, mode)})
+        result = _radius_result(root, request, mode)
+        if mode == 'deadline':
+            result['diagnostics'] = {'search_stop': {
+                'work_units': 1000, 'work_budget_units': 12000000, 'budget_reached': False, 'deadline_reached': True,
+                'time_limit_seconds': 135 if limit is None else limit}}
+        _emit({'type': 'result', 'result': result})
         return 0
     if script.endswith('eeg_data.py'):
         action = request.get('action')

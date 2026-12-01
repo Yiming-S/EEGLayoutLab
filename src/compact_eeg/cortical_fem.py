@@ -138,7 +138,7 @@ class FixedMeshLeadfield:
     def __init__(
         self, mesh, conductivity, external_vertices_mm, external_triangles,
         external_to_volume_node_rows, source_xyz_mm, source_normals,
-        *, gauge_node=122743, solver="mumps", source_search_seed=20260908, progress: Callable | None = None,
+        *, gauge_node, solver="mumps", source_search_seed=20260908, progress: Callable | None = None,
     ):
         import simnibs
         from simnibs.mesh_tools import mesh_io

@@ -4,9 +4,10 @@
   was computed for, with 64 distinct points at least 4 mm apart, balanced regions, the geometry of the request and
   a consistent minimum of the three retention scores. Since plan 0005 slice 9 the points are at least the request's
   ``min_spacing_mm`` apart (4 mm when it is left out, Node's check).
-- ``code_identity`` is ``codeIdentity`` (99-109): the raw bytes of the radius worker, its configuration, the bank and
-  surface-mask pointers and every top-level ``src/compact_eeg/*.py`` (sorted by UTF-16 code units), read at
-  ``nodepath.join(root, path)`` without a containment check, links followed (plan B8: unlike the design inputs).
+- ``code_identity`` is ``codeIdentity`` (99-109) with batch 3's file list: the raw bytes of the radius worker, its
+  configuration, the bank and surface-mask pointers and the worker's import closure (``RADIUS_WORKER_CODE``, where
+  Node hashes every top-level ``src/compact_eeg/*.py``), read at ``nodepath.join(root, path)`` without a containment
+  check, links followed (plan B8: unlike the design inputs).
 - ``RadiusCache`` is the read side of ``LocalComputeQueue``: ``identity_for`` (148-155, the key format of every
   radius record), ``read_cache`` (157-170) and the input check of a cache hit (``InputIntegrity.verify``); since plan
   0005 slice 9 also ``capacity``, the root's capacity table (``jobs.radius_capacity.CapacityTable``), whose check
@@ -20,7 +21,18 @@ The request format itself is ``eeglayoutlab.schemas.radius_search.normalize_requ
 ``lookup`` and ``submit`` key and compute ``submitted_request``, its masks in catalog order (plan 0005, decision
 K6), where Node keeps the order given; stored records are read with ``normalize_request``, in their own order.
 The runtime member comes from ``runtime_identity`` of the compute interpreter (``RuntimeConfig.python``, Node's
-``computePython``), never from the native one; it is ``None`` on macOS, so identities there have no ``runtime``.
+``computePython``), never from the native one; since batch 3 on macOS too (Node leaves it out there).
+
+The run's time limit (batch 3, Python only). A submission may carry ``time_limit_seconds`` beside the request (the
+queue's prepared ``run``, or the raw submission: ``split_submission``), 30 to 900 s, default 135: never in the request,
+its key, ``request.json`` or ``cache.json``'s request. The job keeps it (``RadiusJob.time_limit``); the worker's input is
+the request with the member added last when it is not the default (``worker_input``), and the job's timeout is the
+service's plus the excess over 135 s (``job_timeout``: 180 s by default, L + 45 s above 135), for a worker of its own
+and for the warm worker's handoff alike. A result whose search the limit cut (``deadline_flagged``:
+``diagnostics.search_stop.deadline_reached``) depends on the machine: the job ends ``completed`` or ``no_layout`` with
+``DEADLINE_MESSAGE``, its ``job.json`` and view keep the result, but it is never published to ``cache.json``; a lookup
+does not answer with it, and ``read_cache`` treats a flagged ``cache.json`` (one the frozen Node host wrote, say) as a
+miss, which ``publish_cache`` replaces. ``health()``'s ``timeout_seconds`` stays the service's 180.
 
 Searches on another head (plan 0005 slice 15, Python only). A request with ``head_id`` has the identity of
 ``jobs.head_search.head_search_identity``: the code identity plus the head-search code, and the head's package and
@@ -48,16 +60,19 @@ from typing import Any, Awaitable, Callable, Optional
 import uuid
 
 from ..schemas import jsjson
-from ..schemas.radius_search import MASK_CODES, normalize_request, submitted_request
+from ..schemas.radius_search import (MASK_CODES, TIME_LIMIT_MEMBER, TIME_LIMIT_SECONDS, normalize_request,
+                                     split_submission, submitted_request, time_limit_or_none)
 from . import nodepath
 from .bundle import to_number as js_number
 from .fingerprint import runtime_identity
 from .head_search import REFUSAL_CODES, head_search_identity, is_head_search, refusal_message
-from .identity import DATA_PRIOR_FILES, UNDEFINED, IdentityError, _js_string, _member, _same, js_truthy, request_key
+from .identity import (DATA_PRIOR_FILES, RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE, UNDEFINED, IdentityError, _js_string,
+                       _member, _same, js_truthy, request_key)
 from .integrity import ADMISSION_POINTER, BANK_POINTER, InputIntegrity
+from .kinds import DEADLINE_MESSAGE, deadline_flagged
 from .personal_heads import is_personal, private_text
 from .radius_capacity import CapacityTable
-from .records import RecordStore, node_message, read_file, scandir
+from .records import RecordStore, node_message, read_file
 from .runtime import installed_environment
 from .serve_worker import SERVE_ARGUMENT, ServeWorker, start_serve
 from .slot import ExecutionSlot, InstallationLock
@@ -67,7 +82,8 @@ __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusRes
            'code_identity', 'radius_identity', 'RadiusCache', 'normalize_request', 'submitted_request', 'RadiusJobs',
            'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time',
            'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT',
-           'SEARCH_IDLE_SECONDS', 'SERVE_WATCH_SECONDS', 'HEAD_WORKER_SCRIPT']
+           'SEARCH_IDLE_SECONDS', 'SERVE_WATCH_SECONDS', 'HEAD_WORKER_SCRIPT', 'DEADLINE_MESSAGE', 'deadline_flagged',
+           'worker_input', 'job_timeout']
 
 RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
 RADIUS_THREADS = 2
@@ -161,23 +177,24 @@ def validate_worker_result(result: Any, request: dict) -> None:
 # --- Identity ----------------------------------------------------------------------------------------------------
 
 def code_identity(root: str) -> dict[str, str]:
-    """``codeIdentity(repositoryRoot)``: SHA-256 of the raw bytes of each code file, in Node's order.
+    """``codeIdentity(repositoryRoot)``: SHA-256 of the raw bytes of each code file, ``CODE_FILES`` first.
 
-    ``readdirSync`` lists ``src/compact_eeg`` (a missing directory raises ``ENOENT``, as in Node); names ending in
-    ``.py`` are kept (a directory so named fails to read with ``EISDIR``) and sorted by UTF-16 code units.
+    Batch 3: the ``src/compact_eeg`` files are the worker's import closure, ``RADIUS_WORKER_CODE`` (UTF-16 order;
+    ``tests/test_code_closure.py`` keeps it equal to the imports), where Node lists the directory and hashes every
+    top-level ``.py``. A missing file raises ``ENOENT`` and a directory ``EISDIR``, as Node's reads do.
     """
-    names = [name for name, _ in scandir(nodepath.join(root, 'src/compact_eeg')) if name.endswith('.py')]
-    paths = [*CODE_FILES, *(f'src/compact_eeg/{name}' for name in nodepath.js_sort(names))]
+    paths = [*CODE_FILES, *RADIUS_WORKER_CODE]
     return {path: _sha256(read_file(nodepath.join(root, path))) for path in paths}
 
 
 def radius_identity(root: str, request: Any, code: dict, runtime: Any) -> dict:
     """``identityFor(request, code).identity``: ``{version, code: {...code, ...prior}, threads, runtime?}``.
 
-    The data-prior files (``DATA_PRIOR_FILES``, raw bytes) are added only for a request with a ``data_prior``, so
-    the keys of other requests are unchanged; ``runtime`` only when it is truthy (off macOS).
+    The data-prior code (``RADIUS_PRIOR_CODE``: the workflow package and ``DATA_PRIOR_FILES``, raw bytes) is added
+    only for a request with a ``data_prior``, so the keys of other requests are unchanged; ``runtime`` only when it is
+    truthy.
     """
-    prior = ({path: _sha256(read_file(nodepath.join(root, path))) for path in DATA_PRIOR_FILES}
+    prior = ({path: _sha256(read_file(nodepath.join(root, path))) for path in RADIUS_PRIOR_CODE}
              if js_truthy(_member(request, 'data_prior')) else {})
     identity: dict[str, Any] = {'version': RADIUS_IDENTITY_VERSION, 'code': {**code, **prior},
                                 'threads': RADIUS_THREADS}
@@ -190,7 +207,7 @@ class RadiusCache:
     """The read side of Node's ``LocalComputeQueue`` on one root.
 
     ``python`` is the compute interpreter (``RuntimeConfig.python``), whose fingerprint is the identity's runtime
-    off macOS. As in Node, a ``get_identity`` override (a test fixture) also turns the runtime off and makes the
+    (since batch 3 on macOS too). As in Node, a ``get_identity`` override (a test fixture) also turns the runtime off and makes the
     input check a no-op unless those are given too.
 
     Plan 0005 slice 15: ``native_python`` (``RuntimeConfig.native_python``) runs and identifies a search on another
@@ -255,7 +272,8 @@ class RadiusCache:
     def read_cache(self, key: str, request: Optional[dict] = None) -> Optional[dict]:
         """``await readCache(key, request)``: the stored ``{key, request, result, result_sha256, finished_at}`` with
         the canonical request, or ``None`` for a record that is missing, corrupt or not this request's. Only
-        ``EACCES`` and ``EPERM`` raise: an unreadable record is not a miss."""
+        ``EACCES`` and ``EPERM`` raise: an unreadable record is not a miss. Batch 3: a result the run's time limit cut
+        (``deadline_flagged``) is a miss too."""
         try:
             cache = self.store.read(self.store.path('radius', key, 'cache.json'))
             result = _member(cache, 'result')
@@ -268,6 +286,10 @@ class RadiusCache:
             if request is not None and jsjson.stringify(normalized) != jsjson.stringify(request):
                 return None
             validate_worker_result(result, normalized)
+            if deadline_flagged(result):
+                # Batch 3: a result the run's time limit cut is never a cached result (the frozen Node host may write
+                # one); publish_cache replaces it with a deterministic one.
+                return None
             return {**cache, 'request': normalized}
         except Exception as error:
             if isinstance(error, OSError) and error.errno in (errno.EACCES, errno.EPERM):
@@ -351,6 +373,18 @@ def _key_of(identity_key: Any) -> Any:
     return identity_key
 
 
+def worker_input(request: dict, time_limit: Optional[int]) -> dict:
+    """Batch 3: what the worker reads for one job, the request itself, or with a non-default time limit the request
+    and ``time_limit_seconds`` as its last member (the worker takes it off before it validates the request)."""
+    return request if time_limit is None else {**request, TIME_LIMIT_MEMBER: time_limit}
+
+
+def job_timeout(timeout_ms: float, time_limit: Optional[int]) -> float:
+    """Batch 3: a job's timeout in seconds, the service's (``timeout_ms``, 180 s by default) plus the excess of its
+    time limit over the default 135 s; a smaller limit never shortens it."""
+    return timeout_ms / 1000 + max(0, (TIME_LIMIT_SECONDS if time_limit is None else time_limit) - TIME_LIMIT_SECONDS)
+
+
 class RadiusJob:
     """One job of ``LocalComputeQueue``: Node's plain object, with its members as attributes.
 
@@ -393,6 +427,8 @@ class RadiusJob:
         self.serve_reuse = False
         self.serve_worker: Optional[ServeWorker] = None
         self.serve_info: Optional[dict] = None
+        # Batch 3: the run's non-default time limit in seconds (None: the default 135 s), never part of the request.
+        self.time_limit: Optional[int] = None
 
     @property
     def pid(self) -> Optional[int]:
@@ -541,7 +577,9 @@ class RadiusJobs(RadiusCache):
         ``EPERM`` reading the record."""
         request = submitted_request(raw)
         key = _key_of(identity_key) if identity_key is not None else (await self.identity_off_loop(request))[1]
-        same = next((job for job in self.jobs.values() if _same(job.key, key) and job.status in DONE), None)
+        # Batch 3: a job whose run the time limit cut is no hit; a submission computes the key again.
+        same = next((job for job in self.jobs.values()
+                     if _same(job.key, key) and job.status in DONE and not deadline_flagged(job.result)), None)
         if same is not None:
             await self._verify(same.result)
             return {'hit': True, 'job': {**self.view(same), 'cached': True, 'source': 'local_cache'}}
@@ -568,11 +606,20 @@ class RadiusJobs(RadiusCache):
         queue's prepared ``{'request', 'key', 'ctx'}``, whose request is normalized again (Node's adapter passes
         the request). Raises ``RadiusJobError('计算服务正在重启')`` after ``dispose``, the normalizer's
         ``ValueError``, a failed record write, or what the installation lock raises (an ``OSError``, or
-        ``createBatch``'s ``RecordError`` for a record tree out of the root)."""
+        ``createBatch``'s ``RecordError`` for a record tree out of the root).
+
+        Batch 3: the run's time limit is the prepared value's ``run`` or, for a raw submission, its
+        ``time_limit_seconds`` (``split_submission``); a new job keeps it (``RadiusJob.time_limit``), and the running
+        job of the same key keeps its own."""
         if self.disposed:
             raise RadiusJobError('计算服务正在重启')
         if isinstance(raw, dict) and {'request', 'key', 'ctx'} <= raw.keys():
+            run = raw.get('run')
             raw = raw['request']
+            limit = time_limit_or_none(run.get(TIME_LIMIT_MEMBER)) if isinstance(run, dict) else None
+        else:
+            raw, run = split_submission(raw)
+            limit = run.get(TIME_LIMIT_MEMBER)
         request = submitted_request(raw)
         if self.submitting:
             return {'busy': True}
@@ -605,6 +652,7 @@ class RadiusJobs(RadiusCache):
                 return {'busy': True, 'maintenance': True}
             job = RadiusJob(id, key, request, 'queued', 'queued', 0, '等待计算进程启动', self._date(), result=None)
             job.release_execution, job.batch, job.cache_path, job.identity = release, batch, cache_path, identity
+            job.time_limit = limit
             # Plan 0005 slice 15: a search on another head never runs in the warm worker. Batch 2: any other search
             # does when serve_searches is on, not only a sweep's (serve_keys), whose worker keeps its idle time.
             sweep = key in self.serve_keys
@@ -713,8 +761,8 @@ class RadiusJobs(RadiusCache):
                     on_close=lambda code, signal: self._closed(job, code, terminal[0]))
             else:
                 worker = await start_worker(
-                    python, arguments, cwd=self.root,
-                    env={**os.environ, **WORKER_ENV}, input=job.request, timeout=self.timeout_ms / 1000,
+                    python, arguments, cwd=self.root, env={**os.environ, **WORKER_ENV},
+                    input=worker_input(job.request, job.time_limit), timeout=job_timeout(self.timeout_ms, job.time_limit),
                     max_output_bytes=MAX_OUTPUT_BYTES, on_event=on_event,
                     on_log=on_log, on_stderr=on_stderr,
                     on_error=on_error, on_stop=on_stop,
@@ -750,6 +798,10 @@ class RadiusJobs(RadiusCache):
             status = terminal['status']
             raw_ec = _member(job.request, 'electrode_count')
             expected_count = 64 if raw_ec in (None, UNDEFINED) else int(raw_ec)
+            if deadline_flagged(terminal):
+                # Batch 3: the time limit cut the search; the view and job.json keep the result, cache.json never.
+                self.finish(job, status, DEADLINE_MESSAGE)
+                return
             self.finish(job, status, '当前配置已计算' if status == 'completed' else f'本次搜索预算内未构造出{expected_count}点布局')
         else:
             refusal = self._refusal(job, code)
@@ -797,8 +849,9 @@ class RadiusJobs(RadiusCache):
         try:
             try:
                 await asyncio.to_thread(self.store.write, nodepath.join(job.batch, 'job.json'), value)
-                if status in DONE:
-                    # A valid cache.json another workspace published first stays; this job keeps its own result.
+                if status in DONE and not deadline_flagged(job.result):
+                    # A valid cache.json another workspace published first stays; this job keeps its own result. A
+                    # result the time limit cut (batch 3) stays in job.json only.
                     await asyncio.to_thread(self._publish, job)
             except Exception as error:  # noqa: BLE001 - Node's catch
                 job.status, job.message, job.result = 'failed', f'计算记录保存失败：{node_message(error)}', None
@@ -939,8 +992,9 @@ class RadiusJobs(RadiusCache):
         prior = _prior_text(job.request)
         if prior is not None:
             worker.data_prior = prior
-        handle = worker.request(job.request, timeout=self.timeout_ms / 1000, max_output_bytes=MAX_OUTPUT_BYTES,
-                                **callbacks)
+        handle = worker.request(worker_input(job.request, job.time_limit),
+                                timeout=job_timeout(self.timeout_ms, job.time_limit),
+                                max_output_bytes=MAX_OUTPUT_BYTES, **callbacks)
         job.serve_worker = worker
         job.serve_info = {'mode': 'serve', 'reused': handle.ordinal > 1, 'served': handle.ordinal}
         self._serve_info[job.id] = job.serve_info

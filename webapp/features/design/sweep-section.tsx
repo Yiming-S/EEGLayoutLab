@@ -3,12 +3,14 @@ import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
+import { TimeLimitField, useTimeLimit } from '@/components/local-compute-panel';
 import type { ComputeRequest } from '@/lib/local-compute';
 import { HEAD_SWEEP_ONLY } from '@/lib/head-search';
 import {
   SWEEP_CURRENT_LABELS, SWEEP_DEFAULT_TITLE, SWEEP_ELECTRODE_COUNTS, SWEEP_NOTES_LIMIT, SWEEP_RADII_MM, SWEEP_RUN_LIMIT,
-  SWEEP_RUN_STATUSES, SWEEP_SEED_CHOICES, SWEEP_SEED_LABELS, SWEEP_STATUS_LABELS, SWEEP_TITLE_LIMIT, priorLabel, regionSetLabel, regionSetTitle, runStatusLabel, sharedLabels,
-  sweepActions, sweepProgress, sweepSeedsOf, sweepShareOf, sweepStatusLabel, type SweepListEntry, type SweepView,
+  SWEEP_RUN_STATUSES, SWEEP_SEED_CHOICES, SWEEP_SEED_LABELS, SWEEP_STATUS_LABELS, SWEEP_TIME_LIMIT_NOTE, SWEEP_TITLE_LIMIT, priorLabel, regionSetLabel,
+  regionSetTitle, runStatusLabel, sharedLabels, sweepActions, sweepProgress, sweepSeedsOf, sweepShareOf, sweepStatusLabel, sweepTimeLimitOf,
+  sweepWithTimeLimit, type SweepListEntry, type SweepView,
 } from '@/lib/sweeps';
 import { cn } from '@/lib/utils';
 import { SweepPreviewTable, SweepResultsTable } from './sweep-results-table';
@@ -21,6 +23,8 @@ export const SWEEP_PRIORS_LOCKED = '已选择空间相关噪声：扫描只使�
 export const SWEEP_ADD_HINT = '在上方表单选择其他位置组合或数据先验后，可继续加入（区域组合最多36项，数据先验最多4项）。';
 export const SWEEP_DELETE_MESSAGE = '删除扫描记录及其进度；已计算的结果仍保留在计算记录中。此操作无法撤销。';
 export const SWEEP_BLOCKED = '扫描状态无法读取，已停止自动刷新。';
+/** The detail's label of the runs' time limit (batch 3). */
+export const TIME_LIMIT_DETAIL = '每个组合的时间上限（秒）';
 
 /**
  * Why the page's search cannot seed a sweep: a read-only area record, a head other than Ernie (sweeps run on the Ernie
@@ -78,8 +82,13 @@ export function SweepDirectory({ entries, listed, selectedId, onOpen }: {
 
 type DraftController = ReturnType<typeof useSweepDraft>;
 
-/** A new sweep: the axes, the shared settings of the page's search, the count, and the dry run with capacity per run. */
-export function SweepDraftForm({ controller, busy, disabled, onCreate }: { controller: DraftController; busy: boolean; disabled: boolean; onCreate: () => void }) {
+/**
+ * A new sweep: the axes, the shared settings of the page's search, the count, and the dry run with capacity per run;
+ * with `timeLimit` (batch 3), the runs' time limit, this viewer's as on the run panel, which the sweep keeps.
+ */
+export function SweepDraftForm({ controller, busy, disabled, onCreate, timeLimit }: {
+  controller: DraftController; busy: boolean; disabled: boolean; onCreate: () => void; timeLimit?: ReturnType<typeof useTimeLimit>;
+}) {
   const { tx } = useLanguage();
   const { draft, shared, count, preview, block, priorsLocked } = controller;
   if (!draft || !shared) return null;
@@ -140,6 +149,10 @@ export function SweepDraftForm({ controller, busy, disabled, onCreate }: { contr
         <p className="text-xs font-medium text-foreground">{tx('共用设置（取自上方表单）')}</p>
         <ul className="flex flex-wrap gap-1.5">{sharedLabels(shared).map((label) => <li key={label} className="lab-chip font-sans">{tx(label)}</li>)}</ul>
       </div>
+      {timeLimit && <div className="space-y-1" data-sweep-time-limit={timeLimit.limit}>
+        <TimeLimitField id="sweep-time-limit" control={timeLimit} />
+        <p className="text-[11px] leading-4 text-muted-foreground">{tx(SWEEP_TIME_LIMIT_NOTE)}</p>
+      </div>}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="lab-label">{tx('扫描标题')}
           <input className="lab-input" value={draft.title} maxLength={SWEEP_TITLE_LIMIT} placeholder={tx(SWEEP_DEFAULT_TITLE)} onChange={(event) => controller.setTitle(event.target.value)} />
@@ -222,6 +235,7 @@ export function SweepDetail({ sweep, ar, busy, disabled, connection, onCancel, o
         <dt className="text-muted-foreground">{tx('数据先验')}</dt><dd>{(input.data_priors ?? [null]).map((prior) => tx(priorLabel(prior))).join(' · ')}</dd>
         <dt className="text-muted-foreground">{tx('搜索种子')}</dt><dd className="font-mono tabular-nums" data-sweep-seed-axis>{sweepSeedsOf(input).join(', ')}</dd>
         <dt className="text-muted-foreground">{tx('共用设置')}</dt><dd>{sharedLabels(sweepShareOf(input)).map((label) => tx(label)).join(' · ')}</dd>
+        <dt className="text-muted-foreground">{tx(TIME_LIMIT_DETAIL)}</dt><dd className="font-mono tabular-nums" data-sweep-time-limit={sweepTimeLimitOf(input)}>{sweepTimeLimitOf(input)}</dd>
       </dl>
       <SweepResultsTable runs={sweep.runs} input={input} ar={ar} sweepId={sweep.id} />
     </div>
@@ -258,10 +272,12 @@ export function SweepSection({ seed, seedHint, selectedId, onSelect, ar }: {
   const hint = seed?.head_id ? HEAD_SWEEP_ONLY : seedHint;
   const sweeps = useSweeps({ selectedId, onSelect });
   const draft = useSweepDraft(usable);
+  // The runs' time limit (batch 3): this viewer's, kept in this browser and shared with the run panel.
+  const timeLimit = useTimeLimit();
   const { confirm, dialog } = useConfirmDialog();
   const writes = sweeps.busy || sweeps.uncertain;
   const create = async () => {
-    if (draft.input && !draft.block && await sweeps.create(draft.input)) draft.discard();
+    if (draft.input && !draft.block && await sweeps.create(sweepWithTimeLimit(draft.input, timeLimit.limit))) draft.discard();
   };
   const remove = async () => {
     if (await confirm({ title: '删除扫描', message: SWEEP_DELETE_MESSAGE, confirmLabel: '删除扫描', destructive: true })) await sweeps.remove();
@@ -287,7 +303,7 @@ export function SweepSection({ seed, seedHint, selectedId, onSelect, ar }: {
           onCancel={() => void sweeps.cancel()} onResume={() => void sweeps.resume()} onDelete={() => void remove()} onReload={sweeps.reload} onClose={sweeps.close} />
           : sweeps.unreadable !== null ? <SweepUnreadable id={selectedId} message={sweeps.unreadable} busy={sweeps.busy} disabled={sweeps.uncertain} onDelete={() => void remove()} onClose={sweeps.close} />
             : <output aria-live="polite" className="block text-sm text-muted-foreground">{tx('正在读取扫描…')}</output>
-      ) : <SweepDraftForm controller={draft} busy={sweeps.busy} disabled={sweeps.uncertain} onCreate={() => void create()} />}
+      ) : <SweepDraftForm controller={draft} busy={sweeps.busy} disabled={sweeps.uncertain} onCreate={() => void create()} timeLimit={timeLimit} />}
       {dialog}
     </section>
   );

@@ -33,6 +33,13 @@ slots meets Node's checks, messages and identity unchanged.
 Plan 0005 slice 9: the result checks of the lookup, the submit and the close (``check_result``) take the parent's
 minimum spacing (``editor_records.parent_spacing_mm``: a radius parent's ``min_spacing_mm``, else 4 mm), which the
 worker enforces on the active slots; the request format and identity do not change.
+
+Optimization batch 3 (decision 3): ``parent_digest`` (the request's, the identity's and the view's) is
+``editor_records.parent_layout_digest``, the digest of the parent's layout-defining members, where Node's is the
+digest of the whole library record (B17). A parent whose status or display changes (``compatible`` when the radius
+code identity moves, its label, its finish time) keeps its digest, so its edits keep their keys. The identity schema
+stays ``electrode-editor-cache/1``; the member name, the refusal messages and their order are Node's. Both names are
+read as module globals when a context or view is computed (the parity tests switch them to Node's formula).
 """
 from __future__ import annotations
 
@@ -42,7 +49,7 @@ from ..schemas import jsjson
 from ..schemas.electrode_editor import normalize_editor_request
 from . import nodefs, nodepath
 from .design import DesignJob, DesignJobError, DesignJobs
-from .editor_records import _length, parent_spacing_mm, parents, records, validate_editor_result
+from .editor_records import _length, parent_layout_digest, parent_spacing_mm, parents, records, validate_editor_result
 from .identity import EDITOR_WORKFLOW, UNDEFINED, _member, _path, _same, js_truthy, request_key
 from .reception_records import _spread
 
@@ -158,13 +165,14 @@ class EditorJobs(DesignJobs):
 
     def view(self, job: DesignJob) -> dict:
         """``view(j)``: the coordinate evaluation's view with ``parent_digest``, the context's or, for a job without
-        one (a cached job of ``submit``), the digest of the result's ``parent`` (a preparation echoes it), else the
-        result request's (an evaluation's)."""
+        one (a cached job of ``submit``), the digest of the result's ``parent`` (a preparation echoes it;
+        ``parent_layout_digest``), else the result request's (an evaluation's)."""
         digest = _opt(job.ctx, 'parent_digest')
         if _nullish(digest):
             result = None if job.result is UNDEFINED else job.result
             parent = _opt(result, 'parent')
-            digest = jsjson.sha256_hex(parent) if js_truthy(parent) else _opt(_opt(result, 'request'), 'parent_digest')
+            digest = (parent_layout_digest(parent) if js_truthy(parent)
+                      else _opt(_opt(result, 'request'), 'parent_digest'))
         return _defined(*super().view(job).items(), ('parent_digest', digest))
 
     def records(self) -> list[dict]:
@@ -183,9 +191,10 @@ class EditorJobs(DesignJobs):
 
     @staticmethod
     def _parent_digest(request: Any, parent: Any) -> str:
-        """The checks of the parent record, then its digest, ``sha256(JSON.stringify(parent))``; then (plan 0005
-        slice 7) an evaluation's slot count against the parent's electrode count. A parent of 8 to 63 electrodes
-        searched with a data prior is refused (``DATA_PRIOR_PARENT``), before the digest."""
+        """The checks of the parent record, then its digest (``parent_layout_digest``; Node's is
+        ``sha256(JSON.stringify(parent))``); then (plan 0005 slice 7) an evaluation's slot count against the parent's
+        electrode count. A parent of 8 to 63 electrodes searched with a data prior is refused (``DATA_PRIOR_PARENT``),
+        before the digest."""
         if (not _same(_opt(parent, 'status'), 'completed')
                 or not js_truthy(_opt(_member(parent, 'layout'), 'regionPatchVertexIndices'))
                 or parent_electrode_count(_opt(_member(parent, 'layout'), 'xyzMm')) is None):
@@ -200,7 +209,7 @@ class EditorJobs(DesignJobs):
         # sources by region (the interface's rule, ``canEditRecord``); Node's 64-electrode parents keep Node's checks.
         if count < 64 and js_truthy(_opt(_member(parent, 'request'), 'data_prior')):
             raise EditorContextError(DATA_PRIOR_PARENT)
-        parent_digest = jsjson.sha256_hex(parent)
+        parent_digest = parent_layout_digest(parent)
         if (_same(_member(request, 'action'), 'evaluate')
                 and not _same(_member(request, 'parent_digest'), parent_digest)):
             raise EditorContextError(PARENT_CHANGED)

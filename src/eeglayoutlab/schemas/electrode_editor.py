@@ -139,9 +139,10 @@ class ElectrodeEditorPreparation(BaseModel):
 
 
 class ElectrodeEditorEvaluation(BaseModel):
-    """Score the edited layout: ``parent_digest`` is the SHA-256 of the parent record's ``JSON.stringify`` text,
-    and the slots keep the parent's electrode order, one slot per parent electrode (8 to 64: a 64-electrode parent
-    has 64; plan 0005 slice 7)."""
+    """Score the edited layout: ``parent_digest`` is the digest of the parent's layout as the preparation's job
+    gives it (the SHA-256 of the ``JSON.stringify`` text of the parent record's layout-defining members, not of the
+    whole record; batch 3), and the slots keep the parent's electrode order, one slot per parent electrode (8 to 64:
+    a 64-electrode parent has 64; plan 0005 slice 7)."""
     model_config = _EXACT
     action: Literal['evaluate']
     parent_id: Identifier

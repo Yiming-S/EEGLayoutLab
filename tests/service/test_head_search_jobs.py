@@ -21,7 +21,7 @@ import pytest
 from eeglayoutlab.core.pareto import comparison_group
 from eeglayoutlab.jobs import editor_records, reception_records
 from eeglayoutlab.jobs.editor import NOT_A_PARENT, EditorContextError, EditorJobs
-from eeglayoutlab.jobs.identity import HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW
+from eeglayoutlab.jobs.identity import HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW
 from eeglayoutlab.jobs.library import Library, head_label
 from eeglayoutlab.jobs.personal_heads import PersonalHeadDirectory
 from eeglayoutlab.jobs.radius import HEAD_WORKER_SCRIPT, WORKER_SCRIPT, RadiusCache, RadiusJobs
@@ -64,7 +64,7 @@ def jobs_for(tmp_path: Path, **options: Any) -> tuple[RadiusJobs, Spawner, str, 
 
 def head_code(root: str, personal: bool = False) -> dict:
     """The head-search code digests a worker on ``root`` reports in ``provenance.code_sha256``."""
-    files = HEAD_SEARCH_WORKFLOW + (PERSONAL_HEAD_WORKFLOW[:1] if personal else ())
+    files = HEAD_SEARCH_WORKFLOW + (PERSONAL_HEAD_SEARCH_WORKFLOW if personal else ())
     return {path: sha((Path(root) / path).read_bytes()) for path in files}
 
 

@@ -295,6 +295,23 @@ def test_stages_finished_by_an_equivalent_builder_version_are_reused(builder, tm
                 assert not builder.reusable(tmp_path, stage, inputs, stages)
 
 
+def test_batch_3_edits_keep_every_stage_of_a_package_built_before(builder, tmp_path):
+    # Batch 3 (decision 9): the builder's docstring and scalp_node_table's SurfaceProjector and reciprocity build left
+    # every stage's computation alone, so the stages a 28d84bc build finished are reused; any other version is not.
+    before = {"scripts/build_head_package.py": "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",
+              "src/compact_eeg/workflows/scalp_node_table.py": "e6a44b44ab137ed1c35f95f8e451a8a5087974c1b2f6e08d914ebe1c8532da37"}
+    for path, digest in before.items():
+        assert digest in builder.SAME_STAGE_CODE[path]
+    current = builder.stage_code("mapping.npz")
+    assert set(before) < set(current) and not set(before.values()) & set(current.values())
+    inputs = {"bank_sha256": "b", "code_sha256": current}
+    for recorded, reused in (({**current, **before}, True), ({**current, **{next(iter(before)): before[next(iter(before))]}}, True),
+                             ({**current, "src/compact_eeg/workflows/scalp_node_table.py": "0" * 64}, False)):
+        stages = {}
+        builder.write_stage(tmp_path, "mapping.npz", {"x": np.arange(3)}, {"bank_sha256": "b", "code_sha256": recorded}, stages)
+        assert builder.reusable(tmp_path, "mapping.npz", inputs, json.loads(json.dumps(stages))) is reused
+
+
 def test_package_names_inputs_by_their_path_in_the_root(builder, tmp_path, monkeypatch):
     root, elsewhere = tmp_path / "root", tmp_path / "elsewhere/m2m_ernie"
     elsewhere.mkdir(parents=True)
@@ -748,3 +765,24 @@ def test_missing_rosetta_stops_before_charm(builder, monkeypatch):
     monkeypatch.setattr(builder.platform, "machine", lambda: "x86_64")
     builder.check_x86_runtime()
     assert len(calls) == 1
+
+
+def test_supporting_rows_is_the_inline_redirect_it_replaced():
+    rng = np.random.default_rng(3)
+    rows = rng.integers(0, 1000, size=(500, 3)).astype(np.int64)
+    weights = rng.dirichlet(np.ones(3), size=500)
+    weights[rng.random((500, 3)) < .3] = 0.
+    weights[np.arange(500), rng.integers(0, 3, 500)] += .5
+    old = rows.copy()
+    negligible = weights < 1e-12
+    old[negligible] = np.repeat(old[np.arange(len(old)), weights.argmax(axis=1)][:, None], 3, axis=1)[negligible]
+    new = hp.supporting_rows(rows, weights)
+    assert new.dtype == old.dtype and np.array_equal(new, old)
+
+
+def test_source_counts_have_one_home():
+    from compact_eeg.workflows import design_evaluation as de
+    from compact_eeg.workflows import electrode_editor as editor
+    assert table.SOURCE_COUNT == hp.DICTIONARY_COUNT + hp.GENERATION_COUNT
+    assert (de.DICTIONARY_COUNT, de.GENERATION_COUNT) == (hp.DICTIONARY_COUNT, hp.GENERATION_COUNT) == (4096, 256)
+    assert (editor.DICTIONARY_COUNT, editor.GENERATION_COUNT) == (4096, 256)

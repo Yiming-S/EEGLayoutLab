@@ -6,8 +6,8 @@ import { METRICS } from '@/lib/lab-workflow';
 import type { CapacityAnswer, DataPrior } from '@/lib/local-compute';
 import { seedLabel } from '@/lib/local-compute';
 import {
-  CAPACITY_CELL_LABELS, DEFAULT_SWEEP_SORT, RUN_SOURCE_LABELS, combinationLinks, combinationStatusLine, nextSort, priorLabel, regionSetLabel,
-  regionSetTitle, runLinks, runSource, runStatusLabel, sortCombinations, sortRuns, sweepCapacityCell, sweepCombinations, sweepNumber, sweepPercent,
+  CAPACITY_CELL_LABELS, DEFAULT_SWEEP_SORT, RUN_SOURCE_LABELS, SWEEP_DEADLINE_MARK, combinationLinks, combinationStatusLine, nextSort, priorLabel,
+  regionSetLabel, regionSetTitle, runDeadline, runLinks, runSource, runStatusLabel, sortCombinations, sortRuns, sweepCapacityCell, sweepCombinations, sweepNumber, sweepPercent,
   sweepSeedsOf, type CombinationAxes, type SweepCombination, type SweepMetricKey, type SweepPreview, type SweepRecordInput, type SweepRun,
   type SweepSort, type SweepSortKey,
 } from '@/lib/sweeps';
@@ -58,15 +58,19 @@ function AxisCells({ axes, input }: { axes: CombinationAxes; input: Pick<SweepRe
   </>;
 }
 
-/** A run's state, with its message when it did not compute (invalid, failed, timed out, cancelled, no layout). */
-function RunStatus({ status, message, stored }: { status: string; message: string | null; stored?: boolean }) {
+/**
+ * A run's state, with its message when it did not compute (invalid, failed, timed out, cancelled, no layout); a run its
+ * time limit cut (`deadline`, batch 3) is marked, since its result is not in the result library.
+ */
+function RunStatus({ status, message, stored, deadline = false }: { status: string; message: string | null; stored?: boolean; deadline?: boolean }) {
   const { tx } = useLanguage();
   const label = stored && status === 'pending' ? RUN_SOURCE_LABELS.cache : runStatusLabel(status);
   return (
     <span data-sweep-run-status={status} className={cn('block font-sans', ['invalid', 'refused', 'failed', 'timeout'].includes(status) ? 'text-danger' : status === 'no_layout' ? 'text-warning' : 'text-ink-soft')}>
       {tx(label)}
-      {/* A refusal's message is the capacity cell's. */}
-      {message && !['completed', 'pending', 'refused'].includes(status) && <span className="mt-0.5 block max-w-72 whitespace-normal text-[11px] leading-4"><RuntimeMessage message={message} status={status} /></span>}
+      {deadline && <span className="mt-0.5 block max-w-72 whitespace-normal text-[11px] leading-4 text-warning" data-sweep-deadline>{tx(SWEEP_DEADLINE_MARK)}</span>}
+      {/* A refusal's message is the capacity cell's; a cut run's message is the mark above. */}
+      {message && !deadline && !['completed', 'pending', 'refused'].includes(status) && <span className="mt-0.5 block max-w-72 whitespace-normal text-[11px] leading-4"><RuntimeMessage message={message} status={status} /></span>}
     </span>
   );
 }
@@ -117,7 +121,7 @@ function RunRows({ runs, input, ar, sweepId, sort, seeded }: { runs: SweepRun[];
           <AxisCells axes={run.axes} input={input} />
           {seeded && <td className="px-2 py-1.5 tabular-nums" data-sweep-run-seed={run.axes.seed_index}>{run.axes.seed_index}</td>}
           <td className="px-2 py-1.5 font-sans"><SweepCapacityCell capacity={run.capacity} /></td>
-          <td className="px-2 py-1.5"><RunStatus status={run.status} message={run.message} /></td>
+          <td className="px-2 py-1.5"><RunStatus status={run.status} message={run.message} deadline={runDeadline(run)} /></td>
           {METRICS.map((metric) => <td key={metric.key} className="px-2 py-1.5 tabular-nums">{sweepPercent(summary?.[metric.key])}</td>)}
           <td className="px-2 py-1.5 tabular-nums">{sweepPercent(summary?.conditional_global)}</td>
           <td className="px-2 py-1.5 tabular-nums">{sweepNumber(summary?.median_mm, 1)}</td>
@@ -156,7 +160,8 @@ function CombinationRows({ combinations, input, ar, sweepId, sort }: { combinati
     {sortCombinations(combinations, sort).map((combination) => {
       const links = combinationLinks(combination, ar, sweepId);
       const sources = [...new Set(combination.runs.map(runSource).filter((source) => source !== null))];
-      const open = combination.runs.filter((run) => run.status !== 'completed');
+      // Seeds that did not complete, and completed seeds the time limit cut (batch 3), each with its state.
+      const open = combination.runs.filter((run) => run.status !== 'completed' || runDeadline(run));
       return (
         <tr key={combination.index} className="border-t border-border/60 align-top" data-sweep-combination={combination.index}>
           <td className="px-2 py-1.5 tabular-nums text-muted-foreground">{combination.index + 1}</td>
@@ -167,7 +172,7 @@ function CombinationRows({ combinations, input, ar, sweepId, sort }: { combinati
             {open.map((run) => (
               <span key={run.index} className="mt-0.5 block" data-sweep-seed-status={run.axes.seed_index}>
                 <span className="text-[11px] text-muted-foreground">{tx(seedLabel(run.axes.seed_index))}</span>
-                <RunStatus status={run.status} message={run.message} />
+                <RunStatus status={run.status} message={run.message} deadline={runDeadline(run)} />
               </span>
             ))}
           </td>

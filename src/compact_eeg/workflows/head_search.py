@@ -1,7 +1,8 @@
 """Radius search on another head (plan 0005 slice 15).
 
 The search itself is ``local_radius_compute.LocalRadiusComputer``'s, unchanged: ``HeadRadiusComputer`` loads Ernie's
-bank as that class does, then rebinds the members the search reads so that the candidates are scored on another head
+surface, admission and bank metadata as that class does, without Ernie's lead fields or engine
+(``ernie_fields=False``), then rebinds the members the search reads so that the candidates are scored on another head
 (an R head ``R/results/v2/heads/<id>`` or a personal head of the workspace, read from its folder P). The candidate
 patches, centres, regions and the spacing rule stay on Ernie's surface; the fields, the sources, the reference, the
 spatial noise kernel and localization are the head's (the cross-head protocol of ``design_evaluation.head_space``).
@@ -22,11 +23,12 @@ head's scores, ``provenance.head_model`` naming the head, and ``provenance.head_
 and scalars only: no head coordinates, no path.
 
 This module is not imported by ``compact_eeg.workflows``; its bytes enter only the identities of head searches
-(``eeglayoutlab.jobs.identity.HEAD_SEARCH_WORKFLOW``), so no existing key changes. ``CODE_FILES`` lists those files.
+(``eeglayoutlab.jobs.identity.HEAD_SEARCH_WORKFLOW``). ``CODE_FILES`` lists those files (since optimization batch 3 the
+modules the worker imports: no ``workflows/paths.py``, and ``forward_pilot.py``), and ``PERSONAL_CODE_FILES`` what a
+search on a personal head adds.
 """
 from __future__ import annotations
 
-import gc
 import hashlib
 from pathlib import Path
 
@@ -53,9 +55,10 @@ LIMITATION = ("Scores use the cross-head protocol on head {0} (package sources, 
               "conductivities); compare them with evaluations on that head or a search on ernie_xh, not with scores "
               "on the Ernie template head.")
 # The code of a head search beside the radius search's own (eeglayoutlab.jobs.identity.HEAD_SEARCH_WORKFLOW).
-CODE_FILES = ("src/compact_eeg/workflows/__init__.py", "src/compact_eeg/workflows/paths.py",
+CODE_FILES = ("src/compact_eeg/workflows/__init__.py",
               "src/compact_eeg/workflows/head_package.py", "src/compact_eeg/workflows/scalp_node_table.py",
-              "src/compact_eeg/workflows/head_search.py", "scripts/run_head_radius_compute.py")
+              "src/compact_eeg/workflows/head_search.py", "scripts/run_head_radius_compute.py",
+              "src/compact_eeg/forward_pilot.py")  # scalp_node_table imports forward_pilot.deterministic_npz_bytes
 # A head read from a personal head's folder: the worker resolves it with personal_head.head_root.
 PERSONAL_CODE_FILES = ("src/compact_eeg/workflows/personal_head.py",)
 # The 11 sites of a request: the nine preset masks and the two free modes, with their ROI names.
@@ -149,7 +152,7 @@ class HeadRadiusComputer(LocalRadiusComputer):
 
     def __init__(self, root, head_id, spacing_mm=4, head_root=None, progress=lambda **kwargs: None, *,
                  code_root=None):
-        super().__init__(root, progress)
+        super().__init__(root, progress, ernie_fields=False)
         missing = next((name for name in _REBOUND if not hasattr(self, name)), None)
         if missing is not None:
             raise RuntimeError(f"LocalRadiusComputer has no member {missing}, which the head search rebinds")
@@ -158,9 +161,6 @@ class HeadRadiusComputer(LocalRadiusComputer):
         self.code_root = Path(code_root).resolve() if code_root is not None else self.root
         files = CODE_FILES + (PERSONAL_CODE_FILES if head_root is not None else ())
         self.head_code_sha256 = {path: sha256_file(self.code_root / path) for path in files}
-        # Ernie's engine is not used on the head: freed before the head's is built.
-        self.engine, self._engines = None, {}
-        gc.collect()
         progress(stage="head", message=f"映射候选电极位置到头模 {head_id}", progress=.15)
         self._derive_bank(Path(head_root).resolve() if head_root is not None else self.root)
 
@@ -273,8 +273,9 @@ class HeadRadiusComputer(LocalRadiusComputer):
                 if name in move:
                     move[name] = [ernie(v) for v in move[name]]
 
-    def compute(self, raw, progress=lambda **kwargs: None, *, enable_localization_proxy=True):
-        """The search of ``raw`` (a request with this computer's ``head_id``) on the head, in Ernie terms."""
+    def compute(self, raw, progress=lambda **kwargs: None, *, enable_localization_proxy=True, time_limit_seconds=None):
+        """The search of ``raw`` (a request with this computer's ``head_id``) on the head, in Ernie terms;
+        ``time_limit_seconds`` is the run's wall-clock limit (``LocalRadiusComputer.compute``)."""
         from scipy.spatial.distance import pdist
         head_id, ernie_raw = split_request(raw)
         request = validate_request(ernie_raw)
@@ -283,7 +284,8 @@ class HeadRadiusComputer(LocalRadiusComputer):
         refused = self.refusal(request)
         if refused is not None:
             raise HeadSearchRefusal(refused)
-        result = super().compute(ernie_raw, progress, enable_localization_proxy=enable_localization_proxy)
+        result = super().compute(ernie_raw, progress, enable_localization_proxy=enable_localization_proxy,
+                                 time_limit_seconds=time_limit_seconds)
         result["request"] = {**result["request"], "head_id": head_id}
         layout, on_head = result.get("layout"), None
         if layout:

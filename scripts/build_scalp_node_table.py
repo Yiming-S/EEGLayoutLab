@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
 """Build the precomputed scalp-node FEM superposition table on a qualified native host.
 
-Preview is the default. --execute solves a unit load at every table vertex
-(scalp_node_table.VERTEX_RULE) with the qualified single-threaded MUMPS path (one factorization per
-worker), merges worker shards, verifies the table against a direct FEM solve of
-the standard64 reference, and atomically publishes it together with
-results/v2/current_scalp_node_table.json. Each worker needs roughly 10 GiB of RAM.
+Preview is the default. --execute computes the row of every table vertex
+(scalp_node_table.VERTEX_RULE): the normal leadfield for +1 A at the vertex's volume node and
+-1 A at the gauge node, with the qualified single-threaded MUMPS path (one factorization per
+worker). --method source-reciprocity (the default for --head) solves once per source,
+T[s]^T against the gauge, and reads the solution at every table node (the gauge-reduced
+system is symmetric, so this is the same row); each worker takes a run of whole source
+blocks, and a seeded sample of table rows (scalp_node_table.RECIPROCITY_SAMPLE_COUNT) is also
+solved directly as node loads and must agree within 1e-9 per row. --method node-loads (the default for the Ernie nominal and
+scenario tables, whose published bytes it reproduces) solves a unit load per table vertex.
+The builder merges worker shards, verifies the table against a direct FEM solve of the
+standard64 reference, and atomically publishes it together with its pointer. Each worker
+needs roughly 10 GiB of RAM.
 
     .runtime/simnibs-4.6.0/bin/python scripts/build_scalp_node_table.py --jobs 4
     .runtime/simnibs-4.6.0/bin/python scripts/build_scalp_node_table.py --jobs 4 --execute
     .runtime/simnibs-4.6.0/bin/python scripts/build_scalp_node_table.py --verify
+    .runtime/simnibs-4.6.0/bin/python scripts/build_scalp_node_table.py --head ID --jobs 3 --execute
 
 --conductivity-scenario NAME builds the data-generating table of a named scenario
 in configs/conductivity_scenarios.json under results/v2/scalp_node_table_scenarios/NAME
@@ -18,7 +26,8 @@ same conductivities; the difference from the nominal bank is recorded, not gated
 
 --head ID builds the table of an additional head package (scripts/build_head_package.py)
 under results/v2/heads/ID/table, checked against a direct FEM solve of the mapped
-standard64 reference on that head.
+standard64 reference on that head. A source-reciprocity build solves every source in the
+same right-hand-side block whatever --jobs is.
 """
 from __future__ import annotations
 
@@ -51,6 +60,14 @@ BUILDER_CODE = ("scripts/build_scalp_node_table.py", "src/compact_eeg/workflows/
 SCENARIO_DATA = ("configs/conductivity_scenarios.json",)  # read from --repository-root, like the head and bank
 SUPERPOSITION_TOLERANCE = 1e-9  # relative Frobenius, table vs direct FEM at standard64
 SECONDS_PER_NODE = (0.08, 0.34)  # wall s x jobs / rows of the 30 builds of 2026-11-20..30: 0.082-0.135, 0.337 contended
+# Reciprocity: one right-hand side per source (the same cost as a node load, measured on a submesh), plus each
+# worker's mesh, source operator, assembly, factorization, reference and sample (ixi230, 2026-12-01: 308 s with 1
+# worker and 192 s with 2, so about 0.053 s per source and 77 s of setup; Ernie's setup is about twice a head's).
+SECONDS_PER_SOURCE = (0.05, 0.34)
+SETUP_SECONDS = (60, 160)
+PROGRESS_SECONDS = 15
+MERGE_ROWS = 4096
+METHODS = (snt.METHOD_RECIPROCITY, snt.METHOD_NODE_LOADS)
 
 
 def emit(**values):
@@ -101,13 +118,32 @@ def shard_vertices(vertices, index, count):
     return np.array_split(vertices, count)[index]
 
 
-def run_shard(root, staging, index, count, block_size, scenario=None, head=None):
-    """One worker: factorize once, solve its share of nodes, write rows and QA."""
+def sample_worker(count):
+    """The worker that solves the direct node-load sample: not worker 0, which solves the reference."""
+    return min(1, count - 1)
+
+
+def default_method(head):
+    return snt.METHOD_RECIPROCITY if head is not None else snt.METHOD_NODE_LOADS
+
+
+def progress_reporter(index, stage):
+    last = [time.perf_counter()]
+    def report(done, total):
+        if time.perf_counter() - last[0] > PROGRESS_SECONDS or done == total:
+            last[0] = time.perf_counter()
+            emit(shard=index, stage=stage, completed=done, total=total)
+    return report
+
+
+def run_shard(root, staging, index, count, block_size, scenario=None, head=None, method=snt.METHOD_NODE_LOADS):
+    """One worker: factorize once, solve its share of nodes (or sources), write rows (columns) and QA."""
     from threadpoolctl import threadpool_info, threadpool_limits
     from compact_eeg.workflows.head_model import load_head
     from compact_eeg.workflows import reception_forward_provider as provider
     started = time.perf_counter()
-    vertices = shard_vertices(plan(root, head)[1], index, count)
+    every = plan(root, head)[1]
+    vertices = shard_vertices(every, index, count) if method == snt.METHOD_NODE_LOADS else every
     progress = lambda stage, **values: emit(shard=index, stage=stage)  # noqa: E731
     if head is not None:
         model, source_qa, faces, reference_points, head_hashes = head_model(root, head, progress)
@@ -137,16 +173,34 @@ def run_shard(root, staging, index, count, block_size, scenario=None, head=None)
                      "reference_weights": projection.barycentric_weights}
             emit(shard=index, stage="reference_direct_complete",
                  max_relative_residual=reference_qa["max_relative_full_system_residual"])
-        last = [time.perf_counter()]
-        def report_progress(done, total):
-            if time.perf_counter() - last[0] > 60 or done == total:
-                last[0] = time.perf_counter()
-                emit(shard=index, stage="nodes", completed=done, total=total)
-        rows, qa = snt.solve_node_rows(model, mapping[vertices], block_size=block_size, progress=report_progress)
-    snt.check_node_qa(qa)
-    np.save(staging / f"shard-{index}-rows.npy", rows)
-    np.savez(staging / f"shard-{index}-qa.npz", vertex_indices=vertices, **qa, **extra)
-    info = {"shard": index, "vertices": int(len(vertices)), "seconds": time.perf_counter() - started,
+        if method == snt.METHOD_NODE_LOADS:
+            rows, qa = snt.solve_node_rows(model, mapping[vertices], block_size=block_size,
+                                           progress=progress_reporter(index, "nodes"))
+        else:
+            if index == sample_worker(count):
+                positions = snt.sample_positions(len(vertices))
+                sample_rows, sample_qa = snt.solve_node_rows(model, mapping[vertices[positions]], block_size=block_size)
+                snt.check_node_qa(sample_qa)
+                extra.update(sample_positions=positions, sample_rows=sample_rows,
+                             **{f"sample_{name}": value for name, value in sample_qa.items()})
+                emit(shard=index, stage="node_sample_complete", rows=int(len(positions)))
+            start, stop = snt.source_blocks(snt.SOURCE_COUNT, block_size, index, count)
+            columns = np.lib.format.open_memmap(staging / f"shard-{index}-sources.npy", mode="w+", dtype="<f8",
+                                                shape=(stop - start, len(vertices)))
+            _, qa = snt.solve_source_columns(model, mapping[vertices], start, stop, block_size=block_size, out=columns,
+                                             progress=progress_reporter(index, "sources"))
+            columns.flush()
+            del columns
+    if method == snt.METHOD_NODE_LOADS:
+        snt.check_node_qa(qa)
+        np.save(staging / f"shard-{index}-rows.npy", rows)
+        np.savez(staging / f"shard-{index}-qa.npz", vertex_indices=vertices, **qa, **extra)
+        share = {"vertices": int(len(vertices))}
+    else:
+        snt.check_source_qa(qa)
+        np.savez(staging / f"shard-{index}-qa.npz", source_range=np.array([start, stop]), **qa, **extra)
+        share = {"sources": [start, stop]}
+    info = {"shard": index, **share, "seconds": time.perf_counter() - started,
             "timings": dict(model.timings), "threadpools": pools, "head_hashes": head_hashes,
             "source_qa_fallback_max_mm": source_qa["fallback_distance_mm"]["maximum"]}
     if index == 0:
@@ -163,18 +217,53 @@ def forward(stream, index):
         sys.stdout.flush()
 
 
-def build(root, jobs, block_size, scenario=None, head=None):
+def merge_reciprocal(staging, vertices, jobs, block_size):
+    """Transpose the workers' sources x nodes shards into rows.npy; the source and sample QA.
+
+    A table node at the gauge reads the gauge potential, which solve_source_columns checks is exactly 0.
+    """
+    rows = np.lib.format.open_memmap(staging / snt.ROWS_NAME, mode="w+", dtype="<f8", shape=(len(vertices), snt.SOURCE_COUNT))
+    source = {name: np.empty(snt.SOURCE_COUNT) for name in snt.SOURCE_QA_ARRAYS}
+    reference = sample = None
+    for index in range(jobs):
+        start, stop = snt.source_blocks(snt.SOURCE_COUNT, block_size, index, jobs)
+        part = np.load(staging / f"shard-{index}-sources.npy", mmap_mode="r")
+        if part.shape != (stop - start, len(vertices)) or part.dtype != np.dtype("<f8"):
+            raise ValueError("Worker shard covers unexpected sources")
+        for first in range(0, len(vertices), MERGE_ROWS):
+            rows[first:first + MERGE_ROWS, start:stop] = part[:, first:first + MERGE_ROWS].T
+        del part
+        with np.load(staging / f"shard-{index}-qa.npz") as archive:
+            if archive["source_range"].tolist() != [start, stop]:
+                raise ValueError("Worker shard covers unexpected sources")
+            for name in snt.SOURCE_QA_ARRAYS:
+                source[name][start:stop] = archive[name]
+            if index == 0:
+                reference = {k: archive[k] for k in ("reference_direct_h", "reference_vertex_rows", "reference_weights")}
+            if index == sample_worker(jobs):
+                sample = {k: archive[k] for k in archive.files if k.startswith("sample_")}
+    rows.flush()
+    positions = sample["sample_positions"]
+    difference = snt.sample_differences(sample["sample_rows"], rows[positions])
+    qa = {"source": source, "sample_positions": positions, "sample_relative_difference": difference,
+          "sample": {name: sample[f"sample_{name}"] for name in snt.QA_ARRAYS}}
+    return rows, qa, reference
+
+
+def build(root, jobs, block_size, scenario=None, head=None, method=snt.METHOD_NODE_LOADS):
     started = time.perf_counter()
     frozen = None if head is not None else snt.frozen_identity(root)
     identity = snt.expected_identity(root, scenario, head)
     _data, vertices = plan(root, head)
     code = code_identity(root, scenario)
     staging = snt.create_staging(root, scenario, head)
-    emit(stage="start", vertices=int(len(vertices)), jobs=jobs, staging=str(staging))
+    emit(stage="start", vertices=int(len(vertices)), jobs=jobs, method=method,
+         **({"sources": snt.SOURCE_COUNT} if method == snt.METHOD_RECIPROCITY else {}), staging=str(staging))
     workers = []
     for index in range(jobs):
         command = [sys.executable, "-I", str(Path(__file__).resolve()), "--repository-root", str(root),
                    "--shard", f"{index}/{jobs}", "--staging", str(staging), "--block-size", str(block_size),
+                   "--method", method,
                    *(["--conductivity-scenario", scenario] if scenario else []), *(["--head", head] if head else [])]
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                    env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
@@ -187,22 +276,29 @@ def build(root, jobs, block_size, scenario=None, head=None):
     failed = [index for index, code in enumerate(codes) if code != 0]
     if failed:
         raise SystemExit(f"Workers failed: {failed}; staging kept for inspection at {staging}")
-    rows = np.lib.format.open_memmap(staging / snt.ROWS_NAME, mode="w+", dtype="<f8", shape=(len(vertices), snt.SOURCE_COUNT))
-    qa = {name: np.empty(len(vertices)) for name in snt.QA_ARRAYS}
-    shards, offset, reference = [], 0, None
-    for index in range(jobs):
-        part = np.load(staging / f"shard-{index}-rows.npy")
-        with np.load(staging / f"shard-{index}-qa.npz") as archive:
-            if not np.array_equal(archive["vertex_indices"], shard_vertices(vertices, index, jobs)):
-                raise ValueError("Worker shard covers unexpected vertices")
-            for name in snt.QA_ARRAYS:
-                qa[name][offset:offset + len(part)] = archive[name]
-            if index == 0:
-                reference = {k: archive[k] for k in ("reference_direct_h", "reference_vertex_rows", "reference_weights")}
-        rows[offset:offset + len(part)] = part
-        offset += len(part)
-        shards.append(json.loads((staging / f"shard-{index}.json").read_text()))
-    rows.flush()
+    shards = [json.loads((staging / f"shard-{index}.json").read_text()) for index in range(jobs)]
+    if method == snt.METHOD_RECIPROCITY:
+        rows, qa, reference = merge_reciprocal(staging, vertices, jobs, block_size)
+        worst = float(np.max(qa["sample_relative_difference"]))
+        emit(stage="merged", sample_max_relative_row_difference=worst)
+        if not worst <= snt.RECIPROCITY_TOLERANCE:
+            raise SystemExit(f"Reciprocal rows differ from direct node solves ({worst}); staging kept at {staging}")
+    else:
+        rows = np.lib.format.open_memmap(staging / snt.ROWS_NAME, mode="w+", dtype="<f8", shape=(len(vertices), snt.SOURCE_COUNT))
+        qa = {name: np.empty(len(vertices)) for name in snt.QA_ARRAYS}
+        offset, reference = 0, None
+        for index in range(jobs):
+            part = np.load(staging / f"shard-{index}-rows.npy")
+            with np.load(staging / f"shard-{index}-qa.npz") as archive:
+                if not np.array_equal(archive["vertex_indices"], shard_vertices(vertices, index, jobs)):
+                    raise ValueError("Worker shard covers unexpected vertices")
+                for name in snt.QA_ARRAYS:
+                    qa[name][offset:offset + len(part)] = archive[name]
+                if index == 0:
+                    reference = {k: archive[k] for k in ("reference_direct_h", "reference_vertex_rows", "reference_weights")}
+            rows[offset:offset + len(part)] = part
+            offset += len(part)
+        rows.flush()
     positions = np.searchsorted(vertices, reference["reference_vertex_rows"])
     if not np.array_equal(vertices[positions], reference["reference_vertex_rows"]):
         raise ValueError("Standard64 reference triangles are outside the admissible table vertices")
@@ -234,23 +330,27 @@ def build(root, jobs, block_size, scenario=None, head=None):
         raise SystemExit("Worker head hashes differ from the frozen head")
     first = shards[0]
     build_info = {"jobs": jobs, "block_size": block_size, "seconds": time.perf_counter() - started,
-                  "workers": [{k: s[k] for k in ("shard", "vertices", "seconds", "timings")} for s in shards],
+                  **({"method": method} if method != snt.METHOD_NODE_LOADS else {}),
+                  "workers": [{k: s[k] for k in ("shard", "vertices", "sources", "seconds", "timings") if k in s} for s in shards],
                   "native_runtime_sha256": first["native_runtime_sha256"], "simnibs": first["simnibs"],
                   "numpy": first["numpy"], "python": first["python"], "thread_limit": 1,
                   "builder_code_sha256": code}
-    manifest = snt.finalize(root, staging, vertices, qa, frozen, build_info, verification, scenario, head)
+    manifest = snt.finalize(root, staging, vertices, qa, frozen, build_info, verification, scenario, head, method=method)
     table = snt.load(root, scenario, head)
     table.verify_rows()
     emit(stage="published", table_id=manifest["table_id"], rows=manifest["rows"]["path"],
          gib=round((root / manifest["rows"]["path"]).stat().st_size / 2**30, 3),
-         node_qa=manifest["node_qa"], verification=verification, seconds=round(build_info["seconds"], 1))
+         node_qa=manifest["node_qa"], **{k: manifest[k] for k in ("method", "source_qa", "reciprocity_check") if k in manifest},
+         verification=verification, seconds=round(build_info["seconds"], 1))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repository-root", default=str(SOURCE_ROOT))
     parser.add_argument("--jobs", type=int, default=1)
-    parser.add_argument("--block-size", type=int, default=8)
+    parser.add_argument("--block-size", type=int, default=None, help="right-hand sides per solve (default 16 for "
+                        "source-reciprocity, 8 for node-loads)")
+    parser.add_argument("--method", choices=METHODS, help="default: source-reciprocity with --head, otherwise node-loads")
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--verify", action="store_true", help="rehash the current table and check its identity")
     parser.add_argument("--conductivity-scenario", help="named data-generating scenario (configs/conductivity_scenarios.json)")
@@ -259,27 +359,33 @@ def main():
     parser.add_argument("--staging", help=argparse.SUPPRESS)
     args = parser.parse_args()
     root = Path(args.repository_root).resolve()
+    method = args.method or default_method(args.head)
+    block_size = args.block_size if args.block_size is not None else (16 if method == snt.METHOD_RECIPROCITY else 8)
     if args.shard:
         index, count = (int(v) for v in args.shard.split("/"))
-        run_shard(root, Path(args.staging).resolve(), index, count, args.block_size, args.conductivity_scenario, args.head)
+        run_shard(root, Path(args.staging).resolve(), index, count, block_size, args.conductivity_scenario, args.head, method)
         return 0
     if args.verify:
         table = snt.load(root, args.conductivity_scenario, args.head)
         table.verify_rows()
         emit(stage="verified", **table.provenance())
         return 0
-    if not 1 <= args.jobs <= 16 or not 1 <= args.block_size <= 16:
+    if not 1 <= args.jobs <= 16 or not 1 <= block_size <= 16:
         parser.error("--jobs and --block-size must be between 1 and 16")
     _data, vertices = plan(root, args.head)
     gib = len(vertices) * snt.SOURCE_COUNT * 8 / 2**30
-    hours = [len(vertices) * s / args.jobs / 3600 for s in SECONDS_PER_NODE]
+    if method == snt.METHOD_RECIPROCITY:
+        hours = [(setup + snt.SOURCE_COUNT * s / args.jobs) / 3600 for setup, s in zip(SETUP_SECONDS, SECONDS_PER_SOURCE)]
+    else:
+        hours = [len(vertices) * s / args.jobs / 3600 for s in SECONDS_PER_NODE]
     emit(stage="plan", repository_root=str(root), vertices=int(len(vertices)), table_gib=round(gib, 2),
-         jobs=args.jobs, worker_ram_gib_each=10, estimated_hours=[round(h, 2) for h in hours],
+         jobs=args.jobs, method=method, block_size=block_size, worker_ram_gib_each=10,
+         estimated_hours=[round(h, 2) for h in hours],
          output=str(root / snt.table_root(args.conductivity_scenario, args.head)),
          pointer=str(root / snt.pointer_relative(args.conductivity_scenario, args.head)), head=args.head,
          conductivity_scenario=snt.scenario_identity(root, args.conductivity_scenario), execute=args.execute)
     if args.execute:
-        build(root, args.jobs, args.block_size, args.conductivity_scenario, args.head)
+        build(root, args.jobs, block_size, args.conductivity_scenario, args.head, method)
     return 0
 
 

@@ -333,5 +333,28 @@ class LayoutSearchMetricsTests(unittest.TestCase):
             self.assertGreater(m64, m16)
 
 
+
+def test_all_valid_sources_read_the_bank_itself_and_a_flat_source_takes_the_copy():
+    """Batch 3 (C5): with every source valid the sensitivity tail's bank is the read-only bank, not a copy of it."""
+    rng = np.random.default_rng(20261201)
+    bank = rng.normal(size=(90, 40))
+    weights = rng.uniform(.5, 2, 40)
+    engine = LayoutSearchMetrics(bank, bank[:64], weights)
+    assert engine._valid.all() and engine._valid_bank is engine._bank
+    assert engine._valid_bank.flags.c_contiguous and not engine._valid_bank.flags.writeable
+    reference = bank[:64].copy()
+    reference[:, 7] = 1.  # no peak-to-peak: source 7 leaves the tail
+    weights[7] = 1e-6
+    flat = LayoutSearchMetrics(bank, reference, weights)
+    assert not flat._valid.all() and flat._valid_bank is not flat._bank
+    assert np.array_equal(flat._valid_bank, flat._bank[:, flat._valid]) and flat._valid_bank.flags.c_contiguous
+    assert not flat._valid_bank.flags.writeable
+    layout = np.arange(10, 74)
+    for metrics in (engine, flat):
+        tail, shared = metrics.sensitivity_tail(layout), metrics._valid_bank
+        metrics._valid_bank = np.ascontiguousarray(metrics._bank[:, metrics._valid]).copy()  # the copy of before
+        assert metrics.sensitivity_tail(layout) == tail
+        metrics._valid_bank = shared
+
 if __name__ == "__main__":
     unittest.main()

@@ -214,7 +214,9 @@ class LayoutSearchMetrics:
             valid_w = weights[self._valid]
             self._valid_weights_norm = _readonly(valid_w / valid_w.sum())
             self._valid_ref_bipolar = _readonly(self._reference_bipolar[self._valid])
-            self._valid_bank = _readonly(np.ascontiguousarray(self._bank[:, self._valid]))
+            # All sources valid (Ernie and the head packages): the selection is _bank itself, read-only and C-ordered.
+            self._valid_bank = (self._bank if self._valid.all()
+                                else _readonly(np.ascontiguousarray(self._bank[:, self._valid])))
         else:
             self._valid_weights_norm = None
             self._valid_ref_bipolar = None
@@ -402,12 +404,24 @@ class LayoutSearchMetrics:
     def make_state(self, indices, *, snr_db=20, count=64):
         """Cholesky evaluation of one K-electrode layout (default K=64), 20 dB score."""
         selected = self._indices(indices, count=count)
-        k = len(selected)
         snr, noise = self._noise(snr_db)
+        factor, inverse, reference_precision, absolute = self._field_explained(
+            selected, noise, self._noise_matrix(selected), "candidate explained energy outside numerical bounds")
+        info_rel = self._subset_info_relative(selected, factor[0], reference_precision, snr, noise)
+        return LayoutScoreState(_readonly(selected), snr, absolute, absolute / self._baseline(snr),
+                                self._owner, _readonly(inverse), info_rel)
+
+    def _field_explained(self, selected, noise, correlation, message):
+        """Cholesky LMMSE of the rows ``selected`` under noise ``noise * correlation``.
+
+        The one field core of make_state, make_partial_state and design_robustness.subset_relative: returns the
+        Cholesky factor, the symmetrized inverse, the common-reference precision 1'K^-1 1 and the explained
+        energy relative to the target's; ``message`` names the caller in the bounds error.
+        """
         covariance = self._covariance[np.ix_(selected, selected)]
-        covariance = .5 * (covariance + covariance.T) + noise * self._noise_matrix(selected)
+        covariance = .5 * (covariance + covariance.T) + noise * correlation
         factor = cho_factor(covariance, lower=True, check_finite=False)
-        inverse = cho_solve(factor, np.eye(k), check_finite=False)
+        inverse = cho_solve(factor, np.eye(len(selected)), check_finite=False)
         inverse = .5 * (inverse + inverse.T)
         cross = self._cross[:, selected]
         weighted_cross = cross @ inverse
@@ -418,10 +432,8 @@ class LayoutSearchMetrics:
             raise FloatingPointError("invalid common-reference precision")
         absolute = float((np.sum(weighted_cross * cross) - np.dot(projected_one, projected_one) / reference_precision) / self._target_energy)
         if not np.isfinite(absolute) or not -1e-9 <= absolute <= 1 + 1e-9:
-            raise FloatingPointError("candidate explained energy outside numerical bounds")
-        info_rel = self._subset_info_relative(selected, factor[0], reference_precision, snr, noise)
-        return LayoutScoreState(_readonly(selected), snr, absolute, absolute / self._baseline(snr),
-                                self._owner, _readonly(inverse), info_rel)
+            raise FloatingPointError(message)
+        return factor, inverse, reference_precision, absolute
 
     def _noise_matrix(self, selected):
         if self._kernel is None:
@@ -601,22 +613,8 @@ class LayoutSearchMetrics:
         if not 2 <= len(selected) <= 63:
             raise ValueError("partial state requires between 2 and 63 unique indices")
         snr, noise = self._noise(snr_db)
-        k = len(selected)
-        covariance = self._covariance[np.ix_(selected, selected)]
-        covariance = .5 * (covariance + covariance.T) + noise * self._noise_matrix(selected)
-        factor = cho_factor(covariance, lower=True, check_finite=False)
-        inverse = cho_solve(factor, np.eye(k), check_finite=False)
-        inverse = .5 * (inverse + inverse.T)
-        cross = self._cross[:, selected]
-        weighted_cross = cross @ inverse
-        inverse_one = inverse.sum(axis=1)
-        projected_one = cross @ inverse_one
-        reference_precision = float(inverse_one.sum())
-        if reference_precision <= 0:
-            raise FloatingPointError("invalid common-reference precision")
-        absolute = float((np.sum(weighted_cross * cross) - np.dot(projected_one, projected_one) / reference_precision) / self._target_energy)
-        if not np.isfinite(absolute) or not -1e-9 <= absolute <= 1 + 1e-9:
-            raise FloatingPointError("partial candidate explained energy outside numerical bounds")
+        factor, inverse, reference_precision, absolute = self._field_explained(
+            selected, noise, self._noise_matrix(selected), "partial candidate explained energy outside numerical bounds")
         info_rel = self._subset_info_relative(selected, factor[0], reference_precision, snr, noise)
         return PartialScoreState(_readonly(selected), snr, absolute, absolute / self._baseline(snr),
                                  self._owner, _readonly(inverse), info_rel)

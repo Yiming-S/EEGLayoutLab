@@ -28,6 +28,13 @@ hook:
   original download, checked against the protocol it was saved under, without preparing the identity again
   (Node's ``savedResult``; ``GET /api/community/records/<id>/result``).
 
+Batch 3: the radius search's adapter is ``RadiusAdapter``: ``prepare`` takes the run's time limit off a submission
+(``schemas.radius_search.split_submission``) and keeps it beside the request as ``run`` (``{'time_limit_seconds': L}``,
+only when not the default), never in the request or its key; the queue stores it in the task's ``run`` and passes it
+again at dispatch. ``deadline_flagged(result)`` tells a radius result the time limit cut
+(``diagnostics.search_stop.deadline_reached``), which the radius service keeps in its job record with
+``DEADLINE_MESSAGE`` but never publishes as a cached result.
+
 ``ServiceAdapter`` is Node's ``adapter(service, normalize, context)``. It expects Node's service surface in
 snake_case: ``lookup(request, ctx)``, ``submit(prepared)``, ``jobs`` (id -> job), ``view(job)``, ``active``,
 ``submitting``, ``cancel(id)`` and ``finish_callbacks`` (a list of ``callback(job)``, called with the service's own
@@ -51,8 +58,9 @@ from typing import Any, Awaitable, Callable, Optional, Protocol, Union
 from .identity import UNDEFINED, js_truthy
 
 __all__ = ['KINDS', 'Adapter', 'ServiceAdapter', 'StoredResultAdapter', 'DesignAdapter', 'ReceptionAdapter',
-           'local_compute_adapter', 'design_evaluation_adapter', 'electrode_editor_adapter', 'source_reception_adapter',
-           'community_adapters', 'call', 'resolve']
+           'RadiusAdapter', 'local_compute_adapter', 'design_evaluation_adapter', 'electrode_editor_adapter',
+           'source_reception_adapter', 'community_adapters', 'call', 'resolve', 'DEADLINE_MESSAGE', 'RUN_MEMBERS',
+           'deadline_flagged']
 
 # The kinds the routes accept (community-queue.mjs:494); slice 4 wired 'local-compute', slice 5 'design-evaluation',
 # slice 6 'electrode-editor' and slice 7 'source-reception'.
@@ -62,6 +70,20 @@ FinishCallback = Callable[[str, dict], None]
 
 # Identity work hashes input files and parses records: one computation at a time, off the event loop.
 _IDENTITY = threading.Lock()
+
+# Batch 3: the message of a radius job whose run the time limit cut (its result is kept in the job record only), and
+# the members a prepared radius submission's ``run`` may have. Here, without Pydantic, for the queue's views.
+DEADLINE_MESSAGE = '已达到时间上限：结果为截至此时的最佳布局，未写入结果库；可提高时间上限后重新提交'
+RUN_MEMBERS = ('time_limit_seconds',)
+
+
+def deadline_flagged(result: Any) -> bool:
+    """Batch 3: whether a radius result's search stopped at the run's time limit, not at its work budget or its end
+    (``result.diagnostics.search_stop.deadline_reached is true``): a result that depends on the machine, which is
+    never published to ``cache.json`` nor read from it."""
+    diagnostics = result.get('diagnostics') if isinstance(result, dict) else None
+    stop = diagnostics.get('search_stop') if isinstance(diagnostics, dict) else None
+    return isinstance(stop, dict) and stop.get('deadline_reached') is True
 
 
 class Adapter(Protocol):
@@ -218,15 +240,31 @@ class ReceptionAdapter(StoredResultAdapter):
         return await self.service.saved_result(key, request)
 
 
+class RadiusAdapter(ServiceAdapter):
+    """The radius search's adapter (batch 3): the plain adapter, whose ``prepare`` first takes the run's time limit
+    off the submission (``split_submission``: its refusal ``TIME_LIMIT`` comes before the request's) and keeps a
+    non-default one beside the request as ``run``, as ``DesignAdapter`` keeps the electrode names: it enters neither
+    the request nor the key. A bare request (the stored request at dispatch and in views) prepares as before."""
+
+    async def prepare(self, raw: Any) -> dict:
+        from ..schemas.radius_search import split_submission
+
+        raw, run = split_submission(raw)
+        prepared = await super().prepare(raw)
+        if run:
+            prepared['run'] = run
+        return prepared
+
+
 def local_compute_adapter(service: Any) -> ServiceAdapter:
-    """The radius search (``'local-compute'``): ``submitted_request`` (the canonical request, masks in catalog
-    order), the service's ``identity_for`` and, since plan 0005 slice 9, its capacity check (``capacity.check``,
-    ``jobs.radius_capacity.CapacityTable``) when it has one."""
+    """The radius search (``'local-compute'``, ``RadiusAdapter``): ``submitted_request`` (the canonical request,
+    masks in catalog order), the service's ``identity_for`` and, since plan 0005 slice 9, its capacity check
+    (``capacity.check``, ``jobs.radius_capacity.CapacityTable``) when it has one."""
     # Imported here: the radius-search format needs Pydantic, which the native runtime does not have.
     from ..schemas.radius_search import submitted_request
     capacity = getattr(service, 'capacity', None)
-    return ServiceAdapter(service, submitted_request, service.identity_for,
-                          capacity=capacity.check if capacity is not None else None)
+    return RadiusAdapter(service, submitted_request, service.identity_for,
+                         capacity=capacity.check if capacity is not None else None)
 
 
 def design_evaluation_adapter(service: Any) -> DesignAdapter:

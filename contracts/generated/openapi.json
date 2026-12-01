@@ -655,6 +655,65 @@
         }
       }
     },
+    "/api/normalize/radius-submission": {
+      "post": {
+        "operationId": "normalize_radius_submission",
+        "summary": "Validate a radius-submission request and return its canonical form",
+        "description": "Diagnostic endpoint. Python service only; the Node host has no such format.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RadiusSearchSubmission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The canonical request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NormalizedRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid JSON or not a valid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is larger than 65,536 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The content type is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/normalize/radius-sweep": {
       "post": {
         "operationId": "normalize_radius_sweep",
@@ -1617,7 +1676,7 @@
       },
       "ElectrodeEditorEvaluation": {
         "additionalProperties": false,
-        "description": "Score the edited layout: ``parent_digest`` is the SHA-256 of the parent record's ``JSON.stringify`` text,\nand the slots keep the parent's electrode order, one slot per parent electrode (8 to 64: a 64-electrode parent\nhas 64; plan 0005 slice 7).",
+        "description": "Score the edited layout: ``parent_digest`` is the digest of the parent's layout as the preparation's job\ngives it (the SHA-256 of the ``JSON.stringify`` text of the parent record's layout-defining members, not of the\nwhole record; batch 3), and the slots keep the parent's electrode order, one slot per parent electrode (8 to 64:\na 64-electrode parent has 64; plan 0005 slice 7).",
         "properties": {
           "action": {
             "const": "evaluate",
@@ -2721,6 +2780,148 @@
         "title": "RadiusSearchRequest",
         "type": "object"
       },
+      "RadiusSearchSubmission": {
+        "additionalProperties": false,
+        "description": "Batch 3 (Python only): the body of ``POST /api/local-compute/jobs`` and ``/lookup`` as the Python service takes\nit: a radius-search request, its masks in catalog order (``submitted_request``), and the run's optional time limit\n(``time_limit_seconds``, the last member when it is not the default). The limit is a run option: it enters neither\nthe request nor its key, and a lookup ignores it. The Node host refuses it as an unknown field.",
+        "properties": {
+          "region_count": {
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              6
+            ],
+            "title": "Region Count",
+            "type": "integer"
+          },
+          "radius_mm": {
+            "enum": [
+              15,
+              20,
+              25,
+              30,
+              35,
+              40,
+              45,
+              50,
+              55,
+              60,
+              65,
+              70,
+              75,
+              80
+            ],
+            "title": "Radius Mm",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "whole_surface",
+              "low_hair",
+              "preset"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "mask_codes": {
+            "items": {
+              "enum": [
+                "PL",
+                "PR",
+                "AL",
+                "AR",
+                "FL",
+                "FM",
+                "FR",
+                "OL",
+                "OR"
+              ],
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Mask Codes",
+            "type": "array"
+          },
+          "noise_model": {
+            "$ref": "#/components/schemas/SpatialNoise"
+          },
+          "data_prior": {
+            "$ref": "#/components/schemas/DataPrior"
+          },
+          "allocation_mode": {
+            "const": "adaptive",
+            "title": "Allocation Mode",
+            "type": "string"
+          },
+          "objective_mode": {
+            "const": "composite",
+            "title": "Objective Mode",
+            "type": "string"
+          },
+          "electrode_count": {
+            "enum": [
+              8,
+              12,
+              16,
+              24,
+              32,
+              48
+            ],
+            "title": "Electrode Count",
+            "type": "integer"
+          },
+          "min_spacing_mm": {
+            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
+            "enum": [
+              6,
+              8,
+              10,
+              12
+            ],
+            "title": "Min Spacing Mm",
+            "type": "integer"
+          },
+          "seed_index": {
+            "description": "Index of the search seed and of the localization noise stream, 0 to 9 (plan 0005 slice 12); 0, the default, and null are left out of the canonical request.",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "title": "Seed Index",
+            "type": "integer"
+          },
+          "head_id": {
+            "description": "Head the candidates are scored on (plan 0005 slice 15): a head package of the root or a personal head of the workspace; left out (or null) for the Ernie template head. Not with a data_prior.",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$",
+            "title": "Head Id",
+            "type": "string"
+          },
+          "time_limit_seconds": {
+            "description": "Wall-clock limit of the run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. The search stops at a fixed work budget; a run this limit cuts first is flagged deadline_reached and its result is not saved to the result library. Not part of the request or its key.",
+            "maximum": 900,
+            "minimum": 30,
+            "title": "Time Limit Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "region_count",
+          "radius_mm",
+          "mode"
+        ],
+        "title": "RadiusSearchSubmission",
+        "type": "object"
+      },
       "RadiusSweepInput": {
         "additionalProperties": false,
         "description": "Body of ``POST /api/radius-sweeps`` and ``/preview`` in its canonical form: counts and radii ascending\nwithout repeats, region sets and priors without repeats, shared members left out at their defaults. At most 500\ncombinations (priors x region sets x counts x radii x seeds).",
@@ -2864,6 +3065,13 @@
               12
             ],
             "title": "Min Spacing Mm",
+            "type": "integer"
+          },
+          "time_limit_seconds": {
+            "description": "Wall-clock limit of each run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. A run option: it enters no run request or key. A run this limit cuts before the work budget is flagged deadline_reached in its summary and its result is not saved to the result library.",
+            "maximum": 900,
+            "minimum": 30,
+            "title": "Time Limit Seconds",
             "type": "integer"
           }
         },

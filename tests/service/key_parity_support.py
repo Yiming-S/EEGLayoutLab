@@ -9,10 +9,17 @@ over a list of cases and ``PythonCases`` computes the same cases with ``eeglayou
 Like tests/schema_parity_support.py: without Node, or without Pydantic (the service extra, so the native runtime
 suite runs unchanged), the parity tests are skipped; with ``EEG_REQUIRE_SCHEMA_PARITY=1`` (set in CI) a missing
 dependency is an error instead.
+
+Optimization batch 3 departs from the frozen Node host's identities in four rules (``NODE_DEPARTURES``).
+``frozen_node_rules`` (the ``node_identity_rules`` fixture of tests/conftest.py, the ``under_node_rules`` decorator)
+puts Node's rules back in this process, so every comparison with Node still checks everything else byte for byte;
+Python's own rules are pinned by Python-only tests.
 """
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
+import functools
 import errno
 import hashlib
 import importlib.util
@@ -21,12 +28,14 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-from typing import Any, Optional
+import sys
+from typing import Any, Callable, Optional
 import unicodedata
 
 import pytest
 
-from eeglayoutlab.jobs.identity import IdentityError, JSTypeError, design_context
+from eeglayoutlab.jobs.identity import (DESIGN_WORKFLOW, RADIUS_WORKER_CODE, IdentityError, JSTypeError,
+                                        design_context)
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
@@ -131,7 +140,7 @@ def _runtime_tree(root: Path, runtime: str, dist_info: tuple[str, ...], simnibs:
 def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, ...] = (), heads: tuple[str, ...] = (),
                 runtime: Optional[str] = None, odd_pointers: bool = False, symlinked: bool = False,
                 broken: Optional[str] = None, spelling: Optional[str] = None, lexical: bool = False,
-                bad_utf8: bool = False, odd_bytes: bool = False) -> str:
+                bad_utf8: bool = False, odd_bytes: bool = False, worker_code: bool = True) -> str:
     """A scientific root with placeholder files for every input of a design-evaluation context identity.
 
     The base tree is ``designContextRoot``'s. ``table`` adds the nominal scalp-node table, ``scenarios`` and
@@ -150,7 +159,9 @@ def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, .
     ``bad_utf8`` adds a conda record named ``BAD_UTF8_NAME`` where the file system allows it. ``odd_bytes``
     puts bytes that are not UTF-8 in a string of the admission pointer (Node reads them as U+FFFD) and makes
     ``source_inputs`` the escape of a lone surrogate, which Node opens as the file named U+FFFD.
-    Returns the root string to configure.
+    ``worker_code`` (batch 3) adds the modules Python's identities hash beyond Node's: the radius worker's
+    (``RADIUS_WORKER_CODE``) and the design worker's core modules (``DESIGN_WORKFLOW``); without it the tree is the
+    one of before batch 3. Returns the root string to configure.
     """
     names = set(broken.split('+')) if broken else set()
     assert names <= set(BREAKS)
@@ -212,6 +223,9 @@ def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, .
                  'src/compact_eeg/surface_admissibility.py', 'src/compact_eeg/layout_search_metrics.py', 'src/compact_eeg/noise_models.py',
                  'src/compact_eeg/metrics.py', 'src/compact_eeg/prototype_localization.py', 'src/compact_eeg/inverse_pilot.py'):
         files[path] = 'code'
+    if worker_code:
+        for path in (*RADIUS_WORKER_CODE, *DESIGN_WORKFLOW):
+            files.setdefault(path, 'code')
     if table or scenarios or heads:
         files[f'{TABLE_DIR}/manifest.json'] = 'manifest'
         files[f'{TABLE_DIR}/index.npz'] = 'index'
@@ -536,6 +550,102 @@ def node_outcome(result: dict) -> dict:
     return outcome
 
 
+# --- Departures from the frozen Node host's identities (optimization batch 3) ----------------------------------------
+
+# The Node host is frozen at tag node-host-freeze (tests/schema_parity/README.md). Batch 3 changes these identity rules
+# in Python only (decisions 3 and 4); every key they reach changes value, no identity schema or version string does.
+NODE_DEPARTURES = {
+    'runtime-on-macos': 'jobs.fingerprint.runtime_identity gives the interpreter fingerprint on macOS too; Node\'s '
+                        'runtimeIdentity gives none there, so its design, editor, reception v2 and radius identities '
+                        'have no runtime member on a Mac',
+    'radius-code-closure': 'the radius code identity hashes the worker\'s modules (jobs.identity.RADIUS_WORKER_CODE) '
+                           'and, with a data prior, the workflow package before DATA_PRIOR_FILES '
+                           '(RADIUS_PRIOR_CODE); Node\'s codeIdentity hashes every top-level src/compact_eeg/*.py and '
+                           'DATA_PRIOR_FILES',
+    'design-worker-code': 'jobs.identity.DESIGN_WORKFLOW also hashes src/compact_eeg/__init__.py, protocol.py, '
+                          'artifacts.py and forward_pilot.py, which the design worker imports and Node\'s list '
+                          '(webapp/server/project-paths.mjs) leaves out',
+    'editor-parent-digest': 'the electrode editor\'s parent_digest is the digest of the parent\'s layout-defining '
+                            'members (jobs.editor_records.parent_layout_digest); Node\'s is '
+                            'sha256(JSON.stringify(parent)) of the whole library record',
+}
+# webapp/server/project-paths.mjs: Node's design workflow list (DESIGN_WORKFLOW before batch 3).
+NODE_DESIGN_WORKFLOW = (
+    'src/compact_eeg/workflows/__init__.py',
+    'src/compact_eeg/workflows/paths.py',
+    'src/compact_eeg/workflows/design_evaluation.py',
+    'src/compact_eeg/workflows/head_model.py',
+    'src/compact_eeg/workflows/reception_forward_provider.py',
+    'src/compact_eeg/workflows/shared_native_forward.py',
+    'src/compact_eeg/workflows/scalp_node_table.py',
+    'src/compact_eeg/workflows/head_package.py',
+)
+
+
+def node_runtime_identity(python: str) -> Any:
+    """Node's ``runtimeIdentity``: no runtime member on macOS, the interpreter fingerprint elsewhere."""
+    from eeglayoutlab.jobs import fingerprint
+
+    return None if sys.platform == 'darwin' else fingerprint.python_fingerprint(python)
+
+
+def node_code_identity(root: str) -> dict[str, str]:
+    """Node's ``codeIdentity``: ``jobs.radius.CODE_FILES``, then every top-level ``src/compact_eeg`` name ending in
+    ``.py`` (``readdirSync``; a missing directory raises ``ENOENT``, a directory so named fails to read with
+    ``EISDIR``), sorted by UTF-16 code units, each the SHA-256 of its raw bytes, links followed."""
+    from eeglayoutlab.jobs import nodepath, radius
+    from eeglayoutlab.jobs.records import read_file, scandir
+
+    names = [name for name, _ in scandir(nodepath.join(root, 'src/compact_eeg')) if name.endswith('.py')]
+    paths = [*radius.CODE_FILES, *(f'src/compact_eeg/{name}' for name in nodepath.js_sort(names))]
+    return {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in paths}
+
+
+@contextlib.contextmanager
+def frozen_node_rules():
+    """The frozen Node host's identity rules (``NODE_DEPARTURES``) in this process, for comparisons with Node: every
+    module that binds a departing name gets Node's (``runtime_identity`` in ``jobs.identity``, ``jobs.radius`` and
+    ``cli.run``; ``code_identity`` in ``jobs.radius`` and ``cli.run``; ``jobs.radius.RADIUS_PRIOR_CODE``;
+    ``jobs.identity.DESIGN_WORKFLOW``; ``jobs.editor.parent_layout_digest``). These are read when an identity is
+    formed, so a context, library record or key computed inside is Node's; values computed before are not changed."""
+    from eeglayoutlab.cli import run as cli_run
+    from eeglayoutlab.jobs import editor, identity, radius
+    from eeglayoutlab.jobs.identity import DATA_PRIOR_FILES
+
+    patches = ((identity, 'runtime_identity', node_runtime_identity),
+               (radius, 'runtime_identity', node_runtime_identity),
+               (cli_run, 'runtime_identity', node_runtime_identity),
+               (radius, 'code_identity', node_code_identity),
+               (cli_run, 'code_identity', node_code_identity),
+               (radius, 'RADIUS_PRIOR_CODE', DATA_PRIOR_FILES),
+               (identity, 'DESIGN_WORKFLOW', NODE_DESIGN_WORKFLOW),
+               (editor, 'parent_layout_digest', jsjson.sha256_hex))
+    with contextlib.ExitStack() as stack:
+        for module, name, value in patches:
+            assert hasattr(module, name), (module.__name__, name)
+            stack.enter_context(_patched(module, name, value))
+        yield
+
+
+@contextlib.contextmanager
+def _patched(module: Any, name: str, value: Any):
+    saved = getattr(module, name)
+    setattr(module, name, value)
+    try:
+        yield
+    finally:
+        setattr(module, name, saved)
+
+
+def under_node_rules(function: Callable) -> Callable:
+    """``function`` run under ``frozen_node_rules``: the Python side of a comparison with Node."""
+    @functools.wraps(function)
+    def wrapped(*args: Any, **kwargs: Any) -> Any:
+        with frozen_node_rules():
+            return function(*args, **kwargs)
+    return wrapped
+
+
 class PythonCases:
     """``eeglayoutlab.jobs`` over driver cases. With ``reuse``, one InputIntegrity per root configuration."""
 
@@ -543,6 +653,7 @@ class PythonCases:
         self.reuse = reuse
         self._inputs: dict[str, InputIntegrity] = {}
 
+    @under_node_rules
     def run(self, case: dict) -> dict:
         outcome: dict[str, Any] = {'id': case['id'], 'ok': False}
         try:
@@ -682,6 +793,7 @@ def run_library_node(spec: dict, scratch: Path) -> dict:
     return json.loads(out_path.read_text(encoding='utf-8'))
 
 
+@under_node_rules
 def radius_outcome(case: dict) -> dict:
     """The driver's identity outcome computed with ``eeglayoutlab.jobs``: ``LocalComputeQueue``'s configuration (a
     fresh one per case) and ``identityFor(request)``."""
@@ -766,6 +878,7 @@ class EnvelopeCases:
     def __init__(self) -> None:
         self._services: dict[tuple[str, str], Any] = {}
 
+    @under_node_rules
     def run(self, case: dict) -> dict:
         import asyncio
 
@@ -850,7 +963,8 @@ def editor_context_cases(roots: dict[str, dict]) -> list[dict]:
     """The driver's ``contexts`` cases ``{id, root, python?, env?, request}`` over built editor roots (``roots``:
     ``editor_support.build_editor_roots``): a preparation and an evaluation of each parent, the evaluation with the
     digest of the parent as Python's library gives it on that configuration (a stale one where there is no record),
-    an evaluation with a stale digest, and odd values on the base root."""
+    an evaluation with a stale digest, and odd values on the base root. The digests are Node's
+    (``frozen_node_rules``: Node's library record and formula)."""
     from .editor_support import parent_digests  # Pydantic: the library imports the radius-search schema
 
     cases = []
@@ -858,7 +972,8 @@ def editor_context_cases(roots: dict[str, dict]) -> list[dict]:
         built = roots[name]
         for config in EDITOR_ROOT_CONFIGS.get(name, ('default',)):
             options = CONFIGS[config]
-            digests = parent_digests(built['root'], built['ids'], options.get('python'), options.get('env'))
+            with frozen_node_rules():
+                digests = parent_digests(built['root'], built['ids'], options.get('python'), options.get('env'))
             for parent in (EDITOR_PARENTS if name == 'editor-base' else EDITOR_SOME):
                 for kind in ('prepare', 'evaluate'):
                     cases.append({'id': f'{name}/{config}/{kind}-{parent}', 'root': built['root'], **options,
@@ -919,6 +1034,7 @@ class EditorCases:
             self._services[id] = service
         return service, described
 
+    @under_node_rules
     def run(self, case: dict) -> dict:
         import asyncio
 

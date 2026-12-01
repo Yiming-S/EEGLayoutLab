@@ -234,18 +234,18 @@ def test_localization_covariance_for_k_electrodes(bank):
     weights, variance = d["source_area_weights"], .25
     kappa = noise_models.background_scale(reference, weights, variance, .5, 1e-8)
     full = noise_models.localization_covariance(BACKGROUND, None, reference, weights, variance, 1e-8, kappa)
-    # 64 electrodes take noise_models' own function, so its value is the same array bit for bit.
-    assert np.array_equal(de.localization_covariance(BACKGROUND, None, reference, weights, variance, 1e-8, kappa), full)
+    assert full.shape == (64, 64)
     rows = np.array([3, 17, 22, 40, 41, 50, 58, 63, 0, 9])
-    subset = de.localization_covariance(BACKGROUND, None, reference[rows], weights, variance, 1e-8, kappa)
+    subset = noise_models.localization_covariance(BACKGROUND, None, reference[rows], weights, variance, 1e-8, kappa)
     # The same formula with a K x K identity: the principal submatrix of the 64-electrode covariance.
     assert subset.shape == (10, 10)
     np.testing.assert_allclose(subset, full[np.ix_(rows, rows)], rtol=1e-12, atol=0)
     assert np.array_equal(subset, subset.T)
     xyz = d["reference_xyz_mm"][rows]
-    assert np.array_equal(de.localization_covariance(SPATIAL, xyz, reference[rows], weights, variance, 1e-8),
+    assert np.array_equal(noise_models.localization_covariance(SPATIAL, xyz, reference[rows], weights, variance, 1e-8),
                           variance * noise_models.spatial_correlation(xyz, .5, 20))
-    assert de.localization_covariance(None, xyz, reference[rows], weights, variance, 1e-8) is None
+    assert noise_models.localization_covariance(None, xyz, reference[rows], weights, variance, 1e-8) is None
+    assert not hasattr(de, "localization_covariance")
 
 
 def test_k_layouts_run_under_spatial_and_brain_background_noise(bank):

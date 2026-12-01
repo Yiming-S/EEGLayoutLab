@@ -30,6 +30,8 @@ from scipy.spatial import cKDTree
 from scipy.spatial.distance import pdist
 from threadpoolctl import threadpool_limits
 from compact_eeg.metrics import helmert_contrast, weighted_lower_cvar
+from compact_eeg.noise_models import REFERENCE_NOISE_RATIO, REFERENCE_SNR_DB
+from .head_package import DICTIONARY_COUNT, GENERATION_COUNT
 from compact_eeg.inverse_pilot import fixed_normal_scan, error_summary
 from compact_eeg.prototype_localization import _layout_noise_generator
 
@@ -115,7 +117,7 @@ def field_metrics(h, reference, weights):
     t, x = target / scale / normal, observation / scale / normal
     cbb, cxx, cbx = (t * w) @ t.T, (x * w) @ x.T, (t * w) @ x.T
     def energy(cross, cov):
-        return float(np.sum(cross * cho_solve(cho_factor(cov + .01 * np.eye(len(cov)), lower=True), cross.T).T) / np.trace(cbb))
+        return float(np.sum(cross * cho_solve(cho_factor(cov + REFERENCE_NOISE_RATIO * np.eye(len(cov)), lower=True), cross.T).T) / np.trace(cbb))
     baseline = energy(cbb, cbb)
     absolute = energy(cbx, cxx)
     centered = reference - reference.mean(axis=0)
@@ -123,7 +125,7 @@ def field_metrics(h, reference, weights):
     valid = amplitude > 2e-8 * np.max(np.abs(centered))
     sensitivity = weighted_lower_cvar(np.ptp(h, axis=0)[valid] / amplitude[valid], w[valid], .1) if valid.any() and w[~valid].sum() <= .001 else None
     return {'field_absolute': absolute, 'reference_field_absolute': baseline,
-            'field_relative': absolute / baseline, 'sensitivity_tail': sensitivity}, float(scale * normal * 1e-8 * .1)
+            'field_relative': absolute / baseline, 'sensitivity_tail': sensitivity}, float(scale * normal * 1e-8 * np.sqrt(REFERENCE_NOISE_RATIO))
 
 
 def localize(h, data, sigma, stable_slots, seed):
@@ -153,7 +155,7 @@ def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
     if request['parent_id'] != parent['id']:
         raise ValueError('Parent identity mismatch')
     progress(.05, 'Loading verified forward bank')
-    data, pointer, report = design.load_bank(root)
+    data, pointer, report = design.load_bank(root, candidate_fields=False)
     original, labels, allowed = parent_domain(parent, data, pointer, root, report['candidate_sha256'])
     if request['action'] == 'prepare':
         return {'schema': SCHEMA, 'status': 'completed', 'request': request,
@@ -162,11 +164,11 @@ def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
     active, chosen = validate_slots(request['slots'], original, labels, allowed, data['candidate_xyz_mm'],
                                     parent_spacing_mm(parent))
     dictionary_count = int(data['dictionary_source_count'])
-    if dictionary_count != 4096 or len(data['generation_xyz_mm']) != 256:
+    if dictionary_count != DICTIONARY_COUNT or len(data['generation_xyz_mm']) != GENERATION_COUNT:
         raise ValueError('Editor requires the frozen 4096/256 source protocol')
     if np.min(cKDTree(data['source_xyz_mm']).query(data['generation_xyz_mm'])[0]) <= 1e-6:
         raise ValueError('Generation sources must be off the inverse dictionary')
-    hb = data['reference_leadfield_v_per_am']; hp = data['candidate_leadfield_v_per_am'][original]; hx = data['candidate_leadfield_v_per_am'][chosen]
+    hb = data['reference_leadfield_v_per_am']; hp = design.candidate_rows(data, original); hx = design.candidate_rows(data, chosen)
     progress(.25, 'Re-evaluating the reference and parent under one protocol')
     parent_metrics, sigma = field_metrics(hp[:, :dictionary_count], hb[:, :dictionary_count], data['source_area_weights'])
     ref_loc, _ = localize(hb, data, sigma, np.arange(64), request['seed'])
@@ -193,8 +195,8 @@ def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
             'evaluated_xyz_mm': data['candidate_xyz_mm'][chosen].tolist(),
             'parent_label': parent['label'], 'minimum_distance_mm': float(pdist(data['candidate_xyz_mm'][chosen]).min()),
             'provenance': {**data['_admission'], 'bank_sha256': pointer['sha256'], 'candidate_sha256': report['candidate_sha256'],
-                'head_count': 1, 'dictionary_sources': dictionary_count, 'generation_sources': 256, 'noise_repetitions': 16,
-                'reference_snr_db': 20, 'physical_noise_std_v': sigma, 'seed': request['seed'],
+                'head_count': 1, 'dictionary_sources': dictionary_count, 'generation_sources': GENERATION_COUNT, 'noise_repetitions': 16,
+                'reference_snr_db': REFERENCE_SNR_DB, 'physical_noise_std_v': sigma, 'seed': request['seed'],
                 'source_moment_am': 1e-8, 'source_prior': 'normalized_frozen_cortical_area_weights',
                 'noise_stream_sha256': _layout_noise_generator(request['seed'], 'design-evaluation-paired-stream')[1],
                 'noise_rule': 'paired_physical_parent_slots_then_new_Helmert_contrast', 'parent_recomputed': True,

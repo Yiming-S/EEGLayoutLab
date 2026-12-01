@@ -29,7 +29,9 @@ from ..jobs.fingerprint import runtime_identity
 from ..jobs.head_search import REFUSAL_CODES, head_search_identity, is_head_search, refusal_message
 from ..jobs.identity import UNDEFINED, JSTypeError, _js_string, _member, _same, design_context, js_truthy, request_key, to_number
 from ..jobs.integrity import InputIntegrity
-from ..jobs.radius import code_identity, radius_identity, submitted_request, validate_worker_result
+from ..jobs.kinds import deadline_flagged
+from ..jobs.radius import (code_identity, job_timeout, radius_identity, submitted_request, validate_worker_result,
+                           worker_input)
 from ..jobs.radius_capacity import check as capacity_check, read_table as read_capacity_table
 from ..jobs.records import node_message
 from ..jobs.runtime import installed_environment, repository_root, runtime_config
@@ -275,6 +277,28 @@ def search_request_from_options(options: dict[str, str]) -> dict[str, Any]:
     return request
 
 
+def search_time_limit(options: dict[str, str]) -> Any:
+    """Batch 3: the ``--time-limit`` of a search, ``UNDEFINED`` without the flag (each request file's own limit
+    applies), else ``None`` for the default 135 s or the limit; a value that is not an integer from 30 to 900 raises
+    ``TIME_LIMIT``."""
+    if 'time-limit' not in options:
+        return UNDEFINED
+    from ..schemas.radius_search import TIME_LIMIT, time_limit_or_none
+
+    raw = options['time-limit']
+    if not jsjson.js_trim(raw):  # Number('') is 0, which the range refuses too; the message is the limit's
+        raise ValueError(TIME_LIMIT)
+    return time_limit_or_none(jsmath.js_number(raw))
+
+
+def deadline_warning(result: Any) -> str:
+    """Batch 3: the stderr line of a search the time limit cut before the work budget (the exit status stays 0)."""
+    stop = _member(_member(result, 'diagnostics'), 'search_stop')
+    limit = _member(stop, 'time_limit_seconds')
+    text = jsjson.number_to_string(limit) if jsjson.is_number(limit) else '?'
+    return f'  warning: time limit of {text} s reached before the work budget; the result depends on this machine\n'
+
+
 def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
     """``evaluateOne(env, raw)`` from ``webapp/scripts/eeglayoutlab.mjs``."""
     submitted = design_submission(raw)
@@ -306,11 +330,25 @@ def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
     return out
 
 
-def search_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
+SEARCH_TIMEOUT_MS = 180000
+
+
+def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> dict[str, Any]:
     """``searchOne(env, raw)`` from ``webapp/scripts/eeglayoutlab.mjs``, with the masks in catalog order
     (``submitted_request``, plan 0005 decision K6), as the service computes them. A request its root's capacity
-    table refuses (plan 0005 slice 9) raises that refusal before the worker starts."""
+    table refuses (plan 0005 slice 9) raises that refusal before the worker starts.
+
+    Batch 3: the run's time limit is ``time_limit`` (``--time-limit``: ``None`` for the default 135 s) or, without the
+    flag, the request file's own ``time_limit_seconds`` (``split_submission``); it enters neither the request nor the
+    key. The worker reads it beside the request when it is not the default, and its timeout grows by the excess over
+    135 s, as the service's does."""
+    from ..schemas.radius_search import split_submission
+
+    raw, run = split_submission(raw)
+    limit = run.get('time_limit_seconds') if time_limit is UNDEFINED else time_limit
     request = submitted_request(raw)
+    stdin = worker_input(request, limit)
+    timeout_ms = int(job_timeout(SEARCH_TIMEOUT_MS, limit) * 1000)
     capacity_check(request, read_capacity_table(env.root) if request.get('min_spacing_mm') is not None else None)
     if is_head_search(request):
         # Plan 0005 slice 15: the native interpreter, the service's head-search identity and worker.
@@ -319,14 +357,14 @@ def search_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
         identity = head_search_identity(env.root, request, code_identity(env.root), env.inputs, env.python,
                                         None, runtime_identity(env.python))
         result = run_worker_sync(
-            env, 'scripts/run_head_radius_compute.py', request, threads=2, timeout_ms=180000, label='search',
+            env, 'scripts/run_head_radius_compute.py', stdin, threads=2, timeout_ms=timeout_ms, label='search',
             refusal=lambda event: (refusal_message(head_id, event) if event.get('code', UNDEFINED) in REFUSAL_CODES
                                    else None))
     else:
         runtime = runtime_identity(env.python)
         identity = radius_identity(env.root, request, code_identity(env.root), runtime)
         result = run_worker_sync(
-            env, 'scripts/run_local_radius_compute.py', request, threads=2, timeout_ms=180000, label='search'
+            env, 'scripts/run_local_radius_compute.py', stdin, threads=2, timeout_ms=timeout_ms, label='search'
         )
     validate_worker_result(result, request)
     provenance = _member(result, 'provenance')
@@ -552,15 +590,18 @@ def execute(
     else:
         raw_jobs = [(stem(path), read_json(path)) for path in files]
     jobs = [(name, with_data_prior(raw, prior)) for name, raw in raw_jobs]
+    time_limit = search_time_limit(options) if command == 'search' else UNDEFINED
     failed = 0
     for name, raw in jobs:
         sys.stderr.write(f'{name}\n')
         sys.stderr.flush()
         try:
-            run_record = evaluate_one(env, raw) if command == 'evaluate' else search_one(env, raw)
+            run_record = evaluate_one(env, raw) if command == 'evaluate' else search_one(env, raw, time_limit)
             out_path = nodepath.join(out_dir, f'{name}.result.json')
             write_json(out_path, run_record)
             sys.stderr.write(f"  wrote {out_path} (key {run_record['key'][:12]})\n")
+            if command == 'search' and deadline_flagged(run_record.get('result')):
+                sys.stderr.write(deadline_warning(run_record['result']))
             sys.stderr.flush()
         except Exception as error:  # noqa: BLE001 - batch item failure writes <name>.error.json and exits 1
             failed += 1

@@ -20,11 +20,15 @@ their surface projections and the offset trials keep at least that spacing, and
 the cross-head screen requires 0.75 of it.
 """
 from __future__ import annotations
+from contextlib import contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import time
+import uuid
 
 for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
     os.environ[key] = '1'
@@ -41,6 +45,7 @@ from compact_eeg.metrics import helmert_contrast
 from compact_eeg import noise_models
 from compact_eeg.prototype_localization import evaluate_grid_localization
 from compact_eeg.surface_admissibility import load_admissibility
+from .head_package import DICTIONARY_COUNT, GENERATION_COUNT
 
 
 REQUIRED_FIELDS = {'action', 'design', 'radius_mm', 'seed'}
@@ -140,25 +145,20 @@ def layout_engine(field, xyz, reference, reference_xyz, weights, kernel=None):
     return LayoutSearchMetrics(field, reference, weights, noise_kernel=None if kernel is None else (xyz, reference_xyz, *kernel))
 
 
-def localization_covariance(model, xyz_mm, dictionary_field, source_weights, sensor_variance, moment_am, kappa=None):
-    """``noise_models.localization_covariance`` for any electrode count (K x K, V^2), or None for iid.
-
-    noise_models fixes the brain-background sensor term at 64 electrodes; a layout of K < 64 gets the
-    same formula with a K x K identity. 64 electrodes and the iid and spatial models call noise_models
-    unchanged. ``kappa`` is calibrated at the 64-electrode reference, so every layout sees the same
-    physical background.
-    """
-    if model is None or model['kind'] != 'brain_background' or len(dictionary_field) == 64:
-        return noise_models.localization_covariance(model, xyz_mm, dictionary_field, source_weights, sensor_variance, moment_am, kappa)
-    weights = np.asarray(source_weights, dtype=float)
-    weights = weights / weights.sum()
-    field = np.asarray(dictionary_field, dtype=float) * moment_am
-    background = (field * weights) @ field.T
-    covariance = (1 - model['fraction']) * sensor_variance * np.eye(len(field)) + kappa * background
-    return .5 * (covariance + covariance.T)
+def _lmmse_transform(h, n, t, w, variance):
+    """Frozen LMMSE map from the contrasts ``h`` (noise ``variance * n``) to the target contrasts ``t``."""
+    covariance = (h * w) @ h.T + variance * n
+    return cho_solve(cho_factor(covariance, lower=True), ((t * w) @ h.T).T).T
 
 
-def fixed_estimator_retention(nominal, observed, reference, weights, snr_db=20, noise=None):
+def _explained(transform, h, n, t, w, variance, iid=False):
+    """Energy of ``t`` explained by ``transform`` applied to ``h`` with noise ``variance * n`` (``iid``: n is I)."""
+    residual = t - transform @ h
+    error = np.sum(residual * residual * w) + variance * (np.sum(transform * transform) if iid else np.sum((transform @ n) * transform))
+    return float(1 - error / np.sum(t * t * w))
+
+
+def fixed_estimator_retention(nominal, observed, reference, weights, snr_db=20, noise=None, *, baseline=None):
     """Expected clean-target energy explained using a frozen nominal LMMSE.
 
     ``nominal`` and ``observed`` hold the K candidate rows (8 <= K <= 64) and
@@ -167,7 +167,9 @@ def fixed_estimator_retention(nominal, observed, reference, weights, snr_db=20, 
     optionally gives unit-diagonal physical noise correlations: ``'nominal'``
     and ``'observed'`` K x K, ``'reference'`` 64 x 64. The estimator assumes the
     nominal layout's noise while the error uses the observed layout's noise. At
-    K = 64 the operations are those of the 64-electrode protocol, bit for bit.
+    K = 64 the operations are those of the 64-electrode protocol, bit for bit. ``baseline`` is
+    ``fixed_estimator_baseline`` of the same reference, weights, SNR and reference noise, for a caller that scores
+    many trials against one reference.
     """
     c = helmert_contrast(64)
     k = len(nominal)
@@ -186,15 +188,17 @@ def fixed_estimator_retention(nominal, observed, reference, weights, snr_db=20, 
     else:
         n_nominal, n_observed = (p @ noise[key] @ p.T for key in ('nominal', 'observed'))
         n_reference = c @ noise['reference'] @ c.T
-    def estimator(h, n):
-        covariance = (h * w) @ h.T + variance * n
-        return cho_solve(cho_factor(covariance, lower=True), ((t * w) @ h.T).T).T
-    def explained(transform, h, n):
-        residual = t - transform @ h
-        error = np.sum(residual * residual * w) + variance * (np.sum(transform * transform) if noise is None else np.sum((transform @ n) * transform))
-        return float(1 - error / np.sum(t * t * w))
-    baseline = explained(estimator(t, n_reference), t, n_reference)
-    return explained(estimator(a, n_nominal), b, n_observed) / baseline
+    iid = noise is None
+    if baseline is None:
+        baseline = _explained(_lmmse_transform(t, n_reference, t, w, variance), t, n_reference, t, w, variance, iid)
+    return _explained(_lmmse_transform(a, n_nominal, t, w, variance), b, n_observed, t, w, variance, iid) / baseline
+
+
+def fixed_estimator_baseline(reference, weights, snr_db=20, reference_noise=None):
+    """``fixed_estimator_retention``'s denominator for one reference: the reference scored as the nominal and
+    observed 64-row layout (the same operations), divided by 1. ``reference_noise`` is the 64 x 64 correlation."""
+    noise = None if reference_noise is None else dict.fromkeys(('nominal', 'observed', 'reference'), reference_noise)
+    return fixed_estimator_retention(reference, reference, reference, weights, snr_db, noise, baseline=1.)
 
 
 def mismatch_field_retention(nominal, true, nominal_reference, true_reference, weights, snr_db=20, noise=None):
@@ -225,15 +229,9 @@ def mismatch_field_retention(nominal, true, nominal_reference, true_reference, w
     variance = 10. ** (-snr_db / 10)
     n_candidate, n_reference = ((np.eye(k - 1), np.eye(63)) if noise is None else
                                 (p @ noise['candidate'] @ p.T, c @ noise['reference'] @ c.T))
-    def estimator(h, n):
-        covariance = (h * w) @ h.T + variance * n
-        return cho_solve(cho_factor(covariance, lower=True), ((target * w) @ h.T).T).T
-    def explained(transform, h, n):
-        residual = true_target - transform @ h
-        error = np.sum(residual * residual * w) + variance * np.sum((transform @ n) * transform)
-        return float(1 - error / np.sum(true_target * true_target * w))
-    candidate = explained(estimator(a, n_candidate), b, n_candidate)
-    reference = explained(estimator(target, n_reference), true_target, n_reference)
+    candidate = _explained(_lmmse_transform(a, n_candidate, target, w, variance), b, n_candidate, true_target, w, variance)
+    reference = _explained(_lmmse_transform(target, n_reference, target, w, variance), true_target, n_reference, true_target, w,
+                           variance)
     return candidate / reference, candidate, reference
 
 
@@ -270,11 +268,11 @@ def scenario_fields(root, tables, points, data, h, hb, candidate_ids=None):
     projection = scalp_node_table.project(vertices, faces, np.vstack([data['reference_xyz_mm'], points]))
     if projection['distances_mm'].max() > 1e-5:
         raise ValueError('情景前向场的表面重投影移动了评价坐标')
-    rows, weights = projection['vertex_rows'].copy(), projection['barycentric_weights']
+    from .head_package import supporting_rows
+    weights = projection['barycentric_weights']
     # Zero-weight corners contribute nothing; point them at the dominant vertex so
     # bank vertices on partly screened triangles stay inside the table.
-    negligible = weights < 1e-12
-    rows[negligible] = np.repeat(rows[np.arange(len(rows)), weights.argmax(axis=1)][:, None], 3, axis=1)[negligible]
+    rows = supporting_rows(projection['vertex_rows'], weights)
     outside = ~(np.isin(rows, table.vertex_indices) & np.isin(rows, nominal_table.vertex_indices))
     if outside.any():
         k, corner = (int(v) for v in np.argwhere(outside)[0])
@@ -378,14 +376,27 @@ def displaced_indices(xyz, labels, bank_xyz, radius, rng, allowed=None):
     }
 
 
-def load_bank(root):
+CANDIDATE_FIELDS = 'candidate_leadfield_v_per_am'
+# Batch 3 (C4): the candidate lead fields as a plain array that workers map instead of inflating the bank member,
+# <root>/results/v2/bank_mmap/<the pointer's bank sha256>/. Every row read from it is checked against the per-row
+# SHA-256 written from the verified bank's own member; it is never part of an identity, a record or a package.
+BANK_MMAP_RELATIVE_ROOT = Path('results/v2/bank_mmap')
+BANK_MMAP_SCHEMA = 'bank-member-mmap/1'
+BANK_MMAP_STALE_SECONDS = 3600
+BANK_MMAP_FREE_MARGIN_BYTES = 256 << 20
+
+
+def load_bank(root, *, candidate_fields=True):
+    """The verified bank. ``candidate_fields=False`` leaves out its candidate lead fields (188 MB, 0.65 s to
+    inflate); ``candidate_rows`` then reads the rows a caller needs."""
     pp = root / 'results/v2/current_multiregion_bank.json'
     p = json.loads(pp.read_text())
     report = json.loads((root / p['report']).read_text())
     if sha256_file(root / p['path']) != p['sha256'] or sha256_file(root / p['candidates']) != report['candidate_sha256']:
         raise ValueError('Forward bank integrity mismatch')
     with np.load(root / p['path'], allow_pickle=False) as bank:
-        data = {k: bank[k] for k in bank.files}
+        data = {k: bank[k] for k in bank.files if candidate_fields or k != CANDIDATE_FIELDS}
+    data['_root'], data['_bank_path'], data['_bank_sha256'] = Path(root), root / p['path'], p['sha256']
     eligible, admission = load_admissibility(root, report['candidate_sha256'])
     with np.load(root / p['candidates'], allow_pickle=False) as g:
         if len(eligible) != len(g['surface_vertices_m']):
@@ -398,6 +409,180 @@ def load_bank(root):
     data['_admission'] = admission
     data['_candidate_sha256'] = report['candidate_sha256']
     return data, p, report
+
+
+def candidate_rows(data, rows):
+    """Rows ``rows`` (integer indices) of the candidate lead fields, a new C-ordered array of the bank's own bytes:
+    from ``data`` when it holds the member, else from the digest-checked sidecar (``bank_mmap_directory``), else from
+    the bank file that ``load_bank`` verified, inflated once (which then publishes the sidecar, best effort)."""
+    if CANDIDATE_FIELDS not in data:
+        if '_bank_mmap' not in data:
+            data['_bank_mmap'] = _open_bank_mmap(bank_mmap_directory(data), data['_bank_sha256'])
+            if data['_bank_mmap'] is False:  # present but failing a check: replaced below
+                _discard_bank_mmap(bank_mmap_directory(data))
+                data['_bank_mmap'] = None
+        if data['_bank_mmap'] is not None:
+            checked = _mapped_rows(data['_bank_mmap'], rows)
+            if checked is not None:
+                return checked
+            data['_bank_mmap'] = None
+            _discard_bank_mmap(bank_mmap_directory(data))
+        with np.load(data['_bank_path'], allow_pickle=False) as bank:
+            data[CANDIDATE_FIELDS] = bank[CANDIDATE_FIELDS]
+        publish_bank_mmap(data)
+    return data[CANDIDATE_FIELDS][rows]
+
+
+def bank_mmap_directory(data):
+    """The sidecar of the bank ``load_bank`` verified: ``<root>/results/v2/bank_mmap/<bank sha256>``."""
+    return Path(data['_root']) / BANK_MMAP_RELATIVE_ROOT / data['_bank_sha256']
+
+
+def _open_bank_mmap(directory, bank_sha256):
+    """``(rows mapped read-only, per-row SHA-256)`` of a complete sidecar; ``None`` when there is none, ``False`` when
+    one is there but its manifest, digest file or array header fails a check."""
+    if not directory.exists():
+        return None
+    try:
+        manifest = json.loads((directory / 'manifest.json').read_text())
+        if (not isinstance(manifest, dict) or manifest.get('schema') != BANK_MMAP_SCHEMA
+                or manifest.get('bank_sha256') != bank_sha256 or manifest.get('member') != CANDIDATE_FIELDS
+                or manifest.get('dtype') != '<f8'
+                or sha256_file(directory / 'row_sha256.npy') != manifest.get('row_sha256_sha256')):
+            return False
+        digests = np.load(directory / 'row_sha256.npy', allow_pickle=False)
+        rows = np.load(directory / 'rows.npy', mmap_mode='r', allow_pickle=False)
+    except (OSError, ValueError, TypeError):
+        return False
+    if (rows.dtype != np.dtype('<f8') or rows.ndim != 2 or list(rows.shape) != manifest.get('shape')
+            or not rows.flags.c_contiguous or digests.dtype != np.uint8 or digests.shape != (rows.shape[0], 32)):
+        return False
+    return rows, digests
+
+
+def _mapped_rows(mapped, rows):
+    """The rows read from the sidecar, each checked against its SHA-256; ``None`` if any differs."""
+    fields, digests = mapped
+    index = np.asarray(rows)
+    if index.dtype.kind not in 'iu':
+        return None
+    try:
+        out = np.array(fields[index])
+    except (OSError, ValueError):
+        return None
+    for row, position in zip(out.reshape(-1, fields.shape[1]), index.reshape(-1)):
+        if hashlib.sha256(row.tobytes()).digest() != digests[position].tobytes():
+            return None
+    return out
+
+
+def _discard_bank_mmap(directory):
+    """Move a failing sidecar out of the way (a reader that still maps it keeps its pages) and remove it."""
+    trash = directory.with_name(f'.{directory.name}.{uuid.uuid4().hex}.discard')
+    try:
+        os.rename(directory, trash)
+    except OSError:
+        return
+    shutil.rmtree(trash, ignore_errors=True)
+
+
+@contextmanager
+def _bank_mmap_lock(base):
+    """True while this process holds the publish lock, False when another worker is publishing."""
+    try:
+        import fcntl
+    except ImportError:  # no flock (Windows): the atomic rename alone keeps the sidecar whole
+        yield True
+        return
+    with (base / '.lock').open('a+b') as stream:
+        try:
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held = True
+        except BlockingIOError:
+            held = False
+        try:
+            yield held
+        finally:
+            if held:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+
+def publish_bank_mmap(data):
+    """Best effort: write the sidecar from the inflated member under the publish lock, through a temporary directory
+    renamed into place, then remove other bank versions' sidecars and discarded sidecars older than an hour. Only the
+    holder of the lock makes a temporary directory, so one found while holding it was left by a publisher that died:
+    it is removed first, whatever its age. False (and no sidecar) when another worker holds the lock, one is there
+    already, the disk is short or anything fails."""
+    fields = data.get(CANDIDATE_FIELDS)
+    if not isinstance(fields, np.ndarray) or fields.dtype != np.dtype('<f8') or fields.ndim != 2:
+        return False
+    directory = bank_mmap_directory(data)
+    base = directory.parent
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        with _bank_mmap_lock(base) as held:
+            if not held:
+                return False
+            _remove_dead_temporaries(base)
+            if directory.exists():
+                return False
+            if shutil.disk_usage(base).free < 2 * fields.nbytes + BANK_MMAP_FREE_MARGIN_BYTES:
+                return False
+            temporary = base / f'.{directory.name}.{uuid.uuid4().hex}.tmp'
+            try:
+                temporary.mkdir()
+                np.save(temporary / 'rows.npy', np.ascontiguousarray(fields), allow_pickle=False)
+                digests = np.frombuffer(b''.join(hashlib.sha256(row.tobytes()).digest() for row in fields),
+                                        dtype=np.uint8).reshape(-1, 32)
+                np.save(temporary / 'row_sha256.npy', digests, allow_pickle=False)
+                manifest = {'schema': BANK_MMAP_SCHEMA, 'bank_sha256': data['_bank_sha256'], 'member': CANDIDATE_FIELDS,
+                            'shape': list(fields.shape), 'dtype': '<f8',
+                            'row_sha256_sha256': sha256_file(temporary / 'row_sha256.npy'),
+                            'rows_sha256': sha256_file(temporary / 'rows.npy')}
+                (temporary / 'manifest.json').write_text(json.dumps(manifest, sort_keys=True))
+                for name in ('rows.npy', 'row_sha256.npy', 'manifest.json'):
+                    with open(temporary / name, 'rb') as stream:
+                        os.fsync(stream.fileno())
+                os.rename(temporary, directory)
+            finally:
+                shutil.rmtree(temporary, ignore_errors=True)
+            _remove_stale_bank_mmaps(base, directory.name)
+        return True
+    except OSError:
+        return False
+
+
+def _remove_dead_temporaries(base):
+    """Under the publish lock: the temporary directories of publishers that died (only a holder of the exclusive lock
+    makes one). Without flock (Windows) a lock is not exclusive, so ``_remove_stale_bank_mmaps``'s age rule applies."""
+    try:
+        import fcntl  # noqa: F401 - the lock is exclusive only with flock
+    except ImportError:
+        return
+    for entry in base.iterdir():
+        try:
+            if entry.name.startswith('.') and entry.name.endswith('.tmp') and entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def _remove_stale_bank_mmaps(base, keep):
+    """Other bank versions' sidecars, and temporary or discarded directories older than BANK_MMAP_STALE_SECONDS."""
+    now = time.time()
+    for entry in base.iterdir():
+        name = entry.name
+        try:
+            if entry.is_symlink() or not entry.is_dir() or name == keep:
+                continue
+            if name.startswith('.') and name.endswith(('.tmp', '.discard')):
+                if now - entry.stat().st_mtime < BANK_MMAP_STALE_SECONDS:
+                    continue
+            elif len(name) != 64 or name.strip('0123456789abcdef'):
+                continue
+            shutil.rmtree(entry, ignore_errors=True)
+        except OSError:
+            continue
 
 
 def candidate_projector(vertices, faces, data, spacing_mm=DEFAULT_SPACING_MM):
@@ -443,8 +628,9 @@ def checked_native_model(mesh, cond, vertices, faces, mapping, sources, normals,
     (Ernie's frozen list by default; a head package records its own).
     """
     from compact_eeg.cortical_fem import FixedMeshLeadfield
+    from .scalp_node_table import GAUGE_NODE_ONE_BASED
     model = FixedMeshLeadfield(mesh, cond, vertices, faces, mapping, sources, normals, progress=advance,
-                               **({} if gauge_node is None else {'gauge_node': gauge_node}))
+                               gauge_node=GAUGE_NODE_ONE_BASED if gauge_node is None else gauge_node)
     q = model.source_qa
     if q['fallback_distance_mm']['maximum'] > 3 or q['interpolation_row_sum_max_error'] > 1e-7 or q['normal_operator_constant_field_max_abs'] > 1e-7 or q['official_operator_sample_check']['relative_frobenius_difference'] > 1e-10:
         raise ValueError('Native source interpolation QA failed')
@@ -598,16 +784,16 @@ def native_field(root, points, data, pointer, bank_report, progress, *, receptio
 def evaluate(raw, root=ROOT, progress=lambda *args: None):
     started = time.perf_counter()
     request = validate_request(raw)
-    data, pointer, bank_report = load_bank(root)
+    data, pointer, bank_report = load_bank(root, candidate_fields=False)
     scenario, head_id = request.get('conductivity_scenario'), request.get('head_id')
     # A scenario needs both tables; a missing or stale one fails before any forward computation.
     tables = scenario_tables(root, scenario) if scenario is not None else None
     d = request['design']; xyz = np.asarray(d['xyz_mm']); labels = np.asarray(d['region_indices'])
     k = len(xyz)  # 8..64 electrodes; the standard64 reference keeps its 64 rows
     spacing = request_spacing_mm(request)  # 4 mm unless the request names the layout's spacing
-    bank_xyz = data['candidate_xyz_mm']; hc = data['candidate_leadfield_v_per_am']; hb = data['reference_leadfield_v_per_am']
+    bank_xyz = data['candidate_xyz_mm']; hb = data['reference_leadfield_v_per_am']
     n = int(data['dictionary_source_count']); weights = data['source_area_weights']
-    if n != 4096 or len(data['generation_xyz_mm']) != 256:
+    if n != DICTIONARY_COUNT or len(data['generation_xyz_mm']) != GENERATION_COUNT:
         raise ValueError('本评价协议要求4096个字典源与256个生成源；新源协议需单独注册。')
     distances = cdist(xyz, bank_xyz); ids = distances.argmin(axis=1)
     in_bank = bool(np.all(distances[np.arange(k), ids] <= 1e-7) and len(np.unique(ids)) == k)
@@ -619,7 +805,8 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
     if in_bank:
         if not np.all(data['_allowed_bank'][ids]):
             raise ValueError('该布局含未通过外部表面筛选的电极，请使用新版布局或修改坐标。')
-        h = hc[ids]
+        # On another head, head_space supplies the fields.
+        h = candidate_rows(data, ids) if head_id is None else None
         projected = bank_xyz[ids]
         projection_max = float(np.linalg.norm(projected - xyz, axis=1).max())
     elif exact_reference:
@@ -673,7 +860,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         return layout_engine(field, xyz, hb[:, :n], reference_xyz, weights, kernel)
     engine = field_engine(h[:, :n], candidate_xyz)
     own = engine.evaluate(np.arange(k), snr_db=(20,), count=k)['conditions'][0]
-    sigma = np.sqrt(engine.reference_mean_contrast_signal_power_v2 * .01)
+    sigma = np.sqrt(engine.reference_mean_contrast_signal_power_v2 * noise_models.REFERENCE_NOISE_RATIO)
     if scenario is not None:
         progress(.8, '读取电导率情景的预计算前向场')
         true_h, true_hb, scenario_qa = scenario_fields(root, tables, projected, data, h, hb, ids if in_bank else None)
@@ -684,7 +871,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         # Under a conductivity scenario the generating head (sources and any brain
         # background) is the true one; the scanner keeps the nominal dictionary.
         physical = field if true is None else true
-        covariance = localization_covariance(model, xyz, physical[:, :n], weights, sigma * sigma, 1e-8, kappa)
+        covariance = noise_models.localization_covariance(model, xyz, physical[:, :n], weights, sigma * sigma, 1e-8, kappa)
         return evaluate_grid_localization(field[:, :n], physical[:, n:], source_sets[0], source_sets[1], source_moment_am=1e-8,
             physical_electrode_noise_std_v=sigma, noise_seed=request['seed'], layout_id='design-evaluation-paired-stream', noise_repetitions=16,
             generation_source_weights=source_sets[2], physical_noise_covariance_v2=covariance,
@@ -725,7 +912,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
                 trial.update(status='geometry_rejected', message=f'偏移后点距小于{spacing} mm', field_relative=None, fixed_estimator_field_relative=None)
             else:
                 # K displaced rows, scored as the nominal layout is (rows 0..K-1 of layout_engine, count=K).
-                changed = hc[chosen, :n]
+                changed = np.ascontiguousarray(candidate_rows(data, chosen)[:, :n])
                 changed_engine = field_engine(changed, bank_xyz[chosen])
                 trial['field_relative'] = changed_engine.make_state(np.arange(k), count=k).field_relative
                 trial['sensitivity_tail'] = changed_engine.sensitivity_tail(np.arange(k), count=k)
@@ -749,7 +936,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
                          'protocol': 'cross-head: package sources, mapped standard64 reference, default conductivities'}} if head_id else {}),
             'surface_point_rule': 'bank_vertex_mask; new points require all three projected face vertices; fixed standard64 reference exempt',
             'source_count': n, 'generation_count': len(data['generation_xyz_mm']), 'candidate_count': len(bank_xyz), 'noise_repetitions': 16,
-            'noise_model': noise_models.describe(model), 'nominal_reference_snr_db': 20,
+            'noise_model': noise_models.describe(model), 'nominal_reference_snr_db': noise_models.REFERENCE_SNR_DB,
             **({'model_mismatch': mismatch} if mismatch else {}),
             'source_prior': 'frozen_area_weights' if prior is None else 'data_prior_region_gains_on_area_weights',
             **({'data_prior': data_prior.describe(prior)} if prior is not None else {}), 'estimator_training': 'known_prior_LMMSE',

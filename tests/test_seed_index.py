@@ -136,3 +136,51 @@ def test_the_provenance_and_echo_name_the_seed_index(monkeypatch, tmp_path):
     keys = list(provenance)
     assert keys.index("seed_index") == keys.index("search_seed_excludes_electrode_count") + 1
     assert list(seeded["request"])[-1] == "seed_index" and seeded["request"]["seed_index"] == 2
+
+
+# --- Batch 3: the run's time limit and the work budget -------------------------------------------------------------
+
+def test_compute_records_the_run_limit_and_passes_the_work_budget(monkeypatch, tmp_path):
+    import time
+    computer = _computer(monkeypatch, tmp_path)
+    seen = []
+    winner = {"candidate_bank_indices": list(range(8)), "region_indices": [i % 2 for i in range(8)], "centers": [0, 1],
+              "sensitivity_tail": .4}
+
+    def search(*args, **options):
+        seen.append((time.perf_counter(), options))
+        return dict(winner), {"evaluated": 1, "search_stop": {"work_units": 5, "work_budget_units": options["work_budget"],
+                                                              "budget_reached": False, "deadline_reached": False}}
+    monkeypatch.setattr(lrc, "bounded_radius_search", search)
+    k8 = {**AL_AR, "electrode_count": 8}
+    for limit, expected in ((None, 135), (300, 300), (30.0, 30)):
+        started = time.perf_counter()
+        result = computer.compute(k8, time_limit_seconds=limit)
+        called, options = seen[-1]
+        assert options["work_budget"] == lrc.SEARCH_BUDGET["work_budget_units"] == 12_000_000
+        assert started + expected <= options["deadline_monotonic"] <= called + expected
+        assert result["diagnostics"]["search_stop"] == {"work_units": 5, "work_budget_units": 12_000_000,
+                                                        "budget_reached": False, "deadline_reached": False,
+                                                        "time_limit_seconds": expected}
+        assert "time_limit_seconds" not in result["request"]
+    with pytest.raises(ValueError, match="time_limit_seconds"):
+        computer.compute(k8, time_limit_seconds=901)
+
+
+def test_search_stop_is_the_last_diagnostics_member_of_a_result(monkeypatch, tmp_path):
+    # Batch 3, decision 1: compute adds center_combinations, center_selection and (with a layout) the reports after
+    # the search's own members; search_stop still ends the diagnostics, of a no_layout result too.
+    computer = _computer(monkeypatch, tmp_path)
+    stop = {"work_units": 5, "work_budget_units": 12_000_000, "budget_reached": False, "deadline_reached": False}
+    winner = {"candidate_bank_indices": list(range(8)), "region_indices": [i % 2 for i in range(8)], "centers": [0, 1],
+              "sensitivity_tail": .4}
+    for found, status in ((winner, "completed"), (None, "no_layout")):
+        monkeypatch.setattr(lrc, "bounded_radius_search", lambda *args, found=found, **options: (
+            None if found is None else dict(found), {"evaluated": 1, "search_stop": dict(stop)}))
+        result = computer.compute({**AL_AR, "electrode_count": 8})
+        diagnostics = result["diagnostics"]
+        assert result["status"] == status
+        assert list(diagnostics)[-1] == "search_stop", list(diagnostics)
+        assert {"evaluated", "center_combinations", "center_selection"} <= set(diagnostics)
+        assert ("final" in diagnostics) is (found is not None)
+        assert diagnostics["search_stop"] == {**stop, "time_limit_seconds": 135}

@@ -121,6 +121,61 @@ def test_worker_refuses_a_data_prior_and_a_folder_of_another_head(monkeypatch, c
     assert status == 2 and lines == [{"type": "error", "code": "invalid_request", "message": ph.NOT_READY}]
 
 
+@pytest.mark.parametrize("limit", [29, 901, 12.5, True, "60"])
+def test_worker_refuses_a_time_limit_out_of_range_before_any_data(monkeypatch, capsys, tmp_path, limit):
+    # Batch 3: the run's wall-clock limit is split off the input object first; ROOT is an empty folder.
+    module = worker_module(tmp_path)
+    status, lines = run_main(module, monkeypatch, capsys, {**K8, "head_id": "ixi002", "time_limit_seconds": limit})
+    assert status == 2 and lines == [{"type": "error", "code": "invalid_request",
+                                      "message": "time_limit_seconds must be an integer from 30 to 900"}]
+
+
+@pytest.mark.parametrize(("extra", "limit"), [({}, 135), ({"time_limit_seconds": None}, 135),
+                                              ({"time_limit_seconds": 30}, 30),
+                                              ({"time_limit_seconds": 900.0}, 900)])
+def test_worker_hands_the_time_limit_to_the_search_and_not_to_the_request(monkeypatch, capsys, tmp_path, extra,
+                                                                          limit):
+    calls = []
+
+    class Computer:
+        def __init__(self, root, head_id, spacing_mm, head_root, progress):
+            calls.append(("init", head_id, spacing_mm, head_root))
+
+        def refusal(self, request):
+            calls.append(("refusal", request))
+
+        def compute(self, raw, progress, *, time_limit_seconds):
+            calls.append(("compute", raw, time_limit_seconds))
+            return {"status": "completed"}
+    module = worker_module(tmp_path)
+    monkeypatch.setattr(module, "HeadRadiusComputer", Computer)
+    status, lines = run_main(module, monkeypatch, capsys, {**K8, "head_id": "ixi002", **extra})
+    assert status == 0 and lines[-1]["type"] == "result" and lines[-1]["result"]["status"] == "completed"
+    assert calls[0] == ("init", "ixi002", 4, None) and "time_limit_seconds" not in calls[1][1]
+    assert calls[2] == ("compute", {**K8, "head_id": "ixi002"}, limit)
+    assert type(calls[2][2]) is int
+
+
+@pytest.mark.parametrize("limit", [None, 30, 900])
+def test_the_head_computer_hands_the_time_limit_to_the_radius_search(monkeypatch, limit):
+    from compact_eeg import local_radius_compute as lrc
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def recording(self, raw, progress, **kwargs):
+        seen.update(raw=raw, **kwargs)
+        raise Stop
+    monkeypatch.setattr(lrc.LocalRadiusComputer, "compute", recording)
+    monkeypatch.setattr(hs.HeadRadiusComputer, "refusal", lambda self, request: None)
+    machine = object.__new__(hs.HeadRadiusComputer)
+    machine.head_id, machine.spacing_mm = "ixi002", 4
+    with pytest.raises(Stop):
+        machine.compute({**K8, "head_id": "ixi002"}, time_limit_seconds=limit)
+    assert seen == {"raw": K8, "enable_localization_proxy": True, "time_limit_seconds": limit}
+
+
 # --- Native: the scratch root's ixi002 and ixi035 ------------------------------------------------------------------
 
 def computer(head_id, spacing_mm=4, head_root=None):
@@ -146,8 +201,22 @@ def ixi002_k8():
         captured["cover"] = tuple(np.array(value, copy=True) if isinstance(value, np.ndarray) else value
                                   for value in args)
         return real(*args)
+    from compact_eeg import local_radius_compute as lrc
+    engines, members = [], []
+    real_engine, real_member = hs.LayoutSearchMetrics, np.lib.npyio.NpzFile.__getitem__
+
+    def counting_engine(*args, **kwargs):
+        engines.append(np.shape(args[0]))
+        return real_engine(*args, **kwargs)
+
+    def recording_member(self, key):
+        members.append((Path(str(getattr(self.zip, "filename", ""))).name, key))
+        return real_member(self, key)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(hs, "spacing_cover", recording)
+        patch.setattr(hs, "LayoutSearchMetrics", counting_engine)
+        patch.setattr(lrc, "LayoutSearchMetrics", counting_engine)
+        patch.setattr(np.lib.npyio.NpzFile, "__getitem__", recording_member)
         machine = computer("ixi002")
     result = search(machine, {**K8, "head_id": "ixi002"})
     selected = np.searchsorted(machine.ernie_index, result["layout"]["candidateBankIndices"])
@@ -162,7 +231,8 @@ def ixi002_k8():
             "masks": [np.array(machine.masks[hs.SITE_ROIS[code]], bool) for code in K8["mask_codes"]],
             "ernie_xyz": machine.ernie_candidate_xyz_mm.copy(), "head_xyz": machine.candidate_xyz_mm[selected].copy(),
             "rebound": all(hasattr(machine, name) for name in hs._REBOUND), "cover": captured["cover"],
-            "share_refusal": share_refusal, "capacity_refusal": capacity_refusal}
+            "share_refusal": share_refusal, "capacity_refusal": capacity_refusal,
+            "engines": engines, "members": members}
     del machine
     gc.collect()
     return data
@@ -194,6 +264,17 @@ def test_k8_search_on_ixi002_keeps_ernie_coordinates_and_the_prototype_scores(ix
     text = json.dumps(head)
     assert str(SCRATCH) not in text and str(ROOT) not in text and '"/' not in text
     assert ixi002_k8["rebound"]
+
+
+@pytest.mark.native_runtime
+@NATIVE
+def test_the_computer_never_reads_ernies_fields_and_builds_the_heads_engine_only(ixi002_k8):
+    # Batch 3 (C2): LocalRadiusComputer(ernie_fields=False) leaves Ernie's candidate and reference fields in the bank
+    # file; the only engine is the head's, built from the table's fields at the kept candidates.
+    bank = {key for name, key in ixi002_k8["members"] if name == "multiregion_forward_bank.npz"}
+    assert "source_area_weights" in bank and "dictionary_source_count" in bank
+    assert not bank & {"candidate_leadfield_v_per_am", "reference_leadfield_v_per_am"}
+    assert ixi002_k8["engines"] == [(len(ixi002_k8["kept_ids"]), hp.DICTIONARY_COUNT)]
 
 
 @pytest.mark.native_runtime

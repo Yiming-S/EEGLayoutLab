@@ -41,8 +41,19 @@ The first phase 2 exit criterion is that, on the same installation, Python reque
   path as the system received it, a lone surrogate as U+FFFD). On macOS the two real paths differ: the first keeps
   the spelling it is given, the second returns the on-disk case and normalization.
 
-On macOS the identities have no `runtime` member; on Linux they carry the interpreter fingerprint, so CI covers
-that branch.
+Node's identities have no `runtime` member on macOS and carry the interpreter fingerprint elsewhere, so a Linux
+run (CI) covers that branch of the comparison. Since optimization batch 3 Python's identities carry the
+fingerprint on every platform, and Python departs from the frozen Node host in four identity rules
+(`key_parity_support.NODE_DEPARTURES`: `runtime-on-macos`, `radius-code-closure`, `design-worker-code` and
+`editor-parent-digest`). Every test that compares with Node runs under Node's rules: `tests/conftest.py` gives the
+tests named in `NODE_COMPARISONS` the `node_identity_rules` fixture (`key_parity_support.frozen_node_rules`, which
+rebinds `runtime_identity`, `code_identity`, `RADIUS_PRIOR_CODE`, `DESIGN_WORKFLOW` and `parent_layout_digest` to
+Node's, `node_runtime_identity` and `node_code_identity` among them), except the Python-only tests of
+`PYTHON_RULES`; `under_node_rules` wraps a single call. Python's own rules are pinned by
+`test_python_identities_depart_from_node_in_the_batch_3_rules` and
+`test_code_identity_covers_the_radius_worker_modules_only` (`test_key_parity.py`),
+`test_cache_keys_carry_the_interpreter_identity_on_every_platform` (`test_fingerprint.py`) and the editor tests
+below; `test_the_node_comparison_lists_name_existing_tests` fails when a listed test is renamed.
 
 Without Node or Pydantic the parity tests skip, so the native runtime suite runs unchanged; with
 `EEG_REQUIRE_SCHEMA_PARITY=1`, as in CI, they must run. The other modules (`test_runtime_config.py`,
@@ -83,7 +94,12 @@ Node host serving one root, both cache-only, it compares the libraries, 18 fixed
 browser scripts"). A lookup that names a layout of 8 to 63 electrodes (plan 0005, K2: a coordinate evaluation of 8 to
 63 points, an editor request whose parent has 8 to 63 electrodes or that carries 8 to 63 slots) must be refused by
 Node and is checked on Python alone, the rows of K design evaluations are Python's only, and the fixed lookups take
-64-electrode layouts (`helpers/key-parity.mjs`, tested offline by `check-key-parity.mjs`).
+64-electrode layouts (`helpers/key-parity.mjs`, tested offline by `check-key-parity.mjs`). Since optimization batch
+3 the radius, coordinate-evaluation, editor and reception v2 keys depart from Node's on purpose
+(`IDENTITY_DEPARTURES`): a lookup whose answers differ only as the departures make them (one host hits, or they hit
+under different keys), and a library row of those kinds whose `compatible` alone differs, is reported as a
+"batch-3 identity departure", not a mismatch, and such a kind counts as checked when Python hits a stored record
+of it by its own key (`keys_departed`).
 
 ## Service host
 
@@ -141,8 +157,9 @@ with one thread-pool worker and a queue directory that is only resolved, never c
   the variants reach all 15 messages. Acceptance and canonical bytes through the registry and the
   `/api/normalize/radius-search` route are in the schema parity tests.
 - `test_radius.py`: the worker-result validator (check-local-compute.mjs:61, and 33 cases against Node's
-  `validateWorkerResult` message by message), `code_identity` (top-level `src/compact_eeg/*.py`, raw reads that
-  follow links: B8), `radius_identity` and `RadiusCache.read_cache`; its run path is in the next section.
+  `validateWorkerResult` message by message), `code_identity` (since optimization batch 3 `CODE_FILES` then the
+  radius worker's modules, `RADIUS_WORKER_CODE`, raw reads that follow links: B8; Node's every top-level
+  `src/compact_eeg/*.py` is `key_parity_support.node_code_identity`), `radius_identity` and `RadiusCache.read_cache`; its run path is in the next section.
 - `test_key_parity.py`: the radius identity. `parity/library.mjs` in its `identities` mode builds a fresh
   `LocalComputeQueue` per case and records `identityFor`. The `radius-*` roots of `key_parity_support.py` (managed
   runtimes, a linked root, and one break each: a code file linked out of the root, a directory, a dangling or
@@ -459,7 +476,13 @@ their case roots and scratch directories.
     evaluation's side).
   - Then what Python adds:
     - each refusal of the context, in Node's order of checks;
-    - the B17 identity (the design identity, `schema` overwritten in its first position, then `parent_digest`,
+    - the B17 identity (the design identity, `schema` overwritten in its first position, then `parent_digest`, since
+      optimization batch 3 `jobs.editor_records.parent_layout_digest` of the parent's layout, spacing and
+      provenance (`test_the_parent_digest_covers_the_layout_and_nothing_else`, which pins the projection's text
+      and its digest `0d2f4138…83c2`; `test_editor_k.py`'s
+      `test_a_k_parent_at_10_mm_carries_its_spacing_in_its_parent_digest`; and `test_compute_routes.py`'s
+      `test_a_stored_edit_survives_its_parents_status_and_display_changes`), where Node's is the digest of the
+      whole parent record,
       `editor_sha256` and `editor_implementation_sha256` appended), the key and the worker input
       `{request, parent}`;
     - a library given as a factory, or whose `get` answers asynchronously;
@@ -849,8 +872,9 @@ only; a personal-head evaluation is a K2 departure in the key-parity helper.
   NIfTI-1 and NIfTI-2, gzipped or not, and refuses each rule with its message; records, modes, labels and limits;
   unreadable heads are listed, refused and deletable, and temporaries go at start; the upload transport (media type,
   length, size, short and long bodies, file names, replacing a scan); the Activity Monitor memory formula and each
-  requirement row, with the memory and disk values rounded down (47.97 GiB reads 47.9); the full build (argv, stage order, monotone weighted progress, charm markers, the table's shard
-  lines, the summary and measurements, no absolute path in the record); the check step's `--forceqform` verdict and
+  requirement row, with the memory and disk values rounded down (47.97 GiB reads 47.9); the full build (argv, with the table's `--jobs 3 --block-size 16 --method source-reciprocity`, stage
+  order, monotone weighted progress, charm markers, the table's shard lines, read as the `source_solves` step over
+  4,352 sources and, in `test_a_node_load_table_build_reports_its_nodes`, as the `nodes` step of a node-load build, the summary and measurements, no absolute path in the record); the check step's `--forceqform` verdict and
   its refusals back to draft; every failure message with its kept files and log tail; a step killed from outside
   (F11), cancel of the whole group after the grace, resume, shutdown (a shutdown during a cancel records the cancel)
   and restart recovery (only this boot's orphans whose commands name the head are killed); a rename while the
@@ -878,11 +902,13 @@ Plan 0005 slice 15 adds a radius request's `head_id` (`jobs.head_search`, the he
 refuses as an unknown field. The parity tests list the accepted `head-id-*` corpus variants as departures
 (`test_radius_search.py`, `tests/schema_parity/divergences.json`); the Python outcome alone is tested here.
 
-- `test_head_search_identity.py`: a snapshot, taken before the slice changed `jobs/identity.py` and `jobs/radius.py`,
+- `test_head_search_identity.py`: a snapshot (since optimization batch 3 a comparison under the frozen Node rules, on
+  roots without the batch-3 worker code), taken before the slice changed `jobs/identity.py` and `jobs/radius.py`,
   of the `Rad` identities and keys of eight Ernie requests and the design identities and keys of an Ernie, an R-head,
   a personal-head and a scenario request (also under the managed runtime); an R head's identity rows (its six package
-  files and its table's manifest, index and rows; the head-search code in `code`), a personal head's `workspace:` rows
-  and wrapper code, no absolute path; the refusals (an unknown head, a personal head not ready or of no workspace, a
+  files and its table's manifest, index and rows; the radius worker's code then `HEAD_SEARCH_WORKFLOW` in `code`, and
+  the interpreter's fingerprint on every platform), a personal head's `workspace:` rows and
+  `PERSONAL_HEAD_SEARCH_WORKFLOW`, no absolute path; the refusals (an unknown head, a personal head not ready or of no workspace, a
   manifest of another table, no native interpreter, a data prior, a removed table); the worker's code list read from
   `compact_eeg.workflows.head_search` without importing it; `jobs/head_search.py` imports no `compact_eeg` and no
   `json`; the three refusal messages and the events they refuse to format; `eeglayoutlab search --head` forms the
@@ -1019,6 +1045,64 @@ directories.
     queue, which a second run completes. The command's report and exit codes.
   - On a real installation (`data_bundle`), a copy of its `queue.json` in `tmp_path` imports as Node lists it.
 
+## Work budget, time limit and the other batch-3 changes
+
+Optimization batch 3 stops the radius search at a fixed work budget and adds the run's time limit
+(`time_limit_seconds`, an integer from 30 to 900, 135 by default), a wall-clock safety net that is a run option,
+never part of a request or key. Node has no such option (the frozen host refuses it), so these tests are Python only.
+
+- `test_radius_time_limit.py`: the option's values and the one refusal message (`schemas.radius_search`), the
+  `radius-submission` format (the member kept last) beside `radius-search` (which refuses it), and the constants
+  shared with `compact_eeg.local_radius_compute`; through `RadiusJobs` (`radius_support.FakeChild`,
+  `test_serve_worker.FakeServeChild`) the adapter's split and the key without the limit, the worker input (the limit
+  as its last member only when it is not the default) and the timeout of a one-shot worker and of the warm worker's
+  request (180 s plus the excess over 135 s, also past the service's timeout); a cut result
+  (`diagnostics.search_stop.deadline_reached`, `jobs.kinds.deadline_flagged`) completes with `DEADLINE_MESSAGE`,
+  keeps its `job.json` and is never published, and a later full result is; a flagged `cache.json` reads as a miss
+  and is replaced; the workspace queue checks a receipt's `run` member when it reads `queue.json`, keeps it and gives
+  it back at dispatch after a restart, never reuses a cut receipt, and its view after the job is gone says
+  `VIEW_DEADLINE_UNSAVED`; the status list keeps a cut receipt `completed` with its message after a restart; a
+  lookup and `/api/local-compute/capacity` ignore a valid limit and every radius route refuses an invalid one; a
+  sweep passes its limit to each run and marks a cut run in `summary.deadline_reached` (a summary written before
+  stays valid). `compute_support`, `sweep_support` and `tests/cli/fake_worker.py` gained a `deadline` mode for this.
+- `test_serve_worker.py`, `test_both_modes_take_the_time_limit_off_the_request`: both worker modes split the limit off
+  before they check the request and refuse a bad one with status 2.
+- `tests/cli/test_search_time_limit.py`: `eeglayoutlab search --time-limit` reaches the worker and changes neither
+  the request nor the key, the worker timeout grows with it, a cut search is written with its warning and exit
+  status 0, a bad limit is refused before any search, and the flag belongs to `search` alone.
+
+The science side: `tests/test_local_radius_compute.py` (the work units and their weights, a budget never reached
+changes nothing, a reached budget stops at the same point every time, the wall clock only flags a search it stops,
+the time limit's values and constants, both radius workers taking the limit off the request, and the spacing
+neighbour lists equal to the full distance test), `tests/test_seed_index.py` (`search_stop` is the last member of
+`diagnostics`, and `compute` records the run's limit) and `tests/test_head_search.py` (the head worker and computer
+hand the limit to the search, and a head search reads none of Ernie's fields). The other changes of the batch:
+
+- `tests/test_code_closure.py`: each worker (radius with and without a prior, head, personal head, three design
+  configurations and the editor) reaches exactly the code its identity hashes, read statically and by importing it
+  in a subprocess; the workers' own code lists are the service's. The reception workers are not covered yet.
+- `tests/test_jsjson_numpy.py`: `jsjson` writes a `numpy.float64` as its double and other numpy scalars still raise.
+- `tests/test_design_evaluation.py`: the hoisted robustness baseline equals the inline one; the bank sidecar
+  (`results/v2/bank_mmap/`) is published once and then read, a corrupt row or a failing check falls back to the bank
+  and replaces it, an unwritable root or a held lock keeps the bank path, a publisher removes other bank versions,
+  old leftovers and a killed publisher's temporary, and the real bank without its candidate fields gives the same
+  rows.
+- `tests/test_scalp_node_table.py`: node-load builds keep the bytes of earlier builds; reciprocal columns equal
+  node-load rows and pass the source QA, failing solves are refused, workers take runs of whole global source
+  blocks, the direct sample is the seeded one and its differences are per row, a reciprocal table round-trips with
+  its method and QA, a failed or incomplete QA never publishes, and the result does not depend on `--jobs` or the
+  block size. `tests/test_surface_projection.py` (native) checks one `SurfaceProjector` against cortech bit for bit,
+  and `tests/test_design_robustness_k.py` that re-placement uses one projector and one baseline.
+- `tests/test_head_package.py`: the batch's edits keep every stage of a package built before reusable
+  (`SAME_STAGE_CODE`), `supporting_rows` equals the inline redirect it replaced and the source counts have one home;
+  `tests/test_noise_models.py`, `tests/test_cortical_fem.py` and `tests/test_layout_search_metrics.py` cover the
+  consolidated constants, the gauge node without a default and the bank alias.
+
+The webapp checks are `check-local-compute.mjs` (the submission's last member, the per-viewer limit in this browser,
+a cut result never presented as saved), `check-sweeps.mjs` (the sweep's limit, marked runs without links, both
+languages), `check-design-state.mjs` (a cut search links no library page, editor or signal simulation),
+`check-personal-heads.mjs` (the `source_solves` step) and `check-key-parity.mjs` (the batch-3 identity departures).
+
 ## Node test map
 
 Exit criterion 3 is that every Node test is ported or mapped. `node_tests.toml` has one entry per `test(` /
@@ -1034,14 +1118,18 @@ target or mirror that is not a test pytest collects (named without a parametrize
 `tests/service/`), a mirrored format still without a Node generator after its slice, and a pending or `NA` entry of
 a finished slice (`SLICES_DONE`). Every slice of phase 2 is done: `SLICES_DONE` is 10, its last slice, and
 `test_phase_2_left_nothing_pending` fails on any `pending` or `NA` entry. A Node test that is renamed, moved or
-removed changes its entry in the same commit. `python tests/service/test_node_test_map.py` prints the counts (727
-sites in 88 files: P 196, C 16, N 431, D 80, E 4).
+removed changes its entry in the same commit. `python tests/service/test_node_test_map.py` prints the counts (862
+sites in 97 files: P 196, C 16, N 566, D 80, E 4).
 
 ## Guards
 
 `test_guards.py` keeps Python's `json` out of `eeglayoutlab.jobs` and `eeglayoutlab.server` (except the
 OpenAPI writer), keeps `os.path` out of the identity module, and compares `identity_inputs.json` with every file
-in git whose bytes Node hashes into a request key. After a deliberate change to one of them, update the manifest
+in git whose bytes the service hashes into a request key: since optimization batch 3 its own lists (`CODE_FILES`,
+`RADIUS_WORKER_CODE`, `RADIUS_PRIOR_CODE`, `DESIGN_CODE_FILES`, `DESIGN_WORKFLOW`, `EDITOR_WORKFLOW`, the reception
+lists, `DATA_PRIOR_FILES`, `HEAD_SEARCH_WORKFLOW`, `PERSONAL_HEAD_WORKFLOW`, `PERSONAL_HEAD_SEARCH_WORKFLOW` and the
+configurations), which `tests/test_code_closure.py` checks against the workers' imports, so
+`src/compact_eeg/prototype_metrics.py` is no longer an input. After a deliberate change to one of them, update the manifest
 in the same commit:
 
 ```sh

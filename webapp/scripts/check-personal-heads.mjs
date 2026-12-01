@@ -86,7 +86,7 @@ const RAW = {
   heads: [
     record('draft', ID.draft, { error: { stage: 'check', code: 'qform', message: C2, detail: null, log: 'logs/check.log' } }),
     record('running', ID.running, { scans: { t1: T1, t2: T2 }, build: buildOf('charm', 'surfaces', 0.35) }),
-    record('cancelling', ID.cancelling, { build: buildOf('table', 'nodes', 0.8, { step_detail: { completed: 12000, total: 32176 } }) }),
+    record('cancelling', ID.cancelling, { build: buildOf('table', 'source_solves', 0.8, { step_detail: { completed: 3200, total: 4352 } }) }),
     record('failed', ID.failed, { build: buildOf('charm', 'surfaces', 0.3),
       error: { stage: 'charm', code: 'charm', message: F1, detail: 'charm failed with exit code 1', log: 'logs/package.log' } }),
     record('cancelled', ID.cancelled, { build: buildOf('table', 'nodes', 0.75) }),
@@ -116,7 +116,7 @@ void test('the service listing is read in its own schema, with every status of a
   assert.equal(ready.package.eligible_vertices, 32176);
   assert.equal(ready.package.charm_forceqform, true);
   assert.deepEqual(ready.measurements, MEASUREMENTS);
-  assert.equal(LISTING.heads[2].build.step_detail.total, 32176);
+  assert.equal(LISTING.heads[2].build.step_detail.total, 4352);
   // The view leaves out `revision` and `build.process`; a record carrying them is still read, without them.
   const withProcess = heads.parsePersonalHead({ ...RAW.heads[1], revision: 4, build: { ...RAW.heads[1].build, process: { pid: 1 } } });
   assert.equal('revision' in withProcess, false);
@@ -242,9 +242,12 @@ void test('stages, steps, progress, elapsed time and the requirement rows read i
     scalp: 'scalp', admissibility: 'placeable area', admissibility_start: 'placeable area', sources: 'cortical sources', sources_start: 'cortical sources',
     source_qa: 'source check', source_qa_start: 'source check', mapping: 'reference mapping', mapping_start: 'reference mapping' };
   for (const [step, english] of Object.entries(steps)) assert.equal(en(heads.stepLabel({ step, step_detail: null })), english, step);
+  // The table's solves: one per cortical source (the service's reciprocal build), or one per table node (a node-load build).
+  assert.equal(heads.stepLabel({ step: 'source_solves', step_detail: { completed: 3200, total: 4352 } }), '求解源点 3200/4352');
+  assert.equal(en(heads.stepLabel({ step: 'source_solves', step_detail: { completed: 3200, total: 4352 } })), 'solving sources 3200/4352');
   assert.equal(heads.stepLabel({ step: 'nodes', step_detail: { completed: 12000, total: 32176 } }), '求解节点 12000/32176');
   assert.equal(en(heads.stepLabel({ step: 'nodes', step_detail: { completed: 12000, total: 32176 } })), 'solving nodes 12000/32176');
-  for (const step of [null, 'nodes', 'inputs', 'published', 'unknown']) assert.equal(heads.stepLabel({ step, step_detail: null }), null, String(step));
+  for (const step of [null, 'source_solves', 'nodes', 'inputs', 'published', 'unknown']) assert.equal(heads.stepLabel({ step, step_detail: null }), null, String(step));
   assert.deepEqual(Object.values(heads.STAGE_WEIGHTS).reduce((sum, weight) => sum + weight, 0).toFixed(12), '1.000000000000');
   // Progress in whole percent, monotone with the service's fraction; a ready head is complete.
   assert.equal(heads.progressPercent(LISTING.heads[1]), 35);
@@ -256,7 +259,7 @@ void test('stages, steps, progress, elapsed time and the requirement rows read i
   assert.equal(heads.elapsedText(at(0), Date.parse(at(0)) + 3723000), '1:02:03');
   assert.equal(heads.elapsedText(at(0), Date.parse(at(0)) - 5000), '0:00:00');
   assert.equal(heads.elapsedText(null, 0), '—');
-  assert.equal(en(section.elapsedNote('0:42:10')), '0:42:10 elapsed · usually about an hour in all');
+  assert.equal(en(section.elapsedNote('0:42:10')), '0:42:10 elapsed · usually about 45 minutes in all');
   assert.equal(heads.formatBytes(2040109465), '1.90 GiB');
   assert.equal(heads.formatBytes(743 * 2 ** 20), '743.0 MiB');
   assert.equal(heads.scanSummary(T1), '256×256×150 · 0.9375×0.9375×1.2 mm · int16');
@@ -412,14 +415,14 @@ void test('the section shows the requirements, every status of a head and its bu
     assert.ok(text(draft).includes(tr(C2)), locale);
     assert.ok(disabled(draft, 'data-personal-head-build'));
     assert.ok(text(draft).includes(tr(heads.ANOTHER_BUILD)), locale);
-    // Running: stage, step, percent, elapsed and cancel; cancelling: the table's nodes and cancel waiting.
+    // Running: stage, step, percent, elapsed and cancel; cancelling: the table's source solves and cancel waiting.
     assert.ok(text(running).includes(`${tr('charm 分割与网格')} · ${tr('皮层表面')}`), locale);
     assert.match(running, /data-personal-head-progress="35"/);
     assert.match(running, /<progress[^>]*max="100"[^>]*value="35"/);
-    assert.ok(text(running).includes(tr('已用 0:42:10 · 通常共需约1小时')), locale);
+    assert.ok(text(running).includes(tr('已用 0:42:10 · 通常共需约45分钟')), locale);
     assert.equal(disabled(running, 'data-personal-head-cancel'), false);
     assert.ok(disabled(running, 'data-personal-head-delete'));
-    assert.ok(text(cancelling).includes(`${tr('头皮节点表')} · ${tr('求解节点 12000/32176')}`), locale);
+    assert.ok(text(cancelling).includes(`${tr('头皮节点表')} · ${tr('求解源点 3200/4352')}`), locale);
     assert.ok(disabled(cancelling, 'data-personal-head-cancel'));
     // Failed: the message, the stage, the English detail and log on request, resume; cancelled: resume.
     assert.ok(text(failed).includes(tr(F1)), locale);

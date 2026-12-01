@@ -10,10 +10,16 @@
  * shows one row per combination, the mean over its completed seeds with the minimum and maximum (`sweepCombinations`).
  * It ranks nothing either way: in the prototype the localization score varied between seeds about as much as between
  * neighbouring radii or electrode counts, so combinations whose ranges overlap cannot be told apart.
+ *
+ * Time limit (batch 3): a sweep may set the runs' time limit (`time_limit_seconds`, 30 to 900 s, left out at the default
+ * 135 s), a run option that enters no run request or key. The search stops at a fixed work budget; a run the limit cuts
+ * first is flagged in its summary (`deadline_reached`), its result is not saved to the result library, and the table
+ * marks it and links neither a layout page nor the design page, which read the library.
  */
 import { ELECTRODE_COUNTS, dataPriorLabel, noiseModelLabel } from '../contracts/scientific-options.mjs';
 import type { RadiusSweepInput } from './api-types';
-import { capacityState, inCatalogOrder, type CapacityAnswer, type ComputeRequest, type DataPrior } from './local-compute.ts';
+import { DEADLINE_MESSAGE, DEFAULT_TIME_LIMIT_SECONDS, capacityState, inCatalogOrder, timeLimitField, type CapacityAnswer,
+  type ComputeRequest, type DataPrior } from './local-compute.ts';
 import { layoutHref } from './layout-page.ts';
 import { scenarioPresetFor } from './scenario-presets.ts';
 import { spacingLabel } from './spacing.ts';
@@ -68,6 +74,8 @@ export type SweepSummary = {
   common_graph_radius_mm: number | null;
   minimum_chord_distance_mm: number | null;
   elapsed_seconds: number | null;
+  /** The run's time limit cut its search (batch 3): the result is not in the result library. Absent in older sweeps. */
+  deadline_reached?: boolean;
 };
 export type SweepRun = {
   index: number;
@@ -217,11 +225,30 @@ export function sweepRunCount(input: Pick<SweepInput, 'electrode_counts' | 'radi
     (input.data_priors?.length ?? 1) * (input.seed_indices?.length ?? 1);
 }
 
-/** What the preview asks: the input without its title and notes, which do not change the runs. */
+/** What the preview asks: the input without its title, notes and time limit, which do not change the runs. */
 export function previewBody(input: SweepInput): SweepInput {
-  const { title: _title, notes: _notes, ...body } = input;
+  const { title: _title, notes: _notes, time_limit_seconds: _limit, ...body } = input;
   return body;
 }
+
+/** A sweep's body with the runs' time limit (batch 3): the member last, and left out at the default. */
+export function sweepWithTimeLimit(input: SweepInput, limit: number): SweepInput {
+  const { time_limit_seconds: _limit, ...body } = input;
+  return { ...body, ...timeLimitField(limit) };
+}
+/** The time limit a sweep's runs use, in seconds (absent: the default 135). */
+export const sweepTimeLimitOf = (input: Pick<SweepRecordInput, 'time_limit_seconds'>) => input.time_limit_seconds ?? DEFAULT_TIME_LIMIT_SECONDS;
+export const SWEEP_TIME_LIMIT_NOTE = '每个组合的时间上限，只作保险：搜索在固定计算量处停止；达到上限的组合结果不保存到结果库，表格中会标出。';
+/** The mark of a run the time limit cut. */
+export const SWEEP_DEADLINE_MARK = '已达到时间上限：结果未保存到结果库';
+/**
+ * Whether the run's time limit cut its search: its summary says so (a summary without the member is an older run, which
+ * it did not), or, for a finished run without a summary (a cut `no_layout` run), its message is the service's
+ * `DEADLINE_MESSAGE`.
+ */
+export const runDeadline = (run: Pick<SweepRun, 'status' | 'summary' | 'message'>) => (run.summary
+  ? run.summary.deadline_reached === true
+  : (run.status === 'completed' || run.status === 'no_layout') && run.message === DEADLINE_MESSAGE);
 
 /** Why the service would refuse to create a previewed sweep: no combination it can compute (all invalid or refused). */
 export const previewRefusal = (preview: Pick<SweepPreview, 'counts'>) => (preview.counts.pending === 0 ? SWEEP_NONE_RUNNABLE : null);
@@ -418,10 +445,11 @@ export const combinationStatusLine = (combination: Pick<SweepCombination, 'compl
 
 /**
  * A run's links: its layout's page (a completed run's record, by its key) and the design page restoring its search
- * (completed or no layout), which keeps the sweep open.
+ * (completed or no layout), which keeps the sweep open. A run the time limit cut has neither (batch 3): both pages read
+ * the result library, which does not keep its result.
  */
-export function runLinks(run: Pick<SweepRun, 'status' | 'key' | 'summary'>, ar: number, sweepId?: string) {
-  const key = run.key && /^[a-f0-9]{64}$/.test(run.key) ? run.key : null;
+export function runLinks(run: Pick<SweepRun, 'status' | 'key' | 'summary' | 'message'>, ar: number, sweepId?: string) {
+  const key = run.key && /^[a-f0-9]{64}$/.test(run.key) && !runDeadline(run) ? run.key : null;
   const design = key && (run.status === 'completed' || run.status === 'no_layout')
     ? `/design?saved=${key}&ar=${ar}${sweepId ? `&sweep=${sweepId}` : ''}` : null;
   return { layout: key && run.status === 'completed' && run.summary ? layoutHref({ id: key }, ar) : null, design };

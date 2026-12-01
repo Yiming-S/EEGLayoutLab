@@ -130,15 +130,15 @@ def channel_fields(root, xyz_mm):
     """Dictionary-source fields at cap positions; channels off the scalp-node table are reported, not used."""
     from . import scalp_node_table
     from .design_evaluation import ernie_scalp, load_bank
+    from .head_package import supporting_rows
     if not scalp_node_table.available(root):
         raise ValueError('拟合数据先验需要预计算头皮节点表，本安装没有。')
-    data, pointer, _ = load_bank(root)
+    data, pointer, _ = load_bank(root, candidate_fields=False)
     vertices, faces, _ = ernie_scalp(root, data)
     table = scalp_node_table.load(root)
     projection = scalp_node_table.project(vertices, faces, np.asarray(xyz_mm, dtype=float))
-    rows, w = projection['vertex_rows'].copy(), projection['barycentric_weights']
-    negligible = w < 1e-12
-    rows[negligible] = np.repeat(rows[np.arange(len(rows)), w.argmax(axis=1)][:, None], 3, axis=1)[negligible]
+    w = projection['barycentric_weights']
+    rows = supporting_rows(projection['vertex_rows'], w)
     inside = np.isin(rows, table.vertex_indices).all(axis=1)
     n = int(data['dictionary_source_count'])
     field = table.superpose(rows[inside], w[inside])[:, :n]

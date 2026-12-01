@@ -3,8 +3,9 @@
 - B21: the service never writes hashed or stored JSON with Python's ``json`` (``1.0``, ``1e-07``, insertion-order
   integer keys, ``ensure_ascii``), so ``eeglayoutlab.jobs`` and ``eeglayoutlab.server`` do not import it.
 - B11: phase 2 changes no identity input by accident. ``identity_inputs.json`` records the SHA-256 of every file
-  in git whose bytes Node hashes into a request key; a deliberate science change updates it in the same commit:
-  ``python tests/service/test_guards.py --write``.
+  in git whose bytes the service hashes into a request key; a deliberate science change updates it in the same
+  commit: ``python tests/service/test_guards.py --write``. Since optimization batch 3 these are the service's own code
+  lists (``jobs.identity``), which ``tests/test_code_closure.py`` checks against the workers' imports.
 - B7: key strings are built with ``nodepath``, never ``os.path``.
 """
 from __future__ import annotations
@@ -75,31 +76,34 @@ def test_key_strings_are_not_built_with_os_path():
 # --- Identity inputs (B11) --------------------------------------------------------------------------------------
 
 def identity_inputs() -> list[str]:
-    """Every file in git whose bytes enter a Node request key (rule 5 of the phase 2 plan):
+    """Every file in git whose bytes enter a request key (rule 5 of the phase 2 plan):
 
-    - radius ``codeIdentity``: the script, the configuration and every top-level ``src/compact_eeg/*.py`` (so a
-      new module changes every radius key and fails here);
+    - the radius code identity: the script and the configuration of ``jobs.radius.CODE_FILES`` and, since batch 3,
+      the radius worker's modules (``RADIUS_WORKER_CODE``) and what a data prior adds (``RADIUS_PRIOR_CODE``), no
+      longer every top-level ``src/compact_eeg/*.py`` (a new module changes radius keys only when the worker imports
+      it, which ``tests/test_code_closure.py`` requires to be listed);
     - the workflow lists and ``DATA_PRIOR_FILES``;
-    - the fixed code files of the design, editor and reception (v1 and v2 ``code``) identities, and the personal-head
-      workflow that enters only a personal head's design keys (plan 0005 slice 14);
-    - the code of a search on another head, which enters only such a search's keys (plan 0005 slice 15);
+    - the fixed code files of the design, editor and reception (v1 and v2 ``code``) identities (``DESIGN_CODE_FILES``),
+      and the personal-head workflow that enters only a personal head's design keys (plan 0005 slice 14);
+    - the code of a search on another head, which enters only such a search's keys (plan 0005 slice 15), and on a
+      personal head (``PERSONAL_HEAD_SEARCH_WORKFLOW``, batch 3);
     - the worker inputs under ``webapp/public/models`` and ``webapp/public/data`` (library records and ROI files).
     The pointers and data under ``results/`` are not in git, and CI has none.
     """
     from eeglayoutlab.jobs.identity import (
-        DATA_PRIOR_FILES, DESIGN_WORKFLOW, EDITOR_WORKFLOW, HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW,
+        DATA_PRIOR_FILES, DESIGN_CODE_FILES, DESIGN_WORKFLOW, EDITOR_WORKFLOW, HEAD_SEARCH_WORKFLOW,
+        PERSONAL_HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW, RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE,
         RECEPTION_V2_WORKFLOW, RECEPTION_WORKFLOW,
     )
-    paths = {'scripts/run_local_radius_compute.py', 'configs/single_head_optimization.json'}
-    paths |= {f'src/compact_eeg/{entry.name}' for entry in (ROOT / 'src/compact_eeg').iterdir() if entry.name.endswith('.py')}
+    from eeglayoutlab.jobs.radius import CODE_FILES
+    # jobs.radius.CODE_FILES also names the bank and admission pointers under results/, which are not in git.
+    paths = {path for path in CODE_FILES if not path.startswith('results/')}
+    paths |= {*RADIUS_WORKER_CODE, *RADIUS_PRIOR_CODE}
     paths |= {*DESIGN_WORKFLOW, *RECEPTION_WORKFLOW, *RECEPTION_V2_WORKFLOW, *EDITOR_WORKFLOW, *DATA_PRIOR_FILES}
     paths |= set(PERSONAL_HEAD_WORKFLOW)
-    paths |= set(HEAD_SEARCH_WORKFLOW)
-    # webapp/server/runtime/scientific-context.mjs
-    paths |= {'src/compact_eeg/surface_admissibility.py', 'scripts/design_evaluation.py', 'scripts/inspect_ernie_cortical_forward.py',
-              'src/compact_eeg/cortical_fem.py', 'src/compact_eeg/layout_search_metrics.py', 'src/compact_eeg/noise_models.py',
-              'src/compact_eeg/metrics.py', 'src/compact_eeg/prototype_localization.py', 'src/compact_eeg/inverse_pilot.py',
-              'configs/ernie_fem_point_pilot.json', 'configs/conductivity_scenarios.json',
+    paths |= {*HEAD_SEARCH_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW}
+    # jobs.identity.design_context (webapp/server/runtime/scientific-context.mjs)
+    paths |= {*DESIGN_CODE_FILES, 'configs/ernie_fem_point_pilot.json', 'configs/conductivity_scenarios.json',
               'src/compact_eeg/workflows/design_robustness.py'}
     # webapp/server/electrode-editor-server.mjs, source-reception-server.mjs, reception-v2-support.mjs
     paths |= {'scripts/electrode_editor.py', 'scripts/source_reception.py', 'scripts/run_source_reception.py',

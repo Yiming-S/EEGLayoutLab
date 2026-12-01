@@ -448,7 +448,7 @@ def _run_native(root, xyz, progress):
     from . import design_evaluation
     for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
         os.environ[name] = "1"
-    data, pointer, report = design_evaluation.load_bank(root)
+    data, pointer, report = design_evaluation.load_bank(root, candidate_fields=False)
     with threadpool_limits(limits=1):
         return design_evaluation.native_field(root, xyz, data, pointer, report, progress)
 
@@ -456,7 +456,7 @@ def _run_native(root, xyz, progress):
 def _run_table(root, xyz, progress):
     """Same projection path as the design's table evaluation; no native import."""
     from . import design_evaluation
-    data, pointer, report = design_evaluation.load_bank(root)
+    data, pointer, report = design_evaluation.load_bank(root, candidate_fields=False)
     return design_evaluation.table_field(root, xyz, data, pointer, report, progress)
 
 

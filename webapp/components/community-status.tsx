@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLanguage } from './language-provider';
 import { RuntimeMessage } from './runtime-message';
-import { activeTaskLink, completedTaskLink, type ExperimentReceipt } from '@/lib/records-catalog';
+import { activeTaskLink, completedTaskLink, taskDeadlineReached, type ExperimentReceipt } from '@/lib/records-catalog';
 import { downloadExperimentReceipt } from './catalog-experiment-details';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { fetchCommunityStatus, pollWhileVisible, type CommunityStatus } from './community-status-model';
@@ -93,6 +93,7 @@ export function TaskList({ status, offline, failure, act }: ReturnType<typeof us
             <Button size="sm" variant="outline" onClick={() => void act(task, true)} disabled={task.status === 'cancelling'}>{tx('取消等待或计算')}</Button>
           </div>
           : ['completed', 'no_layout'].includes(task.status) ? <div className="mt-2 flex flex-wrap gap-2">
+            {taskDeadlineReached(task) && <p className="w-full text-xs text-warning" data-deadline-reached><RuntimeMessage message={task.message} /></p>}
             {completedTaskLink(task) && <a className={buttonVariants({ size: 'sm' })} href={completedTaskLink(task)!}>{tx(task.kind === 'source-reception' ? '打开信号实验' : task.kind === 'electrode-editor' ? '打开电极编辑' : '打开结果')}</a>}
             <Button size="sm" variant="outline" onClick={() => void act(task, false)}>{tx('下载计算结果')}</Button>
           </div> : <details className="mt-2 text-xs"><summary className="cursor-pointer">{tx('查看任务详情')}</summary><p className="mt-2 break-words"><RuntimeMessage message={task.message} /></p><p className="mt-1 break-all font-mono text-muted-foreground">{task.id}</p></details>}

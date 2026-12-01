@@ -123,6 +123,10 @@
     "source": "计算记录无法读取，请重新提交",
     "en": "The saved result cannot be read. Submit again."
   },
+  "community_deadline_unsaved": {
+    "source": "该结果因达到时间上限未保存，请提高时间上限后重新提交",
+    "en": "This result was not saved because the time limit was reached. Raise the time limit and submit again."
+  },
   "community_read": {
     "source": "无法读取任务",
     "en": "Unable to read the task"

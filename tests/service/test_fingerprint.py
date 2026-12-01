@@ -1,7 +1,10 @@
-"""Interpreter identity off macOS (plan B9): port of webapp/scripts/check-abuse-limits.mjs 'cache keys carry the
-interpreter identity off macOS only', plus the probe text and the real subprocess path: execFileSync's non-zero
-exit, 30 s timeout, 1 MiB maxBuffer (the child is killed when it passes), ignored stderr and, off macOS,
-execvp's /bin/sh for a file without a ``#!`` line, checked against Node's own module with fake interpreters."""
+"""Interpreter identity (plan B9): port of webapp/scripts/check-abuse-limits.mjs 'cache keys carry the interpreter
+identity off macOS only', plus the probe text and the real subprocess path: execFileSync's non-zero exit, 30 s
+timeout, 1 MiB maxBuffer (the child is killed when it passes), ignored stderr and, off macOS, execvp's /bin/sh for a
+file without a ``#!`` line, checked against Node's own module with fake interpreters.
+
+Since optimization batch 3 Python's ``runtime_identity`` gives the fingerprint on every platform; Node's rule (none on
+macOS) is ``key_parity_support.node_runtime_identity``, which the comparisons with Node use."""
 from __future__ import annotations
 
 import json
@@ -20,7 +23,7 @@ from eeglayoutlab.jobs import fingerprint
 from eeglayoutlab.jobs.fingerprint import PROBE, python_fingerprint, runtime_identity
 from eeglayoutlab.schemas import jsjson
 
-from .key_parity_support import needs_node
+from .key_parity_support import needs_node, node_runtime_identity
 
 NODE_SOURCE = Path(__file__).resolve().parents[2] / 'webapp/server/runtime/python-fingerprint.mjs'
 FAKE = ('/opt/fake/python-a', '/opt/fake/python-b')
@@ -47,7 +50,7 @@ def test_probe_is_nodes():
     assert '\n'.join(lines) == PROBE
 
 
-def test_cache_keys_carry_the_interpreter_identity_off_macos_only(fresh_memo):
+def test_cache_keys_carry_the_interpreter_identity_on_every_platform(fresh_memo, monkeypatch):
     calls = []
 
     def run(python, args):
@@ -64,8 +67,16 @@ def test_cache_keys_carry_the_interpreter_identity_off_macos_only(fresh_memo):
         raise OSError('missing')
 
     assert python_fingerprint('/opt/fake/python-b', fail) == {'python': None}
-    assert runtime_identity('/opt/fake/python-a', 'darwin') is None
-    assert runtime_identity('/opt/fake/python-a', 'linux') == value
+    # Batch 3: the fingerprint on every platform, an interpreter that cannot run included.
+    for system in ('darwin', 'linux'):
+        monkeypatch.setattr(sys, 'platform', system)
+        assert runtime_identity('/opt/fake/python-a') == value
+        assert runtime_identity('/opt/fake/python-b') == {'python': None}
+    # Node's rule, restored for the comparisons with Node: none on macOS.
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    assert node_runtime_identity('/opt/fake/python-a') is None
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    assert node_runtime_identity('/opt/fake/python-a') == value
 
 
 @pytest.mark.parametrize('output', ['', 'noise', '{"python": "3.11.9"}\nnoise\n', '{"python": NaN}'])
@@ -202,7 +213,7 @@ def test_bare_names_are_searched_as_execvp_does_off_macos(tmp_path, monkeypatch)
 
 
 @needs_node
-@pytest.mark.skipif(sys.platform == 'darwin', reason="Node spawns with posix_spawn on macOS, where keys carry no fingerprint")
+@pytest.mark.skipif(sys.platform == 'darwin', reason="Node spawns with posix_spawn on macOS, not glibc's execvp")
 def test_bare_names_match_node(tmp_path, monkeypatch):
     dirs = _path_fakes(tmp_path)
     node = shutil.which('node')

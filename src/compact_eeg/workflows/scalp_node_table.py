@@ -5,10 +5,19 @@ triangle's three volume nodes with barycentric weights
 (``cortical_fem.balanced_sampling_rhs``), against one fixed gauge node. The FEM
 system is linear, so the electrode's normal leadfield row equals the same
 weighted sum of the rows obtained for unit loads at those three nodes against
-the same gauge. The builder solves every node of ``VERTEX_RULE`` once with the
-qualified native MUMPS path; evaluation then reads three verified rows per
-electrode. This is superposition of solutions of one unchanged operator, not
+the same gauge. The builder computes the row of every node of ``VERTEX_RULE``
+with the qualified native MUMPS path; evaluation then reads three verified rows
+per electrode. This is superposition of solutions of one unchanged operator, not
 montage, nearest-neighbour or spatial interpolation of leadfields.
+
+Two build methods give the same quantity (``row_definition``) and differ only in
+rounding. ``METHOD_NODE_LOADS`` solves the unit load of every table node.
+``METHOD_RECIPROCITY`` solves once per source with the load T[s]^T against the
+same gauge (the gauge-reduced system is symmetric, so T[s] K^-1 e_n is the
+solution's value at node n) and reads every table node from it; every source
+solve is residual-checked, and a seeded sample of table rows is also solved
+directly as node loads and must agree within ``RECIPROCITY_TOLERANCE``. The
+method is a build detail recorded in the manifest, never part of the identity.
 
 Integrity: the pointer fixes the manifest bytes, the manifest fixes the index
 bytes, the full row-file SHA256 and one SHA256 per row. Evaluation checks the
@@ -45,6 +54,16 @@ CURRENT_AMPERES = 1.0
 NEAREST_VERTEX_COUNT = 20
 QA_ARRAYS = ("relative_full_system_residual", "relative_free_dof_residual",
              "net_assembled_current_A", "reaction_current_relative_error")
+# How the rows were computed; a build detail recorded in the manifest, never part of the identity.
+METHOD_NODE_LOADS, METHOD_RECIPROCITY = "node-loads", "source-reciprocity"
+METHODS = (METHOD_NODE_LOADS, METHOD_RECIPROCITY)
+# Per-source QA of the reciprocal solves: residuals relative to the load, currents relative to the
+# injected current ||b||_1 / 2 (exactly 1 A for a node load).
+SOURCE_QA_ARRAYS = ("relative_full_system_residual", "relative_free_dof_residual",
+                    "relative_net_assembled_current", "reaction_current_relative_error")
+RECIPROCITY_SAMPLE_COUNT = 64       # table rows also solved directly as node loads
+RECIPROCITY_SAMPLE_SEED = 20261201  # legacy RandomState stream: stable across NumPy versions
+RECIPROCITY_TOLERANCE = 1e-9        # per sampled row: ||direct - reciprocal|| / ||direct||
 VERTEX_RULE = ("every vertex of an exterior triangle whose three vertices pass the current "
                "surface admissibility mask; the same rule admits new electrode projections; "
                "plus every bank candidate vertex that passes the mask")
@@ -149,15 +168,41 @@ def table_vertices(eligible_mask, faces, bank_vertex_indices, allowed_bank):
     return np.union1d(admissible_vertices(eligible_mask, faces), bank)
 
 
+class SurfaceProjector:
+    """``project`` on one surface for many point sets: cortech's surface, the vertex KD-tree and the vertex-to-triangle
+    lists are built once. ``cortech.Surface.project_points(points, pttris=n)`` builds the same tree and lists on every
+    call and takes the same candidate triangles from them, so the results are the same bits."""
+
+    def __init__(self, vertices_mm, faces):
+        import cortech
+        from scipy.spatial import cKDTree
+        self.vertices = np.asarray(vertices_mm, dtype=np.float64)
+        self.faces = np.asarray(faces, dtype=np.int64)
+        self._surface = cortech.Surface(self.vertices, self.faces)
+        self._tree = cKDTree(self.vertices)
+        self._vertex_triangles = self._surface.get_triangle_neighbors()
+
+    def project(self, points_mm, nearest_vertex_count=NEAREST_VERTEX_COUNT):
+        """Exactly FixedMeshLeadfield.project's surface step, without the volume mesh."""
+        vertices, faces = self.vertices, self.faces
+        points = np.asarray(points_mm, dtype=np.float64)
+        if points.ndim != 2 or points.shape[1] != 3 or not len(points) or not np.all(np.isfinite(points)):
+            raise ValueError("electrode points must have nonempty finite shape (K,3)")
+        n = int(nearest_vertex_count)
+        _, nearest = self._tree.query(points, n)
+        candidates = self._vertex_triangles[nearest]
+        if n > 1:
+            candidates = [np.unique(np.concatenate(row)) for row in candidates]
+        triangles, weights, projected, _ = self._surface.project_points(points, pttris=candidates)
+        return _checked_projection(vertices, faces, points, triangles, weights, projected)
+
+
 def project(vertices_mm, faces, points_mm, nearest_vertex_count=NEAREST_VERTEX_COUNT):
-    """Exactly FixedMeshLeadfield.project's surface step, without the volume mesh."""
-    import cortech
-    vertices = np.asarray(vertices_mm, dtype=np.float64)
-    faces = np.asarray(faces, dtype=np.int64)
-    points = np.asarray(points_mm, dtype=np.float64)
-    if points.ndim != 2 or points.shape[1] != 3 or not len(points) or not np.all(np.isfinite(points)):
-        raise ValueError("electrode points must have nonempty finite shape (K,3)")
-    triangles, weights, projected, _ = cortech.Surface(vertices, faces).project_points(points, pttris=nearest_vertex_count)
+    """Exactly FixedMeshLeadfield.project's surface step, without the volume mesh (one point set)."""
+    return SurfaceProjector(vertices_mm, faces).project(points_mm, nearest_vertex_count)
+
+
+def _checked_projection(vertices, faces, points, triangles, weights, projected):
     triangles = np.asarray(triangles, dtype=np.int64)
     weights = np.asarray(weights, dtype=np.float64)
     projected = np.asarray(projected, dtype=np.float64)
@@ -234,6 +279,98 @@ def check_node_qa(qa):
     return summary
 
 
+def source_load_rhs(source_operator, start, stop):
+    """N x b reciprocal loads T[s]^T for sources start..stop-1 (T is the normal source operator)."""
+    block = source_operator[start:stop]
+    block = block.toarray() if hasattr(block, "toarray") else np.asarray(block, dtype=np.float64)
+    return np.ascontiguousarray(block.T, dtype=np.float64)
+
+
+def source_blocks(source_count, block_size, index, count):
+    """Worker ``index`` of ``count``: a contiguous run of whole global blocks, as (start, stop) sources.
+
+    Every source is solved in the same right-hand-side block whatever the worker count.
+    """
+    blocks = np.array_split(np.arange(-(-source_count // block_size)), count)[index]
+    if not len(blocks):
+        return 0, 0
+    return int(blocks[0] * block_size), int(min((blocks[-1] + 1) * block_size, source_count))
+
+
+def solve_source_columns(model, volume_nodes, start, stop, *, block_size=8, out=None, progress=None):
+    """Table columns start..stop-1 by reciprocity, and per-source QA.
+
+    K is symmetric after the gauge row and column are removed, so the row of node n for
+    +1 A at n and -1 A at the gauge, read by source s, is T[s] K^-1 e_n = (K^-1 T[s]^T)[n]:
+    one solve per source, read at every table node. The gauge's potential is exactly zero,
+    so a table node at the gauge gets the zero row, as in solve_node_rows. ``out`` is a
+    (stop-start) x len(volume_nodes) array (a memmap in the builder); returns (out, qa).
+    """
+    if not isinstance(block_size, int) or not 1 <= block_size <= 16:
+        raise ValueError("block_size must be an integer from 1 through 16")
+    source_count = model.source_operator.shape[0]
+    if not 0 <= start <= stop <= source_count or start % block_size or (stop % block_size and stop != source_count):
+        raise ValueError("source ranges must consist of whole global blocks")
+    nodes = np.asarray(volume_nodes, dtype=np.int64)
+    node_count = model.mesh.nodes.nr
+    if nodes.ndim != 1 or not len(nodes) or nodes.min() < 0 or nodes.max() >= node_count:
+        raise ValueError("table nodes must be volume nodes")
+    free = np.arange(node_count) != model.gauge_row
+    out = np.empty((stop - start, len(nodes))) if out is None else out
+    if out.shape != (stop - start, len(nodes)):
+        raise ValueError("output must be sources x table nodes")
+    qa = {name: np.zeros(stop - start) for name in SOURCE_QA_ARRAYS}
+    for first in range(start, stop, block_size):
+        last = min(first + block_size, stop)
+        rhs = source_load_rhs(model.source_operator, first, last)
+        potentials = model.system.solve(rhs)
+        if potentials.ndim == 1:
+            potentials = potentials[:, None]
+        if not np.all(np.isfinite(potentials)):
+            raise RuntimeError("native FEM returned non-finite potentials")
+        if np.any(potentials[model.gauge_row] != 0):
+            raise RuntimeError("native FEM changed the gauge potential")
+        out[first - start:last - start] = potentials[nodes].T
+        current = model.system.A @ potentials
+        residual = current - rhs
+        injected = np.abs(rhs).sum(axis=0) / 2
+        if np.any(injected <= 0):
+            raise ValueError("a source has an empty reciprocal load")
+        block = slice(first - start, last - start)
+        qa["relative_full_system_residual"][block] = np.linalg.norm(residual, axis=0) / np.linalg.norm(rhs, axis=0)
+        qa["relative_free_dof_residual"][block] = np.linalg.norm(residual[free], axis=0) / np.linalg.norm(rhs[free], axis=0)
+        qa["relative_net_assembled_current"][block] = np.abs(current.sum(axis=0)) / injected
+        qa["reaction_current_relative_error"][block] = np.abs(residual[model.gauge_row]) / injected
+        if progress:
+            progress(last - start, stop - start)
+    return out, qa
+
+
+def source_qa_summary(qa):
+    return {f"max_{name}": float(np.max(qa[name])) for name in SOURCE_QA_ARRAYS}
+
+
+def check_source_qa(qa):
+    """The node-load thresholds, applied to every reciprocal source solve."""
+    summary = source_qa_summary(qa)
+    if any(not np.isfinite(v) or v > 1e-7 for v in summary.values()):
+        raise ValueError(f"Scalp-node reciprocal FEM residual/current QA failed: {summary}")
+    return summary
+
+
+def sample_positions(vertex_count, count=RECIPROCITY_SAMPLE_COUNT, seed=RECIPROCITY_SAMPLE_SEED):
+    """Sorted table-row positions solved directly as node loads to check a reciprocal build."""
+    return np.sort(np.random.RandomState(seed).choice(vertex_count, size=min(count, vertex_count), replace=False))
+
+
+def sample_differences(direct_rows, table_rows):
+    """Per sampled row ||direct - table|| / ||direct||; a zero direct row (the gauge) must be exactly zero."""
+    direct, table = np.asarray(direct_rows, dtype=np.float64), np.asarray(table_rows, dtype=np.float64)
+    norms = np.linalg.norm(direct, axis=1)
+    delta = np.linalg.norm(direct - table, axis=1)
+    return np.divide(delta, norms, out=np.where(np.all(direct == table, axis=1), 0., np.inf), where=norms > 0)
+
+
 def superpose_rows(stacked_rows, weights):
     """K x 3 x S vertex rows combined with each point's K x 3 barycentric weights."""
     return np.einsum("kj,kjs->ks", weights, stacked_rows)
@@ -278,12 +415,51 @@ def create_staging(root, scenario=None, head=None):
     return staging
 
 
-def finalize(root, staging, vertex_indices, qa, frozen, build, verification, scenario=None, head=None):
-    """Digest, index and atomically publish a staged table, then switch the pointer."""
+def _reciprocity_qa(qa, vertex_count):
+    """Index arrays and manifest members of a reciprocal build.
+
+    ``qa`` = {"source": SOURCE_QA_ARRAYS (4352 each), "sample_positions": (k,),
+    "sample": QA_ARRAYS of the k direct node solves, "sample_relative_difference": (k,)}.
+    """
+    source, sample = qa.get("source", {}), qa.get("sample", {})
+    positions = np.asarray(qa.get("sample_positions", ()), dtype=np.int64)
+    difference = np.asarray(qa.get("sample_relative_difference", ()), dtype=np.float64)
+    k = len(positions)
+    if (set(qa) != {"source", "sample", "sample_positions", "sample_relative_difference"}
+            or set(source) != set(SOURCE_QA_ARRAYS) or any(np.shape(source[n]) != (SOURCE_COUNT,) for n in SOURCE_QA_ARRAYS)
+            or set(sample) != set(QA_ARRAYS) or any(np.shape(sample[n]) != (k,) for n in QA_ARRAYS)
+            or not k or positions.ndim != 1 or np.any(np.diff(positions) <= 0) or positions[0] < 0
+            or positions[-1] >= vertex_count or difference.shape != (k,)):
+        raise ValueError("Reciprocal QA must cover every source and one direct node solve per sampled row")
+    if not np.array_equal(positions, sample_positions(vertex_count)):
+        raise ValueError("The directly solved rows must be the seeded sample (sample_positions)")
+    source_summary = check_source_qa(source)
+    node_summary = check_node_qa(sample)
+    worst = float(np.max(difference))
+    if not np.isfinite(worst) or worst > RECIPROCITY_TOLERANCE:
+        raise ValueError(f"Reciprocal rows differ from direct node solves: {worst}")
+    index = {**{f"source_{n}": np.asarray(source[n], dtype=np.float64) for n in SOURCE_QA_ARRAYS},
+             "sample_positions": positions, "sample_relative_difference": difference,
+             **{f"sample_{n}": np.asarray(sample[n], dtype=np.float64) for n in QA_ARRAYS}}
+    members = {"method": METHOD_RECIPROCITY, "node_qa": node_summary, "source_qa": source_summary,
+               "reciprocity_check": {"sampled_rows": k, "sample_seed": RECIPROCITY_SAMPLE_SEED,
+                                     "max_relative_row_difference": worst, "tolerance": RECIPROCITY_TOLERANCE}}
+    return index, members
+
+
+def finalize(root, staging, vertex_indices, qa, frozen, build, verification, scenario=None, head=None,
+             method=METHOD_NODE_LOADS):
+    """Digest, index and atomically publish a staged table, then switch the pointer.
+
+    ``method`` METHOD_NODE_LOADS: ``qa`` holds QA_ARRAYS per row (the manifest and index are
+    exactly those of earlier builds). METHOD_RECIPROCITY: see ``_reciprocity_qa``.
+    """
     root = Path(root).resolve()
     staging = Path(staging).resolve()
     if staging.parent != (root / table_root(scenario, head)).resolve() or not staging.name.startswith(".staging-"):
         raise ValueError("Staging directory must come from create_staging()")
+    if method not in METHODS:
+        raise ValueError(f"Unknown table method {method!r}")
     rows_path = staging / ROWS_NAME
     rows = np.load(rows_path, mmap_mode="r")
     vertex_indices = np.asarray(vertex_indices, dtype=np.int64)
@@ -291,14 +467,17 @@ def finalize(root, staging, vertex_indices, qa, frozen, build, verification, sce
         raise TableIntegrityError("Staged rows must be C-ordered little-endian float64 (vertices x 4352)")
     if len(vertex_indices) == 0 or np.any(np.diff(vertex_indices) <= 0):
         raise ValueError("Vertex indices must be nonempty and strictly increasing")
-    if set(qa) != set(QA_ARRAYS) or any(np.shape(qa[name]) != (len(vertex_indices),) for name in QA_ARRAYS):
-        raise ValueError("Per-node QA arrays must cover every table row")
+    if method == METHOD_NODE_LOADS:
+        if set(qa) != set(QA_ARRAYS) or any(np.shape(qa[name]) != (len(vertex_indices),) for name in QA_ARRAYS):
+            raise ValueError("Per-node QA arrays must cover every table row")
+        extra = {name: np.asarray(qa[name], dtype=np.float64) for name in QA_ARRAYS}
+        members = {"node_qa": check_node_qa(qa)}
+    else:
+        extra, members = _reciprocity_qa(qa, len(vertex_indices))
     if not np.all(np.isfinite(rows)):
         raise ValueError("Scalp-node table contains non-finite values")
-    summary = check_node_qa(qa)
     _fsync_file(rows_path)
-    index = {"vertex_indices": vertex_indices, "row_sha256": _row_digests(rows),
-             **{name: np.asarray(qa[name], dtype=np.float64) for name in QA_ARRAYS}}
+    index = {"vertex_indices": vertex_indices, "row_sha256": _row_digests(rows), **extra}
     index_bytes = deterministic_npz_bytes(index)
     _write_bytes(staging / INDEX_NAME, index_bytes)
     rows_sha = sha256_file(rows_path)
@@ -311,7 +490,7 @@ def finalize(root, staging, vertex_indices, qa, frozen, build, verification, sce
                          "shape": list(rows.shape), "dtype": "<f8"},
                 "index": {"path": str((final / INDEX_NAME).relative_to(root)),
                           "sha256": hashlib.sha256(index_bytes).hexdigest()},
-                "node_qa": summary, "verification": verification, "build": build}
+                **members, "verification": verification, "build": build}
     _write_bytes(staging / MANIFEST_NAME, _json_bytes(manifest))
     _fsync_directory(staging)
     del rows
@@ -353,6 +532,7 @@ class ScalpNodeTable:
                 "manifest_path": str(self.manifest_path.relative_to(self.root)),
                 "manifest_sha256": self.manifest_sha256, "rows_sha256": self.manifest["rows"]["sha256"],
                 "vertex_count": int(len(self.vertex_indices)), "node_qa": self.manifest["node_qa"],
+                **{key: self.manifest[key] for key in ("method", "source_qa", "reciprocity_check") if key in self.manifest},
                 "verification": self.manifest["verification"],
                 "built_with": {k: self.manifest["build"].get(k) for k in ("native_runtime_sha256", "simnibs", "numpy", "python")}}
 
@@ -425,7 +605,9 @@ def load(root, scenario=None, head=None):
                           rows, vertex_indices, row_sha256)
 
 
-__all__ = ["SCHEMA", "POINTER_RELATIVE", "TABLE_RELATIVE_ROOT", "SCENARIO_RELATIVE_ROOT", "ScalpNodeTable", "TableIdentityError",
-           "TableIntegrityError", "admissible_vertices", "available", "check_node_qa", "create_staging",
-           "expected_identity", "finalize", "frozen_identity", "load", "node_load_rhs", "pointer_relative", "project", "scenario_identity",
-           "solve_node_rows", "table_identity", "table_root", "table_vertices"]
+__all__ = ["SCHEMA", "POINTER_RELATIVE", "TABLE_RELATIVE_ROOT", "SCENARIO_RELATIVE_ROOT", "ScalpNodeTable", "SurfaceProjector", "TableIdentityError",
+           "TableIntegrityError", "METHOD_NODE_LOADS", "METHOD_RECIPROCITY", "METHODS", "admissible_vertices", "available",
+           "check_node_qa", "check_source_qa", "create_staging", "expected_identity", "finalize", "frozen_identity", "load",
+           "node_load_rhs", "pointer_relative", "project", "sample_differences", "sample_positions", "scenario_identity",
+           "solve_node_rows", "solve_source_columns", "source_blocks", "source_load_rhs", "table_identity", "table_root",
+           "table_vertices"]

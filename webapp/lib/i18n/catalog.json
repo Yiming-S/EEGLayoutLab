@@ -211,13 +211,13 @@
     "source": "区域采用ROI约束的表面边图路径，要求在原头表面邻接图上形成恰好R个不接触的连通分量。 滑块设置的是共同半径上限；遇区域连接时缩小实际半径，同时报告实际半径和面积。 耳后邻近区、少毛发候选区等范围采用坐标掩膜，解剖审查另列阶段。",
     "en": "Regions use ROI-constrained paths on the surface-edge graph and must form exactly R non-touching connected components on the original head-surface adjacency graph. The slider sets a common radius limit; actual radii shrink when regions would connect. Actual radius and area are both reported. Near-postauricular and low-hair candidate domains use coordinate masks; anatomical review is a separate stage."
   },
-  "method.3eb2037c32c2": {
-    "source": "一次只运行一个任务、使用2线程，180秒超时停止。相同参数、科学代码及前向数据身份的结果可从缓存读取； 修改AR只更新三项阈值判断。G达到AR表示本记录三项相对指标均达到用户阈值。 计算服务未启动时显示未连接；网页从不使用访问者电脑的计算资源。",
-    "en": "One task runs at a time using 2 threads and stops after a 180-second timeout. Results with matching parameters, scientific-code identity, and forward-data identity can be loaded from the cache. Changing Minimum Required Retention updates only the three threshold decisions. G meets the requirement when all three relative metrics in the record meet the user's threshold. If the computation service is not running, the interface shows it as disconnected. The website never uses the computing resources of a visitor's computer."
+  "method.213a674d65ca": {
+    "source": "一次只运行一个任务、使用2线程；搜索在固定计算量处停止，时间上限（默认135秒，可设30–900秒）只作保险，进程超时为180秒加上时间上限超出135秒的部分。相同参数、科学代码及前向数据身份的结果可从缓存读取； 修改AR只更新三项阈值判断。G达到AR表示本记录三项相对指标均达到用户阈值。 计算服务未启动时显示未连接；网页从不使用访问者电脑的计算资源。",
+    "en": "One task runs at a time using 2 threads. The search stops at a fixed amount of work; the time limit (135 seconds by default, settable from 30 to 900) is only a safety net, and the process timeout is 180 seconds plus any part of the time limit above 135 seconds. Results with matching parameters, scientific-code identity, and forward-data identity can be loaded from the cache. Changing Minimum Required Retention updates only the three threshold decisions. G meets the requirement when all three relative metrics in the record meet the user's threshold. If the computation service is not running, the interface shows it as disconnected. The website never uses the computing resources of a visitor's computer."
   },
-  "method.598bff711777": {
-    "source": "数据读取优先于计算。关闭自动计算后仍查找缓存，命中时直接恢复坐标和分数；无匹配记录才按需启动Python。 完成或有限搜索未构造出布局的结果保存在计算服务的结果文件中，服务重启后继续使用，不因修改AR失效。 取消、失败和超时仅保存任务日志，不作为性能缓存。输入文件变动时重新校验模型与数据版本。 搜索算法更新后，旧记录仍可查看，也可只恢复其原始参数；设计页读取当前版本的匹配结果。",
-    "en": "Existing data are loaded before computation. Cache lookup continues when automatic computation is disabled; a hit restores coordinates and scores directly. Python runs on demand only when no matching record exists. Completed results and bounded-search outcomes with no constructed layout are stored in the computation service's result files, survive service restarts, and remain valid when Minimum Required Retention changes. Cancelled, failed, and timed-out tasks retain logs only, not performance-cache entries. Input changes trigger model and data-version checks. After search-algorithm updates, old records remain viewable and their original parameters can be restored; the design page loads results matching the current version."
+  "method.934f21652680": {
+    "source": "数据读取优先于计算。关闭自动计算后仍查找缓存，命中时直接恢复坐标和分数；无匹配记录才按需启动Python。 完成或有限搜索未构造出布局的结果保存在计算服务的结果文件中，服务重启后继续使用，不因修改AR失效。 取消、失败、超时和达到时间上限的任务仅保存任务日志，不作为性能缓存。输入文件变动时重新校验模型与数据版本。 搜索算法更新后，旧记录仍可查看，也可只恢复其原始参数；设计页读取当前版本的匹配结果。",
+    "en": "Existing data are loaded before computation. Cache lookup continues when automatic computation is disabled; a hit restores coordinates and scores directly. Python runs on demand only when no matching record exists. Completed results and bounded-search outcomes with no constructed layout are stored in the computation service's result files, survive service restarts, and remain valid when Minimum Required Retention changes. Cancelled, failed, and timed-out tasks, and tasks that reach the time limit, retain logs only, not performance-cache entries. Input changes trigger model and data-version checks. After search-algorithm updates, old records remain viewable and their original parameters can be restored; the design page loads results matching the current version."
   },
   "method.62a5accd606b": {
     "source": "历史结果页 · 原半径实验（允许区域相交）",
@@ -4057,9 +4057,25 @@
     "source": "无已有结果时自动启动计算",
     "en": " Start automatically when no saved result exists"
   },
-  "local_compute_panel.3eb8ee875ea1": {
-    "source": "关闭自动计算仍会读取已有结果。新计算：每次1个任务 · 2线程 · 运行上限180秒，超时后可重新提交。",
-    "en": "Saved results load even with automatic computation off. New calculations: one task at a time, two threads, 180-second limit. Timed-out tasks can be resubmitted."
+  "local_compute_panel.b025b50fb24c": {
+    "source": "关闭自动计算仍会读取已有结果。新计算：每次1个任务 · 2线程；搜索在固定计算量处停止，时间上限只作保险，达到上限的结果不保存到结果库。",
+    "en": "Saved results load even with automatic computation off. New calculations: one task at a time, two threads. The search stops at a fixed amount of work; the time limit is only a safety net, and results that reach it are not saved to the result library."
+  },
+  "local_compute_panel.997214e73f35": {
+    "source": "时间上限（秒）",
+    "en": "Time limit (s)"
+  },
+  "local_compute_panel.1bae009fa23b": {
+    "source": "30–900秒，默认135秒；只保存在本浏览器。",
+    "en": "30–900 s, 135 s by default; kept in this browser only."
+  },
+  "local_compute_panel.c53e5d779d00": {
+    "source": "已达到时间上限：显示的是截至此时的最佳布局，未保存到结果库；可提高时间上限后重新计算。",
+    "en": "Time limit reached: this is the best layout found so far. It was not saved to the result library; raise the time limit and compute again."
+  },
+  "local_compute_panel.e4678caf7470": {
+    "source": "已达到时间上限：截至此时未构造出完整布局，本次记录未保存到结果库；可提高时间上限后重新计算。",
+    "en": "Time limit reached: no complete layout was constructed so far, and this record was not saved to the result library. Raise the time limit and compute again."
   },
   "local_compute_panel.be97d9531ce0": {
     "source": "该位置范围暂不可计算。请选择全头候选区、少毛发候选区或当前支持的部位组合。",
@@ -5548,6 +5564,14 @@
   "local_compute_server.d1c9ed424aa2": {
     "source": "计算记录无法读取",
     "en": "Calculation records could not be read"
+  },
+  "local_compute_server.a873f31e75f2": {
+    "source": "已达到时间上限：结果为截至此时的最佳布局，未写入结果库；可提高时间上限后重新提交",
+    "en": "The time limit was reached: the result is the best layout found so far and was not saved to the result library. Raise the time limit and submit again."
+  },
+  "local_compute_server.d5d6969eb8a7": {
+    "source": "时间上限须为30–900秒的整数",
+    "en": "The time limit must be a whole number of seconds from 30 to 900"
   },
   "results0": {
     "source": "结果库",
@@ -7976,6 +8000,18 @@
     "source": "{{0}}/{{1}}个种子",
     "en": "{{0}} of {{1}} seeds"
   },
+  "sweeps.128e0dfb1398": {
+    "source": "每个组合的时间上限，只作保险：搜索在固定计算量处停止；达到上限的组合结果不保存到结果库，表格中会标出。",
+    "en": "The time limit of each combination is only a safety net: the search stops at a fixed amount of work. Results of combinations that reach the limit are not saved to the result library and are marked in the table."
+  },
+  "sweeps.649ef05971cc": {
+    "source": "已达到时间上限：结果未保存到结果库",
+    "en": "Time limit reached: result not saved to the result library"
+  },
+  "sweeps.d74a81c8613b": {
+    "source": "每个组合的时间上限（秒）",
+    "en": "Time limit per combination (s)"
+  },
   "server.d0a732c1bdf5": {
     "source": "个人头模只能在 macOS 上构建（本机系统：{{0}}）",
     "en": "Personal heads can only be built on macOS (this system: {{0}})"
@@ -8196,9 +8232,9 @@
     "source": "个人头模（MRI）",
     "en": "Personal heads (MRI)"
   },
-  "personalHeads.aff8d96f321d": {
-    "source": "用本机上的 T1 加权 MRI（T2 可选）构建受试者自己的头模，再用于单次评价和跨头模研究。构建在本机运行，通常约需1小时，需要至少48 GiB可用内存和6 GiB磁盘剩余空间（建成的头模约占2 GiB）。",
-    "en": "Build a subject's own head model from a T1-weighted MRI on this Mac (T2 optional), then use it in single evaluations and cross-head studies. The build runs on this Mac, usually takes about an hour, and needs at least 48 GiB of available memory and 6 GiB of free disk (a finished head takes about 2 GiB)."
+  "personalHeads.cbfdaa400af1": {
+    "source": "用本机上的 T1 加权 MRI（T2 可选）构建受试者自己的头模，再用于单次评价和跨头模研究。构建在本机运行，通常约需45分钟，需要至少48 GiB可用内存和6 GiB磁盘剩余空间（建成的头模约占2 GiB）。",
+    "en": "Build a subject's own head model from a T1-weighted MRI on this Mac (T2 optional), then use it in single evaluations and cross-head studies. The build runs on this Mac, usually takes about 45 minutes, and needs at least 48 GiB of available memory and 6 GiB of free disk (a finished head takes about 2 GiB)."
   },
   "personalHeads.a51fb1fb4633": {
     "source": "影像和头模只保存在本工作区的 heads 文件夹中，不会离开本机；结果库中的评价记录只含得分和头模编号，不含名称或影像。",
@@ -8352,9 +8388,13 @@
     "source": "求解节点 {{0}}/{{1}}",
     "en": "solving nodes {{0}}/{{1}}"
   },
-  "personalHeads.ec8969b0f2ba": {
-    "source": "已用 {{0}} · 通常共需约1小时",
-    "en": "{{0}} elapsed · usually about an hour in all"
+  "personalHeads.7c800d73a9b1": {
+    "source": "求解源点 {{0}}/{{1}}",
+    "en": "solving sources {{0}}/{{1}}"
+  },
+  "personalHeads.904a49b3ef88": {
+    "source": "已用 {{0}} · 通常共需约45分钟",
+    "en": "{{0}} elapsed · usually about 45 minutes in all"
   },
   "personalHeads.12f2bb5af5ca": {
     "source": "失败阶段：{{0}}",

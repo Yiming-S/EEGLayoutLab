@@ -5,9 +5,11 @@ worker's modes: one request on stdin (one-shot), or ``--serve``, a ``ready`` lin
 each answered with its result and another ``ready``. It builds a result ``validate_worker_result`` accepts for any
 request (K points 13 mm apart or the spacing plus 1, balanced regions, the provenance of ``R/sweep-worker.json``) and
 plays the behaviour that file's ``plan`` names for ``<electrode_count>/<radius_mm>``: ``no_layout``, ``crash`` (exit 1
-with a traceback on stderr), ``hold`` (sleep until stopped) or ``stale`` (a result of another request). Each process
-appends its spawn and each request it answers, with its pid, to ``R/sweep-worker.log``; ``rss`` is the peak it reports
-(``rss_step`` more per request).
+with a traceback on stderr), ``hold`` (sleep until stopped), ``stale`` (a result of another request) or ``deadline``
+(batch 3: a completed result whose ``diagnostics.search_stop`` says the time limit cut it). Like the real worker it
+splits a top-level ``time_limit_seconds`` (the run's time limit, batch 3) off the payload before it reads the request.
+Each process appends its spawn and each payload it answers (as received), with its pid, to ``R/sweep-worker.log``;
+``rss`` is the peak it reports (``rss_step`` more per request).
 
 ``sweep_root`` builds the root (the radius code tree, the stand-in, the forward inputs), ``set_plan`` changes the
 behaviours, ``worker_log`` reads the log, ``capacity_table`` writes a synthetic capacity table (every site ``(lower,
@@ -91,7 +93,9 @@ def result_for(cfg, request, kind):
             'provenance': cfg['provenance'], 'elapsed_seconds': 1.25, 'total_elapsed_seconds': 1.5}
 
 
-def answer(cfg, request):
+def answer(cfg, payload):
+    request = dict(payload)
+    limit = request.pop('time_limit_seconds', None)
     kind = behaviour(cfg, request)
     emit({'type': 'progress', 'stage': 'geometry', 'message': 'building', 'progress': 0.25})
     if kind == 'hold':
@@ -101,7 +105,12 @@ def answer(cfg, request):
         sys.stderr.flush()
         sys.exit(1)
     emit({'type': 'progress', 'stage': 'completed', 'message': 'done', 'progress': 1})
-    emit({'type': 'result', 'result': result_for(cfg, request, kind)})
+    result = result_for(cfg, request, kind)
+    if kind == 'deadline':
+        result['diagnostics'] = {'search_stop': {'work_units': 100, 'work_budget_units': 12000000,
+                                                 'budget_reached': False, 'deadline_reached': True,
+                                                 'time_limit_seconds': 135 if limit is None else limit}}
+    emit({'type': 'result', 'result': result})
 
 
 if sys.argv[1:] == ['--serve']:

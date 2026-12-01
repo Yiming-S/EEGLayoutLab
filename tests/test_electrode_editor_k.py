@@ -277,7 +277,7 @@ def bank(tmp_path_factory):
 
 @pytest.fixture
 def loaded(bank, monkeypatch):
-    monkeypatch.setattr(design, 'load_bank', lambda root: (bank.data, bank.pointer, bank.report))
+    monkeypatch.setattr(design, 'load_bank', lambda root, **_: (bank.data, bank.pointer, bank.report))
     return bank
 
 

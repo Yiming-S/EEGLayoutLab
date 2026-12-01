@@ -1,6 +1,6 @@
 # 0003 — The identity change at 1.0
 
-- **Status:** accepted on 2026-11-23 (the recommendations of sections 1–7 and the six decisions below); not yet implemented, planned for phase 4
+- **Status:** accepted on 2026-11-23 (the recommendations of sections 1–7 and the six decisions below); not yet implemented, planned for phase 4. Version 0.3.0 changed identities ahead of it in four places ([addendum](#addendum-identity-changes-made-in-030))
 - **Date:** 2026-11-23
 - **Design:** [0001 — Local-first application with a Python service](0001-local-first-architecture.md), decisions 3, 7, 8 and 9, phase 4; [0002 — The scientific root of an installed application](0002-installed-scientific-root.md), option D
 
@@ -17,7 +17,7 @@ A design-evaluation key is `sha256(JSON.stringify({request, identity}))`. The id
   digests: { "<root-relative path>": "<sha256>", ... },   in a fixed order
   python:  "<interpreter string>",
   threads: 1,
-  runtime: { ... } }                                       off macOS: python version, system, machine, numpy, scipy
+  runtime: { ... } }                                       off macOS: python version, system, machine, numpy, scipy (every platform since 0.3.0)
 ```
 
 The other identities (radius search, editor, reception v1 and v2, studies) follow the same pattern or contain this one. The [0002 inventory](0002-installed-scientific-root.md#what-r-holds-today) lists every input. Seven properties tie keys to one installation and one layout:
@@ -168,3 +168,24 @@ Confirmed on 2026-11-23:
 4. **No reuse of 0.x results under 1.0;** they are readable only. Decided: yes.
 5. **`compact_eeg` moves into `eeglayoutlab/core`** (0001's open question "Rename at 1.0"), **in the same release as the identity change**, in phase 4 (section 6). Decided: yes.
 6. **A data package's version label stays out of keys** (section 2). Decided: yes.
+
+## Addendum: identity changes made in 0.3.0
+
+Optimization batch 3 (2026-12-01) changed identities in four places in 0.3.0, by the maintainer's decision, instead of waiting for 1.0. Each changed key values once; no identity schema or version string changed (every identity schema stays `/1`, and `/2` stays reserved for 1.0, section 7), and only a radius result's `provenance.algorithm_version` moved, to `strict-radius-local/8-work-budget`, with the work budget that replaced the 135 s deadline. The frozen Node host keeps the earlier rules; the Python tests compare with it under those rules and list the four departures in `tests/service/key_parity_support.NODE_DEPARTURES`:
+
+1. **`runtime-on-macos`** (part of P3). The five-field fingerprint (`{machine, numpy, python, scipy, system}`, `fingerprint.runtime_identity`) enters on every platform, not only off macOS, so a numpy or SciPy update on macOS now changes keys. BLAS and OpenMP still enter only through a managed runtime's rows.
+2. **`radius-code-closure`** (part of P1). A radius search's code identity is `jobs.radius.CODE_FILES` and the 16 modules its worker imports (`jobs.identity.RADIUS_WORKER_CODE`) instead of every top-level `src/compact_eeg/*.py`, so a new top-level module no longer changes radius keys; a data prior adds `RADIUS_PRIOR_CODE`, a head search `HEAD_SEARCH_WORKFLOW` (without `workflows/paths.py`, with `forward_pilot.py`) and a personal head `PERSONAL_HEAD_SEARCH_WORKFLOW`.
+3. **`design-worker-code`** (part of P1). `DESIGN_WORKFLOW` adds the four modules the design worker imported without hashing them: `src/compact_eeg/__init__.py`, `protocol.py`, `artifacts.py` and `forward_pilot.py`.
+4. **`editor-parent-digest`** (not one of P1–P7). An edit's `parent_digest` covers the parent's layout (`jobs.editor_records.parent_layout_digest`) instead of its whole library record, so a parent's status and display members no longer enter `E` keys.
+
+`tests/test_code_closure.py` is a first form of section 1's closure guard: it checks the hand-kept path lists against what each worker imports (read statically and by importing it in a subprocess), not a generated module manifest, and it does not cover the reception workers yet.
+
+These changes leave the plan of this note unchanged, and 1.0 still changes every key once more. What remains for 1.0:
+
+- **Section 1 (c).** Code by module name, from a generated closure manifest, for every workflow including reception; code still enters by root-relative path in hand-kept lists (P1).
+- **Section 2.** Data by package content instead of pointer files (P2).
+- **Section 3.** The runtime by named distributions, versions and builds, BLAS and OpenMP included, replacing the managed-runtime rows and the five-field fingerprint (P3).
+- **Section 4.** No absolute path in any key, and the platform in keys (P4).
+- **Section 5.** Records and worker caches in the user data directory, and references between records by `{kind, key, sha256}` (P5).
+- **Section 6.** The move of `compact_eeg` into `eeglayoutlab/core`, with workers run as modules (P6).
+- **Section 7.** The `/2` identity schemas, the key-behaviour test matrix and the release; one hashing rule per kind of input (P7).

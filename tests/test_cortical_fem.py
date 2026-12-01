@@ -141,5 +141,12 @@ class NativeCorticalFEMSmokeTests(unittest.TestCase):
         forward.close()
 
 
+def test_the_generic_fem_module_names_no_gauge():
+    import inspect
+    from compact_eeg.workflows.scalp_node_table import GAUGE_NODE_ONE_BASED
+    assert inspect.signature(FixedMeshLeadfield.__init__).parameters["gauge_node"].default is inspect.Parameter.empty
+    assert GAUGE_NODE_ONE_BASED == 122743
+
+
 if __name__ == "__main__":
     unittest.main()

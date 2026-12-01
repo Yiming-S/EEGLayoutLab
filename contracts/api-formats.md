@@ -29,14 +29,14 @@ formats below.
 | Service | Required fields | Rules |
 | --- | --- | --- |
 | `/api/data-status` | *(GET only)* | Returns read-only readiness booleans (`base_installed`, `scalp_node_table_installed`, `simnibs_available`, `installed_form`, `ready_for_search`, `ready_for_coordinate_evaluation`) and ready-to-run `commands` for missing model packages. |
-| `/api/local-compute` | `region_count`, `radius_mm`, `mode` | Counts: 1, 2, 3, 4, 6. Radius: 15–80 mm in steps of 5. Mode: `whole_surface`, `low_hair`, or `preset`. Optional `electrode_count`, `allocation_mode`, `objective_mode`, `noise_model`, `data_prior`, `min_spacing_mm`, `seed_index`, `head_id`. |
+| `/api/local-compute` | `region_count`, `radius_mm`, `mode` | Counts: 1, 2, 3, 4, 6. Radius: 15–80 mm in steps of 5. Mode: `whole_surface`, `low_hair`, or `preset`. Optional `electrode_count`, `allocation_mode`, `objective_mode`, `noise_model`, `data_prior`, `min_spacing_mm`, `seed_index`, `head_id`. A Python service submission may add the run option `time_limit_seconds`, which is not a request field (below). |
 | `/api/source-reception`, legacy | `record_id`, `brain_region`, `waveform`, `artifact_scale`, `seed` | No `mode` field. Record is a lowercase 64-character hexadecimal identifier. |
 | `/api/source-reception`, version 2 | `record_id`, `mode`, mode-specific source field, `waveform`, `artifact_scale`, `seed` | Mode selects exactly one source field, described below. Optional `region_definition` must equal `dk40-six-roi-v1`. |
 | `/api/local-compute/capacity` | the `/api/local-compute` request | Answers how many electrodes each region holds at the request's `min_spacing_mm`; reads and writes nothing else (below). |
-| `/api/radius-sweeps`, create and preview | `electrode_counts`, `radii_mm`, `regions` | Python service only (below). Counts: 1–7 of the radius counts; radii: 1–14 of the radius values; regions: 1–36 sets, each `{mode, region_count, mask_codes}` of the radius rules. Optional `title`, `notes`, `data_priors` (1–4, `null` the area prior), `seed_indices` (1–10 of 0–9, `[0]` when absent), `noise_model`, `allocation_mode`, `objective_mode`, `min_spacing_mm`. At most 500 combinations. No other fields. |
+| `/api/radius-sweeps`, create and preview | `electrode_counts`, `radii_mm`, `regions` | Python service only (below). Counts: 1–7 of the radius counts; radii: 1–14 of the radius values; regions: 1–36 sets, each `{mode, region_count, mask_codes}` of the radius rules. Optional `title`, `notes`, `data_priors` (1–4, `null` the area prior), `seed_indices` (1–10 of 0–9, `[0]` when absent), `noise_model`, `allocation_mode`, `objective_mode`, `min_spacing_mm`, `time_limit_seconds` (a run option, below). At most 500 combinations. No other fields. |
 | `/api/design-evaluation` | `action`, `design`, `radius_mm`, `seed` | Action: `evaluate` or `perturb`. Perturbation radius: 3, 6, 10 mm. Seed: integer 0–9999. Optional `min_spacing_mm`. |
 | `/api/electrode-editor`, preparation | `action`, `parent_id` | Action: `prepare`. Parent is a lowercase 64-character hexadecimal identifier. |
-| `/api/electrode-editor`, evaluation | `action`, `parent_id`, `parent_digest`, `seed`, `slots` | Action: `evaluate`. Parent identity and digest are lowercase 64-character hexadecimal identifiers. Seed: 2026. Slots: one per parent electrode, 8 to 64. |
+| `/api/electrode-editor`, evaluation | `action`, `parent_id`, `parent_digest`, `seed`, `slots` | Action: `evaluate`. Parent identity and digest are lowercase 64-character hexadecimal identifiers; the digest is that of the parent's layout (below). Seed: 2026. Slots: one per parent electrode, 8 to 64. |
 | `/api/robustness-studies` | `protocol`, `design`, `cases` | Protocol: `noise_seeds`, `grid_displacements` or `heads`. 1–12 cases of `seed` and `radius_mm`, plus `head_id` in a cross-head study. Optional `title`, `notes`, `noise_model`, `conductivity_scenario`, `min_spacing_mm`. |
 | `/api/projects`, create | `title`, `owner_name` | Optional `notes`. Title at most 200, name at most 120, notes at most 8000 UTF-16 units, without control characters other than tab and line breaks; title and name not blank. Texts are trimmed. No other fields. |
 | `/api/projects/<id>`, change | `revision` and at least one of `title`, `owner_name`, `notes`, `workflow` | `revision` is the project's current revision, a positive safe integer. `workflow`: `reference_entry_id`, `candidate_entry_id` (saved layouts of the project, or `null`) and `comparison_href` (`null` or a `/decision?` link of at most 4096 units naming both layouts' records with `a` and `b`, and optionally `ar`, `thresholdMode`, `sensitivity`, `localization`, `p90`). |
@@ -139,6 +139,24 @@ library keeps the head in the record's `request` alone and ends its label with
 electrode-editor parent nor a signal-simulation layout (a project's layout
 snapshot has `simulation: false`), and it compares with evaluations on its head,
 in the service, the interface and `eeglayoutlab pareto`.
+
+Since optimization batch 3 (0.3.0) the Python service also takes the run's time
+limit, `time_limit_seconds`, beside the request members of a radius submission
+(`POST /api/local-compute/jobs`): the search's wall-clock safety net in whole
+seconds, `30` to `900`. The search itself stops at a fixed work budget (below),
+so the limit matters only for a search that has not reached it by then. Absent,
+`null`, `135` and `135.0` are the default and dropped; another integer (`300.0`
+is `300`) is kept as the submission's last member. Anything else is refused with
+`400` `时间上限须为30–900秒的整数`. It is a run option, not a request field: it
+enters no request, key, stored request or result `request`, and
+`normalize_request` (`/api/normalize/radius-search`) still refuses it with
+`配置含未支持字段`, as the frozen Node host does. A lookup
+(`/api/local-compute/lookup`) and `/api/local-compute/capacity` accept a valid
+one and ignore it. The queue keeps a non-default limit in the receipt as
+`run: {time_limit_seconds}`, also in `queue.json` across restarts, and gives it
+to the worker at dispatch. The Python-only format `radius-submission`
+(`registry.SERVICE_FORMATS`, OpenAPI schema `RadiusSearchSubmission`,
+`POST /api/normalize/radius-submission`) describes this body.
 
 `POST /api/local-compute/capacity` takes the body of a radius lookup and answers
 `200` with `{spacing_mm, radius_mm, available, verdict, message, regions,
@@ -381,6 +399,22 @@ verified parent data. The HTTP rules are the `electrode-editor` format of
 `eeglayoutlab.schemas`, which also gives Node's rejection messages; the
 workflow's slot/domain regressions remain in `tests/test_electrode_editor.py`.
 
+An evaluation's `parent_digest` is the one its preparation's view gave. Since
+optimization batch 3 (0.3.0) the Python service computes it as
+`sha256(JSON.stringify(parent_layout(parent)))`
+(`jobs.editor_records.parent_layout_digest`), where `parent_layout(parent)` is
+`{schema: "electrode-editor-parent/1", id, dataset_id, region_count,
+spacing_mm, layout: {xyzMm, regionIndices, regionPatchVertexIndices,
+referenceXyzMm}, provenance: {sha256, geometry_sha256,
+surface_admissibility_sha256}}` of the parent's library record, in this order
+and without the members the record lacks (`PARENT_LAYOUT_MEMBERS`,
+`PARENT_PROVENANCE_MEMBERS`; `spacing_mm` is the parent's minimum spacing).
+Status, display and finish-time members (`compatible`, `label`,
+`finished_at`, …) do not enter it, so only a change of the layout refuses an
+evaluation (`Parent changed; reload the layout before editing`). The frozen Node
+host keeps `sha256(JSON.stringify(parent))` of the whole record; the member's
+name, the request format and `electrode-editor-cache/1` are unchanged.
+
 ## Results and task state
 
 Each service retains its existing result protocol and detailed scientific
@@ -407,6 +441,48 @@ search on another head, every task of `eeglayoutlab search` and every Node task
 keep the record of before. The result is that of a worker started for the request alone except
 `elapsed_seconds`, `total_elapsed_seconds` and
 `diagnostics.dictionary_margin_proxy.elapsed_seconds`.
+
+Since optimization batch 3 (0.3.0) a radius result's `diagnostics` ends with
+`search_stop`, `{work_units, work_budget_units, budget_reached,
+deadline_reached, time_limit_seconds}`, in `completed` and `no_layout` results
+alike: the work the search did (exchange candidates + 30 × exact tail
+evaluations + 800 × scored layouts), its budget (`12000000`), whether the budget
+ended the search, whether the run's time limit did, and that limit in seconds.
+`provenance.search_budget` has `work_budget_units: 12000000` and
+`work_unit_weights: {exchange_candidate: 1, exact_tail_evaluation: 30,
+scored_layout: 800}` in place of `soft_deadline_seconds: 135.0`,
+`provenance.algorithm_version` is `strict-radius-local/8-work-budget`, and
+`provenance.code_sha256` lists the files of the radius code identity:
+`jobs.radius.CODE_FILES` and the 16 modules of `jobs.identity.RADIUS_WORKER_CODE`
+(which add `src/compact_eeg/__init__.py` and `protocol.py` and leave out
+`cortical_fem.py`, `forward_pilot.py` and `prototype_metrics.py`), with a data
+prior `RADIUS_PRIOR_CODE` (`workflows/__init__.py` and `DATA_PRIOR_FILES`), and
+for a head search `HEAD_SEARCH_WORKFLOW` (`workflows/__init__.py`,
+`head_package.py`, `scalp_node_table.py`, `head_search.py`,
+`scripts/run_head_radius_compute.py` and `forward_pilot.py`; no longer
+`workflows/paths.py`), plus `workflows/personal_head.py` on a personal head. The
+worker (`run_local_radius_compute.py`, one-shot and each `--serve` line, and
+`run_head_radius_compute.py`) reads the run's limit as a top-level
+`time_limit_seconds` of its input and removes it before it checks the request:
+absent or `null` is 135, an integral number becomes an integer, and anything
+else ends with `{type: "error", code: "invalid_request", message:
+"time_limit_seconds must be an integer from 30 to 900"}` and status 2. The
+service sends it only when it is not the default, as the input's last member,
+and a job's timeout is 180 s plus `max(0, L − 135)` for a limit L, for a
+one-shot worker and the warm worker alike; health still reports 180 s.
+
+A result whose `diagnostics.search_stop.deadline_reached` is `true` was cut by
+the time limit and depends on the machine's speed. Its job ends `completed` or
+`no_layout` with the message
+`已达到时间上限：结果为截至此时的最佳布局，未写入结果库；可提高时间上限后重新提交`;
+`job.json` and the job view keep the result, but no `cache.json` is written, so
+a lookup misses and the same request is computed again. `read_cache` treats a
+flagged `cache.json` (one the frozen Node host wrote, for example) as a miss,
+and publishing the next full result replaces it. The receipt is never reused
+as the cached receipt of its key. The task status list (`/api/community/status`)
+keeps it `completed` with that message, before and after a restart; its
+single-task view, once the job is gone, is `failed` with
+`该结果因达到时间上限未保存，请提高时间上限后重新提交`.
 
 The library listing (`GET /api/local-compute/library`) lists each saved coordinate
 evaluation without its layout and with `request: null`. Since plan 0005 slice 4,
@@ -440,7 +516,8 @@ Node's message. The interface sends v2 requests only.
 Plan 0005 slice 11. A sweep runs the product of a few values of the radius
 search's parameters as radius-search tasks of the local user, one after another,
 through the workspace queue. The frozen Node host has no sweeps; the format
-`radius-sweep` is in `registry.SERVICE_FORMATS`, outside the parity table
+`radius-sweep` is in `registry.SERVICE_FORMATS` (as is `radius-submission`, the
+radius submission with its time limit, above), outside the parity table
 (`POST /api/normalize/radius-sweep` gives its canonical input, and the OpenAPI
 document describes it as a Python-only diagnostic format).
 
@@ -473,7 +550,12 @@ slice 11, and the canonical input always has it. Anything else is refused with
 combinations. `noise_model`, `allocation_mode`, `objective_mode`
 and `min_spacing_mm` are shared by every run and canonical as in the radius
 request (refused with its messages; a noise model with a data prior is refused
-with `数据先验已包含噪声结构，不能同时选择噪声模型`). `title` is trimmed, at most
+with `数据先验已包含噪声结构，不能同时选择噪声模型`). `time_limit_seconds`
+(optimization batch 3) is the time limit of every run, a run option rather than
+a shared request member: absent, `null` and `135` are dropped, another integer
+from 30 to 900 is the canonical input's last member and is sent with each run's
+submission, but it enters no run's `request` or `key`; anything else is refused
+with `时间上限须为30–900秒的整数`. `title` is trimmed, at most
 200 UTF-16 units, `布局扫描` when blank or absent; `notes`, kept as sent, at most
 2000 (`扫描标题或备注无效` otherwise). More than 500 combinations after
 deduplication, invalid ones included, is refused with
@@ -502,13 +584,23 @@ is `invalid`, `refused`, `pending`, `submitted`, `completed`, `no_layout`,
 (its record existed), `worker_reused` (computed by an already loaded worker;
 `null` when cached), `summary` (of a completed result: `layout_id`,
 `electrode_count`, the four scores, `median_mm`, `p90_mm`, `union_area_cm2`,
-`common_graph_radius_mm`, `minimum_chord_distance_mm`, `elapsed_seconds`),
+`common_graph_radius_mm`, `minimum_chord_distance_mm`, `elapsed_seconds` and,
+since optimization batch 3, `deadline_reached`; summaries written before have no
+`deadline_reached` and stay valid),
 `submitted_at`, `finished_at` and `wall_seconds`. A paused sweep has
 `last_error` `{code, message}` with `code` `queue_unavailable` (the queue refused
 work, its message), `unconfirmed` (`提交结果未确认；继续时会先核对队列记录`) or
 `write_failed` (`扫描记录写入失败，扫描已暂停；请检查工作区后继续`); a sweep whose
 code identity changed is `completed` with `identity_changed`
-(`扫描建立后模型或代码已更新；请新建扫描`) and those runs `failed`.
+(`扫描建立后模型或代码已更新；请新建扫描`) and those runs `failed`. A run the
+time limit cut is finished and stays marked: a cut `completed` run has
+`summary.deadline_reached` `true`, a cut `no_layout` run `summary` `null`, and
+both the message
+`已达到时间上限：结果为截至此时的最佳布局，未写入结果库；可提高时间上限后重新提交`.
+Its result is not saved, and the sweep does not compute it again, after a
+restart or otherwise: only a later submission of its request (another sweep,
+or the design page, best with a higher limit) looks it up, misses and computes
+it.
 
 Refusals: `404` `扫描不存在`; `409` `扫描记录未通过完整性检查` (an unreadable record),
 `另一个扫描正在运行；请等待它完成或取消后再新建` (one sweep runs at a time; a sweep
@@ -563,9 +655,11 @@ and `name` the uploaded file's name from the optional `X-EEG-File-Name` header
 (URL-decoded, base name, at most 255 characters). `build` is `null` or
 `{attempt, stage, step, step_detail, stage_progress, progress, started_at,
 stage_started_at, forceqform, check, stages}`: the stages are `check`, `charm`,
-`package`, `table` and `verify` (`progress` weights them .01, .60, .07, .31 and
-.01), `check` the scan header verdicts of the builder's preview and `stages`
-each finished stage's `{seconds, finished_at}`. `error` is `null` or `{stage,
+`package`, `table` and `verify` (`progress` weights them .01, .82, .07, .09 and
+.01; .01, .60, .07, .31 and .01 before optimization batch 3), `check` the scan header verdicts of the builder's preview and `stages`
+each finished stage's `{seconds, finished_at}`. During the table stage `step` is
+`source_solves` and `step_detail` `{completed, total}` over the 4,352 sources
+(`nodes`, over the table nodes, for a node-load build). `error` is `null` or `{stage,
 code, message, detail, log}`, `log` a path under P (`logs/<step>.log`) and
 `detail` free of absolute paths. A `ready` head has `package` (`package_sha256`,
 `table_id`, `table_manifest_sha256`, the package's source QA, admission and
@@ -600,7 +694,9 @@ check step runs the builder's preview and refuses a scan charm would refuse
 head goes back to `draft` with that message in `error`; IXI-like rounding
 differences run charm with `--forceqform`. The package step runs charm and the
 package, the table step `scripts/build_scalp_node_table.py --repository-root P
---head <id> --jobs 3 --block-size 8 --execute`, and the verify step loads the
+--head <id> --jobs 3 --block-size 16 --method source-reciprocity --execute`
+(one solve per source; it was `--block-size 8`, by node loads, before
+optimization batch 3), and the verify step loads the
 package and table from P. A failed step leaves its files: `error.code` is
 `charm`, `rosetta`, `source_qa`, `reference_screen`, `package`, `table`,
 `verify`, `killed` (a signal, likely memory), `interrupted` (a restart) or

@@ -54,6 +54,15 @@ accepted, SHA-256 of the canonical text) and Python's (parsed, accepted, canonic
 The Node code itself is not extended. New variants for new behaviour go into `formats/*.mjs` together with their
 entry in the list.
 
+Optimization batch 3 also departs from Node in four cache identity rules, not in any request format
+(`NODE_DEPARTURES` in `tests/service/key_parity_support.py`): the interpreter fingerprint enters keys on macOS too,
+the radius code identity hashes the worker's modules (`RADIUS_WORKER_CODE`, and `RADIUS_PRIOR_CODE` with a data
+prior) rather than every top-level `src/compact_eeg/*.py`, the design identity also hashes the four core modules its
+worker imports, and the electrode editor's `parent_digest` is the digest of the parent's layout rather than of the
+whole record. The tests that compare with Node run under Node's rules (the `node_identity_rules` fixture, listed in
+`NODE_COMPARISONS` in `tests/conftest.py`); Python-only tests pin the new rules, and `tests/test_code_closure.py`
+keeps each code list equal to its worker's imports.
+
 ## Running
 
 From the repository root, with `pip install -e '.[dev,service]'`:

@@ -5,7 +5,9 @@
   ``key_parity_support.design_root``: Ernie, two R heads, a conductivity scenario, robustness and a data prior on a
   root with the nominal table, and Ernie and an R head under the managed runtime (whose identity names the
   interpreter by its absolute path, so only its digest rows are compared). ``runtime`` (``None`` on macOS, the
-  interpreter's fingerprint elsewhere) is left out of the compared identity, so the snapshot holds on any host.
+  interpreter's fingerprint elsewhere) is left out of the compared identity, so the snapshot holds on any host. Since
+  optimization batch 3 the snapshot is a comparison with the frozen Node rules: it runs under ``node_identity_rules``
+  (``tests/conftest.py``) on roots without the batch-3 worker code (``worker_code=False``).
 - ``workspace:`` rows resolve inside the workspace W only (not ``..``, not an absolute path, not a link out of W, not
   without a workspace), and rows without the prefix never resolve against W.
 - A ready personal head adds its package and table as ``workspace:heads/<id>/...`` rows where an R head adds its rows,
@@ -77,7 +79,8 @@ def _without_runtime(identity: dict) -> dict:
 
 
 def test_requests_off_personal_heads_keep_their_identity_and_key(tmp_path):
-    root = design_root(tmp_path / 'a', table=True, heads=('ixi002', 'a_b-c'), scenarios=('skull_x2',))
+    root = design_root(tmp_path / 'a', table=True, heads=('ixi002', 'a_b-c'), scenarios=('skull_x2',),
+                       worker_code=False)
     config = runtime_config(root, 'python3', env={})
     inputs = InputIntegrity(config.repository_root)
     found = {}
@@ -91,7 +94,7 @@ def test_requests_off_personal_heads_keep_their_identity_and_key(tmp_path):
 
 
 def test_requests_off_personal_heads_keep_their_rows_under_the_managed_runtime(tmp_path):
-    root = design_root(tmp_path / 'b', heads=('ixi002',), runtime='simnibs')
+    root = design_root(tmp_path / 'b', heads=('ixi002',), runtime='simnibs', worker_code=False)
     config = runtime_config(root, None, env={})
     inputs = InputIntegrity(config.repository_root)
     found = {name: jsjson.sha256_hex(design_context(config.repository_root, config.native_python, inputs,

@@ -38,6 +38,14 @@ first), and so does a failed write (``WRITE_FAILED``; a resume writes again). A 
 it succeeds: the creation or resume of another sweep writes it again first and is refused (``ACTIVE``) while that
 fails. When no sweep runs any more the warm worker is released (``RadiusJobs.release_serve``).
 
+Time limit (batch 3). A sweep whose input has ``time_limit_seconds`` submits each run's request with that member
+added (the queue keeps it as the receipt's ``run``; the key, and so the expected key, is the request's alone). A run's
+summary has ``deadline_reached``: true when the limit cut the search before its work budget, a result that is kept in
+the run's summary (its message is ``DEADLINE_MESSAGE``, which a cut ``no_layout`` run, whose summary is null, also
+carries) but not saved to the result library. Such a run is finished and stays so marked; only a later submission of
+its request (another sweep, or the design page, best with a higher limit) looks it up, misses and computes it again.
+Summaries written before batch 3 have no such member and stay valid.
+
 Restart. The service is built after the queue has started (its restart rules have failed or promoted the receipts
 of the last run): a running or cancelling sweep resumes by itself, a paused one stays paused; a submitted run follows
 its receipt, or, without one, is looked up by key (a hit is followed or ends the run, a miss makes it pending again).
@@ -57,6 +65,7 @@ import uuid
 from typing import Any, AsyncIterator, Callable, Optional
 
 from ..jobs import nodepath, records
+from ..jobs.kinds import DEADLINE_MESSAGE, deadline_flagged
 from ..jobs.queue import (INTERRUPTED_MESSAGE, IDENTITY_CHANGED, MAINTENANCE, PENDING, QueueError, _parse_date,
                           iso)
 from ..jobs.radius_capacity import CapacityRefusal, assess, read_table
@@ -93,7 +102,9 @@ RUN_KEYS = ('index', 'axes', 'request', 'key', 'capacity', 'status', 'message', 
             'worker_reused', 'summary', 'submitted_at', 'finished_at', 'wall_seconds')
 SUMMARY_KEYS = ('layout_id', 'electrode_count', 'field_relative', 'sensitivity_tail', 'localization_relative',
                 'conditional_global', 'median_mm', 'p90_mm', 'union_area_cm2', 'common_graph_radius_mm',
-                'minimum_chord_distance_mm', 'elapsed_seconds')
+                'minimum_chord_distance_mm', 'elapsed_seconds', 'deadline_reached')
+# The summary of a record written before batch 3, which had no deadline_reached.
+LEGACY_SUMMARY_KEYS = SUMMARY_KEYS[:-1]
 _METRICS = ('field_relative', 'sensitivity_tail', 'localization_relative', 'conditional_global', 'median_mm', 'p90_mm')
 _GEOMETRY = ('union_area_cm2', 'common_graph_radius_mm', 'minimum_chord_distance_mm')
 _TEMPORARY = re.compile(re.escape(RECORD) + r'\.[a-f0-9-]{36}\.tmp')
@@ -142,7 +153,8 @@ def _member(value: Any, key: str) -> Any:
 
 
 def summary_of(result: Any) -> dict:
-    """The summary of a ``completed`` result."""
+    """The summary of a ``completed`` result; batch 3: ``deadline_reached`` says whether the run's time limit cut the
+    search (``deadline_flagged``)."""
     layout, metrics, geometry = _member(result, 'layout'), _member(result, 'metrics'), _member(result, 'geometry')
     xyz = _member(layout, 'xyzMm')
     layout_id = _member(layout, 'id')
@@ -150,7 +162,20 @@ def summary_of(result: Any) -> dict:
             'electrode_count': len(xyz) if isinstance(xyz, list) else None,
             **{name: _number(_member(metrics, name)) for name in _METRICS},
             **{name: _number(_member(geometry, name)) for name in _GEOMETRY},
-            'elapsed_seconds': _number(_member(result, 'total_elapsed_seconds'))}
+            'elapsed_seconds': _number(_member(result, 'total_elapsed_seconds')),
+            'deadline_reached': deadline_flagged(result)}
+
+
+def _summary_valid(summary: Any) -> bool:
+    """A run's summary: none, or the members of ``SUMMARY_KEYS`` (``deadline_reached`` a boolean), or those of a
+    summary written before batch 3 (``LEGACY_SUMMARY_KEYS``)."""
+    if summary is None:
+        return True
+    if not isinstance(summary, dict):
+        return False
+    if set(summary) == set(SUMMARY_KEYS) and len(summary) == len(SUMMARY_KEYS):
+        return isinstance(summary['deadline_reached'], bool)
+    return set(summary) == set(LEGACY_SUMMARY_KEYS) and len(summary) == len(LEGACY_SUMMARY_KEYS)
 
 
 def _counts(runs: list[dict]) -> dict:
@@ -187,8 +212,7 @@ def _check_run(run: Any, index: int, expected: dict) -> dict:
             or not (run['receipt_id'] is None or isinstance(run['receipt_id'], str))
             or not isinstance(run['cached'], bool)
             or not (run['worker_reused'] is None or isinstance(run['worker_reused'], bool))
-            or not (summary is None or (isinstance(summary, dict) and set(summary) == set(SUMMARY_KEYS)
-                                        and len(summary) == len(SUMMARY_KEYS)))
+            or not _summary_valid(summary)
             or not (run['submitted_at'] is None or _date(run['submitted_at']))
             or not (run['finished_at'] is None or _date(run['finished_at']))
             or not (run['wall_seconds'] is None or _number(run['wall_seconds']) is not None)):
@@ -797,9 +821,12 @@ class SweepService:
             sweep.touch(run)
             return
         self.radius.serve_keys.add(run['key'])
+        # Batch 3: the sweep's time limit goes with each run's submission; the key is the request's alone.
+        limit = record['input'].get('time_limit_seconds')
+        body = run['request'] if limit is None else {**run['request'], 'time_limit_seconds': limit}
         try:
             answer = await self.queue.submit(
-                KIND, run['request'], False, expected_key=run['key'],
+                KIND, body, False, expected_key=run['key'],
                 can_accept=lambda: record['status'] == 'running' and run['status'] == 'submitted')
         except CapacityRefusal as error:
             capacity = await asyncio.to_thread(self.radius.capacity.assess, run['request'])
@@ -933,7 +960,8 @@ class SweepService:
             result = view.get('result')
             run['status'] = status
             run['summary'] = summary_of(result) if status == 'completed' else None
-            run['message'] = (None if status == 'completed'
+            run['message'] = (DEADLINE_MESSAGE if deadline_flagged(result)
+                              else None if status == 'completed'
                               else _member(result, 'message') if isinstance(_member(result, 'message'), str)
                               else message if isinstance(message, str) else None)
             info = None if cached else self.radius.serve_info(backend)

@@ -66,7 +66,8 @@ note = "projects per network; empty-project expiry is also R5 silent deletion (t
 
 [sites."check-abuse-limits.mjs::cache keys carry the interpreter identity off macOS only"]
 disposition = "P"
-target = "tests/service/test_fingerprint.py::test_cache_keys_carry_the_interpreter_identity_off_macos_only"
+target = "tests/service/test_fingerprint.py::test_cache_keys_carry_the_interpreter_identity_on_every_platform"
+note = "Node's rule (off macOS only) is key_parity_support.node_runtime_identity; Python's runtime identity is the fingerprint on every platform since batch 3 (NODE_DEPARTURES['runtime-on-macos'])"
 
 # --- check-api-contracts.mjs ------------------------------------------------------------------------------------------
 
@@ -753,6 +754,10 @@ disposition = "N"
 disposition = "N"
 note = "interface controller (plan 0005, slices 7 and 8)"
 
+[sites."check-design-state.mjs::a search the time limit cut names no saved record, so the page links no library page, editor or signal simulation (batch 3)"]
+disposition = "N"
+note = "interface (batch 3 review): the design controller's savedId for a cut search"
+
 [sites."check-design-state.mjs::the design page takes the search seed last, restores it from a saved record and its address, and keys the request with it (plan 0005 slice 12)"]
 disposition = "N"
 note = "interface (plan 0005, slice 12)"
@@ -1286,6 +1291,10 @@ note = "interface (plan 0005, slice 14): the K2 departure of check-key-parity-li
 disposition = "N"
 note = "interface (plan 0005, slice 15): the K2 departure of check-key-parity-live.mjs (a radius search with head_id, and the rows of such searches)"
 
+[sites."check-key-parity.mjs::a key whose identity departs in batch 3 is checked on what still holds and reported as a batch-3 identity departure"]
+disposition = "N"
+note = "batch 3, decision 5: the live check's side of key_parity_support.NODE_DEPARTURES (the Python suites compare under node_identity_rules)"
+
 # --- check-lab-workflow.mjs -------------------------------------------------------------------------------------------
 
 [sites."check-lab-workflow.mjs::AR query parsing is bounded, includes equality, and does not turn missing metrics into zero"]
@@ -1556,6 +1565,22 @@ disposition = "N"
 disposition = "P"
 target = "tests/service/test_radius.py::test_adaptive_cross_region_allocation_mode_normalizes_and_enforces_floor"
 note = "request normalization also mirrored by tests/test_schema_parity.py"
+
+[sites."check-local-compute.mjs::a submission carries a time limit other than the default as its last member, a lookup never, and the frozen Node host refuses it"]
+disposition = "N"
+note = "interface (batch 3, decision 2); the service side is tests/service/test_radius_time_limit.py"
+
+[sites."check-local-compute.mjs::the time limit is kept per viewer in this browser, and storage that fails or holds nonsense gives the default"]
+disposition = "N"
+note = "interface (batch 3, decision 2): browser storage"
+
+[sites."check-local-compute.mjs::a result the time limit cut is told apart by its search_stop"]
+disposition = "N"
+note = "interface (batch 3, decision 2); the service side is tests/service/test_radius_time_limit.py::test_deadline_flagged_reads_only_a_true_deadline_reached"
+
+[sites."check-local-compute.mjs::a job the time limit cut, with a layout or without one, is never presented as a saved record"]
+disposition = "N"
+note = "interface (batch 3 review): the panel, the design page and the task list; the service side is tests/service/test_radius_time_limit.py::test_the_status_list_keeps_a_cut_receipts_message_after_a_restart"
 
 # --- check-local-data-library.mjs -------------------------------------------------------------------------------------
 
@@ -2118,8 +2143,8 @@ disposition = "N"
 
 [sites."check-project-structure.mjs::checkout roots and independently scoped implementation identities are explicit"]
 disposition = "P"
-target = "tests/service/test_key_parity.py::test_code_identity_covers_top_level_files_only"
-note = "codeIdentity of the radius identity (top-level src/compact_eeg only)"
+target = "tests/service/test_key_parity.py::test_code_identity_covers_the_radius_worker_modules_only"
+note = "Node's codeIdentity hashes every top-level src/compact_eeg .py (key_parity_support.node_code_identity); Python's is CODE_FILES + RADIUS_WORKER_CODE since batch 3 (NODE_DEPARTURES['radius-code-closure'])"
 
 # --- check-project-workflow.mjs ---------------------------------------------------------------------------------------
 
@@ -3218,6 +3243,18 @@ note = "interface (plan 0005, slice 11)"
 [sites."check-sweeps.mjs::the service messages of the sweep schema and store translate to English"]
 disposition = "N"
 note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::a sweep sends the viewer time limit after its settings, marks the runs it cut and links neither page for them"]
+disposition = "N"
+note = "interface (batch 3, decision 2); the service side is tests/service/test_radius_time_limit.py::test_a_sweep_passes_its_limit_to_each_run_and_marks_a_cut_run"
+
+[sites."check-sweeps.mjs::a run the time limit cut before it built a layout is marked by its message and links neither page"]
+disposition = "N"
+note = "interface (batch 3 review): a cut no_layout run has no summary, only DEADLINE_MESSAGE"
+
+[sites."check-sweeps.mjs::the sweep form and the run panel show the viewer time limit, and the detail shows a sweep limit, in both languages"]
+disposition = "N"
+note = "interface (batch 3, decision 2)"
 
 [sites."check-sweeps.mjs::the client sends the session token on every write, checks what the service answers and refuses a malformed id"]
 disposition = "N"

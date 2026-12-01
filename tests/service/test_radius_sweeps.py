@@ -116,7 +116,8 @@ def test_a_sweep_runs_every_combination_through_one_warm_worker(site):
         assert summary == {'layout_id': 'layout-16-30', 'electrode_count': 16, 'field_relative': 0.8,
                            'sensitivity_tail': 0.3, 'localization_relative': 0.5, 'conditional_global': 0.3,
                            'median_mm': 9.5, 'p90_mm': 21.0, 'union_area_cm2': 30.25,
-                           'common_graph_radius_mm': 27.5, 'minimum_chord_distance_mm': 13.0, 'elapsed_seconds': 1.5}
+                           'common_graph_radius_mm': 27.5, 'minimum_chord_distance_mm': 13.0, 'elapsed_seconds': 1.5,
+                           'deadline_reached': False}
         # One process answered the four runs, and was released when the sweep ended.
         wait_until(lambda: any(entry['event'] == 'eof' for entry in worker_log(root)))
         log = worker_log(root)
@@ -223,7 +224,8 @@ def test_a_changed_code_identity_fails_the_remaining_runs(site):
     with sweep_serving(root, workspace) as (app, client):
         id = create(client, sweep_body())['id']
         current_running(client, id)
-        write(root, 'src/compact_eeg/added.py', 'new code')
+        # Batch 3: the code identity hashes the worker's modules (RADIUS_WORKER_CODE), so one of them changes.
+        write(root, 'src/compact_eeg/metrics.py', 'new code')
         done = wait_sweep(client, id)
         assert done['status'] == 'completed'
         assert done['last_error'] == {'code': 'identity_changed', 'message': sweeps.IDENTITY}

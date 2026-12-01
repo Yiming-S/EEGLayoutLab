@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KINDS, coverage, coverageKind, departureOutcome, isDeparture, kLayoutIds, libraryDepartures, libraryDifferences, nodeEditorParent, outcome,
-  spacingLayoutIds, storedRequests, summary } from './helpers/key-parity.mjs';
+import { IDENTITY_DEPARTURES, KINDS, coverage, coverageKind, departureOutcome, identityDeparts, identityOutcome, isDeparture, kLayoutIds, libraryDepartures,
+  libraryDifferences, libraryIdentityDepartures, nodeEditorParent, outcome, spacingLayoutIds, storedRequests, summary } from './helpers/key-parity.mjs';
 
 // The comparisons of check-key-parity-live.mjs (tier C of design 0001 phase 2), offline.
 const key = 'a'.repeat(64), other = 'b'.repeat(64);
@@ -197,7 +197,7 @@ void test('a layout or request at a wider minimum spacing is checked on Python a
   const script = readFileSync(new URL('./check-key-parity-live.mjs', import.meta.url), 'utf8');
   assert.match(script, /spacingIds = spacingLayoutIds\(library\.records\)/);
   assert.match(script, /const departs = isDeparture\('local-compute', row\.request, kIds, spacingIds\);/);
-  assert.match(script, /result\.outcome !== \(departs \? 'python_only' : 'compared'\)/);
+  assert.match(script, /const hits = departs \? result\.outcome === 'python_only' : /);
 });
 
 void test('a design evaluation on a personal head is checked on Python alone (plan 0005 slice 14)', () => {
@@ -248,4 +248,47 @@ void test('a radius search on another head is checked on Python alone, and so ar
   assert.equal(isDeparture('electrode-editor', { action: 'prepare', parent_id: onHead.id }, kLayoutIds([onHead]), spacingLayoutIds([onHead])), true);
   assert.deepEqual(libraryDepartures(libraryDifferences([onHead, ernie], [ernie]), [onHead, ernie]),
     { only_python: [], only_node: [], differing: [], python_only_k: [onHead.id] });
+});
+
+void test('a key whose identity departs in batch 3 is checked on what still holds and reported as a batch-3 identity departure', async () => {
+  // Decision 5: the four rules of tests/service/key_parity_support.py NODE_DEPARTURES, in the same order.
+  const support = readFileSync(new URL('../../tests/service/key_parity_support.py', import.meta.url), 'utf8');
+  assert.deepEqual([...support.matchAll(/^    '([a-z-]+)': /gm)].map(match => match[1]).filter(name => IDENTITY_DEPARTURES.includes(name)), IDENTITY_DEPARTURES);
+  for (const [kind, body, departs] of [['local-compute', request, true], ['design-evaluation', { action: 'evaluate' }, true],
+    ['electrode-editor', { action: 'prepare', parent_id: key }, true], ['source-reception', { record_id: key, mode: 'single_source' }, true],
+    ['source-reception', { record_id: key, brain_region: 'frontal' }, false]]) assert.equal(identityDeparts(kind, body), departs, kind);
+  const stored = { key, request };
+  // What the departure makes differ: one host hits (a record of the other host's identity), or both hit other keys.
+  assert.deepEqual(identityOutcome(hit(), miss, stored), { outcome: 'identity_departure', differences: [], checked: true });
+  assert.deepEqual(identityOutcome(hit(), miss), { outcome: 'identity_departure', differences: [], checked: false });
+  assert.deepEqual(identityOutcome(miss, hit(), stored), { outcome: 'identity_departure', differences: [], checked: false });
+  assert.deepEqual(identityOutcome(hit(key), hit(other), stored), { outcome: 'identity_departure', differences: [], checked: true });
+  // What still holds is compared.
+  assert.deepEqual(identityOutcome(hit(), hit(), stored), { outcome: 'compared', differences: [] });
+  assert.deepEqual(identityOutcome(miss, miss, stored), { outcome: 'not_compared', differences: [] });
+  assert.deepEqual(identityOutcome(refused('a'), refused('a')), { outcome: 'refused', differences: [] });
+  assert.deepEqual(identityOutcome(refused('a'), refused('b')), { outcome: 'mismatch', differences: ['error'] });
+  assert.deepEqual(identityOutcome(refused('a'), miss), { outcome: 'mismatch', differences: ['status'] });
+  assert.deepEqual(identityOutcome(hit(other), miss, stored), { outcome: 'mismatch', differences: ['python key'] });
+  assert.deepEqual(identityOutcome(hit(key, { ...request, seed: 1 }), miss, stored), { outcome: 'mismatch', differences: ['python request'] });
+  // A departing kind counts as checked only when Python hit a stored record by its own key.
+  const results = [{ coverage: 'radius search', ...identityOutcome(hit(), miss, stored) }, { coverage: 'coordinate evaluation', ...identityOutcome(miss, hit(), stored) },
+    { coverage: 'signal reception v1', ...outcome(hit(), hit()) }];
+  const covered = coverage(results);
+  assert.deepEqual([covered.compared['signal reception v1'], covered.departed['radius search'], covered.departed['coordinate evaluation']], [1, 1, 0]);
+  assert.deepEqual(covered.missing, ['coordinate evaluation', 'electrode editor', 'signal reception v2']);
+  // Library rows of a departing kind whose compatible flag alone differs are the departure; any other difference stays.
+  const row = { id: key, dataset_id: 'cache', status: 'completed', compatible: true, request };
+  const design = { ...row, id: other, dataset_id: 'design_evaluation' }, strict = { ...row, id: '0'.repeat(64), dataset_id: 'strict_area' };
+  const labelled = { ...row, id: '1'.repeat(64) };
+  const python = [row, design, strict, labelled];
+  const node = [{ ...row, compatible: false }, { ...design, compatible: false }, { ...strict, compatible: false }, { ...labelled, compatible: false, label: 'x' }];
+  assert.deepEqual(libraryIdentityDepartures(libraryDifferences(python, node), python), { only_python: [], only_node: [],
+    differing: [{ id: '0'.repeat(64), members: ['compatible'] }, { id: '1'.repeat(64), members: ['compatible', 'label'] }], identity_compatible: [key, other] });
+  // The live script applies it to every departing lookup, cache row and library row, and says so.
+  const script = readFileSync(new URL('./check-key-parity-live.mjs', import.meta.url), 'utf8');
+  assert.match(script, /: identityDeparts\(kind, body\) \? identityOutcome\(answers\.python, answers\.node, stored\) : outcome\(/);
+  assert.match(script, /identity_departure: 'batch-3 identity departure'/);
+  assert.match(script, /: identityOutcome\(answer, nodeAnswer, \{ key: row\.id \}\);/);
+  assert.match(script, /libraryIdentityDepartures\(libraryDepartures\(/);
 });

@@ -14,9 +14,15 @@ Search version 6 builds on convergent Fedorov + center shift + adaptive quota:
 6. Optional subspace-information composite objective (``objective_mode="composite"``),
    combining lower-tail amplitude retention, LMMSE target-field retention, and
    63D reference-free Shannon mutual information with exact two-stage Schur + CVaR pruning.
+
+The search stops at a fixed amount of work (``SEARCH_BUDGET["work_budget_units"]``, batch 3), counted from its own
+counters, so a search that reaches the budget stops at the same point on every machine. The run's wall-clock limit
+(``time_limit_seconds``, default ``TIME_LIMIT_SECONDS``) is only a safety net; ``diagnostics.search_stop`` says which
+one stopped the search, and a result the clock stopped depends on the machine.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import itertools
 import json
@@ -40,7 +46,7 @@ from .prototype_localization import evaluate_grid_localization
 from . import noise_models
 from .surface import vertex_area_weights
 
-ALGORITHM_VERSION = "strict-radius-local/7-variable-k-composite-adaptive-fedorov"
+ALGORITHM_VERSION = "strict-radius-local/8-work-budget"
 MIN_ADAPTIVE_REGION_ELECTRODES = 4
 ELECTRODE_COUNTS = (8, 12, 16, 24, 32, 48, 64)
 MASK_ROIS = {
@@ -78,9 +84,46 @@ SEARCH_BUDGET = {
     "proposals_per_electrode": "full_eligible_region_or_union_pool",
     "exhaustive_center_tuple_limit": 256,
     "improvement_tolerance": 1e-7,
-    "soft_deadline_seconds": 135.0,
+    # Batch 3: the search stops at W >= work_budget_units, W = exchange candidates + 30 x exact tail evaluations
+    # + 800 x scored layouts (all three counters only grow), checked where the wall clock was checked before.
+    "work_budget_units": 12_000_000,
+    "work_unit_weights": {"exchange_candidate": 1, "exact_tail_evaluation": 30, "scored_layout": 800},
 }
+# Batch 3: the run's wall-clock limit, a safety net only (a run option, never part of the request or its key).
+TIME_LIMIT_SECONDS = 135
+TIME_LIMIT_RANGE_SECONDS = (30, 900)
+TIME_LIMIT_MEMBER = "time_limit_seconds"
 SEED = 2026090901
+
+
+def check_time_limit(value):
+    """The run's wall-clock limit in whole seconds: ``None`` is ``TIME_LIMIT_SECONDS``; an integer (an integral float
+    such as 135.0 too) from 30 to 900. Anything else (a bool, a string, 12.5, 29, 901) raises ValueError."""
+    if value is None:
+        return TIME_LIMIT_SECONDS
+    low, high = TIME_LIMIT_RANGE_SECONDS
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or isinstance(value, float) and not (math.isfinite(value) and value.is_integer())
+            or not low <= value <= high):
+        raise ValueError(f"{TIME_LIMIT_MEMBER} must be an integer from {low} to {high}")
+    return int(value)
+
+
+def stop_last(diagnostics):
+    """A result's ``diagnostics`` with ``search_stop`` (when there) moved to the end, after the members ``compute``
+    adds to the search's own (batch 3, decision 1: ``search_stop`` is the last diagnostics member)."""
+    if "search_stop" in diagnostics:
+        diagnostics["search_stop"] = diagnostics.pop("search_stop")
+    return diagnostics
+
+
+def split_time_limit(raw):
+    """``(raw without "time_limit_seconds", the limit)`` for the worker scripts: a worker's input object may carry the
+    run's limit beside the request members; it is taken off before ``validate_request`` (``check_time_limit``)."""
+    if not isinstance(raw, dict) or TIME_LIMIT_MEMBER not in raw:
+        return raw, TIME_LIMIT_SECONDS
+    return ({key: value for key, value in raw.items() if key != TIME_LIMIT_MEMBER},
+            check_time_limit(raw[TIME_LIMIT_MEMBER]))
 
 
 def validate_request(raw):
@@ -490,25 +533,59 @@ class RadiusDomain:
             "region_roi_ids": list(self.region_rois), "union_vertex_count": patch["union_vertex_count"]}
 
 
-def _eligible_pool_by_spacing(xyz, pool, occupied_ids, spacing_m=.004):
-    """Filter candidate bank indices in pool that are >= spacing_m from occupied_ids."""
+def spacing_neighbours(xyz, spacing_m):
+    """CSR ``(indptr, indices)``: for each row of ``xyz``, every row within ``spacing_m`` (1e-6 relative margin).
+
+    A superset of the rows that ``_eligible_pool_by_spacing``'s test refuses; that test is then applied to them
+    only, unchanged, so the filter keeps exactly the same rows in the same order."""
+    from scipy.spatial import cKDTree
+    lists = cKDTree(xyz).query_ball_point(xyz, spacing_m * (1 + 1e-6), return_sorted=True)
+    indptr = np.zeros(len(lists) + 1, dtype=np.int64)
+    np.cumsum([len(row) for row in lists], out=indptr[1:])
+    indices = np.fromiter((j for row in lists for j in row), dtype=np.int64, count=int(indptr[-1]))
+    return indptr, indices
+
+
+def _eligible_pool_by_spacing(xyz, pool, occupied_ids, spacing_m=.004, neighbours=None):
+    """Filter candidate bank indices in pool that are >= spacing_m from occupied_ids.
+
+    ``neighbours`` (``spacing_neighbours(xyz, spacing_m)``) restricts the distance test to the pool rows near an
+    occupied row; every other row passes it anyway."""
     pool = np.asarray(pool, dtype=np.int64)
     if not len(pool):
         return pool
     occupied = np.asarray(occupied_ids, dtype=np.int64)
     if not len(occupied):
         return pool
-    pool = pool[~np.isin(pool, occupied)]
-    if not len(pool):
+    if neighbours is None:
+        pool = pool[~np.isin(pool, occupied)]
+        if not len(pool):
+            return pool
+        d2 = np.min(np.sum((xyz[pool, None, :] - xyz[occupied][None, :, :]) ** 2, axis=2), axis=1)
+        return pool[np.sqrt(d2) + 1e-12 >= spacing_m]
+    # 1: within spacing_m of an occupied row (from the lists), 2: occupied; pool rows are indices into xyz.
+    indptr, indices = neighbours
+    starts, lengths = indptr[occupied], indptr[occupied + 1] - indptr[occupied]
+    offsets = np.repeat(starts - (np.cumsum(lengths) - lengths), lengths) + np.arange(int(lengths.sum()))
+    mark = np.zeros(len(xyz), dtype=np.int8)
+    mark[indices[offsets]] = 1
+    mark[occupied] = 2
+    state = mark[pool]
+    free = state != 2
+    pool, near = pool[free], state[free] == 1
+    if not near.any():
         return pool
-    d2 = np.min(np.sum((xyz[pool, None, :] - xyz[occupied][None, :, :]) ** 2, axis=2), axis=1)
-    return pool[np.sqrt(d2) + 1e-12 >= spacing_m]
+    keep = ~near
+    tested = pool[near]
+    d2 = np.min(np.sum((xyz[tested, None, :] - xyz[occupied][None, :, :]) ** 2, axis=2), axis=1)
+    keep[near] = np.sqrt(d2) + 1e-12 >= spacing_m
+    return pool[keep]
 
 
 def _pack_region_with_backtrack(xyz, pool, needed, blocked_ids, spacing_m, rng, *,
-                                repair_depth=2, branch_width=3, max_nodes=64):
+                                repair_depth=2, branch_width=3, max_nodes=64, neighbours=None):
     """Maximin chord packing of ``needed`` points in ``pool`` with bounded tail repair."""
-    eligible0 = _eligible_pool_by_spacing(xyz, pool, blocked_ids, spacing_m)
+    eligible0 = _eligible_pool_by_spacing(xyz, pool, blocked_ids, spacing_m, neighbours)
     if len(eligible0) < needed:
         return None
     if needed == 0:
@@ -516,7 +593,7 @@ def _pack_region_with_backtrack(xyz, pool, needed, blocked_ids, spacing_m, rng, 
     first = int(rng.choice(eligible0))
     selected = [first]
     while len(selected) < needed:
-        cand = _eligible_pool_by_spacing(xyz, eligible0, selected, spacing_m)
+        cand = _eligible_pool_by_spacing(xyz, eligible0, selected, spacing_m, neighbours)
         if not len(cand):
             break
         d2 = np.min(np.sum((xyz[cand, None, :] - xyz[np.asarray(selected)][None, :, :]) ** 2, axis=2), axis=1)
@@ -534,7 +611,7 @@ def _pack_region_with_backtrack(xyz, pool, needed, blocked_ids, spacing_m, rng, 
         if visited >= max_nodes:
             return None
         visited += 1
-        cand = _eligible_pool_by_spacing(xyz, eligible0, curr, spacing_m)
+        cand = _eligible_pool_by_spacing(xyz, eligible0, curr, spacing_m, neighbours)
         if len(cand) < needed - len(curr):
             return None
         if curr:
@@ -561,7 +638,7 @@ def _patch_union_lookup(patch, total_bank_size):
 
 
 def _initial_adaptive_layout(xyz, centers, patch, signal_power, spacing_m, trial, rng, *,
-                             engine=None, objective_mode="min", total_electrodes=64):
+                             engine=None, objective_mode="min", total_electrodes=64, neighbours=None):
     """Construct a K-electrode layout with >= 4 anchors per region and adaptive union quota."""
     n_reg = len(centers)
     union_pool, bank_to_region = _patch_union_lookup(patch, len(xyz))
@@ -572,7 +649,7 @@ def _initial_adaptive_layout(xyz, centers, patch, signal_power, spacing_m, trial
     )
     for r in reg_order:
         packed = _pack_region_with_backtrack(
-            xyz, patch["bank_pools"][r], MIN_ADAPTIVE_REGION_ELECTRODES, selected, spacing_m, rng)
+            xyz, patch["bank_pools"][r], MIN_ADAPTIVE_REGION_ELECTRODES, selected, spacing_m, rng, neighbours=neighbours)
         if packed is None:
             return None, [0] * n_reg, 0
         selected.extend(packed)
@@ -583,7 +660,7 @@ def _initial_adaptive_layout(xyz, centers, patch, signal_power, spacing_m, trial
     if engine is not None:
         use_info = objective_mode == "composite"
         for step in range(rem):
-            cand = _eligible_pool_by_spacing(xyz, union_pool, selected, spacing_m)
+            cand = _eligible_pool_by_spacing(xyz, union_pool, selected, spacing_m, neighbours)
             if len(cand) < rem - step:
                 selected = selected[:n_reg * MIN_ADAPTIVE_REGION_ELECTRODES]
                 labels_acc = labels_acc[:n_reg * MIN_ADAPTIVE_REGION_ELECTRODES]
@@ -604,7 +681,7 @@ def _initial_adaptive_layout(xyz, centers, patch, signal_power, spacing_m, trial
 
     if len(selected) < total_electrodes:
         while len(selected) < total_electrodes:
-            cand = _eligible_pool_by_spacing(xyz, union_pool, selected, spacing_m)
+            cand = _eligible_pool_by_spacing(xyz, union_pool, selected, spacing_m, neighbours)
             if not len(cand):
                 break
             d = np.sqrt(np.min(np.sum((xyz[cand, None, :] - xyz[np.asarray(selected)][None, :, :]) ** 2, axis=2), axis=1))
@@ -624,7 +701,7 @@ def _initial_adaptive_layout(xyz, centers, patch, signal_power, spacing_m, trial
         anchor_labels = labels_acc[:n_reg * MIN_ADAPTIVE_REGION_ELECTRODES]
         packed_rem = _pack_region_with_backtrack(
             xyz, union_pool, total_electrodes - len(anchors), anchors, spacing_m, rng,
-            repair_depth=3, branch_width=4, max_nodes=96)
+            repair_depth=3, branch_width=4, max_nodes=96, neighbours=neighbours)
         if packed_rem is None:
             return None, np.bincount(labels_acc, minlength=n_reg).tolist(), proposals_added
         selected = anchors + packed_rem
@@ -693,9 +770,13 @@ def _neighbor_center_proposals(domain, current_centers, region_r, outer_round, v
 
 
 def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **kwargs: None, *,
-                          deadline_monotonic=None, adaptive_allocation=False, objective_mode="min",
+                          deadline_monotonic=None, work_budget=None, adaptive_allocation=False, objective_mode="min",
                           total_electrodes=64, enable_localization_proxy=True, spacing_m=.004):
-    """Convergent Fedorov coordinate ascent + joint center shift + Stage 1/3 margin screening."""
+    """Convergent Fedorov coordinate ascent + joint center shift + Stage 1/3 margin screening.
+
+    ``work_budget`` (work units, ``None`` for none) and ``deadline_monotonic`` (``time.perf_counter()``, ``None`` for
+    none) bound the search; the budget is tested first. ``diagnostics.search_stop`` records the work done and which
+    bound stopped the search (``budget_reached``: W reached the budget at a check)."""
     if objective_mode not in ("min", "composite"):
         raise ValueError(f"Unsupported objective_mode: {objective_mode}")
     if type(total_electrodes) is not int or not 2 <= total_electrodes <= 64:
@@ -719,8 +800,26 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
     }
     signal_power = engine.diagonal_signal_power() if engine is not None else None
 
-    def past_deadline():
-        return deadline_monotonic is not None and time.perf_counter() >= deadline_monotonic
+    stop = {"budget_reached": False, "deadline_reached": False}
+    unit_weights = SEARCH_BUDGET["work_unit_weights"]
+
+    def work_units():
+        return int(pruning_totals["candidates"] * unit_weights["exchange_candidate"]
+                   + pruning_totals["exact_tail_evals"] * unit_weights["exact_tail_evaluation"]
+                   + scored_count * unit_weights["scored_layout"])
+
+    def search_exhausted():
+        # The budget first: once W reaches it, every later check stops without reading the clock.
+        if work_budget is not None and work_units() >= work_budget:
+            stop["budget_reached"] = True
+            return True
+        if deadline_monotonic is not None and time.perf_counter() >= deadline_monotonic:
+            stop["deadline_reached"] = True
+            return True
+        return False
+
+    def search_stop():
+        return {"work_units": work_units(), "work_budget_units": work_budget, **stop}
 
     def eval_stage_merit(snap, *, stage="stage1"):
         if not use_margin_proxy:
@@ -762,6 +861,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         }, state
 
     xyz = domain.vertices[domain.bank_ids]
+    neighbours = spacing_neighbours(xyz, spacing_m)
     feasible_tuples_for_waterfill = []
     for i, centers in enumerate(combinations):
         patch = domain.patches(centers)
@@ -782,7 +882,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             if adaptive:
                 snapshot, achieved, added_p = _initial_adaptive_layout(
                     xyz, centers, patch, signal_power, spacing_m, trial, trial_rng,
-                    objective_mode=objective_mode, total_electrodes=total_electrodes)
+                    objective_mode=objective_mode, total_electrodes=total_electrodes, neighbours=neighbours)
                 proposal_count += added_p
             else:
                 snapshot, achieved = _initial_layout(
@@ -792,7 +892,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                     ok = True
                     for r in (np.arange(len(centers)) if trial == 0 else trial_rng.permutation(len(centers))):
                         packed = _pack_region_with_backtrack(xyz, patch["bank_pools"][int(r)], int(allocation[int(r)]),
-                                                             selected, spacing_m, trial_rng)
+                                                             selected, spacing_m, trial_rng, neighbours=neighbours)
                         if packed is None:
                             ok = False
                             partial.append(0)
@@ -813,18 +913,18 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         if adaptive and best_tuple_obj >= 0.0:
             feasible_tuples_for_waterfill.append((best_tuple_obj, i, centers, patch))
 
-    if adaptive and feasible_tuples_for_waterfill and not past_deadline():
+    if adaptive and feasible_tuples_for_waterfill and not search_exhausted():
         feasible_tuples_for_waterfill.sort(key=lambda item: (-item[0], item[1]))
         wf_targets = feasible_tuples_for_waterfill[:SEARCH_BUDGET["adaptive_waterfill_tuples"]]
         for wf_rank, (_, orig_i, centers, patch) in enumerate(wf_targets):
-            if past_deadline():
+            if search_exhausted():
                 break
             progress(stage="geometry", message=f"跨区信息配额注水初始化 {wf_rank + 1}/{len(wf_targets)}",
                      progress=.40 + .05 * (wf_rank + 1) / max(1, len(wf_targets)))
             wf_rng = np.random.default_rng(np.random.SeedSequence([seed, 900, orig_i]))
             snapshot, achieved, added_p = _initial_adaptive_layout(
                 xyz, centers, patch, signal_power, spacing_m, 0, wf_rng,
-                engine=engine, objective_mode=objective_mode, total_electrodes=total_electrodes)
+                engine=engine, objective_mode=objective_mode, total_electrodes=total_electrodes, neighbours=neighbours)
             proposal_count += added_p
             attempts.append({"centers": list(centers), "trial": "schur_waterfill", "achieved": achieved,
                 "common_graph_radius_mm": patch["radius_m"] * 1000,
@@ -836,7 +936,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         return None, {"attempts": attempts, "trace": trace, "scored_layouts": scored_count,
             "coordinate_proposals": proposal_count, "allocation_mode": "adaptive" if adaptive else "balanced",
             "objective_mode": objective_mode, "physical_electrode_count": total_electrodes,
-            "infeasibility_certified": False}
+            "infeasibility_certified": False, "search_stop": search_stop()}
 
     def fedorov_ascent(current, state, patch, rng, *, active_positions=None, max_sweeps=8, phase="fedorov"):
         nonlocal proposal_count
@@ -852,7 +952,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         local_moves = []
         converged = False
         for sweep in range(max_sweeps):
-            if past_deadline():
+            if search_exhausted():
                 break
             sweep_moves = 0
             for pos in rng.permutation(universe):
@@ -866,7 +966,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                     if (adaptive and reg_counts[r_old] > MIN_ADAPTIVE_REGION_ELECTRODES)
                     else patch["bank_pools"][r_old]
                 )
-                pool = _eligible_pool_by_spacing(xyz, raw_pool, others, spacing_m)
+                pool = _eligible_pool_by_spacing(xyz, raw_pool, others, spacing_m, neighbours)
                 if len(pool):
                     res = engine.best_pruned_exchange(
                         state, pos, pool, objective_floor=current["objective"],
@@ -928,7 +1028,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                 deficit = max(0, MIN_ADAPTIVE_REGION_ELECTRODES - kept_counts[r])
                 for step in range(deficit):
                     rem_r = deficit - 1 - step
-                    pool = _eligible_pool_by_spacing(xyz, new_patch["bank_pools"][r], active_ids, spacing_m)
+                    pool = _eligible_pool_by_spacing(xyz, new_patch["bank_pools"][r], active_ids, spacing_m, neighbours)
                     if len(pool) <= rem_r:
                         return None
                     if len(active_ids) < 2:
@@ -951,7 +1051,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                     repaired_labels[slot] = r
             for idx_u in range(slot_cursor, len(evicted_slots)):
                 rem_u = len(evicted_slots) - 1 - idx_u
-                pool = _eligible_pool_by_spacing(xyz, union_pool, active_ids, spacing_m)
+                pool = _eligible_pool_by_spacing(xyz, union_pool, active_ids, spacing_m, neighbours)
                 if len(pool) <= rem_u:
                     return None
                 p_state = engine.make_partial_state(active_ids, snr_db=20)
@@ -979,7 +1079,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             slots = evicted_by_reg[r]
             for idx_s, slot in enumerate(slots):
                 rem_needed = len(slots) - 1 - idx_s
-                pool = _eligible_pool_by_spacing(xyz, new_patch["bank_pools"][r], active_ids, spacing_m)
+                pool = _eligible_pool_by_spacing(xyz, new_patch["bank_pools"][r], active_ids, spacing_m, neighbours)
                 if len(pool) <= rem_needed:
                     return None
                 if rem_needed > 0 and len(pool) <= 96:
@@ -1118,11 +1218,11 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         dual_hint = (cert[1], cert[2]) if cert is not None else None
         use_info = objective_mode == "composite"
         for _, i, j in pairs[:SEARCH_BUDGET["paired_2swap_pairs"]]:
-            if past_deadline():
+            if search_exhausted():
                 break
             reg = int(labels[i])
             kept_62 = np.delete(ids, [i, j])
-            pool = _eligible_pool_by_spacing(xyz, patch["bank_pools"][reg], kept_62, spacing_m)
+            pool = _eligible_pool_by_spacing(xyz, patch["bank_pools"][reg], kept_62, spacing_m, neighbours)
             if not len(pool):
                 continue
             near_i = np.sum((xyz[pool] - xyz[ids[i]]) ** 2, axis=1) <= (spacing_m * 5) ** 2
@@ -1136,7 +1236,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             if not len(f_scores.candidate_indices):
                 continue
             second_base_pool = (
-                _eligible_pool_by_spacing(xyz, union_pool, kept_62, spacing_m)
+                _eligible_pool_by_spacing(xyz, union_pool, kept_62, spacing_m, neighbours)
                 if (adaptive and reg_counts[reg] > MIN_ADAPTIVE_REGION_ELECTRODES)
                 else local_pool
             )
@@ -1238,7 +1338,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
 
     screened = []
     for s_idx, (snap, st) in enumerate(screen_pool):
-        if past_deadline() and screened:
+        if search_exhausted() and screened:
             break
         progress(stage="optimize", message=f"多起点全池初筛 {s_idx + 1}/{len(screen_pool)}",
                  progress=.45 + .11 * (s_idx + 1) / max(1, len(screen_pool)))
@@ -1282,7 +1382,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
 
     optimized_runs = []
     for f_idx, (cur, st, init_moves, init_conv, margin_guided) in enumerate(finalists):
-        if past_deadline() and optimized_runs:
+        if search_exhausted() and optimized_runs:
             break
         run_trace = list(init_moves)
         f_rng = np.random.default_rng(np.random.SeedSequence([seed, 2200, f_idx]))
@@ -1290,7 +1390,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         one_opt_converged = bool(init_conv)
         rounds_completed = 0
         for outer in range(SEARCH_BUDGET["outer_alternating_rounds"]):
-            if past_deadline():
+            if search_exhausted():
                 break
             rounds_completed = outer + 1
             progress(stage="optimize",
@@ -1302,19 +1402,19 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                 cur, st, cur_patch, f_rng, max_sweeps=SEARCH_BUDGET["coordinate_sweeps"],
                 phase=f"finalist_{f_idx}_round_{outer}_fedorov")
             run_trace.extend(f_moves)
-            if past_deadline():
+            if search_exhausted():
                 break
 
             center_moved = False
             for reg_r in f_rng.permutation(n_reg):
                 reg_r = int(reg_r)
-                if past_deadline():
+                if search_exhausted():
                     break
                 proposals = _neighbor_center_proposals(
                     domain, cur["centers"], reg_r, outer, visited_centers, f_rng, signal_power=signal_power)
                 best_shift = None
                 for cand_center in proposals:
-                    if past_deadline():
+                    if search_exhausted():
                         break
                     trial_tuple = list(cur["centers"])
                     trial_tuple[reg_r] = int(cand_center)
@@ -1347,12 +1447,12 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             if not center_moved:
                 break
 
-        if not one_opt_converged and not past_deadline():
+        if not one_opt_converged and not search_exhausted():
             cur, st, f_moves, one_opt_converged = fedorov_ascent(
                 cur, st, domain.patches(cur["centers"]), f_rng,
                 max_sweeps=SEARCH_BUDGET["coordinate_sweeps"], phase=f"finalist_{f_idx}_post_center")
             run_trace.extend(f_moves)
-        if not past_deadline():
+        if not search_exhausted():
             cur, st, pair_moves = paired_2swap_unjam(cur, st, domain.patches(cur["centers"]), f_rng)
             if pair_moves:
                 run_trace.extend(pair_moves)
@@ -1444,6 +1544,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         "global_optimum_certified": False,
         "infeasibility_certified": False,
         "localization_optimized": False,
+        "search_stop": search_stop(),
     }
     return winner_snap, diagnostics
 
@@ -1451,7 +1552,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
 class LocalRadiusComputer:
     """Reusable process-local covariance bank; no native FEM or filesystem writes."""
 
-    def __init__(self, root, progress=lambda **kwargs: None):
+    def __init__(self, root, progress=lambda **kwargs: None, *, ernie_fields=True):
         self.root = Path(root).resolve()
         progress(stage="loading", message="加载并校验本地前向模型", progress=.03)
         pointer_path = self.root / "results/v2/current_multiregion_bank.json"
@@ -1475,7 +1576,9 @@ class LocalRadiusComputer:
             self.centers = {k.removeprefix("centers_"): g[k] for k in g.files if k.startswith("centers_")}
             self.masks = {name: mask & eligible for name, mask in self.masks.items()}
             self.centers = {name: ids[self.masks[name][ids]] for name, ids in self.centers.items()}
-            self.hc, self.hb = h["candidate_leadfield_v_per_am"], h["reference_leadfield_v_per_am"]
+            # A search on another head rebinds every field (workflows/head_search.py): Ernie's are not read.
+            self.hc, self.hb = ((h["candidate_leadfield_v_per_am"], h["reference_leadfield_v_per_am"]) if ernie_fields
+                                else (None, None))
             self.n = int(h["dictionary_source_count"])
             self.weights, self.generation_weights = h["source_area_weights"], h["generation_area_weights"]
             self.source_xyz_mm, self.generation_xyz_mm = h["source_xyz_mm"], h["generation_xyz_mm"]
@@ -1485,9 +1588,9 @@ class LocalRadiusComputer:
         self.engine = LayoutSearchMetrics(
             self.hc[:, :self.n], self.hb[:, :self.n], self.weights,
             dictionary_xyz_mm=self.source_xyz_mm,
-        )
-        self._engines = {None: self.engine}
-        dependency_names = ["local_radius_compute.py", "area_budget_study.py", "artifacts.py", "layout_search_metrics.py", "noise_models.py",
+        ) if ernie_fields else None
+        self._engines = {None: self.engine} if ernie_fields else {}
+        dependency_names = ["__init__.py", "protocol.py", "local_radius_compute.py", "area_budget_study.py", "artifacts.py", "layout_search_metrics.py", "noise_models.py",
             "multiregion_geometry.py", "multiregion_search.py", "packing_pilot.py", "prototype_localization.py",
             "surface.py", "metrics.py", "inverse_pilot.py", "fixed64_geometry.py", "surface_admissibility.py"]
         dependencies = [self.root / "src/compact_eeg" / name for name in dependency_names]
@@ -1500,11 +1603,11 @@ class LocalRadiusComputer:
             "python": sys.version, "numpy": np.__version__, "scipy": scipy.__version__,
             "candidate_count": len(self.bank_ids), "dictionary_source_count": self.n,
             "generation_source_count": len(self.generation_xyz_mm), "noise_repetitions": 16,
-            "source_moment_am": 1e-8, "nominal_reference_snr_db": 20, "thread_limit": 2,
+            "source_moment_am": 1e-8, "nominal_reference_snr_db": noise_models.REFERENCE_SNR_DB, "thread_limit": 2,
             "minimum_chord_spacing_mm": 4, "physical_electrode_count": 64,
             "source_prior": "same frozen 4096 cortical area quadrature used for optimization",
             "evaluation_role": "model_conditional_exploration_not_new_independent_validation",
-            "optimization_objective": "min(field_relative20,sensitivity_tail)", "search_budget": SEARCH_BUDGET.copy(),
+            "optimization_objective": "min(field_relative20,sensitivity_tail)", "search_budget": copy.deepcopy(SEARCH_BUDGET),
             "formal_population_ar": False, "global_optimum_certified": False, "fem_recomputed": False,
             "limitations": ["Finite candidate bank, finite center list and bounded alternating search; no global optimum or infeasibility proof.",
                 "Approximate low-hair and periauricular coordinate ROIs are not validated anatomical hair-free or strict behind-ear masks.",
@@ -1539,7 +1642,7 @@ class LocalRadiusComputer:
 
     def _localize(self, field, layout_id, model=None, xyz=None, prior=None, noise_seed=SEED):
         engine, weights, generation = self.engine_for(model, prior) if prior is not None else (self.engine, self.weights, self.generation_weights)
-        sigma = np.sqrt(engine.reference_mean_contrast_signal_power_v2 * .01)
+        sigma = np.sqrt(engine.reference_mean_contrast_signal_power_v2 * noise_models.REFERENCE_NOISE_RATIO)
         covariance = noise_models.localization_covariance(model, xyz, field[:, :self.n], weights, sigma * sigma, 1e-8)
         return evaluate_grid_localization(field[:, :self.n], field[:, self.n:], self.source_xyz_mm, self.generation_xyz_mm,
             source_moment_am=1e-8, physical_electrode_noise_std_v=sigma,
@@ -1547,9 +1650,12 @@ class LocalRadiusComputer:
             physical_noise_covariance_v2=covariance, noise_model=noise_models.describe(model),
             expected_electrodes=int(field.shape[0]))
 
-    def compute(self, raw, progress=lambda **kwargs: None, *, enable_localization_proxy=True):
+    def compute(self, raw, progress=lambda **kwargs: None, *, enable_localization_proxy=True, time_limit_seconds=None):
+        """The search of ``raw``. ``time_limit_seconds`` (``check_time_limit``; a run option, not a request member) is
+        the wall-clock safety net, counted from here; the work budget is the search's own stop."""
         started = time.perf_counter()
-        deadline = started + float(SEARCH_BUDGET["soft_deadline_seconds"])
+        limit = check_time_limit(time_limit_seconds)
+        deadline = started + limit
         request = validate_request(raw)
         adaptive = request.get("allocation_mode") == "adaptive"
         objective_mode = request.get("objective_mode", "min")
@@ -1578,9 +1684,12 @@ class LocalRadiusComputer:
             engine=engine, use_margin_proxy=use_margin_shortlist, spacing_m=spacing_m)
         winner, diagnostics = bounded_radius_search(
             domain, engine, combinations, seed, progress,
-            deadline_monotonic=deadline, adaptive_allocation=adaptive,
+            deadline_monotonic=deadline, work_budget=int(SEARCH_BUDGET["work_budget_units"]), adaptive_allocation=adaptive,
             objective_mode=objective_mode, total_electrodes=total_electrodes,
             enable_localization_proxy=enable_localization_proxy, spacing_m=spacing_m)
+        stop = diagnostics.get("search_stop")
+        if isinstance(stop, dict):
+            stop["time_limit_seconds"] = limit  # a run member, like elapsed_seconds
         obj_desc = (
             "0.55*min(field_relative20,sensitivity_tail)+0.30*field_relative20+0.15*information_relative20"
             if objective_mode == "composite" else "min(field_relative20,sensitivity_tail)"
@@ -1600,7 +1709,7 @@ class LocalRadiusComputer:
             **({"seed_index": request["seed_index"]} if "seed_index" in request else {}),
             **({"noise_model": noise_models.describe(model), "search_seed_excludes_noise_model": True} if model and not prior else {})}
         if prior is not None:
-            prior_files = ["src/compact_eeg/workflows/data_prior.py", "src/compact_eeg/workflows/eeg_recording.py", data_prior.ATLAS_PATH]
+            prior_files = ["src/compact_eeg/workflows/__init__.py", "src/compact_eeg/workflows/data_prior.py", "src/compact_eeg/workflows/eeg_recording.py", data_prior.ATLAS_PATH]
             provenance.update(data_prior=data_prior.describe(prior), search_seed_excludes_data_prior=True,
                               source_prior="data_prior region gains on the frozen 4096 cortical area quadrature",
                               code_sha256={**provenance["code_sha256"], **{path: sha256_file(self.root / path) for path in prior_files}})
@@ -1609,6 +1718,7 @@ class LocalRadiusComputer:
             "diagnostics": {**diagnostics, "center_combinations": [list(c) for c in combinations],
                 "center_selection": center_selection}}
         if winner is None:
+            stop_last(result["diagnostics"])
             result.update(message=f"在当前候选网格、{spacing_mm}mm间距和有限搜索预算内，未构造出满足严格区域约束的{total_electrodes}点布局；这不是数学不可行证明。", elapsed_seconds=time.perf_counter() - started)
             return result
         selected = np.asarray(winner["candidate_bank_indices"], int)
@@ -1644,6 +1754,7 @@ class LocalRadiusComputer:
         result["diagnostics"].update(final=winner, field_report=field, localization_report=loc.report,
             reference_localization_report=baseline.report,
             localization_errors_mm=loc.errors_mm.tolist(), reference_localization_errors_mm=baseline.errors_mm.tolist())
+        stop_last(result["diagnostics"])
         result["elapsed_seconds"] = time.perf_counter() - started
         if any(sha256_file(self.root / p) != digest for p, digest in provenance["code_sha256"].items()):
             raise RuntimeError("Scientific source code changed during computation")
@@ -1651,4 +1762,5 @@ class LocalRadiusComputer:
 
 
 __all__ = ["LocalRadiusComputer", "RadiusDomain", "MIN_ADAPTIVE_REGION_ELECTRODES", "ELECTRODE_COUNTS", "validate_request", "search_seed",
-           "request_rois", "bounded_radius_search", "select_radius_center_combinations"]
+           "request_rois", "bounded_radius_search", "select_radius_center_combinations", "spacing_neighbours",
+           "TIME_LIMIT_SECONDS", "TIME_LIMIT_RANGE_SECONDS", "check_time_limit", "split_time_limit"]

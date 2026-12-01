@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils';
 
 export const PERSONAL_HEADS_HEADING = '个人头模（MRI）';
 export const PERSONAL_HEADS_INTRO =
-  '用本机上的 T1 加权 MRI（T2 可选）构建受试者自己的头模，再用于单次评价和跨头模研究。构建在本机运行，通常约需1小时，需要至少48 GiB可用内存和6 GiB磁盘剩余空间（建成的头模约占2 GiB）。';
+  '用本机上的 T1 加权 MRI（T2 可选）构建受试者自己的头模，再用于单次评价和跨头模研究。构建在本机运行，通常约需45分钟，需要至少48 GiB可用内存和6 GiB磁盘剩余空间（建成的头模约占2 GiB）。';
 export const PERSONAL_HEADS_PRIVACY =
   '影像和头模只保存在本工作区的 heads 文件夹中，不会离开本机；结果库中的评价记录只含得分和头模编号，不含名称或影像。';
 export const REQUIREMENTS_HEADING = '构建条件';
@@ -52,7 +52,7 @@ export const RESUME_BUILD = '继续构建';
 export const DELETE_TITLE = '删除个人头模';
 export const DELETE_MESSAGE =
   '删除该个人头模及其全部文件（影像副本、charm 输出、头模包和头皮节点表）？此操作无法撤销；您的原始影像文件不受影响，结果库中的评价记录会保留。';
-export const elapsedNote = (elapsed: string) => `已用 ${elapsed} · 通常共需约1小时`;
+export const elapsedNote = (elapsed: string) => `已用 ${elapsed} · 通常共需约45分钟`;
 export const failedStageNote = (stage: string) => `失败阶段：${stage}`;
 export const LOG_TAIL = '日志末尾（英文）';
 export const FILES_KEPT = '文件已保留，可以继续构建。';

@@ -4,8 +4,10 @@ is a fake, the service started with its lifespan, and Node's composed service ov
 ``FAKE_WORKER`` replaces ``scripts/run_local_radius_compute.py``. It reads the request on stdin, as the real worker
 does, and plays the step of ``R/fake-radius-plan.json`` for it (keyed ``<region_count>/<radius_mm>/<mode>``):
 stdout lines, a stderr text, a wait (``hold`` seconds, until it is stopped), then a result line and an exit status.
-A result echoes the request it was given unless the step is ``stale``. Both hosts run the same script with the
-same interpreter, so the records they write can be compared: ``serving`` builds the radius search with
+A result echoes the request it was given unless the step is ``stale``. Batch 3: like the real worker it takes a
+top-level ``time_limit_seconds`` (the run's time limit) off its input first, appends such an input, as read, to
+``R/fake-radius-limits.log``, and a step with ``deadline`` adds ``diagnostics.search_stop`` saying the limit cut the
+search. Both hosts run the same script with the same interpreter, so the records they write can be compared: ``serving`` builds the radius search with
 ``serve_searches=False``, Node's one worker per job. With ``--serve`` the script speaks the warm worker's protocol (a
 ``ready`` line, then per request line its step and another ``ready``; a step's non-zero status ends it), which the
 service uses for every Ernie search since batch 2 (``eeglayoutlab serve`` on such a root).
@@ -115,7 +117,12 @@ import sys
 import time
 
 
-def play(request):
+def play(payload):
+    request = dict(payload)
+    limit = request.pop('time_limit_seconds', None)
+    if limit is not None:
+        with open(os.path.join(os.getcwd(), 'fake-radius-limits.log'), 'a', encoding='utf-8') as handle:
+            handle.write(json.dumps(payload) + '\n')
     with open(os.path.join(os.getcwd(), 'fake-radius-plan.json'), encoding='utf-8') as handle:
         plan = json.load(handle)
     step = plan['%s/%s/%s' % (request['region_count'], request['radius_mm'], request['mode'])]
@@ -131,6 +138,10 @@ def play(request):
         result = step['result']
         if not step.get('stale'):
             result['request'] = request
+        if step.get('deadline'):
+            result['diagnostics'] = {'search_stop': {
+                'work_units': 1000, 'work_budget_units': 12000000, 'budget_reached': False, 'deadline_reached': True,
+                'time_limit_seconds': 135 if limit is None else limit}}
         sys.stdout.write(json.dumps({'type': 'result', 'result': result}, ensure_ascii=False) + '\n')
         sys.stdout.flush()
     return step.get('exit', 0)

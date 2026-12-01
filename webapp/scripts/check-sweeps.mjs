@@ -19,7 +19,7 @@ import * as sweeps from '../lib/sweeps.ts';
 import * as client from '../client/sweeps.ts';
 import { ApiError } from '../client/task-client.ts';
 import { translateText } from '../lib/i18n/core.ts';
-import { inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam } from '../lib/local-compute.ts';
+import { inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached } from '../lib/local-compute.ts';
 import { exactScenarioPreset, SCENARIO_PRIOR_PRESETS } from '../lib/scenario-presets.ts';
 import { comparisonLink, parseAR, REGION_COUNTS } from '../lib/lab-workflow.ts';
 import { MASK_NAMES } from '../lib/ui-language.ts';
@@ -763,6 +763,96 @@ void test('the service messages of the sweep schema and store translate to Engli
   assert.equal(translateText('布局扫描', 'en'), 'Layout sweep');
 });
 
+// --- Batch 3: the runs' time limit ---------------------------------------------------------------------------------
+
+void test('a sweep sends the viewer time limit after its settings, marks the runs it cut and links neither page for them', () => {
+  const input = sweeps.sweepInput(sweeps.sweepDraftFrom(request(16, 35)), {});
+  assert.equal(JSON.stringify(sweeps.sweepWithTimeLimit(input, 300)), JSON.stringify(input).slice(0, -1) + ',"time_limit_seconds":300}');
+  assert.deepEqual(sweeps.sweepWithTimeLimit(input, 135), input); assert.deepEqual(sweeps.sweepWithTimeLimit(input, 29), input);
+  assert.deepEqual(sweeps.sweepWithTimeLimit({ ...input, time_limit_seconds: 600 }, 135), input);
+  assert.deepEqual(sweeps.previewBody({ ...input, time_limit_seconds: 300 }), input);
+  assert.equal(sweeps.sweepTimeLimitOf(input), 135); assert.equal(sweeps.sweepTimeLimitOf({ ...input, time_limit_seconds: 300 }), 300);
+  // The service keeps the field last and names deadline_reached last in a run's summary (radius_sweep.py, radius_sweeps.py).
+  assert.match(python('src/eeglayoutlab/schemas/radius_sweep.py'), /'time_limit_seconds'/);
+  assert.match(python('src/eeglayoutlab/server/radius_sweeps.py'), /'minimum_chord_distance_mm', 'elapsed_seconds', 'deadline_reached'\)/);
+  // A cut run: completed with a summary, but its result is in no library, so neither page can open it.
+  const cut = run(0, 8, 30, 'completed', { summary: summary(0.61, { deadline_reached: true }), message: '已达到时间上限：结果为截至此时的最佳布局，未写入结果库；可提高时间上限后重新提交' });
+  const kept = run(1, 8, 35, 'completed', { summary: summary(0.62, { deadline_reached: false }) });
+  assert.deepEqual([sweeps.runDeadline(cut), sweeps.runDeadline(kept), sweeps.runDeadline(sixRuns()[0]), sweeps.runDeadline({ summary: null })], [true, false, false, false]);
+  assert.deepEqual(sweeps.runLinks(cut, 90, SWEEP), { layout: null, design: null });
+  assert.equal(sweeps.runLinks(kept, 90).layout, `/layout?id=${keyOf(1)}&ar=90`);
+  const seeds = [0, 1, 2].map(seed => ({ ...cut, index: seed, key: keyOf(seed), axes: { ...cut.axes, seed_index: seed }, summary: summary(0.6, { deadline_reached: seed === 1 }) }));
+  assert.deepEqual(sweeps.combinationLinks(sweeps.sweepCombinations(seeds)[0], 90).layouts.map(link => link.seed), [0, 2]);
+  const { SweepResultsTable } = loadUI('features/design/sweep-results-table.tsx');
+  for (const locale of ['zh-CN', 'en']) {
+    const tr = value => translateText(value, locale);
+    const html = render(SweepResultsTable, { runs: [cut, kept], input: view().input, ar: 90, sweepId: SWEEP }, locale), visible = text(html);
+    assert.equal([...html.matchAll(/data-sweep-deadline/g)].length, 1);
+    assert.match(html, /data-sweep-run="0"[\s\S]*?data-sweep-deadline[\s\S]*?data-sweep-run="1"/);
+    assert.ok(visible.includes(tr(sweeps.SWEEP_DEADLINE_MARK)), locale);
+    assert.equal([...html.matchAll(/href="\/layout\?id=/g)].length, 1);
+    // With seeds, the combination lists its cut seed with the mark.
+    const combined = render(SweepResultsTable, { runs: seeds, input: { ...view().input, seed_indices: [0, 1, 2] }, ar: 90, sweepId: SWEEP }, locale);
+    assert.match(combined, /data-sweep-seed-status="1"[\s\S]*?data-sweep-deadline/);
+    assert.equal([...combined.matchAll(/data-sweep-deadline/g)].length, 1);
+    if (locale === 'en') for (const value of [html, combined]) assert.doesNotMatch(text(value), CHINESE);
+  }
+});
+
+void test('a run the time limit cut before it built a layout is marked by its message and links neither page', () => {
+  // Batch 3 review: a cut no_layout run has no summary; the service gives it DEADLINE_MESSAGE (radius_sweeps._terminal).
+  const message = /^DEADLINE_MESSAGE = '([^']+)'$/m.exec(python('src/eeglayoutlab/jobs/kinds.py'))[1];
+  const cut = run(0, 8, 30, 'no_layout', { message });
+  const plain = run(1, 8, 35, 'no_layout', { message: '本次预算未构造出完整布局' });
+  const failed = run(2, 8, 40, 'failed', { message });
+  assert.deepEqual([cut, plain, failed].map(sweeps.runDeadline), [true, false, false]);
+  assert.deepEqual(sweeps.runLinks(cut, 90, SWEEP), { layout: null, design: null });
+  assert.deepEqual(sweeps.runLinks(plain, 90), { layout: null, design: `/design?saved=${keyOf(1)}&ar=90` });
+  const { SweepResultsTable } = loadUI('features/design/sweep-results-table.tsx');
+  for (const locale of ['zh-CN', 'en']) {
+    const html = render(SweepResultsTable, { runs: [cut, plain], input: view().input, ar: 90, sweepId: SWEEP }, locale);
+    assert.match(html, /data-sweep-run="0"[\s\S]*?data-sweep-deadline[\s\S]*?data-sweep-run="1"/);
+    assert.equal([...html.matchAll(/data-sweep-deadline/g)].length, 1);
+    assert.equal([...html.matchAll(/href="\/design\?saved=/g)].length, 1);
+    assert.ok(!html.includes(`saved=${keyOf(0)}`));
+    if (locale === 'en') assert.doesNotMatch(text(html), CHINESE);
+  }
+});
+
+void test('the sweep form and the run panel show the viewer time limit, and the detail shows a sweep limit, in both languages', () => {
+  const { SweepDraftForm, SweepDetail, TIME_LIMIT_DETAIL } = loadUI('features/design/sweep-section.tsx');
+  const panel = loadUI('components/local-compute-panel.tsx');
+  const control = { limit: 300, text: '300', change() {}, settle() {} };
+  for (const locale of ['zh-CN', 'en']) {
+    const tr = value => translateText(value, locale);
+    const form = render(SweepDraftForm, { controller: draftController(), busy: false, disabled: false, onCreate() {}, timeLimit: control }, locale);
+    assert.match(form, /data-sweep-time-limit="300"/);
+    const field = form.match(/<input id="sweep-time-limit"[^>]*>/)[0];
+    for (const attribute of ['type="number"', 'min="30"', 'max="900"', 'step="5"', 'value="300"', 'data-time-limit="300"']) assert.ok(field.includes(attribute), attribute);
+    for (const value of [panel.TIME_LIMIT_LABEL, panel.TIME_LIMIT_HINT, sweeps.SWEEP_TIME_LIMIT_NOTE]) assert.ok(text(form).includes(tr(value)), `${locale} ${value}`);
+    assert.doesNotMatch(render(SweepDraftForm, { controller: draftController(), busy: false, disabled: false, onCreate() {} }, locale), /time-limit/);
+    // A value the field refuses is marked, and the last valid limit stays.
+    const typed = render(panel.TimeLimitField, { id: 'local-compute-time-limit', control: { ...control, text: '12' } }, locale);
+    const typedField = typed.match(/<input id="local-compute-time-limit"[^>]*>/)[0];
+    for (const attribute of ['value="12"', 'data-time-limit="300"', 'aria-invalid="true"']) assert.ok(typedField.includes(attribute), attribute);
+    const detail = name => render(SweepDetail, { sweep: view('completed', name ? { input: { ...view().input, time_limit_seconds: 300 } } : {}), ar: 90, busy: false,
+      disabled: false, connection: 'connected', onCancel() {}, onResume() {}, onDelete() {}, onReload() {}, onClose() {} }, locale);
+    assert.match(detail(true), /data-sweep-time-limit="300">300</); assert.match(detail(false), /data-sweep-time-limit="135">135</);
+    assert.ok(text(detail(true)).includes(tr(TIME_LIMIT_DETAIL)), locale);
+    if (locale === 'en') for (const value of [form, typed, detail(true)]) assert.doesNotMatch(text(value), CHINESE);
+  }
+  // The panel's texts and the service's messages about the limit translate fully.
+  const service = [constants('src/eeglayoutlab/jobs/kinds.py').DEADLINE_MESSAGE, constants('src/eeglayoutlab/jobs/queue.py').VIEW_DEADLINE_UNSAVED,
+    constants('src/eeglayoutlab/schemas/radius_search.py').TIME_LIMIT];
+  assert.equal(service.filter(Boolean).length, 3);
+  for (const value of [panel.PANEL_LIMITS, panel.PANEL_DEADLINE, panel.TIME_LIMIT_LABEL, panel.TIME_LIMIT_HINT, sweeps.SWEEP_DEADLINE_MARK, sweeps.SWEEP_TIME_LIMIT_NOTE,
+    TIME_LIMIT_DETAIL, ...service]) {
+    assert.doesNotMatch(translateText(value, 'en'), CHINESE, value); assert.equal(translateText(value, 'zh-CN'), value);
+  }
+  assert.equal(translateText(panel.TIME_LIMIT_LABEL, 'en'), 'Time limit (s)');
+  assert.ok(!panel.PANEL_LIMITS.includes('180'));
+});
+
 void test('the client sends the session token on every write, checks what the service answers and refuses a malformed id', async t => {
   const requests = [];
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -829,7 +919,7 @@ async function designController(t, search) {
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
+      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
       apiJson, readLibraryRecord: async () => { throw new Error('Unexpected record read'); }, saveRecordLabel: async () => { throw new Error('Unexpected record label'); }, ...spacing,
     },
     globals: { window: { location: { search }, matchMedia: () => ({ matches: false }), history: { replaceState: (_state, _title, href) => history.push(href) } } },

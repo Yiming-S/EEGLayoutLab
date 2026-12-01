@@ -137,7 +137,7 @@ def test_scenario_tables_are_checked_before_any_forward_computation(repository, 
             config.write_text(json.dumps(changed))
         else:
             publish(repository, scenario, 1)
-    monkeypatch.setattr(design_evaluation, "load_bank", lambda root: ({}, {"sha256": "b" * 64}, {}))
+    monkeypatch.setattr(design_evaluation, "load_bank", lambda root, **_: ({}, {"sha256": "b" * 64}, {}))
     for name in ("table_field", "native_field", "ernie_projection", "head_space", "scenario_fields"):
         monkeypatch.setattr(design_evaluation, name, lambda *a, **k: pytest.fail("forward computation before the table check"))
     expected = {(): "skull_x2 的头皮节点表尚未预计算", ("skull_x2",): "名义头皮节点表", (None,): "skull_x2 的头皮节点表尚未预计算",

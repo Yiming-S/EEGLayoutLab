@@ -181,7 +181,9 @@ def number_to_string(value: float) -> str:
 
 
 def _number_to_string_slow(value: float) -> str:
-    """``number_to_string`` for every value, through ``Decimal``."""
+    """``number_to_string`` for every value, through ``Decimal``. A float subclass (``numpy.float64``) is written as
+    its double; anything else that is not an ``int`` or a ``float`` (``numpy.float32``, ``numpy.int64``, ``Decimal``)
+    raises ``TypeError``."""
     if isinstance(value, bool):
         raise TypeError('bool is not a number')
     if isinstance(value, int):
@@ -189,6 +191,10 @@ def _number_to_string_slow(value: float) -> str:
             value = float(value)
         except OverflowError:
             return 'null'
+    elif isinstance(value, float):
+        value = float(value)  # a float subclass (numpy.float64), whose repr() is not the shortest decimal
+    else:
+        raise TypeError(f'not a number: {type(value).__name__}')
     if not math.isfinite(value):
         return 'null'
     if value == 0:

@@ -1,9 +1,11 @@
 """Interpreter identity for cache keys: Node's ``runtime/python-fingerprint.mjs``.
 
-Keys made on macOS before the fingerprint existed keep their format, so it is added only on other platforms:
-a result computed on the Mac is never reused on the Linux server, and a numpy or SciPy upgrade there yields new
-keys. The value is memoized per interpreter string for the life of the process, as in Node, so an upgrade in
-place is seen only after a restart.
+The fingerprint (``{machine, numpy, python, scipy, system}`` of the interpreter) is the ``runtime`` member of the
+design, editor, signal-reception v2, radius and head-search identities, so a result computed on one machine is never
+reused on another, and a Python, numpy or SciPy upgrade yields new keys. Node leaves it out on macOS, where its keys
+predate the fingerprint; since optimization batch 3 Python adds it on every platform (a departure from the frozen
+Node host, whose rule the parity tests restore). The value is memoized per interpreter string for the life of the
+process, as in Node, so an upgrade in place is seen only after a restart.
 """
 from __future__ import annotations
 
@@ -133,6 +135,7 @@ def python_fingerprint(python: str, run: Optional[Callable[[str, list[str]], str
     return _memo[python]
 
 
-def runtime_identity(python: str, platform: str = sys.platform) -> Any:
-    """The ``runtime`` member of a cache identity, or ``None`` on macOS, where legacy keys must stay unchanged."""
-    return None if platform == 'darwin' else python_fingerprint(python)
+def runtime_identity(python: str) -> Any:
+    """The ``runtime`` member of a cache identity: the interpreter's fingerprint, on every platform (batch 3; Node's
+    ``runtimeIdentity`` gives none on macOS)."""
+    return python_fingerprint(python)

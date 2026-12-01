@@ -6,8 +6,9 @@ without a data prior, with one slot per electrode. Here, on an editor root (``ed
 added (``k_parents``): the parents listing (64-electrode rows and their order unchanged), the context (Node's checks,
 then the slot count against the parent), the result check of a preparation (one original index per parent point),
 the records, a real worker process on the stand-in worker, and the routes: listing, preparation, evaluation, the
-records, refusals with their messages and a project entry of a K edit. The 64-electrode behaviour is Node's and is
-compared with Node in test_editor.py and test_compute_routes.py.
+records, refusals with their messages and a project entry of a K edit; and the parent digest of a K parent searched at
+10 mm, whose projection carries its spacing (batch 3). The 64-electrode behaviour is Node's and is compared with Node
+in test_editor.py and test_compute_routes.py.
 """
 from __future__ import annotations
 
@@ -27,12 +28,12 @@ from eeglayoutlab.jobs.editor import (  # noqa: E402
     EditorJobs, parent_electrode_count,
 )
 from eeglayoutlab.jobs.editor_records import (  # noqa: E402
-    EditorResultError, parents as editor_parents, records as editor_records, validate_editor_result,
+    EditorResultError, parent_layout, parent_layout_digest, parents as editor_parents, records as editor_records,
+    validate_editor_result,
 )
 from eeglayoutlab.jobs.library import Library  # noqa: E402
 from eeglayoutlab.jobs.radius import RadiusCache  # noqa: E402
 from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
-from eeglayoutlab.schemas import jsjson  # noqa: E402
 from eeglayoutlab.schemas.radius_search import normalize_request  # noqa: E402
 
 from .design_support import done  # noqa: E402
@@ -41,7 +42,7 @@ from .editor_support import (  # noqa: E402
     worker_root,
 )
 from .key_parity_support import PRIOR, SPATIAL  # noqa: E402
-from .library_support import grid, write_cache  # noqa: E402
+from .library_support import SPACING_GRID, grid, write_cache  # noqa: E402
 
 # The K-electrode radius caches by name: the request (normalized here) and whether the layout has region patches.
 K_REQUESTS: dict[str, dict] = {
@@ -118,7 +119,7 @@ def k_root(tmp_path_factory):
     ids = {**built['ids'], **k_parents(built['tree'])}
     records = parent_records(built['root'], ids, 'python3')
     return {**built, 'ids': ids, 'before': before, 'records': records,
-            'digests': {name: None if record is None else jsjson.sha256_hex(record)
+            'digests': {name: None if record is None else parent_layout_digest(record)
                         for name, record in records.items()}}
 
 
@@ -204,6 +205,36 @@ def _k_prepared(request: dict, record: dict, count: int, **members: Any) -> dict
     return result
 
 
+def test_a_k_parent_at_10_mm_carries_its_spacing_in_its_parent_digest(tmp_path):
+    """Batch 3 (decision 3): the parent digest's projection holds the parent's effective minimum spacing. A K8 parent
+    searched at 10 mm and the same layout at the default 4 mm (points 12 mm apart) differ in it (and their ids) alone;
+    the context's digest is the projection's, and a digest of the 10 mm layout at 4 mm is a changed parent."""
+    built = editor_root(tmp_path / 'editor')
+    tree = built['tree']
+    radius = RadiusCache(tree, 'python3')
+    code, provenance = radius.get_identity(), _provenance(Path(tree))
+    ids = {}
+    for name, extra in (('k8-10mm', {'min_spacing_mm': 10}), ('k8-4mm', {})):
+        request = normalize_request({**K_REQUESTS['k8'], **extra})
+        ids[name] = radius.identity_for(request, code)[1]
+        result = k_result(request, provenance, True)
+        result['layout']['xyzMm'] = [list(point) for point in SPACING_GRID[:8]]
+        write_cache(Path(tree), ids[name], request, result, '2026-11-30T09:00:00Z')
+    records = parent_records(built['root'], ids, 'python3')
+    spaced, plain = records['k8-10mm'], records['k8-4mm']
+    assert spaced['request']['min_spacing_mm'] == 10 and 'min_spacing_mm' not in plain['request']
+    assert parent_layout(spaced)['spacing_mm'] == 10 and parent_layout(plain)['spacing_mm'] == 4
+    assert parent_layout(spaced) == {**parent_layout(plain), 'id': ids['k8-10mm'], 'spacing_mm': 10}
+    assert parent_layout_digest(spaced) != parent_layout_digest(plain)
+    service = _service(built)
+    digest = parent_layout_digest(spaced)
+    assert _context(service, prepare(ids['k8-10mm']))['parent_digest'] == digest
+    assert _context(service, evaluate(ids['k8-10mm'], digest, 8))['parent_digest'] == digest
+    at_four = parent_layout_digest({**spaced, 'request': {**spaced['request'], 'min_spacing_mm': 4}})
+    with pytest.raises(EditorContextError, match=PARENT_CHANGED):
+        _context(service, evaluate(ids['k8-10mm'], at_four, 8))
+
+
 def test_a_k_preparation_has_one_original_index_per_parent_point(k_root):
     ids, records = k_root['ids'], k_root['records']
     for name in K_LISTED:
@@ -248,8 +279,8 @@ def test_a_worker_prepares_and_evaluates_a_k_parent_and_its_edit_is_an_editor_re
             assert job.status == 'completed', job.message
             assert job.result['original_indices'] == list(range(16)) and job.result['parent'] == records['k16']
             assert [len(region['bank_indices']) for region in job.result['regions']] == [8, 8]
-            assert service.view(job)['parent_digest'] == jsjson.sha256_hex(records['k16'])
-            request = evaluate(ids['k16'], jsjson.sha256_hex(records['k16']), 16, (3, 12))
+            assert service.view(job)['parent_digest'] == parent_layout_digest(records['k16'])
+            request = evaluate(ids['k16'], parent_layout_digest(records['k16']), 16, (3, 12))
             second = await service.submit(request)
             await done(service)
             job = service.jobs[second['job']['id']]
@@ -279,7 +310,7 @@ def test_the_routes_list_prepare_evaluate_and_save_a_k_edit(tmp_path):
 
     built = editor_compute_root(tmp_path / 'editor')
     root, ids = Path(built['root']), {**built['ids'], **k_parents(built['root'])}
-    digests = {name: jsjson.sha256_hex(record) for name, record in
+    digests = {name: parent_layout_digest(record) for name, record in
                parent_records(str(root), ids, sys.executable, {}).items() if record is not None}
     workspace = tmp_path / 'workspace'
     workspace.mkdir()

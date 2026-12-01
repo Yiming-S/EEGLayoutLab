@@ -54,7 +54,7 @@ _ALLOWED_OPTIONS: dict[str, frozenset[str]] = {
         'design', 'radius', 'seed', 'action', 'noise', 'conductivity', 'head',
         'robustness', 'data-prior', 'min-spacing', 'out-dir', 'root', 'python',
     }),
-    'search': frozenset({'data-prior', 'out-dir', 'root', 'python', *SEARCH_INLINE_OPTIONS}),
+    'search': frozenset({'data-prior', 'out-dir', 'root', 'python', 'time-limit', *SEARCH_INLINE_OPTIONS}),
     'eeg-summary': frozenset({'band', 'epoch', 'label', 'out-dir', 'root', 'python'}),
     'prior': frozenset({'out', 'root', 'python'}),
     'channels': frozenset({'test', 'prior', 'counts', 'draws', 'seed', 'figure', 'out'}),
@@ -111,13 +111,17 @@ HELP = """EEGLayoutLab command line
       --min-spacing is the layout's minimum electrode spacing in mm (default 4), which the
       coordinates, their offsets and the cross-head screen (three quarters of it) keep.
 
-  eeglayoutlab search REQUEST.json... [--data-prior PRIOR.json] --out-dir DIR
+  eeglayoutlab search REQUEST.json... [--data-prior PRIOR.json] [--time-limit SECONDS] --out-dir DIR
   eeglayoutlab search --regions 1|2|3|4|6 --radius MM --mode whole_surface|low_hair|preset
       [--masks CODE,...] [--electrodes 8|12|16|24|32|48|64] [--allocation balanced|adaptive]
       [--objective default|composite]
       [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
-      [--min-spacing 4|6|8|10|12] [--seed-index N] [--head HEAD_ID] [--data-prior PRIOR.json] --out-dir DIR
+      [--min-spacing 4|6|8|10|12] [--seed-index N] [--head HEAD_ID] [--data-prior PRIOR.json]
+      [--time-limit SECONDS] --out-dir DIR
       Search a layout for a region count and radius, as /api/local-compute does.
+      --time-limit SECONDS  wall-clock safety net of each search, 30–900 (default 135); the search
+      itself stops at a fixed work budget. A search the limit cuts first is flagged deadline_reached,
+      depends on this machine, and is reported with a warning (exit status 0).
       --min-spacing is the minimum electrode spacing in mm (default 4); a request whose regions
       cannot hold its electrodes at that spacing is refused before the search starts.
       --seed-index N  search seed and localization noise stream, 0–9 (default 0, the results of before).
@@ -204,6 +208,7 @@ def add_commands(commands: Any) -> None:
     search.add_argument('--seed-index', metavar='N')
     search.add_argument('--head', metavar='HEAD_ID')
     search.add_argument('--data-prior', metavar='PRIOR.json')
+    search.add_argument('--time-limit', metavar='SECONDS')
     search.add_argument('--root', metavar='DIR')
     search.add_argument('--python', metavar='PATH')
     search.add_argument('--out-dir', metavar='DIR')

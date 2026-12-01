@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from compact_eeg.artifacts import atomic_write_json, sha256_file, semantic_id
 from compact_eeg.forward_pilot import write_npz_once
 from compact_eeg.cortical_fem import FixedMeshLeadfield
+from compact_eeg.workflows.scalp_node_table import GAUGE_NODE_ONE_BASED
 
 
 def load_head():
@@ -48,6 +49,7 @@ def main():
         model = FixedMeshLeadfield(mesh, cond, vertices, triangles, mapping,
             np.vstack([arrays["source_xyz_mm"], arrays["generation_xyz_mm"]]),
             np.vstack([arrays["source_normals"], arrays["generation_normals"]]),
+            gauge_node=GAUGE_NODE_ONE_BASED,
             progress=lambda stage, **kw: print(json.dumps({"stage": stage, **kw}), flush=True))
         projection = model.project(arrays["reference_coordinates_requested_mm"])
         n = len(arrays["source_xyz_mm"])

@@ -28,7 +28,10 @@ from eeglayoutlab.schemas.radius_search import in_catalog_order, normalize_reque
 
 ROOT = Path(__file__).resolve().parents[2]
 VARIANTS = FORMATS.get('radius-search', [])
-MESSAGES = {value for name, value in vars(radius_search).items() if name.isupper() and isinstance(value, str)}
+# Batch 3: the run option's member name and message are no request's (the radius-search format refuses the member as
+# an unknown field; the submission format gives TIME_LIMIT, test_radius_time_limit.py).
+MESSAGES = {value for name, value in vars(radius_search).items() if name.isupper() and isinstance(value, str)} - {
+    radius_search.TIME_LIMIT_MEMBER, radius_search.TIME_LIMIT}
 # Plan 0005 slice 9: the message of a min_spacing_mm both refuse, which Node gives as an unknown field.
 SPACING_REFUSED = {variant['name']: radius_search.SPACING_VALUE for variant in VARIANTS
                    if variant['name'].startswith('min-spacing-') and variant['name'].endswith('-refused')}

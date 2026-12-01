@@ -52,7 +52,7 @@ from eeglayoutlab.schemas.source_reception import REGION_DEFINITION, SOURCE_REGI
 
 from .design_support import CLOCK, SETTLE, TIMEOUT_CASE_MS, _progress_lines, _stderr_chunks
 from .editor_support import editor_root
-from .key_parity_support import NODE_ENV
+from .key_parity_support import NODE_ENV, under_node_rules
 from .library_support import write
 from .radius_support import FakeChild, PinnedClock, PinnedIds, Spawner, b64, line, until
 
@@ -1108,6 +1108,7 @@ class ReceptionCases:
             self._services[id] = service
         return service, described
 
+    @under_node_rules
     def run(self, case: dict) -> dict:
         outcome: dict[str, Any] = {'id': case['id'], 'ok': False}
         try:

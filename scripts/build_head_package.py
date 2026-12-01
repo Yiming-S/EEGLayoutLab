@@ -26,8 +26,10 @@ root is refused; link it under the root instead.
 
 The scalp-node table is built afterwards with
 ``scripts/build_scalp_node_table.py --head <head-id> --jobs 3 --execute`` (about 10 GiB per worker, so about
-30 GiB; every published head was built with 3 workers and ``--block-size 8``), for a personal head with
-``--repository-root P``.
+30 GiB), for a personal head with ``--repository-root P``. A head's table is built by source reciprocity by
+default (one solve per cortical source and ``--block-size 16``; ixi230 took 5 minutes with 1 worker); every head
+table published before that method was built with node loads (``--method node-loads``), 3 workers and
+``--block-size 8``.
 
 With ``--package-root P`` (an existing directory) the package is written to ``P/results/v2/heads/<id>/``, charm
 works in ``P/charm`` instead of ``R/data/external/heads/<id>``, and package.json names the m2m folder and mesh by
@@ -76,6 +78,11 @@ SAME_STAGE_CODE = {"scripts/build_head_package.py": frozenset({
     "f19914806fb2c40a5885838834ddd4e5b15afa5ccc26bbae16436a4a862e611e",  # 0.2.0: recorded input paths with links followed
     "959eb642cf62907ef9315dc6820917ace9656bde5d83de5bdb12234f40fcc01c",  # input aliases and preflight only; same stage arrays
     "4be1d2920c0c2e8ab4aa72921671e08dbb6b3e7a1b9960e957a337e7cd3a62d0",  # --package-root and the scans preview only; same stage arrays
+    "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",  # batch 3: docstring (table method) and this list only
+}), "src/compact_eeg/workflows/scalp_node_table.py": frozenset({
+    # Batch 3: project() delegates to SurfaceProjector (the same bits), and the table builder gained source reciprocity;
+    # the mapping stage's projection (head_package.map_points) is unchanged.
+    "e6a44b44ab137ed1c35f95f8e451a8a5087974c1b2f6e08d914ebe1c8532da37",
 })}
 CHARM_LABELS = Path("label_prep/tissue_labeling_upsampled.nii.gz")  # written after the MNI warps
 PERSONAL_PREFIX = "personal-"

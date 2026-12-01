@@ -517,7 +517,8 @@ def test_design_preparation_retains_both_original_projection_paths(frozen, monke
         data["_surface_faces"], None, frozen["head"]))
     models = []
     class Model:
-        def __init__(self, *args, progress):
+        def __init__(self, *args, gauge_node, progress):
+            assert gauge_node == 122743  # the Ernie gauge, now always named by design_evaluation (batch 3)
             self.progress = progress
             self.timings = {"source_operator_seconds": 1., "factorization_seconds": 1.}
             self.source_qa = {"fallback_distance_mm": {"maximum": 0.},

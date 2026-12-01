@@ -66,6 +66,12 @@ pending tasks stays (429). Deliberate differences:
   (operations/reconciliation.mjs, check-reconciliation.mjs).
 - A submit whose write fails takes its new receipt back, so the refused request never runs later.
 - Leftover temporaries of an interrupted write (``queue.json.<uuid>.tmp``) are removed at startup.
+- Batch 3: a queued radius receipt keeps the run options of its submission as ``run`` (``{"time_limit_seconds": L}``,
+  only for a non-default limit; the adapter's prepared ``run``), checked when the file is loaded and given back to the
+  adapter's prepared value at dispatch; the request and the key never hold it. A later submission of a key already
+  queued or running joins that task, whose limit stands. A radius job the time limit cut ends with
+  ``kinds.DEADLINE_MESSAGE`` and is never published, so its receipt is not reused as the cached receipt of its key, and
+  once its job is gone its view is ``failed`` with ``VIEW_DEADLINE_UNSAVED``.
 """
 from __future__ import annotations
 
@@ -88,7 +94,7 @@ from ..schemas import jsjson
 from . import nodepath, records
 from .annotations import ANNOTATION_LIMITS
 from .identity import UNDEFINED, js_truthy
-from .kinds import Adapter, resolve
+from .kinds import DEADLINE_MESSAGE, RUN_MEMBERS, Adapter, deadline_flagged, resolve
 
 __all__ = [
     'QUEUE_FILE', 'QUEUE_SCHEMA', 'STATUSES', 'PENDING', 'RECEIPT_LIMITS', 'MAX_QUEUED', 'STATS_JOBS',
@@ -120,6 +126,8 @@ INTERRUPTED_MESSAGE = '服务重启中断了计算，可重新提交'
 DISPATCH_KEY_CHANGED = '排队后模型或代码已更新，请重新提交'
 VIEW_KEY_CHANGED = '模型或代码已更新，请重新提交'
 VIEW_CACHE_MISSING = '计算记录无法读取，请重新提交'
+# Batch 3 (Python only): the view of a radius receipt whose result the time limit cut, once its job is gone.
+VIEW_DEADLINE_UNSAVED = '该结果因达到时间上限未保存，请提高时间上限后重新提交'
 NO_RESULT = '计算进程未返回结果'
 START_WITHOUT_JOB = '计算资源被其他进程占用，请重新提交'
 UNAVAILABLE = '计算队列不可用，请稍后重试'
@@ -405,7 +413,25 @@ def _check_task(task: Any, number: int, sequence: int) -> dict:
     refs = task.get('annotation_refs', [])
     if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
         raise ValueError(f'{where} has invalid annotation_refs')
+    if 'run' in task:
+        task['run'] = _check_run(task['run'], where)
     return task
+
+
+def _check_run(run: Any, where: str) -> dict:
+    """Batch 3: a receipt's ``run``, the non-default run options of its submission: an object with
+    ``time_limit_seconds`` alone, an integer from 30 to 900 other than the default 135 (as an ``int``)."""
+    if not isinstance(run, dict) or not run or any(name not in RUN_MEMBERS for name in run):
+        raise ValueError(f'{where} has an invalid run')
+    # Imported here: the radius-search format needs Pydantic; only the service, which has it, writes a run.
+    from ..schemas.radius_search import time_limit_or_none
+    try:
+        limit = time_limit_or_none(run.get('time_limit_seconds'))
+    except ValueError:
+        limit = None
+    if limit is None:
+        raise ValueError(f'{where} has an invalid run')
+    return {'time_limit_seconds': limit}
 
 
 def _check_state(value: Any) -> tuple[int, list[dict], Optional[str]]:
@@ -805,7 +831,9 @@ class WorkspaceQueue:
                 return {**task_view(task), 'status': 'failed', 'message': VIEW_KEY_CHANGED, 'result': None}
             cached = await adapter.lookup(prepared)
             if not js_truthy(cached.get('hit')):
-                return {**task_view(task), 'status': 'failed', 'message': VIEW_CACHE_MISSING, 'result': None}
+                # Batch 3: a result the time limit cut was never saved; the person can raise the limit.
+                missing = VIEW_DEADLINE_UNSAVED if task.get('message') == DEADLINE_MESSAGE else VIEW_CACHE_MISSING
+                return {**task_view(task), 'status': 'failed', 'message': missing, 'result': None}
             value = cached['job']
         position = (sum(1 for item in self.tasks if item['status'] == 'queued' and item['sequence'] <= task['sequence'])
                     if task['status'] == 'queued' else 0)
@@ -815,6 +843,10 @@ class WorkspaceQueue:
         combined['cached'] = js_truthy(task.get('cached')) or js_truthy(value.get('cached'))
         combined['queue_position'] = position
         message = task.get('message')
+        if message == DEADLINE_MESSAGE and 'result' in value and not deadline_flagged(value['result']):
+            # Batch 3: the cut result is gone and the key's stored result is shown; that result's message applies. A
+            # view without a result (the status list) keeps the receipt's message.
+            message = None
         if task['status'] == 'queued':
             combined['message'] = QUEUED_MESSAGE
         elif js_truthy(message):
@@ -908,16 +940,24 @@ class WorkspaceQueue:
     def _receipt(self, kind: str, prepared: dict, status: str) -> dict:
         """``receipt()``: the finished receipt of this kind, key and status, or a new one appended to the FIFO."""
         if status in DONE:
-            same = next((task for task in self.tasks if task['kind'] == kind and task['key'] == prepared['key']
-                         and task['status'] == status), None)
+            same = self._done_receipt(kind, prepared['key'], status)
             if same is not None:
                 return same
         self.sequence += 1
         task = {'id': str(uuid.uuid4()), 'sequence': self.sequence, 'kind': kind, 'key': prepared['key'],
                 'request': prepared['request'], 'status': status, 'created_at': iso(self.now()), 'progress': 0,
                 'cached': False, 'catalog': receipt_catalog(kind, prepared)}
+        if status == 'queued' and js_truthy(prepared.get('run')):
+            # Batch 3: the run options of a radius submission, given back to the adapter at dispatch.
+            task['run'] = dict(prepared['run'])
         self.tasks.append(task)
         return task
+
+    def _done_receipt(self, kind: str, key: Any, status: str) -> Optional[dict]:
+        """The first receipt of this kind, key and finished status, which a cache hit reuses; batch 3: never one whose
+        radius result the time limit cut (it holds no stored result)."""
+        return next((task for task in self.tasks if task['kind'] == kind and task['key'] == key
+                     and task['status'] == status and task.get('message') != DEADLINE_MESSAGE), None)
 
     async def _annotation_for(self, prepared: dict, task: Optional[dict], accept: Callable[[], None]) -> Any:
         """``annotationFor``: the electrode-name variant a design submission carries, created at most once per
@@ -974,8 +1014,7 @@ class WorkspaceQueue:
             if js_truthy(ready.get('hit')):
                 job = ready['job']
                 status = job.get('status')
-                previous = next((task for task in self.tasks if task['kind'] == kind
-                                 and task['key'] == prepared['key'] and task['status'] == status), None)
+                previous = self._done_receipt(kind, prepared['key'], status)
                 annotation = await self._annotation_for(prepared, previous, lambda: accept(prepared))
                 accept(prepared)
                 self._check_open()
@@ -1130,6 +1169,9 @@ class WorkspaceQueue:
                 return changed
             if prepared['key'] != next_task['key']:
                 raise _Failure(DISPATCH_KEY_CHANGED)
+            if js_truthy(next_task.get('run')):
+                # Batch 3: the stored request has no run options; the receipt's run goes with it to the service.
+                prepared['run'] = dict(next_task['run'])
             if self._contended():
                 return changed
             # Persist the spawn intent before launching a subprocess.

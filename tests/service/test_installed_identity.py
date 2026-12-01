@@ -10,8 +10,8 @@ package from ``installed_support.fake_prefix``:
   closure only (U16, sorted with ``nodepath.js_sort``), and ``METADATA`` / ``llvmlite`` ``PKG-INFO`` under the
   running interpreter's ``lib/pythonX.Y/site-packages``;
 - environment rows enter D only when in the installed form and ``python`` is ``<real P>/bin/python`` (not with
-  ``EEG_COMPUTE_PYTHON``, an explicit interpreter, a managed runtime, or another R), and are present on darwin
-  even though ``runtime`` fingerprint is ``None``;
+  ``EEG_COMPUTE_PYTHON``, an explicit interpreter, a managed runtime, or another R), beside the ``runtime``
+  fingerprint, which since optimization batch 3 enters on darwin too;
 - changing ``numpy`` ``METADATA`` or a closure ``conda-meta`` record changes D, E, V2 and St keys, while changing
   or adding records outside the closure (``eeglayoutlab``'s own record or service-only packages) leaves all four
   keys unchanged.
@@ -26,6 +26,7 @@ import sys
 import pytest
 
 from eeglayoutlab.jobs import nodefs, nodepath
+from eeglayoutlab.jobs.fingerprint import runtime_identity
 from eeglayoutlab.jobs.identity import IdentityError, _environment_rows, design_context
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.runtime import installed_environment, runtime_config
@@ -150,8 +151,7 @@ def test_installed_integrity_containment_and_override_precedence(tmp_path):
 
     env_rows = [k for k in ctx.identity['digests'] if k.startswith('environment:')]
     assert env_rows == _expected_environment_rows()
-    if sys.platform == 'darwin':
-        assert 'runtime' not in ctx.identity
+    assert ctx.identity['runtime'] == runtime_identity(cfg.native_python)  # on every platform (batch 3)
 
     # Through a linked prefix spelling, keys and rows match the real prefix identically.
     (tmp_path / 'linked-P').symlink_to(prefix.path)

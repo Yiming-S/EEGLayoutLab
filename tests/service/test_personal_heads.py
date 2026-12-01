@@ -197,9 +197,15 @@ if MODE == 'builder':
 step = cfg.get('table', {})
 root, head = option('--repository-root'), option('--head')
 emit(stage='plan', vertices=30, output=root)
-emit(stage='start', vertices=30, jobs=3, staging=os.path.join(root, 'results', 'v2', 'heads', head, 'table', '.staging-x'))
-for shard, completed, total in step.get('nodes', [[0, 10, 10], [1, 10, 10], [2, 10, 10]]):
-    sys.stdout.write('[worker %d] ' % shard + json.dumps({'shard': shard, 'stage': 'nodes', 'completed': completed,
+staging = os.path.join(root, 'results', 'v2', 'heads', head, 'table', '.staging-x')
+if 'nodes' in step:  # a node-load build: one load per table node
+    emit(stage='start', vertices=30, jobs=3, method='node-loads', staging=staging)
+    lines = [['nodes', *line] for line in step['nodes']]
+else:  # the reciprocal build the service asks for: one solve per source
+    emit(stage='start', vertices=30, jobs=3, method=option('--method'), sources=4352, staging=staging)
+    lines = [['sources', *line] for line in step.get('sources', [[0, 1456, 1456], [1, 1456, 1456], [2, 1440, 1440]])]
+for stage, shard, completed, total in lines:
+    sys.stdout.write('[worker %d] ' % shard + json.dumps({'shard': shard, 'stage': stage, 'completed': completed,
                                                          'total': total}) + '\n')
     sys.stdout.flush()
 if step.get('wait'):
@@ -758,7 +764,7 @@ def package_calls(bench: Bench) -> list[list[str]]:
 
 def test_a_build_runs_its_stages_in_order_and_verifies_the_head(tmp_path):
     bench = Bench(tmp_path, {'package': {'markers': [m[0] for m in service_module.CHARM_MARKERS[:5]], 'wait': 'go'},
-                             'table': {'nodes': [[0, 4, 10], [1, 6, 10], [2, 0, 10]], 'wait': 'table-go'}})
+                             'table': {'sources': [[0, 1088, 1456], [1, 1088, 1456], [2, 0, 1440]], 'wait': 'table-go'}})
 
     async def scenario():
         service = bench.service()
@@ -775,10 +781,10 @@ def test_a_build_runs_its_stages_in_order_and_verifies_the_head(tmp_path):
         assert found['log_tail'].startswith('--- attempt 1: package')
         bench.touch('go')
         found = await settle(service, id, ('running',), samples,
-                             lambda h: h['build']['stage'] == 'table' and h['build']['step'] == 'nodes'
-                             and h['build']['step_detail']['completed'] == 10)
-        assert found['head']['build']['step_detail'] == {'completed': 10, 'total': 30}
-        assert found['head']['build']['stage_progress'] == 1 / 3
+                             lambda h: h['build']['stage'] == 'table' and h['build']['step'] == 'source_solves'
+                             and h['build']['step_detail']['completed'] == 2176)
+        assert found['head']['build']['step_detail'] == {'completed': 2176, 'total': 4352}
+        assert found['head']['build']['stage_progress'] == 0.5
         bench.touch('table-go')
         found = await settle(service, id, ('ready', 'failed'), samples)
         ready = found['head']
@@ -807,7 +813,8 @@ def test_a_build_runs_its_stages_in_order_and_verifies_the_head(tmp_path):
                          '--t1', f'{folder}/inputs/t1.nii.gz', '--t2', f'{folder}/inputs/t2.nii',
                          '--dataset', 'personal MRI', '--subject', id]
         assert package == check + ['--execute']
-        assert table == ['--repository-root', folder, '--head', id, '--jobs', '3', '--block-size', '8', '--execute']
+        assert table == ['--repository-root', folder, '--head', id, '--jobs', '3', '--block-size', '16',
+                         '--method', 'source-reciprocity', '--execute']
         # Ready heads are immutable; the lock is released; the record names no absolute path.
         assert (await put_scan(service, id, 't2', nifti1()))[1]['error'] == service_module.S8
         assert (await start(service, id))[1]['error'] == service_module.S6
@@ -822,6 +829,26 @@ def test_a_build_runs_its_stages_in_order_and_verifies_the_head(tmp_path):
         assert any('charm' in path.parts for path in modes) and any(path.name == 'rows.npy' for path in modes)
         assert {str(path): oct(mode) for path, mode in modes.items()
                 if mode != (0o700 if path.is_dir() else 0o600)} == {}
+        await service.aclose()
+
+    run(scenario())
+
+
+def test_a_node_load_table_build_reports_its_nodes(tmp_path):
+    """A table builder that reports per-node solves (``--method node-loads``) still shows its progress."""
+    bench = Bench(tmp_path, {'table': {'nodes': [[0, 4, 10], [1, 6, 10], [2, 0, 10]], 'wait': 'table-go'}})
+
+    async def scenario():
+        service = bench.service()
+        id = await draft(service)
+        assert (await start(service, id))[0] == 200
+        found = await settle(service, id, ('running',), None,
+                             lambda h: h['build']['stage'] == 'table' and h['build']['step'] == 'nodes'
+                             and h['build']['step_detail']['completed'] == 10)
+        assert found['head']['build']['step_detail'] == {'completed': 10, 'total': 30}
+        assert found['head']['build']['stage_progress'] == 1 / 3
+        bench.touch('table-go')
+        assert (await settle(service, id, ('ready', 'failed')))['head']['status'] == 'ready'
         await service.aclose()
 
     run(scenario())

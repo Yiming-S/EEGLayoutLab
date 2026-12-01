@@ -163,11 +163,69 @@ export function libraryDepartures(difference, pythonRows) {
     python_only_k: difference.only_python.filter(id => k.has(id)) };
 }
 
-/** Compared keys per kind; the kinds with none, which the run could not check. */
+/**
+ * Optimization batch 3 (decision 5): the Python service's identities depart from the frozen Node host's in four rules
+ * on purpose (tests/service/key_parity_support.py, NODE_DEPARTURES): the runtime fingerprint enters on macOS too, the
+ * radius code identity hashes the radius worker's modules, the design identity hashes four more modules its worker
+ * imports, and an electrode edit's parent digest is that of the parent's layout. So the keys of a radius search, a
+ * coordinate evaluation, an electrode edit and a signal-reception v2 request differ on the two hosts, on every platform;
+ * a signal-reception v1 key does not. The Python tests compare such keys under Node's rules (the node_identity_rules
+ * seam); live, a lookup of such a kind is checked by `identityOutcome`.
+ */
+export const IDENTITY_DEPARTURES = ['runtime-on-macos', 'radius-code-closure', 'design-worker-code', 'editor-parent-digest'];
+export const identityDeparts = (kind, body) => kind === 'local-compute' || kind === 'design-evaluation' || kind === 'electrode-editor'
+  || (kind === 'source-reception' && body?.mode !== undefined);
+
+/**
+ * The outcome of a lookup whose key departs (`identityDeparts`): what still holds is compared. `mismatch` (the statuses
+ * differ, two refusals differ, or Python's hit is not the stored record's key or request); `refused` (both refuse
+ * alike); `compared` (both hit with the same key: as `outcome`); `not_compared` (both miss); else
+ * `identity_departure`, the answers differing as the departure makes them: one host hits and the other misses, or they
+ * hit under different keys. `checked` says Python hit the stored record by its own key, which shows Python's key.
+ * @param {ReturnType<typeof summary>} python
+ * @param {ReturnType<typeof summary>} node
+ * @param {{ key: string, request?: unknown }} [stored]
+ */
+export function identityOutcome(python, node, stored) {
+  if (python.status !== node.status) return { outcome: 'mismatch', differences: ['status'] };
+  if (python.status !== 200) return python.error === node.error ? { outcome: 'refused', differences: [] } : { outcome: 'mismatch', differences: ['error'] };
+  if (python.hit && node.hit && python.key === node.key) return outcome(python, node, stored);
+  const found = [];
+  if (stored && python.hit) {
+    if ('request' in stored && !isDeepStrictEqual(python.request, stored.request)) found.unshift('python request');
+    if (python.key !== stored.key) found.unshift('python key');
+  }
+  if (found.length) return { outcome: 'mismatch', differences: found };
+  if (!python.hit && !node.hit) return { outcome: 'not_compared', differences: [] };
+  return { outcome: 'identity_departure', differences: [], checked: Boolean(stored && python.hit) };
+}
+
+/**
+ * The library rows whose `compatible` flag differs on the two hosts only because of the batch-3 departure (the same
+ * record is current under one host's identity and stale under the other's): a radius search's or a coordinate
+ * evaluation's row whose other members all agree. They leave `differing` for `identity_compatible`.
+ * @param {ReturnType<typeof libraryDifferences>} difference
+ * @param {{ id: string, dataset_id?: string }[]} pythonRows
+ */
+export function libraryIdentityDepartures(difference, pythonRows) {
+  const departing = new Set(pythonRows.filter(row => row.dataset_id === 'cache' || row.dataset_id === 'design_evaluation').map(row => row.id));
+  const only = item => departing.has(item.id) && item.members.length === 1 && item.members[0] === 'compatible';
+  return { ...difference, differing: difference.differing.filter(item => !only(item)),
+    identity_compatible: difference.differing.filter(only).map(item => item.id) };
+}
+
+/**
+ * Keys checked per kind: compared on both hosts, or, for a kind whose identity departs (batch 3), Python's key shown
+ * by a stored record it hits (`identity_departure` with `checked`); the kinds with neither, which the run could not
+ * check.
+ */
 export function coverage(results) {
-  const counts = Object.fromEntries(KINDS.map(kind => [kind, 0]));
-  for (const item of results) if (item.outcome === 'compared') counts[item.coverage]++;
-  return { compared: counts, missing: KINDS.filter(kind => !counts[kind]) };
+  const counts = Object.fromEntries(KINDS.map(kind => [kind, 0])), departed = Object.fromEntries(KINDS.map(kind => [kind, 0]));
+  for (const item of results) {
+    if (item.outcome === 'compared') counts[item.coverage]++;
+    else if (item.outcome === 'identity_departure' && item.checked) departed[item.coverage]++;
+  }
+  return { compared: counts, departed, missing: KINDS.filter(kind => !counts[kind] && !departed[kind]) };
 }
 
 /** The coverage kind of a lookup: v2 reception requests name a mode. */

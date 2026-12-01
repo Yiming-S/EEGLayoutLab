@@ -7,10 +7,14 @@ scores them there; its record keeps Ernie coordinates. Its identity is the radiu
 what only such a search reads::
 
     {version: 'local-radius-queue/1',
-     code: {...code identity, ...HEAD_SEARCH_WORKFLOW, ...PERSONAL_HEAD_WORKFLOW for a personal head},
+     code: {...code identity, ...HEAD_SEARCH_WORKFLOW, ...PERSONAL_HEAD_SEARCH_WORKFLOW for a personal head},
      threads: 2,
      head: {schema: 'head-radius-search/1', digests: {head package and table rows, native interpreter rows}},
-     runtime?: runtime identity of the native interpreter (off macOS)}
+     runtime?: runtime identity of the native interpreter}
+
+Batch 3: ``HEAD_SEARCH_WORKFLOW`` is the head worker's import closure beyond the radius code (no ``workflows/paths.py``,
+which it never imports; ``forward_pilot.py``, which the scalp node table imports), and a personal head adds only
+``workflows/personal_head.py`` (``PERSONAL_HEAD_SEARCH_WORKFLOW``), whose design-evaluation import is lazy.
 
 The head rows are ``jobs.identity.head_rows``' (the design identity's): an R head's under ``results/v2/heads/<id>/``,
 a personal head's as ``workspace:heads/<id>/...``, so no absolute path enters the identity. A request without
@@ -29,7 +33,7 @@ from typing import Any, Optional
 from ..schemas import jsjson
 from ..schemas.radius_search import HEAD_DATA_PRIOR, MASK_CODES, MODES
 from . import nodepath
-from .identity import (HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW, IdentityError, _member, _path, _same,
+from .identity import (HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW, IdentityError, _member, _path, _same,
                        head_rows, head_table_row, interpreter_rows, js_truthy)
 from .records import read_file
 
@@ -76,7 +80,7 @@ def head_search_identity(root: str, request: Any, code: dict, inputs: Any, nativ
         raise IdentityError(NOT_PRECOMPUTED) from None
     if not _same(digests[head_table_row(head_table, prefix)], _member(head_table, 'manifest_sha256')):
         raise IdentityError(TABLE_MISMATCH)
-    workflow = HEAD_SEARCH_WORKFLOW + (PERSONAL_HEAD_WORKFLOW if prefix else ())
+    workflow = HEAD_SEARCH_WORKFLOW + (PERSONAL_HEAD_SEARCH_WORKFLOW if prefix else ())
     # Raw bytes, links followed, as the radius code identity reads its files.
     workflow_digests = {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in workflow}
     identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': {**code, **workflow_digests},

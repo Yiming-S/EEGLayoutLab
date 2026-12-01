@@ -176,6 +176,34 @@ def test_bit_identical_to_cortech_on_synthetic_surfaces():
 
 
 @pytest.mark.native_runtime
+def test_one_scalp_node_table_projector_is_bit_identical_to_cortech():
+    """Batch 3 (C3): ``scalp_node_table.SurfaceProjector`` builds cortech's candidate step (the vertex KD-tree, the
+    vertex-to-triangle lists, the union of a point's candidate triangles) once per surface, and ``project`` delegates to
+    it. Each point set projected through one projector equals cortech's own ``project_points(points, pttris=k)``
+    through the same checks, to the last bit, ties included."""
+    cortech = pytest.importorskip("cortech")
+    import sys
+    sys.path.insert(0, str(ROOT / "src"))
+    from compact_eeg.workflows import scalp_node_table as snt
+
+    rng = np.random.default_rng(29)
+    surfaces = [grid_surface(), grid_surface(9, 5.0, lambda x, y: 6 * np.sin(x / 9) * np.cos(y / 7))]
+    for vertices, faces in surfaces:
+        projector = snt.SurfaceProjector(vertices, faces)
+        for k in (1, 5, 20):
+            for _ in range(3):
+                points = rng.uniform([-5, -5, -15], [45, 45, 15], size=(200, 3))
+                points[:len(vertices)] = vertices + [0, 0, 1]  # above every vertex: exact ties between its triangles
+                triangles, weights, projected, _distances = cortech.Surface(vertices, faces).project_points(points, pttris=k)
+                expected = snt._checked_projection(vertices, faces, points, triangles, weights, projected)
+                got = projector.project(points, k)
+                assert list(got) == list(expected)
+                for name, value in expected.items():
+                    assert got[name].dtype == value.dtype and got[name].shape == value.shape, name
+                    assert got[name].tobytes() == value.tobytes(), name
+
+
+@pytest.mark.native_runtime
 @pytest.mark.parametrize("mesh", [SINGLE_TRIANGLE, TETRAHEDRON, OCTAHEDRON], ids=["triangle", "tetrahedron", "octahedron"])
 def test_cortech_index_error_case(mesh):
     """cortech fails here; with one far isolated vertex added it runs and agrees to the last bit."""

@@ -56,12 +56,13 @@ K is the design's point count, so the block names no electrode count.
 from __future__ import annotations
 
 import numpy as np
-from scipy.linalg import cho_factor, cho_solve
+
+from compact_eeg.noise_models import REFERENCE_SNR_DB
 
 PROTOCOL = 'standard/1'  # 64 electrodes
 K_PROTOCOL = 'standard/2'  # 8 to 63 electrodes (plan 0005 decision K5)
 MINIMUM_ELECTRODES = 8
-SNR_DB = 20
+SNR_DB = REFERENCE_SNR_DB
 DROPOUT_COUNTS = (2, 4, 8)
 DROPOUT_DRAWS = 32
 IMPEDANCE_LOG_SD = (0.5, 1.0)
@@ -104,20 +105,11 @@ def subset_relative(engine, positions, variance=None):
     """
     s = np.asarray(positions, dtype=np.int64)
     _, noise = engine._noise(SNR_DB)
-    covariance = engine._covariance[np.ix_(s, s)]
     correlation = engine._noise_matrix(s)
     if variance is not None:
         root = np.sqrt(np.asarray(variance, float)[s])
         correlation = correlation * root[:, None] * root[None, :]
-    covariance = .5 * (covariance + covariance.T) + noise * correlation
-    inverse = cho_solve(cho_factor(covariance, lower=True, check_finite=False), np.eye(len(s)), check_finite=False)
-    inverse = .5 * (inverse + inverse.T)
-    cross = engine._cross[:, s]
-    inverse_one = inverse.sum(axis=1)
-    projected_one = cross @ inverse_one
-    absolute = (np.sum((cross @ inverse) * cross) - np.dot(projected_one, projected_one) / inverse_one.sum()) / engine._target_energy
-    if not np.isfinite(absolute) or not -1e-9 <= absolute <= 1 + 1e-9:
-        raise FloatingPointError('subset explained energy outside numerical bounds')
+    absolute = engine._field_explained(s, noise, correlation, 'subset explained energy outside numerical bounds')[3]
     return float(absolute / engine._baseline(SNR_DB))
 
 
@@ -205,7 +197,8 @@ def replacement(context, seed):
     The layout has K rows (``context['h']``, ``context['xyz']``): 64, or 8 to 63 under ``standard/2``, where it moves
     with the first K jitter rows of each trial and its redigitized estimator is a K-row engine."""
     from . import scalp_node_table
-    from .design_evaluation import fixed_estimator_retention, layout_engine
+    from .head_package import supporting_rows
+    from .design_evaluation import fixed_estimator_baseline, fixed_estimator_retention, layout_engine
     from compact_eeg import noise_models
     from compact_eeg.layout_search_metrics import LayoutSearchMetrics
     root, data, kernel = context['root'], context['data'], context['kernel']
@@ -222,11 +215,16 @@ def replacement(context, seed):
     def correlation(points):
         return None if kernel is None else noise_models.spatial_correlation(points, *kernel)
 
+    # One projector for every trial (the surface, its KD-tree and triangle lists once), and the fixed estimator's
+    # denominator once: both depend only on the scalp and the reference.
+    projector = scalp_node_table.SurfaceProjector(vertices, faces)
+    reference_noise = correlation(context['reference_xyz'])
+    baseline = fixed_estimator_baseline(hb, weights, snr_db=SNR_DB, reference_noise=reference_noise)
+
     def fields(points, strict):
-        projection = scalp_node_table.project(vertices, faces, points)
-        rows, w = projection['vertex_rows'].copy(), projection['barycentric_weights']
-        negligible = w < 1e-12
-        rows[negligible] = np.repeat(rows[np.arange(len(rows)), w.argmax(axis=1)][:, None], 3, axis=1)[negligible]
+        projection = projector.project(points)
+        w = projection['barycentric_weights']
+        rows = supporting_rows(projection['vertex_rows'], w)
         # Layout electrodes need all three face vertices admissible, as for new coordinates; the reference is exempt.
         if strict and not eligible[projection['vertex_rows']].all():
             return None
@@ -256,8 +254,9 @@ def replacement(context, seed):
                     continue
                 changed, actual = observed
                 noise = None if kernel is None else {'nominal': correlation(points), 'observed': correlation(actual),
-                                                     'reference': correlation(context['reference_xyz'])}
-                outcome[name]['fixed'].append(fixed_estimator_retention(field, changed, hb, weights, snr_db=SNR_DB, noise=noise))
+                                                     'reference': reference_noise}
+                outcome[name]['fixed'].append(fixed_estimator_retention(field, changed, hb, weights, snr_db=SNR_DB, noise=noise,
+                                                                        baseline=baseline))
                 if k == 64:
                     engine = LayoutSearchMetrics(changed, hb, weights, noise_kernel=None if kernel is None
                                                  else (actual, context['reference_xyz'], *kernel))

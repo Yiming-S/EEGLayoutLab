@@ -17,7 +17,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, noiseModelId, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import * as spacing from '../lib/spacing.ts';
-import { HEAD_DATA_PRIOR, headField, inCatalogOrder, isHeadId, parseHeadParam, parseSeedParam, requestHead, requestKey, requestSeedIndex, seedField, SEED_INDICES } from '../lib/local-compute.ts';
+import { HEAD_DATA_PRIOR, headField, inCatalogOrder, isHeadId, jobDeadlineReached, parseHeadParam, parseSeedParam, requestHead, requestKey, requestSeedIndex, seedField, SEED_INDICES } from '../lib/local-compute.ts';
 import * as headSearch from '../lib/head-search.ts';
 import { dataPriorParam, parseDataPriorParam } from '../lib/data-prior.ts';
 import { exactScenarioPreset } from '../lib/scenario-presets.ts';
@@ -102,7 +102,7 @@ async function designController(t, search, records = []) {
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, exactScenarioPreset, ELECTRODE_COUNTS,
+      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS,
       MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES,
       placementChoices, choiceFromSlots, dataPriorParam, parseDataPriorParam, apiJson, readLibraryRecord,
       saveRecordLabel: async () => { throw new Error('Unexpected record label'); }, ...spacing,

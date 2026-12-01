@@ -25,7 +25,7 @@ from pathlib import Path
 import subprocess
 from typing import Any, Callable, Iterator, Optional
 
-from eeglayoutlab.jobs.identity import DATA_PRIOR_FILES, request_key
+from eeglayoutlab.jobs.identity import RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE, request_key
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER
 from eeglayoutlab.schemas import jsjson
 
@@ -68,14 +68,17 @@ def balanced(regions: int) -> list[int]:
 
 
 def code_tree(root: Path, linked: Optional[Path] = None) -> None:
-    """The radius code files (``codeIdentity``) and the data-prior files; ``linked`` adds a code file that is a
-    link to a file outside the root, which Node follows."""
+    """The radius code files (``codeIdentity``: the worker's modules, ``RADIUS_WORKER_CODE``, which Python hashes
+    since batch 3, and other top-level names, which Node's hashes too) and the data-prior code (``RADIUS_PRIOR_CODE``);
+    ``linked`` adds a code file that is a link to a file outside the root, which Node follows."""
     write(root, 'scripts/run_local_radius_compute.py', 'worker')
     write(root, 'configs/single_head_optimization.json', '{}')
+    for path in RADIUS_WORKER_CODE:
+        write(root, path, path.rsplit('/', 1)[1])
     for name in CODE_NAMES:
         write(root, f'src/compact_eeg/{name}', name)
     (root / 'src/compact_eeg/workflows.py.d').mkdir()
-    for path in DATA_PRIOR_FILES:
+    for path in RADIUS_PRIOR_CODE:
         write(root, path, path)
     if linked is not None:
         (root / 'src/compact_eeg/linked.py').symlink_to(linked)

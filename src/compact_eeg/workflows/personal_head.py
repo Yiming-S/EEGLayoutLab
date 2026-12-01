@@ -7,8 +7,9 @@ so that the head package and the table load from P, while the forward bank, the 
 stay in R. ``main`` is the worker (``scripts/personal_head_evaluation.py --head-root P``): the request on stdin, JSON
 lines of progress, then the result or an error, as ``design_evaluation.main``.
 
-This module is not imported by ``compact_eeg.workflows``; its bytes enter only the identity of a personal-head
-evaluation (``eeglayoutlab.jobs.identity.PERSONAL_HEAD_WORKFLOW``), so no existing key changes.
+This module is not imported by ``compact_eeg.workflows``; its bytes enter only the identities of a personal-head
+evaluation (``eeglayoutlab.jobs.identity.PERSONAL_HEAD_WORKFLOW``) and, since optimization batch 3, of a head search on
+a personal head (``PERSONAL_HEAD_SEARCH_WORKFLOW``).
 """
 from __future__ import annotations
 
@@ -19,8 +20,6 @@ from pathlib import Path
 import re
 import sys
 from typing import Callable, Optional, Sequence
-
-from . import design_evaluation as de
 
 __all__ = ["PERSONAL_HEAD_ID", "MISMATCH", "NOT_READY", "head_root", "bind", "main"]
 
@@ -42,6 +41,7 @@ def head_root(path) -> Path:
 def bind(root: Path) -> Callable[[], None]:
     """Rebind ``design_evaluation.head_space`` so the head package and table load from ``root``; returns the restore.
     A request for another head than the folder's is refused (``MISMATCH``)."""
+    from . import design_evaluation as de
     root = Path(root)
     original = de.head_space
 
@@ -70,6 +70,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except ValueError as error:
         print(json.dumps({"type": "error", "message": str(error)}, ensure_ascii=False), flush=True)
         return 1
+    from . import design_evaluation as de
     restore = bind(root)
     try:
         return de.main()

@@ -8,6 +8,7 @@ while the standard64 reference receives the draws of ``standard/1`` and keeps it
 import math
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -71,6 +72,19 @@ def projector(vertices):
     return project
 
 
+def surface_projector(vertices):
+    """``scalp_node_table.SurfaceProjector`` on the stand-in scalp: ``projector``'s projection, one object per surface."""
+    project = projector(vertices)
+    return lambda surface_vertices, faces: SimpleNamespace(project=lambda points: project(surface_vertices, faces, points))
+
+
+def stand_in_table(vertices, table):
+    """The table, ``project`` and ``SurfaceProjector`` stand-ins of ``scalp_node_table`` (batch 3: the re-placement
+    loop projects through one ``SurfaceProjector``; the slice-0 reference below calls ``project``)."""
+    return patch.multiple(scalp_node_table, available=lambda *args, **kwargs: True, load=lambda *args, **kwargs: table,
+                          project=projector(vertices), SurfaceProjector=surface_projector(vertices))
+
+
 @pytest.fixture(scope='module')
 def head():
     """Sources, a scalp of 2,400 vertices with an inadmissible band (so some layout trials are rejected), the table
@@ -100,8 +114,7 @@ def layout(count, turn=1.3):
 
 
 def with_table(head):
-    return patch.multiple(scalp_node_table, available=lambda *args, **kwargs: True,
-                          load=lambda *args, **kwargs: head['table'], project=projector(head['vertices']))
+    return stand_in_table(head['vertices'], head['table'])
 
 
 # --- standard/1 as it was before plan 0005 slice 6 (design_robustness.py of the slice 0 tree) ---------------------
@@ -270,11 +283,11 @@ def test_subset_relative_on_a_k_engine_is_make_state_on_the_full_and_reduced_set
     engine = ctx['engine']
     assert engine.point_count == count + 64
     full = engine.make_state(np.arange(count), count=count).field_relative
-    assert robust.subset_relative(engine, np.arange(count)) == pytest.approx(full, rel=1e-13, abs=0)
-    assert robust.subset_relative(engine, np.arange(count), np.ones(64)) == pytest.approx(full, rel=1e-13, abs=0)
+    # One field core (LayoutSearchMetrics._field_explained): equal bit for bit.
+    assert robust.subset_relative(engine, np.arange(count)) == full
+    assert robust.subset_relative(engine, np.arange(count), np.ones(64)) == full
     kept = np.delete(np.arange(count), 3)
-    assert robust.subset_relative(engine, kept) == pytest.approx(
-        engine.make_state(kept, count=count - 1).field_relative, rel=1e-13, abs=0)
+    assert robust.subset_relative(engine, kept) == engine.make_state(kept, count=count - 1).field_relative
     # The search's definitions: the K rows inside a larger candidate bank give the same retention.
     extra = dipoles(cap(80, 90., turn=2.9), *head['sources'])
     bank = LayoutSearchMetrics(np.vstack([ctx['h'], extra]), head['hb'], head['weights'], noise_kernel=None if kernel is None
@@ -403,8 +416,7 @@ def run_worker(bank, raw):
     with patch.object(de, 'load_bank', return_value=(bank['data'], {'sha256': 'b' * 64}, {})), \
          patch.object(de, 'ernie_scalp', return_value=(bank['vertices'], None, {})), \
          patch.object(data_prior, 'apply', return_value=bank['prior_weights']), \
-         patch.multiple(scalp_node_table, available=lambda *args, **kwargs: True,
-                        load=lambda *args, **kwargs: bank['table'], project=projector(bank['vertices'])):
+         stand_in_table(bank['vertices'], bank['table']):
         return de.evaluate(raw, root=ROOT)
 
 
@@ -432,8 +444,7 @@ def test_the_worker_scores_a_k_layout_under_standard2_with_its_k_row_engine(bank
                 'h': h, 'xyz': d['candidate_xyz_mm'][rows], 'hb': hb, 'reference_xyz': d['reference_xyz_mm'],
                 'engine': de.layout_engine(h, d['candidate_xyz_mm'][rows], hb, d['reference_xyz_mm'], weights, kernel),
                 'reference_engine': de.layout_engine(hb, d['reference_xyz_mm'], hb, d['reference_xyz_mm'], weights, kernel)}
-    with patch.multiple(scalp_node_table, available=lambda *args, **kwargs: True,
-                        load=lambda *args, **kwargs: bank['table'], project=projector(bank['vertices'])):
+    with stand_in_table(bank['vertices'], bank['table']):
         assert block == robust.evaluate(expected, 42)
     assert block['protocol'] == 'standard/2' and block['replacement']['status'] == 'completed'
     assert robust.subset_relative(expected['engine'], np.arange(count)) == pytest.approx(
@@ -457,3 +468,35 @@ def test_the_worker_k_and_64_blocks_pass_the_service_validator(bank):
         other = 16 if count != 16 else 8
         assert valid_robustness(block, count) is True and valid_robustness(block, other) is False
         assert valid_robustness(block, 64) is (count == 64)
+
+
+@pytest.mark.parametrize('kernel', [None, SPATIAL_KERNEL])
+def test_replacement_projects_through_one_surface_projector_and_one_baseline(head, kernel):
+    """Batch 3: the re-placement trials share one ``SurfaceProjector`` and one fixed-estimator baseline, and never call
+    the per-call ``scalp_node_table.project``; the block is the one the stand-in table gives."""
+    ctx = context(head, layout(16), kernel)
+    with with_table(head):
+        expected = robust.replacement(ctx, 42)
+    built, projected, baselines = [], [], []
+    make = surface_projector(head['vertices'])
+
+    def counting_projector(vertices, faces):
+        built.append((vertices, faces))
+        inner = make(vertices, faces)
+        return SimpleNamespace(project=lambda points: projected.append(len(points)) or inner.project(points))
+
+    def refused(*args, **kwargs):
+        raise AssertionError('the re-placement loop calls scalp_node_table.project')
+
+    original = de.fixed_estimator_baseline
+
+    def counting_baseline(*args, **kwargs):
+        baselines.append(kwargs.get('snr_db'))
+        return original(*args, **kwargs)
+
+    with with_table(head), patch.multiple(scalp_node_table, project=refused, SurfaceProjector=counting_projector), \
+            patch.object(de, 'fixed_estimator_baseline', counting_baseline):
+        assert robust.replacement(ctx, 42) == expected
+    assert len(built) == 1 and built[0][0] is head['vertices']
+    assert baselines == [robust.SNR_DB]
+    assert len(projected) > 2 * len(robust.REPLACEMENT_RMS_MM)

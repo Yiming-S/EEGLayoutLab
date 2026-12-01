@@ -1092,12 +1092,20 @@ def parent_catalog(client: Any, parent_id: str) -> dict:
             'electrode_count': len(record['layout']['xyzMm'])}
 
 
-def rewrite_parent(root: Path, parent_id: str) -> None:
-    """Changes the finish time of a radius parent's record, so its library record, and its digest, change."""
+def rewrite_parent(root: Path, parent_id: str, layout: bool = True) -> None:
+    """Changes a radius parent's record: with ``layout``, a vertex of its first region patch (its result digest
+    written again), so its layout and its parent digest change; otherwise only its finish time, outside the result,
+    so its library record changes and (since batch 3) its parent digest does not."""
     path = root / 'results/v2/local_app_jobs' / parent_id / 'cache.json'
     text = path.read_text(encoding='utf-8')
-    assert text.count('T08:00:00Z"') == 1
-    path.write_text(text.replace('T08:00:00Z"', 'T08:00:00.000Z"'), encoding='utf-8')
+    if not layout:
+        assert text.count('T08:00:00Z"') == 1
+        path.write_text(text.replace('T08:00:00Z"', 'T08:00:00.000Z"'), encoding='utf-8')
+        return
+    cache = jsjson.parse(text)
+    cache['result']['layout']['regionPatchVertexIndices'][0][0] += 1000
+    cache['result_sha256'] = jsjson.sha256_hex(cache['result'])
+    path.write_text(jsjson.stringify(cache), encoding='utf-8')
 
 
 def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_record(editor_site):
@@ -1367,6 +1375,38 @@ def test_a_stored_edit_whose_code_or_parent_changed_after_close_is_not_served(ed
         view = json_body(client.get(f'{EDITOR_JOBS_PATH}/{prepared["id"]}'))['job']
         assert (view['status'], view['message'], view['result']) == ('failed', VIEW_KEY_CHANGED, None)
         assert json_body(post(client, EDITOR_LOOKUP, r['prepare'])) == {'hit': False}
+
+
+def test_a_stored_edit_survives_its_parents_status_and_display_changes(editor_site):
+    """Batch 3 (decision 3): the parent digest covers the parent's layout alone. A stored evaluation whose radius
+    parent got another finish time and is no longer compatible (a radius worker module changed, which moves the
+    radius code identity and not the editor's) is still served: its receipt's view and its lookup answer the stored
+    result under the same key and parent digest. ``compatible`` is the library's for ``python3``, the interpreter the
+    parents were keyed with (since batch 3 the fingerprint is in the key on macOS too, and the application here runs
+    ``sys.executable``)."""
+    from eeglayoutlab.jobs.identity import DESIGN_CODE_FILES, DESIGN_WORKFLOW, RADIUS_WORKER_CODE
+
+    from .editor_support import parent_records
+
+    built, root, workspace = editor_site
+    r, ids = built['requests'], built['ids']
+    radius_only = 'src/compact_eeg/packing_pilot.py'
+    assert radius_only in RADIUS_WORKER_CODE and radius_only not in (*DESIGN_WORKFLOW, *DESIGN_CODE_FILES)
+    with serving(root, workspace) as (app, client):
+        evaluation = submit_edit(client, r['stored-evaluate'])['job']
+    before = parent_records(str(root), {'parent': ids['cache-prior']}, 'python3')['parent']
+    assert evaluation['status'] == 'completed' and before['compatible'] is True
+    rewrite_parent(root, ids['cache-prior'], layout=False)
+    with open(root / radius_only, 'a', encoding='utf-8') as handle:
+        handle.write('# moves the radius code identity\n')
+    after = parent_records(str(root), {'parent': ids['cache-prior']}, 'python3')['parent']
+    assert after['compatible'] is False and after['finished_at'] != before['finished_at']
+    with serving(root, workspace) as (app, client):
+        view = json_body(client.get(f'{EDITOR_JOBS_PATH}/{evaluation["id"]}'))['job']
+        assert (view['status'], view['cached'], view['key']) == ('completed', True, evaluation['key'])
+        hit = json_body(post(client, EDITOR_LOOKUP, r['stored-evaluate']))
+        assert hit['hit'] is True and hit['job']['key'] == evaluation['key']
+        assert hit['job']['parent_digest'] == built['digests']['cache-prior']
 
 
 def test_stop_soon_and_cache_only_reach_the_editor(editor_site):

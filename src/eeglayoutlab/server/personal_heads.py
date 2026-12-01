@@ -17,9 +17,10 @@ Build. One build per workspace and one per Mac (``fcntl.flock`` on ``user_data_d
 the build ends; the file names the running step's process, so an orphan of a crashed service refuses a build too).
 The steps run in their own sessions with cwd P: the builder's preview (``check``: charm's qform/sform rule on each
 scan; ``--charm-forceqform`` for rounding differences up to 1e-3, a refusal back to draft otherwise), the builder
-with ``--execute`` (charm, then the package), the scalp-node table (3 jobs, blocks of 8) and the verification in a
-thread (``design_heads.heads`` and ``head_measurements.head_listing`` on P). Progress comes from charm's log markers
-(polled every 2 s), the builder's emits and the table shards' ``nodes`` emits; the record is written at each step
+with ``--execute`` (charm, then the package), the scalp-node table (``--method source-reciprocity``: one solve per
+source, 3 jobs, blocks of 16) and the verification in a thread (``design_heads.heads`` and
+``head_measurements.head_listing`` on P). Progress comes from charm's log markers (polled every 2 s), the builder's
+emits and the table shards' ``sources`` emits (``nodes`` for a node-load build); the record is written at each step
 change and at most every 2 s otherwise. A failure keeps every file (``failed``, resumable); cancel sends ``SIGTERM``
 to the step's process group and ``SIGKILL`` 20 s later; a shutdown does the same and records ``interrupted``
 (``cancelled`` when a cancel came first). At start, temporaries and ``.deleted-*`` folders are removed and a head left
@@ -85,15 +86,17 @@ TAIL_LINES = 40
 TAIL_BYTES = 8192
 FORCEQFORM_LIMIT = 1e-3
 TABLE_JOBS = 3
-TABLE_BLOCK_SIZE = 8
+TABLE_BLOCK_SIZE = 16
+TABLE_METHOD = 'source-reciprocity'
 DATASET = 'personal MRI'
 SCRIPTS = {'builder': 'scripts/build_head_package.py', 'table': 'scripts/build_scalp_node_table.py'}
 _LINE_LIMIT = 1 << 20
 _BUFFER = 4 << 20
 _CHARM_READ = 4 << 20
 
-# The share of the whole build each stage takes (measured on the IXI heads).
-WEIGHTS = {'check': 0.01, 'charm': 0.60, 'package': 0.07, 'table': 0.31, 'verify': 0.01}
+# The share of the whole build each stage takes (charm and the package measured on the IXI heads and the personal
+# rebuild of IXI002; the table built by reciprocity, a few minutes instead of 15 to 18 with node loads).
+WEIGHTS = {'check': 0.01, 'charm': 0.82, 'package': 0.07, 'table': 0.09, 'verify': 0.01}
 # charm's log markers: (text, fraction of the charm stage, step).
 CHARM_MARKERS = (
     ('Starting affine registration', 0.01, 'registration'),
@@ -115,6 +118,8 @@ STAGE_NAMES = {'check': '检查影像', 'charm': 'charm 分割与网格', 'packa
 CHARM_PHASES = {'registration': '配准与分割', 'segmentation': '配准与分割', 'surfaces': '皮层表面', 'mesh': '网格',
                 'mesh_postprocess': '网格'}
 _STEP_OF_STAGE = {'check': 'check', 'charm': 'package', 'package': 'package', 'table': 'table', 'verify': 'verify'}
+# The table shards' progress emits and the steps they name ('sources' already names the package stage's emits).
+_TABLE_STEPS = {'sources': 'source_solves', 'nodes': 'nodes'}
 _WORKER = re.compile(r'\[worker [0-9]+\] ')
 _CHARM_EXIT = re.compile(r'charm failed with exit code (-?[0-9]+)')
 _TEMPORARY = re.compile(re.escape(ph.RECORD) + r'\.[a-f0-9-]{36}\.tmp')
@@ -1410,12 +1415,13 @@ class PersonalHeadService:
         return [row['head_id'] for row in listed] == [build.id]
 
     async def _table_event(self, build: _Build, event: dict) -> None:
+        """The shards' solves: per source (``sources``, step ``source_solves``) or per table node (``nodes``)."""
         stage = event.get('stage')
         if stage == 'start' and 'shard' not in event:
-            total = _count(event.get('vertices'))
+            total = _count(event.get('sources' if event.get('method') == TABLE_METHOD else 'vertices'))
             if total:
                 build.table_total = total
-        elif stage == 'nodes' and 'shard' in event:
+        elif stage in _TABLE_STEPS and 'shard' in event:
             completed, total, shard = (_count(event.get(key)) for key in ('completed', 'total', 'shard'))
             if completed is None or total is None or shard is None:
                 return
@@ -1423,7 +1429,7 @@ class PersonalHeadService:
             done = sum(value[0] for value in build.shards.values())
             whole = build.table_total or sum(value[1] for value in build.shards.values())
             if whole > 0:
-                await self._advance(build, done / whole, 'nodes', {'completed': done, 'total': whole})
+                await self._advance(build, done / whole, _TABLE_STEPS[stage], {'completed': done, 'total': whole})
 
     async def _table(self, build: _Build) -> None:
         self._enter(build, 'table')
@@ -1433,7 +1439,8 @@ class PersonalHeadService:
             return
         build.table_total, build.shards = None, {}
         argv = self.commands['table'] + ['--repository-root', build.folder, '--head', build.id, '--jobs',
-                                         str(TABLE_JOBS), '--block-size', str(TABLE_BLOCK_SIZE), '--execute']
+                                         str(TABLE_JOBS), '--block-size', str(TABLE_BLOCK_SIZE),
+                                         '--method', TABLE_METHOD, '--execute']
         code, detail = await self._process(build, 'table', argv, self._table_event)
         self._check_stop(build)
         detail = self._sanitize(build, detail)

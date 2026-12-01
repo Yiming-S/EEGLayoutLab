@@ -519,10 +519,11 @@ def run_editor(root: Path, raw: dict[str, Any], parent: dict[str, Any]) -> dict[
 
 
 def parent_digest(parent: dict[str, Any]) -> str:
-    """``sha256(JSON.stringify(parent))``, the evaluation request's ``parent_digest``."""
+    """The evaluation request's ``parent_digest``: the editor's digest of the parent's layout
+    (``jobs.editor_records.parent_layout_digest``, batch 3), which ``EditorJobs._parent_digest`` checks."""
     _service()
-    from eeglayoutlab.schemas import jsjson
-    return jsjson.sha256_hex(parent)
+    from eeglayoutlab.jobs.editor_records import parent_layout_digest
+    return parent_layout_digest(parent)
 
 
 def _digest(value: Any) -> str:

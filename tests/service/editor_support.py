@@ -9,7 +9,8 @@ radius caches whose layouts carry region patches or not, under a noise model or 
 geometry or surface admission, under another code identity, without a layout or with an empty patch list.
 ``EDITOR_ROOTS`` (key_parity_support) names the variants. The ids of the parents come back by name;
 ``parent_records`` reads the full records as ``Library.get`` gives them, whose digests an ``evaluate`` request
-carries.
+carries (``parent_digests``: the editor's own digest, ``jobs.editor.parent_layout_digest``, which is Node's under
+``key_parity_support.frozen_node_rules``).
 
 The requests and results are check-electrode-editor.mjs's (``prepare``, ``evaluate``, ``prepare_result``,
 ``evaluate_result``). ``FAKE_WORKER`` stands in for ``scripts/electrode_editor.py``: it reads ``{request, parent}``
@@ -33,6 +34,7 @@ import shutil
 import subprocess
 from typing import Any, Callable, Optional
 
+from eeglayoutlab.jobs import editor as editor_module
 from eeglayoutlab.jobs.design import MAX_OUTPUT_BYTES, WORKER_ENV
 from eeglayoutlab.jobs.editor import WORKER_SCRIPT, EditorJobs
 from eeglayoutlab.jobs.identity import EDITOR_WORKFLOW
@@ -211,8 +213,11 @@ def parent_records(root: str, ids: dict[str, str], python: Optional[str] = None,
 
 def parent_digests(root: str, ids: dict[str, str], python: Optional[str] = None,
                    env: Optional[dict] = None) -> dict[str, Optional[str]]:
-    """The digest an ``evaluate`` request carries for each parent (``None`` where there is no record)."""
-    return {name: None if record is None else jsjson.sha256_hex(record)
+    """The digest an ``evaluate`` request carries for each parent (``None`` where there is no record): the editor's
+    (``jobs.editor.parent_layout_digest`` as it is bound now, so Node's whole-record digest of Node's record under
+    ``frozen_node_rules``)."""
+    digest = editor_module.parent_layout_digest
+    return {name: None if record is None else digest(record)
             for name, record in parent_records(root, ids, python, env).items()}
 
 

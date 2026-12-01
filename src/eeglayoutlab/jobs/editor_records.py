@@ -23,6 +23,14 @@ Plan 0005 slice 9: an edited layout keeps the parent's minimum spacing (``parent
 run path passes the parent's (``jobs.editor.EditorJobs.check_result``); ``records`` reads no parent and keeps Node's 4 mm
 check, which every parent's spacing meets.
 
+Optimization batch 3 (decision 3): ``parent_layout`` is what an editor parent digest covers, the members of a parent's
+library record that define the layout the editor evaluates (an allow-list: a schema tag, ``id``, ``dataset_id``,
+``region_count``, the effective minimum spacing, ``layout.{xyzMm, regionIndices, regionPatchVertexIndices,
+referenceXyzMm}`` and ``provenance.{sha256, geometry_sha256, surface_admissibility_sha256}``), and
+``parent_layout_digest`` its ``sha256(JSON.stringify(...))``. A record's status and display members (``compatible``,
+``label``, ``status``, ``finished_at``, ``metrics``, ``geometry``, ``request``, the other layout and provenance
+members) and its own member order never move the digest. The frozen Node host digests the whole record.
+
 Known differences from Node, none of which reaches a key: ``records`` sorts with V8's algorithm as Node 26 runs it
 (``jssort``), so with a row whose ``finished_at`` is not a string the sort fails (Node's ``TypeError``) exactly when
 Node 26's does, but 3 to 7 rows can fail on one side only under Node 22 or 24; and it compares ``finished_at``
@@ -42,7 +50,8 @@ from .identity import UNDEFINED, JSTypeError, _js_string, _member, _same, js_tru
 from .records import RecordStore
 
 __all__ = ['EDITOR_RESULT_SCHEMA', 'RESTORED_AS', 'EditorResultError', 'validate_editor_result', 'records',
-           'parents', 'parent_spacing_mm']
+           'parents', 'parent_spacing_mm', 'PARENT_LAYOUT_SCHEMA', 'PARENT_LAYOUT_MEMBERS', 'PARENT_PROVENANCE_MEMBERS',
+           'parent_layout', 'parent_layout_digest']
 
 EDITOR_RESULT_SCHEMA = 'electrode-editor/1'
 RESTORED_AS = 'draft_requires_current_evaluation'
@@ -51,6 +60,11 @@ _PARENT_DATASETS = ('strict_area', 'cache')
 _METRICS = ('sensitivity_tail', 'localization_relative', 'median_mm', 'p90_mm')
 _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
 _MIN_PARENT = 8  # plan 0005 slice 7: the fewest electrodes of a parent (jobs.editor.MIN_PARENT_ELECTRODES)
+# Batch 3 (decision 3): the members of a parent library record that define the layout the editor evaluates, in the
+# order the projection writes them (``parent_layout``).
+PARENT_LAYOUT_SCHEMA = 'electrode-editor-parent/1'
+PARENT_LAYOUT_MEMBERS = ('xyzMm', 'regionIndices', 'regionPatchVertexIndices', 'referenceXyzMm')
+PARENT_PROVENANCE_MEMBERS = ('sha256', 'geometry_sha256', 'surface_admissibility_sha256')
 
 
 class EditorResultError(ValueError):
@@ -113,6 +127,33 @@ def parent_spacing_mm(parent: Any) -> int:
         return 4
     value = _opt(parent.get('request', UNDEFINED), 'min_spacing_mm')
     return int(jsjson.to_number(value)) if jsjson.is_number(value) else 4
+
+
+def parent_layout(parent: Any) -> dict:
+    """What an editor parent digest covers (batch 3, decision 3): the schema tag ``PARENT_LAYOUT_SCHEMA``, the
+    parent's ``id``, ``dataset_id`` and ``region_count``, its minimum spacing (``parent_spacing_mm``), its layout's
+    points, region labels, region patches and reference (``PARENT_LAYOUT_MEMBERS``) and the provenance members that
+    pin a strict-area report, the region geometry and the surface admission (``PARENT_PROVENANCE_MEMBERS``), in this
+    order. These are what the worker reads of the parent (``compact_eeg.workflows.electrode_editor``) besides its
+    label and the report's location; a member the worker comes to read must be added here. Members a record lacks
+    are left out, so any JSON value (a partial echo, ``null``) has a projection."""
+    layout, provenance = _opt(parent, 'layout'), _opt(parent, 'provenance')
+    return _defined([
+        ('schema', PARENT_LAYOUT_SCHEMA),
+        ('id', _opt(parent, 'id')),
+        ('dataset_id', _opt(parent, 'dataset_id')),
+        ('region_count', _opt(parent, 'region_count')),
+        ('spacing_mm', parent_spacing_mm(parent)),
+        ('layout', _defined([(name, _opt(layout, name)) for name in PARENT_LAYOUT_MEMBERS])),
+        ('provenance', _defined([(name, _opt(provenance, name)) for name in PARENT_PROVENANCE_MEMBERS])),
+    ])
+
+
+def parent_layout_digest(parent: Any) -> str:
+    """An editor parent's digest (batch 3, decision 3): ``sha256(JSON.stringify(parent_layout(parent)))``. It stays
+    the same while the record's status and display members change (``compatible`` above all, which the radius code
+    identity moves); Node's is ``sha256(JSON.stringify(parent))``."""
+    return jsjson.sha256_hex(parent_layout(parent))
 
 
 def validate_editor_result(r: Any, request: Any, spacing_mm: int = 4) -> None:

@@ -54,6 +54,19 @@ export type ComputeResult = {
   } | null;
   /** The worker's provenance; a search on another head adds `head_search` (plan 0005 slice 15). */
   provenance?: { head_search?: HeadSearchProvenance } & Record<string, unknown>;
+  /** The worker's diagnostics; since batch 3 `search_stop` says where the search stopped. */
+  diagnostics?: { search_stop?: SearchStop } & Record<string, unknown>;
+};
+/**
+ * Where a radius search stopped (batch 3, `diagnostics.search_stop`): the work it did, the fixed work budget, whether it
+ * reached that budget or the run's time limit first, and that time limit in seconds (a run option, not part of the key).
+ */
+export type SearchStop = {
+  work_units: number;
+  work_budget_units: number;
+  budget_reached: boolean;
+  deadline_reached: boolean;
+  time_limit_seconds: number;
 };
 export type ComputeJob = {
   id: string;
@@ -76,6 +89,68 @@ export type ComputeHealth = {
   active_job: ComputeJob | null;
   maintenance?: boolean;
 };
+
+/**
+ * The run's time limit (batch 3): a wall-clock safety net of 30 to 900 whole seconds, 135 by default, beside the search's
+ * fixed work budget. It is a run option, never part of the request or its key: a submission carries it as
+ * `time_limit_seconds`, the last member, only when it is not the default, and a lookup never carries it. A result the
+ * limit cut (`deadline_reached`) depends on the machine: the job shows it, but it is not saved to the result library.
+ * Each viewer's choice is kept in this browser (`TIME_LIMIT_STORAGE_KEY`), never on the service.
+ */
+export const DEFAULT_TIME_LIMIT_SECONDS = 135;
+export const TIME_LIMIT_RANGE_SECONDS = [30, 900] as const;
+export const TIME_LIMIT_STEP_SECONDS = 5;
+export const TIME_LIMIT_STORAGE_KEY = 'eeglayoutlab.timeLimitSeconds';
+/** The window event `storeTimeLimit` sends, so every field of the page shows the stored limit (`storage` covers other tabs). */
+export const TIME_LIMIT_EVENT = 'eeglayoutlab:time-limit';
+/** Whether a value is a time limit the service takes: an integer from 30 to 900. */
+export const isTimeLimit = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= TIME_LIMIT_RANGE_SECONDS[0] && (value as number) <= TIME_LIMIT_RANGE_SECONDS[1];
+/** The member a submission carries for a time limit: none at the default (or for a value the service refuses). */
+export const timeLimitField = (limit: number): { time_limit_seconds?: number } =>
+  (isTimeLimit(limit) && limit !== DEFAULT_TIME_LIMIT_SECONDS ? { time_limit_seconds: limit } : {});
+/** A time limit typed in a field: its whole number of seconds when it is 30 to 900, else null. */
+export function parseTimeLimit(text: string): number | null {
+  const value = text.trim() === '' ? NaN : Number(text);
+  return isTimeLimit(value) ? value : null;
+}
+/** This viewer's time limit, as stored in this browser; the default when none is stored or storage is unavailable. */
+export function readTimeLimit(): number {
+  try {
+    const stored = localStorage.getItem(TIME_LIMIT_STORAGE_KEY);
+    const value = stored === null ? NaN : Number(stored);
+    return isTimeLimit(value) ? value : DEFAULT_TIME_LIMIT_SECONDS;
+  } catch { return DEFAULT_TIME_LIMIT_SECONDS; }
+}
+/** Keeps this viewer's time limit in this browser (the default is removed) and tells the page; storage that fails is ignored. */
+export function storeTimeLimit(limit: number) {
+  try {
+    if (!isTimeLimit(limit) || limit === DEFAULT_TIME_LIMIT_SECONDS) localStorage.removeItem(TIME_LIMIT_STORAGE_KEY);
+    else localStorage.setItem(TIME_LIMIT_STORAGE_KEY, String(limit));
+  } catch { /* storage is optional */ }
+  try { window.dispatchEvent(new Event(TIME_LIMIT_EVENT)); } catch { /* no window (server render, tests) */ }
+}
+/**
+ * The body of a submission (`POST /api/local-compute/jobs`): the request as the service keys it (`requestKey`), and a
+ * time limit other than the default as its last member. A lookup sends `requestKey` alone.
+ */
+export function submissionBody(request: ComputeRequest, limit: number = DEFAULT_TIME_LIMIT_SECONDS) {
+  const field = timeLimitField(limit);
+  return field.time_limit_seconds === undefined ? requestKey(request)
+    : JSON.stringify({ ...(JSON.parse(requestKey(request)) as Record<string, unknown>), ...field });
+}
+/** Whether the run's time limit cut a result's search (it is not saved to the result library). */
+export const deadlineReached = (result: Pick<ComputeResult, 'diagnostics'> | null | undefined) =>
+  result?.diagnostics?.search_stop?.deadline_reached === true;
+/** The message of a radius job, receipt or sweep run whose time limit cut its search (`jobs.kinds.DEADLINE_MESSAGE`). */
+export const DEADLINE_MESSAGE = '已达到时间上限：结果为截至此时的最佳布局，未写入结果库；可提高时间上限后重新提交';
+/**
+ * Whether the run's time limit cut a finished job's search, with a layout or without one (`no_layout`): by its result's
+ * `search_stop`, or by its message where a view carries no result. Nothing of it is in the result library, so nothing
+ * links to it as a saved record.
+ */
+export const jobDeadlineReached = (job: Pick<ComputeJob, 'status' | 'message'> & { result?: ComputeResult | null } | null | undefined) =>
+  !!job && (job.status === 'completed' || job.status === 'no_layout') && (deadlineReached(job.result) || job.message === DEADLINE_MESSAGE);
 
 /** The service's mask catalog order (MASK_CODES of the radius-search format). */
 export const MASK_ORDER = ['PL', 'PR', 'AL', 'AR', 'FL', 'FM', 'FR', 'OL', 'OR'] as const;

@@ -8,6 +8,10 @@ result and ``{"type":"ready","served":n,"rss_peak_bytes":...}``; end of input en
 failed write to stdout (its reader is gone) with status 3. Results are those of the one-request mode, apart from the
 elapsed times; ``total_elapsed_seconds`` counts from the moment the line was read. ``rss_peak_bytes`` is null
 where Python has no ``resource`` module (Windows); the one-request mode does not import it.
+
+The input object (the stdin text, or one line in the serve mode) may carry the run's wall-clock limit,
+``time_limit_seconds`` (batch 3; ``local_radius_compute.split_time_limit``): it is taken off before the request is
+validated and passed to ``compute``, never part of the request. An invalid limit is an invalid request.
 """
 from __future__ import annotations
 import json
@@ -23,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from threadpoolctl import threadpool_limits
-from compact_eeg.local_radius_compute import LocalRadiusComputer, validate_request
+from compact_eeg.local_radius_compute import LocalRadiusComputer, split_time_limit, validate_request
 
 
 def emit(value):
@@ -36,7 +40,8 @@ def main():
         payload = sys.stdin.read(8193)
         if len(payload) > 8192:
             raise ValueError("Request exceeds 8192 characters")
-        request = validate_request(json.loads(payload))
+        raw, limit = split_time_limit(json.loads(payload))
+        request = validate_request(raw)
     except (ValueError, TypeError) as error:
         emit({"type": "error", "code": "invalid_request", "message": str(error)})
         return 2
@@ -45,7 +50,7 @@ def main():
     try:
         with threadpool_limits(limits=2):
             computer = LocalRadiusComputer(ROOT, progress)
-            result = computer.compute(request, progress)
+            result = computer.compute(request, progress, time_limit_seconds=limit)
         result["total_elapsed_seconds"] = time.perf_counter() - started
         progress(stage="completed", message="本地计算完成" if result["status"] == "completed" else "本次预算未构造出完整布局", progress=1.)
         emit({"type": "result", "result": result})
@@ -95,12 +100,13 @@ def serve():
             try:
                 if len(line) > 8193 or not line.endswith("\n"):
                     raise ValueError("Request exceeds 8192 characters")
-                request = validate_request(json.loads(line))
+                raw, limit = split_time_limit(json.loads(line))
+                request = validate_request(raw)
             except (ValueError, TypeError) as error:
                 send({"type": "error", "code": "invalid_request", "message": str(error)})
                 return 2
             try:
-                result = computer.compute(request, progress)
+                result = computer.compute(request, progress, time_limit_seconds=limit)
                 result["total_elapsed_seconds"] = time.perf_counter() - started
                 progress(stage="completed", message="本地计算完成" if result["status"] == "completed" else "本次预算未构造出完整布局", progress=1.)
                 send({"type": "result", "result": result})

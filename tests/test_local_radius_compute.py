@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import os
 import sys
+import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import numpy as np
 import pytest
@@ -461,3 +462,212 @@ def test_real_bank_posterior25_has_same_constraint_32_plus32_solution():
     assert geometry["union_connected_component_count"] == 2
     assert not geometry["radius_limited_by_separation"]
     assert geometry["region_roi_ids"] == list(rois)
+
+
+# --- Batch 3: the work budget, the run's time limit and the spacing filter's neighbour lists ----------------------
+
+def _untimed(diagnostics):
+    out = json.loads(json.dumps(diagnostics, default=float))
+    out["dictionary_margin_proxy"].pop("elapsed_seconds", None)
+    return out
+
+
+def _grid_search(**options):
+    domain, engine, idx_grid = _grid_patch_fixture()
+    return bounded_radius_search(domain, engine, ((int(idx_grid[3, 4]), int(idx_grid[22, 4])),), seed=202611, **options)
+
+
+def test_the_work_units_are_the_three_counters_with_their_weights():
+    from compact_eeg.local_radius_compute import SEARCH_BUDGET
+    _, diagnostics = _grid_search()
+    stop, pruning = diagnostics["search_stop"], diagnostics["pruning"]
+    assert list(diagnostics)[-1] == "search_stop"
+    assert stop == {"work_units": pruning["candidates"] + 30 * pruning["exact_tail_evals"]
+                    + 800 * diagnostics["scored_layouts"], "work_budget_units": None,
+                    "budget_reached": False, "deadline_reached": False}
+    assert SEARCH_BUDGET["work_budget_units"] == 12_000_000 and "soft_deadline_seconds" not in SEARCH_BUDGET
+    assert SEARCH_BUDGET["work_unit_weights"] == {"exchange_candidate": 1, "exact_tail_evaluation": 30, "scored_layout": 800}
+
+
+def test_a_budget_the_search_never_reaches_changes_nothing():
+    free_winner, free = _grid_search()
+    winner, bounded = _grid_search(work_budget=free["search_stop"]["work_units"] + 1)
+    assert winner == free_winner
+    assert bounded["search_stop"] == {**free["search_stop"], "work_budget_units": free["search_stop"]["work_units"] + 1}
+    assert {**_untimed(bounded), "search_stop": None} == {**_untimed(free), "search_stop": None}
+
+
+def test_a_reached_budget_stops_the_search_at_the_same_point_every_time():
+    _, free = _grid_search()
+    budget = free["search_stop"]["work_units"] // 3
+    first_winner, first = _grid_search(work_budget=budget)
+    second_winner, second = _grid_search(work_budget=budget)
+    stop = first["search_stop"]
+    assert stop["budget_reached"] is True and stop["deadline_reached"] is False
+    assert budget <= stop["work_units"] < free["search_stop"]["work_units"]
+    assert first_winner == second_winner and _untimed(first) == _untimed(second)
+    assert first["scored_layouts"] < free["scored_layouts"]
+    # The budget is tested first: a passed deadline is not read once the budget is reached.
+    _, both = _grid_search(work_budget=1, deadline_monotonic=time.perf_counter() - 1)
+    assert both["search_stop"]["budget_reached"] is True and both["search_stop"]["deadline_reached"] is False
+
+
+def test_the_wall_clock_only_flags_a_search_it_stops():
+    winner, diagnostics = _grid_search(deadline_monotonic=time.perf_counter() - 1)
+    stop = diagnostics["search_stop"]
+    assert winner is not None and stop["deadline_reached"] is True and stop["budget_reached"] is False
+    assert stop["work_budget_units"] is None
+
+
+def test_a_search_without_a_start_reports_its_stop():
+    vertices, graph = chain(8)
+    domain = RadiusDomain(vertices, graph, np.arange(8), np.ones(8), {"a": np.ones(8, bool)}, {"a": [0]}, ["a"], .02)
+    _, diagnostics = bounded_radius_search(domain, None, ((0,),), 1, work_budget=5)
+    assert list(diagnostics)[-1] == "search_stop"
+    assert diagnostics["search_stop"] == {"work_units": 0, "work_budget_units": 5, "budget_reached": False,
+                                          "deadline_reached": False}
+
+
+@pytest.mark.parametrize("value, expected", [(None, 135), (30, 30), (900, 900), (135.0, 135), (60, 60), (60.0, 60)])
+def test_the_time_limit_takes_whole_seconds_from_30_to_900(value, expected):
+    from compact_eeg.local_radius_compute import check_time_limit, split_time_limit
+    limit = check_time_limit(value)
+    assert limit == expected and type(limit) is int
+    raw = {"region_count": 2, "radius_mm": 35, "mode": "low_hair"}
+    assert split_time_limit({**raw, "time_limit_seconds": value}) == (raw, expected)
+    assert split_time_limit(raw) == (raw, 135)
+    assert split_time_limit([1]) == ([1], 135)
+
+
+@pytest.mark.parametrize("value", [29, 901, 12.5, True, False, "60", [60], float("inf"), float("nan"), -60, 10 ** 400])
+def test_the_time_limit_refuses_anything_else(value):
+    from compact_eeg.local_radius_compute import check_time_limit, split_time_limit
+    for call in (lambda: check_time_limit(value), lambda: split_time_limit({"time_limit_seconds": value})):
+        with pytest.raises(ValueError, match="time_limit_seconds must be an integer from 30 to 900"):
+            call()
+
+
+def test_the_time_limit_constants_match_the_service():
+    from compact_eeg import local_radius_compute as lrc
+    assert (lrc.TIME_LIMIT_SECONDS, lrc.TIME_LIMIT_RANGE_SECONDS) == (135, (30, 900))
+    service = Path(__file__).resolve().parents[1] / "src/eeglayoutlab/schemas/radius_search.py"
+    if "TIME_LIMIT_RANGE_SECONDS" not in service.read_text():
+        pytest.skip("the service side of the time limit is not in this tree")
+    from eeglayoutlab.schemas import radius_search
+    assert (radius_search.TIME_LIMIT_SECONDS, tuple(radius_search.TIME_LIMIT_RANGE_SECONDS)) == (
+        lrc.TIME_LIMIT_SECONDS, lrc.TIME_LIMIT_RANGE_SECONDS)
+
+
+def _brute_force_filter(xyz, pool, occupied, spacing_m):
+    from compact_eeg.local_radius_compute import _eligible_pool_by_spacing
+    return _eligible_pool_by_spacing(xyz, pool, occupied, spacing_m)
+
+
+@pytest.mark.parametrize("spacing_mm", [4, 6, 8, 10])
+def test_the_neighbour_lists_keep_exactly_the_rows_of_the_full_distance_test(spacing_mm):
+    from compact_eeg.local_radius_compute import _eligible_pool_by_spacing, spacing_neighbours
+    s = spacing_mm / 1000
+    rng = np.random.default_rng(spacing_mm)
+    xyz = rng.uniform(0, .06, size=(400, 3))
+    # Pairs at exactly s and within a hair of it, either side of the 1e-12 tolerance.
+    for k, offset in enumerate((0., 1e-13, -1e-13, 1e-9, -1e-9, -2e-12, 2e-12)):
+        xyz[300 + k] = xyz[k] + [s + offset, 0., 0.]
+    neighbours = spacing_neighbours(xyz, s)
+    for trial in range(40):
+        pool = rng.integers(0, len(xyz), size=rng.integers(0, 120))
+        if trial % 4 == 0:
+            pool = np.concatenate([pool, pool[:10]])  # duplicates keep their order and multiplicity
+        occupied = rng.choice(len(xyz), size=rng.integers(0, 12), replace=False)
+        if trial % 5 == 0 and len(pool):
+            occupied = np.concatenate([occupied, pool[:3]])  # occupied rows inside the pool
+        if trial % 7 == 0:
+            occupied = np.arange(7)
+        expected = _brute_force_filter(xyz, pool, occupied, s)
+        got = _eligible_pool_by_spacing(xyz, pool, occupied, s, neighbours)
+        assert got.dtype == expected.dtype and np.array_equal(got, expected)
+    for pool, occupied in (([], [1, 2]), ([1, 2, 3], []), ([], []), (np.arange(300, 307), np.arange(7))):
+        expected = _brute_force_filter(xyz, pool, occupied, s)
+        got = _eligible_pool_by_spacing(xyz, pool, occupied, s, neighbours)
+        assert got.dtype == expected.dtype and np.array_equal(got, expected)
+
+
+def test_the_search_with_neighbour_lists_equals_the_full_distance_test(monkeypatch):
+    import compact_eeg.local_radius_compute as lrc
+    winner, diagnostics = _grid_search(adaptive_allocation=True, objective_mode="composite")
+    real = lrc._eligible_pool_by_spacing
+    calls = []
+
+    def brute(xyz, pool, occupied, spacing_m=.004, neighbours=None):
+        calls.append(neighbours is not None)
+        return real(xyz, pool, occupied, spacing_m)
+    monkeypatch.setattr(lrc, "_eligible_pool_by_spacing", brute)
+    brute_winner, brute_diagnostics = _grid_search(adaptive_allocation=True, objective_mode="composite")
+    assert calls and all(calls)  # every call site passes the search's lists
+    assert brute_winner == winner and _untimed(brute_diagnostics) == _untimed(diagnostics)
+
+
+def _radius_worker(monkeypatch, root):
+    """scripts/run_local_radius_compute.py as a module whose ROOT is ``root``; its thread settings are undone."""
+    import importlib.util
+    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
+                 "NUMEXPR_NUM_THREADS"):
+        monkeypatch.setenv(name, os.environ.get(name, "")) if name in os.environ else monkeypatch.delenv(name, raising=False)
+    spec = importlib.util.spec_from_file_location("run_local_radius_compute",
+                                                  Path(__file__).resolve().parents[1] / "scripts/run_local_radius_compute.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.ROOT = Path(root)
+    return module
+
+
+class _RecordingComputer:
+    """Stands in for LocalRadiusComputer in the worker: records each request and limit it is given."""
+    calls = []
+
+    def __init__(self, root, progress):
+        pass
+
+    def compute(self, request, progress, *, time_limit_seconds=None):
+        self.calls.append((request, time_limit_seconds))
+        return {"status": "completed", "request": request,
+                "diagnostics": {"search_stop": {"time_limit_seconds": time_limit_seconds}}}
+
+
+def _lines(capsys):
+    return [json.loads(line) for line in capsys.readouterr().out.splitlines() if line]
+
+
+def test_the_radius_worker_takes_the_time_limit_off_the_request(monkeypatch, capsys, tmp_path):
+    import io
+    module = _radius_worker(monkeypatch, tmp_path)
+    monkeypatch.setattr(module, "LocalRadiusComputer", _RecordingComputer)
+    request = {"region_count": 2, "radius_mm": 35, "mode": "low_hair"}
+    for raw, limit in (({**request, "time_limit_seconds": 300}, 300), (request, 135), ({**request, "time_limit_seconds": None}, 135)):
+        _RecordingComputer.calls = []
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(raw)))
+        assert module.main() == 0
+        result = _lines(capsys)[-1]["result"]
+        assert _RecordingComputer.calls == [(validate_request(request), limit)]
+        assert result["request"] == validate_request(request) and "time_limit_seconds" not in result["request"]
+    for bad in (29, 12.5, "60", True):
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({**request, "time_limit_seconds": bad})))
+        assert module.main() == 2
+        assert _lines(capsys) == [{"type": "error", "code": "invalid_request",
+                                   "message": "time_limit_seconds must be an integer from 30 to 900"}]
+
+
+def test_the_serving_radius_worker_takes_the_time_limit_per_line(monkeypatch, capsys, tmp_path):
+    import io
+    module = _radius_worker(monkeypatch, tmp_path)
+    monkeypatch.setattr(module, "LocalRadiusComputer", _RecordingComputer)
+    _RecordingComputer.calls = []
+    request = {"region_count": 2, "radius_mm": 35, "mode": "low_hair"}
+    lines = [{**request, "time_limit_seconds": 60}, request, {**request, "time_limit_seconds": 901}]
+    monkeypatch.setattr(sys, "stdin", io.StringIO("".join(json.dumps(line) + "\n" for line in lines)))
+    assert module.serve() == 2
+    out = _lines(capsys)
+    assert _RecordingComputer.calls == [(validate_request(request), 60), (validate_request(request), 135)]
+    assert [line["type"] for line in out if line["type"] != "progress"] == ["ready", "result", "ready", "result", "ready",
+                                                                            "error"]
+    assert out[-1] == {"type": "error", "code": "invalid_request",
+                       "message": "time_limit_seconds must be an integer from 30 to 900"}

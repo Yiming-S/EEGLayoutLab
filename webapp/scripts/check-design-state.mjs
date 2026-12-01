@@ -2,7 +2,7 @@ import test from 'node:test';
 import { ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, noiseModelId, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import assert from 'node:assert/strict';
 import { designViewState } from '../features/design/design-state.ts';
-import { inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam } from '../lib/local-compute.ts';
+import { DEADLINE_MESSAGE, inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached } from '../lib/local-compute.ts';
 import { exactScenarioPreset } from '../lib/scenario-presets.ts';
 import { comparisonLink, parseAR, REGION_COUNTS } from '../lib/lab-workflow.ts';
 import { MASK_NAMES } from '../lib/ui-language.ts';
@@ -92,7 +92,7 @@ async function controller(t, search, records = [source]) {
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
+      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
       apiJson, readLibraryRecord: (id, options) => apiJson('/api/local-compute/library/' + id, options),
       saveRecordLabel: async () => { throw new Error('Unexpected record label'); }, ...spacing,
     },
@@ -177,6 +177,26 @@ void test('a completed search of 8 to 63 electrodes offers the electrode editor 
   assert.equal(harness.current.savedId, 'd'.repeat(64));
   assert.equal(harness.current.editorId, null);
   assert.equal(harness.current.receptionId, null);
+});
+
+void test('a search the time limit cut names no saved record, so the page links no library page, editor or signal simulation (batch 3)', async t => {
+  const { harness } = await controller(t, `?from=${source.id}&ar=87`);
+  await harness.act(state => state.startRadius());
+  const current = harness.current.request, key = 'e'.repeat(64);
+  const stop = { work_units: 1000, work_budget_units: 12000000, budget_reached: false, deadline_reached: true, time_limit_seconds: 300 };
+  const cut = { status: 'completed', request: { ...current }, layout: source.layout, metrics: source.metrics, geometry: source.geometry,
+    diagnostics: { search_stop: stop } };
+  const job = { id: 'task-cut', key, request: { ...current }, status: 'completed', progress: 1, message: DEADLINE_MESSAGE, result: cut };
+  await harness.act(state => { state.setComputed(cut); state.setStatus(job); });
+  // The layout is shown, but it is in no library.
+  assert.equal(harness.current.layout, source.layout);
+  assert.deepEqual([harness.current.savedId, harness.current.editorId, harness.current.receptionId], [null, null, null]);
+  // The same by the message alone (a view without its result), and a full result of the key is saved as before.
+  await harness.act(state => state.setStatus({ ...job, result: null }));
+  assert.equal(harness.current.savedId, null);
+  const full = { ...cut, diagnostics: { search_stop: { ...stop, deadline_reached: false } } };
+  await harness.act(state => { state.setComputed(full); state.setStatus({ ...job, message: '当前配置已计算', result: full }); });
+  assert.deepEqual([harness.current.savedId, harness.current.editorId, harness.current.receptionId], [key, key, key]);
 });
 
 void test('the design page takes the search seed last, restores it from a saved record and its address, and keys the request with it (plan 0005 slice 12)', async t => {

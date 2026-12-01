@@ -214,3 +214,26 @@ def test_radius_search_seed_ignores_noise_model():
     assert search_seed(base) == 2104905360
     for length in (10, 20, 40):
         assert search_seed(radius_request({**base, "noise_model": {**SPATIAL, "length_mm": length}})) == 2104905360
+
+
+def test_reference_noise_ratio_is_the_search_engines_20_db_noise():
+    assert noise_models.REFERENCE_SNR_DB == 20
+    assert noise_models.REFERENCE_NOISE_RATIO == 10. ** (-noise_models.REFERENCE_SNR_DB / 10)
+    assert noise_models.REFERENCE_NOISE_RATIO == float(np.power(10., -noise_models.REFERENCE_SNR_DB / 10))
+    rng = np.random.default_rng(1)
+    fields = rng.normal(size=(80, 30))
+    engine = LayoutSearchMetrics(fields, fields[:64], rng.uniform(.5, 2, 30))
+    assert engine._noise(noise_models.REFERENCE_SNR_DB)[1] == noise_models.REFERENCE_NOISE_RATIO
+    assert float(np.sqrt(noise_models.REFERENCE_NOISE_RATIO)) == .1
+
+
+def test_brain_background_covariance_takes_any_electrode_count():
+    rng = np.random.default_rng(2)
+    field, weights = rng.normal(size=(64, 50)), rng.uniform(.2, 2, 50)
+    model = {"kind": "brain_background", "fraction": .5}
+    full = noise_models.localization_covariance(model, None, field, weights, .25, 1e-8, 3.)
+    rows = np.array([5, 1, 40, 63, 7, 22, 30, 11])
+    part = noise_models.localization_covariance(model, None, field[rows], weights, .25, 1e-8, 3.)
+    assert part.shape == (8, 8)
+    np.testing.assert_allclose(part, full[np.ix_(rows, rows)], rtol=1e-12, atol=0)
+    assert not hasattr(design_evaluation, "localization_covariance")

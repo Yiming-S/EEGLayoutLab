@@ -6,11 +6,20 @@ configuration, identity text, admission text and key that Node's ``LocalComputeQ
 the error has one (system errors carry absolute paths in their messages), by name for a ``SyntaxError``, the
 others by Node's message.
 
+Optimization batch 3 departs from the frozen Node host in four identity rules (``key_parity_support.NODE_DEPARTURES``):
+the interpreter fingerprint on macOS, the radius code list, the design worker's four core modules and the editor's
+parent digest. Every comparison here runs under Node's rules (the ``node_identity_rules`` fixture of tests/conftest.py),
+so it still checks everything else byte for byte; ``test_code_identity_covers_the_radius_worker_modules_only`` and
+``test_python_identities_depart_from_node_in_the_batch_3_rules`` pin Python's own rules. On a real installation the
+Python side has Node's rules too: a stored record's key is Node's, and under Python's rules it changes (the batch-3
+identity departure).
+
 The radius identity (slice 3: ``identityFor`` of ``LocalComputeQueue``, the key of every radius record) is compared
 the same way through tests/service/parity/library.mjs, on design roots with the radius code files added
 (``radius_root``): each interpreter configuration, the radius-specific breaks (a code file linked out of the root,
-which Node follows: plan B8) and every canonical request of the radius-search corpus. ``codeIdentity`` covers the
-top-level ``src/compact_eeg/*.py`` only (check-project-structure.mjs:30).
+which Node follows: plan B8) and every canonical request of the radius-search corpus. Node's ``codeIdentity`` covers
+the top-level ``src/compact_eeg/*.py`` (check-project-structure.mjs:30); since batch 3 Python's covers the radius
+worker's modules (``jobs.identity.RADIUS_WORKER_CODE``).
 
 The design-submission envelope (slice 5) is compared through tests/service/parity/annotations.mjs: Node's production
 design-evaluation adapter (``designSubmission``, ``normalizeDesignRequest`` and the real context on the synthetic
@@ -23,7 +32,8 @@ compared through tests/service/parity/editor_run.mjs (mode ``contexts``) on edit
 editor_support.py ``editor_root``): a preparation and an evaluation of each kind of parent the library holds, on each
 interpreter configuration of the base root and on variants where the parent's report, the surface admission, the
 editor's code or the design inputs differ; the configuration, context members, identity, admission, parent record,
-parent digest, key and worker input, or the refusal by Node's message.
+parent digest, key and worker input, or the refusal by Node's message. The parent digest compared is Node's (of the
+whole parent record); Python's own, of the parent's layout, is pinned in test_editor.py.
 
 Signal reception's contexts (slice 7: ``SourceReceptionService.context``, v1's and v2's identity and key) are
 compared through tests/service/parity/reception_run.mjs (mode ``contexts``) on reception roots (tests/service/
@@ -42,9 +52,12 @@ v2's context there, its real runtime inspector included, is Node's. Nothing is w
 """
 from __future__ import annotations
 
+import contextlib
+import errno
 import os
 from pathlib import Path
 import re
+import sys
 from typing import Any, Optional
 
 import pytest
@@ -52,21 +65,25 @@ import pytest
 from eeglayoutlab.jobs import identity as py_identity
 from eeglayoutlab.jobs import nodepath
 from eeglayoutlab.jobs import runtime as py_runtime
-from eeglayoutlab.jobs.identity import request_key
+from eeglayoutlab.jobs.identity import DESIGN_WORKFLOW as BATCH3_DESIGN_WORKFLOW, request_key
+from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.workspace import LOCAL_OWNER
 
 from .key_parity_support import (
     BAD_UTF8_NAME, BANK, CONDA_META, CONFIGS, EDITOR_ACCEPTED, EDITOR_PARENTS, EDITOR_ROOT_CONFIGS, EDITOR_SOME,
-    LINE_TERMINATOR_DIST_INFO, NATIVE, NATIVE_DIST_INFO, PRIOR, RADIUS_CODE_NAMES, RADIUS_KEY_REQUESTS,
+    LINE_TERMINATOR_DIST_INFO, NATIVE, NATIVE_DIST_INFO, NODE_DEPARTURES, NODE_DESIGN_WORKFLOW, PRIOR,
+    RADIUS_CODE_NAMES, RADIUS_KEY_REQUESTS,
     RADIUS_ROOT_CONFIGS, RADIUS_ROOTS, RECEPTION_REQUESTS, RECEPTION_ROOT_CONFIGS, RECEPTION_ROOTS, RECEPTION_SOME,
     REQUESTS, ROOTS, SPATIAL, TABLE_DIR, Case, EditorCases, EnvelopeCases, PythonCases, all_requests,
     browser_submission, build_reception_roots, build_roots, canonical_requests, coordinate_sources, design_root,
-    digest, editor_case_ids, editor_context_cases, envelope_outcome, needs_node, node_outcome, radius_cases,
+    digest, editor_case_ids, editor_context_cases, envelope_outcome, frozen_node_rules, needs_node, node_code_identity,
+    node_outcome, node_runtime_identity, radius_cases,
     radius_corpus, radius_outcome, radius_root, reception_case_ids, reception_context_cases, reception_request,
     require, run_annotations_node, run_editor_node, run_library_node, run_node, run_reception_node, spec_case,
     synthetic_cases,
 )
+from .test_design_identity import REQUEST as DESIGN_REQUEST
 
 CASES = synthetic_cases()
 
@@ -91,11 +108,15 @@ def test_key_parity(case, synthetic):
 @needs_node
 def test_node_constants_match(synthetic):
     constants = synthetic[2]['constants']
+    # Batch 3: Python's design list adds the four core modules its worker imports; Node's rules put Node's back.
+    assert py_identity.DESIGN_WORKFLOW == NODE_DESIGN_WORKFLOW
+    assert BATCH3_DESIGN_WORKFLOW == (*NODE_DESIGN_WORKFLOW, *(f'src/compact_eeg/{name}.py' for name in
+                                                              ('__init__', 'protocol', 'artifacts', 'forward_pilot')))
     assert constants == {
         'NATIVE_RUNTIME_RELATIVE': py_runtime.NATIVE_RUNTIME_RELATIVE,
         'TABLE_RUNTIME_RELATIVE': py_runtime.TABLE_RUNTIME_RELATIVE,
         'WORKFLOW_BASE': list(py_identity.WORKFLOW_BASE),
-        'DESIGN_WORKFLOW': list(py_identity.DESIGN_WORKFLOW),
+        'DESIGN_WORKFLOW': list(NODE_DESIGN_WORKFLOW),
         'RECEPTION_WORKFLOW': list(py_identity.RECEPTION_WORKFLOW),
         'RECEPTION_V2_WORKFLOW': list(py_identity.RECEPTION_V2_WORKFLOW),
         'EDITOR_WORKFLOW': list(py_identity.EDITOR_WORKFLOW),
@@ -358,32 +379,119 @@ def test_radius_variants_reach_their_branches(radius_synthetic):
     assert RADIUS_CORPUS and all(result[f'radius-base/default/{name}']['ok'] for name in RADIUS_CORPUS)
 
 
-def test_code_identity_covers_top_level_files_only(tmp_path):
+def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     """check-project-structure.mjs:30 'checkout roots and independently scoped implementation identities are
-    explicit': the checkout root and native interpreter, ``codeIdentity`` over the top-level ``src/compact_eeg``
-    files only, and workflow lists that name files of this checkout under ``src/compact_eeg/workflows/``."""
+    explicit': the checkout root and native interpreter, and workflow lists that name files of this checkout under
+    ``src/compact_eeg/workflows/``. The code identity is Python's own since optimization batch 3
+    (``NODE_DEPARTURES['radius-code-closure']``): ``CODE_FILES`` then the radius worker's modules
+    (``RADIUS_WORKER_CODE``, files of this checkout in UTF-16 order), no other top-level file and no workflow, and a
+    listed module that is missing fails the read with ``ENOENT``; Node's (``node_code_identity``) hashes every
+    top-level ``.py``."""
     require('pydantic')  # jobs.radius imports the radius-search schema; the native runtime suite has no Pydantic
-    from eeglayoutlab.jobs.radius import code_identity
+    from eeglayoutlab.jobs.radius import CODE_FILES, code_identity
 
     checkout = Path(__file__).resolve().parents[2]
     assert py_runtime.default_repository_root() == os.path.realpath(checkout)
     assert py_runtime.native_python_path(str(checkout)) == f'{checkout}/.runtime/simnibs-4.6.0/bin/python'
-    for path in ('scripts/run_local_radius_compute.py', 'configs/single_head_optimization.json',
-                 'results/v2/current_multiregion_bank.json', 'results/v2/current_surface_admissibility.json',
-                 'src/compact_eeg/local_radius_compute.py', 'src/compact_eeg/workflows/other.py'):
+    worker = py_identity.RADIUS_WORKER_CODE
+    assert list(worker) == nodepath.js_sort(worker) and len(set(worker)) == len(worker) == 16
+    assert all(path.startswith('src/compact_eeg/') and '/' not in path[16:] for path in worker)
+    assert all((checkout / path).is_file() for path in worker)
+    unlisted = ('src/compact_eeg/unlisted.py', 'src/compact_eeg/workflows/other.py')
+    for path in (*CODE_FILES, *worker, *unlisted):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / path).write_text('{}', encoding='utf-8')
+        (tmp_path / path).write_text(path, encoding='utf-8')
     identity = code_identity(str(tmp_path))
-    assert 'src/compact_eeg/local_radius_compute.py' in identity
-    assert not any('/workflows/' in path for path in identity)
+    assert list(identity) == [*CODE_FILES, *worker]
+    assert identity['src/compact_eeg/local_radius_compute.py'] == digest('src/compact_eeg/local_radius_compute.py')
+    assert not set(unlisted) & set(identity)
+    node = node_code_identity(str(tmp_path))
+    assert list(node) == [*CODE_FILES, *nodepath.js_sort([*worker, unlisted[0]])]
+    assert {path: node[path] for path in identity} == identity
+    (tmp_path / 'src/compact_eeg/surface.py').unlink()
+    with pytest.raises(OSError) as missing:
+        code_identity(str(tmp_path))
+    assert missing.value.errno == errno.ENOENT
     workflows = {*py_identity.DESIGN_WORKFLOW, *py_identity.RECEPTION_WORKFLOW, *py_identity.RECEPTION_V2_WORKFLOW,
                  *py_identity.EDITOR_WORKFLOW}
-    for path in workflows:
+    for path in workflows - set(BATCH3_DESIGN_WORKFLOW[len(NODE_DESIGN_WORKFLOW):]):
         assert (checkout / path).read_text(encoding='utf-8')
         assert path.startswith('src/compact_eeg/workflows/')
     assert any(path.endswith('/electrode_editor.py') for path in py_identity.EDITOR_WORKFLOW)
     assert any(path.endswith('/source_reception.py') for path in py_identity.RECEPTION_WORKFLOW)
 
+
+def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
+    """Python's own identity rules since optimization batch 3 (``NODE_DEPARTURES``), against Node's as
+    ``frozen_node_rules`` restores them, on one radius root that also holds a top-level module no worker imports: the
+    radius code (``RADIUS_WORKER_CODE``; with a data prior ``RADIUS_PRIOR_CODE``, the workflow package before
+    ``DATA_PRIOR_FILES``), the design worker's four core modules, and the interpreter fingerprint in ``runtime`` on
+    every platform (Node's: none on macOS). Every other member is the same under both rules. The editor's parent
+    digest is test_editor.py's."""
+    require('pydantic')
+    from eeglayoutlab.jobs.fingerprint import runtime_identity
+    from eeglayoutlab.jobs.radius import CODE_FILES, RadiusCache
+
+    assert list(NODE_DEPARTURES) == ['runtime-on-macos', 'radius-code-closure', 'design-worker-code',
+                                     'editor-parent-digest']
+    root = radius_root(tmp_path / 'r')
+    (Path(root) / 'src/compact_eeg/unlisted.py').write_text('unlisted', encoding='utf-8')
+    k8 = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR'], 'electrode_count': 8}
+    found = {}
+    for name, rules in (('python', contextlib.nullcontext), ('node', frozen_node_rules)):
+        with rules():
+            cache = RadiusCache(root, 'python3')
+            config = py_runtime.runtime_config(root, 'python3', env={})
+            design = py_identity.design_context(config.repository_root, config.native_python,
+                                                InputIntegrity(config.repository_root), DESIGN_REQUEST)
+            found[name] = {'radius': cache.identity_for(k8), 'prior': cache.identity_for({**k8, 'data_prior': PRIOR}),
+                           'design': design, 'native': config.native_python}
+    python, node = found['python'], found['node']
+    worker = [*CODE_FILES, *py_identity.RADIUS_WORKER_CODE]
+    # The radius code: the worker's modules, then (a data prior) the workflow package and the data-prior files.
+    assert py_identity.RADIUS_PRIOR_CODE == ('src/compact_eeg/workflows/__init__.py', *py_identity.DATA_PRIOR_FILES)
+    assert list(python['radius'][0]['code']) == worker
+    assert list(python['prior'][0]['code']) == [*worker, *py_identity.RADIUS_PRIOR_CODE]
+    assert list(node['radius'][0]['code']) == list(node_code_identity(root))  # every top-level .py, decoys included
+    assert {*worker, 'src/compact_eeg/unlisted.py'} < set(node['radius'][0]['code'])
+    assert list(node['prior'][0]['code']) == [*node['radius'][0]['code'], *py_identity.DATA_PRIOR_FILES]
+    # The design digests: Node's rows plus the four core modules, after the workflow list's own.
+    rows, node_rows = list(python['design'].identity['digests']), list(node['design'].identity['digests'])
+    added = list(BATCH3_DESIGN_WORKFLOW[len(NODE_DESIGN_WORKFLOW):])
+    assert len(added) == 4 and not set(added) & set(node_rows)
+    assert [row for row in rows if row not in added] == node_rows
+    assert rows[rows.index(NODE_DESIGN_WORKFLOW[-1]) + 1:][:4] == added
+    # The runtime member: on every platform under Python's rules, none on macOS under Node's.
+    for kind, python_value in (('radius', runtime_identity('python3')), ('prior', runtime_identity('python3'))):
+        assert python[kind][0]['runtime'] == python_value
+        assert node[kind][0].get('runtime') == node_runtime_identity('python3')
+    assert python['design'].identity.get('runtime') == (runtime_identity(python['native']) or None)
+    assert node['design'].identity.get('runtime') == (node_runtime_identity(node['native']) or None)
+    assert 'runtime' in python['design'].identity
+    if sys.platform == 'darwin':
+        assert all('runtime' not in value for value in (node['radius'][0], node['prior'][0], node['design'].identity))
+    # Every key departs; each re-derives from its identity.
+    for kind in ('radius', 'prior'):
+        assert python[kind][1] != node[kind][1] and python[kind][1] == request_key(
+            {**k8, **({'data_prior': PRIOR} if kind == 'prior' else {})}, python[kind][0])
+    assert python['design'].key != node['design'].key
+    rest = {key: value for key, value in python['design'].identity.items() if key not in ('digests', 'runtime')}
+    assert rest == {key: value for key, value in node['design'].identity.items() if key not in ('digests', 'runtime')}
+
+
+def test_the_node_comparison_lists_name_existing_tests():
+    """tests/conftest.py runs the tests of ``NODE_COMPARISONS`` under Node's identity rules, except ``PYTHON_RULES``;
+    a renamed test would silently leave the list, so each name must be a test of its file."""
+    import ast
+    import conftest
+
+    tests = Path(__file__).resolve().parents[1]
+    for table in (conftest.NODE_COMPARISONS, conftest.PYTHON_RULES):
+        for file, names in table.items():
+            tree = ast.parse((tests / file).read_text(encoding='utf-8'))
+            defined = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            assert set(names or ()) <= defined, (file, sorted(set(names or ()) - defined))
+    assert set(conftest.PYTHON_RULES) <= {file for file, names in conftest.NODE_COMPARISONS.items() if names is None}
 
 # --- The real installation (EEG_KEY_PARITY_ROOT) ----------------------------------------------------------------
 

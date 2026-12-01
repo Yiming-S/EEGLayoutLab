@@ -700,7 +700,7 @@ class Library:
                 self._inputs[key] = (_read_stamp(info), _inputs_of(cache))
                 self._layouts[key] = (_read_stamp(info), _layout_shape(row.get('layout')))
             row = self.records[key]
-            # The radius cache owns the key formula (code identity, threads and, off macOS, the runtime).
+            # The radius cache owns the key formula (code identity, threads and the runtime, on macOS too since batch 3).
             request = _member(row, 'request')
             try:
                 row['compatible'] = self.radius.identity_for(request, code)[1] == key

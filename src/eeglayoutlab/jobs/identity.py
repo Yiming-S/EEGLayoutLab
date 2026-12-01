@@ -31,6 +31,15 @@ Searches on another head (plan 0005 slice 15, Python only): ``head_rows`` (a hea
 and ``interpreter_rows`` (the runtime rows of an interpreter) are the parts of ``design_context`` that the identity of
 a radius search on another head (``jobs.head_search.head_search_identity``) shares; ``HEAD_SEARCH_WORKFLOW`` is the
 code such a search adds to the radius code identity. ``design_context`` gives the bytes it gave before.
+
+Optimization batch 3 (decision 4) makes the hashed code lists the code the workers import, and departs from the
+frozen Node host's identities: ``DESIGN_WORKFLOW`` also hashes the four modules the design worker imports that Node's
+list leaves out (``src/compact_eeg/__init__.py``, ``protocol.py``, ``artifacts.py`` and ``forward_pilot.py``);
+the radius worker's code is the explicit list ``RADIUS_WORKER_CODE`` (and ``RADIUS_PRIOR_CODE`` with a data prior),
+not every top-level ``src/compact_eeg/*.py``; a head search hashes ``HEAD_SEARCH_WORKFLOW`` (no ``paths.py``, which it
+never imports, and ``forward_pilot.py``, which it does) and, on a personal head, ``PERSONAL_HEAD_SEARCH_WORKFLOW``;
+and ``runtime`` (``fingerprint.runtime_identity``) enters on macOS too. ``tests/test_code_closure.py`` checks these
+lists against the workers' imports. No identity schema or version string changes; every affected key changes value.
 """
 from __future__ import annotations
 
@@ -46,8 +55,9 @@ from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_
 
 __all__ = [
     'WORKFLOW_BASE', 'DESIGN_WORKFLOW', 'RECEPTION_WORKFLOW', 'RECEPTION_V2_WORKFLOW', 'EDITOR_WORKFLOW',
-    'PERSONAL_HEAD_WORKFLOW', 'HEAD_SEARCH_WORKFLOW',
-    'DATA_PRIOR_FILES', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS', 'IdentityError', 'JSTypeError', 'DesignContext',
+    'PERSONAL_HEAD_WORKFLOW', 'HEAD_SEARCH_WORKFLOW', 'PERSONAL_HEAD_SEARCH_WORKFLOW', 'DESIGN_CODE_FILES',
+    'RADIUS_WORKER_CODE', 'RADIUS_PRIOR_CODE', 'DATA_PRIOR_FILES', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
+    'IdentityError', 'JSTypeError', 'DesignContext',
     'js_truthy', 'to_number', 'request_key', '_environment_rows', 'design_context', 'head_rows', 'head_table_row',
     'interpreter_rows',
 ]
@@ -55,6 +65,7 @@ __all__ = [
 # webapp/server/project-paths.mjs:16-38. Actual implementations must be fingerprinted, not just legacy CLI shims.
 _WORKFLOWS = 'src/compact_eeg/workflows/'
 WORKFLOW_BASE = (_WORKFLOWS + '__init__.py', _WORKFLOWS + 'paths.py')
+_CORE = 'src/compact_eeg/'
 DESIGN_WORKFLOW = (
     *WORKFLOW_BASE,
     _WORKFLOWS + 'design_evaluation.py',
@@ -63,6 +74,24 @@ DESIGN_WORKFLOW = (
     _WORKFLOWS + 'shared_native_forward.py',
     _WORKFLOWS + 'scalp_node_table.py',
     _WORKFLOWS + 'head_package.py',
+    # Batch 3 (decision 4): modules the design worker imports that Node's list leaves out (Python only).
+    _CORE + '__init__.py',
+    _CORE + 'protocol.py',
+    _CORE + 'artifacts.py',
+    _CORE + 'forward_pilot.py',
+)
+# The design worker's other code, after the bank and surface-admission pointers in the design identity's file order
+# (``design_context``; webapp/runtime/scientific-context.mjs).
+DESIGN_CODE_FILES = (
+    _CORE + 'surface_admissibility.py',
+    'scripts/design_evaluation.py',
+    'scripts/inspect_ernie_cortical_forward.py',
+    _CORE + 'cortical_fem.py',
+    _CORE + 'layout_search_metrics.py',
+    _CORE + 'noise_models.py',
+    _CORE + 'metrics.py',
+    _CORE + 'prototype_localization.py',
+    _CORE + 'inverse_pilot.py',
 )
 RECEPTION_WORKFLOW = (_WORKFLOWS + '__init__.py', _WORKFLOWS + 'source_reception.py')
 RECEPTION_V2_WORKFLOW = (
@@ -76,20 +105,36 @@ EDITOR_WORKFLOW = (_WORKFLOWS + 'electrode_editor.py',)
 # Plan 0005 slice 14: the worker of an evaluation on a personal head (Python only).
 PERSONAL_HEAD_WORKFLOW = (_WORKFLOWS + 'personal_head.py', 'scripts/personal_head_evaluation.py')
 # Plan 0005 slice 15: the code of a radius search on another head beside the radius code identity (Python only;
-# compact_eeg.workflows.head_search.CODE_FILES).
+# compact_eeg.workflows.head_search.CODE_FILES). Batch 3: the modules it imports (no workflows/paths.py, which it
+# never imports; forward_pilot.py, whose deterministic_npz_bytes scalp_node_table imports).
 HEAD_SEARCH_WORKFLOW = (
-    *WORKFLOW_BASE,
+    _WORKFLOWS + '__init__.py',
     _WORKFLOWS + 'head_package.py',
     _WORKFLOWS + 'scalp_node_table.py',
     _WORKFLOWS + 'head_search.py',
     'scripts/run_head_radius_compute.py',
+    _CORE + 'forward_pilot.py',
 )
+# Batch 3: a head search on a personal head adds only the module its worker imports for --head-root
+# (compact_eeg.workflows.head_search.PERSONAL_CODE_FILES); PERSONAL_HEAD_WORKFLOW is the design worker's.
+PERSONAL_HEAD_SEARCH_WORKFLOW = (_WORKFLOWS + 'personal_head.py',)
+# Batch 3 (decision 4): the radius worker's code (scripts/run_local_radius_compute.py and the modules it imports;
+# compact_eeg.local_radius_compute's dependency_names), sorted by UTF-16 code units as Node sorted the top-level
+# files it hashed. The radius code identity hashes it after ``jobs.radius.CODE_FILES``.
+RADIUS_WORKER_CODE = tuple(_CORE + name for name in (
+    '__init__.py', 'area_budget_study.py', 'artifacts.py', 'fixed64_geometry.py', 'inverse_pilot.py',
+    'layout_search_metrics.py', 'local_radius_compute.py', 'metrics.py', 'multiregion_geometry.py',
+    'multiregion_search.py', 'noise_models.py', 'packing_pilot.py', 'protocol.py', 'prototype_localization.py',
+    'surface.py', 'surface_admissibility.py',
+))
 # webapp/contracts/scientific-options.mjs:110
 DATA_PRIOR_FILES = (
     'src/compact_eeg/workflows/data_prior.py',
     'src/compact_eeg/workflows/eeg_recording.py',
     'webapp/public/models/ernie/source-roi.json',
 )
+# Batch 3: what a data prior adds to the radius code identity; the worker imports the workflow package first.
+RADIUS_PRIOR_CODE = (_WORKFLOWS + '__init__.py', *DATA_PRIOR_FILES)
 
 DESIGN_CACHE_SCHEMA = 'design-evaluation-cache/1'
 _BANK_POINTER = 'results/v2/current_multiregion_bank.json'
@@ -440,15 +485,8 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
         _member(p, 'path'),
         _member(p, 'candidates'),
         _member(p, 'report'),
-        _ADMISSION_POINTER, _member(admission, 'path'), 'src/compact_eeg/surface_admissibility.py',
-        'scripts/design_evaluation.py',
-        'scripts/inspect_ernie_cortical_forward.py',
-        'src/compact_eeg/cortical_fem.py',
-        'src/compact_eeg/layout_search_metrics.py',
-        'src/compact_eeg/noise_models.py',
-        'src/compact_eeg/metrics.py',
-        'src/compact_eeg/prototype_localization.py',
-        'src/compact_eeg/inverse_pilot.py',
+        _ADMISSION_POINTER, _member(admission, 'path'),
+        *DESIGN_CODE_FILES,
         'configs/ernie_fem_point_pilot.json',
         _member(config, 'mesh_path'),
         _member(config, 'external_node_mapping_path'),

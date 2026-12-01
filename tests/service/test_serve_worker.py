@@ -591,6 +591,16 @@ def validate_request(value):
     return value
 
 
+def split_time_limit(raw):
+    # Batch 3: the real module's split, in short (tests/test_local_radius_compute.py checks the real one).
+    if not isinstance(raw, dict) or 'time_limit_seconds' not in raw:
+        return raw, 135
+    limit = raw['time_limit_seconds']
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 30 <= limit <= 900:
+        raise ValueError('bad time limit')
+    return {key: value for key, value in raw.items() if key != 'time_limit_seconds'}, limit
+
+
 class LocalRadiusComputer:
     def __init__(self, root, progress):
         if os.environ.get('STUB_LOAD_FAILS'):
@@ -598,11 +608,12 @@ class LocalRadiusComputer:
         COUNTER['loads'] += 1
         progress(stage='loading', message='load', progress=0.05)
 
-    def compute(self, request, progress):
+    def compute(self, request, progress, time_limit_seconds=135):
         progress(stage='geometry', message='g', progress=0.5)
         if request.get('fail'):
             raise RuntimeError('boom')
-        return {'status': 'completed', 'request': request, 'loads': COUNTER['loads'], 'elapsed_seconds': 0.0}
+        return {'status': 'completed', 'request': request, 'loads': COUNTER['loads'], 'elapsed_seconds': 0.0,
+                'limit': time_limit_seconds}
 '''
 THREADPOOLCTL = r'''import contextlib
 
@@ -648,6 +659,23 @@ def test_serve_mode_loads_once_and_answers_each_line(tmp_path):
     # The one-request mode is unchanged.
     code, lines, _ = worker(root, json.dumps(requests[0]))
     assert code == 0 and [line['type'] for line in lines] == ['progress', 'progress', 'progress', 'result']
+
+
+def test_both_modes_take_the_time_limit_off_the_request(tmp_path):
+    """Batch 3: an input object may carry the run's ``time_limit_seconds``; the worker splits it off before it
+    validates the request and hands it to ``compute``; a bad one is an invalid request (status 2)."""
+    root = stub_root(tmp_path)
+    payloads = [{'radius_mm': 35, 'time_limit_seconds': 300}, {'radius_mm': 40}]
+    code, lines, _ = worker(root, ''.join(json.dumps(p) + '\n' for p in payloads), '--serve')
+    results = [line['result'] for line in lines if line['type'] == 'result']
+    assert code == 0 and [(r['request'], r['limit']) for r in results] == [({'radius_mm': 35}, 300), ({'radius_mm': 40}, 135)]
+    code, lines, _ = worker(root, json.dumps(payloads[0]))
+    assert code == 0 and (lines[-1]['result']['request'], lines[-1]['result']['limit']) == ({'radius_mm': 35}, 300)
+    for bad in ('{"radius_mm": 35, "time_limit_seconds": 29}', '{"radius_mm": 35, "time_limit_seconds": true}'):
+        code, lines, _ = worker(root, bad)
+        assert code == 2 and lines[-1] == {'type': 'error', 'code': 'invalid_request', 'message': 'bad time limit'}
+        code, lines, _ = worker(root, bad + '\n', '--serve')
+        assert code == 2 and lines[-1] == {'type': 'error', 'code': 'invalid_request', 'message': 'bad time limit'}
 
 
 def test_serve_mode_ends_on_a_bad_line_a_failure_or_a_failed_load(tmp_path):

@@ -8,7 +8,9 @@ from this root. One request per process (no ``--serve``). Lines: the loading pro
 ends with ``{"type": "error", "code": "invalid_request", "message": ...}`` and status 2; a head or request the search
 refuses before it runs (``head_search.HEAD_REFUSAL_CODES``) with ``{"type": "error", "code": ..., "site": ...,
 "kept": ..., "needed": ..., "candidates": ..., "share": ...}`` (numbers and a site code only) and status 2; any other
-failure with ``{"type": "error", "code": "compute_error", "message": ...}`` and status 1.
+failure with ``{"type": "error", "code": "compute_error", "message": ...}`` and status 1. The input object may carry
+the run's wall-clock limit, ``time_limit_seconds`` (batch 3; ``local_radius_compute.split_time_limit``), which is
+taken off before the request is split and validated.
 """
 from __future__ import annotations
 import json
@@ -24,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from threadpoolctl import threadpool_limits
-from compact_eeg.local_radius_compute import validate_request
+from compact_eeg.local_radius_compute import split_time_limit, validate_request
 from compact_eeg.workflows.head_search import HeadRadiusComputer, HeadSearchRefusal, split_request
 
 
@@ -45,7 +47,7 @@ def main(argv=None):
         payload = sys.stdin.read(8193)
         if len(payload) > 8192:
             raise ValueError("Request exceeds 8192 characters")
-        raw = json.loads(payload)
+        raw, limit = split_time_limit(json.loads(payload))
         head_id, ernie_raw = split_request(raw)
         request = validate_request(ernie_raw)
         if head_root is not None and head_id != head_root.name:
@@ -62,7 +64,7 @@ def main(argv=None):
             refused = computer.refusal(request)
             if refused is not None:
                 raise HeadSearchRefusal(refused)
-            result = computer.compute(raw, progress)
+            result = computer.compute(raw, progress, time_limit_seconds=limit)
         result["total_elapsed_seconds"] = time.perf_counter() - started
         progress(stage="completed", message="本地计算完成" if result["status"] == "completed" else "本次预算未构造出完整布局", progress=1.)
         emit({"type": "result", "result": result})

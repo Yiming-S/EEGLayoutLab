@@ -32,6 +32,14 @@ preset ``mask_codes`` in catalog order (``MASK_CODES``), repeats kept, so PR+PL 
 the one place where the service departs from Node, which keeps the order as given. ``normalize_request`` keeps the
 order: stored records are read with it, since the region indices of their layouts follow their own order, and a
 request already in catalog order keeps its key.
+
+Batch 3 adds the run's time limit, ``time_limit_seconds``: a wall-clock safety net of 30 to 900 whole seconds (default
+135) beside the search's fixed work budget. It is a run option, never a request field: ``FIELDS`` does not list it,
+so ``normalize_request`` refuses it as Node does (``UNKNOWN_FIELD``), and it enters no key, no stored request and no
+identity. A submission (``POST /api/local-compute/jobs`` and ``/lookup``) may carry it beside the request members:
+``split_submission`` takes it off (``time_limit_or_none``: absent, ``null`` and 135 are the default and dropped;
+anything else that is not an integer from 30 to 900 is refused with ``TIME_LIMIT``), and
+``RadiusSearchSubmission`` describes that body (the Python-only ``radius-submission`` format).
 """
 from __future__ import annotations
 
@@ -45,13 +53,14 @@ from . import options as _options  # SPACING_DESCRIPTION, SEED_INDEX_DESCRIPTION
 from .options import (DATA_PRIOR_LENGTHS_MM, DEFAULT_SPACING_MM, NONDEFAULT_SEED_INDICES, NONDEFAULT_SPACINGS_MM,
                       SEED_INDEX_VALUE, SPACING_VALUE, SPACINGS_MM, SPATIAL_NOISE_LENGTHS_MM, DataPrior, SpatialNoise,
                       seed_index_or_none, spacing_or_none)
-from .types import js_integer
+from .types import integer, js_integer
 
 __all__ = [
     'RadiusSearchRequest', 'normalize_request', 'submitted_request', 'in_catalog_order', 'canonical', 'MASK_CODES',
     'REGION_COUNTS', 'RADII_MM', 'MODES', 'ELECTRODE_COUNTS', 'SPACINGS_MM', 'NONDEFAULT_SPACINGS_MM',
     'DEFAULT_SPACING_MM', 'SPACING_VALUE', 'request_spacing_mm', 'NONDEFAULT_SEED_INDICES', 'SEED_INDEX_VALUE',
-    'HEAD_ID_VALUE', 'HEAD_DATA_PRIOR', 'head_id_or_none',
+    'HEAD_ID_VALUE', 'HEAD_DATA_PRIOR', 'head_id_or_none', 'TIME_LIMIT_SECONDS', 'TIME_LIMIT_RANGE_SECONDS',
+    'TIME_LIMIT', 'time_limit_or_none', 'split_submission', 'RadiusSearchSubmission', 'canonical_submission',
 ]
 
 # Node's MASK_CODES (local-compute-server.mjs), compared by tests/test_schema_parity.py.
@@ -92,6 +101,13 @@ FREE_MASKS = '自由中心模式不接受指定掩膜'
 HEAD_ID_VALUE = '头模编号无效'
 HEAD_DATA_PRIOR = '数据先验只用于Ernie模板头；在其他头模上搜索只用面积先验'
 _HEAD_ID = re.compile('[a-z0-9]+(?:[_-][a-z0-9]+)*')
+# Batch 3 (Python only): the run's time limit in whole seconds, a run option beside the request (never a field of it).
+# compact_eeg.local_radius_compute.TIME_LIMIT_SECONDS and TIME_LIMIT_RANGE_SECONDS, which the worker checks; a test
+# keeps the two copies equal.
+TIME_LIMIT_SECONDS = 135
+TIME_LIMIT_RANGE_SECONDS = (30, 900)
+TIME_LIMIT_MEMBER = 'time_limit_seconds'
+TIME_LIMIT = '时间上限须为30–900秒的整数'
 
 
 # --- Node's rules ----------------------------------------------------------------
@@ -281,6 +297,31 @@ def submitted_request(value: Any) -> dict[str, Any]:
     return in_catalog_order(normalize_request(value))
 
 
+def time_limit_or_none(value: Any) -> int | None:
+    """Batch 3: a run's non-default time limit in seconds, or ``None`` for the default (absent, ``null`` or 135); any
+    other value that is not an integer from 30 to 900 (``135.0`` is 135, as in JavaScript; a string or a boolean is
+    refused) raises ``ValueError(TIME_LIMIT)``."""
+    if value is None:
+        return None
+    low, high = TIME_LIMIT_RANGE_SECONDS
+    if not jsjson.is_integer(value) or not low <= jsjson.to_number(value) <= high:
+        raise ValueError(TIME_LIMIT)
+    limit = int(jsjson.to_number(value))
+    return None if limit == TIME_LIMIT_SECONDS else limit
+
+
+def split_submission(value: Any) -> tuple[Any, dict[str, int]]:
+    """Batch 3: a submission's request and its run options, ``(value without time_limit_seconds, run)``; ``run`` is
+    ``{}`` or ``{'time_limit_seconds': L}`` for a non-default limit (``time_limit_or_none``, whose ``TIME_LIMIT`` it
+    raises). A value that is not an object, or has no such member, is returned itself, so ``normalize_request`` still
+    gives its own refusal; ``value`` is not changed."""
+    if not isinstance(value, dict) or TIME_LIMIT_MEMBER not in value:
+        return value, {}
+    limit = time_limit_or_none(value[TIME_LIMIT_MEMBER])
+    rest = {key: item for key, item in value.items() if key != TIME_LIMIT_MEMBER}
+    return rest, ({} if limit is None else {TIME_LIMIT_MEMBER: limit})
+
+
 # --- Schema --------------------------------------------------------------------
 
 def _absent_default(schema: dict[str, Any]) -> None:
@@ -344,4 +385,35 @@ class RadiusSearchRequest(BaseModel):
 
 def canonical(value: RadiusSearchRequest) -> dict[str, Any]:
     """The registry's canonical value of a validated request."""
+    return value.canonical()
+
+
+class RadiusSearchSubmission(RadiusSearchRequest):
+    """Batch 3 (Python only): the body of ``POST /api/local-compute/jobs`` and ``/lookup`` as the Python service takes
+    it: a radius-search request, its masks in catalog order (``submitted_request``), and the run's optional time limit
+    (``time_limit_seconds``, the last member when it is not the default). The limit is a run option: it enters neither
+    the request nor its key, and a lookup ignores it. The Node host refuses it as an unknown field."""
+    time_limit_seconds: integer(ge=TIME_LIMIT_RANGE_SECONDS[0], le=TIME_LIMIT_RANGE_SECONDS[1]) = Field(  # type: ignore[valid-type]
+        default=None, json_schema_extra=_absent_default, description=(
+            'Wall-clock limit of the run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. '
+            'The search stops at a fixed work budget; a run this limit cuts first is flagged deadline_reached and its '
+            'result is not saved to the result library. Not part of the request or its key.'))
+
+    @model_validator(mode='before')
+    @classmethod
+    def _node_rules(cls, data: Any) -> Any:
+        if isinstance(data, cls):
+            return data
+        rest, run = split_submission(data)
+        return {**submitted_request(rest), **run}
+
+    def canonical(self) -> dict[str, Any]:
+        out = super().canonical()
+        if self.time_limit_seconds is not None:
+            out[TIME_LIMIT_MEMBER] = self.time_limit_seconds
+        return out
+
+
+def canonical_submission(value: RadiusSearchSubmission) -> dict[str, Any]:
+    """The registry's canonical value of a validated submission: ``submitted_request`` and the non-default limit."""
     return value.canonical()

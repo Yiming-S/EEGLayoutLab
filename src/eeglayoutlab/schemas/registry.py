@@ -4,9 +4,9 @@ A format validates the value ``JSON.parse`` gives (``jsjson.parse``) and returns
 normalizer returns, to be written with ``jsjson.stringify``. The service, the OpenAPI document and the
 parity tests (``tests/schema_parity``) all read this table, so a format is added here and nowhere else.
 
-``SERVICE_FORMATS`` holds the formats the Python service alone has (plan 0005 slice 11: the radius sweep), which have
-no Node normalizer to compare with: the OpenAPI document and the diagnostic endpoints read them too, the parity tests
-do not (their ``node`` is ``''``).
+``SERVICE_FORMATS`` holds the formats the Python service alone has (plan 0005 slice 11: the radius sweep; batch 3: the
+radius-search submission with the run's time limit), which have no Node normalizer to compare with: the OpenAPI
+document and the diagnostic endpoints read them too, the parity tests do not (their ``node`` is ``''``).
 """
 from __future__ import annotations
 
@@ -158,6 +158,13 @@ REQUEST_FORMATS: dict[str, RequestFormat] = {
 SERVICE_FORMATS: dict[str, RequestFormat] = {
     format.name: format
     for format in (
+        RequestFormat(
+            name='radius-submission',
+            schema_name='RadiusSearchSubmission',
+            body=radius_search.RadiusSearchSubmission,
+            canonical=radius_search.canonical_submission,
+            node='',
+        ),
         RequestFormat(
             name='radius-sweep',
             schema_name='RadiusSweepInput',

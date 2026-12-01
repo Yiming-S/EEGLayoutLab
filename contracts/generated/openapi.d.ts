@@ -224,6 +224,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/normalize/radius-submission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate a radius-submission request and return its canonical form
+         * @description Diagnostic endpoint. Python service only; the Node host has no such format.
+         */
+        post: operations["normalize_radius_submission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/normalize/radius-sweep": {
         parameters: {
             query?: never;
@@ -614,9 +634,10 @@ export interface components {
         };
         /**
          * ElectrodeEditorEvaluation
-         * @description Score the edited layout: ``parent_digest`` is the SHA-256 of the parent record's ``JSON.stringify`` text,
-         *     and the slots keep the parent's electrode order, one slot per parent electrode (8 to 64: a 64-electrode parent
-         *     has 64; plan 0005 slice 7).
+         * @description Score the edited layout: ``parent_digest`` is the digest of the parent's layout as the preparation's job
+         *     gives it (the SHA-256 of the ``JSON.stringify`` text of the parent record's layout-defining members, not of the
+         *     whole record; batch 3), and the slots keep the parent's electrode order, one slot per parent electrode (8 to 64:
+         *     a 64-electrode parent has 64; plan 0005 slice 7).
          */
         ElectrodeEditorEvaluation: {
             /**
@@ -1155,6 +1176,71 @@ export interface components {
             head_id?: string;
         };
         /**
+         * RadiusSearchSubmission
+         * @description Batch 3 (Python only): the body of ``POST /api/local-compute/jobs`` and ``/lookup`` as the Python service takes
+         *     it: a radius-search request, its masks in catalog order (``submitted_request``), and the run's optional time limit
+         *     (``time_limit_seconds``, the last member when it is not the default). The limit is a run option: it enters neither
+         *     the request nor its key, and a lookup ignores it. The Node host refuses it as an unknown field.
+         */
+        RadiusSearchSubmission: {
+            /**
+             * Region Count
+             * @enum {integer}
+             */
+            region_count: 1 | 2 | 3 | 4 | 6;
+            /**
+             * Radius Mm
+             * @enum {integer}
+             */
+            radius_mm: 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 80;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "whole_surface" | "low_hair" | "preset";
+            /** Mask Codes */
+            mask_codes?: ("PL" | "PR" | "AL" | "AR" | "FL" | "FM" | "FR" | "OL" | "OR")[];
+            noise_model?: components["schemas"]["SpatialNoise"];
+            data_prior?: components["schemas"]["DataPrior"];
+            /**
+             * Allocation Mode
+             * @constant
+             */
+            allocation_mode?: "adaptive";
+            /**
+             * Objective Mode
+             * @constant
+             */
+            objective_mode?: "composite";
+            /**
+             * Electrode Count
+             * @enum {integer}
+             */
+            electrode_count?: 8 | 12 | 16 | 24 | 32 | 48;
+            /**
+             * Min Spacing Mm
+             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
+             * @enum {integer}
+             */
+            min_spacing_mm?: 6 | 8 | 10 | 12;
+            /**
+             * Seed Index
+             * @description Index of the search seed and of the localization noise stream, 0 to 9 (plan 0005 slice 12); 0, the default, and null are left out of the canonical request.
+             * @enum {integer}
+             */
+            seed_index?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+            /**
+             * Head Id
+             * @description Head the candidates are scored on (plan 0005 slice 15): a head package of the root or a personal head of the workspace; left out (or null) for the Ernie template head. Not with a data_prior.
+             */
+            head_id?: string;
+            /**
+             * Time Limit Seconds
+             * @description Wall-clock limit of the run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. The search stops at a fixed work budget; a run this limit cuts first is flagged deadline_reached and its result is not saved to the result library. Not part of the request or its key.
+             */
+            time_limit_seconds?: number;
+        };
+        /**
          * RadiusSweepInput
          * @description Body of ``POST /api/radius-sweeps`` and ``/preview`` in its canonical form: counts and radii ascending
          *     without repeats, region sets and priors without repeats, shared members left out at their defaults. At most 500
@@ -1198,6 +1284,11 @@ export interface components {
              * @enum {integer}
              */
             min_spacing_mm?: 6 | 8 | 10 | 12;
+            /**
+             * Time Limit Seconds
+             * @description Wall-clock limit of each run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. A run option: it enters no run request or key. A run this limit cuts before the work budget is flagged deadline_reached in its summary and its result is not saved to the result library.
+             */
+            time_limit_seconds?: number;
         };
         RobustnessStudyInput: components["schemas"]["NoiseSeedStudy"] | components["schemas"]["GridDisplacementStudy"] | components["schemas"]["CrossHeadStudy"];
         /**
@@ -1896,6 +1987,57 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SourceReceptionRequest"];
+            };
+        };
+        responses: {
+            /** @description The canonical request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NormalizedRequest"];
+                };
+            };
+            /** @description The body is not valid JSON or not a valid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The body is larger than 65,536 bytes. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The content type is not application/json. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    normalize_radius_submission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RadiusSearchSubmission"];
             };
         };
         responses: {

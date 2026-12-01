@@ -18,6 +18,10 @@ keeps them (validated once in a probe request at 35 mm on AL+AR, whose message
 refuses the sweep). A shared noise model with a data prior is refused with the radius search's message, and so is a
 product of the axes above 500 (``TOO_MANY``), counted after deduplication, invalid and refused combinations included.
 
+Batch 3: ``time_limit_seconds``, the time limit of every run (30 to 900 whole seconds; absent, ``null`` and the
+default 135 are dropped; else ``TIME_LIMIT``), is a run option of the sweep, not a shared request member: it is kept as
+the canonical input's last member and passed with each run's submission, but enters no run's request or key.
+
 ``expand`` lists the runs in a fixed order, priors outermost, then region sets, counts, radii and seeds; a run's
 request is ``submitted_request`` of its set, radius, count, the shared members, its seed index and its prior, or
 ``None`` with the radius search's message when that refuses it (for example 8 electrodes over 6 regions). The radius
@@ -32,9 +36,10 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_valida
 from . import jsjson
 from .options import NONDEFAULT_SPACINGS_MM, SPACING_DESCRIPTION, DataPrior, SpatialNoise
 from .options import SEED_INDICES as _SEED_INDICES
-from .radius_search import (ELECTRODE_COUNTS, MASK_CODES, PRIOR_WITH_NOISE, RADII_MM, REGION_COUNTS, _data_prior,
-                            normalize_request, submitted_request)
-from .types import js_integer
+from .radius_search import (ELECTRODE_COUNTS, MASK_CODES, PRIOR_WITH_NOISE, RADII_MM, REGION_COUNTS,
+                            TIME_LIMIT_RANGE_SECONDS, _data_prior, normalize_request, submitted_request,
+                            time_limit_or_none)
+from .types import integer, js_integer
 
 __all__ = ['RadiusSweepInput', 'normalize_sweep', 'expand', 'canonical', 'shared_members', 'run_count', 'MAX_RUNS',
            'TITLE_UNITS', 'NOTES_UNITS', 'SHARED_FIELDS', 'FIELDS', 'PRESET_REGION_COUNTS', 'FREE_MODES', 'SEED_INDICES',
@@ -53,7 +58,9 @@ DEFAULT_SEED_INDICES = (0,)
 PRESET_REGION_COUNTS = (1, 2, 3, 4, 6)
 FREE_MODES = ('whole_surface', 'low_hair')
 SHARED_FIELDS = ('noise_model', 'allocation_mode', 'objective_mode', 'min_spacing_mm')
-FIELDS = ('title', 'notes', 'electrode_counts', 'radii_mm', 'regions', 'data_priors', 'seed_indices', *SHARED_FIELDS)
+# Batch 3: the runs' time limit, a run option (never in a run's request).
+FIELDS = ('title', 'notes', 'electrode_counts', 'radii_mm', 'regions', 'data_priors', 'seed_indices', *SHARED_FIELDS,
+          'time_limit_seconds')
 # The probe that validates the shared members once: a request the radius search accepts with any of them.
 _PROBE = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR']}
 
@@ -158,8 +165,10 @@ def normalize_sweep(value: Any) -> dict[str, Any]:
     shared = shared_members(value)
     if 'noise_model' in shared and any(prior is not None for prior in priors):
         raise ValueError(PRIOR_WITH_NOISE)
+    limit = time_limit_or_none(value.get('time_limit_seconds'))
     out = {'title': title or DEFAULT_TITLE, 'notes': notes, 'electrode_counts': counts, 'radii_mm': radii,
-           'regions': regions, 'data_priors': priors, 'seed_indices': seeds, **shared}
+           'regions': regions, 'data_priors': priors, 'seed_indices': seeds, **shared,
+           **({'time_limit_seconds': limit} if limit is not None else {})}
     total = run_count(out)
     if total > MAX_RUNS:
         raise ValueError(TOO_MANY.format(n=total))
@@ -247,6 +256,11 @@ class RadiusSweepInput(BaseModel):
     objective_mode: Literal['composite'] = Field(default=None, json_schema_extra=_absent_default)
     min_spacing_mm: Annotated[Literal[NONDEFAULT_SPACINGS_MM], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
         default=None, json_schema_extra=_absent_default, description=SPACING_DESCRIPTION)
+    time_limit_seconds: integer(ge=TIME_LIMIT_RANGE_SECONDS[0], le=TIME_LIMIT_RANGE_SECONDS[1]) = Field(  # type: ignore[valid-type]
+        default=None, json_schema_extra=_absent_default, description=(
+            'Wall-clock limit of each run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. '
+            'A run option: it enters no run request or key. A run this limit cuts before the work budget is flagged '
+            'deadline_reached in its summary and its result is not saved to the result library.'))
 
     @model_validator(mode='before')
     @classmethod
@@ -268,6 +282,8 @@ class RadiusSweepInput(BaseModel):
             out['objective_mode'] = self.objective_mode
         if self.min_spacing_mm is not None:
             out['min_spacing_mm'] = self.min_spacing_mm
+        if self.time_limit_seconds is not None:
+            out['time_limit_seconds'] = self.time_limit_seconds
         return out
 
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiJson } from '@/client/task-client';
 import { readLibraryRecord, saveRecordLabel } from '@/client/record-labels';
 import { exactScenarioPreset } from '@/lib/scenario-presets';
-import { headField, inCatalogOrder, parseHeadParam, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, type ComputeRequest, type ComputeResult, type ComputeJob, type DataPrior, type SearchNoiseModel } from '@/lib/local-compute';
+import { headField, inCatalogOrder, jobDeadlineReached, parseHeadParam, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, type ComputeRequest, type ComputeResult, type ComputeJob, type DataPrior, type SearchNoiseModel } from '@/lib/local-compute';
 import { dataPriorParam, parseDataPriorParam } from '@/lib/data-prior';
 import { ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, noiseModelId as presetIdFor, normalizeDataPrior } from '../../contracts/scientific-options.mjs';
 import { comparisonLink, parseAR, REGION_COUNTS } from '@/lib/lab-workflow';
@@ -247,7 +247,8 @@ export function useDesignController() {
   const correlatedNoise = Boolean(shown?.noise_model || shown?.data_prior);
   // A layout searched on another head scores on that head; the editor and signal simulation evaluate on Ernie (slice 15).
   const headSearch = Boolean(shown?.head_id);
-  const savedId = layout ? editing ? currentStatus?.status === 'completed' ? currentStatus.key : null : source?.id ?? null : null;
+  // A search the run's time limit cut (batch 3) is shown but not saved: no page of the result library opens it.
+  const savedId = layout ? editing ? currentStatus?.status === 'completed' && !jobDeadlineReached(currentStatus) ? currentStatus.key : null : source?.id ?? null : null;
   const receptionId = correlatedNoise || headSearch ? null : savedId;
   const editorId = correlatedNoise || headSearch ? null : savedId;
   // A search submitted with a scenario preset is labelled with it (plan 0005, slice 2), so its record is named by
