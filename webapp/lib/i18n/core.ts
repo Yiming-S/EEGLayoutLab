@@ -53,7 +53,7 @@ export function retentionTerminology(text: string): string {
     .replace(/AR\s*(?:接受阈值|阈值|接受率)/g, '最低保留要求')
     .replace(/接受阈值|接受率/g, '最低保留要求')
     .replace(threshold, '最低保留要求')
-    .replace(/信号重建保留率/g, '场重建保留率')
+    .replace(/信号重建保留率|(?<!模型)场重建保留率/g, '模型场重建保留率')
     .replace(/相对定位评分/g, '定位效用保留率');
   return result.replace(/\uE010(\d+)\uE011/g, (_, index) => regions[Number(index)]);
 }

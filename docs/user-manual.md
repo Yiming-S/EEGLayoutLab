@@ -59,15 +59,19 @@ When designing a regional layout, you constrain where patch centers and electrod
   - `AL`, `AR`: Left and right expanded peri-auricular (around-ear) regions
   - `PL`, `PR`: Left and right near-postauricular (behind-ear) regions
 
-### Core evaluation metrics (relative to `standard64` at 20 dB SNR)
+### Core evaluation metrics
 
 | Metric label in UI | JSON field | Interpretation |
 | --- | --- | --- |
-| **Field Reconstruction Retention (`R_field`)** | `field_relative` | Fraction of cortical source-space log-determinant information / variance retained across the `4,096`-source forward dictionary relative to whole-head `standard64` (`100%`) |
+| **Model-based field reconstruction retention (`R_field`)** | `field_relative` | The candidate layout's explained energy divided by that of `standard64` when reconstructing the same simulated scalp-potential field. Higher is better. |
 | **Sensitivity Lower-Tail Retention (`R_sens`)** | `sensitivity_tail` | Worst-`10%` (CVaR) cortical source sensitivity relative to `standard64`; detects blind spots in deep or distant brain regions |
 | **Source Localization Retention (`R_loc`)** | `localization_relative` | Out-of-sample localization utility retained across `256` held-out test sources (separate from the search dictionary) relative to `standard64` |
 | **Median / P90 Localization Error (`mm`)** | `median_mm`, `p90_mm` | Point-localization error quantiles in millimeters (lower is better; compare directly against `reference_median_mm` and `reference_p90_mm`) |
 | **Union Patch Area (`cm²`)** | `union_area_cm2` | Total scalp surface area covered by the active regional patches |
+
+Under the saved head, source-prior and noise models, the candidate layout and `standard64` each use their own linear minimum mean-square error (LMMSE) estimator to reconstruct the same clean `standard64` scalp-potential field. For each layout, the explained-energy score `E` is one minus the expected squared reconstruction error divided by the expected total energy of the target field. `R_field = E_X / E_64`. The default protocol calibrates noise at 20 dB SNR on `standard64`. Mismatch and fixed-estimator results retain the nominal estimator specified by the saved protocol. See [Model and metrics](model-and-metrics.md) for the full specification.
+
+**Reading a score.** If the candidate explains 72% of the target field's energy and `standard64` explains 80%, the candidate's `R_field` is `72% / 80% = 90%`. Read the two absolute explained-energy scores alongside their ratio. A ratio of `100%` means the two scores are equal. The metric describes simulated field reconstruction.
 
 **Scenario reference comparison:** Whole-head `standard64` (`100%`) is a matched-protocol physical normalization ruler rather than a mandatory pass/fail standard. Under **Joint (`τ`)** mode, the interface highlights `G = min(R_field, R_sens, R_loc)` alongside median localization error (`mm`) and indicates whether metrics lie above or below reference line `τ`. In **Compare Layouts (`/decision`)**, switch to **Custom** mode whenever you want independent per-metric reference bounds or an explicit millimeter bound on `P90` localization error (for example `R_field >= 65%`, `R_sens >= 20%`, `P90 <= 25 mm`).
 
@@ -161,9 +165,19 @@ To prune channels or test hardware knockouts starting from a saved layout of 8 t
 
 ### Side-by-side comparison (`Analysis → Compare Layouts`, `/decision`)
 
-1. Choose **Scheme A** and **Scheme B** (`8–64` channels, equal or adaptive quota). When a layout has multiple evaluations (nominal, correlated noise, skull `x2`), a second dropdown lets you pick the exact condition on each side.
+1. Choose **Layout A** and **Layout B** (`8–64` channels, equal or adaptive quota). When a layout has multiple evaluations (nominal, correlated noise, skull `x2`), a second dropdown lets you pick the exact condition on each side.
 2. Choose **Joint (`τ`)** or **Custom** scenario reference bounds (`R_field`, `R_sens`, `R_loc`, `P90 mm`).
-3. Read the structured side-by-side reference comparison, metric deltas, and paired 2D projection, then click **Export comparison report (Markdown)** to download a clean, bilingual report containing byte-identical provenance JSON blocks.
+3. Read the reference comparison, metric deltas, and paired 2D projection. Click **Export comparison report** to download a Markdown report in the current language with the saved record identities and provenance.
+
+#### Compare simulation and geometric coverage
+
+1. Choose a saved Ernie layout as **Layout A**, then click **Rank candidates** in **Simulation and geometry rankings**. The page uses A to find saved candidates of the same type with the same channel count, evaluation conditions and recorded constraints. In an area study, the area limit and placement mode stay fixed while the number of regions can vary.
+2. Read both lists. The simulation ranks by highest `R_field`. The geometry baseline finds the nearest candidate electrode to each of the 64 `standard64` positions, averages the 64 straight-line distances in 3D, and ranks by shortest average distance. Both lists draw from the same pool and show up to ten positions with both scores.
+3. Open a layout by clicking its name. If the winners differ, click **Compare the two top-ranked layouts** to send the simulation winner to **Layout A** and the geometry winner to **Layout B**.
+
+![The simulation and geometry rankings list the same five candidates and choose different winners](images/compare-geometry.en.png)
+
+*The simulation ranks the six-region design first at `R_field = 94.39%`. The geometry ranking chooses the four-region design at `26.32 mm`. The left column ranks recovery of simulated scalp potentials, and the right column ranks coverage of the reference electrode positions.*
 
 ### Multi-case batch studies & wearable S/M/L sizing (`Analysis → Robustness Studies`, `/robustness`)
 

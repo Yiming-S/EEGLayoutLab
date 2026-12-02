@@ -134,8 +134,8 @@ void test('translation preserves numbers, absent metrics, raw objects, and schem
   assert.equal(retentionTerminology('2区 · AL + AR · 半径≤35 mm'), '2区 · AL + AR · 半径≤35 mm');
   assert.equal(retentionTerminology('AL + AR · AR阈值90%'), 'AL + AR · 最低保留要求90%');
   // Listed items keep 、 in Chinese and take commas in English.
-  assert.equal(translateText('低于参考线：场重建保留率、定位效用保留率', 'en').trim(), 'below reference line: Field reconstruction retention, Localization utility retention');
-  assert.equal(translateText('低于参考线：场重建保留率、定位效用保留率', 'zh-CN'), '低于参考线：场重建保留率、定位效用保留率');
+  assert.equal(translateText('低于参考线：场重建保留率、定位效用保留率', 'en').trim(), 'below reference line: Model-based field reconstruction retention, Localization utility retention');
+  assert.equal(translateText('低于参考线：场重建保留率、定位效用保留率', 'zh-CN'), '低于参考线：模型场重建保留率、定位效用保留率');
   // A short label template (头模：{{0}}) is below the template weight; its full-width colon still becomes ': '.
   assert.equal(translateText('头模：ixi002', 'en'), 'Head model: ixi002');
   assert.equal(translateText('头模：ixi002', 'zh-CN'), '头模：ixi002');
@@ -228,8 +228,9 @@ void test('saved editor scores use a complete translated metric label with an un
   assert.ok(source.includes("{date(r.finished_at, true)} · {tx('信号重建保留率')}{' '}"));
   assert.ok(!source.includes("tx('场重建保留率')"));
   const score = (.7039 * 100).toFixed(2) + '%';
-  assert.equal(`${translateText('信号重建保留率', 'zh-CN')} ${score}`, '场重建保留率 70.39%');
-  assert.equal(`${translateText('信号重建保留率', 'en')} ${score}`, 'Field Reconstruction Retention 70.39%');
+  assert.equal(`${translateText('信号重建保留率', 'zh-CN')} ${score}`, '模型场重建保留率 70.39%');
+  assert.equal(`${translateText('信号重建保留率', 'en')} ${score}`, 'Model-based field reconstruction retention 70.39%');
+  assert.equal(translateText('模型场重建保留率', 'zh-CN'), '模型场重建保留率');
 });
 
 void test('edited records use structured parent locations while unavailable custom names remain untouched', () => {
@@ -252,7 +253,7 @@ void test('decision controls disclose all active requirements in both languages'
     const custom = render(DecisionRequirements, { thresholds: { mode: 'custom', field: 90, sensitivity: null, localization: null, p90_mm: null }, onChange() {} }, locale);
     const mixed = render(DecisionRequirements, { thresholds: { mode: 'custom', field: 68, sensitivity: 30, localization: null, p90_mm: 20 }, onChange() {} }, locale);
     assert.match(joint, /90%/);
-    assert.match(custom, locale === 'en' ? /Compares only field reconstruction/ : /仅对照场重建/);
+    assert.match(custom, locale === 'en' ? /Compares only model-based field reconstruction/ : /仅对照模型场重建/);
     assert.match(mixed, /68%/); assert.match(mixed, /30%/); assert.match(mixed, /20 mm/);
     if (locale === 'en') for (const html of [joint, custom, mixed]) assert.doesNotMatch(visibleText(html), /[\u3400-\u9fff]/);
   }
@@ -375,6 +376,21 @@ void test('performance cards preserve numeric scores and their meaning in both l
   for (const locale of ['zh-CN','en']) {
     const html = render(PerformanceSummary, props, locale);
     assert.match(html, /-12.50%/); assert.match(html, /20.00%/); assert.match(html, /30.00%/);
+    assert.match(html, /R_field = E_X \/ E_64/);
+    assert.match(html, /LMMSE/);
+    assert.match(html, locale === 'en' ? /This metric describes simulated field reconstruction/ : /该指标衡量仿真场重建表现/);
+    assert.match(html, locale === 'en' ? /retain the nominal estimator/ : /沿用名义估计器/);
+    if (locale === 'en') assert.doesNotMatch(visibleText(html), /[\u3400-\u9fff]/);
+  }
+});
+
+void test('geometry ranking explains R_field under the saved model assumptions in both languages', () => {
+  const { GeometryComparisonPanel } = loadUI('features/decision/geometry-comparison-panel.tsx');
+  for (const locale of ['zh-CN', 'en']) {
+    const html = render(GeometryComparisonPanel, { anchor: undefined, choices: [], onCompare() {} }, locale);
+    assert.match(html, /R_field/);
+    assert.match(html, /standard64/);
+    assert.match(html, locale === 'en' ? /saved head, source-prior and noise models/ : /保存的头模、源先验和噪声模型/);
     if (locale === 'en') assert.doesNotMatch(visibleText(html), /[\u3400-\u9fff]/);
   }
 });

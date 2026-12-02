@@ -12,6 +12,7 @@ import { ComparisonConclusion } from './comparison-conclusion';
 import { ComparisonRecordsPanel } from './comparison-records-panel';
 import { DecisionRequirements } from './decision-requirements';
 import { downloadTextFile } from './decision-download';
+import { GeometryComparisonPanel } from './geometry-comparison-panel';
 import { LayoutPairComparisonPanel } from './layout-pair-comparison-panel';
 import { PositionEvaluationSection } from './position-evaluation-section';
 import { RecordPicker } from './record-picker';
@@ -176,6 +177,11 @@ export default function DecisionPage({
                 />
               ))}
             </section>
+            <GeometryComparisonPanel
+              anchor={choices.find(record => record.id === ids[0])}
+              choices={choices}
+              onCompare={(fieldId, geometryId) => setIds([fieldId, geometryId])}
+            />
             <DecisionRequirements thresholds={thresholds} onChange={setThresholds} />
             {loaded && (
               <ComparisonConclusion a={recordA} b={recordB} thresholds={thresholds} />

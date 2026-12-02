@@ -326,7 +326,7 @@ void test('public copy uses factual scope and correct AR, metric and reference t
     'features/decision/comparison-conclusion.tsx', 'components/performance-summary.tsx', 'components/local-compute-panel.tsx'];
   for (const file of files) {
     const text = await readFile(file, 'utf8');
-    assert.doesNotMatch(text, /不得声称|不得把|不得用|禁止外推|不显示虚构|不伪造|尚未声称|背书|解释能量|严格固定面积|20 dB独立噪声|AR未定义|三指标通过率/, file);
+    assert.doesNotMatch(text, /不得声称|不得把|不得用|禁止外推|不显示虚构|不伪造|尚未声称|背书|严格固定面积|20 dB独立噪声|AR未定义|三指标通过率/, file);
   }
   const metrics = await readFile(new URL('../../docs/model-and-metrics.md', import.meta.url), 'utf8');
   assert.ok(metrics.includes("it passes the model's point-estimate rule at AR = 10%"));

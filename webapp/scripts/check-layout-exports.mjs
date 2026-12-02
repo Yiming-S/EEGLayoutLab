@@ -72,6 +72,14 @@ void test('summary uses the current common threshold, preserves real scores and 
   assert.match(text, /At least one metric is below scenario reference line τ/);
   assert.match(text, /82\.00%/); assert.match(text, /31\.00%/); assert.match(text, /32\.10 mm/);
   assert.match(text, /32%/); assert.match(text, /2026-09-15T00:00:00Z/);
+  assert.match(text, /R_field = E_X \/ E_64/);
+  assert.match(text, /same clean standard64 scalp-potential field/);
+  assert.match(text, /This metric describes simulated field reconstruction/);
+  assert.match(text, /retain the nominal estimator/);
+  const chinese = layoutSummaryMarkdown(record, 32, 'zh-CN');
+  assert.match(chinese, /R_field = E_X \/ E_64/);
+  assert.match(chinese, /同一个无噪声 standard64 头皮电位场/);
+  assert.match(chinese, /该指标衡量仿真场重建表现/);
   assert.doesNotMatch(text, /[\u3400-\u9fff]|4096|20 dB/);
   assert.match(layoutSummaryMarkdown(record, 30, 'en'), /All three metrics are at or above scenario reference line τ/);
   assert.match(layoutSummaryMarkdown(record, 30, 'zh-CN'), /三项均高于场景参考线 τ/);

@@ -613,7 +613,8 @@
   },
   "requirements_field_threshold": {
     "source": "场重建保留率下限（%）",
-    "en": "Minimum field reconstruction retention (%)"
+    "en": "Minimum model-based field reconstruction retention (%)",
+    "zh": "模型场重建保留率下限（%）"
   },
   "requirements_joint_summary": {
     "source": "三项共同要求：场重建、幅度和定位效用保留率均不低于{{0}}%。",
@@ -621,7 +622,8 @@
   },
   "requirements_field_summary": {
     "source": "仅检查场重建保留率 ≥ {{0}}%。",
-    "en": "Checks only field reconstruction retention ≥ {{0}}%."
+    "en": "Checks only model-based field reconstruction retention ≥ {{0}}%.",
+    "zh": "仅检查模型场重建保留率 ≥ {{0}}%。"
   },
   "requirements_custom_summary": {
     "source": "自定义要求：{{0}}。",
@@ -793,7 +795,8 @@
   },
   "ui2_threshold_field": {
     "source": "场重建保留率下限",
-    "en": "Minimum field reconstruction retention"
+    "en": "Minimum model-based field reconstruction retention",
+    "zh": "模型场重建保留率下限"
   },
   "ui2_more_filters": {
     "source": "更多筛选与排序",
@@ -1453,15 +1456,18 @@
   },
   "conclusion_same": {
     "source": "两个方案的信号重建保留率相同。",
-    "en": "The two designs have the same field reconstruction retention."
+    "en": "The two designs have the same model-based field reconstruction retention.",
+    "zh": "两个方案的模型场重建保留率相同。"
   },
   "conclusion_higher": {
     "source": "方案B的信号重建保留率比方案A高{{0}}个百分点。",
-    "en": "Design B’s field reconstruction retention is {{0}} percentage points higher than design A’s."
+    "en": "Design B’s model-based field reconstruction retention is {{0}} percentage points higher than design A’s.",
+    "zh": "方案B的模型场重建保留率比方案A高{{0}}个百分点。"
   },
   "conclusion_lower": {
     "source": "方案B的信号重建保留率比方案A低{{0}}个百分点。",
-    "en": "Design B’s field reconstruction retention is {{0}} percentage points lower than design A’s."
+    "en": "Design B’s model-based field reconstruction retention is {{0}} percentage points lower than design A’s.",
+    "zh": "方案B的模型场重建保留率比方案A低{{0}}个百分点。"
   },
   "conclusion_conditions": {
     "source": "两条记录的评价条件不同，差值只作参考；同一条件下的对比请在布局详情页选择相同条件。",
@@ -1729,7 +1735,8 @@
   },
   "usage_7": {
     "source": "与同一协议下的标准全头64导比较。信号重建保留率衡量恢复全头信号的能力；幅度保留率（最差10%）取相对损失最大的10%源面积权重的幅度比；相对定位评分由误差换算。默认三项都要达到同一最低要求AR；修改AR只重新判断已有数值，不改变点位、不重新计算。",
-    "en": "Each is compared with the standard full-head 64-channel layout under the same protocol. Field reconstruction retention measures how well the full-head signal is recovered; amplitude retention (worst 10%) is the amplitude ratio over the 10% of source area with the largest relative loss; the relative localization score is derived from the error. By default all three must reach the same minimum required retention; changing it only re-judges existing values and neither moves points nor recalculates."
+    "en": "Each is compared with the standard full-head 64-channel layout under the same protocol. Model-based field reconstruction retention measures how well the full-head signal is recovered; amplitude retention (worst 10%) is the amplitude ratio over the 10% of source area with the largest relative loss; the relative localization score is derived from the error. By default all three must reach the same minimum required retention; changing it only re-judges existing values and neither moves points nor recalculates.",
+    "zh": "与同一协议下的标准全头64导比较。模型场重建保留率衡量恢复全头信号的能力；幅度保留率（最差10%）取相对损失最大的10%源面积权重的幅度比；相对定位评分由误差换算。默认三项都要达到同一最低要求AR；修改AR只重新判断已有数值，不改变点位、不重新计算。"
   },
   "findings_batches_intro": {
     "source": "两个早期批次按各自协议保留，只读查看；它们的分数只评价各自的布局，不与本页结果混合。",

@@ -97,7 +97,8 @@
   },
   "method.7e2949226202": {
     "source": "三项指标为“信号重建保留率”“幅度保留率（最差10%）”和“相对定位评分”。G取三者最低值，用于与接受阈值AR比较。",
-    "en": "The three metrics are Field Reconstruction Retention, Amplitude Retention (Worst 10%), and Relative Localization Utility. G is their minimum and is compared with Minimum Required Retention."
+    "en": "The three metrics are Model-based field reconstruction retention, Amplitude Retention (Worst 10%), and Relative Localization Utility. G is their minimum and is compared with Minimum Required Retention.",
+    "zh": "三项指标为“模型场重建保留率”“幅度保留率（最差10%）”和“相对定位评分”。G取三者最低值，用于与接受阈值AR比较。"
   },
   "method.cbf3ea226652": {
     "source": "少毛发候选区按模型坐标近似划定，毛发分布尚待解剖审核。耳后邻近区为近耳后外侧范围，耳周扩展区覆盖更大范围，眶周上外侧为眼眶上外侧近似范围。",
@@ -409,7 +410,8 @@
   },
   "method.5c63271897c6": {
     "source": "主指标：64导信号重建保留率",
-    "en": "Primary metric: 64-channel Field Reconstruction Retention"
+    "en": "Primary metric: 64-channel Model-based field reconstruction retention",
+    "zh": "主指标：64导模型场重建保留率"
   },
   "method.10efdd2c15dc": {
     "source": "无噪声BioSemi64电位场是重建目标；候选与BioSemi观测均含同一物理尺度的独立噪声。分别计算LMMSE解释率，再取候选/BioSemi比值。绝对值和相对值同时报告。",
@@ -705,7 +707,8 @@
   },
   "retention_explainer.95eea8e88b37": {
     "source": "二、信号重建保留率：能恢复多少全头信号？",
-    "en": "2. Field Reconstruction Retention: how much whole-head signal can be recovered?"
+    "en": "2. Model-based field reconstruction retention: how much whole-head signal can be recovered?",
+    "zh": "二、模型场重建保留率：能恢复多少全头信号？"
   },
   "retention_explainer.c0d020a21585": {
     "source": "这是与“采集效果是否接近标准全头64导”最直接对应的指标：",
@@ -761,7 +764,8 @@
   },
   "retention_explainer.b7ac0c7297be": {
     "source": "信号重建保留率 Rfield 等于当前布局重建解释率 EX 除以标准64导重建解释率 E64",
-    "en": "Field Reconstruction Retention Rfield equals the current layout's explained-energy score EX divided by the standard-64 score E64"
+    "en": "Model-based field reconstruction retention Rfield equals the current layout's explained-energy score EX divided by the standard-64 score E64",
+    "zh": "模型场重建保留率 Rfield 等于当前布局重建解释率 EX 除以标准64导重建解释率 E64"
   },
   "retention_explainer.c75cb13e754d": {
     "source": "固定示例的绝对重建解释率",
@@ -981,7 +985,7 @@
   },
   "retention_explainer.7425e909904f": {
     "source": "通过当且仅当信号重建、幅度保留率（最差10%）、相对定位评分三项都不低于AR",
-    "en": "A layout passes if and only if Field Reconstruction Retention, amplitude retention (worst 10%), and Relative Localization Utility all meet Minimum Required Retention"
+    "en": "A layout passes if and only if Model-based field reconstruction retention, amplitude retention (worst 10%), and Relative Localization Utility all meet Minimum Required Retention"
   },
   "retention_explainer.0dfce3bd6f4e": {
     "source": "G只是这个规则的简写：",
@@ -2607,7 +2611,8 @@
   },
   "pilot_results.e6a8c19e9a79": {
     "source": "信号重建保留率随已计算半径变化，数值见下方配置表",
-    "en": "Field Reconstruction Retention across evaluated radii; values are listed in the configuration table below"
+    "en": "Model-based field reconstruction retention across evaluated radii; values are listed in the configuration table below",
+    "zh": "模型场重建保留率随已计算半径变化，数值见下方配置表"
   },
   "pilot_results.3cb5aed75a51": {
     "source": "虚线为全头基准的100%相对值。连线仅连接已计算点，不产生中间半径的估计。",
@@ -2626,8 +2631,8 @@
     "en": "Historical prototypes: initial two-region layouts"
   },
   "pilot_results.ddd3e44e0659": {
-    "source": "同样64个电极，集中到两个区域后，保留了多少全头电位场信息？切换已计算配置查看结果与实际点位。",
-    "en": "With the same 64 electrodes concentrated in two regions, how much full-head potential-field information is retained? Switch among evaluated configurations to view results and actual positions."
+    "source": "同样64个电极集中到两个区域后，在保存的模型条件下，重建同一 standard64 目标电位场的解释能量有何变化？切换已计算配置查看结果与设计点位。",
+    "en": "With the same 64 electrodes concentrated in two regions, how does explained reconstruction energy for the same standard64 target-potential field change under the saved model conditions? Switch among evaluated configurations to view results and design positions."
   },
   "pilot_results.28e1f3eedd5a": {
     "source": "本批怎么算",
@@ -2811,7 +2816,7 @@
   },
   "pilot_results.9f559b0e6394": {
     "source": "每格为“信号重建相对保留率 / 幅度保留率（最差10%）”；点击数值可切换3D点位。全头64点的两项相对值均为100%，作为本批相对比较基准。",
-    "en": "Each cell shows “relative Field Reconstruction Retention / amplitude retention (lowest 10%)”. Select a value to switch the 3D layout. Both relative metrics equal 100% for the full-head 64-electrode reference used in this batch."
+    "en": "Each cell shows “relative Model-based field reconstruction retention / amplitude retention (lowest 10%)”. Select a value to switch the 3D layout. Both relative metrics equal 100% for the full-head 64-electrode reference used in this batch."
   },
   "pilot_results.42578d7520f7": {
     "source": "区域半径与各组合的已计算物理保留率",
@@ -3204,7 +3209,8 @@
   },
   "reception.20dd565e11e2": {
     "source": "本场景信号重建保留率",
-    "en": "Field Reconstruction Retention in this scenario"
+    "en": "Model-based field reconstruction retention in this scenario",
+    "zh": "本场景模型场重建保留率"
   },
   "reception.1cdd03579bd0": {
     "source": "本场景信号重建达到AR",
@@ -3551,7 +3557,7 @@
     "en": "## Metrics from Original Records"
   },
   "design_decision.777b4ed37f1d": {
-    "source": "|方案|区域数|实际面积 cm²|重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|条件判定|",
+    "source": "|方案|区域数|实际面积 cm²|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|条件判定|",
     "en": "|Layout|Regions|Actual area, cm²|Reconstruction retention|Amplitude retention (lowest 10%)|Relative Localization Utility|Median localization error|Localization P90|Criteria assessment|"
   },
   "design_decision.25aebb963ccf": {
@@ -3592,12 +3598,12 @@
     "zh": "- 最低保留要求用于判断设计是否满足要求；三项相对指标分别对应重建、幅度和定位效用。"
   },
   "design_decision.424b23fc592f": {
-    "source": "## 标准64参照的绝对值",
-    "en": "## Absolute Metrics for the Standard 64 Reference"
+    "source": "## 候选布局与标准64导的绝对值",
+    "en": "## Absolute Metrics for the Candidate and Standard64"
   },
   "design_decision.2b9aa722cfca": {
-    "source": "- {{0}}：重建解释率 {{1}}；定位中位数 {{2}}。",
-    "en": "- {{0}}: explained signal energy {{1}}; median localization error {{2}}."
+    "source": "- {{0}}：候选布局重建解释能量 {{1}}；标准64导重建解释能量 {{2}}；标准64导定位中位数 {{3}}。",
+    "en": "- {{0}}: candidate explained reconstruction energy {{1}}; standard64 explained reconstruction energy {{2}}; standard64 median localization error {{3}}."
   },
   "design_decision.c8b8f212647d": {
     "source": "## 新计算结果（与原表分开）",
@@ -4131,8 +4137,8 @@
   },
   "single_head_results.cd7254e43d5e": {
     "source": "信号重建保留率",
-    "en": "Field Reconstruction Retention",
-    "zh": "场重建保留率"
+    "en": "Model-based field reconstruction retention",
+    "zh": "模型场重建保留率"
   },
   "single_head_results.228a7a43c8c8": {
     "source": "幅度保留率（最差10%）",
@@ -5989,8 +5995,8 @@
     "en": "Cannot reach the local service: it has stopped, or it was restarted at a new address. Run the eeglayoutlab command again in a terminal and use the page it opens."
   },
   "scenario_personalize_001": {
-    "source": "当前布局能捕获目标实验场景多少比例的头皮空间电场信息？",
-    "en": "What share of the target scenario scalp spatial electric-field information does this layout capture?"
+    "source": "在保存的模型条件下，当前布局重建同一目标电位场的解释能量相当于 standard64 的多少？",
+    "en": "Under the saved model conditions, how does this layout’s explained target-field energy compare with standard64’s?"
   },
   "scenario_personalize_002": {
     "source": "对当前场景中接收最弱的10%脑源，电位差幅度保留了多少？",
@@ -6153,8 +6159,8 @@
     "en": "Quantify sensor shifts, spring plunger stroke, and cross-subject robustness across S/M/L and dolicho/brachycephalic heads for headset CAD."
   },
   "scenario_personalize_042": {
-    "source": "三项核心指标分别衡量：实验场景头皮空间电场的重建比例、最弱10%目标脑源的电位差幅度保留率、以及脑源定位相对效用（另附毫米级定位误差）。",
-    "en": "Three core metrics quantify scenario scalp electric-field capture, worst-10% target source amplitude retention, and relative localization utility (with millimetre localization error)."
+    "source": "三项模型指标分别比较：同一 standard64 目标电位场的重建解释能量比、最弱10%目标脑源的电位差幅度保留率，以及定位相对效用（另附毫米误差）。",
+    "en": "The three model-based metrics compare explained reconstruction energy for the same standard64 target-potential field, amplitude retention for the worst 10% of target sources, and relative localization utility (with errors in millimeters)."
   },
   "scenario_personalize_043": {
     "source": "100%仅代表同条件全头64导的物理归一化刻度尺，并非所有应用都要追求全头64导；耳周、前额等轻便设备只需关注目标脑区效用与导联性价比。",
@@ -7142,7 +7148,8 @@
   },
   "unified_terminology_026": {
     "source": "仅对照场重建保留率参考线 τ = {{0}}%。",
-    "en": "Compares only field reconstruction retention against reference line τ = {{0}}%."
+    "en": "Compares only model-based field reconstruction retention against reference line τ = {{0}}%.",
+    "zh": "仅对照模型场重建保留率参考线 τ = {{0}}%。"
   },
   "unified_terminology_027": {
     "source": "自定义参考条件：{{0}}。",
@@ -7197,12 +7204,12 @@
     "en": "- Reference line τ is a scenario comparison ruler (whole-head 64-channel normalized to 100%); the three relative metrics cover reconstruction, amplitude, and localization utility."
   },
   "unified_terminology_040": {
-    "source": "|方案|区域数|实际面积 cm²|重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|",
-    "en": "|Layout|Regions|Actual area cm²|Field retention|Amplitude retention (worst 10%)|Relative localization|Median error|P90 error|Reference check|"
+    "source": "|方案|区域数|实际面积 cm²|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|",
+    "en": "|Layout|Regions|Actual area cm²|Model-based field reconstruction retention|Amplitude retention (worst 10%)|Relative localization|Median error|P90 error|Reference check|"
   },
   "unified_terminology_041": {
-    "source": "|方案|电极数|区域数|实际面积 cm²|重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|",
-    "en": "|Layout|Electrodes|Regions|Actual area cm²|Field retention|Amplitude retention (worst 10%)|Relative localization|Median error|P90 error|Reference check|"
+    "source": "|方案|电极数|区域数|实际面积 cm²|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|",
+    "en": "|Layout|Electrodes|Regions|Actual area cm²|Model-based field reconstruction retention|Amplitude retention (worst 10%)|Relative localization|Median error|P90 error|Reference check|"
   },
   "unified_terminology_043": {
     "source": "两个电极只有一个参考无关维度；当前未知振幅定位模型无法辨识源位置，不计算三项联合相对下界 G。",

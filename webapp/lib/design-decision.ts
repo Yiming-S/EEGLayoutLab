@@ -11,6 +11,7 @@ import { inCatalogOrder, type DataPrior } from './local-compute.ts';
 import { ERNIE_MNI_MAPPING } from './ernie-mni.ts';
 import type { ConductivityScenarioId, DesignEvaluationBody, DesignEvaluationRequest, PerturbationRadius } from './api-types';
 import { DEFAULT_SPACING_MM, isNondefaultSpacingMm, spacingField, type SpacingMm } from './spacing.ts';
+import { FIELD_RETENTION_DEFINITION, FIELD_RETENTION_READING, FIELD_RETENTION_ESTIMATOR_NOTE } from './field-retention-copy.ts';
 // The spacing rules the comparison and coordinate pages use (plan 0005 slice 9), with the rest of this module.
 export { DEFAULT_SPACING_FIELDS, fieldsForSpacing, layoutSpacingMm, meetsSpacing, requestSpacingMm, spacingFromFields, spacingLabel, spacingRefusal } from './spacing.ts';
 
@@ -671,8 +672,8 @@ export function decisionMarkdown(
     '## 原记录指标',
     '',
     allFixed64
-      ? '|方案|区域数|实际面积 cm²|重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|'
-      : '|方案|电极数|区域数|实际面积 cm²|重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|',
+      ? '|方案|区域数|实际面积 cm²|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|'
+      : '|方案|电极数|区域数|实际面积 cm²|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|',
     allFixed64
       ? '|---|---:|---:|---:|---:|---:|---:|---:|---|'
       : '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|',
@@ -688,6 +689,12 @@ export function decisionMarkdown(
   }
   lines.push(
     '',
+    FIELD_RETENTION_DEFINITION,
+    '',
+    FIELD_RETENTION_READING,
+    '',
+    FIELD_RETENTION_ESTIMATOR_NOTE,
+    '',
     '## 证据阶段',
     '',
     '- 本表读取原实验记录；总面积实验使用原4096字典／256生成源评分。',
@@ -695,12 +702,12 @@ export function decisionMarkdown(
     '- 单头模模型条件性结果；独立头模、实体模型及人体同步验证另列阶段。',
     '- 参考线 τ 是场景对照标尺（全头64导记作100%物理归一化刻度）；三项相对指标分别对应重建、幅度和定位效用。',
     '',
-    '## 标准64参照的绝对值',
+    '## 候选布局与标准64导的绝对值',
     '',
   );
   records.forEach((r) =>
     lines.push(
-      `- ${reportName(r)}：重建解释率 ${pct(r.metrics?.reference_field_absolute)}；定位中位数 ${mm(r.metrics?.reference_median_mm)}。`,
+      `- ${reportName(r)}：候选布局重建解释能量 ${pct(r.metrics?.field_absolute)}；标准64导重建解释能量 ${pct(r.metrics?.reference_field_absolute)}；标准64导定位中位数 ${mm(r.metrics?.reference_median_mm)}。`,
     ),
   );
   if (supplement)

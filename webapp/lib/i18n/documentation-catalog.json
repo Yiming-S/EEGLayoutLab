@@ -141,7 +141,8 @@
   },
   "documentation39": {
     "source": "先看场重建保留率：全头信号能还原到什么程度；再看最差10%源的幅度保留率：哪些源接收薄弱；最后看定位效用及毫米误差：能否分辨信号来源。",
-    "en": "Read field reconstruction retention first: how well whole-head signals can be recovered. Then inspect amplitude retention for the worst 10% of sources: where reception is weak. Finally, examine localization utility and errors in millimeters: how well source locations can be distinguished."
+    "en": "Read model-based field reconstruction retention first: how well whole-head signals can be recovered. Then inspect amplitude retention for the worst 10% of sources: where reception is weak. Finally, examine localization utility and errors in millimeters: how well source locations can be distinguished.",
+    "zh": "先看模型场重建保留率：全头信号能还原到什么程度；再看最差10%源的幅度保留率：哪些源接收薄弱；最后看定位效用及毫米误差：能否分辨信号来源。"
   },
   "documentation40": {
     "source": "计算记录用于找回布局、参数与结果。方案对比支持报告、JSON和坐标CSV导出；实验包保留复现信息。修改最低保留要求只更新判断，不重新生成布局或信号。",

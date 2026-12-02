@@ -1,4 +1,5 @@
 import type { XYZ } from './fixed64-results';
+import { FIELD_RETENTION_LABEL } from './field-retention-copy.ts';
 
 export type SingleMetric = {
   snr_db: number;
@@ -78,7 +79,7 @@ export type Criterion =
   | 'localization_relative'
   | 'conditional_global';
 export const CRITERIA: Array<{ id: Criterion; label: string }> = [
-  { id: 'field_relative', label: '信号重建保留率' },
+  { id: 'field_relative', label: FIELD_RETENTION_LABEL },
   { id: 'sensitivity_tail', label: '幅度保留率（最差10%）' },
   { id: 'localization_relative', label: '相对定位评分' },
   { id: 'conditional_global', label: '三项最低相对评分 G' },

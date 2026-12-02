@@ -1,4 +1,72 @@
 {
+  "geometry_ranking_title": {
+    "source": "仿真与几何排名",
+    "en": "Simulation and geometry rankings"
+  },
+  "geometry_ranking_scope": {
+    "source": "以方案 A 为基准，从已保存布局中找出通道数、评价条件和已记录布局约束相同的候选。",
+    "en": "Use Layout A to find saved candidates with the same channel count, evaluation conditions and recorded layout constraints."
+  },
+  "geometry_ranking_show": {
+    "source": "显示候选排名",
+    "en": "Rank candidates"
+  },
+  "geometry_ranking_loading": {
+    "source": "正在读取候选布局",
+    "en": "Loading candidate layouts"
+  },
+  "geometry_ranking_anchor": {
+    "source": "请选择 Ernie 模板头上的已评价布局作为方案 A。",
+    "en": "Select an evaluated layout on the Ernie template head as Layout A."
+  },
+  "geometry_ranking_candidates_needed": {
+    "source": "这组至少需要两个可比的已保存布局。请选择另一组，或先保存更多布局。",
+    "en": "This group needs at least two comparable saved layouts. Select a different group or save more layouts."
+  },
+  "geometry_ranking_load_error": {
+    "source": "候选排名暂时无法读取。请重试。",
+    "en": "Candidate rankings could not be loaded. Try again."
+  },
+  "geometry_ranking_method": {
+    "source": "仿真按 R_field 由高到低排。几何按标准 64 导中每个位置到最近候选电极的平均三维直线距离由小到大排。",
+    "en": "Simulation ranks layouts by highest R_field. Geometry ranks by the shortest average straight-line distance from each standard64 position to its nearest candidate electrode."
+  },
+  "geometry_ranking_count": {
+    "source": "共{{0}}个共用候选",
+    "en": "Shared candidates: {{0}}"
+  },
+  "geometry_ranking_overlap": {
+    "source": "两份前{{0}}名名单有{{1}}个布局相同",
+    "en": "Top {{0}} lists share {{1}} layouts"
+  },
+  "geometry_ranking_excluded": {
+    "source": "已略过{{0}}项缺失或不适用的记录",
+    "en": "Records skipped (unavailable or ineligible): {{0}}"
+  },
+  "geometry_ranking_rankable_needed": {
+    "source": "可用布局不足两个，暂不能对比排名。",
+    "en": "At least two eligible layouts are needed to compare rankings."
+  },
+  "geometry_ranking_simulation": {
+    "source": "仿真排名",
+    "en": "Simulation ranking"
+  },
+  "geometry_ranking_geometry": {
+    "source": "几何排名",
+    "en": "Geometry ranking"
+  },
+  "geometry_ranking_distance": {
+    "source": "平均覆盖距离",
+    "en": "Mean coverage distance"
+  },
+  "geometry_ranking_same_winner": {
+    "source": "两种方法选出了同一个第一名。",
+    "en": "Both methods ranked the same layout first."
+  },
+  "geometry_ranking_compare_winners": {
+    "source": "并排查看两种方法的第一名",
+    "en": "Compare the two top-ranked layouts"
+  },
   "workflow_002": {
     "source": "查看已有面积约束布局",
     "en": "View a saved area-constrained layout"

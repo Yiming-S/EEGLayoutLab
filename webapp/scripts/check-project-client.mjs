@@ -80,7 +80,7 @@ void test('project display vocabulary is bilingual and scientific identity is no
   const catalog = JSON.parse(await readFile(new URL('../lib/i18n/projects-catalog.json', import.meta.url), 'utf8'));
   for (const entry of Object.values(catalog)) {
     assert.equal(translateText(entry.source, 'en'), entry.en);
-    assert.equal(translateText(entry.source, 'zh-CN'), entry.source);
+    assert.equal(translateText(entry.source, 'zh-CN'), entry.zh ?? entry.source);
     assert.doesNotMatch(entry.en, /[\u3400-\u9fff]/);
   }
   assert.equal(translateText(projectId, 'en'), projectId);

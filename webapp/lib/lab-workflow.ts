@@ -1,11 +1,12 @@
 import type { SavedSummary } from './local-library';
 import type { ComputeResult } from './local-compute';
 import { layoutHref } from './layout-page.ts';
+import { FIELD_RETENTION_LABEL, FIELD_RETENTION_DEFINITION } from './field-retention-copy.ts';
 export const REGION_COUNTS = [1, 2, 3, 4, 6];
 export const AREA_CAPS = [60, 120, 180];
 export const MANUAL_COMPUTE_DEFAULT = false;
 export const METRICS = [
-  { key: 'field_relative', label: '信号重建保留率', explanation: '两套布局各自重建同一无噪声目标场的重建解释率之比' },
+  { key: 'field_relative', label: FIELD_RETENTION_LABEL, explanation: FIELD_RETENTION_DEFINITION },
   { key: 'sensitivity_tail', label: '幅度保留率（最差10%）', explanation: '逐源最大双极幅度比中，最低10%皮层面积权重的平均值' },
   { key: 'localization_relative', label: '相对定位评分', explanation: '定位误差评分按源面积取最低10%均值，再与标准布局比较；同时查看毫米误差' },
 ] as const;

@@ -393,7 +393,8 @@
   },
   "project_metric_0": {
     "source": "场重建保留率",
-    "en": "Field reconstruction retention"
+    "en": "Model-based field reconstruction retention",
+    "zh": "模型场重建保留率"
   },
   "project_metric_1": {
     "source": "幅度保留率",

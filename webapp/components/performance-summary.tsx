@@ -6,6 +6,7 @@ import type { ComputeResult } from '@/lib/local-compute';
 import { methodLink } from '@/lib/lab-workflow';
 import { marginText, performanceReading } from '@/lib/performance-reading';
 import { metricPercent, metricDistance } from '@/lib/ui-language';
+import { FIELD_RETENTION_READING, FIELD_RETENTION_ESTIMATOR_NOTE } from '@/lib/field-retention-copy';
 export const percent = metricPercent;
 const mm = metricDistance;
 
@@ -227,6 +228,8 @@ export function PerformanceSummary({
                     </p>
                   </div>
                 ))}
+                <p className="leading-6 text-muted-foreground">{tx(FIELD_RETENTION_READING)}</p>
+                <p className="leading-6 text-muted-foreground">{tx(FIELD_RETENTION_ESTIMATOR_NOTE)}</p>
                 <div className="border-t pt-3">
                   <p className="flex justify-between gap-3">
                     <span>{tx('三项最低相对评分 G')}</span>

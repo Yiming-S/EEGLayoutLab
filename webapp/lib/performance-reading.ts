@@ -2,7 +2,7 @@ import type { ComputeResult } from './local-compute';
 import { assessment, METRICS } from './lab-workflow.ts';
 
 export const METRIC_QUESTIONS = {
-  field_relative: '当前布局能捕获目标实验场景多少比例的头皮空间电场信息？',
+  field_relative: '在保存的模型条件下，当前布局重建同一目标电位场的解释能量相当于 standard64 的多少？',
   sensitivity_tail: '对当前场景中接收最弱的10%脑源，电位差幅度保留了多少？',
   localization_relative: '基于这套电极采集的信号，对场景脑源定位的相对效用如何？',
 } as const;

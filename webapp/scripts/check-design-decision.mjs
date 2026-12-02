@@ -230,7 +230,7 @@ void test('report retains negative scores, original provenance and independent s
     dataset_id: 'strict_area',
     region_count: 2,
     provenance: { sha256: 'a' },
-    metrics: { field_relative: -0.1 },
+    metrics: { field_relative: -0.1, field_absolute: -0.08, reference_field_absolute: 0.8, reference_median_mm: 10.25 },
   };
   const report = decisionMarkdown([r], {
     field: 90,
@@ -241,6 +241,9 @@ void test('report retains negative scores, original provenance and independent s
   assert.ok(report.includes('-10.00%'));
   assert.ok(report.includes('512独立源复评'));
   assert.ok(report.includes('"sha256": "a"'));
+  assert.ok(report.includes('R_field = E_X / E_64'));
+  assert.ok(report.includes('该指标衡量仿真场重建表现'));
+  assert.ok(report.includes('候选布局重建解释能量 -8.00%；标准64导重建解释能量 80.00%；标准64导定位中位数 10.25 mm'));
   const sparseReportZh = decisionMarkdown(
     [{ ...r, request: { electrode_count: 16 } }, r],
     { field: 90, sensitivity: null, localization: null, p90_mm: null },
@@ -254,6 +257,9 @@ void test('report retains negative scores, original provenance and independent s
     'en',
   );
   assert.ok(sparseReportEn.includes('|Plan|Electrodes|Regions|') || sparseReportEn.includes('|Layout|Electrodes|Regions|'));
+  assert.ok(sparseReportEn.includes('same clean standard64 scalp-potential field'));
+  assert.ok(sparseReportEn.includes('retain the nominal estimator'));
+  assert.ok(sparseReportEn.includes('candidate explained reconstruction energy -8.00%; standard64 explained reconstruction energy 80.00%; standard64 median localization error 10.25 mm'));
   const strippedEn = sparseReportEn.replace(/```json[\s\S]*?```/g, '');
   assert.equal(/[\u3400-\u9fff]/.test(strippedEn), false);
 });

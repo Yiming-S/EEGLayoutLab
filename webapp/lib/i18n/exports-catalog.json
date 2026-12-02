@@ -220,8 +220,8 @@
     "en": "Saved value"
   },
   "exports_field": {
-    "source": "场重建保留率（相对标准64导）",
-    "en": "Field reconstruction retention (relative to standard 64)"
+    "source": "模型场重建保留率（相对标准64导）",
+    "en": "Model-based field reconstruction retention (relative to standard 64)"
   },
   "exports_sensitivity": {
     "source": "最差10%源幅度保留率（相对标准64导）",
@@ -358,5 +358,25 @@
   "exports_display_draft": {
     "source": "已载入脱敏展示副本的坐标草稿；未恢复原始计算身份或已评价任务。",
     "en": "Loaded coordinates from the redacted display copy as a draft. The original calculation identity and completed job were not restored."
+  },
+  "exports_field_label": {
+    "source": "模型场重建保留率",
+    "en": "Model-based field reconstruction retention"
+  },
+  "exports_field_definition": {
+    "source": "在保存的头模、源先验和噪声模型下，候选布局与标准全头64导布局分别用各自的线性最小均方误差（LMMSE）估计器重建同一个无噪声 standard64 头皮电位场。R_field = E_X / E_64，其中 E = 1 − 期望重建平方误差 / 目标场期望总能量。",
+    "en": "Under the saved head, source-prior and noise models, the candidate layout and standard64 each use their own linear minimum mean-square error (LMMSE) estimator to reconstruct the same clean standard64 scalp-potential field. R_field = E_X / E_64, where E = 1 − expected squared reconstruction error / expected total target-field energy."
+  },
+  "exports_field_reading": {
+    "source": "standard64 = 100% 是比例的基准。请把比例与候选布局和基准各自的绝对解释能量分数一起看。该指标衡量仿真场重建表现。",
+    "en": "standard64 = 100% sets the reference for the ratio. Read the ratio alongside the two absolute explained-energy scores. This metric describes simulated field reconstruction."
+  },
+  "exports_field_estimator_note": {
+    "source": "失配和固定估计器结果按保存协议沿用名义估计器。",
+    "en": "Mismatch and fixed-estimator results retain the nominal estimator specified by the saved protocol."
+  },
+  "exports_field_short_description": {
+    "source": "R_field 是保存的头模、源先验和噪声模型下，同一无噪声 standard64 目标电位场的重建解释能量比（候选布局 / standard64）。",
+    "en": "R_field is the explained reconstruction-energy ratio (candidate / standard64) for the same clean standard64 target-potential field under the saved head, source-prior and noise models."
   }
 }

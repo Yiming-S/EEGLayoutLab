@@ -136,6 +136,7 @@ export function layoutSummaryMarkdown(record: SavedRecord, ar: number, locale: L
     row('exports_median', number(m?.median_mm, 'mm')),
     row('exports_p90', number(m?.p90_mm, 'mm')),
     row('exports_baseline_median', number(m?.reference_median_mm, 'mm')), '',
+    t('exports_field_definition'), '', t('exports_field_reading'), '', t('exports_field_estimator_note'), '',
     t('exports_metric_scope'), '', `## ${t('exports_provenance')}`, '', t('exports_provenance_note'), '',
     // Four-backtick fences keep any literal triple-backtick source strings inside the data block.
     '````json', json(record.provenance).trimEnd(), '````', '',

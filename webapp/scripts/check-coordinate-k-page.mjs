@@ -672,8 +672,8 @@ void test('an 8-point offset result shows each trial with its own count and one 
     const failed = text(render(PositionEvaluationSection, { ...props, resultQualification: { state: 'fail', missing: [], failed: ['场重建保留率', '定位效用保留率'] } }, locale));
     if (locale === 'en') {
       assert.doesNotMatch(failed, /[。、]/);
-      assert.ok(failed.includes('below reference line: Field reconstruction retention, Localization utility retention.'), failed);
-    } else assert.ok(failed.includes('本次坐标评价：低于参考线：场重建保留率、定位效用保留率。'), failed);
+      assert.ok(failed.includes('below reference line: Model-based field reconstruction retention, Localization utility retention.'), failed);
+    } else assert.ok(failed.includes('本次坐标评价：低于参考线：模型场重建保留率、定位效用保留率。'), failed);
     // The trial table: one row per trial, its scores, the 8-point spacing check and the rejected trial's reason.
     const passed = locale === 'en' ? '8 distinct points; spacing passes' : '8点互异，点距通过';
     assert.equal(tr('8点互异，点距通过'), passed);

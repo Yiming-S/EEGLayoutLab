@@ -128,7 +128,7 @@ export default function ResultsPage() {
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
               {tx("历史原型：双区域初始布局")}</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-soft sm:text-base">
-              {tx("同样64个电极，集中到两个区域后，保留了多少全头电位场信息？切换已计算配置查看结果与实际点位。")}</p>
+              {tx("同样64个电极集中到两个区域后，在保存的模型条件下，重建同一 standard64 目标电位场的解释能量有何变化？切换已计算配置查看结果与设计点位。")}</p>
           </div>
           <a
             href={methodLink(here, ar, '#first-batch')}
