@@ -671,3 +671,184 @@ def test_the_serving_radius_worker_takes_the_time_limit_per_line(monkeypatch, ca
                                                                             "error"]
     assert out[-1] == {"type": "error", "code": "invalid_request",
                        "message": "time_limit_seconds must be an integer from 30 to 900"}
+
+
+# --- 0.3.0: the exact-construction fallback, under the run's own work budget and deadline ---------------------------
+
+class _FallbackClock:
+    """``time`` for the search module: ``perf_counter()`` is 0 until it is read from a frame named ``trigger`` for the
+    ``after``-th time plus one, and far past any deadline from then on (``fired``). The search's deadline is 1.0."""
+
+    def __init__(self, trigger, after=0):
+        self.trigger, self.after, self.seen, self.fired = trigger, after, 0, False
+
+    def perf_counter(self):
+        if not self.fired:
+            frame = sys._getframe(1)
+            for _ in range(4):
+                if frame is None:
+                    break
+                if frame.f_code.co_name == self.trigger:
+                    self.seen += 1
+                    self.fired = self.seen > self.after
+                    break
+                frame = frame.f_back
+        return 1e9 if self.fired else 0.0
+
+
+def _no_bounded_construction(monkeypatch):
+    """The bounded construction builds nothing, so every search below reaches the fallback."""
+    import compact_eeg.local_radius_compute as lrc
+    monkeypatch.setattr(lrc, "_initial_layout", lambda *args, **options: (None, [0, 0]))
+    monkeypatch.setattr(lrc, "_pack_region_with_backtrack", lambda *args, **options: None)
+    return lrc
+
+
+def _fallback_search(monkeypatch, clock=None, **options):
+    lrc = _no_bounded_construction(monkeypatch)
+    if clock is not None:
+        monkeypatch.setattr(lrc, "time", clock)
+        options.setdefault("deadline_monotonic", 1.0)
+    domain, engine, idx_grid = _grid_patch_fixture()
+    return lrc, domain, bounded_radius_search(domain, engine, ((int(idx_grid[3, 4]), int(idx_grid[22, 4])),),
+                                              seed=202611, **options)
+
+
+def _fallback_attempts(diagnostics):
+    return [a for a in diagnostics["attempts"] if a.get("trial") == "exact_fallback"]
+
+
+def test_the_fallback_builds_a_layout_the_validator_accepts_and_the_optimizer_starts_from(monkeypatch):
+    _, domain, (winner, diagnostics) = _fallback_search(monkeypatch)
+    assert winner is not None and domain.validate(winner)["valid"]
+    [attempt] = _fallback_attempts(diagnostics)
+    assert attempt["outcome"] == "found" and attempt["status"] == "complete" and 0 < attempt["nodes"] < 5_000_000
+    summary = diagnostics["exact_fallback"]
+    assert summary["result"] == "layouts_found" and summary["layouts_found"] == 1 and summary["stopped_by"] is None
+    assert summary["rejected_by_validator"] == 0 and not summary["infeasibility_certified"]
+    assert diagnostics["search_stop"]["deadline_reached"] is False and list(diagnostics)[-1] == "search_stop"
+    assert all(a["status"] == "no_complete_layout_under_bounded_construction"
+               for a in diagnostics["attempts"] if a.get("trial") != "exact_fallback")
+
+
+def test_a_deadline_passed_before_the_fallback_starts_stops_it_there(monkeypatch):
+    calls = []
+    import compact_eeg.local_radius_compute as lrc
+    real = lrc._exact_construction
+    monkeypatch.setattr(lrc, "_exact_construction", lambda *args, **options: calls.append(1) or real(*args, **options))
+    _, _, (winner, diagnostics) = _fallback_search(monkeypatch, _FallbackClock("search_exhausted"))
+    assert winner is None and calls == [] and _fallback_attempts(diagnostics) == []
+    summary = diagnostics["exact_fallback"]
+    assert summary["stopped_by"] == "time_limit" and summary["result"] == "not_found"
+    assert summary["nodes"] == 0 and not summary["infeasibility_certified"] and not diagnostics["infeasibility_certified"]
+    assert diagnostics["search_stop"]["deadline_reached"] is True and diagnostics["search_stop"]["budget_reached"] is False
+
+
+def test_a_deadline_during_the_spacing_table_stops_it_between_row_blocks(monkeypatch):
+    import compact_eeg.local_radius_compute as lrc
+    monkeypatch.setattr(lrc, "EXACT_CONSTRUCTION_BLOCK_ROWS", 4)
+    tables = []
+    real = lrc._spacing_compatibility
+    monkeypatch.setattr(lrc, "_spacing_compatibility",
+                        lambda *args, **options: tables.append(real(*args, **options)) or tables[-1])
+    clock = _FallbackClock("_spacing_compatibility", after=2)
+    _, _, (winner, diagnostics) = _fallback_search(monkeypatch, clock)
+    assert winner is None and tables == [None] and clock.seen == 3  # the third block's check stopped it
+    [attempt] = _fallback_attempts(diagnostics)
+    assert attempt["outcome"] == "stopped" and attempt["nodes"] == 0
+    assert diagnostics["exact_fallback"]["stopped_by"] == "time_limit"
+    assert diagnostics["search_stop"]["deadline_reached"] is True and not diagnostics["infeasibility_certified"]
+
+
+def test_a_deadline_during_the_depth_first_search_stops_it_within_a_check_interval(monkeypatch):
+    import compact_eeg.local_radius_compute as lrc
+    monkeypatch.setattr(lrc, "EXACT_CONSTRUCTION_CHECK_NODES", 8)
+    clock = _FallbackClock("place", after=1)
+    _, _, (winner, diagnostics) = _fallback_search(monkeypatch, clock)
+    assert winner is None and clock.seen == 2
+    [attempt] = _fallback_attempts(diagnostics)
+    assert attempt["outcome"] == "stopped" and attempt["nodes"] == 16  # the second check, at node 16
+    assert diagnostics["exact_fallback"]["stopped_by"] == "time_limit"
+    assert diagnostics["search_stop"]["deadline_reached"] is True and not diagnostics["infeasibility_certified"]
+
+
+def test_the_node_budget_stops_the_fallback_at_the_same_point_without_a_deadline(monkeypatch):
+    import compact_eeg.local_radius_compute as lrc
+    monkeypatch.setitem(lrc.SEARCH_BUDGET, "exact_construction_nodes", 10)
+    runs = [_fallback_search(monkeypatch)[2] for _ in range(2)]
+    for winner, diagnostics in runs:
+        assert winner is None
+        [attempt] = _fallback_attempts(diagnostics)
+        assert attempt["outcome"] == "node_budget" and attempt["nodes"] == 10
+        summary = diagnostics["exact_fallback"]
+        assert summary["stopped_by"] == "node_budget" and summary["result"] == "not_found"
+        assert not summary["infeasibility_certified"] and not diagnostics["infeasibility_certified"]
+        # Deterministic: not cut by the clock, so its record may be stored and read again.
+        assert diagnostics["search_stop"]["deadline_reached"] is False
+    assert _untimed({**runs[0][1], "dictionary_margin_proxy": {}}) == _untimed({**runs[1][1], "dictionary_margin_proxy": {}})
+
+
+def test_a_layout_the_production_validator_refuses_never_starts_the_optimizer(monkeypatch):
+    import compact_eeg.local_radius_compute as lrc
+    real = lrc._exact_construction
+
+    def misplaced(*args, **options):
+        found, nodes, outcome = real(*args, **options)
+        ids, labels = found
+        return (ids, [1 - label for label in labels]), nodes, outcome  # each point in the other region
+    monkeypatch.setattr(lrc, "_exact_construction", misplaced)
+    _, _, (winner, diagnostics) = _fallback_search(monkeypatch)
+    assert winner is None and diagnostics["scored_layouts"] == 0
+    [attempt] = _fallback_attempts(diagnostics)
+    assert attempt["status"] == "rejected_by_production_validator" and attempt["outcome"] == "rejected"
+    assert attempt["validator_error"] == "Electrode leaves its ROI-connected radius disk"
+    summary = diagnostics["exact_fallback"]
+    assert summary["rejected_by_validator"] == 1 and summary["result"] == "not_found"
+    assert not summary["infeasibility_certified"]
+
+
+def test_the_spacing_table_in_blocks_equals_the_whole_distance_matrix():
+    from compact_eeg.local_radius_compute import _spacing_compatibility
+    rng = np.random.default_rng(5)
+    for n, spacing in ((1, .01), (255, .008), (256, .01), (257, .012), (900, .01)):
+        points = rng.uniform(0, .08, size=(n, 3))
+        if n > 10:
+            points[5] = points[4] + [spacing, 0, 0]  # a pair at exactly the spacing
+            points[7] = points[6] + [spacing - 1e-13, 0, 0]
+        whole = np.linalg.norm(points[:, None] - points[None], axis=2) + 1e-12 >= spacing
+        np.fill_diagonal(whole, False)
+        assert np.array_equal(_spacing_compatibility(points, spacing), whole)
+    assert _spacing_compatibility(rng.uniform(size=(300, 3)), .01, lambda: True) is None
+
+
+def _chain_domain(n, masks, centers, rois, radius_m):
+    vertices, graph = chain(n)
+    return RadiusDomain(vertices, graph, np.arange(n), np.ones(n), masks, centers, rois, radius_m)
+
+
+def test_a_fallback_that_proves_every_centre_tuple_empty_certifies_only_an_exhaustive_set(monkeypatch):
+    _no_bounded_construction(monkeypatch)
+    # Eight collinear points 5 mm apart in one region: no eight of them are 12 mm apart.
+    domain = _chain_domain(8, {"a": np.ones(8, bool)}, {"a": [0, 3]}, ["a"], .05)
+    for exhaustive in (True, False):
+        winner, diagnostics = bounded_radius_search(domain, None, ((0,), (3,)), 1, total_electrodes=8, spacing_m=.012,
+                                                    center_tuples_exhaustive=exhaustive)
+        assert winner is None
+        summary = diagnostics["exact_fallback"]
+        assert [a["outcome"] for a in _fallback_attempts(diagnostics)] == ["exhausted", "exhausted"]
+        assert summary["proven_empty"] == 2 and summary["stopped_by"] is None and summary["orderings_covered"]
+        assert summary["infeasibility_certified"] is exhaustive and diagnostics["infeasibility_certified"] is exhaustive
+        assert summary["result"] == ("proven_infeasible" if exhaustive else "not_found")
+
+
+def test_identical_rois_with_unequal_quotas_are_never_certified(monkeypatch):
+    _no_bounded_construction(monkeypatch)
+    # Three regions of one ROI and four points: quotas 2, 1, 1, so the ascending centre tuple is not every ordering.
+    n = 30
+    domain = _chain_domain(n, {"a": np.ones(n, bool)}, {"a": [0, 10, 20]}, ["a", "a", "a"], .01)
+    winner, diagnostics = bounded_radius_search(domain, None, ((0, 10, 20),), 1, total_electrodes=4, spacing_m=.04,
+                                                center_tuples_exhaustive=True)
+    assert winner is None
+    summary = diagnostics["exact_fallback"]
+    assert summary["orderings_covered"] is False and summary["stopped_by"] is None
+    assert not summary["infeasibility_certified"] and summary["result"] == "not_found"

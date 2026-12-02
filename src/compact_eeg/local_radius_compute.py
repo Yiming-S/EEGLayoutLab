@@ -46,7 +46,7 @@ from .prototype_localization import evaluate_grid_localization
 from . import noise_models
 from .surface import vertex_area_weights
 
-ALGORITHM_VERSION = "strict-radius-local/8-work-budget"
+ALGORITHM_VERSION = "strict-radius-local/9-exact-construction-fallback"
 MIN_ADAPTIVE_REGION_ELECTRODES = 4
 ELECTRODE_COUNTS = (8, 12, 16, 24, 32, 48, 64)
 MASK_ROIS = {
@@ -88,7 +88,16 @@ SEARCH_BUDGET = {
     # + 800 x scored layouts (all three counters only grow), checked where the wall clock was checked before.
     "work_budget_units": 12_000_000,
     "work_unit_weights": {"exchange_candidate": 1, "exact_tail_evaluation": 30, "scored_layout": 800},
+    # Exact-construction fallback: reached only when the bounded construction built no layout for any centre tuple.
+    # A depth-first search per tuple, within one node budget per request; patches with more bank rows are skipped.
+    "exact_construction_nodes": 5_000_000,
+    "exact_construction_max_rows": 4000,
 }
+# The fallback reads the run's stop (work budget, then the run's deadline) before each combination, before each block of
+# this many rows of its spacing table and every this many depth-first nodes, so the time limit stops it within
+# milliseconds. Neither changes what it finds when nothing stops it, so neither is a search budget member.
+EXACT_CONSTRUCTION_BLOCK_ROWS = 256
+EXACT_CONSTRUCTION_CHECK_NODES = 256
 # Batch 3: the run's wall-clock limit, a safety net only (a run option, never part of the request or its key).
 TIME_LIMIT_SECONDS = 135
 TIME_LIMIT_RANGE_SECONDS = (30, 900)
@@ -628,6 +637,93 @@ def _pack_region_with_backtrack(xyz, pool, needed, blocked_ids, spacing_m, rng, 
     return dfs(prefix)
 
 
+def _spacing_compatibility(points, spacing_m, should_stop=lambda: False):
+    """``compatible[i, j]``: ``points`` i and j are at least ``spacing_m`` apart (``distance + 1e-12 >= spacing_m``;
+    the diagonal is False). Computed ``EXACT_CONSTRUCTION_BLOCK_ROWS`` rows at a time, each entry exactly as from the
+    whole distance matrix, with a temporary of one block; ``should_stop()`` is read before each block, and ``None`` is
+    returned once it is true."""
+    n = len(points)
+    compatible = np.empty((n, n), dtype=bool)
+    for low in range(0, n, EXACT_CONSTRUCTION_BLOCK_ROWS):
+        if should_stop():
+            return None
+        high = min(n, low + EXACT_CONSTRUCTION_BLOCK_ROWS)
+        compatible[low:high] = np.linalg.norm(points[low:high, None] - points[None], axis=2) + 1e-12 >= spacing_m
+    np.fill_diagonal(compatible, False)
+    return compatible
+
+
+class _NodeBudgetReached(Exception):
+    pass
+
+
+class _ConstructionStopped(Exception):
+    pass
+
+
+def _exact_construction(xyz, patch, allocation, spacing_m, node_cap, should_stop=lambda: False):
+    """Depth-first search for any layout of the patch pools with the balanced allocation and the spacing.
+
+    Deterministic: regions in order, bank rows ascending. Returns ``((rows, labels) or None, nodes used, outcome)``:
+    ``"found"``; ``"exhausted"`` (every packing searched within ``node_cap`` nodes: no layout exists for the patch);
+    ``"insufficient"`` (a pool holds fewer rows than its quota: no layout); ``"too_large"`` (more than
+    ``exact_construction_max_rows`` bank rows: not searched); ``"node_budget"`` (stopped at ``node_cap`` nodes, which
+    are all counted as used); ``"stopped"`` (``should_stop()`` became true: read before the spacing table, between its
+    row blocks and every ``EXACT_CONSTRUCTION_CHECK_NODES`` nodes). Only ``"exhausted"`` and ``"insufficient"`` prove
+    that the patch has no layout.
+    """
+    pools = [np.asarray(p, dtype=np.int64) for p in patch["bank_pools"]]
+    rows = np.concatenate(pools)
+    if any(len(p) < a for p, a in zip(pools, allocation)):
+        return None, 0, "insufficient"
+    if len(rows) > SEARCH_BUDGET["exact_construction_max_rows"]:
+        return None, 0, "too_large"
+    if should_stop():
+        return None, 0, "stopped"
+    compatible = _spacing_compatibility(xyz[rows], spacing_m, should_stop)
+    if compatible is None:
+        return None, 0, "stopped"
+    slices, start = [], 0
+    for pool in pools:
+        slices.append(np.arange(start, start + len(pool)))
+        start += len(pool)
+    nodes = 0
+    check = int(EXACT_CONSTRUCTION_CHECK_NODES)
+
+    def place(region, need, candidates, chosen, mask):
+        nonlocal nodes
+        nodes += 1
+        if nodes > node_cap:
+            raise _NodeBudgetReached
+        if nodes % check == 0 and should_stop():
+            raise _ConstructionStopped
+        if need == 0:
+            if region + 1 == len(pools):
+                return chosen
+            following = slices[region + 1]
+            return place(region + 1, int(allocation[region + 1]), following[mask[following]], chosen, mask)
+        for k, local in enumerate(candidates):
+            if len(candidates) - k < need:
+                break
+            narrowed = mask & compatible[local]
+            rest = candidates[k + 1:]
+            found = place(region, need - 1, rest[narrowed[rest]], chosen + [int(local)], narrowed)
+            if found is not None:
+                return found
+        return None
+
+    try:
+        found = place(0, int(allocation[0]), slices[0], [], np.ones(len(rows), dtype=bool))
+    except _NodeBudgetReached:
+        return None, node_cap, "node_budget"
+    except _ConstructionStopped:
+        return None, nodes, "stopped"
+    if found is None:
+        return None, nodes, "exhausted"
+    region_of = np.concatenate([np.full(len(p), r) for r, p in enumerate(pools)])
+    return ([int(rows[k]) for k in found], [int(region_of[k]) for k in found]), nodes, "found"
+
+
 def _patch_union_lookup(patch, total_bank_size):
     """Disjoint union of region bank pools and O(1) bank-index -> region lookup array."""
     union_pool = np.concatenate(patch["bank_pools"]).astype(np.int64, copy=False)
@@ -771,12 +867,15 @@ def _neighbor_center_proposals(domain, current_centers, region_r, outer_round, v
 
 def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **kwargs: None, *,
                           deadline_monotonic=None, work_budget=None, adaptive_allocation=False, objective_mode="min",
-                          total_electrodes=64, enable_localization_proxy=True, spacing_m=.004):
+                          total_electrodes=64, enable_localization_proxy=True, spacing_m=.004,
+                          center_tuples_exhaustive=False):
     """Convergent Fedorov coordinate ascent + joint center shift + Stage 1/3 margin screening.
 
     ``work_budget`` (work units, ``None`` for none) and ``deadline_monotonic`` (``time.perf_counter()``, ``None`` for
     none) bound the search; the budget is tested first. ``diagnostics.search_stop`` records the work done and which
-    bound stopped the search (``budget_reached``: W reached the budget at a check)."""
+    bound stopped the search (``budget_reached``: W reached the budget at a check). The exact-construction fallback
+    runs under the same two bounds. ``center_tuples_exhaustive`` (``combinations`` is every admissible centre tuple)
+    lets a fallback that proves every combination empty certify that no layout exists."""
     if objective_mode not in ("min", "composite"):
         raise ValueError(f"Unsupported objective_mode: {objective_mode}")
     if type(total_electrodes) is not int or not 2 <= total_electrodes <= 64:
@@ -932,11 +1031,77 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
             if snapshot:
                 starts.append(score(snapshot))
 
+    exact_fallback = None
+    if not starts and not adaptive:
+        # Exact-construction fallback: reached only when no bounded construction above built a layout, so a request
+        # that builds one is unchanged. It runs under the run's own work budget and deadline (never a new clock).
+        # Every layout found must pass the production validator, then becomes a start of the unchanged optimizer.
+        node_cap = int(SEARCH_BUDGET["exact_construction_nodes"])
+        nodes_left = node_cap
+        exact_fallback = {"combinations": len(combinations), "searched": 0, "proven_empty": 0, "not_searched_too_large": 0,
+            "layouts_found": 0, "rejected_by_validator": 0, "nodes": 0, "node_budget": node_cap, "stopped_by": None,
+            "center_tuples_exhaustive": bool(center_tuples_exhaustive)}
+
+        def stop_reason():
+            return "work_budget" if stop["budget_reached"] else "time_limit"
+
+        for centers in combinations:
+            if nodes_left <= 0:
+                exact_fallback["stopped_by"] = "node_budget"
+                break
+            if search_exhausted():
+                exact_fallback["stopped_by"] = stop_reason()
+                break
+            patch = domain.patches(centers)
+            if patch is None or not _patch_pool_feasible(patch, allocation, adaptive, total_electrodes):
+                exact_fallback["proven_empty"] += 1  # no separated regions or too few candidates: no layout
+                continue
+            found, used, outcome = _exact_construction(xyz, patch, allocation, spacing_m, nodes_left, search_exhausted)
+            nodes_left -= used
+            exact_fallback["nodes"] += int(used)
+            exact_fallback["searched"] += outcome not in ("too_large", "insufficient")
+            attempt = {"centers": list(centers), "trial": "exact_fallback", "nodes": int(used),
+                "common_graph_radius_mm": patch["radius_m"] * 1000,
+                "status": "complete" if found else "no_complete_layout_under_exact_fallback", "outcome": outcome}
+            attempts.append(attempt)
+            if outcome in ("exhausted", "insufficient"):
+                exact_fallback["proven_empty"] += 1
+            elif outcome == "too_large":
+                exact_fallback["not_searched_too_large"] += 1
+            elif outcome == "node_budget":
+                exact_fallback["stopped_by"] = "node_budget"
+                break
+            elif outcome == "stopped":
+                exact_fallback["stopped_by"] = stop_reason()
+                break
+            if found:
+                ids, labels = found
+                snapshot = {"candidate_bank_indices": ids, "region_indices": labels, "centers": list(centers)}
+                try:
+                    domain.validate(snapshot, spacing_m=spacing_m, adaptive_allocation=adaptive, total_electrodes=total_electrodes)
+                except ValueError as error:
+                    attempt.update(status="rejected_by_production_validator", outcome="rejected", validator_error=str(error))
+                    exact_fallback["rejected_by_validator"] += 1
+                    continue
+                exact_fallback["layouts_found"] += 1
+                starts.append(score(snapshot))
+        # A certificate needs every admissible centre tuple and, for each, a finished search or a counting argument.
+        # Identical ROIs list each centre set once (ascending ids); that covers its other orders only when every
+        # region takes the same quota, since the validator reads the quota in region order.
+        exact_fallback["orderings_covered"] = bool(len(set(domain.region_rois)) > 1 or len(set(int(a) for a in allocation)) == 1)
+        exact_fallback["infeasibility_certified"] = bool(
+            not starts and center_tuples_exhaustive and exact_fallback["orderings_covered"]
+            and exact_fallback["stopped_by"] is None and exact_fallback["proven_empty"] == len(combinations))
+        exact_fallback["result"] = ("layouts_found" if starts else "proven_infeasible"
+                                    if exact_fallback["infeasibility_certified"] else "not_found")
+
     if not starts:
         return None, {"attempts": attempts, "trace": trace, "scored_layouts": scored_count,
             "coordinate_proposals": proposal_count, "allocation_mode": "adaptive" if adaptive else "balanced",
             "objective_mode": objective_mode, "physical_electrode_count": total_electrodes,
-            "infeasibility_certified": False, "search_stop": search_stop()}
+            "infeasibility_certified": bool(exact_fallback and exact_fallback["infeasibility_certified"]),
+            **({"exact_fallback": exact_fallback} if exact_fallback is not None else {}),
+            "search_stop": search_stop()}
 
     def fedorov_ascent(current, state, patch, rng, *, active_positions=None, max_sweeps=8, phase="fedorov"):
         nonlocal proposal_count
@@ -1544,6 +1709,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         "global_optimum_certified": False,
         "infeasibility_certified": False,
         "localization_optimized": False,
+        **({"exact_fallback": exact_fallback} if exact_fallback is not None else {}),
         "search_stop": search_stop(),
     }
     return winner_snap, diagnostics
@@ -1686,7 +1852,11 @@ class LocalRadiusComputer:
             domain, engine, combinations, seed, progress,
             deadline_monotonic=deadline, work_budget=int(SEARCH_BUDGET["work_budget_units"]), adaptive_allocation=adaptive,
             objective_mode=objective_mode, total_electrodes=total_electrodes,
-            enable_localization_proxy=enable_localization_proxy, spacing_m=spacing_m)
+            enable_localization_proxy=enable_localization_proxy, spacing_m=spacing_m,
+            center_tuples_exhaustive=bool(center_selection.get("finite_center_tuples_exhausted")))
+        if diagnostics.get("infeasibility_certified"):
+            # The fallback searched every admissible centre tuple to the end: no layout exists on the candidate grid.
+            center_selection.update(point_packings_exhausted=True, infeasibility_certified=True)
         stop = diagnostics.get("search_stop")
         if isinstance(stop, dict):
             stop["time_limit_seconds"] = limit  # a run member, like elapsed_seconds
@@ -1719,7 +1889,10 @@ class LocalRadiusComputer:
                 "center_selection": center_selection}}
         if winner is None:
             stop_last(result["diagnostics"])
-            result.update(message=f"在当前候选网格、{spacing_mm}mm间距和有限搜索预算内，未构造出满足严格区域约束的{total_electrodes}点布局；这不是数学不可行证明。", elapsed_seconds=time.perf_counter() - started)
+            message = (f"已穷举全部候选中心组合与点位：在当前候选网格和{spacing_mm}mm间距下，不存在满足严格区域约束的{total_electrodes}点布局；该证明仅限候选网格。"
+                       if diagnostics.get("infeasibility_certified") else
+                       f"在当前候选网格、{spacing_mm}mm间距和有限搜索预算内，未构造出满足严格区域约束的{total_electrodes}点布局；这不是数学不可行证明。")
+            result.update(message=message, elapsed_seconds=time.perf_counter() - started)
             return result
         selected = np.asarray(winner["candidate_bank_indices"], int)
         layout_id = hashlib.sha256(self.bank_ids[selected].astype("<i8").tobytes()).hexdigest()[:24]

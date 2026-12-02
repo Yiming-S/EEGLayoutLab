@@ -450,8 +450,11 @@ evaluations + 800 × scored layouts), its budget (`12000000`), whether the budge
 ended the search, whether the run's time limit did, and that limit in seconds.
 `provenance.search_budget` has `work_budget_units: 12000000` and
 `work_unit_weights: {exchange_candidate: 1, exact_tail_evaluation: 30,
-scored_layout: 800}` in place of `soft_deadline_seconds: 135.0`,
-`provenance.algorithm_version` is `strict-radius-local/8-work-budget`, and
+scored_layout: 800}` in place of `soft_deadline_seconds: 135.0` (since the
+exact-construction fallback, also `exact_construction_nodes: 5000000` and
+`exact_construction_max_rows: 4000`),
+`provenance.algorithm_version` is `strict-radius-local/9-exact-construction-fallback`
+(`strict-radius-local/8-work-budget` before the fallback), and
 `provenance.code_sha256` lists the files of the radius code identity:
 `jobs.radius.CODE_FILES` and the 16 modules of `jobs.identity.RADIUS_WORKER_CODE`
 (which add `src/compact_eeg/__init__.py` and `protocol.py` and leave out
@@ -470,6 +473,46 @@ else ends with `{type: "error", code: "invalid_request", message:
 service sends it only when it is not the default, as the input's last member,
 and a job's timeout is 180 s plus `max(0, L − 135)` for a limit L, for a
 one-shot worker and the warm worker alike; health still reports 180 s.
+
+When the bounded construction of a balanced radius search builds no layout for
+any centre tuple, the exact-construction fallback tries the tuples in order, and
+`diagnostics.attempts` gains one entry per tuple it reached: `{centers, trial:
+"exact_fallback", nodes, common_graph_radius_mm, status, outcome}`, with `nodes`
+the depth-first nodes it used and `outcome` one of `found` (`status` `complete`:
+a layout the production geometry validator accepted, which then starts the
+optimizer), `rejected` (`status` `rejected_by_production_validator`, with
+`validator_error`), `exhausted` or `insufficient` (no layout in that tuple),
+`too_large` (its regions hold more than `exact_construction_max_rows` candidates;
+not searched), `node_budget` or `stopped` (the node budget, the work budget or the
+time limit ended it). `diagnostics.exact_fallback` sums it up: `{combinations,
+searched, proven_empty, not_searched_too_large, layouts_found,
+rejected_by_validator, nodes, node_budget, stopped_by, center_tuples_exhaustive,
+orderings_covered, infeasibility_certified, result}`, where `stopped_by` is
+`null`, `node_budget`, `work_budget` or `time_limit` and `result` is
+`layouts_found`, `proven_infeasible` or `not_found`. A result whose attempts hold
+no such entry did not reach the fallback, and has no `exact_fallback` member.
+
+Every radius result's `diagnostics.infeasibility_certified` is `false` unless the
+result is `no_layout` and the fallback proved it: every centre tuple of the
+request (`center_selection.finite_center_tuples_exhausted`) was searched to the
+end or is empty by counting, no stop came, and the tuples cover every order of
+the regions. `center_selection` then also has `point_packings_exhausted: true`
+and `infeasibility_certified: true`, the result's message is
+`已穷举全部候选中心组合与点位：在当前候选网格和{s}mm间距下，不存在满足严格区域约束的{K}点布局；该证明仅限候选网格。`
+and the job's message `已证明当前候选网格上不存在{K}点布局`; any other `no_layout`
+keeps `在当前候选网格、{s}mm间距和有限搜索预算内，未构造出满足严格区域约束的{K}点布局；这不是数学不可行证明。`
+and `本次搜索预算内未构造出{K}点布局`. The proof covers the candidate grid only.
+
+A lookup of a radius request whose current record is missing or no valid result
+reads the request's record of the previous search version
+(`jobs.radius.PREVIOUS_SEARCH`: `strict-radius-local/8-work-budget`, read only
+while the search module is this release's) when that record is a valid, uncut,
+`completed` result of that version, under the identity that differs only in
+`provenance.code_sha256["src/compact_eeg/local_radius_compute.py"]`. The hit is
+the old record as it is (its key, layout id, bytes and provenance), the library
+lists it with `compatible: true`, and nothing is written. A previous record
+without a layout, cut by the time limit or failing the checks of `readCache`
+never answers.
 
 A result whose `diagnostics.search_stop.deadline_reached` is `true` was cut by
 the time limit and depends on the machine's speed. Its job ends `completed` or

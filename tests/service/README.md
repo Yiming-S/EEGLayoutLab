@@ -1098,6 +1098,28 @@ hand the limit to the search, and a head search reads none of Ernie's fields). T
   `tests/test_noise_models.py`, `tests/test_cortical_fem.py` and `tests/test_layout_search_metrics.py` cover the
   consolidated constants, the gauge node without a default and the bank alias.
 
+## The exact-construction fallback (0.3.0)
+
+The radius search tries an exact construction before it answers "no layout" (`strict-radius-local/9-...`), which
+changes the search module and so every radius key, but no layout the search already built.
+
+- `test_radius_previous_version.py`: `jobs.radius.PREVIOUS_SEARCH` names the search module of commit 32203ad and the
+  one in this tree; a valid, uncut, successful record of the previous version is read under its own key, bytes and
+  finish time by a lookup, a submission (no worker), the queue's adapter, a sweep's expansion and the library
+  (`compatible`), while no valid record of the current key exists; a previous record without a layout, cut,
+  damaged, unparsable or of another version or digest never answers, and the request is computed and published under
+  the current key with the old file unchanged; another request, code file or search module never reads one, and
+  other forward inputs fail the hit's input check. A result without a layout says in the job's message whether the
+  search proved that none exists. With the scientific data bundle (`data_bundle`), a real Ernie request the fallback
+  rescues runs in the one-request worker and in the serving worker under a clock that passes the deadline at the
+  fallback's first spacing-table block or once it has built a layout: both cut results stay in `job.json` with
+  `DEADLINE_MESSAGE` and are never published, and the same request without a deadline completes and is published.
+- `tests/test_local_radius_compute.py` (the fallback section): a controllable clock stops the fallback before it
+  starts, between the row blocks of its spacing table and within a check interval of its depth-first search; the
+  node budget stops it at the same point every time without flagging the deadline; a layout the production validator
+  refuses never starts the optimizer; the blocked spacing table equals the whole distance matrix; and a fallback that
+  proves every centre tuple empty certifies infeasibility only for an exhaustive centre set whose orderings it covers.
+
 The webapp checks are `check-local-compute.mjs` (the submission's last member, the per-viewer limit in this browser,
 a cut result never presented as saved), `check-sweeps.mjs` (the sweep's limit, marked runs without links, both
 languages), `check-design-state.mjs` (a cut search links no library page, editor or signal simulation),

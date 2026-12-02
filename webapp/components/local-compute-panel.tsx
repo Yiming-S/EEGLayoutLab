@@ -33,6 +33,8 @@ export const TIME_LIMIT_HINT = '30–900秒，默认135秒；只保存在本浏�
 export const PANEL_DEADLINE = '已达到时间上限：显示的是截至此时的最佳布局，未保存到结果库；可提高时间上限后重新计算。';
 /** A search the run's time limit cut before it built a layout (`no_layout`): nothing was saved, so nothing is reused. */
 export const PANEL_DEADLINE_NO_LAYOUT = '已达到时间上限：截至此时未构造出完整布局，本次记录未保存到结果库；可提高时间上限后重新计算。';
+/** A search without a layout that proved none exists on the candidate grid (0.3.0: `diagnostics.infeasibility_certified`). */
+export const PANEL_PROVEN_NO_LAYOUT = '已穷举证明：当前候选网格上不存在满足该间距、半径和区域分离要求的布局。相同版本和参数会复用这条记录；可增大半径、减小间距或扩大允许位置范围后再计算。';
 
 /**
  * This viewer's time limit (batch 3), kept in this browser (`readTimeLimit`, `storeTimeLimit`, every access in
@@ -111,6 +113,8 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
   const result = matchingResult(shownJob, request);
   // Batch 3: the time limit cut this request's search, with a layout (shown, not saved) or without one (no_layout).
   const deadline = !!shownJob && requestKey(shownJob.request) === currentKey && jobDeadlineReached(shownJob);
+  // 0.3.0: a search without a layout either ran out of budget or proved that none exists on the candidate grid.
+  const proven = !deadline && shownJob?.result?.diagnostics?.infeasibility_certified === true;
   const unsupported = request.mode === 'preset' && !!health &&
     request.mask_codes?.some((code) => !health.supported_masks.includes(code));
   // The service refuses this submission too; a stored result of the same request is still read and shown.
@@ -307,7 +311,7 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
             {tx("实际")}{tx(result.geometry.union_connected_component_count)}{tx("个分离区域 · 半径")}{tx((result.geometry.common_graph_radius_mm / 10).toFixed(2))} {tx(" cm · 总面积")}{tx(result.geometry.union_area_cm2.toFixed(2))} {tx(" cm²。设定值为半径上限，实际半径由区域分离约束共同确定。")}</p>)}
         </> : thisJob && shownJob?.status === 'no_layout' ? <div className="rounded-xl border border-warning/30 bg-warning-surface/70 p-3 text-sm text-warning" data-deadline-reached={deadline || undefined}>
           <p>{tx(shownJob.cached ? '已读取搜索记录：' : '')}{tx(`本次搜索未找到完整${targetChannels}导布局，尚无性能指标。参考线 τ 仅用于效用对照，布局构造由间距、半径和区域分离要求决定。`)}</p>
-          <p className={deadline ? 'mt-2 font-semibold' : 'mt-2'}>{tx(deadline ? PANEL_DEADLINE_NO_LAYOUT : "相同版本和参数会复用这条记录。可增大半径或扩大允许位置范围后启动新搜索；该配置的整体几何可行性仍待判定。")}</p>
+          <p className={deadline ? 'mt-2 font-semibold' : 'mt-2'}>{tx(deadline ? PANEL_DEADLINE_NO_LAYOUT : proven ? PANEL_PROVEN_NO_LAYOUT : "相同版本和参数会复用这条记录。可增大半径或扩大允许位置范围后启动新搜索；该配置的整体几何可行性仍待判定。")}</p>
         </div>
           : thisJob && shownJob && ['failed', 'timeout', 'cancelled'].includes(shownJob.status) ? <p className="text-sm text-warning"><RuntimeMessage message={shownJob.message} status={shownJob.status} /></p>
           : busy ? null

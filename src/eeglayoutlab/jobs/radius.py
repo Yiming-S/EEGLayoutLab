@@ -43,6 +43,17 @@ head, resolved again at the spawn), never the warm worker; a refusal line of the
 job with ``refusal_message``, built here from its validated numbers, and for a personal head every text the job
 stores or shows names the workspace ``workspace:`` (``personal_heads.private_text``). Requests without ``head_id``
 take exactly the path they took before.
+
+The previous search version's successes (0.3.0). The exact-construction fallback changes the search module, so every
+radius key changes, but no layout the search already built. A lookup therefore reads ``stored_identity_for``'s record:
+the current key's when that record is a valid result, else the record of the previous version (``PREVIOUS_SEARCH``:
+the same canonical request and service identity with the search module's previous digest) when it is a valid, uncut,
+successful result of that version, under its own key, bytes, layout id and provenance; it is never rewritten. That
+holds only while the running search module is exactly the one that added the fallback. A previous record without a
+layout, cut by the time limit or failing the record checks never answers, and the request is computed under the
+current key. The search's lookup and submission, the queue (``kinds.local_compute_adapter``), sweeps and the library's
+``compatible`` (``record_is_current``) use this one rule. A result without a layout says whether the search proved
+that none exists on the candidate grid (``diagnostics.infeasibility_certified``); the job's message says so too.
 """
 from __future__ import annotations
 
@@ -83,7 +94,7 @@ __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusRes
            'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time',
            'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT',
            'SEARCH_IDLE_SECONDS', 'SERVE_WATCH_SECONDS', 'HEAD_WORKER_SCRIPT', 'DEADLINE_MESSAGE', 'deadline_flagged',
-           'worker_input', 'job_timeout']
+           'worker_input', 'job_timeout', 'SEARCH_CODE', 'PREVIOUS_SEARCH', 'previous_success']
 
 RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
 RADIUS_THREADS = 2
@@ -91,6 +102,28 @@ MIN_ADAPTIVE_REGION_ELECTRODES = 4
 CODE_FILES = ('scripts/run_local_radius_compute.py', 'configs/single_head_optimization.json', BANK_POINTER,
               ADMISSION_POINTER)
 _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
+# The search module, a member of every radius code identity.
+SEARCH_CODE = 'src/compact_eeg/local_radius_compute.py'
+# 0.3.0's exact-construction fallback changes no layout the search already built, so a successful record of the
+# version before it (8, whose module had ``previous_sha256``) stays the result of its request while the running
+# module is exactly the one that added the fallback (``current_sha256``): ``RadiusCache.stored_identity_for``.
+PREVIOUS_SEARCH = {
+    'algorithm_version': 'strict-radius-local/8-work-budget',
+    'previous_sha256': '89d959b5761a4f77df088623c28c6f71e7db2380505cfd109019431e73b0c44d',
+    'current_sha256': '0dabec1c0745bea41f88a57d4d09ef85cc20f0e5c4c58392c7c1d3004d9778bb',
+}
+
+
+def previous_success(result: Any, previous: Optional[Mapping] = None) -> bool:
+    """Whether ``result`` (a record's, ``read_cache`` checked) is a successful search of the previous version: status
+    ``completed``, not cut by the time limit, ``provenance.algorithm_version`` that version's and the search module's
+    digest in ``provenance.code_sha256`` its ``previous_sha256``."""
+    previous = PREVIOUS_SEARCH if previous is None else previous
+    provenance = result.get('provenance') if isinstance(result, dict) else None
+    sources = provenance.get('code_sha256') if isinstance(provenance, dict) else None
+    return (isinstance(sources, dict) and result.get('status') == 'completed' and not deadline_flagged(result)
+            and provenance.get('algorithm_version') == previous['algorithm_version']
+            and sources.get(SEARCH_CODE) == previous['previous_sha256'])
 
 
 class RadiusResultError(ValueError):
@@ -224,6 +257,8 @@ class RadiusCache:
         self.python = python
         self.store = RecordStore(self.root)
         self.get_identity = get_identity or (lambda: code_identity(self.root))
+        # The supported previous search version (PREVIOUS_SEARCH); None turns the fallback to its records off.
+        self.previous_search: Optional[Mapping] = PREVIOUS_SEARCH
         if get_head_runtime is None:
             get_head_runtime = ((lambda: None) if get_identity or not native_python
                                 else (lambda: runtime_identity(native_python)))
@@ -268,6 +303,76 @@ class RadiusCache:
         if is_head_search(request):
             return await asyncio.to_thread(self.identity_for, request)
         return self.identity_for(request)
+
+    def previous_identity_for(self, request: Any, code: Optional[dict] = None) -> Optional[tuple[dict, str]]:
+        """The identity and key the previous search version gave ``request``: ``identity_for`` with the search
+        module's digest replaced by ``previous_search['previous_sha256']``, all else (the other code, threads,
+        runtime, head) the running service's. ``None`` unless the running search module's digest is exactly
+        ``previous_search['current_sha256']``."""
+        if code is None:
+            code = self.get_identity()
+        previous = self.previous_search
+        if previous is None or not _same(code.get(SEARCH_CODE, UNDEFINED), previous['current_sha256']):
+            return None
+        return self.identity_for(request, {**code, SEARCH_CODE: previous['previous_sha256']})
+
+    def _stored_choice(self, request: Any, current: tuple[dict, str], previous: tuple[dict, str],
+                       previous_ok: Optional[Callable[[str], bool]] = None) -> tuple[dict, str]:
+        """``current``, unless its record is no valid result (``read_cache``) and the previous version's record is a
+        valid successful one (``previous_success``, or ``previous_ok(key)`` from a memo): then ``previous``."""
+        if self.read_cache(current[1], request) is not None:
+            return current
+        if previous_ok is not None:
+            ok = previous_ok(previous[1])
+        else:
+            cache = self.read_cache(previous[1], request)
+            ok = cache is not None and previous_success(cache['result'], self.previous_search)
+        return previous if ok else current
+
+    def identities_for(self, request: Any, code: Optional[dict] = None) -> tuple[tuple[dict, str], tuple[dict, str]]:
+        """``(current, stored)``: ``identity_for(request, code)`` and ``stored_identity_for``'s pair."""
+        if code is None:
+            code = self.get_identity()
+        current = self.identity_for(request, code)
+        previous = self.previous_identity_for(request, code)
+        return current, current if previous is None else self._stored_choice(request, current, previous)
+
+    def stored_identity_for(self, request: Any, code: Optional[dict] = None) -> tuple[dict, str]:
+        """The identity and key of the record a lookup of ``request`` reads, for the search's lookup and submission,
+        the queue, sweeps and the library alike: the current code's (``identity_for``), unless its record is missing
+        or no valid result and the request's record of the previous version (``previous_identity_for``: the same
+        canonical request, other code, threads, runtime and head) is a valid, uncut, successful result of that
+        version (``previous_success``); that record is then read as it is, under its own key. A previous record
+        without a layout, cut by the time limit or failing ``read_cache``'s checks never answers: the request is
+        computed under the current key. Nothing is written."""
+        return self.identities_for(request, code)[1]
+
+    def record_is_current(self, key: str, request: Any, code: Optional[dict] = None,
+                          previous_ok: Optional[Callable[[str], bool]] = None) -> bool:
+        """Whether ``key`` is the record ``stored_identity_for(request, code)`` reads (the library's ``compatible``);
+        a record of the current key answers without reading a file, ``previous_ok(key)`` may answer the previous
+        version's check from a memo."""
+        if code is None:
+            code = self.get_identity()
+        current = self.identity_for(request, code)
+        if _same(current[1], key):
+            return True
+        previous = self.previous_identity_for(request, code)
+        if previous is None or not _same(previous[1], key):
+            return False
+        return _same(self._stored_choice(request, current, previous, previous_ok)[1], key)
+
+    async def identities_off_loop(self, request: Any) -> tuple[tuple[dict, str], tuple[dict, str]]:
+        """``identities_for(request)``: a head search's in a worker thread; any other request's identity at once, as
+        ``identity_off_loop``, and the record reads of the previous version's check in a worker thread."""
+        if is_head_search(request):
+            return await asyncio.to_thread(self.identities_for, request)
+        code = self.get_identity()
+        current = self.identity_for(request, code)
+        previous = self.previous_identity_for(request, code)
+        if previous is None:
+            return current, current
+        return current, await asyncio.to_thread(self._stored_choice, request, current, previous)
 
     def read_cache(self, key: str, request: Optional[dict] = None) -> Optional[dict]:
         """``await readCache(key, request)``: the stored ``{key, request, result, result_sha256, finished_at}`` with
@@ -576,7 +681,8 @@ class RadiusJobs(RadiusCache):
         normalizer's ``ValueError``, ``IdentityError`` when the forward inputs of a hit changed, and ``EACCES`` or
         ``EPERM`` reading the record."""
         request = submitted_request(raw)
-        key = _key_of(identity_key) if identity_key is not None else (await self.identity_off_loop(request))[1]
+        # 0.3.0: without a key, the record stored_identity_for reads (the previous version's success, when current).
+        key = _key_of(identity_key) if identity_key is not None else (await self.identities_off_loop(request))[1][1]
         # Batch 3: a job whose run the time limit cut is no hit; a submission computes the key again.
         same = next((job for job in self.jobs.values()
                      if _same(job.key, key) and job.status in DONE and not deadline_flagged(job.result)), None)
@@ -627,11 +733,17 @@ class RadiusJobs(RadiusCache):
         release: Optional[Callable[[], None]] = None
         job: Optional[RadiusJob] = None
         try:
-            identity, key = await self.identity_off_loop(request)
+            # 0.3.0: the lookup reads stored_identity_for's record; a new job always has the current identity and key.
+            (identity, key), (_, stored_key) = await self.identities_off_loop(request)
             # Reading a ready result does not consume compute capacity, even while another job runs.
-            stored = await self.lookup(request, {'key': key})
+            stored = await self.lookup(request, {'key': stored_key})
             if stored['hit']:
                 return {'job': stored['job']}
+            if not _same(stored_key, key):
+                # The previous version's record went away meanwhile: the current key's, as before.
+                stored = await self.lookup(request, {'key': key})
+                if stored['hit']:
+                    return {'job': stored['job']}
             if self.disposed:
                 raise RadiusJobError('计算服务正在重启')
             if self.active is not None:
@@ -802,7 +914,13 @@ class RadiusJobs(RadiusCache):
                 # Batch 3: the time limit cut the search; the view and job.json keep the result, cache.json never.
                 self.finish(job, status, DEADLINE_MESSAGE)
                 return
-            self.finish(job, status, '当前配置已计算' if status == 'completed' else f'本次搜索预算内未构造出{expected_count}点布局')
+            # 0.3.0: a search without a layout either ran out of budget or proved that none exists on the candidate
+            # grid (the exact-construction fallback's ``diagnostics.infeasibility_certified``).
+            diagnostics = terminal.get('diagnostics') if isinstance(terminal, dict) else None
+            proven = isinstance(diagnostics, dict) and diagnostics.get('infeasibility_certified') is True
+            self.finish(job, status, '当前配置已计算' if status == 'completed'
+                        else f'已证明当前候选网格上不存在{expected_count}点布局' if proven
+                        else f'本次搜索预算内未构造出{expected_count}点布局')
         else:
             refusal = self._refusal(job, code)
             if refusal is not None:

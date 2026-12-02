@@ -16,7 +16,7 @@ run, the same message); one that fails is listed as ``{id, status: 'unreadable'}
 deleted. Every write increments ``revision``; the serialized runs are kept per run, so a write of a 500-run sweep
 stringifies only what changed.
 
-Creation. The keys are computed once per expansion with the radius search's code identity (``identity_for``) and
+Creation. The keys are computed once per expansion as a lookup reads them (``stored_identity_for``) and
 the capacity table is read once (only for a non-default spacing) and asked per run (``radius_capacity.assess``; its
 ``unavailable`` answer is kept as it is). A refused verdict makes the run ``refused`` with the answer's message, a
 combination the radius search refuses ``invalid``; neither is submitted. A sweep starts at once (``running``); the
@@ -525,6 +525,8 @@ class SweepService:
         """The run records of a canonical input and whether each key's ``cache.json`` exists."""
         radius = self.radius
         code = radius.get_identity()
+        # 0.3.0: the key a lookup reads (the previous search version's success, when current), as the queue's.
+        identity_for = getattr(radius, 'stored_identity_for', None) or radius.identity_for
         table = read_table(radius.root) if 'min_spacing_mm' in canonical else None
         out = []
         for run in expand(canonical):
@@ -532,7 +534,7 @@ class SweepService:
             if request is None:
                 out.append((_run_record(run, None, None, 'invalid', run['message']), False))
                 continue
-            key = radius.identity_for(request, code)[1]
+            key = identity_for(request, code)[1]
             capacity = assess(request, table)
             refused = capacity.get('verdict') == 'refused'
             record = _run_record(run, key, capacity, 'refused' if refused else 'pending',

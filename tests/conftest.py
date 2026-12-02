@@ -10,6 +10,8 @@ DATA_TESTS = {
     "test_real_bank_posterior25_has_same_constraint_32_plus32_solution",
     "test_real_existing_bank_integration",
     "test_real_catalog_and_existing_bank_cli",
+    "test_real_fallback_deadline_in_the_one_request_worker",
+    "test_real_fallback_deadline_in_the_serving_worker",
 }
 NATIVE_TESTS = {
     "test_four_tetrahedra_continuous_electrodes_and_fallback",

@@ -280,7 +280,9 @@ void test('a job the time limit cut, with a layout or without one, is never pres
   const panel = await readFile(new URL('../components/local-compute-panel.tsx', import.meta.url), 'utf8');
   assert.match(panel, /const deadline = !!shownJob && requestKey\(shownJob\.request\) === currentKey && jobDeadlineReached\(shownJob\);/);
   assert.match(panel, /result && !deadline \? '读取已保存结果' : shownJob\?\.status === 'no_layout' && !deadline && /);
-  assert.match(panel, /tx\(deadline \? PANEL_DEADLINE_NO_LAYOUT : "相同版本和参数会复用这条记录。/);
+  assert.match(panel, /tx\(deadline \? PANEL_DEADLINE_NO_LAYOUT : proven \? PANEL_PROVEN_NO_LAYOUT : "相同版本和参数会复用这条记录。/);
+  // 0.3.0: a search that proved no layout exists on the candidate grid says so; one that ran out of budget does not.
+  assert.match(panel, /const proven = !deadline && shownJob\?\.result\?\.diagnostics\?\.infeasibility_certified === true;/);
   // The design page names no saved record for a cut search, so it links no library page, editor or signal experiment.
   const controller = await readFile(new URL('../features/design/use-design-controller.ts', import.meta.url), 'utf8');
   assert.match(controller, /currentStatus\?\.status === 'completed' && !jobDeadlineReached\(currentStatus\) \? currentStatus\.key : null/);
