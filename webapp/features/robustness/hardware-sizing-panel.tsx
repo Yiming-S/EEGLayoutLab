@@ -1,10 +1,9 @@
 'use client';
-import { LIBRARY_TIMEOUT_MS, readLibrary } from '@/client/record-labels';
+import { readLibrary, readLibraryRecord } from '@/client/record-labels';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
-import { apiJson } from '@/client/task-client';
 import { ERNIE_MNI_MAPPING, type Point } from '@/lib/ernie-mni';
 import { ERNIE_CRANIAL_FRAME } from '@/lib/head-personalization';
 import {
@@ -26,9 +25,9 @@ import {
 } from '@/lib/hardware-sizing';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { savedLayoutNames } from '@/lib/layout-exports';
-import { oneRecordPerLayout } from '@/lib/layout-page';
+import { layoutChoiceTitle, layoutChoices, type LayoutChoice } from '@/lib/layout-page';
 import type { ElectrodeDesign } from '@/lib/design-decision';
-import type { SavedRecord, SavedSummary } from '@/lib/local-library';
+import type { SavedRecord } from '@/lib/local-library';
 import { cn } from '@/lib/utils';
 import { HardwareParameterSourceBadge, HardwareParametersEditor } from './hardware-parameters-editor';
 
@@ -63,21 +62,27 @@ export function HardwareSizingPanel({
   const [parameterDrafts, setParameterDrafts] = useState<HardwareParameterDrafts>(() => hardwareParameterDrafts());
   const parameters = useMemo(() => parseHardwareParameterDrafts(parameterDrafts), [parameterDrafts]);
   const parameterProblems = useMemo(() => validateHardwareParameters(parameters), [parameters]);
-  const [library, setLibrary] = useState<SavedSummary[]>([]);
+  const [library, setLibrary] = useState<LayoutChoice[]>([]);
   const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [selectedId, setSelectedId] = useState<string>('');
-  const [loadedRecord, setLoadedRecord] = useState<SavedRecord | null>(null);
-  const [failedId, setFailedId] = useState<string | null>(null);
+  // The record read for a choice (with its saved names when the choice is a set of them), and the choice whose read
+  // failed; a new choice clears the failure, so returning to it shows the new read, not the old failure.
+  const [loaded, setLoaded] = useState<{ value: string; record: SavedRecord } | null>(null);
+  const [failedChoice, setFailedChoice] = useState<string | null>(null);
   // Until the user picks one, the draft (when there is one) or the newest saved layout is shown.
-  const activeId = selectedId || (draftDesign ? '__draft__' : library[0]?.id ?? '');
-  const recordId = activeId && activeId !== '__draft__' ? activeId : null;
+  const activeId = selectedId || (draftDesign ? '__draft__' : library[0]?.value ?? '');
+  const choice = library.find((entry) => entry.value === activeId) ?? null;
+  const choiceValue = choice?.value ?? null;
+  const recordId = choice?.id ?? null;
+  const annotationId = choice?.annotation_id;
+  const loadedRecord = loaded && loaded.value === choiceValue ? loaded.record : null;
 
   useEffect(() => {
     const ctrl = new AbortController();
     readLibrary({ signal: ctrl.signal })
       .then((res) => {
-        // Each layout is listed once, by its nominal evaluation.
-        setLibrary(oneRecordPerLayout(res.records.filter((r) => r.status === 'completed')));
+        // Each layout is listed once, by its nominal evaluation, then once per set of electrode names saved with it.
+        setLibrary(layoutChoices(res.records.filter((r) => r.status === 'completed'), res.electrode_annotations));
         setLibraryState('ready');
       })
       .catch(() => {
@@ -87,18 +92,15 @@ export function HardwareSizingPanel({
   }, []);
 
   useEffect(() => {
-    if (!recordId) return;
+    if (!choiceValue || !recordId) return;
     const ctrl = new AbortController();
-    apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + recordId, {
-      signal: ctrl.signal,
-      timeoutMs: LIBRARY_TIMEOUT_MS,
-    })
-      .then((res) => setLoadedRecord(res.record))
+    readLibraryRecord(recordId, { signal: ctrl.signal }, annotationId)
+      .then((res) => setLoaded({ value: choiceValue, record: res.record }))
       .catch(() => {
-        if (!ctrl.signal.aborted) setFailedId(recordId);
+        if (!ctrl.signal.aborted) setFailedChoice(choiceValue);
       });
     return () => ctrl.abort();
-  }, [recordId]);
+  }, [choiceValue, recordId, annotationId]);
 
   const draftLayout = useMemo(
     () =>
@@ -115,7 +117,7 @@ export function HardwareSizingPanel({
 
   // Null while the catalog or the chosen record is loading, or when the record has no coordinates.
   const targetLayout = useMemo(() => {
-    if (!recordId) {
+    if (!choiceValue) {
       if (draftLayout) return draftLayout;
       if (libraryState === 'loading') return null;
       // No saved layout and no draft: the labelled reference example.
@@ -137,7 +139,7 @@ export function HardwareSizingPanel({
         electrodeNames: wearable12,
       };
     }
-    if (loadedRecord?.id !== recordId || !loadedRecord.layout?.xyzMm?.length) return null;
+    if (!loadedRecord?.layout?.xyzMm?.length) return null;
     return {
       name: localizedRecordTitle(loadedRecord, locale),
       xyzMm: loadedRecord.layout.xyzMm as Point[],
@@ -145,10 +147,10 @@ export function HardwareSizingPanel({
         loadedRecord.layout.regionIndices ?? loadedRecord.layout.xyzMm.map(() => 0),
       electrodeNames: savedLayoutNames(loadedRecord),
     };
-  }, [recordId, draftLayout, libraryState, loadedRecord, locale]);
+  }, [choiceValue, draftLayout, libraryState, loadedRecord, locale]);
   const unavailable =
     !targetLayout &&
-    (recordId ? failedId === recordId || loadedRecord?.id === recordId : libraryState === 'error');
+    (choiceValue ? failedChoice === choiceValue || loadedRecord !== null : libraryState === 'error');
 
   // Invalid parameters pause the analysis and the exports until they are corrected.
   const report = useMemo(
@@ -225,7 +227,10 @@ export function HardwareSizingPanel({
             <select
               className="lab-select mt-1.5"
               value={activeId}
-              onChange={(e) => setSelectedId(e.target.value)}
+              onChange={(e) => {
+                setSelectedId(e.target.value);
+                setFailedChoice(null);
+              }}
             >
               {draftDesign && (
                 <option value="__draft__">
@@ -233,9 +238,9 @@ export function HardwareSizingPanel({
                   {tx('电极')})
                 </option>
               )}
-              {library.map((rec) => (
-                <option key={rec.id} value={rec.id}>
-                  {localizedRecordTitle(rec, locale)}
+              {library.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {layoutChoiceTitle(entry, localizedRecordTitle(entry.record, locale), tx('已保存的电极名称'))}
                 </option>
               ))}
               {!draftDesign && library.length === 0 && (

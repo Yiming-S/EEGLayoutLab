@@ -40,7 +40,7 @@ import {
 } from '../lib/hardware-sizing.ts';
 import { ERNIE_MNI_MAPPING } from '../lib/ernie-mni.ts';
 import { layoutPageCoordinates, savedLayoutNames } from '../lib/layout-exports.ts';
-import { oneRecordPerLayout } from '../lib/layout-page.ts';
+import { layoutChoiceTitle, layoutChoices } from '../lib/layout-page.ts';
 import { parseBoundedNumber } from '../lib/number-draft.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -279,7 +279,7 @@ await test('number fields keep partial text, photo crowns stay above the tragi, 
   const field = renderToStaticMarkup(React.createElement(NumberDraftInput, { value: 585, min: 480, max: 650, onCommit() {} }));
   assert.match(field, /type="number"/);
   assert.match(field, /value="585"/);
-  assert.doesNotMatch(field, /aria-invalid/);
+  assert.doesNotMatch(field, /aria-invalid=/);
 
   // A crown marked below the tragi (a swapped mark, an upside-down photo) is reported; upright marks still solve.
   const front = { leftTragus: [0.24, 0.6], rightTragus: [0.76, 0.6], vertexTop: [0.5, 0.16] };
@@ -303,7 +303,7 @@ await test('number fields keep partial text, photo crowns stay above the tragi, 
     summary('a-robust', 'A', { robustness: { protocol: 'standard/2' } }), summary('b', 'B'), summary('a', 'A'),
     ...Array.from({ length: 40 }, (_, i) => summary(`many-${i}`, `K${i}`)), summary('unkeyed', undefined),
   ];
-  const rows = oneRecordPerLayout(records);
+  const rows = layoutChoices(records).map((choice) => choice.record);
   assert.deepEqual(rows.slice(0, 3).map((row) => row.id), ['a', 'b', 'many-0']);
   assert.equal(rows.length, 43);
   assert.equal(rows.at(-1).id, 'unkeyed');
@@ -319,4 +319,42 @@ await test('number fields keep partial text, photo crowns stay above the tragi, 
   assert.equal(names?.length, 8);
   assert.deepEqual(names, layoutPageCoordinates(k8).electrode_names);
   assert.equal(savedLayoutNames(saved(reference, reference.map((_, i) => Number(i >= 32)))), undefined);
+});
+
+await test('layout pickers offer each set of saved electrode names, and a layout read with one is named by it', () => {
+  // The personalizer and hardware sizing pickers, as the study's picker: a set of names saved with any record of an 8
+  // to 63 electrode layout is its own entry, read by that record with ?annotation_id=; 64 electrodes have none.
+  const digest = (c) => c.repeat(64);
+  const summary = (id, key, count, extra = {}) => ({ id, status: 'completed', dataset_id: 'cache', layout_key: key, electrode_count: count, ...extra });
+  const records = [summary('k8-nominal', 'K8', 8), summary('k8-robust', 'K8', 8, { robustness: { protocol: 'standard/2' } }), summary('full', 'F', 64)];
+  const annotations = [
+    { id: digest('a'), record_id: 'k8-robust' }, { id: digest('b'), record_id: 'k8-nominal' },
+    { id: 'not-a-digest', record_id: 'k8-nominal' }, { id: digest('c'), record_id: 'full' }, { id: digest('d'), record_id: 'elsewhere' },
+  ];
+  const choices = layoutChoices(records, annotations);
+  assert.deepEqual(choices.map(({ value, id, annotation_id, record }) => [value, id, annotation_id, record.id]), [
+    ['k8-nominal', 'k8-nominal', undefined, 'k8-nominal'],
+    [`k8-robust:${digest('a')}`, 'k8-robust', digest('a'), 'k8-nominal'],
+    [`k8-nominal:${digest('b')}`, 'k8-nominal', digest('b'), 'k8-nominal'],
+    ['full', 'full', undefined, 'full'],
+  ]);
+  assert.deepEqual(layoutChoices(records, undefined).map((choice) => choice.value), ['k8-nominal', 'full']);
+  assert.equal(layoutChoiceTitle(choices[0], 'K8', 'Saved electrode names'), 'K8');
+  assert.equal(layoutChoiceTitle(choices[1], 'K8', 'Saved electrode names'), 'K8 · Saved electrode names aaaaaaaa');
+
+  // The record read with a set of names carries it (electrode_annotation); the panels name the points by it.
+  const cap = new Map(ERNIE_MNI_MAPPING.labels.positions_mm.map((row) => [String(row[0]), [Number(row[1]), Number(row[2]), Number(row[3])]]));
+  const custom = ['L-ear-1', 'L-ear-2', 'L-ear-3', 'L-ear-4', 'R-ear-1', 'R-ear-2', 'R-ear-3', 'R-ear-4'];
+  const record = { id: 'k8-robust', dataset_id: 'cache', status: 'completed', label: 'saved', mode: 'preset', region_count: 2,
+    request: { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['PL', 'PR'], electrode_count: 8 },
+    layout: { id: 'l', xyzMm: ['Fp1', 'Fp2', 'F3', 'F4', 'P3', 'P4', 'O1', 'O2'].map((label) => cap.get(label)), regionIndices: [0, 0, 0, 0, 1, 1, 1, 1],
+      referenceXyzMm: ERNIE_MNI_MAPPING.golden.standard64.xyz_mm } };
+  assert.notDeepEqual(savedLayoutNames(record), custom);
+  assert.deepEqual(savedLayoutNames({ ...record, electrode_annotation: { schema: 'eeg-electrode-annotation/1', id: digest('a'),
+    record_id: 'k8-robust', request_sha256: digest('e'), electrode_names: custom } }), custom);
+
+  // An invalid draft is marked with a red border.
+  const { NumberDraftInput } = loadUI('components/number-draft-input.tsx');
+  assert.match(renderToStaticMarkup(React.createElement(NumberDraftInput, { value: 7, min: 0, max: 9999, integer: true, className: 'lab-select', onCommit() {} })),
+    /class="lab-select aria-invalid:border-danger"/);
 });

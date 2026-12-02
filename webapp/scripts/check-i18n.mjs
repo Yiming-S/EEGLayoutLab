@@ -387,7 +387,7 @@ void test('performance cards preserve numeric scores and their meaning in both l
 void test('geometry ranking explains R_field under the saved model assumptions in both languages', () => {
   const { GeometryComparisonPanel } = loadUI('features/decision/geometry-comparison-panel.tsx');
   for (const locale of ['zh-CN', 'en']) {
-    const html = render(GeometryComparisonPanel, { anchor: undefined, choices: [], onCompare() {} }, locale);
+    const html = render(GeometryComparisonPanel, { anchor: undefined, choices: [], ar: 90, onCompare() {} }, locale);
     assert.match(html, /R_field/);
     assert.match(html, /standard64/);
     assert.match(html, locale === 'en' ? /saved head, source-prior and noise models/ : /保存的头模、源先验和噪声模型/);
@@ -882,4 +882,15 @@ void test('fMRI prior, head personalization, photo and hardware sizing messages 
   for (const message of messages) assert.doesNotMatch(translateText(message, 'en'), /[\u3400-\u9fff]|\{\{\d/, message);
   // The training history's step tooltip ("步数 12" read " steps数 12").
   assert.equal(translateText('步数', 'en'), 'Step');
+});
+
+void test('ranking links keep the comparison page\'s reference line and the project copy slider names it τ', () => {
+  // The geometry and simulation rankings link each layout's page at the page's τ, not at the default 90 %.
+  const { RankList } = loadUI('features/decision/geometry-comparison-panel.tsx');
+  const record = { id: 'a'.repeat(64), dataset_id: 'cache', status: 'completed', label: '2区 · PL + PR · 半径≤35 mm · 8导' };
+  const html = render(RankList, { title: 'R', rows: [{ record, fieldScore: 0.9, geometryDistanceMm: 12 }], by: 'field', ar: 35 }, 'en');
+  assert.match(html, new RegExp(`href="/layout\\?id=${'a'.repeat(64)}&amp;ar=35"`));
+  // A project copy's slider is the scenario reference line τ, as everywhere else.
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'features/projects/project-snapshot-viewer.tsx'), 'utf8'), /显示保留要求/);
+  assert.equal(translateText('项目副本的场景参考线 τ', 'en'), 'Scenario reference line τ for this project copy');
 });

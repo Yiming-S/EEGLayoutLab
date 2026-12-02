@@ -48,14 +48,17 @@ async function readCandidate(
   }
 }
 
-function RankList({
+/** One ranking; each layout links to its page at the comparison page's scenario reference line (`ar`). */
+export function RankList({
   title,
   rows,
   by,
+  ar,
 }: {
   title: string;
   rows: GeometryRankRow[];
   by: 'field' | 'geometry';
+  ar: number;
 }) {
   const { tx, locale } = useLanguage();
   return (
@@ -80,7 +83,7 @@ function RankList({
             </span>
             <div className="min-w-0">
               <a
-                href={layoutHref({ id: row.record.id })}
+                href={layoutHref({ id: row.record.id }, ar)}
                 className={`break-words text-sm hover:underline ${index === 0 ? 'font-semibold' : ''}`}
               >
                 {localizedRecordTitle(row.record, locale)}
@@ -102,10 +105,13 @@ function RankList({
 export function GeometryComparisonPanel({
   anchor,
   choices,
+  ar,
   onCompare,
 }: {
   anchor: SavedSummary | undefined;
   choices: SavedSummary[];
+  /** The page's scenario reference line τ (`thresholds.field`), kept by the links to the layouts' pages. */
+  ar: number;
   onCompare: (fieldId: string, geometryId: string) => void;
 }) {
   const { tx } = useLanguage();
@@ -255,11 +261,12 @@ export function GeometryComparisonPanel({
           ) : (
             <>
               <div className="grid gap-3 md:grid-cols-2">
-                <RankList title={tx('仿真排名')} rows={field} by="field" />
+                <RankList title={tx('仿真排名')} rows={field} by="field" ar={ar} />
                 <RankList
                   title={tx('几何排名')}
                   rows={geometry}
                   by="geometry"
+                  ar={ar}
                 />
               </div>
               {fieldWinner &&

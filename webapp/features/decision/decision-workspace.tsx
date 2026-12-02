@@ -180,6 +180,7 @@ export default function DecisionPage({
             <GeometryComparisonPanel
               anchor={choices.find(record => record.id === ids[0])}
               choices={choices}
+              ar={thresholds.field}
               onCompare={(fieldId, geometryId) => setIds([fieldId, geometryId])}
             />
             <DecisionRequirements thresholds={thresholds} onChange={setThresholds} />

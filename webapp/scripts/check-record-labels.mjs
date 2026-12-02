@@ -157,7 +157,8 @@ void test('a saved record read waits for a slow first read instead of failing at
   assert.equal(reading.aborted, true);
   finish();
   await assert.rejects(own);
-  // The interface's own apiJson reads of one record give the same limit (its apiFetch reads have none).
+  // The interface's own apiJson reads of one record give the same limit (its apiFetch reads have none), and the callers
+  // of readLibraryRecord take its default (the personalizer and the hardware sizing panel) without a shorter one.
   const reads = [], short = [];
   const walk = directory => {
     for (const entry of readdirSync(new URL(`../${directory}/`, import.meta.url), { withFileTypes: true })) {
@@ -168,6 +169,11 @@ void test('a saved record read waits for a slow first read instead of failing at
         for (const call of source.matchAll(/apiJson(?:<[^>]*>)?\(\s*'\/api\/local-compute\/library\/'[^}]*}/g)) {
           reads.push(path);
           if (!/timeoutMs: (?:options\.timeoutMs \?\? )?LIBRARY_TIMEOUT_MS/.test(call[0])) short.push(path);
+        }
+        if (path === 'client/record-labels.ts') continue;
+        for (const call of source.matchAll(/\breadLibraryRecord\([^)]*\)/g)) {
+          reads.push(path);
+          if (/timeoutMs/.test(call[0])) short.push(path);
         }
       }
     }

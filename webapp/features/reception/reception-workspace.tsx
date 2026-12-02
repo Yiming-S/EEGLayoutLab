@@ -1,5 +1,5 @@
 'use client';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Activity, ChevronDown } from 'lucide-react';
 
 import { DataReadinessNotice, ReceptionDirectFemNotice } from '@/components/data-readiness-notice';
@@ -69,6 +69,8 @@ export default function ReceptionPage() {
     submit,
     cancel,
   } = useReceptionController();
+  // False while the seed field shows text that is no seed: the simulation does not start on the last seed meanwhile.
+  const [seedValid, setSeedValid] = useState(true);
   return (
     <main className="lab-page">
       <SiteHeader
@@ -346,6 +348,7 @@ export default function ReceptionPage() {
                 integer
                 value={seed}
                 onCommit={setSeed}
+                onValidityChange={setSeedValid}
               />
             </label>
           </div>
@@ -412,7 +415,7 @@ export default function ReceptionPage() {
               )}
               <Button
                 onClick={submit}
-                disabled={!selected || !ready || !token || busy || submitting || !validSources}
+                disabled={!selected || !ready || !token || busy || submitting || !validSources || !seedValid}
               >
                 {tx(
                   submitting

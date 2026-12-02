@@ -1264,6 +1264,9 @@ note = "interface catalog (plan 0005, slice 16): the English of 重建保留率 
 [sites."check-i18n.mjs::fMRI prior, head personalization, photo and hardware sizing messages render in English"]
 disposition = "N"
 
+[sites."check-i18n.mjs::ranking links keep the comparison page's reference line and the project copy slider names it τ"]
+disposition = "N"
+
 # --- check-key-parity.mjs ---------------------------------------------------------------------------------------------
 
 [sites."check-key-parity.mjs::a lookup that misses on both hosts compares no key"]
@@ -1946,6 +1949,9 @@ disposition = "N"
 disposition = "N"
 
 [sites."check-personalization-and-sizing.mjs::number fields keep partial text, photo crowns stay above the tragi, a NIfTI map re-thresholds and pickers list each layout once"]
+disposition = "N"
+
+[sites."check-personalization-and-sizing.mjs::layout pickers offer each set of saved electrode names, and a layout read with one is named by it"]
 disposition = "N"
 
 # --- check-product-operations-integration.mjs -------------------------------------------------------------------------

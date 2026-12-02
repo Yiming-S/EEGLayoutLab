@@ -4,16 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { apiJson } from '@/client/task-client';
-import { DESIGN_ELECTRODES, exportDesign, type ElectrodeDesign } from '@/lib/design-decision';
+import { exportDesign, type ElectrodeDesign } from '@/lib/design-decision';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import type { Locale } from '@/lib/i18n/core';
-import { groupByLayout } from '@/lib/layout-page';
-import { listedElectrodeCount, type LocalLibrary, type SavedRecord, type SavedSummary } from '@/lib/local-library';
+import { groupByLayout, layoutAnnotations } from '@/lib/layout-page';
+import type { LocalLibrary, SavedRecord, SavedSummary } from '@/lib/local-library';
 import { layoutSpacingMm, type SpacingMm } from '@/lib/spacing';
 import { studyDesign } from './robustness-draft';
 
 const STUDY_SOURCES = ['strict_area', 'cache', 'design_evaluation'];
-const DIGEST = /^[a-f0-9]{64}$/;
 
 export type StudyDesignChoice = { value: string; id: string; annotation_id?: string; title: string };
 
@@ -25,13 +24,10 @@ export type StudyDesignChoice = { value: string; id: string; annotation_id?: str
  */
 export function studyDesignChoices(library: Pick<LocalLibrary, 'records' | 'electrode_annotations'>, locale: Locale, savedNames = '已保存的电极名称'): StudyDesignChoice[] {
   const title = (record: SavedSummary) => localizedRecordTitle({ ...record, evaluation_condition: undefined }, locale);
-  const annotations = Array.isArray(library.electrode_annotations) ? library.electrode_annotations : [];
   return groupByLayout(library.records.filter(record => record.status === 'completed' && record.layout_key && STUDY_SOURCES.includes(record.dataset_id)))
     .flatMap(group => {
       const record = group[0], base = { value: record.id, id: record.id, title: title(record) };
-      if (listedElectrodeCount(record) >= DESIGN_ELECTRODES) return [base];
-      const ids = new Set(group.map(row => row.id));
-      return [base, ...annotations.filter(annotation => ids.has(annotation?.record_id) && typeof annotation.id === 'string' && DIGEST.test(annotation.id))
+      return [base, ...layoutAnnotations(group, library.electrode_annotations)
         .map(annotation => ({ value: `${annotation.record_id}:${annotation.id}`, id: annotation.record_id, annotation_id: annotation.id,
           title: `${base.title} · ${savedNames} ${annotation.id.slice(0, 8)}` }))];
     });

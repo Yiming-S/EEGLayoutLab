@@ -1,17 +1,16 @@
 'use client';
-import { LIBRARY_TIMEOUT_MS, readLibrary } from '@/client/record-labels';
+import { readLibrary, readLibraryRecord } from '@/client/record-labels';
 import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import { FilePicker } from '@/components/ui/file-picker';
 import { NumberDraftInput } from '@/components/number-draft-input';
-import { apiJson } from '@/client/task-client';
 import { ERNIE_MNI_MAPPING, type Point } from '@/lib/ernie-mni';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { layoutSpacingMm, tryExportDesign, validateDesign, type ElectrodeDesign } from '@/lib/design-decision';
 import { savedLayoutNames } from '@/lib/layout-exports';
-import { oneRecordPerLayout } from '@/lib/layout-page';
-import type { SavedRecord, SavedSummary } from '@/lib/local-library';
+import { layoutChoiceTitle, layoutChoices, type LayoutChoice } from '@/lib/layout-page';
+import type { SavedRecord } from '@/lib/local-library';
 import { DEFAULT_SPACING_MM, type SpacingMm } from '@/lib/spacing';
 import {
   NEAREST_INVALID_DESIGN,
@@ -149,6 +148,8 @@ export function HeadPhotoPersonalizer({
   const { tx, locale } = useLanguage();
   const [mode, setMode] = useState<'anthropometric' | 'photo'>('anthropometric');
   const [circumferenceMm, setCircumferenceMm] = useState(585);
+  // False while the tape field shows text that is no circumference: the solve and the exports wait for it.
+  const [circumferenceValid, setCircumferenceValid] = useState(true);
   const [cephalicIndex, setCephalicIndex] = useState(81.5);
   const [vertexHeightMm, setVertexHeightMm] = useState(134);
   const [profileLabel, setProfileLabel] = useState('自定义个体头型');
@@ -166,23 +167,32 @@ export function HeadPhotoPersonalizer({
   // True only while the shown profile is the solve of the current photos and landmarks.
   const [photoSolved, setPhotoSolved] = useState(false);
 
-  const [library, setLibrary] = useState<SavedSummary[]>([]);
+  const [library, setLibrary] = useState<LayoutChoice[]>([]);
   const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [selectedRecordId, setSelectedRecordId] = useState<string>('');
-  const [loadedRecord, setLoadedRecord] = useState<SavedRecord | null>(null);
-  const [failedId, setFailedId] = useState<string | null>(null);
+  const [selectedChoice, setSelectedChoice] = useState<string>('');
+  // The record read for a choice (with its saved names when the choice is a set of them), and the choice whose read
+  // failed; a new choice clears the failure, so returning to it shows the new read, not the old failure.
+  const [loaded, setLoaded] = useState<{ value: string; record: SavedRecord } | null>(null);
+  const [failedChoice, setFailedChoice] = useState<string | null>(null);
   // Until the user picks one, the imported design (when there is one) or the newest saved layout is shown.
-  const activeId = selectedRecordId || (importedDesign ? '__imported__' : library[0]?.id ?? '');
-  const recordId = activeId && activeId !== '__imported__' ? activeId : null;
+  const activeId = selectedChoice || (importedDesign ? '__imported__' : library[0]?.value ?? '');
+  const choice = library.find((entry) => entry.value === activeId) ?? null;
+  const choiceValue = choice?.value ?? null;
+  const recordId = choice?.id ?? null;
+  const annotationId = choice?.annotation_id;
+  const loadedRecord = loaded && loaded.value === choiceValue ? loaded.record : null;
 
   useEffect(() => {
     const ctrl = new AbortController();
     readLibrary({ signal: ctrl.signal })
       .then((res) => {
         // An evaluation on another head is no source: its coordinates are the Ernie design it evaluated. Each layout is
-        // listed once, by its nominal evaluation.
+        // listed once, by its nominal evaluation, then once per set of electrode names saved with it.
         setLibrary(
-          oneRecordPerLayout(res.records.filter((r) => r.status === 'completed' && !r.evaluation_condition?.head_id)),
+          layoutChoices(
+            res.records.filter((r) => r.status === 'completed' && !r.evaluation_condition?.head_id),
+            res.electrode_annotations,
+          ),
         );
         setLibraryState('ready');
       })
@@ -193,18 +203,15 @@ export function HeadPhotoPersonalizer({
   }, []);
 
   useEffect(() => {
-    if (!recordId) return;
+    if (!choiceValue || !recordId) return;
     const ctrl = new AbortController();
-    apiJson<{ record: SavedRecord }>('/api/local-compute/library/' + recordId, {
-      signal: ctrl.signal,
-      timeoutMs: LIBRARY_TIMEOUT_MS,
-    })
-      .then((res) => setLoadedRecord(res.record))
+    readLibraryRecord(recordId, { signal: ctrl.signal }, annotationId)
+      .then((res) => setLoaded({ value: choiceValue, record: res.record }))
       .catch(() => {
-        if (!ctrl.signal.aborted) setFailedId(recordId);
+        if (!ctrl.signal.aborted) setFailedChoice(choiceValue);
       });
     return () => ctrl.abort();
-  }, [recordId]);
+  }, [choiceValue, recordId, annotationId]);
 
   const importedSource = useMemo(
     () =>
@@ -221,12 +228,12 @@ export function HeadPhotoPersonalizer({
 
   // Null while the catalog or the chosen record is loading, or when the record has no coordinates.
   const activeSource = useMemo(() => {
-    if (!recordId) {
+    if (!choiceValue) {
       if (importedSource) return importedSource;
       if (libraryState === 'loading') return null;
       return EXAMPLE_SOURCE;
     }
-    if (loadedRecord?.id !== recordId || !loadedRecord.layout?.xyzMm?.length) return null;
+    if (!loadedRecord?.layout?.xyzMm?.length) return null;
     return {
       name: localizedRecordTitle(loadedRecord, locale),
       xyzMm: loadedRecord.layout.xyzMm as Point[],
@@ -234,11 +241,11 @@ export function HeadPhotoPersonalizer({
         loadedRecord.layout.regionIndices ?? loadedRecord.layout.xyzMm.map(() => 0),
       electrodeNames: savedLayoutNames(loadedRecord),
     };
-  }, [recordId, importedSource, libraryState, loadedRecord, locale]);
+  }, [choiceValue, importedSource, libraryState, loadedRecord, locale]);
   // The layout the nearest-heads panel evaluates: the source itself as a design, never its geometric fit, at its own
   // spacing (the coordinate page's for an import, the record's for a saved layout, 4 mm for the example).
   const panelSource: NearestHeadsSource = useMemo(() => {
-    if (!recordId) {
+    if (!choiceValue) {
       if (importedDesign) {
         const spacing = importedSpacing === undefined ? DEFAULT_SPACING_MM : importedSpacing;
         return { design: importedDesign, spacing, problem: spacing === null ? NEAREST_INVALID_SPACING : null };
@@ -248,15 +255,15 @@ export function HeadPhotoPersonalizer({
         ? { design: EXAMPLE_DESIGN, spacing: DEFAULT_SPACING_MM, problem: null }
         : { design: null, spacing: null, problem: NEAREST_INVALID_DESIGN };
     }
-    if (loadedRecord?.id !== recordId) return NO_PANEL_SOURCE;
+    if (!loadedRecord) return NO_PANEL_SOURCE;
     const design = tryExportDesign(loadedRecord);
     return design
       ? { design, spacing: layoutSpacingMm(loadedRecord), problem: null }
       : { design: null, spacing: null, problem: NEAREST_INVALID_DESIGN };
-  }, [recordId, importedDesign, importedSpacing, libraryState, loadedRecord]);
+  }, [choiceValue, importedDesign, importedSpacing, libraryState, loadedRecord]);
   const sourceUnavailable =
     !activeSource &&
-    (recordId ? failedId === recordId || loadedRecord?.id === recordId : libraryState === 'error');
+    (choiceValue ? failedChoice === choiceValue || loadedRecord !== null : libraryState === 'error');
 
   const profile: SubjectHeadProfile = useMemo(
     () => ({
@@ -369,7 +376,10 @@ export function HeadPhotoPersonalizer({
             <select
               className="lab-select mt-1.5"
               value={activeId}
-              onChange={(e) => setSelectedRecordId(e.target.value)}
+              onChange={(e) => {
+                setSelectedChoice(e.target.value);
+                setFailedChoice(null);
+              }}
             >
               {importedDesign && (
                 <option value="__imported__">
@@ -377,9 +387,9 @@ export function HeadPhotoPersonalizer({
                   {importedDesign.xyz_mm.length} {tx('电极')})
                 </option>
               )}
-              {library.map((rec) => (
-                <option key={rec.id} value={rec.id}>
-                  {localizedRecordTitle(rec, locale)}
+              {library.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {layoutChoiceTitle(entry, localizedRecordTitle(entry.record, locale), tx('已保存的电极名称'))}
                 </option>
               ))}
               {!importedDesign && library.length === 0 && (
@@ -675,6 +685,7 @@ export function HeadPhotoPersonalizer({
                       setCircumferenceMm(n);
                       setPhotoSolved(false);
                     }}
+                    onValidityChange={setCircumferenceValid}
                     className="lab-input mt-1 h-9 w-36 font-mono text-xs tabular-nums"
                   />
                 </label>
@@ -682,7 +693,7 @@ export function HeadPhotoPersonalizer({
                   type="button"
                   size="sm"
                   onClick={applyPhotoCalibration}
-                  disabled={photoMissing.length > 0}
+                  disabled={photoMissing.length > 0 || !circumferenceValid}
                 >
                   {tx('根据正侧面标志点解算个体头型')}
                 </Button>
@@ -746,7 +757,7 @@ export function HeadPhotoPersonalizer({
             <Button
               type="button"
               size="sm"
-              disabled={photoPending}
+              disabled={photoPending || !circumferenceValid}
               onClick={() =>
                 downloadTextDataUrl(
                   'eeg-personalized-subject-montage.csv',
@@ -760,7 +771,7 @@ export function HeadPhotoPersonalizer({
             <Button
               type="button"
               size="sm"
-              disabled={photoPending}
+              disabled={photoPending || !circumferenceValid}
               variant="outline"
               onClick={() =>
                 downloadTextDataUrl(

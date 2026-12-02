@@ -352,8 +352,8 @@
     "en": "Read the coordinates and metrics saved in this project without the original task receipt or a new calculation."
   },
   "project_workflow_45": {
-    "source": "项目副本的显示保留要求",
-    "en": "Display retention requirement for this project copy"
+    "source": "项目副本的场景参考线 τ",
+    "en": "Scenario reference line τ for this project copy"
   },
   "project_workflow_46": {
     "source": "项目保存的原始布局评价",

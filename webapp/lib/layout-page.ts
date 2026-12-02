@@ -69,8 +69,40 @@ export function groupByLayout(records: SavedSummary[]) {
   return rows.map(group => group.sort(byCondition));
 }
 
-/** One entry per layout for a layout picker: each layout's nominal evaluation first (`groupByLayout`), none left out. */
-export const oneRecordPerLayout = (records: SavedSummary[]) => groupByLayout(records).map(group => group[0]);
+const DIGEST = /^[a-f0-9]{64}$/;
+
+/**
+ * The sets of electrode names saved with the records of one layout (`groupByLayout`'s group; the library listing's
+ * `electrode_annotations`), each read by its record with `?annotation_id=`. A layout of 64 electrodes has none: its
+ * names are not saved apart from its record.
+ */
+export function layoutAnnotations(group: readonly SavedSummary[], annotations: unknown): { record_id: string; id: string }[] {
+  if (!group.length || listedElectrodeCount(group[0]) >= 64 || !Array.isArray(annotations)) return [];
+  const ids = new Set(group.map(record => record.id));
+  return annotations.filter((annotation): annotation is { record_id: string; id: string } => !!annotation && typeof annotation === 'object'
+    && ids.has(annotation.record_id) && typeof annotation.id === 'string' && DIGEST.test(annotation.id));
+}
+
+/** A layout picker's entry: a layout, read by its nominal record (`record`), or one set of names saved with it. */
+export type LayoutChoice = { value: string; record: SavedSummary; id: string; annotation_id?: string };
+
+/**
+ * A layout picker's entries: every layout once, by its nominal evaluation (`groupByLayout`), none left out, then for a
+ * layout of 8 to 63 electrodes one entry per set of electrode names saved with it (`layoutAnnotations`), as the
+ * study's layout picker offers them (`studyDesignChoices`).
+ */
+/** A layout picker entry's text: the layout's title, then for a set of saved names "<savedNames> <its first 8 hex>". */
+export const layoutChoiceTitle = (choice: LayoutChoice, title: string, savedNames: string) =>
+  choice.annotation_id ? `${title} · ${savedNames} ${choice.annotation_id.slice(0, 8)}` : title;
+
+export function layoutChoices(records: SavedSummary[], annotations?: unknown): LayoutChoice[] {
+  return groupByLayout(records).flatMap(group => [
+    { value: group[0].id, record: group[0], id: group[0].id },
+    ...layoutAnnotations(group, annotations).map(annotation => ({
+      value: `${annotation.record_id}:${annotation.id}`, record: group[0], id: annotation.record_id, annotation_id: annotation.id,
+    })),
+  ]);
+}
 
 /**
  * The conditions of one evaluation, one label each: protocol, electrodes, spacing and seed index (plan 0005 slices 9

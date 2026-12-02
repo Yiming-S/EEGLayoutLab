@@ -180,6 +180,8 @@ export function PositionEvaluationSection({
   // An edit that breaks a naming rule stays here, unsubmitted, until it is corrected; valid names go into the design.
   const namesBase = design ? JSON.stringify([design.xyz_mm, design.region_indices, names]) : '';
   const [nameDraft, setNameDraft] = useState<{ base: string; values: string[]; message: string; invalid: Set<number> } | null>(null);
+  // False while the seed field shows text that is no seed: neither run starts on the last seed meanwhile.
+  const [seedValid, setSeedValid] = useState(true);
   const pendingNames = nameDraft?.base === namesBase && namesEditable ? nameDraft : null;
   // Plan 0005 slice 9: imported coordinates take a typed spacing, a saved layout its own; nothing runs while the
   // typed fields are invalid or the points are closer than the spacing.
@@ -343,6 +345,7 @@ export function PositionEvaluationSection({
                 integer
                 value={seed}
                 onCommit={setSeed}
+                onValidityChange={setSeedValid}
               />
             </label>
           </div>
@@ -358,7 +361,7 @@ export function PositionEvaluationSection({
           )}
           <div className="flex flex-wrap gap-2">
             <Button
-              disabled={!design || computing || !!pendingNames || spacingBlocked}
+              disabled={!design || computing || !!pendingNames || spacingBlocked || !seedValid}
               onClick={() => runEvaluation('evaluate')}
             >
               {tx('评价当前坐标')}
@@ -366,7 +369,7 @@ export function PositionEvaluationSection({
             {mode === 'compare' && (
               <Button
                 variant="outline"
-                disabled={!design || computing || spacingBlocked}
+                disabled={!design || computing || spacingBlocked || !seedValid}
                 onClick={() => runEvaluation('perturb')}
               >
                 {tx('运行4次网格偏移')}
