@@ -371,6 +371,8 @@ export type HardwareSizingReport = {
     maxTangentialDriftMm: number;
     maxCephalicDriftMm: number;
     worstMinSpacingMm: number;
+    requiredMinSpacingMm?: number;
+    spacingSafe?: boolean;
     mountCounts: Record<PodMountType, number>;
   };
 };
@@ -440,6 +442,7 @@ export function analyzeHardwareSizing(
     sizingMode?: ShellSizingMode;
     electrodeNames?: readonly string[];
     parameters?: HardwareParameters;
+    minSpacingMm?: number;
   } = {},
 ): HardwareSizingReport {
   if (templateXyzMm.length < 2) {
@@ -450,9 +453,10 @@ export function analyzeHardwareSizing(
   if (problems.length) throw new Error(problems[0].message);
   const tierFactor = parameters.threeSizeTierFactor;
   const sizingMode = options.sizingMode ?? 'three_size_sml';
+  const minSpacingMm = options.minSpacingMm ?? 4.0;
   const archetypes = hardwareArchetypes(parameters);
   const morphed = archetypes.map((arch) =>
-    morphLayoutToSubject(templateXyzMm, regionIndices, arch, options.electrodeNames),
+    morphLayoutToSubject(templateXyzMm, regionIndices, arch, options.electrodeNames, minSpacingMm),
   );
   const [resS, resM, resL, resDolicho, resBrachy] = morphed;
 
@@ -559,6 +563,12 @@ export function analyzeHardwareSizing(
       maxTangentialDriftMm: maxTangential,
       maxCephalicDriftMm: maxCephalic,
       worstMinSpacingMm,
+      ...(minSpacingMm !== 4.0
+        ? {
+            requiredMinSpacingMm: minSpacingMm,
+            spacingSafe: worstMinSpacingMm >= minSpacingMm - 1e-6,
+          }
+        : {}),
       mountCounts,
     },
   };
@@ -622,6 +632,11 @@ function csvParameterPairs(report: HardwareSizingReport): string {
   return pairs.join('; ');
 }
 
+function csvCell(value: string | number): string {
+  const cell = String(value);
+  return /[",\r\n]/.test(cell) || cell.trim() !== cell ? '"' + cell.replaceAll('"', '""') + '"' : cell;
+}
+
 export function exportHardwareCadCsv(report: HardwareSizingReport): string {
   const comment = `# schema=eeg-hardware-sizing-reference/1; design=${report.designName.replace(/[\r\n;]/g, ' ')}; sizing_mode=${report.sizingMode}; unit=mm; ${csvParameterPairs(report)}`;
   const header =
@@ -647,7 +662,9 @@ export function exportHardwareCadCsv(report: HardwareSizingReport): string {
       e.tangentialDriftMm.toFixed(2),
       e.cephalicDriftMm.toFixed(2),
       e.mountType,
-    ].join(',');
+    ]
+      .map(csvCell)
+      .join(',');
   });
   return [comment, header, ...rows].join('\n');
 }
@@ -668,6 +685,12 @@ export function exportHardwareCadJson(report: HardwareSizingReport): string {
         max_tangential_drift_mm: Number(report.summary.maxTangentialDriftMm.toFixed(3)),
         max_cephalic_drift_mm: Number(report.summary.maxCephalicDriftMm.toFixed(3)),
         worst_min_spacing_mm: Number(report.summary.worstMinSpacingMm.toFixed(3)),
+        ...(report.summary.requiredMinSpacingMm !== undefined
+          ? {
+              required_min_spacing_mm: Number(report.summary.requiredMinSpacingMm.toFixed(3)),
+              spacing_safe: report.summary.spacingSafe,
+            }
+          : {}),
         mount_counts: report.summary.mountCounts,
       },
       electrodes: report.electrodes.map((e) => ({

@@ -875,10 +875,10 @@ void test('fMRI prior, head personalization, photo and hardware sizing messages 
   for (const file of ['lib/fmri-prior.ts', 'lib/head-personalization.ts', 'lib/hardware-sizing.ts', 'features/data/data-prior-picker.tsx',
     'features/personalize/head-photo-personalizer.tsx']) {
     const text = fs.readFileSync(path.join(root, file), 'utf8');
-    for (const [, quote, literal] of text.matchAll(/(?:new Error\(|setError\(|setPhotoError\(|e\.message : |_ERROR = |_CROWN_BELOW_\w+ = )(['`])((?:(?!\1).)*)\1/g))
+    for (const [, quote, literal] of text.matchAll(/(?:new Error\(|setError\(|setPhotoError\(|e\.message : |_ERROR = |NIFTI_\w+ = |_CROWN_BELOW_\w+ = )(['`])((?:(?!\1).)*)\1/g))
       if (/[\u3400-\u9fff]/.test(literal)) messages.push(quote === '`' ? literal.replace(/\$\{[^}]*\}/g, '12') : literal);
   }
-  assert.ok(messages.length >= 30, String(messages.length));
+  assert.ok(messages.length >= 32, String(messages.length));
   for (const message of messages) assert.doesNotMatch(translateText(message, 'en'), /[\u3400-\u9fff]|\{\{\d/, message);
   // The training history's step tooltip ("步数 12" read " steps数 12").
   assert.equal(translateText('步数', 'en'), 'Step');
@@ -893,4 +893,21 @@ void test('ranking links keep the comparison page\'s reference line and the proj
   // A project copy's slider is the scenario reference line τ, as everywhere else.
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'features/projects/project-snapshot-viewer.tsx'), 'utf8'), /显示保留要求/);
   assert.equal(translateText('项目副本的场景参考线 τ', 'en'), 'Scenario reference line τ for this project copy');
+});
+
+void test('electrode editor controller messages are canonical Chinese with complete English translations', () => {
+  const controller = fs.readFileSync(path.join(root, 'features/electrodes/use-electrodes-controller.ts'), 'utf8');
+  assert.doesNotMatch(controller, /setError\(String\(/);
+  assert.doesNotMatch(controller, /Editor records are unavailable|Local layout library is unavailable|Local electrode editor is unavailable|Choose a source layout first|Parent layout changed|Saved draft is invalid/);
+  const literals = [];
+  for (const [, quote, literal] of controller.matchAll(/(?:new Error\(|setError\(|setNotice\(|errorMessage\([^,]+,\s*|errorMessage:\s*)(['`])((?:(?!\1).)*)\1/g)) {
+    if (!literal || literal === 'names') continue;
+    const sample = quote === '`' ? literal.replace(/\$\{[^}]*\}/g, '8') : literal;
+    assert.match(sample, /[\u3400-\u9fff]/, `expected canonical Chinese message: ${sample}`);
+    literals.push(sample);
+  }
+  assert.ok(literals.length >= 16, String(literals.length));
+  for (const msg of literals) {
+    assert.doesNotMatch(translateText(msg, 'en'), /[\u3400-\u9fff]|\{\{\d/, msg);
+  }
 });

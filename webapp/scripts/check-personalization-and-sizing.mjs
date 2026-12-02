@@ -8,9 +8,11 @@ import ts from 'typescript';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { normalizeDataPrior } from '../contracts/scientific-options.mjs';
+import { dataPriorFromFile, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import { readDataPriorFile } from '../lib/data-prior.ts';
 import {
+  NIFTI_DECOMPRESSED_TOO_LARGE,
+  NIFTI_GZIP_CORRUPTED,
   SCENARIO_PRIOR_PRESETS,
   buildSyntheticFmriNifti,
   decompressGzipIfNeeded,
@@ -357,4 +359,133 @@ await test('layout pickers offer each set of saved electrode names, and a layout
   const { NumberDraftInput } = loadUI('components/number-draft-input.tsx');
   assert.match(renderToStaticMarkup(React.createElement(NumberDraftInput, { value: 7, min: 0, max: 9999, integer: true, className: 'lab-select', onCommit() {} })),
     /class="lab-select aria-invalid:border-danger"/);
+});
+
+await test('scenario prior exports carry honest metadata, NIfTI guards 4D and gzip bounds, CSV escapes custom names, and custom minimum spacing gates safety', async () => {
+  // 1. Scenario/fMRI prior export carries no fabricated EEG covariance fit and avoids 32-char ID collisions.
+  const priorA = normalizeDataPrior({ region_gain: [1.111, 1.222, 1.333, 1.444, 1.555, 0.45, 0.885], rho: 0.25, length_mm: 20 });
+  const priorB = normalizeDataPrior({ region_gain: [1.111, 1.222, 1.333, 1.444, 1.555, 0.885, 0.45], rho: 0.25, length_mm: 20 });
+  const priorC = normalizeDataPrior({ region_gain: priorA.region_gain, rho: 0.5, length_mm: 40 });
+  const jsonA = exportScenarioDataPriorJson(priorA, 'Preset A');
+  const jsonB = exportScenarioDataPriorJson(priorB, 'Preset B');
+  const jsonC = exportScenarioDataPriorJson(priorC, 'Preset C');
+  const docA = JSON.parse(jsonA), docB = JSON.parse(jsonB), docC = JSON.parse(jsonC);
+  assert.notEqual(docA.id, docB.id);
+  assert.notEqual(docA.id, docC.id);
+  assert.equal(docA.origin, 'scenario_or_fmri');
+  assert.deepEqual(docA.channels, []);
+  assert.equal('relative_residual' in docA.fit, false);
+  assert.equal('uniform_relative_residual' in docA.fit, false);
+  assert.equal('data_snr_db' in docA.fit, false);
+  assert.equal('band_hz' in docA, false);
+  assert.equal('epochs_used' in docA, false);
+  assert.deepEqual(dataPriorFromFile(docA), priorA);
+  const parsedA = readDataPriorFile(jsonA);
+  assert.deepEqual(parsedA, { value: priorA, details: null, origin: 'scenario_or_fmri', label: 'Preset A' });
+
+  // 2. Streaming gzip cap, localized corrupted-gzip error, and 4D multi-frame NIfTI guard.
+  const occPeaks = parseFmriPeakTable('L_V1,-12,-88,2,6.5,18\nR_V1,14,-86,4,6.2,18');
+  const nifti3d = buildSyntheticFmriNifti(occPeaks);
+  const gzBuf = zlib.gzipSync(Buffer.from(nifti3d));
+  const gzArrayBuf = gzBuf.buffer.slice(gzBuf.byteOffset, gzBuf.byteOffset + gzBuf.byteLength);
+  await assert.rejects(() => decompressGzipIfNeeded(gzArrayBuf, 1024), { message: NIFTI_DECOMPRESSED_TOO_LARGE });
+  const corruptGz = Uint8Array.from([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xfe, 0xfd, 0xfc]).buffer;
+  await assert.rejects(() => decompressGzipIfNeeded(corruptGz), { message: NIFTI_GZIP_CORRUPTED });
+
+  const nifti4dSingle = nifti3d.slice(0);
+  new DataView(nifti4dSingle).setInt16(40, 4, true);
+  new DataView(nifti4dSingle).setInt16(48, 1, true);
+  assert.ok(niftiVolumeToDataPrior(nifti4dSingle, { statThreshold: 1.5 }).summary.activeSources > 0);
+
+  const nifti4dMulti = new ArrayBuffer(nifti3d.byteLength * 2);
+  new Uint8Array(nifti4dMulti).set(new Uint8Array(nifti3d), 0);
+  new DataView(nifti4dMulti).setInt16(40, 4, true);
+  new DataView(nifti4dMulti).setInt16(48, 5, true);
+  assert.throws(() => niftiVolumeToDataPrior(nifti4dMulti, { statThreshold: 1.5 }), /检测到4D多帧NIfTI图像（共5帧）/);
+
+  // 3. RFC-4180 CSV escaping for custom electrode names containing commas and double quotes.
+  const splitCsvRow = (line) => {
+    const cells = [];
+    let cur = '', inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQuotes) {
+        if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cur += ch;
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        cells.push(cur); cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    cells.push(cur);
+    return cells;
+  };
+  const closePair8 = [
+    [-74.5, 42.8, 6.8],
+    [-74.5, 35.8, 6.8],
+    [-78.2, -18.2, -7.5],
+    [-71.1, -46.5, -9.9],
+    [79.7, 43.6, -1.0],
+    [80.4, 9.9, -9.2],
+    [81.2, -19.6, -15.4],
+    [68.4, -46.3, -15.8],
+  ];
+  const regions8 = [0, 0, 0, 0, 1, 1, 1, 1];
+  const trickyNames = ['Ear_L, "top"', 'Ear_L, 2', 'Ear_L_3', 'Ear_L_4', 'Ear_R, "top"', 'Ear_R_2', 'Ear_R_3', 'Ear_R_4'];
+  const compactPreset = SUBJECT_HEAD_PRESETS.find((p) => p.id === 'compact_brachy');
+  const morphedDefault = morphLayoutToSubject(closePair8, regions8, compactPreset, trickyNames, 4.0);
+  assert.equal(morphedDefault.spacingSafe, true);
+  assert.equal(morphedDefault.requiredMinSpacingMm, 4.0);
+
+  const pCsvLines = exportPersonalizedMontageCsv(morphedDefault).split('\n').filter((l) => l && !l.startsWith('#'));
+  assert.equal(pCsvLines.length, 9);
+  for (const row of pCsvLines) assert.equal(splitCsvRow(row).length, 9, row);
+  assert.equal(splitCsvRow(pCsvLines[1])[0], 'Ear_L, "top"');
+
+  // 4. Custom minimum spacing threshold (e.g. 10 mm dry-electrode cap) flags ~6.5 mm spacing as unsafe.
+  const morphedStrict = morphLayoutToSubject(closePair8, regions8, compactPreset, trickyNames, 10.0);
+  assert.ok(morphedStrict.subjectMinSpacingMm >= 4.0 && morphedStrict.subjectMinSpacingMm < 10.0);
+  assert.equal(morphedStrict.requiredMinSpacingMm, 10.0);
+  assert.equal(morphedStrict.spacingSafe, false);
+  const pJsonStrict = JSON.parse(exportPersonalizedMontageJson(morphedStrict, 'Dry-10mm'));
+  assert.equal(pJsonStrict.summary.required_min_spacing_mm, 10.0);
+  assert.equal(pJsonStrict.summary.spacing_safe, false);
+  assert.equal(pJsonStrict.summary.spacing_safe_4mm, true);
+
+  const hwDefault = analyzeHardwareSizing(closePair8, regions8, { electrodeNames: trickyNames, minSpacingMm: 4.0 });
+  const hwStrict = analyzeHardwareSizing(closePair8, regions8, { electrodeNames: trickyNames, minSpacingMm: 10.0 });
+  assert.equal('spacingSafe' in hwDefault.summary, false);
+  assert.equal(hwStrict.summary.requiredMinSpacingMm, 10.0);
+  assert.equal(hwStrict.summary.spacingSafe, false);
+
+  const hwCsvLines = exportHardwareCadCsv(hwStrict).split('\n').filter((l) => l && !l.startsWith('#'));
+  assert.equal(hwCsvLines.length, 9);
+  for (const row of hwCsvLines) assert.equal(splitCsvRow(row).length, 18, row);
+  assert.equal(splitCsvRow(hwCsvLines[1])[0], 'Ear_L, "top"');
+  const hwJsonStrict = JSON.parse(exportHardwareCadJson(hwStrict));
+  assert.equal(hwJsonStrict.summary.required_min_spacing_mm, 10.0);
+  assert.equal(hwJsonStrict.summary.spacing_safe, false);
+
+  const { HardwareSizingPanel } = loadUI('features/robustness/hardware-sizing-panel.tsx');
+  const draftDesign = {
+    schema: 'eeg-electrode-design/1',
+    coordinate_system: 'ernie_native_mm',
+    unit: 'mm',
+    name: 'Dry-8',
+    xyz_mm: closePair8,
+    region_indices: regions8,
+  };
+  for (const locale of ['zh-CN', 'en']) {
+    const safeHtml = render(HardwareSizingPanel, { draftDesign, draftSpacing: 4 }, locale);
+    const unsafeHtml = render(HardwareSizingPanel, { draftDesign, draftSpacing: 10 }, locale);
+    assert.match(safeHtml, /text-success[^>]*>\s*\d+\.\d+ mm/);
+    assert.match(unsafeHtml, /text-warning[^>]*>\s*\d+\.\d+ mm/);
+    if (locale === 'en') {
+      assert.equal(visibleText(unsafeHtml).match(/[\u3400-\u9fff]/), null);
+    }
+  }
 });

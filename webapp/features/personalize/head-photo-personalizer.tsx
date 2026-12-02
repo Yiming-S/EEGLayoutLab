@@ -276,6 +276,8 @@ export function HeadPhotoPersonalizer({
     [profileLabel, circumferenceMm, cephalicIndex, vertexHeightMm],
   );
 
+  const requiredSpacingMm = panelSource.spacing ?? DEFAULT_SPACING_MM;
+
   const personalized = useMemo(
     () =>
       activeSource &&
@@ -284,8 +286,9 @@ export function HeadPhotoPersonalizer({
         activeSource.regionIndices,
         profile,
         activeSource.electrodeNames,
+        requiredSpacingMm,
       ),
-    [activeSource, profile],
+    [activeSource, profile, requiredSpacingMm],
   );
 
   function applyPhotoCalibration() {

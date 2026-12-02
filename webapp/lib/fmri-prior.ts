@@ -285,7 +285,14 @@ function invert4x4(m: number[][]): number[][] {
   return aug.map((row) => row.slice(4, 8));
 }
 
-export async function decompressGzipIfNeeded(buffer: ArrayBuffer): Promise<ArrayBuffer> {
+export const NIFTI_DECOMPRESSED_MAX_BYTES = 128 * 1024 * 1024;
+export const NIFTI_DECOMPRESSED_TOO_LARGE = '解压后的fMRI统计图超过128 MB上限，请提供单帧3D统计图';
+export const NIFTI_GZIP_CORRUPTED = 'fMRI压缩文件损坏或不是有效的gzip格式';
+
+export async function decompressGzipIfNeeded(
+  buffer: ArrayBuffer,
+  maxBytes = NIFTI_DECOMPRESSED_MAX_BYTES,
+): Promise<ArrayBuffer> {
   const bytes = new Uint8Array(buffer);
   if (bytes.byteLength < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
     return buffer;
@@ -294,7 +301,33 @@ export async function decompressGzipIfNeeded(buffer: ArrayBuffer): Promise<Array
     throw new Error('当前环境不支持直接解压.nii.gz，请先解压为.nii后载入');
   }
   const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream).arrayBuffer();
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error(NIFTI_DECOMPRESSED_TOO_LARGE);
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === NIFTI_DECOMPRESSED_TOO_LARGE) {
+      throw error;
+    }
+    throw new Error(NIFTI_GZIP_CORRUPTED);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out.buffer;
 }
 
 export type ParsedNiftiHeader = {
@@ -318,10 +351,13 @@ export function parseNiftiHeader(buffer: ArrayBuffer): ParsedNiftiHeader {
     throw new Error('未检测到标准NIfTI-1文件头（sizeof_hdr != 348）');
   }
   const le = hdrLe === 348;
+  const ndim = view.getInt16(40, le);
   const nx = view.getInt16(42, le);
   const ny = view.getInt16(44, le);
   const nz = view.getInt16(46, le);
-  const nt = Math.max(1, view.getInt16(48, le));
+  const dim4 = ndim >= 4 ? Math.max(1, view.getInt16(48, le)) : 1;
+  const dim5 = ndim >= 5 ? Math.max(1, view.getInt16(50, le)) : 1;
+  const nt = dim4 * dim5;
   if (nx <= 0 || ny <= 0 || nz <= 0) {
     throw new Error('NIfTI体素维度无效');
   }
@@ -421,7 +457,10 @@ export function niftiVolumeToDataPrior(
   options: { statThreshold?: number; rho?: number; length_mm?: number | null; title?: string } = {},
 ): { prior: DataPrior; summary: FmriPriorSummary } {
   const hdr = parseNiftiHeader(buffer);
-  const [nx, ny, nz] = hdr.dims;
+  const [nx, ny, nz, nt] = hdr.dims;
+  if (nt > 1) {
+    throw new Error(`检测到4D多帧NIfTI图像（共${nt}帧），请导入单帧3D统计检验图（t/Z图）`);
+  }
   const bytesPerVox = Math.max(1, Math.floor(hdr.bitpix / 8));
   const neededBytes = hdr.voxOffset + nx * ny * nz * bytesPerVox;
   if (buffer.byteLength < neededBytes) {
@@ -554,26 +593,21 @@ export function buildSyntheticFmriNifti(peaks: readonly FmriPeak[]): ArrayBuffer
   return buffer;
 }
 
-/** Exports any `DataPrior` (from scenario preset, MNI peaks, or fMRI NIfTI) as a valid `eeg-data-prior/1` JSON string. */
+/** Exports any `DataPrior` (from scenario preset, MNI peaks, or fMRI NIfTI) as a valid `eeg-data-prior/1` JSON string without fabricated EEG covariance residuals. */
 export function exportScenarioDataPriorJson(prior: DataPrior, label = 'fMRI / Scenario Prior'): string {
   const checked = normalizeDataPrior(prior) as DataPrior;
   const doc = {
     schema: DATA_PRIOR_SCHEMA,
-    id: `scenario-${checked.region_gain.map((v) => v.toFixed(2)).join('-')}`.slice(0, 32),
+    id: `scenario-${checked.region_gain.join('_')}-r${checked.rho}-l${checked.length_mm ?? 0}`,
+    origin: 'scenario_or_fmri' as const,
+    label,
     request: checked,
     regions: [...DATA_PRIOR_REGIONS],
     atlas: 'dk40-six-roi-v1',
-    channels: Array.from({ length: 64 }, (_, i) => `E${i + 1}`),
-    band_hz: [1, 40],
-    inputs: [{ label, file: 'fmri_or_scenario_prior', sha256: '0'.repeat(64), channels: 64, epochs_used: 1 }],
-    summaries_excluded: [],
+    channels: [] as string[],
     fit: {
-      relative_residual: 0.12,
-      uniform_relative_residual: 0.28,
-      data_snr_db: 20,
+      kind: 'scenario_or_fmri' as const,
       fitted_region_gain: checked.region_gain,
-      shrinkage: 1,
-      held_out: null,
     },
   };
   return JSON.stringify(doc, null, 2);

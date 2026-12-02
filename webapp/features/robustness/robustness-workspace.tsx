@@ -254,7 +254,7 @@ export default function RobustnessWorkspace() {
           onListing={setPersonalHeads}
           onReadyHeadsChange={refreshStudyHeads}
         />
-        <HardwareSizingPanel draftDesign={design} />
+        <HardwareSizingPanel draftDesign={design} draftSpacing={input.spacing} />
       </div>
     </main>
   );

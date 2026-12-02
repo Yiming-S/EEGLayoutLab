@@ -338,5 +338,53 @@
   "editor.movementAt": {
     "source": "区内候选点吸附 · 最小点距{{0}} mm · 移除不补点 · 原编号保持不变",
     "en": "Snap within original regions · {{0}} mm minimum spacing · No automatic replacement · Stable electrode IDs"
+  },
+  "editor.recordsUnavailable": {
+    "source": "电极编辑记录暂不可用，请稍后重试。",
+    "en": "Electrode editing records are temporarily unavailable. Please try again shortly."
+  },
+  "editor.libraryUnavailable": {
+    "source": "本地布局目录暂不可用，请稍后重试。",
+    "en": "The local layout library is temporarily unavailable. Please try again shortly."
+  },
+  "editor.serviceUnavailable": {
+    "source": "本地电极编辑服务暂不可用，请稍后重试。",
+    "en": "The local electrode editing service is temporarily unavailable. Please try again shortly."
+  },
+  "editor.chooseSourceFirst": {
+    "source": "请先选择来源布局。",
+    "en": "Choose a source layout first."
+  },
+  "editor.parentChanged": {
+    "source": "来源布局已变化，请重新载入后再编辑。",
+    "en": "The source layout has changed; reload it before editing."
+  },
+  "editor.invalidDraft": {
+    "source": "已保存的电极编辑草稿无效。",
+    "en": "The saved electrode draft is invalid."
+  },
+  "editor.loadFailed": {
+    "source": "载入布局失败，请稍后重试。",
+    "en": "Could not load the layout. Please try again shortly."
+  },
+  "editor.evalFailed": {
+    "source": "电极编辑评价未完成，请稍后重试。",
+    "en": "The electrode editing evaluation did not complete. Please try again shortly."
+  },
+  "editor.cancelFailed": {
+    "source": "停止任务请求失败，请稍后重试。",
+    "en": "Could not stop the task. Please try again shortly."
+  },
+  "editor.reconnectFailed": {
+    "source": "重新查询任务失败，请稍后重试。",
+    "en": "Could not reconnect to the task. Please try again shortly."
+  },
+  "editor.storageSaveFailed": {
+    "source": "浏览器本地存储不可用，无法保存草稿。",
+    "en": "Browser local storage is unavailable; the draft could not be saved."
+  },
+  "editor.storageReadFailed": {
+    "source": "读取已存草稿失败。",
+    "en": "Could not read the saved draft."
   }
 }

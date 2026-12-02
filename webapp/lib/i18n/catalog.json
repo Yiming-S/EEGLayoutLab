@@ -8686,5 +8686,21 @@
   "local_compute_panel.cf33deabcc62": {
     "source": "已穷举证明：当前候选网格上不存在满足该间距、半径和区域分离要求的布局。相同版本和参数会复用这条记录；可增大半径、减小间距或扩大允许位置范围后再计算。",
     "en": "Exhaustive proof: no layout on the current candidate grid meets this spacing, radius and region separation. The same version and parameters reuse this record. Increase the radius, reduce the spacing or widen the placement domain to compute again."
+  },
+  "fmri_prior.decompressed_too_large": {
+    "source": "解压后的fMRI统计图超过128 MB上限，请提供单帧3D统计图",
+    "en": "The decompressed fMRI statistical map exceeds the 128 MB limit; provide a single-frame 3D statistical map"
+  },
+  "fmri_prior.gzip_corrupted": {
+    "source": "fMRI压缩文件损坏或不是有效的gzip格式",
+    "en": "The compressed fMRI file is corrupted or is not valid gzip data"
+  },
+  "fmri_prior.multi_frame_4d": {
+    "source": "检测到4D多帧NIfTI图像（共{{0}}帧），请导入单帧3D统计检验图（t/Z图）",
+    "en": "Detected a multi-frame 4D NIfTI volume ({{0}} frames); import a single-frame 3D statistical map (t or Z map)"
+  },
+  "data_prior.scenario_origin_note": {
+    "source": "该先验文件源自实验场景预设或fMRI激活映射，不含实测EEG协方差残差记录。",
+    "en": "This prior file originates from a scenario preset or fMRI activation mapping and carries no empirical EEG covariance residual record."
   }
 }

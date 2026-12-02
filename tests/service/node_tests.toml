@@ -1267,6 +1267,9 @@ disposition = "N"
 [sites."check-i18n.mjs::ranking links keep the comparison page's reference line and the project copy slider names it τ"]
 disposition = "N"
 
+[sites."check-i18n.mjs::electrode editor controller messages are canonical Chinese with complete English translations"]
+disposition = "N"
+
 # --- check-key-parity.mjs ---------------------------------------------------------------------------------------------
 
 [sites."check-key-parity.mjs::a lookup that misses on both hosts compares no key"]
@@ -1952,6 +1955,9 @@ disposition = "N"
 disposition = "N"
 
 [sites."check-personalization-and-sizing.mjs::layout pickers offer each set of saved electrode names, and a layout read with one is named by it"]
+disposition = "N"
+
+[sites."check-personalization-and-sizing.mjs::scenario prior exports carry honest metadata, NIfTI guards 4D and gzip bounds, CSV escapes custom names, and custom minimum spacing gates safety"]
 disposition = "N"
 
 # --- check-product-operations-integration.mjs -------------------------------------------------------------------------

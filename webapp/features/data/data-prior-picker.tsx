@@ -62,10 +62,12 @@ export function DataPriorPicker({
   const [details, setDetails] = useState<{ value: DataPrior; details: DataPriorDetails } | null>(
     null,
   );
+  const [scenarioFile, setScenarioFile] = useState<DataPrior | null>(null);
   const [fmriInfo, setFmriInfo] = useState<{ value: DataPrior; summary: FmriPriorSummary } | null>(
     null,
   );
   const [statThreshold, setStatThreshold] = useState(2.0);
+  const [thresholdValid, setThresholdValid] = useState(true);
   const [nifti, setNifti] = useState<LoadedNifti | null>(null);
   const [peakText, setPeakText] = useState(SAMPLE_MNI_PEAKS);
   const [error, setError] = useState('');
@@ -78,7 +80,7 @@ export function DataPriorPicker({
   // threshold that leaves no active source is reported and the prior (and its summary's threshold) stays.
   const niftiShown = !!nifti && samePrior(nifti.prior, value);
   useEffect(() => {
-    if (!nifti || !niftiShown || statThreshold === nifti.threshold) return;
+    if (!nifti || !niftiShown || !thresholdValid || statThreshold === nifti.threshold) return;
     const timer = setTimeout(() => {
       try {
         const mapped = niftiVolumeToDataPrior(nifti.buffer, { statThreshold, title: nifti.title });
@@ -90,12 +92,13 @@ export function DataPriorPicker({
       }
     }, REMAP_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [nifti, niftiShown, statThreshold]);
+  }, [nifti, niftiShown, thresholdValid, statThreshold]);
 
   const shown =
     details && value && JSON.stringify(details.value) === JSON.stringify(value)
       ? details.details
       : null;
+  const shownScenarioFile = !!scenarioFile && samePrior(scenarioFile, value);
   const shownFmri =
     fmriInfo && value && JSON.stringify(fmriInfo.value) === JSON.stringify(value)
       ? fmriInfo.summary
@@ -107,10 +110,11 @@ export function DataPriorPicker({
     try {
       if (file.size > DATA_PRIOR_FILE_BYTES) throw new Error('数据先验文件超过20 MB');
       const read = readDataPriorFile(await file.text());
-      setDetails(read);
+      setDetails(read.details ? { value: read.value, details: read.details } : null);
+      setScenarioFile(read.origin === 'scenario_or_fmri' ? read.value : null);
       setFmriInfo(null);
       setNifti(null);
-      onChange(read.value, file.name);
+      onChange(read.value, read.label || file.name);
     } catch (e) {
       setError(e instanceof Error ? e.message : '数据先验文件无法读取');
     }
@@ -128,6 +132,7 @@ export function DataPriorPicker({
       });
       const source = `fMRI: ${file.name}`;
       setDetails(null);
+      setScenarioFile(null);
       setFmriInfo({ value: mapped.prior, summary: mapped.summary });
       setNifti({ buffer, title: file.name, source, prior: mapped.prior, threshold: statThreshold });
       onChange(mapped.prior, source);
@@ -142,6 +147,7 @@ export function DataPriorPicker({
       const peaks = parseFmriPeakTable(peakText);
       const mapped = projectMniPeaksToDataPrior(peaks);
       setDetails(null);
+      setScenarioFile(null);
       setFmriInfo({ value: mapped.prior, summary: mapped.summary });
       setNifti(null);
       onChange(mapped.prior, `fMRI MNI (${peaks.length})`);
@@ -159,6 +165,7 @@ export function DataPriorPicker({
       const mapped = niftiVolumeToDataPrior(buffer, { statThreshold, title });
       const source = `fMRI: ${title}`;
       setDetails(null);
+      setScenarioFile(null);
       setFmriInfo({ value: mapped.prior, summary: mapped.summary });
       setNifti({ buffer, title, source, prior: mapped.prior, threshold: statThreshold });
       onChange(mapped.prior, source);
@@ -230,6 +237,7 @@ export function DataPriorPicker({
                   onClick={() => {
                     setError('');
                     setDetails(null);
+                    setScenarioFile(null);
                     setFmriInfo(null);
                     setNifti(null);
                     onChange(active ? null : preset.prior, active ? '' : preset.id);
@@ -266,7 +274,7 @@ export function DataPriorPicker({
               {tx('载入 NIfTI 三维统计图（.nii / .nii.gz）')}
               <FilePicker
                 accept=".nii,.gz,application/gzip,application/octet-stream"
-                disabled={disabled}
+                disabled={disabled || !thresholdValid}
                 buttonLabel="选择 fMRI NIfTI 文件"
                 onChange={(event) => {
                   void loadNifti(event.target.files?.[0]);
@@ -290,6 +298,7 @@ export function DataPriorPicker({
                   setStatThreshold(n);
                   setError('');
                 }}
+                onValidityChange={setThresholdValid}
                 className="lab-input mt-1 h-9 w-28 font-mono text-xs tabular-nums"
               />
             </label>
@@ -303,7 +312,7 @@ export function DataPriorPicker({
                 type="button"
                 size="xs"
                 variant="outline"
-                disabled={disabled}
+                disabled={disabled || !thresholdValid}
                 onClick={loadSyntheticFmriDemo}
               >
                 {tx('一键载入合成 NIfTI 体素示例')}
@@ -453,6 +462,11 @@ export function DataPriorPicker({
                   : '摘要少于3份，未做留一检验，增益未收缩。',
               )}
               {shown.excluded > 0 && tx(`${shown.excluded}份摘要缺少共同通道，未参与拟合。`)}
+            </p>
+          )}
+          {shownScenarioFile && !shown && (
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              {tx('该先验文件源自实验场景预设或fMRI激活映射，不含实测EEG协方差残差记录。')}
             </p>
           )}
         </div>

@@ -59,6 +59,7 @@ export type PersonalizedMontageResult = {
   maxShiftMm: number;
   subjectMinSpacingMm: number;
   templateMinSpacingMm: number;
+  requiredMinSpacingMm: number;
   spacingSafe: boolean;
 };
 
@@ -295,6 +296,7 @@ export function morphLayoutToSubject(
   regionIndices: readonly number[],
   profile: SubjectHeadProfile,
   electrodeNames?: readonly string[],
+  minSpacingMm = 4.0,
 ): PersonalizedMontageResult {
   if (!templateXyzMm.length) {
     throw new Error('请先选择或导入至少一套电极布局');
@@ -370,16 +372,34 @@ export function morphLayoutToSubject(
     maxShiftMm: maxShift,
     subjectMinSpacingMm,
     templateMinSpacingMm,
-    spacingSafe: subjectMinSpacingMm >= 4.0 - 1e-6,
+    requiredMinSpacingMm: minSpacingMm,
+    spacingSafe: subjectMinSpacingMm >= minSpacingMm - 1e-6,
   };
 }
 
+function csvCell(value: string | number): string {
+  const cell = String(value);
+  return /[",\r\n]/.test(cell) || cell.trim() !== cell ? '"' + cell.replaceAll('"', '""') + '"' : cell;
+}
+
 export function exportPersonalizedMontageCsv(result: PersonalizedMontageResult): string {
-  const header = `# schema=eeg-personalized-montage/1; subject=${result.profile.id}; circumference_mm=${result.profile.circumferenceMm.toFixed(1)}; cephalic_index=${result.profile.cephalicIndex.toFixed(1)}; vertex_height_mm=${result.profile.vertexHeightMm.toFixed(1)}; unit=mm`;
+  const subjectId = result.profile.id.replace(/[\r\n;]/g, ' ');
+  const header = `# schema=eeg-personalized-montage/1; subject=${subjectId}; circumference_mm=${result.profile.circumferenceMm.toFixed(1)}; cephalic_index=${result.profile.cephalicIndex.toFixed(1)}; vertex_height_mm=${result.profile.vertexHeightMm.toFixed(1)}; unit=mm`;
   const cols = 'electrode,region,x_mm,y_mm,z_mm,template_x_mm,template_y_mm,template_z_mm,shift_mm';
-  const lines = result.rows.map(
-    (r) =>
-      `${r.name},${r.region},${r.subjectMm[0].toFixed(3)},${r.subjectMm[1].toFixed(3)},${r.subjectMm[2].toFixed(3)},${r.templateMm[0].toFixed(3)},${r.templateMm[1].toFixed(3)},${r.templateMm[2].toFixed(3)},${r.shiftMm.toFixed(3)}`,
+  const lines = result.rows.map((r) =>
+    [
+      r.name,
+      r.region,
+      r.subjectMm[0].toFixed(3),
+      r.subjectMm[1].toFixed(3),
+      r.subjectMm[2].toFixed(3),
+      r.templateMm[0].toFixed(3),
+      r.templateMm[1].toFixed(3),
+      r.templateMm[2].toFixed(3),
+      r.shiftMm.toFixed(3),
+    ]
+      .map(csvCell)
+      .join(','),
   );
   return [header, cols, ...lines].join('\n');
 }
@@ -414,7 +434,9 @@ export function exportPersonalizedMontageJson(
         mean_shift_mm: Number(result.meanShiftMm.toFixed(3)),
         max_shift_mm: Number(result.maxShiftMm.toFixed(3)),
         subject_min_spacing_mm: Number(result.subjectMinSpacingMm.toFixed(3)),
-        spacing_safe_4mm: result.spacingSafe,
+        required_min_spacing_mm: Number(result.requiredMinSpacingMm.toFixed(3)),
+        spacing_safe: result.spacingSafe,
+        spacing_safe_4mm: result.subjectMinSpacingMm >= 4.0 - 1e-6,
       },
       electrode_names: result.rows.map((r) => r.name),
       region_indices: result.rows.map((r) => r.region),

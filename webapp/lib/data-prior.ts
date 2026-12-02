@@ -19,16 +19,42 @@ export type DataPriorDetails = {
 export const DATA_PRIOR_FILE_BYTES = 20 * 1024 * 1024;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
-/** Request value and displayed fit of a prior file; throws on anything the page would show wrongly. */
-export function readDataPriorFile(text: string): { value: DataPrior; details: DataPriorDetails } {
+export type ParsedDataPriorFile = {
+  value: DataPrior;
+  details: DataPriorDetails | null;
+  origin?: 'scenario_or_fmri';
+  label?: string;
+};
+
+/** Request value and displayed fit of a prior file; scenario/fMRI exports carry no fabricated EEG covariance fit. */
+export function readDataPriorFile(text: string): ParsedDataPriorFile {
   if (text.length > DATA_PRIOR_FILE_BYTES) throw new Error('数据先验文件超过20 MB');
   let document: Record<string, unknown>;
   try { document = JSON.parse(text); } catch { throw new Error('数据先验文件不是有效的JSON'); }
   const value = dataPriorFromFile(document) as DataPrior;
-  const fit = document.fit as Record<string, unknown>, band = document.band_hz as unknown[];
+  const fit = document.fit as Record<string, unknown>;
+  const fitted = fit.fitted_region_gain;
+  if (document.origin === 'scenario_or_fmri' || fit.kind === 'scenario_or_fmri') {
+    if (
+      typeof document.id !== 'string' ||
+      !document.id.trim() ||
+      (document.label !== undefined && typeof document.label !== 'string') ||
+      !Array.isArray(fitted) ||
+      fitted.length !== DATA_PRIOR_REGION_LABELS.length ||
+      !fitted.every(finite)
+    ) {
+      throw new Error('数据先验文件缺少拟合记录');
+    }
+    return {
+      value,
+      details: null,
+      origin: 'scenario_or_fmri',
+      ...(typeof document.label === 'string' && document.label.trim() ? { label: document.label.trim() } : {}),
+    };
+  }
+  const band = document.band_hz as unknown[];
   const held = fit.held_out as Record<string, unknown> | null;
   const inputs = document.inputs, channels = document.channels as unknown[], excluded = document.summaries_excluded;
-  const fitted = fit.fitted_region_gain;
   if (typeof document.id !== 'string' || !Array.isArray(inputs) || !inputs.length || !Array.isArray(band) || band.length !== 2 || !band.every(finite) ||
       !finite(fit.relative_residual) || !finite(fit.uniform_relative_residual) || !finite(fit.shrinkage) ||
       !(fit.data_snr_db === null || finite(fit.data_snr_db)) || !Array.isArray(fitted) || fitted.length !== DATA_PRIOR_REGION_LABELS.length ||

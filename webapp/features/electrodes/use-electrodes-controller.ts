@@ -39,6 +39,8 @@ const failure = (key: string, spacing = 4) =>
     : key === 'region'
       ? '点位必须位于其原区域候选列表内。'
       : spacingFailure(spacing);
+const errorMessage = (caught: unknown, fallback: string) =>
+  caught instanceof Error && caught.message ? caught.message : fallback;
 type SlotNames = { names: string[] | null; annotation?: string };
 /**
  * The names of a parent's slots (plan 0005 slice 7): none for 64 points; for 8 to 63 the names the layout's page shows,
@@ -105,7 +107,7 @@ export function useElectrodesController() {
     const r = await apiFetch('/api/electrode-editor/records', {
       cache: 'no-store',
     });
-    if (!r.ok) throw new Error('Editor records are unavailable');
+    if (!r.ok) throw new Error('电极编辑记录暂不可用，请稍后重试。');
     const body = (await r.json()) as { records: EditorRecord[] };
     if (alive.current) setRecords(body.records);
   }, []);
@@ -120,7 +122,7 @@ export function useElectrodesController() {
     });
     apiFetch('/api/electrode-editor/parents', { cache: 'no-store' })
       .then((r) => {
-        if (!r.ok) throw new Error('Local library is unavailable');
+        if (!r.ok) throw new Error('本地布局目录暂不可用，请稍后重试。');
         return r.json() as Promise<{ records: SavedSummary[] }>;
       })
       .then((data) => {
@@ -173,7 +175,7 @@ export function useElectrodesController() {
       controller.current = abort;
       try {
         const data = await submitTask<{ job: EditorJob }>('electrode-editor', request, {
-          signal: abort.signal, errorMessage: 'Local editor service is unavailable',
+          signal: abort.signal, errorMessage: '本地电极编辑服务暂不可用，请稍后重试。',
         });
         if (alive.current) setPending(false);
         return await follow(data.job, abort.signal);
@@ -189,7 +191,7 @@ export function useElectrodesController() {
   const load = useCallback(
     async (id: string, saved?: EditorRecord, resume = false) => {
       if (!/^[a-f0-9]{64}$/.test(id)) {
-        setError('Choose a source layout');
+        setError('请先选择来源布局。');
         return;
       }
       loadingRecord.current = saved;
@@ -198,7 +200,7 @@ export function useElectrodesController() {
         if (!alive.current) return;
         const d = j.result as EditorDomain;
         if (saved && saved.request.parent_digest !== j.parent_digest)
-          throw new Error('Parent changed; reload the layout before editing');
+          throw new Error('来源布局已变化，请重新载入后再编辑。');
         let values = saved?.request.slots ?? initialSlots(d);
         if (resume) {
           try {
@@ -216,7 +218,7 @@ export function useElectrodesController() {
           }
         }
         if (draftError(values, d))
-          throw new Error('Saved electrode draft is invalid');
+          throw new Error('已保存的电极编辑草稿无效。');
         const names = await parentSlotNames(d);
         if (!alive.current) return;
         if (names.unread)
@@ -245,7 +247,7 @@ export function useElectrodesController() {
         window.history.replaceState(null, '', href.pathname + href.search);
       } catch (e) {
         if (alive.current)
-          setError(e instanceof Error ? e.message : 'Load failed');
+          setError(errorMessage(e, '载入布局失败，请稍后重试。'));
       }
     },
     [ar, run],
@@ -263,14 +265,14 @@ export function useElectrodesController() {
         }
         try {
           const response = await apiFetch('/api/electrode-editor/records', { cache: 'no-store' });
-          if (!response.ok) throw new Error('Editor records are unavailable');
+          if (!response.ok) throw new Error('电极编辑记录暂不可用，请稍后重试。');
           const body = await response.json() as { records: EditorRecord[] };
           const saved = body.records.find(record => record.key === savedKey);
           if (!saved || (id && saved.parent_id !== id)) throw new Error('指定编辑记录无法读取，或与原布局不一致。');
           if (alive.current)
             await load(saved.parent_id, saved, q.get('resume') === '1');
         } catch (e) {
-          if (alive.current) setError(e instanceof Error ? e.message : 'Load failed');
+          if (alive.current) setError(errorMessage(e, '载入布局失败，请稍后重试。'));
         }
       } else if (id && alive.current) await load(id, undefined, q.get('resume') === '1');
     })();
@@ -404,7 +406,7 @@ export function useElectrodesController() {
       await refreshRecords();
     } catch (e) {
       if (alive.current)
-        setError(e instanceof Error ? e.message : 'Evaluation failed');
+        setError(errorMessage(e, '电极编辑评价未完成，请稍后重试。'));
     }
   };
   const cancel = async () => {
@@ -414,7 +416,7 @@ export function useElectrodesController() {
       const data = await cancelTask<{ job: EditorJob }>('electrode-editor', id);
       if (alive.current) setJob(current => current?.id === id ? data.job : current);
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e, '停止任务请求失败，请稍后重试。'));
     }
   };
   const reconnect = async () => {
@@ -431,10 +433,10 @@ export function useElectrodesController() {
         const d = completed.result as EditorDomain,
           saved = loadingRecord.current;
         if (saved && saved.request.parent_digest !== completed.parent_digest)
-          throw new Error('Parent changed; reload the layout before editing');
+          throw new Error('来源布局已变化，请重新载入后再编辑。');
         const values = saved?.request.slots ?? initialSlots(d);
         if (draftError(values, d))
-          throw new Error('Saved electrode draft is invalid');
+          throw new Error('已保存的电极编辑草稿无效。');
         const names = await parentSlotNames(d);
         if (!alive.current) return;
         if (names.unread)
@@ -462,7 +464,7 @@ export function useElectrodesController() {
       }
     } catch (e) {
       if (alive.current) {
-        setError(String(e));
+        setError(errorMessage(e, '重新查询任务失败，请稍后重试。'));
         if (e instanceof ApiError && e.connectionLost) setConnection('blocked');
       }
     } finally {
@@ -478,7 +480,7 @@ export function useElectrodesController() {
       setSavedDraftKey(slotKey(slots));
       setNotice('草稿已保存在此浏览器；尚未生成新评分。');
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e, '浏览器本地存储不可用，无法保存草稿。'));
     }
   };
   const readDraft = () => {
@@ -503,7 +505,7 @@ export function useElectrodesController() {
       commit(draft.slots);
       setSavedDraftKey(slotKey(draft.slots));
     } catch (e) {
-      setError(String(e));
+      setError(errorMessage(e, '读取已存草稿失败。'));
     }
   };
   // The workspace asks before discarding unsaved edits (see `dirty`).

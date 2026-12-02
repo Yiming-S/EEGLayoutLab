@@ -26,8 +26,9 @@ import {
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { savedLayoutNames } from '@/lib/layout-exports';
 import { layoutChoiceTitle, layoutChoices, type LayoutChoice } from '@/lib/layout-page';
-import type { ElectrodeDesign } from '@/lib/design-decision';
+import { layoutSpacingMm, type ElectrodeDesign } from '@/lib/design-decision';
 import type { SavedRecord } from '@/lib/local-library';
+import { DEFAULT_SPACING_MM, type SpacingMm } from '@/lib/spacing';
 import { cn } from '@/lib/utils';
 import { HardwareParameterSourceBadge, HardwareParametersEditor } from './hardware-parameters-editor';
 
@@ -53,8 +54,10 @@ const MOUNT_BADGE: Record<PodMountType, string> = {
 
 export function HardwareSizingPanel({
   draftDesign,
+  draftSpacing,
 }: {
   draftDesign?: ElectrodeDesign | null;
+  draftSpacing?: SpacingMm | null;
 }) {
   const { tx, locale } = useLanguage();
   const [sizingMode, setSizingMode] = useState<ShellSizingMode>('three_size_sml');
@@ -152,6 +155,14 @@ export function HardwareSizingPanel({
     !targetLayout &&
     (choiceValue ? failedChoice === choiceValue || loadedRecord !== null : libraryState === 'error');
 
+  const targetSpacingMm = choiceValue
+    ? loadedRecord
+      ? layoutSpacingMm(loadedRecord)
+      : DEFAULT_SPACING_MM
+    : draftLayout
+      ? (draftSpacing ?? DEFAULT_SPACING_MM)
+      : DEFAULT_SPACING_MM;
+
   // Invalid parameters pause the analysis and the exports until they are corrected.
   const report = useMemo(
     () =>
@@ -161,9 +172,10 @@ export function HardwareSizingPanel({
             sizingMode,
             electrodeNames: targetLayout.electrodeNames,
             parameters,
+            minSpacingMm: targetSpacingMm,
           })
         : null,
-    [targetLayout, sizingMode, parameters, parameterProblems],
+    [targetLayout, sizingMode, parameters, parameterProblems, targetSpacingMm],
   );
   const { S: tierS, M: tierM, L: tierL } = parameters.sizes;
 
@@ -282,7 +294,14 @@ export function HardwareSizingPanel({
               <span className="block text-[11px] text-muted-foreground">
                 {tx('全尺码最小电极间距')}
               </span>
-              <span className="mt-1 block font-mono text-base font-semibold text-success tabular-nums">
+              <span
+                className={cn(
+                  'mt-1 block font-mono text-base font-semibold tabular-nums',
+                  (report.summary.spacingSafe ?? report.summary.worstMinSpacingMm >= targetSpacingMm - 1e-6)
+                    ? 'text-success'
+                    : 'text-warning',
+                )}
+              >
                 {report.summary.worstMinSpacingMm.toFixed(2)} mm
               </span>
             </div>
