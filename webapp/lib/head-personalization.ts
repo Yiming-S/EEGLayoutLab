@@ -205,6 +205,8 @@ export const SUBJECT_HEAD_PRESETS: readonly SubjectHeadProfile[] = [
 ];
 
 const dist2D = (a: PhotoLandmark2D, b: PhotoLandmark2D) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const PHOTO_FRONT_CROWN_BELOW_TRAGI = '正视图中颅顶最高点须位于双耳屏连线上方，请检查正视图标志点';
+export const PHOTO_SIDE_CROWN_BELOW_TRAGUS = '侧视图中颅顶最高点须位于耳屏上方，请检查侧视图标志点';
 
 /**
  * The head profile of a geometric fit (three-axis scaling) from front and side photo landmarks, normalized to each
@@ -233,6 +235,14 @@ export function calibrateFromPhotoLandmarks(
 
   if (frontWidthPx < 0.05 || frontHeightPx < 0.04 || sideLengthPx < 0.05 || sideHeightPx < 0.04) {
     throw new Error('照片标志点间距过小，请分别点选左右耳屏、鼻根、枕外隆凸与颅顶最高点');
+  }
+  // Photo coordinates grow downward: the crown is above the tragus line (a smaller y) in an upright photo. A crown
+  // marked below it (a swapped landmark, an upside-down photo) is reported; a tilted head is not corrected.
+  if (!(front.vertexTop[1] < tragusMidFront[1])) {
+    throw new Error(PHOTO_FRONT_CROWN_BELOW_TRAGI);
+  }
+  if (!(side.vertexTop[1] < side.tragus[1])) {
+    throw new Error(PHOTO_SIDE_CROWN_BELOW_TRAGUS);
   }
 
   // Use crown height present in BOTH views to cancel camera distance / zoom difference between front and side photos!

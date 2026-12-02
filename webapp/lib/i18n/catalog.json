@@ -6222,6 +6222,110 @@
     "source": "解算颅顶高度 {{0}} mm 超出成人范围 104–152 mm，请检查标志点位置",
     "en": "The solved vertex height of {{0}} mm is outside the adult range 104–152 mm. Check the landmark positions."
   },
+  "fmri_prior_region_scores_length": {
+    "source": "脑区激活得分数组长度须为7",
+    "en": "The region activation score array must have 7 entries"
+  },
+  "fmri_prior_peaks_required": {
+    "source": "请输入或导入至少一个MNI激活峰值坐标",
+    "en": "Enter or import at least one MNI activation peak coordinate"
+  },
+  "fmri_prior_peaks_json_invalid": {
+    "source": "fMRI激活峰值JSON格式无效",
+    "en": "The fMRI activation peak JSON is invalid"
+  },
+  "fmri_prior_peaks_json_no_list": {
+    "source": "JSON中未找到peaks激活峰值列表",
+    "en": "No \"peaks\" activation peak list was found in the JSON"
+  },
+  "fmri_prior_peak_invalid": {
+    "source": "第{{0}}个峰值格式无效",
+    "en": "Peak {{0}} has an invalid format"
+  },
+  "fmri_prior_peak_coordinates_invalid": {
+    "source": "第{{0}}个峰值的MNI坐标或平滑核无效",
+    "en": "Peak {{0}} has invalid MNI coordinates or an invalid smoothing kernel"
+  },
+  "fmri_prior_line_needs_xyz": {
+    "source": "第{{0}}行至少需要x、y、z三个MNI毫米坐标",
+    "en": "Line {{0}} needs at least the three MNI coordinates x, y and z in mm"
+  },
+  "fmri_prior_line_invalid_number": {
+    "source": "第{{0}}行包含无效数值（请检查MNI坐标、统计量t/Z与FWHM平滑核）",
+    "en": "Line {{0}} contains an invalid number (check the MNI coordinates, the t/Z statistic and the FWHM smoothing kernel)"
+  },
+  "fmri_prior_no_peak_lines": {
+    "source": "未解析到有效的MNI激活峰值行",
+    "en": "No valid MNI activation peak lines were found"
+  },
+  "fmri_prior_peak_required": {
+    "source": "至少需要一个MNI激活峰值",
+    "en": "At least one MNI activation peak is required"
+  },
+  "fmri_prior_affine_singular": {
+    "source": "NIfTI空间仿射矩阵奇异，无法映射到MNI坐标",
+    "en": "The NIfTI spatial affine matrix is singular and cannot be mapped to MNI coordinates"
+  },
+  "fmri_prior_gzip_unsupported": {
+    "source": "当前环境不支持直接解压.nii.gz，请先解压为.nii后载入",
+    "en": "This browser cannot decompress .nii.gz files; decompress the file to .nii and load that"
+  },
+  "fmri_prior_file_too_small": {
+    "source": "文件过小，不是有效的NIfTI-1三维统计图",
+    "en": "The file is too small to be a valid NIfTI-1 3D statistical map"
+  },
+  "fmri_prior_header_missing": {
+    "source": "未检测到标准NIfTI-1文件头（sizeof_hdr != 348）",
+    "en": "No standard NIfTI-1 header was found (sizeof_hdr != 348)"
+  },
+  "fmri_prior_dimensions_invalid": {
+    "source": "NIfTI体素维度无效",
+    "en": "The NIfTI voxel dimensions are invalid"
+  },
+  "fmri_prior_datatype_unsupported": {
+    "source": "暂不支持该NIfTI体素数据类型（datatype={{0}}），请导出为FLOAT32或INT16统计图",
+    "en": "This NIfTI voxel data type (datatype={{0}}) is not supported; export the statistical map as FLOAT32 or INT16"
+  },
+  "fmri_prior_voxels_truncated": {
+    "source": "NIfTI体素数据不完整或文件已截断",
+    "en": "The NIfTI voxel data is incomplete or the file is truncated"
+  },
+  "fmri_prior_no_active_voxels": {
+    "source": "在阈值 |t| ≥ {{0}} 下未检测到覆盖皮层源的激活体素，请调低统计阈值或检查MNI空间配准",
+    "en": "No activated voxels cover cortical sources at the threshold |t| ≥ {{0}}. Lower the statistical threshold or check the MNI registration."
+  },
+  "head_profile_circumference_range": {
+    "source": "头围须在 460–680 mm（46–68 cm）合理生理范围内",
+    "en": "The head circumference must be within the physiological range of 460–680 mm (46–68 cm)"
+  },
+  "head_profile_ci_range": {
+    "source": "头长宽指数（CI）须在 65–95 合理解剖范围内",
+    "en": "The cephalic index (CI) must be within the anatomical range of 65–95"
+  },
+  "head_profile_layout_required": {
+    "source": "请先选择或导入至少一套电极布局",
+    "en": "Select or import at least one electrode layout first"
+  },
+  "photo_calibration_front_crown_below": {
+    "source": "正视图中颅顶最高点须位于双耳屏连线上方，请检查正视图标志点",
+    "en": "In the front photo the crown must lie above the line between the tragi. Check the front photo's landmarks."
+  },
+  "photo_calibration_side_crown_below": {
+    "source": "侧视图中颅顶最高点须位于耳屏上方，请检查侧视图标志点",
+    "en": "In the side photo the crown must lie above the tragus. Check the side photo's landmarks."
+  },
+  "photo_read_failed": {
+    "source": "照片文件读取失败",
+    "en": "The photo file could not be read"
+  },
+  "hardware_sizing_points_required": {
+    "source": "硬件尺码与公差分析至少需要2个电极坐标",
+    "en": "Hardware sizing and tolerance analysis needs at least 2 electrode coordinates"
+  },
+  "experiment_history_step": {
+    "source": "步数",
+    "en": "Step"
+  },
   "scenario_personalize_053": {
     "source": "场景参考线 τ",
     "en": "Scenario reference line τ"

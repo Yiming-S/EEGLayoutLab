@@ -23,6 +23,8 @@ import {
 } from '../lib/fmri-prior.ts';
 import {
   ERNIE_CRANIAL_FRAME,
+  PHOTO_FRONT_CROWN_BELOW_TRAGI,
+  PHOTO_SIDE_CROWN_BELOW_TRAGUS,
   SUBJECT_HEAD_PRESETS,
   calibrateFromPhotoLandmarks,
   dimensionsFromCircumferenceAndCi,
@@ -36,6 +38,10 @@ import {
   exportHardwareCadCsv,
   exportHardwareCadJson,
 } from '../lib/hardware-sizing.ts';
+import { ERNIE_MNI_MAPPING } from '../lib/ernie-mni.ts';
+import { layoutPageCoordinates, savedLayoutNames } from '../lib/layout-exports.ts';
+import { oneRecordPerLayout } from '../lib/layout-page.ts';
+import { parseBoundedNumber } from '../lib/number-draft.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const modules = new Map();
@@ -257,4 +263,60 @@ await test('upgraded DataPriorPicker, HeadPhotoPersonalizer, and HardwareSizingP
       }
     }
   }
+});
+
+await test('number fields keep partial text, photo crowns stay above the tragi, a NIfTI map re-thresholds and pickers list each layout once', () => {
+  // A field keeps text that is no value yet and keeps its last value (NumberDraftInput).
+  const seed = { min: 0, max: 9999, integer: true }, threshold = { min: 0.1, max: 15 }, tape = { min: 480, max: 650 };
+  for (const text of ['', ' ', '-', '1.5', '10000']) assert.equal(parseBoundedNumber(text, seed), null, text);
+  assert.equal(parseBoundedNumber('0', seed), 0);
+  assert.equal(parseBoundedNumber('42', seed), 42);
+  for (const text of ['0', '0.', '16']) assert.equal(parseBoundedNumber(text, threshold), null, text);
+  assert.equal(parseBoundedNumber('0.5', threshold), 0.5);
+  assert.equal(parseBoundedNumber('5', tape), null);
+  assert.equal(parseBoundedNumber(' 560 ', tape), 560);
+  const { NumberDraftInput } = loadUI('components/number-draft-input.tsx');
+  const field = renderToStaticMarkup(React.createElement(NumberDraftInput, { value: 585, min: 480, max: 650, onCommit() {} }));
+  assert.match(field, /type="number"/);
+  assert.match(field, /value="585"/);
+  assert.doesNotMatch(field, /aria-invalid/);
+
+  // A crown marked below the tragi (a swapped mark, an upside-down photo) is reported; upright marks still solve.
+  const front = { leftTragus: [0.24, 0.6], rightTragus: [0.76, 0.6], vertexTop: [0.5, 0.16] };
+  const side = { nasion: [0.16, 0.54], inion: [0.84, 0.58], tragus: [0.5, 0.6], vertexTop: [0.5, 0.12] };
+  assert.ok(calibrateFromPhotoLandmarks(front, side, 582).cephalicIndex > 0);
+  assert.throws(() => calibrateFromPhotoLandmarks({ ...front, vertexTop: [0.5, 0.9] }, side, 582), { message: PHOTO_FRONT_CROWN_BELOW_TRAGI });
+  assert.throws(() => calibrateFromPhotoLandmarks(front, { ...side, vertexTop: [0.5, 0.95] }, 582), { message: PHOTO_SIDE_CROWN_BELOW_TRAGUS });
+
+  // The kept NIfTI buffer maps again at another threshold (DataPriorPicker): unchanged, with fewer active sources at a
+  // higher threshold, and a threshold above every peak is reported.
+  const nifti = buildSyntheticFmriNifti(parseFmriPeakTable('L_V1,-12,-88,2,6.5,18\nR_V1,14,-86,4,6.2,18'));
+  const low = niftiVolumeToDataPrior(nifti, { statThreshold: 1.5 }), high = niftiVolumeToDataPrior(nifti, { statThreshold: 5 });
+  assert.equal(high.summary.threshold, 5);
+  assert.ok(high.summary.activeSources < low.summary.activeSources, `${high.summary.activeSources} < ${low.summary.activeSources}`);
+  assert.throws(() => niftiVolumeToDataPrior(nifti, { statThreshold: 15 }), /未检测到覆盖皮层源的激活体素/);
+  assert.deepEqual(niftiVolumeToDataPrior(nifti, { statThreshold: 1.5 }), low);
+
+  // The layout pickers list every layout once, by its nominal evaluation, in the library's order.
+  const summary = (id, key, extra = {}) => ({ id, status: 'completed', dataset_id: 'design_evaluation', layout_key: key, ...extra });
+  const records = [
+    summary('a-robust', 'A', { robustness: { protocol: 'standard/2' } }), summary('b', 'B'), summary('a', 'A'),
+    ...Array.from({ length: 40 }, (_, i) => summary(`many-${i}`, `K${i}`)), summary('unkeyed', undefined),
+  ];
+  const rows = oneRecordPerLayout(records);
+  assert.deepEqual(rows.slice(0, 3).map((row) => row.id), ['a', 'b', 'many-0']);
+  assert.equal(rows.length, 43);
+  assert.equal(rows.at(-1).id, 'unkeyed');
+
+  // A saved layout of 8 to 63 points is named as its page names it; a 64-point one without names keeps none.
+  const cap = new Map(ERNIE_MNI_MAPPING.labels.positions_mm.map((row) => [String(row[0]), [Number(row[1]), Number(row[2]), Number(row[3])]]));
+  const reference = ERNIE_MNI_MAPPING.golden.standard64.xyz_mm;
+  const saved = (xyzMm, regionIndices) => ({ id: 'r', dataset_id: 'cache', status: 'completed', label: 'saved', mode: 'preset', region_count: 2,
+    request: { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['PL', 'PR'], electrode_count: xyzMm.length },
+    layout: { id: 'l', xyzMm, regionIndices, referenceXyzMm: reference } });
+  const k8 = saved(['Fp1', 'Fp2', 'F3', 'F4', 'P3', 'P4', 'O1', 'O2'].map((label) => cap.get(label)), [0, 0, 0, 0, 1, 1, 1, 1]);
+  const names = savedLayoutNames(k8);
+  assert.equal(names?.length, 8);
+  assert.deepEqual(names, layoutPageCoordinates(k8).electrode_names);
+  assert.equal(savedLayoutNames(saved(reference, reference.map((_, i) => Number(i >= 32)))), undefined);
 });

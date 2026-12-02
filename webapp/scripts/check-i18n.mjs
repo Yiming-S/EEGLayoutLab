@@ -867,3 +867,19 @@ void test('Pareto objective labels and the coordinate result line carry no trail
   assert.equal(translateText('重建保留率', 'en'), 'Reconstruction retention');
   assert.equal(translateText('重建保留率 ', 'en'), 'Reconstruction retention ');
 });
+
+void test('fMRI prior, head personalization, photo and hardware sizing messages render in English', () => {
+  // What these files throw or show as an error (12 for each interpolated value), and the photo crown guards: a phrase
+  // replacement alone left them mixed ("皮RankSource", "electrodesLayout", "照片文件Failed to load").
+  const messages = [];
+  for (const file of ['lib/fmri-prior.ts', 'lib/head-personalization.ts', 'lib/hardware-sizing.ts', 'features/data/data-prior-picker.tsx',
+    'features/personalize/head-photo-personalizer.tsx']) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    for (const [, quote, literal] of text.matchAll(/(?:new Error\(|setError\(|setPhotoError\(|e\.message : |_ERROR = |_CROWN_BELOW_\w+ = )(['`])((?:(?!\1).)*)\1/g))
+      if (/[\u3400-\u9fff]/.test(literal)) messages.push(quote === '`' ? literal.replace(/\$\{[^}]*\}/g, '12') : literal);
+  }
+  assert.ok(messages.length >= 30, String(messages.length));
+  for (const message of messages) assert.doesNotMatch(translateText(message, 'en'), /[\u3400-\u9fff]|\{\{\d/, message);
+  // The training history's step tooltip ("步数 12" read " steps数 12").
+  assert.equal(translateText('步数', 'en'), 'Step');
+});

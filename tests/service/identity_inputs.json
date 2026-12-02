@@ -23,7 +23,7 @@
   "src/compact_eeg/forward_pilot.py": "2c2e3f5e6984e4ca0e9d25677c25daa56bf128e2ca2cd08c54101589d434c5e8",
   "src/compact_eeg/inverse_pilot.py": "416f3303ae0e2456958531f6c3ad6fa7cc5face34ea9dce8f8522e5dc33c51a4",
   "src/compact_eeg/layout_search_metrics.py": "d7a50ebfbbb4a0a9a5ac6dea5ac170aa21bcdab3bd55320a8fa8c5cd803a3bce",
-  "src/compact_eeg/local_radius_compute.py": "0dabec1c0745bea41f88a57d4d09ef85cc20f0e5c4c58392c7c1d3004d9778bb",
+  "src/compact_eeg/local_radius_compute.py": "20f2fe27e0126a26be58f3d1fbb9469db918b3ebc9521c3eb455161dfc3fe5dd",
   "src/compact_eeg/metrics.py": "adaa94e1a33573b9ab9895d0ea6b74c12604c343deaa8ee2f0051c009988ebbb",
   "src/compact_eeg/multiregion_geometry.py": "e5bd85280b47d1c99e112dc4790f030bc9f9da41d7832f104166684492cb7bc3",
   "src/compact_eeg/multiregion_search.py": "c8da6fb9bc3b463f46db5baf562edf0029c7c44df435602a9f5019ad5f16f6fe",

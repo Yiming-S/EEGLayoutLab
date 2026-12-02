@@ -69,6 +69,9 @@ export function groupByLayout(records: SavedSummary[]) {
   return rows.map(group => group.sort(byCondition));
 }
 
+/** One entry per layout for a layout picker: each layout's nominal evaluation first (`groupByLayout`), none left out. */
+export const oneRecordPerLayout = (records: SavedSummary[]) => groupByLayout(records).map(group => group[0]);
+
 /**
  * The conditions of one evaluation, one label each: protocol, electrodes, spacing and seed index (plan 0005 slices 9
  * and 12), allocation, noise, non-default conditions, robustness.

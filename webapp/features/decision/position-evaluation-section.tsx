@@ -9,6 +9,7 @@ import {
   noiseModelLabel,
   NOISE_MODEL_PRESETS,
 } from '../../contracts/scientific-options.mjs';
+import { NumberDraftInput } from '@/components/number-draft-input';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { SpacingControl } from '@/components/spacing-control';
 import { Button } from '@/components/ui/button';
@@ -335,16 +336,13 @@ export function PositionEvaluationSection({
             )}
             <label className="lab-label">
               {tx('随机种子')}
-              <input
-                type="number"
+              <NumberDraftInput
                 className="lab-select mt-2 font-mono tabular-nums"
                 min={0}
                 max={9999}
+                integer
                 value={seed}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  if (Number.isInteger(n) && n >= 0 && n <= 9999) setSeed(n);
-                }}
+                onCommit={setSeed}
               />
             </label>
           </div>

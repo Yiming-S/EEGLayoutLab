@@ -1,7 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { FilePicker } from '@/components/ui/file-picker';
+import { NumberDraftInput } from '@/components/number-draft-input';
 import { Button } from '@/components/ui/button';
 import { dataPriorLabel } from '../../contracts/scientific-options.mjs';
 import {
@@ -25,6 +26,12 @@ import { cn } from '@/lib/utils';
 
 const fixed = (value: number, digits = 2) => value.toFixed(digits);
 const NIFTI_MAX_BYTES = 64 * 1024 * 1024;
+/** How long the threshold field rests before a loaded NIfTI map is projected again at its threshold. */
+const REMAP_DELAY_MS = 300;
+const samePrior = (a: DataPrior | null, b: DataPrior | null) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+
+/** A loaded NIfTI statistical map, kept so a new threshold projects it again; `threshold` is the one `prior` used. */
+type LoadedNifti = { buffer: ArrayBuffer; title: string; source: string; prior: DataPrior; threshold: number };
 const SAMPLE_MNI_PEAKS =
   '# label, x_mm, y_mm, z_mm, t_stat, fwhm_mm\nL_V1,-12,-88,2,6.4,18\nR_V1,14,-86,4,6.1,18\nR_SPL,24,-56,54,3.8,20';
 
@@ -59,8 +66,31 @@ export function DataPriorPicker({
     null,
   );
   const [statThreshold, setStatThreshold] = useState(2.0);
+  const [nifti, setNifti] = useState<LoadedNifti | null>(null);
   const [peakText, setPeakText] = useState(SAMPLE_MNI_PEAKS);
   const [error, setError] = useState('');
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+
+  // While the shown prior is a loaded NIfTI map's, a new threshold projects the map again once the field rests. A
+  // threshold that leaves no active source is reported and the prior (and its summary's threshold) stays.
+  const niftiShown = !!nifti && samePrior(nifti.prior, value);
+  useEffect(() => {
+    if (!nifti || !niftiShown || statThreshold === nifti.threshold) return;
+    const timer = setTimeout(() => {
+      try {
+        const mapped = niftiVolumeToDataPrior(nifti.buffer, { statThreshold, title: nifti.title });
+        setNifti({ ...nifti, prior: mapped.prior, threshold: statThreshold });
+        setFmriInfo({ value: mapped.prior, summary: mapped.summary });
+        onChangeRef.current(mapped.prior, nifti.source);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'fMRI图像解析失败');
+      }
+    }, REMAP_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [nifti, niftiShown, statThreshold]);
 
   const shown =
     details && value && JSON.stringify(details.value) === JSON.stringify(value)
@@ -79,6 +109,7 @@ export function DataPriorPicker({
       const read = readDataPriorFile(await file.text());
       setDetails(read);
       setFmriInfo(null);
+      setNifti(null);
       onChange(read.value, file.name);
     } catch (e) {
       setError(e instanceof Error ? e.message : '数据先验文件无法读取');
@@ -95,9 +126,11 @@ export function DataPriorPicker({
         statThreshold,
         title: file.name,
       });
+      const source = `fMRI: ${file.name}`;
       setDetails(null);
       setFmriInfo({ value: mapped.prior, summary: mapped.summary });
-      onChange(mapped.prior, `fMRI: ${file.name}`);
+      setNifti({ buffer, title: file.name, source, prior: mapped.prior, threshold: statThreshold });
+      onChange(mapped.prior, source);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'fMRI图像解析失败');
     }
@@ -110,6 +143,7 @@ export function DataPriorPicker({
       const mapped = projectMniPeaksToDataPrior(peaks);
       setDetails(null);
       setFmriInfo({ value: mapped.prior, summary: mapped.summary });
+      setNifti(null);
       onChange(mapped.prior, `fMRI MNI (${peaks.length})`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'MNI峰值解析失败');
@@ -121,13 +155,13 @@ export function DataPriorPicker({
     try {
       const peaks = parseFmriPeakTable(SAMPLE_MNI_PEAKS);
       const buffer = buildSyntheticFmriNifti(peaks);
-      const mapped = niftiVolumeToDataPrior(buffer, {
-        statThreshold,
-        title: 'demo_visual_parietal_tstat.nii',
-      });
+      const title = 'demo_visual_parietal_tstat.nii';
+      const mapped = niftiVolumeToDataPrior(buffer, { statThreshold, title });
+      const source = `fMRI: ${title}`;
       setDetails(null);
       setFmriInfo({ value: mapped.prior, summary: mapped.summary });
-      onChange(mapped.prior, 'fMRI: demo_visual_parietal_tstat.nii');
+      setNifti({ buffer, title, source, prior: mapped.prior, threshold: statThreshold });
+      onChange(mapped.prior, source);
     } catch (e) {
       setError(e instanceof Error ? e.message : '合成fMRI示例加载失败');
     }
@@ -197,6 +231,7 @@ export function DataPriorPicker({
                     setError('');
                     setDetails(null);
                     setFmriInfo(null);
+                    setNifti(null);
                     onChange(active ? null : preset.prior, active ? '' : preset.id);
                   }}
                   className={cn(
@@ -244,17 +279,16 @@ export function DataPriorPicker({
                 {tx('统计量阈值 |t| ≥')}{' '}
                 <span className="font-mono tabular-nums">{statThreshold.toFixed(1)}</span>
               </span>
-              <input
-                type="number"
+              <NumberDraftInput
                 aria-label={tx('统计量阈值 |t| ≥')}
                 min={0.1}
                 max={15}
                 step={0.5}
                 disabled={disabled}
                 value={statThreshold}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  if (Number.isFinite(n) && n >= 0.1 && n <= 15) setStatThreshold(n);
+                onCommit={(n) => {
+                  setStatThreshold(n);
+                  setError('');
                 }}
                 className="lab-input mt-1 h-9 w-28 font-mono text-xs tabular-nums"
               />
@@ -359,7 +393,10 @@ export function DataPriorPicker({
                 variant="outline"
                 size="xs"
                 disabled={disabled}
-                onClick={() => onChange(null)}
+                onClick={() => {
+                  setNifti(null);
+                  onChange(null);
+                }}
               >
                 {tx('恢复均匀先验')}
               </Button>

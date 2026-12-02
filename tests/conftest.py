@@ -12,6 +12,8 @@ DATA_TESTS = {
     "test_real_catalog_and_existing_bank_cli",
     "test_real_fallback_deadline_in_the_one_request_worker",
     "test_real_fallback_deadline_in_the_serving_worker",
+    "test_real_final_deadline_checks_in_the_one_request_worker",
+    "test_real_final_deadline_checks_in_the_serving_worker",
 }
 NATIVE_TESTS = {
     "test_four_tetrahedra_continuous_electrodes_and_fallback",

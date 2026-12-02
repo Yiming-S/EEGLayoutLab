@@ -361,7 +361,7 @@ export function ExperimentHistory({ recordId }: { recordId: string }) {
                                 Number(v).toPrecision(5),
                                 tx('搜索目标值'),
                               ]}
-                              labelFormatter={(step) => tx(`步数 ${step}`)}
+                              labelFormatter={(step) => `${tx('步数')} ${step}`}
                             />
                             {initialVal != null && Number.isFinite(initialVal) && (
                               <ReferenceLine

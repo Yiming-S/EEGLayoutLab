@@ -4,10 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import { FilePicker } from '@/components/ui/file-picker';
+import { NumberDraftInput } from '@/components/number-draft-input';
 import { apiJson } from '@/client/task-client';
 import { ERNIE_MNI_MAPPING, type Point } from '@/lib/ernie-mni';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { layoutSpacingMm, tryExportDesign, validateDesign, type ElectrodeDesign } from '@/lib/design-decision';
+import { savedLayoutNames } from '@/lib/layout-exports';
+import { oneRecordPerLayout } from '@/lib/layout-page';
 import type { SavedRecord, SavedSummary } from '@/lib/local-library';
 import { DEFAULT_SPACING_MM, type SpacingMm } from '@/lib/spacing';
 import {
@@ -104,13 +107,35 @@ function downloadTextDataUrl(filename: string, content: string, mime: string) {
   anchor.click();
 }
 
+const PHOTO_READ_ERROR = '照片文件读取失败';
+
 function readImageDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(new Error('照片文件读取失败'));
+    reader.onerror = () => reject(new Error(PHOTO_READ_ERROR));
     reader.readAsDataURL(file);
   });
+}
+
+/**
+ * A photo picker's change: the chosen image, read in the browser; a failed read is reported. The input is emptied
+ * first, so choosing the same file again (after a failed read, or to redo its landmarks) is a change again.
+ */
+async function pickPhoto(
+  event: { target: HTMLInputElement },
+  onPhoto: (dataUrl: string) => void,
+  onError: (message: string) => void,
+) {
+  const input = event.target;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    onPhoto(await readImageDataUrl(file));
+  } catch (error) {
+    onError(error instanceof Error ? error.message : PHOTO_READ_ERROR);
+  }
 }
 
 export function HeadPhotoPersonalizer({
@@ -154,8 +179,11 @@ export function HeadPhotoPersonalizer({
     const ctrl = new AbortController();
     readLibrary({ signal: ctrl.signal })
       .then((res) => {
-        // An evaluation on another head is no source: its coordinates are the Ernie design it evaluated.
-        setLibrary(res.records.filter((r) => r.status === 'completed' && !r.evaluation_condition?.head_id));
+        // An evaluation on another head is no source: its coordinates are the Ernie design it evaluated. Each layout is
+        // listed once, by its nominal evaluation.
+        setLibrary(
+          oneRecordPerLayout(res.records.filter((r) => r.status === 'completed' && !r.evaluation_condition?.head_id)),
+        );
         setLibraryState('ready');
       })
       .catch(() => {
@@ -204,7 +232,7 @@ export function HeadPhotoPersonalizer({
       xyzMm: loadedRecord.layout.xyzMm as Point[],
       regionIndices:
         loadedRecord.layout.regionIndices ?? loadedRecord.layout.xyzMm.map(() => 0),
-      electrodeNames: undefined,
+      electrodeNames: savedLayoutNames(loadedRecord),
     };
   }, [recordId, importedSource, libraryState, loadedRecord, locale]);
   // The layout the nearest-heads panel evaluates: the source itself as a design, never its geometric fit, at its own
@@ -349,7 +377,7 @@ export function HeadPhotoPersonalizer({
                   {importedDesign.xyz_mm.length} {tx('电极')})
                 </option>
               )}
-              {library.slice(0, 30).map((rec) => (
+              {library.map((rec) => (
                 <option key={rec.id} value={rec.id}>
                   {localizedRecordTitle(rec, locale)}
                 </option>
@@ -477,13 +505,18 @@ export function HeadPhotoPersonalizer({
                     <FilePicker
                       accept="image/*"
                       buttonLabel="选择正视图"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        setFrontImg(await readImageDataUrl(f));
-                        setPlacedFront(new Set());
-                        setPhotoSolved(false);
-                      }}
+                      onChange={(e) =>
+                        void pickPhoto(
+                          e,
+                          (image) => {
+                            setFrontImg(image);
+                            setPlacedFront(new Set());
+                            setPhotoSolved(false);
+                            setPhotoError('');
+                          },
+                          setPhotoError,
+                        )
+                      }
                     />
                   </div>
                   <div className="flex flex-wrap gap-1">
@@ -554,13 +587,18 @@ export function HeadPhotoPersonalizer({
                     <FilePicker
                       accept="image/*"
                       buttonLabel="选择侧视图"
-                      onChange={async (e) => {
-                        const f = e.target.files?.[0];
-                        if (!f) return;
-                        setSideImg(await readImageDataUrl(f));
-                        setPlacedSide(new Set());
-                        setPhotoSolved(false);
-                      }}
+                      onChange={(e) =>
+                        void pickPhoto(
+                          e,
+                          (image) => {
+                            setSideImg(image);
+                            setPlacedSide(new Set());
+                            setPhotoSolved(false);
+                            setPhotoError('');
+                          },
+                          setPhotoError,
+                        )
+                      }
                     />
                   </div>
                   <div className="flex flex-wrap gap-1">
@@ -629,14 +667,11 @@ export function HeadPhotoPersonalizer({
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <label className="lab-label text-xs">
                   {tx('卷尺实测水平头围基准（mm）')}
-                  <input
-                    type="number"
+                  <NumberDraftInput
                     min={480}
                     max={650}
                     value={circumferenceMm}
-                    onChange={(e) => {
-                      const n = Number(e.target.value);
-                      if (!Number.isFinite(n) || n < 480 || n > 650) return;
+                    onCommit={(n) => {
                       setCircumferenceMm(n);
                       setPhotoSolved(false);
                     }}

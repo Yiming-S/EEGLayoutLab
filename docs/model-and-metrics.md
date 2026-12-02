@@ -392,7 +392,7 @@ Acceptance in the application uses model-conditional point estimates. It applies
 
 ## Worked example
 
-This example uses one fixed record, independent of the current configuration: record `d474e3b2006437767104367a8860d792e0b942963d08594ced8c82d96a2d722d`, saved on 2026-09-08 by `strict-radius-local/2`, an earlier version of the radius search than the current `strict-radius-local/9-exact-construction-fallback`. It is a bilateral near-postauricular layout with 32 electrodes per side, a 25 mm radius cap per region and a 4 mm minimum straight-line spacing. It was scored on the single Ernie head at a nominal standard64 SNR of 20 dB. The numbers are excerpted in [`retention-example.json`](../webapp/public/data/retention-example.json).
+This example uses one fixed record, independent of the current configuration: record `d474e3b2006437767104367a8860d792e0b942963d08594ced8c82d96a2d722d`, saved on 2026-09-08 by `strict-radius-local/2`, an earlier version of the radius search than the current `strict-radius-local/10-final-deadline-check`. It is a bilateral near-postauricular layout with 32 electrodes per side, a 25 mm radius cap per region and a 4 mm minimum straight-line spacing. It was scored on the single Ernie head at a nominal standard64 SNR of 20 dB. The numbers are excerpted in [`retention-example.json`](../webapp/public/data/retention-example.json).
 
 | Quantity | Standard64 | Example layout |
 | --- | --- | --- |

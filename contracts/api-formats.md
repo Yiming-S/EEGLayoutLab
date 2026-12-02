@@ -453,8 +453,9 @@ ended the search, whether the run's time limit did, and that limit in seconds.
 scored_layout: 800}` in place of `soft_deadline_seconds: 135.0` (since the
 exact-construction fallback, also `exact_construction_nodes: 5000000` and
 `exact_construction_max_rows: 4000`),
-`provenance.algorithm_version` is `strict-radius-local/9-exact-construction-fallback`
-(`strict-radius-local/8-work-budget` before the fallback), and
+`provenance.algorithm_version` is `strict-radius-local/10-final-deadline-check`
+(`strict-radius-local/9-exact-construction-fallback` for the fallback's first
+version, `strict-radius-local/8-work-budget` before the fallback), and
 `provenance.code_sha256` lists the files of the radius code identity:
 `jobs.radius.CODE_FILES` and the 16 modules of `jobs.identity.RADIUS_WORKER_CODE`
 (which add `src/compact_eeg/__init__.py` and `protocol.py` and leave out
@@ -484,7 +485,11 @@ optimizer), `rejected` (`status` `rejected_by_production_validator`, with
 `validator_error`), `exhausted` or `insufficient` (no layout in that tuple),
 `too_large` (its regions hold more than `exact_construction_max_rows` candidates;
 not searched), `node_budget` or `stopped` (the node budget, the work budget or the
-time limit ended it). `diagnostics.exact_fallback` sums it up: `{combinations,
+time limit ended it; since 10 the stop is also read after the spacing table's
+last block and when a search ends without a layout, so a tuple whose search ran
+past the limit is `stopped`, never `exhausted`). Before its verdict the fallback
+reads the stop once more: a run past the limit then has `stopped_by` `time_limit`
+and `search_stop.deadline_reached` `true`, whatever layouts it found. `diagnostics.exact_fallback` sums it up: `{combinations,
 searched, proven_empty, not_searched_too_large, layouts_found,
 rejected_by_validator, nodes, node_budget, stopped_by, center_tuples_exhaustive,
 orderings_covered, infeasibility_certified, result}`, where `stopped_by` is
@@ -504,15 +509,23 @@ keeps `在当前候选网格、{s}mm间距和有限搜索预算内，未构造�
 and `本次搜索预算内未构造出{K}点布局`. The proof covers the candidate grid only.
 
 A lookup of a radius request whose current record is missing or no valid result
-reads the request's record of the previous search version
-(`jobs.radius.PREVIOUS_SEARCH`: `strict-radius-local/8-work-budget`, read only
-while the search module is this release's) when that record is a valid, uncut,
-`completed` result of that version, under the identity that differs only in
+reads the request's record of a previous search version
+(`jobs.radius.PREVIOUS_SEARCH`: `strict-radius-local/9-exact-construction-fallback`,
+then `strict-radius-local/8-work-budget`, read only while the search module is
+this release's) when that record is a valid, uncut, `completed` result of that
+version, under the identity that differs only in
 `provenance.code_sha256["src/compact_eeg/local_radius_compute.py"]`. The hit is
 the old record as it is (its key, layout id, bytes and provenance), the library
 lists it with `compatible: true`, and nothing is written. A previous record
 without a layout, cut by the time limit or failing the checks of `readCache`
 never answers.
+
+The input check of a radius hit (`InputIntegrity.verify`) hashes the bank
+pointer, bank, candidates and report, and, for `strict-radius-local/3` results
+and the versions in `jobs.integrity.MASK_CHECKED_VERSIONS` (8, 9 and 10), the
+surface mask that `results/v2/current_surface_admissibility.json` names: a mask
+whose bytes no longer have the recorded `surface_admissibility_sha256` refuses
+the hit, though the pointer, and so the key, is unchanged.
 
 A result whose `diagnostics.search_stop.deadline_reached` is `true` was cut by
 the time limit and depends on the machine's speed. Its job ends `completed` or

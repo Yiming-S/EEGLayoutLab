@@ -1,17 +1,23 @@
 """0.3.0's exact-construction fallback through the Python service.
 
-- The previous search version's successes (``jobs.radius.PREVIOUS_SEARCH``): a lookup, a submission, the queue's
-  adapter, a sweep's expansion and the library's ``compatible`` read a valid, uncut, successful record of the previous
-  version under its own key (``RadiusCache.stored_identity_for``, ``record_is_current``) while no valid record of the
-  current key exists, without a worker and without writing; a previous record without a layout, cut by the time limit,
-  damaged or of another version or digest never answers, and the request is computed under the current key; another
-  request, another code file, other forward inputs or another search module never read one.
-- ``PREVIOUS_SEARCH`` names the search module of commit 32203ad and the one in this tree.
+- The previous search versions' successes (``jobs.radius.PREVIOUS_SEARCH``: 9, then 8): a lookup, a submission, the
+  queue's adapter, a sweep's expansion and the library's ``compatible`` read a valid, uncut, successful record of a
+  previous version under its own key (``RadiusCache.stored_identity_for``, ``record_is_current``) while no valid
+  record of the current key exists, without a worker and without writing, 9's before 8's; a previous record without a
+  layout (a 9 proof whose deadline went unflagged included), cut by the time limit, damaged, of another version or
+  digest, or of one version under the other's key never answers, and the request is computed under the current key;
+  another request, another code file, other forward inputs or another search module never read one.
+- ``PREVIOUS_SEARCH`` names the search modules of commits 2152d0c and 32203ad and the one in this tree.
+- The surface mask: rewritten in place behind an unchanged admission pointer, it refuses the hit of an 8, a 9 and a
+  current record alike (and the library marks them incompatible), and its original bytes make them hits again; the
+  input check reads it for 3, 8, 9 and 10, and every version a lookup reads is one of them.
 - A result without a layout says whether the search proved that none exists on the candidate grid; the job's message
   says so.
 - Real Ernie searches (scientific data bundle): the fallback stopped by the run's deadline in the one-request and the
   serving worker, before it found a layout and after, gives a cut result that the service keeps in ``job.json`` and
-  never publishes; the same request without a deadline completes through the fallback and is published.
+  never publishes; the same request without a deadline completes through the fallback and is published. At the 30 s
+  limit, a deadline passed in the last spacing-table block or the last short depth-first stretch of a request the
+  fallback proves infeasible gives a cut ``no_layout`` without a proof, never published or found by a lookup.
 """
 from __future__ import annotations
 
@@ -31,11 +37,12 @@ from schema_parity_support import require
 require('pydantic')
 
 from eeglayoutlab.jobs.identity import IdentityError  # noqa: E402
-from eeglayoutlab.jobs.integrity import InputIntegrity  # noqa: E402
+from eeglayoutlab.jobs.integrity import MASK_CHECKED_VERSIONS, InputIntegrity  # noqa: E402
 from eeglayoutlab.jobs.kinds import DEADLINE_MESSAGE, deadline_flagged, local_compute_adapter  # noqa: E402
 from eeglayoutlab.jobs.library import Library  # noqa: E402
 from eeglayoutlab.jobs.radius import (  # noqa: E402
-    PREVIOUS_SEARCH, SEARCH_CODE, RadiusCache, code_identity, normalize_request, previous_success, submitted_request,
+    PREVIOUS_SEARCH, SEARCH_CODE, RadiusCache, code_identity, normalize_request, previous_success, previous_version,
+    submitted_request,
 )
 from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
@@ -46,9 +53,13 @@ from .library_support import radius_result, write, write_cache  # noqa: E402
 from .radius_support import OTHER, REQUEST, Spawner, code_root, make_jobs, result_for, until  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-OLD_VERSION = 'strict-radius-local/8-work-budget'
-OLD_SHA = hashlib.sha256(b'the previous search module').hexdigest()
+V8 = 'strict-radius-local/8-work-budget'
+V9 = 'strict-radius-local/9-exact-construction-fallback'
+CURRENT_VERSION = 'strict-radius-local/10-final-deadline-check'
+# Stand-in search-module digests of the two previous versions on a code root.
+DIGESTS = {V9: hashlib.sha256(b'search module 9').hexdigest(), V8: hashlib.sha256(b'search module 8').hexdigest()}
 FINISHED = '2026-11-30T12:00:00Z'
+MASK = 'data/admission.npz'  # library_support.forward_inputs' surface mask
 
 
 def run(coroutine):
@@ -60,29 +71,37 @@ def cache_file(root: Path, key: str) -> Path:
 
 
 def compat_jobs(root: Path, spawner=None, **options):
-    """``RadiusJobs`` on a code root whose search module is the supported current one, with the input check on."""
-    provenance = code_root(root)
+    """``RadiusJobs`` on a code root whose search module is the supported current one (results of this tree's
+    version), 9 and 8 its previous versions, with the input check on."""
+    provenance = {**code_root(root), 'algorithm_version': CURRENT_VERSION}
     code = provenance['code_sha256']
     inputs = InputIntegrity(str(root))
     jobs = make_jobs(root, spawner if spawner is not None else Spawner(), get_identity=lambda: code_identity(str(root)),
                      verify_inputs=lambda result: inputs.verify(result['provenance']), **options)
-    jobs.previous_search = {'algorithm_version': OLD_VERSION, 'previous_sha256': OLD_SHA,
-                            'current_sha256': code[SEARCH_CODE]}
+    jobs.previous_search = {'current_sha256': code[SEARCH_CODE],
+                            'versions': tuple({'algorithm_version': name, 'sha256': digest}
+                                              for name, digest in DIGESTS.items())}
     return jobs, provenance
 
 
-def old_provenance(provenance: dict, **members) -> dict:
-    return {**provenance, 'algorithm_version': OLD_VERSION,
-            'code_sha256': {**provenance['code_sha256'], SEARCH_CODE: OLD_SHA}, **members}
+def old_provenance(provenance: dict, version: str = V8, **members) -> dict:
+    return {**provenance, 'algorithm_version': version,
+            'code_sha256': {**provenance['code_sha256'], SEARCH_CODE: DIGESTS[version]}, **members}
 
 
-def write_old(root: Path, jobs, provenance: dict, request: dict = REQUEST, status: str = 'completed'
-              ) -> tuple[str, Path, bytes]:
-    """A previous-version record of ``request`` under the key that version gave it; returns the key, file, bytes."""
+def old_key(jobs, request: dict, version: str = V8) -> str:
+    """The key ``version`` gave ``request`` (``previous_identities_for``)."""
+    return next(pair[1] for entry, pair in jobs.previous_identities_for(normalize_request(request))
+                if entry['algorithm_version'] == version)
+
+
+def write_old(root: Path, jobs, provenance: dict, request: dict = REQUEST, status: str = 'completed',
+              version: str = V8) -> tuple[str, Path, bytes]:
+    """A record of ``version`` for ``request`` under the key that version gave it; returns the key, file, bytes."""
     canonical = normalize_request(request)
-    key = jobs.previous_identity_for(canonical)[1]
-    file = write_cache(root, key, canonical, radius_result(canonical, old_provenance(provenance), status=status),
-                       FINISHED)
+    key = old_key(jobs, canonical, version)
+    file = write_cache(root, key, canonical, radius_result(canonical, old_provenance(provenance, version),
+                                                           status=status), FINISHED)
     return key, file, file.read_bytes()
 
 
@@ -90,28 +109,33 @@ def current_result(provenance: dict, request: dict = REQUEST) -> dict:
     return radius_result(request, provenance)
 
 
-# --- The previous version's successes ----------------------------------------------------------------------------
+# --- The previous versions' successes ---------------------------------------------------------------------------
 
-def test_previous_search_names_commit_32203ad_and_this_tree():
-    assert PREVIOUS_SEARCH['algorithm_version'] == OLD_VERSION
+def test_previous_search_names_commits_2152d0c_and_32203ad_and_this_tree():
     module = ROOT / SEARCH_CODE
     assert PREVIOUS_SEARCH['current_sha256'] == hashlib.sha256(module.read_bytes()).hexdigest()
-    assert 'ALGORITHM_VERSION = "strict-radius-local/9-exact-construction-fallback"' in module.read_text()
-    try:
-        old = subprocess.run(['git', 'show', f'32203ad:{SEARCH_CODE}'], cwd=ROOT, capture_output=True, check=True).stdout
-    except (OSError, subprocess.CalledProcessError):
-        pytest.skip('commit 32203ad is not in this tree')
-    assert hashlib.sha256(old).hexdigest() == PREVIOUS_SEARCH['previous_sha256']
-    assert f'ALGORITHM_VERSION = "{OLD_VERSION}"'.encode() in old
+    assert f'ALGORITHM_VERSION = "{CURRENT_VERSION}"' in module.read_text()
+    assert [entry['algorithm_version'] for entry in PREVIOUS_SEARCH['versions']] == [V9, V8]
+    # Every version a lookup reads has its surface mask checked (InputIntegrity.verify).
+    assert {CURRENT_VERSION, V9, V8} <= set(MASK_CHECKED_VERSIONS)
+    for commit, entry in zip(('2152d0c', '32203ad'), PREVIOUS_SEARCH['versions']):
+        try:
+            old = subprocess.run(['git', 'show', f'{commit}:{SEARCH_CODE}'], cwd=ROOT, capture_output=True,
+                                 check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            pytest.skip(f'commit {commit} is not in this tree')
+        assert hashlib.sha256(old).hexdigest() == entry['sha256']
+        assert f'ALGORITHM_VERSION = "{entry["algorithm_version"]}"'.encode() in old
 
 
-def test_an_old_success_is_read_under_its_own_key_without_a_worker(tmp_path):
+@pytest.mark.parametrize('version', [V9, V8])
+def test_an_old_success_is_read_under_its_own_key_without_a_worker(tmp_path, version):
     async def scenario():
         spawner = Spawner()
         jobs, provenance = compat_jobs(tmp_path, spawner)
         request = submitted_request(REQUEST)
         current = jobs.identity_for(request)[1]
-        key, file, before = write_old(tmp_path, jobs, provenance)
+        key, file, before = write_old(tmp_path, jobs, provenance, version=version)
         assert key != current and jobs.stored_identity_for(request)[1] == key
         stored = jsjson.parse(before.decode())
         hit = await jobs.lookup(REQUEST)
@@ -124,18 +148,25 @@ def test_an_old_success_is_read_under_its_own_key_without_a_worker(tmp_path):
     run(scenario())
 
 
-@pytest.mark.parametrize('variant', ['no_layout', 'deadline', 'damaged', 'unparsable', 'other_version', 'other_digest',
-                                     'older_version'])
-def test_an_old_record_without_a_valid_success_never_answers(tmp_path, variant):
+@pytest.mark.parametrize('version', [V9, V8])
+@pytest.mark.parametrize('variant', ['no_layout', 'unflagged_proof', 'deadline', 'damaged', 'unparsable',
+                                     'other_version', 'other_digest', 'older_version', 'other_versions_record'])
+def test_an_old_record_without_a_valid_success_never_answers(tmp_path, variant, version):
     async def scenario():
         spawner = Spawner()
         jobs, provenance = compat_jobs(tmp_path, spawner)
         request = submitted_request(REQUEST)
         current = jobs.identity_for(request)[1]
-        old = old_provenance(provenance)
-        key = jobs.previous_identity_for(request)[1]
+        old = old_provenance(provenance, version)
+        key = old_key(jobs, request, version)
         if variant == 'no_layout':
             file = write_cache(tmp_path, key, request, radius_result(REQUEST, old, status='no_layout'), FINISHED)
+        elif variant == 'unflagged_proof':
+            # 9's proof when a deadline passed in the fallback's last stretch: certified, the deadline unflagged.
+            proof = {**radius_result(REQUEST, old, status='no_layout'), 'diagnostics': {
+                'infeasibility_certified': True, 'search_stop': {'deadline_reached': False},
+                'exact_fallback': {'result': 'proven_infeasible', 'stopped_by': None}}}
+            file = write_cache(tmp_path, key, request, proof, FINISHED)
         elif variant == 'deadline':
             cut = {**radius_result(REQUEST, old), 'diagnostics': {'search_stop': {'deadline_reached': True}}}
             file = write_cache(tmp_path, key, request, cut, FINISHED)
@@ -151,6 +182,10 @@ def test_an_old_record_without_a_valid_success_never_answers(tmp_path, variant):
         elif variant == 'other_digest':
             # The version string of the previous version under another module digest is not that version.
             other = {**old, 'code_sha256': {**old['code_sha256'], SEARCH_CODE: '1' * 64}}
+            file = write_cache(tmp_path, key, request, radius_result(REQUEST, other), FINISHED)
+        elif variant == 'other_versions_record':
+            # The other supported version's success under this version's key is neither version's record.
+            other = old_provenance(provenance, V8 if version == V9 else V9)
             file = write_cache(tmp_path, key, request, radius_result(REQUEST, other), FINISHED)
         else:
             file = write_cache(tmp_path, key, request, radius_result(REQUEST, {**provenance}), FINISHED)
@@ -169,11 +204,12 @@ def test_an_old_record_without_a_valid_success_never_answers(tmp_path, variant):
     run(scenario())
 
 
-def test_another_request_code_file_or_input_never_reads_an_old_record(tmp_path):
+@pytest.mark.parametrize('version', [V9, V8])
+def test_another_request_code_file_or_input_never_reads_an_old_record(tmp_path, version):
     async def scenario():
         spawner = Spawner()
         jobs, provenance = compat_jobs(tmp_path, spawner)
-        _, file, before = write_old(tmp_path, jobs, provenance)
+        _, file, before = write_old(tmp_path, jobs, provenance, version=version)
         for raw in (OTHER, {**REQUEST, 'min_spacing_mm': 8}, {**REQUEST, 'electrode_count': 16},
                     {**REQUEST, 'seed_index': 1}, {**REQUEST, 'mask_codes': ['PL', 'AR']}):
             assert await jobs.lookup(raw) == {'hit': False}, raw
@@ -200,18 +236,19 @@ def test_only_the_supported_search_module_reads_an_old_record(tmp_path):
     assert jobs.stored_identity_for(request)[1] == key
     supported = dict(jobs.previous_search)
     jobs.previous_search = {**supported, 'current_sha256': '2' * 64}  # a later edit of the search module
-    assert jobs.previous_identity_for(request) is None
+    assert jobs.previous_identities_for(request) == []
     assert jobs.stored_identity_for(request) == jobs.identity_for(request)
     jobs.previous_search = None
     assert jobs.stored_identity_for(request) == jobs.identity_for(request)
     jobs.dispose()
 
 
-def test_a_valid_current_record_is_read_before_an_old_one(tmp_path):
+@pytest.mark.parametrize('version', [V9, V8])
+def test_a_valid_current_record_is_read_before_an_old_one(tmp_path, version):
     async def scenario():
         jobs, provenance = compat_jobs(tmp_path)
         request = submitted_request(REQUEST)
-        key, _, _ = write_old(tmp_path, jobs, provenance)
+        key, _, _ = write_old(tmp_path, jobs, provenance, version=version)
         current = jobs.identity_for(request)[1]
         write_cache(tmp_path, current, request, current_result(provenance), '2026-12-01T00:00:00Z')
         assert jobs.stored_identity_for(request)[1] == current
@@ -222,12 +259,37 @@ def test_a_valid_current_record_is_read_before_an_old_one(tmp_path):
     run(scenario())
 
 
-def test_the_queue_sweeps_and_library_use_the_same_rule(tmp_path):
+def test_a_9_success_is_read_before_an_8_one(tmp_path):
+    async def scenario():
+        spawner = Spawner()
+        jobs, provenance = compat_jobs(tmp_path, spawner)
+        request = submitted_request(REQUEST)
+        key8, file8, before8 = write_old(tmp_path, jobs, provenance, version=V8)
+        key9, file9, before9 = write_old(tmp_path, jobs, provenance, version=V9)
+        assert jobs.stored_identity_for(request)[1] == key9
+        assert (await jobs.lookup(REQUEST))['job']['key'] == key9
+        library = Library(str(tmp_path), runtime_config(str(tmp_path)), radius=jobs)
+        rows = {row['id']: row for row in library.list()['records'] if row['dataset_id'] == 'cache'}
+        assert rows[key9]['compatible'] is True and rows[key8]['compatible'] is False
+        # 9's record damaged: 8's success answers, and the library follows.
+        file9.write_text('{"key":')
+        jobs.jobs.clear()
+        assert jobs.stored_identity_for(request)[1] == key8
+        assert (await jobs.lookup(REQUEST))['job']['key'] == key8
+        rows = {row['id']: row for row in library.list()['records'] if row['dataset_id'] == 'cache'}
+        assert rows[key8]['compatible'] is True and key9 not in rows
+        assert file8.read_bytes() == before8 and spawner.children == []
+        jobs.dispose()
+    run(scenario())
+
+
+@pytest.mark.parametrize('version', [V9, V8])
+def test_the_queue_sweeps_and_library_use_the_same_rule(tmp_path, version):
     async def scenario():
         jobs, provenance = compat_jobs(tmp_path)
         request = submitted_request(REQUEST)
-        key, file, before = write_old(tmp_path, jobs, provenance)
-        no_layout_key, _, _ = write_old(tmp_path, jobs, provenance, OTHER, status='no_layout')
+        key, file, before = write_old(tmp_path, jobs, provenance, version=version)
+        no_layout_key, _, _ = write_old(tmp_path, jobs, provenance, OTHER, status='no_layout', version=version)
         # The queue's adapter keys the receipt with the old record's key and its lookup reads it.
         adapter = local_compute_adapter(jobs)
         prepared = await adapter.prepare(REQUEST)
@@ -240,7 +302,7 @@ def test_the_queue_sweeps_and_library_use_the_same_rule(tmp_path):
         canonical = normalize_sweep({'electrode_counts': [64], 'radii_mm': [35],
                                      'regions': [{'mode': 'preset', 'mask_codes': ['PL', 'PR']}]})
         [run_request] = [run['request'] for run in expand(canonical)]
-        sweep_key, _, _ = write_old(tmp_path, jobs, provenance, run_request)
+        sweep_key, _, _ = write_old(tmp_path, jobs, provenance, run_request, version=version)
         [(record, stored)] = SweepService._expand_sync(types.SimpleNamespace(radius=jobs), canonical)
         assert record['key'] == sweep_key and stored is True
         # The library lists the old success as compatible and the old record without a layout as not.
@@ -257,15 +319,80 @@ def test_the_queue_sweeps_and_library_use_the_same_rule(tmp_path):
     run(scenario())
 
 
-def test_previous_success_reads_status_cut_version_and_digest():
-    good = {'status': 'completed', 'provenance': {'algorithm_version': PREVIOUS_SEARCH['algorithm_version'],
-                                                  'code_sha256': {SEARCH_CODE: PREVIOUS_SEARCH['previous_sha256']}}}
-    assert previous_success(good)
+@pytest.mark.parametrize('index', [0, 1])
+def test_previous_success_reads_status_cut_version_and_digest(index):
+    entry, other = PREVIOUS_SEARCH['versions'][index], PREVIOUS_SEARCH['versions'][1 - index]
+    good = {'status': 'completed', 'provenance': {'algorithm_version': entry['algorithm_version'],
+                                                  'code_sha256': {SEARCH_CODE: entry['sha256']}}}
+    assert previous_success(good) and previous_success(good, version=entry) and not previous_success(good, version=other)
+    assert previous_version(good) == entry['sha256']
+    mixed = {**good, 'provenance': {**good['provenance'], 'code_sha256': {SEARCH_CODE: other['sha256']}}}
     for bad in ({**good, 'status': 'no_layout'}, {**good, 'diagnostics': {'search_stop': {'deadline_reached': True}}},
                 {**good, 'provenance': {**good['provenance'], 'algorithm_version': 'strict-radius-local/7'}},
                 {**good, 'provenance': {**good['provenance'], 'code_sha256': {SEARCH_CODE: '3' * 64}}},
-                {**good, 'provenance': None}, {'status': 'completed'}, None, []):
-        assert not previous_success(bad), bad
+                {**good, 'provenance': {**good['provenance'], 'algorithm_version': CURRENT_VERSION}},
+                mixed, {**good, 'provenance': None}, {'status': 'completed'}, None, []):
+        assert not previous_success(bad) and previous_version(bad) is None, bad
+
+
+# --- The surface mask behind an unchanged admission pointer --------------------------------------------------------
+
+def test_a_mask_rewritten_behind_its_pointer_refuses_old_and_current_records(tmp_path):
+    async def scenario():
+        spawner = Spawner()
+        jobs, provenance = compat_jobs(tmp_path, spawner)
+        third = normalize_request({**REQUEST, 'radius_mm': 45})
+        key8, file8, _ = write_old(tmp_path, jobs, provenance, REQUEST, version=V8)
+        key9, file9, _ = write_old(tmp_path, jobs, provenance, OTHER, version=V9)
+        current = jobs.identity_for(submitted_request(third))[1]
+        file10 = write_cache(tmp_path, current, third, current_result(provenance, third), FINISHED)
+        files = {key8: (REQUEST, file8), key9: (OTHER, file9), current: (third, file10)}
+        before = {key: file.read_bytes() for key, (_, file) in files.items()}
+        pointer = tmp_path / 'results/v2/current_surface_admissibility.json'
+        pointer_bytes, mask = pointer.read_bytes(), tmp_path / MASK
+        original = mask.read_bytes()
+        library = Library(str(tmp_path), runtime_config(str(tmp_path)), radius=jobs)
+
+        async def hits():
+            jobs.jobs.clear()
+            found = {}
+            for key, (raw, _) in files.items():
+                try:
+                    found[key] = (await jobs.lookup(raw))['job']['key']
+                except IdentityError as error:
+                    found[key] = str(error)
+            rows = {row['id']: row['compatible'] for row in library.list()['records'] if row['dataset_id'] == 'cache'}
+            return found, {key: rows[key] for key in files}
+
+        assert await hits() == ({key: key for key in files}, {key: True for key in files})
+        mask.write_bytes(b'another mask')  # the pointer, and so every key, unchanged
+        assert pointer.read_bytes() == pointer_bytes
+        changed = '本地前向数据发生变化，不能使用旧缓存；请核对模型文件'
+        assert await hits() == ({key: changed for key in files}, {key: False for key in files})
+        assert library.list()['warnings']
+        mask.write_bytes(original)
+        assert await hits() == ({key: key for key in files}, {key: True for key in files})
+        assert {key: file.read_bytes() for key, (_, file) in files.items()} == before and spawner.children == []
+        jobs.dispose()
+    run(scenario())
+
+
+@pytest.mark.parametrize('version, checked', [
+    ('strict-radius-local/3', True), ('strict-radius-local/3-external-exposure', True), (V8, True), (V9, True),
+    (CURRENT_VERSION, True), ('strict-radius-local/7-variable-count', False)])
+def test_the_input_check_reads_the_surface_mask_of_3_8_9_and_10(tmp_path, version, checked):
+    provenance = {**code_root(tmp_path), 'algorithm_version': version}
+    inputs = InputIntegrity(str(tmp_path))
+    inputs.verify(provenance)
+    original = (tmp_path / MASK).read_bytes()
+    (tmp_path / MASK).write_bytes(b'another mask')
+    if checked:
+        with pytest.raises(IdentityError, match='本地前向数据发生变化'):
+            inputs.verify(provenance)
+    else:
+        inputs.verify(provenance)
+    (tmp_path / MASK).write_bytes(original)
+    inputs.verify(provenance)
 
 
 # --- A proof that no layout exists --------------------------------------------------------------------------------
@@ -356,10 +483,10 @@ def _check_whole(result: dict) -> None:
     gaps = np.linalg.norm(xyz[:, None] - xyz[None], axis=2)[np.triu_indices(len(xyz), 1)]
     assert result['status'] == 'completed' and not deadline_flagged(result) and len(xyz) == 8 and gaps.min() >= 10
     assert result['diagnostics']['exact_fallback']['result'] == 'layouts_found'
-    assert result['provenance']['algorithm_version'] == 'strict-radius-local/9-exact-construction-fallback'
+    assert result['provenance']['algorithm_version'] == CURRENT_VERSION
 
 
-def _serve_through_the_service(tmp_path, results):
+def _serve_through_the_service(tmp_path, results, request=RESCUED):
     """Each result answered in turn by the service's warm worker (``test_serve_worker.FakeServeChild``)."""
     from .test_serve_worker import Spawner as ServeSpawner
 
@@ -367,10 +494,10 @@ def _serve_through_the_service(tmp_path, results):
         spawner = ServeSpawner()
         code = code_identity(str(ROOT))
         jobs = make_jobs(tmp_path, spawner, get_identity=lambda: code, serve_searches=True)
-        key = jobs.identity_for(submitted_request(RESCUED))[1]
+        key = jobs.identity_for(submitted_request(request))[1]
         outcomes = []
         for served, result in enumerate(results, 1):
-            submitted = await jobs.submit(RESCUED)
+            submitted = await jobs.submit(request)
             child = spawner.children[-1]
             if served == 1:
                 child.ready(0)
@@ -380,28 +507,28 @@ def _serve_through_the_service(tmp_path, results):
             job = jobs.jobs[submitted['job']['id']]
             record = json.loads((Path(job.batch) / 'job.json').read_text(encoding='utf-8'))
             outcomes.append((job.status, job.message, cache_file(tmp_path, key).exists(), record['result'] == result,
-                             (await jobs.lookup(RESCUED))['hit']))
+                             (await jobs.lookup(request))['hit']))
         jobs.dispose()
         return outcomes, len(spawner.children)
     return run(scenario())
 
 
-def _one_shot_through_the_service(tmp_path, results):
+def _one_shot_through_the_service(tmp_path, results, request=RESCUED):
     """Each result answered in turn by a one-request worker of the service (``radius_support.FakeChild``)."""
     async def scenario():
         spawner = Spawner()
         code = code_identity(str(ROOT))
         jobs = make_jobs(tmp_path, spawner, get_identity=lambda: code)
-        key = jobs.identity_for(submitted_request(RESCUED))[1]
+        key = jobs.identity_for(submitted_request(request))[1]
         outcomes = []
         for result in results:
-            submitted = await jobs.submit(RESCUED)
+            submitted = await jobs.submit(request)
             spawner.children[-1].complete(result)
             await until(lambda: jobs.active is None)
             job = jobs.jobs[submitted['job']['id']]
             record = json.loads((Path(job.batch) / 'job.json').read_text(encoding='utf-8'))
             outcomes.append((job.status, job.message, cache_file(tmp_path, key).exists(), record['result'] == result,
-                             (await jobs.lookup(RESCUED))['hit']))
+                             (await jobs.lookup(request))['hit']))
         jobs.dispose()
         return outcomes, len(spawner.children)
     return run(scenario())
@@ -440,3 +567,133 @@ def test_real_fallback_deadline_in_the_serving_worker(monkeypatch, capsys, tmp_p
     assert outcomes == [('no_layout', DEADLINE_MESSAGE, False, True, False),
                         ('completed', DEADLINE_MESSAGE, False, True, False),
                         ('completed', '当前配置已计算', True, True, True)]
+
+
+# --- Real Ernie searches: a deadline passed in the fallback's last stretch, at the 30 s limit ------------------------
+
+# Proven infeasible on the candidate grid by the fallback; its last centre tuple's search has fewer nodes than one
+# check interval, so before 10 a deadline passed in it went unread.
+PROVEN = {'region_count': 1, 'radius_mm': 15, 'mode': 'preset', 'mask_codes': ['OR'], 'electrode_count': 8,
+          'min_spacing_mm': 10}
+LIMIT = {'time_limit_seconds': 30}
+
+
+class _LimitClock:
+    """``time`` for the search module at the 30 s limit, armed per search: the run starts at 0 s (its deadline is 30 s)
+    and reads 29.999 s until the planned crossing, 30.001 s after. ``last_block``: during the last block of the last
+    spacing table the fallback builds; ``last_stretch``: in the last depth-first search, after its last node check (or,
+    with fewer nodes than one check interval, after its table's last check); ``None``: never, which also teaches the
+    clock how many searches the fallback runs and how many nodes the last one takes."""
+
+    def __init__(self):
+        self.mode, self.now, self.calls, self.searches, self.last_nodes = None, None, 0, None, None
+
+    def arm(self, mode):
+        self.mode, self.now, self.calls = mode, None, 0
+
+    def cross(self):
+        self.now = 30.001
+
+    def last(self, mode):
+        return self.mode == mode and self.calls == self.searches and self.now == 29.999
+
+    def perf_counter(self):
+        if self.now is None:  # the run's start
+            self.now = 29.999
+            return 0.0
+        now = self.now
+        if self.last('last_stretch') and self.last_nodes >= self._interval:
+            frame = sys._getframe(1)
+            while frame is not None and frame.f_code.co_name != 'place':
+                frame = frame.f_back
+            if frame is not None and frame.f_locals.get('nodes') == self.last_nodes // self._interval * self._interval:
+                self.cross()
+        return now
+
+
+def _limit_worker(monkeypatch):
+    from test_local_radius_compute import _radius_worker
+    import compact_eeg.local_radius_compute as lrc
+    import numpy as np
+    module = _radius_worker(monkeypatch, ROOT)
+    clock = _LimitClock()
+    clock._interval = lrc.EXACT_CONSTRUCTION_CHECK_NODES
+    monkeypatch.setattr(lrc, 'time', clock)
+    real_search, real_table, real_norm = lrc._exact_construction, lrc._spacing_compatibility, np.linalg.norm
+
+    def search(*args, **options):
+        clock.calls += 1
+        found = real_search(*args, **options)
+        if clock.mode is None:
+            clock.searches, clock.last_nodes = clock.calls, found[1]
+        return found
+
+    def table(*args, **options):
+        built = real_table(*args, **options)
+        if clock.last('last_stretch') and clock.last_nodes < clock._interval:
+            clock.cross()  # the whole search is its last stretch: it starts at 29.999 s and ends past 30 s
+        return built
+
+    def norm(*args, **options):
+        value = real_norm(*args, **options)
+        caller = sys._getframe(1)
+        if (clock.last('last_block') and caller.f_code.co_name == '_spacing_compatibility'
+                and caller.f_locals['high'] == len(caller.f_locals['points'])):
+            clock.cross()
+        return value
+    monkeypatch.setattr(lrc, '_exact_construction', search)
+    monkeypatch.setattr(lrc, '_spacing_compatibility', table)
+    monkeypatch.setattr(np.linalg, 'norm', norm)
+    plans = [None, 'last_block', 'last_stretch']
+
+    class Clocked(module.LocalRadiusComputer):
+        def compute(self, request, progress=lambda **kwargs: None, **options):
+            clock.arm(plans.pop(0))
+            return super().compute(request, progress, **options)
+    monkeypatch.setattr(module, 'LocalRadiusComputer', Clocked)
+    return module, clock
+
+
+def _check_boundary(whole: dict, cut_block: dict, cut_stretch: dict, clock: _LimitClock) -> None:
+    assert whole['status'] == 'no_layout' and whole['diagnostics']['infeasibility_certified']
+    assert not deadline_flagged(whole) and whole['message'].startswith('已穷举')
+    assert whole['provenance']['algorithm_version'] == CURRENT_VERSION
+    assert clock.searches >= 1 and 0 < clock.last_nodes < clock._interval
+    for cut, nodes in ((cut_block, 0), (cut_stretch, clock.last_nodes)):
+        diagnostics = cut['diagnostics']
+        assert cut['status'] == 'no_layout' and deadline_flagged(cut) and cut['elapsed_seconds'] > 30
+        assert not diagnostics['infeasibility_certified'] and not cut['message'].startswith('已穷举')
+        assert not diagnostics['center_selection'].get('infeasibility_certified')
+        summary = diagnostics['exact_fallback']
+        assert summary['stopped_by'] == 'time_limit' and summary['result'] == 'not_found'
+        last = [a for a in diagnostics['attempts'] if a.get('trial') == 'exact_fallback'][-1]
+        assert (last['outcome'], last['nodes']) == ('stopped', nodes)
+
+
+BOUNDARY_OUTCOMES = [('no_layout', DEADLINE_MESSAGE, False, True, False),
+                     ('no_layout', DEADLINE_MESSAGE, False, True, False),
+                     ('no_layout', '已证明当前候选网格上不存在8点布局', True, True, True)]
+
+
+def test_real_final_deadline_checks_in_the_one_request_worker(monkeypatch, capsys, tmp_path):
+    module, clock = _limit_worker(monkeypatch)
+    results = []
+    for _ in range(3):
+        monkeypatch.setattr(sys, 'stdin', io.StringIO(json.dumps({**PROVEN, **LIMIT})))
+        assert module.main() == 0
+        results += _results(capsys)
+    whole, cut_block, cut_stretch = results
+    _check_boundary(whole, cut_block, cut_stretch, clock)
+    # The cut results first: neither is published nor found; then the proof, published and found.
+    outcomes, children = _one_shot_through_the_service(tmp_path, [cut_block, cut_stretch, whole], PROVEN)
+    assert children == 3 and outcomes == BOUNDARY_OUTCOMES
+
+
+def test_real_final_deadline_checks_in_the_serving_worker(monkeypatch, capsys, tmp_path):
+    module, clock = _limit_worker(monkeypatch)
+    monkeypatch.setattr(sys, 'stdin', io.StringIO(''.join(json.dumps({**PROVEN, **LIMIT}) + '\n' for _ in range(3))))
+    assert module.serve() == 0
+    whole, cut_block, cut_stretch = _results(capsys)
+    _check_boundary(whole, cut_block, cut_stretch, clock)
+    outcomes, children = _serve_through_the_service(tmp_path, [cut_block, cut_stretch, whole], PROVEN)
+    assert children == 1 and outcomes == BOUNDARY_OUTCOMES

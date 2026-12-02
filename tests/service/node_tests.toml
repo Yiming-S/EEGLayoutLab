@@ -1193,6 +1193,10 @@ disposition = "N"
 [sites."check-i18n.mjs::performance cards preserve numeric scores and their meaning in both languages"]
 disposition = "N"
 
+[sites."check-i18n.mjs::geometry ranking explains R_field under the saved model assumptions in both languages"]
+disposition = "N"
+note = "the decision page's geometry comparison (after phase 2)"
+
 [sites."check-i18n.mjs::old method anchors point to the documentation chapter that replaced them, and the chapters exist"]
 disposition = "N"
 
@@ -1256,6 +1260,9 @@ disposition = "N"
 [sites."check-i18n.mjs::Pareto objective labels and the coordinate result line carry no trailing colon in English"]
 disposition = "N"
 note = "interface catalog (plan 0005, slice 16): the English of 重建保留率 has no colon"
+
+[sites."check-i18n.mjs::fMRI prior, head personalization, photo and hardware sizing messages render in English"]
+disposition = "N"
 
 # --- check-key-parity.mjs ---------------------------------------------------------------------------------------------
 
@@ -1436,6 +1443,35 @@ disposition = "N"
 [sites."check-layout-figure.mjs::designs of 8 to 63 electrodes draw with their own names and regions (plan 0005 slice 4)"]
 disposition = "N"
 note = "interface figure (plan 0005, slice 4); the command line's: tests/cli/test_k_coordinates.py::test_the_command_line_designs_and_exports_k_point_files"
+
+# --- check-layout-geometry-ranking.mjs --------------------------------------------------------------------------------
+
+[sites."check-layout-geometry-ranking.mjs::the target is the existing 64-point scientific bank reference, and distance is mean nearest Euclidean mm"]
+disposition = "N"
+
+[sites."check-layout-geometry-ranking.mjs::field and geometry sort the same pool in opposite metric directions without mutating input"]
+disposition = "N"
+
+[sites."check-layout-geometry-ranking.mjs::groups fix condition, count, dataset and design constraints, while area experiments may vary region count"]
+disposition = "N"
+
+[sites."check-layout-geometry-ranking.mjs::missing, malformed and incomparable candidates are excluded from both rankings with displayable reasons"]
+disposition = "N"
+
+[sites."check-layout-geometry-ranking.mjs::coordinate validation rejects nonnumeric, out-of-frame, incomplete and undersized layouts"]
+disposition = "N"
+
+[sites."check-layout-geometry-ranking.mjs::coordinate duplicates keep the first record ID independently of scores, order and region assignment"]
+disposition = "N"
+
+[sites."check-layout-geometry-ranking.mjs::canonical standard64 coordinates are reference-only even with non-unit scores; scores near one do not identify references"]
+disposition = "N"
+
+[sites."check-layout-geometry-ranking.mjs::exact score ties use ID; top-1 and top-10 are deterministic slices of one eligible pool"]
+disposition = "N"
+
+[sites."check-layout-geometry-ranking.mjs::exact geometry ties use ID independently of field score"]
+disposition = "N"
 
 # --- check-library-search.mjs -----------------------------------------------------------------------------------------
 
@@ -1907,6 +1943,9 @@ disposition = "N"
 disposition = "N"
 
 [sites."check-personalization-and-sizing.mjs::upgraded DataPriorPicker, HeadPhotoPersonalizer, and HardwareSizingPanel render bilingually with zero Han leaks in English"]
+disposition = "N"
+
+[sites."check-personalization-and-sizing.mjs::number fields keep partial text, photo crowns stay above the tragi, a NIfTI map re-thresholds and pickers list each layout once"]
 disposition = "N"
 
 # --- check-product-operations-integration.mjs -------------------------------------------------------------------------
@@ -3577,6 +3616,11 @@ note = "retargeted in slices 5 and 9, Python service only from slice 10 (EEG_SER
 kind = "browser"
 slice = 8
 note = "retargeted in slice 8: the Python service through EEG_SERVICE_RUNTIME or EEG_SERVICE_TOKEN (run serve with --cache-only), or the legacy Node host at EEG_TEST_URL alone; its study inputs and the canonical request of each case come from tests/service/fixtures/robustness (no Node normalizeDesignRequest import), whose 8 cases must be cached on the root first; it writes its report under EEG_REPOSITORY_ROOT/artifacts/research-workflow/2026-11-14/stage5-browser. Passes its 10 checks against serve"
+
+[scripts."check-geometry-comparison-browser.mjs"]
+kind = "browser"
+slice = 10
+note = "after phase 2: the decision page's geometry comparison against a built loopback preview (EEG_TEST_URL); every API response is synthetic and no service writes are allowed, so it needs no scientific runtime or private records"
 
 [scripts."check-research-workflow-browser.mjs"]
 kind = "browser"

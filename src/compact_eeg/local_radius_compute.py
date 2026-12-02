@@ -46,7 +46,7 @@ from .prototype_localization import evaluate_grid_localization
 from . import noise_models
 from .surface import vertex_area_weights
 
-ALGORITHM_VERSION = "strict-radius-local/9-exact-construction-fallback"
+ALGORITHM_VERSION = "strict-radius-local/10-final-deadline-check"
 MIN_ADAPTIVE_REGION_ELECTRODES = 4
 ELECTRODE_COUNTS = (8, 12, 16, 24, 32, 48, 64)
 MASK_ROIS = {
@@ -95,7 +95,9 @@ SEARCH_BUDGET = {
 }
 # The fallback reads the run's stop (work budget, then the run's deadline) before each combination, before each block of
 # this many rows of its spacing table and every this many depth-first nodes, so the time limit stops it within
-# milliseconds. Neither changes what it finds when nothing stops it, so neither is a search budget member.
+# milliseconds. Neither changes what it finds when nothing stops it, so neither is a search budget member. It reads the
+# stop once more after the table's last block, when a depth-first search ends without a layout and before its verdict,
+# so a deadline passed in the last block or the last stretch of fewer nodes never yields a proof (10).
 EXACT_CONSTRUCTION_BLOCK_ROWS = 256
 EXACT_CONSTRUCTION_CHECK_NODES = 256
 # Batch 3: the run's wall-clock limit, a safety net only (a run option, never part of the request or its key).
@@ -640,8 +642,8 @@ def _pack_region_with_backtrack(xyz, pool, needed, blocked_ids, spacing_m, rng, 
 def _spacing_compatibility(points, spacing_m, should_stop=lambda: False):
     """``compatible[i, j]``: ``points`` i and j are at least ``spacing_m`` apart (``distance + 1e-12 >= spacing_m``;
     the diagonal is False). Computed ``EXACT_CONSTRUCTION_BLOCK_ROWS`` rows at a time, each entry exactly as from the
-    whole distance matrix, with a temporary of one block; ``should_stop()`` is read before each block, and ``None`` is
-    returned once it is true."""
+    whole distance matrix, with a temporary of one block; ``should_stop()`` is read before each block and once more
+    after the last, and ``None`` is returned once it is true."""
     n = len(points)
     compatible = np.empty((n, n), dtype=bool)
     for low in range(0, n, EXACT_CONSTRUCTION_BLOCK_ROWS):
@@ -650,6 +652,9 @@ def _spacing_compatibility(points, spacing_m, should_stop=lambda: False):
         high = min(n, low + EXACT_CONSTRUCTION_BLOCK_ROWS)
         compatible[low:high] = np.linalg.norm(points[low:high, None] - points[None], axis=2) + 1e-12 >= spacing_m
     np.fill_diagonal(compatible, False)
+    # The last block may have run past the deadline: no search starts from a table finished after it.
+    if should_stop():
+        return None
     return compatible
 
 
@@ -669,8 +674,10 @@ def _exact_construction(xyz, patch, allocation, spacing_m, node_cap, should_stop
     ``"insufficient"`` (a pool holds fewer rows than its quota: no layout); ``"too_large"`` (more than
     ``exact_construction_max_rows`` bank rows: not searched); ``"node_budget"`` (stopped at ``node_cap`` nodes, which
     are all counted as used); ``"stopped"`` (``should_stop()`` became true: read before the spacing table, between its
-    row blocks and every ``EXACT_CONSTRUCTION_CHECK_NODES`` nodes). Only ``"exhausted"`` and ``"insufficient"`` prove
-    that the patch has no layout.
+    row blocks and after the last, every ``EXACT_CONSTRUCTION_CHECK_NODES`` nodes, and once more when the search ends
+    without a layout, since its last stretch of fewer nodes reads no stop). Only ``"exhausted"`` and ``"insufficient"``
+    prove that the patch has no layout. A layout found is returned whatever the stop: the caller reads the stop again
+    before its verdict.
     """
     pools = [np.asarray(p, dtype=np.int64) for p in patch["bank_pools"]]
     rows = np.concatenate(pools)
@@ -719,7 +726,8 @@ def _exact_construction(xyz, patch, allocation, spacing_m, node_cap, should_stop
     except _ConstructionStopped:
         return None, nodes, "stopped"
     if found is None:
-        return None, nodes, "exhausted"
+        # Every packing was searched, but no proof is given past the run's stop (the last stretch read none).
+        return None, nodes, "stopped" if should_stop() else "exhausted"
     region_of = np.concatenate([np.full(len(p), r) for r, p in enumerate(pools)])
     return ([int(rows[k]) for k in found], [int(region_of[k]) for k in found]), nodes, "found"
 
@@ -1085,6 +1093,11 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                     continue
                 exact_fallback["layouts_found"] += 1
                 starts.append(score(snapshot))
+        # The stop once more before the verdict: the last combination's search (or the layout scored after it) may have
+        # run past the deadline, which then flags the result as cut, so no proof is certified and nothing is cached.
+        # The layouts already found and validated stay, under the usual rules for a cut result.
+        if search_exhausted() and exact_fallback["stopped_by"] is None:
+            exact_fallback["stopped_by"] = stop_reason()
         # A certificate needs every admissible centre tuple and, for each, a finished search or a counting argument.
         # Identical ROIs list each centre set once (ascending ids); that covers its other orders only when every
         # region takes the same quota, since the validator reads the quota in region order.

@@ -25,6 +25,8 @@ import {
   type ShellSizingMode,
 } from '@/lib/hardware-sizing';
 import { localizedRecordTitle } from '@/lib/i18n/records';
+import { savedLayoutNames } from '@/lib/layout-exports';
+import { oneRecordPerLayout } from '@/lib/layout-page';
 import type { ElectrodeDesign } from '@/lib/design-decision';
 import type { SavedRecord, SavedSummary } from '@/lib/local-library';
 import { cn } from '@/lib/utils';
@@ -74,7 +76,8 @@ export function HardwareSizingPanel({
     const ctrl = new AbortController();
     readLibrary({ signal: ctrl.signal })
       .then((res) => {
-        setLibrary(res.records.filter((r) => r.status === 'completed'));
+        // Each layout is listed once, by its nominal evaluation.
+        setLibrary(oneRecordPerLayout(res.records.filter((r) => r.status === 'completed')));
         setLibraryState('ready');
       })
       .catch(() => {
@@ -140,7 +143,7 @@ export function HardwareSizingPanel({
       xyzMm: loadedRecord.layout.xyzMm as Point[],
       regionIndices:
         loadedRecord.layout.regionIndices ?? loadedRecord.layout.xyzMm.map(() => 0),
-      electrodeNames: undefined,
+      electrodeNames: savedLayoutNames(loadedRecord),
     };
   }, [recordId, draftLayout, libraryState, loadedRecord, locale]);
   const unavailable =
@@ -230,7 +233,7 @@ export function HardwareSizingPanel({
                   {tx('电极')})
                 </option>
               )}
-              {library.slice(0, 30).map((rec) => (
+              {library.map((rec) => (
                 <option key={rec.id} value={rec.id}>
                   {localizedRecordTitle(rec, locale)}
                 </option>

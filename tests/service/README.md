@@ -1100,25 +1100,36 @@ hand the limit to the search, and a head search reads none of Ernie's fields). T
 
 ## The exact-construction fallback (0.3.0)
 
-The radius search tries an exact construction before it answers "no layout" (`strict-radius-local/9-...`), which
-changes the search module and so every radius key, but no layout the search already built.
+The radius search tries an exact construction before it answers "no layout" (`strict-radius-local/9-...`, with its
+final deadline check `strict-radius-local/10-...`), which changes the search module and so every radius key, but no
+layout the search already built.
 
-- `test_radius_previous_version.py`: `jobs.radius.PREVIOUS_SEARCH` names the search module of commit 32203ad and the
-  one in this tree; a valid, uncut, successful record of the previous version is read under its own key, bytes and
-  finish time by a lookup, a submission (no worker), the queue's adapter, a sweep's expansion and the library
-  (`compatible`), while no valid record of the current key exists; a previous record without a layout, cut,
-  damaged, unparsable or of another version or digest never answers, and the request is computed and published under
+- `test_radius_previous_version.py`: `jobs.radius.PREVIOUS_SEARCH` names the search modules of commits 2152d0c (9) and
+  32203ad (8) and the one in this tree; a valid, uncut, successful record of either previous version is read under
+  its own key, bytes and finish time by a lookup, a submission (no worker), the queue's adapter, a sweep's expansion
+  and the library (`compatible`), while no valid record of the current key exists, 9's before 8's; a previous record
+  without a layout (a 9 proof whose deadline went unflagged included), cut, damaged, unparsable, of another version
+  or digest, or of one version under the other's key never answers, and the request is computed and published under
   the current key with the old file unchanged; another request, code file or search module never reads one, and
-  other forward inputs fail the hit's input check. A result without a layout says in the job's message whether the
-  search proved that none exists. With the scientific data bundle (`data_bundle`), a real Ernie request the fallback
-  rescues runs in the one-request worker and in the serving worker under a clock that passes the deadline at the
-  fallback's first spacing-table block or once it has built a layout: both cut results stay in `job.json` with
-  `DEADLINE_MESSAGE` and are never published, and the same request without a deadline completes and is published.
+  other forward inputs fail the hit's input check. A surface mask rewritten in place behind an unchanged pointer
+  refuses the hits of an 8, a 9 and a current record and makes the library list them as incompatible, until its
+  bytes are restored; the input check reads the mask for 3, 8, 9 and 10, not for 7. A result without a layout says in
+  the job's message whether the search proved that none exists. With the scientific data bundle (`data_bundle`), a
+  real Ernie request the fallback rescues runs in the one-request worker and in the serving worker under a clock that
+  passes the deadline at the fallback's first spacing-table block or once it has built a layout: both cut results
+  stay in `job.json` with `DEADLINE_MESSAGE` and are never published, and the same request without a deadline
+  completes and is published. At the 30 s limit (`test_real_final_deadline_checks_*`), a request the fallback proves
+  infeasible runs whole, then with the clock passing 30 s in the last spacing-table block and in the last short
+  depth-first stretch: both cuts have no proof, stay in `job.json` with `DEADLINE_MESSAGE`, write no `cache.json` and
+  are never found by a lookup; the whole proof is published and found.
 - `tests/test_local_radius_compute.py` (the fallback section): a controllable clock stops the fallback before it
   starts, between the row blocks of its spacing table and within a check interval of its depth-first search; the
   node budget stops it at the same point every time without flagging the deadline; a layout the production validator
   refuses never starts the optimizer; the blocked spacing table equals the whole distance matrix; and a fallback that
   proves every centre tuple empty certifies infeasibility only for an exhaustive centre set whose orderings it covers.
+  Under a 30 s deadline (10), a clock that passes it in the last spacing-table block starts no search, one that
+  passes it after the last node check (a last stretch of 98 nodes) gives `stopped`, neither proves anything, and a
+  layout found as the deadline passes stays, in a result flagged as cut.
 
 The webapp checks are `check-local-compute.mjs` (the submission's last member, the per-viewer limit in this browser,
 a cut result never presented as saved), `check-sweeps.mjs` (the sweep's limit, marked runs without links, both

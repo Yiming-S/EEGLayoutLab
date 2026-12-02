@@ -71,6 +71,12 @@ export function layoutPageCoordinates(record: SavedRecord): Pick<RecordCoordinat
   return { xyz_mm: coords.xyz_mm, region_indices: coords.region_indices, ...(names ? { electrode_names: names } : {}) };
 }
 
+/** The names a saved layout's page gives its points (`layoutPageCoordinates`), when there is one for every point. */
+export function savedLayoutNames(record: SavedRecord): string[] | undefined {
+  const names = layoutPageCoordinates(record)?.electrode_names;
+  return names && names.length === record.layout?.xyzMm?.length ? names : undefined;
+}
+
 const coordinateMime = (name: string) => name.endsWith('.tsv') ? 'text/tab-separated-values;charset=utf-8'
   : name.endsWith('.json') ? 'application/json' : 'text/plain;charset=utf-8';
 

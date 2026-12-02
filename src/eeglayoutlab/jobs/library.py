@@ -9,7 +9,7 @@ Record bytes enter keys built on them (the editor's parent digest, the reception
 record is built member by member in Node's order, with Node's labels (numbers written by
 ``jsjson.number_to_string``, the Chinese text verbatim) and ``provenance.file`` as the literal
 ``results/v2/local_app_jobs/<key>/cache.json`` (B20). A radius record is ``compatible`` when the current radius
-identity (code, threads, runtime) gives its key again, or, since 0.3.0, when it is the previous search version's
+identity (code, threads, runtime) gives its key again, or, since 0.3.0, when it is a previous search version's
 success that a lookup of its request reads (``RadiusCache.record_is_current``), and its forward inputs still have
 the recorded digests.
 
@@ -65,7 +65,7 @@ import hashlib
 import math
 import re
 import threading
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Mapping, Optional
 
 from ..schemas import jsjson
 from ..schemas.layout_key import layout_key as _key_of
@@ -74,7 +74,7 @@ from .annotations import ElectrodeAnnotations
 from .design_result import _distinct
 from .head_search import is_head_search
 from .identity import UNDEFINED, IdentityError, JSTypeError, _js_string, _member, _same, js_truthy
-from .radius import RadiusCache, previous_success
+from .radius import RadiusCache, previous_version
 from .reception_records import _read_stamp, _spread, design_reception_record, received, summary
 from .records import KEY, RecordStore, error_code, node_message, read_file, realpath, stat
 
@@ -572,8 +572,8 @@ class Library:
         # What ``editor_records.parents`` reads of each resident radius record's layout, by id: (the ``_read_stamp``
         # of the file its row was built from, ``_layout_shape``).
         self._layouts: dict[str, tuple] = {}
-        # Whether each resident radius record is a successful search of the previous version (``previous_success``),
-        # by id: (its file's ``_read_stamp``, the answer).
+        # Which supported previous search version each resident radius record is a successful search of
+        # (``previous_version``: its search-module digest, or None), by id: (its file's ``_read_stamp``, the answer).
         self._previous: dict[str, tuple] = {}
         # The ids of each loaded offline dataset (``_refresh_for`` looks for an id in two datasets).
         self._offline_ids: dict[str, frozenset] = {}
@@ -704,19 +704,20 @@ class Library:
                 self.loaded[key] = stamp
                 self._inputs[key] = (_read_stamp(info), _inputs_of(cache))
                 self._layouts[key] = (_read_stamp(info), _layout_shape(row.get('layout')))
-                self._previous[key] = (_read_stamp(info), previous_success(cache['result'], self.radius.previous_search))
+                self._previous[key] = (_read_stamp(info), previous_version(cache['result'], self.radius.previous_search))
             row = self.records[key]
             # The radius cache owns the key formula (code identity, threads and the runtime, on macOS too since batch 3).
             request = _member(row, 'request')
 
-            def previous_ok(_key: str) -> bool:
-                # 0.3.0: a record of the previous search version stays current while a lookup reads it (its success).
+            def previous_ok(_key: str, version: Mapping) -> bool:
+                # 0.3.0: a record of a previous search version stays current while a lookup reads it (a success of
+                # that version: the memo keeps which version's, by its search-module digest, or None).
                 kept = self._previous.get(key)
                 if kept is None or kept[0] != _read_stamp(info):
                     cache = self.radius.read_cache(key)
-                    success = bool(cache) and previous_success(cache['result'], self.radius.previous_search)
-                    kept = self._previous[key] = (_read_stamp(info), success)
-                return kept[1]
+                    digest = previous_version(cache['result'], self.radius.previous_search) if cache else None
+                    kept = self._previous[key] = (_read_stamp(info), digest)
+                return kept[1] is not None and kept[1] == version['sha256']
             try:
                 row['compatible'] = self.radius.record_is_current(key, request, code, previous_ok)
             except IdentityError:

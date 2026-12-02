@@ -12,13 +12,20 @@ from ..schemas import jsjson
 from . import nodefs, nodepath
 from .identity import UNDEFINED, IdentityError, JSTypeError, _js_string, _member, _path, _same, js_truthy
 
-__all__ = ['InputIntegrity', 'BANK_POINTER', 'ADMISSION_POINTER', 'ENVIRONMENT_PREFIX', 'WORKSPACE_PREFIX']
+__all__ = ['InputIntegrity', 'BANK_POINTER', 'ADMISSION_POINTER', 'ENVIRONMENT_PREFIX', 'WORKSPACE_PREFIX',
+           'MASK_CHECKED_VERSIONS']
 
 BANK_POINTER = 'results/v2/current_multiregion_bank.json'
 ADMISSION_POINTER = 'results/v2/current_surface_admissibility.json'
 ENVIRONMENT_PREFIX = 'environment:'
 WORKSPACE_PREFIX = 'workspace:'
 _SHA256 = re.compile('[a-f0-9]{64}')
+# Radius versions whose results the input check also checks the surface mask of, besides every ``strict-radius-local/3``
+# result (Node's check): the versions a lookup reads (``jobs.radius.PREVIOUS_SEARCH`` and this tree's). Their keys hold
+# the admission pointer's bytes, not the mask's, so a mask rewritten in place behind an unchanged pointer is caught only
+# here. Python only: the frozen Node host keeps its ``strict-radius-local/3`` rule.
+MASK_CHECKED_VERSIONS = ('strict-radius-local/8-work-budget', 'strict-radius-local/9-exact-construction-fallback',
+                         'strict-radius-local/10-final-deadline-check')
 
 
 def _stamp(info: os.stat_result) -> tuple[int, int, int, int, int]:
@@ -148,9 +155,10 @@ class InputIntegrity:
 
     def verify(self, provenance: Any) -> None:
         """``await inputs.verify(provenance)`` (local-input-integrity.mjs:20-35): a radius result's forward inputs
-        (the bank pointer, bank, candidates, report and, for ``strict-radius-local/3`` results, the surface mask)
-        still have the digests the result recorded. Raises ``IdentityError`` with Node's message; the checks and
-        digests run one after another in Node's order, so the first failure is Node's."""
+        (the bank pointer, bank, candidates, report and, for ``strict-radius-local/3`` results and the versions in
+        ``MASK_CHECKED_VERSIONS``, the surface mask the admission pointer names) still have the digests the result
+        recorded. Raises ``IdentityError`` with Node's message; the checks and digests run one after another in Node's
+        order, so the first failure is Node's."""
         pointer = self._read_json(BANK_POINTER)
         if (not js_truthy(provenance)
                 or not _same(_member(provenance, 'bank_path'), _member(pointer, 'path'))
@@ -166,7 +174,8 @@ class InputIntegrity:
         version = _member(provenance, 'algorithm_version')
         if version is not None and version is not UNDEFINED and not isinstance(version, str):
             raise JSTypeError('provenance.algorithm_version?.startsWith is not a function')
-        if isinstance(version, str) and version.startswith('strict-radius-local/3'):
+        if isinstance(version, str) and (version.startswith('strict-radius-local/3')
+                                         or version in MASK_CHECKED_VERSIONS):
             admission = self._read_json(ADMISSION_POINTER)
             if (not _same(_member(admission, 'path'), _member(provenance, 'surface_admissibility_path'))
                     or not _same(_member(admission, 'sha256'), _member(provenance, 'surface_admissibility_sha256'))

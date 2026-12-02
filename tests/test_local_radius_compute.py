@@ -852,3 +852,104 @@ def test_identical_rois_with_unequal_quotas_are_never_certified(monkeypatch):
     summary = diagnostics["exact_fallback"]
     assert summary["orderings_covered"] is False and summary["stopped_by"] is None
     assert not summary["infeasibility_certified"] and summary["result"] == "not_found"
+
+
+# --- 10: the fallback reads the stop once more after its last block, its last stretch and before its verdict --------
+
+class _BoundaryClock:
+    """``time`` for the search module at a 30 s deadline: ``perf_counter()`` reads 29.999 until ``cross()``, 30.001
+    after. With ``at``, the depth-first search's stop check at that node count is the last to read 29.999: the rest of
+    the search runs past the deadline without another check."""
+
+    def __init__(self, at=None):
+        self.now, self.at = 29.999, at
+
+    def cross(self):
+        self.now = 30.001
+
+    def perf_counter(self):
+        now = self.now
+        if self.at is not None and now < 30:
+            frame = sys._getframe(1)
+            while frame is not None and frame.f_code.co_name != "place":
+                frame = frame.f_back
+            if frame is not None and frame.f_locals.get("nodes") == self.at:
+                self.cross()
+        return now
+
+
+def _chain_proof(monkeypatch, clock=None, n=20, spacing_m=.015):
+    """``n`` collinear points 5 mm apart, one region, eight electrodes ``spacing_m`` apart: none fit. The fallback
+    proves it in one depth-first search: for 20 points and 15 mm, 610 nodes (two stop checks, at 256 and 512, then a
+    last stretch of 98 nodes); for 8 points and 12 mm, 2 nodes (no check at all)."""
+    lrc = _no_bounded_construction(monkeypatch)
+    if clock is not None:
+        monkeypatch.setattr(lrc, "time", clock)
+    domain = _chain_domain(n, {"a": np.ones(n, bool)}, {"a": [0]}, ["a"], .5)
+    return bounded_radius_search(domain, None, ((0,),), 1, total_electrodes=8, spacing_m=spacing_m,
+                                 deadline_monotonic=30.0 if clock is not None else None, center_tuples_exhaustive=True)
+
+
+def _cut_without_proof(diagnostics, outcome, nodes):
+    [attempt] = _fallback_attempts(diagnostics)
+    assert (attempt["outcome"], attempt["nodes"]) == (outcome, nodes)
+    summary = diagnostics["exact_fallback"]
+    assert summary["stopped_by"] == "time_limit" and summary["result"] == "not_found" and summary["proven_empty"] == 0
+    assert not summary["infeasibility_certified"] and not diagnostics["infeasibility_certified"]
+    assert diagnostics["search_stop"]["deadline_reached"] is True
+
+
+@pytest.mark.parametrize("n, spacing_m, nodes", [(20, .015, 610), (8, .012, 2)])
+def test_the_chain_proof_without_a_deadline_is_certified(monkeypatch, n, spacing_m, nodes):
+    winner, diagnostics = _chain_proof(monkeypatch, n=n, spacing_m=spacing_m)
+    [attempt] = _fallback_attempts(diagnostics)
+    assert winner is None and (attempt["outcome"], attempt["nodes"]) == ("exhausted", nodes)
+    assert diagnostics["infeasibility_certified"] and diagnostics["search_stop"]["deadline_reached"] is False
+    # 29.999 s throughout: the same proof.
+    clock = _BoundaryClock()
+    timed = _chain_proof(monkeypatch, clock, n, spacing_m)[1]
+    assert _untimed({**timed, "dictionary_margin_proxy": {}}) == _untimed({**diagnostics, "dictionary_margin_proxy": {}})
+    assert clock.now == 29.999
+
+
+@pytest.mark.parametrize("n, spacing_m", [(20, .015), (8, .012)])
+def test_a_deadline_passed_in_the_last_spacing_block_starts_no_search_and_proves_nothing(monkeypatch, n, spacing_m):
+    clock = _BoundaryClock()
+    real = np.linalg.norm
+
+    def norm(*args, **options):
+        value = real(*args, **options)
+        caller = sys._getframe(1)
+        if caller.f_code.co_name == "_spacing_compatibility" and caller.f_locals["high"] == len(caller.f_locals["points"]):
+            clock.cross()  # the last block's rows take the clock from 29.999 s to 30.001 s
+        return value
+    monkeypatch.setattr(np.linalg, "norm", norm)
+    winner, diagnostics = _chain_proof(monkeypatch, clock, n, spacing_m)
+    assert winner is None and clock.now == 30.001
+    _cut_without_proof(diagnostics, "stopped", 0)
+
+
+def test_a_deadline_passed_in_the_last_short_stretch_of_the_search_proves_nothing(monkeypatch):
+    clock = _BoundaryClock(at=512)  # the check at node 512 reads 29.999 s; the last 98 nodes take it past 30 s
+    winner, diagnostics = _chain_proof(monkeypatch, clock)
+    assert winner is None and clock.now == 30.001
+    _cut_without_proof(diagnostics, "stopped", 610)
+
+
+def test_a_layout_found_as_the_deadline_passes_stays_a_cut_result(monkeypatch):
+    import compact_eeg.local_radius_compute as lrc
+    clock = _BoundaryClock()
+    real = lrc._exact_construction
+
+    def construction(*args, **options):
+        found = real(*args, **options)
+        clock.cross()  # the search's last stretch, which built the layout, ends past the deadline
+        return found
+    monkeypatch.setattr(lrc, "_exact_construction", construction)
+    _, domain, (winner, diagnostics) = _fallback_search(monkeypatch, clock, deadline_monotonic=30.0)
+    [attempt] = _fallback_attempts(diagnostics)
+    assert attempt["outcome"] == "found" and winner is not None and domain.validate(winner)["valid"]
+    summary = diagnostics["exact_fallback"]
+    assert summary["layouts_found"] == 1 and summary["stopped_by"] == "time_limit"
+    assert summary["result"] == "layouts_found" and not diagnostics["infeasibility_certified"]
+    assert diagnostics["search_stop"]["deadline_reached"] is True

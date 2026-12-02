@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react';
 import { Activity, ChevronDown } from 'lucide-react';
 
 import { DataReadinessNotice, ReceptionDirectFemNotice } from '@/components/data-readiness-notice';
+import { NumberDraftInput } from '@/components/number-draft-input';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 
@@ -337,17 +338,14 @@ export default function ReceptionPage() {
             </label>
             <label className="lab-label">
               {tx('随机种子（控制重复生成）')}
-              <input
+              <NumberDraftInput
                 className="lab-select font-mono tabular-nums"
-                type="number"
                 min={0}
                 max={9999}
                 step={1}
+                integer
                 value={seed}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  if (Number.isInteger(n) && n >= 0 && n <= 9999) setSeed(n);
-                }}
+                onCommit={setSeed}
               />
             </label>
           </div>
