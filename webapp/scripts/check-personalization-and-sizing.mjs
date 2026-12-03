@@ -489,3 +489,64 @@ await test('scenario prior exports carry honest metadata, NIfTI guards 4D and gz
     }
   }
 });
+
+await test('invalid imported spacing gates HeadPhotoPersonalizer exports and safety badge, anthropometric edits reset photoSolved, and file pickers guard stale reads', () => {
+  const { HeadPhotoPersonalizer } = loadUI('features/personalize/head-photo-personalizer.tsx');
+  const closePair8 = [
+    [-74.5, 42.8, 6.8],
+    [-74.5, 35.8, 6.8],
+    [-78.2, -18.2, -7.5],
+    [-71.1, -46.5, -9.9],
+    [79.7, 43.6, -1.0],
+    [80.4, 9.9, -9.2],
+    [81.2, -19.6, -15.4],
+    [68.4, -46.3, -15.8],
+  ];
+  const importedDesign = {
+    schema: 'eeg-electrode-design/1',
+    coordinate_system: 'ernie_native_mm',
+    unit: 'mm',
+    name: 'Invalid-Spacing-8',
+    xyz_mm: closePair8,
+    region_indices: [0, 0, 0, 0, 1, 1, 1, 1],
+  };
+
+  for (const locale of ['zh-CN', 'en']) {
+    const html = render(HeadPhotoPersonalizer, { importedDesign, importedSpacing: null }, locale);
+    const txt = visibleText(html);
+    assert.ok(
+      txt.includes(
+        locale === 'en'
+          ? 'The spacing settings of the coordinate import are invalid; correct them above first.'
+          : '坐标导入的电极间距设置无效，请先在上方修正。',
+      ),
+      locale,
+    );
+    // Must not mark spacing green at fallback 4.0 mm while importedSpacing === null.
+    assert.doesNotMatch(html, /text-success[^>]*>\s*\d+\.\d+ mm/);
+    // Both personalized montage export buttons must be disabled.
+    const csvLabel = locale === 'en' ? 'Export Personalized Coordinates CSV' : '导出个体专属电极坐标 CSV';
+    const jsonLabel = locale === 'en' ? 'Export Personalized Montage JSON' : '导出个体专属方案 JSON';
+    for (const label of [csvLabel, jsonLabel]) {
+      assert.match(html, new RegExp(`<button[^>]*disabled=""[^>]*>${label}</button>`), `${locale}: ${label}`);
+    }
+    if (locale === 'en') {
+      assert.equal(txt.match(/[\u3400-\u9fff]/), null);
+    }
+  }
+
+  // Anthropometric preset click + all three range sliders must reset photoSolved(false).
+  const personalizerSrc = fs.readFileSync(path.join(root, 'features/personalize/head-photo-personalizer.tsx'), 'utf8');
+  const anthroBlock = personalizerSrc.split("mode === 'anthropometric' ? (")[1].split(') : (')[0];
+  assert.equal((anthroBlock.match(/setPhotoSolved\(false\);/g) ?? []).length, 4);
+
+  // All four CoordinateImportFields pickers and both DataPriorPicker pickers clear input.value and guard stale async loads.
+  const coordSrc = fs.readFileSync(path.join(root, 'features/decision/coordinate-import-fields.tsx'), 'utf8');
+  assert.equal((coordSrc.match(/\.target\.value = '';/g) ?? []).length, 4);
+  assert.equal((coordSrc.match(/if \(!mountedRef\.current \|\| seq !== loadSeqRef\.current\) return;/g) ?? []).length, 8);
+
+  const priorPickerSrc = fs.readFileSync(path.join(root, 'features/data/data-prior-picker.tsx'), 'utf8');
+  assert.equal((priorPickerSrc.match(/event\.target\.value = '';/g) ?? []).length, 2);
+  assert.ok((priorPickerSrc.match(/\+\+loadSeqRef\.current/g) ?? []).length >= 6);
+  assert.equal((priorPickerSrc.match(/if \(!mountedRef\.current \|\| seq !== loadSeqRef\.current\) return;/g) ?? []).length, 4);
+});

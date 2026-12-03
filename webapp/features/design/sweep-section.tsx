@@ -3,8 +3,8 @@ import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { Button } from '@/components/ui/button';
 import { useConfirmDialog } from '@/components/ui/confirm-dialog';
-import { TimeLimitField, useTimeLimit } from '@/components/local-compute-panel';
-import type { ComputeRequest } from '@/lib/local-compute';
+import { TimeLimitField, useTimeLimit, type TimeLimitControl } from '@/components/local-compute-panel';
+import { parseTimeLimit, type ComputeRequest } from '@/lib/local-compute';
 import { HEAD_SWEEP_ONLY } from '@/lib/head-search';
 import {
   SWEEP_CURRENT_LABELS, SWEEP_DEFAULT_TITLE, SWEEP_ELECTRODE_COUNTS, SWEEP_NOTES_LIMIT, SWEEP_RADII_MM, SWEEP_RUN_LIMIT,
@@ -87,11 +87,12 @@ type DraftController = ReturnType<typeof useSweepDraft>;
  * with `timeLimit` (batch 3), the runs' time limit, this viewer's as on the run panel, which the sweep keeps.
  */
 export function SweepDraftForm({ controller, busy, disabled, onCreate, timeLimit }: {
-  controller: DraftController; busy: boolean; disabled: boolean; onCreate: () => void; timeLimit?: ReturnType<typeof useTimeLimit>;
+  controller: DraftController; busy: boolean; disabled: boolean; onCreate: () => void; timeLimit?: TimeLimitControl;
 }) {
   const { tx } = useLanguage();
   const { draft, shared, count, preview, block, priorsLocked } = controller;
   if (!draft || !shared) return null;
+  const timeLimitValid = timeLimit ? (timeLimit.valid ?? parseTimeLimit(timeLimit.text) !== null) : true;
   return (
     <div className="space-y-4 rounded-xl border border-border/70 bg-muted/20 p-4" data-sweep-draft>
       <h3 className="text-base font-semibold">{tx('新建扫描')}</h3>
@@ -175,7 +176,7 @@ export function SweepDraftForm({ controller, busy, disabled, onCreate, timeLimit
         </div>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={!!block || !controller.input || busy || disabled} onClick={onCreate} data-sweep-create>{tx('开始扫描')}</Button>
+        <Button type="button" size="sm" disabled={!!block || !controller.input || busy || disabled || !timeLimitValid} onClick={onCreate} data-sweep-create>{tx('开始扫描')}</Button>
         <Button type="button" size="sm" variant="ghost" onClick={controller.discard}>{tx('放弃草稿')}</Button>
         <span className="text-xs text-muted-foreground">{tx(SWEEP_START_NOTE)}</span>
       </div>
@@ -277,6 +278,7 @@ export function SweepSection({ seed, seedHint, selectedId, onSelect, ar }: {
   const { confirm, dialog } = useConfirmDialog();
   const writes = sweeps.busy || sweeps.uncertain;
   const create = async () => {
+    if (!timeLimit.valid) return;
     if (draft.input && !draft.block && await sweeps.create(sweepWithTimeLimit(draft.input, timeLimit.limit))) draft.discard();
   };
   const remove = async () => {

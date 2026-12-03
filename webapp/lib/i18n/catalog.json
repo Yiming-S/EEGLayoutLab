@@ -8702,5 +8702,53 @@
   "data_prior.scenario_origin_note": {
     "source": "该先验文件源自实验场景预设或fMRI激活映射，不含实测EEG协方差残差记录。",
     "en": "This prior file originates from a scenario preset or fMRI activation mapping and carries no empirical EEG covariance residual record."
+  },
+  "channel_subset.clear_optional": {
+    "source": "清除",
+    "en": "Clear"
+  },
+  "pareto.distinct_objectives": {
+    "source": "请选择不重复的比较目标",
+    "en": "Select distinct comparison objectives"
+  },
+  "head_measurements.missing_equator": {
+    "source": "Ernie标准64坐标缺少赤道电极",
+    "en": "The Ernie standard 64-channel coordinates are missing equatorial electrodes"
+  },
+  "bids.mni_surface_multi": {
+    "source": "电极{{0}} 等{{1}}个距Ernie头皮的MNI映射面{{2}} mm，超过{{3}} mm。请检查坐标系和单位。",
+    "en": "Electrodes {{0}} and others ({{1}} in total) are up to {{2}} mm from Ernie's scalp in MNI space, more than {{3}} mm. Check the coordinate system and units."
+  },
+  "bids.mni_export_multi": {
+    "source": "电极{{0}} 等{{1}}个距可换算的Ernie头皮{{2}} mm，超过{{3}} mm（下颌、耳部和颈部不在MNI换算范围内）。",
+    "en": "Electrodes {{0}} and others ({{1}} in total) are up to {{2}} mm from the convertible part of Ernie's scalp, more than {{3}} mm. The jaw, ears and neck are outside the MNI conversion."
+  },
+  "head_registration.scalp_distance_multi": {
+    "source": "配准后电极{{0}} 等{{1}}个距Ernie头皮{{2}} mm，超过{{3}} mm。请检查坐标系、单位和基准点。球面模板（非实测坐标）请改用电极名称列表导入。",
+    "en": "After registration, electrodes {{0}} and others ({{1}} in total) are up to {{2}} mm from Ernie's scalp, more than {{3}} mm. Check the coordinate system, unit and landmarks. For a spherical template rather than measured positions, import the list of electrode names instead."
+  },
+  "i18n.list_and_others_comma": {
+    "source": "{{0}}, {{1}} 等{{2}}个",
+    "en": "{{0}}, {{1}} and others ({{2}} in total)"
+  },
+  "i18n.list_and_others_dunhao": {
+    "source": "{{0}}、{{1}} 等{{2}}个",
+    "en": "{{0}}, {{1}} and others ({{2}} in total)"
+  },
+  "fmri_prior.peak_mapping_summary": {
+    "source": "fMRI 峰值激活映射（{{0}} 个峰值簇）",
+    "en": "fMRI peak activation mapping ({{0}} peak clusters)"
+  },
+  "fmri_prior.nifti_volume_title": {
+    "source": "NIfTI 三维激活图 ({{0}}×{{1}}×{{2}})",
+    "en": "3D NIfTI activation map ({{0}}×{{1}}×{{2}})"
+  },
+  "hardware_sizing.default_design_name": {
+    "source": "当前电极布局",
+    "en": "Current electrode layout"
+  },
+  "head_personalization.default_photo_label": {
+    "source": "头型照片标定个体",
+    "en": "Photo-calibrated subject"
   }
 }

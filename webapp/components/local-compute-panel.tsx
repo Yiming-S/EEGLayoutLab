@@ -65,18 +65,22 @@ export function useTimeLimit() {
     if (parsed !== null) { setLimit(parsed); storeTimeLimit(parsed); }
   }, []);
   const settle = useCallback(() => setText(String(limit)), [limit]);
-  return { limit, text, change, settle };
+  const valid = parseTimeLimit(text) !== null;
+  return { limit, text, valid, change, settle };
 }
 
+export type TimeLimitControl = Omit<ReturnType<typeof useTimeLimit>, 'valid'> & { valid?: boolean };
+
 /** The time-limit field of a new calculation or sweep: 30 to 900 s in steps of 5, and what it means. */
-export function TimeLimitField({ id, control, className = '' }: { id: string; control: ReturnType<typeof useTimeLimit>; className?: string }) {
+export function TimeLimitField({ id, control, className = '' }: { id: string; control: TimeLimitControl; className?: string }) {
   const { tx } = useLanguage();
+  const invalid = !(control.valid ?? parseTimeLimit(control.text) !== null);
   return <div className={className} data-time-limit-field>
     <label className="flex flex-wrap items-center gap-2 text-sm text-foreground" htmlFor={id}>
       {tx(TIME_LIMIT_LABEL)}
       <input id={id} type="number" inputMode="numeric" min={TIME_LIMIT_RANGE_SECONDS[0]} max={TIME_LIMIT_RANGE_SECONDS[1]}
-        step={TIME_LIMIT_STEP_SECONDS} className="lab-input w-24 py-1 font-mono text-sm tabular-nums" value={control.text}
-        data-time-limit={control.limit} aria-invalid={parseTimeLimit(control.text) === null ? true : undefined}
+        step={TIME_LIMIT_STEP_SECONDS} className="lab-input w-24 py-1 font-mono text-sm tabular-nums aria-invalid:border-danger" value={control.text}
+        data-time-limit={control.limit} aria-invalid={invalid ? true : undefined}
         onChange={(event) => control.change(event.target.value)} onBlur={control.settle} />
     </label>
     <p className="mt-1 text-xs leading-5 text-ink-soft">{tx(TIME_LIMIT_HINT)}</p>
@@ -99,6 +103,7 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
   const [lookup, setLookup] = useState({ key: '', state: 'checking' as 'checking' | 'hit' | 'miss' | 'error' });
   const timeLimitControl = useTimeLimit();
   const timeLimit = timeLimitControl.limit;
+  const timeLimitValid = timeLimitControl.valid;
   const currentKey = requestKey(request);
   const latestKey = useRef(currentKey);
   useEffect(() => { latestKey.current = currentKey; }, [currentKey]);
@@ -178,7 +183,7 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
   }, [jobId, job?.status, pollRevision, setError]);
 
   const submit = useCallback(async () => {
-    if (!health || connection !== 'ready' || submitting || busy || unsupported || refused) return;
+    if (!health || connection !== 'ready' || submitting || busy || unsupported || refused || !timeLimitValid) return;
     // The request as the service keys it, and the viewer's time limit (batch 3) when it is not the default.
     const body = submissionBody(request, timeLimit);
     setSubmitting(true); setError('');
@@ -199,13 +204,13 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
       setError(reason instanceof Error ? reason.message : '无法启动计算');
     }
     finally { if (mounted.current) setSubmitting(false); }
-  }, [health, connection, submitting, busy, unsupported, refused, request, timeLimit, setError]);
+  }, [health, connection, submitting, busy, unsupported, refused, timeLimitValid, request, timeLimit, setError]);
 
   // Debounce edits. If an older job is running, finish it first, then compute only the latest configuration.
   // AR is absent from the request/cache identity and never starts Python again.
   const attempted = useRef('');
   useEffect(() => {
-    if (!automatic || connection !== 'ready' || unsupported || refused || busy || submitting || lookup.key !== currentKey || lookup.state !== 'miss') return;
+    if (!automatic || connection !== 'ready' || unsupported || refused || !timeLimitValid || busy || submitting || lookup.key !== currentKey || lookup.state !== 'miss') return;
     const attempt = `${currentKey}:${retry}`;
     if (attempted.current === attempt || (job && requestKey(job.request) === currentKey && ['completed', 'no_layout'].includes(job.status))) return;
     const timer = setTimeout(() => {
@@ -214,7 +219,7 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
       void submit();
     }, 1000);
     return () => clearTimeout(timer);
-  }, [automatic, connection, unsupported, refused, busy, submitting, currentKey, retry, job, submit, lookup]);
+  }, [automatic, connection, unsupported, refused, timeLimitValid, busy, submitting, currentKey, retry, job, submit, lookup]);
 
   const cancel = async () => {
     if (!health || !job) return;
@@ -279,8 +284,8 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
           {!compact && <p className="mt-2 text-xs leading-5 text-ink-soft">{tx(PANEL_LIMITS)}</p>}
           {tx(unsupported && <p className="mt-3 rounded-lg border border-warning/30 bg-warning-surface/70 px-3 py-2 text-sm leading-6 text-warning">{tx("该位置范围暂不可计算。请选择全头候选区、少毛发候选区或当前支持的部位组合。")}</p>)}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" className="flex-1" disabled={busy || submitting || !!unsupported || refused}
-              onClick={() => { attempted.current = `${currentKey}:${retry + 1}`; setRetry((value) => value + 1); void submit(); }}>
+            <Button size="sm" className="flex-1" disabled={busy || submitting || !!unsupported || refused || !timeLimitValid}
+              onClick={() => { if (!timeLimitValid) return; attempted.current = `${currentKey}:${retry + 1}`; setRetry((value) => value + 1); void submit(); }}>
               {tx(submitting || busy ? <LoaderCircle className="size-4 animate-spin" /> : <Play className="size-4" />)}
               {tx(result && !deadline ? '读取已保存结果' : shownJob?.status === 'no_layout' && !deadline && requestKey(shownJob.request) === currentKey ? '读取本次搜索记录' : '开始布局计算')}
             </Button>

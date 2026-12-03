@@ -166,6 +166,9 @@ target = "tests/cli/test_pareto_eeg_channels.py::test_the_channels_command_write
 [sites."check-channel-subset.mjs::built-in synthetic demo summaries evaluate cleanly across 8/16/24 and 19-channel 10-20 subsets"]
 disposition = "N"
 
+[sites."check-channel-subset.mjs::parseSubsetCounts ignores trailing or empty commas and ChannelSubsetPanel guards file pickers and optional clears"]
+disposition = "N"
+
 # --- check-cli.mjs ----------------------------------------------------------------------------------------------------
 
 [sites."check-cli.mjs::design builds the same design from a name list, its BIDS export and a search run"]
@@ -1270,6 +1273,9 @@ disposition = "N"
 [sites."check-i18n.mjs::electrode editor controller messages are canonical Chinese with complete English translations"]
 disposition = "N"
 
+[sites."check-i18n.mjs::Pareto duplicate-objective error, Ernie equator guard, optional clear label and multi-electrode scalp messages translate without Han leaks"]
+disposition = "N"
+
 # --- check-key-parity.mjs ---------------------------------------------------------------------------------------------
 
 [sites."check-key-parity.mjs::a lookup that misses on both hosts compares no key"]
@@ -1958,6 +1964,9 @@ disposition = "N"
 disposition = "N"
 
 [sites."check-personalization-and-sizing.mjs::scenario prior exports carry honest metadata, NIfTI guards 4D and gzip bounds, CSV escapes custom names, and custom minimum spacing gates safety"]
+disposition = "N"
+
+[sites."check-personalization-and-sizing.mjs::invalid imported spacing gates HeadPhotoPersonalizer exports and safety badge, anthropometric edits reset photoSolved, and file pickers guard stale reads"]
 disposition = "N"
 
 # --- check-product-operations-integration.mjs -------------------------------------------------------------------------
@@ -3314,6 +3323,9 @@ note = "interface (plan 0005, slice 11)"
 [sites."check-sweeps.mjs::the design page shows its sweeps below the next step, keeps the selected sweep in its address and leaves its single search as it was"]
 disposition = "N"
 note = "interface (plan 0005, slice 11)"
+
+[sites."check-sweeps.mjs::an invalid time-limit draft disables run submission, automatic calculation and sweep creation until settled"]
+disposition = "N"
 
 # --- check-task-client.mjs --------------------------------------------------------------------------------------------
 

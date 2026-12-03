@@ -14,6 +14,11 @@ export const SUBSET_SCHEMA = 'eeg-channel-subset/1';
 export const SUMMARY_SCHEMA = 'eeg-covariance-summary/1';
 export const PRIOR_SCHEMA = 'eeg-data-prior/1';
 export const DEFAULT_COUNTS = [8, 16, 24, 32];
+
+export function parseSubsetCounts(input: string): number[] | undefined {
+  const parts = input.split(',').map((v) => v.trim()).filter(Boolean);
+  return parts.length ? parts.map((v) => Number(v)) : undefined;
+}
 export const RANDOM_DRAWS = 200;
 /** As in the prior fit: channels in at least this fraction of the training summaries form the universe. */
 export const CHANNEL_PRESENCE = 0.9;

@@ -955,3 +955,29 @@ void test('the design page shows its sweeps below the next step, keeps the selec
     assert.equal(ignored.current.sweepId, null, bad); assert.equal(ignored.current.error, '', bad); assert.doesNotMatch(ignored.current.here, /sweep=/, bad);
   }
 });
+
+void test('an invalid time-limit draft disables run submission, automatic calculation and sweep creation until settled', async () => {
+  const { SweepDraftForm } = loadUI('features/design/sweep-section.tsx');
+  const panel = loadUI('components/local-compute-panel.tsx');
+  for (const locale of ['zh-CN', 'en']) {
+    for (const badControl of [
+      { limit: 300, text: '12', valid: false, change() {}, settle() {} },
+      { limit: 300, text: '', change() {}, settle() {} },
+    ]) {
+      const html = render(SweepDraftForm, { controller: draftController(), busy: false, disabled: false, onCreate() {}, timeLimit: badControl }, locale);
+      assert.match(html, /data-sweep-create[^>]*disabled=""|disabled=""[^>]*data-sweep-create/);
+      assert.match(html, /<input id="sweep-time-limit"[^>]*aria-invalid="true"/);
+      if (locale === 'en') assert.doesNotMatch(text(html), CHINESE);
+    }
+    const validHtml = render(SweepDraftForm, { controller: draftController(), busy: false, disabled: false, onCreate() {}, timeLimit: { limit: 300, text: '300', valid: true, change() {}, settle() {} } }, locale);
+    assert.doesNotMatch(validHtml, /data-sweep-create[^>]*disabled=""|disabled=""[^>]*data-sweep-create/);
+  }
+  const panelSrc = source('components/local-compute-panel.tsx');
+  assert.match(panelSrc, /const valid = parseTimeLimit\(text\) !== null;\s*return \{ limit, text, valid, change, settle \};/);
+  assert.match(panelSrc, /if \(!health \|\| connection !== 'ready' \|\| submitting \|\| busy \|\| unsupported \|\| refused \|\| !timeLimitValid\) return;/);
+  assert.match(panelSrc, /if \(!automatic \|\| connection !== 'ready' \|\| unsupported \|\| refused \|\| !timeLimitValid \|\| busy/);
+  assert.match(panelSrc, /disabled=\{busy \|\| submitting \|\| !!unsupported \|\| refused \|\| !timeLimitValid\}/);
+  const sweepSrc = source('features/design/sweep-section.tsx');
+  assert.match(sweepSrc, /if \(!timeLimit\.valid\) return;/);
+  await Promise.resolve();
+});

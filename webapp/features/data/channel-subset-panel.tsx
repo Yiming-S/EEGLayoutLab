@@ -1,10 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Copy, Sparkles } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
 import { FilePicker } from '@/components/ui/file-picker';
 import { Button } from '@/components/ui/button';
-import { DEFAULT_COUNTS, channelSubsets, type Stats } from '@/lib/channel-subset';
+import { DEFAULT_COUNTS, channelSubsets, parseSubsetCounts, type Stats } from '@/lib/channel-subset';
+export { parseSubsetCounts };
 import { buildDemoChannelSubsetInput } from '@/lib/channel-subset-demo';
 import { ChannelSubsetChart } from './channel-subset-chart';
 import { ChannelSubsetMap } from './channel-subset-map';
@@ -16,8 +17,7 @@ const CLI_SUMMARY_COMMAND = 'eeglayoutlab eeg-summary recording.edf --out-dir ./
 const METHOD_LABELS: Record<string, string> = { data: '按数据贪心选择', data_prior: '按数据先验模型选择', area_prior: '按面积先验模型选择' };
 const pct = (value: number) => `${(100 * value).toFixed(1)}%`;
 
-async function readFiles(list: FileList | null) {
-  const files = Array.from(list ?? []);
+async function readFiles(files: File[]) {
   if (files.length > MAX_FILES) throw new Error(`一次最多选择${MAX_FILES}个文件`);
   return Promise.all(files.map(async (file) => {
     if (file.size > FILE_BYTES) throw new Error(`${file.name}超过20 MB`);
@@ -33,49 +33,109 @@ export function ChannelSubsetPanel() {
   const [counts, setCounts] = useState('');
   const [demoActive, setDemoActive] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [pickerKeys, setPickerKeys] = useState({ training: 0, test: 0, prior: 0 });
   const [report, setReport] = useState<Report | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  const pick = (set: (value: unknown[]) => void) => async (list: FileList | null) => {
+  const mountedRef = useRef(true);
+  const seqRef = useRef({ training: 0, test: 0, prior: 0 });
+  const runTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (runTimerRef.current !== null) clearTimeout(runTimerRef.current);
+    };
+  }, []);
+
+  const pickList = (slot: 'training' | 'test', set: (value: unknown[]) => void) => async (files: File[]) => {
+    const seq = ++seqRef.current[slot];
     setError(''); setReport(null); setDemoActive(false);
-    try { set(await readFiles(list)); } catch (e) { setError(e instanceof Error ? e.message : '文件无法读取'); }
+    try {
+      const parsed = await readFiles(files);
+      if (!mountedRef.current || seq !== seqRef.current[slot]) return;
+      set(parsed);
+    } catch (e) {
+      if (!mountedRef.current || seq !== seqRef.current[slot]) return;
+      setError(e instanceof Error ? e.message : '文件无法读取');
+    }
   };
+
+  const pickPrior = async (files: File[]) => {
+    const seq = ++seqRef.current.prior;
+    setError(''); setReport(null); setDemoActive(false);
+    try {
+      const items = await readFiles(files);
+      if (!mountedRef.current || seq !== seqRef.current.prior) return;
+      setPrior(items[0]);
+    } catch (e) {
+      if (!mountedRef.current || seq !== seqRef.current.prior) return;
+      setError(e instanceof Error ? e.message : '文件无法读取');
+    }
+  };
+
   const copyCli = () => {
     if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
     void navigator.clipboard.writeText(CLI_SUMMARY_COMMAND).then(() => {
+      if (!mountedRef.current) return;
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      setTimeout(() => { if (mountedRef.current) setCopied(false); }, 1800);
     });
   };
+
   function computeWith(nextTraining: unknown[], nextTest: unknown[], nextPrior: unknown) {
+    if (runTimerRef.current !== null) clearTimeout(runTimerRef.current);
     setBusy(true); setError('');
     // Yield once so the busy state renders; the calculation takes well under a second for 128 channels.
-    setTimeout(() => {
+    runTimerRef.current = setTimeout(() => {
+      runTimerRef.current = null;
+      if (!mountedRef.current) return;
       try {
         setReport(channelSubsets({
           training: nextTraining,
           test: nextTest,
           prior: nextPrior,
-          counts: counts.trim() ? counts.split(',').map((v) => Number(v.trim())) : undefined,
+          counts: parseSubsetCounts(counts),
         }));
       } catch (e) {
         setReport(null); setError(e instanceof Error ? e.message : '计算失败');
-      } finally { setBusy(false); }
+      } finally { if (mountedRef.current) setBusy(false); }
     }, 0);
   }
   function loadDemo() {
+    seqRef.current.training++; seqRef.current.test++; seqRef.current.prior++;
     const demo = buildDemoChannelSubsetInput();
     setTraining(demo.training);
     setTest(demo.test);
     setPrior(undefined);
+    setPickerKeys((k) => ({ training: k.training + 1, test: k.test + 1, prior: k.prior + 1 }));
     setDemoActive(true);
     computeWith(demo.training, demo.test, undefined);
   }
   function clearDemo() {
+    seqRef.current.training++; seqRef.current.test++; seqRef.current.prior++;
+    if (runTimerRef.current !== null) { clearTimeout(runTimerRef.current); runTimerRef.current = null; }
+    setBusy(false);
     setTraining([]);
     setTest([]);
     setPrior(undefined);
+    setPickerKeys((k) => ({ training: k.training + 1, test: k.test + 1, prior: k.prior + 1 }));
     setReport(null);
     setError('');
     setDemoActive(false);
+  }
+  function clearTest() {
+    seqRef.current.test++;
+    setTest([]);
+    setPickerKeys((k) => ({ ...k, test: k.test + 1 }));
+    setReport(null);
+    setError('');
+  }
+  function clearPrior() {
+    seqRef.current.prior++;
+    setPrior(undefined);
+    setPickerKeys((k) => ({ ...k, prior: k.prior + 1 }));
+    setReport(null);
+    setError('');
   }
   function run() {
     computeWith(training, test, prior);
@@ -110,11 +170,71 @@ export function ChannelSubsetPanel() {
         </Button>
       </div>
       <div className="grid grid-cols-1 gap-4 rounded-xl border border-border/70 bg-muted/30 p-4 md:grid-cols-2">
-        <label className="lab-label">{tx('训练摘要')}<FilePicker accept="application/json,.json" multiple onChange={(event) => { void pick(setTraining)(event.target.files); }} /></label>
-        <label className="lab-label">{tx('留出检验摘要（可选）')}<FilePicker accept="application/json,.json" multiple onChange={(event) => { void pick(setTest)(event.target.files); }} /></label>
-        <label className="lab-label">{tx('数据先验（可选）')}<FilePicker accept="application/json,.json" onChange={(event) => {
-          void readFiles(event.target.files).then((items) => { setPrior(items[0]); setReport(null); setDemoActive(false); }, (e) => setError(e.message));
-        }} /></label>
+        <label className="lab-label">
+          {tx('训练摘要')}
+          <FilePicker
+            key={pickerKeys.training}
+            accept="application/json,.json"
+            multiple
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = '';
+              if (!files.length) return;
+              void pickList('training', setTraining)(files);
+            }}
+          />
+        </label>
+        <div className="space-y-1">
+          <label className="lab-label">
+            {tx('留出检验摘要（可选）')}
+            <FilePicker
+              key={pickerKeys.test}
+              accept="application/json,.json"
+              multiple
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = '';
+                if (!files.length) return;
+                void pickList('test', setTest)(files);
+              }}
+            />
+          </label>
+          {test.length > 0 && !demoActive && (
+            <button
+              type="button"
+              data-clear-subset-test
+              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+              onClick={clearTest}
+            >
+              {tx('清除')}
+            </button>
+          )}
+        </div>
+        <div className="space-y-1">
+          <label className="lab-label">
+            {tx('数据先验（可选）')}
+            <FilePicker
+              key={pickerKeys.prior}
+              accept="application/json,.json"
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = '';
+                if (!files.length) return;
+                void pickPrior(files);
+              }}
+            />
+          </label>
+          {prior !== undefined && (
+            <button
+              type="button"
+              data-clear-subset-prior
+              className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+              onClick={clearPrior}
+            >
+              {tx('清除')}
+            </button>
+          )}
+        </div>
         <label className="lab-label">{tx('子集通道数（逗号分隔）')}<input className="lab-select font-mono" value={counts} placeholder={DEFAULT_COUNTS.join(',')} onChange={(e) => setCounts(e.target.value)} /></label>
       </div>
       <div className="flex flex-wrap items-center gap-2.5">

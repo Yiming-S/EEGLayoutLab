@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { FilePicker } from '@/components/ui/file-picker';
 import { useLanguage } from '@/components/language-provider';
@@ -39,6 +39,14 @@ export function CoordinateImportFields({
   const [regionCount, setRegionCount] = useState<RegionCount | 0>(0);
   const [montageUnit, setMontageUnit] = useState<MontageUnit>('mm');
   const importOptions = { regionCount: regionCount || undefined };
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   return (
     <>
@@ -54,11 +62,16 @@ export function CoordinateImportFields({
             accept=".csv,.json"
             onChange={async (e) => {
               const file = e.target.files?.[0];
+              e.target.value = '';
               if (!file) return;
+              const seq = ++loadSeqRef.current;
               try {
                 if (file.size > 65536) throw new Error('坐标文件上限64 KB');
-                onImported(parseDesign(await file.text(), file.name));
+                const parsed = parseDesign(await file.text(), file.name);
+                if (!mountedRef.current || seq !== loadSeqRef.current) return;
+                onImported(parsed);
               } catch (err) {
+                if (!mountedRef.current || seq !== loadSeqRef.current) return;
                 onImportError(err instanceof Error ? err.message : '导入失败');
               }
             }}
@@ -93,7 +106,9 @@ export function CoordinateImportFields({
             accept=".tsv,.json"
             onChange={async (event) => {
               const files = Array.from(event.target.files ?? []);
+              event.target.value = '';
               if (!files.length) return;
+              const seq = ++loadSeqRef.current;
               try {
                 if (files.length > 3 || files.some((file) => file.size > 65536))
                   throw new Error(
@@ -102,13 +117,14 @@ export function CoordinateImportFields({
                 const coordinateFiles = await Promise.all(
                   files.map(async (file) => ({ name: file.name, text: await file.text() })),
                 );
-                const parsed = parseBIDSElectrodes(
-                  coordinateFiles,
-                  bidsNeedsMniSurface(coordinateFiles) ? await loadErnieMniSurface() : undefined,
-                  importOptions,
-                );
+                const surface = bidsNeedsMniSurface(coordinateFiles)
+                  ? await loadErnieMniSurface()
+                  : undefined;
+                if (!mountedRef.current || seq !== loadSeqRef.current) return;
+                const parsed = parseBIDSElectrodes(coordinateFiles, surface, importOptions);
                 onImported(parsed);
               } catch (caught) {
+                if (!mountedRef.current || seq !== loadSeqRef.current) return;
                 onImportError(caught instanceof Error ? caught.message : '导入失败');
               }
             }}
@@ -132,17 +148,22 @@ export function CoordinateImportFields({
             accept=".elc,.sfp"
             onChange={async (event) => {
               const file = event.target.files?.[0];
+              event.target.value = '';
               if (!file) return;
+              const seq = ++loadSeqRef.current;
               try {
                 if (file.size > 65536) throw new Error('电极坐标文件不超过64 KB。');
+                const [text, surface] = await Promise.all([file.text(), loadErnieMniSurface()]);
+                if (!mountedRef.current || seq !== loadSeqRef.current) return;
                 onImported(
                   parseBrowserMontageFile(
-                    { name: file.name, text: await file.text() },
-                    await loadErnieMniSurface(),
+                    { name: file.name, text },
+                    surface,
                     { ...importOptions, sfpUnit: montageUnit },
                   ),
                 );
               } catch (caught) {
+                if (!mountedRef.current || seq !== loadSeqRef.current) return;
                 onImportError(caught instanceof Error ? caught.message : '导入失败');
               }
             }}
@@ -175,17 +196,22 @@ export function CoordinateImportFields({
             accept=".tsv,.csv,.txt"
             onChange={async (event) => {
               const file = event.target.files?.[0];
+              event.target.value = '';
               if (!file) return;
+              const seq = ++loadSeqRef.current;
               try {
                 if (file.size > 65536)
                   throw new Error('请选择不超过64 KB的.tsv、.csv或.txt电极名称文件。');
+                const text = await file.text();
+                if (!mountedRef.current || seq !== loadSeqRef.current) return;
                 onImported(
                   parseElectrodeLabels(
-                    { name: file.name, text: await file.text() },
+                    { name: file.name, text },
                     importOptions,
                   ),
                 );
               } catch (caught) {
+                if (!mountedRef.current || seq !== loadSeqRef.current) return;
                 onImportError(caught instanceof Error ? caught.message : '导入失败');
               }
             }}

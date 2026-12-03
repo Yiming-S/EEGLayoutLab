@@ -276,6 +276,7 @@ export function HeadPhotoPersonalizer({
     [profileLabel, circumferenceMm, cephalicIndex, vertexHeightMm],
   );
 
+  const invalidImportedSpacing = panelSource.problem === NEAREST_INVALID_SPACING;
   const requiredSpacingMm = panelSource.spacing ?? DEFAULT_SPACING_MM;
 
   const personalized = useMemo(
@@ -423,6 +424,7 @@ export function HeadPhotoPersonalizer({
                           setCephalicIndex(preset.cephalicIndex);
                           setVertexHeightMm(preset.vertexHeightMm);
                           setProfileLabel(preset.label);
+                          setPhotoSolved(false);
                         }}
                         className={cn(
                           'rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors',
@@ -455,6 +457,7 @@ export function HeadPhotoPersonalizer({
                   onChange={(e) => {
                     setCircumferenceMm(Number(e.target.value));
                     setProfileLabel('自定义个体头型');
+                    setPhotoSolved(false);
                   }}
                   className="mt-1.5 block w-full accent-primary"
                 />
@@ -477,6 +480,7 @@ export function HeadPhotoPersonalizer({
                   onChange={(e) => {
                     setCephalicIndex(Number(e.target.value));
                     setProfileLabel('自定义个体头型');
+                    setPhotoSolved(false);
                   }}
                   className="mt-1.5 block w-full accent-primary"
                 />
@@ -499,6 +503,7 @@ export function HeadPhotoPersonalizer({
                   onChange={(e) => {
                     setVertexHeightMm(Number(e.target.value));
                     setProfileLabel('自定义个体头型');
+                    setPhotoSolved(false);
                   }}
                   className="mt-1.5 block w-full accent-primary"
                 />
@@ -723,6 +728,11 @@ export function HeadPhotoPersonalizer({
               {tx('照片标定尚未成功：下方结果仍是上一次的头型参数，解算成功后才能导出。')}
             </output>
           )}
+          {invalidImportedSpacing && (
+            <output className="block rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs text-warning">
+              {tx(NEAREST_INVALID_SPACING)}
+            </output>
+          )}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div className="rounded-xl border border-border/80 bg-card p-3">
               <span className="block text-[11px] text-muted-foreground">{tx('头宽 × 头长')}</span>
@@ -748,7 +758,11 @@ export function HeadPhotoPersonalizer({
               <span
                 className={cn(
                   'mt-1 block font-mono text-sm font-semibold tabular-nums',
-                  personalized.spacingSafe ? 'text-success' : 'text-warning',
+                  invalidImportedSpacing
+                    ? 'text-muted-foreground'
+                    : personalized.spacingSafe
+                      ? 'text-success'
+                      : 'text-warning',
                 )}
               >
                 {personalized.subjectMinSpacingMm.toFixed(2)} mm
@@ -760,29 +774,31 @@ export function HeadPhotoPersonalizer({
             <Button
               type="button"
               size="sm"
-              disabled={photoPending || !circumferenceValid}
-              onClick={() =>
+              disabled={photoPending || !circumferenceValid || invalidImportedSpacing}
+              onClick={() => {
+                if (photoPending || !circumferenceValid || invalidImportedSpacing) return;
                 downloadTextDataUrl(
                   'eeg-personalized-subject-montage.csv',
                   exportPersonalizedMontageCsv(personalized),
                   'text/csv',
-                )
-              }
+                );
+              }}
             >
               {tx('导出个体专属电极坐标 CSV')}
             </Button>
             <Button
               type="button"
               size="sm"
-              disabled={photoPending || !circumferenceValid}
+              disabled={photoPending || !circumferenceValid || invalidImportedSpacing}
               variant="outline"
-              onClick={() =>
+              onClick={() => {
+                if (photoPending || !circumferenceValid || invalidImportedSpacing) return;
                 downloadTextDataUrl(
                   'eeg-personalized-subject-montage.json',
                   exportPersonalizedMontageJson(personalized, activeSource!.name),
                   'application/json',
-                )
-              }
+                );
+              }}
             >
               {tx('导出个体专属方案 JSON')}
             </Button>

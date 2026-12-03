@@ -911,3 +911,23 @@ void test('electrode editor controller messages are canonical Chinese with compl
     assert.doesNotMatch(translateText(msg, 'en'), /[\u3400-\u9fff]|\{\{\d/, msg);
   }
 });
+
+void test('Pareto duplicate-objective error, Ernie equator guard, optional clear label and multi-electrode scalp messages translate without Han leaks', () => {
+  const cases = [
+    ['请选择不重复的比较目标', /Select distinct comparison objectives/],
+    ['Ernie标准64坐标缺少赤道电极', /missing equatorial electrodes/],
+    ['清除', /^Clear$/],
+    ['Fp1, Fp2, F3 等64个', /Fp1, Fp2, F3 and others \(64 in total\)/],
+    ['Fp1、Fp2、F3 等64个', /Fp1, Fp2, F3 and others \(64 in total\)/],
+    ['10-05电极名称中没有：A1, A2, A3, A4, A5 等6个。', /Not among the 10-05 electrode names: A1, A2, A3, A4, A5 and others, 6 in total\./],
+    ['电极Fp1, Fp2, F3 等64个距Ernie头皮的MNI映射面25.3 mm，超过15 mm。请检查坐标系和单位。', /Electrodes Fp1, Fp2, F3 and others \(64 in total\) are up to 25\.3 mm from Ernie's scalp in MNI space, more than 15 mm\./],
+    ['电极Fp1, Fp2, F3 等64个距可换算的Ernie头皮12.4 mm，超过8 mm（下颌、耳部和颈部不在MNI换算范围内）。', /Electrodes Fp1, Fp2, F3 and others \(64 in total\) are up to 12\.4 mm from the convertible part of Ernie's scalp, more than 8 mm\./],
+    ['配准后电极Fp1, Fp2, F3 等64个距Ernie头皮22.1 mm，超过18 mm。请检查坐标系、单位和基准点。球面模板（非实测坐标）请改用电极名称列表导入。', /After registration, electrodes Fp1, Fp2, F3 and others \(64 in total\) are up to 22\.1 mm from Ernie's scalp, more than 18 mm\./],
+    ['电极Fp1距Ernie头皮的MNI映射面25.3 mm，超过15 mm。请检查坐标系和单位。', /Electrode Fp1 is 25\.3 mm from Ernie's scalp in MNI space/],
+  ];
+  for (const [sourceText, pattern] of cases) {
+    const en = translateText(sourceText, 'en');
+    assert.doesNotMatch(en, /[\u3400-\u9fff]|\{\{\d/, `${sourceText} -> ${en}`);
+    assert.match(en, pattern, `${sourceText} -> ${en}`);
+  }
+});

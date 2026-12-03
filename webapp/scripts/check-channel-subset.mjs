@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEN_TWENTY, channelSubsets, covarianceMatrix, generator, greedyOrder, reconstructionError } from '../lib/channel-subset.ts';
+import { TEN_TWENTY, channelSubsets, covarianceMatrix, generator, greedyOrder, parseSubsetCounts, reconstructionError } from '../lib/channel-subset.ts';
 
 const NAMES = ['Fp1', 'Fp2', 'F3', 'F4', 'FC1', 'FC2', 'C3', 'Cz', 'C4', 'CP1', 'P3', 'Pz'];
 
@@ -171,3 +171,23 @@ void test('built-in synthetic demo summaries evaluate cleanly across 8/16/24 and
   assert.ok(report.methods.data.counts[2].train_error < report.methods.data.counts[0].train_error);
 });
 
+void test('parseSubsetCounts ignores trailing or empty commas and ChannelSubsetPanel guards file pickers and optional clears', () => {
+  assert.equal(parseSubsetCounts(''), undefined);
+  assert.equal(parseSubsetCounts('   '), undefined);
+  assert.equal(parseSubsetCounts(' , , '), undefined);
+  assert.deepEqual(parseSubsetCounts('8, 16, '), [8, 16]);
+  assert.deepEqual(parseSubsetCounts(' 4 , , 8 , 10 '), [4, 8, 10]);
+  assert.equal(Number.isNaN(parseSubsetCounts('8, abc')[1]), true);
+
+  const report = channelSubsets({ training: [summary('a', covariance(5))], counts: parseSubsetCounts('4, 8, '), draws: 10 });
+  assert.deepEqual(report.counts, [4, 8]);
+  const fallback = channelSubsets({ training: [summary('a', covariance(5))], counts: parseSubsetCounts(' , '), draws: 10 });
+  assert.deepEqual(fallback.counts, [8]);
+
+  const panelSrc = readFileSync(new URL('../features/data/channel-subset-panel.tsx', import.meta.url), 'utf8');
+  assert.equal((panelSrc.match(/event\.target\.value = '';/g) ?? []).length, 3);
+  assert.equal((panelSrc.match(/if \(!files\.length\) return;/g) ?? []).length, 3);
+  assert.match(panelSrc, /data-clear-subset-test/);
+  assert.match(panelSrc, /data-clear-subset-prior/);
+  assert.match(panelSrc, /counts: parseSubsetCounts\(counts\)/);
+});
