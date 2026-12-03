@@ -1,22 +1,30 @@
 # 完整安装手册
 
-将 EEGLayoutLab 安装到个人可写的 Conda 或 micromamba 环境中，即可在本机完成局部区域电极搜索、任意外部头皮坐标评价、跨头模与颅骨电导率失配稳健性研究、真实脑电先验拟合及可复现交付包导出——全程无需克隆源码仓库，也无需安装 Node.js 或编译工具链。
+打开[在线展示站](https://eeglayout.org/)即可查看和下载已有布局。要在自己的电脑上计算新布局，请按[源码安装说明](source-installation.zh-CN.md)操作。
 
 [English Installation Manual](installation.md) · [完整使用手册（图文版）](user-manual.zh-CN.md) · [源码安装说明（面向开发者与 SimNIBS 有限元求解）](source-installation.zh-CN.md)
 
-> **当前分发状态：** `cortech` 与 `eeglayoutlab` 的 Conda 打包配方位于 [`packaging/conda-forge/`](../packaging/conda-forge/eeglayoutlab/README.md)，已在 Apple Silicon macOS 与 Linux x86_64 上完成全流程预演。在两个包正式合入 conda-forge 且 Zenodo 数据记录公开前，可通过本地通道配合 `--from MIRROR` 启动，或使用一行脚本自动配齐环境的[源码安装说明](source-installation.zh-CN.md)。
+## 在 Apple Silicon Mac 上启动
+
+先按[源码安装说明](source-installation.zh-CN.md)准备工具，再执行以下三行：
+
+```sh
+git clone https://github.com/Yiming-S/EEGLayoutLab.git && cd EEGLayoutLab
+python3 scripts/setup_local.py --smoke
+.venv/bin/eeglayoutlab quickstart --base-only
+```
+
+最后一行会打开浏览器。公开的 `v0.2.0` 基础压缩包支持这条路线的区域布局搜索。模块化节点表和头模包尚未全部公开上传，需要维护者提供的模型镜像。Linux x86_64 请参阅 [Linux 安装步骤](source-installation.zh-CN.md#linux-x86_64)。四个示例及十一套头模的完整步骤见 [SoftwareX 复现说明](reproduce-softwarex.md)。
 
 ## 1. 选择适合你的使用与安装路线
 
 根据你是想「零安装快速看效果」、「在本机开展常规脑电布局研究」，还是「修改源码或运行二代单偶极子有限元仿真」，可按需选择以下三条路线：
 
-![三种安装与使用路线对比图：在线只读展示站、推荐的 3 行命令 Conda 应用版与源码 SimNIBS 开发版](images/install-routes.zh-CN.svg)
-
 | 路线 | 适用人群与场景 | 前置软件要求 | 预计耗时与空间 |
 | --- | --- | --- | --- |
 | **1. 在线只读展示站**（`eeglayout.org`） | 导师、合作者或审稿人快速查看 30 组总面积研究布局、三维头模、方案对比与离线交付包 | 任意支持 WebGL 的现代浏览器 | 即开即用 · `0 GB` |
-| **2. 本机 Conda 独立应用版**（**推荐首选**） | 在 Mac 或 Linux 上运行新区域搜索、评估导入的 10-05 / BIDS / MNI / `.elc` / `.sfp` 坐标、跑稳健性批处理或命令行脚本的研究者 | 个人目录下的 Conda（推荐 `miniforge3`）或 `micromamba`（**无需** Node.js、编译器或 SimNIBS） | 约 2–5 分钟 · 环境约 `3 GB` + 默认数据 `1.80 GB` |
-| **3. 源码仓 + SimNIBS 环境**（[说明](source-installation.zh-CN.md)） | 修改前后端源码的贡献者，或需要**新计算**二代单源皮层信号仿真（`source-reception/2`）及构建新头模（`charm`）的用户 | `python3 >= 3.9`、Conda、`Node.js >= 22.18.0`、Git | 约 8–15 分钟 · 环境约 `5–8 GB` + 模型数据 |
+| **2. 源码安装**（[说明](source-installation.zh-CN.md)） | 本机计算和源码开发。macOS 还支持直接调用 SimNIBS 做有限元求解和构建头模。 | `python3 >= 3.9`、Conda、`Node.js >= 22.18.0`、Git | 运行环境和模型数据 |
+| **3. 从本地通道安装 Conda 版** | 课题组和项目维护者测试打包版 | Conda 或 micromamba，以及[本地构建的通道](../packaging/conda-forge/eeglayoutlab/README.md) | Conda 环境和模型数据 |
 
 ## 2. 操作系统与目录权限要求
 
@@ -28,19 +36,21 @@
 
 **个人可写环境要求（`exit 2` 保护机制）：** 请务必在当前登录用户自己的主目录下创建 Conda 环境（例如 `~/miniforge3/envs/eeglayoutlab`）。由于软件会将共享科学计算缓存写入 `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2`，若安装到 `/opt` 等只读系统目录或多人共享环境中，`eeglayoutlab serve` 与 `data compose` 会在启动前主动拦截退出（退出码 `2`），提示改用个人可写环境。
 
-## 3. 三行命令极简安装与首次启动
+## 3. 从本地 Conda 通道安装
 
-打开终端（macOS Terminal 或 Linux / WSL2 Shell），依次执行以下 3 行命令：
+公开 conda-forge 通道尚未提供 `eeglayoutlab` 和 `cortech`。测试 Conda 打包版时，请使用[本地构建的通道](../packaging/conda-forge/eeglayoutlab/README.md)和模型数据镜像：
 
 ```sh
-conda create -y -n eeglayoutlab -c conda-forge eeglayoutlab
+conda create -y -n eeglayoutlab --override-channels -c /path/to/local-channel -c conda-forge eeglayoutlab
 conda activate eeglayoutlab
-eeglayoutlab quickstart
+eeglayoutlab quickstart --from /path/to/model-mirror
 ```
 
 ### 首次运行与日常启动全流程
 
-1. **首次运行 `eeglayoutlab quickstart`**：
+以下 Conda 启动步骤以已取得上述本地通道和模型镜像为前提。没有镜像时，可按前面的源码路线使用公开基础数据。
+
+1. **首次运行 `eeglayoutlab quickstart --from /path/to/model-mirror`**：
    - 自动检查科学根目录可写状态与本地已安装数据包。
    - 清晰显示首次默认数据包体积（合计 **`1.80 GB`**：`base` 基础包 `0.41 GB` + `scalp-node-table` 头皮节点表 `1.40 GB`），自动支持 HTTP `Range` 断点续传，严格对照 [`data/packages.json`](../data/packages.json) 与 [`data/manifest.json`](../data/manifest.json) 逐文件核验 SHA-256 校验值，并通过零拷贝硬链接挂载到当前环境中（若此前在旧环境下载过数据包，将直接秒级复用而无需重新下载）。
    - 自动初始化个人工作区目录 `~/eeglayoutlab-workspace`（权限 `0700`），在本机回环地址 `127.0.0.1:<随机空闲端口>` 启动本地服务，并通过一次性私有令牌自动在默认浏览器中完成登录并打开工作区首页。
@@ -56,13 +66,13 @@ eeglayoutlab quickstart
 
 ```sh
 # 最小体积快速体验（仅下载 0.41 GB base 包：即可运行区域半径搜索与一代信号仿真）
-eeglayoutlab quickstart --base-only
+eeglayoutlab quickstart --base-only --from /path/to/model-mirror
 
 # 打开指定的课题工作区文件夹（替代默认的 ~/eeglayoutlab-workspace）
-eeglayoutlab quickstart ~/projects/ear-eeg-study
+eeglayoutlab quickstart ~/projects/ear-eeg-study --from /path/to/model-mirror
 
 # 启动浏览器前先跑一遍真实计算烟雾测试
-eeglayoutlab quickstart --verify
+eeglayoutlab quickstart --verify --from /path/to/model-mirror
 
 # 远程服务器或无桌面环境：仅打印 127.0.0.1:<端口>/open?token=... 登录地址，不自动拉起浏览器
 eeglayoutlab serve ~/eeglayoutlab-workspace --no-browser
@@ -81,34 +91,34 @@ eeglayoutlab doctor --smoke
 
 ![终端安装与真机自检标准检查点示意图：数据包完整性核验、doctor --smoke 真机计算自检与 quickstart 启动输出](images/install-terminal-checkpoints.zh-CN.svg)
 
-`doctor --smoke` 会在自动清理的临时目录中完整跑通示例 1、2、4：标准 64 导设计生成、BIDS / MNE / EEGLAB / SVG 导出、双区域半径搜索、独立坐标评估，以及 8 导搜索及其 `standard/2` 跨会次稳健性评价（在参考用 M 系列 Mac 上约 26 秒），并逐项核对计算得分与 [`examples/expected.json`](../examples/expected.json) 基准值的绝对误差不超过 `1e-6`。如果只想快速查看各项环境状态而不跑计算，运行 `eeglayoutlab doctor` 即可。
+安装节点表后（或使用含 SimNIBS 的 Mac 源码计算环境），`doctor --smoke` 会在自动清理的临时目录中运行示例 1、2、4：导出、两次搜索、坐标评价和八电极稳健性评价，并按 `1e-6` 容差核对 [`examples/expected.json`](../examples/expected.json)。参考 Mac 在数据就绪时约需 26 秒；首次直接有限元评价会更久。只查看环境状态可运行 `eeglayoutlab doctor`。该自检不含跨头模示例；四个示例的完整步骤见 [SoftwareX 复现说明](reproduce-softwarex.md)。
 
 ### 网页端缺数据即时提示与免重启热刷新
 
-如果你首次使用 `--base-only` 启动，或在未装齐数据包的源码目录启动了服务，网页端会自动通过 `/api/data-status` 检测缺失的数据包，在工作区首页、坐标导入页或稳健性研究页顶部展示中英双语引导横幅，直接给出当前功能所需的精确命令（如 `eeglayoutlab data install` 或 `eeglayoutlab data install scalp-node-table`）与**复制命令**按钮。在终端执行完下载后，直接点击网页横幅上的**重新检查数据**即可立即解锁计算按钮，无需重启 `serve`。
+缺少模型数据时，界面会显示横幅，指出所需的数据包。公开下载地址尚未就绪时，请使用维护者提供的模型镜像，按下文带 `--from` 和 `--compose` 的命令安装，不要直接执行未指定镜像的复制命令。安装完成后点击**重新检查数据**，无需重启服务。
 
 ### 模型数据包清单与按需管理（`eeglayoutlab data`）
 
-全部 15 个版本化模型数据包均在 [`data/packages.json`](../data/packages.json) 中固定了 SHA-256 指纹（构建细节见[数据包说明（英文）](data-packages.md)）：
+全部 15 个版本化模型数据包均在 [`data/packages.json`](../data/packages.json) 中固定了 SHA-256 指纹（构建细节见[数据包说明（英文）](data-packages.md)），但索引尚未提供公开下载地址。将下文的 `/path/to/model-mirror` 替换为维护者提供的目录，里面须有对应的清单和归档：
 
 | 数据包名称 | 下载体积 | 解锁的功能范围 | 安装命令 |
 | --- | --- | --- | --- |
-| `base` | `0.41 GB`（21 文件） | 区域半径搜索（`search`）、候选点电极编辑、一代信号仿真、历史与总面积结果浏览 | 默认自动安装（`eeglayoutlab data install base`） |
-| `scalp-node-table` | `1.40 GB` | 免 SimNIBS 评估任意外部导入坐标（`evaluate`）、任意头皮位置电极微调、种子与网格位移稳健性研究 | 默认自动安装（`eeglayoutlab data install scalp-node-table`） |
-| `scalp-node-table-skull_x0.5` | `1.40 GB` | 颅骨电导率减半失配条件下的坐标评价（`--conductivity skull_x0.5`） | `eeglayoutlab data install scalp-node-table-skull_x0.5` |
-| `scalp-node-table-skull_x2` | `1.40 GB` | 颅骨电导率加倍失配条件下的坐标评价（`--conductivity skull_x2`） | `eeglayoutlab data install scalp-node-table-skull_x2` |
-| `head-ernie_xh` + 10 个 `head-ixi*` | 共 `13.34 GB`（单个约 1.1–1.3 GB） | 跨被试个体头模解剖迁移研究（`heads` 协议及示例 3 的 11 头模批量验证） | `eeglayoutlab data install --examples`（或按名称单装如 `head-ixi002`） |
+| `base` | `0.41 GB`（21 文件） | 区域半径搜索（`search`）、候选点电极编辑、一代信号仿真、历史与总面积结果浏览 | `eeglayoutlab data install base --from /path/to/model-mirror --compose` |
+| `scalp-node-table` | `1.40 GB` | 免 SimNIBS 评估任意外部导入坐标（`evaluate`）、任意头皮位置电极微调、种子与网格位移稳健性研究 | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror --compose` |
+| `scalp-node-table-skull_x0.5` | `1.40 GB` | 颅骨电导率减半失配条件下的坐标评价（`--conductivity skull_x0.5`） | `eeglayoutlab data install scalp-node-table-skull_x0.5 --from /path/to/model-mirror --compose` |
+| `scalp-node-table-skull_x2` | `1.40 GB` | 颅骨电导率加倍失配条件下的坐标评价（`--conductivity skull_x2`） | `eeglayoutlab data install scalp-node-table-skull_x2 --from /path/to/model-mirror --compose` |
+| `head-ernie_xh` + 10 个 `head-ixi*` | 共 `13.34 GB`（单个约 1.1–1.3 GB） | 跨被试个体头模解剖迁移研究（`heads` 协议及示例 3 的 11 头模批量验证） | `eeglayoutlab data install --examples --from /path/to/model-mirror --compose` |
 
 常用数据包管理命令：
 
 ```sh
 eeglayoutlab data list                         # 查看已安装与可安装的数据包及本地存储路径
 eeglayoutlab data verify                       # 重新逐字节核验已安装数据包的 SHA-256 完整性
-eeglayoutlab data install --from /local/mirror # 从本地离线目录或课题组内网镜像源安装数据包
+eeglayoutlab data install --from /path/to/model-mirror --compose # 安装并链接基础包与节点表
 eeglayoutlab data remove head-ixi002           # 从用户数据包目录移除不再需要的可选头模包
 ```
 
-*（注：在 Conda 安装版环境中，`eeglayoutlab data install` 完成后会自动把文件硬链接挂载进环境根目录；若在源码检出目录运行，请追加执行 `.venv/bin/eeglayoutlab data compose`。）*
+上述命令均显式加上 `--compose`，适用于两种安装形式。在源码目录中，把 `eeglayoutlab` 换成 `.venv/bin/eeglayoutlab`；源码安装若不加 `--compose`，只会把文件放入用户数据仓库。
 
 ## 5. Conda 安装版与源码开发版功能对照表
 
@@ -139,9 +149,9 @@ eeglayoutlab data remove head-ixi002           # 从用户数据包目录移除�
 | --- | --- | --- |
 | 启动报 `scientific root ... is not writable`（退出码 `2`） | 将包安装到了 `/opt` 等只读系统级或管理员所有的 Conda 目录 | 在个人账号主目录下的 Conda / Miniforge 中新建独立环境（`conda create -y -n eeglayoutlab ...`） |
 | 浏览器提示 `401` 或底部提示「请重新运行 `eeglayoutlab serve`」 | 手动把地址栏 `127.0.0.1` 改成了 `localhost`、漏掉了 `/open?token=...` 登录令牌，或复用了上一次已停止服务的旧标签页 | 在终端运行 `eeglayoutlab quickstart`（或 `eeglayoutlab serve ~/eeglayoutlab-workspace`）自动打开带新会话令牌的页面 |
-| 坐标导入页提示缺少 `scalp-node-table` | 首次使用了 `--base-only` 仅下载 `0.41 GB` 基础包且本机无 SimNIBS | 在终端运行 `eeglayoutlab data install scalp-node-table`，完成后回浏览器点击**重新检查数据**即可 |
+| 坐标导入页提示缺少 `scalp-node-table` | 首次使用了 `--base-only` 仅下载 `0.41 GB` 基础包且本机无 SimNIBS | 运行 `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror --compose`，完成后点击**重新检查数据** |
 | 系统断电或强制关机后任务队列一直显示等待旧进程 | 异常断电留下了未清理的运行锁记录 | 确认后台已无残留 Python 计算进程后，执行一次 `eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted` |
 | 工作区选在移动硬盘或网络共享盘时被拒绝启动 | 外置 `exFAT` / `NTFS` / `SMB` 文件系统不支持 `0700` 私有目录权限隔离 | 将工作区目录改在本机磁盘路径（如默认的 `~/eeglayoutlab-workspace`） |
-| 下载 `1.40 GB` 节点表时因网络波动中断 | 大文件传输过程中连接超时 | 直接重新运行同一条 `eeglayoutlab quickstart` 或 `eeglayoutlab data install` 命令，工具会自动从 `.part` 断点续传 |
+| 下载 `1.40 GB` 节点表时因网络波动中断 | 大文件传输过程中连接超时 | 重复运行原命令并保留镜像参数；支持 HTTP `Range` 的镜像会续传 `.part` 文件 |
 
 下一步：请阅读[完整使用手册（图文版）](user-manual.zh-CN.md)，全面掌握网页端五大板块与命令行全部科研工作流。

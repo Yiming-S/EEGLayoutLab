@@ -6,7 +6,7 @@ import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { PerformanceSummary } from '@/components/performance-summary';
-import { LayoutExportMenu } from '@/components/layout-export-menu';
+import { LayoutCoordinatesDownload, LayoutExportMenu } from '@/components/layout-export-menu';
 import { LayoutFigureExport } from '@/components/layout-figure-export';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { comparisonLink } from '@/lib/lab-workflow';
@@ -42,7 +42,7 @@ export function SavedLayoutDetails({ summary, ar, returnHref, compact = false }:
   return <SavedLayoutContent key={shown.id} record={shown} ar={ar} returnHref={returnHref} compact={compact} />;
 }
 
-export function SavedLayoutContent({ record, ar, returnHref, compact = false }: { record: SavedRecord; ar: number; returnHref: string; compact?: boolean }) {
+export function SavedLayoutContent({ record, ar, returnHref, compact = false, example = false }: { record: SavedRecord; ar: number; returnHref: string; compact?: boolean; example?: boolean }) {
   const { tx, locale, date } = useLanguage();
   const [historyOpen, setHistoryOpen] = useState(false);
   const actions = savedLayoutActions(record, ar, returnHref);
@@ -65,13 +65,16 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false }: 
     record.dataset_id === 'strict_area' && !compact && { href: comparisonLink(record, ar), label: '查看对应面积比较' },
   ].filter((step): step is { href: string; label: string } => !!step);
   return <article aria-label={tx('方案详情')} className="@container space-y-5">
-    <header className="lab-panel space-y-4">
+    {!example && <header className="lab-panel space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="lab-eyebrow">{tx('方案详情')} · {tx(protocolName(record.dataset_id))}</p>
           <h2 className="mt-1 text-lg font-semibold tracking-tight">{localizedRecordTitle(record, locale)}</h2>
         </div>
-        <LayoutExportMenu record={record} ar={ar} />
+        <div className="flex w-full flex-wrap items-start gap-2 sm:w-auto">
+          {compact && <LayoutCoordinatesDownload record={record} />}
+          <LayoutExportMenu record={record} ar={ar} />
+        </div>
       </div>
       <dl className="grid gap-2.5 text-sm sm:grid-cols-3">
         <div className="lab-subpanel py-2.5">
@@ -102,7 +105,7 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false }: 
           {record.evaluation_condition && <p className="text-xs text-muted-foreground">{tx('此坐标评价使用非默认的噪声模型、电导率情景或头模；分数只与相同条件的评价直接比较，信号仿真只接受默认协议下的布局。')}</p>}
         </section>
       )}
-    </header>
+    </header>}
 
     {(record.dataset_id === 'historical_area' || record.dataset_id === 'offline_radius') && <p className="rounded-xl border border-border/75 bg-muted/35 px-4 py-2.5 text-xs leading-5 text-muted-foreground">{tx('此历史协议的记录仅供查看与导出。信号仿真支持当前总面积布局、半径计算布局和已评价坐标布局。')}</p>}
 
@@ -131,15 +134,15 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false }: 
         <span>{tx('实验来源、保存信息与技术详情')}</span>
         <ChevronDown aria-hidden className="size-4 text-muted-foreground transition-transform group-open/prov:rotate-180" />
       </summary>
-      <p className="my-3 text-xs leading-6 text-muted-foreground">{tx(record.dataset_id === 'cache' ? record.compatible ? '当前计算版本兼容，可直接读取。' : '旧版本或不同模型的记录，可沿用条件创建当前版本计算。' : '原实验记录，按其保存的协议解读。')}{record.finished_at && <> {tx('保存时间：')}{date(record.finished_at, true)}</>}</p>
+      <p className="my-3 text-xs leading-6 text-muted-foreground">{tx(!example && record.dataset_id === 'cache' ? record.compatible ? '当前计算版本兼容，可直接读取。' : '旧版本或不同模型的记录，可沿用条件创建当前版本计算。' : '原实验记录，按其保存的协议解读。')}{record.finished_at && <> {tx('保存时间：')}{date(record.finished_at, true)}</>}</p>
       <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-border/70 bg-muted/45 p-3.5 font-mono text-xs leading-5">{JSON.stringify({ original_label: record.label, ...record.provenance }, null, 2)}</pre>
     </details>
-    <details className="group/hist lab-panel" onToggle={(event) => setHistoryOpen(event.currentTarget.open)}>
+    {!example && <details className="group/hist lab-panel" onToggle={(event) => setHistoryOpen(event.currentTarget.open)}>
       <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         <span>{tx('计算过程与实验包')}</span>
         <ChevronDown aria-hidden className="size-4 text-muted-foreground transition-transform group-open/hist:rotate-180" />
       </summary>
       {historyOpen && <div className="mt-4"><Suspense fallback={<p className="text-sm text-muted-foreground">{tx('读取搜索过程…')}</p>}><ExperimentHistory recordId={record.id} /></Suspense></div>}
-    </details>
+    </details>}
   </article>;
 }

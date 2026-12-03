@@ -286,8 +286,8 @@ void test('the capacity answer is shown per region before a run; a refused reque
   assert.match(workspace, /const capacity = useCapacity\(editing \? request : null\);/);
   assert.match(workspace, /<LocalComputePanel [^>]*blocked=\{capacityRefusal\(capacity\)\}/);
   assert.match(panel, /const refused = !!blocked && !result;/);
-  assert.match(panel, /if \(!health \|\| connection !== 'ready' \|\| submitting \|\| busy \|\| unsupported \|\| refused\) return;/);
-  assert.match(panel, /disabled=\{busy \|\| submitting \|\| !!unsupported \|\| refused\}/);
+  assert.match(panel, /if \(!health \|\| connection !== 'ready' \|\| submitting \|\| busy \|\| unsupported \|\| refused \|\| !timeLimitValid\) return;/);
+  assert.match(panel, /disabled=\{busy \|\| submitting \|\| !!unsupported \|\| refused \|\| !timeLimitValid\}/);
 });
 
 void test('the spacing control shows the presets, the two fields and the spacing they give, in both languages', () => {

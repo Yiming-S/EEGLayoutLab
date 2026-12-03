@@ -99,6 +99,19 @@ void test('field and geometry sort the same pool in opposite metric directions w
   assert.strictEqual(result.rows[0].record, far);
 });
 
+void test('the selected model version limits both rankings within one summary group', () => {
+  const provenance = { bank_sha256: 'bank', code_sha256: 'evaluation-code' };
+  const anchor = record('anchor', { provenance });
+  const other = record('other', { points: translate(anchor.layout.xyzMm, [2, 0, 0]), provenance });
+  const different = record('different', { points: translate(anchor.layout.xyzMm, [4, 0, 0]),
+    provenance: { ...provenance, code_sha256: 'older-code' } });
+  const ranking = rankLayoutGeometry([anchor, other, different], { groupKey: geometryComparisonGroup(anchor), anchor });
+  assert.equal(geometryComparisonGroup(different), geometryComparisonGroup(anchor));
+  assert.deepEqual(ids(ranking.rows).sort(), ['anchor', 'other']);
+  assert.deepEqual(ids(ranking.geometryRows).sort(), ['anchor', 'other']);
+  assert.deepEqual(ranking.excluded, [{ id: different.id, reason: 'different_evaluation' }]);
+});
+
 void test('groups fix condition, count, dataset and design constraints, while area experiments may vary region count', () => {
   const base = record('base'),
     key = geometryComparisonGroup(base);

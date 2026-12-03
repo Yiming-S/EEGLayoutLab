@@ -4,9 +4,10 @@ import { RuntimeMessage } from "@/components/runtime-message";
 import { localizedRecordTitle } from "@/lib/i18n/records";
 
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
-import { lazy, Suspense, useRef } from 'react';
-import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { DataReadinessNotice } from '@/components/data-readiness-notice';
+import { LayoutCoordinatesDownload } from '@/components/layout-export-menu';
 import { SiteHeader } from '@/components/site-header';
 import { LocalComputePanel } from '@/components/local-compute-panel';
 import { PerformanceSummary, percent } from '@/components/performance-summary';
@@ -22,7 +23,7 @@ import { designViewState } from './design-state';
 import { EvaluationConditions } from '@/features/conditions/evaluation-conditions';
 import { ThresholdSlider } from '@/components/threshold-slider';
 import { SpacingControl } from '@/components/spacing-control';
-import { capacityRefusal, seedLabel } from '@/lib/local-compute';
+import { capacityRefusal, HEAD_DATA_PRIOR, seedLabel } from '@/lib/local-compute';
 import { spacingLabel } from '@/lib/spacing';
 import { cn } from '@/lib/utils';
 import { CapacityNotice } from './capacity-notice';
@@ -32,6 +33,10 @@ import { SeedControl } from './seed-control';
 import { HeadSelect, useDesignHeads } from './head-select';
 import { HeadSearchNote } from './head-search-note';
 import { HEAD_NEXT_STEP, headLimitsPart } from '@/lib/head-search';
+import { readLibraryRecord } from '@/client/record-labels';
+import type { SavedRecord } from '@/lib/local-library';
+import { SHOWCASE } from '@/lib/showcase';
+import { ShowcaseComputeNotice } from '@/components/showcase-banner';
 
 const Head = lazy(() => import('@/components/cluster-head-viewer').then((m) => ({ default: m.ClusterHeadViewer })));
 const DESIGN_LIMITS = '支持8–64导（默认64导） · 最小电极直线间距4 mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。';
@@ -43,9 +48,35 @@ export const designLimitsText = (spacing: number | null, head = '') => {
   const text = spacing === null || spacing === 4 ? DESIGN_LIMITS : DESIGN_LIMITS.replace('最小电极直线间距4 mm', `最小电极直线间距${spacing} mm`);
   return head ? text.replace('单Ernie头模', headLimitsPart(head)) : text;
 };
+
+function DesignResultActions({ id, ar, source }: { id: string; ar: number; source: SavedRecord | null }) {
+  const { tx } = useLanguage();
+  const [record, setRecord] = useState<SavedRecord | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (source) return;
+    const controller = new AbortController();
+    void readLibraryRecord(id, { signal: controller.signal })
+      .then(({ record }) => {
+        if (controller.signal.aborted) return;
+        if (record?.id === id) setRecord(record);
+        else setFailed(true);
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [id, source]);
+  const saved = source ?? record;
+  return <div className="mt-3 flex flex-wrap items-start gap-2">
+    <a className={buttonVariants()} href={layoutHref({ id }, ar)}>{tx('查看结果')}</a>
+    {saved?.id === id && <LayoutCoordinatesDownload record={saved} />}
+    {failed && <p className="w-full text-sm text-muted-foreground">{tx('请打开结果页下载电极坐标。')}</p>}
+  </div>;
+}
+
 export default function DesignWorkspace() {
   const { tx, locale } = useLanguage();
-  const { error, ready, ar, comparison, here, sweepId, selectSweep, savedId, receptionId, editorId, headSearch, head, selectHead, headPriorRefused, result, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, spacingFields, spacingChoice, spacing, selectSpacingFields, seed, selectSeed, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, currentStatus } = useDesignController();
+  const { error, ready, ar, comparison, here, sweepId, selectSweep, savedId, receptionId, editorId, headSearch, head, selectHead, headPriorRefused, result, count, source, notice, editing, radius, regions, electrodeCount, selectElectrodeCount, spacingFields, spacingChoice, spacing, selectSpacingFields, seed, selectSeed, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, currentStatus } = useDesignController();
+  const settingsRef = useRef<HTMLElement>(null);
   const computationRef = useRef<HTMLDivElement>(null);
   // At a spacing other than 4 mm the regions' capacity is checked before a run (plan 0005 slice 9).
   const capacity = useCapacity(editing ? request : null);
@@ -60,10 +91,8 @@ export default function DesignWorkspace() {
     : defaultAllocation;
   const minElectrodes = minElectrodesFor(regions, allocationMode);
   const revealSettings = () => {
-    if (!settingsRef.current) return;
-    settingsRef.current.open = true;
     const target = state.action === 'task' || state.action === 'retry' ? computationRef.current : settingsRef.current;
-    (target ?? settingsRef.current).scrollIntoView({ block: 'start' });
+    (target ?? settingsRef.current)?.scrollIntoView({ block: 'start' });
   };
   return <main className="lab-page">
     <SiteHeader current="design" arPercent={ar} labHref={comparison} returnHref={here} selection={{ id: savedId ?? null, phase: savedId ? "saved" : "draft", channels: activeChannelTotal, regions: count }} receptionHref={receptionId ? sourceExperimentLink(receptionId, ar, here) : undefined} />
@@ -73,120 +102,116 @@ export default function DesignWorkspace() {
           <h1 className="text-2xl font-semibold tracking-[-0.028em] sm:text-[1.65rem]">{tx(state.title)}</h1>
           {state.detail && <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground" aria-live="polite">{tx(state.detail)}</p>}
         </div>
-        {state.action && <Button size="sm" variant={state.action === 'new-radius' ? 'default' : 'outline'} onClick={() => { if (state.action === 'new-radius') startRadius(); revealSettings(); }}>{tx(state.actionLabel)}</Button>}
+        {state.action && state.action !== 'configure' && <Button size="sm" variant={state.action === 'new-radius' ? 'default' : 'outline'} onClick={state.action === 'new-radius' ? startRadius : revealSettings}>{tx(state.actionLabel)}</Button>}
       </header>
       <DataReadinessNotice scope="design" className="mb-4" />
       {tx(error ? <div role="alert" className="lab-panel text-danger"><RuntimeMessage message={error} />。<a href={'/library?ar=' + ar} className="ml-2 underline">{tx("返回计算记录")}</a></div> : !ready ? <p className="lab-panel">{tx("正在恢复所选方案与AR…")}</p> : <>
         {tx(source && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm"><span className="text-ink-soft">{tx("来源：")}<strong className="font-medium text-foreground">{localizedRecordTitle(source, locale)}</strong></span><a className="lab-link-pill" href={recordLink(source, ar)}>{tx("打开原记录")}</a></div>)}
         {tx(notice && <output className="mb-4 block rounded-lg border border-warning/30 bg-warning-surface/85 p-4 text-sm leading-6">{tx(notice)}</output>)}
-        <div className="grid items-start gap-5 lg:grid-cols-[348px_minmax(0,1fr)] xl:grid-cols-[356px_minmax(0,1fr)_308px]">
-          <details className="lab-panel group" ref={settingsRef} open>
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center gap-2">
-                <span aria-hidden className="grid size-6 place-items-center rounded border border-border bg-secondary/75 text-foreground/80">
-                  <SlidersHorizontal className="size-3.5" />
+        <section className="lab-panel mb-5 space-y-4" ref={settingsRef} aria-label={tx('布局参数')} data-design-controls>
+          {editing ? <>
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(7rem,.5fr)_minmax(10rem,1fr)]">
+              <label className="lab-label min-w-0">
+                <span className="flex items-center justify-between gap-2">
+                  <span>{tx('佩戴区域')}</span>
+                  <span aria-hidden className="text-xs font-normal text-muted-foreground">{tx(`${regions}个区域`)}</span>
                 </span>
-                <span>{tx('布局参数')} · {count} {tx('个区域')}{editing && <> · {electrodeCount} {tx('电极')} · {radius} mm{spacing !== null && spacing !== 4 && <> · {tx(spacingLabel(spacing))}</>}{seed !== 0 && <> · {tx(seedLabel(seed))}</>}</>}</span>
-              </span>
-              <ChevronDown aria-hidden className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
-            </summary>
-            {editing && <span className="mt-1.5 block text-xs font-normal text-primary group-open:hidden">{tx('展开调整参数并开始计算')}</span>}
-            <div className="mt-5 space-y-5">
-            {editing && <DesignPlacementOptions count={regions} choices={choices} selected={choice?.id ?? ''} slots={customSlots} onSelect={selectChoice} onSlot={selectSlot} onCount={changeRegions} electrodeCount={electrodeCount} allocationMode={allocationMode} compact />}
-            <div className="rounded-xl border border-border/70 bg-muted/30 p-3.5 space-y-3">
-              <h2 className="text-base font-semibold">{tx(editing ? '2 · 设置每区半径' : '总面积上限约束记录 · 只读')}</h2>
-              {tx(!editing && source ? <>
-                <p className="text-sm leading-7 font-mono tabular-nums">{tx(source.region_count)}{tx("个严格分离区域")}<br />{tx("总面积上限 ")}{tx(source.area_cap_cm2)} cm²<br />{tx("实际总面积 ")}{tx(source.geometry?.union_area_cm2.toFixed(2))} cm²</p>
-                <p className="text-xs leading-5 text-muted-foreground">{tx("这是总面积上限约束实验的原始布局。按需计算使用每区半径约束，创建新配置后重新搜索和评价。")}</p>
-                <p className="text-xs leading-5 text-muted-foreground">{tx("新建不会覆盖原方案，也不会立即启动计算。")}</p>
-              </> : <>
-                <p className="text-xs leading-5 text-ink-soft"><strong className="font-medium text-foreground">{tx(choice?.label ?? '请先补全上方区域部位')}</strong><br />{tx("各区电极数：")}<span className="font-mono tabular-nums">{layout ? actualAllocation.join(' + ') : allocationMode === 'adaptive' && regions > 1 ? `${tx('自动调配（每区 ≥ 4）')} · Σ=${electrodeCount}` : defaultAllocation.join(' + ')}</span></p>
-                <fieldset className="space-y-1.5">
-                  <legend className="block text-xs font-medium text-foreground">{tx('电极总数 K')}</legend>
-                  <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
-                    {ELECTRODE_COUNTS.map((k) => {
-                      const disabled = k < minElectrodes;
-                      const active = electrodeCount === k;
-                      return (
-                        <button
-                          key={k}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => selectElectrodeCount(k)}
-                          aria-pressed={active}
-                          className={cn(
-                            'rounded-lg border px-1.5 py-1.5 text-center font-mono text-xs font-medium tabular-nums transition-colors',
-                            disabled ? 'cursor-not-allowed border-border/50 bg-muted/40 text-muted-foreground/50'
-                              : active ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30',
-                          )}
-                        >
-                          {k}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] leading-4 text-muted-foreground">{tx('可按具体实验场景选择8–64导（如8/16导耳周或前额轻便穿戴、24/32导局部靶向高密、64导全头参考），在固定贴片半径下测试通道饱和拐点与最佳布局。')}</p>
-                </fieldset>
-                <SpacingControl fields={spacingFields} choice={spacingChoice} onChange={selectSpacingFields} />
-                <SeedControl seed={seed} onChange={selectSeed} />
-                {regions > 1 && <fieldset className="space-y-1.5">
-                  <legend className="block text-xs font-medium text-foreground">{tx('区域通道配额')}</legend>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button type="button" onClick={() => selectAllocationMode('balanced')} aria-pressed={allocationMode === 'balanced'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', allocationMode === 'balanced' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
-                      {tx('各区均分（默认）')}
-                    </button>
-                    <button type="button" onClick={() => selectAllocationMode('adaptive')} aria-pressed={allocationMode === 'adaptive'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', allocationMode === 'adaptive' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
-                      {tx('跨区自适应配额')}
-                    </button>
-                  </div>
-                  <p className="text-[11px] leading-4 text-muted-foreground">{tx(allocationMode === 'adaptive' ? '每区至少保留 4 个锚点电极，其余通道按有效孔径与信噪比跨区自动调配。' : '固定按 K/R 均分各区电极数，与面积和历史基线口径一致。')}</p>
-                </fieldset>}
-                <fieldset className="space-y-1.5">
-                  <legend className="block text-xs font-medium text-foreground">{tx('搜索优化目标')}</legend>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button type="button" onClick={() => selectObjectiveMode('min')} aria-pressed={objectiveMode === 'min'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', objectiveMode === 'min' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
-                      {tx('下尾极小极大（默认）')}
-                    </button>
-                    <button type="button" onClick={() => selectObjectiveMode('composite')} aria-pressed={objectiveMode === 'composite'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', objectiveMode === 'composite' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
-                      {tx('子空间信息复合目标')}
-                    </button>
-                  </div>
-                  <p className="text-[11px] leading-4 text-muted-foreground">{tx(objectiveMode === 'composite' ? '联合优化下尾保留率、全脑场保留率与63维子空间互信息（0.55·min + 0.30·场 + 0.15·信息），为贴片内部电极提供持续空间去相关梯度。' : '最大化场重建与双极幅值下10%分位数的较小值 min(场, 幅值)，与默认基线完全一致。')}</p>
-                </fieldset>
-                <label className="lab-label">
-                  <span className="flex items-center justify-between gap-2">
-                    <span>{tx("每区表面半径上限 · ")}{tx(radius)} mm</span>
-                    <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary tabular-nums ring-1 ring-inset ring-primary/20">{radius} mm</span>
-                  </span>
-                  <span className="relative mt-2.5 block">
-                    <span aria-hidden className="pointer-events-none absolute top-1/2 left-0 h-1.5 -translate-y-1/2 rounded-l-full bg-gradient-to-r from-primary/65 to-primary" style={{ width: `${radiusRatio * 100}%` }} />
-                    <input className="relative z-10 block w-full accent-primary" type="range" aria-label={tx("每区半径上限")} min={15} max={80} step={5} value={radius} onChange={(e) => { setRadius(Number(e.target.value)); setDraft(true); }} />
-                  </span>
-                  <span aria-hidden className="mt-0.5 flex justify-between font-mono text-[11px] font-normal text-muted-foreground tabular-nums"><span>15 mm</span><span>50 mm</span><span>80 mm</span></span>
-                  <span className="mt-1.5 block text-xs font-normal leading-5 text-muted-foreground">{tx("半径按头表面网格路径计算；实际半径同时受区域分离约束。")}</span>
-                </label>
-                <CapacityNotice capacity={capacity} />
-                <EvaluationConditions action="search" values={{ noiseModelId, dataPrior, dataPriorSource }}
-                  hints={{ noise: '空间相关噪声使相邻电极共享部分噪声，搜索与评价同时使用；结果与独立噪声分开保存。' }}
-                  onChange={(patch) => { if (patch.noiseModelId !== undefined) selectNoiseModel(patch.noiseModelId); if ('dataPrior' in patch) selectDataPrior(patch.dataPrior ?? null, patch.dataPriorSource); }} />
-                <HeadSelect value={head} lists={headLists} priorRefused={headPriorRefused} onChange={selectHead} />
-              </>)}
+                <select className="lab-select mt-1.5" value={choice?.id ?? ''}
+                  onChange={(event) => {
+                    const selected = choices.find((item) => item.id === event.target.value);
+                    if (selected) selectChoice(selected);
+                  }}>
+                  {!choice && <option value="" disabled>{tx('选择部位组合')}</option>}
+                  {choices.map((item) => <option key={item.id} value={item.id}>
+                    {tx(item.id === 'AL,AR' ? '双侧耳周扩展区' : item.id === 'PL,PR' ? '双侧耳后邻近区' : item.label)}
+                  </option>)}
+                </select>
+              </label>
+              <label className="lab-label min-w-0">
+                {tx('电极数量')}
+                <select className="lab-select mt-1.5 font-mono tabular-nums" value={electrodeCount}
+                  onChange={(event) => selectElectrodeCount(Number(event.target.value))}>
+                  {ELECTRODE_COUNTS.map((total) => <option key={total} value={total} disabled={total < minElectrodes}>{total}</option>)}
+                </select>
+              </label>
+              <label className="lab-label min-w-0">
+                <span className="flex items-center justify-between gap-2">
+                  <span>{tx('每区半径上限')}</span>
+                  <span aria-hidden className="font-mono text-sm text-primary tabular-nums">{radius} mm</span>
+                </span>
+                <span className="relative mt-3.5 block">
+                  <span aria-hidden className="pointer-events-none absolute top-1/2 left-0 h-1.5 -translate-y-1/2 rounded-l-full bg-gradient-to-r from-primary/65 to-primary" style={{ width: `${radiusRatio * 100}%` }} />
+                  <input className="relative z-10 block w-full accent-primary" type="range" aria-label={tx('每区半径上限')} aria-valuetext={`${radius} mm`} min={15} max={80} step={5} value={radius} onChange={(event) => { setRadius(Number(event.target.value)); setDraft(true); }} />
+                </span>
+                <span aria-hidden className="mt-1 flex justify-between font-mono text-[11px] font-normal text-muted-foreground tabular-nums"><span>15 mm</span><span>80 mm</span></span>
+              </label>
             </div>
-            <ThresholdSlider className="border-t border-border/70 pt-4" value={ar} onChange={setAR} ariaLabel="设计接受阈值AR" term="ar" hint="只更新结果判断，不改变点位或运行计算。" />
-            <details className="group/limits rounded-xl border border-border/65 bg-muted/25 px-3.5 py-2.5 text-sm">
-              <summary className="flex cursor-pointer list-none items-center justify-between font-medium text-ink-soft select-none [&::-webkit-details-marker]:hidden">
-                <span>{tx("计算设置与限制")}</span>
-                <ChevronDown aria-hidden className="size-4 text-muted-foreground transition-transform group-open/limits:rotate-180" />
+            <div ref={computationRef} className="scroll-mt-4">
+              {request ? <LocalComputePanel key={originId + ':editor'} request={request} arPercent={ar} onResult={setComputed} onStatus={setStatus}
+                compact blocked={capacityRefusal(capacity)} resultActions={savedId && <DesignResultActions key={savedId} id={savedId} ar={ar} source={source?.id === savedId ? source : null} />} />
+                : SHOWCASE ? <ShowcaseComputeNotice /> : <>
+                  <Button disabled>{tx('开始布局计算')}</Button>
+                  {spacing === null && <output className="mt-2 block text-sm text-warning" data-spacing-blocked>{tx('请先修正电极直径与边缘间隙。')}</output>}
+                  {headPriorRefused && <p className="mt-2 text-sm text-warning">{tx(HEAD_DATA_PRIOR)}</p>}
+                </>}
+              <CapacityNotice capacity={capacity} />
+            </div>
+            <details className="group/advanced border-t border-border pt-3" data-design-advanced>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
+                <span>{tx('高级设置')}{spacing !== null && spacing !== 4 && <> · {tx(spacingLabel(spacing))}</>}{seed !== 0 && <> · {tx(seedLabel(seed))}</>}</span>
+                <ChevronDown aria-hidden className="size-4 text-muted-foreground transition-transform group-open/advanced:rotate-180" />
               </summary>
-              <p className="mt-2.5 text-xs leading-6 text-muted-foreground">{tx(designLimitsText(spacing, head))}</p>
-              <a href={methodLink(here, ar, '#local-compute')} className="mt-2 lab-link-pill">{tx("完整方法")}</a>
+              <div className="mt-4 grid items-start gap-5 lg:grid-cols-2">
+                <DesignPlacementOptions count={regions} slots={choice?.maskCodes ?? customSlots} onSlot={selectSlot} onCount={changeRegions}
+                  electrodeCount={electrodeCount} allocationMode={allocationMode} />
+                <div className="space-y-4">
+                  <p className="text-xs leading-5 text-ink-soft">
+                    {tx('各区电极数：')}<span className="font-mono tabular-nums">{layout ? actualAllocation.join(' + ') : allocationMode === 'adaptive' && regions > 1 ? `${tx('自动调配（每区 ≥ 4）')} · Σ=${electrodeCount}` : defaultAllocation.join(' + ')}</span>
+                  </p>
+                  <p className="text-xs leading-5 text-muted-foreground">{tx('半径按头表面网格路径计算；实际半径同时受区域分离约束。')}</p>
+                  <SpacingControl fields={spacingFields} choice={spacingChoice} onChange={selectSpacingFields} />
+                  <SeedControl seed={seed} onChange={selectSeed} />
+                  {regions > 1 && <fieldset className="space-y-1.5">
+                    <legend className="block text-xs font-medium text-foreground">{tx('区域通道配额')}</legend>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button type="button" onClick={() => selectAllocationMode('balanced')} aria-pressed={allocationMode === 'balanced'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', allocationMode === 'balanced' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
+                        {tx('各区均分（默认）')}
+                      </button>
+                      <button type="button" onClick={() => selectAllocationMode('adaptive')} aria-pressed={allocationMode === 'adaptive'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', allocationMode === 'adaptive' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
+                        {tx('跨区自适应配额')}
+                      </button>
+                    </div>
+                    <p className="text-[11px] leading-4 text-muted-foreground">{tx(allocationMode === 'adaptive' ? '每区至少保留 4 个锚点电极，其余通道按有效孔径与信噪比跨区自动调配。' : '固定按 K/R 均分各区电极数，与面积和历史基线口径一致。')}</p>
+                  </fieldset>}
+                  <fieldset className="space-y-1.5">
+                    <legend className="block text-xs font-medium text-foreground">{tx('搜索优化目标')}</legend>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button type="button" onClick={() => selectObjectiveMode('min')} aria-pressed={objectiveMode === 'min'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', objectiveMode === 'min' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
+                        {tx('下尾极小极大（默认）')}
+                      </button>
+                      <button type="button" onClick={() => selectObjectiveMode('composite')} aria-pressed={objectiveMode === 'composite'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', objectiveMode === 'composite' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
+                        {tx('子空间信息复合目标')}
+                      </button>
+                    </div>
+                    <p className="text-[11px] leading-4 text-muted-foreground">{tx(objectiveMode === 'composite' ? '联合优化下尾保留率、全脑场保留率与63维子空间互信息（0.55·min + 0.30·场 + 0.15·信息），为贴片内部电极提供持续空间去相关梯度。' : '最大化场重建与双极幅值下10%分位数的较小值 min(场, 幅值)，与默认基线完全一致。')}</p>
+                  </fieldset>
+                  <EvaluationConditions action="search" values={{ noiseModelId, dataPrior, dataPriorSource }}
+                    hints={{ noise: '空间相关噪声使相邻电极共享部分噪声，搜索与评价同时使用；结果与独立噪声分开保存。' }}
+                    onChange={(patch) => { if (patch.noiseModelId !== undefined) selectNoiseModel(patch.noiseModelId); if ('dataPrior' in patch) selectDataPrior(patch.dataPrior ?? null, patch.dataPriorSource); }} />
+                  <HeadSelect value={head} lists={headLists} priorRefused={headPriorRefused} onChange={selectHead} />
+                </div>
+              </div>
+              <ThresholdSlider className="mt-4 border-t border-border pt-4" value={ar} onChange={setAR} ariaLabel="设计接受阈值AR" term="ar" hint="只更新结果判断，不改变点位或运行计算。" />
+              <p className="mt-3 text-xs leading-6 text-muted-foreground">{tx(designLimitsText(spacing, head))}</p>
+              <a href={methodLink(here, ar, '#local-compute')} className="mt-2 lab-link-pill">{tx('完整方法')}</a>
             </details>
-            {/* The run button stays in view while the settings above scroll. */}
-            <div ref={computationRef} className={editing && request ? 'sticky bottom-0 z-10 -mx-2 rounded-b-2xl bg-card/95 px-2 pb-1 pt-2 backdrop-blur-md' : undefined}>{tx(editing && request && <LocalComputePanel key={originId + ':editor'} request={request} arPercent={ar} onResult={setComputed} onStatus={setStatus} compact blocked={capacityRefusal(capacity)} />)}
-              {editing && choice && spacing === null && <output className="block rounded-lg border border-warning/30 bg-warning-surface/70 px-3 py-2 text-sm leading-6 text-warning" data-spacing-blocked>{tx('请先修正电极直径与边缘间隙。')}</output>}</div>
-            </div>
-          </details>
-          <div className="grid min-w-0 gap-4 xl:contents">
+          </> : source && <>
+            <h2 className="text-base font-semibold">{tx('总面积上限约束记录 · 只读')}</h2>
+            <p className="text-sm text-ink-soft">{tx(source.region_count)}{tx('个严格分离区域')} · {tx('总面积上限 ')}{tx(source.area_cap_cm2)} cm² · {tx('实际总面积 ')}{tx(source.geometry?.union_area_cm2.toFixed(2))} cm²</p>
+            <ThresholdSlider className="border-t border-border pt-4" value={ar} onChange={setAR} ariaLabel="设计接受阈值AR" term="ar" hint="只更新结果判断，不改变点位或运行计算。" />
+          </>}
+        </section>
+        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(276px,32%)]">
           {metrics && <dl className="grid grid-cols-3 gap-2.5 rounded-2xl border border-border/80 bg-card p-3.5 text-xs shadow-2xs lg:hidden" aria-label={tx('当前布局指标摘要')}>
             {METRICS.map((metric) => <div key={metric.key}><dt className="leading-5 text-muted-foreground">{tx(metric.label)}</dt><dd className="mt-1 font-mono text-base font-semibold tabular-nums">{percent(metrics[metric.key])}</dd></div>)}
           </dl>}
@@ -203,7 +228,6 @@ export default function DesignWorkspace() {
             {editing && layout && request?.head_id && <HeadSearchNote head={request.head_id} provenance={result?.provenance} />}
           </div>
           <div className="xl:sticky xl:top-[calc(var(--workspace-header-height,7rem)+1rem)]"><PerformanceSummary compact metrics={metrics} ar={ar} returnHref={here} basis={tx(editing ? '每区半径上限约束搜索；新结果自动保存为计算记录' : '总面积上限约束原实验；只读，不触发计算')} empty={tx('计算完成后，这里显示当前实验场景的三项仿真效用与定位误差画像。')} emptyTitle={tx('尚无评价结果')} /></div>
-          </div>
         </div>
         <section aria-labelledby="design-next" className="lab-panel mt-5 flex flex-wrap items-center gap-3">
           <h2 id="design-next" className="font-semibold">{tx('下一步')}</h2>

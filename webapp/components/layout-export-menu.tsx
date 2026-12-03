@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
+import { Button } from '@/components/ui/button';
 import type { SavedRecord } from '@/lib/local-library';
-import { fetchReproducibilityBundle, isCoordinateExportKind, layoutCoordinateFiles, layoutExportAvailability, layoutExportFile, type ExportFile, type LayoutExportKind } from '@/lib/layout-exports';
+import { fetchReproducibilityBundle, isCoordinateExportKind, layoutCoordinateFiles, layoutCoordinatesCsvFile, layoutExportAvailability, layoutExportFile, type ExportFile, type LayoutExportKind } from '@/lib/layout-exports';
 import { SHOWCASE } from '@/lib/showcase';
 
 const options: { kind: LayoutExportKind; label: string; note: string }[] = [
@@ -26,6 +27,25 @@ function download(file: ExportFile) {
   anchor.href = url; anchor.download = file.filename;
   document.body.appendChild(anchor);
   try { anchor.click(); } finally { anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}
+
+export function LayoutCoordinatesDownload({ record }: { record: SavedRecord }) {
+  const { tx } = useLanguage();
+  const [failedRecord, setFailedRecord] = useState<string | null>(null);
+  if (!layoutExportAvailability(record).coordinates) return null;
+  return <div className="space-y-1">
+    <Button type="button" variant="outline" onClick={() => {
+      try {
+        download(layoutCoordinatesCsvFile(record));
+        setFailedRecord(null);
+      } catch {
+        setFailedRecord(record.id);
+      }
+    }}>
+      <Download size={16} aria-hidden="true" />{tx('下载电极坐标 CSV')}
+    </Button>
+    {failedRecord === record.id && <p role="alert" className="text-xs text-danger">{tx('坐标下载失败，请重试。')}</p>}
+  </div>;
 }
 
 export function LayoutExportMenu({ record, ar, showcase = SHOWCASE }: { record: SavedRecord; ar: number; showcase?: boolean }) {
@@ -53,7 +73,7 @@ export function LayoutExportMenu({ record, ar, showcase = SHOWCASE }: { record: 
     <summary className="inline-flex cursor-pointer list-none items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground shadow-sm transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
       <Download size={16} aria-hidden="true" />{tx('导出当前方案')}<ChevronDown size={14} aria-hidden="true" className="transition group-open:rotate-180" />
     </summary>
-    <div className="relative z-30 mt-2 w-full rounded-xl border border-border bg-background p-2 text-left shadow-xl sm:absolute sm:right-0 sm:w-[23rem]" aria-label={tx('导出当前方案')}>
+    <div className="mt-2 w-full max-w-[23rem] rounded-xl border border-border bg-background p-2 text-left shadow-sm" aria-label={tx('导出当前方案')}>
       <p className="px-3 py-2 text-xs font-normal leading-5 text-muted-foreground">{tx('导出只读取已有结果，不启动仿真。布局JSON与结果JSON用途不同。')}</p>
       <div className="space-y-1">
         {options.map((option) => {

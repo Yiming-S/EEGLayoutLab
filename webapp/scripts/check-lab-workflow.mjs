@@ -104,7 +104,7 @@ void test('editor rejects incompatible region presets and area entry stays read-
   const source = (await Promise.all(['features/design/design-workspace.tsx', 'features/design/use-design-controller.ts'].map(path => readFile(path, 'utf8')))).join('\n');
   assert.ok(source.includes("setChoiceId('')"));
   assert.ok(source.includes("setEditing(false)"));
-  assert.ok(source.includes('editing && request && <LocalComputePanel'));
+  assert.match(source, /\{editing \? <>[\s\S]*\{request \? <LocalComputePanel/);
   assert.ok(source.includes("q.has('saved') && !record.compatible"));
   assert.ok(source.includes('const layout = editing ? result?.layout : source?.layout'));
   assert.ok(source.includes('const metrics = editing ? result?.metrics : source?.metrics'));

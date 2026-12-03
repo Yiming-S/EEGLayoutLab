@@ -2,11 +2,12 @@
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
 import { readLibrary, readLibraryRecord, relabelled } from '@/client/record-labels';
 import { RecordNameEditor } from './record-name-editor';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { SiteHeader } from '@/components/site-header';
+import { LayoutCoordinatesDownload } from '@/components/layout-export-menu';
 import { SavedLayoutContent } from '@/components/saved-layout-details';
 import { OutcomeBadge, type Outcome } from '@/components/retention-bar';
 import { ThresholdSlider } from '@/components/threshold-slider';
@@ -25,8 +26,10 @@ import type { EditorRecord } from '@/lib/electrode-editor';
 import { metricPercent, protocolName } from '@/lib/ui-language';
 import { cn } from '@/lib/utils';
 import { layoutSpacingMm } from '@/lib/spacing';
+import { FIRST_LAYOUT_EXAMPLE_SLUG } from '@/lib/first-layout-example';
 
 type Related = { editors: EditorRecord[]; signals: ExperimentReceipt[] };
+const FirstLayoutExample = lazy(() => import('./first-layout-example').then(module => ({ default: module.FirstLayoutExample })));
 const ORIGIN: Record<string, string> = {
   design_evaluation: '导入的坐标', cache: '按区域搜索', strict_area: '总面积研究', historical_area: '历史面积实验', offline_radius: '历史半径实验',
 };
@@ -37,12 +40,15 @@ function useLayoutPage() {
   const [related, setRelated] = useState<Related>({ editors: [], signals: [] });
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const ready = q !== null;
+  const example = q?.get('example') === FIRST_LAYOUT_EXAMPLE_SLUG;
   useEffect(() => {
     const restore = () => setQ(new URLSearchParams(window.location.search));
     restore(); window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
   }, []);
   useEffect(() => {
+    if (!ready || example) return;
     const controller = new AbortController();
     const read = <T,>(url: string) => apiJson<T>(url, { signal: controller.signal, errorMessage: '数据服务暂不可用，请稍后重新读取。' });
     void Promise.allSettled([
@@ -59,13 +65,13 @@ function useLayoutPage() {
       });
     });
     return () => controller.abort();
-  }, [retry]);
+  }, [example, ready, retry]);
   const ar = parseAR(q?.get('ar') ?? null);
   const id = q?.get('id') ?? '', requestedKey = q?.get('key') ?? '';
   const named = library?.find(record => record.id === id) ?? null;
   const key = requestedKey || named?.layout_key || '';
   const records = useMemo(() => key ? layoutEvaluations(library ?? [], key) : named ? [named] : [], [library, key, named]);
-  const shown = named && records.some(record => record.id === named.id) ? named : primaryRecord(records);
+  const shown = example ? undefined : named && records.some(record => record.id === named.id) ? named : primaryRecord(records);
   const select = useCallback((recordId: string, nextAR = ar) => {
     const next = new URLSearchParams(key ? { key } : { id: recordId });
     if (key) next.set('id', recordId);
@@ -75,12 +81,12 @@ function useLayoutPage() {
   }, [ar, key]);
   // A new name shows at once in every title of the page; the next read of the library carries it too.
   const relabel = useCallback((recordId: string, label: RecordLabel | null) => setLibrary(rows => rows && rows.map(row => row.id !== recordId ? row : relabelled(row, label))), []);
-  return { ready: !!q, search: q?.toString() ?? '', ar, key, id, records, shown, library, related, error, retry: () => setRetry(value => value + 1), select, relabel };
+  return { ready, example, search: q?.toString() ?? '', ar, key, id, records, shown, library, related, error, retry: () => setRetry(value => value + 1), select, relabel };
 }
 
 export default function LayoutWorkspace() {
   const { tx, locale, date } = useLanguage();
-  const { ready, search, ar, key, id, records, shown, library, related, error, retry, select, relabel } = useLayoutPage();
+  const { ready, example, search, ar, key, id, records, shown, library, related, error, retry, select, relabel } = useLayoutPage();
   const [full, setFull] = useState<SavedRecord | null>(null);
   const [fullError, setFullError] = useState('');
   // The electrode names this page was opened with (`annotation_id` for the shown record): its details, exports and
@@ -106,6 +112,7 @@ export default function LayoutWorkspace() {
   const missing = ready && library && !shown;
   // The comparison page's address, with the electrode names this page was opened with for a layout of 8 to 63.
   const compare = shown ? withLayoutNames(decisionHref([shown.id], jointDecisionThresholds(ar)), shown, '/layout?' + search) : '';
+  if (example) return <Suspense fallback={<main className="lab-container"><p className="lab-panel">{tx('加载三维布局…')}</p></main>}><FirstLayoutExample ar={ar} /></Suspense>;
   return <main className="lab-page">
     <SiteHeader current="layout" arPercent={ar} returnHref={here} selection={{ id: shown?.id ?? null, phase: 'saved' }} />
     <div className="lab-container space-y-5 pb-10">
@@ -121,7 +128,10 @@ export default function LayoutWorkspace() {
           <header className="space-y-1.5 border-b border-border pb-5">
             <p className="lab-eyebrow">{tx('布局')} · {tx(ORIGIN[shown.dataset_id] ?? protocolName(shown.dataset_id))}</p>
             <h1 className="text-2xl font-semibold tracking-[-0.028em] sm:text-[1.65rem]">{localizedRecordTitle(shown, locale)}</h1>
-            <RecordNameEditor key={shown.id} record={shown} onSaved={label => relabel(shown.id, label)} />
+            <div className="flex flex-wrap items-start gap-2">
+              {record && <LayoutCoordinatesDownload record={record} />}
+              <RecordNameEditor key={shown.id} record={shown} onSaved={label => relabel(shown.id, label)} />
+            </div>
             <p className="font-mono text-xs text-muted-foreground">
               {record?.layout ? `${record.layout.xyzMm.length} ${tx('电极')} · ` : ''}{shown.region_count} {tx('个区域')} · {tx(`共${records.length}次评价`)}
               {editors.length > 0 && <> · {tx(`${editors.length}个编辑副本`)}</>}{signals.length > 0 && <> · {tx(`${signals.length}次信号实验`)}</>}

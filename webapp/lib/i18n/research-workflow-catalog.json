@@ -163,6 +163,34 @@
     "source": "布局示意（非计算结果）",
     "en": "Layout illustration (not a computed result)"
   },
+  "radius_design_area": {
+    "source": "佩戴区域",
+    "en": "Placement area"
+  },
+  "radius_design_choose_area": {
+    "source": "选择部位组合",
+    "en": "Choose a placement"
+  },
+  "radius_design_area_bilateral_ear": {
+    "source": "双侧耳周扩展区",
+    "en": "Both ears · extended area"
+  },
+  "radius_design_area_behind_ears": {
+    "source": "双侧耳后邻近区",
+    "en": "Behind both ears"
+  },
+  "radius_design_advanced": {
+    "source": "高级设置",
+    "en": "Advanced settings"
+  },
+  "radius_design_first_step": {
+    "source": "选择佩戴区域、电极数量和每区半径。相同配置会自动打开已保存结果。",
+    "en": "Choose the placement area, electrode count and maximum radius per region. Matching results load automatically."
+  },
+  "radius_design_export_fallback": {
+    "source": "请打开结果页下载电极坐标。",
+    "en": "Open the result page to download electrode coordinates."
+  },
   "workflow_026": {
     "source": "正在读取所选布局",
     "en": "Loading the selected layout"
@@ -1593,9 +1621,41 @@
     "source": "头模：{{0}}",
     "en": "Head model: {{0}}"
   },
-  "workflow_375": {
-    "source": "评价条件不同（噪声模型、电导率情景或头模）：分数不可直接比较。",
-    "en": "Evaluation conditions differ (noise model, conductivity scenario, or head model): the scores are not directly comparable."
+  "comparison_scores_unavailable": {
+    "source": "分别查看两条记录的分数",
+    "en": "Read the two records' scores separately"
+  },
+  "comparison_use_matching_settings": {
+    "source": "用同一套评价设置复评两个布局后，即可查看评分差值。",
+    "en": "Re-evaluate both layouts with matching settings to see score differences."
+  },
+  "comparison_protocol_mismatch": {
+    "source": "实验协议不同。方案A采用{{0}}，方案B采用{{1}}。",
+    "en": "Evaluation protocols differ. Layout A uses {{0}} and layout B uses {{1}}."
+  },
+  "comparison_forward_mismatch": {
+    "source": "前向模型的计算方式不同。",
+    "en": "The forward models were computed differently."
+  },
+  "comparison_prior_mismatch": {
+    "source": "数据先验不同。",
+    "en": "The data-derived priors differ."
+  },
+  "comparison_noise_mismatch": {
+    "source": "噪声模型不同。方案A采用{{0}}，方案B采用{{1}}。",
+    "en": "Noise models differ. Layout A uses {{0}} and layout B uses {{1}}."
+  },
+  "comparison_conductivity_mismatch": {
+    "source": "电导率情景不同。方案A为{{0}}，方案B为{{1}}。",
+    "en": "Conductivity scenarios differ. Layout A uses {{0}} and layout B uses {{1}}."
+  },
+  "comparison_head_mismatch": {
+    "source": "头模不同。方案A为{{0}}，方案B为{{1}}。",
+    "en": "Head models differ. Layout A uses {{0}} and layout B uses {{1}}."
+  },
+  "comparison_head_reference": {
+    "source": "各条记录均以对应头模上的标准全头64导布局为参照。",
+    "en": "Each record uses the standard 64-electrode whole-head layout on its own head model as the reference."
   },
   "workflow_376": {
     "source": "跨头模评价只能在结果库或稳健性研究中查看",

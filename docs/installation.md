@@ -1,22 +1,30 @@
 # Installation Manual
 
-Install EEGLayoutLab into a user-writable Conda or micromamba environment to run regional layout searches, arbitrary scalp-coordinate evaluations, cross-head and skull-conductivity robustness studies, real-EEG prior fitting, and reproducible exports locally—without cloning the repository or installing Node.js.
+Open the [online showcase](https://eeglayout.org/) to view and download saved layouts. To calculate a new layout on your computer, follow the [source installation guide](source-installation.md).
 
 [简体中文完整安装手册](installation.zh-CN.md) · [User Manual](user-manual.md) · [Source Installation (for Contributors & SimNIBS FEM)](source-installation.md)
 
-> **Current distribution status:** Packaging recipes for `cortech` and `eeglayoutlab` live in [`packaging/conda-forge/`](../packaging/conda-forge/eeglayoutlab/README.md) and are rehearsed on Apple Silicon macOS and Linux x86_64. Until both feedstocks and the Zenodo data record are published on conda-forge, pass `--from MIRROR` from a locally built channel or use the one-command [source installation guide](source-installation.md).
+## Start locally on Apple Silicon macOS
+
+Install the prerequisites listed in the [source installation guide](source-installation.md), then run:
+
+```sh
+git clone https://github.com/Yiming-S/EEGLayoutLab.git && cd EEGLayoutLab
+python3 scripts/setup_local.py --smoke
+.venv/bin/eeglayoutlab quickstart --base-only
+```
+
+The last command opens the browser. The public `v0.2.0` base archive supports regional layout search on this route. The modular coordinate-table and head packages are not all publicly uploaded; those need a maintainer-supplied model mirror. For Linux x86_64, follow the [Linux instructions](source-installation.md#linux-x86_64). For all four examples and eleven head models, use [complete SoftwareX replay](reproduce-softwarex.md).
 
 ## 1. Choose your installation route
 
 EEGLayoutLab provides three ways to explore or run calculations depending on whether you want a zero-install preview, a regular research setup, or a full source development checkout:
 
-![Installation route comparison showing Online Showcase, 3-command Conda Application, and Source Checkout with SimNIBS](images/install-routes.svg)
-
 | Route | Who it is for | Prerequisites | Time & disk |
 | --- | --- | --- | --- |
 | **1. Online Read-Only Showcase** (`eeglayout.org`) | Collaborators, reviewers, or anyone previewing existing 30-condition Pareto results, 3D head views, layout comparisons, or saved delivery packages | Any modern web browser (WebGL enabled) | Instant · `0 GB` |
-| **2. Local Conda Application** *(Recommended)* | Researchers running new regional searches, evaluating custom 10-05 / BIDS / MNI / `.elc` / `.sfp` coordinates, running robustness batches, or scripting via CLI on Mac or Linux | User-writable Conda (`miniforge3`) or `micromamba` (no Node.js, no compiler, no SimNIBS required) | ~2–5 min · `~3 GB` env + `1.80 GB` default model data |
-| **3. Source Checkout + SimNIBS** ([guide](source-installation.md)) | Contributors modifying code/UI, or users computing **new** single-dipole cortical signal simulations (`source-reception/2`) and building custom head meshes (`charm`) | `python3 >= 3.9`, Conda, `Node.js >= 22.18.0`, Git | ~8–15 min · `~5–8 GB` env + model data |
+| **2. Source installation** ([guide](source-installation.md)) | Local layout calculations and source development. On macOS, includes direct SimNIBS solves and custom head builds. | `python3 >= 3.9`, Conda, `Node.js >= 22.18.0`, Git | Environment and model data |
+| **3. Conda build from a local channel** | Labs and maintainers testing the packaged application | Conda or micromamba and a [locally built channel](../packaging/conda-forge/eeglayoutlab/README.md) | Conda environment and model data |
 
 ## 2. System and directory requirements
 
@@ -28,19 +36,21 @@ EEGLayoutLab provides three ways to explore or run calculations depending on whe
 
 **User-writable environment rule (`exit 2` guard):** Always create the Conda environment under your own user account (for example `~/miniforge3/envs/eeglayoutlab`). Because EEGLayoutLab writes shared calculation caches under `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2`, installing into a read-only system `/opt` or shared multi-user prefix causes `eeglayoutlab serve` and `eeglayoutlab data compose` to exit immediately with status `2` and a clear prompt to create a user environment.
 
-## 3. Three-command installation and first launch
+## 3. Install from a local Conda channel
 
-Open Terminal (macOS) or your shell (Linux / WSL2) and run:
+The public conda-forge channel does not yet carry `eeglayoutlab` and `cortech`. Use these commands with a [locally built channel](../packaging/conda-forge/eeglayoutlab/README.md) and a model data mirror when testing the Conda build:
 
 ```sh
-conda create -y -n eeglayoutlab -c conda-forge eeglayoutlab
+conda create -y -n eeglayoutlab --override-channels -c /path/to/local-channel -c conda-forge eeglayoutlab
 conda activate eeglayoutlab
-eeglayoutlab quickstart
+eeglayoutlab quickstart --from /path/to/model-mirror
 ```
 
 ### What happens on first launch vs. daily launches
 
-1. **First run (`eeglayoutlab quickstart`):**
+The following Conda launch steps assume the local channel and model mirror above are available. Without that mirror, use the source route above for the public base data.
+
+1. **First run (`eeglayoutlab quickstart --from /path/to/model-mirror`):**
    - Verifies that the scientific root is writable and checks which model packages are already present.
    - Displays the default download size (**`1.80 GB`** total: `base` `0.41 GB` + `scalp-node-table` `1.40 GB`), downloads with automatic HTTP `Range` resume if a connection drops, verifies every file's SHA-256 digest against [`data/packages.json`](../data/packages.json) and [`data/manifest.json`](../data/manifest.json), and hard-links the files into the environment (reusing any package previously downloaded to your user data store in under a second).
    - Initializes your personal workspace directory at `~/eeglayoutlab-workspace` (`0700` permissions) and starts `eeglayoutlab serve` on a free loopback port (`127.0.0.1:<port>`).
@@ -57,13 +67,13 @@ When the browser opens, confirm that the **Tasks / Queue** badge in the upper-ri
 
 ```sh
 # Minimal 0.41 GB download (enables regional radius search & v1 signal simulation; skips 1.40 GB coordinate table)
-eeglayoutlab quickstart --base-only
+eeglayoutlab quickstart --base-only --from /path/to/model-mirror
 
 # Open a specific project workspace folder instead of ~/eeglayoutlab-workspace
-eeglayoutlab quickstart ~/projects/ear-eeg-paper
+eeglayoutlab quickstart ~/projects/ear-eeg-paper --from /path/to/model-mirror
 
 # Run a real calculation smoke test before opening the browser
-eeglayoutlab quickstart --verify
+eeglayoutlab quickstart --verify --from /path/to/model-mirror
 
 # Headless / remote SSH server: print the 127.0.0.1:<port>/open?token=... URL without launching a local browser
 eeglayoutlab serve ~/eeglayoutlab-workspace --no-browser
@@ -80,34 +90,34 @@ Checking that the web UI loads only confirms that the HTTP service is running. T
 eeglayoutlab doctor --smoke
 ```
 
-In about 20–30 seconds (examples 1, 2 and 4 took 26 seconds on the reference Apple Silicon Mac), `doctor --smoke` inspects the scientific root, worker interpreter, installed packages, and web assets, then runs Examples 1, 2 and 4 in an isolated temporary directory (`standard64` design, BIDS/MNE/EEGLAB/SVG exports, a 2-region search, an independent coordinate evaluation, and an 8-electrode search evaluated with session robustness `standard/2`), verifying that every numerical metric matches [`examples/expected.json`](../examples/expected.json) within `1e-6`. Run `eeglayoutlab doctor` (without `--smoke`) for an instant non-computing health check.
+With the coordinate table installed (or the Mac source runtime with SimNIBS), `doctor --smoke` runs Examples 1, 2 and 4 in an isolated temporary directory and compares their metrics with [`examples/expected.json`](../examples/expected.json) within `1e-6`. These include exports, two searches, coordinate evaluation and eight-electrode session robustness. The reference Mac took 26 seconds with its prepared data; first direct FEM evaluations can take longer. Run `eeglayoutlab doctor` without `--smoke` for a non-computing health check. This smoke check omits the cross-head example; use [complete SoftwareX replay](reproduce-softwarex.md) for all four.
 
 ### In-browser missing-data guidance & hot reload
 
-If you start with `--base-only` (or open a fresh source checkout before installing data), the web interface queries `/api/data-status` automatically and displays a bilingual readiness banner showing the exact terminal command needed for the current page (such as `eeglayoutlab data install` or `eeglayoutlab data install scalp-node-table`), with a one-click **Copy command** button. Once the terminal download finishes, click **Check data again** in the browser—no server restart is required.
+If model data are missing, the interface displays a readiness banner identifying the required package. Until public package URLs are available, use a maintainer-supplied mirror with the `--from` and `--compose` commands below, rather than a bare copied install command. Once installation finishes, click **Check data again**; no server restart is required.
 
 ### Model data package catalog (`eeglayoutlab data`)
 
-All model packages are indexed with pinned SHA-256 digests in [`data/packages.json`](../data/packages.json) (see [data packages](data-packages.md) for build provenance):
+All model packages are indexed with pinned SHA-256 digests in [`data/packages.json`](../data/packages.json) (see [data packages](data-packages.md) for build provenance). This catalog does not yet supply public download URLs. Replace `/path/to/model-mirror` below with a directory containing the matching package manifests and archives:
 
 | Package name | Download size | Required for | Install command |
 | --- | --- | --- | --- |
-| `base` | `0.41 GB` (21 files) | Regional radius search (`search`), electrode editor on bank vertices, v1 signal simulation, viewing saved records | Installed by default (`eeglayoutlab data install base`) |
-| `scalp-node-table` | `1.40 GB` | Evaluating arbitrary / imported coordinates (`evaluate`), electrode edits off bank, robustness studies (`noise_seeds`, `grid_displacements`) without SimNIBS | Installed by default (`eeglayoutlab data install scalp-node-table`) |
-| `scalp-node-table-skull_x0.5` | `1.40 GB` | Evaluating layouts under halved skull conductivity (`--conductivity skull_x0.5`) | `eeglayoutlab data install scalp-node-table-skull_x0.5` |
-| `scalp-node-table-skull_x2` | `1.40 GB` | Evaluating layouts under doubled skull conductivity (`--conductivity skull_x2`) | `eeglayoutlab data install scalp-node-table-skull_x2` |
-| `head-ernie_xh` + 10 `head-ixi*` | `13.34 GB` total (~1.1–1.3 GB each) | Cross-subject anatomical transfer studies (`heads` protocol & Example 3 across 11 heads) | `eeglayoutlab data install --examples` (or individual `head-ixi002`, etc.) |
+| `base` | `0.41 GB` (21 files) | Regional radius search (`search`), electrode editor on bank vertices, v1 signal simulation, viewing saved records | `eeglayoutlab data install base --from /path/to/model-mirror --compose` |
+| `scalp-node-table` | `1.40 GB` | Evaluating arbitrary / imported coordinates (`evaluate`), electrode edits off bank, robustness studies (`noise_seeds`, `grid_displacements`) without SimNIBS | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror --compose` |
+| `scalp-node-table-skull_x0.5` | `1.40 GB` | Evaluating layouts under halved skull conductivity (`--conductivity skull_x0.5`) | `eeglayoutlab data install scalp-node-table-skull_x0.5 --from /path/to/model-mirror --compose` |
+| `scalp-node-table-skull_x2` | `1.40 GB` | Evaluating layouts under doubled skull conductivity (`--conductivity skull_x2`) | `eeglayoutlab data install scalp-node-table-skull_x2 --from /path/to/model-mirror --compose` |
+| `head-ernie_xh` + 10 `head-ixi*` | `13.34 GB` total (~1.1–1.3 GB each) | Cross-subject anatomical transfer studies (`heads` protocol & Example 3 across 11 heads) | `eeglayoutlab data install --examples --from /path/to/model-mirror --compose` |
 
 Useful data management subcommands:
 
 ```sh
 eeglayoutlab data list                         # show installed vs available packages and disk paths
 eeglayoutlab data verify                       # re-verify SHA-256 of every installed package file
-eeglayoutlab data install --from /local/mirror # install from an offline directory or institutional mirror
+eeglayoutlab data install --from /path/to/model-mirror --compose # install and link base + coordinate table
 eeglayoutlab data remove head-ixi002           # remove an optional package from the user data store
 ```
 
-*(Note: in an installed Conda environment, `eeglayoutlab data install` automatically runs `compose` to hard-link files into the scientific root; in a source checkout, append `&& .venv/bin/eeglayoutlab data compose`.)*
+The commands above explicitly use `--compose` to link the verified files into the scientific root in both installations. In a source checkout, use `.venv/bin/eeglayoutlab` in place of `eeglayoutlab`; installation without `--compose` only populates the user data store.
 
 ## 5. Conda package vs. source checkout capabilities
 
@@ -138,9 +148,9 @@ EEGLayoutLab separates your personal work, downloaded model archives, and enviro
 | --- | --- | --- |
 | `error: scientific root ... is not writable` (`exit 2`) | Installed into a system-wide or root-owned Conda prefix | Create a user-owned environment (`conda create -y -n eeglayoutlab ...`) under your home directory |
 | Browser shows `401 Unauthorized` or "Session expired — run `eeglayoutlab serve` again" | Opened `localhost:<port>` instead of `127.0.0.1:<port>`, typed a bare port without `/open?token=...`, or reused a tab from a stopped server | Run `eeglayoutlab quickstart` (or `eeglayoutlab serve ~/eeglayoutlab-workspace`) to open a fresh authenticated session tab |
-| Coordinate Import says `scalp-node-table` is required | Started with `--base-only` (`0.41 GB`) on an environment without SimNIBS | Run `eeglayoutlab data install scalp-node-table` in Terminal, then click **Check data again** in the browser |
+| Coordinate Import says `scalp-node-table` is required | Started with base data on an environment without SimNIBS | Run `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror --compose`, then click **Check data again** |
 | Queue reports waiting on an interrupted worker after a system crash or power loss | Stale worker lock from an unclean OS shutdown | Confirm no Python worker is still running, then launch once with `eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted` |
 | Workspace refused on external USB / network drive | Drive ignores POSIX `0700` permissions on `.eeglayoutlab/` | Place the workspace folder on your internal disk (e.g., `~/eeglayoutlab-workspace`) |
-| Large package download interrupted on unstable Wi-Fi | Network timeout during `1.40 GB` archive transfer | Simply re-run `eeglayoutlab quickstart` or `eeglayoutlab data install`—partial `.part` downloads resume automatically via HTTP `Range` |
+| Large package download interrupted on unstable Wi-Fi | Network timeout during archive transfer | Repeat the same command with its mirror argument; HTTP mirrors supporting `Range` resume partial `.part` downloads |
 
 Next step: continue to the [Complete User Manual](user-manual.md) to learn every workflow in the web interface and command line.

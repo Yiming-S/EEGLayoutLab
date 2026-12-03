@@ -45,7 +45,7 @@ void test('unsubmitted configurations distinguish a complete choice from missing
   const ready = stateFor({}), incomplete = stateFor({ hasChoice: false });
   assert.equal(ready.phase, 'draft');
   assert.equal(incomplete.phase, 'draft');
-  assert.match(ready.detail, /已有匹配结果会自动读取/);
+  assert.match(ready.detail, /相同配置会自动打开已保存结果/);
   assert.match(incomplete.detail, /请先选择/);
   assert.equal(ready.action, 'configure');
 });

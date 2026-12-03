@@ -150,15 +150,18 @@ export function layoutSummaryMarkdown(record: SavedRecord, ar: number, locale: L
   ].join('\n');
 }
 
+export function layoutCoordinatesCsvFile(record: SavedRecord): ExportFile {
+  const { coordinates, csvReason } = layoutExportAvailability(record);
+  if (!coordinates) throw new Error(csvReason ?? catalog.exports_bad_design.source);
+  return { filename: `eeg-${fileId(record.id)}-coordinates.csv`, mime: 'text/csv;charset=utf-8', content: designCSV(coordinates) + '\n' };
+}
+
 export function layoutExportFile(record: SavedRecord, kind: Exclude<LayoutExportKind, 'bundle_json' | CoordinateExportKind>, ar: number, locale: Locale = 'zh-CN'): ExportFile {
+  if (kind === 'coordinates_csv') return layoutCoordinatesCsvFile(record);
   const stem = `eeg-${fileId(record.id)}`;
   if (kind === 'result_json') return { filename: `${stem}-result.json`, mime: 'application/json', content: json(record) };
   if (kind === 'report_md') return { filename: `${stem}-report-${locale}.md`, mime: 'text/markdown;charset=utf-8', content: layoutSummaryMarkdown(record, ar, locale) };
   const availability = layoutExportAvailability(record);
-  if (kind === 'coordinates_csv') {
-    if (!availability.coordinates) throw new Error(availability.csvReason ?? catalog.exports_bad_design.source);
-    return { filename: `${stem}-coordinates.csv`, mime: 'text/csv;charset=utf-8', content: designCSV(availability.coordinates) + '\n' };
-  }
   if (!availability.design) throw new Error(availability.reason ?? catalog.exports_bad_design.source);
   return { filename: `${stem}-layout.json`, mime: 'application/json', content: json(availability.design) };
 }

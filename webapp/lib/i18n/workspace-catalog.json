@@ -1246,6 +1246,10 @@
     "source": "全部布局",
     "en": "All layouts"
   },
+  "home_my_layouts": {
+    "source": "我的布局",
+    "en": "My layouts"
+  },
   "home_no_layouts": {
     "source": "还没有保存的布局。",
     "en": "No saved layouts yet."
@@ -1795,12 +1799,20 @@
     "en": "Choose the head locations, the number of regions and each region's size, then search for a 64-electrode layout and evaluate it."
   },
   "start_example": {
-    "source": "打开示例布局",
-    "en": "Open an example layout"
+    "source": "查看双耳周 8 导示例",
+    "en": "View the 8-channel around-ear example"
   },
-  "start_example_text": {
-    "source": "一个已在多种条件下评价过的布局，可以先看看完整的结果页面。",
-    "en": "A layout evaluated under several conditions, to see what a full results page looks like."
+  "start_example_title": {
+    "source": "双耳周 8 导布局示例",
+    "en": "8-channel bilateral around-ear layout"
+  },
+  "start_example_setup": {
+    "source": "每侧 4 个电极，每区半径上限 35 mm。",
+    "en": "Four electrodes per side, with a maximum radius of 35 mm per region."
+  },
+  "start_example_new_layout": {
+    "source": "用这个设置新建布局",
+    "en": "Create a layout with these settings"
   },
   "start_scores": {
     "source": "怎么读分数",

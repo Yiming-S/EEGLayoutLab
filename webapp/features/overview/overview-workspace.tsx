@@ -8,6 +8,7 @@ import { ArrowDown, ArrowUpRight, ChevronDown } from 'lucide-react';
 import { useOverviewController } from './use-overview-controller';
 import { LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend, ReferenceLine, ResponsiveContainer, Dot } from 'recharts';
 import { SiteHeader } from '@/components/site-header';
+import { FirstLayoutExampleLink } from '@/components/first-layout-example-link';
 import { SavedLayoutDetails } from '@/components/saved-layout-details';
 import { OutcomeBadge, RetentionBar } from '@/components/retention-bar';
 import { ThresholdSlider } from '@/components/threshold-slider';
@@ -81,10 +82,13 @@ export default function OverviewWorkspace() {
           <h1 className="text-2xl font-semibold tracking-[-0.028em] sm:text-[1.65rem]">{tx("总面积研究")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{tx('64个电极，集中布置后还能保留多少信号？')}</p>
         </div>
-        <a href="#create-layout" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-          {tx('按部位创建布局 ↓')}
-          <ArrowDown aria-hidden className="size-3.5" />
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href="#create-layout" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+            {tx('按部位创建布局 ↓')}
+            <ArrowDown aria-hidden className="size-3.5" />
+          </a>
+          <FirstLayoutExampleLink ar={ar} />
+        </div>
       </header>
       <GettingStarted ar={ar} />
 

@@ -525,8 +525,8 @@ await test('invalid imported spacing gates HeadPhotoPersonalizer exports and saf
     // Must not mark spacing green at fallback 4.0 mm while importedSpacing === null.
     assert.doesNotMatch(html, /text-success[^>]*>\s*\d+\.\d+ mm/);
     // Both personalized montage export buttons must be disabled.
-    const csvLabel = locale === 'en' ? 'Export Personalized Coordinates CSV' : '导出个体专属电极坐标 CSV';
-    const jsonLabel = locale === 'en' ? 'Export Personalized Montage JSON' : '导出个体专属方案 JSON';
+    const csvLabel = locale === 'en' ? 'Export Subject Montage CSV' : '导出个体专属电极坐标 CSV';
+    const jsonLabel = locale === 'en' ? 'Export Subject Montage JSON' : '导出个体专属方案 JSON';
     for (const label of [csvLabel, jsonLabel]) {
       assert.match(html, new RegExp(`<button[^>]*disabled=""[^>]*>${label}</button>`), `${locale}: ${label}`);
     }

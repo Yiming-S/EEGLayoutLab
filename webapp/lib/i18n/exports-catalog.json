@@ -1,4 +1,12 @@
 {
+  "download_electrode_coordinates_csv": {
+    "source": "下载电极坐标 CSV",
+    "en": "Download electrode coordinates CSV"
+  },
+  "download_electrode_coordinates_failed": {
+    "source": "坐标下载失败，请重试。",
+    "en": "The coordinate download failed. Try again."
+  },
   "exports_menu": {
     "source": "导出当前方案",
     "en": "Export current layout"

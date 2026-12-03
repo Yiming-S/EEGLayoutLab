@@ -2,20 +2,39 @@
 
 These instructions run the maintained web application locally and prepare a checkout for development. The interface opens in a browser; the local Python service (`eeglayoutlab serve`) and its Python/SimNIBS workers run on the same computer.
 
-[简体中文源码安装说明](source-installation.zh-CN.md) · [Regular Conda installation](installation.md) · [User manual](user-manual.md)
+[简体中文源码安装说明](source-installation.zh-CN.md) · [Installation manual](installation.md) · [User manual](user-manual.md)
 
-This guide covers the **Apple Silicon macOS** setup first. [Linux x86_64](#linux-x86_64) has its own runtime without SimNIBS that computes from published scalp-node tables. [Windows](#windows) is not supported natively yet; use WSL2 (not yet tested). Hosted deployments use the legacy Node host, frozen at the tag `node-host-freeze`; see [Server deployment preparation](server-deployment.md).
+This guide covers the **Apple Silicon macOS** setup first. [Linux x86_64](#linux-x86_64) has its own runtime without SimNIBS that computes from installed scalp-node tables. [Windows](#windows) is not supported natively yet; use WSL2 (not yet tested). Hosted deployments use the legacy Node host, frozen at the tag `node-host-freeze`; see [Server deployment preparation](server-deployment.md).
 
 ## Requirements
 
 - An Apple Silicon Mac running macOS **14 or newer**.
 - Node.js **22.18.0 or newer**, with npm, to build the interface.
 - Any system **Python 3.9 or newer** (`python3`) to run `scripts/setup_local.py`. You do **not** need to install a separate Python 3.11 or `gh`: the setup script installs the locked **Python 3.11** scientific runtime ([runtime manifest](../configs/runtime/manifest.json)) and creates `.venv` from that verified interpreter.
-- An Apple Silicon Conda installation with the `conda` command available in Terminal.
+- An Apple Silicon Miniforge or other native Conda installation. The setup script detects common installation paths without requiring environment activation.
 - Git and Apple's Command Line Tools (and optionally [GitHub CLI](https://cli.github.com/) `gh` for command-line release downloads).
 - An internet connection for installing dependencies.
 
 Use the native Apple Silicon versions of these tools, without Rosetta. The runtime itself stays native. Only building head packages with `charm` also needs Rosetta 2 installed, for SimNIBS's bundled x86_64 tools (see [server deployment](server-deployment.md#building-head-packages)).
+
+### Install and check Miniforge and Node.js
+
+1. Download **`Miniforge3-MacOSX-arm64.sh`** from the [official Miniforge releases](https://github.com/conda-forge/miniforge/releases/latest). Run it in Terminal, using the path where you saved it, for example `bash "$HOME/Downloads/Miniforge3-MacOSX-arm64.sh"`. Accept the license and use the default `~/miniforge3` installation directory. A custom directory can be supplied to setup with `--conda /path/to/bin/conda`.
+2. Install Node.js with npm from the [official Node.js download page](https://nodejs.org/en/download): select macOS and an LTS release **22.18.0 or newer**, then use its macOS installer. Reopen Terminal after installation.
+3. Check the tools before cloning the project:
+
+```sh
+uname -m
+python3 --version
+python3 -c 'import platform; print(platform.machine())'
+git --version
+"$HOME/miniforge3/bin/conda" --version
+node --version
+npm --version
+node -p 'process.arch'
+```
+
+The architecture checks must print `arm64`; Python must be at least 3.9 and Node at least 22.18.0. The Conda path above assumes the default Miniforge directory. You do not need to activate its base environment or install another Python 3.11.
 
 ## Quick setup (recommended, 3 commands)
 
@@ -24,10 +43,10 @@ After cloning the repository, `scripts/setup_local.py` runs all four setup stage
 ```sh
 git clone https://github.com/Yiming-S/EEGLayoutLab.git && cd EEGLayoutLab
 python3 scripts/setup_local.py --smoke
-.venv/bin/eeglayoutlab quickstart
+.venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-Re-running `python3 scripts/setup_local.py` is safe and skips any stage already completed (`--plan` previews what will run without changing files; on Linux also run `.venv/bin/eeglayoutlab data install scalp-node-table --compose` to enable custom coordinate evaluation).
+Re-running `python3 scripts/setup_local.py` skips completed stages; `--plan` previews them without changing files. The public `v0.2.0` base archive supports this Mac route. The complete modular table and head packages are not all publicly uploaded: obtain a model mirror for the [Linux route](#linux-x86_64) or [complete SoftwareX replay](reproduce-softwarex.md). The latter runs all four examples, including eleven head models.
 
 ## Step-by-step manual setup (reference)
 
@@ -38,7 +57,7 @@ Re-running `python3 scripts/setup_local.py` is safe and skips any stage already 
 Open Terminal and clone the current source (from the GitHub repository page or with `gh`):
 
 ```sh
-gh repo clone Yiming-S/EEGLayoutLab
+git clone https://github.com/Yiming-S/EEGLayoutLab.git
 cd EEGLayoutLab
 ```
 
@@ -80,10 +99,10 @@ Wait for installation and the environment check to finish successfully before co
 
 ### 4. Install the `eeglayoutlab` command, build the interface and start the application
 
-From the repository root, install the command into a Python 3.11 environment of your own, build the interface once, and start the local service for a **workspace**, a directory of your choice that keeps your task list, electrode names, robustness studies and research projects:
+From the repository root, create the service environment with the verified runtime from step 3, build the interface once, and start the local service for a **workspace**, a directory of your choice that keeps your task list, electrode names, robustness studies and research projects:
 
 ```sh
-python3.11 -m venv .venv
+.runtime/simnibs-4.6.0/bin/python -m venv .venv
 .venv/bin/python -m pip install -e '.[service]'
 (cd webapp && npm ci && npm run build)
 .venv/bin/eeglayoutlab serve ~/eeglayoutlab-workspace
@@ -122,7 +141,7 @@ For the application's workflow, see [How to use](../README.md#how-to-use).
 
 Linux uses a smaller computation environment without SimNIBS: Python 3.11.14 with the same numpy 2.3.0, scipy 1.17.1 and threadpoolctl 3.6.0 as the Mac, plus cortech 0.1, numba 0.64.0, llvmlite 0.46.0 and nibabel 5.3.3 for projecting coordinates onto the scalp. The lock is [`manifest-linux-64.json`](../configs/runtime/manifest-linux-64.json), with [`conda-linux-64.explicit.txt`](../configs/runtime/conda-linux-64.explicit.txt) (77 conda-forge packages by URL and SHA-256) and [`pip-linux-64.txt`](../configs/runtime/pip-linux-64.txt) (5 wheels, each with its SHA-256). Nothing is compiled from source.
 
-This environment cannot solve FEM. With the `base` bundle alone it already runs regional radius search (`search`) and signal simulation v1 from the precomputed forward bank. Evaluating new or imported coordinates (`evaluate`) requires the nominal scalp-node table (`scalp-node-table`, 1.40 GB archive / 2.6 GB unpacked), and cross-head studies require the head packages (`head-<id>`). Install them via [data packages](data-packages.md) (`eeglayoutlab data install` and `eeglayoutlab data compose`), or copy them from the Mac that built them (see [server deployment](server-deployment.md#memory-and-the-scalp-node-table)):
+This environment cannot solve FEM. With the `base` bundle alone it already runs regional radius search (`search`) and signal simulation v1 from the precomputed forward bank. Evaluating new or imported coordinates (`evaluate`) requires the nominal scalp-node table (`scalp-node-table`, 1.40 GB archive / 2.6 GB unpacked), and cross-head studies require the head packages (`head-<id>`). Install from a maintainer-supplied mirror using the commands below, or copy the corresponding files from the Mac that built them (see [server deployment](server-deployment.md#memory-and-the-scalp-node-table)):
 
 - `results/v2/current_scalp_node_table.json` and `results/v2/scalp_node_table/<table_id>/` (2.6 GB): needed for evaluating any new coordinates (`scalp-node-table`).
 - `results/v2/heads/<id>/` (about 1 GB each): needed for cross-head studies (`head-<id>`).
@@ -143,7 +162,16 @@ None of the left-hand paths imports SimNIBS. On Linux, the examples exercised ev
 
 ### Install
 
-The fastest path is `python3 scripts/setup_local.py --smoke` followed by `.venv/bin/eeglayoutlab data install scalp-node-table && .venv/bin/eeglayoutlab data compose`. For step-by-step setup, install the base bundle as in [step 2](#2-install-the-model-data) (using `sha256sum -c` on Linux instead of `shasum -a 256 -c`), preview and install the runtime from the repository root, and then install and compose `scalp-node-table` (plus any optional `head-<id>` packages) via `.venv/bin/eeglayoutlab data install` and `.venv/bin/eeglayoutlab data compose`:
+Obtain a model mirror containing the indexed `base` and `scalp-node-table` manifests and archives. These modular packages are not all publicly uploaded; the public legacy base archive alone is insufficient for Linux coordinate evaluation. From the cloned repository, run:
+
+```sh
+python3 scripts/setup_local.py --install-table --from /path/to/model-mirror --smoke
+.venv/bin/eeglayoutlab quickstart --from /path/to/model-mirror
+```
+
+Replace the mirror path with the directory supplied by the maintainer. Setup installs and composes the table **before** running the smoke calculation, which evaluates coordinates. For all four examples and eleven head models, follow [complete SoftwareX replay](reproduce-softwarex.md).
+
+For runtime-only diagnostics, the following commands preview and install the numerical environment; they do not create `.venv`, build the interface or install the coordinate table:
 
 ```sh
 python3 scripts/bootstrap_runtime.py

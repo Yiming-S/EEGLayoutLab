@@ -114,16 +114,11 @@ export function evaluationLabels(record: SavedSummary) {
   return [protocolName(record.dataset_id), ...(electrodes ? [electrodes] : []), ...searched, ...recordSeedParts(record), ...(allocation ? [allocation] : []), ...(objective ? [objective] : []), ...(noise ? [noise] : []), ...recordConditionLabels(record), ...evaluated, ...(record.robustness ? ['跨会话稳健性'] : [])];
 }
 
-const completed = (records: SavedSummary[]) => records.filter(record => record.status === 'completed' && finished(record));
-const latest = (group: SavedSummary[]) => Math.max(...group.map(finished));
+const latest = (group: SavedSummary[]) => group.reduce((time, row) => Math.max(time, finished(row)), 0);
 
-/** The most recently evaluated layouts, one entry per layout (a record without coordinates is its own), each nominal evaluation first. */
-export function recentLayouts(records: SavedSummary[], count: number) {
-  return groupByLayout(completed(records)).sort((a, b) => latest(b) - latest(a)).slice(0, count);
-}
-
-/** A layout to open as an example: the one evaluated under the most conditions, then the most recent. */
-export function exampleLayout(records: SavedSummary[]) {
-  const [best] = groupByLayout(completed(records).filter(record => record.layout_key)).sort((a, b) => b.length - a.length || latest(b) - latest(a));
-  return best?.[0].layout_key ?? null;
+/** Layouts made by the local app, one group per layout and newest first. */
+export function savedLocalLayouts(records: SavedSummary[]) {
+  return groupByLayout(records.filter(record => record.status === 'completed'
+    && (record.dataset_id === 'cache' || record.dataset_id === 'design_evaluation')))
+    .sort((a, b) => latest(b) - latest(a));
 }

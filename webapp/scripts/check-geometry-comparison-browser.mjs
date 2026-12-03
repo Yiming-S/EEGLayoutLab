@@ -32,7 +32,7 @@ const candidate = (digit, name, shift, field, extra = {}) => ({
   geometry: null,
   layout: { id: `fixture-layout-${digit}`, xyzMm: points.map(([x, y, z]) => [x + shift, y, z]),
     regionIndices: points.map((_, index) => Number(index >= 8)), referenceXyzMm: targets },
-  provenance: { fixture: 'geometry-browser-only', original_number: field },
+  provenance: { fixture: 'geometry-browser-only', original_number: field, bank_sha256: 'synthetic-bank', code_sha256: 'synthetic-code' },
   ...extra,
 });
 // Intentionally different winners: the field winner is spatially farthest from the standard64 targets.
@@ -155,10 +155,18 @@ try {
         }).slice(0, 8).map(element => ({ tag: element.tagName, class: element.className,
           width: Math.round(element.getBoundingClientRect().width), right: Math.round(element.getBoundingClientRect().right) })) }));
       assert.equal(new URL(page.url()).searchParams.get('ar'), '46');
+      const rankedSelection = [await a.inputValue(), await b.inputValue()];
+      const rankingReads = [...new Set(reads.filter(path => path.startsWith('/api/local-compute/library/')))];
+      await b.selectOption(foreign.id);
+      const conclusion = page.getByRole('region', { name: t('对比结论'), exact: true });
+      await conclusion.getByRole('heading', { name: t('分别查看两条记录的分数'), exact: true }).waitFor();
+      assert.match(await conclusion.innerText(), locale === 'en' ? /Noise models differ/ : /噪声模型不同/);
+      assert.equal(await page.locator('[data-paired-metrics-visual]').count(), 0);
+      assert.deepEqual(await metricRow.getByRole('cell').allTextContents(), ['93.46%', '100.00%']);
       observations.push({ name, passed: true, candidate_pool: fieldIds, field_order: fieldIds, geometry_order: geometryIds,
-        selected: [await a.inputValue(), await b.inputValue()], original_scientific_values_preserved: true,
+        selected: rankedSelection, original_scientific_values_preserved: true, incompatible_score_deltas_hidden: true,
         page_horizontal_overflow: pageOverflow,
-        detail_reads: [...new Set(reads.filter(path => path.startsWith('/api/local-compute/library/')))] });
+        detail_reads: rankingReads });
     } catch (error) {
       await page.screenshot({ path: join(output, `${name}-failure.png`), fullPage: true }).catch(() => {});
       await writeFile(join(output, `${name}-failure.txt`), await page.locator('body').innerText().catch(() => ''));

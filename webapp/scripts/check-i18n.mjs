@@ -8,7 +8,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { resolveLocale, translateText, retentionTerminology, localize, formatDate } from '../lib/i18n/core.ts';
 import { localizedRecordTitle, localizedEditorParentTitle, recordSearchText } from '../lib/i18n/records.ts';
-import { decisionMarkdown, designCSV, qualification, jointDecisionThresholds, restoreDesignEvaluation } from '../lib/design-decision.ts';
+import { comparisonNotes, decisionMarkdown, designCSV, qualification, jointDecisionThresholds, restoreDesignEvaluation, scoreComparisonIssues } from '../lib/design-decision.ts';
 import { requestKey } from '../lib/local-compute.ts';
 import { sourceKey } from '../lib/source-reception.ts';
 import catalog from '../lib/i18n/catalog.json' with { type: 'json' };
@@ -739,6 +739,7 @@ void test('2D scalp mask selector, channel subset map, snapshot layout figure, s
   const { ProjectSnapshotViewer } = loadUI('features/projects/project-snapshot-viewer.tsx');
   const { TargetChannelTopography } = loadUI('features/reception/target-channel-topography.tsx');
   const { ComparisonRecordsPanel } = loadUI('features/decision/comparison-records-panel.tsx');
+  const { ComparisonConclusion } = loadUI('features/decision/comparison-conclusion.tsx');
   const { buildDemoChannelSubsetInput } = loadUI('lib/channel-subset-demo.ts');
   const { channelSubsets } = loadUI('lib/channel-subset.ts');
 
@@ -806,6 +807,7 @@ void test('2D scalp mask selector, channel subset map, snapshot layout figure, s
     metrics: snapshotMetrics,
     geometry: { union_area_cm2: 72.4, minimum_chord_distance_mm: 11.2, union_connected_component_count: 2, common_graph_radius_mm: 35 },
     layout: { xyzMm: eightPts, regionIndices: [0, 0, 0, 0, 1, 1, 1, 1], referenceXyzMm: Array.from({ length: 64 }, (_, c) => [c, 0, 50]) },
+    provenance: { bank_sha256: 'bank', code_sha256: 'code' },
   };
   const recB = {
     ...recA,
@@ -830,23 +832,37 @@ void test('2D scalp mask selector, channel subset map, snapshot layout figure, s
     const subsetMapHtml = render(ChannelSubsetMap, { report: subsetReport }, locale);
     const snapshotHtml = render(ProjectSnapshotViewer, { entry: layoutEntry, snapshot: layoutSnapshot }, locale);
     const topoHtml = render(TargetChannelTopography, { result: fakeReception, condition: 'clean', targetChannel: 0, onSelectChannel() {} }, locale);
-    const compareHtml = render(ComparisonRecordsPanel, {
+    const comparisonProps = {
       shown: [recA, recB],
       ids: [recA.id, recB.id],
-      thresholds: { mode: 'joint', field: 90, sensitivity: null, localization: null, p90_mm: null },
-      notes: [],
+      thresholds: jointDecisionThresholds(90),
+      notes: comparisonNotes([recA, recB]),
       result: null,
       recordA: recA,
       recordB: recB,
+      scoreIssues: scoreComparisonIssues(recA, recB),
+    };
+    const compareHtml = render(ComparisonRecordsPanel, comparisonProps, locale);
+    const otherProtocol = { ...recB, dataset_id: 'design_evaluation' };
+    const scoreIssues = scoreComparisonIssues(recA, otherProtocol);
+    const issueHtml = render(ComparisonConclusion, { a: recA, b: otherProtocol, thresholds: comparisonProps.thresholds, scoreIssues }, locale);
+    const crossProtocolHtml = render(ComparisonRecordsPanel, {
+      ...comparisonProps, shown: [recA, otherProtocol], recordB: otherProtocol,
+      notes: comparisonNotes([recA, otherProtocol]), scoreIssues,
     }, locale);
 
     assert.match(snapshotHtml, /data:image\/svg\+xml/);
     assert.match(subsetMapHtml, /data-channel-subset-map/);
     assert.match(topoHtml, locale === 'en' ? /Smooth field/ : /等势热力/);
     assert.match(compareHtml, /Δ \+4\.00 pp/);
+    assert.match(issueHtml, locale === 'en' ? /Evaluation protocols differ/ : /实验协议不同/);
+    assert.doesNotMatch(issueHtml, /4\.00/);
+    assert.match(crossProtocolHtml, /91\.00%/);
+    assert.match(crossProtocolHtml, /95\.00%/);
+    assert.doesNotMatch(crossProtocolHtml, /data-paired-metrics-visual|\+4\.00/);
 
     if (locale === 'en') {
-      for (const html of [maskHtml, placementHtml, subsetMapHtml, snapshotHtml, topoHtml, compareHtml]) {
+      for (const html of [maskHtml, placementHtml, subsetMapHtml, snapshotHtml, topoHtml, compareHtml, crossProtocolHtml, issueHtml]) {
         assert.doesNotMatch(visibleText(html), /[\u3400-\u9fff]/);
       }
       assert.match(placementHtml, /24 total electrodes with adaptive cross-region quotas/);

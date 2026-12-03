@@ -349,9 +349,9 @@ void test('a head search is its own condition, compares with evaluations on its 
   assert.equal(JSON.parse(comparisonGroup(ERNIE)).head, null);
   // An evaluation's own condition wins over a request's head.
   assert.equal(JSON.parse(comparisonGroup({ ...ON_HEAD, evaluation_condition: { head_id: 'ixi035' } })).head, 'ixi035');
-  // The decision page says the scores are not comparable.
+  // The decision page identifies both head models when the scores are not comparable.
   const record = summary => ({ ...summary, layout, provenance: { bank_sha256: 'b', code_sha256: { a: 'c' } } });
-  const note = '评价条件不同（噪声模型、电导率情景或头模）：分数不可直接比较。';
+  const note = '头模不同。方案A为Ernie，方案B为ixi002。';
   assert.ok(comparisonNotes([record(ERNIE), record(ON_HEAD)]).includes(note));
   assert.ok(!comparisonNotes([record(ERNIE), record(later)]).includes(note));
   // The editor and signal simulation evaluate on Ernie.

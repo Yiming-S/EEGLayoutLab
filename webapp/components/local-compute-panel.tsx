@@ -5,7 +5,7 @@ import { RuntimeMessage } from "@/components/runtime-message";
 
 /* oxlint-disable next/no-html-link-for-pages -- preserve the existing vinext-safe navigation */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Cpu, LoaderCircle, Play, Square, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { refreshDataStatus } from '@/components/data-readiness-notice';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ import { DEFAULT_TIME_LIMIT_SECONDS, TIME_LIMIT_EVENT, TIME_LIMIT_RANGE_SECONDS,
 
 type Props = {
   request: ComputeRequest; arPercent: number; onResult: (result: ComputeResult | null) => void; onStatus?: (job: ComputeJob | null) => void; compact?: boolean;
+  resultActions?: ReactNode;
   /** A refusal known before a run (plan 0005 slice 9: the capacity check), which disables a new computation; a saved result is still read. */
   blocked?: string | null;
 };
@@ -88,7 +89,7 @@ export function TimeLimitField({ id, control, className = '' }: { id: string; co
 }
 const mm = (value: number | null | undefined) => value == null ? '指标无法计算' : `${value.toFixed(2)} mm`;
 
-export function LocalComputePanel({ request, arPercent, onResult, onStatus, compact = false, blocked = null }: Props) {
+export function LocalComputePanel({ request, arPercent, onResult, onStatus, compact = false, blocked = null, resultActions }: Props) {
   const { tx } = useLanguage();
   const [health, setHealth] = useState<ComputeHealth | null>(null);
   const [connection, setConnection] = useState<'checking' | 'ready' | 'unavailable'>('checking');
@@ -233,21 +234,28 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
   const pass = currentAR(result?.metrics?.conditional_global, arPercent);
   const thisJob = shownJob && requestKey(shownJob.request) === currentKey;
   const targetChannels = request.electrode_count ?? 64;
+  const computeOptions = <details className="mt-3 rounded-lg border border-border/65 bg-muted/35 px-3 py-2 text-xs">
+    <summary className="cursor-pointer font-medium text-ink-soft select-none">{tx('修改条件后自动计算（默认关闭）')}</summary>
+    <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-sm text-foreground" htmlFor="automatic-local-compute">
+      <Switch id="automatic-local-compute" checked={automatic} onCheckedChange={setAutomatic} />
+      {tx('无已有结果时自动启动计算')}
+    </label>
+    <TimeLimitField id="local-compute-time-limit" control={timeLimitControl} className="mt-2.5" />
+    {compact && <p className="mt-2 text-xs leading-5 text-ink-soft">{tx(`先查相同配置的已有记录；没有结果时才搜索${targetChannels}导最佳点位并保存。复用预计算的电位传递矩阵，直接计算各项指标。`)}</p>}
+    {compact && <p className="mt-1.5 text-xs leading-5 text-ink-soft">{tx(PANEL_LIMITS)}</p>}
+  </details>;
 
   return (
     <div
-      className={
-        'rounded-2xl border border-primary/20 bg-gradient-to-b from-card via-card to-muted/40 shadow-[0_2px_10px_-4px_rgba(15,46,58,0.08),inset_0_1px_0_rgba(255,255,255,0.85)] ' +
-        (compact ? 'p-3.5' : 'p-4.5')
-      }
+      className={compact ? undefined : 'rounded-2xl border border-primary/20 bg-gradient-to-b from-card via-card to-muted/40 p-4.5 shadow-[0_2px_10px_-4px_rgba(15,46,58,0.08),inset_0_1px_0_rgba(255,255,255,0.85)]'}
       aria-label={tx('本地仿真计算')}
     >
-      <div className="flex items-center gap-2.5 font-semibold text-foreground">
+      {!compact && <div className="flex items-center gap-2.5 font-semibold text-foreground">
         <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand text-brand-foreground shadow-xs">
           <Cpu className="size-3.5" />
         </span>
-        <span>{tx(compact ? '3 · 生成布局并评估' : '生成布局并评估（优先复用结果）')}</span>
-      </div>
+        <span>{tx('生成布局并评估（优先复用结果）')}</span>
+      </div>}
       {!compact && <p className="mt-2 text-sm leading-6 text-ink-soft">
         {tx(`先查相同配置的已有记录；没有结果时才搜索${targetChannels}导最佳点位并保存。复用预计算的电位传递矩阵，直接计算各项指标。`)}</p>}
       {request.min_spacing_mm && <p className="mt-1.5 text-xs leading-5 text-ink-soft" data-search-spacing={request.min_spacing_mm}>{tx(`本次搜索的最小电极间距为${request.min_spacing_mm} mm。`)}</p>}
@@ -271,20 +279,11 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
         </div>
       ) : (
         <>
-          <details className="mt-3 rounded-lg border border-border/65 bg-muted/35 px-3 py-2 text-xs">
-            <summary className="cursor-pointer font-medium text-ink-soft select-none">{tx("修改条件后自动计算（默认关闭）")}</summary>
-            <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-sm text-foreground" htmlFor="automatic-local-compute">
-              <Switch id="automatic-local-compute" checked={automatic} onCheckedChange={setAutomatic} />
-              {tx("无已有结果时自动启动计算")}
-            </label>
-            <TimeLimitField id="local-compute-time-limit" control={timeLimitControl} className="mt-2.5" />
-            {compact && <p className="mt-2 text-xs leading-5 text-ink-soft">{tx(`先查相同配置的已有记录；没有结果时才搜索${targetChannels}导最佳点位并保存。复用预计算的电位传递矩阵，直接计算各项指标。`)}</p>}
-            {compact && <p className="mt-1.5 text-xs leading-5 text-ink-soft">{tx(PANEL_LIMITS)}</p>}
-          </details>
+          {!compact && computeOptions}
           {!compact && <p className="mt-2 text-xs leading-5 text-ink-soft">{tx(PANEL_LIMITS)}</p>}
           {tx(unsupported && <p className="mt-3 rounded-lg border border-warning/30 bg-warning-surface/70 px-3 py-2 text-sm leading-6 text-warning">{tx("该位置范围暂不可计算。请选择全头候选区、少毛发候选区或当前支持的部位组合。")}</p>)}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" className="flex-1" disabled={busy || submitting || !!unsupported || refused || !timeLimitValid}
+          <div className={compact ? 'flex flex-wrap gap-2' : 'mt-3 flex flex-wrap gap-2'}>
+            <Button size={compact ? 'default' : 'sm'} variant={resultActions ? 'outline' : 'default'} className={compact ? undefined : 'flex-1'} disabled={busy || submitting || !!unsupported || refused || !timeLimitValid}
               onClick={() => { if (!timeLimitValid) return; attempted.current = `${currentKey}:${retry + 1}`; setRetry((value) => value + 1); void submit(); }}>
               {tx(submitting || busy ? <LoaderCircle className="size-4 animate-spin" /> : <Play className="size-4" />)}
               {tx(result && !deadline ? '读取已保存结果' : shownJob?.status === 'no_layout' && !deadline && requestKey(shownJob.request) === currentKey ? '读取本次搜索记录' : '开始布局计算')}
@@ -323,6 +322,8 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
           : connection === 'ready' && !unsupported ? <p className="text-ink-soft">{tx(lookup.key !== currentKey || lookup.state === 'checking' ? '正在查找匹配的已有结果…' : lookup.state === 'error' ? '已有记录读取失败；未自动启动计算。' : refused ? '没有匹配记录；此请求超出区域容量，不会启动计算。' : automatic ? '没有匹配记录，等待参数稳定后计算…' : '没有匹配记录。点击按钮可计算并保存。')}</p> : null)}
       </output>
       {tx(error && <p role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger-surface/70 px-3 py-2 text-sm leading-6 text-danger"><AlertTriangle className="mr-1 inline size-4" /><RuntimeMessage message={error} /></p>)}
+      {resultActions}
+      {compact && connection === 'ready' && computeOptions}
       {tx(!compact && <><p className="mt-3 border-t border-border/70 pt-3 text-xs leading-5 text-ink-soft">
         {tx("单Ernie头模 · 标准64导名义SNR＝20 dB · 有限网格搜索。位置范围采用模型坐标近似；独立头模验证另列阶段。")}</p>
       <div className="mt-2.5 flex flex-wrap gap-2">

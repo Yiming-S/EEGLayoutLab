@@ -109,6 +109,14 @@ export function aggregateSeeds<T>(entries: { item: T; values: ObjectiveValues; g
   });
 }
 
+/** Evaluation settings stored in radius-search requests or in the coordinate evaluation's condition. */
+export function savedEvaluationSettings(record: Pick<SavedSummary, 'request' | 'evaluation_condition'>) {
+  const c = record.evaluation_condition;
+  const prior = record.request?.data_prior ?? c?.data_prior;
+  return { noise: record.request?.noise_model ?? c?.noise_model ?? null, scenario: c?.conductivity_scenario ?? null, head: c?.head_id ?? record.request?.head_id ?? null,
+    ...(prior ? { prior } : {}) };
+}
+
 /**
  * Records whose scores are the same quantity: current-protocol datasets with identical noise model,
  * conductivity scenario, head and data prior. Historical experiments are interpreted under their own protocols.
@@ -117,11 +125,7 @@ export function aggregateSeeds<T>(entries: { item: T; values: ObjectiveValues; g
  */
 export function comparisonGroup(record: Pick<SavedSummary, 'dataset_id' | 'status' | 'compatible' | 'request' | 'evaluation_condition'>) {
   const current = record.dataset_id === 'design_evaluation' || record.dataset_id === 'strict_area' || (record.dataset_id === 'cache' && record.compatible);
-  if (!current || record.status !== 'completed') return null;
-  const c = record.evaluation_condition;
-  const prior = record.request?.data_prior ?? c?.data_prior;
-  return JSON.stringify({ noise: record.request?.noise_model ?? c?.noise_model ?? null, scenario: c?.conductivity_scenario ?? null, head: c?.head_id ?? record.request?.head_id ?? null,
-    ...(prior ? { prior } : {}) });
+  return current && record.status === 'completed' ? JSON.stringify(savedEvaluationSettings(record)) : null;
 }
 
 /** a dominates b: no worse on every objective, strictly better on one (ties within 1e-12 are equal). */

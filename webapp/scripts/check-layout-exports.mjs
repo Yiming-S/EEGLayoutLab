@@ -163,7 +163,7 @@ function loadUI(file) {
 }
 
 void test('export menu and 2D figure export support sparse and adaptive layouts in both languages without automatic fetch', () => {
-  const { LayoutExportMenu } = loadUI('components/layout-export-menu.tsx');
+  const { LayoutCoordinatesDownload, LayoutExportMenu } = loadUI('components/layout-export-menu.tsx');
   const { LayoutFigureExport } = loadUI('components/layout-figure-export.tsx');
   const { LanguageProvider } = loadUI('components/language-provider.tsx');
   const original = globalThis.fetch; let calls = 0;
@@ -199,6 +199,10 @@ void test('export menu and 2D figure export support sparse and adaptive layouts 
       const sparseHtml = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale },
         React.createElement(LayoutExportMenu, { record: sparse24, ar: 32 })));
       assert.equal((sparseHtml.match(/disabled=""/g) ?? []).length, 0);
+      const direct = record => renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale },
+        React.createElement(LayoutCoordinatesDownload, { record })));
+      assert.match(direct(sparse24), /<button[^>]*>.*(?:Download electrode coordinates CSV|下载电极坐标 CSV)<\/button>/);
+      assert.equal(direct({ ...fixture(), layout: null }), '');
       const figHtml = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale },
         React.createElement(LayoutFigureExport, { design: sparseAvail.coordinates })));
       assert.match(figHtml, /data:image\/svg\+xml/);

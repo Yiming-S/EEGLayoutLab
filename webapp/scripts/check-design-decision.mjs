@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { SourceReceptionService } from '../server/source-reception-server.mjs';
 import {
   comparisonNotes,
+  scoreComparisonIssues,
   parseDesign,
   designCSV,
   qualification,
@@ -262,6 +263,37 @@ void test('report retains negative scores, original provenance and independent s
   assert.ok(sparseReportEn.includes('candidate explained reconstruction energy -8.00%; standard64 explained reconstruction energy 80.00%; standard64 median localization error 10.25 mm'));
   const strippedEn = sparseReportEn.replace(/```json[\s\S]*?```/g, '');
   assert.equal(/[\u3400-\u9fff]/.test(strippedEn), false);
+});
+void test('score deltas require matching protocols and evaluation settings, independent of design constraints', () => {
+  const base = {
+    dataset_id: 'cache',
+    id: 'search',
+    mode: 'whole_surface',
+    region_count: 2,
+    request: { electrode_count: 8, seed_index: 1 },
+    metrics: { field_relative: 0.5622 },
+    provenance: { bank_sha256: 'bank', code_sha256: 'code', surface_admissibility_sha256: 'surface' },
+  };
+  const other = { ...base, id: 'other', request: { electrode_count: 16, seed_index: 7 }, metrics: { field_relative: 0.7041 } };
+  assert.deepEqual(scoreComparisonIssues(base, other), []);
+  assert.match(scoreComparisonIssues(base, { ...other, provenance: {} })[0], /模型或计算版本/);
+  assert.match(scoreComparisonIssues(base, { ...other, provenance: { ...other.provenance, code_sha256: 'changed' } })[0], /模型或计算版本/);
+  assert.match(scoreComparisonIssues(base, { ...other, provenance: { ...other.provenance, surface_admissibility_sha256: 'changed' } })[0], /表面筛选版本/);
+  assert.match(scoreComparisonIssues(base, { ...other, request: { head_id: 'ixi002' } })[0], /Ernie.*ixi002/);
+  assert.match(scoreComparisonIssues(base, { ...other, request: { noise_model: { kind: 'spatial', rho: 0.5, length_mm: 20 } } })[0], /独立噪声.*20 mm/);
+  const prior = { region_gain: [1, 1, 1, 1, 1, 1, 1], rho: 0, length_mm: null };
+  assert.match(scoreComparisonIssues({ ...base, request: { data_prior: prior } }, { ...other, request: { data_prior: { ...prior, region_gain: [2, 1, 1, 1, 1, 1, 1] } } })[0], /数据先验不同/);
+
+  const evaluated = { ...other, dataset_id: 'design_evaluation', request: null, provenance: { ...other.provenance, forward_mode: 'cached_fem' } };
+  const evaluateOther = { ...evaluated, id: 'eval-2', provenance: { ...evaluated.provenance, design_result: { sha256: 'individual record digest' } } };
+  assert.deepEqual(scoreComparisonIssues(evaluated, evaluateOther), []);
+  assert.match(scoreComparisonIssues(evaluated, { ...evaluateOther, evaluation_condition: { conductivity_scenario: 'skull_x2' } })[0], /电导率情景不同/);
+  const report = decisionMarkdown([base, evaluated], jointDecisionThresholds(90), undefined, 'en');
+  assert.match(report, /Read the two records' scores separately/);
+  assert.match(report, /Evaluation protocols differ/);
+  assert.match(report, /56\.22%/);
+  assert.match(report, /70\.41%/);
+  assert.doesNotMatch(report.replace(/```json[\s\S]*?```/g, ''), /[\u3400-\u9fff]/);
 });
 void test('result validator rejects a switched request or displaced nominal coordinates', () => {
   validateDesignResult(baselineResult(), request);

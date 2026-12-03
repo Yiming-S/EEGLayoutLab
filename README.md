@@ -28,22 +28,16 @@ The interface supports English and Simplified Chinese. A local Python service, `
 
 ## Run locally
 
-For regular use on **Apple Silicon macOS** or **Linux x86_64**, install `eeglayoutlab` into a user-writable Conda environment (bundling the pre-built web interface and numerical runtime without Node.js) and launch in three commands ([installation guide](docs/installation.md)):
+On **Apple Silicon macOS**, install [Miniforge for arm64 and Node.js with npm](docs/source-installation.md#requirements), then run:
 
 ```sh
-conda create -y -n eeglayoutlab -c conda-forge eeglayoutlab
-conda activate eeglayoutlab
-eeglayoutlab quickstart
+git clone https://github.com/Yiming-S/EEGLayoutLab.git
+cd EEGLayoutLab
+python3 scripts/setup_local.py --smoke
+.venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-`eeglayoutlab quickstart` downloads, SHA-256-verifies and links the default model data (`base` + `scalp-node-table`, 1.80 GB) on first run, creates `~/eeglayoutlab-workspace`, and opens the browser; run `eeglayoutlab doctor --smoke` anytime to verify your setup with a real calculation.
-
-For development or direct SimNIBS finite-element solves (`source-reception/2`), run the one-command source setup from a checkout ([source installation guide](docs/source-installation.md); requires any system `python3 >= 3.9`, Conda/Miniforge/micromamba, and **Node.js 22.18.0 or newer**):
-
-```sh
-python3 scripts/setup_local.py --smoke           # downloads & verifies base data, builds .runtime, .venv and webapp/
-.venv/bin/eeglayoutlab quickstart                # opens ~/eeglayoutlab-workspace in your browser
-```
+Setup verifies the public base dataset, builds the interface, and runs Examples 1, 2 and 4. The last command opens the browser for local layout searches. To reproduce the paper, follow the [version-pinned SoftwareX guide](docs/reproduce-softwarex.md). For Linux x86_64, use the [platform-specific setup](docs/source-installation.md#linux-x86_64) with the nominal table from a data mirror. The packaged Conda build currently uses a [locally built channel](docs/installation.md#3-install-from-a-local-conda-channel).
 
 `eeglayoutlab serve` runs the application for one **workspace**, a directory of your choice (the current directory if you name none) that keeps your task list, electrode names, robustness studies and research projects. Calculation results stay in the scientific root's `results/v2` (`$CONDA_PREFIX/share/eeglayoutlab/root/results/v2` in a Conda install, or the checkout's `results/v2` in a source setup), shared by every workspace, using either the installed Conda Python environment or the checkout's `.runtime` scientific runtime. The service listens on a free port of `127.0.0.1` and opens the application in your browser once it answers; keep the terminal running and press **Control + C** to stop it. Each start has a new address and session: a tab left from an earlier run asks you to run the command again, and running the command while the service runs opens the running instance. `--no-browser` prints the address instead, `--cache-only` serves stored results without computing, and [CONTRIBUTING](CONTRIBUTING.md#the-local-service) describes the other options. To verify the scientific runtime and model data end to end, run `eeglayoutlab doctor --smoke` (or `.venv/bin/eeglayoutlab examples run --skip-cross-head` in a source checkout). When the page opens, confirm the **Tasks / Queue** badge in the top-right shows `0` (connected) and pick any starting card:
 
@@ -63,6 +57,17 @@ A fresh source installation needs the code and the matching base data bundle. Th
 | [Bundle SHA-256 checksum](https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0/eeglayoutlab-data-v1.tar.gz.sha256) | Text | Verify the data archive before installation |
 
 Both files can be downloaded directly without authentication via `curl` or a browser. Follow the [source installation guide](docs/source-installation.md) to verify and install the data and prepare the scientific runtime, then start the application as [above](#run-locally).
+
+### SoftwareX reproduction
+
+The full replay at commit `bdabbff` uses a matching model mirror of about 15.1 GB. The mirror contains the base package, the nominal Ernie scalp-node table and eleven head packages. On both platforms, the installer installed the 13 packages from the mirror and linked their files into the checkout. The `eeglayoutlab data verify` command checked all 135 installed files. The [version-pinned SoftwareX guide](docs/reproduce-softwarex.md) gives the full commands, including the nominal table installation before the Linux smoke check. The complete mirror is staged locally and awaits public download links.
+
+Both clean runs completed all four examples and all eleven cross-head cases. The table reports the maximum absolute difference across the 39 values checked against [the bundled references](examples/expected.json), with a tolerance of `1e-6`.
+
+| Clean environment | Packages verified | Examples passed | Cross-head cases completed | Maximum absolute difference |
+| --- | ---: | ---: | ---: | ---: |
+| Apple Silicon macOS | 13/13 | 4/4 | 11/11 | `0` |
+| Ubuntu 24.04.5 x86_64 container under Rosetta | 13/13 | 4/4 | 11/11 | `2.69e-14` |
 
 ## How to use
 

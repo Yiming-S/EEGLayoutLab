@@ -134,6 +134,7 @@ try {
       const before = submitCount();
       await target.goto(base + '/design?draft=1&r=2&radius=35&mode=preset&masks=AL,AR&ar=39', { waitUntil: 'networkidle' });
       await target.getByRole('button', { name: t('读取已保存结果', 'zh-CN'), exact: true }).waitFor();
+      await target.locator('[data-design-advanced] > summary').click();
       assert.equal(await target.getByRole('slider', { name: t('设计接受阈值AR', 'zh-CN'), exact: true }).inputValue(), '39');
       assert.equal(submitCount(), before);
       return { locale: 'zh-CN', ar: 39 };
@@ -145,6 +146,7 @@ try {
     await go('/design?draft=1&r=2&radius=35&mode=preset&masks=AL,AR&ar=46');
     await button('读取已保存结果').waitFor(); await page.reload({ waitUntil: 'networkidle' }); await button('读取已保存结果').waitFor();
     assert.equal(await page.getByRole('slider', { name: t('每区半径上限'), exact: true }).inputValue(), '35');
+    await page.locator('[data-design-advanced] > summary').click();
     assert.equal(await page.getByRole('slider', { name: t('设计接受阈值AR'), exact: true }).inputValue(), '46');
     assert.equal(new URL(page.url()).searchParams.get('masks'), 'AL,AR');
     assert.equal(submitCount(), before);

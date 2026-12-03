@@ -89,7 +89,8 @@ tests:
       - eeglayoutlab data --help
       - eeglayoutlab design --help
       - eeglayoutlab examples --help
-      - pytest tests/test_iid_pin.py -q
+      # The scientific core lives in the installed root, outside site-packages.
+      - PYTHONPATH="$PREFIX/share/eeglayoutlab/root/src" python -m pytest tests/test_iid_pin.py -q
 
 about:
   homepage: https://github.com/Yiming-S/EEGLayoutLab

@@ -408,6 +408,7 @@ export function ComparisonRecordsPanel({
   result,
   recordA,
   recordB,
+  scoreIssues,
 }: {
   shown: SavedRecord[];
   ids: string[];
@@ -416,9 +417,10 @@ export function ComparisonRecordsPanel({
   result: DesignResult | null;
   recordA?: SavedRecord;
   recordB?: SavedRecord;
+  scoreIssues: string[];
 }) {
   const { tx } = useLanguage();
-  const pair = !!recordA && !!recordB;
+  const showDeltas = !!recordA && !!recordB && !scoreIssues.length;
 
   return (
     <section className="lab-panel relative">
@@ -427,13 +429,13 @@ export function ComparisonRecordsPanel({
         {tx(decisionCriteriaSummary(thresholds))}
       </p>
       {tx(
-        notes.map((n) => (
+        notes.filter((n) => !scoreIssues.includes(n)).map((n) => (
           <p className="mt-2 text-sm text-warning" key={n}>
             {tx(n)}
           </p>
         )),
       )}
-      {pair && recordA && recordB && (
+      {showDeltas && (
         <PairedMetricsVisual a={recordA} b={recordB} thresholds={thresholds} />
       )}
       <div className="lab-table-frame mt-4">
@@ -451,7 +453,7 @@ export function ComparisonRecordsPanel({
                   </th>
                 )),
               )}
-              {pair && <th className="px-4 py-3 whitespace-nowrap">{tx('差值（B − A）')}</th>}
+              {showDeltas && <th className="px-4 py-3 whitespace-nowrap">{tx('差值（B − A）')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -512,7 +514,7 @@ export function ComparisonRecordsPanel({
                       </td>
                     )),
                   )}
-                  {pair && (
+                  {showDeltas && (
                     <DifferenceCell spec={DIFFERENCES[label]} a={recordA} b={recordB} />
                   )}
                 </tr>
@@ -547,7 +549,7 @@ export function ComparisonRecordsPanel({
                   );
                 }),
               )}
-              {pair && <td className="px-4 py-3 text-muted-foreground">—</td>}
+              {showDeltas && <td className="px-4 py-3 text-muted-foreground">—</td>}
             </tr>
           </tbody>
         </table>

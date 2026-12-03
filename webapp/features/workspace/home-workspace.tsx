@@ -4,6 +4,7 @@ import { readLibrary } from '@/client/record-labels';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpRight, FlaskConical, FolderKanban, Grid3x3, Import, PencilRuler, Search } from 'lucide-react';
 import { DataReadinessNotice } from '@/components/data-readiness-notice';
+import { FirstLayoutExampleLink } from '@/components/first-layout-example-link';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { SiteHeader } from '@/components/site-header';
@@ -16,7 +17,7 @@ import { protocolName, metricPercent } from '@/lib/ui-language';
 import { methodLink, parseAR } from '@/lib/lab-workflow';
 import { documentationHref } from '@/lib/documentation';
 import { SHOWCASE } from '@/lib/showcase';
-import { exampleLayout, layoutHref, recentLayouts } from '@/lib/layout-page';
+import { layoutHref, savedLocalLayouts } from '@/lib/layout-page';
 import type { SavedSummary } from '@/lib/local-library';
 import type { StudyDirectoryEntry } from '@/contracts/robustness-study';
 import { cn } from '@/lib/utils';
@@ -45,18 +46,14 @@ function ArchitecturalMatrix({
         framed ? 'overflow-hidden rounded-lg border border-border bg-card' : 'border-y border-border bg-card',
       )}
     >
-      {items.map(({ href, icon: Icon, title, text }, index) => (
+      {items.map(({ href, icon: Icon, title, text }) => (
         <a
           key={title}
           href={href}
           className="group relative flex flex-col justify-between gap-5 p-5 transition-colors hover:bg-secondary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:p-6"
         >
           <span className="flex items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-widest text-muted-foreground">
-              <span>{String(index + 1).padStart(2, '0')}</span>
-              <span aria-hidden className="h-px w-3 bg-border" />
-              <Icon aria-hidden className="size-3.5 text-foreground/75" />
-            </span>
+            <Icon aria-hidden className="size-3.5 text-foreground/75" />
             <ArrowUpRight
               aria-hidden
               className="size-4 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground"
@@ -77,7 +74,7 @@ function ArchitecturalMatrix({
 }
 
 /** What the application answers, three ways in by goal, and how to read a score. */
-function StartHere({ ar, example, onClose }: { ar: number; example: string | null; onClose: () => void }) {
+function StartHere({ ar, onClose }: { ar: number; onClose: () => void }) {
   const { tx } = useLanguage();
   const goals = [
     { href: '/design?ar=' + ar, icon: Search, title: '按实验场景搜索最佳布局', text: '结合任务脑源先验（EEG/fMRI）、佩戴部位与8–64导通道预算，数字仿真寻优最佳电极排布。' },
@@ -95,9 +92,6 @@ function StartHere({ ar, example, onClose }: { ar: number; example: string | nul
       <div className="bg-card/85 p-5 sm:px-7 sm:py-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
-            <span className="font-mono text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-              SCENARIO DIGITAL TWIN · 8–64 CH · PERSONALIZED &amp; CAD
-            </span>
             <h2 id="start-here" className="mt-1.5 text-lg font-semibold tracking-[-0.02em] text-foreground sm:text-xl">
               {tx('面向实验场景与头戴硬件的脑电布局仿真平台')}
             </h2>
@@ -105,23 +99,10 @@ function StartHere({ ar, example, onClose }: { ar: number; example: string | nul
               {tx('根据具体实验范式、任务脑功能激活先验（EEG/fMRI）与穿戴形态约束，对8–64导电极方案进行有限元数字仿真寻优；支持按个体头型做几何拟合，并为硬件厂商提供分尺码与机械公差参考。')}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {example && (
-              <a href={layoutHref({ key: example }, ar)} className="lab-link-pill h-7.5 px-2.5">
-                {tx('打开示例布局')}
-                <ArrowUpRight aria-hidden className="size-3.5" />
-              </a>
-            )}
-            <Button size="sm" variant="outline" onClick={onClose}>
-              {tx('我已了解，收起')}
-            </Button>
-          </div>
+          <Button size="sm" variant="outline" onClick={onClose}>
+            {tx('我已了解，收起')}
+          </Button>
         </div>
-        {example && (
-          <p className="mt-2.5 text-xs text-muted-foreground">
-            {tx('一个已在多种条件下评价过的布局，可以先看看完整的结果页面。')}
-          </p>
-        )}
       </div>
 
       <ArchitecturalMatrix items={goals} />
@@ -188,21 +169,23 @@ function EmptyLine({ id, title, icon, note, children }: { id: string; title: str
   </div>;
 }
 
-function RecentLayouts({ records, ar, error }: { records: SavedSummary[] | null; ar: number; error: string }) {
+function RecentLayouts({ layouts, ar, error }: { layouts: SavedSummary[][] | null; ar: number; error: string }) {
   const { tx, locale, date } = useLanguage();
-  const recent = useMemo(() => recentLayouts(records ?? [], RECENT), [records]);
   return <section aria-labelledby="recent-layouts" className="lab-panel">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
       <h2 id="recent-layouts" className="text-base font-semibold tracking-tight">{tx('最近的布局')}</h2>
       <a href={'/library?ar=' + ar} className="lab-link-pill">{tx('全部布局')}</a>
     </div>
     {error ? <p role="alert" className="mt-3 text-sm text-danger"><RuntimeMessage message={error} /></p>
-      : !records ? <p className="mt-3 text-sm text-muted-foreground">{tx('读取方案目录…')}</p>
-      : !recent.length ? <p className="mt-3 text-sm text-muted-foreground">{tx('还没有保存的布局。')}</p>
+      : !layouts ? <p className="mt-3 text-sm text-muted-foreground">{tx('读取方案目录…')}</p>
+      : !layouts.length ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">{tx('还没有保存的布局。')}</p>
+        <a href={'/design?ar=' + ar} className="lab-link-pill">{tx('新建布局')}</a>
+      </div>
       : <>
         <ul className="divide-y divide-border/80">
-          {recent.map(group => {
-            const record = group[0], latest = group.map(row => row.finished_at!).sort().at(-1)!;
+          {layouts.slice(0, RECENT).map(group => {
+            const record = group[0], latest = group.flatMap(row => row.finished_at ? [row.finished_at] : []).sort().at(-1);
             return <li key={record.layout_key ?? record.id} className="-mx-2 rounded-lg px-2 py-3 transition-colors hover:bg-secondary/45">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <a href={layoutHref(record.layout_key ? { key: record.layout_key } : { id: record.id }, ar)} className="text-sm font-medium text-foreground underline-offset-4 hover:underline">{localizedRecordTitle({ ...record, evaluation_condition: undefined }, locale)}</a>
@@ -213,7 +196,7 @@ function RecentLayouts({ records, ar, error }: { records: SavedSummary[] | null;
                 )}
               </div>
               <span className="mt-1 block font-mono text-[11px] text-muted-foreground">
-                {tx(protocolName(record.dataset_id))}{group.length > 1 && <> · {tx(`共${group.length}种条件`)}</>} · {date(latest)}
+                {tx(protocolName(record.dataset_id))}{group.length > 1 && <> · {tx(`共${group.length}种条件`)}</>}{latest && <> · {date(latest)}</>}
               </span>
             </li>;
           })}
@@ -272,8 +255,7 @@ export default function HomeWorkspace() {
   const [library, setLibrary] = useState<SavedSummary[] | null>(null);
   const [error, setError] = useState('');
   const [start, setStart] = useState<boolean | null>(null);
-  const example = useMemo(() => exampleLayout(library ?? []), [library]);
-  const layoutCount = useMemo(() => (library ? recentLayouts(library, 9999).length : null), [library]);
+  const layouts = useMemo(() => library ? savedLocalLayouts(library) : null, [library]);
   const showStart = (open: boolean) => {
     setStart(open);
     try { if (open) localStorage.removeItem(START_DISMISSED_KEY); else localStorage.setItem(START_DISMISSED_KEY, '1'); } catch { /* storage is optional */ }
@@ -304,20 +286,21 @@ export default function HomeWorkspace() {
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-xs text-muted-foreground tabular-nums">
             <span>{tx('参考线')} τ = {ar}%</span>
-            {layoutCount != null && (
+            {layouts && (
               <>
                 <span aria-hidden className="text-border">|</span>
-                <span>{layoutCount} {tx('全部布局')}</span>
+                <span>{tx('我的布局')} {layouts.length}</span>
               </>
             )}
           </span>
           {start === false && <Button size="sm" variant="outline" onClick={() => showStart(true)}>{tx('新手入门')}</Button>}
+          <FirstLayoutExampleLink ar={ar} />
         </div>
       </header>
       <DataReadinessNotice scope="home" />
-      {start ? <StartHere ar={ar} example={example} onClose={() => showStart(false)} /> : start === false && <NewLayout ar={ar} />}
+      {start ? <StartHere ar={ar} onClose={() => showStart(false)} /> : start === false && <NewLayout ar={ar} />}
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <RecentLayouts records={library} ar={ar} error={error} />
+        <RecentLayouts layouts={layouts} ar={ar} error={error} />
         <div className="space-y-3.5">
           <Tasks />
           <Studies ar={ar} />

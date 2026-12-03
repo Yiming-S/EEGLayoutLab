@@ -5,11 +5,12 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { access, mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
 import { translateText } from '../lib/i18n/core.ts';
+import { layoutCoordinatesCsvFile } from '../lib/layout-exports.ts';
 import { runProjectAssociationChecks } from './helpers/project-association-browser.mjs';
 import { runLocalDeliveryChecks } from './helpers/local-delivery-browser.mjs';
 import { playwrightCookies, scriptServer } from './helpers/service-session.mjs';
@@ -49,7 +50,6 @@ const scrub = value => typeof value === 'string' ? secrets.reduce((text, secret)
 let browser, page, failure, fixtures, browserVersion;
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const t = (source, locale) => translateText(source, locale);
-const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const button = (target, source, locale) => target.getByRole('button', { name: t(source, locale), exact: true });
 const heading = (target, source, locale) => target.getByRole('heading', { level: 1, name: t(source, locale), exact: true });
 const jobPosts = () => requests.filter(request => request.method === 'POST' && /\/jobs(?:\/|$)/.test(request.path));
@@ -128,7 +128,7 @@ async function newContext(locale) {
   });
   return { context, state };
 }
-const settings = (target, locale) => target.locator('summary').filter({ hasText: new RegExp('^' + escape(t('布局参数', locale)) + '\\s*·') }).locator('..');
+const settings = (target) => target.locator('[data-design-controls]');
 async function assertPhase(target, phase) {
   await target.locator(`header[data-design-state="${phase}"]`).waitFor();
   assert.equal(await target.locator('header[data-design-state]').count(), 1);
@@ -208,20 +208,29 @@ try {
       return { record_id: area.id, record_requests_only_get: true, visitor_heartbeat_posts: seen.filter(request => request.path === '/api/community/heartbeat').length, creation_actions: 1 };
     });
 
-    await check(`${locale}: explicit creation shows a real radius draft and its schematic, and its action expands settings`, async () => {
+    await check(`${locale}: a new radius draft keeps its three primary controls and compute action together`, async () => {
       const gate = armLookupGate(state), lookup = waitForLookup(page);
       try {
         await button(page, '新建每区半径约束方案', locale).click();
         await assertPhase(page, 'draft'); await heading(page, '设置半径约束布局', locale).waitFor();
         await page.getByText(t('布局示意（非计算结果）', locale), { exact: true }).waitFor();
         assert.equal(await button(page, '新建每区半径约束方案', locale).count(), 0);
-        const parameters = settings(page, locale);
-        if (await parameters.evaluate(element => element.open)) await parameters.locator('summary').first().click();
-        assert.equal(await parameters.evaluate(element => element.open), false);
-        await button(page, '查看布局参数与计算', locale).click();
-        assert.equal(await parameters.evaluate(element => element.open), true);
-        const slider = page.getByRole('slider', { name: t('每区半径上限', locale), exact: true });
+        const parameters = settings(page);
+        const placement = parameters.getByRole('combobox', { name: t('佩戴区域', locale), exact: true });
+        const electrodes = parameters.getByRole('combobox', { name: t('电极数量', locale), exact: true });
+        const slider = parameters.getByRole('slider', { name: t('每区半径上限', locale), exact: true });
+        assert.equal(await placement.inputValue(), area.mode.includes('whole') ? 'whole_surface' : 'low_hair');
+        assert.equal(await electrodes.inputValue(), '64');
         await slider.waitFor(); assert.equal(await slider.inputValue(), '35');
+        const run = button(parameters, '开始布局计算', locale);
+        await run.waitFor();
+        assert.ok(await run.evaluate(element => element.getBoundingClientRect().bottom <= innerHeight));
+        const advanced = parameters.locator('[data-design-advanced]');
+        assert.equal(await advanced.evaluate(element => element.open), false);
+        await advanced.locator('summary').first().click();
+        assert.equal(await advanced.evaluate(element => element.open), true);
+        await advanced.getByRole('slider', { name: t('设计接受阈值AR', locale), exact: true }).waitFor();
+        await advanced.locator('summary').first().click();
         const q = new URL(page.url()).searchParams;
         for (const [key, value] of Object.entries({ from: area.id, ar: '87', draft: '1', r: String(area.region_count), radius: '35', mode: area.mode.includes('whole') ? 'whole_surface' : 'low_hair' })) assert.equal(q.get(key), value);
         assert.deepEqual((await read(context, '/api/local-compute/library/' + area.id, locale)).record, originalArea);
@@ -240,6 +249,13 @@ try {
       const first = await lookupValue(await lookup); assertCachedResult(first, radiusRecord);
       await assertPhase(page, 'completed'); await heading(page, '查看已完成的半径约束布局', locale).waitFor();
       await page.getByText(t('已有结果已读取，未重新计算。', locale), { exact: true }).first().waitFor();
+      const controls = settings(page);
+      const view = controls.getByRole('link', { name: t('查看结果', locale), exact: true });
+      assert.equal(new URL(await view.getAttribute('href'), origin).searchParams.get('id'), radius.id);
+      const [download] = await Promise.all([page.waitForEvent('download'), button(controls, '下载电极坐标 CSV', locale).click()]);
+      const expectedCsv = layoutCoordinatesCsvFile(radiusRecord);
+      assert.equal(download.suggestedFilename(), expectedCsv.filename);
+      assert.equal(await readFile(await download.path(), 'utf8'), expectedCsv.content);
       await assertSavedLayoutRendered(page, radiusRecord.layout);
       assert.equal(new URL(page.url()).searchParams.get('saved'), radius.id);
       await screenshot(page, `${locale}-03-cached-completed.png`);

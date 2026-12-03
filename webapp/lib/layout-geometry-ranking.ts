@@ -5,7 +5,7 @@
  * not a reconstruction estimate. Neither ranking changes a saved scientific result.
  */
 import mapping from '../public/data/ernie-mni-mapping.json' with { type: 'json' };
-import { exportRecordCoordinates } from './design-decision.ts';
+import { exportRecordCoordinates, scoreComparisonIssues } from './design-decision.ts';
 import {
   listedElectrodeCount,
   type SavedRecord,
@@ -25,6 +25,7 @@ export type GeometryExclusionReason =
   | 'missing_field_score'
   | 'invalid_field_score'
   | 'different_group'
+  | 'different_evaluation'
   | 'standard64_reference'
   | 'duplicate_coordinates'
   | 'duplicate_record_id';
@@ -159,7 +160,7 @@ function meanNearestDistance(points: readonly (readonly number[])[]): number {
  */
 export function rankLayoutGeometry(
   records: readonly SavedRecord[],
-  { groupKey }: { groupKey: string },
+  { groupKey, anchor }: { groupKey: string; anchor?: SavedRecord },
 ): GeometryRanking {
   const excluded: GeometryExclusion[] = [];
   const candidates: (GeometryRankRow & { coordinates: string })[] = [];
@@ -213,6 +214,11 @@ export function rankLayoutGeometry(
     }
     if (group !== groupKey) {
       exclude('different_group');
+      continue;
+    }
+    // The summary group avoids fetching other protocols. Full records can also establish the model version.
+    if (anchor && scoreComparisonIssues(anchor, record).length) {
+      exclude('different_evaluation');
       continue;
     }
     const field = record.metrics?.field_relative;

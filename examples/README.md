@@ -10,6 +10,8 @@ Four examples run from input files to result files through the [Python command l
 .venv/bin/eeglayoutlab examples run
 ```
 
+The base-only run is available on Apple Silicon macOS through the direct SimNIBS runtime. Linux x86_64 needs the nominal scalp-node table before coordinate evaluation and the smoke check.
+
 In a source checkout, results default to `examples/outputs/` (ignored by Git). In an installed conda environment, results default to `./eeglayoutlab-examples` in the current working directory unless `--out-dir DIR` is passed, and writing inside the read-only package root is refused. Pass `--root DIR` when the scientific root is elsewhere, or `--python PATH` to override the worker interpreter. On the reference Mac (Apple Silicon, measured on 2026-11-30 while other work ran), example 4 takes about 11 seconds, examples 1, 2 and 4 about 26 seconds, and all four about 50 seconds.
 
 | Example | Input | Data packages needed | What it does | Result files |
@@ -33,6 +35,6 @@ Example 4 places 8 electrodes, four in each ear region. It keeps 62.86 % of the 
 
 The runner compares the 39 scores within `1e-6`. Each result file also records the request key and the SHA-256 of every model input and worker file. The key includes the Python path, so it differs between installations even when every score matches.
 
-Example 3 needs the eleven head packages (`head-ernie_xh` plus the ten IXI heads) placed under `results/v2/heads/`; see [data packages](../docs/data-packages.md) and [data and reproducibility](../docs/data-and-reproducibility.md). Without them the run fails and names the missing packages; `--skip-cross-head` runs examples 1, 2 and 4 and reports that example 3 was not compared.
+Example 3 needs the eleven head packages (`head-ernie_xh` plus the ten IXI heads) placed under `results/v2/heads/`. Use the [SoftwareX reproduction guide](../docs/reproduce-softwarex.md) to verify the matching mirror and install the full data set. A complete replay reports 4 of 4 examples and 11 completed head cases. The runner lists any missing head packages. Use `--skip-cross-head` for the explicit three-example base check.
 
 `.venv/bin/eeglayoutlab examples run --update-expected` rewrites `expected.json` (permitted only in a source checkout with all four examples enabled). Use it only after an intended change to the model or the methods, and record why in the commit. `node examples/run-examples.mjs` remains available as the legacy parity reference until phase 4; it covers examples 1–3. Example 4 has fewer than 64 electrodes, which the frozen Node host refuses, so the Node runner reports it as not compared (Python only) and keeps its scores when it rewrites `expected.json`.

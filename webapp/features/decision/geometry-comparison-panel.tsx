@@ -18,10 +18,11 @@ const READ_BATCH_SIZE = 8;
 const SHORTLIST_SIZE = 10;
 
 type Ranking = ReturnType<typeof rankLayoutGeometry>;
-type LoadState =
-  | { key: string; status: 'loading' }
-  | { key: string; status: 'ready'; ranking: Ranking; unread: number }
-  | { key: string; status: 'error' };
+type LoadState = { key: string; anchorId: string } & (
+  | { status: 'loading' }
+  | { status: 'ready'; ranking: Ranking; unread: number }
+  | { status: 'error' }
+);
 
 async function readCandidate(
   record: SavedSummary,
@@ -123,26 +124,31 @@ export function GeometryComparisonPanel({
     groupKey,
     ...candidates.map((record) => record.id).sort(),
   ]);
+  const requestKey = JSON.stringify([key, anchor?.id]);
   const [state, setState] = useState<LoadState | null>(null);
   const pending = useRef<{ key: string; controller: AbortController } | null>(
     null,
   );
-  const active = state?.key === key ? state : null;
+  const active = state?.key === key && (
+    state.anchorId === anchor?.id ||
+    (state.status === 'ready' && state.ranking.rows.some(row => row.record.id === anchor?.id))
+  ) ? state : null;
 
   useEffect(
     () => () => {
       const request = pending.current;
-      if (request?.key === key) request.controller.abort();
+      if (request?.key === requestKey) request.controller.abort();
     },
-    [key],
+    [requestKey],
   );
 
   async function load() {
-    if (!groupKey || candidates.length < 2) return;
+    if (!anchor || !groupKey || candidates.length < 2) return;
     pending.current?.controller.abort();
     const controller = new AbortController();
-    pending.current = { key, controller };
-    setState({ key, status: 'loading' });
+    pending.current = { key: requestKey, controller };
+    const scope = { key, anchorId: anchor.id };
+    setState({ ...scope, status: 'loading' });
     try {
       const loaded: SavedRecord[] = [];
       let unread = 0;
@@ -158,14 +164,19 @@ export function GeometryComparisonPanel({
           else unread += 1;
         }
       }
+      const anchorRecord = loaded.find(record => record.id === anchor.id);
+      if (!anchorRecord) {
+        setState({ ...scope, status: 'error' });
+        return;
+      }
       setState({
-        key,
+        ...scope,
         status: 'ready',
-        ranking: rankLayoutGeometry(loaded, { groupKey }),
+        ranking: rankLayoutGeometry(loaded, { groupKey, anchor: anchorRecord }),
         unread,
       });
     } catch {
-      if (!controller.signal.aborted) setState({ key, status: 'error' });
+      if (!controller.signal.aborted) setState({ ...scope, status: 'error' });
     } finally {
       if (pending.current?.controller === controller) pending.current = null;
     }

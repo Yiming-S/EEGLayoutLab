@@ -10,21 +10,19 @@ EEG Layout Lab 是面向实验范式与头戴硬件研发的脑电电极布局�
 
 | 方式 | 当前状态 | 说明 |
 | --- | --- | --- |
-| 本机 Conda 安装版 | 推荐安装方式 | 按[安装说明](installation.zh-CN.md)在个人 Conda 环境中安装应用与默认数据包，无需 Node.js 即可运行区域搜索、坐标评价与稳健性研究（支持 Apple Silicon Mac 与 Linux x86_64）。 |
-| 本机源码开发版 | 开发者与有限元求解 | 按[源码安装说明](source-installation.zh-CN.md)准备源码与 SimNIBS 环境，支持二代信号仿真计算与开发调试。 |
+| 在线展示版 | 直接打开 | 从[展示站](https://eeglayout.org/)浏览布局、三维头模和已有结果。 |
+| 本机源码版 | 当前公开安装方式 | 按[源码安装说明](source-installation.zh-CN.md)安装，再在浏览器里计算自己的布局。 |
+| 本机 Conda 打包版 | 本地通道测试 | 打包维护者可按[安装手册](installation.zh-CN.md)使用本地通道安装。 |
 | 服务器网页版 | 冻结 | 使用旧版 Node 服务，冻结在标签 `node-host-freeze`，见[服务器部署准备说明（英文）](server-deployment.md)。 |
 
 Mac 桌面版已停止维护，桌面外壳和打包工具已从当前源码中移除。[v0.1.2 版本页](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.1.2)保留最后一个桌面版的发布记录。当前使用的基础数据包见 [v0.2.0 版本页](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0)。
 
 ## 在本机打开网页版
 
-首次使用时：
-
-- **Conda 安装版（推荐）**：按[安装说明](installation.zh-CN.md)执行 3 行命令（`conda create -y -n eeglayoutlab -c conda-forge eeglayoutlab` → `conda activate eeglayoutlab` → `eeglayoutlab quickstart`），首次运行会自动下载校验数据包、创建 `~/eeglayoutlab-workspace` 并打开浏览器。
-- **源码开发／SimNIBS 版**：按[源码安装说明](source-installation.zh-CN.md)在仓库根目录运行一行初始化命令 `python3 scripts/setup_local.py --smoke`，随后运行：
+在 Apple Silicon Mac 上，按[源码安装说明](source-installation.zh-CN.md)在仓库根目录运行 `python3 scripts/setup_local.py --smoke`，随后运行：
 
 ```sh
-.venv/bin/eeglayoutlab quickstart
+.venv/bin/eeglayoutlab quickstart --base-only
 ```
 
 命令会在浏览器中打开应用；工作区目录 `~/eeglayoutlab-workspace` 保存任务列表、研究项目等，可以换成任意目录。使用期间保持终端运行；结束使用时，在终端按 **Control + C** 停止服务。每次启动的地址都不同：上一次运行留下的标签页会提示重新运行命令。

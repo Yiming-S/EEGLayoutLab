@@ -3,7 +3,7 @@ import { translateText, type Locale } from './i18n/core.ts';
 import { localizedRecordTitle } from './i18n/records.ts';
 import { parseAR } from './lab-workflow.ts';
 import { validateCoordinateSource } from '../contracts/coordinate-source.mjs';
-import { CONDUCTIVITY_SCENARIOS, ELECTRODE_COUNTS, NOISE_MODEL_PRESETS, normalizeDataPrior } from '../contracts/scientific-options.mjs';
+import { CONDUCTIVITY_SCENARIOS, ELECTRODE_COUNTS, NOISE_MODEL_PRESETS, conductivityScenarioLabel, noiseModelLabel, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import type { CoordinateSourceMetadata } from '../contracts/coordinate-source';
 import { robustnessProtocol, type RobustnessBlock } from './design-robustness.ts';
 export { robustnessProtocol };
@@ -12,6 +12,8 @@ import { ERNIE_MNI_MAPPING } from './ernie-mni.ts';
 import type { ConductivityScenarioId, DesignEvaluationBody, DesignEvaluationRequest, PerturbationRadius } from './api-types';
 import { DEFAULT_SPACING_MM, isNondefaultSpacingMm, spacingField, type SpacingMm } from './spacing.ts';
 import { FIELD_RETENTION_DEFINITION, FIELD_RETENTION_READING, FIELD_RETENTION_ESTIMATOR_NOTE } from './field-retention-copy.ts';
+import { savedEvaluationSettings } from './pareto.ts';
+import { protocolName } from './ui-language.ts';
 // The spacing rules the comparison and coordinate pages use (plan 0005 slice 9), with the rest of this module.
 export { DEFAULT_SPACING_FIELDS, fieldsForSpacing, layoutSpacingMm, meetsSpacing, requestSpacingMm, spacingFromFields, spacingLabel, spacingRefusal } from './spacing.ts';
 
@@ -570,36 +572,49 @@ export function qualification(
   };
 }
 
+function comparisonModelIdentity(record: SavedRecord) {
+  const { bank_sha256, code_sha256, sha256 } = record.provenance;
+  if (record.dataset_id === 'cache' || record.dataset_id === 'design_evaluation')
+    return bank_sha256 && code_sha256 ? JSON.stringify([bank_sha256, code_sha256]) : null;
+  return sha256;
+}
+
+/** Conditions that rule out direct score differences. Design constraints are reported separately. */
+export function scoreComparisonIssues(a: SavedRecord, b: SavedRecord) {
+  const notes: string[] = [];
+  const pa = a.provenance, pb = b.provenance;
+  if (a.dataset_id !== b.dataset_id) {
+    notes.push(`实验协议不同。方案A采用${protocolName(a.dataset_id)}，方案B采用${protocolName(b.dataset_id)}。`);
+  } else {
+    const identityA = comparisonModelIdentity(a), identityB = comparisonModelIdentity(b);
+    if (!identityA || !identityB || identityA !== identityB)
+      notes.push('模型或计算版本身份未匹配，需要同协议复评。');
+  }
+  if ((pa.surface_admissibility_sha256 ?? null) !== (pb.surface_admissibility_sha256 ?? null))
+    notes.push('允许表面筛选版本不同：旧坐标范围与新版外部曝光范围分开解读。');
+  if ((pa.forward_mode ?? null) !== (pb.forward_mode ?? null) && a.dataset_id === b.dataset_id)
+    notes.push('前向模型的计算方式不同。');
+  const settingsA = savedEvaluationSettings(a), settingsB = savedEvaluationSettings(b);
+  // A fitted data prior includes its own noise structure. Compare all its parameters, including regional gains.
+  const prior = (settings: typeof settingsA) => settings.prior
+    ? JSON.stringify([settings.prior.region_gain, settings.prior.rho, settings.prior.length_mm]) : null;
+  if (prior(settingsA) !== prior(settingsB)) notes.push('数据先验不同。');
+  const noiseA = noiseModelLabel(settingsA.noise), noiseB = noiseModelLabel(settingsB.noise);
+  if (noiseA !== noiseB) notes.push(`噪声模型不同。方案A采用${noiseA}，方案B采用${noiseB}。`);
+  if (settingsA.scenario !== settingsB.scenario)
+    notes.push(`电导率情景不同。方案A为${conductivityScenarioLabel(settingsA.scenario)}，方案B为${conductivityScenarioLabel(settingsB.scenario)}。`);
+  if (settingsA.head !== settingsB.head)
+    notes.push(`头模不同。方案A为${settingsA.head ?? 'Ernie'}，方案B为${settingsB.head ?? 'Ernie'}。`);
+  return notes;
+}
+
+export const SCORE_COMPARISON_UNAVAILABLE = '分别查看两条记录的分数';
+
 export function comparisonNotes(records: SavedRecord[]) {
   if (records.length < 2) return ['选择第二个方案后可查看配对差异。'];
   const [a, b] = records;
-  const notes: string[] = [];
-  if (a.dataset_id !== b.dataset_id)
-    notes.push('实验协议不同：分别阅读分数，不据此判断布局优劣。');
-  const pa = a.provenance,
-    pb = b.provenance;
-  if (pa.surface_admissibility_sha256 !== pb.surface_admissibility_sha256)
-    notes.push('允许表面筛选版本不同：旧坐标范围与新版外部曝光范围分开解读。');
-  const identityA =
-    a.dataset_id === 'cache'
-      ? pa.bank_sha256 &&
-        pa.code_sha256 &&
-        JSON.stringify([pa.bank_sha256, pa.code_sha256])
-      : pa.sha256;
-  const identityB =
-    b.dataset_id === 'cache'
-      ? pb.bank_sha256 &&
-        pb.code_sha256 &&
-        JSON.stringify([pb.bank_sha256, pb.code_sha256])
-      : pb.sha256;
-  if (!identityA || !identityB || identityA !== identityB)
-    notes.push('模型或计算版本身份未匹配，需要同协议复评。');
-  // Scores under another noise model, conductivity scenario or head are a different quantity.
-  // A radius search on another head names it in its request (plan 0005 slice 15).
-  const condition = (r: SavedRecord) => JSON.stringify({ noise: r.request?.noise_model ?? r.evaluation_condition?.noise_model ?? null,
-    scenario: r.evaluation_condition?.conductivity_scenario ?? null, head: r.evaluation_condition?.head_id ?? r.request?.head_id ?? null });
-  if (condition(a) !== condition(b))
-    notes.push('评价条件不同（噪声模型、电导率情景或头模）：分数不可直接比较。');
+  const notes = scoreComparisonIssues(a, b);
+  const pa = a.provenance, pb = b.provenance;
   if (recordElectrodeCount(a) !== recordElectrodeCount(b))
     notes.push('电极总数不同：比较的是通道规模与空间分布的共同影响（均相对标准全头64导评分）。');
   if ((a.request?.allocation_mode ?? 'balanced') !== (b.request?.allocation_mode ?? 'balanced'))
@@ -655,6 +670,8 @@ export function decisionMarkdown(
     return token;
   };
   const allFixed64 = records.every((r) => recordElectrodeCount(r) === 64);
+  const scoresDiffer = records.length === 2 && scoreComparisonIssues(records[0], records[1]).length > 0;
+  const hasOtherHeads = records.some(record => savedEvaluationSettings(record).head !== null);
   const lines = [
     '# EEG布局设计对比报告',
     '',
@@ -662,12 +679,13 @@ export function decisionMarkdown(
     '',
     '## 比较条件',
     '',
-    allFixed64
-      ? '固定64个测量电极；参照为Ernie头模上的BioSemi64标签匹配全头布局。'
-      : '各方案测量电极数见下表（8–64导）；参照均为Ernie头模上的BioSemi64标签匹配全头布局。',
+    ...(scoresDiffer ? [SCORE_COMPARISON_UNAVAILABLE, ''] : []),
+    hasOtherHeads ? '各条记录均以对应头模上的标准全头64导布局为参照。'
+      : allFixed64 ? '固定64个测量电极；参照为Ernie头模上的BioSemi64标签匹配全头布局。'
+        : '各方案测量电极数见下表（8–64导）；参照均为Ernie头模上的BioSemi64标签匹配全头布局。',
     decisionCriteriaSummary(thresholds),
     '',
-    ...comparisonNotes(records).map((n) => `- ${n}`),
+    ...comparisonNotes(records).map((n) => `- ${translateText(n, locale)}`),
     '',
     '## 原记录指标',
     '',

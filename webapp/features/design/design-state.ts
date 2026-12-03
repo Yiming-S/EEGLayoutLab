@@ -72,7 +72,7 @@ export function designViewState(input: DesignStateInput): DesignViewState {
   };
   return {
     phase: 'draft', title: '设置半径约束布局',
-    detail: hasChoice ? '已有匹配结果会自动读取；没有记录时，设置区域部位和每区半径后点击“开始布局计算”。'
+    detail: hasChoice ? '选择佩戴区域、电极数量和每区半径。相同配置会自动打开已保存结果。'
       : '请先选择与区域数量兼容的位置组合。',
     action: 'configure', actionLabel: '查看布局参数与计算',
   };

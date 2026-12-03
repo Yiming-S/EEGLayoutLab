@@ -934,7 +934,7 @@ void test('the design page shows its sweeps below the next step, keeps the selec
   const next = workspace.indexOf('id="design-next"'), section = workspace.indexOf('<SweepSection ');
   assert.ok(next > 0 && section > next, 'the sweep section follows the next step');
   assert.match(workspace, /<SweepSection seed=\{editing \? request : null\}[^>]*selectedId=\{sweepId\} onSelect=\{selectSweep\}/);
-  assert.ok(workspace.includes('editing && request && <LocalComputePanel key={originId + \':editor\'} request={request}'));
+  assert.ok(workspace.includes("request ? <LocalComputePanel key={originId + ':editor'} request={request}"));
   const draft = '?draft=1&r=2&radius=35&mode=preset&masks=AL,AR&electrodes=8';
   const plain = { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'], electrode_count: 8 };
   const { harness, history } = await designController(t, draft);
@@ -958,7 +958,6 @@ void test('the design page shows its sweeps below the next step, keeps the selec
 
 void test('an invalid time-limit draft disables run submission, automatic calculation and sweep creation until settled', async () => {
   const { SweepDraftForm } = loadUI('features/design/sweep-section.tsx');
-  const panel = loadUI('components/local-compute-panel.tsx');
   for (const locale of ['zh-CN', 'en']) {
     for (const badControl of [
       { limit: 300, text: '12', valid: false, change() {}, settle() {} },

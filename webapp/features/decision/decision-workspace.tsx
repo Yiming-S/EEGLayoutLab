@@ -6,7 +6,7 @@ import { DataReadinessNotice } from '@/components/data-readiness-notice';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { SiteHeader } from '@/components/site-header';
 import { Button } from '@/components/ui/button';
-import { decisionMarkdown } from '@/lib/design-decision';
+import { decisionMarkdown, scoreComparisonIssues } from '@/lib/design-decision';
 import { HeadPhotoPersonalizer } from '@/features/personalize/head-photo-personalizer';
 import { ComparisonConclusion } from './comparison-conclusion';
 import { ComparisonRecordsPanel } from './comparison-records-panel';
@@ -81,6 +81,7 @@ export default function DecisionPage({
 
   const recordA = shown.find((r) => ids.indexOf(r.id) === 0),
     recordB = shown.find((r) => ids.indexOf(r.id) === 1);
+  const scoreIssues = recordA && recordB && mode === 'compare' ? scoreComparisonIssues(recordA, recordB) : [];
   const selectedTargetRecord = shown.find(
     (r) => r.id === ids[testTarget === 'b' ? 1 : 0],
   );
@@ -177,16 +178,10 @@ export default function DecisionPage({
                 />
               ))}
             </section>
-            <GeometryComparisonPanel
-              anchor={choices.find(record => record.id === ids[0])}
-              choices={choices}
-              ar={thresholds.field}
-              onCompare={(fieldId, geometryId) => setIds([fieldId, geometryId])}
-            />
-            <DecisionRequirements thresholds={thresholds} onChange={setThresholds} />
             {loaded && (
-              <ComparisonConclusion a={recordA} b={recordB} thresholds={thresholds} />
+              <ComparisonConclusion a={recordA} b={recordB} thresholds={thresholds} scoreIssues={scoreIssues} />
             )}
+            <DecisionRequirements thresholds={thresholds} onChange={setThresholds} />
             {loaded && shown.length > 0 && (
               <LayoutPairComparisonPanel
                 shown={shown}
@@ -205,8 +200,15 @@ export default function DecisionPage({
                 result={result}
                 recordA={recordA}
                 recordB={recordB}
+                scoreIssues={scoreIssues}
               />
             )}
+            <GeometryComparisonPanel
+              anchor={choices.find(record => record.id === ids[0])}
+              choices={choices}
+              ar={thresholds.field}
+              onCompare={(fieldId, geometryId) => setIds([fieldId, geometryId])}
+            />
           </>
         )}
         <PositionEvaluationSection

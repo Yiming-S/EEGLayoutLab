@@ -35,6 +35,8 @@ Schema `eeglayoutlab-data-index/1`, checked in beside [`data/manifest.json`](../
 - **Examples set (`--examples`).** Adds `head-ernie_xh` and the ten IXI heads of `examples/03-cross-head/heads.json` (13.34 GB across the 11 heads; 15.14 GB together with the default set) so example 3 runs too.
 - **Conductivity scenarios.** `scalp-node-table-skull_x0.5` and `scalp-node-table-skull_x2` (1.40 GB each) can be installed by name; resolving either brings in `base` and `scalp-node-table`.
 
+> **Availability.** The Apple Silicon [source setup](source-installation.md) fetches the public legacy base bundle. Named packages currently require a supplied mirror. The installer checks their manifests against the index in this checkout. The [SoftwareX guide](reproduce-softwarex.md) gives the checked install and verification commands for the base, nominal table and eleven example heads.
+
 ## Commands
 
 ```bash

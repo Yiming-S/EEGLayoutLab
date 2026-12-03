@@ -48,8 +48,6 @@ export function useDesignController() {
   const [noiseModelId, setNoiseModelId] = useState('iid');
   const [dataPrior, setDataPrior] = useState<DataPrior | null>(null), [dataPriorSource, setDataPriorSource] = useState('');
   const [sweepId, selectSweep] = useState<string | null>(null);
-  const settingsRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { if (settingsRef.current) settingsRef.current.open = window.matchMedia('(min-width: 64rem)').matches; }, [ready]);
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
@@ -261,5 +259,5 @@ export function useDesignController() {
     // Best effort: a service without labels (the frozen Node host) refuses, and the title falls back to the prior.
     void saveRecordLabel(presetKey, { preset_id: dataPriorSource }).catch(() => undefined);
   }, [presetKey, submittedPrior, dataPriorSource]);
-  return { error, ready, ar, comparison, here, sweepId, selectSweep, savedId, receptionId, editorId, correlatedNoise, headSearch, head, selectHead, headPriorRefused, result, count, source, notice, settingsRef, editing, radius, regions, electrodeCount, selectElectrodeCount, spacingFields, spacingChoice, spacing, selectSpacingFields, seed, selectSeed, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, pendingText, currentStatus };
+  return { error, ready, ar, comparison, here, sweepId, selectSweep, savedId, receptionId, editorId, correlatedNoise, headSearch, head, selectHead, headPriorRefused, result, count, source, notice, editing, radius, regions, electrodeCount, selectElectrodeCount, spacingFields, spacingChoice, spacing, selectSpacingFields, seed, selectSeed, allocationMode, selectAllocationMode, objectiveMode, selectObjectiveMode, choices, choice, customSlots, selectChoice, selectSlot, changeRegions, startRadius, setRadius, noiseModelId, selectNoiseModel, dataPrior, dataPriorSource, selectDataPrior, setDraft, setAR, request, originId, setComputed, setStatus, metrics, layout, geometry, pendingText, currentStatus };
 }
