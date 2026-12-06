@@ -74,11 +74,12 @@ zero-based generation IDs, not the per-experiment S1–SK display numbers.
 
 New UI requests explicitly contain `region_definition: dk40-six-roi-v1`.
 Experiment fingerprints include the atlas membership JSON, definition JSON and
-selection code. Old coordinate-proxy request/result files remain intact and
-cannot be returned as hits for a new atlas-defined request. The inner forward
-cache is unaffected because anatomy, source geometry and electrode coordinates
-have not changed. A different selected source can legitimately change a scenario
-score even though H and the estimator are unchanged.
+selection code. A coordinate-proxy record cannot serve an atlas-defined request.
+The old cache groups were moved out of the active application, as recorded in the
+[cache campaign](CACHE_PRECOMPUTE.md#retired-data). The atlas change left the inner
+forward cache valid because anatomy, source geometry and electrode coordinates
+stayed the same. Selecting a different cortical source can change a scenario
+score under the same forward model and estimator.
 
 ## Verification performed
 

@@ -310,7 +310,7 @@ def test_a_project_snapshot_of_a_head_search_does_not_offer_signal_simulation(tm
     class Library:
         root = '/unused'
 
-        async def get(self, id):
+        async def get(self, id, *, include_geometry=False):
             return records.get(id)
 
     async def bundle(root, value, python):

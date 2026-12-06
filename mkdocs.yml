@@ -20,6 +20,7 @@ exclude_docs: |
 hooks:
   - docs/mkdocs_hooks.py
 watch:
+  - mkdocs.zh-CN.yml
   - README.md
   - CHANGELOG.md
   - CONTRIBUTING.md
@@ -45,12 +46,9 @@ validation:
 # Follows README.md: its sections in order, then contracts, design records and notices.
 nav:
   - Home: README.md
-  - 简体中文指南: docs/getting-started.zh-CN.md
   - Run locally:
       - Installation manual: docs/installation.md
-      - 完整安装手册: docs/installation.zh-CN.md
       - Source installation: docs/source-installation.md
-      - 源码安装说明: docs/source-installation.zh-CN.md
   - Model data:
       - Data bundle: data/README.md
       - Data packages: docs/data-packages.md
@@ -58,7 +56,6 @@ nav:
       - Data sources: data/SOURCES.md
   - How to use:
       - User manual: docs/user-manual.md
-      - 完整使用手册: docs/user-manual.zh-CN.md
       - Model and metrics: docs/model-and-metrics.md
       - Method details: docs/method-details.md
       - References: docs/references.md
@@ -134,7 +131,13 @@ markdown_extensions:
   - pymdownx.superfences
   - pymdownx.magiclink
 
+extra_javascript:
+  - javascripts/manual-language.js
+
 extra:
+  alternate:
+    - {name: English, lang: en, link: "./"}
+    - {name: 简体中文, lang: zh-CN, link: "zh-CN/"}
   version:
     provider: mike
     default: latest

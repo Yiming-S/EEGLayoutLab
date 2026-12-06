@@ -1,6 +1,6 @@
 # Access boundaries and dependency status
 
-The application's host is the local Python service, `eeglayoutlab serve`, for one user and one workspace ([design 0001](design/0001-local-first-architecture.md)). It listens on `127.0.0.1` only. Before any routing, every request must come from a loopback address, name the loopback interface in `Host`, and carry no foreign `Origin` or cross-site Fetch Metadata; otherwise it gets 403. Every path, pages and health included, also needs the session cookie that the command's launch link (`/open?token=…`) sets. Without it the service answers 401: a tab from an earlier run, or an address typed by hand, asks to run the command again. Each start has a new port, launch token, cookie and write token. Writes also need the write token from health in `X-EEG-Compute-Token`. Every secret is compared in constant time.
+The application's host is the local Python service, `eeglayoutlab serve`, for one user and one workspace ([design 0001](design/0001-local-first-architecture.md)). It listens on `127.0.0.1` only. The service checks the request's loopback address, `Host`, `Origin` and Fetch Metadata before routing. The browser may open the valid launch link (`/open?token=…`) from outside the application as a top-level navigation to set its session cookie. Pages and API requests, including health, require that cookie and return 401 when it is missing or expired. Each start issues new credentials and picks a port unless you specify `--port`. Writes also require the token from health in `X-EEG-Compute-Token`. The service compares secrets in constant time.
 
 ## Computation, records and projects
 
@@ -20,7 +20,7 @@ Workspaces, private project archives, the legacy host's queue state and signing 
 
 The legacy host's disk and optional Node-memory admission checks reject new work when observations fail. These checks do not establish a hard operating-system memory limit, measure scientific worker peak memory or qualify public-service capacity. See [operations](web-operations.md) for configuration and response procedures.
 
-## Current locked dependency audit: 2026-11-13
+## Dependency audit: 2026-11-13
 
 The first productization round ran `npm ci` from the updated lockfile and audited both the complete installed dependency graph and `--omit=dev`. Both reports contain zero known affected entries. The reports are retained locally as `artifacts/productization/2026-11-13/dependency-audit-final.json` and `dependency-audit-production-final.json`. This result applies to that lockfile and the advisory database at the time of the audit; it does not replace target-server qualification.
 

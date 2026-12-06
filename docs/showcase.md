@@ -16,7 +16,7 @@ The top bar shows four of the five areas of the interface ([design 0004](design/
 | | Signal Simulation | The curated layouts can be selected; starting a simulation shows the read-only notice |
 | | Channel Subsets | As in the application: the selection runs in the browser on the visitor's own summary files, which are not uploaded |
 | Findings | Total-Area Study, Historical Batches | As in the application; these pages read files under `webapp/public/data` |
-| Documentation | User Guide, Models & Methods | As in the application. On the website the chapter links open the documentation site under `/docs/`; a showcase built alone has none, so they open the Markdown on GitHub |
+| Documentation | User Guide, Models & Methods | Links open the separate English and Simplified Chinese documentation sites. The User Guide expects the built manual alongside the showcase. The Models & Methods page can fall back to the matching Markdown on GitHub when no built site is present |
 | — | Research Projects (`/projects`), delivery reader (`/deliveries`) | Not in the top bar; opened by their address. Creating a project shows the read-only notice; a delivery package is read in the browser, as in the application |
 
 Every page carries a strip that names the read-only showcase and links to the installation notes.
@@ -60,7 +60,7 @@ The health endpoints are published as a service that cannot compute (`available:
 The data in `webapp/showcase/api` is generated from the maintainer's installation on an APFS scratch clone through the Python service in cache-only mode and committed:
 
 ```bash
-eeglayoutlab --root /path/to/installation serve /path/to/workspace --cache-only --no-browser
+eeglayoutlab serve /path/to/workspace --root /path/to/installation --cache-only --no-browser
 cd webapp
 EEG_SERVICE_RUNTIME=/path/to/workspace/.eeglayoutlab/runtime.json npm run showcase:data
 ```
@@ -72,10 +72,12 @@ Only `GET` requests are sent. Catalogs that list layouts (editor parents, recept
 ## Building and checking
 
 ```bash
-cd webapp
-npm run build:showcase                # writes showcase-dist/ (about 26 MiB); dist/ is kept
-node scripts/serve-showcase.mjs       # http://127.0.0.1:3332, served as GitHub Pages serves it
+(cd webapp && npm run build:showcase) # writes webapp/showcase-dist/ and keeps webapp/dist/
+mkdocs build --strict --site-dir webapp/showcase-dist/docs
+node webapp/scripts/serve-showcase.mjs # http://127.0.0.1:3332
 ```
+
+Run these commands from the repository root. Install the pinned [documentation dependencies](../CONTRIBUTING.md#building-the-documentation) first. The English site opens at `/docs/` and the Simplified Chinese site at `/docs/zh-CN/` in the local showcase preview.
 
 `npm run test:fast` includes `scripts/check-showcase.mjs`, which checks the curation, redaction, request handling, published display-copy checksums and coordinate-draft recovery. It rejects changed results, invalid checksums, private paths and attempts to restore a display copy as an original calculation. `scripts/check-layout-exports.mjs` checks both download formats and their bilingual labels.
 

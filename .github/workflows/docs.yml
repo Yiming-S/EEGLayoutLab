@@ -37,11 +37,29 @@ jobs:
           NO_MKDOCS_2_WARNING: '1'
         run: |
           mkdocs build --strict
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          def pages(directory):
+              index = json.loads((directory / "search/search_index.json").read_text())
+              return index["config"]["lang"], {item["location"].split("#")[0] for item in index["docs"]}
+
+          site = Path("site")
+          english, english_pages = pages(site)
+          chinese, chinese_pages = pages(site / "zh-CN")
+          assert english == ["en"] and {"", "user-manual/", "command-line/"} <= english_pages
+          assert all(".zh-CN" not in page for page in english_pages)
+          expected_chinese = {"", "installation.zh-CN/", "source-installation.zh-CN/", "user-manual.zh-CN/"}
+          assert chinese == ["zh"] and chinese_pages == expected_chinese
+          assert "../zh-CN/user-manual.zh-CN/" in (site / "user-manual.zh-CN/index.html").read_text()
+          PY
           git config user.name "ci-docs-check"
           git config user.email "ci-docs-check@localhost"
           mike deploy --update-aliases --deploy-prefix docs --branch docs-versions-ci dev latest
           mike set-default --deploy-prefix docs --branch docs-versions-ci latest
           git show docs-versions-ci:docs/versions.json
+          git cat-file -e docs-versions-ci:docs/dev/zh-CN/search/search_index.json
       - uses: actions/upload-artifact@v4
         with:
           name: documentation-site

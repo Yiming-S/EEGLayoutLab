@@ -17,9 +17,10 @@ change stored protocol identifiers.
 
 ## Requests
 
-All write requests are JSON objects. The Python service (`eeglayoutlab serve`)
-requires its session cookie on every request and, on writes, a same-origin
-request and `X-EEG-Compute-Token`, the token from health. A request without the
+Requests with JSON bodies use JSON objects. The personal-head MRI upload uses
+an `application/octet-stream` body with `Content-Length`. The Python service
+(`eeglayoutlab serve`) requires its session cookie on API requests and, on
+writes, a same-origin request and `X-EEG-Compute-Token`, the token from health. A request without the
 cookie, such as one from a tab of an earlier run, gets `401` with code
 `authentication_required`; the interface then asks to run the `eeglayoutlab`
 command again. The legacy Node host validates origin, the token and anonymous
@@ -43,6 +44,12 @@ formats below.
 | `/api/projects/<id>/entries`, attach | `revision`, `kind`, `record_id` or `receipt_id` | Kind: `layout`, `editor` (with `record_id`, a lowercase 64-character hexadecimal identifier) or `source` (with `receipt_id`, a completed signal task). Optional `annotation_id` (a layout's electrode-name annotation), `title`, `notes`. A layout has 8 to 64 electrodes; a design evaluation of fewer than 64 is an entry since plan 0005 slice 4, and its annotation has one name per point. |
 | `/api/projects/<id>/entries/<entry>`, change | `revision` and at least one of `title`, `notes` | Same text rules as the project. |
 | `/api/projects/<id>/entries/<entry>`, detach | `revision` | Sent as the body, or as the `If-Match` header. |
+
+For `local-compute`, `source-reception`, `design-evaluation` and
+`electrode-editor`, the calculation name above is the route prefix. Submit to
+`POST /api/<name>/jobs`, look up an existing result at `POST /api/<name>/lookup`,
+and read a receipt at `GET /api/<name>/jobs/<id>`. Cancellation uses
+`POST /api/<name>/jobs/<id>/cancel` with no body.
 
 The radius request permits `mask_codes`. Preset mode requires exactly
 `region_count` entries drawn from `PL`, `PR`, `AL`, `AR`, `FL`, `FM`, `FR`, `OL`,

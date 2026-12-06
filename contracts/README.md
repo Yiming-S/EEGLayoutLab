@@ -16,12 +16,13 @@ while the HTTP representation omits it.
 
 ## Generated request types
 
-The request formats are being moved to one definition in the Python package
+The Python package defines the request formats in one place,
 `eeglayoutlab.schemas` ([design 0001](../docs/design/0001-local-first-architecture.md),
-decision 4). Every format in `eeglayoutlab.schemas.registry` reproduces the Node
-normalizer exactly; the tests in [`tests/schema_parity`](../tests/schema_parity/README.md)
-compare them on generated variants and, for design evaluation, the radius search and
-the signal simulation, also on the shared fixtures. The radius search (`radius-search`), the electrode
+decision 4). The tests in [`tests/schema_parity`](../tests/schema_parity/README.md)
+compare the registered formats with the legacy Node normalizers on generated variants
+and shared fixtures. The [divergence list](../tests/schema_parity/divergences.json)
+records the requests that intentionally behave differently in Python. For shared requests,
+the radius search (`radius-search`), the electrode
 editor (`electrode-editor`), the signal simulation (`source-reception`, v1 and v2
 told apart by whether `mode` is present), the robustness study (`robustness-study`) and the
 five research-project bodies (`project-create`, `project-patch`, `project-entry`,
@@ -32,7 +33,7 @@ five research-project bodies (`project-create`, `project-patch`, `project-entry`
 `eeglayoutlab.jobs.studies.normalize_study_input` and the `normalize_*` functions of
 `eeglayoutlab.schemas.projects`, which also give Node's status: 409 for a layout entry
 whose `annotation_id` is not a string but converts to a digest, else 400).
-The legacy Node host, whose normalizers are the reference, stays in the repository until phase 4.
+The frozen Node host provides the reference for requests that both hosts support.
 
 [`generated/openapi.json`](generated/openapi.json) is written from those schemas, and
 [`generated/openapi.d.ts`](generated/openapi.d.ts) from that document. Do not edit

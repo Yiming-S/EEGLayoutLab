@@ -207,7 +207,7 @@ export default function DesignWorkspace() {
             </details>
           </> : source && <>
             <h2 className="text-base font-semibold">{tx('总面积上限约束记录 · 只读')}</h2>
-            <p className="text-sm text-ink-soft">{tx(source.region_count)}{tx('个严格分离区域')} · {tx('总面积上限 ')}{tx(source.area_cap_cm2)} cm² · {tx('实际总面积 ')}{tx(source.geometry?.union_area_cm2.toFixed(2))} cm²</p>
+            <p className="text-sm text-ink-soft">{tx(source.region_count)}{tx('个严格分离区域')} · {tx('总面积上限 ')}{tx(source.area_cap_cm2)} cm² · {tx('实际总面积 ')}{tx(source.geometry?.union_area_cm2?.toFixed(2))} cm²</p>
             <ThresholdSlider className="border-t border-border pt-4" value={ar} onChange={setAR} ariaLabel="设计接受阈值AR" term="ar" hint="只更新结果判断，不改变点位或运行计算。" />
           </>}
         </section>
@@ -224,7 +224,7 @@ export default function DesignWorkspace() {
               {editorId && layout?.regionPatchVertexIndices && <a className={buttonVariants({ size: 'sm' })} href={editorLink(editorId, ar)}>{tx('编辑此布局的电极 →')}</a>}
             </div>
             {tx(choice || !editing ? <Suspense fallback={<div className="lab-panel min-h-[520px]">{tx("加载三维头部…")}</div>}><Head compact regionCount={count} allocation={actualAllocation} domainMode={!editing ? source?.mode.includes('whole') ? 'whole_surface' : 'low_hair' : choice!.mode} maskCodes={editing ? choice?.maskCodes : undefined} radiusCm={!editing ? (geometry?.common_graph_radius_mm ?? 35) / 10 : radius / 10} recordedLayout={layout ?? undefined} /></Suspense> : <div className="lab-panel min-h-[400px] grid place-items-center text-muted-foreground">{tx("选择位置组合后显示示意预览")}</div>)}
-            {tx(geometry && <div className="mt-3 rounded-xl border border-border/80 bg-card/95 px-4 py-3 text-xs leading-6 text-ink-soft shadow-2xs font-mono tabular-nums">{tx("实际 ")}{tx(geometry.union_connected_component_count)} {tx(" 个分离区域 · 实际共用表面半径 ")}{tx(geometry.common_graph_radius_mm.toFixed(2))} {tx(" mm · 总面积 ")}{tx(geometry.union_area_cm2.toFixed(2))} {tx(" cm² · 最小电极直线间距 ")}{tx(geometry.minimum_chord_distance_mm.toFixed(2))} mm</div>)}
+            {tx(geometry && <div className="mt-3 rounded-xl border border-border/80 bg-card/95 px-4 py-3 text-xs leading-6 text-ink-soft shadow-2xs font-mono tabular-nums">{tx("实际 ")}{tx(geometry.union_connected_component_count)} {tx(" 个分离区域 · 实际共用表面半径 ")}{tx(geometry.common_graph_radius_mm?.toFixed(2))} {tx(" mm · 总面积 ")}{tx(geometry.union_area_cm2?.toFixed(2))} {tx(" cm² · 最小电极直线间距 ")}{tx(geometry.minimum_chord_distance_mm?.toFixed(2))} mm</div>)}
             {editing && layout && request?.head_id && <HeadSearchNote head={request.head_id} provenance={result?.provenance} />}
           </div>
           <div className="xl:sticky xl:top-[calc(var(--workspace-header-height,7rem)+1rem)]"><PerformanceSummary compact metrics={metrics} ar={ar} returnHref={here} basis={tx(editing ? '每区半径上限约束搜索；新结果自动保存为计算记录' : '总面积上限约束原实验；只读，不触发计算')} empty={tx('计算完成后，这里显示当前实验场景的三项仿真效用与定位误差画像。')} emptyTitle={tx('尚无评价结果')} /></div>

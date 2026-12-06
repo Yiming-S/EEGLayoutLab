@@ -15,7 +15,9 @@ export function CopyrightNotice() {
       </div>
       <div className="space-y-3">
         <h3 className="text-lg font-semibold">{tx('致谢')}</h3>
+        <p className="text-base leading-7">David Degras-Valabregue, PhD</p>
         <p className="text-base leading-7">Yi Wang, PhD</p>
+        <p className="text-base leading-7">Xi(Chase) Jiang, PhD</p>
       </div>
       <p className="text-sm text-ink-soft">{COPYRIGHT_NOTICE}</p>
       <p className="text-base leading-7">

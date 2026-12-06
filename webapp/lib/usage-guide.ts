@@ -32,7 +32,7 @@ export function guideManualHrefs(locale: Locale, site: DocsSite, showcase = fals
     userManual: docsHref('user-manual' + suffix, effectiveSite),
     installation: docsHref('installation' + suffix, effectiveSite),
     sourceInstallation: docsHref('source-installation' + suffix, effectiveSite),
-    commandLine: docsHref('command-line/', effectiveSite),
+    commandLine: docsHref(locale === 'zh-CN' ? 'user-manual.zh-CN/#11-命令行全功能速查与自动化脚本示例' : 'command-line/', effectiveSite),
     external: effectiveSite === 'github',
   };
 }

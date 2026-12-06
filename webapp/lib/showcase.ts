@@ -10,7 +10,7 @@ export const SHOWCASE: boolean = typeof document !== 'undefined'
   : process.env.EEG_SHOWCASE === '1';
 
 export const SHOWCASE_INSTALL_URL = '/docs/installation/';
-export const SHOWCASE_INSTALL_ZH_URL = '/docs/installation.zh-CN/';
+export const SHOWCASE_INSTALL_ZH_URL = '/docs/zh-CN/installation.zh-CN/';
 
 export function showcaseInstallHref(locale?: string): string {
   return locale === 'zh-CN' ? SHOWCASE_INSTALL_ZH_URL : SHOWCASE_INSTALL_URL;

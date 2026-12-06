@@ -544,7 +544,7 @@ def test_layout_summaries_mark_whether_signal_simulation_accepts_the_layout(tmp_
     class Library:
         root = '/unused'
 
-        async def get(self, id):
+        async def get(self, id, *, include_geometry=False):
             return records.get(id)
 
     async def bundle(root, value, python):
@@ -598,7 +598,7 @@ def test_source_declarations_survive_project_snapshots_without_changing_the_scie
     original_file.write_text(before, encoding='utf-8')
 
     class Library:
-        async def get(self, id):
+        async def get(self, id, *, include_geometry=False):
             return record
 
     async def bundle(_root, _record, _python):

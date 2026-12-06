@@ -156,6 +156,6 @@ The project store currently bounds entries, snapshot size and total snapshot sto
 
 ## Interrupted calculations and repeated studies
 
-Use the stopped-service [task reconciliation tool](task-reconciliation.md) to recover interrupted receipts from exact validated completed caches. Preview and apply use a separately saved plan and the original queue SHA-256; scientific outputs remain unchanged. Keep the service stopped while applying the plan.
+Use the stopped-service [legacy Node reconciliation tool](task-reconciliation.md#legacy-node-host) to recover interrupted receipts from exact validated completed caches. Preview and apply use a separately saved plan and the original queue SHA-256. Keep the service stopped while applying the plan.
 
 [Repeated studies](robustness-studies.md) retain per-case requests, outcomes and exact cache copies separately from bounded queue receipts. Startup pauses further study submissions until an explicit study resume. A child previously accepted by the shared queue retains its original queue behavior. Service maintenance and study controls are separate: resuming the service allows scheduling, while resuming a study authorizes its remaining cases.

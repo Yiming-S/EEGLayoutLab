@@ -1,5 +1,13 @@
 # Recover interrupted task receipts
 
+## Local Python service
+
+Restart `eeglayoutlab serve` with the same workspace and scientific root. It checks interrupted receipts in `<workspace>/.eeglayoutlab/queue.json` against completed, validated records. A matching result restores the receipt. A task without a matching result can be resubmitted.
+
+If startup reports an unresolved worker launch, first verify that no worker from the earlier run is still computing. Then stop the service and restart it with `--clear-interrupted` to release the dispatch guard. The service preserves unreadable queue files for recovery.
+
+## Legacy Node host
+
 A stopped service can have a task receipt marked as running or interrupted even though its full result was saved before shutdown. `reconcile_service.py` checks that completed cache before changing the receipt. It never launches a calculation, retries a task or edits scientific results, projects, electrode names or browser-session credentials.
 
 Put the service in maintenance mode, drain it and stop the service process first. Keep the original queue and session secret together. A legacy queue without persisted maintenance can be inspected, but cannot be changed by this tool; start, pause, drain and stop the existing application to persist that state first.

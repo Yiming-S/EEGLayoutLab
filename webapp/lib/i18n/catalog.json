@@ -7308,12 +7308,12 @@
     "en": "- Reference line τ is a scenario comparison ruler (whole-head 64-channel normalized to 100%); the three relative metrics cover reconstruction, amplitude, and localization utility."
   },
   "unified_terminology_040": {
-    "source": "|方案|区域数|实际面积 cm²|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|",
-    "en": "|Layout|Regions|Actual area cm²|Model-based field reconstruction retention|Amplitude retention (worst 10%)|Relative localization|Median error|P90 error|Reference check|"
+    "source": "|方案|区域数|区域面积|最小中心距|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|",
+    "en": "|Layout|Regions|Region area|Minimum center-to-center distance|Model-based field reconstruction retention|Amplitude retention (worst 10%)|Relative localization|Median error|P90 error|Reference check|"
   },
   "unified_terminology_041": {
-    "source": "|方案|电极数|区域数|实际面积 cm²|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|",
-    "en": "|Layout|Electrodes|Regions|Actual area cm²|Model-based field reconstruction retention|Amplitude retention (worst 10%)|Relative localization|Median error|P90 error|Reference check|"
+    "source": "|方案|电极数|区域数|区域面积|最小中心距|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|",
+    "en": "|Layout|Electrodes|Regions|Region area|Minimum center-to-center distance|Model-based field reconstruction retention|Amplitude retention (worst 10%)|Relative localization|Median error|P90 error|Reference check|"
   },
   "unified_terminology_043": {
     "source": "两个电极只有一个参考无关维度；当前未知振幅定位模型无法辨识源位置，不计算三项联合相对下界 G。",

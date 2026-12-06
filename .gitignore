@@ -13,6 +13,7 @@
 !/LICENSE
 !/pyproject.toml
 !/mkdocs.yml
+!/mkdocs.zh-CN.yml
 !/configs/
 !/contracts/
 !/data/

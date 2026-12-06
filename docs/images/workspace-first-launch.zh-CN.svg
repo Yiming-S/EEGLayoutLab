@@ -32,7 +32,7 @@
 
   <!-- Queue & Locale Controls -->
   <rect x="836" y="73" width="128" height="30" rx="8" fill="#FFFFFF" stroke="#DCD9D0" />
-  <circle cx="852" cy="88" r="4.5" fill="#16A34A" />
+  <circle cx="852" cy="88" r="4.5" fill="#71717A" />
   <text x="865" y="92" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#18181B">任务队列</text>
   <rect x="934" y="79" width="22" height="18" rx="4" fill="#EFF4FF" />
   <text x="945" y="92" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" fill="#2451D8">0</text>
@@ -88,7 +88,7 @@
 
     <rect x="268" y="0" width="252" height="86" rx="10" fill="#FFFFFF" stroke="#E2DFD7" />
     <text x="284" y="26" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#2451D8">② 本地计算连接状态</text>
-    <text x="284" y="48" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">绿点与数字 0 表示已连接本地服务；</text>
+    <text x="284" y="48" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">数字 0 表示当前没有等待中的任务；</text>
     <text x="284" y="66" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">点击可随时查看进度或停止运行任务。</text>
 
     <rect x="536" y="0" width="252" height="86" rx="10" fill="#FFFFFF" stroke="#E2DFD7" />

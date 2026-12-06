@@ -166,6 +166,7 @@ export function decisionCriteriaSummary(thresholds: DecisionThresholds) {
 export const pct = (n: unknown) =>
   finite(n) ? `${(100 * n).toFixed(2)}%` : '未提供';
 export const mm = (n: unknown) => (finite(n) ? `${n.toFixed(2)} mm` : '未提供');
+export const areaCm2 = (n: unknown) => (finite(n) ? `${n.toFixed(2)} cm²` : '未提供');
 
 /** Plan 0005, decision K4: a design has 8 to 64 points. */
 export const MIN_DESIGN_ELECTRODES = 8;
@@ -641,11 +642,10 @@ export function comparisonNotes(records: SavedRecord[]) {
     );
   if (
     a.area_cap_cm2 &&
-    records.some(
-      (r) =>
-        !finite(r.geometry?.union_area_cm2) ||
-        r.geometry!.union_area_cm2 < 0.99 * r.area_cap_cm2!,
-    )
+    records.some((r) => {
+      const area = r.geometry?.union_area_cm2;
+      return !finite(area) || area < 0.99 * r.area_cap_cm2!;
+    })
   )
     notes.push('至少一个方案未使用99%的面积上限；同时比较实际面积。');
   if (a.dataset_id === 'cache')
@@ -690,20 +690,17 @@ export function decisionMarkdown(
     '## 原记录指标',
     '',
     allFixed64
-      ? '|方案|区域数|实际面积 cm²|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|'
-      : '|方案|电极数|区域数|实际面积 cm²|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|',
+      ? '|方案|区域数|区域面积|最小中心距|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|'
+      : '|方案|电极数|区域数|区域面积|最小中心距|模型场重建保留率|幅度保留率（最差10%）|相对定位评分|定位中位数|定位P90|参考线对照|',
     allFixed64
-      ? '|---|---:|---:|---:|---:|---:|---:|---:|---|'
-      : '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|',
+      ? '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|'
+      : '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
   ];
   for (const r of records) {
     const q = qualification(r, thresholds);
     const verdict = q.state === 'pass' ? '均高于启用参考线' : q.state === 'missing' ? '数据不完整' : '低于参考线：' + q.failed.join('、');
-    lines.push(
-      allFixed64
-        ? `|${reportName(r)}|${r.region_count}|${r.geometry?.union_area_cm2?.toFixed(2) ?? '未提供'}|${pct(r.metrics?.field_relative)}|${pct(r.metrics?.sensitivity_tail)}|${pct(r.metrics?.localization_relative)}|${mm(r.metrics?.median_mm)}|${mm(r.metrics?.p90_mm)}|${verdict}|`
-        : `|${reportName(r)}|${recordElectrodeCount(r)}|${r.region_count}|${r.geometry?.union_area_cm2?.toFixed(2) ?? '未提供'}|${pct(r.metrics?.field_relative)}|${pct(r.metrics?.sensitivity_tail)}|${pct(r.metrics?.localization_relative)}|${mm(r.metrics?.median_mm)}|${mm(r.metrics?.p90_mm)}|${verdict}|`,
-    );
+    const count = allFixed64 ? '' : `${recordElectrodeCount(r)}|`;
+    lines.push(`|${reportName(r)}|${count}${r.region_count}|${areaCm2(r.geometry?.union_area_cm2)}|${mm(r.geometry?.minimum_chord_distance_mm)}|${pct(r.metrics?.field_relative)}|${pct(r.metrics?.sensitivity_tail)}|${pct(r.metrics?.localization_relative)}|${mm(r.metrics?.median_mm)}|${mm(r.metrics?.p90_mm)}|${verdict}|`);
   }
   lines.push(
     '',

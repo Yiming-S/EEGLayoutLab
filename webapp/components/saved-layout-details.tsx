@@ -87,7 +87,7 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false, ex
         </div>
         <div className="lab-subpanel py-2.5">
           <dt className="text-xs text-muted-foreground">{tx('实际区域总面积')}</dt>
-          <dd className="mt-0.5 font-mono font-semibold tabular-nums">{record.geometry ? record.geometry.union_area_cm2.toFixed(1) + ' cm²' : tx('未记录')}</dd>
+          <dd className="mt-0.5 font-mono font-semibold tabular-nums">{record.geometry?.union_area_cm2 != null ? record.geometry.union_area_cm2.toFixed(2) + ' cm²' : tx('未记录')}</dd>
         </div>
       </dl>
       {record.dataset_id === 'cache' && !record.compatible && <p className="rounded-lg border border-warning/30 bg-warning-surface/75 px-3 py-2 text-xs text-warning">{tx('旧版本记录 · 仅供查阅')}</p>}

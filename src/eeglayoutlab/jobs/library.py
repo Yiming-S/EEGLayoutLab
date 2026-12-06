@@ -65,6 +65,7 @@ import hashlib
 import math
 import re
 import threading
+from itertools import combinations
 from typing import Any, Callable, Mapping, Optional
 
 from ..schemas import jsjson
@@ -844,12 +845,49 @@ class Library:
                 'retention': RETENTION,
             }
 
-    def get(self, id: Any, *, refresh: bool = True) -> Optional[dict]:
+    def _evaluation_geometry(self, record: dict, submitted_key: Optional[str]) -> dict:
+        """Display measurements from the scored points and, when unambiguous, their original search footprint."""
+        layout = record['layout']
+        geometry = {
+            'minimum_chord_distance_mm': min(math.dist(a, b) for a, b in combinations(layout['xyzMm'], 2)),
+        }
+        provenance = record['provenance']
+        signatures = ('bank_sha256', 'surface_admissibility_sha256')
+        if (not submitted_key or _layout_key(layout) != submitted_key
+                or any(not _SHA256.fullmatch(str(provenance.get(key, ''))) for key in signatures)):
+            return geometry
+
+        head = record.get('evaluation_condition', {}).get('head_id')
+        areas: set[float] = set()
+        for row in self.records.values():
+            if row.get('dataset_id') != 'cache' or row.get('layout_key') != submitted_key:
+                continue
+            try:
+                cache = self.radius.read_cache(row['id'])
+            except OSError:
+                return geometry
+            if not cache or cache['request'].get('head_id') != head:
+                continue
+            search = cache['result']
+            if search.get('status') != 'completed' or _layout_key(search.get('layout')) != submitted_key:
+                continue
+            source = search.get('provenance') or {}
+            region = search.get('geometry') or {}
+            area = region.get('union_area_cm2')
+            if (all(source.get(key) == provenance[key] for key in signatures)
+                    and region.get('valid') is True and _finite(area) and area > 0):
+                areas.add(area)
+        if len(areas) == 1:
+            geometry['union_area_cm2'] = areas.pop()
+        return geometry
+
+    def get(self, id: Any, *, refresh: bool = True, include_geometry: bool = False) -> Optional[dict]:
         """``await get(id)``: the full record (with layout and provenance), or ``None``; only 64 lowercase hex
         digits are looked up, never a path. The refresh before the lookup is ``_refresh_for(id)``, what a full
         refresh does for that record and for the records without a row (on a QA root after a listing, 2 ms where a
         full refresh takes 40 ms; as the first call of a process it is a full refresh, 3.6 s). ``refresh=False``
-        skips it for a caller that has just listed the library."""
+        skips it for a caller that has just listed the library. ``include_geometry`` adds display measurements to
+        coordinate evaluations without changing the original record or any scientific identity."""
         if not (isinstance(id, str) and KEY.fullmatch(id)):
             return None
         with self._lock:
@@ -857,7 +895,10 @@ class Library:
                 self._refresh_for(id)
             row = self.records.get(id)
             if row is not None and row.get('dataset_id') == 'design_evaluation':
-                return design_reception_record(self.root, id, self.store, conditions=True)
+                record = design_reception_record(self.root, id, self.store, conditions=True)
+                if record is not None and include_geometry:
+                    record['geometry'] = self._evaluation_geometry(record, row.get('layout_key'))
+                return record
             if row is None or row.get('dataset_id') != 'cache':
                 return dict(row) if row is not None else None
             cache = self.radius.read_cache(id)

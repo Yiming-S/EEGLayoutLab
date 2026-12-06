@@ -7,6 +7,7 @@ import type { SavedRecord } from '@/lib/local-library';
 import { protocolName } from '@/lib/ui-language';
 import { layoutSpacingMm } from '@/lib/spacing';
 import {
+  areaCm2,
   decisionCriteriaSummary,
   decisionThresholdMode,
   designCSV,
@@ -469,8 +470,7 @@ export function ComparisonRecordsPanel({
                   ],
                   [
                     '实际区域面积',
-                    (r: SavedRecord) =>
-                      r.geometry ? r.geometry.union_area_cm2.toFixed(2) + ' cm²' : '未提供',
+                    (r: SavedRecord) => areaCm2(r.geometry?.union_area_cm2),
                   ],
                   [
                     '实际最小直线点距',

@@ -283,9 +283,9 @@ void test('the showcase opens in English whatever the browser language, until th
 
 void test('showcase builder signs in to the Python service, emits workspace community records, and links to /docs/installation/', async () => {
   assert.equal(SHOWCASE_INSTALL_URL, '/docs/installation/');
-  assert.equal(SHOWCASE_INSTALL_ZH_URL, '/docs/installation.zh-CN/');
+  assert.equal(SHOWCASE_INSTALL_ZH_URL, '/docs/zh-CN/installation.zh-CN/');
   assert.equal(showcaseInstallHref('en'), '/docs/installation/');
-  assert.equal(showcaseInstallHref('zh-CN'), '/docs/installation.zh-CN/');
+  assert.equal(showcaseInstallHref('zh-CN'), '/docs/zh-CN/installation.zh-CN/');
   assert.deepEqual(showcaseCommunityRecords(), { schema: 'browser-experiment-records/1', scope: 'workspace', receipt_limit: 0, records: [] });
 
   const localOrigin = ['http', '://127.0.0.1:4319'].join('');

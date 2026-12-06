@@ -8,7 +8,7 @@ EEGLayoutLab imports and exports a small subset of BIDS electrode coordinate fil
 - as a BIDS file pair in a digitized head frame (for example `CapTrak`) with NAS, LPA and RPA landmarks, registered onto Ernie's scalp;
 - as an MNE-Python `.elc` or EEGLAB `.sfp` montage file, read as given when it carries Ernie's template landmarks and registered otherwise.
 
-Units are never inferred. Head-frame files may declare `mm`, `cm` or `m`, and are converted to millimetres; all other inputs must be in `mm`.
+Units are never inferred. Ernie-native and MNI BIDS files must declare `mm`. Digitized head-frame BIDS and `.elc` files may declare `mm`, `cm` or `m`, and `.sfp` files use the unit you select. The importer converts those coordinates to millimetres. A 10-05 name list has no input coordinates or units.
 
 BIDS defines `name`, `x`, `y`, and `z` as the first four electrode columns, requires a coordinate-system JSON alongside electrode coordinates, and requires a description when the coordinate system is `Other`. Additional electrode columns need metadata descriptions. See the [official BIDS EEG specification](https://bids-specification.readthedocs.io/en/stable/modality-specific-files/electroencephalography.html#electrodes-description-_electrodestsv).
 
@@ -25,11 +25,11 @@ The coordinate-system file must contain these declarations:
   "EEGCoordinateSystemDescription": "Ernie native coordinate frame used by EEGLayoutLab, in millimetres.",
   "EEGLayoutLabCoordinateSystem": "ernie_native_mm",
   "EEGLayoutLabRegionIndexBase": 0,
-  "EEGLayoutLabRegionDescription": "EEGLayoutLab balanced region index, numbered continuously from zero."
+  "EEGLayoutLabRegionDescription": "EEGLayoutLab region index, numbered continuously from zero."
 }
 ```
 
-`region` is an EEGLayoutLab extension. Regions in the file must be numbered continuously from zero and balanced across 1, 2, 3, 4 or 6 regions. Supply the column description in `EEGLayoutLabRegionDescription`, or select a matching `electrodes.json` with a `region.Description` field. A file without a `region` column is accepted only when a region count is chosen ([region assignment](#region-assignment-on-import)).
+`region` is an EEGLayoutLab extension. Use 1, 2, 3, 4 or 6 regions numbered continuously from zero. With 64 electrodes the regions must be balanced. With 8 to 63 electrodes each region needs at least two electrodes and sizes may differ. Supply the column description in `EEGLayoutLabRegionDescription`, or select a matching `electrodes.json` with a `region.Description` field. A file without a `region` column is accepted only when a region count is chosen ([region assignment](#region-assignment-on-import)).
 
 ## MNI files
 
@@ -43,7 +43,7 @@ The warp is not usable on the lower face, ears and neck. There, 33 scalp vertice
 
 An MNI point farther than 10 mm from the warped scalp is rejected. This is the same tolerance the cross-head mapping uses.
 
-The imported design records the declared MNI space, the mapping identity and the largest distance from the warped scalp. The evaluated coordinates are the mapped Ernie coordinates. They still pass the evaluator's own projection checks (2 mm, admissible triangles, 4 mm spacing).
+The imported design records the declared MNI space, the mapping identity and the largest distance from the warped scalp. The evaluator checks the mapped Ernie coordinates for a projection of at most 2 mm, admissible triangles, and the requested minimum spacing (4 mm by default).
 
 ## 10-05 electrode names
 
@@ -134,7 +134,7 @@ The builder records these checks (median / maximum):
 
 The web implementation reproduces the builder's Python mapping of ten reference labels to within 1e-4 mm. `tests/test_ernie_mni_mapping.py` and `webapp/scripts/check-coordinate-interop.mjs` keep these checks.
 
-The mapping changes only how coordinates enter or leave the application. It does not establish that an external measured montage has been registered correctly to Ernie, and it is not an individual registration. The interface rejects undeclared coordinates, head frames without landmarks, units other than `mm` outside head frames, missing or `n/a` electrode coordinates, unsupported columns, and layouts outside the design validation rules (8 to 64 points, as above). A complete BIDS dataset and general BIDS validation are outside this interface.
+The mapping changes how coordinates enter or leave the application. It places the electrodes on a template and does not verify their position on an individual head. The importer rejects undeclared coordinate frames, digitized frames without landmarks, unsupported units and columns, and layouts that fail the rules above. In digitized head-frame files an all-`n/a` row is skipped. Ernie-native and MNI files require numerical coordinates. The interface validates the supported electrode files, not complete BIDS datasets.
 
 ## Source metadata
 

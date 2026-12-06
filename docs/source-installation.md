@@ -2,7 +2,7 @@
 
 These instructions run the maintained web application locally and prepare a checkout for development. The interface opens in a browser; the local Python service (`eeglayoutlab serve`) and its Python/SimNIBS workers run on the same computer.
 
-[简体中文源码安装说明](source-installation.zh-CN.md) · [Installation manual](installation.md) · [User manual](user-manual.md)
+[Installation manual](installation.md) · [User manual](user-manual.md)
 
 This guide covers the **Apple Silicon macOS** setup first. [Linux x86_64](#linux-x86_64) has its own runtime without SimNIBS that computes from installed scalp-node tables. [Windows](#windows) is not supported natively yet; use WSL2 (not yet tested). Hosted deployments use the legacy Node host, frozen at the tag `node-host-freeze`; see [Server deployment preparation](server-deployment.md).
 
@@ -12,7 +12,7 @@ This guide covers the **Apple Silicon macOS** setup first. [Linux x86_64](#linux
 - Node.js **22.18.0 or newer**, with npm, to build the interface.
 - Any system **Python 3.9 or newer** (`python3`) to run `scripts/setup_local.py`. You do **not** need to install a separate Python 3.11 or `gh`: the setup script installs the locked **Python 3.11** scientific runtime ([runtime manifest](../configs/runtime/manifest.json)) and creates `.venv` from that verified interpreter.
 - An Apple Silicon Miniforge or other native Conda installation. The setup script detects common installation paths without requiring environment activation.
-- Git and Apple's Command Line Tools (and optionally [GitHub CLI](https://cli.github.com/) `gh` for command-line release downloads).
+- Git and Apple's Command Line Tools.
 - An internet connection for installing dependencies.
 
 Use the native Apple Silicon versions of these tools, without Rosetta. The runtime itself stays native. Only building head packages with `charm` also needs Rosetta 2 installed, for SimNIBS's bundled x86_64 tools (see [server deployment](server-deployment.md#building-head-packages)).
@@ -54,7 +54,7 @@ Re-running `python3 scripts/setup_local.py` skips completed stages; `--plan` pre
 
 ### 1. Clone the repository
 
-Open Terminal and clone the current source (from the GitHub repository page or with `gh`):
+Open Terminal and clone the repository.
 
 ```sh
 git clone https://github.com/Yiming-S/EEGLayoutLab.git
@@ -65,16 +65,15 @@ Keep this Terminal window open for the following steps. The repository root is t
 
 ### 2. Install the model data
 
-Download `eeglayoutlab-data-v1.tar.gz` (282.5 MiB compressed; 387.41 MiB unpacked) and `eeglayoutlab-data-v1.tar.gz.sha256` from [Release v0.2.0](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0) into `releases/` (directly in your browser, or with `gh release download` below; no GitHub sign-in is required). Install this archive separately from the source code.
+Download `eeglayoutlab-data-v1.tar.gz` (282.5 MiB compressed; 387.41 MiB unpacked) and `eeglayoutlab-data-v1.tar.gz.sha256` from [Release v0.2.0](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0) into `releases/`. The browser and HTTPS download below both work without signing in to GitHub. Install this archive separately from the source code.
 
-From the repository root, download (if using `gh`) and check the archive:
+From the repository root, download the files if needed and check the archive:
 
 ```sh
 mkdir -p releases
-gh release download v0.2.0 --repo Yiming-S/EEGLayoutLab \
-  --pattern eeglayoutlab-data-v1.tar.gz \
-  --pattern eeglayoutlab-data-v1.tar.gz.sha256 \
-  --dir releases
+eeglayoutlab_release=https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0
+curl -fL "$eeglayoutlab_release/eeglayoutlab-data-v1.tar.gz" -o releases/eeglayoutlab-data-v1.tar.gz
+curl -fL "$eeglayoutlab_release/eeglayoutlab-data-v1.tar.gz.sha256" -o releases/eeglayoutlab-data-v1.tar.gz.sha256
 (cd releases && shasum -a 256 -c eeglayoutlab-data-v1.tar.gz.sha256)
 ```
 
@@ -110,7 +109,7 @@ From the repository root, create the service environment with the verified runti
 
 ![Expected terminal output checkpoints for data verification, Python runtime bootstrap, and starting the local service](images/install-terminal-checkpoints.svg)
 
-The service prints its address, `http://127.0.0.1:<port>/open?token=…`, and opens it in your browser once it answers. Use that page: the address signs the browser in, and the port is new on every start, so a bookmark or an address typed by hand does not open the application. Keep Terminal running while using the application. Press **Control + C** in Terminal to stop it.
+Once the service is ready, it prints an address like `http://127.0.0.1:<port>/open?token=…` and opens it in your browser. Use the current launch address to sign in to this session. By default the service picks an available port on each start. Keep Terminal running while using the application. Press **Control + C** in Terminal to stop it.
 
 To verify both the scientific runtime and the installed model data end to end (about 25–45 seconds on Apple Silicon; 26 seconds on the reference Mac), run Examples 1, 2 and 4 in another Terminal window:
 
@@ -118,7 +117,7 @@ To verify both the scientific runtime and the installed model data end to end (a
 .venv/bin/eeglayoutlab examples run --skip-cross-head
 ```
 
-On first launch in the browser, check that the top-right **Tasks / Queue** badge shows `0` (connected):
+Once the browser connects, **Tasks / Queue** shows the number of waiting tasks. An empty queue shows `0`.
 
 ![Annotated Workspace home screen on first launch showing the five top-bar areas, connected task queue badge, language and theme switcher, and starting options](images/workspace-first-launch.svg)
 
@@ -141,15 +140,15 @@ For the application's workflow, see [How to use](../README.md#how-to-use).
 
 Linux uses a smaller computation environment without SimNIBS: Python 3.11.14 with the same numpy 2.3.0, scipy 1.17.1 and threadpoolctl 3.6.0 as the Mac, plus cortech 0.1, numba 0.64.0, llvmlite 0.46.0 and nibabel 5.3.3 for projecting coordinates onto the scalp. The lock is [`manifest-linux-64.json`](../configs/runtime/manifest-linux-64.json), with [`conda-linux-64.explicit.txt`](../configs/runtime/conda-linux-64.explicit.txt) (77 conda-forge packages by URL and SHA-256) and [`pip-linux-64.txt`](../configs/runtime/pip-linux-64.txt) (5 wheels, each with its SHA-256). Nothing is compiled from source.
 
-This environment cannot solve FEM. With the `base` bundle alone it already runs regional radius search (`search`) and signal simulation v1 from the precomputed forward bank. Evaluating new or imported coordinates (`evaluate`) requires the nominal scalp-node table (`scalp-node-table`, 1.40 GB archive / 2.6 GB unpacked), and cross-head studies require the head packages (`head-<id>`). Install from a maintainer-supplied mirror using the commands below, or copy the corresponding files from the Mac that built them (see [server deployment](server-deployment.md#memory-and-the-scalp-node-table)):
+With the `base` bundle alone, Linux can run regional radius search (`search`) and signal simulation v1 from the precomputed forward bank. Evaluating new or imported coordinates (`evaluate`) requires the nominal scalp-node table (`scalp-node-table`, about 1.40 GB for both the uncompressed archive and its files). Cross-head studies require the head packages (`head-<id>`). Install them from a maintainer-supplied mirror using the commands below, or copy the corresponding files from the Mac that built them (see [server deployment](server-deployment.md#memory-and-the-scalp-node-table)):
 
-- `results/v2/current_scalp_node_table.json` and `results/v2/scalp_node_table/<table_id>/` (2.6 GB): needed for evaluating any new coordinates (`scalp-node-table`).
+- `results/v2/current_scalp_node_table.json` and `results/v2/scalp_node_table/<table_id>/`: the nominal table for coordinate evaluation (`scalp-node-table`).
 - `results/v2/heads/<id>/` (about 1 GB each): needed for cross-head studies (`head-<id>`).
 - `results/v2/scalp_node_table_scenarios/<name>/`: needed for conductivity scenarios (`scalp-node-table-<scenario>`).
 
 | Works with the table | Needs the Mac runtime with SimNIBS |
 | --- | --- |
-| Layout evaluation and perturbation, noise models, conductivity scenarios and other heads (when their tables are installed), radius search, the electrode editor, reception for layouts evaluated from the table, the command line and the examples | Evaluating new coordinates without a table (direct FEM), reception for layouts evaluated by direct FEM, building tables, head packages or the MNI mapping, `charm` |
+| Layout evaluation and perturbation, noise models, conductivity scenarios and other heads (when their tables are installed), radius search, the electrode editor, v1 signal simulation, and the command-line examples | Evaluating new coordinates without a table (direct FEM), starting a new v2 signal simulation in the application, building tables, head packages or the MNI mapping, and `charm` |
 
 None of the left-hand paths imports SimNIBS. On Linux, the examples exercised evaluation, radius search and other heads, and the Python tests exercised reception. Conductivity scenarios and the electrode editor were not run separately there.
 

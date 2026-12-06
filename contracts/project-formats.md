@@ -32,7 +32,7 @@ An attachment has `kind: "layout" | "editor" | "source"`. Layout and editor atta
 
 Each entry records its own UUID, scientific record identifier, title, notes, creation time, protocol summary, snapshot byte count and SHA-256. A snapshot uses `research-project-snapshot/1` and contains `kind`, `record_id` and `payload`:
 
-- Layout payload: the established layout reproducibility bundle.
+- Layout payload: the layout reproducibility bundle. For coordinate evaluations, `record.geometry` can show the measured minimum electrode spacing and the area of an unambiguous matching search. The original evaluation stays in `original_record`.
 - Editor payload: the saved editor record and validated evaluation cache.
 - Source payload: the complete signal result, including requests, provenance, quality checks, conditions and waveforms.
 

@@ -13,7 +13,7 @@ Each entry has one or two short notes.
 
 A note states a finding only when it was confirmed in the abstract or the full text. Where the work was not re-read, the note gives its topic only, and a bracketed remark says so. Bracketed remarks also record details that differ between bibliographic databases, and the date when the online and issue years differ.
 
-Citations were checked against Crossref and PubMed in November 2026. Author lists give every author when there are eight or fewer, and otherwise the first six followed by "et al.". Works that could not be verified, preprints and works set aside during the review are not listed.
+Citations were rechecked in December 2026 against DOI records, publisher pages and official project sources. Author lists give every author when there are eight or fewer, and otherwise the first six followed by "et al.". Works that could not be verified, preprints and works set aside during the review are not listed.
 
 Within each section, entries are sorted by first author's surname, then by year. A work appears once, in the section it relates to most closely; its note covers every use.
 
@@ -40,7 +40,7 @@ These works motivate layouts confined to a low-hair area: sites around the ear, 
 - Kidmose P, Looney D, Ungstrup M, Rank ML, Mandic DP (2013). A study of evoked potentials from ear-EEG. *IEEE Transactions on Biomedical Engineering*, 60(10), 2824–2830. DOI: 10.1109/TBME.2013.2264956. <https://doi.org/10.1109/TBME.2013.2264956>
     - **Supports:** ear-centred sites. Ear-EEG had a signal-to-noise ratio on par with scalp electrodes over the temporal region for auditory and visual evoked responses.
 - Krigolson OE, Williams CC, Norton A, Hassall CD, Colino FL (2017). Choosing MUSE: validation of a low-cost, portable EEG system for ERP research. *Frontiers in Neuroscience*, 11, 109. DOI: 10.3389/fnins.2017.00109. <https://doi.org/10.3389/fnins.2017.00109>
-    - **Supports:** the premise that a low-cost system with few dry sensors can record ERP components. It recovered the N200, P300 and reward positivity. [That the device's sensors sit on the forehead and behind the ears is device knowledge, not stated in the abstract.]
+    - **Supports:** recording ERPs with a low-cost headband. The study detected the N200 and P300 using TP9 and TP10 and the reward positivity using AF7 and AF8. The headset used Fpz as its reference.
 - Looney D, Kidmose P, Park C, Ungstrup M, Rank ML, Rosenkranz K, Mandic DP (2012). The in-the-ear recording concept: user-centered and wearable brain monitoring. *IEEE Pulse*, 3(6), 32–42. DOI: 10.1109/MPUL.2012.2216717. <https://doi.org/10.1109/MPUL.2012.2216717>
     - **Supports:** the premise of the low-hair area and ear-centred sites. It argues that limited portability and long setup time have held back everyday EEG, and that in-ear recording offers fixed positions, comfort and ease of use.
 - Mikkelsen KB, Kappel SL, Mandic DP, Kidmose P (2015). EEG recorded from the ear: characterizing the ear-EEG method. *Frontiers in Neuroscience*, 9, 438. DOI: 10.3389/fnins.2015.00438. <https://doi.org/10.3389/fnins.2015.00438>
@@ -48,7 +48,7 @@ These works motivate layouts confined to a low-hair area: sites around the ear, 
     - **Limits:** referencing within the ear changed waveforms, and the auditory mismatch response was hard to monitor from the ear.
 - Shustak S, Inzelberg L, Steinberg S, Rand D, David Pur M, Hillel I, et al. (2019). Home monitoring of sleep with a temporary-tattoo EEG, EOG and EMG electrode array: a feasibility study. *Journal of Neural Engineering*, 16(2), 026024. DOI: 10.1088/1741-2552/aafa05. <https://doi.org/10.1088/1741-2552/aafa05>
     - **Supports:** facial sites such as the forehead and periorbital sites (FL/FM/FR, OL/OR). A gel-free printed array on the face recorded EEG, EOG and EMG at home, with clear sleep-stage differences over a 6-hour session.
-- Wang YT, Nakanishi M, Wang Y, Wei CS, Cheng CK, Jung TP (2017). An online brain-computer interface based on SSVEPs measured from non-hair-bearing areas. *IEEE Transactions on Neural Systems and Rehabilitation Engineering*, 25(1), 14–21. DOI: 10.1109/TNSRE.2016.2573819. <https://doi.org/10.1109/TNSRE.2016.2573819>
+- Wang YT, Nakanishi M, Wang Y, Wei CS, Cheng CK, Jung TP (2017). An online brain-computer interface based on SSVEPs measured from non-hair-bearing areas. *IEEE Transactions on Neural Systems and Rehabilitation Engineering*, 25(1), 11–18. DOI: 10.1109/TNSRE.2016.2573819. <https://doi.org/10.1109/TNSRE.2016.2573819>
     - **Supports:** the low-hair area. Hair-covered sites need skilled technicians, skin abrasion and gel. A 12-target online interface using only non-hair-bearing sites reached 84.08 ± 15.60 % accuracy.
 - Wei CS, Wang YT, Lin CT, Jung TP (2018). Toward drowsiness detection using non-hair-bearing EEG-based brain-computer interfaces. *IEEE Transactions on Neural Systems and Rehabilitation Engineering*, 26(2), 400–406. DOI: 10.1109/TNSRE.2018.2790359. <https://doi.org/10.1109/TNSRE.2018.2790359>
     - **Supports:** the low-hair area. Cross-session drowsiness detection showed no significant accuracy difference between non-hair-bearing and whole-scalp EEG.
@@ -62,8 +62,8 @@ These works motivate layouts confined to a low-hair area: sites around the ear, 
 - Geirnaert S, Kappel SL, Kidmose P (2025). A direct comparison of simultaneously recorded scalp, around-ear and in-ear EEG for neural selective auditory attention decoding to speech. *Scientific Reports*, 15, 41655. DOI: 10.1038/s41598-025-25576-2. <https://doi.org/10.1038/s41598-025-25576-2>
     - **Supports:** comparing restricted layouts against standard64, and adding electrodes one at a time. Adding an external reference or a few scalp electrodes by greedy forward selection raised accuracy by more than 10 percentage points.
     - **Limits:** decoding accuracy was 83.4 % for scalp, 67.2 % around the ear and 61.1 % in the ear (60-second windows). The authors describe this as a trade-off between performance and usability.
-- Gu Y, Cleeren E, Dan J, Claes K, Van Paesschen W, Van Huffel S, Hunyadi B (2018). Comparison between scalp EEG and behind-the-ear EEG for development of a wearable seizure detection system for patients with focal epilepsy. *Sensors*, 18(1), 29. DOI: 10.3390/s18010029. <https://doi.org/10.3390/s18010029>
-    - **Supports:** behind-the-ear sites. Seizure waveforms resembled scalp EEG, and median detection sensitivity was 94.5 % behind the ear against 100 % on the scalp (12 patients). [Published online in December 2017; the issue is dated 2018.]
+- Gu Y, Cleeren E, Dan J, Claes K, Van Paesschen W, Van Huffel S, Hunyadi B (2018). Comparison between scalp EEG and behind-the-ear EEG for development of a wearable seizure detection system for patients with focal epilepsy. *Sensors*, 18(1), 29. DOI: 10.3390/s18010029. <https://doi.org/10.3390/s18010029> [Published online on 23 December 2017.]
+    - **Supports:** behind-the-ear sites. Seizure waveforms resembled scalp EEG, and median detection sensitivity was 94.5 % behind the ear against 100 % on the scalp (12 patients).
 - Lucey BP, McLeland JS, Toedebusch CD, Boyd J, Morris JC, Landsness EC, Yamada K, Holtzman DM (2016). Comparison of a single-channel EEG sleep study to polysomnography. *Journal of Sleep Research*, 25(6), 625–635. DOI: 10.1111/jsr.12417. <https://doi.org/10.1111/jsr.12417>
     - **Supports:** forehead sites. Epoch-by-epoch agreement with polysomnography had a kappa of 0.67.
     - **Limits:** sensitivity for stage N1 was only 0.2, which the authors attribute to the lack of occipital electrodes. Coverage of distant regions matters.
@@ -71,7 +71,7 @@ These works motivate layouts confined to a low-hair area: sites around the ear, 
     - **Supports:** field reconstruction retention. Linear models predicted large parts of scalp EEG from ear-EEG, and the mutual information was stable over time and mental states.
     - **Limits:** predictability was highest in the temporal regions, close to the ear.
 - Mikkelsen KB, Ebajemito JK, Bonmati-Carrion MA, Santhi N, Revell VL, Atzori G, et al. (2019). Machine-learning-derived sleep-wake staging from around-the-ear electroencephalogram outperforms manual scoring and actigraphy. *Journal of Sleep Research*, 28(2), e12786. DOI: 10.1111/jsr.12786. <https://doi.org/10.1111/jsr.12786>
-    - **Supports:** ear-centred sites for sleep-wake staging. [Finding not re-read; topic from the title.]
+    - **Supports:** automated sleep staging from around-the-ear recordings. In 15 participants, automated scoring outperformed manual scoring of the same cEEGrid signals and improved on actigraphy for sleep onset and total sleep time.
 - Mikkelsen KB, Tabar YR, Kappel SL, Christensen CB, Toft HO, Hemmsen MC, et al. (2019). Accurate whole-night sleep monitoring with dry-contact ear-EEG. *Scientific Reports*, 9, 16824. DOI: 10.1038/s41598-019-53115-3. <https://doi.org/10.1038/s41598-019-53115-3>
     - **Supports:** dry ear-centred recording. Automatic scoring from ear-EEG alone reached a mean kappa of 0.73 over 80 nights, close to manual scalp scoring, and participants could generally apply the device unsupervised.
 - Mirkovic B, Bleichner MG, De Vos M, Debener S (2016). Target speaker detection with concealed EEG around the ear. *Frontiers in Neuroscience*, 10, 349. DOI: 10.3389/fnins.2016.00349. <https://doi.org/10.3389/fnins.2016.00349>
@@ -92,7 +92,7 @@ These works motivate layouts confined to a low-hair area: sites around the ear, 
 - Meiser A, Tadel F, Debener S, Bleichner MG (2020). The sensitivity of ear-EEG: evaluating the source-sensor relationship using forward modeling. *Brain Topography*, 33(6), 665–676. DOI: 10.1007/s10548-020-00793-2. <https://doi.org/10.1007/s10548-020-00793-2>
     - **Supports:** forward-model evaluation of ear-centred arrays. It studies how sensitive arrays around the ear are to source position and orientation. EEGLayoutLab also examines fixed 64-electrode layouts, region size and field reconstruction.
 - Meiser A, Knoll AL, Bleichner MG (2024). High-density ear-EEG for understanding ear-centered EEG. *Journal of Neural Engineering*, 21(1), 016001. DOI: 10.1088/1741-2552/ad1783. <https://doi.org/10.1088/1741-2552/ad1783>
-    - **Supports:** dense sampling around the ear. It studies two-dimensional sampling with 31 electrodes around one ear and shows the additional information that several contacts provide.
+    - **Supports:** dense sampling around the ear. The study recorded four auditory ERPs with 31 channels around one ear and found that combining channels improved their detection.
     - **Limits:** its array covers only the area around the ear.
 - Yarici MC, Thornton M, Mandic DP (2023). Ear-EEG sensitivity modeling for neural sources and ocular artifacts. *Frontiers in Neuroscience*, 16, 997377. DOI: 10.3389/fnins.2022.997377. <https://doi.org/10.3389/fnins.2022.997377>
     - **Supports:** forward-model evaluation of ear-centred arrays and the EOG model in signal simulation. It models the sensitivity of several ear configurations to neural sources and to blink and saccade sources. The results support ear-EEG for temporal-lobe activity and show how far more distant sources can be measured. [Crossref dates the article 9 January 2023; the volume is dated 2022.]
@@ -104,7 +104,7 @@ These works motivate layouts confined to a low-hair area: sites around the ear, 
 - Chi YM, Jung TP, Cauwenberghs G (2010). Dry-contact and noncontact biopotential electrodes: methodological review. *IEEE Reviews in Biomedical Engineering*, 3, 106–119. DOI: 10.1109/RBME.2010.2084078. <https://doi.org/10.1109/RBME.2010.2084078>
     - **Supports:** the premise of the low-hair area. Wet electrodes give excellent signals but are cumbersome for mobile use; the review covers the performance limits of dry and noncontact electrodes.
 - Geirnaert S, Vandecappelle S, Alickovic E, de Cheveigné A, Lalor E, Meyer BT, et al. (2021). Electroencephalography-based auditory attention decoding: toward neurosteered hearing devices. *IEEE Signal Processing Magazine*, 38(4), 89–102. DOI: 10.1109/MSP.2021.3075932. <https://doi.org/10.1109/MSP.2021.3075932>
-    - **Supports:** the application context of ear-centred layouts, EEG-based attention decoding for hearing devices. [Finding not re-read; topic from the title and venue.]
+    - **Supports:** the application context of ear-centred layouts. The authors compare EEG-based auditory attention decoding methods for hearing devices and discuss how miniaturized EEG sensors could be used in those devices.
 - Hua H, Tang W, Xu X, Feng DD, Shu L (2019). Flexible multi-layer semi-dry electrode for scalp EEG measurements at hairy sites. *Micromachines*, 10(8), 518. DOI: 10.3390/mi10080518. <https://doi.org/10.3390/mi10080518>
     - **Supports:** the low-hair area and the unequal contact noise model. Suitable electrodes for hairy sites are rare, wet gels dry out, and most dry electrodes have inadequate impedance at hairy sites. The authors' semi-dry design reached 23.89 ± 7.44 kΩ at 10 Hz on a hairy site.
 - Kaongoen N, Choi J, Choi JW, Kwon H, Hwang C, Hwang G, Kim BH, Jo S (2023). The future of wearable EEG: a review of ear-EEG technology and its applications. *Journal of Neural Engineering*, 20(5), 051002. DOI: 10.1088/1741-2552/acfcda. <https://doi.org/10.1088/1741-2552/acfcda>
@@ -122,7 +122,7 @@ These works motivate layouts confined to a low-hair area: sites around the ear, 
 - Sugden RJ, Pham-Kim-Nghiem-Phu VLL, Campbell I, Leon A, Diamandis P (2023). Remote collection of electrophysiological data with brain wearables: opportunities and challenges. *Bioelectronic Medicine*, 9(1), 12. DOI: 10.1186/s42234-023-00114-5. <https://doi.org/10.1186/s42234-023-00114-5>
     - **Supports:** the context for restricted layouts. Low-cost wearable EEG gives usable data for remote, longitudinal collection, with challenges to adoption remaining.
 - Wang Z, Ding Y, Yuan W, Chen H, Chen W, Chen C (2024). Active claw-shaped dry electrodes for EEG measurement in hair areas. *Bioengineering*, 11(3), 276. DOI: 10.3390/bioengineering11030276. <https://doi.org/10.3390/bioengineering11030276>
-    - **Supports:** the low-hair area and the unequal contact noise model. Dry-electrode contact impedance is high and unstable, especially in hair-covered areas. [Impedance figures not re-read in the full text.]
+    - **Supports:** testing different contact-noise conditions for dry electrodes. For the authors' claw-shaped electrodes without active circuitry, contact impedance at 1 Hz was 18.62 kΩ at a hairless site and 122.15 kΩ at a hair-covered site.
 
 ## Spatial sampling and scalp coverage
 
@@ -156,7 +156,7 @@ These works show that both the density and the coverage of an array set what it 
 - Sohrabpour A, Lu Y, Kankirawatana P, Blount J, Kim H, He B (2015). Effect of EEG electrode number on epileptic source localization in pediatric patients. *Clinical Neurophysiology*, 126(3), 472–480. DOI: 10.1016/j.clinph.2014.05.038. <https://doi.org/10.1016/j.clinph.2014.05.038>
     - **Supports:** the relative localization score and amplitude retention (worst 10%). Localization improves with electrode number, with a shrinking gain per electrode, and more electrodes help most for deep sources.
 - Srinivasan R, Tucker DM, Murias M (1998). Estimating the spatial Nyquist of the human EEG. *Behavior Research Methods, Instruments, & Computers*, 30(1), 8–19. DOI: 10.3758/BF03209412. <https://doi.org/10.3758/BF03209412>
-    - **Supports:** the framing of spatial sampling: the spatial Nyquist estimate for full-head EEG. [Full text and abstract not available for checking; the spacing figure is not stated here.]
+    - **Supports:** the framing of spatial sampling. The study used theoretical and experimental evidence to estimate that at least 128 sensors were needed to sample the full scalp under its conditions.
 - Tucker DM (1993). Spatial sampling of head electrical fields: the geodesic sensor net. *Electroencephalography and Clinical Neurophysiology*, 87(3), 154–163. DOI: 10.1016/0013-4694(93)90121-B. <https://doi.org/10.1016/0013-4694(93)90121-B>
     - **Supports:** treating coverage and density together. It argues that the ideal measurement samples the whole braincase densely enough to avoid spatial aliasing.
 
@@ -168,7 +168,7 @@ These works show that both the density and the coverage of an array set what it 
     - **Supports:** the relative localization score and the use of more than one head model. With 128–256 channels and individual head models, sensitivity was 84 % and specificity 88 %; with fewer than 32 channels and a template head they fell to 57 % and 59 %.
 - Horrillo-Maysonnial A, Avigdor T, Abdallah C, Mansilla D, Thomas J, von Ellenrieder N, et al. (2023). Targeted density electrode placement achieves high concordance with traditional high-density EEG for electrical source imaging in epilepsy. *Clinical Neurophysiology*, 156, 262–271. DOI: 10.1016/j.clinph.2023.08.009. <https://doi.org/10.1016/j.clinph.2023.08.009>
     - **Supports:** placement as a substitute for count for a known region. The 25 standard electrodes plus 8–11 placed around the spike maximum gave a median peak distance of 13.2 mm from 83-channel EEG across 58 foci.
-    - **Limits:** tangential generators fared worse, and the placement depends on knowing the source in advance.
+    - **Limits:** estimates differed more for tangential generators. The authors chose the extra sites around the strongest spike in the existing 83-channel recordings.
 - Liu Q, Ganzetti M, Wenderoth N, Mantini D (2018). Detecting large-scale brain networks using EEG: impact of electrode density, head modeling and source localization. *Frontiers in Neuroinformatics*, 12, 4. DOI: 10.3389/fninf.2018.00004. <https://doi.org/10.3389/fninf.2018.00004>
     - **Supports:** reporting layout results together with the head model. Detecting resting-state networks depends strongly on electrode density, and head modelling and the source method also have a substantial effect.
 - Michel CM, Brunet D (2019). EEG source imaging: a practical review of the analysis steps. *Frontiers in Neurology*, 10, 325. DOI: 10.3389/fneur.2019.00325. <https://doi.org/10.3389/fneur.2019.00325>
@@ -178,15 +178,16 @@ These works show that both the density and the coverage of an array set what it 
 - Song J, Davey C, Poulsen C, Luu P, Turovets S, Anderson E, Li K, Tucker D (2015). EEG source localization: sensor density and head surface coverage. *Journal of Neuroscience Methods*, 256, 9–21. DOI: 10.1016/j.jneumeth.2015.08.015. <https://doi.org/10.1016/j.jneumeth.2015.08.015>
     - **Supports:** comparing layouts by coverage. It studies how electrode density and head-surface coverage affect localization.
 - Vorderwülbecke BJ, Carboni M, Tourbier S, Brunet D, Seeber M, Spinelli L, Seeck M, Vulliemoz S (2020). High-density electric source imaging of interictal epileptic discharges: how many electrodes and which time point? *Clinical Neurophysiology*, 131(12), 2795–2803. DOI: 10.1016/j.clinph.2020.09.018. <https://doi.org/10.1016/j.clinph.2020.09.018>
-    - **Limits:** more inferior coverage is not always better. Removing cheek and neck electrodes from 257 to 204 channels gave the most accurate localization in 45 patients; the lowest channels carried more artefact. Sites near the ear share this lower-head position.
+    - **Limits:** cheek and neck electrodes carried more artefacts. Of the 45 patients studied, 30 had favourable surgical outcomes. In that group, the 204-channel subset gave the most accurate localization.
 
 ## Field reconstruction, interpolation and estimators
 
 These works relate to field reconstruction retention: estimating the standard64 field from another layout with the LMMSE estimator, and the alternatives to it.
 
+- Cai C, Qi X, Long Y, Zhang Z, Yan J, Kang H, Wu W, Nagarajan SS (2025). Robust interpolation of EEG/MEG sensor time-series via electromagnetic source imaging. *Journal of Neural Engineering*, 22(1), 016005. DOI: 10.1088/1741-2552/ada309. <https://doi.org/10.1088/1741-2552/ada309>
+    - **Supports:** a comparison of source-imaging and spherical-spline interpolation on simulated and recorded EEG/MEG, including reconstruction from partial and sparse whole-head samples in simulated EEG.
 - Corley IA, Huang Y (2018). Deep EEG super-resolution: upsampling EEG spatial resolution with generative adversarial networks. In: *2018 IEEE EMBS International Conference on Biomedical & Health Informatics (BHI)*, pp. 100–103. IEEE. DOI: 10.1109/BHI.2018.8333379. <https://doi.org/10.1109/BHI.2018.8333379>
-    - **Supports:** reconstruction of missing channels as a scored problem, here without a forward model. A generative network gave lower error than bicubic interpolation.
-    - **Limits:** the baseline is weak; it is neither splines nor a forward-model estimator.
+    - **Supports:** measuring reconstruction error on missing channels. A generative network gave lower error than the study's bicubic interpolation baseline.
 - Dale AM, Sereno MI (1993). Improved localization of cortical activity by combining EEG and MEG with MRI cortical surface reconstruction: a linear approach. *Journal of Cognitive Neuroscience*, 5(2), 162–176. DOI: 10.1162/jocn.1993.5.2.162. <https://doi.org/10.1162/jocn.1993.5.2.162>
     - **Supports:** the structure of the LMMSE estimator. It derives the optimal linear inverse operator for a given cortical surface, sensor placement, noise covariance and source prior, with fixed orientations normal to the cortex. [Crossref's title field reads "Localizadon"; the printed title is used here.]
 - Hämäläinen MS, Ilmoniemi RJ (1994). Interpreting magnetic fields of the brain: minimum norm estimates. *Medical & Biological Engineering & Computing*, 32(1), 35–42. DOI: 10.1007/BF02512476. <https://doi.org/10.1007/BF02512476>
@@ -225,7 +226,7 @@ These works support comparing layouts in the reference-free space, with the comm
 - Nunez PL, Srinivasan R (2006). *Electric Fields of the Brain: The Neurophysics of EEG* (2nd ed.). New York: Oxford University Press. ISBN 978-0-19-505038-7. DOI: 10.1093/acprof:oso/9780195050387.001.0001. <https://doi.org/10.1093/acprof:oso/9780195050387.001.0001>
     - **Supports:** background on volume conduction, reference choice, high-resolution EEG and spatial sampling.
 - Nunez PL (2010). REST: a good idea but not the gold standard. *Clinical Neurophysiology*, 121(12), 2177–2180. DOI: 10.1016/j.clinph.2010.04.029. <https://doi.org/10.1016/j.clinph.2010.04.029>
-    - **Supports:** not treating any reference as the truth. The commentary argues that REST should not be treated as the gold standard, since no reference site is free of local sources.
+    - **Supports:** treating REST and the average reference as complementary comparisons. The commentary explains how both introduce bias, through different assumptions, when estimating potentials relative to infinity.
 - Yao D (2001). A method to standardize a reference of scalp EEG recordings to a point at infinity. *Physiological Measurement*, 22(4), 693–711. DOI: 10.1088/0967-3334/22/4/305. <https://doi.org/10.1088/0967-3334/22/4/305>
     - **Supports:** the reference-free comparison and reconstruction through a forward model. Finding equivalent sources from scalp potentials does not depend on the reference.
 - Yao D, Qin Y, Hu S, Dong L, Bringas Vega ML, Valdés Sosa PA (2019). Which reference should we use for EEG and ERP practice? *Brain Topography*, 32(4), 530–549. DOI: 10.1007/s10548-019-00707-x. <https://doi.org/10.1007/s10548-019-00707-x>
@@ -238,7 +239,7 @@ These works treat the choice of sensor positions or channels as an optimization 
 ### EEG electrode selection with forward models
 
 - Mosher JC, Spencer ME, Leahy RM, Lewis PS (1993). Error bounds for EEG and MEG dipole source localization. *Electroencephalography and Clinical Neurophysiology*, 86(5), 303–321. DOI: 10.1016/0013-4694(93)90043-U. <https://doi.org/10.1016/0013-4694(93)90043-U>
-    - **Supports:** judging arrays by bounds on dipole-localization error, background to the relative localization score. [Finding not re-read; topic from the title.]
+    - **Supports:** judging arrays by bounds on dipole-localization error. The study derives Cramér–Rao bounds for dipole position and moment with arbitrary EEG or MEG sensor geometries.
 - Soler A, Giraldo E, Lundheim L, Molinas M (2022). Relevance-based channel selection for EEG source reconstruction: an approach to identify low-density channel subsets. In: *Proceedings of the 15th International Joint Conference on Biomedical Engineering Systems and Technologies (BIOSTEC 2022) – Volume 2: BIOSTEC / BIOIMAGING*, pp. 174–183. SciTePress. ISBN 978-989-758-552-4. DOI: 10.5220/0010907100003123. <https://doi.org/10.5220/0010907100003123>
     - **Supports:** selecting small electrode subsets with a forward model. Subsets of 6 and 9 channels chosen by relevance reconstructed sources comparably to 128 distributed channels and better than 62 standard 10-10 channels. [Pages from the publisher's page; Crossref gives none.]
 - Soler A, Moctezuma LA, Giraldo E, Molinas M (2022). Automated methodology for optimal selection of minimum electrode subsets for accurate EEG source estimation based on genetic algorithm optimization. *Scientific Reports*, 12, 11221. DOI: 10.1038/s41598-022-15252-0. <https://doi.org/10.1038/s41598-022-15252-0>
@@ -250,11 +251,11 @@ These works treat the choice of sensor positions or channels as an optimization 
 ### MEG and OPM arrays
 
 - Beltrachini L, von Ellenrieder N, Eichardt R, Haueisen J (2021). Optimal design of on-scalp electromagnetic sensor arrays for brain source localisation. *Human Brain Mapping*, 42(15), 4869–4879. DOI: 10.1002/hbm.25586. <https://doi.org/10.1002/hbm.25586>
-    - **Supports:** forward-model-based array design. Arrays are designed by minimizing the Cramér-Rao bound on localization error, which holds for any estimator, including nearly optimal positions for a limited number of sensors over a target region.
+    - **Supports:** forward-model-based array design. The method minimizes the Cramér–Rao bound on localization error to place a limited number of sensors over a target region.
 - Iivanainen J, Stenroos M, Parkkonen L (2017). Measuring MEG closer to the brain: performance of on-scalp sensor arrays. *NeuroImage*, 147, 542–553. DOI: 10.1016/j.neuroimage.2016.12.048. <https://doi.org/10.1016/j.neuroimage.2016.12.048>
     - **Supports:** comparing arrays with forward models from several heads (10 adults) on signal power, field-pattern correlation and information capacity.
 - Kemppainen PK, Ilmoniemi RJ (1989). Channel capacity of multichannel magnetometers. In: Williamson SJ, Hoke M, Stroink G, Kotani M (eds.), *Advances in Biomagnetism*, pp. 635–638. Springer US. ISBN 978-1-4612-7876-4. DOI: 10.1007/978-1-4613-0581-1_141. <https://doi.org/10.1007/978-1-4613-0581-1_141>
-    - **Supports:** information-based comparison of array designs. [Finding not re-read; topic from the title.]
+    - **Supports:** information-based comparison of array designs. The chapter uses channel capacity to quantify how coil geometry, sensor noise and distance from the brain affect the information a magnetometer array can capture.
 - Marhl U, Hren R, Sander T, Jazbinšek V (2025). Optimization of OPM-MEG layouts with a limited number of sensors. *Sensors*, 25(9), 2706. DOI: 10.3390/s25092706. <https://doi.org/10.3390/s25092706>
     - **Supports:** choosing sensors that best reconstruct a full-head field, the same aim as field reconstruction retention. The first 15–20 sensors chosen reached a correlation above 0.95 with the full map.
 - Marhl U, Hren R, Sander T, Jazbinšek V (2026). Optimizing OPM-MEG sensor layouts using the sequential selection algorithm with simulated sources and individual anatomy. *Sensors*, 26(4), 1292. DOI: 10.3390/s26041292. <https://doi.org/10.3390/s26041292>
@@ -292,16 +293,16 @@ These works treat the choice of sensor positions or channels as an optimization 
 - Alexanderian A, Petra N, Stadler G, Ghattas O (2014). A-optimal design of experiments for infinite-dimensional Bayesian linear inverse problems with regularized ℓ0-sparsification. *SIAM Journal on Scientific Computing*, 36(5), A2122–A2148. DOI: 10.1137/130933381. <https://doi.org/10.1137/130933381>
     - **Supports:** choosing sensors to minimize posterior uncertainty in a Bayesian linear inverse problem, the same setting as the LMMSE estimator.
 - Deb K, Pratap A, Agarwal S, Meyarivan T (2002). A fast and elitist multiobjective genetic algorithm: NSGA-II. *IEEE Transactions on Evolutionary Computation*, 6(2), 182–197. DOI: 10.1109/4235.996017. <https://doi.org/10.1109/4235.996017>
-    - **Supports:** Pareto ranking of layouts on several objectives in the result library. [Finding not re-read; topic from the title.]
+    - **Supports:** Pareto ranking of layouts on several objectives. NSGA-II uses nondominated sorting to group candidate solutions by how they compare across objectives.
 - Joshi S, Boyd S (2009). Sensor selection via convex optimization. *IEEE Transactions on Signal Processing*, 57(2), 451–462. DOI: 10.1109/TSP.2008.2007095. <https://doi.org/10.1109/TSP.2008.2007095>
-    - **Supports:** sensor selection for estimation in a linear model as a formal problem. [Finding not re-read; topic from the title.]
+    - **Supports:** sensor selection for linear estimation. The method uses a convex relaxation to select a fixed number of sensors by minimizing the determinant of the estimation-error covariance.
 - Krause A, Singh A, Guestrin C (2008). Near-optimal sensor placements in Gaussian processes: theory, efficient algorithms and empirical studies. *Journal of Machine Learning Research*, 9(8), 235–284. No DOI. <https://www.jmlr.org/papers/v9/krause08a.html>
     - **Supports:** choosing sensors that best predict the field at unobserved sites, as field reconstruction retention does. Optimal placement is NP-complete, and a greedy algorithm comes within (1 − 1/e) of the optimum for the mutual-information criterion.
     - **Limits:** the guarantee is for greedy selection of a submodular criterion; it does not transfer to the local radius search.
 - Manohar K, Brunton BW, Kutz JN, Brunton SL (2018). Data-driven sparse sensor placement for reconstruction: demonstrating the benefits of exploiting known patterns. *IEEE Control Systems Magazine*, 38(3), 63–86. DOI: 10.1109/MCS.2018.2810460. <https://doi.org/10.1109/MCS.2018.2810460>
-    - **Supports:** sensor placement for reconstruction from a basis learned from data, related to the data-derived source prior. [Crossref lists no authors; the authors are taken from Semantic Scholar.]
+    - **Supports:** sensor placement for reconstruction from a basis learned from data. The method ranks candidate measurements using features extracted from training data.
 - Nemhauser GL, Wolsey LA, Fisher ML (1978). An analysis of approximations for maximizing submodular set functions—I. *Mathematical Programming*, 14(1), 265–294. DOI: 10.1007/BF01588971. <https://doi.org/10.1007/BF01588971>
-    - **Supports:** the theory behind greedy selection guarantees. [Finding not re-read; topic from the title.]
+    - **Supports:** the theory behind greedy selection guarantees. The paper proves a worst-case bound for selecting up to a fixed number of items when the objective is nondecreasing, submodular and zero for the empty set.
 - Ranieri J, Chebira A, Vetterli M (2014). Near-optimal sensor placement for linear inverse problems. *IEEE Transactions on Signal Processing*, 62(5), 1135–1146. DOI: 10.1109/TSP.2014.2299518. <https://doi.org/10.1109/TSP.2014.2299518>
     - **Supports:** greedy row selection from a forward matrix with a near-optimality guarantee on mean-square error for linear inverse problems.
 
@@ -327,9 +328,9 @@ These works treat the choice of sensor positions or channels as an optimization 
 - Narayanan AM, Bertrand A (2020). Analysis of miniaturization effects and channel selection strategies for EEG sensor networks with application to auditory attention detection. *IEEE Transactions on Biomedical Engineering*, 67(1), 234–244. DOI: 10.1109/TBME.2019.2911728. <https://doi.org/10.1109/TBME.2019.2911728>
     - **Supports:** placement over count for small devices. With optimally selected node positions, short-distance measurements matched an equal number of long-distance ones.
 - Schirrmeister RT, Springenberg JT, Fiederer LDJ, Glasstetter M, Eggensperger K, Tangermann M, et al. (2017). Deep learning with convolutional neural networks for EEG decoding and visualization. *Human Brain Mapping*, 38(11), 5391–5420. DOI: 10.1002/hbm.23730. <https://doi.org/10.1002/hbm.23730>
-    - **Supports:** the source of the High-Gamma Dataset, used to validate the data-derived source prior and channel subsets from recordings.
+    - **Supports:** the source of the High-Gamma Dataset, used in the held-out EEG reconstruction benchmark.
 - Xia H, Ruan D, Cohen MS (2014). Removing ballistocardiogram (BCG) artifact from full-scalp EEG acquired inside the MR scanner with Orthogonal Matching Pursuit (OMP). *Frontiers in Neuroscience*, 8, 218. DOI: 10.3389/fnins.2014.00218. <https://doi.org/10.3389/fnins.2014.00218>
-    - **Supports:** inferring a full-scalp field from a channel subset. A subset of 20 of 256 channels was enough to infer the full-scalp artefact. [Article number taken from the DOI suffix.]
+    - **Supports:** estimating a full-scalp artefact from a channel subset. In simultaneous EEG–fMRI, the study used recordings of the ballistocardiogram artefact from 20 of 256 channels to estimate the artefact across the scalp.
 
 ## Head models and forward computation
 
@@ -343,12 +344,12 @@ These works describe how EEG lead fields are computed with the finite element me
 - Pursiainen S, Lucka F, Wolters CH (2012). Complete electrode model in EEG: relationship and differences to the point electrode model. *Physics in Medicine and Biology*, 57(4), 999–1017. DOI: 10.1088/0031-9155/57/4/999. <https://doi.org/10.1088/0031-9155/57/4/999>
     - **Limits:** the point electrode model is the limit of the complete electrode model as contact impedance goes to infinity and electrode size to zero; forward and inverse errors depend on impedance and size. Point electrodes are an approximation.
 - Rush S, Driscoll DA (1969). EEG electrode sensitivity—an application of reciprocity. *IEEE Transactions on Biomedical Engineering*, BME-16(1), 15–22. DOI: 10.1109/TBME.1969.4502598. <https://doi.org/10.1109/TBME.1969.4502598>
-    - **Supports:** the reciprocity principle behind per-electrode lead fields. [Not read in full; its use is described by Hallez et al. 2007 and Wagner et al. 2016.]
+    - **Supports:** using reciprocity to calculate how EEG lead sensitivity varies with the location and orientation of a brain source.
 - Vorwerk J, Cho JH, Rampp S, Hamer H, Knösche TR, Wolters CH (2014). A guideline for head volume conductor modeling in EEG and MEG. *NeuroImage*, 100, 590–607. DOI: 10.1016/j.neuroimage.2014.06.040. <https://doi.org/10.1016/j.neuroimage.2014.06.040>
     - **Supports:** the tissue classes in the head model. Including CSF and separating gray and white matter matter most; omitting white-matter anisotropy is called admissible.
 - Wagner S, Lucka F, Vorwerk J, Herrmann CS, Nolte G, Burger M, Wolters CH (2016). Using reciprocity for relating the simulation of transcranial current stimulation to the EEG forward problem. *NeuroImage*, 140, 163–173. DOI: 10.1016/j.neuroimage.2016.04.005. <https://doi.org/10.1016/j.neuroimage.2016.04.005>
-    - **Supports:** computing EEG lead fields with a stimulation solver. The reciprocal approach is algebraically identical to the direct approach for general head models.
-    - **Limits:** the element type changed simulated current-flow orientation by up to 45°.
+    - **Supports:** computing EEG lead fields with a stimulation solver. The authors prove that the reciprocal adjoint approach and the direct partial-integration approach are algebraically equivalent for general head models.
+    - **Limits:** adapting hexahedral elements to the anatomy changed simulated stimulation current-flow directions by up to 45° compared with regular hexahedra in the head model they tested.
 - Weinstein D, Zhukov L, Johnson C (2000). Lead-field bases for electroencephalography source imaging. *Annals of Biomedical Engineering*, 28(9), 1059–1065. DOI: 10.1114/1.1310220. <https://doi.org/10.1114/1.1310220>
     - **Supports:** precomputing lead-field bases in a realistic head. It names the lack of efficient realistic lead-field computation as a main reason realistic models lagged behind spherical ones.
 - Wolters CH, Anwander A, Tricoche X, Weinstein D, Koch MA, MacLeod RS (2006). Influence of tissue conductivity anisotropy on EEG/MEG field and return current computation in a realistic head model: a simulation and visualization study using high-resolution finite element modeling. *NeuroImage*, 30(3), 813–826. DOI: 10.1016/j.neuroimage.2005.10.014. <https://doi.org/10.1016/j.neuroimage.2005.10.014>
@@ -359,27 +360,27 @@ These works describe how EEG lead fields are computed with the finite element me
 - Desikan RS, Ségonne F, Fischl B, Quinn BT, Dickerson BC, Blacker D, et al. (2006). An automated labeling system for subdividing the human cerebral cortex on MRI scans into gyral based regions of interest. *NeuroImage*, 31(3), 968–980. DOI: 10.1016/j.neuroimage.2006.01.021. <https://doi.org/10.1016/j.neuroimage.2006.01.021>
     - **Supports:** the cortical atlas regions used to define source regions of interest.
 - Huang Y, Liu AA, Lafon B, Friedman D, Dayan M, Wang X, et al. (2017). Measurements and models of electric fields in the in vivo human brain during transcranial electric stimulation. *eLife*, 6, e18834. DOI: 10.7554/eLife.18834. <https://doi.org/10.7554/eLife.18834>
-    - **Supports:** background on validating head-model field calculations against intracranial measurements. [Finding not re-read; topic from the title.]
+    - **Supports:** validating stimulation field models against intracranial measurements. The authors calibrated current-flow models using recordings from ten patients with epilepsy.
 - Lanfer B, Scherg M, Dannhauer M, Knösche TR, Burger M, Wolters CH (2012). Influences of skull segmentation inaccuracies on EEG source analysis. *NeuroImage*, 62(1), 418–431. DOI: 10.1016/j.neuroimage.2012.05.006. <https://doi.org/10.1016/j.neuroimage.2012.05.006>
     - **Limits:** large skull errors close to the source space, such as cutting the model just below the skull, caused errors of 20 mm or more; local defects mattered only near the defect.
 - Nielsen JD, Madsen KH, Puonti O, Siebner HR, Bauer C, Madsen CG, Saturnino GB, Thielscher A (2018). Automatic skull segmentation from MR images for realistic volume conductor models of the head: assessment of the state-of-the-art. *NeuroImage*, 174, 587–598. DOI: 10.1016/j.neuroimage.2018.03.001. <https://doi.org/10.1016/j.neuroimage.2018.03.001>
-    - **Supports:** background on skull segmentation for head models. [Finding not re-read; topic from the title.]
+    - **Supports:** skull segmentation for head models. The authors used CT-based segmentations from ten participants to compare three methods that segment the skull from MRI.
 - Nielsen JD, Puonti O, Xue R, Thielscher A, Madsen KH (2023). Evaluating the influence of anatomical accuracy and electrode positions on EEG forward solutions. *NeuroImage*, 277, 120259. DOI: 10.1016/j.neuroimage.2023.120259. <https://doi.org/10.1016/j.neuroimage.2023.120259>
     - **Supports:** the SimNIBS EEG forward model used for the Ernie head model and the other head models. It evaluates how anatomical accuracy and electrode positions affect EEG forward solutions.
 - Puonti O, Saturnino GB, Madsen KH, Thielscher A (2020). Value and limitations of intracranial recordings for validating electric field modeling for transcranial brain stimulation. *NeuroImage*, 208, 116431. DOI: 10.1016/j.neuroimage.2019.116431. <https://doi.org/10.1016/j.neuroimage.2019.116431>
-    - **Supports:** background on how field models are validated. [Finding not re-read; topic from the title.]
+    - **Supports:** comparing simulated stimulation fields with intracranial voltage recordings. The study shows how noise in those recordings can obscure differences between models.
 - Puonti O, Van Leemput K, Saturnino GB, Siebner HR, Madsen KH, Thielscher A (2020). Accurate and robust whole-head segmentation from magnetic resonance images for individualized head modeling. *NeuroImage*, 219, 117044. DOI: 10.1016/j.neuroimage.2020.117044. <https://doi.org/10.1016/j.neuroimage.2020.117044>
     - **Supports:** the SimNIBS segmentation behind the head models. It segments 15 tissues and adapts to scanner and sequence differences.
     - **Limits:** unaccounted MR artefacts can still cause local differences of up to 30 % of the peak field.
 - Saturnino GB, Madsen KH, Thielscher A (2019). Electric field simulations for transcranial brain stimulation using FEM: an efficient implementation and error analysis. *Journal of Neural Engineering*, 16(6), 066032. DOI: 10.1088/1741-2552/ab41ba. <https://doi.org/10.1088/1741-2552/ab41ba>
     - **Supports:** the finite element solver in SimNIBS used to compute the lead fields.
 - Saturnino GB, Puonti O, Nielsen JD, Antonenko D, Madsen KH, Thielscher A (2019). SimNIBS 2.1: a comprehensive pipeline for individualized electric field modelling for transcranial brain stimulation. In: Makarov S, Horner M, Noetscher G (eds.), *Brain and Human Body Modeling: Computational Human Modeling at EMBC 2018*, pp. 3–25. Cham: Springer International Publishing. ISBN 978-3-030-21292-6. DOI: 10.1007/978-3-030-21293-3_1. <https://doi.org/10.1007/978-3-030-21293-3_1>
-    - **Supports:** the SimNIBS pipeline from head meshing to field calculation. [Finding not re-read; topic from the title.]
+    - **Supports:** the SimNIBS workflow from MRI segmentation to head meshing, standard electrode placement and stimulation field calculation.
 - Thielscher A, Antunes A, Saturnino GB (2015). Field modeling for transcranial magnetic stimulation: a useful tool to understand the physiological effects of TMS? In: *2015 37th Annual International Conference of the IEEE Engineering in Medicine and Biology Society (EMBC)*, pp. 222–225. IEEE. DOI: 10.1109/EMBC.2015.7318340. <https://doi.org/10.1109/EMBC.2015.7318340>
     - **Supports:** the SimNIBS pipeline for finite element simulations.
     - **Limits:** it names model uncertainty as the first of three open challenges for field modelling.
 - Windhoff M, Opitz A, Thielscher A (2013). Electric field calculations in brain stimulation based on finite elements: an optimized processing pipeline for the generation and usage of accurate individual head models. *Human Brain Mapping*, 34(4), 923–935. DOI: 10.1002/hbm.21479. <https://doi.org/10.1002/hbm.21479>
-    - **Supports:** background on the SimNIBS pipeline for individual head models. [Finding not re-read; topic from the title. Published online in 2011; the issue is dated 2013.]
+    - **Supports:** building individual head models from MRI and using them for finite element field simulations. The paper appeared online in 2011 and in the 2013 issue.
 
 ## Head-model and conductivity uncertainty
 
@@ -388,27 +389,27 @@ These works show that conductivity and anatomy change source estimates. They sup
 ### Conductivity
 
 - Antonakakis M, Schrader S, Aydin Ü, Khan A, Gross J, Zervakis M, Rampp S, Wolters CH (2020). Inter-subject variability of skull conductivity and thickness in calibrated realistic head models. *NeuroImage*, 223, 117353. DOI: 10.1016/j.neuroimage.2020.117353. <https://doi.org/10.1016/j.neuroimage.2020.117353>
-    - **Supports:** the skull ×0.5 and ×2 conductivity scenarios. Individually calibrated skull conductivity across 20 adults was 8.44 ± 4.84 mS/m and fell with age.
+    - **Supports:** varying skull conductivity in sensitivity checks. Individually calibrated skull conductivity across 20 adults was 8.44 ± 4.84 mS/m and was negatively correlated with age.
 - McCann H, Pisano G, Beltrachini L (2019). Variation in reported human head tissue electrical conductivity values. *Brain Topography*, 32(5), 825–858. DOI: 10.1007/s10548-019-00710-2. <https://doi.org/10.1007/s10548-019-00710-2>
     - **Supports:** the conductivity scenarios. A meta-analysis of 56 papers found that variation in skull and other conductivities is significantly explained by method and demographics; the recommended weighted mean for the whole skull is 0.02 S/m.
 - Rimpiläinen V, Koulouri A, Lucka F, Kaipio JP, Wolters CH (2019). Improved EEG source localization with Bayesian uncertainty modelling of unknown skull conductivity. *NeuroImage*, 188, 252–260. DOI: 10.1016/j.neuroimage.2018.11.058. <https://doi.org/10.1016/j.neuroimage.2018.11.058>
-    - **Supports:** background on modelling unknown skull conductivity. [Finding not re-read; topic from the title.]
+    - **Supports:** modelling unknown skull conductivity as a source of uncertainty. The Bayesian approximation error method improved localization in simulations, particularly when the true skull conductivity was well below the assumed standard value.
 - Saturnino GB, Thielscher A, Madsen KH, Knösche TR, Weise K (2019). A principled approach to conductivity uncertainty analysis in electric field calculations. *NeuroImage*, 188, 821–834. DOI: 10.1016/j.neuroimage.2018.12.053. <https://doi.org/10.1016/j.neuroimage.2018.12.053>
     - **Supports:** conductivity scenarios in SimNIBS. For stimulation fields, conductivity uncertainty affected magnitude much more than direction and spatial distribution.
 - Stenroos M, Hauk O (2013). Minimum-norm cortical source estimation in layered head models is robust against skull conductivity error. *NeuroImage*, 81, 265–272. DOI: 10.1016/j.neuroimage.2013.04.086. <https://doi.org/10.1016/j.neuroimage.2013.04.086>
     - **Supports:** minimum-norm-type estimators under skull conductivity error. Skull conductivity changed lead-field amplitudes moderately but their shapes little, and localization by minimum-norm estimates was only minimally affected.
     - **Limits:** results for dipole fitting do not carry over to other estimators.
 - Vallaghé S, Clerc M (2009). A global sensitivity analysis of three- and four-layer EEG conductivity models. *IEEE Transactions on Biomedical Engineering*, 56(4), 988–995. DOI: 10.1109/TBME.2008.2009315. <https://doi.org/10.1109/TBME.2008.2009315>
-    - **Supports:** background on the sensitivity of EEG to layer conductivities. [Finding not re-read; topic from the title.]
+    - **Supports:** testing how tissue conductivities affect scalp voltage maps. In their shallow-dipole example, the interaction between skull and scalp conductivities accounted for most of the variation in the voltage maps.
 - Vorwerk J, Aydin Ü, Wolters CH, Butson CR (2019). Influence of head tissue conductivity uncertainties on EEG dipole reconstruction. *Frontiers in Neuroscience*, 13, 531. DOI: 10.3389/fnins.2019.00531. <https://doi.org/10.3389/fnins.2019.00531>
-    - **Supports:** the skull conductivity scenarios. Skin and skull conductivity uncertainty moved source localization by several centimetres; CSF uncertainty was negligible.
+    - **Supports:** varying skull conductivity in sensitivity checks. In their single-dipole reconstruction of a somatosensory response, varying skull conductivity shifted the fitted source by up to 2 cm and varying skin conductivity by up to 1 cm. The tested range of CSF conductivity had little effect on localization.
 - Vorwerk J, Wolters CH, Baumgarten D (2024). Global sensitivity of EEG source analysis to tissue conductivity uncertainties. *Frontiers in Human Neuroscience*, 18, 1335212. DOI: 10.3389/fnhum.2024.1335212. <https://doi.org/10.3389/fnhum.2024.1335212>
     - **Limits:** in a whole-cortex study, tangential sulcal sources were the most sensitive to conductivity. Fixed normal orientations do not remove this sensitivity.
 
 ### Template and individual heads
 
 - Akalin Acar Z, Makeig S (2013). Effects of forward model errors on EEG source localization. *Brain Topography*, 26(3), 378–396. DOI: 10.1007/s10548-012-0274-6. <https://doi.org/10.1007/s10548-012-0274-6>
-    - **Supports:** reporting absolute errors for one head model as optimistic. Templates warped to measured electrode positions gave median dipole errors of 4.1–6.2 mm, and basal sources reached about 20 mm.
+    - **Supports:** testing whether localization estimates hold across head models. Four-layer templates warped to measured electrode positions gave median dipole errors of 4.1–6.2 mm, with errors around 20 mm for many basal brain locations.
     - **Limits:** raising the brain-to-skull conductivity ratio from 25:1 to 80:1 moved dipoles outward by 12.4 mm (median).
 - Depuydt E, Criel Y, De Letter M, van Mierlo P (2024). Investigating the effect of template head models on event-related potential source localization: a simulation and real-data study. *Frontiers in Neuroscience*, 18, 1443752. DOI: 10.3389/fnins.2024.1443752. <https://doi.org/10.3389/fnins.2024.1443752>
     - **Limits:** template head models captured simulated ERP sources less accurately, with more spurious and fewer true sources.
@@ -422,7 +423,7 @@ These works show that conductivity and anatomy change source estimates. They sup
     - **Supports:** the heads studies. Across 305 subjects, imperfect anatomical correspondence between cortices was the most important cause of localization error, and average models outperformed a random individual model.
     - **Limits:** lead fields of approximate models should not constrain sources to be normal to the cortex, whereas the source model here uses fixed normal orientations.
 - von Ellenrieder N, Muravchik CH, Nehorai A (2006). Effects of geometric head model perturbations on the EEG forward and inverse problems. *IEEE Transactions on Biomedical Engineering*, 53(3), 421–429. DOI: 10.1109/TBME.2005.869769. <https://doi.org/10.1109/TBME.2005.869769>
-    - **Supports:** background on geometric head-model errors. [Finding not re-read; topic from the title.]
+    - **Supports:** assessing how small errors in head shape propagate through EEG forward and inverse calculations.
 
 ## Electrode positions, placement error and contact noise
 
@@ -435,16 +436,16 @@ These works support the cross-session robustness checks (electrode dropout, uneq
 - Beltrachini L, von Ellenrieder N, Muravchik CH (2011). General bounds for electrode mislocation on the EEG inverse problem. *Computer Methods and Programs in Biomedicine*, 103(1), 1–9. DOI: 10.1016/j.cmpb.2010.05.008. <https://doi.org/10.1016/j.cmpb.2010.05.008>
     - **Supports:** bounding the effect of position error independently of the inverse method. With 120 electrodes and 5 mm position error, the lower bound on source-depth standard deviation was about 1 mm in the worst case.
 - Clausner T, Dalal SS, Crespo-García M (2017). Photogrammetry-based head digitization for rapid and accurate localization of EEG electrodes and MEG fiducial markers using a single digital SLR camera. *Frontiers in Neuroscience*, 11, 264. DOI: 10.3389/fnins.2017.00264. <https://doi.org/10.3389/fnins.2017.00264>
-    - **Supports:** background on digitizing electrode positions, the redigitized case of cap re-placement. [Finding not re-read; topic from the title.]
+    - **Supports:** digitizing the positions of electrodes on a fitted cap. In their comparison, photogrammetry gave a co-registration error of 0.8 mm, compared with 6.1 mm for electromagnetic digitization.
 - Dalal SS, Rampp S, Willomitzer F, Ettl S (2014). Consequences of EEG electrode position error on ultimate beamformer source reconstruction performance. *Frontiers in Neuroscience*, 8, 42. DOI: 10.3389/fnins.2014.00042. <https://doi.org/10.3389/fnins.2014.00042>
     - **Supports:** the redigitized case of cap re-placement. An electromagnetic digitizer had 6.8 mm mean error against 1.5 mm for an optical sensor.
     - **Limits:** digitizer-based positions degraded beamformer output SNR by up to several dB, enough to decide whether deep sources are detected.
 - Homölle S, Oostenveld R (2019). Using a structured-light 3D scanner to improve EEG source modeling with more accurate electrode positions. *Journal of Neuroscience Methods*, 326, 108378. DOI: 10.1016/j.jneumeth.2019.108378. <https://doi.org/10.1016/j.jneumeth.2019.108378>
-    - **Supports:** background on digitizing electrode positions. [Finding not re-read; topic from the title.]
+    - **Supports:** digitizing electrode positions. Structured-light scanning reduced the median position error compared with both template layouts tested.
 - Khosla D, Don M, Kwong B (1999). Spatial mislocalization of EEG electrodes – effects on accuracy of dipole estimation. *Clinical Neurophysiology*, 110(2), 261–271. DOI: 10.1016/S0013-4694(98)00121-7. <https://doi.org/10.1016/S0013-4694(98)00121-7>
     - **Supports:** the grid-displacement study and cap re-placement. Digitized positions deviated on average about 4° from standard 10-20 positions, which moved dipoles by about 8 mm, within the range of other modelling and noise errors.
 - Scrivener CL, Reader AT (2022). Variability of EEG electrode positions and their underlying brain regions: visualizing gel artifacts from a simultaneous EEG-fMRI dataset. *Brain and Behavior*, 12(2), e2476. DOI: 10.1002/brb3.2476. <https://doi.org/10.1002/brb3.2476>
-    - **Supports:** the displacement size in cap re-placement. For a fixed cap in 20 participants, mean position standard deviations were 3.94, 5.55 and 7.17 mm along the three MNI axes.
+    - **Supports:** the scale of electrode-position variability across people using the same cap layout. Across 20 participants, the mean standard deviations were 3.94, 5.55 and 7.17 mm along the three MNI axes.
     - **Limits:** the cortical region under a given electrode was not consistent across participants.
 - Shirazi SY, Huang HJ (2019). More reliable EEG electrode digitizing methods can reduce source estimation uncertainty, but current methods already accurately identify Brodmann areas. *Frontiers in Neuroscience*, 13, 1159. DOI: 10.3389/fnins.2019.01159. <https://doi.org/10.3389/fnins.2019.01159>
     - **Supports:** digitizing positions instead of using a template. Position variability of about 1 cm could shift a fitted source by up to 2 cm, and template positions reduced Brodmann-area accuracy from over 80 % to about 50 %.
@@ -458,17 +459,16 @@ These works support the cross-session robustness checks (electrode dropout, uneq
 - Jurcak V, Tsuzuki D, Dan I (2007). 10/20, 10/10, and 10/5 systems revisited: their validity as relative head-surface-based positioning systems. *NeuroImage*, 34(4), 1600–1611. DOI: 10.1016/j.neuroimage.2006.09.024. <https://doi.org/10.1016/j.neuroimage.2006.09.024>
     - **Supports:** coordinate import with 10-05 names and MNI coordinates. Virtual 10/10 and 10/5 positions from 17 heads were normalized to MNI space; 241 of the 329 10/5 positions could be set without neighbours overlapping.
 - Okamoto M, Dan H, Sakamoto K, Takeo K, Shimizu K, Kohno S, et al. (2004). Three-dimensional probabilistic anatomical cranio-cerebral correlation via the international 10–20 system oriented for transcranial functional brain mapping. *NeuroImage*, 21(1), 99–111. DOI: 10.1016/j.neuroimage.2003.08.026. <https://doi.org/10.1016/j.neuroimage.2003.08.026>
-    - **Supports:** background on relating 10-20 positions to brain anatomy. [Finding not re-read; topic from the title.]
+    - **Supports:** relating 10-20 scalp positions to cortical anatomy in a standard coordinate space.
 - Oostenveld R, Praamstra P (2001). The five percent electrode system for high-resolution EEG and ERP measurements. *Clinical Neurophysiology*, 112(4), 713–719. DOI: 10.1016/S1388-2457(00)00527-7. <https://doi.org/10.1016/S1388-2457(00)00527-7>
     - **Supports:** 10-05 electrode names. It defines the 10-5 system with 345 named locations.
 - Singh AK, Okamoto M, Dan H, Jurcak V, Dan I (2005). Spatial registration of multichannel multi-subject fNIRS data to MNI space without MRI. *NeuroImage*, 27(4), 842–851. DOI: 10.1016/j.neuroimage.2005.05.019. <https://doi.org/10.1016/j.neuroimage.2005.05.019>
-    - **Supports:** importing MNI coordinates. Registering head-surface points to reference MRIs gave probabilistic MNI registration with a standard deviation of about 4.7–7.0 mm, which bounds the precision of such imports.
+    - **Supports:** the use of MNI coordinates to relate scalp positions across people. In this fNIRS study, registering head-surface points from 12 participants to 17 reference MRIs gave standard deviations of about 4.7–7.0 mm.
 
 ### Contact impedance, noise and bad channels
 
 - Bigdely-Shamlo N, Mullen T, Kothe C, Su KM, Robbins KA (2015). The PREP pipeline: standardized preprocessing for large-scale EEG analysis. *Frontiers in Neuroinformatics*, 9, 16. DOI: 10.3389/fninf.2015.00016. <https://doi.org/10.3389/fninf.2015.00016>
     - **Supports:** re-referencing after electrode dropout. Noisy channels contaminate the average reference, and detecting them depends on the reference.
-    - **Limits:** the abstract gives no rate of bad channels.
 - Ferree TC, Luu P, Russell GS, Tucker DM (2001). Scalp electrode impedance, infection risk, and EEG data quality. *Clinical Neurophysiology*, 112(3), 536–544. DOI: 10.1016/S1388-2457(00)00533-2. <https://doi.org/10.1016/S1388-2457(00)00533-2>
     - **Limits:** with high-input-impedance amplifiers, raising impedance from under 10 kΩ to 40 kΩ caused no significant amplitude change in any EEG band. Unequal contact noise depends on the amplifier.
 - Kappenman ES, Luck SJ (2010). The effects of electrode impedance on data quality and statistical significance in ERP recordings. *Psychophysiology*, 47(5), 888–904. DOI: 10.1111/j.1469-8986.2010.01009.x. <https://doi.org/10.1111/j.1469-8986.2010.01009.x>
@@ -491,12 +491,12 @@ These works relate to the relative localization score and amplitude retention (w
 - Liu AK, Dale AM, Belliveau JW (2002). Monte Carlo simulation studies of EEG and MEG localization accuracy. *Human Brain Mapping*, 16(1), 47–62. DOI: 10.1002/hbm.10024. <https://doi.org/10.1002/hbm.10024>
     - **Supports:** comparing arrays by simulated localization with a distributed linear inverse, with forward-model error removed by design, as the relative localization score does under the nominal model.
 - Molins A, Stufflebeam SM, Brown EN, Hämäläinen MS (2008). Quantification of the benefit from integrating MEG and EEG data in minimum ℓ2-norm estimation. *NeuroImage*, 42(3), 1069–1077. DOI: 10.1016/j.neuroimage.2008.05.064. <https://doi.org/10.1016/j.neuroimage.2008.05.064>
-    - **Supports:** scoring sensor configurations with forward-model rank and resolution metrics, the closest published relative of field reconstruction retention. Adding EEG to MEG raised effective rank and lowered spread, most strongly for deep areas.
+    - **Supports:** comparing sensor configurations through forward-model rank and resolution. Adding EEG to MEG raised the model rank and reduced spatial spread, particularly for deep areas.
 - Samuelsson JG, Peled N, Mamashli F, Ahveninen J, Hämäläinen MS (2021). Spatial fidelity of MEG/EEG source estimates: a general evaluation approach. *NeuroImage*, 224, 117430. DOI: 10.1016/j.neuroimage.2020.117430. <https://doi.org/10.1016/j.neuroimage.2020.117430>
     - **Supports:** fixing the nominal SNR when comparing layouts. Spatial fidelity varied strongly with SNR along a largely sigmoidal curve.
 - Unnwongse K, Rampp S, Wehner T, Kowoll A, Parpaley Y, von Lehe M, et al. (2023). Validating EEG source imaging using intracranial electrical stimulation. *Brain Communications*, 5(1), fcad023. DOI: 10.1093/braincomms/fcad023. <https://doi.org/10.1093/braincomms/fcad023>
-    - **Supports:** treating deep sources as the hard tail, which amplitude retention (worst 10%) targets. 3619 known intracranial sources were localized from 37-channel EEG with individual finite element models.
-    - **Limits:** mean errors were 10.3–26 mm and grew with depth and with lower skull conductivity, so absolute errors from one model are optimistic. [Crossref dates the article 29 December 2022; the volume is dated 2023.]
+    - **Supports:** testing source localization against known intracranial stimulation sites. The authors analysed 3,619 accepted dipole fits to 341 averaged stimulation responses from nine patients, using 37 scalp electrodes and models with 11 skull conductivities.
+    - **Limits:** mean localization errors ranged from 10.3 to 26 mm and grew with source depth and lower skull conductivity. EEGLayoutLab's amplitude-retention score groups sources by signal retention, irrespective of depth.
 
 ## ECG and EOG interference
 
@@ -511,11 +511,10 @@ These works describe the cardiac and ocular fields that signal simulation adds: 
 - Dimigen O (2020). Optimizing the ICA-based removal of ocular EEG artifacts from free viewing experiments. *NeuroImage*, 207, 116117. DOI: 10.1016/j.neuroimage.2019.116117. <https://doi.org/10.1016/j.neuroimage.2019.116117>
     - **Supports:** background on removing ocular artefacts. With common settings ICA left residual artefacts; optimized training removed virtually all of them.
 - Dirlich G, Vogl L, Plaschke M, Strian F (1997). Cardiac field effects on the EEG. *Electroencephalography and Clinical Neurophysiology*, 102(4), 307–315. DOI: 10.1016/S0013-4694(96)96506-2. <https://doi.org/10.1016/S0013-4694(96)96506-2>
-    - **Supports:** a spatially smooth ECG field on the scalp.
-    - **Limits:** the cardiac field was most prominent during the QRS complex and the T wave, distinctly asymmetric between the hemispheres, and changed with head turning. One fixed polynomial map is a simplification.
+    - **Supports:** modelling cardiac interference as a scalp voltage pattern. The authors measured its distribution over the scalp and over the heart cycle.
+    - **Limits:** the cardiac field was most prominent during the QRS complex and the T wave and was asymmetric between the hemispheres.
 - Harmening N, Klug M, Gramann K, Miklody D (2022). HArtMuT—modeling eye and muscle contributors in neuroelectric imaging. *Journal of Neural Engineering*, 19(6), 066041. DOI: 10.1088/1741-2552/aca8ce. <https://doi.org/10.1088/1741-2552/aca8ce>
-    - **Supports:** forward-modelling non-brain sources, the closest published precedent for the EOG simulation. It extends a head model to the neck with eye and muscle sources.
-    - **Limits:** it covers eye and muscle sources, not cardiac ones.
+    - **Supports:** forward-modelling eye and muscle sources. The authors include these sources in a volume conduction model that extends to the neck.
 - Lins OG, Picton TW, Berg P, Scherg M (1993). Ocular artifacts in EEG and event-related potentials I: scalp topography. *Brain Topography*, 6(1), 51–63. DOI: 10.1007/BF01234127. <https://doi.org/10.1007/BF01234127>
     - **Supports:** the EOG field. Ocular artefacts come from the corneo-retinal potential, and their scalp distribution follows location-dependent propagation factors.
     - **Limits:** the factors differ significantly between blinks and upward eye movements.
@@ -529,29 +528,29 @@ These works describe the cardiac and ocular fields that signal simulation adds: 
 
 ## Related software
 
-These tools analyse recorded data, compute forward models, simulate EEG, or design arrays in other modalities. None of their reference publications describes searching for EEG layouts, scoring a layout against a reference layout, or restricting a layout to a scalp region. They are dependencies, interoperability targets and analogues.
+These tools analyse recorded data, compute forward models, simulate EEG, or design arrays in other modalities. The publications provide background for EEGLayoutLab's methods, file exchange and design workflow.
 
 ### EEG and MEG toolboxes
 
 - Delorme A, Makeig S (2004). EEGLAB: an open source toolbox for analysis of single-trial EEG dynamics including independent component analysis. *Journal of Neuroscience Methods*, 134(1), 9–21. DOI: 10.1016/j.jneumeth.2003.10.009. <https://doi.org/10.1016/j.jneumeth.2003.10.009>
-    - **Supports:** the EEGLAB `.sfp` export. EEGLAB analyses recorded data and does not design layouts.
+    - **Supports:** background on EEGLAB's recorded EEG analysis. The [EEGLAB channel locations guide](https://eeglab.org/tutorials/04_Import/Channel_Locations.html) documents its `.sfp` import.
 - Gramfort A, Luessi M, Larson E, Engemann DA, Strohmeier D, Brodbeck C, et al. (2013). MEG and EEG data analysis with MNE-Python. *Frontiers in Neuroscience*, 7, 267. DOI: 10.3389/fnins.2013.00267. <https://doi.org/10.3389/fnins.2013.00267>
-    - **Supports:** the MNE-Python `.elc` export. MNE-Python provides standard montages but no layout design. [Crossref lists only the first author; the author list is from Europe PMC, PMID 24431986.]
+    - **Supports:** background on MNE-Python's EEG analysis and sensor montages. The [MNE-Python montage reader documentation](https://mne.tools/stable/generated/mne.channels.read_custom_montage.html) lists `.elc` support.
 - Gramfort A, Luessi M, Larson E, Engemann DA, Strohmeier D, Brodbeck C, Parkkonen L, Hämäläinen MS (2014). MNE software for processing MEG and EEG data. *NeuroImage*, 86, 446–460. DOI: 10.1016/j.neuroimage.2013.10.027. <https://doi.org/10.1016/j.neuroimage.2013.10.027>
-    - **Supports:** the MNE-Python `.elc` export. It describes the MNE suite, including forward and inverse modelling.
+    - **Supports:** background on the MNE suite, including forward and inverse modelling.
 - Oostenveld R, Fries P, Maris E, Schoffelen JM (2011). FieldTrip: open source software for advanced analysis of MEG, EEG, and invasive electrophysiological data. *Computational Intelligence and Neuroscience*, 2011, 156869. DOI: 10.1155/2011/156869. <https://doi.org/10.1155/2011/156869>
     - **Supports:** background. FieldTrip builds forward models for a given sensor set and leaves the layout choice to the user.
 - Tadel F, Baillet S, Mosher JC, Pantazis D, Leahy RM (2011). Brainstorm: a user-friendly application for MEG/EEG analysis. *Computational Intelligence and Neuroscience*, 2011, 879716. DOI: 10.1155/2011/879716. <https://doi.org/10.1155/2011/879716>
-    - **Supports:** the closest graphical analogue, and the general aim of an approachable EEG interface. Its stated aim is to connect researchers with established methods through a simple graphical interface. It has no layout search or comparison.
+    - **Supports:** giving EEG researchers access to established analysis and cortical source estimation methods through a graphical interface.
 
 ### Forward solvers and head-model builders
 
 - Akalin Acar Z, Makeig S (2010). Neuroelectromagnetic Forward Head Modeling Toolbox. *Journal of Neuroscience Methods*, 190(2), 258–270. DOI: 10.1016/j.jneumeth.2010.04.031. <https://doi.org/10.1016/j.jneumeth.2010.04.031>
-    - **Supports:** background. It builds realistic boundary and finite element head models for EEGLAB; Kappel et al. (2019) used it to evaluate ear-EEG configurations.
+    - **Supports:** building realistic head models and solving the forward problem with the boundary element method. The toolbox integrates with EEGLAB, and Kappel et al. (2019) used it to compute ear-EEG forward models.
 - Gramfort A, Papadopoulo T, Olivi E, Clerc M (2010). OpenMEEG: opensource software for quasistatic bioelectromagnetics. *BioMedical Engineering OnLine*, 9, 45. DOI: 10.1186/1475-925X-9-45. <https://doi.org/10.1186/1475-925X-9-45>
     - **Supports:** background. It is a boundary element forward solver, an alternative to the finite element method used here. It does not design layouts.
 - Medani T, Garcia-Prieto J, Tadel F, Antonakakis M, Erdbrügger T, Höltershinken M, et al. (2023). Brainstorm-DUNEuro: an integrated and user-friendly finite element method for modeling electromagnetic brain activity. *NeuroImage*, 267, 119851. DOI: 10.1016/j.neuroimage.2022.119851. <https://doi.org/10.1016/j.neuroimage.2022.119851>
-    - **Supports:** the closest analogue combining a graphical interface with a finite element forward model. It stops at the forward solution and has no layout search or scoring.
+    - **Supports:** making finite element head modelling and forward calculation available through a graphical interface and scripts.
 - Schrader S, Westhoff A, Piastra MC, Miinalainen T, Pursiainen S, Vorwerk J, et al. (2021). DUNEuro—a software toolbox for forward modeling in bioelectromagnetism. *PLOS ONE*, 16(6), e0252431. DOI: 10.1371/journal.pone.0252431. <https://doi.org/10.1371/journal.pone.0252431>
     - **Supports:** background. It is an open-source finite element forward engine and does not choose sensors.
 - Vorwerk J, Oostenveld R, Piastra MC, Magyari L, Wolters CH (2018). The FieldTrip-SimBio pipeline for EEG forward solutions. *BioMedical Engineering OnLine*, 17, 37. DOI: 10.1186/s12938-018-0463-y. <https://doi.org/10.1186/s12938-018-0463-y>
@@ -573,7 +572,7 @@ These tools analyse recorded data, compute forward models, simulate EEG, or desi
 - Aasted CM, Yücel MA, Cooper RJ, Dubb J, Tsuzuki D, Becerra L, et al. (2015). Anatomical guidance for functional near-infrared spectroscopy: AtlasViewer tutorial. *Neurophotonics*, 2(2), 020801. DOI: 10.1117/1.NPh.2.2.020801. <https://doi.org/10.1117/1.NPh.2.2.020801>
     - **Supports:** an fNIRS analogue of a layout design and evaluation interface. It estimates sensitivity to brain regions and evaluates placement variability, with manual design rather than search.
 - Brigadoi S, Salvagnin D, Fischetti M, Cooper RJ (2018). Array Designer: automated optimized array design for functional near-infrared spectroscopy. *Neurophotonics*, 5(3), 035010. DOI: 10.1117/1.NPh.5.3.035010. <https://doi.org/10.1117/1.NPh.5.3.035010>
-    - **Supports:** automated array search under hardware constraints, the strongest analogue in another modality. The authors describe manual optode placement as difficult, slow and subjective.
+    - **Supports:** an example of automated array design in fNIRS. The software selects optode locations subject to the constraints of the available hardware.
 - Haber I, Jackson A, Thielscher A, Hai A, Tononi G (2026). TI-Toolbox: an open-source software for temporal interference stimulation research. *Brain Stimulation*, 19(1), 103016. DOI: 10.1016/j.brs.2025.103016. <https://doi.org/10.1016/j.brs.2025.103016>
     - **Supports:** montage search on a SimNIBS model with a graphical interface, a command line and containerized deployment. It addresses stimulation, not EEG recording.
 - Huang Y, Thomas C, Datta A, Parra LC (2018). Optimized tDCS for targeting multiple brain regions: an integrated implementation. In: *2018 40th Annual International Conference of the IEEE Engineering in Medicine and Biology Society (EMBC)*, pp. 3545–3548. IEEE. DOI: 10.1109/EMBC.2018.8513034. <https://doi.org/10.1109/EMBC.2018.8513034>
@@ -581,7 +580,7 @@ These tools analyse recorded data, compute forward models, simulate EEG, or desi
 - Huang Y, Datta A, Bikson M, Parra LC (2019). Realistic volumetric-approach to simulate transcranial electric stimulation—ROAST—a fully automated open-source pipeline. *Journal of Neural Engineering*, 16(5), 056006. DOI: 10.1088/1741-2552/ab208d. <https://doi.org/10.1088/1741-2552/ab208d>
     - **Supports:** background. It is an automated finite element pipeline for stimulation, with no recording-layout design.
 - Willis JA, Wright CE, Zhu R, Ruan Y, Stallings J, Abrego AM, et al. (2026). Optimizing electrode placement and information capacity for local field potentials in cortex. *NeuroImage*, 327, 121747. DOI: 10.1016/j.neuroimage.2026.121747. <https://doi.org/10.1016/j.neuroimage.2026.121747>
-    - **Supports:** the closest analogue that optimizes electrode placement from finite element lead fields, for invasive electrodes. It uses a genetic algorithm that maximizes information capacity.
+    - **Supports:** an example of optimizing invasive electrode placement from finite element lead fields. Their genetic algorithm maximizes estimated information capacity.
 - Zimeo Morais GA, Balardin JB, Sato JR (2018). fNIRS Optodes' Location Decider (fOLD): a toolbox for probe arrangement guided by brain regions-of-interest. *Scientific Reports*, 8, 3341. DOI: 10.1038/s41598-018-21716-z. <https://doi.org/10.1038/s41598-018-21716-z>
     - **Supports:** choosing from a fixed set of named positions with a forward model, as EEGLayoutLab does with 10-05 names. It targets regions of interest rather than comparing against a whole-head reference.
 
@@ -591,12 +590,12 @@ These works support coordinate import, the exports, the delivery packages with c
 
 ### Data and coordinate standards
 
-- Appelhoff S, Sanderson M, Brooks T, van Vliet M, Quentin R, Holdgraf C, et al. (2019). MNE-BIDS: organizing electrophysiological data into the BIDS format and facilitating their analysis. *Journal of Open Source Software*, 4(44), 1896. DOI: 10.21105/joss.01896. <https://doi.org/10.21105/joss.01896>
-    - **Supports:** coordinate import from BIDS and the MNE-Python export; it is the reference implementation they align with.
+- Appelhoff S, Sanderson M, Brooks TL, van Vliet M, Quentin R, Holdgraf C, et al. (2019). MNE-BIDS: organizing electrophysiological data into the BIDS format and facilitating their analysis. *Journal of Open Source Software*, 4(44), 1896. DOI: 10.21105/joss.01896. <https://doi.org/10.21105/joss.01896>
+    - **Supports:** background on reading and writing BIDS data in the MNE ecosystem. The BIDS specification defines the coordinate sidecars.
 - Delorme A, Truong D, Martinez-Cancino R, Pernet C, Sivagnanam S, Yoshimoto K, et al. (2021). Tools for importing and evaluating BIDS-EEG formatted data. In: *2021 10th International IEEE/EMBS Conference on Neural Engineering (NER)*, pp. 210–213. IEEE. DOI: 10.1109/NER49283.2021.9441399. <https://doi.org/10.1109/NER49283.2021.9441399>
     - **Supports:** background on BIDS-EEG import in EEGLAB.
 - Gorgolewski KJ, Auer T, Calhoun VD, Craddock RC, Das S, Duff EP, et al. (2016). The brain imaging data structure, a format for organizing and describing outputs of neuroimaging experiments. *Scientific Data*, 3, 160044. DOI: 10.1038/sdata.2016.44. <https://doi.org/10.1038/sdata.2016.44>
-    - **Supports:** coordinate import. It defines BIDS.
+    - **Supports:** the original BIDS framework that EEG-BIDS extends.
 - Niso G, Gorgolewski KJ, Bock E, Brooks TL, Flandin G, Gramfort A, et al. (2018). MEG-BIDS, the brain imaging data structure extended to magnetoencephalography. *Scientific Data*, 5, 180110. DOI: 10.1038/sdata.2018.110. <https://doi.org/10.1038/sdata.2018.110>
     - **Supports:** coordinate import. It introduced the coordinate-system conventions later shared with EEG-BIDS.
 - Pernet CR, Appelhoff S, Gorgolewski KJ, Flandin G, Phillips C, Delorme A, Oostenveld R (2019). EEG-BIDS, an extension to the brain imaging data structure for electroencephalography. *Scientific Data*, 6, 103. DOI: 10.1038/s41597-019-0104-8. <https://doi.org/10.1038/s41597-019-0104-8>
@@ -605,15 +604,15 @@ These works support coordinate import, the exports, the delivery packages with c
 ### Reproducible practice and shared platforms
 
 - Barker M, Chue Hong NP, Katz DS, Lamprecht AL, Martinez-Ortiz C, Psomopoulos F, et al. (2022). Introducing the FAIR Principles for research software. *Scientific Data*, 9, 622. DOI: 10.1038/s41597-022-01710-x. <https://doi.org/10.1038/s41597-022-01710-x>
-    - **Supports:** open-source release, versioned identities and command-line parity with the web interface.
+    - **Supports:** persistent software identifiers, version metadata and documented reuse. Command-line parity with the web interface is an EEGLayoutLab design decision.
 - Delorme A, Truong D, Youn C, Sivagnanam S, Stirm C, Yoshimoto K, et al. (2022). NEMAR: an open access data, tools and compute resource operating on neuroelectromagnetic data. *Database*, 2022, baac096. DOI: 10.1093/database/baac096. <https://doi.org/10.1093/database/baac096>
     - **Supports:** an analogue of a web compute service with shared results for electrophysiology.
 - Gorgolewski KJ, Poldrack RA (2016). A practical guide for improving transparency and reproducibility in neuroimaging research. *PLoS Biology*, 14(7), e1002506. DOI: 10.1371/journal.pbio.1002506. <https://doi.org/10.1371/journal.pbio.1002506>
     - **Supports:** background on reproducible neuroimaging practice.
-- Halchenko Y, Meyer K, Poldrack B, Solanky D, Wagner A, Gors J, et al. (2021). DataLad: distributed system for joint management of code, data, and their relationship. *Journal of Open Source Software*, 6(63), 3262. DOI: 10.21105/joss.03262. <https://doi.org/10.21105/joss.03262>
+- Halchenko YO, Meyer K, Poldrack B, Solanky DS, Wagner AS, Gors J, et al. (2021). DataLad: distributed system for joint management of code, data, and their relationship. *Journal of Open Source Software*, 6(63), 3262. DOI: 10.21105/joss.03262. <https://doi.org/10.21105/joss.03262>
     - **Supports:** an analogue for delivery packages with checksums and recorded identities.
 - Hayashi S, Caron BA, Heinsfeld AS, Vinci-Booher S, McPherson B, Bullock DN, et al. (2024). brainlife.io: a decentralized and open-source cloud platform to support neuroscience research. *Nature Methods*, 21(5), 809–813. DOI: 10.1038/s41592-024-02237-2. <https://doi.org/10.1038/s41592-024-02237-2>
-    - **Supports:** an analogue of the web application with a persistent queue and a public library.
+    - **Supports:** an example of web-based scientific computing with shared data and automatically recorded provenance.
 - Lamprecht AL, Garcia L, Kuzak M, Martinez C, Arcila R, Martin Del Pico E, et al. (2020). Towards FAIR principles for research software. *Data Science*, 3(1), 37–59. DOI: 10.3233/DS-190026. <https://doi.org/10.3233/DS-190026>
     - **Supports:** background; it is the precursor to the FAIR principles for research software. [Published online in 2019; the issue is dated 2020.]
 - Markiewicz CJ, Gorgolewski KJ, Feingold F, Blair R, Halchenko YO, Miller E, et al. (2021). The OpenNeuro resource for sharing of neuroscience data. *eLife*, 10, e71774. DOI: 10.7554/eLife.71774. <https://doi.org/10.7554/eLife.71774>
@@ -638,12 +637,12 @@ These works relate to the structure of the interface: the five areas (Workspace,
 - Andersen E, O'Rourke E, Liu Y-E, Snider R, Lowdermilk J, Truong D, Cooper S, Popović Z (2012). The impact of tutorials on games of varying complexity. In: *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '12)*, pp. 59–68. New York, NY: ACM. DOI: 10.1145/2207676.2207687. <https://doi.org/10.1145/2207676.2207687>
     - **Supports:** keeping first-use guidance short. In a field study with more than 45,000 players, tutorials increased play time by up to 29 % in the most complex game.
     - **Limits:** tutorials did not significantly improve engagement in the two simpler games.
-- Carroll JM, Rosson MB (1987). Paradox of the active user. In: Carroll JM (ed.), *Interfacing Thought: Cognitive Aspects of Human-Computer Interaction*, pp. 80–111. Cambridge, MA: MIT Press. ISBN 978-0-262-03125-7. No DOI.
-    - **Supports:** task entries in the "Start here" panel and term hints shown while the user works. Users want to get work done and skip learning, even when some learning would help them later, and they read a new system through what they already know. [Pages from library records; the chapter was not available in full, and its content is known from summaries.]
-- Carroll JM, Smith-Kerker P, Ford J, Mazur-Rimetz S (1987). The Minimal Manual. *Human-Computer Interaction*, 3(2), 123–153. DOI: 10.1207/s15327051hci0302_2. <https://doi.org/10.1207/s15327051hci0302_2>
-    - **Supports:** short, task-first guidance with a link to the full chapter. A shorter manual that supports error recognition and recovery gave more efficient learning than a commercial manual in two experiments. [Other records give Smith-Kerker PL, Ford JR and Mazur-Rimetz SA.]
-- Carroll JM (1990). *The Nurnberg Funnel: Designing Minimalist Instruction for Practical Computer Skill*. Cambridge, MA: MIT Press. ISBN 978-0-262-03163-9. No DOI.
-    - **Supports:** minimalist instruction: starting from real tasks, with less reading. [Finding not re-read; subtitle as normally cited.]
+- Carroll JM, Rosson MB (1987). Paradox of the active user. In: Carroll JM (ed.), *Interfacing Thought: Cognitive Aspects of Human-Computer Interaction*, pp. 80–111. Cambridge, MA: MIT Press. ISBN 978-0-262-03125-7. <https://mitpress.mit.edu/9780262031257/interfacing-thought/>
+    - **Supports:** task entries in the "Start here" panel and term hints shown while the user works. The chapter describes how users focus on their current task and use what they already know to interpret a new system.
+- Carroll JM, Smith-Kerker PL, Ford JR, Mazur-Rimetz SA (1987). The Minimal Manual. *Human-Computer Interaction*, 3(2), 123–153. DOI: 10.1207/s15327051hci0302_2. <https://doi.org/10.1207/s15327051hci0302_2>
+    - **Supports:** short, task-first guidance with a link to the full chapter. A shorter manual that supports error recognition and recovery gave more efficient learning than a commercial manual in two experiments.
+- Carroll JM (1990). *The Nurnberg Funnel: Designing Minimalist Instruction for Practical Computer Skill*. Cambridge, MA: MIT Press. ISBN 978-0-262-03163-9. <https://mitpress.mit.edu/9780262031639/the-nurnberg-funnel/>
+    - **Supports:** minimalist instruction that starts with real tasks and teaches users to recover from errors.
 - Froehlich M, Kobiella C, Schmidt A, Alt F (2021). Is it better with onboarding? Improving first-time cryptocurrency app experiences. In: *Designing Interactive Systems Conference 2021 (DIS '21)*, pp. 78–89. New York, NY: ACM. DOI: 10.1145/3461778.3462047. <https://doi.org/10.1145/3461778.3462047>
     - **Supports:** first-use guidance for complex tools built on minimalist principles. Onboarding improved perceived usability for first-time users of feature-rich apps.
     - **Limits:** the samples were small (16 interviews and 16 evaluations), and only perceived usability was measured.
@@ -659,10 +658,10 @@ These works relate to the structure of the interface: the five areas (Workspace,
 - Grossman T, Fitzmaurice G, Attar R (2009). A survey of software learnability: metrics, methodologies and guidelines. In: *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '09)*, pp. 649–658. New York, NY: ACM. DOI: 10.1145/1518701.1518803. <https://doi.org/10.1145/1518701.1518803>
     - **Supports:** treating first-use learnability as a distinct quality that can be evaluated. A question-suggestion protocol found significantly more learnability problems than think-aloud.
 - Grossman T, Fitzmaurice G (2010). ToolClips: an investigation of contextual video assistance for functionality understanding. In: *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '10)*, pp. 1515–1524. New York, NY: ACM. DOI: 10.1145/1753326.1753552. <https://doi.org/10.1145/1753326.1753552>
-    - **Supports:** short help attached to an interface element, with a path to richer content. Users completed seven times as many unfamiliar tasks as with a commercial online help system.
-    - **Limits:** the help opened on hover in a desktop application, whereas the term hints open on click or key press.
+    - **Supports:** short help attached to an interface element, with a path to more detail. In the second study, users completed seven times as many unfamiliar tasks with ToolClips as with the application's standard online help.
+    - **Limits:** the study used a desktop application with help activated by hovering and expanded by clicking.
 - Horvitz E (1999). Principles of mixed-initiative user interfaces. In: *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '99)*, pp. 159–166. New York, NY: ACM Press. DOI: 10.1145/302979.303030. <https://doi.org/10.1145/302979.303030>
-    - **Supports:** a dismissible "Start here" panel that can be reopened. The paper sets out principles for combining automated assistance with direct manipulation. [Individual principles not re-read.]
+    - **Supports:** giving users direct control over when assistance starts and ends, a principle applied to the "Start here" panel.
 - Kelleher C, Pausch R (2005). Stencils-based tutorials: design and evaluation. In: *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '05)*, pp. 541–550. New York, NY: ACM. DOI: 10.1145/1054972.1055047. <https://doi.org/10.1145/1054972.1055047>
     - **Supports:** guidance placed in the interface. Overlays placed on the application let users finish a tutorial 26 % faster, with fewer errors.
     - **Limits:** in-context guidance improved completion, not learning.
@@ -672,21 +671,21 @@ These works relate to the structure of the interface: the five areas (Workspace,
 - Carroll JM, Carrithers C (1984). Training wheels in a user interface. *Communications of the ACM*, 27(8), 800–806. DOI: 10.1145/358198.358218. <https://doi.org/10.1145/358198.358218>
     - **Supports:** keeping advanced or irrelevant controls out of a new user's way. Blocking common error states gave substantially faster learning and better comprehension.
 - Findlater L, McGrenere J (2010). Beyond performance: feature awareness in personalized interfaces. *International Journal of Human-Computer Studies*, 68(3), 121–137. DOI: 10.1016/j.ijhcs.2009.10.002. <https://doi.org/10.1016/j.ijhcs.2009.10.002>
-    - **Limits:** reducing the visible feature set may lower users' awareness of the full feature set. [Finding not re-read; topic from the title.]
+    - **Limits:** studies of personalized menus found that making some controls easier to reach can reduce awareness of other features.
 - McGrenere J, Baecker RM, Booth KS (2002). An evaluation of a multiple interface design solution for bloated software. In: *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '02)*, pp. 164–170. New York, NY: ACM. DOI: 10.1145/503376.503406. <https://doi.org/10.1145/503376.503406>
-    - **Supports:** a reduced default view with the full view one action away, under the user's control. Users who could switch between a personal and a full interface navigated and learned better, and reported more satisfaction and control.
+    - **Supports:** letting users switch between a reduced view and a full view. In a word-processor field study, users reported easier navigation and learning, and more control with the switchable interface.
 - Nielsen J, Molich R (1990). Heuristic evaluation of user interfaces. In: *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '90)*, pp. 249–256. New York, NY: ACM. DOI: 10.1145/97243.97281. <https://doi.org/10.1145/97243.97281>
     - **Supports:** reviewing the interface against heuristics. Single evaluators found only 20–51 % of usability problems, while the combined results of three to five evaluators did well.
 - Nielsen J (1993). *Usability Engineering*. Boston, MA: Academic Press. ISBN 978-0-12-518406-9. DOI: 10.1016/C2009-0-21512-1. <https://doi.org/10.1016/C2009-0-21512-1>
     - **Supports:** usability heuristics and learnability as a usability attribute. [Finding not re-read; place of publication as normally cited.]
 - Nielsen J (1994). Enhancing the explanatory power of usability heuristics. In: *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '94)*, pp. 152–158. New York, NY: ACM. DOI: 10.1145/191666.191729. <https://doi.org/10.1145/191666.191729>
-    - **Supports:** the revised set of usability heuristics. [Finding not re-read; topic from the title.]
+    - **Supports:** the revised set of usability heuristics, derived from ratings of how well candidate heuristics explained 249 documented problems.
 - Pirolli P, Card S (1999). Information foraging. *Psychological Review*, 106(4), 643–675. DOI: 10.1037/0033-295X.106.4.643. <https://doi.org/10.1037/0033-295X.106.4.643>
-    - **Supports:** labels named after the user's goals. [Finding not re-read; topic from the title.]
+    - **Supports:** naming labels after users' goals. Information foraging theory describes how users judge the value of a path from nearby cues.
 - Shneiderman B (1996). The eyes have it: a task by data type taxonomy for information visualizations. In: *Proceedings 1996 IEEE Symposium on Visual Languages*, pp. 336–343. Los Alamitos, CA: IEEE Computer Society Press. DOI: 10.1109/VL.1996.545307. <https://doi.org/10.1109/VL.1996.545307>
-    - **Supports:** the order of the interface: an overview of layouts first, then a page per layout, then detail on demand. The paper proposes showing an overview before zooming, filtering and showing details on request. [Crossref gives no issue date, and OpenAlex wrongly gives 2002.]
+    - **Supports:** the order of the interface: an overview of layouts first, then a page per layout, then detail on demand. The paper proposes showing an overview before zooming, filtering and showing details on request.
 - Shneiderman B (2003). Promoting universal usability with multi-layer interface design. In: *Proceedings of the 2003 Conference on Universal Usability (CUU '03)*, pp. 1–8. New York, NY: ACM. DOI: 10.1145/957205.957206. <https://doi.org/10.1145/957205.957206>
-    - **Supports:** starting new users with a limited feature set, such as the collapsed task list. In multi-layer interfaces, users move to higher layers when they need to. [Crossref dates the record 2002, which is an error; the proceedings are from 2003.]
+    - **Supports:** starting new users with a limited feature set, such as the collapsed task list. In multi-layer interfaces, users move to higher layers when they need to.
 
 ### Worked examples and cognitive load
 
@@ -695,9 +694,9 @@ These works relate to the structure of the interface: the five areas (Workspace,
 - Kalyuga S, Ayres P, Chandler P, Sweller J (2003). The expertise reversal effect. *Educational Psychologist*, 38(1), 23–31. DOI: 10.1207/S15326985EP3801_4. <https://doi.org/10.1207/S15326985EP3801_4>
     - **Supports:** remembering when the "Start here" panel was dismissed. Techniques that help inexperienced learners can lose their effect or harm more experienced ones.
 - Mayer RE, Moreno R (2003). Nine ways to reduce cognitive load in multimedia learning. *Educational Psychologist*, 38(1), 43–52. DOI: 10.1207/S15326985EP3801_6. <https://doi.org/10.1207/S15326985EP3801_6>
-    - **Supports:** reducing extraneous material and introducing key terms early. The paper analyses five overload scenarios and ways to reduce load in each. [The individual methods were not re-read.]
+    - **Supports:** reducing extraneous material and teaching key concepts early. The paper reviews ways to reduce cognitive load in five multimedia learning scenarios.
 - Mayer RE (2020). *Multimedia Learning* (3rd ed.). Cambridge: Cambridge University Press. ISBN 978-1-107-18750-4. DOI: 10.1017/9781316941355. <https://doi.org/10.1017/9781316941355>
-    - **Supports:** background on multimedia learning principles. [Finding not re-read; bibliographic record checked in Crossref.]
+    - **Supports:** background on how people learn from words and pictures and how to design multimedia instruction.
 - Sweller J, Cooper GA (1985). The use of worked examples as a substitute for problem solving in learning algebra. *Cognition and Instruction*, 2(1), 59–89. DOI: 10.1207/s1532690xci0201_3. <https://doi.org/10.1207/s1532690xci0201_3>
     - **Supports:** a fully evaluated example layout as a starting point. Worked examples took much less time to process than conventional problems.
     - **Limits:** the benefit was specific to problems with the same structure.
@@ -706,8 +705,8 @@ These works relate to the structure of the interface: the five areas (Workspace,
 
 ### Jargon, definitions and help-seeking
 
-- Aleven V, Koedinger KR (2000). Limitations of student control: do students know when they need help? In: Gauthier G, Frasson C, VanLehn K (eds.), *Intelligent Tutoring Systems: 5th International Conference, ITS 2000 Montréal, Canada, June 19–23, 2000 Proceedings*, pp. 292–303. Berlin, Heidelberg: Springer. ISBN 978-3-540-67655-3. DOI: 10.1007/3-540-45108-0_33. <https://doi.org/10.1007/3-540-45108-0_33>
-    - **Limits:** learners may not use on-demand glossaries and hints when they would help. [Finding not re-read; topic from the title. The book appeared in Lecture Notes in Computer Science; the volume number, 1839, was not confirmed.]
+- Aleven V, Koedinger KR (2000). Limitations of student control: do students know when they need help? In: Gauthier G, Frasson C, VanLehn K (eds.), *Intelligent Tutoring Systems: 5th International Conference, ITS 2000 Montréal, Canada, June 19–23, 2000 Proceedings*, Lecture Notes in Computer Science, vol. 1839, pp. 292–303. Berlin, Heidelberg: Springer. ISBN 978-3-540-67655-3. DOI: 10.1007/3-540-45108-0_33. <https://doi.org/10.1007/3-540-45108-0_33>
+    - **Limits:** high-school students using a geometry tutor rarely opened its glossary and often waited to ask for a hint.
 - Aleven V, Stahl E, Schworm S, Fischer F, Wallace R (2003). Help seeking and help design in interactive learning environments. *Review of Educational Research*, 73(3), 277–320. DOI: 10.3102/00346543073003277. <https://doi.org/10.3102/00346543073003277>
     - **Limits:** effective help-seeking is associated with better learning, but learners do not use on-demand help effectively. Term hints that wait to be opened may go unused.
 - Bullock OM, Colón Amill D, Shulman HC, Dixon GN (2019). Jargon as a barrier to effective science communication: evidence from metacognition. *Public Understanding of Science*, 28(7), 845–853. DOI: 10.1177/0963662519865687. <https://doi.org/10.1177/0963662519865687>
@@ -720,11 +719,11 @@ These works relate to the structure of the interface: the five areas (Workspace,
 ### Accessibility of disclosure controls
 
 - Campbell A, Adams C, Bradley Montgomery R, Cooper M, Kirkpatrick A (eds.) (2023). *Web Content Accessibility Guidelines (WCAG) 2.2*. W3C Recommendation, 5 October 2023; updated 12 December 2024. <https://www.w3.org/TR/2024/REC-WCAG22-20241212/>
-    - **Supports:** term hints that open on click or key press and close with Escape. Success criterion 1.4.13 requires extra content shown on hover or focus to be dismissible, hoverable and persistent.
+    - **Supports:** keyboard operation under Success Criterion 2.1.1. Success Criterion 1.4.13 applies to content triggered by hover or focus and defines when that content must be dismissible, hoverable and persistent. The term hints open on activation.
 - Diggs J, Nurthen J, Cooper M, MacLeod C (eds.) (2023). *Accessible Rich Internet Applications (WAI-ARIA) 1.2*. W3C Recommendation, 6 June 2023. <https://www.w3.org/TR/2023/REC-wai-aria-1.2-20230606/>
-    - **Supports:** the term hint as a button with the `aria-expanded` state; the specification defines the roles and states it uses. [Definition wording not re-read.]
+    - **Supports:** the `aria-expanded` state on the term-hint button, which indicates whether the controlled content is open or closed.
 - Kirkpatrick A, O Connor J, Campbell A, Cooper M (eds.) (2018). *Web Content Accessibility Guidelines (WCAG) 2.1*. W3C Recommendation, 5 June 2018; republished 21 September 2023, 12 December 2024 and 6 May 2025. <https://www.w3.org/TR/2018/REC-WCAG21-20180605/>
-    - **Supports:** the accessibility requirements for content shown on hover or focus. [Whether success criterion 1.4.13 first appeared in this version was not re-checked.]
+    - **Supports:** the accessibility requirements for content shown on hover or focus. WCAG 2.1 introduced Success Criterion 1.4.13.
 - W3C Web Accessibility Initiative (n.d.). ARIA Authoring Practices Guide (APG): Disclosure (Show/Hide) Pattern. Web page, accessed 24 November 2026. <https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/>
     - **Supports:** the term hint control. A disclosure is a button with `aria-expanded` set to true when its content is shown and false when hidden; Enter or Space toggles it.
 
@@ -732,15 +731,16 @@ These works relate to the structure of the interface: the five areas (Workspace,
 
 - Bolchini D, Finkelstein A, Perrone V, Nagl S (2009). Better bioinformatics through usability analysis. *Bioinformatics*, 25(3), 406–412. DOI: 10.1093/bioinformatics/btn633. <https://doi.org/10.1093/bioinformatics/btn633>
     - **Supports:** attention to navigation structure. Usability evaluation of web bioinformatics resources found navigation and search problems that hinder users from finding what they need.
+- Desai R, Roudaia E, Sekuler A, Chan G, Orji R (2025). SANS TRACAS: design and evaluation of a cross-platform tool for conducting online EEG experiments. *International Journal of Human–Computer Interaction*, 41(18), 11493–11527. DOI: 10.1080/10447318.2024.2443268. <https://doi.org/10.1080/10447318.2024.2443268>
+    - **Supports:** an example of user evaluation for a browser-based EEG experiment tool. The study included 55 participants and follow-up interviews with 11 participants.
 - Lee BD (2018). Ten simple rules for documenting scientific software. *PLOS Computational Biology*, 14(12), e1006561. DOI: 10.1371/journal.pcbi.1006561. <https://doi.org/10.1371/journal.pcbi.1006561>
     - **Supports:** the example layout, the "Start here" panel as a quickstart, and links from the interface to the method chapters. Its rules include giving many examples and a quickstart guide.
 - List M, Ebert P, Albrecht F (2017). Ten simple rules for developing usable software in computational biology. *PLOS Computational Biology*, 13(1), e1005265. DOI: 10.1371/journal.pcbi.1005265. <https://doi.org/10.1371/journal.pcbi.1005265>
-    - **Supports:** exposing only the parameters a user must set and getting users started quickly. It argues that good usability is needed for a tool to be widely accepted.
+    - **Supports:** exposing the parameters users need to set and using documented defaults for the rest.
 - Macaulay C, Sloan D, Jiang X, Forbes P, Loynton S, Swedlow JR, Gregor P (2009). Usability and user-centered design in scientific software development. *IEEE Software*, 26(1), 96–102. DOI: 10.1109/MS.2009.27. <https://doi.org/10.1109/MS.2009.27>
     - **Supports:** user-centred design for scientific tools, from a case study of image-data software for cell biologists.
 - Mangul S, Mosqueiro T, Abdill RJ, Duong D, Mitchell K, Sarwal V, et al. (2019). Challenges and recommendations to improve the installability and archival stability of omics computational tools. *PLOS Biology*, 17(6), e3000333. DOI: 10.1371/journal.pbio.3000333. <https://doi.org/10.1371/journal.pbio.3000333>
-    - **Supports:** easy access to scientific tools. Of 98 tools tested, 51 % were easy to install and 28 % could not be installed, and easy installation was associated with more citations.
-    - **Limits:** the link between ease of installation and citations is correlational.
+    - **Supports:** easy access to scientific tools. Of 98 tools tested, 51 % installed within 15 minutes and 28 % did not install within two hours. Tools that installed had more citations per year than tools that failed to install in this observational study.
 - Pavelin K, Cham JA, de Matos P, Brooksbank C, Cameron G, Steinbeck C (2012). Bioinformatics meets user-centred design: a perspective. *PLoS Computational Biology*, 8(7), e1002554. DOI: 10.1371/journal.pcbi.1002554. <https://doi.org/10.1371/journal.pcbi.1002554>
     - **Supports:** user-centred design for scientific resources. Life scientists trust the data but often find the interfaces hard to use and navigate.
 - Taschuk M, Wilson G (2017). Ten simple rules for making research software more robust. *PLOS Computational Biology*, 13(4), e1005412. DOI: 10.1371/journal.pcbi.1005412. <https://doi.org/10.1371/journal.pcbi.1005412>
@@ -753,7 +753,9 @@ These are web pages, not journal articles. They are cited for software conventio
 ### Software documentation, code and data
 
 - BIDS contributors (n.d.). Electroencephalography. Brain Imaging Data Structure specification 1.11.2, modality-specific files. Web page. <https://bids-specification.readthedocs.io/en/stable/modality-specific-files/electroencephalography.html>
-    - **Supports:** coordinate import and export with `electrodes.tsv` and `coordsystem.json`: the first four electrode columns, the required coordinate-system file and the description required for an `Other` coordinate system. The data standard itself is described by Pernet et al. (2019).
+    - **Supports:** coordinate import and export with `electrodes.tsv` and `coordsystem.json`: the first four electrode columns, the required coordinate-system file and the description required for an `Other` coordinate system. The EEG extension is described by Pernet et al. (2019).
+- Bolding M (2026). EEG Simulator. Teaching tool for NBL 425/625, *Methods in Human Neuroimaging*. <https://mbolding.github.io/eegsim/index.html>
+    - **Supports:** an example of simulating cardiac interference in a teaching model. The simulator uses a four-shell spherical head and places heart, eye and muscle dipoles outside the skull.
 - FreeSurfer developers (n.d.). CorticalParcellation. FreeSurfer Wiki. Web page. <https://www.freesurfer.net/fswiki/CorticalParcellation>
     - **Supports:** the Desikan–Killiany cortical labels from which the six source regions (DK40) are grouped, with Desikan et al. (2006).
 - IXI dataset (n.d.). IXI Dataset. Brain Development. Web page; data licensed under CC BY-SA 3.0. <https://brain-development.org/ixi-dataset/>
@@ -793,11 +795,11 @@ The reviews behind this list report the following gaps. Each gap is limited to t
 
 - **No tool for restricted-region EEG layouts.** To our knowledge, as of November 2026, no published software or study searches or compares scalp EEG recording layouts confined to a scalp region and scores them against a whole-head reference under a finite element forward model. fNIRS and stimulation have such design tools (Brigadoi et al. 2018; Zimeo Morais et al. 2018; Saturnino, Siebner et al. 2019; Weise et al. 2025). Model-based channel selection, EEG simulation and forward models of artefacts do have precedents.
 - **No forward-model study of forehead-only, periorbital or multi-region hair-free arrays.** Forward-model work on restricted arrays covers ear-centred arrays (Kappel, Makeig & Kidmose 2019; Meiser et al. 2020; Meiser, Knoll & Bleichner 2024; Yarici et al. 2023). Cap comparisons for forehead sites come from sleep devices.
-- **No study trading density against coverage at a fixed channel count in a realistic finite element model**, other than Song et al. (2015), and none comparing full-head arrays with regionally confined arrays at equal channel count. No study quantifies the information lost from a whole-head to a region-confined array, or bounds interpolation accuracy outside the area covered by the electrodes.
+- **Coverage at a fixed channel count.** Song et al. (2015) studied how density and coverage affect source localization in a realistic head model. [Cai et al. (2025)](https://doi.org/10.1088/1741-2552/ada309) tested EEG interpolation from both sparse whole-head and partial-head samples using a three-shell spherical model in the EEG simulations. The narrower open question in this search is how coverage affects reconstruction at matched channel counts in a realistic finite element model.
 - **No study of ranking stability.** Studies of head-model and conductivity error report changes in absolute error. No study measures how stable the relative ranking of layouts is across heads or conductivities.
-- **No peer-reviewed definition of an LMMSE field reconstruction retention score.** The closest precedents are forward-model rank and resolution metrics (Molins et al. 2008; Hauk, Stenroos & Treder 2022). Related estimators and selection criteria are minimum-norm field mapping (Hämäläinen & Ilmoniemi 1994), rREST (Hu, Yao & Valdes-Sosa 2018), utility metrics for linear estimation (Bertrand 2018) and A-optimal design (Alexanderian et al. 2014). The exact formulation is this project's own construct. No peer-reviewed head-to-head comparison of minimum-norm and spline interpolation of EEG channels was found.
-- **No approximation guarantee for the local radius search.** Known guarantees cover greedy selection of submodular criteria (Nemhauser, Wolsey & Fisher 1978; Krause, Singh & Guestrin 2008), not a local search over continuous positions. No peer-reviewed EEG study was found that maximizes mutual information or Fisher information directly over continuous scalp positions.
+- **Related methods for field reconstruction.** The closest precedents for EEGLayoutLab's LMMSE retention score are forward-model rank and resolution metrics (Molins et al. 2008; Hauk, Stenroos & Treder 2022). Related estimators and selection criteria are minimum-norm field mapping (Hämäläinen & Ilmoniemi 1994), rREST (Hu, Yao & Valdes-Sosa 2018), utility metrics for linear estimation (Bertrand 2018) and A-optimal design (Alexanderian et al. 2014). [Cai et al. (2025)](https://doi.org/10.1088/1741-2552/ada309) compared a source-imaging method with spherical spline interpolation. EEGLayoutLab uses its own LMMSE score to rank layouts.
+- **Approximation guarantees.** Nemhauser, Wolsey & Fisher (1978) and Krause, Singh & Guestrin (2008) prove guarantees for particular submodular objectives. EEGLayoutLab searches a finite bank of scalp positions under radius and spacing constraints with a different objective. Its [layout search](method-details.md#local-layout-search) has no approximation guarantee.
 - **No benchmark of reference removal.** The case for comparing layouts in the reference-free space is theoretical (Geselowitz 1998) and based on simulation (Hu et al. 2018). No paper compares layout rankings with and without reference removal.
-- **No reusable cardiac-field map and no ECG scalp simulator.** No openly available scalp topography of the cardiac field on a 10-05 grid was found; Dirlich et al. (1997) measured it in nine subjects without giving a reusable map. No published simulator models ECG interference at the scalp through a head model; HArtMuT (Harmening et al. 2022) covers eye and muscle sources. No study quantifies how ECG or EOG interference changes localization or layout rankings.
-- **No measured dropout rate and no cross-device survey of hair and impedance.** No study reports how many channels typically drop out in 64-channel sessions; PREP (Bigdely-Shamlo et al. 2015) shows that bad channels are common but gives no rate. Evidence on how much hair raises dry-contact impedance is per device (Hua et al. 2019; Wang et al. 2024).
-- **Interface gaps.** No empirical usability study of EEG or neuroimaging web tools, or of electrode-layout software, was found. No peer-reviewed controlled study was found of "Start here" panels or checklists on a web application's home page, of product tours, of empty states, or of remembering that onboarding was dismissed. No study compares inline definitions with glossary pages or hover tooltips for expert scientific users; the jargon studies use lay readers. No peer-reviewed study compares the accessibility of hover tooltips and click disclosures for keyboard or screen-reader users. Evidence linking usability to the adoption of scientific tools is correlational (Mangul et al. 2019).
+- **Cardiac interference.** Dirlich et al. (1997) measured cardiac scalp potentials in nine subjects. Bolding (2026) includes cardiac interference in a spherical teaching model. The search found no reusable empirical cardiac map on the 10-05 grid or benchmark of how ECG or EOG interference changes layout rankings.
+- **Dropout and dry-contact impedance.** PREP (Bigdely-Shamlo et al. 2015) reports window-by-window counts of flagged channels in a 64-channel BioSemi recording. Those examples do not establish a session-level dropout rate across devices. Evidence about hair and dry-contact impedance is device-specific (Hua et al. 2019; Wang et al. 2024).
+- **Interface gaps.** Desai et al. (2025) evaluated an EEG experiment web application with participants. The search found no equivalent usability study of electrode-layout software. The cited work on onboarding and jargon addresses other settings, including mobile applications and lay readers. Direct comparisons of click disclosures, hover tooltips and glossary pages for EEG layout tasks remain open.

@@ -207,6 +207,10 @@
     "source": "记录的最小点距要求",
     "en": "Recorded minimum-spacing requirement"
   },
+  "exports_measured_spacing": {
+    "source": "实际最小中心距",
+    "en": "Measured minimum center-to-center distance"
+  },
   "exports_metrics": {
     "source": "原始指标与场景参考线对照",
     "en": "Saved metrics and scenario reference comparison"

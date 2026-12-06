@@ -214,7 +214,7 @@ def test_a_project_summary_says_whether_signal_simulation_takes_a_k_layout(tmp_p
     class Stand:
         root = '/unused'
 
-        async def get(self, id):
+        async def get(self, id, *, include_geometry=False):
             return records.get(id)
 
     async def bundle(root, value, python):

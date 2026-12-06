@@ -48,9 +48,9 @@
     <text x="14" y="47" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#18181B">编译网页并打开工作区</text>
     <rect x="14" y="60" width="218" height="48" rx="6" fill="#18181B" />
     <text x="22" y="79" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.8" fill="#93C5FD">$ (cd webapp &amp;&amp; npm ci &amp;&amp; npm run build)</text>
-    <text x="22" y="97" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.8" fill="#FAF9F5">$ .venv/bin/eeglayoutlab quickstart</text>
+    <text x="22" y="97" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.8" fill="#FAF9F5">$ .venv/bin/eeglayoutlab serve</text>
     <text x="14" y="129" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">自动打开浏览器 127.0.0.1 会话页。</text>
-    <text x="14" y="147" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">右上角任务队列角标显示 0 即就绪。</text>
+    <text x="14" y="147" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">右上角显示等待中的任务数。</text>
   </g>
   <path d="M 309 220 H 328 M 323 215 L 329 220 L 323 225" stroke="#2451D8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
   <path d="M 591 220 H 610 M 605 215 L 611 220 L 605 225" stroke="#2451D8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />

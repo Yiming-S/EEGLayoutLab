@@ -14,25 +14,24 @@ release attachment. The browser assets are part of the code checkout.
 
 ## Download and install
 
-Download `eeglayoutlab-data-v1.tar.gz` and `eeglayoutlab-data-v1.tar.gz.sha256` from [Release v0.2.0](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0) into `releases/` (directly in a browser, or with [GitHub CLI](https://cli.github.com/) below; no GitHub sign-in is required), then verify and install from the matching source checkout:
+Download `eeglayoutlab-data-v1.tar.gz` and `eeglayoutlab-data-v1.tar.gz.sha256` from [Release v0.2.0](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0) into `releases/`. Use a browser or run the HTTPS commands below from the matching source checkout. Both methods work without GitHub sign-in.
 
 ```sh
 mkdir -p releases
-gh release download v0.2.0 --repo Yiming-S/EEGLayoutLab \
-  --pattern eeglayoutlab-data-v1.tar.gz \
-  --pattern eeglayoutlab-data-v1.tar.gz.sha256 \
-  --dir releases
+eeglayoutlab_release=https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0
+curl -fL "$eeglayoutlab_release/eeglayoutlab-data-v1.tar.gz" -o releases/eeglayoutlab-data-v1.tar.gz
+curl -fL "$eeglayoutlab_release/eeglayoutlab-data-v1.tar.gz.sha256" -o releases/eeglayoutlab-data-v1.tar.gz.sha256
 (cd releases && shasum -a 256 -c eeglayoutlab-data-v1.tar.gz.sha256)
 python3 scripts/data_bundle.py install releases/eeglayoutlab-data-v1.tar.gz
 python3 scripts/data_bundle.py verify
 ```
 
-Use Python 3.10 or newer. Continue with the [source installation guide](../docs/source-installation.md)
+On Linux, `sha256sum -c` checks the same checksum file. Continue with the [source installation guide](../docs/source-installation.md)
 to install the computation environment and web dependencies.
 
 ## Local bundle tools
 
-Run these commands from the repository root using Python 3.10 or newer:
+Run these commands from the repository root with the Python version listed in the [source installation guide](../docs/source-installation.md#requirements):
 
 ```sh
 python3 scripts/data_bundle.py verify

@@ -4,7 +4,7 @@ EEG Layout Lab 是面向实验范式与头戴硬件研发的脑电电极布局�
 
 项目目前集中维护网页版。界面在浏览器中使用，由本地 Python 服务 `eeglayoutlab serve` 提供，计算由 Python／SimNIBS 工作进程完成。
 
-[English instructions](../README.md) · [完整安装手册](installation.zh-CN.md) · [完整使用手册（图文版）](user-manual.zh-CN.md) · [源码安装](source-installation.zh-CN.md) · [English User Manual](user-manual.md)
+[完整安装手册](installation.zh-CN.md) · [完整使用手册（图文版）](user-manual.zh-CN.md) · [源码安装](source-installation.zh-CN.md)
 
 ## 运行方式
 
@@ -13,7 +13,7 @@ EEG Layout Lab 是面向实验范式与头戴硬件研发的脑电电极布局�
 | 在线展示版 | 直接打开 | 从[展示站](https://eeglayout.org/)浏览布局、三维头模和已有结果。 |
 | 本机源码版 | 当前公开安装方式 | 按[源码安装说明](source-installation.zh-CN.md)安装，再在浏览器里计算自己的布局。 |
 | 本机 Conda 打包版 | 本地通道测试 | 打包维护者可按[安装手册](installation.zh-CN.md)使用本地通道安装。 |
-| 服务器网页版 | 冻结 | 使用旧版 Node 服务，冻结在标签 `node-host-freeze`，见[服务器部署准备说明（英文）](server-deployment.md)。 |
+| 服务器网页版 | 冻结 | 使用旧版 Node 服务，冻结在标签 `node-host-freeze`。 |
 
 Mac 桌面版已停止维护，桌面外壳和打包工具已从当前源码中移除。[v0.1.2 版本页](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.1.2)保留最后一个桌面版的发布记录。当前使用的基础数据包见 [v0.2.0 版本页](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0)。
 
@@ -42,14 +42,20 @@ Mac 桌面版已停止维护，桌面外壳和打包工具已从当前源码中�
 5. **研究结果**：总面积研究的结果，以及两个历史批次。
 6. **工作区 → 研究项目**：将布局、编辑结果和信号实验保存为独立快照，记录研究备注与参考条件。项目保存在工作区目录的 `projects/` 中，页面列出此工作区的全部项目，打开时不需要访问密钥。项目内的存档独立于计算队列，原始布局库仍共享。
 7. **项目交付**：下载包含原始结果、说明、对比参考条件、版本与校验值的完整交付包。
-8. **文档**：操作说明见应用内的“使用指南”。模型、指标和方法以文档章节为准（英文）：[模型与指标](model-and-metrics.md)、[方法细节](method-details.md)、[历史实验](historical-studies.md)和[验证范围](validation.md)。完整的参考文献按主题列在[参考文献](references.md)，每条都写出完整著录信息。应用内“建模与原理”页只列出这些章节的入口。
+8. **文档**：在应用里打开“使用指南”，或到[完整使用手册](user-manual.zh-CN.md)查看操作步骤和[评分指标说明](user-manual.zh-CN.md#核心评分指标)。
 
 右上角可切换简体中文和英语。“场景参考线 `τ`”（全头 64 导记作 `100%` 物理归一化刻度，内置轻便穿戴 `35%`、靶向脑区 `60%`、全脑高密 `85%` 快捷预设）仅用于更新现有评分的对照标尺，修改该值不会启动新计算。
 
 ## 开发与部署
 
-开发环境和启动命令见[源码安装说明](source-installation.zh-CN.md)。模块职责见[架构说明（英文）](architecture.md)，测试与验收要求见 [CONTRIBUTING（英文）](../CONTRIBUTING.md)。服务器上线所需的环境、访问配置和数据持久化工作见[部署准备说明（英文）](server-deployment.md)。
+开发环境和启动命令见[源码安装说明](source-installation.zh-CN.md)。安装后可按[安装手册](installation.zh-CN.md)运行计算自检。
 
 ## 版权与第三方材料
 
-本项目以非营利方式开发并免费提供，用于脑电研究、教育与科研协作。原创源代码及配套文档采用 [GNU 通用公共许可证第 3 版，仅限此版本（GPL-3.0-only）](../LICENSE)。该许可证允许商业使用；分发修改版时须遵守 GPL，包括提供对应源码的要求。第三方软件、头模及数据保留各自的许可条款，其中 Ernie 数据及其派生材料继续适用 CC BY-NC 4.0，详见[版权与第三方材料说明](../THIRD_PARTY_NOTICES.md)。
+本项目以非营利方式开发并免费提供，用于脑电研究、教育与科研协作。原创源代码及配套文档采用 [GNU 通用公共许可证第 3 版，仅限此版本（GPL-3.0-only）](../LICENSE)。该许可证允许商业使用。分发修改版时须遵守 GPL，包括提供对应源码的要求。第三方软件、头模及数据保留各自的许可条款。Ernie 数据来自 [SimNIBS 示例数据集 v4.1](https://github.com/simnibs/example-dataset/releases/tag/v4.1)，版权归 SimNIBS 开发者（2024 年），其派生材料同样遵循 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。
+
+## 致谢
+
+- David Degras-Valabregue, PhD
+- Yi Wang, PhD
+- Xi(Chase) Jiang, PhD

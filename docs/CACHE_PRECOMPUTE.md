@@ -1,8 +1,7 @@
 # Atlas source cache campaign
 
-This campaign warms the existing App cache through its normal local API and
-single-worker FIFO. It does not insert synthetic cache records, change scientific
-algorithms, alter thresholds, or bypass request limits.
+This campaign warmed the atlas source cache through the legacy local Node service's
+normal queue. The request plan and commands below document that campaign.
 
 ## Frozen coverage
 
@@ -27,7 +26,10 @@ smaller cross-region combinations. Previously completed exact matches are reused
 
 ## Run / resume
 
-Start the local App, then from the repository root:
+Use the legacy Node host to replay or resume this campaign. Its runner obtains a
+session from the health endpoint and uses the legacy community queue status. The
+current Python service opens a workspace session through its own launch flow.
+From the root of the legacy checkout:
 
 ```sh
 .runtime/simnibs-4.6.0/bin/python scripts/preflight_source_cache.py

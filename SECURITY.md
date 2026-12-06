@@ -2,7 +2,7 @@
 
 ## Local-First Security Model
 
-EEG Layout Lab runs on the user's own machine and binds its HTTP service exclusively to the IPv4 loopback address (`127.0.0.1`) on an ephemeral port. Every session generates fresh launch, cookie, and CSRF tokens, refuses cross-origin writes and non-loopback peers, never executes shell strings from client payloads, and verifies SHA-256 digests on all model data packages and research deliveries before loading them.
+EEG Layout Lab binds its local HTTP service to `127.0.0.1`. It chooses a free port by default and accepts an explicit `--port`. Every service start creates fresh launch, session and CSRF tokens. The service refuses cross-origin writes and non-loopback peers. Model package installation and delivery import check SHA-256 digests.
 
 Full details of the local access boundary, workspace file permissions (`0700` / `0600`), and dependency pinning are documented in [docs/security.md](docs/security.md).
 

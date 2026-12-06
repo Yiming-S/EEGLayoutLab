@@ -14,7 +14,7 @@ import { sourceKey } from '../lib/source-reception.ts';
 import catalog from '../lib/i18n/catalog.json' with { type: 'json' };
 import simulationCatalog from '../lib/i18n/simulation-catalog.json' with { type: 'json' };
 import researchWorkflowCatalog from '../lib/i18n/research-workflow-catalog.json' with { type: 'json' };
-import { METHOD_ENTRIES, METHOD_GROUPS, docsHref, movedSection } from '../lib/method-index.ts';
+import { METHOD_ENTRIES, METHOD_GROUPS, docsHref, methodEntryDoc, movedSection } from '../lib/method-index.ts';
 import { COPYRIGHT_NOTICE, copyrightHref, isCopyrightHash } from '../lib/copyright.ts';
 import { documentationHref, METHOD_CONTENTS } from '../lib/documentation.ts';
 import { USAGE_EXPLANATIONS, guideManualHrefs } from '../lib/usage-guide.ts';
@@ -70,16 +70,25 @@ void test('usage and methods are separate bilingual pages with preserved content
     assert.equal((guide.match(new RegExp('href="' + expectedGithub.installation.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"', 'g')) ?? []).length, 2);
     assert.ok(guide.includes('href="' + expectedGithub.sourceInstallation + '"'));
     assert.ok(guide.includes('href="' + expectedGithub.commandLine + '"'));
+    if (locale === 'zh-CN') assert.doesNotMatch(guide, /href="[^"]*\/docs\/command-line\.md/);
     assert.match(guide, locale === 'en' ? /Complete Illustrated User Manual/ : /完整图文使用手册/);
     assert.match(guide, locale === 'en' ? /Installation Manual/ : /完整安装手册/);
     const expectedLocal = guideManualHrefs(locale, 'local', false);
-    assert.equal(expectedLocal.userManual, locale === 'zh-CN' ? '/docs/user-manual.zh-CN/' : '/docs/user-manual/');
-    assert.equal(expectedLocal.installation, locale === 'zh-CN' ? '/docs/installation.zh-CN/' : '/docs/installation/');
+    assert.equal(expectedLocal.userManual, locale === 'zh-CN' ? '/docs/zh-CN/user-manual.zh-CN/' : '/docs/user-manual/');
+    assert.equal(expectedLocal.installation, locale === 'zh-CN' ? '/docs/zh-CN/installation.zh-CN/' : '/docs/installation/');
+    assert.equal(expectedLocal.commandLine, locale === 'zh-CN' ? '/docs/zh-CN/user-manual.zh-CN/#11-命令行全功能速查与自动化脚本示例' : '/docs/command-line/');
     assert.deepEqual(guideManualHrefs(locale, 'github', true), { ...expectedLocal, external: false });
     assert.ok(!guide.includes('id="retention-guide"'));
     assert.ok(!method.includes('id="usage-purpose"'));
-    for (const id of METHOD_ENTRIES.flatMap(entry => entry.ids)) assert.equal((method.match(new RegExp('id="' + id + '"', 'g')) ?? []).length, 1, id);
-    for (const [id] of METHOD_CONTENTS) assert.equal((method.match(new RegExp('id="' + id + '"', 'g')) ?? []).length, 1, id);
+    for (const entry of METHOD_ENTRIES) {
+      const count = methodEntryDoc(entry, locale) ? 1 : 0;
+      for (const id of entry.ids) assert.equal((method.match(new RegExp('id="' + id + '"', 'g')) ?? []).length, count, id);
+    }
+    for (const [id] of METHOD_CONTENTS) {
+      const group = METHOD_GROUPS.find(group => group.id === id);
+      const count = !group || group.entries.some(entry => methodEntryDoc(entry, locale)) ? 1 : 0;
+      assert.equal((method.match(new RegExp('id="' + id + '"', 'g')) ?? []).length, count, id);
+    }
     for (const match of guide.matchAll(/href="\/method#([^"&]+)"/g)) assert.ok(method.includes('id="' + match[1] + '"'), match[1]);
   }
 });
@@ -303,6 +312,19 @@ void test('the method index server-renders in English and links every chapter of
   for (const group of METHOD_GROUPS) assert.ok(html.includes('href="' + docsHref(group.page + '/', 'github') + '"'), group.page);
 });
 
+void test('the Chinese method index only links sections of the Chinese user manual', () => {
+  const Method = loadUI('app/method/page.tsx').default;
+  const html = render(Method, {}, 'zh-CN');
+  const links = Array.from(html.matchAll(/href="https:\/\/github\.com\/Yiming-S\/EEGLayoutLab\/blob\/main\/docs\/([^"]+)"/g), match => match[1]);
+  assert.ok(links.length > 0);
+  assert.ok(links.every(link => link.startsWith('user-manual.zh-CN.md#')), links);
+  for (const entry of METHOD_ENTRIES) {
+    const doc = methodEntryDoc(entry, 'zh-CN');
+    if (doc) assert.ok(html.includes('href="' + docsHref(doc, 'github') + '"'), doc);
+  }
+  assert.equal(methodEntryDoc(movedSection('#single-head-optimization'), 'zh-CN'), null);
+});
+
 void test('copyright footer and concise notice render the author, acknowledgments and third-party attribution', () => {
   const { SiteFooter } = loadUI('components/site-footer.tsx');
   const { CopyrightNotice } = loadUI('components/copyright-notice.tsx');
@@ -324,7 +346,9 @@ void test('copyright footer and concise notice render the author, acknowledgment
     assert.equal((notice.match(/Yiming Shen, PhD/g) ?? []).length, 1);
     assert.equal((notice.match(/Yi Wang, PhD/g) ?? []).length, 1);
     assert.match(notice, locale === 'en' ? />Author<\/h3><p[^>]*>Yiming Shen, PhD<\/p>/ : />作者<\/h3><p[^>]*>Yiming Shen, PhD<\/p>/);
-    assert.match(notice, locale === 'en' ? />Acknowledgments<\/h3><p[^>]*>Yi Wang, PhD<\/p>/ : />致谢<\/h3><p[^>]*>Yi Wang, PhD<\/p>/);
+    assert.match(notice, locale === 'en'
+      ? />Acknowledgments<\/h3><p[^>]*>David Degras-Valabregue, PhD<\/p><p[^>]*>Yi Wang, PhD<\/p><p[^>]*>Xi\(Chase\) Jiang, PhD<\/p>/
+      : />致谢<\/h3><p[^>]*>David Degras-Valabregue, PhD<\/p><p[^>]*>Yi Wang, PhD<\/p><p[^>]*>Xi\(Chase\) Jiang, PhD<\/p>/);
     assert.match(notice, locale === 'en'
       ? /EEG Layout Lab is a tool for designing EEG electrode layouts, simulating EEG signals, and comparing layout performance\./
       : /EEG Layout Lab 用于设计脑电电极布局、模拟脑电信号和比较布局性能。/);
@@ -409,9 +433,13 @@ void test('old method anchors point to the documentation chapter that replaced t
   // GitHub-style heading slugs, which the documentation site's slugify produces too.
   const slug = heading => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-');
   for (const entry of METHOD_ENTRIES) {
-    const [page, anchor] = entry.doc.split('/#');
-    const markdown = fs.readFileSync(path.join(root, '..', 'docs', page.replace(/\/$/, '') + '.md'), 'utf8');
-    if (anchor) assert.ok(markdown.split('\n').some(line => /^#{1,4} /.test(line) && slug(line.replace(/^#+ /, '')) === anchor), entry.doc);
+    for (const locale of ['en', 'zh-CN']) {
+      const doc = methodEntryDoc(entry, locale);
+      if (!doc) continue;
+      const [page, anchor] = doc.split('/#');
+      const markdown = fs.readFileSync(path.join(root, '..', 'docs', page.replace(/\/$/, '') + '.md'), 'utf8');
+      if (anchor) assert.ok(markdown.split('\n').some(line => /^#{1,4} /.test(line) && slug(line.replace(/^#+ /, '')) === anchor), doc);
+    }
   }
 });
 

@@ -2,7 +2,7 @@
 
 Open the [online showcase](https://eeglayout.org/) to view and download saved layouts. To calculate a new layout on your computer, follow the [source installation guide](source-installation.md).
 
-[简体中文完整安装手册](installation.zh-CN.md) · [User Manual](user-manual.md) · [Source Installation (for Contributors & SimNIBS FEM)](source-installation.md)
+[User Manual](user-manual.md) · [Source Installation (for Contributors & SimNIBS FEM)](source-installation.md)
 
 ## Start locally on Apple Silicon macOS
 
@@ -32,7 +32,7 @@ EEGLayoutLab provides three ways to explore or run calculations depending on whe
 | --- | --- | --- | --- |
 | **macOS** | Apple Silicon (`osx-arm64`, M1 / M2 / M3 / M4) | macOS 14 Sonoma or newer | Use native arm64 Miniforge or micromamba (not Intel x86_64 under Rosetta) |
 | **Linux** | 64-bit x86 (`linux-64`) | `glibc >= 2.28` (e.g., Ubuntu 22.04 / 24.04, Debian 12, RHEL 9) | Headless servers supported via `--no-browser` + SSH port forwarding |
-| **Windows** | WSL2 (`linux-64`) | Windows 11 + WSL2 Ubuntu 24.04 | Run the Linux 3-command install inside WSL2 (native `win-64` is not yet supported) |
+| **Windows** | WSL2 (`linux-64`), untested | Windows 11 + WSL2 Ubuntu 24.04 | Follow the Linux instructions in WSL2 |
 
 **User-writable environment rule (`exit 2` guard):** Always create the Conda environment under your own user account (for example `~/miniforge3/envs/eeglayoutlab`). Because EEGLayoutLab writes shared calculation caches under `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2`, installing into a read-only system `/opt` or shared multi-user prefix causes `eeglayoutlab serve` and `eeglayoutlab data compose` to exit immediately with status `2` and a clear prompt to create a user environment.
 
@@ -52,16 +52,16 @@ The following Conda launch steps assume the local channel and model mirror above
 
 1. **First run (`eeglayoutlab quickstart --from /path/to/model-mirror`):**
    - Verifies that the scientific root is writable and checks which model packages are already present.
-   - Displays the default download size (**`1.80 GB`** total: `base` `0.41 GB` + `scalp-node-table` `1.40 GB`), downloads with automatic HTTP `Range` resume if a connection drops, verifies every file's SHA-256 digest against [`data/packages.json`](../data/packages.json) and [`data/manifest.json`](../data/manifest.json), and hard-links the files into the environment (reusing any package previously downloaded to your user data store in under a second).
+   - Installs the default model files (about `1.80 GB`) if needed. The installer reuses matching packages from your data store and checks new files against the pinned manifests. It hard-links files into the scientific root on the same filesystem and copies them across filesystems.
    - Initializes your personal workspace directory at `~/eeglayoutlab-workspace` (`0700` permissions) and starts `eeglayoutlab serve` on a free loopback port (`127.0.0.1:<port>`).
-   - Automatically opens your default browser through a private one-time sign-in token so only your local browser session can submit tasks.
+   - Opens your default browser with the private launch token for this service run.
 2. **Subsequent runs:**
-   - Simply run `conda activate eeglayoutlab` followed by `eeglayoutlab quickstart`. Seeing that your data and workspace are already intact, it launches the browser in under a second.
+   - Run `conda activate eeglayoutlab` followed by `eeglayoutlab quickstart`. The launcher reuses model files already in place.
    - Keep the terminal window open while working; press **Control + C** to stop the service cleanly.
 
 ![Annotated Workspace home screen on first launch showing the five top-bar areas, connected task queue badge, language and theme switcher, and starting options](images/workspace-first-launch.svg)
 
-When the browser opens, confirm that the **Tasks / Queue** badge in the upper-right corner shows a green indicator and `0`. You are ready to design, import, compare, or simulate layouts (see the [User Manual](user-manual.md) for a complete walkthrough).
+The **Tasks / Queue** badge shows the number of waiting tasks after the app connects. It shows `0` when the queue is empty. See the [User Manual](user-manual.md) for layout design, import, comparison and simulation.
 
 ### Useful launch flags
 
@@ -78,7 +78,7 @@ eeglayoutlab quickstart --verify --from /path/to/model-mirror
 # Headless / remote SSH server: print the 127.0.0.1:<port>/open?token=... URL without launching a local browser
 eeglayoutlab serve ~/eeglayoutlab-workspace --no-browser
 
-# Read-only inspection mode: browse saved layouts, studies and projects while refusing new computations
+# Browse saved results with new calculations disabled
 eeglayoutlab serve ~/eeglayoutlab-workspace --cache-only
 ```
 
@@ -151,6 +151,6 @@ EEGLayoutLab separates your personal work, downloaded model archives, and enviro
 | Coordinate Import says `scalp-node-table` is required | Started with base data on an environment without SimNIBS | Run `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror --compose`, then click **Check data again** |
 | Queue reports waiting on an interrupted worker after a system crash or power loss | Stale worker lock from an unclean OS shutdown | Confirm no Python worker is still running, then launch once with `eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted` |
 | Workspace refused on external USB / network drive | Drive ignores POSIX `0700` permissions on `.eeglayoutlab/` | Place the workspace folder on your internal disk (e.g., `~/eeglayoutlab-workspace`) |
-| Large package download interrupted on unstable Wi-Fi | Network timeout during archive transfer | Repeat the same command with its mirror argument; HTTP mirrors supporting `Range` resume partial `.part` downloads |
+| Large package download interrupted on unstable Wi-Fi | Network timeout during archive transfer | The installer can resume during the same run if the HTTPS mirror supports `Range`. If the run exits, repeat the command with the same `--from` argument. Completed packages are reused. |
 
 Next step: continue to the [Complete User Manual](user-manual.md) to learn every workflow in the web interface and command line.

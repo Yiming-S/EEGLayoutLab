@@ -49,7 +49,10 @@ from eeglayoutlab.server.routes.library import (  # noqa: E402
 from eeglayoutlab.server.workspace import UserContext  # noqa: E402
 
 from .bundle_support import coordinate_fixture  # noqa: E402
-from .library_support import NODE_ANNOTATIONS, annotation, library_root, sha, write_annotation  # noqa: E402
+from .library_support import (  # noqa: E402
+    NODE_ANNOTATIONS, annotation, design_record, design_request, library_root, radius_result, sha, write_annotation,
+    write_cache,
+)
 from .service_support import PORT, TOKENS, asgi_request  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -351,13 +354,63 @@ def test_routes_never_write(base):
 
 # --- check-coordinate-bundles.mjs ---------------------------------------------------------------------------------
 
+def test_evaluation_geometry_uses_scored_points_and_an_unambiguous_search_area(tmp_path):
+    root = tmp_path / 'root'
+    provenance = library_root(root, 'python3')['provenance']
+    library = Library(str(root), runtime_config(str(root), 'python3', env={}))
+    request = design_request('Full layout from search')
+
+    def add_evaluation(cache, *, projected=False):
+        result = cache['result']
+        result['provenance'] = provenance
+        if projected:
+            result['projection_max_mm'] = 1
+            result['evaluated_xyz_mm'] = [[1, 0, 0], *request['design']['xyz_mm'][1:]]
+        else:
+            result['projection_max_mm'] = 0
+            result['evaluated_xyz_mm'] = request['design']['xyz_mm']
+        cache['result_sha256'] = jsjson.sha256_hex(result)
+
+    evaluation = design_record(root, request, change=add_evaluation)
+    projected = design_record(root, design_request('Projected layout'),
+                              change=lambda cache: add_evaluation(cache, projected=True))
+
+    def add_search(radius, area):
+        search = {'region_count': 2, 'radius_mm': radius, 'mode': 'whole_surface'}
+        _, key = library.radius.identity_for(search)
+        result = radius_result(search, provenance)
+        result['layout']['regionIndices'] = request['design']['region_indices']
+        result['geometry'].update(valid=True, union_area_cm2=area)
+        write_cache(root, key, search, result)
+
+    add_search(30, 32)
+    app = make(root, tmp_path / 'workspace')
+    before = snapshot(root)
+
+    def fetch(id):
+        status, body = get(app, f'{LIBRARY}/{id}')
+        assert status == 200
+        return body['record']
+
+    spacing = {'minimum_chord_distance_mm': 6}
+    original = library.get(evaluation)
+    assert original['geometry'] is None
+    assert fetch(evaluation) == {**original, 'geometry': {**spacing, 'union_area_cm2': 32}}
+    assert fetch(projected)['geometry'] == {'minimum_chord_distance_mm': 5}
+    assert snapshot(root) == before
+
+    add_search(35, 36)
+    assert fetch(evaluation) == {**original, 'geometry': spacing}
+
+
 def test_read_only_coordinate_bundle_endpoint_returns_a_matching_export_without_starting_a_worker(tmp_path,
                                                                                                   monkeypatch):
     """:80, through the route (the library half is in test_bundle.py): the record the library gives is packed with
     its source, and no interpreter is started although one is configured."""
     fx = coordinate_fixture(tmp_path / 'root')
 
-    def stub(self: Library, key: Any) -> Optional[dict]:  # the Node test's library: its own id only
+    def stub(self: Library, key: Any, *, include_geometry: bool = False) -> Optional[dict]:
+        assert include_geometry
         return fx['record'] if key == fx['id'] else None
 
     def started(*args: Any, **kwargs: Any) -> str:

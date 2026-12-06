@@ -1,6 +1,6 @@
 # conda-forge recipe for eeglayoutlab (draft)
 
-A rattler-build recipe (format v1) for the application installed from conda-forge (phase 3 of [design 0001](../../../docs/design/0001-local-first-architecture.md)). It installs the layout decided in [design 0002](../../../docs/design/0002-installed-scientific-root.md):
+A rattler-build recipe (format v1) for building EEGLayoutLab in a local Conda channel (phase 3 of [design 0001](../../../docs/design/0001-local-first-architecture.md)). It installs the layout decided in [design 0002](../../../docs/design/0002-installed-scientific-root.md):
 
 ```text
 $PREFIX/lib/python3.11/site-packages/eeglayoutlab/   the service, all 9 scientific CLI commands, examples & data CLI
@@ -11,7 +11,7 @@ $PREFIX/share/eeglayoutlab/root/                     the scientific root R
   webapp/public/  webapp/dist/client/                the interface, exported as static pages at build time
 ```
 
-`compact_eeg` exists only in R, never in `site-packages`. Node (`>=22.18`) is needed only at package build time to export the static interface and generate `THIRD_PARTY_WEB_LICENSES.txt`; it is not a run dependency. Model data is not in the package: `eeglayoutlab data install` fetches and verifies packages from `data/packages.json` into the user data directory and automatically hard-links them into R in an installed environment.
+`compact_eeg` is installed under R. The build uses Node to export the static interface and generate `THIRD_PARTY_WEB_LICENSES.txt`. Install model files from a separate mirror with `eeglayoutlab data install --from`. It verifies the packages against `data/packages.json` and places them in R using hard links where possible and verified copies otherwise.
 
 The recipe is not submitted yet. It builds the checkout it sits in (`source: path`); a submitted recipe takes the public release tarball and its SHA-256 after `cortech` is on conda-forge.
 
@@ -51,7 +51,7 @@ All code items required by [design 0002](../../../docs/design/0002-installed-sci
 4. **Deliveries (`Slice 2`).** Delivery exports read version metadata from `compact-eeg` and reference `configs/runtime/manifest-linux-64.json` when no managed SimNIBS runtime is present.
 5. **Environment identity rows (`Slice 3`, `U16`, `U17`).** Installed-form D, E, V2 and St identities include `environment:bin/python`, `environment:conda-meta/<name>.json` for the numerical closure only, and `METADATA` / `PKG-INFO` for `cortech`, `nibabel`, `numba`, `numpy`, `scipy` and `llvmlite`, verified against `<realpath(sys.prefix)>`.
 6. **Pure-Python scientific CLI & examples runner (`Slices 4–7 & 11–13`).** `design`, `export`, `evaluate`, `search`, `eeg-summary`, `prior`, `channels`, `pareto` and `examples run` all run in Python without Node.js; `examples run` writes to `./eeglayoutlab-examples` by default in an installed environment and refuses paths inside R (`U14`).
-7. **Data package index & auto-compose (`Slice 8`).** `R/data/packages.json` pins all 15 release packages; `eeglayoutlab data install` resolves dependencies, verifies manifest and `base` bundle digests, and automatically composes hard links into R in an installed environment.
+7. **Data package index & auto-compose (`Slice 8`).** `R/data/packages.json` lists 15 packages. `eeglayoutlab data install` resolves their dependencies, verifies manifests and `base` bundle digests, and places files in the installed root.
 8. **Bundled web license inventory (`Slice 9`).** `webapp/scripts/third-party-licenses.mjs` generates `THIRD_PARTY_WEB_LICENSES.txt` during `build.sh` for inclusion via `recipe.yaml`'s `license_file`, excluding build-only dependencies.
 
 ## Verification history (macOS arm64)

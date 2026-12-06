@@ -1,0 +1,23 @@
+INHERIT: mkdocs.yml
+site_description: 在头部模型上设计和比较脑电电极布局。
+site_dir: site/zh-CN
+
+theme:
+  language: zh
+
+plugins:
+  - search:
+      lang: [zh]
+
+nav:
+  - 入门指南: docs/getting-started.zh-CN.md
+  - 安装:
+      - 完整安装手册: docs/installation.zh-CN.md
+      - 源码安装说明: docs/source-installation.zh-CN.md
+  - 使用手册: docs/user-manual.zh-CN.md
+
+extra:
+  alternate:
+    - {name: English, lang: en, link: "../"}
+    - {name: 简体中文, lang: zh-CN, link: "./"}
+  version: null

@@ -1,6 +1,6 @@
 # Anonymous visitors and the computation queue
 
-This page describes the queue of the legacy Node host (`npm start`), which hosted deployments keep at the tag `node-host-freeze` until phase 4 of [design 0001](design/0001-local-first-architecture.md). The application's host is now the local Python service, `eeglayoutlab serve`, for one user: its queue belongs to the workspace (`<workspace>/.eeglayoutlab/queue.json`) and has no visitors, browser cookies, rate limits or library visibility ([not carried over](design/0001-phase-2-plan.md#not-carried-over)); [CONTRIBUTING](../CONTRIBUTING.md#the-local-service) describes it.
+This page describes the queue of the legacy Node host (`npm start`), which hosted deployments keep at the tag `node-host-freeze` until phase 4 of [design 0001](design/0001-local-first-architecture.md). The local Python service, `eeglayoutlab serve`, uses one queue per workspace (`<workspace>/.eeglayoutlab/queue.json`). It requires a [local session cookie](security.md) and omits the legacy host's visitor tracking, per-visitor rate limits and library moderation. [Local service setup](../CONTRIBUTING.md#the-local-service)
 
 The Node host runs without registration or sign-in. Scientific computation runs on the configured scientific checkout. A task receipt is owned by the browser that submitted it. Finished records are listed in the shared result library to every visitor; the operator can remove a record from it (see [Shared library visibility](#shared-library-visibility)).
 

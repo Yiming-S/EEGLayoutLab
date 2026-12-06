@@ -1,6 +1,6 @@
 # Data packages
 
-Model data is shipped as separate, versioned packages, each with a SHA-256 manifest ([design 0001](design/0001-local-first-architecture.md), decision 7). The code is in [`src/eeglayoutlab/data`](../src/eeglayoutlab/data); the commands are `eeglayoutlab data …`.
+Model data is organized into separate, versioned packages, each with a SHA-256 manifest ([design 0001](design/0001-local-first-architecture.md), decision 7). The package code is in [`src/eeglayoutlab/data`](../src/eeglayoutlab/data). Use `eeglayoutlab data` to manage packages.
 
 | Package | Kind | Contents |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ The archive is an uncompressed pax tar with the files in manifest order, fixed o
 
 Schema `eeglayoutlab-data-index/1`, checked in beside [`data/manifest.json`](../data/manifest.json). It pins the exact package versions, `accepts_code` constraints, `requires` dependencies, unpacked `total_size`, deterministic `archive_size`, `content_sha256`, `manifest_sha256` and download `urls` accepted by this code release:
 
-- **Default set (`eeglayoutlab data install` with no names).** Installs `base` (0.41 GB) and `scalp-node-table` (1.40 GB), 1.80 GB together. `base` suffices for examples 1, 2 and 4 (`eeglayoutlab examples run --skip-cross-head`) and any layout on the 10-05 candidate bank; `scalp-node-table` adds arbitrary scalp coordinate evaluation without a local SimNIBS FEM runtime.
+- **Default set (`eeglayoutlab data install` with no names).** Installs `base` (0.41 GB) and `scalp-node-table` (1.40 GB), about 1.80 GB together. The base package supports regional search and v1 signal simulation. Examples 1, 2 and 4 also evaluate coordinates, so use the table on Linux or the native SimNIBS runtime on macOS.
 - **Examples set (`--examples`).** Adds `head-ernie_xh` and the ten IXI heads of `examples/03-cross-head/heads.json` (13.34 GB across the 11 heads; 15.14 GB together with the default set) so example 3 runs too.
 - **Conductivity scenarios.** `scalp-node-table-skull_x0.5` and `scalp-node-table-skull_x2` (1.40 GB each) can be installed by name; resolving either brings in `base` and `scalp-node-table`.
 

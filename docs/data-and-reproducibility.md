@@ -12,20 +12,19 @@ The bundle is limited to the application inputs and supplied records. Installed 
 
 ## Install and verify
 
-Download `eeglayoutlab-data-v1.tar.gz` and `eeglayoutlab-data-v1.tar.gz.sha256` from [Release v0.2.0](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0) into `releases/` (directly in a browser, or with [GitHub CLI](https://cli.github.com/) below; no GitHub sign-in is required), then run from the matching source checkout:
+Download `eeglayoutlab-data-v1.tar.gz` and `eeglayoutlab-data-v1.tar.gz.sha256` from [Release v0.2.0](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0) into `releases/`. Use a browser or run the HTTPS commands below from the matching source checkout. Both methods work without GitHub sign-in.
 
 ```sh
 mkdir -p releases
-gh release download v0.2.0 --repo Yiming-S/EEGLayoutLab \
-  --pattern eeglayoutlab-data-v1.tar.gz \
-  --pattern eeglayoutlab-data-v1.tar.gz.sha256 \
-  --dir releases
+eeglayoutlab_release=https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0
+curl -fL "$eeglayoutlab_release/eeglayoutlab-data-v1.tar.gz" -o releases/eeglayoutlab-data-v1.tar.gz
+curl -fL "$eeglayoutlab_release/eeglayoutlab-data-v1.tar.gz.sha256" -o releases/eeglayoutlab-data-v1.tar.gz.sha256
 (cd releases && shasum -a 256 -c eeglayoutlab-data-v1.tar.gz.sha256)
 python3 scripts/data_bundle.py install releases/eeglayoutlab-data-v1.tar.gz
 python3 scripts/data_bundle.py verify
 ```
 
-Check the checksum before installing. Place both downloaded files in `releases/` before running the checksum and installer commands. The bundle tool operates on local files and uses only the Python standard library. An explicit `--root` can select another checkout. See the [source installation guide](source-installation.md) for the current Apple Silicon macOS and Linux setup.
+Check the checksum before installing. On Linux, `sha256sum -c` checks the same checksum file. The bundle tool operates on local files and uses only the Python standard library. An explicit `--root` can select another checkout. See the [source installation guide](source-installation.md) for the current Apple Silicon macOS and Linux setup.
 
 Installation uses the destination checkout's manifest as the trust baseline. The archive manifest must match it byte for byte. The installer rejects members outside the inventory, path traversal, links, mismatched content, and conflicting files already present at the destination. A mismatch should be resolved by obtaining the matching archive or selecting the appropriate code/data version; do not edit the manifest to make an unknown file pass.
 
@@ -46,7 +45,7 @@ The manifest determines the exported files. Export creates a local archive for t
 
 Current pointers under `results/v2/` identify exact files under frozen run and batch directories. The forward-bank loader also follows its report and run manifest to the source arrays. The native head loader reads the mesh location from [`ernie_fem_point_pilot.json`](../configs/ernie_fem_point_pilot.json), then finds the associated scalp mappings, vertices, and triangles.
 
-Keep these paths intact. The application currently resolves inputs relative to the checkout, not an arbitrary external data directory. Installing through the bundle tool recreates the expected layout without changing the scientific files.
+Keep these paths intact. The application reads inputs relative to its scientific root, which may be a checkout or a Conda installation. Installing through the bundle tool recreates the expected paths without changing the files.
 
 ## New records and cache behavior
 
@@ -66,7 +65,7 @@ Source attribution and data-specific terms are provided in [`data/SOURCES.md`](.
 
 ## Optional scenario tables and head packages
 
-Conductivity-scenario tables (`results/v2/scalp_node_table_scenarios/`) and head packages (`results/v2/heads/`) are generated outputs of `scripts/build_scalp_node_table.py` and `scripts/build_head_package.py`. They are not members of `data/manifest.json` or of the data bundle. They are shipped as separate [data packages](data-packages.md). Each records its own input hashes, code hashes and source terms in its manifest. A head package records the code hash of each build stage, so a package rebuilt after a code change has a new SHA256 and its table must be rebuilt. After the builder code last changed, the nominal table, both scenario tables and five head tables (`ernie_xh`, IXI002, IXI012, IXI013, IXI230) were rebuilt. Their `rows.npy` and `index.npz` matched the previous builds byte for byte. Only the recorded code hashes, build timings and, for heads, the package SHA256 and table ID changed. Each published table passes `build_scalp_node_table.py --verify`. Since 0.3.0 `--head` builds a head's table by source reciprocity (one solve per cortical source, checked per source and by 64 rows also solved as node loads) instead of a node load per table vertex; a table rebuilt that way has new row bytes (within 3.2e-13 relative of the node-load rows on `ixi230`) and so a new table ID, and none of the published tables was rebuilt. Builds run on the Mac; `charm` needs Rosetta 2 on Apple silicon and peaks at 34–38 GB (see [server deployment](server-deployment.md#building-head-packages)).
+Conductivity-scenario tables (`results/v2/scalp_node_table_scenarios/`) and head packages (`results/v2/heads/`) are outputs of `scripts/build_scalp_node_table.py` and `scripts/build_head_package.py`. Install them separately from the base bundle, using an indexed [data-package mirror](data-packages.md). Their manifests record input hashes, code hashes and source terms. A head package records the code hash of each build stage. A rebuild after a code change can change its SHA-256 and require a matching table. One compatibility check rebuilt the nominal table, both scenario tables and five head tables (`ernie_xh`, IXI002, IXI012, IXI013, IXI230). Their `rows.npy` and `index.npz` matched the previous builds byte for byte. Only the recorded code hashes, build timings and, for heads, the package SHA-256 and table ID changed. Since 0.3.0, `--head` builds a head's table by source reciprocity (one solve per cortical source, with 64 rows cross-checked by node loads). In the `ixi230` comparison this produced new row bytes within `3.2e-13` relative difference of the node-load rows. The indexed mirror retains the older table builds. On Apple Silicon, `charm` needs Rosetta 2 and used 34–38 GB in the documented run. [Build details](server-deployment.md#building-head-packages)
 
 A head package names its input folders by their paths under the repository root, read without following links: `data/external/heads/<id>/m2m_<id>` for a `charm` build and `data/external/simnibs4_examples/m2m_ernie` for the Ernie head. A folder kept elsewhere is linked there and recorded by the link's path, so `package.json`, and with it the package SHA256 and table ID, names no directory of the build machine. The builder refuses an input outside the root. Packages built before 2026-11-23 recorded where the Ernie link pointed, an absolute path in the maintainer's home directory; `ernie_xh` recorded its m2m folder and mesh the same way. All eleven packages were rebuilt with the fix. A builder change that leaves the stage computations alone lists the previous builder SHA256 in `SAME_STAGE_CODE`, so `charm` and the four stage arrays were reused; a from-scratch rebuild of IXI002 reproduced all four arrays byte for byte. Every table's `rows.npy` and `index.npz` matched the previous build byte for byte. Only the recorded paths, the code hashes of `build_head_package.py` and `design_evaluation.py`, build timings, the package SHA256 and the table ID changed.
 

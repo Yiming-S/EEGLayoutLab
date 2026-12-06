@@ -3,7 +3,7 @@
 Four examples run from input files to result files through the [Python command line](../docs/command-line.md) without needing Node.js. They use the same request checks, Python workers and scientific identity as the web application. `expected.json` holds their scores, and the runner compares a new run with them.
 
 ```bash
-# Quick first-calculation verification (examples 1, 2 and 4; needs only the base data package):
+# Quick first-calculation verification (examples 1, 2 and 4):
 .venv/bin/eeglayoutlab examples run --skip-cross-head
 
 # Full suite including the 11-head study (example 3):
@@ -29,7 +29,7 @@ Example 2 keeps 73 % of the reference field reconstruction. It keeps 21 % of the
 
 Example 3 gives the field retention of that layout across the eleven heads: median 0.730, with 10th to 90th percentile 0.705 to 0.769. The localization retention is median 0.369, with 10th to 90th percentile 0.320 to 0.429. These are empirical summaries of eleven cases, not confidence intervals.
 
-Example 4 places 8 electrodes, four in each ear region. It keeps 62.86 % of the reference field reconstruction and 19.11 % of the amplitude for the worst 10 % of sources. Its localization retention is 20.68 % in the search and 20.10 % when evaluated with seed 42, for the same reason as in example 2. The evaluation adds [session robustness](../docs/model-and-metrics.md#cross-session-robustness) under protocol `standard/2`: losing the worst single electrode keeps 58.93 %, and random removal of 2 of the 8 electrodes (16 of the reference's 64) gives a median of 55.68 %. Unequal electrode noise gives medians of 62.25 % (`s` = 0.5) and 60.45 % (`s` = 1.0). These are the 8-electrode search layout and robustness scores of the regression baseline, reproduced by the command line. With the scalp-node table installed, the result file also holds the cap re-placement scores; the runner does not compare them, so example 4 needs only `base`.
+Example 4 places 8 electrodes, four in each ear region. It keeps 62.86 % of the reference field reconstruction and 19.11 % of the amplitude for the worst 10 % of sources. Its localization retention is 20.68 % in the search and 20.10 % when evaluated with seed 42, for the same reason as in example 2. The evaluation adds [session robustness](../docs/model-and-metrics.md#cross-session-robustness) under protocol `standard/2`: losing the worst single electrode keeps 58.93 %, and random removal of 2 of the 8 electrodes (16 of the reference's 64) gives a median of 55.68 %. Unequal electrode noise gives medians of 62.25 % (`s` = 0.5) and 60.45 % (`s` = 1.0). These are the 8-electrode search layout and robustness scores of the regression baseline, reproduced by the command line. With the scalp-node table installed, the result file also holds the cap re-placement scores. The runner does not compare those scores. On the direct SimNIBS runtime, `base` suffices for example 4.
 
 ## Comparing runs
 

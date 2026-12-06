@@ -7,6 +7,7 @@ import type { SavedRecord } from '@/lib/local-library';
 import type { Locale } from '@/lib/i18n/core';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import {
+  areaCm2,
   exportRecordCoordinates,
   mm,
   recordElectrodeCount,
@@ -114,6 +115,11 @@ export function LayoutPairComparisonPanel({
           </label>
         )}
       </div>
+      {shown.some(record => record.dataset_id === 'design_evaluation' && record.geometry?.union_area_cm2 != null) && (
+        <p className="text-xs text-muted-foreground">
+          {tx('复评时，区域面积沿用匹配的搜索记录，最小点距按复评坐标计算。')}
+        </p>
+      )}
       <div className={cn('grid gap-4', rendered.length > 1 ? 'md:grid-cols-2' : 'max-w-xl')}>
         {rendered.map((card) => {
           const activeTarget = testTarget === card.slotKey;
@@ -141,9 +147,7 @@ export function LayoutPairComparisonPanel({
                   </span>
                   <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground tabular-nums">
                     <span>
-                      {card.record.geometry
-                        ? `${card.record.geometry.union_area_cm2.toFixed(1)} cm²`
-                        : tx('未提供')}
+                      {tx(areaCm2(card.record.geometry?.union_area_cm2))}
                     </span>
                     <span>·</span>
                     <span>

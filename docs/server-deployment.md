@@ -1,8 +1,8 @@
 # Server deployment preparation
 
-This guide describes the legacy Node host (`npm start`), which hosted deployments keep at the tag `node-host-freeze` until phase 4 of [design 0001](design/0001-local-first-architecture.md); the application itself now runs locally as `eeglayoutlab serve` ([source installation](source-installation.md)), and the interface after that tag no longer opens the Node host's research projects. The Node host includes project archives, research workflow metadata, scientific delivery bundles, explicit proxy policy, operational monitoring, durable maintenance and recovery tools. These require acceptance on the target platform. **The application has not been deployed publicly.** The target server's operating system, runtime, access policy and public URL are still to be confirmed.
+This guide describes deployment of the legacy Node host (`npm start`) at the tag `node-host-freeze`, as set out in phase 4 of [design 0001](design/0001-local-first-architecture.md). The current application runs locally with `eeglayoutlab serve` and uses workspace projects. The public [showcase](showcase.md) is a separate static build. To host the computing service, first qualify the target platform, runtime and access policy. [Source installation](source-installation.md)
 
-The full application supports browsing, new layout calculations, editing/import, comparisons, reception simulations and downloads. This guide covers server installation, domains, HTTPS, process supervision and backups. Local browser development uses the macOS scientific runtime. A Linux x86_64 server uses the [Linux runtime](source-installation.md#linux-x86_64), which has no SimNIBS and computes from published scalp-node tables.
+The full application supports browsing, new layout calculations, editing/import, comparisons, reception simulations and downloads. This guide covers server installation, domains, HTTPS, process supervision and backups. Local browser development uses the macOS scientific runtime. The [Linux x86_64 runtime](source-installation.md#linux-x86_64) uses precomputed scalp-node tables supplied through a model-data mirror for coordinate evaluation.
 
 ## Deployment shape
 
@@ -16,7 +16,7 @@ Use a dedicated subdomain and link to it from an existing website. APIs and mode
 
 ## Configuration and proxy contract
 
-Copy [`configs/deploy/server.env.example`](../configs/deploy/server.env.example) to a private path outside the checkout. Set the host's actual paths and load the file explicitly; `npm start` does not read this file automatically:
+Run the following from the deployment checkout at `node-host-freeze`. Copy [`configs/deploy/server.env.example`](../configs/deploy/server.env.example) to a private path outside the checkout, set the host paths, and load the file explicitly:
 
 ```sh
 cd webapp

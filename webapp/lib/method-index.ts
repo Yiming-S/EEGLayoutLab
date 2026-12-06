@@ -3,6 +3,8 @@
  * repository's documentation (docs/). Each entry names a chapter and the
  * anchors the page used to have, so older links land on a pointer to it.
  */
+import type { Locale } from './i18n/core.ts';
+
 export type MethodEntry = { ids: readonly string[]; title: string; doc: string };
 export type MethodGroup = { id: string; title: string; text: string; page: string; entries: readonly MethodEntry[] };
 
@@ -50,8 +52,34 @@ export const METHOD_ENTRIES = METHOD_GROUPS.flatMap(group => group.entries);
 /** The chapter an old method-page anchor now lives in. */
 export const movedSection = (hash: string) => METHOD_ENTRIES.find(entry => entry.ids.includes(hash.replace(/^#/, '')));
 
+const CHINESE_METHOD_SECTIONS: Partial<Record<string, string>> = {
+  'retention-guide': '核心评分指标',
+  'retention-field': '核心评分指标',
+  'retention-sensitivity': '核心评分指标',
+  'retention-localization': '核心评分指标',
+  'retention-ar': '核心评分指标',
+  'retention-geometry': '5-局部区域布局优化设计布局--区域设计design',
+  'model-terms': '布置范围模式与九大预设区域代码',
+  'retention-reading': '核心评分指标',
+  'simulation-model': '8-皮层信号接收仿真分析--信号仿真reception',
+  'simulation-comparison': '方案对比分析--方案对比decision',
+  'local-compute': '5-局部区域布局优化设计布局--区域设计design',
+  'electrode-editor': '电极编辑布局--电极编辑electrodes',
+  'design-decision': '坐标导入布局--坐标导入coordinates',
+  'source-field-interaction': '8-皮层信号接收仿真分析--信号仿真reception',
+  'anatomical-display': '布局列表library与布局详情页layout',
+};
+
+/** Only link a Chinese section when the manual covers the topic. */
+export function methodEntryDoc(entry: MethodEntry, locale: Locale): string | null {
+  if (locale === 'en') return entry.doc;
+  const section = CHINESE_METHOD_SECTIONS[entry.ids[0]];
+  return section ? `user-manual.zh-CN/#${section}` : null;
+}
+
 export type DocsSite = 'local' | 'github';
 const GITHUB_DOCS = 'https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/';
+export const docsRoot = (locale: Locale) => locale === 'zh-CN' ? '/docs/zh-CN/' : '/docs/';
 /**
  * A chapter on the documentation site the local service serves under /docs/,
  * else the Markdown on GitHub (same headings, so the same anchors).
@@ -59,5 +87,7 @@ const GITHUB_DOCS = 'https://github.com/Yiming-S/EEGLayoutLab/blob/main/docs/';
 export function docsHref(doc: string, site: DocsSite) {
   const [page, anchor = ''] = doc.split('/#');
   const name = page.replace(/\/$/, '');
-  return site === 'local' ? `/docs/${name}/${anchor ? '#' + anchor : ''}` : `${GITHUB_DOCS}${name}.md${anchor ? '#' + anchor : ''}`;
+  const fragment = anchor ? '#' + anchor : '';
+  const locale = name.endsWith('.zh-CN') ? 'zh-CN' : 'en';
+  return site === 'local' ? `${docsRoot(locale)}${name}/${fragment}` : `${GITHUB_DOCS}${name}.md${fragment}`;
 }

@@ -627,11 +627,11 @@ class ProjectStore:
 
 # --- Service -----------------------------------------------------------------------------------------------------
 
-async def _call(function: Callable, *args: Any) -> Any:
+async def _call(function: Callable, *args: Any, **kwargs: Any) -> Any:
     """A dependency's method: a coroutine function on the loop, a blocking one in a worker thread."""
     if inspect.iscoroutinefunction(function):
-        return await function(*args)
-    result = await asyncio.to_thread(function, *args)
+        return await function(*args, **kwargs)
+    result = await asyncio.to_thread(function, *args, **kwargs)
     return await result if inspect.isawaitable(result) else result
 
 
@@ -757,7 +757,7 @@ class ProjectService:
         attachment(input)
         kind = input['kind']
         if kind == 'layout':
-            record = await _call(self.library.get, input['record_id'])
+            record = await _call(self.library.get, input['record_id'], include_geometry=True)
             if (not same(_optional(record, 'status'), 'completed') or not truthy(_get(record, 'layout'))):
                 raise ProjectError(CHOOSE_LAYOUT, 404)
             payload = await _call(self.bundle, self.root, record, self.python)

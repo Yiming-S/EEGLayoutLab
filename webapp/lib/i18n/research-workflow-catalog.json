@@ -1921,6 +1921,10 @@
     "source": "同尺度等距方位投影（鼻尖朝上，圆为NAS–LPA–RPA基准平面），直观对照两套方案的区域覆盖与电极疏密。",
     "en": "Same-scale azimuthal equidistant projection (nose up; circle marks the NAS–LPA–RPA landmark plane) comparing regional coverage and electrode density."
   },
+  "workflow_evaluated_layout_geometry": {
+    "source": "复评时，区域面积沿用匹配的搜索记录，最小点距按复评坐标计算。",
+    "en": "For a re-evaluated layout, the region area comes from the matching search. Minimum spacing is measured from the evaluated coordinates."
+  },
   "workflow_443": {
     "source": "设为偏移测试对象",
     "en": "Select for offset test"

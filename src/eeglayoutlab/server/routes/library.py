@@ -153,7 +153,7 @@ class LibraryRoutes:
         return json_response(200, listed)
 
     def record(self, request: Request, id: str) -> Response:
-        record = self.library().get(id)
+        record = self.library().get(id, include_geometry=True)
         if record is None:
             return error_response(404, NO_RECORD)
         annotation = self.annotation(request, record.get('id'))
@@ -165,7 +165,7 @@ class LibraryRoutes:
         from ...jobs.bundle import experiment_bundle
 
         library = self.library()
-        record = library.get(id)
+        record = library.get(id, include_geometry=True)
         if record is None:
             return error_response(404, NO_BUNDLE_RECORD)
         bundle = experiment_bundle(library.root, record, self.runtime().python)

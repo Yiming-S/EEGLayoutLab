@@ -16,7 +16,8 @@ export type SavedSummary = {
   spacing_mm: number;
   finished_at?: string;
   metrics: ComputeResult['metrics'];
-  geometry: ComputeResult['geometry'];
+  /** A coordinate evaluation can have measured spacing without a known search area. */
+  geometry: Partial<NonNullable<ComputeResult['geometry']>> | null | undefined;
   /** Saved coordinate evaluations outside the default protocol (absent for the default). */
   evaluation_condition?: EvaluationCondition;
   /** Saved coordinate evaluations that also ran the session-robustness protocol. */

@@ -25,7 +25,7 @@ const STEPS = [
 
 export default function GuidePage() {
   const { tx, locale } = useLanguage();
-  const site = useDocsSite();
+  const site = useDocsSite(locale);
   const manuals = guideManualHrefs(locale, site, SHOWCASE);
   const external = manuals.external ? { target: '_blank', rel: 'noreferrer' } : {};
   const [ar, setAR] = useState(90);

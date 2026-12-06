@@ -2,9 +2,9 @@
 
 本说明用于在本机运行和开发目前维护的网页版。界面在浏览器中打开，本地 Python 服务（`eeglayoutlab serve`）及其 Python／SimNIBS 计算进程运行在同一台电脑上。
 
-[English source installation](source-installation.md) · [完整安装手册](installation.zh-CN.md) · [完整使用手册（图文版）](user-manual.zh-CN.md)
+[完整安装手册](installation.zh-CN.md) · [完整使用手册（图文版）](user-manual.zh-CN.md)
 
-本指南先介绍 **Apple Silicon macOS** 的安装流程。**Linux x86_64** 有一套不含 SimNIBS 的计算环境，依靠已安装的头皮节点表计算，见文末[Linux x86_64](#linux-x86_64)。**Windows** 暂不支持原生安装，请使用 WSL2（尚未测试）。服务器部署使用旧版 Node 服务，已冻结在标签 `node-host-freeze`，见[服务器部署准备说明（英文）](server-deployment.md)。
+本指南先介绍 **Apple Silicon macOS** 的安装流程。**Linux x86_64** 依靠头皮节点表计算，见文末的 [Linux 安装步骤](#linux-x86_64)。**Windows** 暂不支持原生安装，请使用 WSL2（尚未测试）。旧版服务器服务冻结在标签 `node-host-freeze`。
 
 ## 准备条件
 
@@ -12,10 +12,10 @@
 - Node.js **22.18.0 或更新版本**，以及 npm，用于构建界面。
 - 任意系统自带的 **Python 3.9 或更新版本**（`python3`），用于运行一键初始化脚本 `scripts/setup_local.py`。**无需单独安装 Python 3.11 或 `gh`**：脚本会自动准备固定版本的 **Python 3.11** 计算环境（见[运行环境清单](../configs/runtime/manifest.json)），并直接复用该解释器创建隔离的 `.venv` 服务环境。
 - Apple Silicon 版本的 Miniforge 或其他原生 Conda。初始化脚本会检测常见安装路径，无需提前激活环境。
-- Git 和 Apple 命令行工具（可选安装 [GitHub 命令行工具](https://cli.github.com/) `gh` 用于命令行下载发布附件）。
+- Git 和 Apple 命令行工具。
 - 安装依赖时需要联网。
 
-使用上述工具的原生 Apple Silicon 版本，不通过 Rosetta 运行。运行环境本身保持原生；只有用 `charm` 构建头模包时，还需安装 Rosetta 2 来运行 SimNIBS 自带的 x86_64 工具（见 [server deployment](server-deployment.md#building-head-packages)）。
+请使用上述工具的原生 Apple Silicon 版本。用 `charm` [构建个人头模](user-manual.zh-CN.md#由-mri-构建个人头模robustness)时，还需安装 Rosetta 2 来运行 SimNIBS 自带的 x86_64 工具。
 
 ### 安装并检查 Miniforge 与 Node.js
 
@@ -46,7 +46,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-重复运行 `python3 scripts/setup_local.py` 会跳过已完成的步骤；`--plan` 只预览，不修改文件。公开的 `v0.2.0` 基础压缩包支持上述 Mac 路线。完整的模块化节点表和头模包尚未全部公开上传；[Linux 安装](#linux-x86_64)和[完整 SoftwareX 复现](reproduce-softwarex.md)需要维护者提供的模型镜像。完整复现会运行四个示例，包括十一套头模。
+重复运行 `python3 scripts/setup_local.py` 会跳过已完成的步骤。加 `--plan` 可以预览执行计划。公开的 `v0.2.0` 基础压缩包支持上述 Mac 路线。[Linux 安装](#linux-x86_64)和[复现论文中的四个示例](installation.zh-CN.md#复现论文中的四个示例)需要维护者提供的模型镜像。
 
 ## 分步手动安装（参考）
 
@@ -65,16 +65,15 @@ cd EEGLayoutLab
 
 ### 2. 安装模型数据
 
-从 [v0.2.0 版本页面](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0)将匹配的 `eeglayoutlab-data-v1.tar.gz`（压缩包约 282.5 MiB，展开 387.41 MiB）及 `eeglayoutlab-data-v1.tar.gz.sha256` 下载到 `releases/` 目录（无需登录 GitHub，可直接用浏览器下载或用下方 `gh` 命令获取）。数据包与源码分别安装。
+从 [v0.2.0 版本页面](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0)下载 `eeglayoutlab-data-v1.tar.gz`（压缩包约 282.5 MiB，展开 387.41 MiB）和 `eeglayoutlab-data-v1.tar.gz.sha256`，放到 `releases/` 目录。用浏览器或下方的 HTTPS 命令下载，均无需登录 GitHub。
 
 在仓库根目录下载（若使用 `gh`）并校验数据包：
 
 ```sh
 mkdir -p releases
-gh release download v0.2.0 --repo Yiming-S/EEGLayoutLab \
-  --pattern eeglayoutlab-data-v1.tar.gz \
-  --pattern eeglayoutlab-data-v1.tar.gz.sha256 \
-  --dir releases
+eeglayoutlab_release=https://github.com/Yiming-S/EEGLayoutLab/releases/download/v0.2.0
+curl -fL "$eeglayoutlab_release/eeglayoutlab-data-v1.tar.gz" -o releases/eeglayoutlab-data-v1.tar.gz
+curl -fL "$eeglayoutlab_release/eeglayoutlab-data-v1.tar.gz.sha256" -o releases/eeglayoutlab-data-v1.tar.gz.sha256
 (cd releases && shasum -a 256 -c eeglayoutlab-data-v1.tar.gz.sha256)
 ```
 
@@ -110,7 +109,7 @@ python3 scripts/bootstrap_runtime.py --execute
 
 ![终端安装各步骤成功输出检查点示意图：数据包校验、真机计算自检与本地工作区启动](images/install-terminal-checkpoints.zh-CN.svg)
 
-服务会打印地址 `http://127.0.0.1:<端口>/open?token=…`，并在就绪后用浏览器打开它。请使用这个页面：该地址负责让浏览器登录本地服务，而且每次启动的端口都不同，所以书签或手动输入的地址无法打开应用。使用期间保持终端运行；结束使用时，在终端按 **Control + C** 停止服务。
+服务就绪后，会在终端打印 `http://127.0.0.1:<端口>/open?token=…` 并在浏览器中打开。请用本次启动地址登录。默认每次启动都会选一个空闲端口。使用期间保持终端运行，结束时按 **Control + C** 停止服务。
 
 若要一次性验证科学计算环境与模型数据均已就绪（在 M 系列 Mac 上约 25–45 秒，参考机实测 26 秒），可在另一终端窗口运行示例 1、2、4：
 
@@ -118,7 +117,7 @@ python3 scripts/bootstrap_runtime.py --execute
 .venv/bin/eeglayoutlab examples run --skip-cross-head
 ```
 
-首次打开浏览器页面后，确认右上角**任务 / 队列**显示 `0`（已连接本地服务）即可开始使用：
+浏览器连上本地服务后，右上角的**任务 / 队列**会显示等待中的任务数。队列为空时显示 `0`。
 
 ![首次打开浏览器工作区中文界面标注图：顶栏五大板块、任务队列连接状态、语言与主题切换以及三个起点入口](images/workspace-first-launch.zh-CN.svg)
 
@@ -131,7 +130,7 @@ cd EEGLayoutLab
 .venv/bin/eeglayoutlab serve ~/eeglayoutlab-workspace
 ```
 
-命令会在浏览器中打开应用。不需要每次重新安装数据和依赖；更新源码后，重新构建一次界面（`cd webapp && npm run build`）。上一次运行留下的标签页无法连接新的服务，页面会提示重新运行命令，命令会打开新的页面；服务运行时再次运行命令，会打开正在运行的实例。命令的其他选项，以及界面开发用的 `npm run dev`，见 [CONTRIBUTING（英文）](../CONTRIBUTING.md#the-local-service)。
+命令会在浏览器中打开应用。更新源码后，运行 `cd webapp && npm run build` 重新构建界面。服务重启后，请从新打开的标签页进入。重复启动时，命令会打开正在运行的实例。其他启动选项可用 `.venv/bin/eeglayoutlab serve --help` 查看。开发界面时，在 `webapp/` 中运行 `npm run dev`。
 
 旧版 Node 服务（`webapp/` 中的 `npm start`）仅作保留，服务器部署冻结在标签 `node-host-freeze`；当前界面不再打开它保存的研究项目。
 
@@ -141,7 +140,7 @@ cd EEGLayoutLab
 
 Linux 使用较小的计算环境：Python 3.11.14，numpy、scipy 与 Mac 版本相同，另含 cortech、numba、llvmlite 和 nibabel，不含 SimNIBS。锁文件为 [`manifest-linux-64.json`](../configs/runtime/manifest-linux-64.json)、[`conda-linux-64.explicit.txt`](../configs/runtime/conda-linux-64.explicit.txt) 和 [`pip-linux-64.txt`](../configs/runtime/pip-linux-64.txt)，每个包都记录 SHA-256，不从源码编译。
 
-该环境不能求解 FEM。仅安装 `base` 数据包时，即可运行区域半径搜索（`search`）与 v1 信号仿真；若要评估导入或新构造的电极坐标（`evaluate`），还需安装名义头皮节点表数据包（`scalp-node-table`，归档约 1.40 GB，展开约 2.6 GB）；跨头模研究还需安装各头模包（`head-<id>`）。请按下文命令使用维护者提供的模型镜像安装，或从构建它们的 Mac 复制对应文件。
+在 Linux 上，基础包 `base` 支持区域半径搜索（`search`）和第一代信号仿真。评价导入或新建的电极坐标（`evaluate`）需要名义头皮节点表（`scalp-node-table`，归档未压缩，归档与展开后的文件均约 1.40 GB）。跨头模研究还需要各头模包（`head-<id>`）。请使用维护者提供的模型镜像，或从构建这些文件的 Mac 复制。
 
 需要 x86_64 Linux（glibc 2.28 或更新，例如 Ubuntu 24.04）、Node.js 22.18.0 或更新（源码检出仅在构建 `webapp/` 与运行跨语言对拍测试时需要，`eeglayoutlab` 命令行本身为纯 Python）、Python 3.9 或更新，以及 Miniforge 或 micromamba；不需要编译器。
 
@@ -152,7 +151,7 @@ python3 scripts/setup_local.py --install-table --from /path/to/model-mirror --sm
 .venv/bin/eeglayoutlab quickstart --from /path/to/model-mirror
 ```
 
-将镜像路径替换为维护者提供的实际目录。初始化会在运行坐标评价自检**之前**安装并链接节点表。运行四个示例及十一套头模的完整步骤见 [SoftwareX 复现说明](reproduce-softwarex.md)。
+将镜像路径替换为维护者提供的实际目录。初始化会先安装并链接节点表，再运行坐标评价自检。完整流程见[复现论文中的四个示例](installation.zh-CN.md#复现论文中的四个示例)。
 
 以下命令仅用于计算环境的预览与安装，不会创建 `.venv`、构建界面或安装节点表：
 
@@ -163,8 +162,8 @@ python3 scripts/bootstrap_runtime.py --execute
 
 完成上述完整初始化后，可用 `.runtime/compute-linux-64/bin/python scripts/build_scalp_node_table.py --verify` 核对已安装的节点表。
 
-环境安装在 `.runtime/compute-linux-64/`。没有 `.runtime/simnibs-4.6.0/` 时，网页服务和命令行会自动选用它。2026-11-21 在 Docker `linux/amd64`（Apple M3 Ultra 上经 Rosetta 模拟）中验证：示例 1–3（当时的全部示例）与 `expected.json` 的差异都在 1e-6 以内，与 Mac 结果的最大差为 4.1e-14。2026-11-23 在实体 x86_64 机器（Ubuntu 26.04.1 LTS，Intel Core i9-14900K）上复验：模型数据用 `eeglayoutlab data install` 安装并校验；示例 1–3 与 `expected.json` 一致，与同一代码的 Mac 结果最大差为 3.5e-14；评价进程峰值内存 375 MiB，半径搜索 699 MiB。完整说明见[英文版](source-installation.md#linux-x86_64)。
+环境安装在 `.runtime/compute-linux-64/`。没有 `.runtime/simnibs-4.6.0/` 时，网页服务和命令行会自动选用它。2026-11-21 在 Docker `linux/amd64`（Apple M3 Ultra 上经 Rosetta 模拟）中验证，示例 1–3（当时的全部示例）与 `expected.json` 的差异都在 `1e-6` 以内，与 Mac 结果的最大差为 `4.1e-14`。2026-11-23 在实体 x86_64 机器（Ubuntu 26.04.1 LTS，Intel Core i9-14900K）上复验。模型数据通过 `eeglayoutlab data install` 安装并校验，示例 1–3 与 `expected.json` 一致，与同一代码的 Mac 结果最大差为 `3.5e-14`。坐标评价的峰值内存为 375 MiB，半径搜索为 699 MiB。
 
 ## Windows
 
-暂不支持原生安装，请在 WSL2（Ubuntu 24.04）中按 Linux 步骤安装（尚未测试）。原生安装还需要：win-64 锁文件；运行时路径支持 `python.exe` 和 `Lib/site-packages`；去掉 `reception_forward_provider.py` 中 Windows 没有的 `fcntl`（这会改变所有设计评价的缓存键，尚未修改）。仓库已加入 `.gitattributes`，避免 Git for Windows 转换换行符导致数据清单校验失败。详见[英文版](source-installation.md#windows)。
+暂不支持原生安装。用 WSL2（Ubuntu 24.04）时可参照 [Linux 安装步骤](#linux-x86_64)，该组合仍待实测。原生安装还需要 `win-64` 锁文件、适配 `python.exe` 与 `Lib/site-packages` 的运行时路径，以及替换 `reception_forward_provider.py` 使用的 `fcntl` 文件锁。这一改动会改变设计评价的缓存键。仓库用 `.gitattributes` 避免 Git for Windows 转换换行符导致数据清单校验失败。

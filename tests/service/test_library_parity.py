@@ -16,6 +16,9 @@ The Node reference is tests/service/parity/library.mjs (its header documents the
   comparison holds under any locale; the list's ``electrode_annotations`` compare with Python's restricted to the
   pinned owner's files. The differences that remain by design are asserted as such (``KNOWN``).
 
+Python's full coordinate evaluation records and bundles also report measured geometry for the comparison UI.
+The HTTP comparison checks the minimum distance, then compares the rest of the payload with Node.
+
 The synthetic roots hold every kind of library record (radius caches compatible, from another code identity, with
 a bad checksum, malformed or unreadable; strict-area and historical-area reports; saved evaluations under each
 evaluation condition), saved searches whose frozen-bank coordinates are exported by a stand-in interpreter that
@@ -38,6 +41,8 @@ any root.
 from __future__ import annotations
 
 import hashlib
+from itertools import combinations
+import math
 import os
 from pathlib import Path
 import re
@@ -229,12 +234,22 @@ def http_difference(node: dict, python: dict, root: Optional[str] = None) -> Opt
     if (node['status'], node['type']) != (python['status'], python['type']):
         return (node['target'], (node['status'], node['type'], node.get('body', '')[:300]),
                 (python['status'], python['type'], python['body'][:300]))
+    python_body = python['body']
+    if python['status'] == 200 and python['target'].startswith(f'{LIBRARY}/'):
+        value = jsjson.parse(python_body)
+        record = value.get('record', {})
+        if record.get('dataset_id') == 'design_evaluation':
+            measured = record['geometry']['minimum_chord_distance_mm']
+            expected = min(math.dist(a, b) for a, b in combinations(record['layout']['xyzMm'], 2))
+            assert measured == pytest.approx(expected), python['target']
+            record['geometry'] = None
+            python_body = jsjson.stringify(value)
     if 'sha256' in node:  # a large bundle: no member that redactPayload or libraryAccess changes
-        if hashlib.sha256(python['body'].encode('utf-8')).hexdigest() == node['sha256']:
+        if hashlib.sha256(python_body.encode('utf-8')).hexdigest() == node['sha256']:
             return None
-        mine = Packer()(jsjson.parse(python['body']))
+        mine = Packer()(jsjson.parse(python_body))
         return (node['target'], node['packed']['text'][:300], mine['text'][:300])
-    theirs, mine = node_view(node['body']), python_view(python['body'])
+    theirs, mine = node_view(node['body']), python_view(python_body)
     if theirs == mine:
         return None
     if node['status'] == 200 and node['target'].split('?', 1)[0] in LISTS and same_lists(

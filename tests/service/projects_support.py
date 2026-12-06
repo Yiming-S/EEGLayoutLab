@@ -303,7 +303,7 @@ class StandIns:
         self.bundle_calls = 0
 
     # library
-    def get(self, id: Any) -> Any:
+    def get(self, id: Any, *, include_geometry: bool = False) -> Any:
         return _clone((self.state.get('records') or {}).get(id))
 
     # bundle(root, record, python)
