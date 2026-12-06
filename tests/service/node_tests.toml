@@ -654,6 +654,9 @@ disposition = "N"
 [sites."check-design-decision.mjs::report retains negative scores, original provenance and independent stage scope"]
 disposition = "N"
 
+[sites."check-design-decision.mjs::score deltas require matching protocols and evaluation settings, independent of design constraints"]
+disposition = "N"
+
 [sites."check-design-decision.mjs::result validator rejects a switched request or displaced nominal coordinates"]
 disposition = "P"
 target = "tests/service/test_design.py::test_result_validator_rejects_a_switched_request_or_displaced_nominal_coordinates"
@@ -929,10 +932,10 @@ disposition = "N"
 
 # --- check-first-use.mjs ----------------------------------------------------------------------------------------------
 
-[sites."check-first-use.mjs::recent layouts list each layout once, newest first, with its nominal evaluation first"]
+[sites."check-first-use.mjs::local saved layouts list each layout once, newest first, with its nominal evaluation first"]
 disposition = "N"
 
-[sites."check-first-use.mjs::the example layout is the one evaluated under the most conditions, then the most recent"]
+[sites."check-first-use.mjs::the bundled example preserves the published eight-channel search and all eight coordinates"]
 disposition = "N"
 
 [sites."check-first-use.mjs::a coordinate evaluation whose label already names its regions or evaluation states each once"]
@@ -1462,6 +1465,9 @@ note = "interface figure (plan 0005, slice 4); the command line's: tests/cli/tes
 disposition = "N"
 
 [sites."check-layout-geometry-ranking.mjs::field and geometry sort the same pool in opposite metric directions without mutating input"]
+disposition = "N"
+
+[sites."check-layout-geometry-ranking.mjs::the selected model version limits both rankings within one summary group"]
 disposition = "N"
 
 [sites."check-layout-geometry-ranking.mjs::groups fix condition, count, dataset and design constraints, while area experiments may vary region count"]

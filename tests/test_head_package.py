@@ -733,6 +733,8 @@ def test_build_and_main_pass_the_charm_options(builder, monkeypatch, tmp_path):
         assert stopped.value.code == 2
     monkeypatch.setattr(sys, "argv", ["build", "--head-id", "h1", "--t1", "t1.nii.gz", "--dataset", "d", "--subject", "s",
                                       "--charm-forceqform"])
+    # The preview also reads the scan headers, which needs nibabel; the scan-preview test above covers that part.
+    monkeypatch.setattr(builder, "scan_headers", lambda t1, t2: [])
     assert builder.main() == 0  # preview only
 
 
