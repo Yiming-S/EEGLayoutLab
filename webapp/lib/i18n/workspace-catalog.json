@@ -1473,6 +1473,14 @@
     "en": "Design B’s model-based field reconstruction retention is {{0}} percentage points lower than design A’s.",
     "zh": "方案B的模型场重建保留率比方案A低{{0}}个百分点。"
   },
+  "conclusion_field_unresolved": {
+    "source": "两个方案的模型场重建保留率相差{{0}}个百分点，不足1个百分点；这样小的差距不足以区分两个方案。",
+    "en": "The two designs differ by {{0}} percentage points in model-based field reconstruction retention, less than 1 point; a gap this small does not separate the two designs."
+  },
+  "conclusion_localization_unresolved": {
+    "source": "两个方案的相对定位评分相差{{0}}个百分点，不足3个百分点；同一布局换一组定位噪声也会有这样大的变化，不能据此区分两个方案。",
+    "en": "The two designs differ by {{0}} percentage points in relative localization, less than 3 points; one layout's own score changes this much with another draw of the localization noise, so the gap does not separate the two designs."
+  },
   "conclusion_conditions": {
     "source": "两条记录的评价条件不同，差值只作参考；同一条件下的对比请在布局详情页选择相同条件。",
     "en": "The two records were evaluated under different conditions, so the difference is only indicative; to compare under one condition, choose the same condition on the layouts’ pages."

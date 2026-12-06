@@ -885,6 +885,20 @@ void test('2D scalp mask selector, channel subset map, snapshot layout figure, s
     assert.match(compareHtml, /Δ \+4\.00 pp/);
     assert.match(issueHtml, locale === 'en' ? /Evaluation protocols differ/ : /实验协议不同/);
     assert.doesNotMatch(issueHtml, /4\.00/);
+    // A gap below the score's resolution is stated as unresolved, in both languages (lib/score-resolution.ts).
+    const clearHtml = render(ComparisonConclusion, { a: recA, b: recB, thresholds: comparisonProps.thresholds, scoreIssues: [] }, locale);
+    assert.match(clearHtml, /data-score-gap="higher"/);
+    assert.match(clearHtml, locale === 'en' ? /4\.00 percentage points higher/ : /高4\.00个百分点/);
+    assert.doesNotMatch(clearHtml, /data-localization-gap/);
+    const closeB = { ...recB, metrics: { ...snapshotMetrics, field_relative: 0.914, localization_relative: 0.918 } };
+    const closeHtml = render(ComparisonConclusion, { a: recA, b: closeB, thresholds: comparisonProps.thresholds, scoreIssues: [] }, locale);
+    assert.match(closeHtml, /data-score-gap="unresolved"/);
+    assert.match(closeHtml, locale === 'en' ? /differ by 0\.40 percentage points in model-based field reconstruction retention, less than 1 point/
+      : /模型场重建保留率相差0\.40个百分点，不足1个百分点/);
+    assert.match(closeHtml, /data-localization-gap="unresolved"/);
+    assert.match(closeHtml, locale === 'en' ? /differ by 1\.20 percentage points in relative localization, less than 3 points/
+      : /定位效用保留率相差1\.20个百分点，不足3个百分点/);  // the interface's Chinese name of the relative localization score
+    assert.doesNotMatch(closeHtml, locale === 'en' ? /higher than design A/ : /比方案A高/);
     assert.match(crossProtocolHtml, /91\.00%/);
     assert.match(crossProtocolHtml, /95\.00%/);
     assert.doesNotMatch(crossProtocolHtml, /data-paired-metrics-visual|\+4\.00/);

@@ -169,7 +169,7 @@ To prune channels or test hardware knockouts starting from a saved layout of 8 t
 
 1. Choose **Layout A** and **Layout B** (`8–64` channels, equal or adaptive quota). When a layout has multiple evaluations (nominal, correlated noise, skull `x2`), a second dropdown lets you pick the exact condition on each side.
 2. Choose **Joint (`τ`)** or **Custom** scenario reference bounds (`R_field`, `R_sens`, `R_loc`, `P90 mm`).
-3. Read the reference comparison, metric deltas, and paired 2D projection. Click **Export comparison report** to download a Markdown report in the current language with the saved record identities and provenance.
+3. Read the reference comparison, metric deltas, and paired 2D projection. The conclusion reports a field-retention gap below 1 percentage point, or a localization gap below 3, as too small to separate the two layouts ([Reading a score difference](model-and-metrics.md#reading-a-score-difference)). Click **Export comparison report** to download a Markdown report in the current language with the saved record identities and provenance.
 
 #### Compare simulation and geometric coverage
 

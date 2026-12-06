@@ -2915,6 +2915,11 @@ disposition = "N"
 [sites."check-scene-rendering.mjs::offscreen and hidden-tab resizes pause rendering, then restore both viewports after focus"]
 disposition = "N"
 
+# --- check-score-resolution.mjs ---------------------------------------------------------------------------------------
+
+[sites."check-score-resolution.mjs::a score gap is equal, unresolved below the resolution, or a signed difference of B from A"]
+disposition = "N"
+
 # --- check-service-probe.mjs ------------------------------------------------------------------------------------------
 
 [sites."check-service-probe.mjs::probe arguments accept only direct loopback HTTP and bounded timeouts"]

@@ -243,6 +243,26 @@ The result library ranks completed layouts by Pareto dominance ([`lib/pareto.ts`
 
 A record is compared only with records of the same evaluation condition (noise model, conductivity scenario, head) and of a current protocol. Historical experiments are interpreted under their own protocols. Records missing a chosen objective are listed as excluded. Area exists only for searches, and robustness only for evaluations that requested it. The fixed 4-electrode dropout has a value only at K = 13–16, 25–32 and 64 (the levels of the K-electrode protocol are ceil(K/8) and ceil(K/4)); the ceil(K/8) dropout exists for every K evaluated with robustness. Searches that differ only in their [seed index](method-details.md#search-seed-index) are one point: the mean over their seeds, with the min–max range. A standard64 evaluation (64 electrodes, field and amplitude retention 1) is the reference of every relative score: the library draws it as reference lines at 100 % and 64 electrodes and never ranks it. The command line ranks result files the same way (`pareto`), merging seed runs into one row; it does not set standard64 apart.
 
+### Geometric coverage baseline
+
+The comparison page can rank one pool of saved layouts twice: by field retention, and by a geometric rule that uses no head model. The **coverage distance** of a layout is the mean, over the 64 `standard64` positions, of the straight-line distance to the layout's nearest electrode, in Ernie native millimetres. The shorter distance ranks first. Both rankings use the same pool, exact ties are ordered by record ID, and identical positions count once. The rule measures how evenly the electrodes cover the reference positions, not how well the layout reconstructs a field.
+
+The rule is defined once for the interface ([`lib/layout-geometry-ranking.ts`](../webapp/lib/layout-geometry-ranking.ts)) and once for Python ([`eeglayoutlab.core.geometry_ranking`](../src/eeglayoutlab/core/geometry_ranking.py): `coverage_distance_mm` and `rank_layouts`). A test runs both on the same pools and requires the same distances to the last bit, the same ranks and the same exclusions ([`tests/cli/test_geometry_ranking.py`](../tests/cli/test_geometry_ranking.py)).
+
+### Reading a score difference
+
+The comparison page states a difference between two records only when both were scored with matching evaluation settings. Even then, a small gap does not separate two layouts. The page's conclusion therefore reads each gap against a resolution ([`lib/score-resolution.ts`](../webapp/lib/score-resolution.ts)):
+
+| Score | Resolution | A smaller gap is reported as |
+| --- | --- | --- |
+| Field retention | 1 percentage point | too small to separate the two layouts |
+| Relative localization | 3 percentage points | within the variation of one layout's own score |
+
+- **Field retention** is exact for fixed coordinates and settings: the search, a re-evaluation and a direct recomputation from the forward bank agree to about 1e-15. The limit is the model, not the arithmetic. A different noise assumption moves one compact layout's own score by 0.5 to 1.1 points (0.704 against 0.699, 0.709 and 0.715 in [Optional noise models](#optional-noise-models)), so a gap below one point depends on that choice.
+- **Relative localization** is a Monte Carlo estimate with 16 noise repetitions. For the 8-electrode layout of Example 4, five localization-noise seeds gave 0.186 to 0.216, and the same electrodes listed in another order gave a score 0.024 away, because the seeded noise draws are assigned to the electrodes in list order. A gap below three points is inside that variation. To compare two layouts on localization, run a [`noise_seeds` study](robustness-studies.md) for each and compare the summaries.
+
+The resolutions are display rules. They change no saved score, no request key and no Pareto rank: the Pareto ranking still treats only differences within 1e-12 as ties, so two layouts of adjacent rank can be closer than either resolution.
+
 ## Data-derived source prior
 
 The area prior gives every cortical source power in proportion to its area. Recorded EEG does not have that distribution. A data prior fits regional source power and electrode-noise structure to recordings. Evaluation and search then use it in place of the area prior and the noise model.
