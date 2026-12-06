@@ -16,6 +16,7 @@ import {
   pct,
   qualification,
   recordElectrodeCount,
+  type comparisonConclusion,
   type DecisionThresholds,
   type DesignResult,
 } from '@/lib/design-decision';
@@ -409,7 +410,7 @@ export function ComparisonRecordsPanel({
   result,
   recordA,
   recordB,
-  scoreIssues,
+  conclusion,
 }: {
   shown: SavedRecord[];
   ids: string[];
@@ -418,9 +419,10 @@ export function ComparisonRecordsPanel({
   result: DesignResult | null;
   recordA?: SavedRecord;
   recordB?: SavedRecord;
-  scoreIssues: string[];
+  conclusion: ReturnType<typeof comparisonConclusion>;
 }) {
   const { tx } = useLanguage();
+  const { scoreIssues } = conclusion;
   const showDeltas = !!recordA && !!recordB && !scoreIssues.length;
 
   return (
@@ -593,6 +595,15 @@ export function ComparisonRecordsPanel({
                 {
                   thresholds,
                   notes,
+                  conclusion: {
+                    ...conclusion,
+                    summary: tx(conclusion.summary),
+                    rows: conclusion.rows.map(row => ({ ...row, name: tx(row.name), text: tx(row.text) })),
+                    scoreIssues: tx(scoreIssues),
+                    guidance: tx(conclusion.guidance),
+                    field: conclusion.field && { ...conclusion.field, text: tx(conclusion.field.text) },
+                    localization: conclusion.localization && { ...conclusion.localization, text: tx(conclusion.localization.text) },
+                  },
                   records: shown,
                   new_evaluation: result,
                 },

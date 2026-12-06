@@ -2,7 +2,8 @@
 
 Reports whether ``base`` and ``scalp-node-table`` are composed under the scientific root, whether the native
 compute interpreter has ``simnibs`` installed on disk (without importing ``simnibs`` or starting MPI), and which
-optional head or conductivity-scenario tables are present.
+optional head or conductivity-scenario tables are present. The package index identifies downloads with URLs
+for all their required packages.
 
 Excluded from OpenAPI (``include_in_schema=False``) so ``contracts/generated/openapi.json`` and existing
 ``/api/<kind>/health`` and ``/api/community/status`` responses stay byte-for-byte unchanged.
@@ -18,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from fastapi import FastAPI, Response
 
 from ...cli.quickstart import inspect_data_readiness
+from ...data.index import load_index
 from ...jobs import nodepath
 from ...jobs.runtime import installed_form, native_python_path, runtime_config
 from ..app import json_response
@@ -70,6 +72,20 @@ def has_direct_fem(root: str, native_python: Optional[str] = None) -> bool:
     return False
 
 
+def _downloadable_packages(root: str) -> list[str]:
+    """Names installable without a mirror on a cold store, based on the index alone."""
+    try:
+        index = load_index(Path(root) / 'data/packages.json')
+        return sorted(
+            entry.name
+            for entry in index.entries
+            if all(dependency.urls for dependency in index.resolve([entry.name]))
+        )
+    except ValueError:
+        # A missing or invalid index must not hide the status of model data already in place.
+        return []
+
+
 def build_data_status(config: 'ServiceConfig', compute: Optional['ComputeHost'] = None) -> dict[str, Any]:
     readiness = inspect_data_readiness(config.root)
     bank_exists = os.path.exists(nodepath.join(config.root, 'results/v2/current_multiregion_bank.json'))
@@ -92,6 +108,7 @@ def build_data_status(config: 'ServiceConfig', compute: Optional['ComputeHost'] 
         'coordinate_evaluation_ready': bool(base_ready and (readiness.table_ready or direct_fem)),
         'heads': list(readiness.heads),
         'scenarios': list(readiness.scenarios),
+        'downloadable_packages': _downloadable_packages(config.root),
     }
 
 

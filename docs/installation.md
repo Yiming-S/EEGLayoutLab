@@ -94,7 +94,7 @@ With the coordinate table installed (or the Mac source runtime with SimNIBS), `d
 
 ### In-browser missing-data guidance & hot reload
 
-If model data are missing, the interface displays a readiness banner identifying the required package. Until public package URLs are available, use a maintainer-supplied mirror with the `--from` and `--compose` commands below, rather than a bare copied install command. Once installation finishes, click **Check data again**; no server restart is required.
+When model data are missing, the app shows the command for the package you need. Install `base` first to run regional searches. For imported-coordinate evaluation without SimNIBS, also install `scalp-node-table`. If the command includes `--from "/path/to/model-mirror"`, replace that path with the mirror directory supplied by the maintainer. In a source checkout, run the command from the repository root using `.venv/bin/eeglayoutlab`. After installation, click **Check data again** in the app.
 
 ### Model data package catalog (`eeglayoutlab data`)
 

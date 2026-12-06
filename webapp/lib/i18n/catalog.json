@@ -6635,8 +6635,8 @@
     "en": "No head of Ernie's subject under the cross-head protocol (such as ernie_xh) is available, so the Ernie row is not scored: the coordinate page's Ernie score uses the production sources and does not compare directly with the other head rows."
   },
   "personalize.b0c819ada80a": {
-    "source": "没有可用的头模测量；请先用 eeglayoutlab data install --examples 安装头模。",
-    "en": "No head measurements are available; install the head models with eeglayoutlab data install --examples first."
+    "source": "没有可用的头模测量。请安装跨头模示例数据包。",
+    "en": "No head measurements are available. Install the cross-head example packages."
   },
   "personalize.cf9eedb6db86": {
     "source": "头模测量无法读取",

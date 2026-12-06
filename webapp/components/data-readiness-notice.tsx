@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Copy, Database, Info, RefreshCw } from 'lucide-react';
 import { apiJson } from '@/client/task-client';
+import { useDocsSite } from '@/components/docs-site';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import { SHOWCASE } from '@/lib/showcase';
+import { guideManualHrefs } from '@/lib/usage-guide';
 import { cn } from '@/lib/utils';
 
 export type DataStatus = {
@@ -20,6 +22,7 @@ export type DataStatus = {
   coordinate_evaluation_ready: boolean;
   heads: string[];
   scenarios: string[];
+  downloadable_packages?: string[];
 };
 
 export type DataReadinessScope =
@@ -99,24 +102,35 @@ export function useDataStatus() {
   return { status, refreshing, reload: () => reload(true) };
 }
 
-export type DataInstallErrorHint = {
-  command: string;
+const MIRROR_INSTRUCTIONS = '请向维护者获取与当前版本匹配的数据镜像，再把命令中的 /path/to/model-mirror 换成镜像目录。';
+
+function modelDataInstall(status: DataStatus | null, target: string) {
+  const fromSource = status?.installed_form === false;
+  const executable = fromSource ? '.venv/bin/eeglayoutlab' : 'eeglayoutlab';
+  const needsMirror = !status?.downloadable_packages?.includes(target);
+  const mirror = needsMirror ? ' --from "/path/to/model-mirror"' : '';
+  const compose = status?.installed_form ? '' : ' --compose';
+  return { command: `${executable} data install ${target}${mirror}${compose}`, needsMirror };
+}
+
+type DataInstallErrorHint = {
+  target: string | readonly string[];
   suffix: string;
 };
 
-/** Maps missing-data or missing-SimNIBS worker diagnostics to an actionable CLI install command. */
-export function dataInstallCommandForError(message: string): DataInstallErrorHint | null {
+/** Identify the package mentioned in a worker diagnostic. */
+export function modelDataInstallHintForError(message: string): DataInstallErrorHint | null {
   if (!message) return null;
   const headMatch = /头模\s+([a-z0-9_-]+)\s+的头皮节点表尚未预计算/i.exec(message);
   if (headMatch) {
     return {
-      command: `eeglayoutlab data install head-${headMatch[1]}`,
-      suffix: '安装跨头模示例数据包（或指定 head-<编号>）后重试。',
+      target: `head-${headMatch[1]}`,
+      suffix: '安装头模数据后重试。',
     };
   }
   if (message.includes('该头模或其头皮节点表尚未预计算')) {
     return {
-      command: 'eeglayoutlab data install --examples',
+      target: '--examples',
       suffix: '安装跨头模示例数据包（或指定 head-<编号>）后重试。',
     };
   }
@@ -127,23 +141,44 @@ export function dataInstallCommandForError(message: string): DataInstallErrorHin
     (/\bernie\.msh\b|\bm2m_Ernie\b/i.test(message) && /not found|不存在|No such file|ENOENT/i.test(message))
   ) {
     return {
-      command: 'eeglayoutlab data install scalp-node-table',
+      target: 'scalp-node-table',
       suffix: '安装头皮节点表后重试。',
     };
   }
   if (message.includes('current_multiregion_bank') || message.includes('基础模型数据')) {
     return {
-      command: 'eeglayoutlab data install',
+      target: 'base',
       suffix: '安装基础模型数据后重试。',
     };
   }
-  if (message.includes('头皮节点表尚未预计算')) {
+  const scenario = /电导率情景 (skull_x(?:0\.5|2)) 的头皮节点表尚未预计算/.exec(message);
+  if (scenario) return { target: `scalp-node-table-${scenario[1]}`, suffix: '安装头皮节点表后重试。' };
+  if (message.includes('该电导率情景的头皮节点表尚未预计算')) {
     return {
-      command: 'eeglayoutlab data install',
-      suffix: '安装所需数据包后重试。',
+      target: ['scalp-node-table-skull_x0.5', 'scalp-node-table-skull_x2'],
+      suffix: '请只运行与你所选电导率情景对应的命令，安装后重试。',
     };
   }
   return null;
+}
+
+/** Inline instructions for a missing package outside the startup banner. */
+export function ModelDataInstallHint({ target, suffix }: { target: string | readonly string[]; suffix?: string }) {
+  const { tx } = useLanguage();
+  const { status } = useDataStatus();
+  const commands = (typeof target === 'string' ? [target] : target).map(name => modelDataInstall(status, name));
+  return (
+    <span className="mt-1.5 block space-y-1 text-xs font-normal text-foreground/90">
+      {commands.length === 1 && <span className="block">{tx(status?.installed_form === false ? '请在仓库根目录的终端中运行下列命令。' : '请在终端运行下列命令。')}</span>}
+      {commands.some(item => item.needsMirror) && <span className="block">{tx(MIRROR_INSTRUCTIONS)}</span>}
+      {commands.map(({ command }) => (
+        <span className="block" key={command}>
+          <code className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[11px] text-foreground select-all">{command}</code>
+        </span>
+      ))}
+      {suffix && <span className="block">{tx(suffix)}</span>}
+    </span>
+  );
 }
 
 type NoticeSpec = {
@@ -151,8 +186,7 @@ type NoticeSpec = {
   title: string;
   body: string;
   command: string;
-  secondaryLead?: string;
-  secondaryCommand?: string;
+  needsMirror: boolean;
 };
 
 export function resolveDataNotice(
@@ -162,20 +196,11 @@ export function resolveDataNotice(
   if (!status || status.cache_only) return null;
 
   if (!status.base_ready) {
-    const bothMissing = !status.scalp_node_table_ready;
     return {
       tone: 'warning',
       title: '尚未安装基础模型数据（base）',
-      body: bothMissing
-        ? '当前可正常浏览已发表结论与已有记录；运行新的区域搜索、坐标评价、电极编辑或信号仿真前，请在终端安装默认模型数据包（base + scalp-node-table，约 1.80 GB）：'
-        : '当前缺少基础模型数据包（base，约 0.41 GB）；请在终端运行以下命令补齐并校验数据后再提交新计算：',
-      command: 'eeglayoutlab data install',
-      secondaryLead: status.installed_form
-        ? '也可运行一键启动命令自动下载校验数据并打开网页：'
-        : '源码环境也可运行一键初始化脚本：',
-      secondaryCommand: status.installed_form
-        ? 'eeglayoutlab quickstart'
-        : 'python3 scripts/setup_local.py',
+      body: '先安装基础模型数据（base，约 0.41 GB），即可运行区域搜索。',
+      ...modelDataInstall(status, 'base'),
     };
   }
 
@@ -184,16 +209,16 @@ export function resolveDataNotice(
       return {
         tone: 'warning',
         title: '尚未安装头皮节点表（scalp-node-table）',
-        body: '当前环境已安装基础数据（base），但未安装 SimNIBS 有限元求解器；评价导入的外部电极坐标、拟合数据先验或运行稳健性研究需要先安装预计算头皮节点表（约 1.40 GB）：',
-        command: 'eeglayoutlab data install scalp-node-table',
+        body: '基础数据已就绪。当前环境需要预计算头皮节点表（约 1.40 GB）才能评价新导入的电极坐标。',
+        ...modelDataInstall(status, 'scalp-node-table'),
       };
     }
     if (scope === 'home') {
       return {
         tone: 'info',
         title: '尚未安装头皮节点表（scalp-node-table）',
-        body: '基础模型数据（base）已就绪，可直接运行按区域搜索、电极编辑与默认信号仿真。若需导入并评价自定义电极坐标或运行稳健性研究，请在终端安装头皮节点表（约 1.40 GB）：',
-        command: 'eeglayoutlab data install scalp-node-table',
+        body: '基础数据已就绪，可以运行区域搜索。要评价新导入的电极坐标，请再安装预计算头皮节点表（约 1.40 GB）。',
+        ...modelDataInstall(status, 'scalp-node-table'),
       };
     }
     return null;
@@ -203,8 +228,8 @@ export function resolveDataNotice(
     return {
       tone: 'info',
       title: '可选数据包：头皮节点表（scalp-node-table）尚未安装',
-      body: '当前可通过本机 SimNIBS 直接求解新坐标的有限元场（单次最多约10分钟）；安装预计算头皮节点表（约 1.40 GB）可将坐标评价加速至数秒，并解锁重戴稳健性与电导率情景检查：',
-      command: 'eeglayoutlab data install scalp-node-table',
+      body: '当前可通过 SimNIBS 评价新导入的电极坐标。安装预计算头皮节点表（约 1.40 GB）可以加快评价。',
+      ...modelDataInstall(status, 'scalp-node-table'),
     };
   }
 
@@ -343,6 +368,8 @@ export function DataReadinessBanner({
             <span>{tx(spec.title)}</span>
           </p>
           <p className="text-[0.8125rem] leading-6 text-ink-soft">{tx(spec.body)}</p>
+          {!status?.installed_form && <p className="text-xs text-muted-foreground">{tx('请在仓库根目录的终端中运行下列命令。')}</p>}
+          {spec.needsMirror && <p className="text-xs text-muted-foreground">{tx(MIRROR_INSTRUCTIONS)}</p>}
         </div>
         {onRefresh && (
           <Button
@@ -367,19 +394,17 @@ export function DataReadinessBanner({
           {tx(copied ? '已复制' : '复制命令')}
         </Button>
       </div>
-      {spec.secondaryLead && spec.secondaryCommand && (
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">
-          {tx(spec.secondaryLead)}{' '}
-          <code className="rounded border border-border/80 bg-card/85 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-            {spec.secondaryCommand}
-          </code>
-        </p>
-      )}
       <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-        {tx('安装完成后无需重启服务，点击“重新检查数据”即可立即使用。')}
+        {tx('安装完成后无需重启服务，点击“重新检查数据”即可立即使用。')}{' '}<InstallationGuideLink />
       </p>
     </output>
   );
+}
+
+function InstallationGuideLink() {
+  const { tx, locale } = useLanguage();
+  const site = useDocsSite(locale);
+  return <a className="underline underline-offset-2" href={guideManualHrefs(locale, site).installation}>{tx('安装说明')}</a>;
 }
 
 export function DataReadinessNotice({

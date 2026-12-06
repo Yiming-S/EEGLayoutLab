@@ -443,7 +443,7 @@ void test('loading, an unreadable listing, no heads and an invalid source are ex
       { props: { listing: { phase: 'loading' }, canRun: false }, phrase: locale === 'en' ? 'Reading the head measurements…' : '正在读取头模测量…' },
       { props: { listing: { phase: 'error' }, canRun: false }, phrase: locale === 'en' ? 'The head measurements could not be read' : '头模测量无法读取' },
       { props: { listing: noHeads, canRun: false },
-        phrase: locale === 'en' ? 'install the head models with eeglayoutlab data install --examples first' : 'eeglayoutlab data install --examples' },
+        phrase: 'eeglayoutlab data install --examples --from' },
       { props: { problem: '该布局不能提交为坐标评价（例如跨区自适应配额的64点布局），因此不能在其他头模上评分。', canRun: false },
         phrase: locale === 'en' ? 'This layout cannot be submitted as a coordinate evaluation' : '因此不能在其他头模上评分' },
       { props: { problem: '坐标导入的电极间距设置无效，请先在上方修正。', spacing: null, canRun: false },

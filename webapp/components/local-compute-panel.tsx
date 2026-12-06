@@ -7,7 +7,7 @@ import { RuntimeMessage } from "@/components/runtime-message";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Cpu, LoaderCircle, Play, Square, CheckCircle2, AlertTriangle } from 'lucide-react';
-import { refreshDataStatus } from '@/components/data-readiness-notice';
+import { ModelDataInstallHint, refreshDataStatus } from '@/components/data-readiness-notice';
 import { Button } from '@/components/ui/button';
 import { ShowcaseComputeNotice } from '@/components/showcase-banner';
 import { SHOWCASE } from '@/lib/showcase';
@@ -268,8 +268,8 @@ export function LocalComputePanel({ request, arPercent, onResult, onStatus, comp
         </div>
       ) : connection === 'unavailable' && health && !health.available ? (
         <div className="mt-3 space-y-2.5 rounded-xl border border-warning/30 bg-warning-surface/70 p-3 text-sm leading-6 text-foreground">
-          <p className="text-warning">{tx("尚未安装基础模型数据（base）；已有结果仍可查看。请在终端运行以下命令安装模型数据，完成后点击“重新检查数据”：")}</p>
-          <p><code className="rounded border border-border bg-card px-2 py-1 font-mono text-xs font-medium text-foreground select-all">eeglayoutlab data install</code></p>
+          <p className="text-warning">{tx('尚未安装基础模型数据（base）')}</p>
+          <ModelDataInstallHint target="base" />
           <Button size="sm" variant="outline" onClick={() => { refreshDataStatus(); attempted.current = ''; setConnection('checking'); void refreshConnection(); }}>{tx("重新检查数据")}</Button>
         </div>
       ) : connection === 'unavailable' ? (

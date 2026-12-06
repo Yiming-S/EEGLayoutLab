@@ -5,6 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from eeglayoutlab.data.index import DataIndex, IndexEntry
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.app import create_app
 
@@ -79,6 +80,7 @@ def test_data_status_reports_missing_base_and_table_and_simnibs_states(tmp_path:
         'coordinate_evaluation_ready': False,
         'heads': [],
         'scenarios': [],
+        'downloadable_packages': [],
     }
 
     # 2. Base installed on Linux/Conda without SimNIBS and without scalp-node-table.
@@ -117,3 +119,33 @@ def test_data_status_reports_missing_base_and_table_and_simnibs_states(tmp_path:
     assert body['scalp_node_table_ready'] is False
     assert body['direct_fem_available'] is True
     assert body['coordinate_evaluation_ready'] is True
+
+
+def test_downloadable_packages_require_urls_for_the_entire_dependency_chain(tmp_path: Path) -> None:
+    _write_manifest_root(tmp_path, with_base=False, with_table=False, with_simnibs=False)
+    base = IndexEntry('base', '1.0.0', 'base', '>=0.3.0', (), 0, 0, 'a' * 64, 'b' * 64)
+    table = replace(base, name='scalp-node-table', kind='scalp-node-table', requires=('base',),
+                    urls=('https://example.test/table.json',))
+    head = replace(base, name='head-ernie_xh', kind='head', requires=('scalp-node-table',),
+                   urls=('https://example.test/head.json',))
+    missing_url = replace(head, name='head-ixi002', urls=())
+    index_path = tmp_path / 'data/packages.json'
+    index_path.write_text(DataIndex('0.3.0', (base, table, head, missing_url)).dumps(), encoding='utf-8')
+    code, body = _get_status(tmp_path)
+    assert code == 200
+    assert body['downloadable_packages'] == []
+
+    base = replace(base, urls=('https://example.test/base.json',))
+    index_path.write_text(DataIndex('0.3.0', (base, table, head, missing_url)).dumps(), encoding='utf-8')
+    code, body = _get_status(tmp_path)
+    assert code == 200
+    assert body['downloadable_packages'] == ['base', 'head-ernie_xh', 'scalp-node-table']
+
+
+def test_invalid_package_index_does_not_hide_installed_data(tmp_path: Path) -> None:
+    _write_manifest_root(tmp_path, with_base=True, with_table=False, with_simnibs=False)
+    (tmp_path / 'data/packages.json').write_text('{invalid index', encoding='utf-8')
+    code, body = _get_status(tmp_path)
+    assert code == 200
+    assert body['base_ready'] is True
+    assert body['downloadable_packages'] == []

@@ -1,5 +1,6 @@
 import type { SavedRecord } from './local-library';
 import { translateText, type Locale } from './i18n/core.ts';
+import { FIELD_RESOLUTION, LOCALIZATION_RESOLUTION, scoreGap } from './score-resolution.ts';
 import { localizedRecordTitle } from './i18n/records.ts';
 import { parseAR } from './lab-workflow.ts';
 import { validateCoordinateSource } from '../contracts/coordinate-source.mjs';
@@ -611,6 +612,49 @@ export function scoreComparisonIssues(a: SavedRecord, b: SavedRecord) {
 
 export const SCORE_COMPARISON_UNAVAILABLE = '分别查看两条记录的分数';
 
+/** The reading of the saved scores used by both the page and its reports. */
+export function comparisonConclusion(a: SavedRecord | undefined, b: SavedRecord | undefined, thresholds: DecisionThresholds) {
+  const scoreIssues = a && b ? scoreComparisonIssues(a, b) : [];
+  const verdict = (record: SavedRecord, name: string) => {
+    const q = qualification(record, thresholds);
+    return {
+      name,
+      state: q.state,
+      text: q.state === 'pass' ? `${name}均高于启用参考线`
+        : q.state === 'missing' ? `${name}数据不完整：${q.missing.join('、')}`
+        : `${name}低于参考线：${q.failed.join('、')}`,
+    };
+  };
+  const rows = scoreIssues.length ? [] : [...(a ? [verdict(a, '方案A')] : []), ...(b ? [verdict(b, '方案B')] : [])];
+  const passed = rows.filter(row => row.state === 'pass');
+  const summary = scoreIssues.length ? SCORE_COMPARISON_UNAVAILABLE
+    : rows.length < 2 ? (a ? '选择方案B后显示对比结论。' : '选择方案A后显示对比结论。')
+    : passed.length === 2 ? '两个方案均高于全部启用参考线。'
+    : passed.length === 1 ? `${passed[0].name}高于全部启用参考线。`
+    : rows.some(row => row.state === 'missing') ? '现有数据不足以确认任何方案达到全部启用要求。'
+    : '两个方案均有分项低于当前参考线（全头64导仅作100%刻度，请按目标场景权衡）。';
+  const field = scoreIssues.length ? null : scoreGap(a?.metrics?.field_relative, b?.metrics?.field_relative, FIELD_RESOLUTION);
+  const localization = scoreIssues.length ? null : scoreGap(a?.metrics?.localization_relative, b?.metrics?.localization_relative, LOCALIZATION_RESOLUTION);
+  const size = (gap: { points: number }) => Math.abs(gap.points).toFixed(2);
+  return {
+    summary,
+    rows,
+    scoreIssues,
+    guidance: scoreIssues.length ? '用同一套评价设置复评两个布局后，即可查看评分差值。' : null,
+    field: field && {
+      ...field,
+      text: field.state === 'same' ? '两个方案的信号重建保留率相同。'
+        : field.state === 'unresolved' ? `两个方案的模型场重建保留率相差${size(field)}个百分点，不足1个百分点；这样小的差距不足以区分两个方案。`
+        : field.state === 'higher' ? `方案B的信号重建保留率比方案A高${size(field)}个百分点。`
+        : `方案B的信号重建保留率比方案A低${size(field)}个百分点。`,
+    },
+    localization: localization?.state === 'unresolved' ? {
+      ...localization,
+      text: `两个方案的相对定位评分相差${size(localization)}个百分点，不足3个百分点；同一布局换一组定位噪声也会有这样大的变化，不能据此区分两个方案。`,
+    } : null,
+  };
+}
+
 export function comparisonNotes(records: SavedRecord[]) {
   if (records.length < 2) return ['选择第二个方案后可查看配对差异。'];
   const [a, b] = records;
@@ -656,7 +700,7 @@ export function comparisonNotes(records: SavedRecord[]) {
 }
 
 export function decisionMarkdown(
-  records: SavedRecord[],
+  slots: readonly (SavedRecord | undefined)[],
   thresholds: DecisionThresholds,
   supplement?: unknown,
   locale: Locale = 'zh-CN',
@@ -669,23 +713,34 @@ export function decisionMarkdown(
     originalNames.push(localizedRecordTitle(record, locale).replace(/[|\r\n]/g, ' '));
     return token;
   };
+  const records = slots.filter((record): record is SavedRecord => record !== undefined);
+  const conclusion = comparisonConclusion(slots[0], slots[1], thresholds);
+  const conclusionText = [
+    conclusion.summary,
+    ...conclusion.rows.map(row => row.text),
+    ...conclusion.scoreIssues,
+    conclusion.guidance,
+    conclusion.field?.text,
+    conclusion.localization?.text,
+  ];
   const allFixed64 = records.every((r) => recordElectrodeCount(r) === 64);
-  const scoresDiffer = records.length === 2 && scoreComparisonIssues(records[0], records[1]).length > 0;
   const hasOtherHeads = records.some(record => savedEvaluationSettings(record).head !== null);
   const lines = [
     '# EEG布局设计对比报告',
     '',
     `生成时间：${new Date().toISOString()}`,
     '',
+    `## ${translateText('对比结论', locale)}`,
+    '',
+    ...conclusionText.flatMap(line => line ? [line, ''] : []),
     '## 比较条件',
     '',
-    ...(scoresDiffer ? [SCORE_COMPARISON_UNAVAILABLE, ''] : []),
     hasOtherHeads ? '各条记录均以对应头模上的标准全头64导布局为参照。'
       : allFixed64 ? '固定64个测量电极；参照为Ernie头模上的BioSemi64标签匹配全头布局。'
         : '各方案测量电极数见下表（8–64导）；参照均为Ernie头模上的BioSemi64标签匹配全头布局。',
     decisionCriteriaSummary(thresholds),
     '',
-    ...comparisonNotes(records).map((n) => `- ${translateText(n, locale)}`),
+    ...comparisonNotes(records).filter(note => !conclusion.scoreIssues.includes(note)).map(n => `- ${translateText(n, locale)}`),
     '',
     '## 原记录指标',
     '',

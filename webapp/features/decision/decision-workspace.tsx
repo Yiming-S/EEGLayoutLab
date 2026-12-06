@@ -6,7 +6,7 @@ import { DataReadinessNotice } from '@/components/data-readiness-notice';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { SiteHeader } from '@/components/site-header';
 import { Button } from '@/components/ui/button';
-import { decisionMarkdown, scoreComparisonIssues } from '@/lib/design-decision';
+import { comparisonConclusion, decisionMarkdown } from '@/lib/design-decision';
 import { HeadPhotoPersonalizer } from '@/features/personalize/head-photo-personalizer';
 import { ComparisonConclusion } from './comparison-conclusion';
 import { ComparisonRecordsPanel } from './comparison-records-panel';
@@ -81,7 +81,7 @@ export default function DecisionPage({
 
   const recordA = shown.find((r) => ids.indexOf(r.id) === 0),
     recordB = shown.find((r) => ids.indexOf(r.id) === 1);
-  const scoreIssues = recordA && recordB && mode === 'compare' ? scoreComparisonIssues(recordA, recordB) : [];
+  const conclusion = comparisonConclusion(recordA, recordB, thresholds);
   const selectedTargetRecord = shown.find(
     (r) => r.id === ids[testTarget === 'b' ? 1 : 0],
   );
@@ -139,7 +139,7 @@ export default function DecisionPage({
               onClick={() =>
                 downloadTextFile(
                   'EEG-design-comparison.md',
-                  decisionMarkdown(shown, thresholds, result, locale),
+                  decisionMarkdown([recordA, recordB], thresholds, result, locale),
                   'text/markdown;charset=utf-8',
                 )
               }
@@ -178,8 +178,8 @@ export default function DecisionPage({
                 />
               ))}
             </section>
-            {loaded && (
-              <ComparisonConclusion a={recordA} b={recordB} thresholds={thresholds} scoreIssues={scoreIssues} />
+            {loaded && (recordA || recordB) && (
+              <ComparisonConclusion conclusion={conclusion} />
             )}
             <DecisionRequirements thresholds={thresholds} onChange={setThresholds} />
             {loaded && shown.length > 0 && (
@@ -200,7 +200,7 @@ export default function DecisionPage({
                 result={result}
                 recordA={recordA}
                 recordB={recordB}
-                scoreIssues={scoreIssues}
+                conclusion={conclusion}
               />
             )}
             <GeometryComparisonPanel

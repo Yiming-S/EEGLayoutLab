@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { readHeadMeasurements } from '@/client/head-measurements';
 import { ApiError, followTask, isTaskRunning, sessionToken, submitTask } from '@/client/task-client';
+import { ModelDataInstallHint } from '@/components/data-readiness-notice';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
 import { Button } from '@/components/ui/button';
@@ -62,7 +63,7 @@ export const NEAREST_PHOTO_PENDING = '请先完成照片标志点解算。';
 export const NEAREST_INVALID_DESIGN = '该布局不能提交为坐标评价（例如跨区自适应配额的64点布局），因此不能在其他头模上评分。';
 export const NEAREST_INVALID_SPACING = '坐标导入的电极间距设置无效，请先在上方修正。';
 const LOADING = '正在读取头模测量…';
-const NO_HEADS = '没有可用的头模测量；请先用 eeglayoutlab data install --examples 安装头模。';
+const NO_HEADS = '没有可用的头模测量。请安装跨头模示例数据包。';
 const STALE = '受试者头型或布局已改变：表中评分对应上次评价时的头模和布局。';
 const PHOTO_CI = '照片模式的头长宽指数由耳屏间宽与鼻根–枕外隆凸长求得；在这些头模上，这一定义与赤道定义相差−4.6至+2.9。';
 const DEFINITION =
@@ -170,7 +171,10 @@ export function NearestHeadsView({ listing, person, photoMode, spacing, problem,
       ) : listing.phase === 'error' ? (
         <p role="alert" className="text-sm text-destructive">{tx(NEAREST_HEADS_UNREADABLE)}</p>
       ) : candidates === 0 ? (
-        <p role="alert" className="text-sm text-warning">{tx(NO_HEADS)}</p>
+        <p role="alert" className="text-sm text-warning">
+          {tx(NO_HEADS)}
+          <ModelDataInstallHint target="--examples" />
+        </p>
       ) : (
         <div className="lab-table-frame">
           <table className="w-full min-w-[720px] text-left text-sm">

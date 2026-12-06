@@ -180,6 +180,7 @@ def test_quickstart_in_source_checkout_proceeds_with_verified_base_before_zenodo
     )
     out = capsys.readouterr().out
     assert rc == 0 and 'Model data ready (base).' in out
+    assert '.venv/bin/eeglayoutlab data install scalp-node-table --from "/path/to/model-mirror" --compose' in out
 
 
 @needs_non_root
@@ -221,6 +222,34 @@ def test_doctor_reports_ready_root_data_and_static_export(tmp_path: Path, capsys
         assert '[ OK ] Base model data: ready (3/3 files)' in out
         assert '[ OK ] Scalp-node table: ready' in out
         assert '[ OK ] Web interface: ready' in out
+
+
+def test_install_hints_require_a_mirror_for_unpublished_dependencies(tmp_path: Path, monkeypatch, capsys) -> None:
+    _write_synthetic_packages_mirror(tmp_path / 'source', tmp_path / 'mirror')
+    root = tmp_path / 'source'
+    static = static_export(tmp_path / 'static')
+    monkeypatch.setattr(quickstart_cli, '_probe_compute_python',
+                        lambda _: (True, '3.11', {'numpy', 'scipy', 'cortech', 'numba', 'nibabel'}))
+
+    capsys.readouterr()
+    assert cli_main.main(['doctor', '--root', str(root), '--static', str(static)]) == 1
+    out = capsys.readouterr().out
+    assert '.venv/bin/eeglayoutlab data install base --from "/path/to/model-mirror" --compose' in out
+    assert '.venv/bin/eeglayoutlab data install scalp-node-table --from "/path/to/model-mirror" --compose' in out
+
+    index_file = root / 'data/packages.json'
+    index = jsjson.parse(index_file.read_text(encoding='utf-8'))
+    entries = {entry['name']: entry for entry in index['packages']}
+    entries['scalp-node-table']['urls'] = ['https://example.test/table.json']
+    index_file.write_text(jsjson.stringify(index), encoding='utf-8')
+    assert '--from' in quickstart_cli.model_data_install_hint(str(root), 'scalp-node-table')
+
+    entries['base']['urls'] = ['https://example.test/base.json']
+    index_file.write_text(jsjson.stringify(index), encoding='utf-8')
+    monkeypatch.setattr(quickstart_cli, 'installed_form', lambda _root: True)
+    assert quickstart_cli.model_data_install_hint(str(root), 'scalp-node-table') == (
+        'Run this command.\neeglayoutlab data install scalp-node-table --compose'
+    )
 
 
 def test_setup_local_plan_mode_runs_read_only_with_system_python() -> None:

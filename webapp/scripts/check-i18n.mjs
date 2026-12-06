@@ -8,7 +8,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { resolveLocale, translateText, retentionTerminology, localize, formatDate } from '../lib/i18n/core.ts';
 import { localizedRecordTitle, localizedEditorParentTitle, recordSearchText } from '../lib/i18n/records.ts';
-import { comparisonNotes, decisionMarkdown, designCSV, qualification, jointDecisionThresholds, restoreDesignEvaluation, scoreComparisonIssues } from '../lib/design-decision.ts';
+import { comparisonConclusion, comparisonNotes, decisionMarkdown, designCSV, qualification, jointDecisionThresholds, restoreDesignEvaluation } from '../lib/design-decision.ts';
 import { requestKey } from '../lib/local-compute.ts';
 import { sourceKey } from '../lib/source-reception.ts';
 import catalog from '../lib/i18n/catalog.json' with { type: 'json' };
@@ -698,8 +698,8 @@ void test('the library names the workspace scope of its signal records in both l
   assert.equal(fs.existsSync(path.join(root, 'components/record-visibility-control.tsx')), false);
 });
 
-void test('missing model data notices and runtime install hints render bilingually with eeglayoutlab data install commands', () => {
-  const { DataReadinessBanner, dataInstallCommandForError } = loadUI('components/data-readiness-notice.tsx');
+void test('missing data notices show the package and its available install route in both languages', () => {
+  const { DataReadinessBanner, modelDataInstallHintForError } = loadUI('components/data-readiness-notice.tsx');
   const { RuntimeMessage } = loadUI('components/runtime-message.tsx');
   const baseStatus = {
     schema: 'eeglayoutlab-data-status/1',
@@ -713,9 +713,11 @@ void test('missing model data notices and runtime install hints render bilingual
     coordinate_evaluation_ready: false,
     heads: [],
     scenarios: [],
+    downloadable_packages: [],
   };
   const tableMissingNoFem = { ...baseStatus, base_ready: true, base_present: 21 };
   const tableMissingWithFem = { ...tableMissingNoFem, installed_form: false, direct_fem_available: true, coordinate_evaluation_ready: true };
+  const publicSource = { ...baseStatus, downloadable_packages: ['base', 'scalp-node-table'] };
   const allReady = { ...tableMissingNoFem, scalp_node_table_ready: true, coordinate_evaluation_ready: true };
 
   assert.equal(render(DataReadinessBanner, { status: allReady, scope: 'home' }, 'zh-CN'), '');
@@ -723,27 +725,42 @@ void test('missing model data notices and runtime install hints render bilingual
 
   for (const locale of ['zh-CN', 'en']) {
     const missingBaseHome = render(DataReadinessBanner, { status: baseStatus, scope: 'home', onRefresh() {} }, locale);
-    assert.match(missingBaseHome, /eeglayoutlab data install/);
-    assert.match(missingBaseHome, /eeglayoutlab quickstart/);
+    assert.match(missingBaseHome, /eeglayoutlab data install base --from &quot;\/path\/to\/model-mirror&quot;/);
+    assert.doesNotMatch(missingBaseHome, /eeglayoutlab quickstart/);
 
     const missingBaseCheckout = render(DataReadinessBanner, { status: { ...baseStatus, installed_form: false }, scope: 'design', onRefresh() {} }, locale);
-    assert.match(missingBaseCheckout, /eeglayoutlab data install/);
-    assert.match(missingBaseCheckout, /python3 scripts\/setup_local\.py/);
+    assert.match(missingBaseCheckout, /\.venv\/bin\/eeglayoutlab data install base --from &quot;\/path\/to\/model-mirror&quot; --compose/);
+    assert.match(missingBaseCheckout, locale === 'en' ? /from the repository root/ : /在仓库根目录/);
 
     const missingTableCoords = render(DataReadinessBanner, { status: tableMissingNoFem, scope: 'coordinates', onRefresh() {} }, locale);
-    assert.match(missingTableCoords, /eeglayoutlab data install scalp-node-table/);
+    assert.match(missingTableCoords, /eeglayoutlab data install scalp-node-table --from/);
 
     const missingTableHome = render(DataReadinessBanner, { status: tableMissingNoFem, scope: 'home', onRefresh() {} }, locale);
-    assert.match(missingTableHome, /eeglayoutlab data install scalp-node-table/);
+    assert.match(missingTableHome, /eeglayoutlab data install scalp-node-table --from/);
 
     const optionalTableCoords = render(DataReadinessBanner, { status: tableMissingWithFem, scope: 'coordinates', onRefresh() {} }, locale);
-    assert.match(optionalTableCoords, /eeglayoutlab data install scalp-node-table/);
+    assert.match(optionalTableCoords, /\.venv\/bin\/eeglayoutlab data install scalp-node-table --from &quot;\/path\/to\/model-mirror&quot; --compose/);
+
+    const publicBase = render(DataReadinessBanner, { status: publicSource, scope: 'home' }, locale);
+    assert.match(publicBase, /eeglayoutlab data install base<\/code>/);
+    assert.doesNotMatch(publicBase, /model-mirror/);
+
+    const publicTable = render(DataReadinessBanner, {
+      status: { ...tableMissingWithFem, downloadable_packages: publicSource.downloadable_packages }, scope: 'coordinates',
+    }, locale);
+    assert.match(publicTable, /\.venv\/bin\/eeglayoutlab data install scalp-node-table --compose<\/code>/);
+    assert.doesNotMatch(publicTable, /model-mirror/);
 
     const runtimeTableErr = render(RuntimeMessage, { message: '电导率情景评价需要名义头皮节点表，用于核对同一电极采样。', status: 'failed' }, locale);
-    assert.match(runtimeTableErr, /eeglayoutlab data install scalp-node-table/);
+    assert.match(runtimeTableErr, /eeglayoutlab data install scalp-node-table --from/);
 
     const runtimeHeadErr = render(RuntimeMessage, { message: '头模 ixi012 的头皮节点表尚未预计算。', status: 'failed' }, locale);
-    assert.match(runtimeHeadErr, /eeglayoutlab data install head-ixi012/);
+    assert.match(runtimeHeadErr, /eeglayoutlab data install head-ixi012 --from/);
+
+    const runtimeScenarioErr = render(RuntimeMessage, { message: '该电导率情景的头皮节点表尚未预计算', status: 'failed' }, locale);
+    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x0\.5 --from/);
+    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x2 --from/);
+    assert.match(runtimeScenarioErr, locale === 'en' ? /only the command for the conductivity scenario/ : /只运行与你所选电导率情景对应的命令/);
 
     const { ReceptionDirectFemNoticeBanner } = loadUI('components/data-readiness-notice.tsx');
     const v2Notice = render(ReceptionDirectFemNoticeBanner, { status: allReady, mode: 'cross_region', hasCachedResult: false, onSwitchToMultiSource() {} }, locale);
@@ -752,12 +769,13 @@ void test('missing model data notices and runtime install hints render bilingual
     assert.equal(render(ReceptionDirectFemNoticeBanner, { status: allReady, mode: 'cross_region', hasCachedResult: true }, locale), '');
 
     if (locale === 'en') {
-      for (const html of [missingBaseHome, missingBaseCheckout, missingTableCoords, missingTableHome, optionalTableCoords, runtimeTableErr, runtimeHeadErr, v2Notice]) {
+      for (const html of [missingBaseHome, missingBaseCheckout, missingTableCoords, missingTableHome, optionalTableCoords, publicBase, publicTable, runtimeTableErr, runtimeHeadErr, runtimeScenarioErr, v2Notice]) {
         assert.doesNotMatch(visibleText(html), /[\u3400-\u9fff]/);
       }
     }
   }
-  assert.equal(dataInstallCommandForError("ModuleNotFoundError: No module named 'simnibs'")?.command, 'eeglayoutlab data install scalp-node-table');
+  assert.equal(modelDataInstallHintForError("ModuleNotFoundError: No module named 'simnibs'")?.target, 'scalp-node-table');
+  assert.equal(modelDataInstallHintForError('电导率情景 skull_x0.5 的头皮节点表尚未预计算。')?.target, 'scalp-node-table-skull_x0.5');
 });
 
 void test('2D scalp mask selector, channel subset map, snapshot layout figure, smooth topography, and paired comparison render bilingually', () => {
@@ -860,23 +878,25 @@ void test('2D scalp mask selector, channel subset map, snapshot layout figure, s
     const subsetMapHtml = render(ChannelSubsetMap, { report: subsetReport }, locale);
     const snapshotHtml = render(ProjectSnapshotViewer, { entry: layoutEntry, snapshot: layoutSnapshot }, locale);
     const topoHtml = render(TargetChannelTopography, { result: fakeReception, condition: 'clean', targetChannel: 0, onSelectChannel() {} }, locale);
+    const comparisonThresholds = jointDecisionThresholds(90);
+    const clearConclusion = comparisonConclusion(recA, recB, comparisonThresholds);
     const comparisonProps = {
       shown: [recA, recB],
       ids: [recA.id, recB.id],
-      thresholds: jointDecisionThresholds(90),
+      thresholds: comparisonThresholds,
       notes: comparisonNotes([recA, recB]),
       result: null,
       recordA: recA,
       recordB: recB,
-      scoreIssues: scoreComparisonIssues(recA, recB),
+      conclusion: clearConclusion,
     };
     const compareHtml = render(ComparisonRecordsPanel, comparisonProps, locale);
     const otherProtocol = { ...recB, dataset_id: 'design_evaluation' };
-    const scoreIssues = scoreComparisonIssues(recA, otherProtocol);
-    const issueHtml = render(ComparisonConclusion, { a: recA, b: otherProtocol, thresholds: comparisonProps.thresholds, scoreIssues }, locale);
+    const issueConclusion = comparisonConclusion(recA, otherProtocol, comparisonThresholds);
+    const issueHtml = render(ComparisonConclusion, { conclusion: issueConclusion }, locale);
     const crossProtocolHtml = render(ComparisonRecordsPanel, {
       ...comparisonProps, shown: [recA, otherProtocol], recordB: otherProtocol,
-      notes: comparisonNotes([recA, otherProtocol]), scoreIssues,
+      notes: comparisonNotes([recA, otherProtocol]), conclusion: issueConclusion,
     }, locale);
 
     assert.match(snapshotHtml, /data:image\/svg\+xml/);
@@ -886,12 +906,13 @@ void test('2D scalp mask selector, channel subset map, snapshot layout figure, s
     assert.match(issueHtml, locale === 'en' ? /Evaluation protocols differ/ : /实验协议不同/);
     assert.doesNotMatch(issueHtml, /4\.00/);
     // A gap below the score's resolution is stated as unresolved, in both languages (lib/score-resolution.ts).
-    const clearHtml = render(ComparisonConclusion, { a: recA, b: recB, thresholds: comparisonProps.thresholds, scoreIssues: [] }, locale);
+    const clearHtml = render(ComparisonConclusion, { conclusion: clearConclusion }, locale);
     assert.match(clearHtml, /data-score-gap="higher"/);
     assert.match(clearHtml, locale === 'en' ? /4\.00 percentage points higher/ : /高4\.00个百分点/);
     assert.doesNotMatch(clearHtml, /data-localization-gap/);
     const closeB = { ...recB, metrics: { ...snapshotMetrics, field_relative: 0.914, localization_relative: 0.918 } };
-    const closeHtml = render(ComparisonConclusion, { a: recA, b: closeB, thresholds: comparisonProps.thresholds, scoreIssues: [] }, locale);
+    const closeConclusion = comparisonConclusion(recA, closeB, comparisonThresholds);
+    const closeHtml = render(ComparisonConclusion, { conclusion: closeConclusion }, locale);
     assert.match(closeHtml, /data-score-gap="unresolved"/);
     assert.match(closeHtml, locale === 'en' ? /differ by 0\.40 percentage points in model-based field reconstruction retention, less than 1 point/
       : /模型场重建保留率相差0\.40个百分点，不足1个百分点/);
@@ -899,6 +920,14 @@ void test('2D scalp mask selector, channel subset map, snapshot layout figure, s
     assert.match(closeHtml, locale === 'en' ? /differ by 1\.20 percentage points in relative localization, less than 3 points/
       : /定位效用保留率相差1\.20个百分点，不足3个百分点/);  // the interface's Chinese name of the relative localization score
     assert.doesNotMatch(closeHtml, locale === 'en' ? /higher than design A/ : /比方案A高/);
+    const closeReport = decisionMarkdown([recA, closeB], comparisonThresholds, undefined, locale);
+    for (const message of [closeConclusion.summary, closeConclusion.field.text, closeConclusion.localization.text]) {
+      assert.ok(closeReport.split('\n').includes(translateText(message, locale)));
+    }
+    const incompatibleReport = decisionMarkdown([recA, otherProtocol], comparisonThresholds, undefined, locale);
+    assert.ok(incompatibleReport.includes(translateText(issueConclusion.guidance, locale)));
+    assert.equal(issueConclusion.field, null);
+    assert.equal(issueConclusion.localization, null);
     assert.match(crossProtocolHtml, /91\.00%/);
     assert.match(crossProtocolHtml, /95\.00%/);
     assert.doesNotMatch(crossProtocolHtml, /data-paired-metrics-visual|\+4\.00/);

@@ -38,6 +38,7 @@ __all__ = [
     'default_workspace_path',
     'inspect_data_readiness',
     'ensure_quickstart_data',
+    'model_data_install_hint',
     'run_smoke_examples',
     'run_doctor',
     'run_quickstart',
@@ -121,6 +122,27 @@ def inspect_data_readiness(root: str) -> DataReadiness:
         table_ready=table_ready,
         heads=heads,
         scenarios=scenarios,
+    )
+
+
+def model_data_install_hint(root: str, package: str) -> str:
+    """Print a copyable command for the indexed package and its dependencies."""
+    try:
+        index = data_index.load_index(Path(root) / 'data/packages.json')
+        downloadable = all(entry.urls for entry in index.resolve([package]))
+    except ValueError:
+        return f'Restore a valid data/packages.json for this version before installing {package}.'
+
+    if installed_form(root):
+        prompt, executable = 'Run this command.', 'eeglayoutlab'
+    else:
+        prompt, executable = 'Run this command from the source checkout.', '.venv/bin/eeglayoutlab'
+    command = f'{executable} data install {package}'
+    if downloadable:
+        return f'{prompt}\n{command} --compose'
+    return (
+        f'{prompt}\n{command} --from "/path/to/model-mirror" --compose\n'
+        'Replace /path/to/model-mirror with the model mirror directory or URL supplied by the maintainers.'
     )
 
 
@@ -230,8 +252,8 @@ def ensure_quickstart_data(
         and not _source_available('scalp-node-table')
     ):
         print(
-            'Model data ready (base). Install scalp-node-table later with '
-            "'eeglayoutlab data install scalp-node-table' if table-mode coordinate evaluation is needed.",
+            'Model data ready (base). To evaluate custom coordinates with the table runtime, install the '
+            f'scalp-node table.\n{model_data_install_hint(root, "scalp-node-table")}',
             flush=True,
         )
         return 0
@@ -370,17 +392,16 @@ def run_doctor(args: argparse.Namespace) -> int:
     else:
         count_note = f' ({data.base_present}/{data.base_total} files present)' if data.base_total else ''
         print(f'[WARN] Base model data: missing{count_note}', flush=True)
-        print('       Run: eeglayoutlab data install   (or eeglayoutlab quickstart)', flush=True)
+        print(model_data_install_hint(root, 'base'), flush=True)
         failures += 1
 
     if data.table_ready:
         print('[ OK ] Scalp-node table: ready (coordinate evaluation without SimNIBS enabled)', flush=True)
-    elif ok_py and 'simnibs' in mods:
-        print('[INFO] Scalp-node table: not installed (direct SimNIBS FEM available; install scalp-node-table for fast table evaluation)',
-              flush=True)
     else:
-        print('[INFO] Scalp-node table: not installed (run `eeglayoutlab data install` to evaluate custom coordinates)',
-              flush=True)
+        table_use = ('optional with direct SimNIBS FEM; speeds up coordinate evaluation'
+                     if ok_py and 'simnibs' in mods else 'needed to evaluate custom coordinates')
+        print(f'[INFO] Scalp-node table: not installed ({table_use}).', flush=True)
+        print(model_data_install_hint(root, 'scalp-node-table'), flush=True)
 
     if data.heads or data.scenarios:
         print(f'[INFO] Optional data: {len(data.heads)} head package(s), {len(data.scenarios)} conductivity scenario(s)',
@@ -413,7 +434,9 @@ def run_doctor(args: argparse.Namespace) -> int:
         print('[ OK ] Smoke calculation: Examples 1, 2 & 4 matched examples/expected.json within 1e-6.', flush=True)
 
     if failures == 0:
-        print('All required checks passed. Launch anytime with: eeglayoutlab quickstart', flush=True)
+        executable = 'eeglayoutlab' if is_installed else '.venv/bin/eeglayoutlab'
+        base_only = '' if data.table_ready else ' --base-only'
+        print(f'All required checks passed. Launch with this command.\n{executable} quickstart{base_only}', flush=True)
         return 0
     return 1
 

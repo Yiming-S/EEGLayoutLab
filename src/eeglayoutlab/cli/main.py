@@ -242,6 +242,7 @@ def _run(workspace: Workspace, root: str, static: str, port: int, browser: bool,
          clear_interrupted: bool = False, docs: Optional[str] = None) -> int:
     import uvicorn
 
+    from .quickstart import model_data_install_hint
     from ..server.access import Tokens
     from ..server.app import ServiceConfig, create_app
     from ..server.static import export_root
@@ -288,8 +289,8 @@ def _run(workspace: Workspace, root: str, static: str, port: int, browser: bool,
             # stop from then on (also while starting, which returns without printing) cannot lose it.
             if not cache_only and (pathlib.Path(root) / 'data/packages.json').is_file() and not (
                     pathlib.Path(root) / 'results/v2/current_multiregion_bank.json').is_file():
-                print("Model data is not installed yet; run 'eeglayoutlab data install' (or 'eeglayoutlab quickstart') "
-                      'before running calculations.', flush=True)
+                print('Base model data is required before running calculations.', flush=True)
+                print(model_data_install_hint(root, 'base'), flush=True)
             if export_root(static) is None:
                 print(f'The interface is not built ({static}); {_interface_hint(root, static)}', flush=True)
             try:
