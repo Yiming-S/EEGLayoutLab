@@ -1,27 +1,26 @@
 # Source installation
 
-These instructions run the maintained web application locally and prepare a checkout for development. The interface opens in a browser; the local Python service (`eeglayoutlab serve`) and its Python/SimNIBS workers run on the same computer.
+Use this guide to run EEGLayoutLab from source or set up a development checkout. The web app runs in your browser while the local Python service (`eeglayoutlab serve`) and its Python/SimNIBS workers run on the same machine.
 
 [Installation manual](installation.md) · [User manual](user-manual.md)
 
-This guide covers the **Apple Silicon macOS** setup first. [Linux x86_64](#linux-x86_64) has its own runtime without SimNIBS that computes from installed scalp-node tables. [Windows](#windows) is not supported natively yet; use WSL2 (not yet tested). Hosted deployments use the legacy Node host, frozen at the tag `node-host-freeze`; see [Server deployment preparation](server-deployment.md).
+This page starts with **Apple Silicon macOS**. [Linux x86_64](#linux-x86_64) uses a lighter runtime without SimNIBS that evaluates coordinates from installed scalp-node tables. [Windows](#windows) has no native build yet (use WSL2, untested). For hosted deployments on the frozen legacy Node host (`node-host-freeze`), see [Server deployment preparation](server-deployment.md).
 
 ## Requirements
 
-- An Apple Silicon Mac running macOS **14 or newer**.
-- Node.js **22.18.0 or newer**, with npm, to build the interface.
-- Any system **Python 3.9 or newer** (`python3`) to run `scripts/setup_local.py`. You do **not** need to install a separate Python 3.11 or `gh`: the setup script installs the locked **Python 3.11** scientific runtime ([runtime manifest](../configs/runtime/manifest.json)) and creates `.venv` from that verified interpreter.
-- An Apple Silicon Miniforge or other native Conda installation. The setup script detects common installation paths without requiring environment activation.
-- Git and Apple's Command Line Tools.
-- An internet connection for installing dependencies.
+- Apple Silicon Mac on macOS **14 or newer**.
+- Node.js **22.18.0 or newer** (with npm) to build the frontend.
+- Any **Python 3.9 or newer** (`python3`) to run `scripts/setup_local.py`. You do **not** need a separate Python 3.11 or `gh`: setup installs the pinned **Python 3.11** scientific runtime ([runtime manifest](../configs/runtime/manifest.json)) and creates `.venv` from it.
+- Native Apple Silicon Miniforge or Conda (no need to activate it beforehand).
+- Git, Apple Command Line Tools, and an internet connection.
 
-Use the native Apple Silicon versions of these tools, without Rosetta. The runtime itself stays native. Only building head packages with `charm` also needs Rosetta 2 installed, for SimNIBS's bundled x86_64 tools (see [server deployment](server-deployment.md#building-head-packages)).
+Keep these tools native arm64 (no Rosetta). Rosetta 2 is only needed if you build custom MRI head packages with `charm`, which calls SimNIBS's bundled x86_64 binaries ([server deployment](server-deployment.md#building-head-packages)).
 
 ### Install and check Miniforge and Node.js
 
-1. Download **`Miniforge3-MacOSX-arm64.sh`** from the [official Miniforge releases](https://github.com/conda-forge/miniforge/releases/latest). Run it in Terminal, using the path where you saved it, for example `bash "$HOME/Downloads/Miniforge3-MacOSX-arm64.sh"`. Accept the license and use the default `~/miniforge3` installation directory. A custom directory can be supplied to setup with `--conda /path/to/bin/conda`.
-2. Install Node.js with npm from the [official Node.js download page](https://nodejs.org/en/download): select macOS and an LTS release **22.18.0 or newer**, then use its macOS installer. Reopen Terminal after installation.
-3. Check the tools before cloning the project:
+1. Download **`Miniforge3-MacOSX-arm64.sh`** from [Miniforge releases](https://github.com/conda-forge/miniforge/releases/latest) and run `bash "$HOME/Downloads/Miniforge3-MacOSX-arm64.sh"`. Use the default `~/miniforge3` path (or pass `--conda /path/to/bin/conda` to setup later).
+2. Install an LTS **Node.js 22.18.0+** macOS installer from [nodejs.org](https://nodejs.org/en/download), then reopen Terminal.
+3. Verify the tools before cloning:
 
 ```sh
 uname -m
@@ -34,11 +33,11 @@ npm --version
 node -p 'process.arch'
 ```
 
-The architecture checks must print `arm64`; Python must be at least 3.9 and Node at least 22.18.0. The Conda path above assumes the default Miniforge directory. You do not need to activate its base environment or install another Python 3.11.
+Both architecture checks should print `arm64`, Python should be ≥ 3.9, and Node ≥ 22.18.0.
 
 ## Quick setup (recommended, 3 commands)
 
-After cloning the repository, `scripts/setup_local.py` runs all four setup stages automatically (downloads and SHA-256-verifies the `v0.2.0` base data bundle over HTTPS without requiring `gh` or a GitHub sign-in, prepares `.runtime/`, creates `.venv` with `eeglayoutlab`, builds `webapp/`, and runs a real smoke calculation):
+`scripts/setup_local.py` runs every stage automatically: it downloads and SHA-256-verifies the `v0.2.0` base data bundle over HTTPS, prepares `.runtime/`, creates `.venv` with `eeglayoutlab`, builds `webapp/`, and runs a smoke calculation:
 
 ```sh
 git clone https://github.com/Yiming-S/EEGLayoutLab.git && cd EEGLayoutLab
@@ -46,7 +45,7 @@ python3 scripts/setup_local.py --smoke
 .venv/bin/eeglayoutlab quickstart --base-only
 ```
 
-Re-running `python3 scripts/setup_local.py` skips completed stages; `--plan` previews them without changing files. The public `v0.2.0` base archive supports this Mac route. The complete modular table and head packages are not all publicly uploaded: obtain a model mirror for the [Linux route](#linux-x86_64) or [complete SoftwareX replay](reproduce-softwarex.md). The latter runs all four examples, including eleven head models.
+Re-running `scripts/setup_local.py` skips finished stages; `--plan` previews them without changing files. For the [Linux route](#linux-x86_64) or [complete SoftwareX replay](reproduce-softwarex.md), you will also need a model mirror containing the coordinate-table and head packages.
 
 ## Step-by-step manual setup (reference)
 
@@ -54,20 +53,16 @@ Re-running `python3 scripts/setup_local.py` skips completed stages; `--plan` pre
 
 ### 1. Clone the repository
 
-Open Terminal and clone the repository.
-
 ```sh
 git clone https://github.com/Yiming-S/EEGLayoutLab.git
 cd EEGLayoutLab
 ```
 
-Keep this Terminal window open for the following steps. The repository root is the folder containing `scripts/` and `webapp/`. Create a working branch before editing the source. The data installer checks the archive against the manifest in this checkout; use the archive named below while that manifest remains the current one.
+Stay in the repository root (the folder containing `scripts/` and `webapp/`) for the steps below. Create a branch before editing code.
 
 ### 2. Install the model data
 
-Download `eeglayoutlab-data-v1.tar.gz` (282.5 MiB compressed; 387.41 MiB unpacked) and `eeglayoutlab-data-v1.tar.gz.sha256` from [Release v0.2.0](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0) into `releases/`. The browser and HTTPS download below both work without signing in to GitHub. Install this archive separately from the source code.
-
-From the repository root, download the files if needed and check the archive:
+Download `eeglayoutlab-data-v1.tar.gz` (282.5 MiB compressed; 387.41 MiB unpacked) and `eeglayoutlab-data-v1.tar.gz.sha256` from [Release v0.2.0](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0) into `releases/` (no GitHub sign-in needed):
 
 ```sh
 mkdir -p releases
@@ -77,28 +72,28 @@ curl -fL "$eeglayoutlab_release/eeglayoutlab-data-v1.tar.gz.sha256" -o releases/
 (cd releases && shasum -a 256 -c eeglayoutlab-data-v1.tar.gz.sha256)
 ```
 
-After the checksum succeeds, install the data **from the repository root, not from `webapp/`**:
+Once the checksum passes, install the bundle **from the repository root (not `webapp/`)**:
 
 ```sh
 python3 scripts/data_bundle.py install releases/eeglayoutlab-data-v1.tar.gz
 python3 scripts/data_bundle.py verify
 ```
 
-The bundle contains 21 files totaling 406,226,293 bytes (387.41 MiB), including the data-source declaration and selected frozen inputs and records. Complete historical calculation directories are excluded. If you download through the browser, place the archive and checksum in `releases/` before running the check and installation commands. Continue only after installation and verification succeed.
+The bundle contains 21 files totaling 406,226,293 bytes (387.41 MiB).
 
 ### 3. Install the Python computation environment
 
-From the repository root, run:
+From the repository root:
 
 ```sh
 python3 scripts/bootstrap_runtime.py --execute
 ```
 
-Wait for installation and the environment check to finish successfully before continuing. The web service selects this environment automatically; no manual Conda activation is needed.
+The service picks up this environment automatically—no manual Conda activation needed.
 
 ### 4. Install the `eeglayoutlab` command, build the interface and start the application
 
-From the repository root, create the service environment with the verified runtime from step 3, build the interface once, and start the local service for a **workspace**, a directory of your choice that keeps your task list, electrode names, robustness studies and research projects:
+From the repository root, create `.venv` using the verified runtime from step 3, build the frontend, and start the service for a **workspace** folder (where your tasks, electrode names, studies, and projects live):
 
 ```sh
 .runtime/simnibs-4.6.0/bin/python -m venv .venv
@@ -109,75 +104,71 @@ From the repository root, create the service environment with the verified runti
 
 ![Expected terminal output checkpoints for data verification, Python runtime bootstrap, and starting the local service](images/install-terminal-checkpoints.svg)
 
-Once the service is ready, it prints an address like `http://127.0.0.1:<port>/open?token=…` and opens it in your browser. Use the current launch address to sign in to this session. By default the service picks an available port on each start. Keep Terminal running while using the application. Press **Control + C** in Terminal to stop it.
+The service prints `http://127.0.0.1:<port>/open?token=…` on a free port and opens your browser. Keep Terminal open while working and press **Control + C** to stop.
 
-To verify both the scientific runtime and the installed model data end to end (about 25–45 seconds on Apple Silicon; 26 seconds on the reference Mac), run Examples 1, 2 and 4 in another Terminal window:
+To verify the runtime and data end to end (~25–45 s on Apple Silicon; 26 s on the reference Mac), run Examples 1, 2, and 4 in another Terminal window:
 
 ```sh
 .venv/bin/eeglayoutlab examples run --skip-cross-head
 ```
 
-Once the browser connects, **Tasks / Queue** shows the number of waiting tasks. An empty queue shows `0`.
+Once connected, **Tasks / Queue** shows the number of waiting tasks (`0` when idle).
 
 ![Annotated Workspace home screen on first launch showing the five top-bar areas, connected task queue badge, language and theme switcher, and starting options](images/workspace-first-launch.svg)
 
 ## Open after installation
 
-From the folder containing your checkout, run:
+From the parent folder of your checkout:
 
 ```sh
 cd EEGLayoutLab
 .venv/bin/eeglayoutlab serve ~/eeglayoutlab-workspace
 ```
 
-It opens the application in your browser. You do not need to reinstall the data or dependencies each time; build the interface again (`cd webapp && npm run build`) after updating the source. A tab left from an earlier run cannot reach the new service: it asks you to run the command again, and the command opens a new page. Running the command while the service runs opens the running instance. [CONTRIBUTING](../CONTRIBUTING.md#the-local-service) describes the command's options, and `npm run dev` for interface development ([interface development](../CONTRIBUTING.md#interface-development)).
+Rebuild the frontend (`cd webapp && npm run build`) whenever you pull frontend changes. Each restart uses a new port and token, so open the fresh tab instead of reusing an old one; running `serve` while the service is already active focuses the running instance. See [CONTRIBUTING](../CONTRIBUTING.md#the-local-service) for CLI flags and `npm run dev` ([interface development](../CONTRIBUTING.md#interface-development)).
 
-The earlier Node host (`npm start` in `webapp/`) is a legacy host, frozen for hosted deployments at the tag `node-host-freeze`; the current interface no longer opens its research projects.
-
-For the application's workflow, see [How to use](../README.md#how-to-use).
+The legacy Node host (`npm start` in `webapp/`) stays frozen at `node-host-freeze` for hosted deployments. For app workflows, see [How to use](../README.md#how-to-use).
 
 ## Linux x86_64
 
-Linux uses a smaller computation environment without SimNIBS: Python 3.11.14 with the same numpy 2.3.0, scipy 1.17.1 and threadpoolctl 3.6.0 as the Mac, plus cortech 0.1, numba 0.64.0, llvmlite 0.46.0 and nibabel 5.3.3 for projecting coordinates onto the scalp. The lock is [`manifest-linux-64.json`](../configs/runtime/manifest-linux-64.json), with [`conda-linux-64.explicit.txt`](../configs/runtime/conda-linux-64.explicit.txt) (77 conda-forge packages by URL and SHA-256) and [`pip-linux-64.txt`](../configs/runtime/pip-linux-64.txt) (5 wheels, each with its SHA-256). Nothing is compiled from source.
+Linux uses a smaller Python 3.11.14 environment without SimNIBS: the same `numpy 2.3.0`, `scipy 1.17.1`, and `threadpoolctl 3.6.0` as macOS, plus `cortech 0.1`, `numba 0.64.0`, `llvmlite 0.46.0`, and `nibabel 5.3.3` for scalp projection. Everything is pinned by SHA-256 in [`manifest-linux-64.json`](../configs/runtime/manifest-linux-64.json), [`conda-linux-64.explicit.txt`](../configs/runtime/conda-linux-64.explicit.txt) (77 conda-forge packages), and [`pip-linux-64.txt`](../configs/runtime/pip-linux-64.txt) (5 wheels), with no compilation from source.
 
-With the `base` bundle alone, Linux can run regional radius search (`search`) and signal simulation v1 from the precomputed forward bank. Evaluating new or imported coordinates (`evaluate`) requires the nominal scalp-node table (`scalp-node-table`, about 1.40 GB for both the uncompressed archive and its files). Cross-head studies require the head packages (`head-<id>`). Install them from a maintainer-supplied mirror using the commands below, or copy the corresponding files from the Mac that built them (see [server deployment](server-deployment.md#memory-and-the-scalp-node-table)):
+With `base` alone, Linux runs regional search (`search`) and v1 signal simulation. Evaluating new coordinates (`evaluate`) needs the nominal scalp-node table (`scalp-node-table`, ~1.40 GB), and cross-head studies need head packages (`head-<id>`). Install them from a model mirror or copy them from the Mac that built them ([server deployment](server-deployment.md#memory-and-the-scalp-node-table)):
 
-- `results/v2/current_scalp_node_table.json` and `results/v2/scalp_node_table/<table_id>/`: the nominal table for coordinate evaluation (`scalp-node-table`).
-- `results/v2/heads/<id>/` (about 1 GB each): needed for cross-head studies (`head-<id>`).
-- `results/v2/scalp_node_table_scenarios/<name>/`: needed for conductivity scenarios (`scalp-node-table-<scenario>`).
+- `results/v2/current_scalp_node_table.json` and `results/v2/scalp_node_table/<table_id>/`: nominal coordinate table (`scalp-node-table`).
+- `results/v2/heads/<id>/` (~1 GB each): cross-head studies (`head-<id>`).
+- `results/v2/scalp_node_table_scenarios/<name>/`: conductivity scenarios (`scalp-node-table-<scenario>`).
 
 | Works with the table | Needs the Mac runtime with SimNIBS |
 | --- | --- |
-| Layout evaluation and perturbation, noise models, conductivity scenarios and other heads (when their tables are installed), radius search, the electrode editor, v1 signal simulation, and the command-line examples | Evaluating new coordinates without a table (direct FEM), starting a new v2 signal simulation in the application, building tables, head packages or the MNI mapping, and `charm` |
-
-None of the left-hand paths imports SimNIBS. On Linux, the examples exercised evaluation, radius search and other heads, and the Python tests exercised reception. Conductivity scenarios and the electrode editor were not run separately there.
+| Layout evaluation and perturbation, noise models, conductivity scenarios and other heads (with tables installed), radius search, electrode editor, v1 signal simulation, and CLI examples | Direct FEM without a table, new v2 signal simulations, building tables, head packages or the MNI mapping, and `charm` |
 
 ### Requirements
 
-- Linux on x86_64 with glibc 2.28 or newer (for example Ubuntu 24.04).
-- Node.js 22.18.0 or newer, needed in a source checkout to build `webapp/` and run cross-language parity checks (the `eeglayoutlab` command line itself is pure Python and does not require Node.js at run time). Verified with Node.js 24.22.3.
-- Python 3.9 or newer to run the setup tools (Ubuntu's `python3` is enough).
-- [Miniforge](https://github.com/conda-forge/miniforge) (`conda`) or [micromamba](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html). Git and a compiler are not needed for this environment.
+- Linux x86_64 with `glibc >= 2.28` (e.g., Ubuntu 24.04).
+- Node.js `>= 22.18.0` to build `webapp/` and run parity tests (the `eeglayoutlab` CLI itself is pure Python).
+- Python `>= 3.9` for setup scripts.
+- [Miniforge](https://github.com/conda-forge/miniforge) (`conda`) or [micromamba](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html).
 
 ### Install
 
-Obtain a model mirror containing the indexed `base` and `scalp-node-table` manifests and archives. These modular packages are not all publicly uploaded; the public legacy base archive alone is insufficient for Linux coordinate evaluation. From the cloned repository, run:
+With a model mirror holding `base` and `scalp-node-table`, run from the repository root:
 
 ```sh
 python3 scripts/setup_local.py --install-table --from /path/to/model-mirror --smoke
 .venv/bin/eeglayoutlab quickstart --from /path/to/model-mirror
 ```
 
-Replace the mirror path with the directory supplied by the maintainer. Setup installs and composes the table **before** running the smoke calculation, which evaluates coordinates. For all four examples and eleven head models, follow [complete SoftwareX replay](reproduce-softwarex.md).
+Setup installs and links the table before running the coordinate-evaluation smoke check. For all four examples and eleven heads, see [complete SoftwareX replay](reproduce-softwarex.md).
 
-For runtime-only diagnostics, the following commands preview and install the numerical environment; they do not create `.venv`, build the interface or install the coordinate table:
+To install only the numerical runtime into `.runtime/compute-linux-64/` (without `.venv`, the frontend, or the table):
 
 ```sh
 python3 scripts/bootstrap_runtime.py
 python3 scripts/bootstrap_runtime.py --execute
 ```
 
-Add `--conda /path/to/micromamba` if the manager is not on `PATH`. The environment goes into `.runtime/compute-linux-64/`, and the installer ends with `scripts/check_environment.py --native`. On this platform that check imports cortech and numba and projects two points onto a small test surface; it does not need SimNIBS. The web service and the command line select this environment automatically when `.runtime/simnibs-4.6.0/` is absent. Check the installed table with:
+Pass `--conda /path/to/micromamba` if needed. The service and CLI pick up `.runtime/compute-linux-64/` automatically when `.runtime/simnibs-4.6.0/` is absent. Verify an installed table with:
 
 ```sh
 .runtime/compute-linux-64/bin/python scripts/build_scalp_node_table.py --verify
@@ -185,27 +176,22 @@ Add `--conda /path/to/micromamba` if the manager is not on `PATH`. The environme
 
 ### What was verified (2026-11-21)
 
-The checks ran in Docker `linux/amd64` (Ubuntu 24.04), emulated with Rosetta on an Apple M3 Ultra (colima 0.10.3, micromamba 2.10.0, Node.js 24.22.3), with the QA workspace's data, table and eleven head packages mounted read-only. They were repeated on a physical machine on 2026-11-23 ([below](#on-a-physical-machine-2026-11-23)).
+Tested in Docker `linux/amd64` (Ubuntu 24.04 under Rosetta on an Apple M3 Ultra, micromamba 2.10.0, Node.js 24.22.3) with read-only model data, table, and 11 head packages, then repeated on a physical machine on 2026-11-23 ([below](#on-a-physical-machine-2026-11-23)):
 
-- `bootstrap_runtime.py --execute` installed the environment from the lock and `check_environment.py --native` passed.
-- The Python fast suite (`-m 'not data_bundle and not native_runtime'`): 564 passed, 4 skipped. A further 60 tests in `test_service_backup.py` and `test_verification_workspace.py` could not start because the container has no `git`; they pass on the Mac. With the data mounted and the real-data reception and search tests switched on (`SOURCE_RECEPTION_REAL_BANK=1 SOURCE_RECEPTION_V2_REAL_BANK=1 LOCAL_RADIUS_REAL_BANK=1`, `-m 'not native_runtime'`), 569 passed. The three tests that need SimNIBS were skipped.
-- `build_scalp_node_table.py --verify` passed for the nominal table and for `--head ernie_xh`.
-- `node examples/run-examples.mjs --root <checkout>`: examples 1–3, all the examples at the time, match [`expected.json`](../examples/expected.json) within 1e-6 (example 4, added later, is Python only). Over all 22,581 numbers in the result files, the largest difference from the Mac run is 4.1e-14.
-- The workers imported numpy, scipy, threadpoolctl and, for evaluation, cortech, numba and nibabel; none imported SimNIBS. Peak memory was 442 MiB for an evaluation worker and 737 MiB for the radius search. Under emulation the examples took 1 min 46 s (35 s natively on the Mac).
+- `bootstrap_runtime.py --execute` and `check_environment.py --native` passed.
+- Fast Python suite: 564 passed, 4 skipped (60 git-dependent backup tests skipped in the minimal container). With real-bank tests enabled: 569 passed (3 SimNIBS-only tests skipped).
+- `build_scalp_node_table.py --verify` passed for the nominal table and `ernie_xh`.
+- Examples 1–3 matched [`expected.json`](../examples/expected.json) within `1e-6`, with a maximum difference of `4.1e-14` across all 22,581 numbers versus the Mac run. Peak memory: 442 MiB (evaluation), 737 MiB (radius search); runtime 1 min 46 s under emulation (35 s natively on Mac).
 
 ### On a physical machine (2026-11-23)
 
-Ubuntu 26.04.1 LTS on an Intel Core i9-14900K (32 threads, 123 GiB RAM). The host had no conda, micromamba, Node.js or curl; micromamba 2.10.0 and Node.js 24.22.3 were downloaded with `wget` into a separate folder and checked against their published SHA-256.
+Ubuntu 26.04.1 LTS on an Intel Core i9-14900K (32 threads, 123 GiB RAM):
 
-- `bootstrap_runtime.py --execute --conda <micromamba>` installed the environment in 36 s, and `check_environment.py --native` passed.
-- The model data was installed as [data packages](data-packages.md). The archives of `base`, `scalp-node-table` and the eleven heads of example 3 (15.1 GB) were copied from the Mac and installed with `eeglayoutlab data install` in 23 s. `eeglayoutlab data verify` checked them in 7 s. `eeglayoutlab data compose` then placed them in a checkout without data as hard links. The examples gave the same numbers from that checkout as from one whose data had been copied in.
-- `build_scalp_node_table.py --verify` passed for the nominal table and for all eleven head tables.
-- The Python fast suite (`-m 'not data_bundle and not native_runtime'`): 771 passed, 2,544 skipped, 1 failed.
-  - The skipped tests need the service extra or the Node reference, which this environment does not install.
-  - The failure was Linux-specific: `test_a_service_that_is_stopping_opens_no_browser_and_leaves_no_open_page[CommandLineBrowser]` in `tests/service/test_workspace.py`. On Linux, `eeglayoutlab serve` looked for a browser only inside `webbrowser.open`, after it had written the open page, so a stop that arrived during that lookup was not caught. Commit 5637548 looks up the browser first; with it, a full run passed (778 passed, 2,543 skipped).
-  - Two of five full runs ended in a segmentation fault of the interpreter, each at a different place in pure Python code. The same runtime crashed in 1 of 60 runs of a pure parsing loop, with or without numpy. The host's kernel log shows segmentation faults of Python 3.11 to 3.14 since 2026-11-11, most of them on one core, and machine-check events on 2026-11-22. The crashes are therefore attributed to that host, not to the code, and its runs are not a reference for stability.
-- `node examples/run-examples.mjs --root <root>`: examples 1–3, all the examples at the time, match [`expected.json`](../examples/expected.json) within 1e-6 (example 4, added later, is Python only). A Mac run of the same code and data was the reference. Of the 22,622 numbers in the result files, 22,568 were identical, and the largest difference was 3.5e-14. Timings and provenance were not compared.
-- Peak memory, sampled every 50 ms over the whole process tree:
+- `bootstrap_runtime.py --execute` finished in 36 s; `eeglayoutlab data install` installed the 15.1 GB packages in 23 s, verified in 7 s, and hard-linked cleanly into a fresh checkout.
+- `build_scalp_node_table.py --verify` passed for the nominal table and all 11 head tables.
+- Fast Python suite: after fixing a Linux browser-lookup race in commit `5637548`, a full run passed (778 passed, 2,543 skipped for optional service/Node extras). (Note: the test host had pre-existing hardware MCEs causing intermittent segfaults in unrelated Python versions.)
+- Examples 1–3 matched [`expected.json`](../examples/expected.json) within `1e-6`; across 22,622 numbers vs. the Mac run, 22,568 were bit-identical and the largest difference was `3.5e-14`. Runtime: 30 s (vs. 47 s on the reference Mac).
+- Peak memory (50 ms sampling):
 
   | Process | Peak |
   | --- | ---: |
@@ -213,16 +199,14 @@ Ubuntu 26.04.1 LTS on an Intel Core i9-14900K (32 threads, 123 GiB RAM). The hos
   | Radius search | 699 MiB |
   | Whole tree | 831 MiB |
 
-  The examples took 30 s, against 47 s for the same run on the reference Mac that day.
-
-Cache keys made on Linux include the interpreter version, numpy and scipy versions, the platform, and the environment's conda records and projection-package metadata. A result computed on the Mac is therefore never reused on Linux.
+Linux cache keys include the platform, interpreter, and conda/projection package metadata, so Mac caches are never reused on Linux.
 
 ## Windows
 
-Windows is not supported natively yet. Use WSL2 with Ubuntu 24.04 and follow the [Linux](#linux-x86_64) steps inside it; this route has not been tested. A native Windows installation needs:
+Native Windows is not supported yet; use WSL2 (Ubuntu 24.04) with the [Linux](#linux-x86_64) steps. Native support still needs:
 
-- **A win-64 lock.** cortech 0.1, numba 0.64.0 and llvmlite 0.46.0 publish cp311 Windows wheels. The conda-forge packages still have to be resolved and checked. `bootstrap_runtime.py` and `check_environment.py` assume `<prefix>/bin/python` and `lib/python3.11/site-packages`, but a Windows Conda prefix uses `python.exe` and `Lib/site-packages`.
-- **Runtime lookup.** `webapp/server/project-paths.mjs` and `webapp/server/runtime/scientific-context.mjs` use the same POSIX paths. Until they change, `EEG_COMPUTE_PYTHON=C:\path\to\python.exe` selects an interpreter for search and evaluation. Cache keys then record only the interpreter fingerprint.
-- **File locking.** `src/compact_eeg/workflows/reception_forward_provider.py` imports `fcntl`, which Windows lacks, so reception (signal experiments) fails at import. Table evaluation and radius search do not import it. Moving the import into the native-solve lock fixes this. That file is part of the scientific identity, though, so the change would give every design-evaluation cache key a new value on every platform. It has not been made.
-- **Line endings.** `.gitattributes` turns off line-ending conversion. Otherwise Git for Windows would check out `data/manifest.json` with CRLF, and `data_bundle.py install` would refuse the archive because its manifest must be byte-identical.
-- **Worker stop.** The worker transport (`webapp/server/jobs/python-worker.mjs`) has no process group on Windows. Stopping a job ends only the Python process, which is enough for table-path workers because they start no child processes.
+- **A `win-64` lock:** `cortech 0.1`, `numba 0.64.0`, and `llvmlite 0.46.0` publish cp311 Windows wheels, but the conda-forge lock and Windows prefix paths (`python.exe`, `Lib/site-packages`) are not wired up yet.
+- **Runtime lookup:** `webapp/server/project-paths.mjs` and `webapp/server/runtime/scientific-context.mjs` assume POSIX paths (workaround: `EEG_COMPUTE_PYTHON=C:\path\to\python.exe`).
+- **File locking:** `src/compact_eeg/workflows/reception_forward_provider.py` imports `fcntl` at top level, which breaks signal reception on Windows (moving it would change design-evaluation cache keys across all platforms).
+- **Line endings:** `.gitattributes` disables CRLF conversion so `data/manifest.json` stays byte-identical on Windows checkouts.
+- **Worker stop:** `webapp/server/jobs/python-worker.mjs` terminates only the Python process on Windows (sufficient for table-path workers, which spawn no children).

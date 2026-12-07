@@ -2,17 +2,15 @@
 
 ## Local Python service
 
-Restart `eeglayoutlab serve` with the same workspace and scientific root. It checks interrupted receipts in `<workspace>/.eeglayoutlab/queue.json` against completed, validated records. A matching result restores the receipt. A task without a matching result can be resubmitted.
+Restart `eeglayoutlab serve` with the same workspace and scientific root. It checks interrupted receipts in `<workspace>/.eeglayoutlab/queue.json` against validated caches and restores any matches; tasks without a match can be resubmitted.
 
-If startup reports an unresolved worker launch, first verify that no worker from the earlier run is still computing. Then stop the service and restart it with `--clear-interrupted` to release the dispatch guard. The service preserves unreadable queue files for recovery.
+If startup reports an unresolved worker launch, confirm no worker from the earlier run is still active, then start once with `--clear-interrupted` to release the dispatch guard. Corrupt queue files are preserved for inspection.
 
 ## Legacy Node host
 
-A stopped service can have a task receipt marked as running or interrupted even though its full result was saved before shutdown. `reconcile_service.py` checks that completed cache before changing the receipt. It never launches a calculation, retries a task or edits scientific results, projects, electrode names or browser-session credentials.
+If a stopped legacy Node host left receipts marked running or interrupted even though their caches finished saving, `reconcile_service.py` reconciles them without launching workers or altering scientific results, projects, or credentials.
 
-Put the service in maintenance mode, drain it and stop the service process first. Keep the original queue and session secret together. A legacy queue without persisted maintenance can be inspected, but cannot be changed by this tool; start, pause, drain and stop the existing application to persist that state first.
-
-Preview a plan under the scientific root’s `artifacts/` directory:
+Pause, drain, and stop the Node host first (so maintenance state is persisted), then preview a plan under `artifacts/`:
 
 ```bash
 python scripts/reconcile_service.py \
@@ -20,9 +18,7 @@ python scripts/reconcile_service.py \
   --plan /absolute/path/scientific-root/artifacts/reconciliation/preview.json
 ```
 
-Use `--queue-directory` if the queue is outside the default `results/web-service`. Use `--python` when a separately configured qualified scientific interpreter is required. The tool retains the application’s managed-runtime selection rules.
-
-Review `changes`, `retained` and `blocked_reasons` in the saved plan. Apply that exact plan with the queue SHA-256 printed by the preview:
+Pass `--queue-directory` if the queue is outside `results/web-service`, or `--python` for a custom interpreter. Review `changes`, `retained`, and `blocked_reasons`, then apply with the printed `queue_sha256`:
 
 ```bash
 python scripts/reconcile_service.py \
@@ -31,6 +27,4 @@ python scripts/reconcile_service.py \
   --execute --expected-queue-sha256 THE_PREVIEW_QUEUE_SHA256
 ```
 
-Apply rechecks the original queue bytes, current scientific request and identity, complete production cache validation, tool files and runtime. A live service or worker, an uncertain worker start, changed input, missing cache or failed checksum blocks recovery. Make a new preview after resolving the cause.
-
-Only interrupted running receipts with an exact validated completed result can become completed; the original layout-search protocol can also recover its valid `no_layout` result. Cancelled or cancelling tasks remain cancelled or cancelling. Queue order, owners, scientific requests and electrode annotation references remain intact. Before an actual change, the tool saves the exact original queue bytes beside the plan, then replaces the queue atomically while holding both service acquisition and native writer locks. A preview with no changes does not rewrite the queue.
+Apply re-verifies queue bytes, identities, caches, and locks, backs up the original `queue.json` beside the plan, and replaces it atomically. Only interrupted running receipts with a validated completed result (or valid `no_layout` radius search) are updated; cancelled tasks and queue order remain intact.

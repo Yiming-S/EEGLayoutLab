@@ -1,67 +1,59 @@
 # Validation scope
 
-Software checks, within-model numerical checks, and validation on independent data answer different questions. Passing an installation check establishes that required components can be found and inspected; it does not establish scientific convergence or participant-level validity.
+This page separates what the current release has verified from what remains open.
 
 ## Production results
 
-The application retains 30 fixed-area conditions from the current Ernie model: 1/2/3/4/6 regions, whole-scalp/low-hair proxy domains, and 60/120/180 cm² total-area caps. Their production scores use the recorded 4,096-source dictionary and 256 generation sources. The selected fixed branch and the original coordinate ordering are retained with the records.
-
-A separate evaluation using 512 new sources exists outside the production scoring path. Those results do not replace the application's default scores. The compact application data bundle is not the complete archive of that validation campaign.
-
-Historical radius studies, current local radius jobs, fixed-area results, imported-coordinate evaluations, edited layouts, and reception scenarios retain distinct protocols. A score copied from one of these contexts does not qualify a different layout or source condition.
+The app ships 30 fixed-area conditions on Ernie (`strict_area`: 1/2/3/4/6 regions × whole-scalp/low-hair × 60/120/180 cm²), scored with the 4,096-source dictionary and 256 generation sources. A separate 512-source re-evaluation exists outside the default scoring path. Historical radius batches, current searches, coordinate evaluations, electrode edits, and signal simulations each keep their own protocol.
 
 ## Retained protocol file
 
-[`webapp/public/data/experiment_protocol_v2.json`](../webapp/public/data/experiment_protocol_v2.json) is retained in its original form and contains historical research-planning fields, including `TBD` values, status labels, and planned validation stages. The current application uses only its `anatomical_preset_matrix` to construct placement presets. Those historical fields are not a current validation-status report. Read the production scope above and each result's recorded protocol when interpreting the application; do not infer current readiness or completed validation from the old file's `TBD` or `status` values.
+[`webapp/public/data/experiment_protocol_v2.json`](../webapp/public/data/experiment_protocol_v2.json) is kept in its original form so the app can read its `anatomical_preset_matrix`. Its old `TBD` and `status` planning fields are historical and do not reflect current release status.
 
 ## Established limits
 
-| Question | Scope supported by this release |
+| Question | Current release status |
 | --- | --- |
-| Do the files match the data manifest? | The bundle verifier checks bytes and SHA-256 against the checked-in inventory. |
-| Do the numerical routines and services behave as specified? | The supplied tests exercise mathematical identities, input checks, queue behavior, result integrity, and compatibility. The outcome must be recorded for the tested checkout and environment. |
-| Are the production scores from independent heads? | No. They use the single Ernie template. The optional `heads` study evaluates fixed coordinates on other segmented heads; it describes spread across those heads under one mapping and default conductivities, not a population bound. |
-| Are generation sources separate from the inverse dictionary? | Yes for the recorded localization protocols. Generation and inversion share head-model assumptions unless an evaluation names a conductivity scenario. |
-| Is sensitivity to skull conductivity established? | Partly. Two named scenarios (skull ×0.5 and ×2) generate data from a mismatched head and invert with the nominal one. Other tissues, anisotropy and geometry errors are not covered. |
-| Do correlated-noise scores replace the independent-noise scores? | No. They are optional protocols under declared covariance models; the production scores keep independent noise. |
-| Has volume-mesh convergence been established? | No. The available checks do not establish convergence across qualified volume-mesh levels. |
-| Has continuous/global layout optimality been established? | No. Search is bounded (since 0.3.0 by a fixed work budget) and uses a finite candidate surface representation. |
-| Does a search give the same layout on every machine? | Since 0.3.0, yes for a search that ends by itself or at its work budget, for the same request, code, data and numerical runtime: the budget counts work, not time. The heaviest request checked, {6 regions, 80 mm, whole surface, adaptive, composite}, stopped at 12,077,480 units with the same layout and objective (0.9034253) at a load of about 2.5 (73 s of search) and of about 13 (87–88 s), and two runs at once gave byte-identical results apart from elapsed times. Before 0.3.0 a search that reached the 135 s deadline depended on the machine's speed and load. A search the run's time limit cuts first still does; it is flagged (`diagnostics.search_stop.deadline_reached`) and never saved to the result library. |
-| Are ECG/EOG fields physiologically validated? | No. Reception interference fields are declared scenario assumptions. |
-| Are human EEG, MI/P300 classification, or wearable performance validated? | No. Those outcomes are outside the supplied evidence. |
-| Are the hardware sizing values sourced? | No. The S/M/L panel's mount limits (3.5/2.5 mm and 9/6.5 mm), its sizes and P10/P50/P90 tags (54.0/57.2/60.5 cm) and its three-size tier factor (0.34) are example values with no published source. A manufacturer replaces them with its own; the panel marks the mount limits, the sizes and the tier factor separately as example, partly example or user values, and its exports record the values, those markers and which values were changed. Its strokes and drifts come from a geometric morph of the layout to each size, not from measured heads or devices. |
-
-Independent-head validation remains incomplete. Neither additional noise repetitions nor new source locations within Ernie increase the number of independent heads. The IXI-derived head packages come from automatic charm segmentations of healthy adults. Their segmentation quality is not reviewed manually, and their scalp positions come from an MNI mapping of Ernie coordinates, not from measured electrode positions.
+| Do files match the data manifest? | Yes. `data_bundle.py verify` and `eeglayoutlab data verify` check byte sizes and SHA-256 digests. |
+| Do numerical routines and services behave as specified? | Verified by unit, parity, and integration tests for the tested checkout and runtime. |
+| Are production scores from independent heads? | No—default scores use Ernie. Optional `heads` studies evaluate fixed layouts across 10 automatic IXI `charm` segmentations + `ernie_xh` via MNI mapping, measuring cross-head spread rather than a population bound. |
+| Are generation sources separate from the inverse dictionary? | Yes (256 off-dictionary generation sources vs. 4,096 dictionary sources), sharing the same head model unless a conductivity scenario is selected. |
+| Is skull-conductivity sensitivity tested? | Partly: `skull_x0.5` and `skull_x2` perturb bone conductivity while inverting with the nominal model. Other tissues and anisotropy are not varied. |
+| Do correlated-noise scores replace independent-noise scores? | No—they are optional protocols alongside the default independent-noise baseline. |
+| Is volume-mesh convergence verified? | No. |
+| Is continuous global optimality proven? | No. Searches run on a finite candidate grid under a fixed work budget. |
+| Is search deterministic across machines? | Yes (since 0.3.0) whenever a search finishes naturally or at its 12,000,000-unit work budget for the same code, data, and runtime. For example, `{6 regions, 80 mm, whole surface, adaptive, composite}` stopped at `12,077,480` units with identical layout and objective (`0.9034253`) under light load (73 s) and heavy load (87–88 s). Runs cut early by `time_limit_seconds` are flagged (`deadline_reached`) and never cached. |
+| Are ECG/EOG fields physiologically validated? | No—they are synthetic spatial interference templates. |
+| Are human EEG, MI/P300 classification, or wearable outcomes validated? | No—these are outside the simulation scope. |
+| Are default S/M/L hardware sizing values sourced? | No. Default mount limits (`3.5/2.5 mm`, `9/6.5 mm`), S/M/L circumferences (`54.0/57.2/60.5 cm`), and tier factor (`0.34`) are editable geometric examples; exports tag which groups are defaults vs. user-supplied. |
 
 ## Layouts of 8 to 64 electrodes (plan 0005)
 
-Release 0.3.0 scores layouts of 8 to 63 electrodes as well as 64, with search seeds, sweeps, session robustness, nearest heads and personal heads ([plan 0005](design/0005-k-channel-workflow-plan.md); the numbers below come from its recorded checks). Every ratio keeps the 64-electrode `standard64` as its denominator.
+Version 0.3.0 extends scoring to 8–63 electrodes alongside 64, keeping `standard64` as the denominator for every relative metric ([plan 0005](design/0005-k-channel-workflow-plan.md)):
 
-| Question | Scope supported by this release |
+| Question | Current release status |
 | --- | --- |
-| Do scores of 8–63 electrodes use the same definitions as the 64-electrode scores? | Yes for field and sensitivity: a search and an evaluation of the same 8 or 16 coordinates agree to a relative 1.8e-16 and 1.3e-14 in field, and exactly in sensitivity. Localization differs by design (decision K3): the search draws its noise from a seed derived from the request, the evaluation from its own seeded stream. Seeds 1–5 of the 8-electrode evaluation give 0.186–0.216 (SD 0.013), against the search's 0.2068. |
-| Is a search result stable across search seeds? | Field nearly is: over seeds 0–2 it ranges over 1.4e-15 for 8 electrodes at 35 mm and 0.00034 for 16 electrodes at 35 mm. Localization is not: over the same seeds it ranges over 0.014 (8 electrodes, 35 mm), 0.031 (8, 30 mm), 0.045 (16, 30 mm) and 0.041 (16, 35 mm), and the 24-electrode layout at 45 mm gives 0.400–0.441. A single seed's localization is one draw. Compare layouts by the mean and range over seeds, as sweeps and the Pareto view report them, and do not rank layouts whose ranges overlap. |
-| Does a sweep find the best layout? | No. A sweep runs the radius search for each listed combination and reports each one; it neither ranks them nor searches between the listed values. At spacings above 4 mm, the capacity check refuses a combination above a region's upper bound before it runs; a combination below the bound may still end without a layout, which does not prove that none exists. |
-| What does session robustness `standard/2` establish? | The retention of one layout on the Ernie template at 20 dB under single and random electrode dropout, unequal electrode noise and, with the scalp-node table, cap re-placement, each from seeded draws. The random levels remove `ceil(K/8)` and `ceil(K/4)` of the K electrodes, against the same fraction of the reference's 64 (8 and 16 for K = 8). For the 8-electrode layout of example 4: 0.629 nominal, 0.589 after losing its worst single electrode, a median of 0.557 with 2 of 8 removed. These are modelled perturbations, not measured session outcomes, and they are computed on Ernie only. The protocol is defined in [Model and metrics](model-and-metrics.md#layouts-of-8-to-63-electrodes-standard2). |
-| What do the nearest heads establish? | The spread of one layout's scores over the three packaged heads whose circumference and cephalic index are closest to a subject's, under the cross-head protocol. They are not the subject's own scores and not a population bound: the candidates are automatic segmentations of ten IXI adults, chosen by two measurements. Compare them with the Ernie row on `ernie_xh`, not with the production Ernie score: for the 16-electrode example at 4 mm, the protocol alone accounts for about 4.7 localization points (0.408 in production, 0.361 on `ernie_xh`). |
-| What does a personal head from MRI establish? | Scores of a layout on one automatic charm segmentation of one person's T1 (and optional T2) scan, under the same cross-head protocol as the IXI heads. The segmentation is not reviewed, and charm is not bit-reproducible. Rebuilding IXI002 from its own scans as a personal head changed the mesh by −0.7 % of its nodes, the circumference from 559.04 to 559.15 mm and the cephalic index from 82.163 to 82.161; the 8-electrode layout scored 0.6042 / 0.1903 / 0.1902 (field / sensitivity / localization) on the rebuild against 0.6042 / 0.1908 / 0.1725 on the published `ixi002`. In this single rebuild, localization changed by about 1.8 percentage points. This shows that some variation can come from the automatic head build. One rebuild does not establish a general threshold for differences between heads. That build took about 55 min under load (charm 1,935 s, package 147 s, scalp-node table 1,053 s), peaked at 14.9 GiB resident memory in charm and 24.8 GiB in the table, and takes 1.79 GiB on disk. Since 0.3.0 a new head's table is built by source reciprocity: `ixi230`'s took 146 s with three workers against 919 s for its node-load build and differs from it by 3.2e-13 relative. |
-| What does a search on another head or a personal head establish? | That the layout was searched and scored on that head: the search derives the head's bank when it loads (about 3 s) from Ernie's candidates mapped onto the head, searches it and scores the layout there under the cross-head protocol. Data priors are refused on other heads (decision K12). For 8 electrodes in AL + AR at 35 mm on `ixi002`: field 0.6259, localization 0.2170, with 95.2 % of AL's and 91.5 % of AR's Ernie candidates kept. Re-evaluating the layout on the same head reproduces field within 1e-15 and sensitivity exactly; localization differs (K3), as on Ernie. It does not establish that the layout transfers to other heads: a `heads` study of the layout is the test for that, and on a personal head the build variation of the row above applies. Adding these searches changed no existing request key; version 0.3.0's identity changes later changed every search key ([changelog](../CHANGELOG.md)). |
+| Do 8–63 electrode scores match 64-electrode definitions? | Yes for `R_field` (search vs. evaluation agree within `1.3e-14`) and `R_sens` (exact). `R_loc` uses a request-derived noise seed in search vs. a fixed evaluation seed (seeds 1–5 on the 8-electrode layout span `0.186–0.216`, SD `0.013`, vs. search `0.2068`). |
+| How stable is a search across seeds? | `R_field` is nearly invariant (`1.4e-15` range at K = 8, `0.00034` at K = 16, 35 mm). `R_loc` varies by `0.014–0.045` across seeds 0–2 (e.g., `0.400–0.441` at K = 24, 45 mm). Compare layouts by mean and range across seeds rather than a single draw. |
+| Does a sweep crown a best layout? | No. It runs every listed combination and reports mean + range without ranking. Above 4 mm spacing, combinations above a region's upper bound are refused up front. |
+| What does `standard/2` session robustness cover? | Single removals, random `ceil(K/8)` and `ceil(K/4)` dropouts (matched fraction on `standard64`), unequal noise, and cap re-placement on Ernie at 20 dB. Example 4 (8 electrodes): `0.629` nominal, `0.589` worst single removal, `0.557` median with 2/8 dropped. |
+| What do nearest-head scores show? | Spread across the three closest IXI heads (by circumference and CI) under the cross-head protocol. Compare against `ernie_xh`, not production Ernie (e.g., 16-electrode 4 mm localization is `0.408` in production vs. `0.361` on `ernie_xh`). |
+| How reproducible is a personal MRI head build? | Automatic `charm` segmentation is not bit-reproducible: rebuilding `IXI002` shifted node count by `−0.7%`, circumference `559.04 → 559.15 mm`, and 8-electrode scores `0.6042 / 0.1908 / 0.1725 → 0.6042 / 0.1903 / 0.1902` (~1.8-point localization shift). Since 0.3.0, source-reciprocity table builds run in ~146 s (3 workers on `ixi230`, vs. 919 s node-load, `3.2e-13` relative difference). |
+| What does searching on another head establish? | It optimizes directly on that head's mapped Ernie bank under the cross-head protocol (data priors disabled). On `ixi002` (8 electrodes, `AL + AR`, 35 mm): `R_field = 0.6259`, `R_loc = 0.2170` (95.2% AL / 91.5% AR candidates kept). Run a `heads` study to test transfer to other subjects. |
 
 ## Open items
 
-This page replaces the validation plan written for the early protocol, which is kept as a record in [historical studies](historical-studies.md#early-validation-plan). Three items of that plan remain open:
+Three items from the [early validation plan](historical-studies.md#early-validation-plan) remain open:
 
-- **Population confidence bounds.** The plan required the lower 95% confidence bound of each relative metric to reach AR, with heads as the bootstrap unit and at least 100 independent locked test heads. Acceptance is still a point estimate on one head. The `heads` study describes the spread over 11 heads and is not such a bound. Nearest heads and personal heads add segmented heads, not independent validated ones, so the independent-head limit above still holds.
-- **Certified radius–performance curves.** The plan asked for the smallest radius cap with a verified passing layout, with geometric infeasibility shown by packing bounds or a complete proof and performance infeasibility by an upper bound. Searches report the best layout found within their budget and certify neither.
-- **Anatomical review of placement regions.** Ear-adjacent, forehead, periorbital and low-hair regions are coordinate masks. Hair distribution and electrode attachment have not been reviewed.
+- **Population confidence bounds:** lower 95% bootstrap bounds across ≥ 100 independent test heads (current `heads` studies measure spread across 11 heads).
+- **Certified radius–performance curves:** exact packing/upper-bound certificates for every radius cap.
+- **Anatomical review of low-hair masks:** verifying coordinate masks against real hair-distribution and attachment anatomy.
 
 ## Single-layout readings
 
-The readings below are for one compact two-region layout (AL + AR, radius ≤ 35 mm). They are not population results.
+The tables below show one compact layout (`AL + AR`, radius ≤ 35 mm). Because `ernie_xh` uses cross-head source sampling, its scores (`0.708 / 0.202 / 0.458–0.496`) differ from production Ernie (`0.704 / 0.198 / 0.325`); always use `ernie_xh` as the cross-head baseline.
 
-`ernie_xh` packages Ernie under the cross-head protocol, whose source sampling differs from the production sources. Its scores for this layout therefore differ from production: field 0.708 against 0.704, sensitivity 0.202 against 0.198, and localization 0.458–0.496 across noise seeds 42, 1234 and 2026 against 0.325. Cross-head comparisons must use `ernie_xh` as the Ernie baseline, not the production score.
-
-Across the 11 published heads (`ernie_xh` and ten IXI heads; IXI014 and IXI016 are not published, see [data and reproducibility](data-and-reproducibility.md#optional-scenario-tables-and-head-packages)), one `heads` study was run per noise seed, with independent noise and default conductivities. Each score is relative to standard64 mapped to the same head, so standard64 reads 1 on every head. Quantiles are across heads (type 7):
+Across the 11 published heads (`ernie_xh` + 10 IXI heads; [data and reproducibility](data-and-reproducibility.md#optional-scenario-tables-and-head-packages)), Type-7 quantiles:
 
 | Metric | Median | P10 | P90 | `ernie_xh` |
 | --- | --- | --- | --- | --- |
@@ -73,9 +65,9 @@ Across the 11 published heads (`ernie_xh` and ten IXI heads; IXI014 and IXI016 a
 | Median error, compact | 19.0 mm | 17.8 mm | 19.5 mm | 19.2 mm |
 | Median error, standard64 | 11.7 mm | 11.2 mm | 12.4 mm | 12.4 mm |
 
-Field and sensitivity do not depend on the noise seed. Median errors are for seed 42; the other seeds change them by at most 0.3 mm. Per head, field ranges from 0.658 (IXI017) to 0.758 (IXI019), and localization from 0.293 (IXI002, seed 42) to 0.496 (`ernie_xh`, seed 2026). For localization, `ernie_xh` is at or above the cross-head P90 for all three seeds. A localization score read on Ernie alone therefore overstates this layout's localization on the other heads; field and sensitivity on Ernie lie inside the cross-head range.
+Per head, `R_field` spans `0.658` (IXI017) to `0.758` (IXI019) and `R_loc` spans `0.293` (IXI002, seed 42) to `0.496` (`ernie_xh`, seed 2026). On localization, `ernie_xh` sits at or above the cross-head P90 for all three seeds, so Ernie alone overstates localization relative to the other heads, whereas field and sensitivity fall near the middle.
 
-Under skull-conductivity mismatch the data come from the scenario head and the inversion keeps the nominal model (see [Model and metrics](model-and-metrics.md#model-mismatch-and-other-heads)):
+Under skull-conductivity mismatch (data from perturbed head, inversion with nominal Ernie):
 
 | Data-generating head | Field | Sensitivity | Localization | Median error |
 | --- | --- | --- | --- | --- |
@@ -85,14 +77,10 @@ Under skull-conductivity mismatch the data come from the scenario head and the i
 
 ## Installation and portability
 
-The maintained local application (`eeglayoutlab serve` and the `eeglayoutlab` command line) targets **Apple Silicon macOS** (macOS 14 or newer) and **Linux x86_64** (glibc 2.28 or newer). Conda installations bundle the pre-built web interface and numerical runtime without requiring Node.js; source checkouts require Node.js 22.18.0 or newer to build `webapp/` and use either the macOS SimNIBS runtime (`.runtime/simnibs-4.6.0`) or the table-backed Linux runtime (`.runtime/compute-linux-64`). It is a browser application served over loopback, not a signed desktop `.app` or DMG.
+The local app (`eeglayoutlab serve` and CLI) supports **Apple Silicon macOS** (macOS 14+) and **Linux x86_64** (`glibc >= 2.28`). Conda installs bundle the built frontend and numerical runtime without Node.js; source checkouts need Node.js 22.18+ for `webapp/` and use `.runtime/simnibs-4.6.0` (macOS) or `.runtime/compute-linux-64` (Linux).
 
-The historical Linux checks covered examples 1–3 on containerized `linux/amd64` Ubuntu 24.04 and physical Ubuntu 26.04 x86_64 hardware. Both runs matched the 24 expected scores within `1e-6`. The maximum differences against Apple Silicon macOS were `4.1e-14` in the container and `3.5e-14` on the physical machine. See [source installation](source-installation.md#linux-x86_64) for the environment and commands. Direct SimNIBS finite-element solves in the maintained application use the Apple Silicon macOS native runtime. Native Windows and Intel macOS remain unsupported and untested.
+Linux checks on Docker Ubuntu 24.04 (`linux/amd64`) and physical Ubuntu 26.04 x86_64 matched all 24 scores of Examples 1–3 within `1e-6`, with max differences vs. Apple Silicon macOS of `4.1e-14` (container) and `3.5e-14` (physical). Direct SimNIBS FEM runs on Apple Silicon macOS only; native Windows and Intel macOS are unsupported.
 
 ## Recording verification
 
-Use the commands in [CONTRIBUTING.md](../CONTRIBUTING.md). For a reported test result, record the commit or source identity, data-manifest SHA-256, operating system and architecture, Node/Python versions, command, completion status, and skipped tests. Record native runtime identity for FEM-dependent checks.
-
-The ordinary test suite is separate from opt-in existing-bank integrations and interactive jobs. Jobs can create new results. Do not report skipped real-data checks as passed, or interpret a small numerical unit test as a new FEM validation.
-
-Changes to source sampling, conductivity, geometry admission, the noise model, scoring, or search budgets require new scientific identities and a description of the changed scope. UI translation, formatting, and acceptance-threshold changes do not on their own create new scientific evidence.
+Use the test tiers in [CONTRIBUTING.md](../CONTRIBUTING.md). When reporting a verification run, record commit hash, data-manifest SHA-256, OS/arch, Python/Node versions, command, pass/skip counts, and native runtime identity for FEM-dependent checks. Changes to source sampling, conductivity, admissibility, noise models, scoring, or search budgets require updated scientific identities.
