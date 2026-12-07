@@ -245,7 +245,12 @@ def test_a_full_queue_waits_and_a_queue_that_refuses_work_pauses(site):
         id = create(client, sweep_body())['id']
         time.sleep(0.2)  # a few retries of the sweep against the full queue
         waiting = body(client.get(f'{SWEEPS}/{id}'))['sweep']
-        assert waiting['status'] == 'running' and waiting['counts']['pending'] == 4
+        # A retry may be under way when the sweep is read: its run is 'submitted' until the queue answers 429 and the
+        # run is pending again (a slow runner read it then). Either way the full queue gave no run a receipt.
+        counts = waiting['counts']
+        assert waiting['status'] == 'running' and counts['submitted'] <= 1
+        assert counts['pending'] + counts['submitted'] == 4
+        assert all(run['receipt_id'] is None for run in waiting['runs'])
         release(root, 'user')
         current_running(client, id)
         app.compute.queue.cache_only = True
