@@ -9,10 +9,10 @@ The top bar shows four of the five areas of the interface ([design 0004](design/
 | Area | Page | In the showcase |
 | --- | --- | --- |
 | Layout | Layout List, layout page | The records listed in [`webapp/showcase/curation.json`](../webapp/showcase/curation.json): the 30 total-area layouts of the current protocol, the 30 historical area layouts and one saved coordinate evaluation. Each opens its layout page with its evaluation, scores and 3D head |
-| | Region Design, Coordinate Import | Viewable; starting a calculation shows the read-only notice. The layout sweeps of Region Design list none, and a sweep draft's check shows the notice |
+| | Region Design, Coordinate Import | Viewable; starting a calculation shows the read-only notice. Browser-side cognitive/fMRI prior projection (`eeg-data-prior/1`) and geometric head fit (`eeg-personalized-montage/1`) still run locally in the browser. The layout sweeps of Region Design list none, and a sweep draft's check shows the notice |
 | | Electrode Editor | The curated layouts are listed; loading one into the editor needs the service, so the page shows the read-only notice instead |
 | Analysis | Compare Layouts | The curated records can be compared and their reports exported |
-| | Robustness studies | Viewable, with the curated layouts to start from; starting a study shows the read-only notice |
+| | Robustness studies | Viewable, with the curated layouts to start from; browser-side wearable S/M/L hardware sizing (`eeg-hardware-sizing-reference/1`) runs locally, while starting a study or building a personal MRI head shows the read-only notice |
 | | Signal Simulation | The curated layouts can be selected; starting a simulation shows the read-only notice |
 | | Channel Subsets | As in the application: the selection runs in the browser on the visitor's own summary files, which are not uploaded |
 | Findings | Total-Area Study, Historical Batches | As in the application; these pages read files under `webapp/public/data` |

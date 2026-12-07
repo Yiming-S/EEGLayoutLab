@@ -29,6 +29,8 @@ Mac 桌面版已停止维护，桌面外壳和打包工具已从当前源码中�
 
 源码与基础数据包均可直接公开获取（数据包及校验文件位于 [v0.2.0 版本页](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0)，无需登录 GitHub；完整历史计算缓存不包含在基础数据包内）。首次安装后可运行 `.venv/bin/eeglayoutlab examples run --skip-cross-head`（示例 1、2、4）验证本机计算环境与模型数据。
 
+![首次打开浏览器工作区中文标注示意图：顶栏五大功能板块、任务队列连接角标、中英与主题切换以及三大起点入口](images/workspace-first-launch.zh-CN.svg)
+
 ## 使用顺序
 
 > 含完整配图、九大头皮解剖区域代码、三项保留率指标解读、真实脑电先验/通道子集与命令行批处理脚本的系统教程，请参阅 **[完整使用手册（图文版）](user-manual.zh-CN.md)**。

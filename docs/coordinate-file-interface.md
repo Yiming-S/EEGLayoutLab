@@ -12,6 +12,8 @@ Units are never inferred. Ernie-native and MNI BIDS files must declare `mm`. Dig
 
 BIDS defines `name`, `x`, `y`, and `z` as the first four electrode columns, requires a coordinate-system JSON alongside electrode coordinates, and requires a description when the coordinate system is `Other`. Additional electrode columns need metadata descriptions. See the [official BIDS EEG specification](https://bids-specification.readthedocs.io/en/stable/modality-specific-files/electroencephalography.html#electrodes-description-_electrodestsv).
 
+![Coordinate import, landmark ICP registration, scalp-node-table evaluation, export formats, and recorded EEG prior/subset pipelines](images/coordinate-and-eeg-pipeline.svg)
+
 ## Ernie-native files
 
 Select `electrodes.tsv` and `coordsystem.json` together. Matching BIDS filename prefixes are also accepted. Each file is limited to 64 KiB. The accepted TSV columns are `name`, `x`, `y`, `z`, and `region`, in that order. Names, row order and numeric values are retained.
@@ -111,6 +113,8 @@ Every import keeps the file's electrode names. In the interface (the coordinate 
 Both formats separate columns by white space and reserve landmark labels. Export refuses electrode names that contain a space or equal a landmark label that MNE or EEGLAB recognizes (for example `Nz`, `LPA`, `FidT9`, `CMS`). `webapp/scripts/check-coordinate-interop.mjs` reads the `.elc` file with MNE when it is installed. It checks the millimetre positions and that MNE's head-frame coordinates equal the Neuromag frame built from the same landmarks to within 1e-6 mm. EEGLAB itself is not run; the `.sfp` layout follows `readlocs`' documented format (label, x, y, z without a header).
 
 **Saved layouts.** The export menu of a saved layout writes the same Ernie-native BIDS, MNI, `.elc` and `.sfp` files, the layout JSON and the coordinate CSV from the layout's importable design, with its names. The coordinate files are named `eeg-<first 12 characters of the record id>_<file>`, so the three files of a BIDS pair share one prefix.
+
+**Geometric head fit.** On the Coordinate Import page, the browser-side three-axis head personalizer also exports `eeg-personalized-montage/1` JSON and CSV (`# schema=eeg-personalized-montage/1`) in subject anatomical millimetres when spacing checks pass; these are offline geometric references rather than scored Ernie evaluations (see [Three-axis geometric fit](model-and-metrics.md#three-axis-geometric-fit) and [API formats](../contracts/api-formats.md)).
 
 **Layout figure.** **Layout figure (SVG, PNG)** draws the layout in 2D for papers and reports. The electrodes are placed in the head frame of the same landmarks with an azimuthal equidistant projection from the vertical axis. The circle is the NAS–LPA–RPA plane, and electrodes below it lie outside. Each region has its own colour and marker shape. Names are hidden by default when they would overlap. The PNG is rendered from the same SVG at three times the resolution.
 

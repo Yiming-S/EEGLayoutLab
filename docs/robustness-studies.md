@@ -22,6 +22,8 @@ The service submits one case at a time through the workspace's computation queue
 
 A study repeats ordinary coordinate evaluations of one layout over listed seeds, offsets or heads. Session robustness (electrode dropout, unequal electrode noise and cap re-placement) is one block inside a single evaluation instead, chosen on the coordinate page (`/coordinates`) or with `eeglayoutlab evaluate --robustness`: `standard/1` for 64 electrodes, `standard/2` for 8 to 63. A study case carries no robustness block, and a study does not run one. [Model and metrics](model-and-metrics.md#cross-session-robustness) defines both protocols ([`standard/2`](model-and-metrics.md#layouts-of-8-to-63-electrodes-standard2) for 8 to 63 electrodes), and [API formats](../contracts/api-formats.md) gives the request field.
 
+The same `/robustness` page also includes the browser-side **wearable S/M/L hardware sizing** panel, which computes geometric plunger strokes, tangential drift, and pod-mount CAD references (`eeg-hardware-sizing-reference/1`, see [Wearable S/M/L sizing](model-and-metrics.md#wearable-sml-sizing-and-plunger-geometry)) locally without submitting a study or writing to `studies/`.
+
 ## Read the results
 
 The nominal evaluation remains separate from displacement-trial summaries. For each radius, the study reports the median, P10 and P90 across case values, using type-7 linear interpolation. Displacement summaries first describe each case’s valid original trials, then give each case equal weight in the across-case distribution.
