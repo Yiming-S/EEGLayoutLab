@@ -38,8 +38,8 @@ from eeglayoutlab.server.app import NOT_JSON, NOT_JSON_MEDIA, TOO_LARGE  # noqa:
 from .compute_support import queue_file, serving  # noqa: E402
 from .library_support import write  # noqa: E402
 from .sweep_support import (  # noqa: E402
-    SWEEPS, alive, body, capacity_table, post, set_plan, sweep_body, sweep_root, sweep_serving, wait_sweep,
-    wait_until, worker_log,
+    SWEEPS, alive, body, capacity_table, post, release, set_plan, sweep_body, sweep_root, sweep_serving,
+    wait_sweep, wait_until, worker_log,
 )
 
 USER_REQUEST = {'region_count': 1, 'radius_mm': 50, 'mode': 'whole_surface'}
@@ -235,17 +235,21 @@ def test_a_changed_code_identity_fails_the_remaining_runs(site):
 
 def test_a_full_queue_waits_and_a_queue_that_refuses_work_pauses(site):
     root, workspace = site
-    set_plan(root, {'64/50': 'hold', '8/30': 'hold'}, hold=0.6)
+    # Gates, not sleeps: the user's search keeps the queue full until the sweep has been seen waiting, and the sweep's
+    # first run keeps running until the queue refuses work (a slow runner had ended a 0.6 s hold before the check).
+    set_plan(root, {'64/50': 'gate:user', '8/30': 'gate:sweep'})
     with sweep_serving(root, workspace, queue_options={'max_queued': 1},
                        sweep_options={'retry_seconds': 0.1}) as (app, client):
         user = post(client, '/api/local-compute/jobs', USER_REQUEST)
         assert user.status_code == 202, user.text
         id = create(client, sweep_body())['id']
-        time.sleep(0.2)
+        time.sleep(0.2)  # a few retries of the sweep against the full queue
         waiting = body(client.get(f'{SWEEPS}/{id}'))['sweep']
         assert waiting['status'] == 'running' and waiting['counts']['pending'] == 4
+        release(root, 'user')
         current_running(client, id)
         app.compute.queue.cache_only = True
+        release(root, 'sweep')
         paused = wait_sweep(client, id, ('paused',))
         assert paused['last_error'] == {'code': 'queue_unavailable', 'message': MAINTENANCE}
         assert [run['status'] for run in paused['runs']] == ['completed', 'pending', 'pending', 'pending']
