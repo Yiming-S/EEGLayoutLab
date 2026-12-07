@@ -7428,8 +7428,8 @@
     "en": "Research Projects group layouts, comparison settings, and delivery packages for offline collaborator review; Compare Layouts and Layout Detail export Markdown summaries, JSON, and coordinate CSVs."
   },
   "personalize.503d0b043d2d": {
-    "source": "深入阅读：完整图文使用手册涵盖九大头皮解剖分区、场景参考线 τ 解读、EEG/fMRI先验映射、个体头型几何拟合、硬件 S/M/L 尺码公差、通道子集筛选及全部14个命令行工具；完整安装手册提供Conda三行安装、数据包管理与排障指南。",
-    "en": "Read further: the Complete Illustrated User Manual covers the nine scalp masks, scenario reference line τ, EEG/fMRI priors, head geometric fit, wearable S/M/L hardware sizing, channel subsets, and all 14 CLI commands; the Installation Manual covers 3-line Conda setup, data packages, and troubleshooting."
+    "source": "深入阅读：完整图文使用手册涵盖九大头皮解剖分区、场景参考线 τ 解读、EEG/fMRI先验映射、个体头型几何拟合、硬件 S/M/L 尺码公差、通道子集筛选及全部15个命令行工具；完整安装手册提供Conda三行安装、数据包管理与排障指南。",
+    "en": "Read further: the Complete Illustrated User Manual covers the nine scalp masks, scenario reference line τ, EEG/fMRI priors, head geometric fit, wearable S/M/L hardware sizing, channel subsets, and all 15 CLI commands; the Installation Manual covers 3-line Conda setup, data packages, and troubleshooting."
   },
   "design_decision.f6066896fdcf": {
     "source": "需要{{0}}行有限数值坐标，每行包含x、y、z。",

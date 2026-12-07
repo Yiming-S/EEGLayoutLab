@@ -175,7 +175,37 @@ Across the 10 IXI heads, C has mean 578.5 mm (SD 16.7, range 558.9–608.4) and 
 
 **What is scored.** The panel evaluates the source layout (the imported, library or example design), never the fitted coordinates. Each nearest head, and `ernie_xh` for the Ernie row, gets one design evaluation with `head_id`: the layout and the standard64 reference are mapped Ernie → MNI → head and screened as in [Model mismatch and other heads](#model-mismatch-and-other-heads), so a head can refuse a layout. All evaluations use independent noise, no data prior, default conductivities, perturbation radius 6 mm, seed 42 and the layout's own minimum spacing; the page's other settings are not used. Results are cached by request key, so a combination already computed is read at once.
 
-**Photo-mode CI.** Photo mode computes CI as the tragus-to-tragus width on the front photo over the nasion–inion length on the side photo (each scaled by the head height in its photo). On the heads, that definition applied to the mapped fiducials differs from the equator CI by −4.6 to +2.9 (mean −1.2, SD 2.2; Ernie +2.86). The panel notes the difference and does not correct it: a correction fitted on 11 heads is not justified. The crown height is the subject's nasion–inion length over the side photo's length-to-height ratio. That length is taken as the tape ellipse's length times Ernie's own nasion–inion length over the length of the fit reference (201.85 / 217.73 = 0.927), so photos with Ernie's proportions scale the crown as the fit scales the length: photos with Ernie's equator CI and the tape value 600.7 mm keep Ernie's coordinates to within 0.04 mm, and Ernie's fiducial photos (photo CI 77.6) with that tape move them by up to 2.1 mm, through the CI difference alone.
+**Photo-mode CI.** Photo mode computes CI as the tragus-to-tragus width on the front photo over the nasion–inion length on the side photo (each scaled by the head height in its photo). On the heads, that definition applied to the mapped fiducials differs from the equator CI by −4.6 to +2.9 (mean −1.2, SD 2.2; Ernie +2.86). The panel notes the difference and does not correct it: a correction fitted on 11 heads is not justified. The crown height is the subject's nasion–inion length over the side photo's length-to-height ratio. That length is taken as the tape ellipse's length times Ernie's own nasion–inion length over the length of the fit reference (201.85 / 217.73 = 0.927), so photos with Ernie's proportions scale the crown as the fit scales the length: photos with Ernie's equator CI and the tape value 600.7 mm keep Ernie's coordinates to within 0.04 mm, and Ernie's fiducial photos (photo CI 77.6) with that tape move them by up to 2.1 mm, through the CI difference alone. Photo calibration requires upright landmarks (the crown click strictly above the inter-tragus midpoint on the front photo and above the tragus on the side photo), a solved CI in 67–92, and a solved crown height in 104–152 mm (the 104 mm lower bound keeps valid tape circumferences down to about 486 mm accepted under the 0.927 fit-reference ratio).
+
+### Three-axis geometric fit
+
+Given a subject's horizontal circumference `C` (`460–680 mm`), cephalic index `CI = 100 W / L` (`65–95`) and superior crown height `H` (`mm` above the inter-auricular line), [`lib/head-personalization.ts`](../webapp/lib/head-personalization.ts) solves cranial length `L` and breadth `W` from Ramanujan's second ellipse-perimeter formula with semi-axes `a = L / 2` and `b = W / 2`:
+
+```text
+P(L, W) = pi (a + b) (1 + 3 h / (10 + sqrt(4 - 3 h))),   h = (a - b)² / (a + b)²
+L = C / P(1, CI / 100),   W = L · (CI / 100)
+```
+
+Scaling is defined in Ernie's orthonormal fiducial frame (`ERNIE_CRANIAL_FRAME`): `ex` points from `LPA` to `RPA`, the origin is the point on the `LPA–RPA` line closest to `Nz`, `ey` is the unit vector from `Iz` toward `Nz` orthogonalized against `ex`, and `ez = ex × ey` points toward the crown (`H_0 = |(Cz − origin) · ez| ≈ 130.50 mm`). Horizontal axes scale against the ellipse of Ernie's measured 20-electrode equator (`ERNIE_FIT_REFERENCE`: `L_0 = 217.73 mm`, `W_0 = 162.69 mm` from `C_0 = 600.69 mm`, `CI_0 = 74.72`):
+
+```text
+sx = W / W_0,   sy = L / L_0,   sz = H / H_0
+```
+
+For each template electrode `p` with local coordinates `(lx, ly, lz)` in `(ex, ey, ez)`, horizontal offsets scale by `(sx, sy)`, while vertical offsets use a dome-preserving rule: `lz · sz` above the auricular plane (`lz >= 0`) and `lz · sqrt(sy · sz)` below it (`lz < 0`, such as lower peri-auricular and mastoid contacts). The result reports per-electrode 3D shifts, the morphed minimum chord spacing `subject_min_spacing_mm` checked against the source layout's `min_spacing_mm`, and exports as `eeg-personalized-montage/1` CSV or JSON. These coordinates are a three-axis geometric morph for cap or patch prototyping, not an MRI-based anatomical registration, and are never passed to the FEM forward solver.
+
+### Wearable S/M/L sizing and plunger geometry
+
+For mechanical enclosure design on `/robustness`, [`lib/hardware-sizing.ts`](../webapp/lib/hardware-sizing.ts) projects any `2–64` electrode layout onto five cranial archetypes: three shell tiers (`S`, `M`, `L`, by default `54.0 / 57.2 / 60.5 cm` tagged `P10 / P50 / P90`) and two head-shape extremes at the `M` circumference (`dolichoM` at `CI 72.8` and `brachyM` at `CI 84.0`). At each electrode's `M`-tier position `p_M`, the outward plunger axis `n` is the unit gradient normal of the cranial ellipsoid `grad((lx / (W_0/2))² + (ly / (L_0/2))² + (lz / H_0)²)`.
+
+For each candidate head point `c` that a shell must accommodate—all five archetypes `{p_S, p_M, p_L, p_dol, p_bra}` under `one_size_universal`, or `{p_M, p_dol, p_bra, p_M + alpha (p_S − p_M), p_M + alpha (p_L − p_M)}` with tier coverage factor `alpha` (`0 < alpha <= 1`, default `0.34`) under `three_size_sml`—the displacement `Delta = c − p_M` decomposes into normal and tangential components:
+
+```text
+radial_stroke_mm    = max_c (Delta · n) - min_c (Delta · n)
+tangential_drift_mm = max_c || Delta - (Delta · n) n ||
+```
+
+Each site is classified as `rigid_pod` when both stroke and drift lie within the rigid limits (example defaults `3.5 / 2.5 mm`), else `spring_plunger` when within the spring-plunger limits (`9.0 / 6.5 mm`), else `slotted_rail`. All 21 default parameters are explicitly marked `example_values_no_published_source` (or `partly_example_values_no_published_source` / `user_values` as groups are edited) in both the interface and `eeg-hardware-sizing-reference/1` CAD CSV/JSON exports.
 
 ## Cross-session robustness
 
@@ -321,9 +351,27 @@ The parietal and "other" gains were at the lower bound in every fit. That means 
 
 The residuals are large (0.28–0.66 in sample). A 7-region source model with smooth noise explains about half of the recorded covariance structure, and the prior should be read as a coarse reweighting. Residuals are lower at 8–30 Hz, where the structured rhythms dominate.
 
+### Cognitive scenario presets and fMRI priors
+
+When empirical EEG recordings are not available yet, the browser's functional-prior builder ([`lib/fmri-prior.ts`](../webapp/lib/fmri-prior.ts) and [`lib/scenario-presets.ts`](../webapp/lib/scenario-presets.ts)) constructs canonical `data_prior` objects over the same seven `dk40-six-roi-v1` cortical groups (`frontal`, `central`, `parietal`, `occipital`, `temporal_left`, `temporal_right`, `other`) in three ways:
+
+1. **Cognitive paradigm presets (`SCENARIO_PRIOR_PRESETS`)**: Four built-in task templates precomputed with baseline floor `0.18`:
+
+   | Preset ID | Target paradigm | `region_gain` (`[F, C, P, O, TL, TR, Other]`) | Noise (`rho`, `L`) |
+   | --- | --- | --- | --- |
+   | `ssvep_occipital` | Occipital SSVEP / visual BCI | `[0.645, 0.6881, 1.227, 2.626, 0.645, 0.645, 0.5804]` | `0.25`, `20 mm` |
+   | `motor_imagery_smr` | Sensorimotor rhythm (SMR) / motor imagery | `[0.9251, 2.259, 1.11, 0.5547, 0.5918, 0.5918, 0.5177]` | `0.25`, `20 mm` |
+   | `frontal_cognitive` | Prefrontal working memory / attention | `[1.893, 0.6513, 0.6203, 0.465, 0.729, 0.729, 0.5737]` | `0.30`, `20 mm` |
+   | `auditory_sleep_ear` | Bilateral auditory / ear-EEG sleep monitoring | `[0.699, 0.8314, 0.699, 0.6044, 2.307, 2.307, 0.6423]` | `0.20`, `15 mm` |
+
+2. **MNI152 activation peak tables (`projectMniPeaksToDataPrior`)**: Accepts CSV, TSV, whitespace-delimited lines or JSON arrays of MNI coordinates `(x, y, z[, stat, fwhm_mm])` (default `|stat| = 5.0`, `FWHM = 20 mm`, accepted `1 < FWHM <= 120 mm`). The `256` DK40 cortical generation anchors are mapped to MNI152 millimetres via a closed-form 3D affine transform fitted to Ernie's 4 anatomical fiducials and 10 verified scalp-cap anchors in `ernie-mni-mapping.json`. Each peak contributes `|stat| · exp(−d² / 2 sigma²)` with `sigma = FWHM / 2.35482` at every cortical anchor, and each region's raw score is the mean activation across its anchors.
+3. **3D NIfTI-1 statistical volumes (`niftiVolumeToDataPrior`)**: Parses uncompressed `.nii` or browser-decompressed `.nii.gz` 3D `t` / `Z` maps directly in memory (upload limit `64 MiB`, streaming gzip decompression ceiling `128 MiB`; 4D time series with `nt > 1` are rejected). Using the header's `sform` (`sform_code > 0`) or quaternion `qform` (`qform_code > 0`) affine inverse, each cortical anchor queries the maximum `|scl_slope · raw + scl_inter|` in its `3 × 3 × 3` voxel neighbourhood; magnitudes below `statThreshold` (default `1.5`, adjustable live in the browser) are zeroed before averaging per region.
+
+In all three paths, nonnegative regional scores `r_1, ..., r_7` are mapped to floored weights `f_i = b + (1 − b) (r_i / max r)` (`b = 0.20` for MNI peaks and NIfTI volumes), normalized by the 4,096-source dictionary ROI shares so their dictionary-weighted mean is `1`, and rounded to 4 significant figures within `[0.1, 10]`. Exporting a browser-built prior writes a valid `eeg-data-prior/1` JSON file with `origin: "scenario_or_fmri"` and `fit: {kind: "scenario_or_fmri", fitted_region_gain}`—accepted directly by `eeglayoutlab search --data-prior` and `evaluate --data-prior` without fabricating recorded-EEG covariance residuals.
+
 ## Channel subsets from recordings
 
-`channels` and the coordinates page choose subsets of recorded channels from covariance summaries ([`lib/channel-subset.ts`](../webapp/lib/channel-subset.ts)). A subset `S` is recorded against one of its own channels, so it measures the `|S| − 1` differences `x_c − x_s0`. Their span does not depend on which channel is the reference. The target is the average-referenced signal of every channel shared by the training summaries.
+`channels` and **Analysis → Channel Subsets (`/channels`)** choose subsets of recorded channels from covariance summaries ([`lib/channel-subset.ts`](../webapp/lib/channel-subset.ts)). A subset `S` is recorded against one of its own channels, so it measures the `|S| − 1` differences `x_c − x_s0`. Their span does not depend on which channel is the reference. The target is the average-referenced signal of every channel shared by the training summaries.
 
 A linear minimum mean-square error reconstructor `W = C Dᵀ (D C Dᵀ)⁻¹` is fitted on the pooled trace-normalized training covariance `C`. The error on a covariance `C'` is the unexplained variance fraction:
 
@@ -341,7 +389,7 @@ Selection is greedy: first the best pair, then the channel that explains the mos
 
 The training and test inputs cannot share a recording. The check uses the full recording hash when both summaries have it and the entry file hash when either summary is older. Use a subject-level split when testing on new participants, since different recordings of the same participant can have different hashes. The universe and the left-out summaries follow the same 90% presence rule as the prior fit. Requested sizes must be smaller than the universe. Default sizes that do not fit are dropped. The data-greedy order is also evaluated at the size of the 10-20 subset, so the two can be compared at equal channel counts. The tests check the error against an explicit projection, its independence from the reference channel, and each greedy step against exhaustive search.
 
-The coordinates page and `channels --figure` draw the error against subset size ([`lib/channel-subset-figure.ts`](../webapp/lib/channel-subset-figure.ts)). With held-out summaries the curves are the mean held-out error; without them, the training error, which is optimistic for greedy selection on the data. Each selection method is a line. The random subsets are their median with the P10–P90 band over draws, and the 10-20 subset is a single labelled point. The data-greedy curve includes the 10-20 size. Each method keeps its colour and marker shape whether or not a prior is loaded. The page offers the figure as SVG and as a PNG at three times the resolution.
+The Channel Subsets page (`/channels`) and `channels --figure` draw the error against subset size ([`lib/channel-subset-figure.ts`](../webapp/lib/channel-subset-figure.ts)). With held-out summaries the curves are the mean held-out error; without them, the training error, which is optimistic for greedy selection on the data. Each selection method is a line. The random subsets are their median with the P10–P90 band over draws, and the 10-20 subset is a single labelled point. The data-greedy curve includes the 10-20 size. Each method keeps its colour and marker shape whether or not a prior is loaded. The page offers the figure as SVG and as a PNG at three times the resolution.
 
 **Validation.** Each dataset (1–40 Hz) was split by subject into two halves of its sorted summaries. Selection, the reconstructor and the prior were fitted on the first half; the table gives the mean error on the second:
 

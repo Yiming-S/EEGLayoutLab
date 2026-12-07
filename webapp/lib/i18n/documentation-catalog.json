@@ -887,5 +887,25 @@
   "roadmap.8db66277b665": {
     "source": "{{0}}个点（{{1}}条记录）参与比较，{{2}}个位于Pareto前沿。",
     "en": "{{0}} points ({{1}} records) compared, {{2}} on the Pareto front. "
+  },
+  "methodIndex.dataPriorAndFmri": {
+    "source": "数据先验与fMRI脑区映射",
+    "en": "Data priors and fMRI cortical mapping"
+  },
+  "methodIndex.channelSubsets": {
+    "source": "录音协方差通道子集筛选",
+    "en": "Channel-subset selection from recording covariances"
+  },
+  "methodIndex.headFitAndNearest": {
+    "source": "个体头型几何拟合与相近头模",
+    "en": "Three-axis geometric head fit and nearest heads"
+  },
+  "methodIndex.hardwareSizingGeometry": {
+    "source": "穿戴硬件S/M/L尺码与顶针几何",
+    "en": "Wearable S/M/L sizing and plunger geometry"
+  },
+  "methodIndex.geometryAndScoreResolution": {
+    "source": "几何覆盖基线与分数分辨度",
+    "en": "Geometric coverage baseline and score resolution"
   }
 }

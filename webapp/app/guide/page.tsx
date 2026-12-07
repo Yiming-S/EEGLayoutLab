@@ -90,7 +90,7 @@ export default function GuidePage() {
       <section id="usage-manuals" aria-labelledby="usage-manuals-title" className="lab-panel scroll-mt-36 space-y-3">
         <h2 id="usage-manuals-title" className="text-base font-semibold sm:text-lg">{tx('完整手册与命令行参考')}</h2>
         <p className="text-[0.8125rem] leading-6.5 text-ink-soft">
-          {tx('深入阅读：完整图文使用手册涵盖九大头皮解剖分区、场景参考线 τ 解读、EEG/fMRI先验映射、个体头型几何拟合、硬件 S/M/L 尺码公差、通道子集筛选及全部14个命令行工具；完整安装手册提供Conda三行安装、数据包管理与排障指南。')}
+          {tx('深入阅读：完整图文使用手册涵盖九大头皮解剖分区、场景参考线 τ 解读、EEG/fMRI先验映射、个体头型几何拟合、硬件 S/M/L 尺码公差、通道子集筛选及全部15个命令行工具；完整安装手册提供Conda三行安装、数据包管理与排障指南。')}
         </p>
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3.5">
           <a href={manuals.userManual} {...external} className={buttonVariants({ size: 'sm' })}>

@@ -29,7 +29,8 @@ formats below.
 
 | Service | Required fields | Rules |
 | --- | --- | --- |
-| `/api/data-status` | *(GET only)* | Returns read-only readiness booleans (`base_installed`, `scalp_node_table_installed`, `simnibs_available`, `installed_form`, `ready_for_search`, `ready_for_coordinate_evaluation`) and ready-to-run `commands` for missing model packages. |
+| `/api/data-status` | *(GET only)* | Python service only. Returns `eeglayoutlab-data-status/1`: `{schema, installed_form, cache_only, base_ready, base_present, base_total, scalp_node_table_ready, direct_fem_available, coordinate_evaluation_ready, heads, scenarios, downloadable_packages}` so the browser renders copyable `eeglayoutlab data install` commands (adding `--from "/path/to/model-mirror"` when required packages are not in `downloadable_packages`, and `--compose` for a source checkout). |
+| `/api/record-labels`, `/api/record-labels/<id>` | *(GET; PATCH `{preset_id?, name?}`)* | Python service only (plan 0005 slice 2). Workspace-local record names and scenario-preset tags (`eeglayoutlab-record-labels/1`, `<workspace>/annotations/record-labels/<64 hex>.json`); never enters scientific requests or cache keys. |
 | `/api/local-compute` | `region_count`, `radius_mm`, `mode` | Counts: 1, 2, 3, 4, 6. Radius: 15–80 mm in steps of 5. Mode: `whole_surface`, `low_hair`, or `preset`. Optional `electrode_count`, `allocation_mode`, `objective_mode`, `noise_model`, `data_prior`, `min_spacing_mm`, `seed_index`, `head_id`. A Python service submission may add the run option `time_limit_seconds`, which is not a request field (below). |
 | `/api/source-reception`, legacy | `record_id`, `brain_region`, `waveform`, `artifact_scale`, `seed` | No `mode` field. Record is a lowercase 64-character hexadecimal identifier. |
 | `/api/source-reception`, version 2 | `record_id`, `mode`, mode-specific source field, `waveform`, `artifact_scale`, `seed` | Mode selects exactly one source field, described below. Optional `region_definition` must equal `dk40-six-roi-v1`. |
@@ -316,21 +317,28 @@ request:
   For multiple files it hashes the UTF-8 JSON object with `schema` set to
   `eeg-recording-inputs/1` and `files` listing the `role`, `bytes`, and `sha256`
   of each file, using sorted object keys and no whitespace.
-- `eeg-data-prior/1` (`prior`): `id`, `request` (the `data_prior` value),
-  `regions`, `atlas`, `fit` (in-sample residuals of the prior and the area prior,
-  fitted gains before shrinkage, `shrinkage`, `cross_validated`, `held_out` with
-  the leave-one-out residuals per shrinkage value, and `per_summary` fits),
-  `channels`, `channels_outside_table`, `summaries_excluded`, `inputs` (label, file,
-  entry SHA-256, recording SHA-256 when the summary supplies it, channel and
-  epoch counts), `band_hz`, `channel_model` (trace-normalized
-  model covariances of the prior and of the area prior at `channels`) and
-  `provenance`.
-- `eeg-channel-subset/1` (`channels`, or the coordinates page): `universe`,
+- `eeg-data-prior/1` (`prior`, or browser functional-prior export): `id`,
+  `request` (the `data_prior` value), `regions`, `atlas`, and `fit`. Files fitted
+  from EEG covariance summaries by `eeglayoutlab prior` carry in-sample residuals
+  of the prior and area prior, fitted gains before shrinkage, `shrinkage`,
+  `cross_validated`, `held_out` leave-one-out residuals, `per_summary`, `channels`,
+  `channels_outside_table`, `summaries_excluded`, `inputs`, `band_hz`,
+  `channel_model` and `provenance`. Files exported in the browser from cognitive
+  scenario presets, MNI152 peak tables or 3D NIfTI statistical volumes carry
+  `origin: "scenario_or_fmri"`, `label`, `channels: []` and
+  `fit: {kind: "scenario_or_fmri", fitted_region_gain}` without fabricated EEG
+  covariance residuals; both forms are accepted by `--data-prior` and the browser.
+- `eeg-channel-subset/1` (`channels`, or Analysis → Channel Subsets `/channels`): `universe`,
   `counts`, `training`, `test`, `test_skipped`, `prior`, `methods` (`data`,
   and with a prior `data_prior` and `area_prior`: the greedy `order` and, per
   count, `channels`, `train_error` and `test_error` with `mean`, `median`, `p10`,
   `p90`), `standard_10_20`, `random` (draws, seed and per-count error
   distributions) and `definition`.
+
+The browser also exports two offline geometry and CAD reference formats (JSON and `# schema=...` CSV header comments); neither is an HTTP request or a scored layout record:
+
+- `eeg-personalized-montage/1` (Layout → Coordinate Import `/coordinates`, geometric head fit): `name`, `coordinate_system` (`"subject_anatomical_mm"`), `unit` (`"mm"`), `subject_profile` (`id`, `label`, `cephalic_class`, `circumference_mm`, `cephalic_index`, `breadth_mm`, `length_mm`, `vertex_height_mm`, `scale_factors: {sx, sy, sz}`), `summary` (`electrode_count`, `mean_shift_mm`, `max_shift_mm`, `subject_min_spacing_mm`, `required_min_spacing_mm`, `spacing_safe`, `spacing_safe_4mm`), `electrode_names`, `region_indices`, `xyz_mm` and `template_ernie_xyz_mm`. Export is enabled only when the template layout satisfies `required_min_spacing_mm` (`spacing_safe` checks the fitted coordinates against that same threshold). See [Model and metrics](../docs/model-and-metrics.md#three-axis-geometric-fit).
+- `eeg-hardware-sizing-reference/1` (Analysis → Robustness Studies `/robustness`, wearable S/M/L sizing panel): `design_name`, `sizing_mode` (`"three_size_sml"` or `"one_size_universal"`), `electrode_count`, `region_count`, `parameters` (`source`, per-group `sources`, `changed_values`, `mount_limits`, `three_size_tier_factor`, `sizes` for `S`, `M`, `L`, `dolichoM`, `brachyM`), `archetypes`, `summary` (`max_radial_stroke_mm`, `mean_radial_stroke_mm`, `max_tangential_drift_mm`, `max_cephalic_drift_mm`, `worst_min_spacing_mm`, optional `required_min_spacing_mm` and `spacing_safe` when `min_spacing_mm != 4`, `mount_counts`), and per-electrode `electrodes` (`electrode`, `region`, `normal_unit`, `coordinates_mm`, `radial_stroke_mm`, `tangential_drift_mm`, `s_to_l_span_mm`, `cephalic_drift_mm`, `recommended_mount`). See [Model and metrics](../docs/model-and-metrics.md#wearable-sml-sizing-and-plunger-geometry).
 
 Source regions are `frontal`, `central`, `parietal`, `occipital`, `temporal_left`,
 `temporal_right`, in that canonical order. Waveform is `burst` or `rhythm`;
@@ -547,7 +555,7 @@ keeps it `completed` with that message, before and after a restart; its
 single-task view, once the job is gone, is `failed` with
 `该结果因达到时间上限未保存，请提高时间上限后重新提交`.
 
-The library listing (`GET /api/local-compute/library`) lists each saved coordinate
+Reading a single coordinate-evaluation record (`GET /api/local-compute/library/<id>`) attaches display-only `record.geometry` measurements (`minimum_chord_distance_mm` across the evaluated points, plus `union_area_cm2` when an unambiguous completed search on the same head and forward inputs shares the exact layout coordinates and regions) while leaving the stored `cache.json` and `original_record` unchanged. The library listing (`GET /api/local-compute/library`) lists each saved coordinate
 evaluation without its layout and with `request: null`. Since plan 0005 slice 4,
 the row of an evaluation of 8 to 63 points also carries `electrode_count`, its
 number of points, before `layout_key`, so the interface's library, electrode

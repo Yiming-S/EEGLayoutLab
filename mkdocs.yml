@@ -49,6 +49,7 @@ nav:
   - Run locally:
       - Installation manual: docs/installation.md
       - Source installation: docs/source-installation.md
+      - SoftwareX reproduction: docs/reproduce-softwarex.md
   - Model data:
       - Data bundle: data/README.md
       - Data packages: docs/data-packages.md
