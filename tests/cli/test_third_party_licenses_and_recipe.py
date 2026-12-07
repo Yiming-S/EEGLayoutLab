@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tomllib
 
+import pytest
 from service.installed_support import fake_prefix
 
 from .cli_support import NODE, ROOT, needs_node
@@ -226,3 +227,24 @@ def test_release_check_reads_the_changelog_heading_of_the_version(tmp_path: Path
     assert module.check_changelog(tmp_path, '0.3.0') == (False, [])
     changelog.write_text('# Changelog\n\n## 0.3.0 — 2026-11-30\n', encoding='utf-8')
     assert module.check_changelog(tmp_path, '0.3.0') == (False, [])
+
+
+def test_release_check_needs_the_data_notice_to_build_both_install_commands(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location('prepare_release', ROOT / 'scripts/prepare_release.py')
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    for rel in ('scripts/setup_local.py', 'src/eeglayoutlab/cli/quickstart.py',
+                'src/eeglayoutlab/server/routes/data_status.py', 'webapp/scripts/build-browser-fixtures.mjs'):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text('', encoding='utf-8')
+    notice = tmp_path / 'webapp/components/data-readiness-notice.tsx'
+    notice.parent.mkdir(parents=True)
+    source = (ROOT / 'webapp/components/data-readiness-notice.tsx').read_text(encoding='utf-8')
+    notice.write_text(source, encoding='utf-8')
+    assert module.check_onboarding_and_ui_guidance(tmp_path)
+    notice.write_text(source.replace("'.venv/bin/eeglayoutlab'", "'eeglayoutlab'"), encoding='utf-8')
+    with pytest.raises(ValueError, match='DataReadinessNotice'):
+        module.check_onboarding_and_ui_guidance(tmp_path)

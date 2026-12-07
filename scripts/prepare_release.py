@@ -203,9 +203,12 @@ def check_onboarding_and_ui_guidance(root: Path) -> list[str]:
         if not (root / rel).is_file():
             raise ValueError(f'Missing onboarding/UI/CI file: {rel}')
 
+    # The banner names one package's install command, with the executable of the installed or the source form;
+    # check-i18n.mjs checks the rendered commands, this only that the source still builds them.
     notice_src = (root / 'webapp/components/data-readiness-notice.tsx').read_text(encoding='utf-8')
-    if 'eeglayoutlab data install' not in notice_src or 'eeglayoutlab quickstart' not in notice_src:
-        raise ValueError('DataReadinessNotice must display eeglayoutlab data install / quickstart commands')
+    if not all(part in notice_src for part in ('data install ${target}', "'eeglayoutlab'", "'.venv/bin/eeglayoutlab'")):
+        raise ValueError('DataReadinessNotice must build eeglayoutlab data install commands for the installed and '
+                         'the source form')
 
     return [
         '3-command onboarding (quickstart, doctor, setup_local.py) and web UI /api/data-status banner verified'

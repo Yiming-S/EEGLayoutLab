@@ -89,7 +89,8 @@ from .compute_support import (  # noqa: E402
     CHANGED_INPUT, DESIGN_JOBS, DESIGN_REQUESTS, DESIGN_STEPS, NODE_ANNOTATIONS, RECEPTION_CHANGED, REQUESTS, SOURCE,
     STORED_AT, TERMINAL, WORKSPACE_ANNOTATIONS, annotation_tree, briefed_tree, cache_digests, chunked, compute_root,
     design_compute_root, design_key, design_tree, design_view, editor_compute_root, editor_context, editor_key,
-    editor_steps, editor_tree, envelope, json_body, jobs_tree, key_of, masked, masked_tree, names, padded, poll, post,
+    editor_steps, editor_tree, envelope, json_body, jobs_tree, key_of, masked, masked_tree, names, null_measured_geometry,
+    padded, poll, post,
     queue_file, reception_compute_root, reception_context, reception_key, reception_masked, reception_steps,
     reception_tree, run_node, run_python, serving, stored_edit, stored_reception, wait_for, write_queue,
 )
@@ -991,11 +992,12 @@ def test_design_writes_need_the_csrf_token_and_fit_the_kind_limit(design_site):
 
 
 @needs_node
-def test_the_design_routes_answer_and_write_as_node_does(tmp_path):
+def test_the_design_routes_answer_and_write_as_node_does(tmp_path, monkeypatch):
     """compute_support.DESIGN_STEPS against Node's composed service and the Python application on the same design
     root (built again at the same path for Python), with the same stand-in worker: the answers, the design records and
     the annotation files. Node's session is the local owner, so its annotations have the Python service's ids and
-    bytes; Node writes them under R, the Python service under W."""
+    bytes; Node writes them under R, the Python service under W. The library route's measured geometry is checked
+    and compared as Node's ``null`` (``null_measured_geometry``)."""
     from eeglayoutlab.jobs.annotations import LOCAL_OWNER
 
     directory = tmp_path / 'design'
@@ -1009,7 +1011,9 @@ def test_the_design_routes_answer_and_write_as_node_does(tmp_path):
     root = design_compute_root(directory)
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
+    measured = null_measured_geometry(monkeypatch)
     ours = run_python(root, workspace, DESIGN_STEPS)
+    assert measured, 'the library route reads no measured geometry'
     expected = masked(cache_digests(theirs['answers'], node_tree), theirs['token'])
     actual = masked(cache_digests(ours['answers'], ours['design_tree']), ours['token'])
     for step, (node, python) in enumerate(zip(expected, actual)):

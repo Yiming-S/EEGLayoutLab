@@ -55,7 +55,8 @@ from eeglayoutlab.server.workspace_files import ProjectError  # noqa: E402
 
 from .compute_support import (  # noqa: E402
     DESIGN_JOBS, DESIGN_REQUESTS, SETTLE, SOURCE, STUDY_NETWORK, TERMINAL, design_tree, envelope, json_body,
-    masked_tree, names, poll, post, project_compute_root, project_differences, project_ids, project_masked,
+    masked_tree, names, null_measured_geometry, poll, post, project_compute_root, project_differences, project_ids,
+    project_masked,
     project_steps, project_tree_masked, reception_compute_root, reception_tree, run_node, run_python, serving,
     study_tree, wait_for,
 )
@@ -644,11 +645,12 @@ def test_stop_soon_leaves_the_queues_last_write_until_a_project_write_is_done(bu
 # --- Parity ----------------------------------------------------------------------------------------------------------
 
 @needs_node
-def test_the_project_routes_answer_and_write_as_node_does(tmp_path):
+def test_the_project_routes_answer_and_write_as_node_does(tmp_path, monkeypatch):
     """compute_support.project_steps against Node's composed service and the Python application on the same root
     (built again at the same path for Python), with the same stand-in workers: the answers, the job records and the
     project trees. Node's session is the local owner on a network whose name is a SHA-256, as its records require;
-    the driver sends each project's Node credential, which the Python service ignores."""
+    the driver sends each project's Node credential, which the Python service ignores. A layout snapshot's measured
+    geometry is checked and compared as Node's ``null`` (``null_measured_geometry``)."""
     directory = tmp_path / 'root'
     site = project_compute_root(directory)
     steps = project_steps(site)
@@ -662,7 +664,9 @@ def test_the_project_routes_answer_and_write_as_node_does(tmp_path):
     assert project_steps(site) == steps
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
+    measured = null_measured_geometry(monkeypatch)
     ours = run_python(Path(site['root']), workspace, steps)
+    assert measured, 'no layout snapshot reads measured geometry'
     assert len(ours['answers']) == len(theirs['answers']) == len(steps)
     project_differences(steps, theirs['answers'], ours['answers'])
     expected = project_masked(theirs['answers'], theirs['token'], steps, node=True)

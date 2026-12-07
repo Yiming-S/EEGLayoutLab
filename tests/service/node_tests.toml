@@ -1190,6 +1190,9 @@ disposition = "N"
 [sites."check-i18n.mjs::the method index server-renders in English and links every chapter of the documentation"]
 disposition = "N"
 
+[sites."check-i18n.mjs::the Chinese method index only links sections of the Chinese user manual"]
+disposition = "N"
+
 [sites."check-i18n.mjs::copyright footer and concise notice render the author, acknowledgments and third-party attribution"]
 disposition = "N"
 
@@ -1256,9 +1259,9 @@ disposition = "N"
 disposition = "N"
 note = "replaces the shared-library visibility test (R4, removed with record-visibility-control.tsx)"
 
-[sites."check-i18n.mjs::missing model data notices and runtime install hints render bilingually with eeglayoutlab data install commands"]
+[sites."check-i18n.mjs::missing data notices show the package and its available install route in both languages"]
 disposition = "N"
-note = "local web onboarding banners and runtime hints for missing base or scalp-node-table model data"
+note = "local web onboarding banners and runtime hints for missing base or scalp-node-table model data: a download route when the index has URLs, else a mirror"
 
 [sites."check-i18n.mjs::2D scalp mask selector, channel subset map, snapshot layout figure, smooth topography, and paired comparison render bilingually"]
 disposition = "N"

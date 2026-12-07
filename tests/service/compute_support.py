@@ -72,6 +72,9 @@ create's ``access_key`` and a delivery's Node or Python ``source_files`` and ``m
 side's delivery passed its host's checks) and ``project_tree_masked`` the project trees (Node's ``Q/projects``, ours
 ``W/projects``: ids numbered, times, the ``owner_key_hash`` of a key nobody holds and Node's ``creator_network``
 masked).
+
+Measured geometry: the service's full coordinate-evaluation records carry display geometry that Node's frozen host
+does not compute; ``null_measured_geometry`` checks it and sets it back to Node's ``null`` for the parity runs.
 """
 from __future__ import annotations
 
@@ -1030,6 +1033,34 @@ def masked(answers: list[dict], token: str) -> list[dict]:
         text = _TIME.sub('<time>', text)
         out.append({**answer, 'body': text})
     return out
+
+
+def null_measured_geometry(monkeypatch: Any) -> list[dict]:
+    """A deliberate difference: the service adds display geometry (``Library.get(..., include_geometry=True)``) to a
+    full coordinate-evaluation record, which the library route answers and a project's layout snapshot keeps, where
+    Node's frozen host has ``"geometry": null``. Each measurement is checked against the record's own points, kept in
+    the returned list and set back to ``None``, so that the answers, snapshot digests and project trees still compare
+    with Node's byte for byte."""
+    from eeglayoutlab.jobs.library import Library
+
+    original = Library.get
+    checked: list[dict] = []
+
+    def get(self: Library, id: Any, *, refresh: bool = True, include_geometry: bool = False) -> Optional[dict]:
+        record = original(self, id, refresh=refresh, include_geometry=include_geometry)
+        if include_geometry and isinstance(record, dict) and record.get('dataset_id') == 'design_evaluation':
+            geometry = record['geometry']
+            points = record['layout']['xyzMm']
+            shortest = min(sum((a[axis] - b[axis]) ** 2 for axis in range(3)) ** 0.5
+                           for index, a in enumerate(points) for b in points[index + 1:])
+            assert set(geometry) <= {'minimum_chord_distance_mm', 'union_area_cm2'}, geometry
+            assert abs(geometry['minimum_chord_distance_mm'] - shortest) <= 1e-12 * shortest, (geometry, shortest)
+            checked.append(geometry)
+            record['geometry'] = None
+        return record
+
+    monkeypatch.setattr(Library, 'get', get)
+    return checked
 
 
 _RESULT = '"result":'
