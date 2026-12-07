@@ -23,8 +23,10 @@ python3 scripts/setup_local.py --smoke
 | 路线 | 适用人群与场景 | 前置软件要求 | 预计耗时与空间 |
 | --- | --- | --- | --- |
 | **1. 在线只读展示站**（`eeglayout.org`） | 导师、合作者或审稿人快速查看 30 组总面积研究布局、三维头模、方案对比与离线交付包 | 任意支持 WebGL 的现代浏览器 | 即开即用 · `0 GB` |
-| **2. 源码安装**（[说明](source-installation.zh-CN.md)） | 本机计算和源码开发。macOS 还支持直接调用 SimNIBS 做有限元求解和构建头模。 | `python3 >= 3.9`、Conda、`Node.js >= 22.18.0`、Git | 运行环境和模型数据 |
-| **3. 从本地通道安装 Conda 版** | 课题组和项目维护者测试打包版 | Conda 或 micromamba，以及含应用和 `cortech` 的本地通道 | Conda 环境和模型数据 |
+| **2. 源码安装**（[说明](source-installation.zh-CN.md)） | 本机计算和源码开发。macOS 还支持直接调用 SimNIBS 做有限元求解和构建头模。 | `python3 >= 3.9`、Conda、`Node.js >= 22.18.0`、Git | 约 5–15 分钟 · 基础包 `0.41 GB` / 含节点表 `1.80 GB` / 11 头模镜像 `15.1 GB`（另需约 3–5 GB 运行环境） |
+| **3. 从本地通道安装 Conda 版** | 课题组和项目维护者测试打包版 | Conda 或 micromamba，以及含应用和 `cortech` 的本地通道 | 约 3–10 分钟 · 基础包 `0.41 GB` / 含节点表 `1.80 GB` / 11 头模镜像 `15.1 GB`（另需 Conda 环境） |
+
+![三种使用与安装路线并排对比图：01 在线只读展示站、02 源码安装与 SimNIBS 环境、03 本地通道 Conda 独立应用版](images/install-routes.zh-CN.svg)
 
 ## 2. 操作系统与目录权限要求
 
@@ -86,7 +88,11 @@ eeglayoutlab serve ~/eeglayoutlab-workspace --cache-only
 要检查 Python 计算环境、头皮投影和模型数据能否复现参考值，请在终端运行：
 
 ```sh
+# Conda 安装版：
 eeglayoutlab doctor --smoke
+
+# 源码安装版（在仓库根目录运行）：
+.venv/bin/eeglayoutlab doctor --smoke
 ```
 
 ![终端安装与真机自检标准检查点示意图：数据包完整性核验、doctor --smoke 真机计算自检与 quickstart 启动输出](images/install-terminal-checkpoints.zh-CN.svg)
@@ -139,13 +145,14 @@ SoftwareX 稿件使用 EEGLayoutLab `0.3.0`。在新克隆的仓库中运行 `gi
 | 功能模块 | Conda 独立应用版（`osx-arm64` 与 `linux-64`） | 源码仓 + SimNIBS 版（`osx-arm64`） |
 | --- | --- | --- |
 | 区域半径搜索（支持 `8, 12, 16, 24, 32, 48, 64` 七档电极数）、Pareto 排序与三维头模浏览 | 支持（仅需 `base`） | 支持 |
+| 浏览器端认知/fMRI 皮层先验映射（`eeg-data-prior/1`）、个体头型几何拟合与照片标定（`eeg-personalized-montage/1`）、穿戴 S/M/L 硬件公差 CAD（`eeg-hardware-sizing-reference/1`） | 支持（浏览器本地计算） | 支持（浏览器本地计算） |
 | 外部坐标导入（10-05、BIDS、MNI、实测地标、`.elc`、`.sfp`）与投影评价 | 支持（依靠 `scalp-node-table` 免 FEM 计算） | 支持（节点表或直接调用 SimNIBS FEM） |
 | 电极编辑器、电极脱落 / 接触阻抗不均 / 戴帽重放跨会次稳健性评估 | 支持 | 支持 |
 | 颅骨电导率失配（`skull_x0.5` / `skull_x2`）与跨个体头模批量研究（`study`） | 安装对应情景表或头模包后支持 | 支持 |
 | 真实脑电协方差摘要（`eeg-summary`）、经验先验拟合（`prior`）与通道子集（`channels`） | 支持 | 支持 |
 | 一代多源区域信号仿真（`source-reception/1`）及打开已有二代记录／项目交付包 | 支持 | 支持 |
 | **新发起二代单偶极子皮层信号仿真计算（`source-reception/2`）** | **不支持**（依赖 SimNIBS + MUMPS；已有记录仍可浏览） | 支持 |
-| 无节点表直接求解新坐标 FEM，或使用 `charm` 构建新个体头模包 | **不支持** | 支持（见[源码安装说明](source-installation.zh-CN.md)） |
+| 无节点表直接求解新坐标 FEM，或使用 `charm` 构建个人 MRI 头模包（需 Rosetta 2 且 ≥ 48 GiB 可用内存） | **不支持** | 仅 Apple Silicon macOS 支持（见[源码安装说明](source-installation.zh-CN.md)） |
 
 ## 6. 三层存储结构、版本升级与安全卸载
 

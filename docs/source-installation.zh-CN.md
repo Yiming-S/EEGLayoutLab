@@ -67,7 +67,7 @@ cd EEGLayoutLab
 
 从 [v0.2.0 版本页面](https://github.com/Yiming-S/EEGLayoutLab/releases/tag/v0.2.0)下载 `eeglayoutlab-data-v1.tar.gz`（压缩包约 282.5 MiB，展开 387.41 MiB）和 `eeglayoutlab-data-v1.tar.gz.sha256`，放到 `releases/` 目录。用浏览器或下方的 HTTPS 命令下载，均无需登录 GitHub。
 
-在仓库根目录下载（若使用 `gh`）并校验数据包：
+在仓库根目录按需下载并校验数据包：
 
 ```sh
 mkdir -p releases

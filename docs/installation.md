@@ -23,8 +23,10 @@ EEGLayoutLab provides three ways to explore or run calculations depending on whe
 | Route | Who it is for | Prerequisites | Time & disk |
 | --- | --- | --- | --- |
 | **1. Online Read-Only Showcase** (`eeglayout.org`) | Collaborators, reviewers, or anyone previewing existing 30-condition Pareto results, 3D head views, layout comparisons, or saved delivery packages | Any modern web browser (WebGL enabled) | Instant · `0 GB` |
-| **2. Source installation** ([guide](source-installation.md)) | Local layout calculations and source development. On macOS, includes direct SimNIBS solves and custom head builds. | `python3 >= 3.9`, Conda, `Node.js >= 22.18.0`, Git | Environment and model data |
-| **3. Conda build from a local channel** | Labs and maintainers testing the packaged application | Conda or micromamba and a [locally built channel](../packaging/conda-forge/eeglayoutlab/README.md) | Conda environment and model data |
+| **2. Source installation** ([guide](source-installation.md)) | Local layout calculations and source development. On macOS, includes direct SimNIBS solves and custom head builds. | `python3 >= 3.9`, Conda, `Node.js >= 22.18.0`, Git | ~5–15 min · `0.41 GB` base / `1.80 GB` + table / `15.1 GB` 11-head mirror (+ ~3–5 GB runtime) |
+| **3. Conda build from a local channel** | Labs and maintainers testing the packaged application | Conda or micromamba and a [locally built channel](../packaging/conda-forge/eeglayoutlab/README.md) | ~3–10 min · `0.41 GB` base / `1.80 GB` + table / `15.1 GB` 11-head mirror (+ Conda env) |
+
+![Three installation routes side by side: Online Read-Only Showcase, Source Installation, and Packaged Conda Application from a local channel](images/install-routes.svg)
 
 ## 2. System and directory requirements
 
@@ -87,8 +89,14 @@ eeglayoutlab serve ~/eeglayoutlab-workspace --cache-only
 Checking that the web UI loads only confirms that the HTTP service is running. To verify that your **Python numerical environment, `cortech` surface projection, and model data** reproduce reference scores end to end, run:
 
 ```sh
+# Conda installation:
 eeglayoutlab doctor --smoke
+
+# Source checkout (run from the repository root):
+.venv/bin/eeglayoutlab doctor --smoke
 ```
+
+![Expected terminal output checkpoints for data verification, Python runtime bootstrap, and starting the local service](images/install-terminal-checkpoints.svg)
 
 With the coordinate table installed (or the Mac source runtime with SimNIBS), `doctor --smoke` runs Examples 1, 2 and 4 in an isolated temporary directory and compares their metrics with [`examples/expected.json`](../examples/expected.json) within `1e-6`. These include exports, two searches, coordinate evaluation and eight-electrode session robustness. The reference Mac took 26 seconds with its prepared data; first direct FEM evaluations can take longer. Run `eeglayoutlab doctor` without `--smoke` for a non-computing health check. This smoke check omits the cross-head example; use [complete SoftwareX replay](reproduce-softwarex.md) for all four.
 
@@ -124,13 +132,14 @@ The commands above explicitly use `--compose` to link the verified files into th
 | Capability | Conda package (`osx-arm64` & `linux-64`) | Source checkout + SimNIBS (`osx-arm64`) |
 | --- | --- | --- |
 | Regional radius search (`8, 12, 16, 24, 32, 48, or 64` electrodes), Pareto ranking & 3D head viewer | Supported (with `base`) | Supported |
+| Browser cognitive/fMRI cortical priors (`eeg-data-prior/1`), individual head geometric fit & photo calibration (`eeg-personalized-montage/1`), wearable S/M/L sizing CAD (`eeg-hardware-sizing-reference/1`) | Supported (runs in browser) | Supported (runs in browser) |
 | Custom coordinate import (10-05, BIDS, MNI, landmarks, `.elc`, `.sfp`) & evaluation | Supported (via `scalp-node-table`) | Supported (via table or direct FEM) |
 | Electrode editor, cross-session dropout / impedance / re-placement checks | Supported | Supported |
 | Skull-conductivity mismatch (`skull_x0.5`, `skull_x2`) & multi-head studies (`study`) | Supported when corresponding packages are installed | Supported |
 | Recorded EEG covariance summaries (`eeg-summary`), priors (`prior`) & channel subsets (`channels`) | Supported | Supported |
 | Multi-source regional signal simulation (`source-reception/1`) & viewing saved `v2` / delivery files | Supported | Supported |
 | **Computing new single-dipole cortical simulations (`source-reception/2`)** | **Not available** (requires SimNIBS + MUMPS) | Supported |
-| Direct per-request FEM without a precomputed table, or building new heads (`charm`) | **Not available** | Supported ([source installation](source-installation.md)) |
+| Direct per-request FEM without a precomputed table, or building personal MRI heads (`charm`, requires Rosetta 2 & ≥ 48 GiB free RAM) | **Not available** | Supported on macOS arm64 ([source installation](source-installation.md)) |
 
 ## 6. Where files live, upgrading, and safe uninstallation
 
