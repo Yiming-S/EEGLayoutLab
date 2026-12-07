@@ -179,6 +179,8 @@ Across the 10 IXI heads, C has mean 578.5 mm (SD 16.7, range 558.9–608.4) and 
 
 ### Three-axis geometric fit
 
+![Camera-invariant front and side head-photo landmark calibration, dome-preserving three-axis geometric fit, and three nearest validation heads](images/head-fit-and-photo-calibration.svg)
+
 Given a subject's horizontal circumference `C` (`460–680 mm`), cephalic index `CI = 100 W / L` (`65–95`) and superior crown height `H` (`mm` above the inter-auricular line), [`lib/head-personalization.ts`](../webapp/lib/head-personalization.ts) solves cranial length `L` and breadth `W` from Ramanujan's second ellipse-perimeter formula with semi-axes `a = L / 2` and `b = W / 2`:
 
 ```text
@@ -195,6 +197,8 @@ sx = W / W_0,   sy = L / L_0,   sz = H / H_0
 For each template electrode `p` with local coordinates `(lx, ly, lz)` in `(ex, ey, ez)`, horizontal offsets scale by `(sx, sy)`, while vertical offsets use a dome-preserving rule: `lz · sz` above the auricular plane (`lz >= 0`) and `lz · sqrt(sy · sz)` below it (`lz < 0`, such as lower peri-auricular and mastoid contacts). The result reports per-electrode 3D shifts, the morphed minimum chord spacing `subject_min_spacing_mm` checked against the source layout's `min_spacing_mm`, and exports as `eeg-personalized-montage/1` CSV or JSON. These coordinates are a three-axis geometric morph for cap or patch prototyping, not an MRI-based anatomical registration, and are never passed to the FEM forward solver.
 
 ### Wearable S/M/L sizing and plunger geometry
+
+![Five adult head archetypes, outward normal radial plunger stroke versus tangential drift decomposition, one-size versus three-size S/M/L shell modes, and three-way mount classification bounds](images/hardware-sizing-tolerance-geometry.svg)
 
 For mechanical enclosure design on `/robustness`, [`lib/hardware-sizing.ts`](../webapp/lib/hardware-sizing.ts) projects any `2–64` electrode layout onto five cranial archetypes: three shell tiers (`S`, `M`, `L`, by default `54.0 / 57.2 / 60.5 cm` tagged `P10 / P50 / P90`) and two head-shape extremes at the `M` circumference (`dolichoM` at `CI 72.8` and `brachyM` at `CI 84.0`). At each electrode's `M`-tier position `p_M`, the outward plunger axis `n` is the unit gradient normal of the cranial ellipsoid `grad((lx / (W_0/2))² + (ly / (L_0/2))² + (lz / H_0)²)`.
 
@@ -352,6 +356,8 @@ The parietal and "other" gains were at the lower bound in every fit. That means 
 The residuals are large (0.28–0.66 in sample). A 7-region source model with smooth noise explains about half of the recorded covariance structure, and the prior should be read as a coarse reweighting. Residuals are lower at 8–30 Hz, where the structured rhythms dominate.
 
 ### Cognitive scenario presets and fMRI priors
+
+![Seven-ROI gain profiles for the four cognitive scenario presets and the closed-form MNI152 / 3D NIfTI projection pipeline into eeg-data-prior/1](images/fmri-scenario-prior-pipeline.svg)
 
 When empirical EEG recordings are not available yet, the browser's functional-prior builder ([`lib/fmri-prior.ts`](../webapp/lib/fmri-prior.ts) and [`lib/scenario-presets.ts`](../webapp/lib/scenario-presets.ts)) constructs canonical `data_prior` objects over the same seven `dk40-six-roi-v1` cortical groups (`frontal`, `central`, `parietal`, `occipital`, `temporal_left`, `temporal_right`, `other`) in three ways:
 

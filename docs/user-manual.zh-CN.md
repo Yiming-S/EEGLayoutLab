@@ -115,6 +115,8 @@
 
 ### 认知范式预设与 fMRI 脑功能先验
 
+![四大认知范式七脑区增益分布与 MNI152 / 3D NIfTI 闭式投影为 eeg-data-prior/1 的完整流程示意图](images/fmri-scenario-prior-pipeline.zh-CN.svg)
+
 **区域设计（`/design`）**与**坐标导入（`/coordinates`）**均内置交互式脑功能先验构建器，在 Ernie 模板头的七个 `dk40-six-roi-v1` 皮层分区（额叶、中央感觉运动区、顶叶、枕叶、左颞叶、右颞叶、其他皮层）上设定源增益权重与传感器空间相关噪声：
 
 - **四类认知范式一键预设**：提供**稳态视觉诱发 SSVEP（枕区主导）**、**运动想象与感觉运动节律 SMR**、**前额工作记忆、注意与情绪评估**、**双侧听觉诱发与耳周睡眠监测**四组预设，一键切换目标网络权重与空间相关噪声参数。
@@ -151,6 +153,8 @@
 ![外部五类坐标格式配准评价与多格式导出流水线，以及真实脑电录音协方差摘要、经验先验与通道子集筛选流程图](images/coordinate-and-eeg-pipeline.zh-CN.svg)
 
 ### 坐标导入（`布局 → 坐标导入`，`/coordinates`）
+
+![正侧面照片无距标志点标定、Ernie 基准框架保穹顶三轴缩放与最近 3 个验证头模匹配图解](images/head-fit-and-photo-calibration.zh-CN.svg)
 
 安装 `scalp-node-table` 头皮节点表后，即可评估脑电帽、贴片设计或实测电极坐标。此方式无需在本机安装 SimNIBS。
 
@@ -241,6 +245,8 @@ B 的场重建保留率高 0.65 个百分点，A 的最小点距大 1.19 mm。�
 图中点位和分数由 EEGLayoutLab 在 Ernie 头模上计算。头模来自 [SimNIBS 示例数据集 v4.1](https://github.com/simnibs/example-dataset/releases/tag/v4.1)，版权归 SimNIBS 开发者（2024 年）。派生数据遵循 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。
 
 ### 稳健性批量研究与穿戴硬件分尺码公差（`分析 → 稳健性研究`，`/robustness`）
+
+![五类成人头型轮廓叠合、椭球外法向压缩行程与切向漂移分解以及三尺码分档与三档结构件判定边界图解](images/hardware-sizing-tolerance-geometry.zh-CN.svg)
 
 除了针对 8–64 导方案运行 `1–12` 个显式案例的**稳健性研究**，`/robustness` 页面还内置面向硬件结构工程师的**成人 S/M/L 头围分档与机械公差参考面板**（支持任意 `8–64` 导方案，对比三尺码分档壳体与单均码壳体在 P10/P50/P90 及长圆头型极值下的法向弹簧顶针行程、切向滑移与底座选型建议，一键导出 `eeg-hardware-sizing-reference/1` CAD 参考表）。
 

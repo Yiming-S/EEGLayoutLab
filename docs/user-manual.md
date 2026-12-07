@@ -115,6 +115,8 @@ Use **Layout → Region Design (`/design`)** to search for electrode placements 
 
 ### Cognitive scenario presets and fMRI cortical priors
 
+![Seven-ROI gain profiles for the four cognitive scenario presets and the closed-form MNI152 / 3D NIfTI projection pipeline into eeg-data-prior/1](images/fmri-scenario-prior-pipeline.svg)
+
 Both **Region Design (`/design`)** and **Coordinate Import (`/coordinates`)** include an interactive functional-prior builder ([mathematical specification](model-and-metrics.md#cognitive-scenario-presets-and-fmri-priors)) that weights the seven `dk40-six-roi-v1` cortical regions (`frontal`, `central`, `parietal`, `occipital`, `temporal_left`, `temporal_right`, `other`) on the Ernie template head:
 
 - **One-click cognitive paradigm presets**: Choose **Steady-state visual SSVEP (occipital)**, **Motor imagery & SMR (sensorimotor)**, **Prefrontal working memory & attention**, or **Bilateral auditory & ear-EEG sleep** to apply precomputed regional gains and spatially correlated sensor noise.
@@ -151,6 +153,8 @@ Next to the noise model and the data prior, **Head model** chooses the head a se
 ![Coordinate import, landmark ICP registration, scalp-node-table evaluation, export formats, and recorded EEG prior/subset pipelines](images/coordinate-and-eeg-pipeline.svg)
 
 ### Coordinate Import (`Layout → Coordinate Import`, `/coordinates`)
+
+![Camera-invariant front and side head-photo landmark calibration, dome-preserving three-axis geometric fit, and three nearest validation heads](images/head-fit-and-photo-calibration.svg)
 
 Evaluate any existing cap, CAD layout, or digitized montage registered to the Ernie head model (requires `scalp-node-table` or SimNIBS; see [Coordinate file interface](coordinate-file-interface.md) for exact file schemas):
 
@@ -242,6 +246,8 @@ The three percentages use the standard 64-electrode layout under the same condit
 The plots and scores use the SimNIBS Ernie example head model. [Model source and license](../THIRD_PARTY_NOTICES.md#ernie-head-model-and-derived-data)
 
 ### Multi-case batch studies & wearable S/M/L sizing (`Analysis → Robustness Studies`, `/robustness`)
+
+![Five adult head archetypes, outward normal radial plunger stroke versus tangential drift decomposition, one-size versus three-size S/M/L shell modes, and three-way mount classification bounds](images/hardware-sizing-tolerance-geometry.svg)
 
 Alongside multi-case **Robustness Studies** ([protocol details](robustness-studies.md)) on designs of 8 to 64 electrodes, `/robustness` includes the **Wearable Hardware S/M/L Sizing & Plunger Tolerance** panel for any `8–64` channel layout—comparing 3-tier (`S / M / L`) shells vs. universal one-size shells across adult P10/P50/P90 and dolichocephalic/brachycephalic archetypes, computing outward spring-plunger strokes, tangential drift, and pod mount recommendations (`rigid_pod`, `spring_plunger`, `slotted_rail`) with CAD CSV/JSON export (`eeg-hardware-sizing-reference/1`).
 

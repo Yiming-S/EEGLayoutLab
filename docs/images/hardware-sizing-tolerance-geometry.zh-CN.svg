@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="496" viewBox="0 0 1180 496" fill="none">
+  <rect width="1180" height="496" rx="16" fill="#F6F5F1" />
+  <rect x="0.75" y="0.75" width="1178.5" height="494.5" rx="15.25" stroke="#E2DFD7" stroke-width="1.5" />
+  <g transform="translate(36, 26)">
+    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.3" fill="#2451D8">WEARABLE S / M / L SHELL SIZING &amp; PLUNGER TOLERANCE GEOMETRY</text>
+    <text x="0" y="42" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#18181B">五类成人头型轮廓、法向压缩行程与切向漂移结构件分级</text>
+    <text x="0" y="64" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#63615C">在稳健性研究页将任意 8–64 导布局投影至 S/M/L 及长/圆头型极值，定量划分刚性直装、弹性顶针与滑槽结构件。</text>
+  </g>
+  <g transform="translate(36, 108)">
+    <rect width="524" height="360" rx="12" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.5" />
+    <text x="22" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#18181B">五类头型叠合与单电极法向 / 切向位移分解</text>
+
+    <!-- Concentric head contours (Top-down, nose up) -->
+    <g transform="translate(172, 186)">
+      <!-- L shell -->
+      <ellipse cx="0" cy="0" rx="92" ry="114" fill="#EFF6FF" fill-opacity="0.45" stroke="#2451D8" stroke-width="1.8" />
+      <!-- Dolicho & Brachy dashed extremes -->
+      <ellipse cx="0" cy="0" rx="76" ry="110" fill="none" stroke="#7C3AED" stroke-width="1.4" stroke-dasharray="5 4" />
+      <ellipse cx="0" cy="0" rx="90" ry="96" fill="none" stroke="#D97706" stroke-width="1.4" stroke-dasharray="3 3" />
+      <!-- M shell -->
+      <ellipse cx="0" cy="0" rx="82" ry="102" fill="none" stroke="#18181B" stroke-width="2.2" />
+      <!-- S shell -->
+      <ellipse cx="0" cy="0" rx="72" ry="90" fill="#FFFFFF" fill-opacity="0.7" stroke="#0D9488" stroke-width="1.8" />
+      <!-- Nose marker -->
+      <path d="M -10 -114 L 0 -128 L 10 -114" fill="#FAF9F5" stroke="#52525B" stroke-width="1.8" />
+
+      <!-- Highlighted electrode on right-front quadrant showing normal + radial + tangential -->
+      <circle cx="58" cy="-72" r="5" fill="#18181B" />
+      <!-- Outward normal vector -->
+      <line x1="58" y1="-72" x2="108" y2="-112" stroke="#2451D8" stroke-width="2.4" />
+      <polygon points="113,-116 102,-113 108,-106" fill="#2451D8" />
+      <!-- Radial compression bracket -->
+      <line x1="48" y1="-64" x2="72" y2="-83" stroke="#0D9488" stroke-width="4" stroke-linecap="round" />
+      <!-- Tangential arc drift arrow -->
+      <line x1="58" y1="-72" x2="86" y2="-38" stroke="#D97706" stroke-width="2.4" />
+      <polygon points="90,-33 80,-38 87,-44" fill="#D97706" />
+    </g>
+
+    <!-- Vector callouts on right of head -->
+    <g transform="translate(310, 68)">
+      <rect width="194" height="128" rx="9" fill="#FAF9F5" stroke="#E4E1D8" stroke-width="1.2" />
+      <line x1="14" y1="26" x2="34" y2="26" stroke="#2451D8" stroke-width="2.6" />
+      <text x="42" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1E3A8A">椭球外法向 n</text>
+      <text x="14" y="47" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.8" fill="#63615C">grad(x²/a² + y²/b² + z²/c²)</text>
+
+      <line x1="14" y1="72" x2="34" y2="72" stroke="#0D9488" stroke-width="3.6" stroke-linecap="round" />
+      <text x="42" y="76" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#0F766E">法向压缩行程 (Radial Stroke)</text>
+      <text x="14" y="92" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="9.8" fill="#63615C">max(d·n) − min(d·n)</text>
+
+      <line x1="14" y1="114" x2="34" y2="114" stroke="#D97706" stroke-width="2.6" />
+      <text x="42" y="118" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#B45309">切向弧漂移 (Tangential Drift)</text>
+    </g>
+
+    <!-- Legend at bottom -->
+    <g transform="translate(22, 316)">
+      <circle cx="8" cy="8" r="5" fill="#0D9488" />
+      <text x="19" y="12" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#3F3F46">S 小码 (54.0 cm)</text>
+      <circle cx="136" cy="8" r="5" fill="#18181B" />
+      <text x="147" y="12" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#3F3F46">M 中码 (57.2 cm)</text>
+      <circle cx="264" cy="8" r="5" fill="#2451D8" />
+      <text x="275" y="12" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#3F3F46">L 大码 (60.5 cm)</text>
+      <text x="0" y="32" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#63615C">--- 长头 CI 72.8 / 圆头 CI 84.0</text>
+    </g>
+  </g>
+  <g transform="translate(580, 108)">
+    <rect width="564" height="360" rx="12" fill="#FFFFFF" stroke="#DCD9D0" stroke-width="1.5" />
+    <text x="22" y="30" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#18181B">通用单尺码 vs 三尺码分档（α = 0.34）与结构件判定边界</text>
+
+    <!-- Mode comparison -->
+    <rect x="20" y="46" width="524" height="52" rx="9" fill="#FAF9F5" stroke="#E4E1D8" stroke-width="1.2" />
+    <text x="34" y="67" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#18181B">通用单尺码 (one_size_universal)</text>
+    <text x="34" y="86" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#52525B">单套 M 码壳体同时覆盖 S、M、L 及长/圆头极值（全跨度行程）</text>
+
+    <rect x="20" y="106" width="524" height="52" rx="9" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2" />
+    <text x="34" y="127" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1E3A8A">三尺码分档 (three_size_sml，默认 α = 0.34)</text>
+    <text x="34" y="146" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.2" fill="#3F3F46">各尺码仅承担 0.34×(S↔M / M↔L) 尺寸跨度 + 完整头型极值</text>
+
+    <!-- Mount tiers -->
+    <text x="22" y="184" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#18181B">默认三档安装件分级阈值（示例值，可在面板替换为厂商实测值）</text>
+    <rect x="20" y="196" width="524" height="38" rx="8" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.2" />
+    <circle cx="36" cy="215" r="5" fill="#0D9488" />
+    <text x="49" y="219" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0D9488">刚性壳体直装 (rigid_pod)</text>
+    <text x="530" y="219" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.8" fill="#3F3F46">法向行程 ≤ 3.5 mm  且  切向漂移 ≤ 2.5 mm</text>
+    <rect x="20" y="242" width="524" height="38" rx="8" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.2" />
+    <circle cx="36" cy="261" r="5" fill="#2451D8" />
+    <text x="49" y="265" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#2451D8">弹性顶针 / 硅胶悬臂 (spring_plunger)</text>
+    <text x="530" y="265" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.8" fill="#3F3F46">法向行程 ≤ 9.0 mm  且  切向漂移 ≤ 6.5 mm</text>
+    <rect x="20" y="288" width="524" height="38" rx="8" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.2" />
+    <circle cx="36" cy="307" r="5" fill="#D97706" />
+    <text x="49" y="311" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#D97706">分档滑槽 / 可调悬臂 (slotted_rail)</text>
+    <text x="530" y="311" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.8" fill="#3F3F46">法向行程 &gt; 9.0 mm  或  切向漂移 &gt; 6.5 mm</text>
+    <text x="22" y="348" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#63615C">导出 eeg-hardware-sizing-reference/1（JSON + CSV），逐组标注示例值或用户输入值来源。</text>
+  </g>
+</svg>

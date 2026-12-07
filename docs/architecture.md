@@ -6,6 +6,8 @@ This page describes the current structure. The move to a local-first application
 
 ## Module boundaries
 
+![Local-first system architecture across the browser workspaces, local Python service, durable FIFO queue and bounded scientific workers, and verified scientific root and workspace storage](images/system-architecture-overview.svg)
+
 ```text
 app route -> feature workspace/controller -> client/task-client
           -> eeglayoutlab serve -> durable workspace FIFO + execution slot
