@@ -14,6 +14,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import mapping from '../public/data/ernie-mni-mapping.json' with { type: 'json' };
 import { translateText } from '../lib/i18n/core.ts';
 import {
+  electrodeLocalFrame,
+  exportHardwareOpenScad,
+  hardwareCadFilename,
+  hardwareSizingFigureSvg,
+} from '../lib/hardware-cad-exports.ts';
+import {
   DEFAULT_HARDWARE_PARAMETERS,
   HARDWARE_PARAMETER_FIELDS,
   HARDWARE_SIZE_ARCHETYPES,
@@ -434,6 +440,11 @@ void test('the panel shows the example-values label by the mount recommendations
     // The top view keeps its default outlines.
     assert.match(html, /rx="74.2" ry="94.5"/);
     assert.match(html, /rx="82.6" ry="107"/);
+    // Module B export buttons render cleanly in both languages without adding extra alerts.
+    assert.match(html, /data-hardware-export="scad"/);
+    assert.match(html, /data-hardware-export="svg"/);
+    assert.match(html, /data-hardware-export="png"/);
+    assert.doesNotMatch(html, /data-hardware-export-error/);
     const text = visibleText(html);
     if (locale === 'en') {
       assert.match(summary, /Example values, no published source/);
@@ -446,6 +457,9 @@ void test('the panel shows the example-values label by the mount recommendations
         'Rigid Shell Pod (stroke ≤3.5 mm, drift ≤2.5 mm)',
         'across adult S (P10), M (P50), and L (P90) head sizes',
         'Restore example values',
+        'Export 3D jig script (.scad)',
+        'Export envelope top-view SVG',
+        'Export envelope top-view PNG',
       ]) assert.ok(text.includes(phrase), phrase);
       const leaked = text.match(/.{0,30}[㐀-鿿].{0,30}/g);
       assert.equal(leaked, null, `Chinese in English: ${JSON.stringify(leaked)}`);
@@ -460,6 +474,9 @@ void test('the panel shows the example-values label by the mount recommendations
         '弹性顶针/硅胶悬臂（行程≤9 mm且漂移≤6.5 mm）',
         '分档滑槽/可调悬臂（行程>9 mm或漂移>6.5 mm）',
         '投射至成人 S（P10）/ M（P50）/ L（P90）头围分档',
+        '导出三维夹具脚本 (.scad)',
+        '导出包络俯视图 SVG',
+        '导出包络俯视图 PNG',
       ]) assert.ok(text.includes(phrase), phrase);
     }
   }
@@ -660,4 +677,138 @@ void test('the three-size note and the section intro state what the values do on
       assert.ok(!text.includes('These are example values') && !text.includes('这些数值是示例值'), locale);
     }
   }
+});
+
+void test('parametric OpenSCAD jig export builds right-handed orthonormal frames, manifold CSG modules, and honest provenance comments', () => {
+  assert.equal(hardwareCadFilename('three_size_sml', 'scad'), 'eeg-hardware-jig-three_size_sml.scad');
+  assert.equal(hardwareCadFilename('one_size_universal', 'svg'), 'eeg-hardware-envelope-one_size_universal.svg');
+  assert.equal(hardwareCadFilename('three_size_sml', 'png'), 'eeg-hardware-envelope-three_size_sml.png');
+
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const det3 = (t, b, n) =>
+    t[0] * (b[1] * n[2] - b[2] * n[1]) -
+    b[0] * (t[1] * n[2] - t[2] * n[1]) +
+    n[0] * (t[1] * b[2] - t[2] * b[1]);
+
+  const [ear, , cap] = LAYOUTS;
+  for (const sizingMode of MODES) {
+    const report = analyzeHardwareSizing(cap.xyz, cap.regions, {
+      designName: 'Std64',
+      sizingMode,
+      electrodeNames: cap.names,
+    });
+    for (const e of report.electrodes) {
+      const { tangent: t, binormal: b, normal: n } = electrodeLocalFrame(e, report);
+      assert.ok(Math.abs(Math.hypot(...t) - 1) < 1e-10, `|t|=1 for ${e.name}`);
+      assert.ok(Math.abs(Math.hypot(...b) - 1) < 1e-10, `|b|=1 for ${e.name}`);
+      assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-10, `|n|=1 for ${e.name}`);
+      assert.ok(Math.abs(dot3(t, n)) < 1e-10, `t⊥n for ${e.name}`);
+      assert.ok(Math.abs(dot3(b, n)) < 1e-10, `b⊥n for ${e.name}`);
+      assert.ok(Math.abs(dot3(t, b)) < 1e-10, `t⊥b for ${e.name}`);
+      assert.ok(Math.abs(det3(t, b, n) - 1) < 1e-10, `right-handed det=+1 for ${e.name}`);
+    }
+
+    const scad = exportHardwareOpenScad(report);
+    assert.match(scad, /^\/\/ EEG Layout Lab - Parametric Wearable Sensor Mounting Jig \(\.scad\)/);
+    assert.match(scad, /\/\/ schema=eeg-hardware-sizing-reference\/1/);
+    assert.match(scad, new RegExp(`// design=Std64; sizing_mode=${sizingMode}; electrode_count=64; region_count=4; unit=mm`));
+    assert.match(scad, /\/\/ parameter_source=example_values_no_published_source; mount_limits_source=example_values_no_published_source;/);
+    assert.match(scad, /\/\/ changed_values=none/);
+    assert.match(scad, /NO published device or population source/);
+    assert.match(scad, /shell_size = "M"; \/\/ \["S", "M", "L"\]/);
+    assert.match(scad, /plunger_bore_d = 4\.2;/);
+    assert.match(scad, /boss_wall_mm = 2\.0;/);
+    assert.match(scad, /extra_preload_mm = 1\.5;/);
+    assert.match(scad, /module rigid_pod_boss\(/);
+    assert.match(scad, /module spring_plunger_boss\(/);
+    assert.match(scad, /module slotted_rail_boss\(/);
+    assert.match(scad, /%color\(\[0\.35, 0\.58, 0\.92, 0\.18\]\)/);
+    assert.match(scad, /%color\(\[0\.96, 0\.62, 0\.04, 0\.55\]\)/);
+    assert.match(scad, /wearable_sensor_jig\(\);/);
+    assert.equal((scad.match(/^\s*\[\d+, "/gm) ?? []).length, 64);
+
+    // Strip comments and string literals to verify balanced OpenSCAD brackets, parentheses, and braces.
+    const stripped = scad
+      .replace(/\/\/.*$/gm, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/"(?:\\.|[^"\\])*"/g, '""');
+    for (const [open, close] of [['{', '}'], ['[', ']'], ['(', ')']]) {
+      const nOpen = stripped.split(open).length - 1;
+      const nClose = stripped.split(close).length - 1;
+      assert.equal(nOpen, nClose, `balanced ${open}${close} in ${sizingMode}`);
+    }
+  }
+
+  // Tricky electrode names with quotes/backslashes and user-edited parameters are escaped and recorded accurately.
+  const trickyNames = ['Ear_L, "top"', 'Ear\\L_2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'];
+  const editedParams = edit({ 'springPlunger.strokeMm': 11.5, 'sizes.L.circumferenceMm': 620 });
+  const trickyReport = analyzeHardwareSizing(ear.xyz, ear.regions, {
+    designName: 'Ear "Custom"\nSet',
+    sizingMode: 'one_size_universal',
+    electrodeNames: trickyNames,
+    parameters: editedParams,
+  });
+  const trickyScad = exportHardwareOpenScad(trickyReport);
+  assert.match(trickyScad, /\/\/ design=Ear "Custom" Set; sizing_mode=one_size_universal;/);
+  assert.match(trickyScad, /\/\/ parameter_source=partly_example_values_no_published_source;/);
+  assert.match(trickyScad, /\/\/ changed_values=spring_plunger_max_radial_stroke_mm\|L_circumference_mm/);
+  assert.ok(trickyScad.includes('"Ear_L, \\"top\\""'));
+  assert.ok(trickyScad.includes('"Ear\\\\L_2"'));
+});
+
+void test('standalone envelope top-view SVG renders white publication canvas, dynamic S/M/L ellipses, dual mount markers, and zero Han in English', () => {
+  const [, wearable, cap] = LAYOUTS;
+  const baseCap = analyzeHardwareSizing(cap.xyz, cap.regions, {
+    designName: '12导前额+双耳周头戴参考示例',
+    sizingMode: 'one_size_universal',
+    electrodeNames: cap.names,
+  });
+  assert.ok(
+    baseCap.summary.mountCounts.spring_plunger > 0 && baseCap.summary.mountCounts.slotted_rail > 0,
+    'one-size cap covers multiple mount types',
+  );
+
+  for (const locale of ['zh-CN', 'en']) {
+    const svg = hardwareSizingFigureSvg(baseCap, locale);
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="680" height="\d+"/);
+    assert.match(svg, /<rect width="680" height="\d+" fill="#ffffff"\/>/);
+    assert.doesNotMatch(svg, /var\(--|currentColor|color-mix/);
+    assert.equal((svg.match(/<ellipse /g) ?? []).length, 3);
+    assert.match(svg, />Nz<\/text>/);
+    assert.match(svg, />LPA<\/text>/);
+    assert.match(svg, />RPA<\/text>/);
+    assert.match(svg, />50 mm<\/text>/);
+    // Slotted rail diamonds (<polygon) and spring plunger squares (<rect rx="1.6") both appear.
+    assert.ok((svg.match(/<polygon points="/g) ?? []).length >= baseCap.summary.mountCounts.slotted_rail);
+    assert.ok((svg.match(/<rect [^>]*rx="1\.6"/g) ?? []).length >= baseCap.summary.mountCounts.spring_plunger);
+
+    const text = visibleText(svg);
+    if (locale === 'en') {
+      assert.ok(text.includes('S / M / L Sensor Dispersion & Outward Plunger Normal Map'));
+      assert.ok(text.includes('Parameter source: Example values, no published source'));
+      assert.ok(text.includes('Universal One-Size Shell'));
+      assert.equal(text.match(/.{0,30}[㐀-鿿].{0,30}/g), null, `Han in English SVG: ${text}`);
+      assert.doesNotMatch(text, /[，。：；（）、]/);
+    } else {
+      assert.ok(text.includes('S / M / L 传感器散布包络与顶针法向俯视图'));
+      assert.ok(text.includes('参数来源：示例值，无公开来源'));
+      assert.ok(text.includes('单均码通用可调壳体'));
+    }
+  }
+
+  // Editing Size L circumference scales the outer L ellipse rx/ry relative to Size S in the exported SVG.
+  const defaultWearable = analyzeHardwareSizing(wearable.xyz, wearable.regions);
+  const largerLWearable = analyzeHardwareSizing(wearable.xyz, wearable.regions, {
+    parameters: edit({ 'sizes.L.circumferenceMm': 650 }),
+  });
+  const ellipseRadii = (svg) =>
+    [...svg.matchAll(/<ellipse [^>]*rx="([\d.]+)" ry="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  const [s0, , l0] = ellipseRadii(hardwareSizingFigureSvg(defaultWearable, 'en'));
+  const [s1, , l1] = ellipseRadii(hardwareSizingFigureSvg(largerLWearable, 'en'));
+  assert.ok(l1[0] / s1[0] > l0[0] / s0[0], 'L/S rx ratio grows when L circumference increases');
+  assert.ok(l1[1] / s1[1] > l0[1] / s0[1], 'L/S ry ratio grows when L circumference increases');
+
+  // Invalid parameters pause the panel and hide all export buttons.
+  const pausedHtml = renderPanelWith({ threeSizeTierFactor: '0' }, 'en');
+  assert.doesNotMatch(pausedHtml, /data-hardware-export=/);
 });

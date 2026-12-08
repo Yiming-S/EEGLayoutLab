@@ -239,6 +239,9 @@ export function validateDesign(input: unknown): ElectrodeDesign {
   };
 }
 
+/** Ernie's standard 64-electrode reference coordinates in native millimetres. */
+export const STANDARD64_REFERENCE_XYZ_MM = ERNIE_MNI_MAPPING.golden.standard64.xyz_mm as [number, number, number][];
+
 /**
  * The SimNIBS 10-05 cap on Ernie's skin, as the name-list import reads it (`parseElectrodeLabels`). T3, T4, T5 and T6
  * are left out: they are aliases of T7, T8, P7 and P8 at the same positions, and the import reads them as those names.

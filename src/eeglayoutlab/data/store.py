@@ -26,7 +26,7 @@ import secrets
 import shutil
 import stat
 import sys
-from typing import BinaryIO, Callable, Iterator, Mapping, Optional
+from typing import Any, BinaryIO, Callable, Iterator, Mapping, Optional
 import urllib.parse
 import urllib.request
 
@@ -49,7 +49,9 @@ def data_dir(env: Mapping[str, str] = os.environ, platform: str = sys.platform) 
         return home / 'Library/Application Support/EEGLayoutLab'
     if platform.startswith('win'):
         return pathlib.Path(env.get('LOCALAPPDATA') or home / 'AppData/Local') / 'EEGLayoutLab'
-    return pathlib.Path(env.get('XDG_DATA_HOME') or home / '.local/share') / 'eeglayoutlab'
+    xdg = env.get('XDG_DATA_HOME')
+    base = pathlib.Path(xdg) if xdg and pathlib.PurePosixPath(xdg).is_absolute() else home / '.local/share'
+    return base / 'eeglayoutlab'
 
 
 def code_version() -> str:
@@ -198,6 +200,22 @@ def read_only(path: pathlib.Path) -> None:
         os.chmod(path, stat.S_IMODE(mode) & ~0o222)
 
 
+def _rmtree_readonly(target: pathlib.Path, *, ignore_errors: bool = False) -> None:
+    """Removes a directory tree that may hold read-only installed files."""
+    def make_writable(func: Callable[..., Any], path: str, _exc: Any) -> None:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        func(path)
+
+    try:
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(target, onexc=make_writable)
+        else:
+            shutil.rmtree(target, onerror=make_writable)
+    except OSError:
+        if not ignore_errors:
+            raise
+
+
 def copy_checked(source: pathlib.Path, target: pathlib.Path, size: int, sha256: str,
                   progress: Optional[Progress]) -> None:
     digest, copied = hashlib.sha256(), 0
@@ -277,7 +295,7 @@ class Store:
             destination.parent.mkdir(exist_ok=True)
             os.rename(staging, destination)
         except BaseException:
-            shutil.rmtree(staging, ignore_errors=True)
+            _rmtree_readonly(staging, ignore_errors=True)
             raise
         return Installed(manifest, destination), True
 
@@ -286,22 +304,27 @@ class Store:
         """Problems of each installed package (an empty list when it is intact), keyed by ``name-version``."""
         results: dict[str, list[str]] = {}
         wanted = set(names) if names else None
+        seen: set[str] = set()
         for directory in self._package_dirs():
-            label = f'{directory.parent.name}-{directory.name}'
+            dir_name = directory.parent.name
+            label = f'{dir_name}-{directory.name}'
             try:
                 manifest = loads((directory / MANIFEST).read_text('utf-8'))
             except (OSError, PackageError) as error:
-                if wanted is None or directory.parent.name in wanted:
+                if wanted is None or dir_name in wanted:
                     results[label] = [f'manifest: {error}']
+                    seen.add(dir_name)
                 continue
-            if wanted is not None and manifest.name not in wanted:
+            if wanted is not None and dir_name not in wanted and manifest.name not in wanted:
                 continue
-            if (manifest.name, manifest.version) != (directory.parent.name, directory.name):
+            seen.add(dir_name)
+            seen.add(manifest.name)
+            if (manifest.name, manifest.version) != (dir_name, directory.name):
                 results[label] = [f'directory holds {manifest.stem}']
                 continue
             results[manifest.stem] = _check_files(directory, manifest, on_file)
         if wanted is not None:
-            for name in sorted(wanted - {key.rsplit('-', 1)[0] for key in results}):
+            for name in sorted(wanted - seen):
                 results[name] = ['not installed']
         return results
 
@@ -311,7 +334,7 @@ class Store:
             raise PackageError(f'{name} is not installed')
         trash = self.packages / f'.removing-{current.manifest.stem}-{secrets.token_hex(4)}'
         os.rename(current.path, trash)
-        shutil.rmtree(trash)
+        _rmtree_readonly(trash)
         try:
             current.path.parent.rmdir()
         except OSError:

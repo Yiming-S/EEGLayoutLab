@@ -23,6 +23,7 @@ import {
   decisionHref,
   defaultElectrodeNames,
   DESIGN_ELECTRODES,
+  STANDARD64_REFERENCE_XYZ_MM,
   exportDesign,
   tryComparisonDesign,
   designSubmission,
@@ -412,15 +413,16 @@ export function useDecisionController(
       if (alive.current) setComputeError(e instanceof Error ? e.message : '停止请求失败');
     }
   }
-  const referenceLayout = shown[0]?.layout;
+  const referenceXyzMm =
+    shown[0]?.layout?.referenceXyzMm ?? STANDARD64_REFERENCE_XYZ_MM;
   const preview =
-    design && referenceLayout
+    design
       ? {
           id: design.name,
           xyzMm:
             showEvaluated && result ? result.evaluated_xyz_mm : design.xyz_mm,
           regionIndices: design.region_indices,
-          referenceXyzMm: referenceLayout.referenceXyzMm,
+          referenceXyzMm,
         }
       : undefined;
   return {
@@ -439,6 +441,7 @@ export function useDecisionController(
     setThresholds,
     setImported: (value: ElectrodeDesign | null) => {
       setDraftNotice('');
+      if (value) setSelectionError('');
       setImported(value);
     },
     importError,

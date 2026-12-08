@@ -5,6 +5,11 @@ import { ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import { ERNIE_MNI_MAPPING, type Point } from '@/lib/ernie-mni';
+import {
+  exportHardwareOpenScad,
+  hardwareCadFilename,
+  hardwareSizingFigureSvg,
+} from '@/lib/hardware-cad-exports';
 import { ERNIE_CRANIAL_FRAME } from '@/lib/head-personalization';
 import {
   HARDWARE_GEOMETRY_PARAMETER_IDS,
@@ -25,6 +30,7 @@ import {
 } from '@/lib/hardware-sizing';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { savedLayoutNames } from '@/lib/layout-exports';
+import { svgToPng } from '@/lib/layout-figure';
 import { layoutChoiceTitle, layoutChoices, type LayoutChoice } from '@/lib/layout-page';
 import { layoutSpacingMm, type ElectrodeDesign } from '@/lib/design-decision';
 import type { SavedRecord } from '@/lib/local-library';
@@ -37,6 +43,15 @@ function downloadDataUrl(filename: string, content: string, mime: string) {
   anchor.href = `data:${mime};charset=utf-8,${encodeURIComponent(content)}`;
   anchor.download = filename;
   anchor.click();
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // The S / M / L outlines of the top view at the default sizes; edited sizes scale them by their breadth and length.
@@ -61,6 +76,7 @@ export function HardwareSizingPanel({
 }) {
   const { tx, locale } = useLanguage();
   const [sizingMode, setSizingMode] = useState<ShellSizingMode>('three_size_sml');
+  const [exportError, setExportError] = useState('');
   // The hardware parameters as typed (plan 0005 slice 10): component state only, the example values on every visit.
   const [parameterDrafts, setParameterDrafts] = useState<HardwareParameterDrafts>(() => hardwareParameterDrafts());
   const parameters = useMemo(() => parseHardwareParameterDrafts(parameterDrafts), [parameterDrafts]);
@@ -343,13 +359,14 @@ export function HardwareSizingPanel({
             <Button
               type="button"
               size="sm"
-              onClick={() =>
+              onClick={() => {
+                setExportError('');
                 downloadDataUrl(
                   `eeg-hardware-cad-${sizingMode}.csv`,
                   exportHardwareCadCsv(report),
                   'text/csv',
-                )
-              }
+                );
+              }}
             >
               {tx('导出硬件 CAD 坐标与法向表 CSV')}
             </Button>
@@ -357,17 +374,75 @@ export function HardwareSizingPanel({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() =>
+              onClick={() => {
+                setExportError('');
                 downloadDataUrl(
                   `eeg-hardware-sizing-${sizingMode}.json`,
                   exportHardwareCadJson(report),
                   'application/json',
-                )
-              }
+                );
+              }}
             >
               {tx('导出分尺码公差工程规范 JSON')}
             </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-hardware-export="scad"
+              onClick={() => {
+                setExportError('');
+                downloadBlob(
+                  new Blob([exportHardwareOpenScad(report)], {
+                    type: 'text/plain;charset=utf-8',
+                  }),
+                  hardwareCadFilename(sizingMode, 'scad'),
+                );
+              }}
+            >
+              {tx('导出三维夹具脚本 (.scad)')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-hardware-export="svg"
+              onClick={() => {
+                setExportError('');
+                downloadBlob(
+                  new Blob([hardwareSizingFigureSvg(report, locale)], {
+                    type: 'image/svg+xml;charset=utf-8',
+                  }),
+                  hardwareCadFilename(sizingMode, 'svg'),
+                );
+              }}
+            >
+              {tx('导出包络俯视图 SVG')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              data-hardware-export="png"
+              onClick={async () => {
+                setExportError('');
+                try {
+                  const svg = hardwareSizingFigureSvg(report, locale);
+                  const png = await svgToPng(svg, 3);
+                  downloadBlob(png, hardwareCadFilename(sizingMode, 'png'));
+                } catch {
+                  setExportError('包络俯视图渲染失败。');
+                }
+              }}
+            >
+              {tx('导出包络俯视图 PNG')}
+            </Button>
           </div>
+          {exportError && (
+            <p role="alert" className="text-xs text-danger" data-hardware-export-error>
+              {tx(exportError)}
+            </p>
+          )}
             </>
           ) : (
             <output className="block rounded-xl border border-border/80 bg-card p-3 text-sm text-muted-foreground">

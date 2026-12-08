@@ -58,3 +58,36 @@ await test('offscreen and hidden-tab resizes pause rendering, then restore both 
   assert.equal(f.intersections[0].disconnected, true);
   assert.equal(f.canvas.removed, true);
 });
+
+await test('signal potentials color 8-63 electrode candidate layouts matching their contact count', t => {
+  const f = sceneFixture(t);
+  try {
+    f.scene.setLayout({
+      regionCount: 2,
+      allocation: [4, 4],
+      domainMode: 'preset',
+      radiusCm: 3.5,
+      recordedLayout: {
+        id: 'display-8ch',
+        xyzMm: Array.from({ length: 8 }, (_, k) => [80 + k, 0, 0]),
+        regionIndices: [0, 0, 0, 0, 1, 1, 1, 1],
+        referenceXyzMm: Array.from({ length: 64 }, () => [100, 0, 0]),
+      },
+    });
+    f.settle();
+    f.scene.setSignals({
+      electrodeValues: [-1, -0.5, 0, 0.5, 1, 0.25, -0.25, 0.8],
+      potentialLimit: 1,
+      selectedElectrode: 2,
+    });
+    f.settle();
+    assert.equal(f.canvas.dataset.potentialCount, '8');
+    assert.equal(f.canvas.dataset.selectedElectrode, '2');
+    // Mismatched value length falls back to neutral (0 colored contacts).
+    f.scene.setSignals({ electrodeValues: [0.5, -0.5], potentialLimit: 1 });
+    f.settle();
+    assert.equal(f.canvas.dataset.potentialCount, '0');
+  } finally {
+    f.scene.dispose();
+  }
+});

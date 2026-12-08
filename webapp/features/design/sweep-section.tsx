@@ -238,7 +238,7 @@ export function SweepDetail({ sweep, ar, busy, disabled, connection, onCancel, o
         <dt className="text-muted-foreground">{tx('共用设置')}</dt><dd>{sharedLabels(sweepShareOf(input)).map((label) => tx(label)).join(' · ')}</dd>
         <dt className="text-muted-foreground">{tx(TIME_LIMIT_DETAIL)}</dt><dd className="font-mono tabular-nums" data-sweep-time-limit={sweepTimeLimitOf(input)}>{sweepTimeLimitOf(input)}</dd>
       </dl>
-      <SweepResultsTable runs={sweep.runs} input={input} ar={ar} sweepId={sweep.id} />
+      <SweepResultsTable runs={sweep.runs} input={input} ar={ar} sweepId={sweep.id} sweepMeta={sweep} />
     </div>
   );
 }

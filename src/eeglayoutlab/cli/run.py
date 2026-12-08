@@ -132,7 +132,8 @@ async def _run_worker_async(
     def on_stderr(text: str) -> None:
         if not js_truthy(failure[0]):
             trimmed = jsjson.js_trim(text)
-            failure[0] = trimmed.split('\n')[-1]
+            if trimmed:
+                failure[0] = trimmed.split('\n')[-1]
 
     def on_error(error: WorkerError) -> None:
         failure[0] = error.message
@@ -162,7 +163,7 @@ async def _run_worker_async(
         raise RuntimeError(f'stopped ({stopped[0]})')
     if outcome.code != 0 or not js_truthy(terminal[0]):
         code_text = 'null' if outcome.code is None else str(outcome.code)
-        raise RuntimeError(failure[0] if failure[0] is not None else f'worker exited with code {code_text}')
+        raise RuntimeError(failure[0] if js_truthy(failure[0]) else f'worker exited with code {code_text}')
     return terminal[0]
 
 

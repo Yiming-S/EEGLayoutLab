@@ -2,9 +2,17 @@
 import { useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { RuntimeMessage } from '@/components/runtime-message';
+import { Button } from '@/components/ui/button';
 import { METRICS } from '@/lib/lab-workflow';
 import type { CapacityAnswer, DataPrior } from '@/lib/local-compute';
 import { seedLabel } from '@/lib/local-compute';
+import {
+  exportSweepCombinationsCsv,
+  exportSweepJson,
+  exportSweepRunsCsv,
+  sweepExportFilename,
+  type SweepExportMeta,
+} from '@/lib/sweep-exports';
 import {
   CAPACITY_CELL_LABELS, DEFAULT_SWEEP_SORT, RUN_SOURCE_LABELS, SWEEP_DEADLINE_MARK, combinationLinks, combinationStatusLine, nextSort, priorLabel,
   regionSetLabel, regionSetTitle, runDeadline, runLinks, runSource, runStatusLabel, sortCombinations, sortRuns, sweepCapacityCell, sweepCombinations, sweepNumber, sweepPercent,
@@ -12,6 +20,16 @@ import {
   type SweepSort, type SweepSortKey,
 } from '@/lib/sweeps';
 import { cn } from '@/lib/utils';
+
+function downloadTextFile(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 /**
  * The results of a sweep (plan 0005 slice 11). With one search seed, one row per run in index order; with several
@@ -195,11 +213,12 @@ function CombinationRows({ combinations, input, ar, sweepId, sort }: { combinati
   </>;
 }
 
-export function SweepResultsTable({ runs, input, ar, sweepId, initialSort = DEFAULT_SWEEP_SORT, initialPerSeed = false }: {
+export function SweepResultsTable({ runs, input, ar, sweepId, sweepMeta, initialSort = DEFAULT_SWEEP_SORT, initialPerSeed = false }: {
   runs: SweepRun[];
   input: SweepRecordInput;
   ar: number;
   sweepId: string;
+  sweepMeta?: SweepExportMeta;
   initialSort?: SweepSort;
   /** Several seeds: list each seed's run instead of one row per combination. */
   initialPerSeed?: boolean;
@@ -209,14 +228,42 @@ export function SweepResultsTable({ runs, input, ar, sweepId, initialSort = DEFA
   const [perSeed, setPerSeed] = useState(initialPerSeed);
   const seedIndices = sweepSeedsOf(input), seeds = seedIndices.length, several = seeds > 1;
   const onSort = (key: SweepSortKey) => setSort((value) => nextSort(value, key));
+  const isCombinationView = several && !perSeed;
+  const handleExportCsv = () => {
+    if (!runs.length) return;
+    const content = isCombinationView
+      ? exportSweepCombinationsCsv(runs, input, { sweepId, sort })
+      : exportSweepRunsCsv(runs, input, { sweepId, sort });
+    const filename = sweepExportFilename(sweepId, isCombinationView ? 'combinations-csv' : 'runs-csv');
+    downloadTextFile(filename, content, 'text/csv');
+  };
+  const handleExportJson = () => {
+    if (!runs.length) return;
+    const content = exportSweepJson(runs, input, { sweepId, meta: sweepMeta });
+    downloadTextFile(sweepExportFilename(sweepId, 'json'), content, 'application/json');
+  };
   return (
     <div className="space-y-2" data-sweep-results data-sweep-view={several ? perSeed ? 'seeds' : 'combinations' : undefined}>
       <h3 className="text-sm font-semibold">{tx(SWEEP_TABLE_TITLE)}</h3>
       <p className="text-xs leading-5 text-muted-foreground" data-sweep-no-ranking>{tx(several ? sweepSeedsNote(seeds) : sweepOneSeedNote(seedIndices[0] ?? 0))}</p>
-      {several && <label className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
-        <input type="checkbox" checked={perSeed} onChange={(event) => setPerSeed(event.target.checked)} data-sweep-per-seed />
-        {tx(SWEEP_PER_SEED_TOGGLE)}
-      </label>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {several ? (
+          <label className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
+            <input type="checkbox" checked={perSeed} onChange={(event) => setPerSeed(event.target.checked)} data-sweep-per-seed />
+            {tx(SWEEP_PER_SEED_TOGGLE)}
+          </label>
+        ) : (
+          <span aria-hidden="true" />
+        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button type="button" size="xs" variant="outline" disabled={!runs.length} data-sweep-export="csv" onClick={handleExportCsv}>
+            {tx('导出扫描 CSV')}
+          </Button>
+          <Button type="button" size="xs" variant="outline" disabled={!runs.length} data-sweep-export="json" onClick={handleExportJson}>
+            {tx('导出扫描 JSON')}
+          </Button>
+        </div>
+      </div>
       <div className="lab-table-frame max-h-[32rem] overflow-y-auto">
         <table className="w-full text-xs">
           <thead className="sticky top-0 z-[1] bg-card text-muted-foreground shadow-[0_1px_0_var(--border)]">

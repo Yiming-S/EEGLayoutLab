@@ -200,3 +200,124 @@ void test('merged seeds show their count, ranges, whiskers and a link per seed, 
     }
   }
 });
+
+void test('Pareto CSV, JSON and standalone publication SVG exports cover all rows, merged seed ranges and bilingual controls', () => {
+  const paretoExports = loadUI('lib/pareto-exports.ts');
+  const { comparisonGroup } = loadUI('lib/pareto.ts');
+  const groupKey = comparisonGroup(k8seed0.summary);
+
+  assert.equal(paretoExports.PARETO_REPORT_SCHEMA, 'eeg-pareto-report/1');
+  assert.equal(paretoExports.paretoExportFilename('csv'), 'pareto-ranking.csv');
+  assert.equal(paretoExports.paretoExportFilename('json'), 'pareto-ranking.json');
+  assert.equal(paretoExports.paretoExportFilename('svg', ['electrode_count', 'field']), 'pareto-electrode_count-vs-field.svg');
+  assert.equal(paretoExports.paretoExportFilename('png', ['electrode_count', 'field']), 'pareto-electrode_count-vs-field.png');
+
+  // With merged seeds: CSV includes _min and _max columns, excludes standard64 from ranked rows, and preserves full float precision.
+  const csv = paretoExports.exportParetoCsv({
+    groupKey,
+    entries: ENTRIES,
+    objectives: ['field', 'localization', 'electrode_count'],
+    title,
+  });
+  const csvLines = csv.trimEnd().split('\n');
+  assert.match(csvLines[0], /^# schema=eeg-pareto-report\/1; .*standard64_reference=field:1\|localization:1\|electrode_count:64; reference_records=1$/);
+  assert.equal(
+    csvLines[1],
+    'rank,dominated_by,record_id,title,dataset_id,electrode_count,seeds_merged,seed_indices,record_ids,field,field_min,field_max,localization,localization_min,localization_max,electrode_count,electrode_count_min,electrode_count_max',
+  );
+  assert.equal(csvLines.length, 2 + 4);
+  const mergedRow = csvLines.find((line) => line.includes('k8s0|k8s1|k8s2'));
+  assert.ok(mergedRow);
+  const mergedCols = mergedRow.split(',');
+  assert.equal(mergedCols[0], '1'); // rank is pure integer
+  assert.equal(mergedCols[6], '3'); // seeds_merged
+  assert.equal(mergedCols[7], '0|1|2');
+  assert.equal(mergedCols[12], String((0.2068 + 0.1924 + 0.2012) / 3)); // full-precision localization mean
+  assert.equal(mergedCols[13], '0.1924');
+  assert.equal(mergedCols[14], '0.2068');
+
+  // Without merged seeds and with >20 records: initial table shows 20 rows with expand toggle, while CSV and JSON export all 25 rows.
+  const manyEntries = Array.from({ length: 25 }, (_, i) =>
+    search(`r${i}`, { ...AL_AR, radius_mm: 20 + i }, 0.5 + i * 0.01, 0.8 - i * 0.01),
+  );
+  const manyTitle = (item) => `Layout ${item.id}`;
+  const manyCsv = paretoExports.exportParetoCsv({
+    groupKey,
+    entries: manyEntries,
+    objectives: ['field', 'localization'],
+    title: manyTitle,
+  });
+  const manyCsvLines = manyCsv.trimEnd().split('\n');
+  assert.equal(
+    manyCsvLines[1],
+    'rank,dominated_by,record_id,title,dataset_id,electrode_count,seeds_merged,seed_indices,record_ids,field,localization',
+  );
+  assert.equal(manyCsvLines.length, 2 + 25);
+
+  const reportJson = JSON.parse(
+    paretoExports.exportParetoJson({
+      groupKey,
+      entries: [...ENTRIES],
+      objectives: ['field', 'dropout_eighth'],
+      axes: ['field', 'localization'],
+      showReference: true,
+      title,
+      locale: 'en',
+    }),
+  );
+  assert.equal(reportJson.schema, 'eeg-pareto-report/1');
+  assert.deepEqual(reportJson.objectives, ['field', 'dropout_eighth']);
+  assert.equal(reportJson.reference.record_count, 1);
+  assert.deepEqual(reportJson.reference.record_ids, ['std64']);
+  assert.equal(reportJson.rows.length, 1);
+  assert.equal(reportJson.rows[0].id, 'k16');
+  assert.equal(reportJson.excluded.length, 3);
+  assert.deepEqual(reportJson.excluded[0].seeds, [0, 1, 2]);
+  assert.deepEqual(reportJson.excluded[0].missing, ['dropout_eighth']);
+
+  // Standalone publication SVG has explicit white background, zero CSS variables / color-mix / currentColor, and zero Chinese in 'en'.
+  for (const locale of ['zh-CN', 'en']) {
+    const svg = paretoExports.paretoFigureSvg({
+      groupKey,
+      entries: ENTRIES,
+      objectives: ['field', 'localization', 'electrode_count'],
+      axes: ['electrode_count', 'localization'],
+      showReference: true,
+      title,
+      locale,
+    });
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="680" height="\d+"/);
+    assert.match(svg, /<rect width="680" height="\d+" fill="#ffffff"\/>/);
+    assert.doesNotMatch(svg, /var\(--|currentColor|color-mix\(/);
+    assert.match(svg, /stroke-dasharray="6 4"/); // standard64 reference lines
+    if (locale === 'en') {
+      assert.doesNotMatch(svg, CHINESE);
+      assert.ok(svg.includes('Multi-objective comparison (Pareto front)'));
+    }
+    const svgNoRef = paretoExports.paretoFigureSvg({
+      groupKey,
+      entries: ENTRIES,
+      objectives: ['field', 'localization', 'electrode_count'],
+      axes: ['electrode_count', 'localization'],
+      showReference: false,
+      title,
+      locale,
+    });
+    assert.doesNotMatch(svgNoRef, /stroke-dasharray="6 4"/);
+
+    // Panel UI renders all four export buttons and the >20 rows expand toggle cleanly in both languages.
+    const manyHtml = render({ entries: manyEntries, title: manyTitle }, locale);
+    assert.equal([...manyHtml.matchAll(/data-pareto-row="/g)].length, 20);
+    assert.match(manyHtml, /data-pareto-toggle-rows/);
+    for (const kind of ['csv', 'json', 'svg', 'png']) {
+      assert.match(manyHtml, new RegExp(`data-pareto-export="${kind}"`));
+    }
+    if (locale === 'en') {
+      assert.doesNotMatch(text(manyHtml), CHINESE);
+      assert.ok(text(manyHtml).includes('Show all (25)'));
+      assert.ok(text(manyHtml).includes('Export ranking CSV') && text(manyHtml).includes('Export scatter PNG'));
+    } else {
+      assert.ok(text(manyHtml).includes('展开全部（25条）'));
+    }
+  }
+});

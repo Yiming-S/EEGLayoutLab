@@ -137,10 +137,12 @@ jobs:
         if: matrix.os == 'macos-15'
         run: |
           micromamba create -y -p "$RUNNER_TEMP/rattler-env" -c conda-forge rattler-build=0.35.5
+          printf 'python:\n  - "3.11.* *_cpython"\nc_stdlib:\n  - "macosx_deployment_target"\nc_stdlib_version:\n  - "14.0"\n' \
+            > "$RUNNER_TEMP/cortech-variants.yaml"
           "$RUNNER_TEMP/rattler-env/bin/rattler-build" build \
             --recipe packaging/conda-forge/cortech/recipe.yaml \
             -c conda-forge \
-            --variant-config <(printf 'python:\n  - "3.11.* *_cpython"\n') \
+            --variant-config "$RUNNER_TEMP/cortech-variants.yaml" \
             --output-dir "$RUNNER_TEMP/local-channel"
           micromamba create -y -p "$RUNNER_TEMP/compute-macos-arm64" \
             -c "$RUNNER_TEMP/local-channel" -c conda-forge \

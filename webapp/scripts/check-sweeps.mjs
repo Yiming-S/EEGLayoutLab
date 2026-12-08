@@ -980,3 +980,90 @@ void test('an invalid time-limit draft disables run submission, automatic calcul
   assert.match(sweepSrc, /if \(!timeLimit\.valid\) return;/);
   await Promise.resolve();
 });
+
+void test('sweep CSV and JSON exports preserve full precision, follow active sort, strip cut record keys and render bilingually', () => {
+  const sweepExports = loadUI('lib/sweep-exports.ts');
+  const { SweepResultsTable } = loadUI('features/design/sweep-results-table.tsx');
+  assert.equal(sweepExports.SWEEP_EXPORT_SCHEMA, 'eeg-radius-sweep-export/1');
+  assert.equal(sweepExports.SWEEP_RUNS_CSV_COLUMNS.length, 21);
+  assert.equal(sweepExports.SWEEP_COMBINATIONS_CSV_COLUMNS.length, 38);
+  assert.equal(sweepExports.sweepExportFilename(SWEEP, 'runs-csv'), 'sweep-0b1c2d3e-runs.csv');
+  assert.equal(sweepExports.sweepExportFilename(SWEEP, 'combinations-csv'), 'sweep-0b1c2d3e-combinations.csv');
+  assert.equal(sweepExports.sweepExportFilename(SWEEP, 'json'), 'sweep-0b1c2d3e.json');
+
+  // Per-run CSV: sorted descending by field_relative, full floating-point precision, cut run omits record_key.
+  const cutRun = run(6, 16, 40, 'completed', {
+    key: keyOf(6),
+    summary: summary(0.75, { deadline_reached: true }),
+    worker_reused: true,
+  });
+  const allRuns = [...sixRuns(), cutRun];
+  const runsCsv = sweepExports.exportSweepRunsCsv(allRuns, view().input, {
+    sweepId: SWEEP,
+    sort: { key: 'field_relative', direction: 'descending' },
+  });
+  const runLines = runsCsv.trimEnd().split('\n');
+  assert.match(runLines[0], /^# schema=eeg-radius-sweep-export\/1; view=runs; sweep_id=0b1c2d3e-/);
+  assert.equal(runLines[1], sweepExports.SWEEP_RUNS_CSV_COLUMNS.join(','));
+  // First sorted row is cutRun (0.75), whose deadline_reached is true and record_key is empty!
+  const firstCols = runLines[2].split(',');
+  assert.equal(firstCols[0], '7'); // run_index = 6 + 1
+  assert.equal(firstCols[9], 'true'); // deadline_reached
+  assert.equal(firstCols[11], ''); // record_key strictly omitted for cut run
+  assert.equal(firstCols[12], '0.75'); // field_relative
+  // Third sorted row is run #1 (0.6286065249700595) with full precision preserved and valid record_key.
+  const thirdCols = runLines[4].split(',');
+  assert.equal(thirdCols[0], '2');
+  assert.equal(thirdCols[9], 'false');
+  assert.equal(thirdCols[11], keyOf(1));
+  assert.equal(thirdCols[12], '0.6286065249700595');
+
+  // Multi-seed combination CSV: splits mean / min / max into separate numeric columns and strips cut seed keys.
+  const seeded = seedRuns().map((item) =>
+    item.index === 1 ? { ...item, summary: { ...item.summary, deadline_reached: true } } : item,
+  );
+  const comboCsv = sweepExports.exportSweepCombinationsCsv(seeded, seedInput, {
+    sweepId: SWEEP,
+    sort: { key: 'localization_relative', direction: 'descending' },
+  });
+  const comboLines = comboCsv.trimEnd().split('\n');
+  assert.match(comboLines[0], /^# schema=eeg-radius-sweep-export\/1; view=combinations; .*seeds=0\|1\|2/);
+  assert.equal(comboLines[1], sweepExports.SWEEP_COMBINATIONS_CSV_COLUMNS.join(','));
+  assert.equal(comboLines.length, 2 + 4);
+  // Combo index 0 (run_index 1..3 -> combo_index 1) is sorted 3rd by localization_relative descending; seed 1 was cut so record_keys keeps seeds 0 and 2 only.
+  const combo0Cols = comboLines[4].split(',');
+  assert.equal(combo0Cols[0], '1');
+  assert.equal(combo0Cols[7], '3'); // seeds_completed
+  assert.equal(combo0Cols[8], '3'); // seeds_total
+  assert.equal(combo0Cols[9], '0|1|2');
+  assert.equal(combo0Cols[10], `${keyOf(0)}|${keyOf(2)}`);
+
+  // JSON export contains metadata, runs (with cut record_key null) and combinations.
+  const exportedJson = JSON.parse(
+    sweepExports.exportSweepJson(seeded, seedInput, { sweepId: SWEEP, meta: view('completed', { title: 'Ear sweep' }, seeded) }),
+  );
+  assert.equal(exportedJson.schema, 'eeg-radius-sweep-export/1');
+  assert.equal(exportedJson.id, SWEEP);
+  assert.equal(exportedJson.title, 'Ear sweep');
+  assert.equal(exportedJson.runs[1].deadline_reached, true);
+  assert.equal(exportedJson.runs[1].record_key, null);
+  assert.equal(exportedJson.runs[0].record_key, keyOf(0));
+  assert.equal(exportedJson.combinations.length, 4);
+  assert.deepEqual(exportedJson.combinations[0].record_keys, [keyOf(0), keyOf(2)]);
+
+  // UI buttons render in both languages with zero Han leaks and disable when runs is empty.
+  for (const locale of ['zh-CN', 'en']) {
+    const html = render(SweepResultsTable, { runs: seeded, input: seedInput, ar: 75, sweepId: SWEEP }, locale);
+    assert.match(html, /data-sweep-export="csv"/);
+    assert.match(html, /data-sweep-export="json"/);
+    assert.doesNotMatch(html, /data-sweep-export="csv"[^>]*disabled=""/);
+    const emptyHtml = render(SweepResultsTable, { runs: [], input: seedInput, ar: 75, sweepId: SWEEP }, locale);
+    assert.match(emptyHtml, /data-sweep-export="csv"[^>]*disabled=""|disabled=""[^>]*data-sweep-export="csv"/);
+    assert.match(emptyHtml, /data-sweep-export="json"[^>]*disabled=""|disabled=""[^>]*data-sweep-export="json"/);
+    if (locale === 'en') {
+      assert.doesNotMatch(text(html), CHINESE);
+      assert.doesNotMatch(text(emptyHtml), CHINESE);
+      assert.ok(text(html).includes('Export sweep CSV') && text(html).includes('Export sweep JSON'));
+    }
+  }
+});

@@ -139,12 +139,17 @@ function runWorker(env, script, request, { threads, timeoutMs, label }) {
         if (event.type === 'result') terminal = event.result;
         if (event.type === 'error') failure = String(event.message);
       },
-      onStderr: text => { if (!failure) failure = text.trim().split('\n').at(-1); },
+      onStderr: text => {
+        if (!failure) {
+          const trimmed = text.trim();
+          if (trimmed) failure = trimmed.split('\n').at(-1);
+        }
+      },
       onError: error => { failure = error.message; },
       onStop: reason => { stopped = reason; },
       onClose: code => {
         if (stopped) reject(new Error(stopped === 'timeout' ? `time limit of ${timeoutMs / 60000} min reached` : `stopped (${stopped})`));
-        else if (code !== 0 || !terminal) reject(new Error(failure ?? `worker exited with code ${code}`));
+        else if (code !== 0 || !terminal) reject(new Error(failure || `worker exited with code ${code}`));
         else resolvePromise(terminal);
       },
     });

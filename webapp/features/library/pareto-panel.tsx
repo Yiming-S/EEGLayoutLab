@@ -1,9 +1,26 @@
 import { useMemo, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
+import { svgToPng } from '@/lib/layout-figure';
 import { listedElectrodeCount } from '@/lib/local-library';
 import { seedLabel } from '@/lib/local-compute';
+import {
+  exportParetoCsv,
+  exportParetoJson,
+  paretoExportFilename,
+  paretoFigureSvg,
+  type ParetoLayoutEntry,
+} from '@/lib/pareto-exports';
 import type { CatalogEntry } from '@/lib/records-catalog';
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 import {
   DEFAULT_OBJECTIVES,
   PARETO_OBJECTIVES,
@@ -135,6 +152,8 @@ export function ParetoPanel({
   const [objectives, setObjectives] = useState<ObjectiveId[]>(initialObjectives);
   const [axes, setAxes] = useState<[ObjectiveId, ObjectiveId]>(initialAxes);
   const [showReference, setShowReference] = useState(initialShowReference);
+  const [showAllRows, setShowAllRows] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const groups = useMemo(() => {
     const map = new Map<string, LayoutEntry[]>();
@@ -346,7 +365,7 @@ export function ParetoPanel({
                       <td aria-hidden="true" />
                     </tr>
                   )}
-                  {analysis.rows.slice(0, 20).map((row) => {
+                  {(showAllRows ? analysis.rows : analysis.rows.slice(0, 20)).map((row) => {
                     const id = firstId(row.item),
                       isHovered = hoveredId === id,
                       seeds = row.item.items.length > 1;
@@ -425,9 +444,19 @@ export function ParetoPanel({
               </table>
             </div>
             {analysis.rows.length > 20 && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {tx(`只列出前20条，共${analysis.rows.length}条。`)}
-              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                {!showAllRows && (
+                  <span>{tx(`只列出前20条，共${analysis.rows.length}条。`)}</span>
+                )}
+                <button
+                  type="button"
+                  className="font-medium text-primary underline underline-offset-2"
+                  data-pareto-toggle-rows
+                  onClick={() => setShowAllRows((prev) => !prev)}
+                >
+                  {tx(showAllRows ? '收起至前20条' : `展开全部（${analysis.rows.length}条）`)}
+                </button>
+              </div>
             )}
           </>
         )
@@ -465,6 +494,102 @@ export function ParetoPanel({
             />
             {tx(REFERENCE_TOGGLE)}
           </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={!active || !analysis || analysis.rows.length === 0}
+            data-pareto-export="csv"
+            onClick={() => {
+              if (!active || !analysis || !analysis.rows.length) return;
+              setExportError('');
+              const content = exportParetoCsv({
+                groupKey: active[0],
+                entries: active[1] as unknown as ParetoLayoutEntry[],
+                objectives,
+                title: (entry) => title(entry as CatalogEntry),
+              });
+              downloadBlob(new Blob([content], { type: 'text/csv;charset=utf-8' }), paretoExportFilename('csv'));
+            }}
+          >
+            {tx('导出排名 CSV')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={!active || !analysis}
+            data-pareto-export="json"
+            onClick={() => {
+              if (!active || !analysis) return;
+              setExportError('');
+              const content = exportParetoJson({
+                groupKey: active[0],
+                entries: active[1] as unknown as ParetoLayoutEntry[],
+                objectives,
+                axes,
+                showReference,
+                title: (entry) => title(entry as CatalogEntry),
+                locale,
+              });
+              downloadBlob(new Blob([content], { type: 'application/json;charset=utf-8' }), paretoExportFilename('json'));
+            }}
+          >
+            {tx('导出排名 JSON')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={!active || plotted.length === 0}
+            data-pareto-export="svg"
+            onClick={() => {
+              if (!active || !plotted.length) return;
+              setExportError('');
+              const svg = paretoFigureSvg({
+                groupKey: active[0],
+                entries: active[1] as unknown as ParetoLayoutEntry[],
+                objectives,
+                axes,
+                showReference,
+                title: (entry) => title(entry as CatalogEntry),
+                locale,
+              });
+              downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), paretoExportFilename('svg', axes));
+            }}
+          >
+            {tx('导出散点图 SVG')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={!active || plotted.length === 0}
+            data-pareto-export="png"
+            onClick={async () => {
+              if (!active || !plotted.length) return;
+              setExportError('');
+              try {
+                const svg = paretoFigureSvg({
+                  groupKey: active[0],
+                  entries: active[1] as unknown as ParetoLayoutEntry[],
+                  objectives,
+                  axes,
+                  showReference,
+                  title: (entry) => title(entry as CatalogEntry),
+                  locale,
+                });
+                const png = await svgToPng(svg, 3);
+                downloadBlob(png, paretoExportFilename('png', axes));
+              } catch {
+                setExportError('散点图渲染失败。');
+              }
+            }}
+          >
+            {tx('导出散点图 PNG')}
+          </Button>
         </div>
         {plotted.length > 0 && (
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -724,6 +849,11 @@ export function ParetoPanel({
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">
           {tx('当前条件下没有同时具有这两项目标的记录。')}
+        </p>
+      )}
+      {exportError && (
+        <p role="alert" className="mt-2 text-xs text-danger" data-pareto-export-error>
+          {tx(exportError)}
         </p>
       )}
       <p className="mt-1.5 text-xs text-muted-foreground">

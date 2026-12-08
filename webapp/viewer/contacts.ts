@@ -402,7 +402,8 @@ export function createContactsLayer(
       const values = options.electrodeValues,
         limit = options.potentialLimit;
       const valid =
-        values?.length === 64 &&
+        contacts.length > 0 &&
+        values?.length === contacts.length &&
         values.every(Number.isFinite) &&
         limit != null &&
         Number.isFinite(limit) &&
@@ -427,7 +428,7 @@ export function createContactsLayer(
         );
         contact.scale.setScalar(options.selectedElectrode === i ? 1.35 : 1);
       });
-      canvas.dataset.potentialCount = valid ? '64' : '0';
+      canvas.dataset.potentialCount = valid ? String(values.length) : '0';
       canvas.dataset.potentialLimit = valid ? String(limit) : '';
       canvas.dataset.selectedElectrode = String(
         options.selectedElectrode ?? '',

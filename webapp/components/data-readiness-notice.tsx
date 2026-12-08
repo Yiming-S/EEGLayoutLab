@@ -104,12 +104,32 @@ export function useDataStatus() {
 
 const MIRROR_INSTRUCTIONS = '请向维护者获取与当前版本匹配的数据镜像，再把命令中的 /path/to/model-mirror 换成镜像目录。';
 
+const EXAMPLE_PACKAGES = [
+  'base',
+  'scalp-node-table',
+  'head-ernie_xh',
+  'head-ixi002',
+  'head-ixi012',
+  'head-ixi013',
+  'head-ixi015',
+  'head-ixi017',
+  'head-ixi019',
+  'head-ixi020',
+  'head-ixi035',
+  'head-ixi230',
+  'head-ixi231',
+] as const;
+
 function modelDataInstall(status: DataStatus | null, target: string) {
   const fromSource = status?.installed_form === false;
   const executable = fromSource ? '.venv/bin/eeglayoutlab' : 'eeglayoutlab';
-  const needsMirror = !status?.downloadable_packages?.includes(target);
+  const downloadable = status?.downloadable_packages ?? [];
+  const needsMirror =
+    target === '--examples'
+      ? !EXAMPLE_PACKAGES.every((pkg) => downloadable.includes(pkg))
+      : !downloadable.includes(target);
   const mirror = needsMirror ? ' --from "/path/to/model-mirror"' : '';
-  const compose = status?.installed_form ? '' : ' --compose';
+  const compose = fromSource ? ' --compose' : '';
   return { command: `${executable} data install ${target}${mirror}${compose}`, needsMirror };
 }
 

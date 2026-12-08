@@ -600,3 +600,24 @@ def test_resumable_remote_stream_recovers_after_midstream_drop(monkeypatch: pyte
     assert bytes(received) == payload
     assert calls == [0, 300, 550]
 
+
+def test_verify_by_name_catches_tampered_manifest_names_and_data_dir_ignores_relative_xdg(
+    science: Path, tmp_path: Path
+) -> None:
+    assert data_dir({'HOME': '/h', 'XDG_DATA_HOME': 'relative/path'}, 'linux') == Path('/h/.local/share/eeglayoutlab')
+
+    store_dir = _installed(science, tmp_path, 'base')
+    store = Store(store_dir)
+    manifest_file = store_dir / 'packages/base/1.0.0/manifest.json'
+    tampered = json.loads(manifest_file.read_text('utf-8'))
+    tampered['name'] = 'other-pkg'
+    tampered['archive']['name'] = 'other-pkg-1.0.0.tar'
+    manifest_file.chmod(0o644)
+    manifest_file.write_text(json.dumps(tampered), 'utf-8')
+
+    # Both targeted verify(['base']) and verify(['other-pkg']) report the directory/manifest mismatch without a
+    # contradictory 'not installed' entry.
+    assert store.verify(['base']) == {'base-1.0.0': ['directory holds other-pkg-1.0.0']}
+    assert store.verify(['other-pkg']) == {'base-1.0.0': ['directory holds other-pkg-1.0.0']}
+
+

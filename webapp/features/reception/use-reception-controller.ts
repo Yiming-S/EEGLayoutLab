@@ -111,25 +111,28 @@ export function useReceptionController() {
           ? 'single_source'
           : q.get('sourceMode') === 'cross_region' ? 'cross_region' : 'multi_source',
       );
+      const rawSource = q.get('source')?.trim() ?? '';
       if (
-        q.has('source') &&
-        Number.isInteger(Number(q.get('source'))) &&
-        Number(q.get('source')) >= 0 &&
-        Number(q.get('source')) < 256
+        rawSource !== '' &&
+        Number.isInteger(Number(rawSource)) &&
+        Number(rawSource) >= 0 &&
+        Number(rawSource) < 256
       )
-        setSingleIndex(Number(q.get('source')));
+        setSingleIndex(Number(rawSource));
       if (BRAIN_REGIONS.some(([key]) => key === q.get('region')))
         setRegion(q.get('region')!);
       if (q.get('wave') === 'rhythm') setWaveform('rhythm');
-      if (q.has('scale') && [0, 0.5, 1, 2, 4].includes(Number(q.get('scale'))))
-        setScale(Number(q.get('scale')));
+      const rawScale = q.get('scale')?.trim() ?? '';
+      if (rawScale !== '' && [0, 0.5, 1, 2, 4].includes(Number(rawScale)))
+        setScale(Number(rawScale));
+      const rawSeed = q.get('seed')?.trim() ?? '';
       if (
-        q.has('seed') &&
-        Number.isInteger(Number(q.get('seed'))) &&
-        Number(q.get('seed')) >= 0 &&
-        Number(q.get('seed')) <= 9999
+        rawSeed !== '' &&
+        Number.isInteger(Number(rawSeed)) &&
+        Number(rawSeed) >= 0 &&
+        Number(rawSeed) <= 9999
       )
-        setSeed(Number(q.get('seed')));
+        setSeed(Number(rawSeed));
       const from = q.get('returnTo');
       setBack(safeReturnHref(from, '/design'));
       setReady(true);

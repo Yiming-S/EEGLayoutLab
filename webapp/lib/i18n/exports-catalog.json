@@ -390,5 +390,93 @@
   "exports_field_short_description": {
     "source": "R_field 是保存的头模、源先验和噪声模型下，同一无噪声 standard64 目标电位场的重建解释能量比（候选布局 / standard64）。",
     "en": "R_field is the explained reconstruction-energy ratio (candidate / standard64) for the same clean standard64 target-potential field under the saved head, source-prior and noise models."
+  },
+  "exports_sweep_csv": {
+    "source": "导出扫描 CSV",
+    "en": "Export sweep CSV"
+  },
+  "exports_sweep_json": {
+    "source": "导出扫描 JSON",
+    "en": "Export sweep JSON"
+  },
+  "exports_pareto_csv": {
+    "source": "导出排名 CSV",
+    "en": "Export ranking CSV"
+  },
+  "exports_pareto_json": {
+    "source": "导出排名 JSON",
+    "en": "Export ranking JSON"
+  },
+  "exports_pareto_svg": {
+    "source": "导出散点图 SVG",
+    "en": "Export scatter SVG"
+  },
+  "exports_pareto_png": {
+    "source": "导出散点图 PNG",
+    "en": "Export scatter PNG"
+  },
+  "exports_pareto_expand_all": {
+    "source": "展开全部（{{0}}条）",
+    "en": "Show all ({{0}})"
+  },
+  "exports_pareto_collapse_top20": {
+    "source": "收起至前20条",
+    "en": "Show first 20"
+  },
+  "exports_pareto_png_failed": {
+    "source": "散点图渲染失败。",
+    "en": "Failed to render the scatter figure."
+  },
+  "exports_pareto_figure_caption": {
+    "source": "实心圆点表示在全部所选比较目标下均未被支配的第1层（Pareto前沿）布局；浅色或空心圆点表示后续分层。",
+    "en": "Solid circles mark rank-1 (Pareto front) layouts not dominated across all chosen objectives; lighter or hollow circles mark later fronts."
+  },
+  "exports_hardware_scad": {
+    "source": "导出三维夹具脚本 (.scad)",
+    "en": "Export 3D jig script (.scad)"
+  },
+  "exports_hardware_svg": {
+    "source": "导出包络俯视图 SVG",
+    "en": "Export envelope top-view SVG"
+  },
+  "exports_hardware_png": {
+    "source": "导出包络俯视图 PNG",
+    "en": "Export envelope top-view PNG"
+  },
+  "exports_hardware_png_failed": {
+    "source": "包络俯视图渲染失败。",
+    "en": "Failed to render the envelope top-view figure."
+  },
+  "exports_hardware_slotted_short": {
+    "source": "分档滑槽/可调悬臂",
+    "en": "Slotted detent rail"
+  },
+  "exports_hardware_param_source_prefix": {
+    "source": "参数来源：",
+    "en": "Parameter source: "
+  },
+  "exports_hardware_legend_s": {
+    "source": "S 小码轮廓",
+    "en": "Size S contour"
+  },
+  "exports_hardware_legend_m": {
+    "source": "M 中码基准轮廓与外法向轴",
+    "en": "Size M contour & outward normal"
+  },
+  "exports_hardware_legend_l": {
+    "source": "L 大码轮廓",
+    "en": "Size L contour"
+  },
+  "exports_hardware_legend_span": {
+    "source": "S–L 尺码跨度连线",
+    "en": "S-to-L travel span"
+  },
+  "exports_hardware_figure_caption_1": {
+    "source": "俯视解剖平面（鼻尖 Nz 朝上，左耳 LPA 居左，右耳 RPA 居右；单位 mm）。",
+    "en": "Superior anatomical view (nasion Nz up, left ear LPA left, right ear RPA right; unit mm)."
+  },
+  "exports_hardware_figure_caption_2": {
+    "source": "标记形状与颜色区分推荐安装结构；线段连接各通道 S 至 L 尺码坐标并绘出 M 中码外法向顶针轴。",
+    "en": "Marker shapes and colors indicate recommended mount architectures; bars connect S-to-L coordinates with Size M outward plunger normals."
   }
 }
