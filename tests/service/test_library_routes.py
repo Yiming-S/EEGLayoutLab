@@ -9,7 +9,8 @@ their own: what the parity with Node's composed service (test_library_parity.py)
   path (and is logged); other paths and methods under the prefixes are each prefix's 404.
 - The library, its runtime and the head digests are built on first use and shared by concurrent requests; the
   default runtime reads ``EEG_COMPUTE_PYTHON``, whose interpreter the bundles use.
-- Nothing is written under the root or the workspace.
+- Nothing is written under the root; under the workspace only the library's persistent index
+  (``jobs.library_index``), in ``W/.eeglayoutlab`` when the queue has made that directory.
 - The HTTP half of check-coordinate-bundles.mjs:80 (the library half is in test_bundle.py).
 """
 from __future__ import annotations
@@ -350,6 +351,21 @@ def test_routes_never_write(base):
         assert get(app, target)[0] == 200, target
     assert snapshot(base['root']) == before
     assert not base['workspace'].exists()
+
+
+def test_the_library_keeps_its_index_in_the_workspace_state(base, tmp_path):
+    """With the queue's directory ``W/.eeglayoutlab``, the library writes its persistent index there and nothing
+    else; a new service on that workspace answers the same bytes from it."""
+    workspace = tmp_path / 'workspace'
+    (workspace / '.eeglayoutlab').mkdir(parents=True)
+    before = snapshot(base['root'])
+    first = asgi_request(make(base['root'], workspace), 'GET', LIBRARY)
+    assert first.status == 200
+    assert sorted(path.relative_to(workspace).as_posix() for path in workspace.rglob('*')) == [
+        '.eeglayoutlab', '.eeglayoutlab/library-index.json']
+    again = asgi_request(make(base['root'], workspace), 'GET', LIBRARY)
+    assert (again.status, again.body) == (200, first.body)
+    assert snapshot(base['root']) == before
 
 
 # --- check-coordinate-bundles.mjs ---------------------------------------------------------------------------------

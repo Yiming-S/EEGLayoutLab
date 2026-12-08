@@ -3,7 +3,9 @@ statement.
 
 The library reads, never writes: the frozen offline experiments (``webapp/public/data/single_head_optimization.json``
 and the two strict-area reports the pointers under ``results/v2`` name), the radius cache records under
-``results/v2/local_app_jobs`` and the saved coordinate evaluations under ``results/v2/design_evaluation_jobs``.
+``results/v2/local_app_jobs`` and the saved coordinate evaluations under ``results/v2/design_evaluation_jobs``. Its
+one file of its own is the service's persistent index of the rows it built (``jobs.library_index``), in the
+workspace, never under the root.
 
 Record bytes enter keys built on them (the editor's parent digest, the reception identities: plan B13), so every
 record is built member by member in Node's order, with Node's labels (numbers written by
@@ -70,13 +72,15 @@ from typing import Any, Callable, Mapping, Optional
 
 from ..schemas import jsjson
 from ..schemas.layout_key import layout_key as _key_of
-from . import jssort, nodefs, nodepath
+from . import jssort, library_index, nodefs, nodepath
 from .annotations import ElectrodeAnnotations
 from .design_result import _distinct
 from .head_search import is_head_search
 from .identity import UNDEFINED, IdentityError, JSTypeError, _js_string, _member, _same, js_truthy
 from .radius import RadiusCache, previous_version
-from .reception_records import _read_stamp, _spread, design_reception_record, received, summary
+from .reception_records import (
+    _design_record, _read_stamp, _reference, _spread, design_reception_record, received, reference_digest, summary,
+)
 from .records import KEY, RecordStore, error_code, node_message, read_file, realpath, stat
 
 __all__ = ['LIBRARY_SCHEMA', 'DATASETS', 'RETENTION', 'INPUT_WARNING', 'LibraryError', 'PathArgumentError',
@@ -545,12 +549,16 @@ class Library:
     Node's text, and ``annotations`` reads the electrode-name annotations (``ElectrodeAnnotations.local``).
 
     ``config`` is the ``RuntimeConfig``: its ``python`` (Node's ``computePython``) identifies the radius runtime.
-    ``radius`` replaces the radius cache reader (Node's queue), for tests that fix its identity. The library is
-    safe to call from several threads; calls run one at a time, as Node's single thread runs them.
+    ``radius`` replaces the radius cache reader (Node's queue), for tests that fix its identity. ``index`` is the
+    path of the persistent index (``jobs.library_index``, the service's ``W/.eeglayoutlab/library-index.json``): the
+    first refresh of the process takes the row of each radius record and coordinate evaluation whose file keeps the
+    stamp it was kept at instead of reading and checking the file, and every refresh that built or dropped a row
+    writes it again. The library is safe to call from several threads; calls run one at a time, as Node's single
+    thread runs them.
     """
 
     def __init__(self, root: str, config: Any, workspace_annotations_dir: Optional[str] = None, *,
-                 radius: Optional[RadiusCache] = None):
+                 radius: Optional[RadiusCache] = None, index: Optional[str] = None):
         self.root = nodepath.resolve(root)
         # Plan 0005 slice 15: the native interpreter identifies a search on another head; without a personal-head
         # directory, a search on a personal head is not compatible here.
@@ -578,6 +586,19 @@ class Library:
         self._previous: dict[str, tuple] = {}
         # The ids of each loaded offline dataset (``_refresh_for`` looks for an id in two datasets).
         self._offline_ids: dict[str, frozenset] = {}
+        # The persistent index: its path, what it is kept by (``library_index.context``, once it was read), its
+        # entries not yet taken (until the first full refresh), and whether a row was built or dropped since it was
+        # written.
+        self.index = index
+        self._index_context: Optional[dict] = None
+        self._persisted: Optional[dict[str, dict[str, dict]]] = None
+        self._index_dirty = False
+        # The ``_read_stamp`` each resident row (or coordinate evaluation listed without one) was built or taken at, by
+        # key (``coordinates:<key>`` for an evaluation, with the reference report's SHA-256 its row read, or None):
+        # the index keeps the row at that stamp, which a file that moved since no longer has.
+        self._built: dict[str, Any] = {}
+        # ``reception_records.reference_digest`` of this refresh, once an index entry needs it.
+        self._reference_now: Any = UNDEFINED
 
     # Node: offline(datasetId, file, convert, digest)
     def _offline(self, dataset_id: str, file: str, convert: Callable[[Any, dict], list], digest: Any = None) -> None:
@@ -602,6 +623,7 @@ class Library:
     def refresh(self) -> None:
         """``await refresh()``: reloads what changed and recomputes every radius record's ``compatible``."""
         self.warnings = []
+        self._open_index()
         self._refresh_offline()
         directory = self.store.directory('radius')
         keys = self.store.keys('radius')
@@ -615,6 +637,7 @@ class Library:
         self._forget('design_evaluation', set(coordinate_keys))
         for key in coordinate_keys:
             self._refresh_coordinates(coordinate_directory, key)
+        self._close_index(full=True)
 
     def _refresh_for(self, id: str) -> None:
         """``refresh()`` as far as ``get(id)`` reads it and as far as the order of ``records`` goes: the offline
@@ -631,6 +654,7 @@ class Library:
         SHA-256 digests of different texts, but a record directory can take any name, so with an id in two
         datasets every step runs, as in ``refresh``."""
         self.warnings = []
+        self._open_index()
         self._refresh_offline()
         directory = self.store.directory('radius')
         keys = self.store.keys('radius')
@@ -648,6 +672,7 @@ class Library:
         for key in coordinate_keys if shared else [key for key in coordinate_keys
                                                    if key == id or key not in self.records]:
             self._refresh_coordinates(coordinate_directory, key)
+        self._close_index(full=False)
 
     def _refresh_offline(self) -> None:
         """The offline datasets, each reloaded when its file or digest changed; a failure drops the dataset's rows
@@ -684,6 +709,11 @@ class Library:
         for memo in (self._inputs, self._layouts, self._previous) if dataset_id == 'cache' else (self._no_rows,):
             for id in [id for id in memo if id not in known]:
                 del memo[id]
+        prefix = '' if dataset_id == 'cache' else 'coordinates:'
+        for name in [name for name in self._built if (name.startswith('coordinates:') == bool(prefix))
+                     and name[len(prefix):] not in known]:
+            del self._built[name]
+            self._index_dirty = True
 
     def _refresh_radius(self, directory: str, key: str, code: dict) -> None:
         """One radius record: its row, rebuilt when its file changed, and its ``compatible``."""
@@ -692,7 +722,7 @@ class Library:
             info = stat(path)
             stamp = (info.st_mtime_ns, info.st_size)
             row = self.records.get(key)
-            if self.loaded.get(key) != stamp or row is None:
+            if (self.loaded.get(key) != stamp or row is None) and not self._take_radius(key, info):
                 cache = self.radius.read_cache(key)
                 if not cache:
                     raise LibraryError('缓存完整性校验未通过')
@@ -706,6 +736,8 @@ class Library:
                 self._inputs[key] = (_read_stamp(info), _inputs_of(cache))
                 self._layouts[key] = (_read_stamp(info), _layout_shape(row.get('layout')))
                 self._previous[key] = (_read_stamp(info), previous_version(cache['result'], self.radius.previous_search))
+                self._built[key] = _read_stamp(info)
+                self._index_dirty = True
             row = self.records[key]
             # The radius cache owns the key formula (code identity, threads and the runtime, on macOS too since batch 3).
             request = _member(row, 'request')
@@ -718,6 +750,7 @@ class Library:
                     cache = self.radius.read_cache(key)
                     digest = previous_version(cache['result'], self.radius.previous_search) if cache else None
                     kept = self._previous[key] = (_read_stamp(info), digest)
+                    self._index_dirty = True
                 return kept[1] is not None and kept[1] == version['sha256']
             try:
                 row['compatible'] = self.radius.record_is_current(key, request, code, previous_ok)
@@ -737,6 +770,7 @@ class Library:
                         self._inputs.pop(key, None)
                     else:
                         self._inputs[key] = inputs
+                    self._index_dirty = True
                 try:
                     self.radius.verify_inputs(_member(cache, 'result') if inputs is None else inputs[1])
                 except Exception:  # noqa: BLE001
@@ -748,6 +782,8 @@ class Library:
             self._inputs.pop(key, None)
             self._layouts.pop(key, None)
             self._previous.pop(key, None)
+            if self._built.pop(key, None) is not None:
+                self._index_dirty = True
             if error_code(error) != 'ENOENT':
                 self.warnings.append(f'一条计算缓存未载入：{node_message(error)}')
 
@@ -760,7 +796,16 @@ class Library:
             if self.loaded.get('coordinates:' + key) == stamp and (
                     key in self.records or self._no_rows.get(key) == _read_stamp(info)):
                 return
-            record = design_reception_record(self.root, key, self.store, conditions=True, with_layout_key=True)
+            if self._take_coordinates(key, info):
+                return
+            # ``design_reception_record`` with conditions and the layout key, noting the report its row read.
+            read: list[str] = []
+
+            def reference() -> tuple[str, Any]:
+                value = _reference(self.root)
+                read.append(value[0])
+                return value
+            record = _design_record(self.root, key, self.store, True, True, reference)
             if record:
                 self.records[key] = _design_listing(record)
                 self._no_rows.pop(key, None)
@@ -768,12 +813,124 @@ class Library:
                 self.records.pop(key, None)
                 self._no_rows[key] = _read_stamp(info)
             self.loaded['coordinates:' + key] = stamp
+            self._built['coordinates:' + key] = (_read_stamp(info), read[-1] if read else None)
+            self._index_dirty = True
         except Exception as error:  # noqa: BLE001
             self.records.pop(key, None)
             self.loaded.pop('coordinates:' + key, None)
             self._no_rows.pop(key, None)
+            if self._built.pop('coordinates:' + key, None) is not None:
+                self._index_dirty = True
             if error_code(error) != 'ENOENT':
                 self.warnings.append(f'一条坐标评价记录未载入：{node_message(error)}')
+
+    # --- The persistent index (``jobs.library_index``) ---------------------------------------------------------
+
+    def _open_index(self) -> None:
+        """At a refresh: the index read once per library (its entries are taken until the first full refresh), and
+        the reference report's digest forgotten (it is read again when an entry needs it)."""
+        self._reference_now = UNDEFINED
+        if self.index is None or self._index_context is not None:
+            return
+        self._index_context = library_index.context(self.root, self.radius.previous_search)
+        self._persisted = library_index.load(self.index, self._index_context)
+
+    def _close_index(self, full: bool) -> None:
+        """At the end of a refresh: after the first full one, the entries not taken are dropped; then, once no
+        entry waits to be taken, the index is written again if a row was built or dropped since (a write that fails
+        is not tried again before the next change)."""
+        if self._index_context is None:
+            return
+        if full and self._persisted is not None:
+            if any(self._persisted[dataset] for dataset in library_index.DATASETS):
+                self._index_dirty = True
+            self._persisted = None
+        if self._index_dirty and self._persisted is None:
+            library_index.save(self.index, self._index_context, self._index_entries())
+            self._index_dirty = False
+
+    def _entry(self, dataset: str, key: str) -> Optional[dict]:
+        """The index entry not yet taken of ``key`` in ``dataset``, removed from those waiting."""
+        return self._persisted[dataset].pop(key, None) if self._persisted is not None else None
+
+    def _contained(self, kind: str, key: str) -> bool:
+        """Whether a record's file is inside the root (``RecordStore.contained``), as reading it requires: a record
+        directory moved out and linked back keeps its file's stamp."""
+        try:
+            self.store.contained(self.store.path(kind, key, 'cache.json'))
+            return True
+        except Exception:  # noqa: BLE001 - the record is read, and answers or fails, as without the index
+            return False
+
+    def _take_radius(self, key: str, info: Any) -> bool:
+        """A radius record's row and memos from the index, when its entry was kept at the file's full stamp."""
+        entry = self._entry('cache', key)
+        stamp = _read_stamp(info)
+        if entry is None or entry['stamp'] != stamp or not self._contained('radius', key):
+            return False
+        for memo in (self._inputs, self._layouts, self._previous):
+            memo.pop(key, None)
+        self.records[key] = entry['row']
+        self.loaded[key] = (info.st_mtime_ns, info.st_size)
+        if 'inputs' in entry:
+            self._inputs[key] = (stamp, entry['inputs'])
+        if 'layout' in entry:
+            self._layouts[key] = (stamp, tuple(entry['layout']))
+        if 'previous' in entry:
+            self._previous[key] = (stamp, entry['previous'])
+        self._built[key] = stamp
+        return True
+
+    def _take_coordinates(self, key: str, info: Any) -> bool:
+        """A coordinate evaluation's row (or its absence) from the index, when its entry was kept at the file's full
+        stamp and the reference report its row read, if any, still has that digest."""
+        entry = self._entry('design_evaluation', key)
+        stamp = _read_stamp(info)
+        if entry is None or entry['stamp'] != stamp or not self._contained('design', key):
+            return False
+        if entry['reference'] is not None:
+            if self._reference_now is UNDEFINED:
+                self._reference_now = reference_digest(self.root)
+            if entry['reference'] != self._reference_now:
+                return False
+        if entry['row'] is None:
+            self.records.pop(key, None)
+            self._no_rows[key] = stamp
+        else:
+            self.records[key] = entry['row']
+            self._no_rows.pop(key, None)
+        self.loaded['coordinates:' + key] = (info.st_mtime_ns, info.st_size)
+        self._built['coordinates:' + key] = (stamp, entry['reference'])
+        return True
+
+    def _index_entries(self) -> dict[str, dict[str, dict]]:
+        """The entries to write: each resident row (or coordinate evaluation without one) at the stamp it was built
+        or taken at, with the memos kept at that stamp; a value ``json`` would not give back as it is
+        (``library_index.plain``) is left out."""
+        radius: dict[str, dict] = {}
+        coordinates: dict[str, dict] = {}
+        for key, row in self.records.items():
+            dataset = row.get('dataset_id')
+            if dataset == 'cache':
+                stamp = self._built.get(key)
+                if stamp is None or not library_index.plain(row):
+                    continue
+                entry: dict[str, Any] = {'stamp': stamp, 'row': row}
+                for name, memo in (('inputs', self._inputs), ('layout', self._layouts), ('previous', self._previous)):
+                    kept = memo.get(key)
+                    value = list(kept[1]) if kept is not None and name == 'layout' else kept and kept[1]
+                    if kept is not None and kept[0] == stamp and library_index.plain(value):
+                        entry[name] = value
+                radius[key] = entry
+            elif dataset == 'design_evaluation':
+                built = self._built.get('coordinates:' + key)
+                if built is not None and library_index.plain(row):
+                    coordinates[key] = {'stamp': built[0], 'row': row, 'reference': built[1]}
+        for key, stamp in self._no_rows.items():
+            built = self._built.get('coordinates:' + key)
+            if key not in self.records and built is not None and built[0] == stamp:
+                coordinates[key] = {'stamp': stamp, 'row': None, 'reference': built[1]}
+        return {'cache': radius, 'design_evaluation': coordinates}
 
     def cache_record(self, cache: dict, compatible: bool) -> dict:
         """``cacheRecord(cache, compatible)``: a radius cache record (``read_cache``'s value) as a library record."""
@@ -885,9 +1042,9 @@ class Library:
         """``await get(id)``: the full record (with layout and provenance), or ``None``; only 64 lowercase hex
         digits are looked up, never a path. The refresh before the lookup is ``_refresh_for(id)``, what a full
         refresh does for that record and for the records without a row (on a QA root after a listing, 2 ms where a
-        full refresh takes 40 ms; as the first call of a process it is a full refresh, 3.6 s). ``refresh=False``
-        skips it for a caller that has just listed the library. ``include_geometry`` adds display measurements to
-        coordinate evaluations without changing the original record or any scientific identity."""
+        full refresh takes 40 ms; as the first call of a process it is a full refresh, 3.6 s, 1.3 s from the index).
+        ``refresh=False`` skips it for a caller that has just listed the library. ``include_geometry`` adds display
+        measurements to coordinate evaluations without changing the original record or any scientific identity."""
         if not (isinstance(id, str) and KEY.fullmatch(id)):
             return None
         with self._lock:

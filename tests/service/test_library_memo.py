@@ -218,9 +218,9 @@ def test_an_evaluation_without_a_row_is_rebuilt_only_when_its_file_changes(tmp_p
     keys = evaluations(root)
     library, _ = library_of(root)
     built = []
-    build = library_module.design_reception_record
-    monkeypatch.setattr(library_module, 'design_reception_record',
-                        lambda root, key, *args, **options: (built.append(key), build(root, key, *args, **options))[1])
+    build = library_module._design_record  # the build of a listed evaluation (design_reception_record's)
+    monkeypatch.setattr(library_module, '_design_record',
+                        lambda root, key, *args: (built.append(key), build(root, key, *args))[1])
     first = jsjson.stringify(library.list())
     assert sorted(built) == sorted(keys.values()) and keys['perturb'] not in first
     built.clear()
@@ -266,9 +266,9 @@ def test_a_file_changed_in_place_is_read_again(tmp_path, monkeypatch):
     read_cache = radius.read_cache
     monkeypatch.setattr(radius, 'read_cache',
                         lambda key, request=None: (reads.append(key), read_cache(key, request))[1])
-    build = library_module.design_reception_record
-    monkeypatch.setattr(library_module, 'design_reception_record',
-                        lambda root, key, *args, **options: (built.append(key), build(root, key, *args, **options))[1])
+    build = library_module._design_record  # the build of a listed evaluation (design_reception_record's)
+    monkeypatch.setattr(library_module, '_design_record',
+                        lambda root, key, *args: (built.append(key), build(root, key, *args))[1])
     first = jsjson.stringify(library.list())
     stamps = [(target.stat().st_mtime_ns, target.stat().st_size) for target in (file, perturb)]
 

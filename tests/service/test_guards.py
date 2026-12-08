@@ -21,7 +21,9 @@ PACKAGE = ROOT / 'src/eeglayoutlab'
 MANIFEST = Path(__file__).with_name('identity_inputs.json')
 # The OpenAPI document is a pretty-printed contract file (contracts/generated/openapi.json), never hashed into a
 # key or stored as a record; JSON.stringify cannot indent it, so it keeps json.dumps.
-JSON_ALLOWED = {'server/openapi.py'}
+# jobs/library_index.py: a private cache of Python values read back as they were (integers stay integers), never
+# hashed and never compared with Node.
+JSON_ALLOWED = {'server/openapi.py', 'jobs/library_index.py'}
 
 
 def _imports_json(tree: ast.AST) -> list[int]:

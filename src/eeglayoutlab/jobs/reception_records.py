@@ -245,6 +245,21 @@ def _reference(root: str) -> tuple[str, Any]:
     return digest, _reference_xyz(report, digest)
 
 
+def reference_digest(root: str) -> Optional[str]:
+    """The SHA-256 of the strict-area report the pointer names when it checks as ``_reference`` checks it (without
+    parsing it), else ``None``. A report of that digest parsed once parses again: ``jobs.library_index`` keeps a row
+    that read the report by this digest."""
+    try:
+        pointer = _read_pointer(root, STRICT_AREA_POINTER)
+        report_path = _member(pointer, 'report')
+        if not isinstance(report_path, str):
+            return None
+        digest = _sha256(read_file(nodepath.join(root, report_path)))
+        return digest if _same(digest, _member(pointer, 'sha256')) else None
+    except Exception:  # noqa: BLE001 - any failure: no row is kept by the report
+        return None
+
+
 def _design_record(root: str, id: Any, store: Optional[RecordStore], conditions: bool, with_layout_key: bool,
                    reference: Callable[[], tuple[str, Any]]) -> Optional[dict]:
     """``design_reception_record`` whose reference report, once the record needs it, is ``reference()``

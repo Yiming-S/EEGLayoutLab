@@ -13,6 +13,9 @@
 - ``GET /api/design-evaluation/head-measurements`` (plan 0005, slice 13; Python only, no Node counterpart): the
   circumference and cephalic index of Ernie and of each listed head (``jobs.head_measurements.listing``).
 
+The library keeps its persistent index (``jobs.library_index``) in ``W/.eeglayoutlab/library-index.json``, beside the
+queue's file: it is written only where that directory exists, and the answers are the same bytes without it.
+
 Each body but the head measurements is Node's text on the same root, without the public service's visibility
 machinery: no ``visibility`` member on records, no ``library_scope``, and every record is listed and readable.
 Electrode-name annotations are read without regard to their owner, from ``W/annotations/electrode-names/`` first,
@@ -106,13 +109,17 @@ class LibraryRoutes:
         from ...jobs import nodepath
         from ...jobs.annotations import WORKSPACE_ANNOTATIONS
         from ...jobs.library import Library
+        from ...jobs.library_index import INDEX_FILE
+        from ..workspace import STATE
 
         runtime = self.runtime()
         with self._lock:
             if self._library is None:
                 annotations = nodepath.join(self.config.user.workspace, *WORKSPACE_ANNOTATIONS)
                 radius = self._radius() if self._radius is not None else None
-                self._library = Library(runtime.repository_root, runtime, annotations, radius=radius)
+                # The persistent index lives with the workspace's queue (``W/.eeglayoutlab``).
+                index = nodepath.join(self.config.user.workspace, STATE, INDEX_FILE)
+                self._library = Library(runtime.repository_root, runtime, annotations, radius=radius, index=index)
             return self._library
 
     def inputs(self) -> 'InputIntegrity':
