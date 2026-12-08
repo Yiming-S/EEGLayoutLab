@@ -28,7 +28,8 @@ export type GeometryExclusionReason =
   | 'different_evaluation'
   | 'standard64_reference'
   | 'duplicate_coordinates'
-  | 'duplicate_record_id';
+  | 'duplicate_record_id'
+  | 'invalid_record_id';
 export type GeometryExclusion = {
   id: string;
   reason: GeometryExclusionReason;
@@ -56,6 +57,8 @@ const positive = (value: unknown): value is number =>
 const electrodeCountValid = (value: number) =>
   Number.isInteger(value) && value >= 8 && value <= 64;
 const compareId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const validId = (id: unknown): id is string =>
+  typeof id === 'string' && id !== '';
 const coordinateKey = (points: readonly (readonly number[])[]) =>
   points
     .map((point) => point.join(','))
@@ -166,16 +169,22 @@ export function rankLayoutGeometry(
   const candidates: (GeometryRankRow & { coordinates: string })[] = [];
   const ids = new Map<string, number>();
   for (const record of records)
-    ids.set(record.id, (ids.get(record.id) ?? 0) + 1);
+    if (validId(record.id)) ids.set(record.id, (ids.get(record.id) ?? 0) + 1);
   for (const record of records) {
+    // An empty or non-string ID is reported as '', as src/eeglayoutlab/core/geometry_ranking.py does.
+    const id = validId(record.id) ? record.id : '';
     const exclude = (reason: GeometryExclusionReason) =>
-      excluded.push({ id: record.id, reason });
+      excluded.push({ id, reason });
     const protocol = protocolExclusion(record);
     if (protocol) {
       exclude(protocol);
       continue;
     }
-    if ((ids.get(record.id) ?? 0) > 1) {
+    if (!id) {
+      exclude('invalid_record_id');
+      continue;
+    }
+    if ((ids.get(id) ?? 0) > 1) {
       exclude('duplicate_record_id');
       continue;
     }

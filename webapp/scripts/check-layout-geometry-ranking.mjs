@@ -333,6 +333,18 @@ void test('coordinate duplicates keep the first record ID independently of score
   ]);
   assert.equal(repeatedId.rows.length, 0);
   assert.equal(repeatedId.exclusionCounts.duplicate_record_id, 2);
+  // An empty or non-string ID cannot name a row; it is listed under '' (core/geometry_ranking.py does the same).
+  const sixteen = target.filter((_, index) => index % 4 === 0);
+  const unusableIds = analyze([
+    record(''),
+    record(7, { points: translate(sixteen, [5, 0, 0]) }),
+    record('7', { points: translate(sixteen, [0, 5, 0]) }),
+  ]);
+  assert.deepEqual(ids(unusableIds.rows), ['7']);
+  assert.deepEqual(unusableIds.excluded, [
+    { id: '', reason: 'invalid_record_id' },
+    { id: '', reason: 'invalid_record_id' },
+  ]);
 });
 
 void test('canonical standard64 coordinates are reference-only even with non-unit scores; scores near one do not identify references', () => {

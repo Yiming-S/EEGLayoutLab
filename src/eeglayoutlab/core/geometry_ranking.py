@@ -70,8 +70,9 @@ def rank_layouts(items: Sequence[dict[str, Any]], targets: Optional[Sequence[Seq
     Each item is ``{'id': str, 'xyz_mm': [[x, y, z], ...], 'field_relative': number}``. Both rankings use the same
     complete, coordinate-distinct pool: ``rows`` by field retention, highest first; ``geometry_rows`` by coverage
     distance, shortest first. Exact ties are ordered by id. Among items with identical positions the smallest id
-    is kept. ``excluded`` lists every item left out with its reason, sorted by id, and ``exclusion_counts`` counts
-    the reasons. The items are not changed.
+    is kept. An empty or non-string id is left out as ``invalid_record_id`` and listed under the id ``''``.
+    ``excluded`` lists every item left out with its reason, sorted by id, and ``exclusion_counts`` counts the
+    reasons. The items are not changed.
     """
     reference = [list(point) for point in (targets if targets is not None else reference_targets(root))]
     if not reference:

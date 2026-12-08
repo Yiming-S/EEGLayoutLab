@@ -44,7 +44,14 @@ def _pools(targets):
         {'id': 'moved-a', 'xyz_mm': [[x + 2.0, y, z] for x, y, z in targets], 'field_relative': 0.97},
         {'id': 'moved-b', 'xyz_mm': [[x, y - 2.0, z] for x, y, z in targets], 'field_relative': 0.99},
     ]
-    return [{'count': 16, 'items': sixteen}, {'count': 64, 'items': sixty_four}]
+    # Unusable ids: each is left out as invalid_record_id under '', and the string '7' stays apart from the number 7.
+    ids = [
+        {'id': '', 'xyz_mm': _subset(targets, 0), 'field_relative': 0.6},
+        {'id': 7, 'xyz_mm': _subset(targets, 1), 'field_relative': 0.6},
+        {'id': None, 'xyz_mm': _subset(targets, 2), 'field_relative': 0.6},
+        {'id': '7', 'xyz_mm': _subset(targets, 3), 'field_relative': 0.5},
+    ]
+    return [{'count': 16, 'items': sixteen}, {'count': 64, 'items': sixty_four}, {'count': 16, 'items': ids}]
 
 
 def test_coverage_distance_is_the_mean_nearest_distance():
@@ -113,3 +120,5 @@ def test_distances_ranks_and_exclusions_match_the_interface_byte_for_byte(tmp_pa
         assert ranking['excluded'] == expected['excluded']
         assert ranking['exclusion_counts'] == expected['exclusion_counts']
     assert len(node['results'][0]['rows']) == 5 and len(node['results'][1]['rows']) == 2
+    assert [row['id'] for row in node['results'][2]['rows']] == ['7']
+    assert node['results'][2]['exclusion_counts'] == {'invalid_record_id': 3}
