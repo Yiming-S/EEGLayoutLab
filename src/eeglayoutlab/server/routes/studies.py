@@ -57,8 +57,8 @@ def study_response(status: int, value: Any, headers: dict[str, str]) -> Response
     ``request_failed``), and the body is ``JSON.stringify(value)`` with the API headers and ``headers``."""
     if status >= 400 and isinstance(value, dict) and isinstance(value.get('error'), str):
         value = {**value, 'code': value.get('code') or ERROR_CODES.get(status, 'request_failed')}
-    return Response(jsjson.stringify(value).encode('utf-8'), status_code=status,
-                    media_type='application/json; charset=utf-8', headers={**HEADERS, **headers})
+    return Response(jsjson.encode(value), status_code=status, media_type='application/json; charset=utf-8',
+                    headers={**HEADERS, **headers})
 
 
 class StudyRoutes:

@@ -17,7 +17,7 @@ from decimal import Decimal
 from typing import Any
 
 __all__ = [
-    'JSONSyntaxError', 'parse', 'stringify', 'sha256_hex', 'number_to_string', 'is_array_index',
+    'JSONSyntaxError', 'parse', 'stringify', 'encode', 'sha256_hex', 'number_to_string', 'is_array_index',
     'is_number', 'to_number', 'is_integer', 'hypot', 'round_half_up',
     'equals_to_precision', 'slice_utf16', 'JS_TRIM', 'js_trim',
 ]
@@ -374,6 +374,109 @@ def _scalar(value: Any) -> str:
     if isinstance(value, str):
         return quote(value)
     raise TypeError(f'not JSON data: {type(value).__name__}')
+
+
+# --- encode: stringify's bytes through the standard library's C encoder ---------------------------------------
+#
+# json.dumps(value, ensure_ascii=False, separators=(',', ':')) writes JSON data as stringify does apart from:
+# - numbers: a float is repr()'s text, which differs from Number::toString only by a final '.0' (integral values),
+#   '-0.0' (ECMAScript writes 0) and the exponent forms repr() uses outside 1e-4 <= |x| < 1e16 (e-05 and e-06,
+#   which ECMAScript writes positionally; e-07 to e-09, which it writes without the leading zero; e+16 to e+20,
+#   positional again); an int past 2**53 is written exactly where ECMAScript writes its double;
+# - keys: array-index keys stay in insertion order where V8 writes them first (``_v8_ordered``);
+# - NaN and infinities (refused here: allow_nan=False) and lone surrogates (left in the text, so encoding to UTF-8
+#   fails); strings are otherwise escaped as QuoteJSONString escapes them.
+# ``encode`` orders such keys, rewrites the number tokens and leaves every other case to ``stringify``.
+_NUMBER_END = rb'(?=[,\]}]|\Z)'
+_STRING = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"')
+_INDEX_KEY = re.compile(rb'"(?:0|[1-9][0-9]*)":')
+_REPR_EXPONENT = re.compile(rb'e(?:-0[1-9]|\+(?:1[6-9]|20))' + _NUMBER_END)
+_REPR_NEGATIVE_ZERO = re.compile(rb'-0\.0' + _NUMBER_END)
+_REPR_POINT_ZERO = re.compile(rb'\.0' + _NUMBER_END)
+_REPR_FIXES = (_REPR_EXPONENT, _REPR_NEGATIVE_ZERO, _REPR_POINT_ZERO)
+# Digits and '-' as '0', the rest of a number as 'x', the delimiters before a value as 'D': an integer of 16 digits
+# or more (past 2**53 or close to it) is then 'D' and sixteen '0's, or sixteen '0's at the start. A float has '.' or
+# 'e' within its first 16 characters unless it is 1e15 or more, which is integral and written 'x.0': the check then
+# sends it to stringify too, which costs time, never bytes.
+_DIGIT_SHAPE = bytes.maketrans(b'0123456789-.eE+,[:', b'00000000000xxxxDDD')
+_LONG_INTEGER = b'D' + b'0' * 16
+
+
+def _repr_exponent(token: bytes) -> bytes:
+    """Number::toString of a float that repr() wrote as ``token`` in exponent form (``1.5e-05``, ``2e+17``)."""
+    text = token.decode('ascii')
+    sign = '-' if text[0] == '-' else ''
+    mantissa, exponent = text.lstrip('-').split('e')
+    digits = mantissa.replace('.', '')
+    n = int(exponent) + 1  # value = 0.digits * 10**n
+    if -6 < n <= 0:
+        return (sign + '0.' + '0' * -n + digits).encode('ascii')
+    if len(digits) <= n <= 21:
+        return (sign + digits + '0' * (n - len(digits))).encode('ascii')
+    if 0 < n <= 21:
+        return (sign + digits[:n] + '.' + digits[n:]).encode('ascii')
+    return (sign + mantissa + 'e' + ('+' if n > 0 else '-') + str(abs(n - 1))).encode('ascii')
+
+
+def _v8_ordered(value: Any) -> Any:
+    """``value`` with each object's keys in ``_own_keys`` order (array indices first), sharing every array that holds
+    no object or array. Raises ``TypeError`` for a key that is not a string, as ``stringify`` does."""
+    if isinstance(value, dict):
+        return {key: _v8_ordered(value[key]) for key in _own_keys(value)}
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            if isinstance(item, (dict, list, tuple)):
+                return [_v8_ordered(item) for item in value]
+    return value
+
+
+def _c_encoded(value: Any) -> bytes:
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
+
+
+def encode(value: Any) -> bytes:
+    """``stringify(value).encode('utf-8')``: the same bytes, about twice as fast for large values.
+
+    The standard library's C encoder writes the text, and its number tokens are rewritten in ECMAScript's form. A
+    value whose text that cannot make right is written by ``stringify``: a non-finite number, a lone surrogate,
+    nesting the encoder does not recurse into, an integer of 16 digits or more, a string holding text a rewrite would
+    touch, and anything the encoder refuses. A value with an array-index key is encoded again with its objects' keys
+    in V8's order. One difference is left: a key that is not a string, which ``stringify`` refuses with
+    ``TypeError``, is written as the encoder writes it when it is a float, ``True``, ``False`` or ``None`` and the
+    value has no array-index key (an int key is written as one, and then refused as ``stringify`` refuses it)."""
+    try:
+        data = _c_encoded(value)
+        if _INDEX_KEY.search(data):
+            data = _c_encoded(_v8_ordered(value))  # V8 writes array-index keys first
+    except (TypeError, ValueError, RecursionError):  # UnicodeEncodeError is a ValueError
+        return stringify(value).encode('utf-8')
+    shape = data.translate(_DIGIT_SHAPE)
+    if shape.startswith(_LONG_INTEGER[1:]) or _LONG_INTEGER in shape:
+        return stringify(value).encode('utf-8')
+    exponent = b'e-0' in data or b'e+1' in data or b'e+20' in data
+    point = b'.0' in data
+    if not (exponent or point):
+        return data
+    strings = b''.join(_STRING.findall(data))
+    if any(fix.search(strings) for fix in _REPR_FIXES):
+        return stringify(value).encode('utf-8')
+    if exponent:
+        pieces: list[bytes] = []
+        last = 0
+        for match in _REPR_EXPONENT.finditer(data):
+            end = match.start()  # the number starts after the last delimiter before its exponent
+            start = max(data.rfind(b',', last, end), data.rfind(b'[', last, end), data.rfind(b':', last, end),
+                        last - 1) + 1
+            pieces += (data[last:start], _repr_exponent(data[start:match.end()]))
+            last = match.end()
+        if pieces:
+            pieces.append(data[last:])
+            data = b''.join(pieces)
+    if point:
+        if b'-0.0' in data:
+            data = _REPR_NEGATIVE_ZERO.sub(b'0', data)
+        data = _REPR_POINT_ZERO.sub(b'', data)
+    return data
 
 
 def sha256_hex(value: Any) -> str:
