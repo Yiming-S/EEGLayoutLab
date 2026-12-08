@@ -182,7 +182,9 @@ export function parseFmriPeakTable(text: string): FmriPeak[] {
     .filter((l) => l && !l.startsWith('#') && !l.startsWith('//'));
   const peaks: FmriPeak[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const parts = lines[i].split(/[,\t;]+|\s+/).filter(Boolean);
+    const parts = (/[,\t;]/.test(lines[i])
+      ? lines[i].split(/[,\t;]+/).map((p) => p.trim())
+      : lines[i].split(/\s+/)).filter(Boolean);
     const numericCount = parts.filter((p) => p !== '' && Number.isFinite(Number(p))).length;
     if (i === 0 && numericCount < 3) {
       continue; // header row
@@ -452,6 +454,16 @@ function readVoxel(view: DataView, hdr: ParsedNiftiHeader, index: number): numbe
 }
 
 /** Projects a 3D NIfTI statistical map (`.nii` / decompressed `.nii.gz`) onto cortical ROIs to create a `DataPrior`. */
+const NIFTI_DATATYPE_BYTES: Readonly<Record<number, number>> = {
+  2: 1,
+  256: 1,
+  4: 2,
+  512: 2,
+  8: 4,
+  16: 4,
+  64: 8,
+};
+
 export function niftiVolumeToDataPrior(
   buffer: ArrayBuffer,
   options: { statThreshold?: number; rho?: number; length_mm?: number | null; title?: string } = {},
@@ -461,7 +473,10 @@ export function niftiVolumeToDataPrior(
   if (nt > 1) {
     throw new Error(`检测到4D多帧NIfTI图像（共${nt}帧），请导入单帧3D统计检验图（t/Z图）`);
   }
-  const bytesPerVox = Math.max(1, Math.floor(hdr.bitpix / 8));
+  const bytesPerVox = NIFTI_DATATYPE_BYTES[hdr.datatype];
+  if (!bytesPerVox) {
+    throw new Error(`暂不支持该NIfTI体素数据类型（datatype=${hdr.datatype}），请导出为FLOAT32或INT16统计图`);
+  }
   const neededBytes = hdr.voxOffset + nx * ny * nz * bytesPerVox;
   if (buffer.byteLength < neededBytes) {
     throw new Error('NIfTI体素数据不完整或文件已截断');

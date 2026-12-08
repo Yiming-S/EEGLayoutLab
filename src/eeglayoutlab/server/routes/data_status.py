@@ -39,9 +39,11 @@ def _prefix_has_simnibs(prefix: Path) -> bool:
 
 def has_direct_fem(root: str, native_python: Optional[str] = None) -> bool:
     """Fast filesystem check for ``simnibs`` in the native worker environment (zero subprocess or MPI init)."""
-    managed_native = Path(native_python_path(root))
-    if managed_native.exists() and _prefix_has_simnibs(managed_native.parent.parent):
-        return True
+    if native_python is None:
+        managed_native = Path(native_python_path(root))
+        if managed_native.exists() and (_prefix_has_simnibs(managed_native.parent)
+                                        or _prefix_has_simnibs(managed_native.parent.parent)):
+            return True
 
     target = native_python or runtime_config(root).native_python
     resolved = target if os.path.isabs(target) else (shutil.which(target) or '')
@@ -50,7 +52,7 @@ def has_direct_fem(root: str, native_python: Optional[str] = None) -> bool:
 
     exe_dir = Path(resolved).parent
     prefix = exe_dir.parent
-    if _prefix_has_simnibs(prefix):
+    if _prefix_has_simnibs(exe_dir) or _prefix_has_simnibs(prefix):
         return True
 
     # Handle virtual environments created from a SimNIBS runtime with include-system-site-packages = true.

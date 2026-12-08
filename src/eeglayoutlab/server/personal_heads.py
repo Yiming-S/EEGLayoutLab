@@ -799,7 +799,8 @@ class PersonalHeadService:
                      body: AsyncIterator[bytes]) -> dict:
         async with self._lock:
             folder, _ = await self._draft(id)
-            if content_type != 'application/octet-stream':
+            media_type = (content_type or '').split(';', 1)[0].strip().lower()
+            if media_type != 'application/octet-stream':
                 raise PersonalHeadError(U1, 415)
             declared = headers.get('content-length')
             if declared is None or not _LENGTH.fullmatch(declared.strip()):

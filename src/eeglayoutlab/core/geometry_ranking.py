@@ -74,20 +74,25 @@ def rank_layouts(items: Sequence[dict[str, Any]], targets: Optional[Sequence[Seq
     the reasons. The items are not changed.
     """
     reference = [list(point) for point in (targets if targets is not None else reference_targets(root))]
+    if not reference:
+        raise ValueError('coverage distance needs at least one target')
     reference_key = coordinate_key(reference)
-    seen_ids: dict[Any, int] = {}
+    seen_ids: dict[str, int] = {}
     for item in items:
-        seen_ids[item.get('id')] = seen_ids.get(item.get('id'), 0) + 1
+        raw_id = item.get('id')
+        key_id = raw_id if isinstance(raw_id, str) else ''
+        seen_ids[key_id] = seen_ids.get(key_id, 0) + 1
     excluded: list[dict[str, Any]] = []
     candidates: list[dict[str, Any]] = []
     for item in items:
-        identifier = item.get('id')
+        raw_id = item.get('id')
+        identifier = raw_id if isinstance(raw_id, str) else ''
 
-        def exclude(reason: str, identifier: Any = identifier) -> None:
+        def exclude(reason: str, identifier: str = identifier) -> None:
             excluded.append({'id': identifier, 'reason': reason})
 
-        if seen_ids[identifier] > 1:
-            exclude('duplicate_record_id')
+        if not identifier or seen_ids[identifier] > 1:
+            exclude('duplicate_record_id' if identifier else 'invalid_record_id')
             continue
         if item.get('xyz_mm') is None:
             exclude('missing_coordinates')
