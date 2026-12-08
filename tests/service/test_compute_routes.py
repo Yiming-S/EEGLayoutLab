@@ -103,6 +103,7 @@ LOOKUP = '/api/local-compute/lookup'
 JOBS = '/api/local-compute/jobs'
 UNKNOWN_ID = '00000000-0000-4000-8000-000000000000'
 LOCK = 'results/v2/.eeglayoutlab-execution.lock'
+EVALUATE_LOCK = 'results/v2/.eeglayoutlab-execution-evaluate.lock'
 CSRF_REFUSAL = '会话已更新，请刷新页面后重新计算'
 
 
@@ -259,7 +260,7 @@ def test_a_task_waiting_for_another_workspace_stays_queued_and_its_queue_file_un
             status = json_body(b.get('/api/community/status'))
             assert (status['queued_tasks'], status['running_tasks'], status['recovery_blocked']) == (1, 0, False)
             time.sleep(0.01)
-        assert app.compute.slot.contended and app.compute.radius.jobs == {}
+        assert app.compute.slots['search'].contended and app.compute.radius.jobs == {}
         assert a.post(f'{JOBS}/{held["id"]}/cancel').status_code == 202
         assert poll(a, held['id'])['status'] == 'cancelled'
         assert poll(b, waiting['id'])['status'] == 'no_layout'
@@ -349,36 +350,40 @@ def test_the_pending_bound_answers_queue_limited(site):
     assert sum(task['status'] == 'queued' for task in tasks) == 49
 
 
-def test_the_services_share_one_record_store_and_one_execution_slot(site):
+def test_the_services_share_one_record_store_and_the_two_lanes_execution_slots(site):
     """check-service-storage.mjs:12 with the queue: the workspace queue (in ``W/.eeglayoutlab``), the radius search
-    and the library share one execution slot, with the installation lock, and one record store; ``--cache-only``
-    pauses that slot, so a new submit is refused with Node's maintenance answer and the queue file is still written.
-    Node's custom queue directory is dropped (R6)."""
+    and the library share one record store; the queue holds the two lanes' execution slots, each with its
+    installation lock, the radius search the search lane's and the other kinds the evaluation lane's (Node had one
+    slot); ``--cache-only`` pauses both, so a new submit is refused with Node's maintenance answer and the queue file is
+    still written. Node's custom queue directory is dropped (R6)."""
     root, workspace, _ = site
     with serving(root, workspace, cache_only=True) as (app, client):
         compute = app.compute
+        search, evaluate = compute.slots['search'], compute.slots['evaluate']
         assert Path(compute.queue.path) == workspace / '.eeglayoutlab/queue.json'
-        assert compute.queue.slot is compute.slot and compute.radius.execution_slot is compute.slot
-        assert Path(compute.slot.lock.path) == root / LOCK
+        assert compute.queue.slots == compute.slots and compute.radius.execution_slot is search
+        assert (search.partner, evaluate.partner) == (evaluate, search)
+        assert Path(search.lock.path) == root / LOCK and Path(evaluate.lock.path) == root / EVALUATE_LOCK
         # The library routes' runtime is what the services were built with (app._api); its library reads the
         # records through the radius search's store.
         library = compute.runtime.__self__.library()
         assert library.radius is compute.radius and library.store is compute.radius.store
         # The coordinate evaluation runs under the same slot into the same store; its names go to W.
-        assert compute.design.execution_slot is compute.slot and compute.design.store is compute.radius.store
+        assert compute.design.execution_slot is evaluate and compute.design.store is compute.radius.store
         assert compute.queue.annotations is compute.annotations
         # So does signal reception, which reads its layouts through the library routes' library: v2 and the
         # catalog under the native interpreter, v1 under the radius search's.
         reception = compute.reception
-        assert reception.execution_slot is compute.slot and reception.store is compute.radius.store
+        assert reception.execution_slot is evaluate and reception.store is compute.radius.store
         assert reception.library.factory() is library
         runtime = compute.runtime()
         assert (reception.python, reception.compute_python) == (runtime.native_python, runtime.python)
         assert compute.queue.adapters['source-reception'].service is reception
-        assert compute.slot.paused and not compute.slot.busy
+        assert compute.editor.execution_slot is evaluate
+        assert all(slot.paused and not slot.busy for slot in (search, evaluate))
         assert error(post(client, JOBS, REQUESTS['done'])) == (503, MAINTENANCE, 'service_unavailable')
         assert queue_file(workspace)['schema'] == 'eeglayoutlab-queue/1'
-    assert not (root / LOCK).exists()
+    assert not (root / LOCK).exists() and not (root / EVALUATE_LOCK).exists()
 
 
 def test_stop_soon_stops_the_running_worker_while_the_service_still_answers(site):
@@ -1171,7 +1176,7 @@ def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_reco
             assert json_body(post(client, EDITOR_LOOKUP, request))['job']['id'] == receipt['id']
         assert len(queue_file(workspace)['tasks']) == 2
         assert json_body(client.get(f'{EDITOR}/health'))['active_job'] is None
-    assert not (root / LOCK).exists() or app.compute.slot.available()
+    assert all(not Path(slot.lock.path).exists() or slot.available() for slot in app.compute.slots.values())
 
 
 def test_a_stored_edit_is_one_cached_receipt_and_the_catalogs_list_parents_and_evaluations(editor_site):
@@ -1212,9 +1217,10 @@ def test_a_stored_edit_is_one_cached_receipt_and_the_catalogs_list_parents_and_e
 
 
 def test_the_editor_shares_the_queue_and_the_slot_with_the_coordinate_evaluation_and_the_radius_search(editor_site):
-    """check-electrode-editor.mjs:68 over HTTP: the editor runs under the slot and into the record store of the
-    other kinds, reading its parents from a library on the radius search; while an edit runs, an identical edit joins
-    it and a coordinate evaluation and a radius search wait in the queue, in order; once the edit is cancelled
+    """check-electrode-editor.mjs:68 over HTTP: the editor runs under the coordinate evaluation's slot (the
+    evaluation lane) and into the record store of the other kinds, reading its parents from a library on the radius
+    search; while an edit runs, an identical edit joins it and a coordinate evaluation and a radius search wait in the
+    queue, each first in its lane, the search because memory is short (``squeezed``); once the edit is cancelled
     (``计算已停止``, nothing stored) the evaluation runs, then the search."""
     from eeglayoutlab.jobs.library import Library
     from eeglayoutlab.jobs.queue import group_alive
@@ -1223,7 +1229,8 @@ def test_the_editor_shares_the_queue_and_the_slot_with_the_coordinate_evaluation
     r = built['requests']
     with serving(root, workspace) as (app, client):
         compute = app.compute
-        assert compute.editor.execution_slot is compute.slot and compute.design.execution_slot is compute.slot
+        evaluate = compute.slots['evaluate']
+        assert compute.editor.execution_slot is evaluate and compute.design.execution_slot is evaluate
         assert compute.editor.store is compute.radius.store
         held = submit_edit(client, r['hold'])['job']
         wait_for(lambda: poll_edit(client, held['id'], ('running',))['progress'] == 0.25)
@@ -1233,15 +1240,16 @@ def test_the_editor_shares_the_queue_and_the_slot_with_the_coordinate_evaluation
         assert joined['hit'] is True and joined['job']['id'] == held['id']
         design = submit_design(client, DESIGN_REQUESTS['done'])['job']
         radius = json_body(post(client, JOBS, REQUESTS['crash']))['job']
-        assert [(job['status'], job['queue_position']) for job in (design, radius)] == [('queued', 1), ('queued', 2)]
+        assert [(job['status'], job['queue_position']) for job in (design, radius)] == [('queued', 1), ('queued', 1)]
         assert json_body(client.get(f'{EDITOR}/health'))['active_job']['id'] == held['id']
         assert json_body(client.get('/api/design-evaluation/health'))['active_job']['id'] == design['id']
         status = json_body(client.get('/api/community/status'))
         assert (status['queued_tasks'], status['running_tasks']) == (2, 1)
         pid = compute.editor.active_pid()
-        assert pid and group_alive(pid) and compute.slot.busy
+        assert pid and group_alive(pid) and evaluate.busy
         time.sleep(0.3)
         assert poll(client, design['id'], ('queued',), kind='design-evaluation')['status'] == 'queued'
+        assert poll(client, radius['id'], ('queued',))['status'] == 'queued' and compute.slots['search'].squeezed
         cancelled = json_body(post(client, f'{EDITOR_JOBS_PATH}/{held["id"]}/cancel'))['job']
         assert cancelled['status'] in ('cancelling', 'cancelled')
         stopped = poll_edit(client, held['id'], ('cancelled',))
@@ -1250,6 +1258,27 @@ def test_the_editor_shares_the_queue_and_the_slot_with_the_coordinate_evaluation
         assert poll(client, design['id'], kind='design-evaluation')['status'] == 'completed'
         assert poll(client, radius['id'])['status'] == 'failed'
     assert not (root / EDITOR_JOBS / editor_key(root, r['hold']) / 'cache.json').exists()
+
+
+def test_with_memory_to_spare_a_radius_search_runs_while_an_edit_computes(editor_site):
+    """The two lanes over HTTP: an edit holds the evaluation lane, and with memory to spare a radius search starts in
+    the search lane and ends while the edit still runs."""
+    from eeglayoutlab.jobs.queue import group_alive
+
+    built, root, workspace = editor_site
+    r = built['requests']
+    with serving(root, workspace, memory=lambda: 64 << 30) as (app, client):
+        compute = app.compute
+        held = submit_edit(client, r['hold'])['job']
+        wait_for(lambda: poll_edit(client, held['id'], ('running',))['progress'] == 0.25)
+        pid = compute.editor.active_pid()
+        radius = json_body(post(client, JOBS, REQUESTS['crash']))['job']
+        assert poll(client, radius['id'])['status'] == 'failed'
+        assert poll_edit(client, held['id'], ('running',))['status'] == 'running' and group_alive(pid)
+        assert not compute.slots['search'].squeezed
+        json_body(post(client, f'{EDITOR_JOBS_PATH}/{held["id"]}/cancel'))
+        assert poll_edit(client, held['id'], ('cancelled',))['message'] == '计算已停止'
+        wait_for(lambda: not group_alive(pid))
 
 
 def test_a_parent_the_editor_refuses_is_a_400_with_nodes_message_and_nothing_is_queued(editor_site):

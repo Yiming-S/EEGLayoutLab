@@ -3005,8 +3005,8 @@ note = "live-script helper (plan 0005, slice 1)"
 
 [sites."check-service-storage.mjs::service factory shares one record store and honors a paused custom queue directory"]
 disposition = "P"
-target = "tests/service/test_compute_routes.py::test_the_services_share_one_record_store_and_one_execution_slot"
-note = "one record store and execution slot, the queue in W/.eeglayoutlab, --cache-only in place of the paused start; the custom queue directory is dropped (R6); the store's writes in test_storage.py::test_the_service_shares_one_record_store"
+target = "tests/service/test_compute_routes.py::test_the_services_share_one_record_store_and_the_two_lanes_execution_slots"
+note = "one record store; two lanes' execution slots where Node has one; the queue in W/.eeglayoutlab, --cache-only in place of the paused start; the custom queue directory is dropped (R6); the store's writes in test_storage.py::test_the_service_shares_one_record_store"
 
 [sites."check-service-storage.mjs::native services preserve managed interpreter precedence over radius overrides"]
 disposition = "P"

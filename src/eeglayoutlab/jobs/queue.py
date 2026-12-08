@@ -72,6 +72,15 @@ pending tasks stays (429). Deliberate differences:
   queued or running joins that task, whose limit stands. A radius job the time limit cut ends with
   ``kinds.DEADLINE_MESSAGE`` and is never published, so its receipt is not reused as the cached receipt of its key, and
   once its job is gone its view is ``failed`` with ``VIEW_DEADLINE_UNSAVED``.
+- Two lanes (no Node counterpart): built with a dict of slots by lane (``slot.lane_slots``), each kind runs in its
+  lane (``slot.KIND_LANES``: the radius search in ``search``; the coordinate evaluation, the editor and signal
+  reception in ``evaluate``), one receipt per lane at a time, so a search and an evaluation can compute together.
+  Dispatch takes the oldest queued receipt when its lane is free, else the oldest receipt of another free lane: a
+  receipt overtakes only older receipts whose lane is running something, so each lane keeps its FIFO. A lane's permit
+  is also unavailable while the other lane computes and memory is short (``ExecutionSlot.squeezed``); its receipt
+  then waits as for another workspace's lock. ``running_tasks`` counts the lanes running a receipt, and a queued
+  receipt's ``queue_position`` counts only the queued receipts of its lane. With one slot (or none) there is one
+  lane, and dispatch is Node's.
 """
 from __future__ import annotations
 
@@ -95,6 +104,7 @@ from . import nodepath, records
 from .annotations import ANNOTATION_LIMITS
 from .identity import UNDEFINED, js_truthy
 from .kinds import DEADLINE_MESSAGE, RUN_MEMBERS, Adapter, deadline_flagged, resolve
+from .slot import KIND_LANES
 
 __all__ = [
     'QUEUE_FILE', 'QUEUE_SCHEMA', 'STATUSES', 'PENDING', 'RECEIPT_LIMITS', 'MAX_QUEUED', 'STATS_JOBS',
@@ -463,7 +473,9 @@ class WorkspaceQueue:
     process out, as Node's ``worker.lock`` did).
 
     ``adapters`` maps each kind to a ``jobs.kinds.Adapter``. ``slot`` is the workspace's ``jobs.slot.ExecutionSlot``
-    (its ``busy`` and ``paused`` gate dispatch, as in Node, and so does its ``available()``, the installation lock).
+    (its ``busy`` and ``paused`` gate dispatch, as in Node, and so does its ``available()``, the installation lock),
+    or a dict of slots by lane (``jobs.slot.lane_slots``), each gating its lane's kinds (``lanes`` maps each kind to
+    its lane, by default ``jobs.slot.KIND_LANES``).
     ``annotations`` stores electrode-name variants:
     ``identity(prepared)`` (a dict with ``id``), ``read(id, key)`` and ``create(prepared)``, each for the local user
     and possibly async. ``now`` gives milliseconds since the epoch (``Date.now``). ``boot_id`` gives the kernel's
@@ -473,13 +485,20 @@ class WorkspaceQueue:
     """
 
     def __init__(self, directory: str, adapters: dict[str, Adapter], *, slot: Any = None, annotations: Any = None,
-                 now: Optional[Callable[[], float]] = None, max_queued: int = MAX_QUEUED,
+                 lanes: Optional[dict[str, str]] = None, now: Optional[Callable[[], float]] = None,
+                 max_queued: int = MAX_QUEUED,
                  receipt_limits: Optional[dict] = None, cache_only: bool = False, clear_interrupted: bool = False,
                  boot_id: Callable[[], Optional[str]] = boot_id, retry_seconds: float = RETRY_SECONDS):
         self.directory = nodepath.resolve(directory)
         self.path = nodepath.join(self.directory, QUEUE_FILE)
         self.adapters = adapters
         self.slot = slot
+        # One lane of every kind with one slot (or none), as in Node; or, with a dict of slots by lane, each kind in
+        # its lane (``lanes``, by default ``slot.KIND_LANES``).
+        self.slots: dict[str, Any] = dict(slot) if isinstance(slot, dict) else {'all': slot}
+        self.kind_lanes: dict[str, str] = {}
+        if isinstance(slot, dict):
+            self.kind_lanes = dict(lanes if lanes is not None else KIND_LANES)
         self.annotations = annotations
         self.now = now or (lambda: time.time() * 1000)
         self.max_queued = max_queued
@@ -494,11 +513,11 @@ class WorkspaceQueue:
         self.persist_failed = False
         self.unsaved: Optional[BaseException] = None
         self.boot = boot_id()
-        self.active_id: Optional[str] = None
+        self.running_ids: dict[str, str] = {}  # the receipt each lane is running, by lane
         self.blocked_pids: list[int] = []
         self.unconfirmed = False
-        self._launching: Optional[str] = None
-        self._stopped_launch: Optional[str] = None  # the launch in flight when scheduling stopped
+        self._launching: set[str] = set()
+        self._stopped_launch: set[str] = set()  # the launches in flight when scheduling stopped
         self._lock = asyncio.Lock()
         self._outcomes: dict[str, dict] = {}
         self._texts: dict[bytes, bytes] = {}  # a receipt's UTF-8 text by its pickle bytes, as of the last write
@@ -509,8 +528,10 @@ class WorkspaceQueue:
             os.makedirs(self.directory, mode=0o700, exist_ok=True)
         except OSError as error:
             raise QueueStateError(f'Cannot create the queue directory {self.directory}: {error.strerror}.') from error
-        if cache_only and slot is not None:
-            slot.pause()
+        if cache_only:
+            for lane_slot in self.slots.values():
+                if lane_slot is not None:
+                    lane_slot.pause()
         sequence, tasks, booted = self._load()
         self.sequence, self.tasks = sequence, tasks
         self._restart(booted, clear_interrupted)
@@ -612,7 +633,7 @@ class WorkspaceQueue:
         changed = 0
         blocked = set(self.blocked_pids)
         for task in self.tasks:
-            if task['id'] in (self._launching, self.active_id):
+            if task['id'] in self._launching or task['id'] in self.running_ids.values():
                 continue
             if task.get('starting') and not task.get('worker_pid'):
                 del task['starting']
@@ -795,16 +816,36 @@ class WorkspaceQueue:
             raise QueueError(UNKNOWN_ENDPOINT, 404)
         return adapter
 
-    def _busy(self) -> bool:
-        return any(adapter.busy() for adapter in self.adapters.values())
+    @property
+    def active_id(self) -> Optional[str]:
+        """The receipt running in the first lane that runs one (Node's single ``activeId``)."""
+        return next(iter(self.running_ids.values()), None)
 
-    def _held(self) -> bool:
-        return self.slot is not None and (self.slot.paused or self.slot.busy)
+    def lane(self, kind: str) -> str:
+        """The lane of a kind: its own with lane slots, else the one lane."""
+        return self.kind_lanes.get(kind, next(iter(self.slots)))
 
-    def _contended(self) -> bool:
-        """Another process holds the installation's execution lock (``ExecutionSlot.available``, a probe that takes
-        nothing). Raises what ``InstallationLock.try_acquire`` raises."""
-        return self.slot is not None and not self.slot.available()
+    def _busy(self, lane: Optional[str] = None) -> bool:
+        """A service of the lane (any lane when ``None``) has an active job or a submit in progress."""
+        return any(adapter.busy() for kind, adapter in self.adapters.items() if lane is None or self.lane(kind) == lane)
+
+    def _held(self, lane: str) -> bool:
+        slot = self.slots.get(lane)
+        return slot is not None and (slot.paused or slot.busy)
+
+    def _contended(self, lane: str) -> bool:
+        """The lane's permit is not available, though no job of this queue holds it: another process holds its
+        installation lock, or the other lane computes while memory is short (``ExecutionSlot.available``, a probe that
+        takes nothing). Raises what ``InstallationLock.try_acquire`` raises."""
+        slot = self.slots.get(lane)
+        return slot is not None and not slot.available()
+
+    def _paused(self) -> bool:
+        return any(slot is not None and slot.paused for slot in self.slots.values())
+
+    def _free(self, lane: str) -> bool:
+        """No receipt runs in the lane and nothing of the lane holds its permit."""
+        return lane not in self.running_ids and not self._held(lane) and not self._busy(lane)
 
     def own(self, id: Any, kind: Optional[str] = None) -> dict:
         """``own(id, visitor, kind)``: the receipt, or 404 with Node's message."""
@@ -835,7 +876,9 @@ class WorkspaceQueue:
                 missing = VIEW_DEADLINE_UNSAVED if task.get('message') == DEADLINE_MESSAGE else VIEW_CACHE_MISSING
                 return {**task_view(task), 'status': 'failed', 'message': missing, 'result': None}
             value = cached['job']
-        position = (sum(1 for item in self.tasks if item['status'] == 'queued' and item['sequence'] <= task['sequence'])
+        lane = self.lane(task['kind'])
+        position = (sum(1 for item in self.tasks if item['status'] == 'queued' and item['sequence'] <= task['sequence']
+                        and self.lane(item['kind']) == lane)
                     if task['status'] == 'queued' else 0)
         combined = {**value, **task_view(task)}
         progress = value.get('progress')
@@ -887,8 +930,8 @@ class WorkspaceQueue:
         still run."""
         guarded = (self.unconfirmed or any(group_alive(pid) for pid in self.blocked_pids)
                    or any(task.get('starting') or group_alive(task.get('worker_pid')) for task in self.tasks))
-        drained = (self.cache_only and not self.disposed and not self.failure and not self.active_id and not guarded
-                   and not (self.slot is not None and self.slot.busy) and not self._busy())
+        drained = (self.cache_only and not self.disposed and not self.failure and not self.running_ids and not guarded
+                   and not any(slot is not None and slot.busy for slot in self.slots.values()) and not self._busy())
         return {'maintenance': self.cache_only, 'drained': bool(drained)}
 
     async def stats(self) -> dict:
@@ -897,7 +940,7 @@ class WorkspaceQueue:
         jobs = self.tasks[-STATS_JOBS:][::-1]
         status = {
             'queued_tasks': sum(1 for task in self.tasks if task['status'] == 'queued'),
-            'running_tasks': 1 if self.active_id or self.blocked_pids else 0,
+            'running_tasks': max(len(self.running_ids), 1 if self.blocked_pids else 0),
             'available': not self.failure and not self.disposed and not self.stopping,
             'resource_blocked': False,
             'recovery_blocked': bool(self.blocked_pids) or self.unconfirmed,
@@ -1054,7 +1097,7 @@ class WorkspaceQueue:
             annotation = await self._annotation_for(prepared, None, lambda: accept(prepared))
             accept(prepared)
             self._check_open()
-            if self.cache_only or (self.slot is not None and self.slot.paused):
+            if self.cache_only or self._paused():
                 raise QueueError(MAINTENANCE, 503, admission_rejected=True)
             sequence = self.sequence
             task = self._receipt(kind, prepared, 'queued')
@@ -1118,12 +1161,12 @@ class WorkspaceQueue:
         if self.blocked_pids or self.unconfirmed:
             return False
         changed = False
-        if self.active_id is not None:
-            task = self._find(self.active_id)
+        for lane, id in list(self.running_ids.items()):
+            task = self._find(id)
             adapter = self.adapters.get(task['kind']) if task is not None else None
             # Services clear active only after result validation and durable record writes.
             if adapter is not None and adapter.busy():
-                return False
+                continue
             if task is not None:
                 backend = task.get('backend_id')
                 worker = self._outcomes.pop(backend, None) if backend else None
@@ -1143,58 +1186,85 @@ class WorkspaceQueue:
                 task['cached'] = js_truthy(_get(worker, 'cached'))
                 task.pop('worker_pid', None)
                 task.pop('starting', None)
-            self.active_id = None
+            del self.running_ids[lane]
             self._persist()
             changed = True
-        if self.cache_only or self._held() or self._busy():
+        if self.cache_only:
             return changed
-        next_task = next((task for task in self.tasks if task['status'] == 'queued'), None)
+        next_task = self._next_task()
         if next_task is None:
             return changed
+        return await self._launch(next_task) or changed
+
+    def _next_task(self) -> Optional[dict]:
+        """The queued receipt to dispatch: the oldest one when its lane is free, else the oldest receipt of another lane
+        that is free. A receipt overtakes only older receipts whose lane is running something; with one lane this is
+        Node's FIFO."""
+        queued = (task for task in self.tasks if task['status'] == 'queued')
+        oldest = next(queued, None)
+        if oldest is None:
+            return None
+        lane = self.lane(oldest['kind'])
+        if self._free(lane):
+            return oldest
+        seen = {lane}
+        for task in queued:
+            other = self.lane(task['kind'])
+            if other not in seen:
+                if self._free(other):
+                    return task
+                seen.add(other)
+        return None
+
+    async def _launch(self, next_task: dict) -> bool:
+        """Dispatch one queued receipt in its lane; whether a receipt changed."""
+        lane = self.lane(next_task['kind'])
         adapter = self.adapters.get(next_task['kind'])
         try:
-            # Another workspace of the installation computing holds the permit, as Node's busy slot does: the task
-            # waits in its place without being prepared or written, and the dispatcher looks again on its timer. A
-            # lock that cannot be used raises again at the second probe, after the key check (Node's order).
+            # The lane's permit held by another workspace of the installation, as Node's busy slot, or kept from this
+            # lane while the other computes and memory is short: the task waits in its place without being prepared or
+            # written, and the dispatcher looks again on its timer. A lock that cannot be used raises again at the
+            # second probe, after the key check (Node's order).
             try:
-                waiting = self._contended()
+                waiting = self._contended(lane)
             except Exception:  # noqa: BLE001 - raised again below
                 waiting = False
             if waiting:
-                return changed
+                return False
             if adapter is None:
                 raise TypeError(f'No adapter for {next_task["kind"]}')
             prepared = await adapter.prepare(next_task['request'])
-            if self.disposed or self.stopping or self.failure or self.cache_only or self._held() or self._busy():
-                return changed
+            if self.disposed or self.stopping or self.failure or self.cache_only or not self._free(lane):
+                return False
             if prepared['key'] != next_task['key']:
                 raise _Failure(DISPATCH_KEY_CHANGED)
             if js_truthy(next_task.get('run')):
                 # Batch 3: the stored request has no run options; the receipt's run goes with it to the service.
                 prepared['run'] = dict(next_task['run'])
-            if self._contended():
-                return changed
+            if self._contended(lane):
+                return False
             # Persist the spawn intent before launching a subprocess.
             next_task['status'] = 'running'
             next_task['starting'] = True
-            self.active_id = next_task['id']
+            self.running_ids[lane] = next_task['id']
             self._persist()
-            self._launching = next_task['id']
+            self._launching.add(next_task['id'])
             try:
                 started = await adapter.start(prepared)
             finally:
-                self._launching = None
+                self._launching.discard(next_task['id'])
             if self.disposed:
                 return True
             if js_truthy(started.get('busy')):
-                # The slot was taken (or paused, or the installation lock taken by another workspace) during the
-                # service's preparation: nothing was launched, so the receipt keeps its place and loses its intent.
+                # The slot was taken (or paused, or the installation lock taken by another workspace, or the other
+                # lane started and memory is short) during the service's preparation: nothing was launched, so the
+                # receipt keeps its place and loses its intent.
                 next_task['status'] = 'queued'
                 for name in ('starting', 'worker_pid', 'backend_id'):
                     next_task.pop(name, None)
-                self.active_id = None
+                self.running_ids.pop(lane, None)
                 self._persist()
-                return changed
+                return False
             job = started.get('job')
             if not js_truthy(job):
                 raise _Failure(START_WITHOUT_JOB)
@@ -1212,11 +1282,11 @@ class WorkspaceQueue:
             return True
         except Exception as error:
             if self.disposed or self.stopping:
-                return changed
+                return False
             next_task['status'] = 'failed'
             next_task['message'] = public_message(error)
             next_task['finished_at'] = iso(self.now())
-            self.active_id = None
+            self.running_ids.pop(lane, None)
             self._persist()
             return True
 
@@ -1242,7 +1312,7 @@ class WorkspaceQueue:
             return self.persist_failed
         if self.unconfirmed:
             return False
-        return bool(self.blocked_pids or self.active_id
+        return bool(self.blocked_pids or self.running_ids
                     or (not self.cache_only and any(task['status'] == 'queued' for task in self.tasks)))
 
     async def _dispatch(self) -> None:
@@ -1267,7 +1337,7 @@ class WorkspaceQueue:
         """``stopScheduling()``: no new dispatch or admission; a start already running is still recorded. The launch
         in flight at the first call is kept for ``dispose``."""
         if not self.stopping:
-            self._stopped_launch = self._launching
+            self._stopped_launch = set(self._launching)
         self.stopping = True
         if self._wakeup is not None:
             self._wakeup.set()
@@ -1284,12 +1354,12 @@ class WorkspaceQueue:
             return
         self.stop_scheduling()
         self.disposed = True
-        launch = self._launching or self._stopped_launch
-        launching = self._find(launch) if launch is not None else None
-        if launching is not None and launching.get('starting') and not launching.get('worker_pid'):
-            launching['status'] = 'queued'
-            launching.pop('starting', None)
-            launching.pop('backend_id', None)
+        for launch in self._launching | self._stopped_launch:
+            launching = self._find(launch)
+            if launching is not None and launching.get('starting') and not launching.get('worker_pid'):
+                launching['status'] = 'queued'
+                launching.pop('starting', None)
+                launching.pop('backend_id', None)
         try:
             self._persist()
         except Exception as error:  # noqa: BLE001 - logged by _persist; the next start applies the restart rules

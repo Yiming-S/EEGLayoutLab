@@ -66,8 +66,11 @@ too), all on the radius search's record store, as Node's ``DesignEvaluationServi
 ``SourceReceptionService`` use their queue's; the workspace queue (``jobs.queue.WorkspaceQueue`` in
 ``W/.eeglayoutlab``) over the four kinds (``jobs.kinds``) with the workspace's electrode-name annotations
 (``jobs.annotations.ElectrodeAnnotations.local``: written to ``W/annotations/electrode-names``, read from there, then
-from Node's ``R/results/v2/design_evaluation_jobs/electrode_annotations``); and the execution slot the services
-share, with the installation lock on ``R/results/v2``, so one worker of any kind runs at a time. The application's
+from Node's ``R/results/v2/design_evaluation_jobs/electrode_annotations``); and the two lanes' execution slots
+(``jobs.slot.lane_slots``), each with its installation lock in ``R/results/v2``: the radius search computes in one,
+the coordinate evaluation, the editor and signal reception in the other, one worker per lane at a time, and a lane
+starts while the other computes only with ``CONCURRENT_MEMORY_BYTES`` of memory available (Node had one slot, so one
+worker of any kind at a time). The application's
 lifespan starts it (the queue's restart rules, ``recover()`` and its dispatcher) and closes it (Node's ``dispose``:
 no new dispatch, the running worker stopped with ``server_restart`` or ``restart`` and awaited, the queue written
 once more, the runtime inspectors and catalog runs stopped). Every kind of an application whose lifespan never ran
@@ -175,7 +178,9 @@ class ComputeHost:
     ``radius_sweeps.SweepService`` (plan 0005 slice 11: its poll, retry, clock, identifiers and limits);
     ``personal_head_options`` to ``personal_heads.PersonalHeadService`` (plan 0005 slice 14: its probes, commands,
     lock path, clock, identifiers, limits and intervals). The coordinate evaluation reads the workspace's personal
-    heads through ``jobs.personal_heads.PersonalHeadDirectory`` (unless ``design_options`` gives one).
+    heads through ``jobs.personal_heads.PersonalHeadDirectory`` (unless ``design_options`` gives one). ``memory``
+    gives the bytes of available memory the lanes' slots read (``jobs.personal_heads.available_memory`` unless set;
+    the tests set it, so whether the lanes overlap does not depend on the machine).
     ``failure`` is the message of a start that failed, or of the queue's last write at shutdown when it failed; the
     command line reports it and exits 1, as Node's host does when its ``dispose`` throws (start.mjs)."""
 
@@ -192,7 +197,8 @@ class ComputeHost:
         self.project_options: dict[str, Any] = {}
         self.sweep_options: dict[str, Any] = {}
         self.personal_head_options: dict[str, Any] = {}
-        self.slot: Optional[ExecutionSlot] = None
+        self.memory: Optional[Callable[[], Optional[int]]] = None
+        self.slots: Optional[dict[str, ExecutionSlot]] = None
         self.radius: Optional[RadiusJobs] = None
         self.design: Optional[DesignJobs] = None
         self.editor: Optional[EditorJobs] = None
@@ -236,51 +242,52 @@ class ComputeHost:
 
         return nodepath.join(nodepath.resolve(self.config.user.workspace), PROJECTS)
 
-    def _build(self) -> tuple['ExecutionSlot', 'RadiusJobs', 'DesignJobs', 'EditorJobs', 'ReceptionJobs',
+    def _build(self) -> tuple[dict[str, 'ExecutionSlot'], 'RadiusJobs', 'DesignJobs', 'EditorJobs', 'ReceptionJobs',
                               'ElectrodeAnnotations', 'WorkspaceQueue']:
         from ...jobs.annotations import WORKSPACE_ANNOTATIONS, ElectrodeAnnotations
         from ...jobs.design import DesignJobs
         from ...jobs.editor import EditorJobs
         from ...jobs.kinds import community_adapters
         from ...jobs.library import Library
-        from ...jobs.personal_heads import PersonalHeadDirectory
+        from ...jobs.personal_heads import PersonalHeadDirectory, available_memory
         from ...jobs.queue import WorkspaceQueue
         from ...jobs.radius import RadiusJobs
         from ...jobs.reception import ReceptionJobs
         from ...jobs.runtime import runtime_config
-        from ...jobs.slot import ExecutionSlot, InstallationLock
+        from ...jobs.slot import lane_slots
 
         runtime = self.runtime() if self.runtime is not None else runtime_config(self.config.root)
-        slot = ExecutionSlot(InstallationLock(runtime.repository_root))
+        slots = lane_slots(runtime.repository_root, self.memory if self.memory is not None else available_memory)
+        search, evaluate = slots['search'], slots['evaluate']
         # Plan 0005 slices 14 and 15: the workspace's personal heads, for the coordinate evaluation and the search on
         # another head (run by the native interpreter).
         heads = PersonalHeadDirectory(self.config.user.workspace)
-        radius = RadiusJobs(runtime.repository_root, runtime.python, execution_slot=slot,
+        radius = RadiusJobs(runtime.repository_root, runtime.python, execution_slot=search,
                             token=self.config.tokens.csrf,
                             **{'native_python': runtime.native_python, 'personal_heads': heads, **self.radius_options})
-        # Node's DesignEvaluationService and ElectrodeEditorService: the queue's root, record store and slot, and the
-        # native interpreter.
-        design = DesignJobs(runtime.repository_root, runtime.native_python, execution_slot=slot, store=radius.store,
+        # Node's DesignEvaluationService and ElectrodeEditorService: the queue's root and record store, the evaluation
+        # lane's slot, and the native interpreter.
+        design = DesignJobs(runtime.repository_root, runtime.native_python, execution_slot=evaluate, store=radius.store,
                             **{'personal_heads': heads, **self.design_options})
         # The library reads the same two directories (routes.library).
         workspace_annotations = nodepath.join(self.config.user.workspace, *WORKSPACE_ANNOTATIONS)
         # The library routes' library (create_app), else one of its own; either is built when first needed.
         library = self.library if self.library is not None else (
             lambda: Library(runtime.repository_root, runtime, workspace_annotations, radius=radius))
-        editor = EditorJobs(runtime.repository_root, runtime.native_python, library, execution_slot=slot,
+        editor = EditorJobs(runtime.repository_root, runtime.native_python, library, execution_slot=evaluate,
                             store=radius.store, **self.editor_options)
         # Node's SourceReceptionService: v2 runs under the native interpreter, v1 under the radius search's
         # (queue.python); one runtime-digest memo per service.
         reception = ReceptionJobs(runtime.repository_root, runtime.native_python, _Library(library),
-                                  compute_python=runtime.python, execution_slot=slot, store=radius.store,
+                                  compute_python=runtime.python, execution_slot=evaluate, store=radius.store,
                                   **self.reception_options)
         annotations = ElectrodeAnnotations.local(workspace_annotations, runtime.repository_root)
         # The projects read the same library and interpreters.
         self._runtime, self._library = runtime, library
-        queue = WorkspaceQueue(self.directory, community_adapters(radius, design, editor, reception), slot=slot,
+        queue = WorkspaceQueue(self.directory, community_adapters(radius, design, editor, reception), slot=slots,
                                annotations=annotations, cache_only=self.config.cache_only,
                                clear_interrupted=self.config.clear_interrupted, **self.queue_options)
-        return slot, radius, design, editor, reception, annotations, queue
+        return slots, radius, design, editor, reception, annotations, queue
 
     async def start(self) -> None:
         """Builds the services (``queue.json`` is loaded or created and the restart rules applied, in a worker
@@ -295,7 +302,7 @@ class ComputeHost:
             return
         self._loop = asyncio.get_running_loop()
         try:
-            (self.slot, self.radius, self.design, self.editor, self.reception, self.annotations,
+            (self.slots, self.radius, self.design, self.editor, self.reception, self.annotations,
              self.queue) = await asyncio.to_thread(self._build)
             if self._stop_requested:
                 self._stop_now()

@@ -124,7 +124,7 @@ Electrode diameter plus edge gap rounds up to `min_spacing_mm ∈ {4, 6, 8, 10, 
 
 Requests exceeding `upper` are refused up front; requests within `lower` still may fail if nearby regions shrink their shared radius or compete for space.
 
-Jobs run one at a time on 2 threads with process timeout `180 s + max(0, time_limit_seconds - 135 s)`. Cache lookup runs before spawning Python and matches request, worker code closure, interpreter fingerprint, and forward data identity.
+Searches run one at a time on 2 threads with process timeout `180 s + max(0, time_limit_seconds - 135 s)`. Cache lookup runs before spawning Python and matches request, worker code closure, interpreter fingerprint, and forward data identity.
 
 ### Search seed index
 
@@ -167,7 +167,7 @@ Adds dropout, unequal noise (`s = 0.5, 1.0`), and cap re-placement (`5, 10 mm` R
 
 ### Compute limits
 
-Searches and v1 reception use ≤ 2 threads; v2 reception and coordinate evaluation use 1 thread (10-minute timeout for new-coordinate jobs). All share one execution slot.
+Searches and v1 reception use ≤ 2 threads; v2 reception and coordinate evaluation use 1 thread (10-minute timeout for new-coordinate jobs). Searches run in one execution lane; evaluation, editing and reception in the other. The lanes overlap only when at least 8 GiB of memory is available, so a search and an evaluation can compute at the same time.
 
 ## Reception simulation
 

@@ -619,7 +619,8 @@ class RadiusJobs(RadiusCache):
     its group) when a job fails, times out or is cancelled, when it reports a peak resident memory above
     ``SERVE_RSS_LIMIT`` or has served ``SERVE_REQUEST_LIMIT`` jobs, when a search with a data prior other than the one
     it has computed with comes (each prior's engine stays in the process, about 0.6 GiB), after its idle time, when a
-    job of its own worker starts (a search on another head), when another kind of job holds the permit, the slot is
+    job of its own worker starts (a search on another head), when another kind of job holds the permit (with lane
+    slots: when the evaluation lane computes and memory is short, ``ExecutionSlot.memory_short``), the slot is
     paused or work outside the permit wants the memory (``memory_wanted``: the host's personal head build; checked
     every ``SERVE_WATCH_SECONDS`` while it is idle), on ``release_serve()`` (the sweep service: no sweep runs), on
     ``retire_serve()`` (which also waits for its exit: a personal head's build awaits it before it counts the available
@@ -1174,12 +1175,16 @@ class RadiusJobs(RadiusCache):
         """Batch 2: an idle warm worker gives the machine up once another kind of job holds the permit (a coordinate
         evaluation, an edit, a signal simulation), the slot is paused or ``memory_wanted()`` (a personal head's build
         runs); else it looks again later. The permit this service holds itself (``submitting``, ``active``) does not
-        count."""
+        count. With lane slots (``slot.lane_slots``) the other kinds compute in the other lane, and the worker gives
+        the machine up while that lane computes (here or in another workspace) and memory is short
+        (``ExecutionSlot.memory_short``)."""
         self._serve_watch = None
         if worker is not self._serve or worker.busy:
             return
         slot = self.execution_slot
+        partner = slot.partner
         if (slot.paused or (slot.busy and self.active is None and not self.submitting)
+                or (partner is not None and partner.computing() and slot.memory_short())
                 or (self.memory_wanted is not None and self.memory_wanted())):
             self._retire_serve()
             return

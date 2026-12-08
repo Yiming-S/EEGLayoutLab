@@ -23,6 +23,16 @@ A directory between the root and the file that resolves out of the root is refus
 root and each directory are resolved with ``realpath(3)`` (``records.realpath``), as ``createBatch`` resolves them:
 on macOS it returns the on-disk case and Unicode normalization, so a link that spells the root another way still
 resolves inside it, and a dangling link raises ``ENOENT``.
+
+Two lanes (no Node counterpart): the service builds one slot per lane (``lane_slots``): ``search`` (the radius
+search, with the lock file above) and ``evaluate`` (the coordinate evaluation, the electrode editor and signal
+reception, with ``EVALUATE_LOCK_NAME``), so a search and an evaluation compute together, each lane one job at a time
+across the installation. The lanes never publish into the same records (each kind has its own ``*_jobs`` tree), and
+the files outside them that workers write (the sensor bank's memory map, the forward caches) are written to a
+temporary and renamed or linked into place. A lane's slot starts a job while the other lane computes only when
+``CONCURRENT_MEMORY_BYTES`` are available (``squeezed`` otherwise): a direct-FEM evaluation or a v2 signal
+simulation peaks at about 9.5 GiB, a search at 1 to 3 GiB, and memory is measured when the second job starts, so a
+first job still loading its inputs is counted at what it holds then.
 """
 from __future__ import annotations
 
@@ -35,10 +45,21 @@ from typing import Any, Callable, Optional
 from . import nodepath
 from .records import RecordError, realpath
 
-__all__ = ['LOCK_DIRECTORY', 'LOCK_NAME', 'LockError', 'execution_lock_path', 'InstallationLock', 'ExecutionSlot']
+__all__ = ['LOCK_DIRECTORY', 'LOCK_NAME', 'EVALUATE_LOCK_NAME', 'LANES', 'KIND_LANES', 'CONCURRENT_MEMORY_BYTES',
+           'LockError', 'execution_lock_path', 'InstallationLock', 'ExecutionSlot', 'lane_slots']
 
 LOCK_DIRECTORY = 'results/v2'
 LOCK_NAME = '.eeglayoutlab-execution.lock'
+# The two lanes: the radius search computes in one, the coordinate evaluation, the electrode editor and signal
+# reception in the other; one job per lane at a time, each lane with its permit and its installation lock (the
+# search keeps the lock file it always had).
+EVALUATE_LOCK_NAME = '.eeglayoutlab-execution-evaluate.lock'
+LANES = ('search', 'evaluate')
+KIND_LANES = {'local-compute': 'search', 'design-evaluation': 'evaluate', 'electrode-editor': 'evaluate',
+              'source-reception': 'evaluate'}
+# A lane starts a job while the other computes only when the machine has this much memory available: a direct-FEM
+# evaluation or a v2 signal simulation peaks at about 9.5 GiB, a search at 1 to 3 GiB.
+CONCURRENT_MEMORY_BYTES = 8 << 30
 _FLAGS = os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, 'O_CLOEXEC', 0)
 # flock(2): on NFS an exclusive lock needs a file open for writing; read-only is the fallback for a lock file this
 # user may not write (another user's 0644 file) or a read-only file system.
@@ -51,9 +72,9 @@ class LockError(OSError):
     """The execution lock cannot be used: a link or not a regular file."""
 
 
-def execution_lock_path(root: str) -> str:
-    """``R/results/v2/.eeglayoutlab-execution.lock``."""
-    return nodepath.join(nodepath.resolve(root), LOCK_DIRECTORY, LOCK_NAME)
+def execution_lock_path(root: str, name: str = LOCK_NAME) -> str:
+    """``R/results/v2/.eeglayoutlab-execution.lock`` (``name`` another lock of that directory)."""
+    return nodepath.join(nodepath.resolve(root), LOCK_DIRECTORY, name)
 
 
 class InstallationLock:
@@ -143,14 +164,24 @@ class InstallationLock:
 
 
 class ExecutionSlot:
-    """``new ExecutionSlot()``: one process permit; held through result verification and storage."""
+    """``new ExecutionSlot()``: one process permit; held through result verification and storage.
 
-    def __init__(self, lock: Optional[InstallationLock] = None):
+    A lane's slot (``lane_slots``) has a ``partner``, the other lane's slot, and ``memory``, which gives the bytes of
+    available memory (``None`` when unknown). While the partner computes (its permit is held in this process, or its
+    installation lock by another process), this slot is ``available`` and ``acquire`` succeeds only when ``memory()``
+    gives at least ``CONCURRENT_MEMORY_BYTES``; else ``squeezed`` is set and the job waits, as for a held permit."""
+
+    def __init__(self, lock: Optional[InstallationLock] = None, *,
+                 memory: Optional[Callable[[], Optional[int]]] = None):
         self._owner: Optional[list] = None
         self._paused = False
         self.lock = lock
+        self.partner: Optional['ExecutionSlot'] = None
+        self.memory = memory
         self.contended = False
         """The last ``acquire`` was refused because another process holds the installation lock."""
+        self.squeezed = False
+        """The last ``acquire`` was refused because the other lane computes and memory is short."""
 
     @property
     def busy(self) -> bool:
@@ -178,13 +209,16 @@ class ExecutionSlot:
                 return False
             self.lock.release()
         self.contended = False
-        return True
+        return not self._squeezed()
 
     def acquire(self, owner: Any) -> Optional[Callable[[], None]]:
-        """The release function, or ``None`` when busy, paused or (``contended``) locked by another process."""
+        """The release function, or ``None`` when busy, paused, (``contended``) locked by another process or
+        (``squeezed``) kept while the partner computes and memory is short."""
         if owner is None:
             raise TypeError('Execution permit requires an owner.')
         if self.busy or self.paused:
+            return None
+        if self._squeezed():
             return None
         if self.lock is not None:
             if not self.lock.try_acquire():
@@ -200,3 +234,37 @@ class ExecutionSlot:
                 if self.lock is not None:
                     self.lock.release()
         return release
+
+    def computing(self) -> bool:
+        """Whether this lane computes: its permit is held here or its installation lock by another process (a probe
+        that takes nothing). A lock that cannot be used counts as computing."""
+        if self.busy:
+            return True
+        if self.lock is None:
+            return False
+        try:
+            if not self.lock.try_acquire():
+                return True
+        except OSError:
+            return True
+        self.lock.release()
+        return False
+
+    def memory_short(self) -> bool:
+        """Less than ``CONCURRENT_MEMORY_BYTES`` available, or unknown."""
+        available = self.memory() if self.memory is not None else None
+        return available is None or available < CONCURRENT_MEMORY_BYTES
+
+    def _squeezed(self) -> bool:
+        """The partner computes and memory is short (sets ``squeezed``)."""
+        self.squeezed = self.partner is not None and self.partner.computing() and self.memory_short()
+        return self.squeezed
+
+
+def lane_slots(root: str, memory: Optional[Callable[[], Optional[int]]]) -> dict[str, ExecutionSlot]:
+    """The two lanes' slots of the installation at ``root``, partners of each other: ``search`` with the installation
+    lock ``LOCK_NAME``, ``evaluate`` with ``EVALUATE_LOCK_NAME``. ``memory`` gives the available bytes."""
+    search = ExecutionSlot(InstallationLock(root), memory=memory)
+    evaluate = ExecutionSlot(InstallationLock(root, execution_lock_path(root, EVALUATE_LOCK_NAME)), memory=memory)
+    search.partner, evaluate.partner = evaluate, search
+    return {'search': search, 'evaluate': evaluate}

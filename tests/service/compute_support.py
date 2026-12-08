@@ -87,7 +87,7 @@ import re
 import subprocess
 import sys
 import time
-from typing import Any, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional
 
 from eeglayoutlab.jobs.identity import UNDEFINED
 from eeglayoutlab.jobs.radius import WORKER_SCRIPT, RadiusCache, code_identity
@@ -225,17 +225,20 @@ def json_body(response: Any) -> Any:
 @contextlib.contextmanager
 def serving(root: Path, workspace: Path, *, cache_only: bool = False, clear_interrupted: bool = False,
             radius_options: Optional[dict] = None, queue_options: Optional[dict] = None,
-            csrf: bool = True, lifespan: bool = True) -> Iterator[tuple[Service, Any]]:
+            csrf: bool = True, lifespan: bool = True,
+            memory: Optional[Callable[[], Optional[int]]] = None) -> Iterator[tuple[Service, Any]]:
     """The application on ``root`` and ``workspace`` with its lifespan running (not with ``lifespan`` false: no
     compute service is started), and a loopback client that holds the session cookie (and sends the CSRF token
     unless ``csrf`` is false). The radius search runs one worker per job, as Node's does, unless ``radius_options``
-    says ``serve_searches``."""
+    says ``serve_searches``. ``memory`` gives the available memory the two lanes read; by default none, so a lane
+    never starts while the other computes and one job runs at a time, as in Node."""
     config = dataclasses.replace(service_config(root, None, workspace),
                                  runtime=runtime_config(str(root), sys.executable, env={}),
                                  cache_only=cache_only, clear_interrupted=clear_interrupted)
     app = create_app(config)
     app.compute.radius_options.update({'serve_searches': False, **(radius_options or {})})
     app.compute.queue_options.update(queue_options or {})
+    app.compute.memory = memory if memory is not None else (lambda: 0)
     client = loopback_client(app, csrf=csrf)
     if not lifespan:
         yield app, client

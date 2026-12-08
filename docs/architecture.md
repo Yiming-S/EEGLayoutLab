@@ -8,7 +8,7 @@ EEGLayoutLab is a browser application served locally by `eeglayoutlab serve` (Py
 
 ```text
 app route -> feature workspace/controller -> client/task-client
-          -> eeglayoutlab serve -> durable workspace FIFO + execution slot
+          -> eeglayoutlab serve -> durable workspace FIFO + two execution lanes
           -> Python worker -> compact_eeg workflow -> verified record
 ```
 
@@ -32,7 +32,7 @@ The 3D viewer shares asset downloads and SHA-256 checks through `viewer/asset-ca
 
 ## Execution and records
 
-**Queue and workers.** `eeglayoutlab.jobs.queue` persists workspace task receipts in `<workspace>/.eeglayoutlab/queue.json`, while `jobs.worker` and `jobs.slot` enforce one active worker per installation via `results/v2/.eeglayoutlab-execution.lock` (cache lookups never block on the slot). `jobs.records` publishes `cache.json` atomically once without overwriting a valid cache. Radius searches stop at a fixed work budget; runs cut by `time_limit_seconds` keep `job.json` but never publish `cache.json`. `--cache-only` serves stored results and refuses new work.
+**Queue and workers.** `eeglayoutlab.jobs.queue` persists workspace task receipts in `<workspace>/.eeglayoutlab/queue.json`, while `jobs.worker` and `jobs.slot` run two lanes, one active worker each per installation: radius searches under `results/v2/.eeglayoutlab-execution.lock`, and coordinate evaluation, the electrode editor and signal reception under `results/v2/.eeglayoutlab-execution-evaluate.lock`. A lane starts while the other computes only when at least 8 GiB of memory is available; a queued task overtakes only older tasks whose lane is busy (cache lookups never block on a lane). The frozen Node host keeps one slot. `jobs.records` publishes `cache.json` atomically once without overwriting a valid cache. Radius searches stop at a fixed work budget; runs cut by `time_limit_seconds` keep `job.json` but never publish `cache.json`. `--cache-only` serves stored results and refuses new work.
 
 **Annotations, identities, and workspaces.**
 - **Electrode edits** pin `parent_layout_digest` (the parent's geometry, spacing, and provenance—not its display label/status).

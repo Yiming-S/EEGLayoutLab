@@ -469,6 +469,38 @@ def test_an_idle_warm_worker_gives_way_to_another_kind_of_job(tmp_path, monkeypa
     run(scenario())
 
 
+def test_with_lanes_an_idle_warm_worker_gives_way_to_an_evaluation_only_when_memory_is_short(tmp_path, monkeypatch):
+    """With the two lanes the other kinds take the evaluation lane's permit: the idle warm worker stays while memory
+    allows both (``CONCURRENT_MEMORY_BYTES``) and is retired at the next look once it is short."""
+    from eeglayoutlab.jobs.slot import CONCURRENT_MEMORY_BYTES, ExecutionSlot
+
+    monkeypatch.setattr(radius_module, 'SERVE_WATCH_SECONDS', 0.01)
+    memory = [CONCURRENT_MEMORY_BYTES]
+    search, evaluate = ExecutionSlot(memory=lambda: memory[0]), ExecutionSlot(memory=lambda: memory[0])
+    search.partner, evaluate.partner = evaluate, search
+
+    async def scenario():
+        spawner = Spawner()
+        jobs = make_jobs(tmp_path, spawner, execution_slot=search)
+        await jobs.submit(REQUEST)
+        child = spawner.children[0]
+        child.ready(0)
+        child.answer(REQUEST, 1)
+        await until(lambda: jobs.active is None)
+        release = evaluate.acquire(object())  # a coordinate evaluation
+        assert release is not None
+        await asyncio.sleep(0.1)
+        assert not child.input_closed and jobs._serve is not None
+        memory[0] = CONCURRENT_MEMORY_BYTES - 1
+        await until(lambda: child.input_closed, 2)
+        assert jobs._serve is None
+        child.close(0)
+        await until(lambda: not jobs._serve_workers, 2)
+        release()
+        jobs.dispose()
+    run(scenario())
+
+
 def test_retire_serve_lets_a_personal_head_build_count_the_memory_without_the_warm_worker(tmp_path):
     """A personal head's build checks the available memory (``jobs.personal_heads.Requirements``, 48 GiB) before it
     starts, outside the permit; awaiting ``retire_serve()`` first means an idle warm worker has exited by then. A busy
