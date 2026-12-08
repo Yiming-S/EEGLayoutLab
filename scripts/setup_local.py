@@ -361,8 +361,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         serve_cmd = [str(eeg_bin), 'quickstart', '--root', str(ROOT)]
         if args.serve:
             serve_cmd.append(args.serve)
-        else:
+        if not args.install_table:
             serve_cmd.append('--base-only')
+        if args.mirror:
+            serve_cmd.extend(['--from', args.mirror])
         if args.no_browser:
             serve_cmd.append('--no-browser')
         return subprocess.run(serve_cmd, cwd=ROOT).returncode

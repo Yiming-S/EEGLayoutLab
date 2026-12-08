@@ -85,17 +85,35 @@ def on_files(files: Files, config) -> Files:
     return Files(rooted)
 
 
+def _strip_chinese_readme_links(markdown: str) -> str:
+    """Removes .zh-CN.md pointers from README.md on the English MkDocs home page (where the header language menu
+    switches to /docs/zh-CN/), while keeping GitHub's README bilingual links intact."""
+    cleaned: list[str] = []
+    for line in markdown.split("\n"):
+        if ".zh-CN.md)" not in line:
+            cleaned.append(line)
+            continue
+        stripped = line.strip()
+        if stripped.startswith("|") and stripped.endswith("|"):
+            cells = [c.strip() for c in stripped[1:-1].split("|")]
+            updated_cells = [
+                " · ".join(part for part in cell.split(" · ") if ".zh-CN.md)" not in part).strip()
+                for cell in cells
+            ]
+            if any(not new_c and old_c for new_c, old_c in zip(updated_cells, cells)):
+                continue
+            cleaned.append("| " + " | ".join(updated_cells) + " |")
+        elif " · " in line:
+            cleaned.append(" · ".join(part for part in line.split(" · ") if ".zh-CN.md)" not in part))
+        else:
+            cleaned.append(line)
+    return "\n".join(cleaned)
+
+
 def on_page_markdown(markdown, page, config, files):
     _state["page"], _state["files"] = page.file, files
     if page.file.src_uri == "README.md":
-        # The repository README is also the GitHub entry point. On the site the
-        # language menu replaces the Chinese links in its opening link bar.
-        return "\n".join(
-            " · ".join(link for link in line.split(" · ") if ".zh-CN.md)" not in link)
-            if line.startswith("[") and " · " in line
-            else line
-            for line in markdown.split("\n")
-        )
+        return _strip_chinese_readme_links(markdown)
     return markdown
 
 

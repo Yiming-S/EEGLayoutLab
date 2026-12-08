@@ -142,7 +142,7 @@ The personalizer scales a layout geometrically to a subject's circumference and 
 
 Across the 10 IXI heads, `C` averages `578.5 ± 16.7 mm` (`558.9–608.4`) and `CI` averages `78.58 ± 3.47` (`73.95–85.36`, `r = −0.50`).
 
-**Distance and nearest heads.** Head distance is `√((ΔC / 17 mm)² + (ΔCI / 3.5)²)` using the rounded IXI sample SDs (agreeing with unrounded SDs on 99.15% of the slider grid). Candidates exclude Ernie (`same_subject_as_ernie: false`), while `ernie_xh` appears as a separate reference row under the same cross-head protocol. Distances above `2` are flagged as far (~1% of nearest heads and 10% of third-nearest heads in typical adult ranges `C = 530–610 mm`, `CI = 74–86`).
+**Distance and nearest heads.** Head distance is `√((ΔC / 17 mm)² + (ΔCI / 3.5)²)` using the rounded IXI sample SDs (over the slider grid of 13,056 inputs) the set of three differs for 111 (0.85 %), their order for 290 (2.2 %) compared with the unrounded SDs. Candidates exclude Ernie (`same_subject_as_ernie: false`), while `ernie_xh` appears as a separate reference row under the same cross-head protocol. Distances above `2` are flagged as far (~1% of nearest heads and 10% of third-nearest heads in typical adult ranges `C = 530–610 mm`, `CI = 74–86`).
 
 **What is scored.** Each nearest head and `ernie_xh` runs one standard cross-head evaluation of the source layout (independent noise, default conductivities, 6 mm shift, seed 42, layout's own spacing).
 
@@ -374,7 +374,7 @@ accepted at AR <=> each required metric >= AR
 
 ## Worked example
 
-Record `d474e3b2006437767104367a8860d792e0b942963d08594ced8c82d96a2d722d` (bilateral near-postauricular, 32+32 electrodes, 25 mm radius cap, 4 mm spacing, Ernie at 20 dB SNR; [`retention-example.json`](../webapp/public/data/retention-example.json)):
+Example record `d474e3b2006437767104367a8860d792e0b942963d08594ced8c82d96a2d722d` (bilateral near-postauricular, 32+32 electrodes, 25 mm radius cap, 4 mm spacing, Ernie at 20 dB SNR; [`retention-example.json`](../webapp/public/data/retention-example.json)):
 
 | Quantity | Standard64 | Example layout |
 | --- | --- | --- |
@@ -390,7 +390,7 @@ R_loc   = 0.09663 / 0.52111 ≈ 18.54%
 G       = min(57.15%, 12.50%, 18.54%) = 12.50%
 ```
 
-Here `R_sens` (`12.50%`) is the bottleneck: the layout explains 57% as much scalp field energy as `standard64`, but loses nearly 88% of bipolar amplitude on the weakest 10% of cortex. It fails at `AR = 50%` even though `R_field > 50%`, and passes at `AR = 10%`.
+Here `R_sens` (`12.50%`) is the bottleneck: the layout explains 57% as much scalp field energy as `standard64`, but loses nearly 88% of bipolar amplitude on the weakest 10% of cortex. It fails at `AR = 50%` even though `R_field > 50%`, whereas it passes the model's point-estimate rule at AR = 10%.
 
 ## Reading order
 

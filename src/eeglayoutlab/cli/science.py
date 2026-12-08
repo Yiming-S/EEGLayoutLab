@@ -607,14 +607,28 @@ def _error_exit(message: str) -> int:
     return 2
 
 
+def _has_help_flag(argv: Sequence[str]) -> bool:
+    if not argv or argv[0] in ('help', '--help', '-h'):
+        return True
+    index = 1
+    while index < len(argv):
+        token = argv[index]
+        if token in ('--help', '-h'):
+            return True
+        if token.startswith('--'):
+            nxt = argv[index + 1] if index + 1 < len(argv) else None
+            if nxt == '--help':
+                return True
+            index += 2
+        else:
+            index += 1
+    return False
+
+
 def run_science(argv: Sequence[str]) -> int:
     """Runs any scientific command with Node's option grammar, output bytes and exit codes
     (0 ok, 1 batch/case failure, 2 usage/validation error)."""
-    if not argv or argv[0] in ('help', '--help', '-h'):
-        sys.stdout.write(HELP)
-        sys.stdout.flush()
-        return 0
-    if len(argv) >= 2 and argv[1] in ('--help', '-h'):
+    if _has_help_flag(argv):
         sys.stdout.write(HELP)
         sys.stdout.flush()
         return 0

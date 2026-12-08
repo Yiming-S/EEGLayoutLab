@@ -560,6 +560,7 @@ export function HeadPhotoPersonalizer({
                     className="block w-full cursor-crosshair rounded-md border border-border/70 bg-secondary/40 p-0"
                     onClick={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect();
+                      if (e.detail === 0 || !(rect.width > 0) || !(rect.height > 0)) return;
                       const pt: PhotoLandmark2D = [
                         Math.max(0.02, Math.min(0.98, (e.clientX - rect.left) / rect.width)),
                         Math.max(0.02, Math.min(0.98, (e.clientY - rect.top) / rect.height)),
@@ -642,6 +643,7 @@ export function HeadPhotoPersonalizer({
                     className="block w-full cursor-crosshair rounded-md border border-border/70 bg-secondary/40 p-0"
                     onClick={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect();
+                      if (e.detail === 0 || !(rect.width > 0) || !(rect.height > 0)) return;
                       const pt: PhotoLandmark2D = [
                         Math.max(0.02, Math.min(0.98, (e.clientX - rect.left) / rect.width)),
                         Math.max(0.02, Math.min(0.98, (e.clientY - rect.top) / rect.height)),
