@@ -1028,6 +1028,14 @@ note = "interface (plan 0005, slice 10)"
 disposition = "N"
 note = "interface (plan 0005, slice 10)"
 
+[sites."check-hardware-parameters.mjs::parametric OpenSCAD jig export builds right-handed orthonormal frames, manifold CSG modules, and honest provenance comments"]
+disposition = "N"
+note = "interface export"
+
+[sites."check-hardware-parameters.mjs::standalone envelope top-view SVG renders white publication canvas, dynamic S/M/L ellipses, dual mount markers, and zero Han in English"]
+disposition = "N"
+note = "interface export"
+
 # --- check-head-registration.mjs --------------------------------------------------------------------------------------
 
 [sites."check-head-registration.mjs::the closed-form similarity fit and the landmark frame recover an exact transform"]
@@ -1857,6 +1865,10 @@ note = "interface (plan 0005, slice 12)"
 [sites."check-pareto-panel.mjs::merged seeds show their count, ranges, whiskers and a link per seed, the dropout hint follows the fixed four, in both languages"]
 disposition = "N"
 note = "interface (plan 0005, slice 12)"
+
+[sites."check-pareto-panel.mjs::Pareto CSV, JSON and standalone publication SVG exports cover all rows, merged seed ranges and bilingual controls"]
+disposition = "N"
+note = "interface export"
 
 # --- check-pareto.mjs -------------------------------------------------------------------------------------------------
 
@@ -2918,6 +2930,9 @@ disposition = "N"
 [sites."check-scene-rendering.mjs::offscreen and hidden-tab resizes pause rendering, then restore both viewports after focus"]
 disposition = "N"
 
+[sites."check-scene-rendering.mjs::signal potentials color 8-63 electrode candidate layouts matching their contact count"]
+disposition = "N"
+
 # --- check-score-resolution.mjs ---------------------------------------------------------------------------------------
 
 [sites."check-score-resolution.mjs::a score gap is equal, unresolved below the resolution, or a signed difference of B from A"]
@@ -3340,6 +3355,10 @@ note = "interface (plan 0005, slice 11)"
 
 [sites."check-sweeps.mjs::an invalid time-limit draft disables run submission, automatic calculation and sweep creation until settled"]
 disposition = "N"
+
+[sites."check-sweeps.mjs::sweep CSV and JSON exports preserve full precision, follow active sort, strip cut record keys and render bilingually"]
+disposition = "N"
+note = "interface export"
 
 # --- check-task-client.mjs --------------------------------------------------------------------------------------------
 
