@@ -4,7 +4,7 @@
 
 [完整安装手册](installation.zh-CN.md) · [完整使用手册（图文版）](user-manual.zh-CN.md)
 
-下文先介绍 **Apple Silicon macOS**。**Linux x86_64** 依靠头皮节点表计算，见文末 [Linux 安装步骤](#linux-x86_64)。**Windows** 暂不支持原生安装，请用 WSL2（尚未测试）。旧版托管服务冻结在 `node-host-freeze`。
+下文先介绍 **Apple Silicon macOS**。**Linux x86_64** 依靠头皮节点表计算，见文末 [Linux 安装步骤](#linux-x86_64)。**Intel 芯片的 Mac** 在 Docker 里运行 Linux 版，见 [Intel Mac](#intel-mac)。**Windows** 暂不支持原生安装，请用 WSL2（尚未测试）。旧版托管服务冻结在 `node-host-freeze`。
 
 ## 准备条件
 
@@ -156,6 +156,39 @@ python3 scripts/bootstrap_runtime.py --execute
 完成后可用 `.runtime/compute-linux-64/bin/python scripts/build_scalp_node_table.py --verify` 校验节点表。当 `.runtime/simnibs-4.6.0/` 不存在时，服务和命令行会自动选用 `.runtime/compute-linux-64/`。
 
 **实测记录：** 2026-11-21 在 Docker `linux/amd64`（M3 Ultra Rosetta 模拟）中验证，示例 1–3 与 `expected.json` 误差均在 `1e-6` 内（与 Mac 最大差 `4.1e-14`）；2026-11-23 在实体 Ubuntu 26.04.1 LTS（Intel Core i9-14900K）上复验，与 Mac 最大差 `3.5e-14`，坐标评价峰值内存 375 MiB，半径搜索 699 MiB。
+
+## Intel Mac
+
+Intel 芯片的 Mac（`osx-64`）没有原生版本：运行环境锁文件、Conda 包和 `setup_local.py` 只覆盖 Apple Silicon 与 Linux x86_64。在 Intel Mac 上，请在 Docker 容器里运行 [Linux 版](#linux-x86_64)。Intel Mac 运行 `linux/amd64` 容器不需要转译，功能范围与 Linux 相同：新坐标靠已安装的头皮节点表计算；直接有限元求解、`charm` 和构建节点表需要 Apple Silicon Mac。
+
+先安装 [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/)，再启动一个 Ubuntu 24.04 容器。`-p 127.0.0.1:8765:8765` 只让本机浏览器访问应用，网络上的其他机器访问不到。有模型镜像时，再加 `-v /path/to/model-mirror:/mirror:ro`。
+
+```sh
+docker run -it --name eeglayoutlab -p 127.0.0.1:8765:8765 ubuntu:24.04 bash
+```
+
+在容器里安装基础工具、Miniforge 和 Node.js，然后运行 Linux 安装脚本。脚本会下载公开的基础包；有镜像时按 [Linux 安装步骤](#linux-x86_64) 加上 `--install-table --from /mirror`。
+
+```sh
+apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3 xz-utils socat
+curl -fsSLo /tmp/miniforge.sh https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+bash /tmp/miniforge.sh -b -p /opt/miniforge3
+curl -fsSL https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz | tar -xJ -C /opt
+export PATH=/opt/miniforge3/bin:/opt/node-v24.22.3-linux-x64/bin:$PATH
+git clone https://github.com/Yiming-S/EEGLayoutLab.git /work/EEGLayoutLab && cd /work/EEGLayoutLab
+python3 scripts/setup_local.py --smoke
+```
+
+服务只接受来自本机回环地址的连接，而 Docker 把映射的端口送到容器的网卡上。用 `socat` 在容器里把它转到 `127.0.0.1`，再在同一端口启动服务：
+
+```sh
+socat TCP-LISTEN:8765,bind="$(hostname -i)",fork,reuseaddr TCP:127.0.0.1:8765 &
+.venv/bin/eeglayoutlab serve --no-browser --port 8765
+```
+
+在 Mac 的浏览器里打开终端打印的 `http://127.0.0.1:8765/open?token=…`。以后再用时，运行 `docker start -ai eeglayoutlab`，然后依次运行 `export PATH=…` 那一行、`cd /work/EEGLayoutLab` 和上面两条命令。
+
+Linux 安装步骤已在 `linux/amd64` 的 Ubuntu 24.04 容器里验证过（见上文实测记录）。2026-12-08 用同样的容器验证了转发：经过 `socat`，令牌链接、界面和 `/api/data-status` 都能正常返回。这组命令还没有在 Intel Mac 实机上跑过。
 
 ## Windows
 

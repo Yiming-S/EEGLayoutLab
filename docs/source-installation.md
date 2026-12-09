@@ -4,7 +4,7 @@ Use this guide to run EEGLayoutLab from source or set up a development checkout.
 
 [Installation manual](installation.md) · [User manual](user-manual.md)
 
-This page starts with **Apple Silicon macOS**. [Linux x86_64](#linux-x86_64) uses a lighter runtime without SimNIBS that evaluates coordinates from installed scalp-node tables. [Windows](#windows) has no native build yet (use WSL2, untested). For hosted deployments on the frozen legacy Node host (`node-host-freeze`), see [Server deployment preparation](server-deployment.md).
+This page starts with **Apple Silicon macOS**. [Linux x86_64](#linux-x86_64) uses a lighter runtime without SimNIBS that evaluates coordinates from installed scalp-node tables. An [Intel Mac](#intel-mac) runs the Linux version in Docker. [Windows](#windows) has no native build yet (use WSL2, untested). For hosted deployments on the frozen legacy Node host (`node-host-freeze`), see [Server deployment preparation](server-deployment.md).
 
 ## Requirements
 
@@ -200,6 +200,39 @@ Ubuntu 26.04.1 LTS on an Intel Core i9-14900K (32 threads, 123 GiB RAM):
   | Whole tree | 831 MiB |
 
 Linux cache keys include the platform, interpreter, and conda/projection package metadata, so Mac caches are never reused on Linux.
+
+## Intel Mac
+
+There is no native build for Intel Macs (`osx-64`): the runtime locks, the Conda packages and `setup_local.py` cover Apple Silicon and Linux x86_64 only. On an Intel Mac, run the [Linux version](#linux-x86_64) in a Docker container. An Intel Mac runs `linux/amd64` containers without emulation, and the Linux limits apply: coordinates are evaluated from installed scalp-node tables, and direct FEM, `charm` and building tables need an Apple Silicon Mac.
+
+Install [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/) and start an Ubuntu 24.04 container. `-p 127.0.0.1:8765:8765` lets the Mac's browser reach the app and nothing else on the network. With a model mirror, also add `-v /path/to/model-mirror:/mirror:ro`.
+
+```sh
+docker run -it --name eeglayoutlab -p 127.0.0.1:8765:8765 ubuntu:24.04 bash
+```
+
+Inside the container, install the prerequisites, Miniforge and Node.js, then run the Linux setup. It downloads the public base data; with a mirror, add `--install-table --from /mirror` as in [Install](#install).
+
+```sh
+apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git python3 xz-utils socat
+curl -fsSLo /tmp/miniforge.sh https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+bash /tmp/miniforge.sh -b -p /opt/miniforge3
+curl -fsSL https://nodejs.org/dist/v24.22.3/node-v24.22.3-linux-x64.tar.xz | tar -xJ -C /opt
+export PATH=/opt/miniforge3/bin:/opt/node-v24.22.3-linux-x64/bin:$PATH
+git clone https://github.com/Yiming-S/EEGLayoutLab.git /work/EEGLayoutLab && cd /work/EEGLayoutLab
+python3 scripts/setup_local.py --smoke
+```
+
+The service accepts only connections from the loopback interface, but Docker delivers the published port to the container's network interface. `socat` relays it to `127.0.0.1` inside the container; start the service on the same port:
+
+```sh
+socat TCP-LISTEN:8765,bind="$(hostname -i)",fork,reuseaddr TCP:127.0.0.1:8765 &
+.venv/bin/eeglayoutlab serve --no-browser --port 8765
+```
+
+Open the printed `http://127.0.0.1:8765/open?token=…` address in the Mac's browser. To come back later, run `docker start -ai eeglayoutlab`, then the `export PATH=…` line, `cd /work/EEGLayoutLab` and the two commands above.
+
+The Linux steps were checked in a `linux/amd64` Ubuntu 24.04 container ([above](#what-was-verified-2026-11-21)). The relay was checked the same way on 2026-12-08: through it, the token link, the interface and `/api/data-status` answered. These commands have not been run on an Intel Mac itself.
 
 ## Windows
 
