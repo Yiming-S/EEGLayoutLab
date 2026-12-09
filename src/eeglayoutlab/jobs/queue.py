@@ -833,12 +833,18 @@ class WorkspaceQueue:
         slot = self.slots.get(lane)
         return slot is not None and (slot.paused or slot.busy)
 
-    def _contended(self, lane: str) -> bool:
+    def _contended(self, lane: str, kind: Optional[str] = None, payload: Any = None) -> bool:
         """The lane's permit is not available, though no job of this queue holds it: another process holds its
         installation lock, or the other lane computes while memory is short (``ExecutionSlot.available``, a probe that
         takes nothing). Raises what ``InstallationLock.try_acquire`` raises."""
         slot = self.slots.get(lane)
-        return slot is not None and not slot.available()
+        if slot is None:
+            return False
+        probe = getattr(slot, 'probe', None)
+        if probe is not None and kind is not None:
+            with probe(kind, payload):
+                return not slot.available()
+        return not slot.available()
 
     def _paused(self) -> bool:
         return any(slot is not None and slot.paused for slot in self.slots.values())
@@ -1226,7 +1232,7 @@ class WorkspaceQueue:
             # written, and the dispatcher looks again on its timer. A lock that cannot be used raises again at the
             # second probe, after the key check (Node's order).
             try:
-                waiting = self._contended(lane)
+                waiting = self._contended(lane, next_task['kind'], {'request': next_task['request']})
             except Exception:  # noqa: BLE001 - raised again below
                 waiting = False
             if waiting:
@@ -1241,7 +1247,7 @@ class WorkspaceQueue:
             if js_truthy(next_task.get('run')):
                 # Batch 3: the stored request has no run options; the receipt's run goes with it to the service.
                 prepared['run'] = dict(next_task['run'])
-            if self._contended(lane):
+            if self._contended(lane, next_task['kind'], prepared):
                 return False
             # Persist the spawn intent before launching a subprocess.
             next_task['status'] = 'running'

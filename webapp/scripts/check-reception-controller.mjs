@@ -2,7 +2,7 @@ import * as taskClient from '../client/task-client.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { BRAIN_REGIONS, sourceKey, sourceBackLink, receptionNamesParameter } from '../lib/source-reception.ts';
+import { BRAIN_REGIONS, PackedWaveformRow, isPackedSourceResult, packSourceJob, sourceKey, sourceBackLink, receptionNamesParameter } from '../lib/source-reception.ts';
 import { listedElectrodeCount, recordAnnotationId } from '../lib/local-library.ts';
 import { candidateChannelCount, receptionChannelNames } from '../lib/reception-channels.ts';
 import { defaultElectrodeNames } from '../lib/design-decision.ts';
@@ -35,7 +35,7 @@ async function controller(t, fetchSource, { active = null, initial = b, search =
     imports: {
       ...taskClient,
       useLanguage: () => ({ tx: value => value, locale: 'en' }),
-      safeReturnHref, parseAR, canonicalSourceRegions, BRAIN_REGIONS, sourceKey, sourceBackLink,
+      safeReturnHref, parseAR, canonicalSourceRegions, BRAIN_REGIONS, packSourceJob, sourceKey, sourceBackLink,
       listedElectrodeCount, recordAnnotationId, candidateChannelCount, receptionChannelNames, receptionNamesParameter,
     },
     globals: {
@@ -314,4 +314,58 @@ void test('a 64-point result keeps its address and channel numbers when an annot
   assert.doesNotMatch(harness.current.here, /annotation_id/);
   assert.match(harness.current.here, new RegExp(`^/reception\\?record=${b.record_id}&ar=40&region=`));
   assert.equal(calls.some(url => url.includes('/library/')), false);
+});
+
+void test('completed reception jobs pack waveforms into one Float32Array slab and release stale active buffers on scene switch', async t => {
+  const side = (count, bias) => Object.fromEntries([
+    'brain_uv', 'ecg_uv', 'eog_uv', 'noise_uv',
+    'reconstructed_brain_uv', 'reconstructed_ecg_uv', 'reconstructed_eog_uv', 'reconstructed_noise_uv',
+  ].map(k => [k, Array.from({ length: count }, (_, ch) => Array.from({ length: 400 }, (_, i) => bias + ch * 0.1 + i * 0.01))]));
+  const fullWaveforms = bias => ({
+    time_s: Array.from({ length: 400 }, (_, i) => i * 0.02),
+    source_nam: [Array.from({ length: 400 }, (_, i) => Math.sin(i / 10) + bias)],
+    ecg_latent: Array.from({ length: 400 }, () => 0.25),
+    eog_latent: Array.from({ length: 400 }, () => -0.25),
+    baseline: side(64, bias),
+    candidate: side(64, bias + 1),
+  });
+  const resultFor = (req, bias) => ({
+    status: 'completed', schema_version: 'source-reception/2', request: req,
+    layout: { xyzMm: Array.from({ length: 64 }, () => [0, 0, 90]), referenceXyzMm: Array.from({ length: 64 }, () => [0, 0, 90]), regionIndices: Array(64).fill(0) },
+    waveforms: fullWaveforms(bias),
+  });
+
+  let submittedB = false;
+  const { harness } = await controller(t, async (url, options) => {
+    if (url.endsWith('/lookup')) {
+      const req = JSON.parse(options.body);
+      if (req.record_id === c.record_id) {
+        return json({ hit: true, job: { ...sourceJob(c, 'completed'), cached: true, result: resultFor(c, 5) } });
+      }
+      return json(submittedB
+        ? { hit: true, job: { ...sourceJob(b, 'completed'), cached: true, result: resultFor(b, 1) } }
+        : { hit: false });
+    }
+    if (url.endsWith('/jobs')) {
+      submittedB = true;
+      return json({ job: { ...sourceJob(b, 'completed'), result: resultFor(b, 1) } });
+    }
+    throw new Error('unexpected ' + url);
+  });
+
+  await harness.waitFor(s => s.lookup.key === sourceKey(b));
+  await harness.act(s => s.submit());
+  await harness.waitFor(s => s.result?.request.record_id === b.record_id);
+  assert.equal(isPackedSourceResult(harness.current.result), true);
+  const slabB = harness.current.result.waveforms.baseline.brain_uv[0].buffer;
+  assert.ok(harness.current.result.waveforms.baseline.brain_uv[0] instanceof PackedWaveformRow);
+  assert.equal(harness.current.result.waveforms.candidate.reconstructed_noise_uv[63].buffer, slabB);
+  assert.equal(harness.current.result.waveforms.source_nam[0].buffer, slabB);
+
+  // Switching to cached scene C packs C and clears the completed active job for B so slabB is no longer pinned.
+  await harness.act(s => s.setId(c.record_id));
+  await harness.waitFor(s => s.result?.request.record_id === c.record_id);
+  assert.equal(isPackedSourceResult(harness.current.result), true);
+  assert.equal(harness.current.active, null);
+  assert.notEqual(harness.current.result.waveforms.baseline.brain_uv[0].buffer, slabB);
 });

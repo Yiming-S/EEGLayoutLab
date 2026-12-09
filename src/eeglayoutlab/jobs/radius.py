@@ -95,7 +95,8 @@ from .worker import KILL_AFTER_SECONDS, WorkerError, start_worker
 __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusResultError', 'validate_worker_result',
            'code_identity', 'radius_identity', 'RadiusCache', 'normalize_request', 'submitted_request', 'RadiusJobs',
            'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time',
-           'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT',
+           'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_HIGH_RSS_BYTES',
+           'SERVE_PRESSURE_MEMORY_BYTES', 'HIGH_WATER_IDLE_SECONDS', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT',
            'SEARCH_IDLE_SECONDS', 'SERVE_WATCH_SECONDS', 'HEAD_WORKER_SCRIPT', 'DEADLINE_MESSAGE', 'deadline_flagged',
            'worker_input', 'job_timeout', 'SEARCH_CODE', 'PREVIOUS_SEARCH', 'previous_success', 'previous_version']
 
@@ -414,7 +415,8 @@ class RadiusCache:
             if not _same(_member(cache, 'key'), key) or result is UNDEFINED:
                 # JSON.stringify(undefined) cannot be hashed: Node throws, which is a miss here too.
                 return None
-            if not _same(_member(cache, 'result_sha256'), jsjson.sha256_hex(result)):
+            result = jsjson.pre_encode(result)
+            if not _same(_member(cache, 'result_sha256'), jsjson.sha256_pre_encoded(result)):
                 return None
             normalized = normalize_request(_member(cache, 'request'))
             if request is not None and jsjson.stringify(normalized) != jsjson.stringify(request):
@@ -424,7 +426,7 @@ class RadiusCache:
                 # Batch 3: a result the run's time limit cut is never a cached result (the frozen Node host may write
                 # one); publish_cache replaces it with a deterministic one.
                 return None
-            return {**cache, 'request': normalized}
+            return {**cache, 'request': normalized, 'result': result}
         except Exception as error:
             if isinstance(error, OSError) and error.errno in (errno.EACCES, errno.EPERM):
                 raise
@@ -449,6 +451,11 @@ LOADING = '正在加载本地头模与前向矩阵'
 REUSED = '复用已加载的本地前向矩阵'
 SERVE_IDLE_SECONDS = 60.0
 SERVE_RSS_LIMIT = 3 * 1024 ** 3  # bytes of peak resident memory past which the worker is not reused
+SERVE_HIGH_RSS_BYTES = 850 * 1024 * 1024  # heavy warm worker footprint (e.g. second data-prior engine ~0.97 GiB)
+# Free memory below which a warm worker waits at most HIGH_WATER_IDLE_SECONDS, and an idle heavy one of no sweep
+# is retired at once.
+SERVE_PRESSURE_MEMORY_BYTES = 6 * 1024 ** 3
+HIGH_WATER_IDLE_SECONDS = 20.0
 SERVE_REQUEST_LIMIT = 100  # requests one process serves at most
 SERVE_INFO_LIMIT = 200
 # Batch 2: the warm worker of any other search waits this long for the next one (SERVE_IDLE_SECONDS after a sweep's
@@ -640,7 +647,8 @@ class RadiusJobs(RadiusCache):
                  serve_idle_seconds: float = SERVE_IDLE_SECONDS, kill_after: float = KILL_AFTER_SECONDS,
                  native_python: Optional[str] = None, personal_heads: Any = None,
                  get_head_runtime: Optional[Callable[[], Any]] = None, serve_searches: bool = True,
-                 search_idle_seconds: float = SEARCH_IDLE_SECONDS):
+                 search_idle_seconds: float = SEARCH_IDLE_SECONDS,
+                 high_water_idle_seconds: float = HIGH_WATER_IDLE_SECONDS):
         super().__init__(root, python, get_identity=get_identity, get_runtime=get_runtime,
                          verify_inputs=verify_inputs, native_python=native_python, personal_heads=personal_heads,
                          get_head_runtime=get_head_runtime)
@@ -663,6 +671,7 @@ class RadiusJobs(RadiusCache):
         # Batch 2: every Ernie search, not only a sweep's.
         self.serve_searches = serve_searches
         self.search_idle_seconds = search_idle_seconds
+        self.high_water_idle_seconds = high_water_idle_seconds
         self.kill_after = kill_after
         self._serve: Optional[ServeWorker] = None
         self._serve_workers: set[ServeWorker] = set()
@@ -936,7 +945,7 @@ class RadiusJobs(RadiusCache):
             except Exception as error:  # noqa: BLE001 - Node's catch
                 self.finish(job, 'failed', f'计算结果校验失败：{_message(error)}')
                 return
-            job.result = terminal
+            job.result = jsjson.pre_encode(terminal)
             status = terminal['status']
             raw_ec = _member(job.request, 'electrode_count')
             expected_count = 64 if raw_ec in (None, UNDEFINED) else int(raw_ec)
@@ -990,7 +999,7 @@ class RadiusJobs(RadiusCache):
 
     def _publish(self, job: RadiusJob) -> Any:
         cache = {'key': job.key, 'request': job.request, 'result': job.result,
-                 'result_sha256': jsjson.sha256_hex(job.result), 'finished_at': job.finished_at}
+                 'result_sha256': jsjson.sha256_pre_encoded(job.result), 'finished_at': job.finished_at}
         return self.store.publish_cache('radius', job.key, cache, lambda: self.read_cache(job.key, job.request))
 
     async def _store(self, job: RadiusJob, status: str, value: dict) -> None:
@@ -1150,6 +1159,22 @@ class RadiusJobs(RadiusCache):
             del self._serve_info[next(iter(self._serve_info))]
         return handle
 
+    def _available_memory(self) -> Optional[int]:
+        """Known free bytes reported by ``execution_slot.memory``, or ``None`` when unconfigured or non-integer."""
+        reader = self.execution_slot.memory
+        if reader is None:
+            return None
+        value = reader()
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+    def _effective_idle(self, idle: float) -> float:
+        """A warm worker waits ``idle`` seconds for the next job, at most ``high_water_idle_seconds`` when the known
+        positive free memory is below ``SERVE_PRESSURE_MEMORY_BYTES``; its own size does not shorten the wait."""
+        available = self._available_memory()
+        if available is not None and 0 < available < SERVE_PRESSURE_MEMORY_BYTES:
+            return min(idle, self.high_water_idle_seconds)
+        return idle
+
     def _after_serve(self, worker: ServeWorker, keep: bool, idle: float) -> None:
         """A warm worker's job has ended: it waits ``idle`` seconds for the next one, or is retired."""
         exhausted = ((worker.rss_peak_bytes is not None and worker.rss_peak_bytes > SERVE_RSS_LIMIT)
@@ -1163,7 +1188,7 @@ class RadiusJobs(RadiusCache):
             return
         self._cancel_idle()
         loop = asyncio.get_running_loop()
-        self._serve_idle = loop.call_later(idle, self._idle_expired, worker)
+        self._serve_idle = loop.call_later(self._effective_idle(idle), self._idle_expired, worker)
         self._serve_watch = loop.call_later(SERVE_WATCH_SECONDS, self._watch, worker)
 
     def _idle_expired(self, worker: ServeWorker) -> None:
@@ -1177,15 +1202,20 @@ class RadiusJobs(RadiusCache):
         runs); else it looks again later. The permit this service holds itself (``submitting``, ``active``) does not
         count. With lane slots (``slot.lane_slots``) the other kinds compute in the other lane, and the worker gives
         the machine up while that lane computes (here or in another workspace) and memory is short
-        (``ExecutionSlot.memory_short``)."""
+        (``ExecutionSlot.memory_short``). Tier A2: an idle heavy non-sweep worker also retires proactively when known
+        positive free memory drops below ``SERVE_PRESSURE_MEMORY_BYTES``."""
         self._serve_watch = None
         if worker is not self._serve or worker.busy:
             return
         slot = self.execution_slot
         partner = slot.partner
+        available = self._available_memory()
+        heavy_pressure = (not self.serve_keys and _heavy_serve_worker(worker)
+                          and available is not None and 0 < available < SERVE_PRESSURE_MEMORY_BYTES)
         if (slot.paused or (slot.busy and self.active is None and not self.submitting)
                 or (partner is not None and partner.computing() and slot.memory_short())
-                or (self.memory_wanted is not None and self.memory_wanted())):
+                or (self.memory_wanted is not None and self.memory_wanted())
+                or heavy_pressure):
             self._retire_serve()
             return
         self._serve_watch = asyncio.get_running_loop().call_later(SERVE_WATCH_SECONDS, self._watch, worker)
@@ -1212,6 +1242,11 @@ class RadiusJobs(RadiusCache):
 def _same_status(status: Any) -> bool:
     """``['completed', 'no_layout'].includes(status)``."""
     return isinstance(status, str) and status in DONE
+
+
+def _heavy_serve_worker(worker: ServeWorker) -> bool:
+    """Whether ``worker`` retains a second ``data_prior`` engine or high resident memory (>= ``SERVE_HIGH_RSS_BYTES``)."""
+    return worker.data_prior is not None or ((worker.rss_peak_bytes or 0) >= SERVE_HIGH_RSS_BYTES)
 
 
 def _prior_text(request: Any) -> Optional[str]:

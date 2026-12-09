@@ -8,16 +8,19 @@ code point rather than UTF-16 unit. The functions here follow ECMA-262 instead.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from json.decoder import scanstring
 import math
+import os
 import re
 from decimal import Decimal
-from typing import Any
+from typing import Any, Optional
 
 __all__ = [
-    'JSONSyntaxError', 'parse', 'stringify', 'encode', 'sha256_hex', 'number_to_string', 'is_array_index',
+    'JSONSyntaxError', 'PreEncodedDict', 'parse', 'stringify', 'encode', 'pre_encode', 'raw_bytes',
+    'encode_with_raw', 'sha256_hex', 'sha256_pre_encoded', 'number_to_string', 'is_array_index',
     'is_number', 'to_number', 'is_integer', 'hypot', 'round_half_up',
     'equals_to_precision', 'slice_utf16', 'JS_TRIM', 'js_trim',
 ]
@@ -482,6 +485,139 @@ def encode(value: Any) -> bytes:
 def sha256_hex(value: Any) -> str:
     """Node's ``createHash('sha256').update(JSON.stringify(value)).digest('hex')``."""
     return hashlib.sha256(stringify(value).encode('utf-8')).hexdigest()
+
+
+class PreEncodedDict(dict):
+    """A ``dict`` paired with its verified canonical ``JSON.stringify`` UTF-8 bytes so large immutable results
+    (such as 1–8 MiB signal-reception waveforms) can be hashed, stored and served over HTTP without re-encoding.
+
+    In-place mutations clear ``_jsjson_bytes``; shallow/deep copies and pickling produce a plain ``dict`` so
+    mutating nested containers of a copy can never serve stale bytes."""
+
+    __slots__ = ('_jsjson_bytes',)
+
+    def __init__(self, mapping: Any = (), raw: Optional[bytes] = None):
+        super().__init__(mapping)
+        self._jsjson_bytes: Optional[bytes] = raw
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        self._jsjson_bytes = None
+        super().__setitem__(key, value)
+
+    def __delitem__(self, key: Any) -> None:
+        self._jsjson_bytes = None
+        super().__delitem__(key)
+
+    def clear(self) -> None:
+        self._jsjson_bytes = None
+        super().clear()
+
+    def pop(self, *args: Any) -> Any:
+        self._jsjson_bytes = None
+        return super().pop(*args)
+
+    def popitem(self) -> tuple[Any, Any]:
+        self._jsjson_bytes = None
+        return super().popitem()
+
+    def setdefault(self, key: Any, default: Any = None) -> Any:
+        self._jsjson_bytes = None
+        return super().setdefault(key, default)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        self._jsjson_bytes = None
+        super().update(*args, **kwargs)
+
+    def __ior__(self, other: Any) -> 'PreEncodedDict':
+        self._jsjson_bytes = None
+        return super().__ior__(other)
+
+    def __copy__(self) -> dict:
+        return dict(self)
+
+    def __deepcopy__(self, memo: dict) -> dict:
+        copied: dict = {}
+        memo[id(self)] = copied
+        for key, item in self.items():
+            copied[copy.deepcopy(key, memo)] = copy.deepcopy(item, memo)
+        return copied
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return (dict, (list(self.items()),))
+
+
+def raw_bytes(value: Any) -> Optional[bytes]:
+    """The verified canonical ``JSON.stringify`` UTF-8 bytes attached to ``value``, or ``None``."""
+    if isinstance(value, PreEncodedDict):
+        raw = value._jsjson_bytes
+        if isinstance(raw, bytes):
+            return raw
+    return None
+
+
+def pre_encode(value: Any, raw: Optional[bytes] = None) -> Any:
+    """Wraps a JSON ``dict`` as a ``PreEncodedDict`` holding its canonical ``encode(value)`` UTF-8 bytes (reusing
+    existing pre-encoded bytes when already present); non-dict values are returned unchanged."""
+    if isinstance(value, PreEncodedDict):
+        if raw is not None:
+            value._jsjson_bytes = raw
+            return value
+        if isinstance(value._jsjson_bytes, bytes):
+            return value
+        value._jsjson_bytes = encode(value)
+        return value
+    if type(value) is dict:
+        return PreEncodedDict(value, encode(value) if raw is None else raw)
+    return value
+
+
+def sha256_pre_encoded(value: Any) -> str:
+    """``sha256_hex(value)``, hashing the attached pre-encoded UTF-8 bytes directly when available."""
+    raw = raw_bytes(value)
+    if raw is not None:
+        return hashlib.sha256(raw).hexdigest()
+    return sha256_hex(value)
+
+
+def _splice_member(envelope: dict, raw: bytes, *, via_stringify: bool = False) -> Optional[bytes]:
+    token = f'__jsjson_raw_{os.urandom(16).hex()}__'
+    quoted = b'"' + token.encode('ascii') + b'"'
+    shallow: dict
+    if raw_bytes(envelope.get('result')) is raw:
+        shallow = {**envelope, 'result': token}
+    else:
+        job = envelope.get('job')
+        if not isinstance(job, dict) or raw_bytes(job.get('result')) is not raw:
+            return None
+        shallow = {**envelope, 'job': {**job, 'result': token}}
+    outer = stringify(shallow).encode('utf-8') if via_stringify else encode(shallow)
+    head, sep, tail = outer.partition(quoted)
+    if not sep or quoted in tail:
+        return None
+    return b''.join((head, raw, tail))
+
+
+def encode_with_raw(value: Any) -> bytes:
+    """``encode(value)``, splicing any pre-encoded ``result`` member directly without re-serializing its object tree."""
+    raw = raw_bytes(value)
+    if raw is not None:
+        return raw
+    if isinstance(value, dict):
+        direct = raw_bytes(value.get('result'))
+        if direct is not None:
+            if len(value) == 1:
+                return b''.join((b'{"result":', direct, b'}'))
+            spliced = _splice_member(value, direct)
+            if spliced is not None:
+                return spliced
+        job = value.get('job')
+        if isinstance(job, dict):
+            nested = raw_bytes(job.get('result'))
+            if nested is not None:
+                spliced = _splice_member(value, nested)
+                if spliced is not None:
+                    return spliced
+    return encode(value)
 
 
 # --- Number predicates and Math -------------------------------------------

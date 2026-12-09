@@ -2165,3 +2165,47 @@ def test_a_k_point_evaluation_runs_and_its_record_and_names_are_in_the_library(d
     assert (root / DESIGN_JOBS / key / 'cache.json').is_file()
     assert (root / DESIGN_JOBS / moved_key / 'cache.json').is_file()
     assert (root / DESIGN_JOBS / robust_key / 'cache.json').is_file()
+
+
+def test_serving_completed_and_cached_reception_results_skips_re_encoding(reception_site, monkeypatch):
+    """Once a reception result is validated (or verified on cache read), HTTP responses for job views, lookups and
+    original result downloads splice its pre-encoded UTF-8 bytes without re-serializing the waveform object tree."""
+    built, root, workspace = reception_site
+    r = built['requests']
+    with serving(root, workspace) as (_, client):
+        job = submit_reception(client, r['single'])['job']
+        done = poll_reception(client, job['id'])
+        expected_result = done['result']
+        # Warm the verified-cache memo once, then spy on subsequent HTTP responses.
+        first_download = client.get(f'{RECORDS}/{job["id"]}/result')
+        assert first_download.status_code == 200
+
+        orig_c_encoded = jsjson._c_encoded
+        orig_stringify = jsjson.stringify
+        waveform_serializations = []
+
+        def spy_c_encoded(value: Any) -> bytes:
+            if isinstance(value, dict) and 'waveforms' in value:
+                waveform_serializations.append('_c_encoded')
+            return orig_c_encoded(value)
+
+        def spy_stringify(value: Any, indent: Any = None) -> str:
+            if isinstance(value, dict) and 'waveforms' in value:
+                waveform_serializations.append('stringify')
+            return orig_stringify(value, indent)
+
+        monkeypatch.setattr(jsjson, '_c_encoded', spy_c_encoded)
+        monkeypatch.setattr(jsjson, 'stringify', spy_stringify)
+
+        view_resp = client.get(f'{RECEPTION_JOBS}/{job["id"]}')
+        assert view_resp.status_code == 200
+        assert json_body(view_resp)['job']['result'] == expected_result
+
+        lookup_resp = post(client, RECEPTION_LOOKUP, r['single'])
+        assert lookup_resp.status_code == 200
+        assert json_body(lookup_resp)['job']['result'] == expected_result
+
+        download_resp = client.get(f'{RECORDS}/{job["id"]}/result')
+        assert download_resp.status_code == 200
+        assert download_resp.content == orig_stringify({'result': expected_result}).encode('utf-8')
+        assert waveform_serializations == []

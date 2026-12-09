@@ -125,7 +125,7 @@ class ServiceConfig:
 
 
 def json_response(status: int, value: Any) -> Response:
-    return Response(jsjson.encode(value), status_code=status, media_type='application/json; charset=utf-8',
+    return Response(jsjson.encode_with_raw(value), status_code=status, media_type='application/json; charset=utf-8',
                     headers=HEADERS)
 
 

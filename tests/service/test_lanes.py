@@ -261,3 +261,205 @@ def test_the_lane_of_each_kind_follows_the_map_given(tmp_path):
     single = WorkspaceQueue(str(tmp_path / 'b'), stubs.adapters, slot=ExecutionSlot())
     assert {single.lane(kind) for kind in KINDS} == {'all'} and list(single.slots) == ['all']
     single.dispose()
+
+
+def test_lane_slots_reserve_unallocated_startup_peak_and_discount_held_rss(tmp_path):
+    from eeglayoutlab.jobs.slot import EVALUATE_PEAK_BYTES, RAMP_SECONDS, SEARCH_PEAK_BYTES
+
+    now = [100.0]
+    held_search = [0]
+    held_eval = [0]
+    memory = Memory(11 << 30)  # 16 GiB machine with ~11 GiB free before jobs allocate buffers
+    slots = lane_slots(
+        str(tmp_path),
+        memory,
+        held={'search': lambda: held_search[0], 'evaluate': lambda: held_eval[0]},
+        clock=lambda: now[0],
+    )
+    search, evaluate = slots['search'], slots['evaluate']
+    assert search.peak_bytes == SEARCH_PEAK_BYTES and evaluate.peak_bytes == EVALUATE_PEAK_BYTES
+
+    # 1. evaluate starts at t=0 (held=0): search requires 8 GiB + 9.5 GiB = 17.5 GiB during ramp -> squeezed on 11 GiB.
+    rel_eval = evaluate.acquire('eval-job')
+    assert rel_eval is not None
+    assert evaluate.reserved_bytes() == EVALUATE_PEAK_BYTES
+    assert search.required_memory_bytes() == CONCURRENT_MEMORY_BYTES + EVALUATE_PEAK_BYTES
+    assert not search.available() and search.squeezed
+    assert search.acquire('search-job') is None and search.squeezed
+
+    # As evaluate allocates 6 GiB physical footprint, OS available drops by 6 GiB (11 -> 5 GiB) and reserved drops to 3.5 GiB.
+    held_eval[0] = 6 << 30
+    memory.value = 5 << 30
+    assert evaluate.reserved_bytes() == EVALUATE_PEAK_BYTES - (6 << 30)
+    assert search.required_memory_bytes() == CONCURRENT_MEMORY_BYTES + (EVALUATE_PEAK_BYTES - (6 << 30))
+    assert search.acquire('search-job') is None and search.squeezed
+
+    # On a 32 GiB machine that still has 12 GiB free after evaluate allocated 6 GiB (>= 11.5 GiB required), search runs.
+    memory.value = 12 << 30
+    rel_search = search.acquire('search-job')
+    assert rel_search is not None and not search.squeezed
+    rel_search()
+
+    # Once RAMP_SECONDS elapse, startup reservation expires and only real OS available memory (>= 8 GiB) is required.
+    memory.value = 8 << 30
+    assert search.acquire('search-job') is None
+    now[0] += RAMP_SECONDS
+    assert evaluate.reserved_bytes() == 0
+    assert search.required_memory_bytes() == CONCURRENT_MEMORY_BYTES
+    rel_search = search.acquire('search-job')
+    assert rel_search is not None
+    rel_search()
+    rel_eval()
+    assert evaluate.reserved_bytes() == 0
+
+    # 2. Reverse order: search starts at t=0 (held=0): evaluate requires 9.5 GiB + 3 GiB = 12.5 GiB during ramp.
+    held_search[0] = 0
+    memory.value = 11 << 30
+    rel_search = search.acquire('search-job')
+    assert rel_search is not None
+    assert search.reserved_bytes() == SEARCH_PEAK_BYTES
+    assert evaluate.required_memory_bytes() == EVALUATE_PEAK_BYTES + SEARCH_PEAK_BYTES
+    assert evaluate.acquire('eval-job') is None and evaluate.squeezed
+
+    # After search finishes ramping and 10 GiB remains free (>= 9.5 GiB evaluate peak), evaluate can launch.
+    now[0] += RAMP_SECONDS
+    memory.value = 10 << 30
+    assert search.reserved_bytes() == 0
+    assert evaluate.required_memory_bytes() == EVALUATE_PEAK_BYTES
+    rel_eval = evaluate.acquire('eval-job')
+    assert rel_eval is not None and not evaluate.squeezed
+    rel_eval()
+    rel_search()
+
+
+def test_process_rss_and_compute_host_live_worker_footprint_wiring(tmp_path, monkeypatch):
+    import os
+    import sys
+
+    from eeglayoutlab.jobs.slot import EVALUATE_PEAK_BYTES, SEARCH_PEAK_BYTES, process_rss
+
+    from .compute_support import compute_root, serving
+
+    rss = process_rss(os.getpid())
+    if sys.platform in ('darwin', 'linux'):
+        assert isinstance(rss, int) and rss > (1 << 20)
+    for invalid in (None, 0, -5, True, False, '123', 999_999_999):
+        assert process_rss(invalid) is None
+
+    root = tmp_path / 'root'
+    compute_root(root)
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    with serving(root, workspace) as (app, _):
+        search = app.compute.slots['search']
+        evaluate = app.compute.slots['evaluate']
+        assert search.peak_bytes == SEARCH_PEAK_BYTES
+        assert evaluate.peak_bytes == EVALUATE_PEAK_BYTES
+        assert search.held_bytes() is None and evaluate.held_bytes() is None
+
+        monkeypatch.setattr(app.compute.radius, 'active_pid', lambda: os.getpid())
+        monkeypatch.setattr(app.compute.reception, 'active_pid', lambda: os.getpid())
+        if sys.platform in ('darwin', 'linux'):
+            assert (search.held_bytes() or 0) > (1 << 20)
+            assert (evaluate.held_bytes() or 0) > (1 << 20)
+
+
+def test_scalp_node_table_lowers_evaluate_peak_and_unlocks_16gib_concurrency_while_guarding_direct_fem(tmp_path):
+    from types import SimpleNamespace
+
+    from eeglayoutlab.jobs.slot import (
+        EVALUATE_PEAK_BYTES, EVALUATE_TABLE_PEAK_BYTES, SCALP_TABLE_POINTER, SEARCH_PEAK_BYTES, evaluate_peak_bytes,
+    )
+
+    from .compute_support import compute_root, serving
+
+    table_ptr = tmp_path / SCALP_TABLE_POINTER
+    table_ptr.parent.mkdir(parents=True, exist_ok=True)
+    table_ptr.write_text('{"schema":"scalp-node-superposition/1"}', encoding='utf-8')
+
+    now = [200.0]
+    memory = Memory(11 << 30)  # 16 GiB machine with ~11 GiB free RAM
+    slots = lane_slots(str(tmp_path), memory, clock=lambda: now[0])
+    search, evaluate = slots['search'], slots['evaluate']
+    assert evaluate.effective_peak_bytes() == EVALUATE_TABLE_PEAK_BYTES
+
+    # 1. evaluate starts first (table-backed, reserves 2 GiB): search needs 8 + 2 = 10 GiB <= 11 GiB -> concurrent!
+    rel_eval = evaluate.acquire('table-eval')
+    assert rel_eval is not None
+    assert evaluate.reserved_bytes() == EVALUATE_TABLE_PEAK_BYTES
+    assert search.required_memory_bytes() == CONCURRENT_MEMORY_BYTES + EVALUATE_TABLE_PEAK_BYTES
+    rel_search = search.acquire('radius-search')
+    assert rel_search is not None and not search.squeezed
+    rel_search()
+    rel_eval()
+
+    # 2. search starts first (reserves 3 GiB): table-backed evaluate needs max(8, 2) + 3 = 11 GiB <= 11 GiB -> concurrent!
+    rel_search = search.acquire('radius-search')
+    assert rel_search is not None
+    assert evaluate.required_memory_bytes() == CONCURRENT_MEMORY_BYTES + SEARCH_PEAK_BYTES
+    rel_eval = evaluate.acquire('table-eval')
+    assert rel_eval is not None and not evaluate.squeezed
+    rel_eval()
+    rel_search()
+
+    # 3. Workflow-specific classification with and without current_scalp_node_table.json.
+    no_table_root = tmp_path / 'no_table'
+    no_table_root.mkdir()
+    assert evaluate_peak_bytes(str(no_table_root)) == EVALUATE_PEAK_BYTES
+    assert evaluate_peak_bytes(str(no_table_root), probing=('electrode-editor', {'action': 'evaluate'})) == EVALUATE_TABLE_PEAK_BYTES
+    assert evaluate_peak_bytes(str(no_table_root), probing=('design-evaluation', {'action': 'perturb'})) == EVALUATE_TABLE_PEAK_BYTES
+    assert evaluate_peak_bytes(str(no_table_root), probing=('design-evaluation', {'action': 'evaluate', 'head_id': 'ixi002'})) == EVALUATE_TABLE_PEAK_BYTES
+    assert evaluate_peak_bytes(str(no_table_root), probing=('design-evaluation', {'action': 'evaluate'})) == EVALUATE_PEAK_BYTES
+    assert evaluate_peak_bytes(str(no_table_root), probing=('source-reception', {'record_id': 'a' * 64})) == EVALUATE_TABLE_PEAK_BYTES
+    assert evaluate_peak_bytes(
+        str(no_table_root),
+        probing=('source-reception', {'request': {'mode': 'single_source'}, 'ctx': {'record': {'dataset_id': 'cache'}}}),
+    ) == EVALUATE_TABLE_PEAK_BYTES
+
+    # 4. Legacy direct_fem design_evaluation record in reception v2 keeps the 9.5 GiB guard even when table exists!
+    direct_fem_ctx = {
+        'record': {'dataset_id': 'design_evaluation', 'provenance': {'forward_mode': 'direct_fem'}},
+    }
+    table_fem_ctx = {
+        'record': {'dataset_id': 'design_evaluation', 'provenance': {'forward_mode': 'scalp_node_table'}},
+    }
+    assert evaluate_peak_bytes(
+        str(tmp_path),
+        probing=('source-reception', {'request': {'mode': 'single_source'}, 'ctx': table_fem_ctx}),
+    ) == EVALUATE_TABLE_PEAK_BYTES
+    assert evaluate_peak_bytes(
+        str(tmp_path),
+        probing=('source-reception', {'request': {'mode': 'single_source'}, 'ctx': direct_fem_ctx}),
+    ) == EVALUATE_PEAK_BYTES
+
+    # Verify ComputeHost wires live active/submitting/probing peak_fn end-to-end.
+    host_root = tmp_path / 'host_root'
+    compute_root(host_root)
+    (host_root / SCALP_TABLE_POINTER).parent.mkdir(parents=True, exist_ok=True)
+    (host_root / SCALP_TABLE_POINTER).write_text('{"schema":"scalp-node-superposition/1"}', encoding='utf-8')
+    workspace = tmp_path / 'host_ws'
+    workspace.mkdir()
+    with serving(host_root, workspace, memory=lambda: 11 << 30) as (app, _):
+        host_search = app.compute.slots['search']
+        host_eval = app.compute.slots['evaluate']
+        assert host_eval.effective_peak_bytes() == EVALUATE_TABLE_PEAK_BYTES
+        rel_s = host_search.acquire('s')
+        assert rel_s is not None
+        with host_eval.probe('source-reception', {'request': {'mode': 'single_source'}, 'ctx': direct_fem_ctx}):
+            assert host_eval.effective_peak_bytes() == EVALUATE_PEAK_BYTES
+            assert not host_eval.available() and host_eval.squeezed
+        with host_eval.probe('source-reception', {'request': {'mode': 'single_source'}, 'ctx': table_fem_ctx}):
+            assert host_eval.effective_peak_bytes() == EVALUATE_TABLE_PEAK_BYTES
+            assert host_eval.available() and not host_eval.squeezed
+        rel_s()
+
+        # Also check reverse direction when direct_fem reception is active in evaluate lane.
+        app.compute.reception.active = SimpleNamespace(pid=None, request={'mode': 'single_source'}, ctx=direct_fem_ctx)
+        try:
+            rel_e = host_eval.acquire('direct-fem-reception')
+            assert rel_e is not None
+            assert host_eval.reserved_bytes() == EVALUATE_PEAK_BYTES
+            assert not host_search.available() and host_search.squeezed
+            rel_e()
+        finally:
+            app.compute.reception.active = None

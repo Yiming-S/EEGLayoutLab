@@ -13,6 +13,7 @@ import { candidateChannelCount, receptionChannelNames } from '@/lib/reception-ch
 import { canonicalSourceRegions, type SourceRegionId } from '@/lib/source-regions';
 import {
   BRAIN_REGIONS,
+  packSourceJob,
   sourceKey,
   sourceBackLink,
   receptionNamesParameter,
@@ -165,7 +166,7 @@ export function useReceptionController() {
         setLibrary(data);
         setToken(health.token);
         setConnection('connected');
-        setActive(health.active_job);
+        setActive(packSourceJob(health.active_job));
         setFatal('');
       })
       .catch((e) => {
@@ -274,13 +275,17 @@ export function useReceptionController() {
         });
         if (c.signal.aborted) return;
         if (value.hit) {
-          setStored(value.job);
+          const packed = packSourceJob(value.job);
+          setStored(packed);
           // A lookup hit can be a shared pending task, rather than a saved result.
-          // Follow the selected task even when health restored an earlier task.
+          // Follow the selected task even when health restored an earlier task; drop stale completed active results
+          // from an earlier scenario so two full waveform buffers are not retained simultaneously.
           setActive((a) =>
-            running(value.job) || (a && sourceKey(a.request) === key)
-              ? value.job
-              : a,
+            running(packed) || (a && sourceKey(a.request) === key)
+              ? packed
+              : a && !running(a)
+                ? null
+                : a,
           );
         }
         setLookup({
@@ -315,9 +320,19 @@ export function useReceptionController() {
     void followTask({
       service: 'source-reception', initial, signal: c.signal,
       onJob(value) {
-        setActive((a) => a?.id === jobId ? value : a);
+        const packed = packSourceJob(value);
+        setActive((a) => a?.id === jobId ? packed : a);
+        if (!running(packed)) {
+          setStored((s) =>
+            s && sourceKey(s.request) === activeKey
+              ? packed.status === 'completed'
+                ? packed
+                : null
+              : null,
+          );
+        }
         if (currentKey.current === activeKey)
-          setLookup({ key: activeKey, message: jobMessage(value) });
+          setLookup({ key: activeKey, message: jobMessage(packed) });
       },
       onConnection(state, failure) {
         setConnection(state);
@@ -337,10 +352,18 @@ export function useReceptionController() {
         errorMessage: '服务器正忙，请稍后手动重试',
       });
       if (currentKey.current !== key) return;
+      const packed = packSourceJob(data.job);
       setConnection('connected');
       setFatal('');
-      setActive(data.job);
-      setLookup({ key, message: jobMessage(data.job) });
+      setActive(packed);
+      setStored((s) =>
+        packed.status === 'completed'
+          ? packed
+          : s && sourceKey(s.request) === key
+            ? s
+            : null,
+      );
+      setLookup({ key, message: jobMessage(packed) });
     } catch (e) {
       if (currentKey.current === key)
         setError({ key, message: e instanceof Error ? e.message : '提交失败' });
@@ -353,10 +376,11 @@ export function useReceptionController() {
     const jobId = active.id;
     try {
       const data = await cancelTask<SourceResponse>('source-reception', jobId);
-      setActive((a) => a?.id === jobId ? data.job : a);
-      const cancelledKey = sourceKey(data.job.request);
+      const packed = packSourceJob(data.job);
+      setActive((a) => a?.id === jobId ? packed : a);
+      const cancelledKey = sourceKey(packed.request);
       if (currentKey.current === cancelledKey)
-        setLookup({ key: cancelledKey, message: jobMessage(data.job) });
+        setLookup({ key: cancelledKey, message: jobMessage(packed) });
     } catch {
       if (currentKey.current === key)
         setError({ key, message: '停止请求失败，请刷新服务确认任务状态' });

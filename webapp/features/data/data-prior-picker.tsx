@@ -138,7 +138,7 @@ export function DataPriorPicker({
     setError('');
     try {
       if (file.size > NIFTI_MAX_BYTES) throw new Error('fMRI统计图文件超过64 MB');
-      const buffer = await decompressGzipIfNeeded(await file.arrayBuffer());
+      const buffer = await decompressGzipIfNeeded(file);
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
       const mapped = niftiVolumeToDataPrior(buffer, {
         statThreshold,

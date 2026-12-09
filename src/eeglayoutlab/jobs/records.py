@@ -295,6 +295,13 @@ def _check_acyclic(value: Any) -> None:
 def json_bytes(value: Any) -> bytes:
     """The bytes Node writes for ``value``: ``JSON.stringify(value)`` (``jsjson.stringify``) as UTF-8. A value that
     contains itself raises V8's ``TypeError`` before anything is written."""
+    if isinstance(value, dict):
+        raw = jsjson.raw_bytes(value.get('result'))
+        if raw is not None:
+            _check_acyclic({**value, 'result': None})
+            spliced = jsjson._splice_member(value, raw, via_stringify=True)
+            if spliced is not None:
+                return spliced
     _check_acyclic(value)
     return jsjson.stringify(value).encode('utf-8')
 
@@ -409,8 +416,10 @@ class RecordStore:
             cache = self.read(self.path(kind, key, 'cache.json'))
             if not isinstance(cache, dict) or cache.get('key') != key or 'result' not in cache:
                 return None
-            if cache.get('result_sha256') != jsjson.sha256_hex(cache['result']):
+            result = jsjson.pre_encode(cache['result'])
+            if cache.get('result_sha256') != jsjson.sha256_pre_encoded(result):
                 return None
+            cache['result'] = result
             return cache
         except Exception as error:  # noqa: BLE001 - every other failure is a miss in Node's readers
             if isinstance(error, OSError) and error.errno in (errno.EACCES, errno.EPERM):

@@ -36,17 +36,25 @@ first job still loading its inputs is counted at what it holds then.
 """
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
 import errno
 import fcntl
 import os
 import stat
+import sys
+import time
+from collections.abc import Iterator, Mapping
+import contextlib
 from typing import Any, Callable, Optional
 
 from . import nodepath
 from .records import RecordError, realpath
 
-__all__ = ['LOCK_DIRECTORY', 'LOCK_NAME', 'EVALUATE_LOCK_NAME', 'LANES', 'KIND_LANES', 'CONCURRENT_MEMORY_BYTES',
-           'LockError', 'execution_lock_path', 'InstallationLock', 'ExecutionSlot', 'lane_slots']
+__all__ = ['LOCK_DIRECTORY', 'LOCK_NAME', 'EVALUATE_LOCK_NAME', 'SCALP_TABLE_POINTER', 'LANES', 'KIND_LANES',
+           'CONCURRENT_MEMORY_BYTES', 'SEARCH_PEAK_BYTES', 'EVALUATE_PEAK_BYTES', 'EVALUATE_TABLE_PEAK_BYTES',
+           'LANE_PEAK_BYTES', 'RAMP_SECONDS', 'LockError', 'execution_lock_path', 'has_scalp_node_table',
+           'evaluate_peak_bytes', 'process_rss', 'InstallationLock', 'ExecutionSlot', 'lane_slots']
 
 LOCK_DIRECTORY = 'results/v2'
 LOCK_NAME = '.eeglayoutlab-execution.lock'
@@ -54,18 +62,76 @@ LOCK_NAME = '.eeglayoutlab-execution.lock'
 # reception in the other; one job per lane at a time, each lane with its permit and its installation lock (the
 # search keeps the lock file it always had).
 EVALUATE_LOCK_NAME = '.eeglayoutlab-execution-evaluate.lock'
+SCALP_TABLE_POINTER = 'results/v2/current_scalp_node_table.json'
 LANES = ('search', 'evaluate')
 KIND_LANES = {'local-compute': 'search', 'design-evaluation': 'evaluate', 'electrode-editor': 'evaluate',
               'source-reception': 'evaluate'}
-# A lane starts a job while the other computes only when the machine has this much memory available: a direct-FEM
-# evaluation or a v2 signal simulation peaks at about 9.5 GiB, a search at 1 to 3 GiB.
+# A lane starts a job while the other computes only when the machine has enough memory available: a direct-FEM
+# evaluation or a v2 signal simulation without a scalp-node table peaks at about 9.5 GiB, whereas table-backed,
+# cross-head, editor and bank-backed evaluations peak well within 2 GiB, and a search peaks at 1 to 3 GiB. During the
+# first ``RAMP_SECONDS`` of an in-process partner job, any unallocated portion of the partner's effective peak budget
+# (``max(0, partner.effective_peak_bytes() - held_bytes)``) is reserved on top of
+# ``max(CONCURRENT_MEMORY_BYTES, self.effective_peak_bytes())`` so two jobs submitted moments apart do not race
+# ``available_memory()`` before inputs and MUMPS factors are allocated.
 CONCURRENT_MEMORY_BYTES = 8 << 30
+SEARCH_PEAK_BYTES = 3 << 30
+EVALUATE_PEAK_BYTES = 19 << 29
+EVALUATE_TABLE_PEAK_BYTES = 2 << 30
+LANE_PEAK_BYTES = {'search': SEARCH_PEAK_BYTES, 'evaluate': EVALUATE_PEAK_BYTES}
+RAMP_SECONDS = 45.0
 _FLAGS = os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, 'O_CLOEXEC', 0)
 # flock(2): on NFS an exclusive lock needs a file open for writing; read-only is the fallback for a lock file this
 # user may not write (another user's 0644 file) or a read-only file system.
 _OPEN = os.O_RDWR | _FLAGS
 _OPEN_READ_ONLY = os.O_RDONLY | _FLAGS
 _ATTEMPTS = 3
+
+
+class _RUsageInfoV2(ctypes.Structure):
+    _fields_ = [
+        ('ri_uuid', ctypes.c_uint8 * 16),
+        ('ri_user_time', ctypes.c_uint64),
+        ('ri_system_time', ctypes.c_uint64),
+        ('ri_pkg_idle_wkups', ctypes.c_uint64),
+        ('ri_interrupt_wkups', ctypes.c_uint64),
+        ('ri_pageins', ctypes.c_uint64),
+        ('ri_wired_size', ctypes.c_uint64),
+        ('ri_resident_size', ctypes.c_uint64),
+        ('ri_phys_footprint', ctypes.c_uint64),
+        ('ri_proc_start_abstime', ctypes.c_uint64),
+        ('ri_proc_exit_abstime', ctypes.c_uint64),
+        ('ri_child_user_time', ctypes.c_uint64),
+        ('ri_child_system_time', ctypes.c_uint64),
+        ('ri_child_pkg_idle_wkups', ctypes.c_uint64),
+        ('ri_child_interrupt_wkups', ctypes.c_uint64),
+        ('ri_child_pageins', ctypes.c_uint64),
+        ('ri_child_elapsed_abstime', ctypes.c_uint64),
+        ('ri_diskio_bytesread', ctypes.c_uint64),
+        ('ri_diskio_byteswritten', ctypes.c_uint64),
+    ]
+
+
+def process_rss(pid: Any) -> Optional[int]:
+    """Current physical memory footprint (macOS ``proc_pid_rusage``) or resident bytes (Linux ``/proc/<pid>/statm``)
+    already accounted against ``available_memory()`` for process ``pid``, or ``None`` when unavailable."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    try:
+        if sys.platform == 'darwin':
+            libc = ctypes.CDLL(ctypes.util.find_library('c'), use_errno=True)
+            info = _RUsageInfoV2()
+            if libc.proc_pid_rusage(pid, 2, ctypes.byref(info)) != 0:
+                return None
+            footprint = int(info.ri_phys_footprint or info.ri_resident_size)
+            return footprint if footprint > 0 else None
+        with open(f'/proc/{pid}/statm', encoding='ascii') as handle:
+            parts = handle.read().split()
+        if len(parts) >= 2:
+            rss = int(parts[1]) * int(os.sysconf('SC_PAGE_SIZE'))
+            return rss if rss > 0 else None
+    except (OSError, AttributeError, ValueError):
+        return None
+    return None
 
 
 class LockError(OSError):
@@ -163,25 +229,107 @@ class InstallationLock:
                 os.close(fd)
 
 
+def has_scalp_node_table(root: str) -> bool:
+    """Whether the installation at ``root`` publishes a nominal Ernie scalp-node superposition table."""
+    return os.path.isfile(nodepath.join(nodepath.resolve(root), SCALP_TABLE_POINTER))
+
+
+def _design_request_peak(root: str, request: Any) -> int:
+    if isinstance(request, Mapping) and (request.get('action') == 'perturb' or bool(request.get('head_id'))):
+        return EVALUATE_TABLE_PEAK_BYTES
+    return EVALUATE_TABLE_PEAK_BYTES if has_scalp_node_table(root) else EVALUATE_PEAK_BYTES
+
+
+def _reception_peak(root: str, request: Any, ctx: Any) -> int:
+    if isinstance(request, Mapping) and not bool(request.get('mode')):
+        return EVALUATE_TABLE_PEAK_BYTES
+    if isinstance(ctx, Mapping):
+        record = ctx.get('record')
+        if isinstance(record, Mapping):
+            dataset = record.get('dataset_id')
+            if dataset in ('cache', 'strict_area'):
+                return EVALUATE_TABLE_PEAK_BYTES
+            if dataset == 'design_evaluation':
+                provenance = record.get('provenance')
+                forward_mode = provenance.get('forward_mode') if isinstance(provenance, Mapping) else None
+                if forward_mode == 'cached_fem':
+                    return EVALUATE_TABLE_PEAK_BYTES
+                if forward_mode == 'scalp_node_table' and has_scalp_node_table(root):
+                    return EVALUATE_TABLE_PEAK_BYTES
+                return EVALUATE_PEAK_BYTES
+    return EVALUATE_TABLE_PEAK_BYTES if has_scalp_node_table(root) else EVALUATE_PEAK_BYTES
+
+
+def evaluate_peak_bytes(root: str, *, design: Any = None, editor: Any = None, reception: Any = None,
+                        probing: Optional[tuple[str, Any]] = None) -> int:
+    """Dynamic peak reservation for the ``evaluate`` lane: 2 GiB for table-backed, cross-head, editor and bank-backed
+    runs, 9.5 GiB when direct native FEM volume-mesh factorization may execute."""
+    if editor is not None and (editor.active is not None or getattr(editor, '_submitting_request', None) is not None):
+        return EVALUATE_TABLE_PEAK_BYTES
+    if design is not None and (design.active is not None or getattr(design, '_submitting_request', None) is not None):
+        req = design.active.request if design.active is not None else getattr(design, '_submitting_request', None)
+        return _design_request_peak(root, req)
+    if reception is not None and (
+            reception.active is not None or getattr(reception, '_submitting_request', None) is not None):
+        req = (reception.active.request if reception.active is not None
+               else getattr(reception, '_submitting_request', None))
+        ctx = reception.active.ctx if reception.active is not None else getattr(reception, '_submitting_ctx', None)
+        return _reception_peak(root, req, ctx)
+    if probing is not None:
+        kind, payload = probing
+        req = payload.get('request') if isinstance(payload, Mapping) and 'request' in payload else payload
+        ctx = payload.get('ctx') if isinstance(payload, Mapping) else None
+        if kind == 'electrode-editor':
+            return EVALUATE_TABLE_PEAK_BYTES
+        if kind == 'design-evaluation':
+            return _design_request_peak(root, req)
+        if kind == 'source-reception':
+            return _reception_peak(root, req, ctx)
+    return EVALUATE_TABLE_PEAK_BYTES if has_scalp_node_table(root) else EVALUATE_PEAK_BYTES
+
+
 class ExecutionSlot:
     """``new ExecutionSlot()``: one process permit; held through result verification and storage.
 
-    A lane's slot (``lane_slots``) has a ``partner``, the other lane's slot, and ``memory``, which gives the bytes of
-    available memory (``None`` when unknown). While the partner computes (its permit is held in this process, or its
-    installation lock by another process), this slot is ``available`` and ``acquire`` succeeds only when ``memory()``
-    gives at least ``CONCURRENT_MEMORY_BYTES``; else ``squeezed`` is set and the job waits, as for a held permit."""
+    A lane's slot (``lane_slots``) has a ``partner``, the other lane's slot, ``memory``, which gives the bytes of
+    available memory (``None`` when unknown), and an optional ``peak_bytes`` / ``peak_fn`` / ``held_bytes`` startup
+    reservation. While the partner computes (its permit is held in this process, or its installation lock by another
+    process), this slot is ``available`` and ``acquire`` succeeds only when ``memory()`` gives at least
+    ``required_memory_bytes()``; else ``squeezed`` is set and the job waits, as for a held permit."""
 
     def __init__(self, lock: Optional[InstallationLock] = None, *,
-                 memory: Optional[Callable[[], Optional[int]]] = None):
+                 memory: Optional[Callable[[], Optional[int]]] = None,
+                 peak_bytes: int = 0,
+                 peak_fn: Optional[Callable[[], int]] = None,
+                 held_bytes: Optional[Callable[[], Optional[int]]] = None,
+                 ramp_seconds: float = RAMP_SECONDS,
+                 clock: Callable[[], float] = time.monotonic):
         self._owner: Optional[list] = None
         self._paused = False
+        self._acquired_at: Optional[float] = None
+        self._clock = clock
         self.lock = lock
         self.partner: Optional['ExecutionSlot'] = None
         self.memory = memory
+        self.peak_bytes = peak_bytes
+        self.peak_fn = peak_fn
+        self.held_bytes = held_bytes
+        self.ramp_seconds = ramp_seconds
+        self.probing: Optional[tuple[str, Any]] = None
         self.contended = False
         """The last ``acquire`` was refused because another process holds the installation lock."""
         self.squeezed = False
         """The last ``acquire`` was refused because the other lane computes and memory is short."""
+
+    @contextlib.contextmanager
+    def probe(self, kind: str, payload: Any = None) -> Iterator[None]:
+        """Temporarily exposes the queued ``(kind, payload)`` being checked by ``available()`` to ``peak_fn``."""
+        previous = self.probing
+        self.probing = (kind, payload)
+        try:
+            yield
+        finally:
+            self.probing = previous
 
     @property
     def busy(self) -> bool:
@@ -227,10 +375,12 @@ class ExecutionSlot:
         self.contended = False
         token = [owner]
         self._owner = token
+        self._acquired_at = self._clock()
 
         def release() -> None:
             if self._owner is token:
                 self._owner = None
+                self._acquired_at = None
                 if self.lock is not None:
                     self.lock.release()
         return release
@@ -250,10 +400,36 @@ class ExecutionSlot:
         self.lock.release()
         return False
 
+    def effective_peak_bytes(self) -> int:
+        """Current peak budget of this lane: ``peak_fn()`` when wired, else ``peak_bytes``."""
+        if self.peak_fn is not None:
+            value = self.peak_fn()
+            if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                return value
+        return self.peak_bytes
+
+    def reserved_bytes(self) -> int:
+        """Unallocated portion of ``effective_peak_bytes()`` still reserved during the first ``ramp_seconds``."""
+        peak = self.effective_peak_bytes()
+        if not self.busy or peak <= 0 or self._acquired_at is None:
+            return 0
+        elapsed = self._clock() - self._acquired_at
+        if elapsed >= self.ramp_seconds:
+            return 0
+        held = self.held_bytes() if self.held_bytes is not None else None
+        used = held if isinstance(held, int) and not isinstance(held, bool) and held > 0 else 0
+        return max(0, peak - used)
+
+    def required_memory_bytes(self) -> int:
+        """Available bytes required to run alongside a computing partner."""
+        base = max(CONCURRENT_MEMORY_BYTES, self.effective_peak_bytes())
+        reserved = self.partner.reserved_bytes() if self.partner is not None else 0
+        return base + reserved
+
     def memory_short(self) -> bool:
-        """Less than ``CONCURRENT_MEMORY_BYTES`` available, or unknown."""
+        """Less than ``required_memory_bytes()`` available, or unknown."""
         available = self.memory() if self.memory is not None else None
-        return available is None or available < CONCURRENT_MEMORY_BYTES
+        return available is None or available < self.required_memory_bytes()
 
     def _squeezed(self) -> bool:
         """The partner computes and memory is short (sets ``squeezed``)."""
@@ -261,10 +437,27 @@ class ExecutionSlot:
         return self.squeezed
 
 
-def lane_slots(root: str, memory: Optional[Callable[[], Optional[int]]]) -> dict[str, ExecutionSlot]:
+def lane_slots(root: str, memory: Optional[Callable[[], Optional[int]]], *,
+               held: Optional[Mapping[str, Callable[[], Optional[int]]]] = None,
+               evaluate_peak: Optional[Callable[[], int]] = None,
+               ramp_seconds: float = RAMP_SECONDS,
+               clock: Callable[[], float] = time.monotonic) -> dict[str, ExecutionSlot]:
     """The two lanes' slots of the installation at ``root``, partners of each other: ``search`` with the installation
-    lock ``LOCK_NAME``, ``evaluate`` with ``EVALUATE_LOCK_NAME``. ``memory`` gives the available bytes."""
-    search = ExecutionSlot(InstallationLock(root), memory=memory)
-    evaluate = ExecutionSlot(InstallationLock(root, execution_lock_path(root, EVALUATE_LOCK_NAME)), memory=memory)
+    lock ``LOCK_NAME`` and ``SEARCH_PEAK_BYTES``, ``evaluate`` with ``EVALUATE_LOCK_NAME`` and table-aware peak budget
+    (2 GiB when ``current_scalp_node_table.json`` exists, else ``EVALUATE_PEAK_BYTES``). ``memory`` gives the available
+    bytes."""
+    held_map = held or {}
+    resolved = nodepath.resolve(root)
+    search = ExecutionSlot(InstallationLock(resolved), memory=memory, peak_bytes=SEARCH_PEAK_BYTES,
+                           held_bytes=held_map.get('search'), ramp_seconds=ramp_seconds, clock=clock)
+    evaluate = ExecutionSlot(
+        InstallationLock(resolved, execution_lock_path(resolved, EVALUATE_LOCK_NAME)),
+        memory=memory,
+        peak_bytes=EVALUATE_PEAK_BYTES,
+        peak_fn=evaluate_peak if evaluate_peak is not None else (lambda: evaluate_peak_bytes(resolved)),
+        held_bytes=held_map.get('evaluate'),
+        ramp_seconds=ramp_seconds,
+        clock=clock,
+    )
     search.partner, evaluate.partner = evaluate, search
     return {'search': search, 'evaluate': evaluate}

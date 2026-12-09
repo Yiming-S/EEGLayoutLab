@@ -203,6 +203,7 @@ class DesignJobs:
         self.jobs: dict[str, DesignJob] = {}
         self.active: Optional[DesignJob] = None
         self.submitting = False
+        self._submitting_request: Any = None
         self.disposed = False
         self.python = python
         self.clock = clock or _now_ms
@@ -295,7 +296,14 @@ class DesignJobs:
         if not _same(_get_member(cache, 'key'), key):
             return False
         result = _get_member(cache, 'result')
-        return result is not UNDEFINED and _same(jsjson.sha256_hex(result), _get_member(cache, 'result_sha256'))
+        if result is UNDEFINED:
+            return False
+        encoded = jsjson.pre_encode(result)
+        if not _same(jsjson.sha256_pre_encoded(encoded), _get_member(cache, 'result_sha256')):
+            return False
+        if isinstance(cache, dict):
+            cache['result'] = encoded
+        return True
 
     def _read(self, key: Any) -> Any:
         return self.store.read(nodepath.join(self.store.path(self.record_kind, key), 'cache.json'))
@@ -359,7 +367,11 @@ class DesignJobs:
                 raise DesignJobError('计算服务正在重启')
             if self.active is not None and _same(self.active.key, key):
                 return {'job': self.view(self.active)}
-            release = self.execution_slot.acquire(self)
+            self._submitting_request = request
+            try:
+                release = self.execution_slot.acquire(self)
+            finally:
+                self._submitting_request = None
             if release is None:
                 return {'busy': True, 'maintenance': self.execution_slot.paused}
             id = self.random_uuid()
@@ -497,8 +509,9 @@ class DesignJobs:
         cache = None
         if status == 'completed':
             job.progress = 1
+            job.result = jsjson.pre_encode(job.result)
             cache = _defined(('key', job.key), ('identity', _get(job.ctx, 'identity')), ('result', job.result),
-                             ('result_sha256', jsjson.sha256_hex(job.result)), ('finished_at', self._date()))
+                             ('result_sha256', jsjson.sha256_pre_encoded(job.result)), ('finished_at', self._date()))
         return self._track(self._store(job, cache))
 
     def _stored(self, job: DesignJob) -> Any:

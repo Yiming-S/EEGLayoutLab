@@ -12,10 +12,22 @@ import {
 
 /** Display projections only. Scores and recorded scientific coordinates remain unchanged. */
 export function peakSourceTime(waveforms: SourceResult['waveforms']) {
-  const energy = waveforms.time_s.map((_, time) =>
-    waveforms.source_nam.reduce((sum, row) => sum + row[time] ** 2, 0),
-  );
-  return energy.indexOf(Math.max(...energy));
+  const sampleCount = waveforms.time_s.length;
+  const rows = waveforms.source_nam;
+  let bestIndex = 0;
+  let bestEnergy = -Infinity;
+  for (let time = 0; time < sampleCount; time++) {
+    let energy = 0;
+    for (let s = 0; s < rows.length; s++) {
+      const v = rows[s][time];
+      energy += v * v;
+    }
+    if (energy > bestEnergy) {
+      bestEnergy = energy;
+      bestIndex = time;
+    }
+  }
+  return bestIndex;
 }
 
 export function sourcePresentation(result: SourceResult) {

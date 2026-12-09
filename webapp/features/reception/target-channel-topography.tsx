@@ -4,7 +4,6 @@ import { useId, useMemo, useState } from 'react';
 import { useLanguage } from '@/components/language-provider';
 import biosemi from '@/lib/biosemi64-reference.json';
 import {
-  combinedTrace,
   type SourceCondition,
   type SourceResult,
 } from '@/lib/source-reception';
@@ -88,30 +87,41 @@ function computeChannelR2(
   result: SourceResult,
   condition: SourceCondition,
 ): { cand: number | null; base: number | null; delta: number | null }[] {
+  const includeEcg = condition === 'ecg' || condition === 'mixed';
+  const includeEog = condition === 'eog' || condition === 'mixed';
+  const baseComp = result.waveforms.baseline;
+  const candComp = result.waveforms.candidate;
   return Array.from({ length: 64 }, (_, channel) => {
-    const truth = result.waveforms.baseline.brain_uv[channel];
+    const truth = baseComp.brain_uv[channel];
     let energy = 0;
     for (let t = 0; t < truth.length; t++) energy += truth[t] * truth[t];
     if (!Number.isFinite(energy) || energy <= 1e-18) {
       return { cand: null, base: null, delta: null };
     }
-    const baseTrace = combinedTrace(
-        result.waveforms.baseline,
-        channel,
-        condition,
-        true,
-      ),
-      candTrace = combinedTrace(
-        result.waveforms.candidate,
-        channel,
-        condition,
-        true,
-      );
+    const baseBrain = baseComp.reconstructed_brain_uv[channel],
+      baseEcg = baseComp.reconstructed_ecg_uv[channel],
+      baseEog = baseComp.reconstructed_eog_uv[channel],
+      baseNoise = baseComp.reconstructed_noise_uv[channel],
+      candBrain = candComp.reconstructed_brain_uv[channel],
+      candEcg = candComp.reconstructed_ecg_uv[channel],
+      candEog = candComp.reconstructed_eog_uv[channel],
+      candNoise = candComp.reconstructed_noise_uv[channel];
     let baseErr = 0,
       candErr = 0;
     for (let t = 0; t < truth.length; t++) {
-      const db = baseTrace[t].mixed - truth[t],
-        dc = candTrace[t].mixed - truth[t];
+      const ref = truth[t];
+      const baseMixed =
+        baseBrain[t] +
+        (includeEcg ? baseEcg[t] : 0) +
+        (includeEog ? baseEog[t] : 0) +
+        baseNoise[t];
+      const candMixed =
+        candBrain[t] +
+        (includeEcg ? candEcg[t] : 0) +
+        (includeEog ? candEog[t] : 0) +
+        candNoise[t];
+      const db = baseMixed - ref,
+        dc = candMixed - ref;
       baseErr += db * db;
       candErr += dc * dc;
     }

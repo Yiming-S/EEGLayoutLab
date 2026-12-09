@@ -1990,6 +1990,9 @@ disposition = "N"
 [sites."check-personalization-and-sizing.mjs::invalid imported spacing gates HeadPhotoPersonalizer exports and safety badge, anthropometric edits reset photoSolved, and file pickers guard stale reads"]
 disposition = "N"
 
+[sites."check-personalization-and-sizing.mjs::decompressGzipIfNeeded streams Blob and ArrayBuffer inputs into a fixed-length ArrayBuffer without retaining chunks"]
+disposition = "N"
+
 # --- check-product-operations-integration.mjs -------------------------------------------------------------------------
 
 [sites."check-product-operations-integration.mjs::actual service refuses new uncached work and project writes while preserving cached jobs, lookup, reads and cancellation"]
@@ -2375,6 +2378,10 @@ note = "interface (plan 0005, slice 8)"
 disposition = "N"
 note = "interface (plan 0005, slice 8)"
 
+[sites."check-reception-controller.mjs::completed reception jobs pack waveforms into one Float32Array slab and release stale active buffers on scene switch"]
+disposition = "N"
+note = "interface waveform Float32Array slab packing and active/stored buffer deduplication"
+
 # --- check-reception-k.mjs --------------------------------------------------------------------------------------------
 
 [sites."check-reception-k.mjs::a K result's candidate channels take the names its layout page shows, or the saved names it was read with"]
@@ -2412,6 +2419,10 @@ note = "interface (plan 0005, slice 8)"
 [sites."check-reception-k.mjs::a delivery opens a K signal entry received on its own channels and refuses a malformed one"]
 disposition = "N"
 note = "interface (plan 0005, slice 8)"
+
+[sites."check-reception-k.mjs::packSourceResult packs waveforms into a single Float32Array slab while preserving UI rendering, fieldFrames and JSON export"]
+disposition = "N"
+note = "interface waveform Float32Array slab packing, zero-copy views and JSON export parity"
 
 # --- check-reconciliation.mjs -----------------------------------------------------------------------------------------
 

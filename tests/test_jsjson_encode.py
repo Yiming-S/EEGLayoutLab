@@ -136,3 +136,118 @@ def test_node_key_order():
     assert len(corpus) > 2000
     mismatches = [text for text, expected in corpus if jsjson.encode(jsjson.parse(text)) != expected.encode('utf-8')]
     assert mismatches == []
+
+
+def test_pre_encoded_dict_splices_byte_for_byte_and_skips_re_serialization(monkeypatch):
+    import tracemalloc
+
+    from eeglayoutlab.jobs import records
+
+    waveforms = {
+        'time_s': [i * 0.0025 for i in range(400)],
+        'candidate': {
+            'brain_uv': [[(ch + 1) * 1e-5 + t * 0.125 - 0.0 for t in range(400)] for ch in range(64)],
+            'reconstructed_brain_uv': [[(ch + 1) * 2e17 if t == 0 else t * 1.0 for t in range(400)]
+                                       for ch in range(64)],
+        },
+        'meta': {'10': 'ten', '2': 'two', '01': 'zero-one', 'note': '中文 "波形" 64.0 e-05'},
+    }
+    raw_result = {'schema_version': 'source-reception/2', 'status': 'completed', 'waveforms': waveforms}
+    expected_result_bytes = jsjson.stringify(raw_result).encode('utf-8')
+    expected_sha = jsjson.sha256_hex(raw_result)
+
+    encoded = jsjson.pre_encode(raw_result)
+    assert isinstance(encoded, jsjson.PreEncodedDict) and isinstance(encoded, dict)
+    assert jsjson.raw_bytes(encoded) == expected_result_bytes
+    assert jsjson.pre_encode(encoded) is encoded
+    assert jsjson.sha256_pre_encoded(encoded) == expected_sha
+
+    envelopes = [
+        encoded,
+        {'result': encoded},
+        {'key': 'a' * 64, 'result': encoded, 'result_sha256': expected_sha, 'finished_at': '2026-12-08T00:00:00.000Z'},
+        {'id': 'job-1', 'status': 'completed', 'result': encoded, 'stderr': 'warning: 中文\n'},
+        {'job': {'id': 'job-1', 'status': 'completed', 'result': encoded, 'cached': True}},
+        {'hit': True, 'job': {'id': 'job-1', 'status': 'completed', 'result': encoded, 'cached': True}},
+    ]
+    plain_envelopes = [
+        raw_result,
+        {'result': raw_result},
+        {'key': 'a' * 64, 'result': raw_result, 'result_sha256': expected_sha,
+         'finished_at': '2026-12-08T00:00:00.000Z'},
+        {'id': 'job-1', 'status': 'completed', 'result': raw_result, 'stderr': 'warning: 中文\n'},
+        {'job': {'id': 'job-1', 'status': 'completed', 'result': raw_result, 'cached': True}},
+        {'hit': True, 'job': {'id': 'job-1', 'status': 'completed', 'result': raw_result, 'cached': True}},
+    ]
+
+    orig_c_encoded = jsjson._c_encoded
+    orig_stringify = jsjson.stringify
+
+    def guard_c_encoded(value):
+        if isinstance(value, dict) and 'waveforms' in value:
+            raise AssertionError('pre-encoded result tree was re-serialized by _c_encoded')
+        return orig_c_encoded(value)
+
+    def guard_stringify(value, indent=None):
+        if isinstance(value, dict) and 'waveforms' in value:
+            raise AssertionError('pre-encoded result tree was re-serialized by stringify')
+        return orig_stringify(value, indent)
+
+    expected_blobs = [orig_stringify(plain).encode('utf-8') for plain in plain_envelopes]
+    monkeypatch.setattr(jsjson, '_c_encoded', guard_c_encoded)
+    monkeypatch.setattr(jsjson, 'stringify', guard_stringify)
+
+    for env, expected in zip(envelopes, expected_blobs):
+        assert jsjson.encode_with_raw(env) == expected
+    assert records.json_bytes(envelopes[2]) == expected_blobs[2]
+    assert records.json_bytes(envelopes[3]) == expected_blobs[3]
+
+    tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        out = jsjson.encode_with_raw({'result': encoded})
+        _, peak_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert out == expected_blobs[1]
+    # Single-allocation b''.join((head, raw, tail)) allocates only 1x output bytes (plus tiny Python object header).
+    assert peak_bytes < len(expected_result_bytes) + 65536
+
+
+def test_pre_encoded_dict_invalidates_on_mutation_and_unwraps_on_copy_and_pickle():
+    import copy
+    import pickle
+
+    from eeglayoutlab.jobs import records
+
+    base = {'a': 1.0, 'nested': [1, 2, 3]}
+    shallow = copy.copy(jsjson.pre_encode(base))
+    deep = copy.deepcopy(jsjson.pre_encode(base))
+    unpickled = pickle.loads(pickle.dumps(jsjson.pre_encode(base)))
+    assert type(shallow) is dict and type(deep) is dict and type(unpickled) is dict
+    deep['nested'].append(4)
+    assert jsjson.encode_with_raw({'result': deep}) == b'{"result":{"a":1,"nested":[1,2,3,4]}}'
+
+    mutations = [
+        lambda d: d.__setitem__('b', 2.0),
+        lambda d: d.__delitem__('a'),
+        lambda d: d.pop('a'),
+        lambda d: d.popitem(),
+        lambda d: d.setdefault('c', 3.0),
+        lambda d: d.update({'d': 4.0}),
+        lambda d: d.__ior__({'e': 5.0}),
+        lambda d: d.clear(),
+    ]
+    for mutate in mutations:
+        item = jsjson.pre_encode({'a': 1.0, 'x': [10.0]})
+        assert jsjson.raw_bytes(item) is not None
+        mutate(item)
+        assert jsjson.raw_bytes(item) is None
+        assert jsjson.encode_with_raw({'result': item}) == jsjson.stringify({'result': dict(item)}).encode('utf-8')
+
+    # Outer envelope circular reference check in records.json_bytes still raises V8's TypeError.
+    encoded = jsjson.pre_encode({'ok': True})
+    cyclic: dict = {'result': encoded}
+    cyclic['self'] = cyclic
+    with pytest.raises(TypeError, match='Converting circular structure to JSON'):
+        records.json_bytes(cyclic)

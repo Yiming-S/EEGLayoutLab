@@ -196,6 +196,9 @@ def _hash(value: Any) -> str:
     anything else as ``JSON.stringify`` writes it (``undefined`` cannot be hashed)."""
     if isinstance(value, str):
         return hashlib.sha256(_utf8(value)).hexdigest()
+    raw = jsjson.raw_bytes(value)
+    if raw is not None:
+        return hashlib.sha256(raw).hexdigest()
     return _hash_json(value)
 
 
@@ -461,6 +464,8 @@ class ReceptionJobs:
         self.jobs: dict[str, ReceptionJob] = {}
         self.active: Optional[ReceptionJob] = None
         self.submitting = False
+        self._submitting_request: Any = None
+        self._submitting_ctx: Any = None
         self.disposed = False
         self.verified: OrderedDict[str, tuple] = OrderedDict()
         self._verified_lock = threading.Lock()
@@ -595,9 +600,13 @@ class ReceptionJobs:
                 self.verified.move_to_end(path)
                 return memo[1]
         cache = self.store.read(path)
-        if (not _same(_get_member(cache, 'key'), key)
-                or not _same(_get_member(cache, 'result_sha256'), _hash(_get_member(cache, 'result')))):
+        if not _same(_get_member(cache, 'key'), key):
             raise ReceptionError(CACHE_MISMATCH)
+        result = jsjson.pre_encode(_get_member(cache, 'result'))
+        if not _same(_get_member(cache, 'result_sha256'), _hash(result)):
+            raise ReceptionError(CACHE_MISMATCH)
+        if isinstance(cache, dict):
+            cache['result'] = result
         with self._verified_lock:
             self.verified[path] = (stamp, cache)  # an existing path keeps its place, as Map.set does
             while len(self.verified) > MEMO_LIMIT:
@@ -740,7 +749,13 @@ class ReceptionJobs:
             key = _get(ctx, 'key')
             if self.active is not None and _same(self.active.key, key):
                 return {'job': self.view(self.active)}
-            release = self.execution_slot.acquire(self)
+            self._submitting_request = request
+            self._submitting_ctx = ctx
+            try:
+                release = self.execution_slot.acquire(self)
+            finally:
+                self._submitting_request = None
+                self._submitting_ctx = None
             if release is None:
                 return {'busy': True, 'maintenance': self.execution_slot.paused}
             id, kind = self.random_uuid(), _kind(request)
@@ -837,7 +852,7 @@ class ReceptionJobs:
             raise ReceptionError(RESULT_TOO_LARGE)
         result = jsjson.parse(nodefs.decode(read_file(path)))
         validate_reception_result(result, job.request, _get(job.ctx, 'record'))
-        return result
+        return jsjson.pre_encode(result)
 
     async def _collect(self, job: ReceptionJob) -> None:
         try:

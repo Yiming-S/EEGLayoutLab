@@ -346,3 +346,81 @@ void test('a delivery opens a K signal entry received on its own channels and re
     await assert.rejects(openResearchDelivery(sourceDelivery(payload)), /交付信号结果格式无效/, name);
   }
 });
+
+void test('packSourceResult packs waveforms into a single Float32Array slab while preserving UI rendering, fieldFrames and JSON export', () => {
+  const {
+    COMPONENT_KEYS,
+    PackedWaveformRow,
+    combinedTrace,
+    isPackedSourceResult,
+    packSourceResult,
+  } = loadUI('lib/source-reception.ts');
+  const { fieldFrames } = loadUI('lib/source-field.ts');
+  const { peakSourceTime } = loadUI('features/reception/result-view-model.ts');
+  const { ExperimentResult } = loadUI('features/reception/experiment-result.tsx');
+
+  for (const points of [8, 64]) {
+    const raw = receptionResult(points);
+    assert.equal(isPackedSourceResult(raw), false);
+    const packed = packSourceResult(raw);
+    assert.equal(isPackedSourceResult(packed), true);
+    assert.equal(packSourceResult(packed), packed);
+    assert.equal(Array.isArray(packed.waveforms.time_s), true);
+
+    const slab = packed.waveforms.baseline.brain_uv[0].buffer;
+    const expectedFloats =
+      (raw.waveforms.source_nam.length + 2 + 8 * 64 + 4 * points + 4 * 64) * 400;
+    assert.equal(slab.byteLength, expectedFloats * 4);
+    if (points === 64) assert.equal(slab.byteLength, 1_643_200);
+
+    for (const row of packed.waveforms.source_nam) {
+      assert.ok(row instanceof Float32Array && row instanceof PackedWaveformRow);
+      assert.equal(row.buffer, slab);
+    }
+    assert.equal(packed.waveforms.ecg_latent.buffer, slab);
+    assert.equal(packed.waveforms.eog_latent.buffer, slab);
+    for (const side of ['baseline', 'candidate']) {
+      for (const key of COMPONENT_KEYS) {
+        for (const row of packed.waveforms[side][key]) {
+          assert.ok(row instanceof Float32Array && row instanceof PackedWaveformRow);
+          assert.equal(row.buffer, slab);
+        }
+      }
+    }
+
+    assert.equal(peakSourceTime(packed.waveforms), peakSourceTime(raw.waveforms));
+    const tracePacked = combinedTrace(packed.waveforms.candidate, 0, 'mixed', false);
+    const traceRaw = combinedTrace(raw.waveforms.candidate, 0, 'mixed', false);
+    assert.equal(tracePacked.length, 400);
+    for (let t = 0; t < 400; t++) {
+      assert.ok(Math.abs(tracePacked[t].mixed - traceRaw[t].mixed) < 1e-5);
+    }
+
+    for (const layer of ['brain', 'artifact', 'mixed', 'reconstruction', 'residual']) {
+      const fp = fieldFrames(packed, 'mixed', layer);
+      const fr = fieldFrames(raw, 'mixed', layer);
+      assert.equal(fp.target, fr.target);
+      assert.ok(Math.abs(fp.limit - fr.limit) < 1e-4);
+      const frameSlab = fp.sides[0][0].buffer;
+      assert.equal(fp.sides[1].at(-1).buffer, frameSlab);
+      for (let s = 0; s < 2; s++) {
+        for (let ch = 0; ch < fp.sides[s].length; ch++) {
+          for (let t = 0; t < 400; t += 37) {
+            assert.ok(Math.abs(fp.sides[s][ch][t] - fr.sides[s][ch][t]) < 1e-4);
+          }
+        }
+      }
+    }
+
+    // JSON export via receptionResultJSON / PackedWaveformRow.toJSON produces genuine JSON arrays, never {"0":...}.
+    const exported = JSON.parse(receptionResultJSON(packed, points < 64 ? SAVED : null));
+    assert.equal(Array.isArray(exported.waveforms.baseline.brain_uv[0]), true);
+    assert.equal(exported.waveforms.candidate.brain_uv.length, points);
+    if (points < 64) assert.deepEqual(exported.electrode_names, SAVED);
+
+    // Full SSR markup matches between packed and raw SourceResult.
+    const htmlPacked = render(ExperimentResult, { result: packed, label: 'P', ar: 90, setAR() {}, cached: true, channelNames: SAVED }, 'zh-CN');
+    const htmlRaw = render(ExperimentResult, { result: raw, label: 'P', ar: 90, setAR() {}, cached: true, channelNames: SAVED }, 'zh-CN');
+    assert.equal(visible(htmlPacked), visible(htmlRaw));
+  }
+});

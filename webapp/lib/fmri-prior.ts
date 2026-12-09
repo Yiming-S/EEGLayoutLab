@@ -291,19 +291,69 @@ export const NIFTI_DECOMPRESSED_MAX_BYTES = 128 * 1024 * 1024;
 export const NIFTI_DECOMPRESSED_TOO_LARGE = '解压后的fMRI统计图超过128 MB上限，请提供单帧3D统计图';
 export const NIFTI_GZIP_CORRUPTED = 'fMRI压缩文件损坏或不是有效的gzip格式';
 
+const EMPTY_CHUNK = new Uint8Array(0);
+const CAN_RESIZE_ARRAY_BUFFER =
+  typeof ArrayBuffer !== 'undefined' &&
+  typeof ArrayBuffer.prototype.resize === 'function' &&
+  typeof ArrayBuffer.prototype.transferToFixedLength === 'function';
+
 export async function decompressGzipIfNeeded(
-  buffer: ArrayBuffer,
+  input: ArrayBuffer | Blob,
   maxBytes = NIFTI_DECOMPRESSED_MAX_BYTES,
 ): Promise<ArrayBuffer> {
-  const bytes = new Uint8Array(buffer);
-  if (bytes.byteLength < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
-    return buffer;
+  const head =
+    input instanceof Blob
+      ? new Uint8Array(await input.slice(0, 2).arrayBuffer())
+      : new Uint8Array(input, 0, Math.min(2, input.byteLength));
+  if (head.byteLength < 2 || head[0] !== 0x1f || head[1] !== 0x8b) {
+    return input instanceof Blob ? await input.arrayBuffer() : input;
   }
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('当前环境不支持直接解压.nii.gz，请先解压为.nii后载入');
   }
-  const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const reader = stream.getReader();
+  const source = input instanceof Blob ? input.stream() : new Blob([input]).stream();
+  const reader = source.pipeThrough(new DecompressionStream('gzip')).getReader();
+
+  if (
+    CAN_RESIZE_ARRAY_BUFFER &&
+    Number.isSafeInteger(maxBytes) &&
+    maxBytes > 0 &&
+    maxBytes <= 1024 * 1024 * 1024
+  ) {
+    const arena = new ArrayBuffer(0, { maxByteLength: maxBytes });
+    const view = new Uint8Array(arena);
+    let total = 0;
+    const releaseArena = () => {
+      try {
+        if (!arena.detached) arena.resize(0);
+      } catch {
+        // Ignore detach/resize cleanup failures so the underlying error is preserved.
+      }
+    };
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const nextTotal = total + value.byteLength;
+        if (nextTotal > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          releaseArena();
+          throw new Error(NIFTI_DECOMPRESSED_TOO_LARGE);
+        }
+        arena.resize(nextTotal);
+        view.set(value, total);
+        total = nextTotal;
+      }
+      return arena.transferToFixedLength(total);
+    } catch (error) {
+      releaseArena();
+      if (error instanceof Error && error.message === NIFTI_DECOMPRESSED_TOO_LARGE) {
+        throw error;
+      }
+      throw new Error(NIFTI_GZIP_CORRUPTED);
+    }
+  }
+
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
@@ -313,11 +363,13 @@ export async function decompressGzipIfNeeded(
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel().catch(() => undefined);
+        chunks.length = 0;
         throw new Error(NIFTI_DECOMPRESSED_TOO_LARGE);
       }
       chunks.push(value);
     }
   } catch (error) {
+    chunks.length = 0;
     if (error instanceof Error && error.message === NIFTI_DECOMPRESSED_TOO_LARGE) {
       throw error;
     }
@@ -325,10 +377,13 @@ export async function decompressGzipIfNeeded(
   }
   const out = new Uint8Array(total);
   let offset = 0;
-  for (const chunk of chunks) {
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i]!;
     out.set(chunk, offset);
     offset += chunk.byteLength;
+    chunks[i] = EMPTY_CHUNK;
   }
+  chunks.length = 0;
   return out.buffer;
 }
 

@@ -7,6 +7,32 @@ export const CONDITION_LABELS = {
   mixed: '加入模拟心电＋眼电',
 };
 export type SourceCondition = keyof typeof CONDITION_LABELS;
+
+/**
+ * Zero-copy Float32Array row view over a contiguous waveform slab.
+ * Serializes back to a standard JSON number array if `JSON.stringify` is called directly.
+ */
+export class PackedWaveformRow extends Float32Array {
+  toJSON(): number[] {
+    return Array.from(this);
+  }
+}
+
+export type WaveformVector = number[] | PackedWaveformRow;
+
+export const COMPONENT_KEYS = [
+  'brain_uv',
+  'ecg_uv',
+  'eog_uv',
+  'noise_uv',
+  'reconstructed_brain_uv',
+  'reconstructed_ecg_uv',
+  'reconstructed_eog_uv',
+  'reconstructed_noise_uv',
+] as const;
+
+export type ComponentKey = (typeof COMPONENT_KEYS)[number];
+
 export type SourceRequest = {
   record_id: string;
   waveform: 'burst' | 'rhythm';
@@ -28,17 +54,7 @@ export type SourceScore = {
   candidate: SourceMetrics;
   field_retention: number | null;
 };
-export type Components = Record<
-  | 'brain_uv'
-  | 'ecg_uv'
-  | 'eog_uv'
-  | 'noise_uv'
-  | 'reconstructed_brain_uv'
-  | 'reconstructed_ecg_uv'
-  | 'reconstructed_eog_uv'
-  | 'reconstructed_noise_uv',
-  number[][]
->;
+export type Components = Record<ComponentKey, WaveformVector[]>;
 export type SourceResult = {
   status: 'completed';
   schema_version: 'source-reception/1' | 'source-reception/2';
@@ -64,9 +80,9 @@ export type SourceResult = {
   strength_curve: SourceScore[];
   waveforms: {
     time_s: number[];
-    source_nam: number[][];
-    ecg_latent: number[];
-    eog_latent: number[];
+    source_nam: WaveformVector[];
+    ecg_latent: WaveformVector;
+    eog_latent: WaveformVector;
     baseline: Components;
     candidate: Components;
   };
@@ -93,6 +109,89 @@ export type SourceJob = {
   result: SourceResult | null;
   cached: boolean;
 };
+
+export function isPackedSourceResult(result: SourceResult | null | undefined): boolean {
+  return Boolean(result?.waveforms?.baseline?.brain_uv?.[0] instanceof PackedWaveformRow);
+}
+
+/**
+ * Packs all preview waveform matrices and latent vectors of `waveforms` into a single contiguous
+ * `ArrayBuffer` / `Float32Array` slab (~1.57 MiB for 64 channels × 400 samples), replacing ~410k
+ * boxed V8 array elements (~20+ MiB heap) with zero-copy `PackedWaveformRow` views.
+ * `time_s` (400 samples = 3.2 KiB) stays a plain `number[]` for Recharts object `.map()` projections.
+ */
+export function packSourceWaveforms(
+  waveforms: SourceResult['waveforms'],
+): SourceResult['waveforms'] {
+  if (!waveforms?.baseline || !waveforms?.candidate) return waveforms;
+  if (waveforms.baseline.brain_uv?.[0] instanceof PackedWaveformRow) return waveforms;
+
+  let totalFloats = 0;
+  const countRows = (rows: readonly WaveformVector[] | undefined) => {
+    if (!Array.isArray(rows)) return;
+    for (let i = 0; i < rows.length; i++) totalFloats += rows[i]?.length ?? 0;
+  };
+  countRows(waveforms.source_nam);
+  totalFloats += waveforms.ecg_latent?.length ?? 0;
+  totalFloats += waveforms.eog_latent?.length ?? 0;
+  for (const key of COMPONENT_KEYS) {
+    countRows(waveforms.baseline[key]);
+    countRows(waveforms.candidate[key]);
+  }
+
+  const buffer = new ArrayBuffer(totalFloats * Float32Array.BYTES_PER_ELEMENT);
+  const slab = new Float32Array(buffer);
+  let offset = 0;
+
+  const packVector = (vec: WaveformVector | undefined): PackedWaveformRow => {
+    const len = vec?.length ?? 0;
+    for (let i = 0; i < len; i++) slab[offset + i] = vec![i];
+    const view = new PackedWaveformRow(
+      buffer,
+      offset * Float32Array.BYTES_PER_ELEMENT,
+      len,
+    );
+    offset += len;
+    return view;
+  };
+
+  const packMatrix = (rows: readonly WaveformVector[] | undefined): PackedWaveformRow[] => {
+    if (!Array.isArray(rows)) return [];
+    const out: PackedWaveformRow[] = [];
+    for (let i = 0; i < rows.length; i++) out.push(packVector(rows[i]));
+    return out;
+  };
+
+  const packSide = (side: Components): Components => {
+    const out = {} as Components;
+    for (const key of COMPONENT_KEYS) out[key] = packMatrix(side[key]);
+    return out;
+  };
+
+  return {
+    time_s: Array.isArray(waveforms.time_s)
+      ? waveforms.time_s
+      : Array.from(waveforms.time_s ?? []),
+    source_nam: packMatrix(waveforms.source_nam),
+    ecg_latent: packVector(waveforms.ecg_latent),
+    eog_latent: packVector(waveforms.eog_latent),
+    baseline: packSide(waveforms.baseline),
+    candidate: packSide(waveforms.candidate),
+  };
+}
+
+export function packSourceResult<T extends SourceResult | null | undefined>(result: T): T {
+  if (!result?.waveforms?.baseline || !result?.waveforms?.candidate) return result;
+  if (isPackedSourceResult(result)) return result;
+  return { ...result, waveforms: packSourceWaveforms(result.waveforms) } as T;
+}
+
+export function packSourceJob<T extends SourceJob | null | undefined>(job: T): T {
+  if (!job?.result?.waveforms?.baseline || !job?.result?.waveforms?.candidate) return job;
+  const packed = packSourceResult(job.result);
+  return packed === job.result ? job : ({ ...job, result: packed } as T);
+}
+
 export function sourceKey(r: SourceRequest) {
   if (r.mode) return JSON.stringify({ record_id: r.record_id, waveform: r.waveform, artifact_scale: r.artifact_scale, seed: r.seed, mode: r.mode,
     ...(r.region_definition ? { region_definition: r.region_definition } : {}),
@@ -119,16 +218,19 @@ export function combinedTrace(
   reconstructed = false,
 ) {
   const p = reconstructed ? 'reconstructed_' : '';
-  const brain = components[`${p}brain_uv`],
-    ecg = components[`${p}ecg_uv`],
-    eog = components[`${p}eog_uv`],
-    noise = components[`${p}noise_uv`];
-  return brain[channel].map((b, t) => {
-    const artifact =
-      (condition === 'ecg' || condition === 'mixed' ? ecg[channel][t] : 0) +
-      (condition === 'eog' || condition === 'mixed' ? eog[channel][t] : 0);
-    return { brain: b, artifact, mixed: b + artifact + noise[channel][t] };
-  });
+  const brainRow = components[`${p}brain_uv`][channel],
+    ecgRow = components[`${p}ecg_uv`][channel],
+    eogRow = components[`${p}eog_uv`][channel],
+    noiseRow = components[`${p}noise_uv`][channel];
+  const includeEcg = condition === 'ecg' || condition === 'mixed',
+    includeEog = condition === 'eog' || condition === 'mixed';
+  const out: { brain: number; artifact: number; mixed: number }[] = [];
+  for (let t = 0; t < brainRow.length; t++) {
+    const b = brainRow[t];
+    const artifact = (includeEcg ? ecgRow[t] : 0) + (includeEog ? eogRow[t] : 0);
+    out.push({ brain: b, artifact, mixed: b + artifact + noiseRow[t] });
+  }
+  return out;
 }
 /**
  * The reception page's address for a record read with saved electrode names (`annotation_id`): only a layout of 8 to

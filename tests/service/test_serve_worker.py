@@ -609,6 +609,89 @@ def test_a_search_with_another_data_prior_gets_a_fresh_process(tmp_path):
     run(scenario())
 
 
+def test_tight_memory_shortens_warm_worker_idle_and_retires_heavy_worker_under_low_memory_pressure(tmp_path,
+                                                                                                  monkeypatch):
+    """Tier A2: a warm worker's post-job idle timer is capped at ``high_water_idle_seconds`` only when free RAM is
+    below 6 GiB at the job's end, whatever the worker's size; a worker holding a data-prior engine or high RSS
+    (>= 850 MiB) keeps the full timer while memory is ample, and retires proactively in ``_watch`` once free RAM drops
+    below 6 GiB (unless a sweep holds ``serve_keys`` or ``memory()`` returns the 0 sentinel)."""
+    from eeglayoutlab.jobs.radius import SERVE_HIGH_RSS_BYTES, SERVE_PRESSURE_MEMORY_BYTES
+    from eeglayoutlab.jobs.slot import ExecutionSlot
+
+    monkeypatch.setattr(radius_module, 'SERVE_WATCH_SECONDS', 0.01)
+    prior = {'region_gain': [0.645, 0.6881, 1.227, 2.626, 0.645, 0.645, 0.5804], 'rho': 0.25, 'length_mm': 20}
+
+    async def scenario():
+        code_tree(tmp_path)
+        spawner = Spawner()
+        memory = [12 << 30]
+        slot = ExecutionSlot(memory=lambda: memory[0])
+        jobs = make_jobs(
+            tmp_path,
+            spawner,
+            execution_slot=slot,
+            search_idle_seconds=5.0,
+            serve_idle_seconds=5.0,
+            high_water_idle_seconds=0.08,
+        )
+
+        # 1. A light worker (< 850 MiB) whose job ends while free RAM is tight (5 GiB < 6 GiB) caps idle to
+        #    high_water_idle_seconds (0.08 s) instead of 5.0 s; _watch leaves light workers alone, so the timer retires it.
+        await jobs.submit(REQUEST)
+        first = spawner.children[0]
+        first.ready(0)
+        memory[0] = SERVE_PRESSURE_MEMORY_BYTES - (1 << 30)
+        first.answer(REQUEST, 1, rss=400 << 20)
+        await until(lambda: jobs.active is None)
+        assert not first.input_closed
+        await until(lambda: first.input_closed, 1.0)
+        first.close(0)
+        await until(lambda: jobs._serve is None and not jobs._serve_workers, 2)
+        memory[0] = 12 << 30
+
+        # 2. Light worker (< 850 MiB, no data_prior) with ample free RAM (12 GiB) keeps full search_idle_seconds (5.0 s)
+        #    and is NOT evicted even when free RAM drops to 5 GiB (< 6 GiB).
+        await jobs.submit(OTHER)
+        second = spawner.children[1]
+        second.ready(0)
+        second.answer(OTHER, 1, rss=400 << 20)
+        await until(lambda: jobs.active is None)
+        memory[0] = SERVE_PRESSURE_MEMORY_BYTES - (1 << 30)  # 5 GiB free
+        await asyncio.sleep(0.15)
+        assert not second.input_closed and jobs._serve is not None
+
+        # 3. A data_prior job reuses the light worker, turning it into a heavy worker (data-prior engine, RSS above
+        #    SERVE_HIGH_RSS_BYTES); with 7 GiB free (>= 6 GiB) it keeps the full 5.0 s idle, not 0.08 s.
+        memory[0] = SERVE_PRESSURE_MEMORY_BYTES + (1 << 30)
+        prior_req = submitted_request({**THIRD, 'data_prior': prior})
+        third_job = jobs.jobs[(await jobs.submit(prior_req))['job']['id']]
+        assert third_job.message == REUSED
+        second.answer(prior_req, 2, rss=SERVE_HIGH_RSS_BYTES + (110 << 20))
+        await until(lambda: jobs.active is None)
+        assert jobs._serve is not None and jobs._serve.data_prior is not None
+        await asyncio.sleep(0.15)
+        assert not second.input_closed
+
+        # Sentinel 0 (compute_support default) and active serve_keys must NOT trigger proactive eviction.
+        memory[0] = 0
+        await asyncio.sleep(0.05)
+        assert not second.input_closed
+        serve(jobs, REQUEST)
+        memory[0] = SERVE_PRESSURE_MEMORY_BYTES - 1
+        await asyncio.sleep(0.05)
+        assert not second.input_closed
+
+        # Once no sweep holds serve_keys and 0 < available < 6 GiB, _watch retires the heavy worker immediately.
+        jobs.serve_keys.clear()
+        await until(lambda: second.input_closed, 1.0)
+        assert jobs._serve is None
+        second.close(0)
+        await until(lambda: not jobs._serve_workers, 2)
+        jobs.dispose()
+
+    run(scenario())
+
+
 # --- The worker script's serve mode --------------------------------------------------------------------------------
 
 STUB = r'''import os

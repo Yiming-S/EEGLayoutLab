@@ -549,4 +549,43 @@ await test('invalid imported spacing gates HeadPhotoPersonalizer exports and saf
   assert.equal((priorPickerSrc.match(/event\.target\.value = '';/g) ?? []).length, 2);
   assert.ok((priorPickerSrc.match(/\+\+loadSeqRef\.current/g) ?? []).length >= 6);
   assert.equal((priorPickerSrc.match(/if \(!mountedRef\.current \|\| seq !== loadSeqRef\.current\) return;/g) ?? []).length, 4);
+  assert.ok(priorPickerSrc.includes('decompressGzipIfNeeded(file)'), 'DataPriorPicker streams File directly without file.arrayBuffer()');
+  assert.equal(priorPickerSrc.includes('file.arrayBuffer()'), false);
+});
+
+await test('decompressGzipIfNeeded streams Blob and ArrayBuffer inputs into a fixed-length ArrayBuffer without retaining chunks', async () => {
+  const occPeaks = parseFmriPeakTable('L_V1,-12,-88,2,6.5,18\nR_V1,14,-86,4,6.2,18');
+  const nifti = buildSyntheticFmriNifti(occPeaks);
+
+  // 1. Uncompressed .nii Blob passes through intact without spurious gzip failure.
+  const rawBlob = new Blob([nifti]);
+  const fromRawBlob = await decompressGzipIfNeeded(rawBlob);
+  assert.equal(fromRawBlob.byteLength, nifti.byteLength);
+  assert.equal(Buffer.compare(Buffer.from(fromRawBlob), Buffer.from(nifti)), 0);
+
+  // 2. Multi-chunk .nii.gz payload (~2 MiB uncompressed) streams via ResizableArrayBuffer -> fixed-length ArrayBuffer.
+  const largeBytes = new Uint8Array(2 * 1024 * 1024);
+  largeBytes.set(new Uint8Array(nifti), 0);
+  for (let i = nifti.byteLength; i < largeBytes.byteLength; i++) {
+    largeBytes[i] = (i * 31 + (i >>> 7)) & 0xff;
+  }
+  const gzLarge = zlib.gzipSync(Buffer.from(largeBytes.buffer));
+  const gzBlob = new Blob([gzLarge]);
+  const unzipped = await decompressGzipIfNeeded(gzBlob, 4 * 1024 * 1024);
+  assert.ok(unzipped instanceof ArrayBuffer);
+  assert.equal(unzipped.resizable, false);
+  assert.equal(unzipped.detached, false);
+  assert.equal(unzipped.byteLength, largeBytes.byteLength);
+  assert.equal(Buffer.compare(Buffer.from(unzipped), Buffer.from(largeBytes.buffer)), 0);
+  assert.ok(niftiVolumeToDataPrior(unzipped, { statThreshold: 1.5 }).summary.activeSources > 0);
+
+  // 3. Progressive-chunk-release fallback path (triggered when maxBytes is non-integer Infinity) produces identical bytes.
+  const fallbackUnzipped = await decompressGzipIfNeeded(gzBlob, Number.POSITIVE_INFINITY);
+  assert.equal(fallbackUnzipped.resizable, false);
+  assert.equal(Buffer.compare(Buffer.from(fallbackUnzipped), Buffer.from(largeBytes.buffer)), 0);
+
+  // 4. Size cap and corrupted gzip errors work identically on Blob inputs.
+  await assert.rejects(() => decompressGzipIfNeeded(gzBlob, 64 * 1024), { message: NIFTI_DECOMPRESSED_TOO_LARGE });
+  const corruptBlob = new Blob([Uint8Array.from([0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad, 0xbe, 0xef])]);
+  await assert.rejects(() => decompressGzipIfNeeded(corruptBlob), { message: NIFTI_GZIP_CORRUPTED });
 });

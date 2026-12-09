@@ -254,7 +254,7 @@ class ComputeHost:
         from ...jobs.radius import RadiusJobs
         from ...jobs.reception import ReceptionJobs
         from ...jobs.runtime import runtime_config
-        from ...jobs.slot import lane_slots
+        from ...jobs.slot import evaluate_peak_bytes, lane_slots, process_rss
 
         runtime = self.runtime() if self.runtime is not None else runtime_config(self.config.root)
         slots = lane_slots(runtime.repository_root, self.memory if self.memory is not None else available_memory)
@@ -281,6 +281,10 @@ class ComputeHost:
         reception = ReceptionJobs(runtime.repository_root, runtime.native_python, _Library(library),
                                   compute_python=runtime.python, execution_slot=evaluate, store=radius.store,
                                   **self.reception_options)
+        search.held_bytes = lambda: process_rss(radius.active_pid())
+        evaluate.held_bytes = lambda: process_rss(design.active_pid() or editor.active_pid() or reception.active_pid())
+        evaluate.peak_fn = lambda: evaluate_peak_bytes(
+            runtime.repository_root, design=design, editor=editor, reception=reception, probing=evaluate.probing)
         annotations = ElectrodeAnnotations.local(workspace_annotations, runtime.repository_root)
         # The projects read the same library and interpreters.
         self._runtime, self._library = runtime, library

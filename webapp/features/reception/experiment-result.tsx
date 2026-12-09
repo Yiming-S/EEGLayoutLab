@@ -2,11 +2,13 @@
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
 import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
+import { apiFetch } from '@/client/task-client';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/language-provider';
 import { SaveToProject } from '@/features/projects/project-context';
 import {
   CONDITION_LABELS,
+  isPackedSourceResult,
   sourcePass,
   type SourceCondition,
   type SourceResult,
@@ -58,15 +60,41 @@ export function ExperimentResult({
   const names = useMemo(() => receptionChannelNames(result, channelNames), [result, channelNames]);
   const notice = reconstructionNotice(score);
 
-  const download = () => {
+  const saveDownloadBlob = (payload: string) => {
     const u = URL.createObjectURL(
-      new Blob([receptionResultJSON(result, names)], { type: 'application/json' }),
+      new Blob([payload], { type: 'application/json' }),
     );
     const a = document.createElement('a');
     a.href = u;
     a.download = `source-reception-${result.request.record_id.slice(0, 8)}-${result.request.seed}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(u), 1000);
+  };
+
+  const download = async () => {
+    if (!archived && receiptId && isPackedSourceResult(result)) {
+      try {
+        const response = await apiFetch(
+          `/api/community/records/${encodeURIComponent(receiptId)}/result`,
+          { cache: 'no-store' },
+        );
+        if (response.ok) {
+          const text = await response.text();
+          if (!names && text.startsWith('{"result":{') && text.endsWith('}}')) {
+            saveDownloadBlob(text.slice(10, -1));
+            return;
+          }
+          const parsed = JSON.parse(text) as { result?: SourceResult };
+          if (parsed.result) {
+            saveDownloadBlob(receptionResultJSON(parsed.result, names));
+            return;
+          }
+        }
+      } catch {
+        /* Offline or unavailable receipt endpoint: fall back to packed result serialization. */
+      }
+    }
+    saveDownloadBlob(receptionResultJSON(result, names));
   };
 
   return (
