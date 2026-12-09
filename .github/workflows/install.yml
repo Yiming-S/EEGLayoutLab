@@ -1,0 +1,77 @@
+name: Install routes
+
+# The public Linux source route on each Linux the documentation names, and the Intel Mac route through Docker
+# (docs/source-installation.md, "Linux x86_64" and "Intel Mac"). Each job starts a fresh container with the port of
+# the Intel Mac steps published to the runner's loopback interface, runs .github/scripts/linux-install.sh in it (the
+# documented commands on a clone of this commit, ending in `setup_local.py --smoke` with the public base data), then
+# starts the service behind the socat relay of the Intel Mac steps and opens the interface from the runner, as the
+# Mac's browser would. Rocky Linux stands in for RHEL; Rocky Linux 8 is the oldest glibc the documentation promises
+# (2.28). Weekly, by hand, and on pushes and pull requests that touch the setup or its documentation.
+
+on:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/setup_local.py
+      - scripts/bootstrap_runtime.py
+      - scripts/data_bundle.py
+      - configs/runtime/**
+      - docs/source-installation*.md
+      - .github/scripts/linux-install.sh
+      - .github/workflows/install.yml
+  pull_request:
+    paths:
+      - scripts/setup_local.py
+      - scripts/bootstrap_runtime.py
+      - scripts/data_bundle.py
+      - configs/runtime/**
+      - docs/source-installation*.md
+      - .github/scripts/linux-install.sh
+      - .github/workflows/install.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux source route (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'debian:12', 'rockylinux:8', 'rockylinux:9']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start a fresh ${{ matrix.image }} container
+        run: |
+          docker run -d --name eeglayoutlab -p 127.0.0.1:8765:8765 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/src,readonly" "${{ matrix.image }}" sleep infinity
+      - name: Run the documented Linux source route
+        run: docker exec -e NODE_VERSION=24.22.3 eeglayoutlab bash /src/.github/scripts/linux-install.sh
+      - name: Open the interface from outside the container through the relay
+        run: |
+          docker exec -d eeglayoutlab bash -c 'cd /work/EEGLayoutLab
+            socat TCP-LISTEN:8765,bind="$(hostname -i)",fork,reuseaddr TCP:127.0.0.1:8765 &
+            exec .venv/bin/eeglayoutlab serve --no-browser --port 8765 > /tmp/serve.log 2>&1'
+          for _ in $(seq 120); do
+            url=$(docker exec eeglayoutlab grep -o 'http://127.0.0.1:8765/open?token=[0-9a-f]*' /tmp/serve.log || true)
+            [ -n "$url" ] && break
+            sleep 1
+          done
+          if [ -z "$url" ]; then docker exec eeglayoutlab cat /tmp/serve.log; exit 1; fi
+          echo "::add-mask::${url##*token=}"
+          test "$(curl -sS -o /dev/null -c "$RUNNER_TEMP/jar" -w '%{http_code}' "$url")" = 303
+          curl -fsS -b "$RUNNER_TEMP/jar" -o "$RUNNER_TEMP/page.html" http://127.0.0.1:8765/
+          grep -q '<title>EEG Layout Lab' "$RUNNER_TEMP/page.html"
+          curl -fsS -b "$RUNNER_TEMP/jar" http://127.0.0.1:8765/api/data-status | tee "$RUNNER_TEMP/status.json"
+          grep -q '"base_ready":true' "$RUNNER_TEMP/status.json"
+      - name: Show the service log
+        if: always()
+        run: docker exec eeglayoutlab cat /tmp/serve.log 2>/dev/null | sed -E 's/token=[0-9a-f]+/token=<hidden>/' || true

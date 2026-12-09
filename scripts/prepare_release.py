@@ -32,6 +32,7 @@ EXPECTED_WORKFLOWS = {
     'docs.yml',
     'pages.yml',
     'data.yml',
+    'install.yml',
     'package.yml',
     'browser.yml',
     'release.yml',

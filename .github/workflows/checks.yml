@@ -4,7 +4,9 @@ name: Fast checks
 # browser assets and synthetic fixtures, without the scientific data or a native runtime. The interface
 # and the Python tests run as separate jobs on Linux x86_64 and macOS arm64 (phase 3, decision U25).
 # The labels fix the OS versions and Node is pinned exactly: 24.22.3 on both platforms and 26.5.0 on Linux,
-# the versions the phase 2 parity ran on. GitHub still updates the image behind a label (about weekly) and
+# the versions the phase 2 parity ran on. The documented minimum, Node 22.18.0 (webapp/package.json "engines"), runs
+# on Linux, and the Python job also runs on the newest macOS runner, macOS 26. macOS 14, the oldest macOS the
+# documentation names, has no hosted runner any more. GitHub still updates the image behind a label (about weekly) and
 # setup-python takes the newest 3.11 patch; the log names both ("Set up job" and the Python setup step).
 
 on:
@@ -34,10 +36,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        node: ['24.22.3', '26.5.0']
+        node: ['22.18.0', '24.22.3', '26.5.0']
         exclude:
           - os: macos-15
             node: '26.5.0'
+          - os: macos-15
+            node: '22.18.0'
           # While the repository is private, macOS runs only on pull requests to main, pushes to main and by
           # hand; once public, on every run. The same expression is in the python job.
           - os: ${{ (!github.event.repository.private || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main')) && 'none' || 'macos-15' }}
@@ -91,6 +95,14 @@ jobs:
             python-version: '3.13'
           # As in the interface job.
           - os: ${{ (!github.event.repository.private || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main')) && 'none' || 'macos-15' }}
+        # The documented Node minimum on Linux, and the newest macOS runner.
+        include:
+          - os: ubuntu-24.04
+            python-version: '3.11'
+            node: '22.18.0'
+          - os: macos-26
+            python-version: '3.11'
+            node: '24.22.3'
     steps:
       - uses: actions/checkout@v4
       - name: Confirm scientific payloads and native environments are absent
