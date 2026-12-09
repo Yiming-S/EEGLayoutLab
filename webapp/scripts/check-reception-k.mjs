@@ -347,7 +347,7 @@ void test('a delivery opens a K signal entry received on its own channels and re
   }
 });
 
-void test('packSourceResult packs waveforms into a single Float32Array slab while preserving UI rendering, fieldFrames and JSON export', () => {
+void test('packSourceResult packs waveforms into a single Float64Array slab while preserving UI rendering, fieldFrames and the exact JSON export', () => {
   const {
     COMPONENT_KEYS,
     PackedWaveformRow,
@@ -370,11 +370,11 @@ void test('packSourceResult packs waveforms into a single Float32Array slab whil
     const slab = packed.waveforms.baseline.brain_uv[0].buffer;
     const expectedFloats =
       (raw.waveforms.source_nam.length + 2 + 8 * 64 + 4 * points + 4 * 64) * 400;
-    assert.equal(slab.byteLength, expectedFloats * 4);
-    if (points === 64) assert.equal(slab.byteLength, 1_643_200);
+    assert.equal(slab.byteLength, expectedFloats * 8);
+    if (points === 64) assert.equal(slab.byteLength, 3_286_400);
 
     for (const row of packed.waveforms.source_nam) {
-      assert.ok(row instanceof Float32Array && row instanceof PackedWaveformRow);
+      assert.ok(row instanceof Float64Array && row instanceof PackedWaveformRow);
       assert.equal(row.buffer, slab);
     }
     assert.equal(packed.waveforms.ecg_latent.buffer, slab);
@@ -382,7 +382,7 @@ void test('packSourceResult packs waveforms into a single Float32Array slab whil
     for (const side of ['baseline', 'candidate']) {
       for (const key of COMPONENT_KEYS) {
         for (const row of packed.waveforms[side][key]) {
-          assert.ok(row instanceof Float32Array && row instanceof PackedWaveformRow);
+          assert.ok(row instanceof Float64Array && row instanceof PackedWaveformRow);
           assert.equal(row.buffer, slab);
         }
       }
@@ -393,20 +393,20 @@ void test('packSourceResult packs waveforms into a single Float32Array slab whil
     const traceRaw = combinedTrace(raw.waveforms.candidate, 0, 'mixed', false);
     assert.equal(tracePacked.length, 400);
     for (let t = 0; t < 400; t++) {
-      assert.ok(Math.abs(tracePacked[t].mixed - traceRaw[t].mixed) < 1e-5);
+      assert.equal(tracePacked[t].mixed, traceRaw[t].mixed);
     }
 
     for (const layer of ['brain', 'artifact', 'mixed', 'reconstruction', 'residual']) {
       const fp = fieldFrames(packed, 'mixed', layer);
       const fr = fieldFrames(raw, 'mixed', layer);
       assert.equal(fp.target, fr.target);
-      assert.ok(Math.abs(fp.limit - fr.limit) < 1e-4);
+      assert.equal(fp.limit, fr.limit);
       const frameSlab = fp.sides[0][0].buffer;
       assert.equal(fp.sides[1].at(-1).buffer, frameSlab);
       for (let s = 0; s < 2; s++) {
         for (let ch = 0; ch < fp.sides[s].length; ch++) {
           for (let t = 0; t < 400; t += 37) {
-            assert.ok(Math.abs(fp.sides[s][ch][t] - fr.sides[s][ch][t]) < 1e-4);
+            assert.equal(fp.sides[s][ch][t], fr.sides[s][ch][t]);
           }
         }
       }
@@ -417,6 +417,9 @@ void test('packSourceResult packs waveforms into a single Float32Array slab whil
     assert.equal(Array.isArray(exported.waveforms.baseline.brain_uv[0]), true);
     assert.equal(exported.waveforms.candidate.brain_uv.length, points);
     if (points < 64) assert.deepEqual(exported.electrode_names, SAVED);
+    // Packing keeps every float64 and every key in place: the export is the result's own JSON text, byte for byte.
+    assert.equal(JSON.stringify(packed), JSON.stringify(raw));
+    assert.equal(receptionResultJSON(packed, points < 64 ? SAVED : null), receptionResultJSON(raw, points < 64 ? SAVED : null));
 
     // Full SSR markup matches between packed and raw SourceResult.
     const htmlPacked = render(ExperimentResult, { result: packed, label: 'P', ar: 90, setAR() {}, cached: true, channelNames: SAVED }, 'zh-CN');
@@ -425,7 +428,7 @@ void test('packSourceResult packs waveforms into a single Float32Array slab whil
   }
 });
 
-void test('ProjectSnapshotViewer accepts snapshotJson, packs source waveforms into Float32Array, and forwards raw JSON for lossless export', () => {
+void test('ProjectSnapshotViewer accepts snapshotJson and packs source waveforms without losing a float64 of the export', () => {
   const { ProjectSnapshotViewer } = loadUI('features/projects/project-snapshot-viewer.tsx');
   const experiment = loadUI('features/reception/experiment-result.tsx');
   const { isPackedSourceResult } = loadUI('lib/source-reception.ts');
@@ -435,7 +438,7 @@ void test('ProjectSnapshotViewer accepts snapshotJson, packs source waveforms in
   // The saved text shows the same view as the parsed snapshot, in both languages.
   for (const locale of ['zh-CN', 'en'])
     assert.equal(visible(render(ProjectSnapshotViewer, { entry, snapshotJson }, locale)), visible(render(ProjectSnapshotViewer, { entry, snapshot }, locale)));
-  // The result view gets the packed waveforms and the saved text, which keeps every float64 for the export.
+  // The result view gets the packed waveforms, which keep every float64, so its export is the saved payload.
   const original = experiment.ExperimentResult, seen = [];
   experiment.ExperimentResult = props => { seen.push(props); return null; };
   try { render(ProjectSnapshotViewer, { entry, snapshotJson }, 'en'); }
@@ -443,11 +446,8 @@ void test('ProjectSnapshotViewer accepts snapshotJson, packs source waveforms in
   assert.equal(seen.length, 1);
   const [props] = seen, exact = payload.waveforms.candidate.brain_uv[0][1];
   assert.equal(props.archived, true);
-  assert.equal(props.snapshotJson, snapshotJson);
   assert.equal(isPackedSourceResult(props.result), true);
-  assert.notEqual(props.result.waveforms.candidate.brain_uv[0][1], exact);
-  assert.equal(props.result.waveforms.candidate.brain_uv[0][1], Math.fround(exact));
-  const exported = receptionResultJSON(JSON.parse(props.snapshotJson).payload, SAVED);
-  assert.equal(exported, JSON.stringify({ ...payload, electrode_names: SAVED }));
-  assert.notEqual(receptionResultJSON(props.result, SAVED), exported);
+  assert.notEqual(Math.fround(exact), exact);
+  assert.equal(props.result.waveforms.candidate.brain_uv[0][1], exact);
+  assert.equal(receptionResultJSON(props.result, SAVED), JSON.stringify({ ...payload, electrode_names: SAVED }));
 });

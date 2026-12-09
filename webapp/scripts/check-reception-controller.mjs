@@ -316,7 +316,7 @@ void test('a 64-point result keeps its address and channel numbers when an annot
   assert.equal(calls.some(url => url.includes('/library/')), false);
 });
 
-void test('completed reception jobs pack waveforms into one Float32Array slab and release stale active buffers on scene switch', async t => {
+void test('completed reception jobs pack waveforms into one Float64Array slab and release stale active buffers on scene switch', async t => {
   const side = (count, bias) => Object.fromEntries([
     'brain_uv', 'ecg_uv', 'eog_uv', 'noise_uv',
     'reconstructed_brain_uv', 'reconstructed_ecg_uv', 'reconstructed_eog_uv', 'reconstructed_noise_uv',

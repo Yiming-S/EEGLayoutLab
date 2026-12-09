@@ -9,10 +9,10 @@ export const CONDITION_LABELS = {
 export type SourceCondition = keyof typeof CONDITION_LABELS;
 
 /**
- * Zero-copy Float32Array row view over a contiguous waveform slab.
- * Serializes back to a standard JSON number array if `JSON.stringify` is called directly.
+ * Zero-copy Float64Array row view over a contiguous waveform slab. Float64 holds every value a JSON number parses to,
+ * so `JSON.stringify` writes back exactly the digits it read: an export of a packed result is the saved result.
  */
-export class PackedWaveformRow extends Float32Array {
+export class PackedWaveformRow extends Float64Array {
   toJSON(): number[] {
     return Array.from(this);
   }
@@ -116,9 +116,10 @@ export function isPackedSourceResult(result: SourceResult | null | undefined): b
 
 /**
  * Packs all preview waveform matrices and latent vectors of `waveforms` into a single contiguous
- * `ArrayBuffer` / `Float32Array` slab (~1.57 MiB for 64 channels × 400 samples), replacing ~410k
- * boxed V8 array elements (~20+ MiB heap) with zero-copy `PackedWaveformRow` views.
- * `time_s` (400 samples = 3.2 KiB) stays a plain `number[]` for Recharts object `.map()` projections.
+ * `ArrayBuffer` / `Float64Array` slab (~3.1 MiB for 64 channels × 400 samples), replacing ~410k
+ * boxed V8 array elements (~20+ MiB heap) with zero-copy `PackedWaveformRow` views. Values stay exact
+ * float64, and every member keeps its key and place, so `JSON.stringify` of the packed result writes
+ * the same text as that of the unpacked one. `time_s` and any other member stay as they were.
  */
 export function packSourceWaveforms(
   waveforms: SourceResult['waveforms'],
@@ -126,58 +127,41 @@ export function packSourceWaveforms(
   if (!waveforms?.baseline || !waveforms?.candidate) return waveforms;
   if (waveforms.baseline.brain_uv?.[0] instanceof PackedWaveformRow) return waveforms;
 
-  let totalFloats = 0;
-  const countRows = (rows: readonly WaveformVector[] | undefined) => {
-    if (!Array.isArray(rows)) return;
-    for (let i = 0; i < rows.length; i++) totalFloats += rows[i]?.length ?? 0;
+  // One walk lays out the slab: the first pass only counts, the second packs in the same order.
+  const walk = (
+    vector: (vec: WaveformVector) => PackedWaveformRow | undefined,
+  ): Record<string, unknown> => {
+    const matrix = (rows: unknown) =>
+      Array.isArray(rows) ? (rows as WaveformVector[]).map(vector) : rows;
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(waveforms)) {
+      if (key === 'baseline' || key === 'candidate') {
+        const side: Record<string, unknown> = {};
+        for (const [component, rows] of Object.entries(value as Components))
+          side[component] = (COMPONENT_KEYS as readonly string[]).includes(component) ? matrix(rows) : rows;
+        out[key] = side;
+      } else if (key === 'source_nam') out[key] = matrix(value);
+      else if ((key === 'ecg_latent' || key === 'eog_latent') && value) out[key] = vector(value as WaveformVector);
+      else out[key] = value;
+    }
+    return out;
   };
-  countRows(waveforms.source_nam);
-  totalFloats += waveforms.ecg_latent?.length ?? 0;
-  totalFloats += waveforms.eog_latent?.length ?? 0;
-  for (const key of COMPONENT_KEYS) {
-    countRows(waveforms.baseline[key]);
-    countRows(waveforms.candidate[key]);
-  }
 
-  const buffer = new ArrayBuffer(totalFloats * Float32Array.BYTES_PER_ELEMENT);
-  const slab = new Float32Array(buffer);
+  let totalFloats = 0;
+  walk((vec) => {
+    totalFloats += vec?.length ?? 0;
+    return undefined;
+  });
+  const buffer = new ArrayBuffer(totalFloats * Float64Array.BYTES_PER_ELEMENT);
+  const slab = new Float64Array(buffer);
   let offset = 0;
-
-  const packVector = (vec: WaveformVector | undefined): PackedWaveformRow => {
+  return walk((vec) => {
     const len = vec?.length ?? 0;
-    for (let i = 0; i < len; i++) slab[offset + i] = vec![i];
-    const view = new PackedWaveformRow(
-      buffer,
-      offset * Float32Array.BYTES_PER_ELEMENT,
-      len,
-    );
+    for (let i = 0; i < len; i++) slab[offset + i] = vec[i];
+    const view = new PackedWaveformRow(buffer, offset * Float64Array.BYTES_PER_ELEMENT, len);
     offset += len;
     return view;
-  };
-
-  const packMatrix = (rows: readonly WaveformVector[] | undefined): PackedWaveformRow[] => {
-    if (!Array.isArray(rows)) return [];
-    const out: PackedWaveformRow[] = [];
-    for (let i = 0; i < rows.length; i++) out.push(packVector(rows[i]));
-    return out;
-  };
-
-  const packSide = (side: Components): Components => {
-    const out = {} as Components;
-    for (const key of COMPONENT_KEYS) out[key] = packMatrix(side[key]);
-    return out;
-  };
-
-  return {
-    time_s: Array.isArray(waveforms.time_s)
-      ? waveforms.time_s
-      : Array.from(waveforms.time_s ?? []),
-    source_nam: packMatrix(waveforms.source_nam),
-    ecg_latent: packVector(waveforms.ecg_latent),
-    eog_latent: packVector(waveforms.eog_latent),
-    baseline: packSide(waveforms.baseline),
-    candidate: packSide(waveforms.candidate),
-  };
+  }) as SourceResult['waveforms'];
 }
 
 export function packSourceResult<T extends SourceResult | null | undefined>(result: T): T {

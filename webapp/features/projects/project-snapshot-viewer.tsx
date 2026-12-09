@@ -92,7 +92,7 @@ export function ProjectSnapshotViewer({
   }, [entry, snapshot, snapshotJson]);
   if (!parsed.ok) return <p role="alert">{tx(parsed.message)}</p>;
   const { view, figureDesign, names } = parsed;
-  if (view.kind === 'source') return <ExperimentResult result={view.result} label={entry.title} ar={ar} setAR={setAR} cached archived snapshotJson={snapshotJson} />;
+  if (view.kind === 'source') return <ExperimentResult result={view.result} label={entry.title} ar={ar} setAR={setAR} cached archived />;
   const xyz = view.kind === 'layout' ? view.record.layout!.xyzMm : view.result.evaluated_xyz_mm;
   return <div className="space-y-4">
     <p className="text-sm text-muted-foreground">{tx('直接读取项目保存的坐标与指标，不依赖原任务回执或重新计算。')}</p>

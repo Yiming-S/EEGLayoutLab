@@ -19,7 +19,7 @@ export const FIELD_LAYERS: [FieldLayer, string][] = [
 /**
  * Each side's electrode values over the preview, on its own channels (the standard64 side's 64, the candidate's K of
  * 8 to 64, plan 0005 slice 8), or for the reconstruction and its residual on the 64 standard target positions; one
- * colour limit spans both sides. Packed into a single contiguous Float32Array slab with zero intermediate objects.
+ * colour limit spans both sides. Packed into a single contiguous Float64Array slab with zero intermediate objects.
  */
 export function fieldFrames(
   result: SourceResult,
@@ -38,8 +38,8 @@ export function fieldFrames(
     0;
 
   const totalFloats = (baselineChannels + candidateChannels) * sampleCount;
-  const buffer = new ArrayBuffer(totalFloats * Float32Array.BYTES_PER_ELEMENT);
-  const slab = new Float32Array(buffer);
+  const buffer = new ArrayBuffer(totalFloats * Float64Array.BYTES_PER_ELEMENT);
+  const slab = new Float64Array(buffer);
   const truthRows = result.waveforms.baseline.brain_uv;
 
   let offset = 0;
@@ -79,7 +79,7 @@ export function fieldFrames(
       rows.push(
         new PackedWaveformRow(
           buffer,
-          offset * Float32Array.BYTES_PER_ELEMENT,
+          offset * Float64Array.BYTES_PER_ELEMENT,
           sampleCount,
         ),
       );

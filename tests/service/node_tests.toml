@@ -2382,9 +2382,9 @@ note = "interface (plan 0005, slice 8)"
 disposition = "N"
 note = "interface (plan 0005, slice 8)"
 
-[sites."check-reception-controller.mjs::completed reception jobs pack waveforms into one Float32Array slab and release stale active buffers on scene switch"]
+[sites."check-reception-controller.mjs::completed reception jobs pack waveforms into one Float64Array slab and release stale active buffers on scene switch"]
 disposition = "N"
-note = "interface waveform Float32Array slab packing and active/stored buffer deduplication"
+note = "interface waveform Float64Array slab packing and active/stored buffer deduplication"
 
 # --- check-reception-k.mjs --------------------------------------------------------------------------------------------
 
@@ -2424,13 +2424,13 @@ note = "interface (plan 0005, slice 8)"
 disposition = "N"
 note = "interface (plan 0005, slice 8)"
 
-[sites."check-reception-k.mjs::packSourceResult packs waveforms into a single Float32Array slab while preserving UI rendering, fieldFrames and JSON export"]
+[sites."check-reception-k.mjs::packSourceResult packs waveforms into a single Float64Array slab while preserving UI rendering, fieldFrames and the exact JSON export"]
 disposition = "N"
-note = "interface waveform Float32Array slab packing, zero-copy views and JSON export parity"
+note = "interface waveform Float64Array slab packing, zero-copy views and byte-exact JSON export"
 
-[sites."check-reception-k.mjs::ProjectSnapshotViewer accepts snapshotJson, packs source waveforms into Float32Array, and forwards raw JSON for lossless export"]
+[sites."check-reception-k.mjs::ProjectSnapshotViewer accepts snapshotJson and packs source waveforms without losing a float64 of the export"]
 disposition = "N"
-note = "interface archived project and delivery waveform Float32Array slab packing and lossless JSON export"
+note = "interface archived project and delivery waveform Float64Array slab packing and lossless JSON export"
 
 # --- check-reconciliation.mjs -----------------------------------------------------------------------------------------
 
