@@ -23,7 +23,7 @@ app route -> feature workspace/controller -> client/task-client
 | [`webapp/lib/`](../webapp/lib/) | Client-side math (priors, head fit, sizing, Pareto), i18n, URL state, and exports |
 | [`webapp/server/`](../webapp/server/) | Frozen legacy Node host (`node-host-freeze`), kept as parity reference |
 | [`src/compact_eeg/`](../src/compact_eeg/) | Core FEM forward modeling, reconstruction, localization, fixed-layout evaluation kernels (`evaluation/`), and `workflows/` |
-| [`src/eeglayoutlab/`](../src/eeglayoutlab/) | Request schemas (`schemas/`), pure-Python algorithms (`core/`), SVG figures (`figures/`), data-package tools (`data/`), CLI (`cli/`), and local service (`server/`, `jobs/`) |
+| [`src/eeglayoutlab/`](../src/eeglayoutlab/) | Request schemas (`schemas/`), pure-Python algorithms (`core/`, with the ranking and comparison rules of results in `core/decision/`), SVG figures (`figures/`), data-package tools (`data/`), CLI (`cli/`), and local service (`server/`, `jobs/`) |
 | [`scripts/`](../scripts/) | Worker entry points, setup, offline builders, and release checks |
 
 Browser modules never import server code, and all active request schemas live in `eeglayoutlab.schemas` (generating OpenAPI and TypeScript types; [contracts](../contracts/README.md#generated-request-types), [API formats](../contracts/api-formats.md)).

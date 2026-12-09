@@ -1,4 +1,11 @@
-"""Multi-objective Pareto non-dominated sorting and CLI report builder (``webapp/lib/pareto.ts``, phase 3 slice 11).
+"""Pareto comparison of saved runs: objective values read from records, and the command line's report
+(``webapp/lib/pareto.ts`` and the ``pareto`` command of ``webapp/scripts/eeglayoutlab.mjs``, phase 3 slice 11).
+
+Three layers. The mathematics (dominance, fronts, row order) is ``core.decision.ranking``; the rules of a comparison
+(objectives, comparison groups, the standard64 reference, seed runs, complete items) are
+``core.decision.eligibility``; this module reads the objective values out of a record or a run file
+(``robustness_summary_from_block``, ``summary_objectives``, ``run_objectives``) and writes the report
+(``pareto_cli_report``). The names the first two layers define are given here too, as before.
 
 Pure Python floats, V8 TimSort (``jobs/jssort.py``) and ``schemas/jsjson`` only (no ``numpy``, no stdlib ``json``,
 no ``pydantic``).
@@ -11,11 +18,12 @@ without the ``electrode_count`` objective it is Node's report byte for byte.
 """
 from __future__ import annotations
 
-import math
 from typing import Any, Sequence
 
-from ..jobs.jssort import array_sort
 from ..schemas import jsjson
+from .decision import (DEFAULT_OBJECTIVES, OBJECTIVE_IDS, PARETO_OBJECTIVES, PARETO_REFERENCE, aggregate_seeds,
+                       comparison_group, dominates, is_finite_number as _finite, is_standard64_reference,
+                       pareto_analysis, pareto_ranks, score_head as _score_head, seed_group, seed_index_of)
 
 __all__ = [
     'PARETO_SCHEMA', 'PARETO_OBJECTIVES', 'DEFAULT_OBJECTIVES', 'PARETO_REFERENCE',
@@ -26,29 +34,6 @@ __all__ = [
 
 PARETO_SCHEMA = 'eeglayoutlab-cli-pareto/1'
 RUN_SCHEMA = 'eeglayoutlab-cli-run/1'
-
-PARETO_OBJECTIVES: tuple[dict[str, str], ...] = (
-    {'id': 'field', 'label': '重建保留率', 'direction': 'max', 'unit': 'ratio'},
-    {'id': 'sensitivity', 'label': '幅度保留率', 'direction': 'max', 'unit': 'ratio'},
-    {'id': 'localization', 'label': '相对定位评分', 'direction': 'max', 'unit': 'ratio'},
-    {'id': 'p90', 'label': '定位误差P90', 'direction': 'min', 'unit': 'mm'},
-    {'id': 'area', 'label': '电极贴片总面积', 'direction': 'min', 'unit': 'cm2'},
-    {'id': 'electrode_count', 'label': '电极数', 'direction': 'min', 'unit': 'count'},
-    {'id': 'dropout', 'label': '随机脱落4个电极后的重建保留率', 'direction': 'max', 'unit': 'ratio'},
-    {'id': 'dropout_eighth', 'label': '随机脱落1/8电极（向上取整）后的重建保留率', 'direction': 'max', 'unit': 'ratio'},
-    {'id': 'impedance', 'label': '电极噪声不均（对数标准差1.0）后的重建保留率', 'direction': 'max', 'unit': 'ratio'},
-    {'id': 'replacement', 'label': '重新佩戴10 mm后的重建保留率（沿用原重建器）', 'direction': 'max', 'unit': 'ratio'},
-)
-
-DEFAULT_OBJECTIVES: tuple[str, ...] = ('field', 'sensitivity', 'localization')
-_OBJECTIVE_BY_ID: dict[str, dict[str, str]] = {obj['id']: obj for obj in PARETO_OBJECTIVES}
-_OBJECTIVE_IDS: tuple[str, ...] = tuple(obj['id'] for obj in PARETO_OBJECTIVES)
-# standard64's own values: every relative score is relative to standard64 in the same condition.
-PARETO_REFERENCE: dict[str, int] = {'field': 1, 'sensitivity': 1, 'localization': 1, 'electrode_count': 64}
-
-
-def _finite(value: Any) -> bool:
-    return jsjson.is_number(value) and math.isfinite(float(value))
 
 
 def _index_of_number(levels: Any, wanted: float) -> int:
@@ -170,173 +155,6 @@ def summary_objectives(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _score_head(request: dict[str, Any], condition: dict[str, Any]) -> Any:
-    design_heads = request.get('design_head_ids')
-    if design_heads:
-        return ' + '.join(design_heads)
-    return condition.get('head_id') or request.get('head_id')
-
-
-def comparison_group(record: dict[str, Any]) -> Any:
-    """``comparisonGroup(record)`` from ``webapp/lib/pareto.ts``."""
-    ds = record.get('dataset_id')
-    current = ds in ('design_evaluation', 'strict_area') or (ds == 'cache' and bool(record.get('compatible')))
-    if not current or record.get('status') != 'completed':
-        return None
-    req = record.get('request') if isinstance(record.get('request'), dict) else {}
-    cond = record.get('evaluation_condition') if isinstance(record.get('evaluation_condition'), dict) else {}
-    noise = req.get('noise_model') if req.get('noise_model') is not None else cond.get('noise_model')
-    prior = req.get('data_prior') if req.get('data_prior') is not None else cond.get('data_prior')
-    group: dict[str, Any] = {
-        'noise': noise if noise is not None else None,
-        'scenario': cond.get('conductivity_scenario') if cond.get('conductivity_scenario') is not None else None,
-        # Plan 0005 slice 15: a search on another head groups with the evaluations on that head.
-        'head': _score_head(req, cond),
-    }
-    if prior:
-        group['prior'] = prior
-    return jsjson.stringify(group)
-
-
-def is_standard64_reference(values: dict[str, Any]) -> bool:
-    """``isStandard64Reference(values)``: 64 electrodes with field and sensitivity retention 1 (within ``1e-9``)."""
-    count, field, sensitivity = values.get('electrode_count'), values.get('field'), values.get('sensitivity')
-    return (_finite(count) and _finite(field) and _finite(sensitivity) and float(count) == 64
-            and abs(float(field) - 1) <= 1e-9 and abs(float(sensitivity) - 1) <= 1e-9)
-
-
-def seed_group(record: dict[str, Any]) -> str | None:
-    """``seedGroup(record)``: a radius record's request without ``seed_index`` as ``JSON.stringify`` text, else
-    ``None``."""
-    request = record.get('request') if isinstance(record, dict) else None
-    if record.get('dataset_id') != 'cache' or not isinstance(request, dict):
-        return None
-    return jsjson.stringify({key: value for key, value in request.items() if key != 'seed_index'})
-
-
-def seed_index_of(record: dict[str, Any]) -> int:
-    """``seedIndexOf(record)``: the request's ``seed_index`` when an integer 1 to 9, else 0."""
-    request = record.get('request') if isinstance(record, dict) else None
-    seed = request.get('seed_index') if isinstance(request, dict) else None
-    if jsjson.is_integer(seed) and 1 <= jsjson.to_number(seed) <= 9:
-        return int(jsjson.to_number(seed))
-    return 0
-
-
-def aggregate_seeds(entries: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """``aggregateSeeds(entries)``: ``[{item, values, group, seed}]`` merged into ``[{items, seeds, values, ranges}]``,
-    one per group in order of first appearance; a ``None`` group, or a seed its group already holds, stays alone.
-    Each objective is the mean of the members (summed in seed order with ``+``, never ``fsum``) and its
-    ``[min, max]``, or ``None`` without a range when a member lacks it."""
-    buckets: list[list[dict[str, Any]]] = []
-    by_group: dict[str, list[dict[str, Any]]] = {}
-    for entry in entries:
-        group = entry.get('group')
-        bucket = None if group is None else by_group.get(group)
-        if bucket is not None and not any(member['seed'] == entry['seed'] for member in bucket):
-            bucket.append(entry)
-            continue
-        created = [entry]
-        buckets.append(created)
-        if group is not None and bucket is None:
-            by_group[group] = created
-    out: list[dict[str, Any]] = []
-    for bucket in buckets:
-        members = array_sort(list(bucket), lambda a, b: float(a['seed'] - b['seed']))
-        values: dict[str, Any] = {}
-        ranges: dict[str, list[float]] = {}
-        for oid in _OBJECTIVE_IDS:
-            numbers = [(member.get('values') or {}).get(oid) for member in members]
-            if not all(_finite(number) for number in numbers):
-                values[oid] = None
-                continue
-            listed = [float(number) for number in numbers]
-            total = listed[0]
-            for number in listed[1:]:
-                total = total + number
-            values[oid] = total / len(listed)
-            ranges[oid] = [min(listed), max(listed)]
-        out.append({'items': [member['item'] for member in members], 'seeds': [member['seed'] for member in members],
-                    'values': values, 'ranges': ranges})
-    return out
-
-
-def dominates(a: Sequence[float], b: Sequence[float], directions: Sequence[str]) -> bool:
-    """``dominates(a, b, directions)``: ties within ``1e-12`` are equal."""
-    better = False
-    for k in range(len(a)):
-        gain = (a[k] - b[k]) if directions[k] == 'max' else (b[k] - a[k])
-        if gain < -1e-12:
-            return False
-        if gain > 1e-12:
-            better = True
-    return better
-
-
-def pareto_ranks(points: Sequence[Sequence[float]], directions: Sequence[str]) -> dict[str, list[int]]:
-    """``paretoRanks(points, directions)``: 1-based non-dominated front rank and dominating count per point."""
-    n = len(points)
-    dominated_by = [0] * n
-    dominating: list[list[int]] = [[] for _ in range(n)]
-    for i in range(n):
-        for j in range(n):
-            if i != j and dominates(points[i], points[j], directions):
-                dominating[i].append(j)
-                dominated_by[j] += 1
-    rank = [0] * n
-    remaining = list(dominated_by)
-    front = [i for i, count in enumerate(remaining) if count == 0]
-    current = 1
-    while front:
-        nxt: list[int] = []
-        for i in front:
-            rank[i] = current
-            for j in dominating[i]:
-                remaining[j] -= 1
-                if remaining[j] == 0:
-                    nxt.append(j)
-        front = nxt
-        current += 1
-    return {'rank': rank, 'dominatedBy': dominated_by}
-
-
-def pareto_analysis(items: Sequence[dict[str, Any]], objectives: Sequence[str]) -> dict[str, Any]:
-    """``paretoAnalysis(items, objectives)`` from ``webapp/lib/pareto.ts``."""
-    if not objectives or len(set(objectives)) != len(objectives) or any(oid not in _OBJECTIVE_BY_ID for oid in objectives):
-        raise ValueError('请选择不重复的比较目标')
-    chosen = [dict(_OBJECTIVE_BY_ID[oid]) for oid in objectives]
-    complete_indices = [
-        idx for idx, entry in enumerate(items)
-        if all(_finite((entry.get('values') or {}).get(oid)) for oid in objectives)
-    ]
-    complete_set = set(complete_indices)
-    complete = [items[idx] for idx in complete_indices]
-    excluded = [items[idx]['item'] for idx in range(len(items)) if idx not in complete_set]
-    points = [[float(entry['values'][oid]) for oid in objectives] for entry in complete]
-    ranks_info = pareto_ranks(points, [obj['direction'] for obj in chosen])
-    ranks = ranks_info['rank']
-    dom_by = ranks_info['dominatedBy']
-    first_dir = -1.0 if chosen[0]['direction'] == 'max' else 1.0
-    unsorted_rows = [
-        {
-            'item': entry['item'],
-            'values': points[i],
-            'rank': ranks[i],
-            'dominated_by': dom_by[i],
-        }
-        for i, entry in enumerate(complete)
-    ]
-
-    def _cmp(a: dict[str, Any], b: dict[str, Any]) -> float:
-        diff = a['rank'] - b['rank']
-        if diff != 0:
-            return float(diff)
-        return first_dir * (a['values'][0] - b['values'][0])
-
-    rows = array_sort(unsorted_rows, _cmp)
-    return {'objectives': chosen, 'rows': rows, 'excluded': excluded}
-
-
 def run_objectives(path: str, run: Any) -> dict[str, Any]:
     """``runObjectives(path)`` from ``webapp/scripts/eeglayoutlab.mjs``, with two Python-only members (plan 0005 slice
     12): the values carry the run's ``electrode_count`` (Node's is ``null``), and the item its ``group``
@@ -421,7 +239,7 @@ def pareto_cli_report(file_runs: Sequence[tuple[str, Any]], objectives_list: str
         if objectives_list
         else list(DEFAULT_OBJECTIVES)
     )
-    unknown = [oid for oid in objectives if oid not in _OBJECTIVE_BY_ID]
+    unknown = [oid for oid in objectives if oid not in OBJECTIVE_IDS]
     if unknown:
         raise ValueError(f"unknown objective {', '.join(unknown)}")
     items = [{'file': path, **run_objectives(path, raw)} for path, raw in file_runs]

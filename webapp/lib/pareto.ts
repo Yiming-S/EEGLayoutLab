@@ -9,7 +9,8 @@
  * is the field retention after random dropout of ceil(K/8) electrodes, which every K has, while `dropout` keeps its
  * fixed 4 electrodes. Searches that differ only in their seed index are merged into one point (`aggregateSeeds`), and
  * standard64 itself is the reference of every relative score (`PARETO_REFERENCE`), drawn but never ranked.
- * src/eeglayoutlab/core/pareto.py mirrors this module exactly.
+ * src/eeglayoutlab/core/pareto.py mirrors this module exactly; its ranking and its comparison rules are in
+ * src/eeglayoutlab/core/decision/.
  */
 import type { SavedSummary } from './local-library';
 

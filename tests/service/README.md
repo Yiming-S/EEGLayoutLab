@@ -829,7 +829,7 @@ and `test_library_parity.py`, which holds a K8 search at seed index 1); the Pyth
   `seed_index` last; the command line's `--seed-index` (0 is no option, 10 and a blank value refused before the worker
   starts).
   The worker side is `tests/test_seed_index.py` (on a stand-in computer, the reference cached per noise stream).
-- `tests/cli/test_pareto_eeg_channels.py` compares `core/pareto.py` with `webapp/lib/pareto.ts` byte for byte
+- `tests/cli/test_pareto_eeg_channels.py` compares `core/pareto.py` (with `core/decision/`, which holds its ranking and comparison rules; `tests/cli/test_pareto_layers.py`) with `webapp/lib/pareto.ts` byte for byte
   through `tests/cli/parity/channels_pareto.mjs`, the new exports included (`summaryObjectives` with an electrode
   count, `aggregateSeeds`, `isStandard64Reference`, `seedGroup`, `seedIndexOf`), and the `pareto` command with
   Node's: byte for byte without seed runs or the electrode count, the documented departures otherwise.
