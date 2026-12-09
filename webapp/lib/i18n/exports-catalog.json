@@ -478,5 +478,9 @@
   "exports_hardware_figure_caption_2": {
     "source": "标记形状与颜色区分推荐安装结构；线段连接各通道 S 至 L 尺码坐标并绘出 M 中码外法向顶针轴。",
     "en": "Marker shapes and colors indicate recommended mount architectures; bars connect S-to-L coordinates with Size M outward plunger normals."
+  },
+  "exports_hardware_omitted_labels": {
+    "source": "为避免重叠已省略局部拥挤标签（{{0}}）：{{1}}。",
+    "en": "Crowded labels omitted to prevent overlap ({{0}}): {{1}}."
   }
 }

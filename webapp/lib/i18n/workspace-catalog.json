@@ -2066,6 +2066,22 @@
     "source": "已停用",
     "en": "Disabled"
   },
+  "viewer_helper_anatomical_guides": {
+    "source": "解剖基准线",
+    "en": "Anatomical landmarks"
+  },
+  "viewer_helper_spacing_guides": {
+    "source": "最近邻间距",
+    "en": "Nearest spacing"
+  },
+  "viewer_helper_min_spacing": {
+    "source": "最小中心距",
+    "en": "Min spacing"
+  },
+  "viewer_helper_landmarks_note": {
+    "source": "基准：鼻根 Nz · 双耳 LPA/RPA · 枕外隆凸 Iz · 赤道环",
+    "en": "Landmarks: Nz · LPA/RPA · Iz · equator ring"
+  },
   "scalp_mask_map_title": {
     "source": "九部位头皮俯视示意（鼻尖朝上）",
     "en": "9-mask top-down scalp guide (nose up)"

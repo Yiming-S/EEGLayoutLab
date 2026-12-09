@@ -18,6 +18,7 @@ over HTTPS (redirects only to HTTPS), and never stored whole.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import errno
 import hashlib
 import importlib.metadata
 import os
@@ -201,19 +202,42 @@ def read_only(path: pathlib.Path) -> None:
 
 
 def _rmtree_readonly(target: pathlib.Path, *, ignore_errors: bool = False) -> None:
-    """Removes a directory tree that may hold read-only installed files."""
-    def make_writable(func: Callable[..., Any], path: str, _exc: Any) -> None:
-        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
-        func(path)
+    """Removes a directory tree that may hold read-only installed files without following symlinks."""
+    def handle_error(func: Callable[..., Any], path: str, exc: Any) -> None:
+        err: BaseException = exc[1] if isinstance(exc, tuple) else exc
+        if isinstance(err, PermissionError) and func in (os.unlink, os.remove, os.rmdir):
+            try:
+                st = os.lstat(path)
+                if not stat.S_ISLNK(st.st_mode):
+                    parent = os.path.dirname(path)
+                    if parent:
+                        pst = os.lstat(parent)
+                        if not stat.S_ISLNK(pst.st_mode) and not (pst.st_mode & stat.S_IWRITE):
+                            os.chmod(parent, stat.S_IMODE(pst.st_mode) | stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+                    mode = stat.S_IMODE(st.st_mode) | stat.S_IWRITE | stat.S_IREAD
+                    if stat.S_ISDIR(st.st_mode):
+                        mode |= stat.S_IEXEC
+                    os.chmod(path, mode)
+                else:
+                    parent = os.path.dirname(path)
+                    if parent:
+                        pst = os.lstat(parent)
+                        if not stat.S_ISLNK(pst.st_mode) and not (pst.st_mode & stat.S_IWRITE):
+                            os.chmod(parent, stat.S_IMODE(pst.st_mode) | stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+                func(path)
+                return
+            except OSError as retry_err:
+                if ignore_errors:
+                    return
+                raise retry_err from err
+        if ignore_errors:
+            return
+        raise err
 
-    try:
-        if sys.version_info >= (3, 12):
-            shutil.rmtree(target, onexc=make_writable)
-        else:
-            shutil.rmtree(target, onerror=make_writable)
-    except OSError:
-        if not ignore_errors:
-            raise
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(target, onexc=handle_error)
+    else:
+        shutil.rmtree(target, onerror=handle_error)
 
 
 def copy_checked(source: pathlib.Path, target: pathlib.Path, size: int, sha256: str,
@@ -332,6 +356,8 @@ class Store:
         current = self.find(name)
         if current is None:
             raise PackageError(f'{name} is not installed')
+        if current.path.is_symlink() or current.path.parent.is_symlink():
+            raise OSError(errno.ELOOP, 'Cannot call rmtree on a symbolic link', str(current.path))
         trash = self.packages / f'.removing-{current.manifest.stem}-{secrets.token_hex(4)}'
         os.rename(current.path, trash)
         _rmtree_readonly(trash)

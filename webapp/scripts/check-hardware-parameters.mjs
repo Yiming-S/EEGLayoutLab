@@ -727,6 +727,16 @@ void test('parametric OpenSCAD jig export builds right-handed orthonormal frames
     assert.match(scad, /wearable_sensor_jig\(\);/);
     assert.equal((scad.match(/^\s*\[\d+, "/gm) ?? []).length, 64);
 
+    // A7: Channel label pedestal & extrusion start strictly within every boss flange radius (rigid outer_r + 0.8, spring/slotted outer_r + 1.0).
+    const labelBlock = scad.match(/module boss_label_tag\([\s\S]*?\n\}/)?.[0];
+    assert.ok(labelBlock, 'boss_label_tag module present');
+    const minFlangeOffsetMm = 0.8; // rigid_pod flange d = outer_d + 1.6 -> r = outer_r + 0.8
+    const offsets = [...labelBlock.matchAll(/outer_r\s*\+\s*([\d.]+)/g)].map((m) => Number(m[1]));
+    assert.ok(offsets.length >= 2, 'boss_label_tag offsets anchored to outer_r');
+    for (const off of offsets) {
+      assert.ok(off <= minFlangeOffsetMm, `boss_label_tag offset outer_r + ${off} exceeds flange radius outer_r + ${minFlangeOffsetMm}`);
+    }
+
     // Strip comments and string literals to verify balanced OpenSCAD brackets, parentheses, and braces.
     const stripped = scad
       .replace(/\/\/.*$/gm, '')
@@ -739,6 +749,11 @@ void test('parametric OpenSCAD jig export builds right-handed orthonormal frames
     }
   }
 
+  // A9: Built-in default design names localize in OpenSCAD comments according to locale, while custom user names stay untouched.
+  const builtInReport = analyzeHardwareSizing(ear.xyz, ear.regions); // default designName = '当前电极布局'
+  assert.match(exportHardwareOpenScad(builtInReport, 'zh-CN'), /\/\/ design=当前电极布局; sizing_mode=three_size_sml;/);
+  assert.match(exportHardwareOpenScad(builtInReport, 'en'), /\/\/ design=Current electrode layout; sizing_mode=three_size_sml;/);
+
   // Tricky electrode names with quotes/backslashes and user-edited parameters are escaped and recorded accurately.
   const trickyNames = ['Ear_L, "top"', 'Ear\\L_2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'];
   const editedParams = edit({ 'springPlunger.strokeMm': 11.5, 'sizes.L.circumferenceMm': 620 });
@@ -748,7 +763,7 @@ void test('parametric OpenSCAD jig export builds right-handed orthonormal frames
     electrodeNames: trickyNames,
     parameters: editedParams,
   });
-  const trickyScad = exportHardwareOpenScad(trickyReport);
+  const trickyScad = exportHardwareOpenScad(trickyReport, 'en');
   assert.match(trickyScad, /\/\/ design=Ear "Custom" Set; sizing_mode=one_size_universal;/);
   assert.match(trickyScad, /\/\/ parameter_source=partly_example_values_no_published_source;/);
   assert.match(trickyScad, /\/\/ changed_values=spring_plunger_max_radial_stroke_mm\|L_circumference_mm/);
@@ -757,7 +772,7 @@ void test('parametric OpenSCAD jig export builds right-handed orthonormal frames
 });
 
 void test('standalone envelope top-view SVG renders white publication canvas, dynamic S/M/L ellipses, dual mount markers, and zero Han in English', () => {
-  const [, wearable, cap] = LAYOUTS;
+  const [ear, wearable, cap] = LAYOUTS;
   const baseCap = analyzeHardwareSizing(cap.xyz, cap.regions, {
     designName: '12导前额+双耳周头戴参考示例',
     sizingMode: 'one_size_universal',
@@ -785,14 +800,35 @@ void test('standalone envelope top-view SVG renders white publication canvas, dy
     const text = visibleText(svg);
     if (locale === 'en') {
       assert.ok(text.includes('S / M / L Sensor Dispersion & Outward Plunger Normal Map'));
+      assert.ok(text.includes('12-ch Frontal + Bilateral Ear Headset Reference'));
       assert.ok(text.includes('Parameter source: Example values, no published source'));
       assert.ok(text.includes('Universal One-Size Shell'));
+      // A9: Crowded standard64 labels omitted to prevent overlap are explicitly disclosed in the caption.
+      assert.ok(text.includes('Crowded labels omitted to prevent overlap (7): FC5, CP5, P5, T8, CP6, P6, O2.'));
       assert.equal(text.match(/.{0,30}[㐀-鿿].{0,30}/g), null, `Han in English SVG: ${text}`);
       assert.doesNotMatch(text, /[，。：；（）、]/);
     } else {
       assert.ok(text.includes('S / M / L 传感器散布包络与顶针法向俯视图'));
+      assert.ok(text.includes('12导前额+双耳周头戴参考示例'));
       assert.ok(text.includes('参数来源：示例值，无公开来源'));
       assert.ok(text.includes('单均码通用可调壳体'));
+      assert.ok(text.includes('为避免重叠已省略局部拥挤标签（7）：FC5, CP5, P5, T8, CP6, P6, O2。'));
+    }
+  }
+
+  // Optional showLabels: false suppresses all channel labels cleanly without adding an omitted-label note.
+  const noLabelsSvg = hardwareSizingFigureSvg(baseCap, 'en', { showLabels: false });
+  assert.ok(!visibleText(noLabelsSvg).includes('Crowded labels omitted'));
+  assert.doesNotMatch(noLabelsSvg, /font-size="8\.8"/);
+
+  // A6: User-provided design names are never run through UI terminology translation in either language.
+  for (const userName of ['Montage AR-1', '相对定位评分 cap', 'User <A&B>']) {
+    const userReport = analyzeHardwareSizing(ear.xyz, ear.regions, { designName: userName });
+    for (const locale of ['zh-CN', 'en']) {
+      const svgText = visibleText(hardwareSizingFigureSvg(userReport, locale));
+      assert.ok(svgText.includes(`${userName} ·`), `expected verbatim ${userName} in ${locale}: ${svgText}`);
+      assert.ok(!svgText.includes('最低保留要求') && !svgText.includes('定位效用保留率'));
+      assert.ok(exportHardwareOpenScad(userReport, locale).includes(`// design=${userName};`));
     }
   }
 

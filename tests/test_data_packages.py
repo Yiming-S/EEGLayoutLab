@@ -621,3 +621,80 @@ def test_verify_by_name_catches_tampered_manifest_names_and_data_dir_ignores_rel
     assert store.verify(['other-pkg']) == {'base-1.0.0': ['directory holds other-pkg-1.0.0']}
 
 
+@needs_non_root
+def test_remove_and_install_cleanup_handle_unreadable_subdirs_and_refuse_symlinks(
+    science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from eeglayoutlab.data.store import _rmtree_readonly
+
+    # 1. Unreadable 0o000 subdirectory inside an installed package raises PermissionError (never TypeError).
+    store_dir = _installed(science, tmp_path, 'base')
+    store = Store(store_dir)
+    locked_subdir = store_dir / 'packages/base/1.0.0/results/v2'
+    locked_subdir.chmod(0o000)
+    try:
+        with pytest.raises(PermissionError):
+            store.remove('base')
+    finally:
+        for candidate in (store_dir / 'packages').glob('.removing-base-*'):
+            sub = candidate / 'results/v2'
+            if sub.exists():
+                sub.chmod(0o700)
+        if locked_subdir.exists():
+            locked_subdir.chmod(0o700)
+
+    # CLI `data remove` reports PermissionError cleanly with exit code 1 and no unhandled TypeError.
+    cli_store_dir = _installed(science, tmp_path / 'cli', 'base')
+    cli_locked = cli_store_dir / 'packages/base/1.0.0/results/v2'
+    cli_locked.chmod(0o000)
+    capsys.readouterr()
+    try:
+        rc = data_cli.main(['data', '--data-dir', str(cli_store_dir), 'remove', 'base'])
+        captured = capsys.readouterr()
+        assert rc != 0
+        assert 'TypeError' not in captured.err
+    finally:
+        for candidate in (cli_store_dir / 'packages').glob('.removing-base-*'):
+            sub = candidate / 'results/v2'
+            if sub.exists():
+                sub.chmod(0o700)
+        if cli_locked.exists():
+            cli_locked.chmod(0o700)
+
+    # 2. _rmtree_readonly(..., ignore_errors=True) swallows PermissionError on 0o000 subdirs without TypeError,
+    # so Store.install() failure cleanup never masks the original PackageError.
+    staging_probe = tmp_path / 'staging-probe'
+    unreadable_child = staging_probe / 'nested/blocked'
+    unreadable_child.mkdir(parents=True)
+    (unreadable_child / 'payload.bin').write_bytes(b'123')
+    unreadable_child.chmod(0o000)
+    try:
+        _rmtree_readonly(staging_probe, ignore_errors=True)
+    finally:
+        if unreadable_child.exists():
+            unreadable_child.chmod(0o700)
+
+    # 3. Symlinked package directory is refused before rename/rmtree; external target permissions and files stay intact.
+    real_store_dir = _installed(science, tmp_path / 'real', 'base')
+    external_pkg = tmp_path / 'external-base-1.0.0'
+    os.rename(real_store_dir / 'packages/base/1.0.0', external_pkg)
+    external_pkg.chmod(0o755)
+    sym_store_dir = tmp_path / 'sym-store'
+    (sym_store_dir / 'packages/base').mkdir(parents=True)
+    (sym_store_dir / 'packages/base/1.0.0').symlink_to(external_pkg)
+
+    with pytest.raises(OSError) as exc_info:
+        Store(sym_store_dir).remove('base')
+    assert exc_info.value.errno == errno.ELOOP
+    assert stat.S_IMODE(external_pkg.stat().st_mode) == 0o755
+    assert (external_pkg / 'manifest.json').is_file()
+    assert not list((sym_store_dir / 'packages').glob('.removing-*'))
+
+    capsys.readouterr()
+    rc_sym = data_cli.main(['data', '--data-dir', str(sym_store_dir), 'remove', 'base'])
+    out_sym = capsys.readouterr()
+    assert rc_sym != 0
+    assert 'Removed base-1.0.0.' not in out_sym.out
+    assert stat.S_IMODE(external_pkg.stat().st_mode) == 0o755
+
+

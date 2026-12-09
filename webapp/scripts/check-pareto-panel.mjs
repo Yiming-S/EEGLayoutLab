@@ -203,6 +203,7 @@ void test('merged seeds show their count, ranges, whiskers and a link per seed, 
 
 void test('Pareto CSV, JSON and standalone publication SVG exports cover all rows, merged seed ranges and bilingual controls', () => {
   const paretoExports = loadUI('lib/pareto-exports.ts');
+  const { advance } = loadUI('lib/layout-figure.ts');
   const { comparisonGroup } = loadUI('lib/pareto.ts');
   const groupKey = comparisonGroup(k8seed0.summary);
 
@@ -212,7 +213,7 @@ void test('Pareto CSV, JSON and standalone publication SVG exports cover all row
   assert.equal(paretoExports.paretoExportFilename('svg', ['electrode_count', 'field']), 'pareto-electrode_count-vs-field.svg');
   assert.equal(paretoExports.paretoExportFilename('png', ['electrode_count', 'field']), 'pareto-electrode_count-vs-field.png');
 
-  // With merged seeds: CSV includes _min and _max columns, excludes standard64 from ranked rows, and preserves full float precision.
+  // With merged seeds: CSV includes _min and _max columns, prefixes objective_electrode_count so no header duplicates fixed electrode_count, excludes standard64 from ranked rows, and preserves full float precision.
   const csv = paretoExports.exportParetoCsv({
     groupKey,
     entries: ENTRIES,
@@ -223,8 +224,10 @@ void test('Pareto CSV, JSON and standalone publication SVG exports cover all row
   assert.match(csvLines[0], /^# schema=eeg-pareto-report\/1; .*standard64_reference=field:1\|localization:1\|electrode_count:64; reference_records=1$/);
   assert.equal(
     csvLines[1],
-    'rank,dominated_by,record_id,title,dataset_id,electrode_count,seeds_merged,seed_indices,record_ids,field,field_min,field_max,localization,localization_min,localization_max,electrode_count,electrode_count_min,electrode_count_max',
+    'rank,dominated_by,record_id,title,dataset_id,electrode_count,seeds_merged,seed_indices,record_ids,field,field_min,field_max,localization,localization_min,localization_max,objective_electrode_count,objective_electrode_count_min,objective_electrode_count_max',
   );
+  const headerCols = csvLines[1].split(',');
+  assert.equal(new Set(headerCols).size, headerCols.length);
   assert.equal(csvLines.length, 2 + 4);
   const mergedRow = csvLines.find((line) => line.includes('k8s0|k8s1|k8s2'));
   assert.ok(mergedRow);
@@ -236,7 +239,7 @@ void test('Pareto CSV, JSON and standalone publication SVG exports cover all row
   assert.equal(mergedCols[13], '0.1924');
   assert.equal(mergedCols[14], '0.2068');
 
-  // Without merged seeds and with >20 records: initial table shows 20 rows with expand toggle, while CSV and JSON export all 25 rows.
+  // Without merged seeds and with >20 records: initial table shows 20 rows with expand toggle, while CSV and JSON export all 25 rows without duplicate electrode_count header.
   const manyEntries = Array.from({ length: 25 }, (_, i) =>
     search(`r${i}`, { ...AL_AR, radius_mm: 20 + i }, 0.5 + i * 0.01, 0.8 - i * 0.01),
   );
@@ -244,14 +247,16 @@ void test('Pareto CSV, JSON and standalone publication SVG exports cover all row
   const manyCsv = paretoExports.exportParetoCsv({
     groupKey,
     entries: manyEntries,
-    objectives: ['field', 'localization'],
+    objectives: ['field', 'localization', 'electrode_count'],
     title: manyTitle,
   });
   const manyCsvLines = manyCsv.trimEnd().split('\n');
   assert.equal(
     manyCsvLines[1],
-    'rank,dominated_by,record_id,title,dataset_id,electrode_count,seeds_merged,seed_indices,record_ids,field,localization',
+    'rank,dominated_by,record_id,title,dataset_id,electrode_count,seeds_merged,seed_indices,record_ids,field,localization,objective_electrode_count',
   );
+  const manyHeaderCols = manyCsvLines[1].split(',');
+  assert.equal(new Set(manyHeaderCols).size, manyHeaderCols.length);
   assert.equal(manyCsvLines.length, 2 + 25);
 
   const reportJson = JSON.parse(
@@ -275,7 +280,28 @@ void test('Pareto CSV, JSON and standalone publication SVG exports cover all row
   assert.deepEqual(reportJson.excluded[0].seeds, [0, 1, 2]);
   assert.deepEqual(reportJson.excluded[0].missing, ['dropout_eighth']);
 
-  // Standalone publication SVG has explicit white background, zero CSS variables / color-mix / currentColor, and zero Chinese in 'en'.
+  // Empty objectives: paretoFigureSvg refuses, and ParetoPanel disables all four export buttons (including SVG & PNG).
+  assert.throws(
+    () =>
+      paretoExports.paretoFigureSvg({
+        groupKey,
+        entries: ENTRIES,
+        objectives: [],
+        axes: ['field', 'localization'],
+        showReference: true,
+        title,
+        locale: 'zh-CN',
+      }),
+    /请至少选择一个目标/,
+  );
+  const emptyObjHtml = render({ initialObjectives: [] }, 'zh-CN');
+  for (const kind of ['csv', 'json', 'svg', 'png']) {
+    const btn = emptyObjHtml.match(new RegExp(`<button[^>]*data-pareto-export="${kind}"[^>]*>`))?.[0];
+    assert.ok(btn && btn.includes('disabled=""'), `expected ${kind} disabled when no objectives selected`);
+  }
+
+  // Standalone publication SVG has explicit white background, zero CSS variables / color-mix / currentColor, zero Chinese in 'en',
+  // matches ParetoPanel's ranked-only count & excluded note (A4), and wraps long Y-axis titles inside the 290 px plot height (A9).
   for (const locale of ['zh-CN', 'en']) {
     const svg = paretoExports.paretoFigureSvg({
       groupKey,
@@ -304,6 +330,51 @@ void test('Pareto CSV, JSON and standalone publication SVG exports cover all row
       locale,
     });
     assert.doesNotMatch(svgNoRef, /stroke-dasharray="6 4"/);
+
+    // A4: When objectives exclude records lacking dropout_eighth (only k16 participates, 5 records excluded),
+    // the figure counts 1 record compared (not 4 points / 6 records), states the 5 excluded records, and plots only k16.
+    const filteredSvg = paretoExports.paretoFigureSvg({
+      groupKey,
+      entries: ENTRIES,
+      objectives: ['field', 'dropout_eighth'],
+      axes: ['field', 'localization'],
+      showReference: false,
+      title,
+      locale,
+    });
+    const filteredText = text(filteredSvg);
+    assert.equal([...filteredSvg.matchAll(/<g><title>/g)].length, 1);
+    assert.ok(filteredSvg.includes('K16 coordinates'));
+    assert.ok(!filteredSvg.includes('K8 search 35 mm') && !filteredSvg.includes('K64 search'));
+    if (locale === 'en') {
+      assert.doesNotMatch(filteredSvg, CHINESE);
+      assert.ok(filteredText.includes(translateText(panel.countLine(1, 1, 1, false), 'en').trim()));
+      assert.ok(filteredText.includes('5 more'));
+    } else {
+      assert.ok(filteredText.includes(panel.countLine(1, 1, 1, false)));
+      assert.ok(filteredText.includes('另有5条缺少所选目标'));
+    }
+
+    // A9: Long Y-axis titles (p90 and dropout_eighth in English) wrap so every rotated line stays strictly within 290 px.
+    for (const yObj of ['p90', 'dropout_eighth']) {
+      const longYSvg = paretoExports.paretoFigureSvg({
+        groupKey,
+        entries: [k16],
+        objectives: ['field', yObj],
+        axes: ['field', yObj],
+        showReference: false,
+        title,
+        locale,
+      });
+      const yLines = [...longYSvg.matchAll(/<text transform="translate\([^)]+\) rotate\(-90\)"[^>]*>([^<]+)<\/text>/g)].map(
+        (m) => m[1],
+      );
+      assert.ok(yLines.length >= (locale === 'en' ? 2 : 1), `${locale} ${yObj}`);
+      for (const line of yLines) {
+        assert.ok(advance(line) * 11.5 <= 290, `Y-axis line exceeds 290 px (${advance(line) * 11.5}): ${line}`);
+      }
+      if (locale === 'en') assert.doesNotMatch(longYSvg, CHINESE);
+    }
 
     // Panel UI renders all four export buttons and the >20 rows expand toggle cleanly in both languages.
     const manyHtml = render({ entries: manyEntries, title: manyTitle }, locale);

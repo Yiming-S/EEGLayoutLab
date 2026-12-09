@@ -752,14 +752,14 @@ void test('missing data notices show the package and its available install route
     assert.doesNotMatch(publicTable, /model-mirror/);
 
     const runtimeTableErr = render(RuntimeMessage, { message: '电导率情景评价需要名义头皮节点表，用于核对同一电极采样。', status: 'failed' }, locale);
-    assert.match(runtimeTableErr, /eeglayoutlab data install scalp-node-table --from/);
+    assert.match(runtimeTableErr, /eeglayoutlab data install scalp-node-table --from &quot;\/path\/to\/model-mirror&quot; --compose<\/code>/);
 
     const runtimeHeadErr = render(RuntimeMessage, { message: '头模 ixi012 的头皮节点表尚未预计算。', status: 'failed' }, locale);
-    assert.match(runtimeHeadErr, /eeglayoutlab data install head-ixi012 --from/);
+    assert.match(runtimeHeadErr, /eeglayoutlab data install head-ixi012 --from &quot;\/path\/to\/model-mirror&quot; --compose<\/code>/);
 
     const runtimeScenarioErr = render(RuntimeMessage, { message: '该电导率情景的头皮节点表尚未预计算', status: 'failed' }, locale);
-    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x0\.5 --from/);
-    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x2 --from/);
+    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x0\.5 --from &quot;\/path\/to\/model-mirror&quot; --compose<\/code>/);
+    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x2 --from &quot;\/path\/to\/model-mirror&quot; --compose<\/code>/);
     assert.match(runtimeScenarioErr, locale === 'en' ? /only the command for the conductivity scenario/ : /只运行与你所选电导率情景对应的命令/);
 
     const { ReceptionDirectFemNoticeBanner } = loadUI('components/data-readiness-notice.tsx');
@@ -1017,4 +1017,20 @@ void test('Pareto duplicate-objective error, Ernie equator guard, optional clear
     assert.doesNotMatch(en, /[\u3400-\u9fff]|\{\{\d/, `${sourceText} -> ${en}`);
     assert.match(en, pattern, `${sourceText} -> ${en}`);
   }
+
+  // B7: viewer_helper_* entries live in workspace-catalog.json (not exports-catalog.json) and landmarks HUD includes Iz.
+  const exportsCat = loadUI('lib/i18n/exports-catalog.json');
+  const workspaceCat = loadUI('lib/i18n/workspace-catalog.json');
+  for (const key of ['viewer_helper_anatomical_guides', 'viewer_helper_spacing_guides', 'viewer_helper_min_spacing', 'viewer_helper_landmarks_note']) {
+    assert.equal(key in exportsCat, false, `${key} should not be in exports-catalog.json`);
+    assert.equal(key in workspaceCat, true, `${key} should be in workspace-catalog.json`);
+  }
+  assert.equal(
+    translateText('基准：鼻根 Nz · 双耳 LPA/RPA · 枕外隆凸 Iz · 赤道环', 'en'),
+    'Landmarks: Nz · LPA/RPA · Iz · equator ring',
+  );
+  assert.match(
+    fs.readFileSync(path.join(root, 'components/cluster-head-viewer.tsx'), 'utf8'),
+    /基准：鼻根 Nz · 双耳 LPA\/RPA · 枕外隆凸 Iz · 赤道环/,
+  );
 });

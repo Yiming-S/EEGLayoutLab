@@ -1,12 +1,14 @@
 """Unit and cross-language byte-for-byte parity tests for ``core.fmri_prior``, ``core.head_personalization``,
-and ``core.hardware_sizing`` against ``webapp/lib/*.ts``."""
+and ``core.hardware_sizing`` against ``webapp/lib/*.ts`` and ``webapp/contracts/scientific-options.mjs``."""
 from __future__ import annotations
 
+import base64
 import gzip
 import hashlib
 import math
 from pathlib import Path
 import struct
+from typing import Any, Callable
 
 import pytest
 
@@ -57,6 +59,7 @@ from eeglayoutlab.core.head_personalization import (
     morph_layout_to_subject,
     subject_head_presets,
 )
+from eeglayoutlab.core import jsmath
 from eeglayoutlab.schemas import jsjson
 
 from .cli_support import ROOT, needs_node, run_node_driver
@@ -93,6 +96,44 @@ WEARABLE_12_XYZ = [
 WEARABLE_12_REGIONS = [0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2]
 
 
+def _capture_py(fn: Callable[[], Any]) -> dict[str, Any]:
+    try:
+        return {'ok': True, 'value': fn()}
+    except Exception as exc:  # noqa: BLE001
+        return {'ok': False, 'error': str(exc)}
+
+
+def _build_corrupted_nifti_cases(base_nifti: bytes) -> dict[str, bytes]:
+    # 1. NaN pixdim[1..3] with qform_code = 1 and sform_code = 0, filled with uniform activation 6.0 so anchors hit.
+    qform_nan_pixdim = bytearray(352 + 46 * 55 * 46 * 4)
+    qform_nan_pixdim[:352] = base_nifti[:352]
+    struct.pack_into('<3f', qform_nan_pixdim, 80, math.nan, math.nan, math.nan)
+    struct.pack_into('<2h', qform_nan_pixdim, 252, 1, 0)  # qform_code = 1, sform_code = 0
+    struct.pack_into('<6f', qform_nan_pixdim, 256, 0.0, 0.0, 0.0, -23.0, -27.0, 10.0)
+    for idx in range(46 * 55 * 46):
+        struct.pack_into('<f', qform_nan_pixdim, 352 + idx * 4, 6.0)
+
+    # 2. vox_offset = NaN
+    nan_vox_offset = bytearray(base_nifti)
+    struct.pack_into('<f', nan_vox_offset, 108, math.nan)
+
+    # 3. vox_offset = +inf
+    inf_vox_offset = bytearray(base_nifti)
+    struct.pack_into('<f', inf_vox_offset, 108, math.inf)
+
+    return {
+        'nifti_nan_pixdim_qform': bytes(qform_nan_pixdim),
+        'nifti_nan_vox_offset': bytes(nan_vox_offset),
+        'nifti_inf_vox_offset': bytes(inf_vox_offset),
+    }
+
+
+def test_exp_of_one_is_v8s_constant_e():
+    # V8's ieee754::exp returns E for x == 1.0; the plain FDLIBM reduction would give 2.7182818284590455.
+    assert jsmath.exp(1.0) == 2.718281828459045 == math.e
+    assert jsmath.exp(-1.0) == 0.36787944117144233
+
+
 def test_scenario_presets_and_fmri_nifti_guards_work_in_pure_python():
     assert len(SCENARIO_PRIOR_PRESETS) == 4
     for preset in SCENARIO_PRIOR_PRESETS:
@@ -104,6 +145,11 @@ def test_scenario_presets_and_fmri_nifti_guards_work_in_pure_python():
         exported = export_scenario_data_prior_json(preset['prior'], preset['id'])
         assert data_prior_from_file(jsjson.parse(exported)) == preset['prior']
 
+    # A1: V8 FDLIBM exp boundary table yields occipital region_gain[3] == 2.513 (math.exp yielded 2.512).
+    fdlibm_peaks = parse_fmri_peak_table('label,x,y,z,t,fwhm\nA,-12,-88,2,6.5,18\nB,30,-60,50,3.912635846024233,18')
+    fdlibm_proj = project_mni_peaks_to_data_prior(fdlibm_peaks, root=str(ROOT))
+    assert fdlibm_proj['prior']['region_gain'][3] == 2.513
+
     occ_peaks = parse_fmri_peak_table('# MNI table\nlabel,x,y,z,t,fwhm\nL_V1,-12,-88,2,6.5,18\nR_V1,14,-86,4,6.2,18')
     assert len(occ_peaks) == 2
     occ_proj = project_mni_peaks_to_data_prior(occ_peaks, root=str(ROOT))
@@ -114,7 +160,7 @@ def test_scenario_presets_and_fmri_nifti_guards_work_in_pure_python():
     iid_proj = project_mni_peaks_to_data_prior(occ_peaks, rho=0.0, length_mm=None, root=str(ROOT))
     assert iid_proj['prior']['rho'] == 0.0 and iid_proj['prior']['length_mm'] is None
 
-    # Binary NIfTI-1 + streaming gzip cap + 4D multi-frame guard
+    # Binary NIfTI-1 + streaming single-member gzip cap + 4D multi-frame guard
     nifti_bytes = build_synthetic_fmri_nifti(occ_peaks)
     hdr = parse_nifti_header(nifti_bytes)
     assert hdr['dims'] == [46, 55, 46, 1]
@@ -125,6 +171,9 @@ def test_scenario_presets_and_fmri_nifti_guards_work_in_pure_python():
         decompress_gzip_if_needed(gz_bytes, max_bytes=1024)
     with pytest.raises(ValueError, match=NIFTI_GZIP_CORRUPTED):
         decompress_gzip_if_needed(b'\x1f\x8b\x08\x00\xff\xfe\xfd\xfc')
+    # A2.5: multi-member concatenated gzip streams are rejected identically to DecompressionStream('gzip').
+    with pytest.raises(ValueError, match=NIFTI_GZIP_CORRUPTED):
+        decompress_gzip_if_needed(gz_bytes + gzip.compress(b'second-member'))
 
     from_nifti = nifti_volume_to_data_prior(nifti_bytes, stat_threshold=1.5, root=str(ROOT))
     assert from_nifti['summary']['active_sources'] > 0
@@ -253,6 +302,14 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
         'threeSizeTierFactor': 0.45,
     }
 
+    sample_peaks = parse_fmri_peak_table('label,x,y,z,t,fwhm\nA,-12,-88,2,6.5,18')
+    sample_nifti = build_synthetic_fmri_nifti(sample_peaks)
+    corrupted_niftis = _build_corrupted_nifti_cases(sample_nifti)
+    multi_member_gzip = gzip.compress(sample_nifti) + gzip.compress(b'extra-trailing-member')
+
+    mixed_regions_8 = [0, 0.5, 1, 1, 0, 0.5, 1, 1]
+    mixed_names_8 = [7, 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8']
+
     spec = {
         'sample_native_points': [[-28.5, -72.4, 18.2], [36.1, 44.0, 52.5], [0.0, 0.0, 80.0]],
         'fmri_peak_tables': [
@@ -263,6 +320,16 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
                 'length_mm': 20,
                 'baseline_floor': 0.2,
                 'stat_threshold': 1.5,
+                'export_label': 'occipital-csv',
+            },
+            {
+                'name': 'fdlibm-exp-boundary',
+                'text': 'label,x,y,z,t,fwhm\nA,-12,-88,2,6.5,18\nB,30,-60,50,3.912635846024233,18',
+                'rho': None,
+                'length_mm': 'UNDEFINED',
+                'baseline_floor': None,
+                'stat_threshold': None,
+                'export_label': None,
             },
             {
                 'name': 'motor-json',
@@ -276,13 +343,14 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
                 'length_mm': 30,
                 'baseline_floor': 0.22,
                 'stat_threshold': 2.0,
+                'export_label': 'motor-json',
             },
         ],
         'photo_case': {
             'front': {'leftTragus': [0.24, 0.6], 'rightTragus': [0.76, 0.6], 'vertexTop': [0.5, 0.16]},
             'side': {'nasion': [0.16, 0.54], 'inion': [0.84, 0.58], 'tragus': [0.5, 0.6], 'vertexTop': [0.5, 0.12]},
             'circumference_mm': 582.5,
-            'label': 'Photo-Subject-A',
+            'label': None,
         },
         'personalization_cases': [
             {
@@ -294,6 +362,16 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
                 'electrode_names': TRICKY_NAMES_8,
                 'min_spacing_mm': 10.0,
                 'base_name': 'Ear-8-Dry',
+            },
+            {
+                'name': 'ear8-mixed-types-null-defaults',
+                'profile_kind': 'preset',
+                'preset_id': 'compact_brachy',
+                'xyz_mm': EAR_8_XYZ,
+                'region_indices': mixed_regions_8,
+                'electrode_names': mixed_names_8,
+                'min_spacing_mm': None,
+                'base_name': None,
             },
             {
                 'name': 'wearable12-photo',
@@ -327,6 +405,26 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
                 'min_spacing_mm': 10.0,
             },
             {
+                'name': 'ear8-null-defaults-mixed-types',
+                'design_name': None,
+                'sizing_mode': None,
+                'xyz_mm': EAR_8_XYZ,
+                'region_indices': mixed_regions_8,
+                'electrode_names': mixed_names_8,
+                'edits': {},
+                'min_spacing_mm': None,
+            },
+            {
+                'name': 'ear8-bogus-mode-user-name-ar1',
+                'design_name': 'Montage AR-1',
+                'sizing_mode': 'bogus',
+                'xyz_mm': EAR_8_XYZ,
+                'region_indices': EAR_8_REGIONS,
+                'electrode_names': None,
+                'edits': {},
+                'min_spacing_mm': 4.0,
+            },
+            {
                 'name': 'wearable12-universal-partial',
                 'design_name': 'Wearable-12',
                 'sizing_mode': 'one_size_universal',
@@ -357,11 +455,17 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
                 'min_spacing_mm': 4.0,
             },
         ],
+        'edge_binaries': {
+            'multi_member_gzip_b64': base64.b64encode(multi_member_gzip).decode('ascii'),
+            'nifti_nan_pixdim_qform_b64': base64.b64encode(corrupted_niftis['nifti_nan_pixdim_qform']).decode('ascii'),
+            'nifti_nan_vox_offset_b64': base64.b64encode(corrupted_niftis['nifti_nan_vox_offset']).decode('ascii'),
+            'nifti_inf_vox_offset_b64': base64.b64encode(corrupted_niftis['nifti_inf_vox_offset']).decode('ascii'),
+        },
     }
 
     node = run_node_driver(DRIVER, spec, tmp_path)
 
-    # 1. fMRI & scenario prior byte-for-byte parity
+    # 1. fMRI & scenario prior exact IEEE-754 and byte-for-byte JSON parity (no pytest.approx!)
     assert list(dictionary_roi_shares(str(ROOT))) == node['roi_shares']
     for pt, expected_mni in zip(spec['sample_native_points'], node['cortical_sample_mni'], strict=True):
         assert ernie_cortical_to_mni(pt, root=str(ROOT)) == expected_mni
@@ -374,19 +478,21 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
     for entry, ts_case in zip(spec['fmri_peak_tables'], node['fmri_cases'], strict=True):
         peaks = parse_fmri_peak_table(entry['text'])
         assert peaks == ts_case['peaks'], entry['name']
+        len_arg = None if entry['length_mm'] == 'UNDEFINED' else entry['length_mm']
         proj = project_mni_peaks_to_data_prior(
             peaks,
             rho=entry['rho'],
-            length_mm=entry['length_mm'],
+            length_mm=len_arg,
             baseline_floor=entry['baseline_floor'],
             root=str(ROOT),
         )
         assert proj['prior'] == ts_case['projected_prior'], entry['name']
+        if entry['name'] == 'fdlibm-exp-boundary':
+            assert proj['prior']['region_gain'][3] == 2.513
         assert proj['summary']['active_sources'] == ts_case['projected_active_sources'], entry['name']
-        assert proj['summary']['raw_region_scores'] == pytest.approx(
-            ts_case['projected_raw_scores'], rel=1e-14, abs=1e-15
-        ), entry['name']
-        assert export_scenario_data_prior_json(proj['prior'], entry['name']) == ts_case['projected_json']
+        assert proj['summary']['raw_region_scores'] == ts_case['projected_raw_scores'], entry['name']
+        export_lbl = entry['export_label']
+        assert export_scenario_data_prior_json(proj['prior'], export_lbl) == ts_case['projected_json'], entry['name']
 
         nifti_buf = build_synthetic_fmri_nifti(peaks)
         assert len(nifti_buf) == ts_case['nifti_byte_length']
@@ -396,14 +502,12 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
             nifti_buf,
             stat_threshold=entry['stat_threshold'],
             rho=entry['rho'],
-            length_mm=entry['length_mm'],
+            length_mm=len_arg,
             root=str(ROOT),
         )
         assert from_nifti['prior'] == ts_case['nifti_prior'], entry['name']
         assert from_nifti['summary']['active_sources'] == ts_case['nifti_active_sources'], entry['name']
-        assert from_nifti['summary']['raw_region_scores'] == pytest.approx(
-            ts_case['nifti_raw_scores'], rel=1e-14, abs=1e-15
-        ), entry['name']
+        assert from_nifti['summary']['raw_region_scores'] == ts_case['nifti_raw_scores'], entry['name']
         assert export_scenario_data_prior_json(from_nifti['prior'], f"{entry['name']}-nifti") == ts_case['nifti_json']
 
     # 2. Head measurements, cranial frame, photo calibration & personalized montage byte-for-byte parity
@@ -456,7 +560,7 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
         assert export_personalized_montage_csv(morphed) == ts_case['csv'], c['name']
         assert export_personalized_montage_json(morphed, c['base_name']) == ts_case['json'], c['name']
 
-    # 3. Hardware sizing & parametric OpenSCAD byte-for-byte parity
+    # 3. Hardware sizing & parametric OpenSCAD byte-for-byte parity (zh-CN and en)
     assert len(HARDWARE_PARAMETER_FIELDS) == 21
     for c, ts_case in zip(spec['hardware_cases'], node['hardware_cases'], strict=True):
         params = DEFAULT_HARDWARE_PARAMETERS
@@ -472,11 +576,93 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
             min_spacing_mm=c['min_spacing_mm'],
             root=str(ROOT),
         )
+        assert hardware_cad_filename(report['sizing_mode'], 'scad') == ts_case['filename_scad'], c['name']
         assert export_hardware_cad_csv(report) == ts_case['csv'], c['name']
         assert export_hardware_cad_json(report) == ts_case['json'], c['name']
-        assert export_hardware_openscad(report, root=str(ROOT)) == ts_case['scad'], c['name']
+        assert export_hardware_openscad(report, locale='zh-CN', root=str(ROOT)) == ts_case['scad_zh'], c['name']
+        assert export_hardware_openscad(report, locale='en', root=str(ROOT)) == ts_case['scad_en'], c['name']
+        if c['name'] == 'ear8-null-defaults-mixed-types':
+            assert report['region_count'] == 3
+            assert '// design=Current electrode layout;' in ts_case['scad_en']
+        if c['name'] == 'ear8-bogus-mode-user-name-ar1':
+            assert '// design=Montage AR-1;' in ts_case['scad_zh']
+            assert '// design=Montage AR-1;' in ts_case['scad_en']
         py_frames = [electrode_local_frame(e, report, root=str(ROOT)) for e in report['electrodes']]
         for pf, tf in zip(py_frames, ts_case['frames'], strict=True):
             for axis_key in ('tangent', 'binormal', 'normal'):
                 for a_val, b_val in zip(pf[axis_key], tf[axis_key], strict=True):
                     assert math.isclose(a_val, b_val, rel_tol=0.0, abs_tol=1e-15)
+
+    # 4. Edge-case parity (A2.1–A2.6) comparing outputs & error strings verbatim against Node
+    base_prior = SCENARIO_PRIOR_PRESETS[0]['prior']
+    base_doc = jsjson.parse(export_scenario_data_prior_json(base_prior, 'edge-doc'))
+    ec = node['edge_cases']
+
+    assert _capture_py(lambda: data_prior_from_file({**base_doc, 'fit': {}})) == ec['fit_empty_object']
+    assert ec['fit_empty_object']['ok'] is True
+
+    assert _capture_py(lambda: data_prior_from_file({**base_doc, 'fit': None})) == ec['fit_null']
+    assert ec['fit_null']['ok'] is False
+
+    assert _capture_py(lambda: data_prior_from_file({**base_doc, 'fit': False})) == ec['fit_false']
+    assert ec['fit_false']['ok'] is False
+
+    assert _capture_py(lambda: normalize_data_prior(base_prior, noise_model={})) == ec['noise_model_empty_object']
+    assert ec['noise_model_empty_object'] == {'ok': False, 'error': '数据先验已包含噪声结构，不能同时选择噪声模型'}
+
+    assert _capture_py(lambda: normalize_data_prior(base_prior, head={})) == ec['head_empty_object']
+    assert ec['head_empty_object'] == {'ok': False, 'error': '数据先验只定义在Ernie头模上'}
+
+    assert _capture_py(
+        lambda: project_mni_peaks_to_data_prior(sample_peaks, length_mm=15.5, root=str(ROOT))
+    ) == ec['peaks_fractional_length']
+    assert ec['peaks_fractional_length'] == {'ok': False, 'error': '数据先验的噪声相关长度无效'}
+
+    assert _capture_py(
+        lambda: nifti_volume_to_data_prior(sample_nifti, length_mm=15.5, root=str(ROOT))
+    ) == ec['nifti_fractional_length']
+    assert ec['nifti_fractional_length'] == {'ok': False, 'error': '数据先验的噪声相关长度无效'}
+
+    assert _capture_py(
+        lambda: parse_fmri_peak_table('{"peaks":[{"x":null,"x_mm":12,"y":null,"y_mm":-80,"z":null,"z_mm":4}]}')
+    ) == ec['null_coords_coalesce']
+    assert ec['null_coords_coalesce']['value'][0]['mni_mm'] == [12, -80, 4]
+
+    assert _capture_py(
+        lambda: parse_fmri_peak_table('{"peaks":[{"x":12,"y":-80,"z":4,"stat":null,"t":5.5}]}')
+    ) == ec['null_stat_vs_t']
+
+    assert _capture_py(
+        lambda: parse_fmri_peak_table('{"peaks":[{"x":12,"y":-80,"z":4,"fwhm_mm":null}]}')
+    ) == ec['null_fwhm_rejected']
+    assert ec['null_fwhm_rejected'] == {'ok': False, 'error': '第1个峰值的MNI坐标或平滑核无效'}
+
+    assert _capture_py(lambda: parse_fmri_peak_table('[[10,20,30]]')) == ec['array_item_peak']
+    assert ec['array_item_peak'] == {'ok': False, 'error': '第1个峰值的MNI坐标或平滑核无效'}
+
+    assert _capture_py(
+        lambda: parse_fmri_peak_table('{"peaks":[{"mni_mm":[[10],[20],[30]]}]}')
+    ) == ec['nested_array_mni_mm']
+    assert ec['nested_array_mni_mm']['value'][0]['mni_mm'] == [10, 20, 30]
+
+    assert _capture_py(lambda: len(decompress_gzip_if_needed(multi_member_gzip))) == ec['multi_member_gzip']
+    assert ec['multi_member_gzip'] == {'ok': False, 'error': NIFTI_GZIP_CORRUPTED}
+
+    py_nan_pixdim = _capture_py(
+        lambda: nifti_volume_to_data_prior(corrupted_niftis['nifti_nan_pixdim_qform'], root=str(ROOT))
+    )
+    assert py_nan_pixdim['ok'] is True and ec['nifti_nan_pixdim_qform']['ok'] is True
+    assert py_nan_pixdim['value']['prior'] == ec['nifti_nan_pixdim_qform']['value']['prior']
+    assert py_nan_pixdim['value']['summary']['raw_region_scores'] == (
+        ec['nifti_nan_pixdim_qform']['value']['summary']['rawRegionScores']
+    )
+
+    assert _capture_py(
+        lambda: nifti_volume_to_data_prior(corrupted_niftis['nifti_nan_vox_offset'], root=str(ROOT))
+    ) == ec['nifti_nan_vox_offset']
+    assert ec['nifti_nan_vox_offset']['ok'] is False
+
+    assert _capture_py(
+        lambda: nifti_volume_to_data_prior(corrupted_niftis['nifti_inf_vox_offset'], root=str(ROOT))
+    ) == ec['nifti_inf_vox_offset']
+    assert ec['nifti_inf_vox_offset'] == {'ok': False, 'error': 'NIfTI体素数据不完整或文件已截断'}

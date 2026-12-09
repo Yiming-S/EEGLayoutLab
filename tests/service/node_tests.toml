@@ -2933,6 +2933,9 @@ disposition = "N"
 [sites."check-scene-rendering.mjs::signal potentials color 8-63 electrode candidate layouts matching their contact count"]
 disposition = "N"
 
+[sites."check-scene-rendering.mjs::read-only helper overlays preserve default-off render budget, active editor filtering and GPU disposal"]
+disposition = "N"
+
 # --- check-score-resolution.mjs ---------------------------------------------------------------------------------------
 
 [sites."check-score-resolution.mjs::a score gap is equal, unresolved below the resolution, or a signed difference of B from A"]

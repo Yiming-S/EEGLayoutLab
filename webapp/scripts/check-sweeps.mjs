@@ -991,13 +991,26 @@ void test('sweep CSV and JSON exports preserve full precision, follow active sor
   assert.equal(sweepExports.sweepExportFilename(SWEEP, 'combinations-csv'), 'sweep-0b1c2d3e-combinations.csv');
   assert.equal(sweepExports.sweepExportFilename(SWEEP, 'json'), 'sweep-0b1c2d3e.json');
 
-  // Per-run CSV: sorted descending by field_relative, full floating-point precision, cut run omits record_key.
+  // A5: Only completed and no_layout runs (when not cut by deadline) carry a saved library record_key;
+  // pre-assigned 64-hex keys on refused, pending, running, failed, cancelled, or invalid runs are stripped.
+  for (const nonSavedStatus of ['refused', 'pending', 'running', 'failed', 'cancelled', 'invalid']) {
+    assert.equal(
+      sweepExports.sweepSavedRecordKey(run(9, 16, 35, nonSavedStatus, { key: keyOf(9) })),
+      null,
+      `expected null record_key for status=${nonSavedStatus}`,
+    );
+  }
+  assert.equal(sweepExports.sweepSavedRecordKey(sixRuns()[0]), keyOf(0)); // completed
+  assert.equal(sweepExports.sweepSavedRecordKey(sixRuns()[3]), keyOf(3)); // no_layout
+
+  // Per-run CSV: sorted descending by field_relative, full floating-point precision, cut & unfinished runs omit record_key.
   const cutRun = run(6, 16, 40, 'completed', {
     key: keyOf(6),
     summary: summary(0.75, { deadline_reached: true }),
     worker_reused: true,
   });
-  const allRuns = [...sixRuns(), cutRun];
+  const failedRun = run(7, 24, 40, 'failed', { key: keyOf(7), message: '计算失败' });
+  const allRuns = [...sixRuns(), cutRun, failedRun];
   const runsCsv = sweepExports.exportSweepRunsCsv(allRuns, view().input, {
     sweepId: SWEEP,
     sort: { key: 'field_relative', direction: 'descending' },
@@ -1017,8 +1030,25 @@ void test('sweep CSV and JSON exports preserve full precision, follow active sor
   assert.equal(thirdCols[9], 'false');
   assert.equal(thirdCols[11], keyOf(1));
   assert.equal(thirdCols[12], '0.6286065249700595');
+  // Tail rows without field_relative: no_layout (#4 -> index 3) keeps keyOf(3), while refused (#5), pending (#6), failed (#8) omit record_key.
+  const byRunIdx = Object.fromEntries(runLines.slice(2).map((line) => [line.split(',')[0], line.split(',')]));
+  assert.equal(byRunIdx['4'][8], 'no_layout');
+  assert.equal(byRunIdx['4'][11], keyOf(3));
+  assert.equal(byRunIdx['5'][8], 'refused');
+  assert.equal(byRunIdx['5'][11], '');
+  assert.equal(byRunIdx['6'][8], 'pending');
+  assert.equal(byRunIdx['6'][11], '');
+  assert.equal(byRunIdx['8'][8], 'failed');
+  assert.equal(byRunIdx['8'][11], '');
 
-  // Multi-seed combination CSV: splits mean / min / max into separate numeric columns and strips cut seed keys.
+  const allRunsJson = JSON.parse(sweepExports.exportSweepJson(allRuns, view().input, { sweepId: SWEEP }));
+  assert.equal(allRunsJson.runs[3].record_key, keyOf(3)); // no_layout
+  assert.equal(allRunsJson.runs[4].record_key, null); // refused
+  assert.equal(allRunsJson.runs[5].record_key, null); // pending
+  assert.equal(allRunsJson.runs[6].record_key, null); // cut completed
+  assert.equal(allRunsJson.runs[7].record_key, null); // failed
+
+  // Multi-seed combination CSV: splits mean / min / max into separate numeric columns and strips cut/failed/pending seed keys.
   const seeded = seedRuns().map((item) =>
     item.index === 1 ? { ...item, summary: { ...item.summary, deadline_reached: true } } : item,
   );
@@ -1038,7 +1068,7 @@ void test('sweep CSV and JSON exports preserve full precision, follow active sor
   assert.equal(combo0Cols[9], '0|1|2');
   assert.equal(combo0Cols[10], `${keyOf(0)}|${keyOf(2)}`);
 
-  // JSON export contains metadata, runs (with cut record_key null) and combinations.
+  // JSON export contains metadata, runs (with cut/failed/pending record_key null) and combinations.
   const exportedJson = JSON.parse(
     sweepExports.exportSweepJson(seeded, seedInput, { sweepId: SWEEP, meta: view('completed', { title: 'Ear sweep' }, seeded) }),
   );
@@ -1048,6 +1078,10 @@ void test('sweep CSV and JSON exports preserve full precision, follow active sor
   assert.equal(exportedJson.runs[1].deadline_reached, true);
   assert.equal(exportedJson.runs[1].record_key, null);
   assert.equal(exportedJson.runs[0].record_key, keyOf(0));
+  assert.equal(exportedJson.runs[5].status, 'failed');
+  assert.equal(exportedJson.runs[5].record_key, null);
+  assert.equal(exportedJson.runs[9].status, 'pending');
+  assert.equal(exportedJson.runs[9].record_key, null);
   assert.equal(exportedJson.combinations.length, 4);
   assert.deepEqual(exportedJson.combinations[0].record_keys, [keyOf(0), keyOf(2)]);
 

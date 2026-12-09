@@ -334,6 +334,12 @@ export function createContactsLayer(
         contact.userData.schematicIndex = schematicContacts.length;
         contact.userData.regionIndex = r;
         contact.userData.channelName = `#${i + 1}`;
+        contact.userData.schematicLabel = `R${r + 1}-${i + 1}`;
+        contact.userData.surfaceXyzMm = [
+          point.position.x * 100,
+          point.position.y * 100,
+          point.position.z * 100,
+        ] as XYZ;
         contact.userData.active = true;
         schematicContacts.push(contact);
         regionPointCount += 1;

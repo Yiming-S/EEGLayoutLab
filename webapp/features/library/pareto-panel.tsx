@@ -543,10 +543,28 @@ export function ParetoPanel({
             type="button"
             size="xs"
             variant="outline"
-            disabled={!active || plotted.length === 0}
+            disabled={
+              !active ||
+              !analysis ||
+              !analysis.rows.some(
+                (r) =>
+                  Number.isFinite(r.item.values[x.id]) &&
+                  Number.isFinite(r.item.values[y.id]),
+              )
+            }
             data-pareto-export="svg"
             onClick={() => {
-              if (!active || !plotted.length) return;
+              if (
+                !active ||
+                !analysis ||
+                !analysis.rows.some(
+                  (r) =>
+                    Number.isFinite(r.item.values[x.id]) &&
+                    Number.isFinite(r.item.values[y.id]),
+                )
+              ) {
+                return;
+              }
               setExportError('');
               const svg = paretoFigureSvg({
                 groupKey: active[0],
@@ -566,10 +584,28 @@ export function ParetoPanel({
             type="button"
             size="xs"
             variant="outline"
-            disabled={!active || plotted.length === 0}
+            disabled={
+              !active ||
+              !analysis ||
+              !analysis.rows.some(
+                (r) =>
+                  Number.isFinite(r.item.values[x.id]) &&
+                  Number.isFinite(r.item.values[y.id]),
+              )
+            }
             data-pareto-export="png"
             onClick={async () => {
-              if (!active || !plotted.length) return;
+              if (
+                !active ||
+                !analysis ||
+                !analysis.rows.some(
+                  (r) =>
+                    Number.isFinite(r.item.values[x.id]) &&
+                    Number.isFinite(r.item.values[y.id]),
+                )
+              ) {
+                return;
+              }
               setExportError('');
               try {
                 const svg = paretoFigureSvg({

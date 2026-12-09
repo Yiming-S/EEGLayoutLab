@@ -24,6 +24,7 @@ import {
   REGION_COLORS,
   type HeadScene,
   type HoverTarget,
+  type NearestSpacingSummary,
   type ViewName,
   type LayoutOptions,
 } from '@/lib/anatomical-head-scene';
@@ -47,7 +48,9 @@ export function ClusterHeadViewer(props: Props) {
     [brain, setBrain] = useState(Boolean(props.sourceXyzMm?.length)),
     [showReference, setShowReference] = useState(false),
     [showRegions, setShowRegions] = useState(true),
-    [showRearView, setShowRearView] = useState(true);
+    [showRearView, setShowRearView] = useState(true),
+    [showAnatomicalGuides, setShowAnatomicalGuides] = useState(false),
+    [showSpacingGuides, setShowSpacingGuides] = useState(false);
   const [showSourcePartitions, setShowSourcePartitions] = useState(true);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
       'loading',
@@ -56,6 +59,8 @@ export function ClusterHeadViewer(props: Props) {
   const [view, setView] = useState<ViewName | null>('oblique');
   const [focusedRegion, setFocusedRegion] = useState<number | null>(null);
   const [hovered, setHovered] = useState<HoverTarget | null>(null);
+  const [spacingSummary, setSpacingSummary] =
+    useState<NearestSpacingSummary | null>(null);
   const editing = Boolean(props.editor?.enabled);
   const electrodeCount = props.editor
     ? props.editor.active.filter(Boolean).length
@@ -95,6 +100,7 @@ export function ClusterHeadViewer(props: Props) {
         try {
           runtime.current = createHeadScene(host, scalp, cortex);
           runtime.current.setHoverListener(setHovered);
+          runtime.current.setSpacingListener(setSpacingSummary);
           setStatus('ready');
         } catch (reason) {
           scalp.dispose();
@@ -114,6 +120,7 @@ export function ClusterHeadViewer(props: Props) {
       disposed = true;
       controller.abort();
       runtime.current?.setHoverListener(undefined);
+      runtime.current?.setSpacingListener(undefined);
       runtime.current?.dispose();
       runtime.current = null;
     };
@@ -162,6 +169,12 @@ export function ClusterHeadViewer(props: Props) {
   useEffect(() => {
     runtime.current?.setRearView(showRearView);
   }, [status, showRearView]);
+  useEffect(() => {
+    runtime.current?.setAnatomicalGuides(showAnatomicalGuides);
+  }, [status, showAnatomicalGuides]);
+  useEffect(() => {
+    runtime.current?.setSpacingGuides(showSpacingGuides);
+  }, [status, showSpacingGuides]);
   useEffect(() => {
     runtime.current?.setGestureCapture(expanded);
   }, [status, expanded]);
@@ -219,6 +232,7 @@ export function ClusterHeadViewer(props: Props) {
     Number.isFinite(props.electrodeValues[hovered.index])
       ? props.electrodeValues[hovered.index]
       : null;
+  const wideLegend = showAnatomicalGuides || showSpacingGuides;
   return (
     <div
       data-compact={props.compact ? 'true' : 'false'}
@@ -289,6 +303,30 @@ export function ClusterHeadViewer(props: Props) {
               onCheckedChange={setShowRearView}
             />
             <span>{tx('后视小窗')}</span>
+          </label>
+          <label
+            htmlFor={controlId + '-anatomical-guides'}
+            className="flex cursor-pointer items-center gap-1.5"
+          >
+            <Switch
+              size="sm"
+              id={controlId + '-anatomical-guides'}
+              checked={showAnatomicalGuides}
+              onCheckedChange={setShowAnatomicalGuides}
+            />
+            <span>{tx('解剖基准线')}</span>
+          </label>
+          <label
+            htmlFor={controlId + '-spacing-guides'}
+            className="flex cursor-pointer items-center gap-1.5"
+          >
+            <Switch
+              size="sm"
+              id={controlId + '-spacing-guides'}
+              checked={showSpacingGuides}
+              onCheckedChange={setShowSpacingGuides}
+            />
+            <span>{tx('最近邻间距')}</span>
           </label>
         </fieldset>
         <div className="ml-auto flex shrink-0 gap-1.5 @[780px]:ml-0">
@@ -411,7 +449,7 @@ export function ClusterHeadViewer(props: Props) {
         {status === 'ready' && (
           <>
             <div
-              className="pointer-events-none absolute left-3 top-3 max-w-[168px] rounded-lg border border-border bg-card/90 px-2 py-1.5 text-[11px] leading-4 text-foreground backdrop-blur-xs"
+              className={`pointer-events-none absolute left-3 top-3 ${wideLegend ? 'max-w-[216px]' : 'max-w-[168px]'} rounded-lg border border-border bg-card/90 px-2 py-1.5 text-[11px] leading-4 text-foreground backdrop-blur-xs`}
               aria-label={tx('电极形状图例')}
             >
               <span className="flex items-center gap-1.5">
@@ -443,6 +481,29 @@ export function ClusterHeadViewer(props: Props) {
               >
                 {tx(editing ? '编辑模式 · 拖动电极' : '观察模式 · 拖动旋转')}
               </span>
+              {showAnatomicalGuides && (
+                <span
+                  data-head-anatomical-hud
+                  className="mt-1 block border-t border-border/70 pt-1 text-[10px] text-ink-soft"
+                >
+                  {tx('基准：鼻根 Nz · 双耳 LPA/RPA · 枕外隆凸 Iz · 赤道环')}
+                </span>
+              )}
+              {showSpacingGuides && spacingSummary && (
+                <span
+                  data-head-spacing-hud
+                  className="mt-1 block border-t border-border/70 pt-1 text-[10px] text-foreground"
+                >
+                  {tx('最小中心距')}:{' '}
+                  <span className="font-mono font-semibold tabular-nums">
+                    {spacingSummary.minDistanceMm.toFixed(1)} mm
+                  </span>{' '}
+                  <span className="font-mono text-ink-soft">
+                    ({spacingSummary.bottleneckPair.fromLabel}–
+                    {spacingSummary.bottleneckPair.toLabel})
+                  </span>
+                </span>
+              )}
             </div>
             {hovered && (
               <div

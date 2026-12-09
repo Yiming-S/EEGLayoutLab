@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
 
+from eeglayoutlab.cli import doctor_storage
 from eeglayoutlab.cli import main as cli_main
 from eeglayoutlab.cli import quickstart as quickstart_cli
 from eeglayoutlab.data import cli as data_cli
@@ -263,3 +265,366 @@ def test_setup_local_plan_mode_runs_read_only_with_system_python() -> None:
     assert res.returncode == 0, res.stderr
     assert 'EEGLayoutLab local source setup' in res.stdout
     assert 'Plan complete (--plan: no files were modified).' in res.stdout
+
+
+def _valid_queue_task(task_id: str, seq: int, status: str, **extra) -> dict:
+    return {
+        'id': task_id,
+        'sequence': seq,
+        'kind': 'local-compute',
+        'key': f'{seq:064x}',
+        'request': {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR']},
+        'status': status,
+        'created_at': '2026-12-08T00:00:00.000Z',
+        'progress': 1 if status == 'completed' else 0,
+        'cached': False,
+        'catalog': {},
+        **extra,
+    }
+
+
+def test_doctor_workspace_and_storage_readonly_inspection_redacts_token(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    mirror = tmp_path / 'mirror'
+    root = tmp_path / 'root'
+    _write_synthetic_packages_mirror(root, mirror)
+    static_dir = static_export(tmp_path / 'static')
+    data_store = tmp_path / 'store'
+    assert data_cli.main([
+        'data', '--data-dir', str(data_store),
+        'install',
+        '--from', str(mirror),
+        '--root', str(root),
+        '--compose',
+    ]) == 0
+    monkeypatch.setattr(
+        quickstart_cli,
+        '_probe_compute_python',
+        lambda _: (True, '3.11.8', {'numpy', 'scipy', 'cortech', 'numba', 'nibabel', 'simnibs'}),
+    )
+
+    # Seed two shared computation records under R/results/v2/*_jobs.
+    k1 = 'a' * 64
+    k2 = 'b' * 64
+    for rel, key in (('results/v2/local_app_jobs', k1), ('results/v2/design_evaluation_jobs', k2)):
+        rec_dir = root / rel / key
+        rec_dir.mkdir(parents=True)
+        (rec_dir / 'cache.json').write_text('{"ok":true}\n', encoding='utf-8')
+
+    # Open a real workspace with live runtime.json containing a secret 64-hex token.
+    ws_dir = tmp_path / 'active-ws'
+    secret_token = 'c9f1e8d7b6a54321' * 4
+    ws = Workspace.open(str(ws_dir))
+    try:
+        ws.write_runtime(43123, secret_token, str(root))
+
+        # Populate representative workspace assets.
+        proj_dir = ws_dir / 'projects' / '11111111-1111-4111-8111-111111111111'
+        proj_dir.mkdir(parents=True)
+        (proj_dir / 'project.json').write_text('{"schema":"research-project/1"}', encoding='utf-8')
+
+        study_dir = ws_dir / 'studies' / '22222222-2222-4222-8222-222222222222'
+        study_dir.mkdir(parents=True)
+        (study_dir / 'study.json').write_text('{"schema":"eeg-robustness-study/1"}', encoding='utf-8')
+
+        sweep_dir = ws_dir / 'sweeps' / '33333333-3333-4333-8333-333333333333'
+        sweep_dir.mkdir(parents=True)
+        (sweep_dir / 'sweep.json').write_text('{"schema":"eeglayoutlab-radius-sweep/1"}', encoding='utf-8')
+
+        ann_dir = ws_dir / 'annotations' / 'electrode-names'
+        ann_dir.mkdir(parents=True)
+        (ann_dir / f'{"d" * 64}.json').write_text('{"schema":"eeg-electrode-annotation/1"}', encoding='utf-8')
+
+        lbl_dir = ws_dir / 'annotations' / 'record-labels'
+        lbl_dir.mkdir(parents=True)
+        (lbl_dir / f'{"e" * 64}.json').write_text('{"schema":"eeglayoutlab-record-label/1"}', encoding='utf-8')
+
+        (ws_dir / '.eeglayoutlab' / 'queue.json').write_text(
+            jsjson.stringify({
+                'schema': 'eeglayoutlab-queue/1',
+                'sequence': 2,
+                'tasks': [
+                    _valid_queue_task('t1', 1, 'completed'),
+                    _valid_queue_task('t2', 2, 'running'),
+                ],
+            }),
+            encoding='utf-8',
+        )
+
+        # 1. Human-readable mode while workspace lock IS actively held by `ws` (proves zero flock contention!).
+        capsys.readouterr()
+        rc_text = cli_main.main([
+            'doctor',
+            '--root', str(root),
+            '--static', str(static_dir),
+            '--data-dir', str(data_store),
+            '--workspace', str(ws_dir),
+        ])
+        captured_text = capsys.readouterr()
+        assert rc_text == 0, captured_text.out
+        assert secret_token not in captured_text.out
+        assert secret_token not in captured_text.err
+        assert '[INFO] Package cache: 2 package(s),' in captured_text.out
+        assert '[INFO] Record cache: 2 cached computation(s),' in captured_text.out
+        assert f'[ OK ] Workspace: {ws_dir} (server running (PID {os.getpid()}, port 43123)' in captured_text.out
+        assert '1 project(s), 1 study/studies, 1 sweep(s), 0 head(s), 1 annotation(s), 1 label(s)' in captured_text.out
+
+        # 2. Machine-readable --json mode: verify token redaction & exact counts.
+        rc_json = cli_main.main([
+            'doctor',
+            '--root', str(root),
+            '--static', str(static_dir),
+            '--data-dir', str(data_store),
+            '--workspace', str(ws_dir),
+            '--json',
+        ])
+        captured_json = capsys.readouterr()
+        assert rc_json == 0
+        assert secret_token not in captured_json.out
+        assert secret_token not in captured_json.err
+        report = jsjson.parse(captured_json.out)
+        assert report['schema'] == 'eeglayoutlab-doctor/1'
+        assert report['ok'] is True
+        assert report['package_store']['package_count'] == 2
+        assert report['record_cache']['total_records'] == 2
+        assert report['record_cache']['kinds']['radius']['records'] == 1
+        assert report['record_cache']['kinds']['design']['records'] == 1
+        assert report['workspace']['runtime']['running'] is True
+        assert report['workspace']['runtime']['port'] == 43123
+        assert 'token' not in report['workspace']['runtime']
+        assert report['workspace']['assets']['projects']['count'] == 1
+        assert report['workspace']['assets']['studies']['count'] == 1
+        assert report['workspace']['assets']['sweeps']['count'] == 1
+        assert report['workspace']['assets']['electrode_annotations']['count'] == 1
+        assert report['workspace']['assets']['record_labels']['count'] == 1
+    finally:
+        ws.close()
+
+    # 3. After server stops: unconfirmed `starting: True` task triggers recovery hint without failing exit code.
+    (ws_dir / '.eeglayoutlab' / 'queue.json').write_text(
+        jsjson.stringify({
+            'schema': 'eeglayoutlab-queue/1',
+            'sequence': 3,
+            'tasks': [
+                _valid_queue_task('t1', 1, 'completed'),
+                _valid_queue_task('t3', 3, 'running', starting=True),
+            ],
+        }),
+        encoding='utf-8',
+    )
+    capsys.readouterr()
+    rc_stopped = cli_main.main([
+        'doctor',
+        '--root', str(root),
+        '--static', str(static_dir),
+        '--data-dir', str(data_store),
+        '--workspace', str(ws_dir),
+    ])
+    out_stopped = capsys.readouterr().out
+    assert rc_stopped == 0
+    assert '[WARN] Workspace queue:' in out_stopped
+    assert 'First confirm that no worker from an earlier run is still computing' in out_stopped
+    assert '--clear-interrupted' in out_stopped
+
+    # 4. Explicit invalid workspace fails with exit code 1 and never creates directories on disk.
+    missing_ws = tmp_path / 'does-not-exist-ws'
+    rc_missing = cli_main.main([
+        'doctor',
+        '--root', str(root),
+        '--static', str(static_dir),
+        '--data-dir', str(data_store),
+        '--workspace', str(missing_ws),
+    ])
+    out_missing = capsys.readouterr().out
+    assert rc_missing == 1
+    assert '[FAIL] Workspace:' in out_missing
+    assert not missing_ws.exists()
+    assert doctor_storage.format_bytes(0) == '0 B'
+
+
+def test_doctor_storage_handles_symlinks_permissions_autodetect_failures_and_queue_boot_rules(
+    tmp_path: Path,
+    monkeypatch,
+    capsys,
+) -> None:
+    from eeglayoutlab.jobs.queue import INTERRUPTED_MESSAGE, boot_id as kernel_boot_id
+
+    mirror = tmp_path / 'mirror'
+    root = tmp_path / 'root'
+    _write_synthetic_packages_mirror(root, mirror)
+    static_dir = static_export(tmp_path / 'static')
+    data_store = tmp_path / 'store'
+    assert data_cli.main([
+        'data', '--data-dir', str(data_store),
+        'install',
+        '--from', str(mirror),
+        '--root', str(root),
+        '--compose',
+    ]) == 0
+    monkeypatch.setattr(
+        quickstart_cli,
+        '_probe_compute_python',
+        lambda _: (True, '3.11.8', {'numpy', 'scipy', 'cortech', 'numba', 'nibabel', 'simnibs'}),
+    )
+
+    ws_dir = tmp_path / 'real-ws'
+    Workspace.open(str(ws_dir)).close()
+
+    # B2 & B3: Symlinked --workspace and --data-dir resolve identically to Workspace.open and `data list`.
+    ws_link = tmp_path / 'ws-link'
+    ws_link.symlink_to(ws_dir)
+    store_link = tmp_path / 'store-link'
+    store_link.symlink_to(data_store)
+    capsys.readouterr()
+    rc_links = cli_main.main([
+        'doctor',
+        '--root', str(root),
+        '--static', str(static_dir),
+        '--data-dir', str(store_link),
+        '--workspace', str(ws_link),
+        '--json',
+    ])
+    rep_links = jsjson.parse(capsys.readouterr().out)
+    assert rc_links == 0
+    assert rep_links['ok'] is True
+    assert rep_links['workspace']['valid'] is True
+    assert rep_links['package_store']['exists'] is True
+    assert rep_links['package_store']['package_count'] == 2
+
+    # B1: Unreadable package directory inside D/packages is caught and reported as [FAIL] without traceback.
+    if os.geteuid() != 0:
+        blocked_pkg = data_store / 'packages/scalp-node-table'
+        blocked_pkg.chmod(0o000)
+        try:
+            capsys.readouterr()
+            rc_perm_json = cli_main.main([
+                'doctor',
+                '--root', str(root),
+                '--static', str(static_dir),
+                '--data-dir', str(data_store),
+                '--workspace', str(ws_dir),
+                '--json',
+            ])
+            rep_perm = jsjson.parse(capsys.readouterr().out)
+            assert rc_perm_json == 1
+            assert rep_perm['ok'] is False
+            assert rep_perm['package_store']['error'] is not None
+
+            rc_perm_txt = cli_main.main([
+                'doctor',
+                '--root', str(root),
+                '--static', str(static_dir),
+                '--data-dir', str(data_store),
+                '--workspace', str(ws_dir),
+            ])
+            out_perm_txt = capsys.readouterr().out
+            assert rc_perm_txt == 1
+            assert '[FAIL] Package cache:' in out_perm_txt
+            assert 'All required checks passed' not in out_perm_txt
+        finally:
+            blocked_pkg.chmod(0o755)
+
+    # B4: Auto-detected workspace (via cwd AND via ~/eeglayoutlab-workspace) with corrupt queue.json fails with exit 1.
+    corrupt_cwd_ws = tmp_path / 'corrupt-cwd-ws'
+    Workspace.open(str(corrupt_cwd_ws)).close()
+    (corrupt_cwd_ws / '.eeglayoutlab' / 'queue.json').write_text('{not json', encoding='utf-8')
+    monkeypatch.chdir(corrupt_cwd_ws)
+    capsys.readouterr()
+    rc_bad_cwd = cli_main.main([
+        'doctor',
+        '--root', str(root),
+        '--static', str(static_dir),
+        '--data-dir', str(data_store),
+    ])
+    out_bad_cwd = capsys.readouterr().out
+    assert rc_bad_cwd == 1
+    assert '[FAIL] Workspace:' in out_bad_cwd
+    assert 'All required checks passed' not in out_bad_cwd
+
+    fake_home = tmp_path / 'fake-home'
+    fake_home.mkdir()
+    default_home_ws = fake_home / 'eeglayoutlab-workspace'
+    Workspace.open(str(default_home_ws)).close()
+    (default_home_ws / '.eeglayoutlab' / 'queue.json').write_text('{not json', encoding='utf-8')
+    monkeypatch.setenv('HOME', str(fake_home))
+    monkeypatch.chdir(fake_home)
+    rc_bad_home = cli_main.main([
+        'doctor',
+        '--root', str(root),
+        '--static', str(static_dir),
+        '--data-dir', str(data_store),
+    ])
+    out_bad_home = capsys.readouterr().out
+    assert rc_bad_home == 1
+    assert '[FAIL] Workspace:' in out_bad_home
+    assert 'All required checks passed' not in out_bad_home
+
+    # B5a: Stale boot_id from before a reboot resolves residual `starting: True` & `worker_pid` without suggesting --clear-interrupted.
+    current_boot = kernel_boot_id() or 'current-boot-session'
+    stale_boot_ws = tmp_path / 'stale-boot-ws'
+    Workspace.open(str(stale_boot_ws)).close()
+    (stale_boot_ws / '.eeglayoutlab' / 'queue.json').write_text(
+        jsjson.stringify({
+            'schema': 'eeglayoutlab-queue/1',
+            'sequence': 2,
+            'boot_id': f'old-boot-before-{current_boot}',
+            'tasks': [
+                _valid_queue_task('t-start', 1, 'failed', message=INTERRUPTED_MESSAGE, starting=True),
+                _valid_queue_task('t-pid', 2, 'failed', message=INTERRUPTED_MESSAGE, worker_pid=os.getpid()),
+            ],
+        }),
+        encoding='utf-8',
+    )
+    stale_inspected = doctor_storage.inspect_workspace_readonly(
+        str(stale_boot_ws),
+        boot_id_fn=lambda: current_boot,
+    )
+    assert stale_inspected['valid'] is True
+    assert stale_inspected['queue']['recovery_blocked'] is False
+    assert stale_inspected['queue']['unconfirmed_starting_count'] == 0
+    assert stale_inspected['queue']['blocked_pids'] == []
+    assert stale_inspected['queue']['needs_attention'] is False
+    assert stale_inspected['queue']['clear_hint'] is None
+
+    # B5b: Same boot_id with a still-alive worker_pid blocks recovery, flags needs_attention, and warns to confirm worker stopped first.
+    live_pid_ws = tmp_path / 'live-pid-ws'
+    Workspace.open(str(live_pid_ws)).close()
+    (live_pid_ws / '.eeglayoutlab' / 'queue.json').write_text(
+        jsjson.stringify({
+            'schema': 'eeglayoutlab-queue/1',
+            'sequence': 1,
+            'boot_id': current_boot,
+            'tasks': [
+                _valid_queue_task('t-live', 1, 'failed', message=INTERRUPTED_MESSAGE, worker_pid=os.getpid()),
+            ],
+        }),
+        encoding='utf-8',
+    )
+    live_inspected = doctor_storage.inspect_workspace_readonly(
+        str(live_pid_ws),
+        boot_id_fn=lambda: current_boot,
+    )
+    assert live_inspected['valid'] is True
+    assert live_inspected['queue']['recovery_blocked'] is True
+    assert live_inspected['queue']['blocked_pids'] == [os.getpid()]
+    assert live_inspected['queue']['needs_attention'] is True
+    assert 'First confirm that no worker from an earlier run is still computing' in live_inspected['queue']['clear_hint']
+    assert '--clear-interrupted' in live_inspected['queue']['clear_hint']
+
+    if kernel_boot_id() is not None:
+        capsys.readouterr()
+        rc_live = cli_main.main([
+            'doctor',
+            '--root', str(root),
+            '--static', str(static_dir),
+            '--data-dir', str(data_store),
+            '--workspace', str(live_pid_ws),
+        ])
+        out_live = capsys.readouterr().out
+        assert rc_live == 0
+        assert '[WARN] Workspace queue:' in out_live
+        assert f'live worker group(s) ({os.getpid()})' in out_live
+        assert 'First confirm that no worker from an earlier run is still computing' in out_live

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from typing import Any, Mapping, Optional, Sequence
 
 from ..schemas import jsjson
@@ -52,6 +53,12 @@ __all__ = [
 
 HARDWARE_SIZING_SCHEMA = 'eeg-hardware-sizing-reference/1'
 HARDWARE_TIER_FACTOR_MESSAGE = '三尺码覆盖系数须大于0且不超过1'
+
+_BUILT_IN_DESIGN_NAMES_EN: dict[str, str] = {
+    '当前电极布局': 'Current electrode layout',
+    '12导前额+双耳周头戴参考示例': '12-ch Frontal + Bilateral Ear Headset Reference',
+    '研究草稿布局': 'Study Draft Layout',
+}
 
 DEFAULT_HARDWARE_PARAMETERS: dict[str, Any] = {
     'rigid_pod': {'stroke_mm': 3.5, 'drift_mm': 2.5},
@@ -148,6 +155,45 @@ HARDWARE_GEOMETRY_PARAMETER_IDS: tuple[str, ...] = tuple(
 )
 
 Point3 = list[float]
+
+
+def _js_to_string(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if value is True:
+        return 'true'
+    if value is False:
+        return 'false'
+    if value is None:
+        return 'null'
+    if type(value).__name__ == '_Undefined' and repr(value) == 'undefined':
+        return 'undefined'
+    if jsjson.is_number(value):
+        num = float(value)
+        if math.isnan(num):
+            return 'NaN'
+        if math.isinf(num):
+            return 'Infinity' if num > 0 else '-Infinity'
+        return jsjson.number_to_string(num)
+    return str(value)
+
+
+def _same_value_zero_key(value: Any) -> tuple[Any, ...]:
+    """ECMA-262 ``SameValueZero`` key for ``new Set(regionIndices).size``."""
+    if isinstance(value, bool):
+        return ('bool', value)
+    if jsjson.is_number(value):
+        fval = float(value)
+        if math.isnan(fval):
+            return ('nan',)
+        return ('num', 0.0 if fval == 0.0 else fval)
+    if isinstance(value, str):
+        return ('str', value)
+    if value is None:
+        return ('null',)
+    if type(value).__name__ == '_Undefined' and repr(value) == 'undefined':
+        return ('undefined',)
+    return ('obj', id(value))
 
 
 def _canon_param_id(param_id: str) -> str:
@@ -445,28 +491,28 @@ def _outward_normal(p: Sequence[float], frame: Mapping[str, Any]) -> Point3:
 
 def analyze_hardware_sizing(
     template_xyz_mm: Sequence[Sequence[float]],
-    region_indices: Sequence[int],
+    region_indices: Sequence[Any],
     *,
-    design_name: str = '当前电极布局',
-    sizing_mode: str = 'three_size_sml',
-    electrode_names: Optional[Sequence[str]] = None,
+    design_name: Optional[str] = '当前电极布局',
+    sizing_mode: Optional[str] = 'three_size_sml',
+    electrode_names: Optional[Sequence[Any]] = None,
     parameters: Optional[Mapping[str, Any]] = None,
-    min_spacing_mm: float = 4.0,
+    min_spacing_mm: Optional[float] = 4.0,
     root: Optional[str] = None,
 ) -> dict[str, Any]:
     """``analyzeHardwareSizing`` computing S/M/L coordinates, plunger strokes, tangential drifts, and mount recommendations."""
     if len(template_xyz_mm) < 2:
         raise ValueError('硬件尺码与公差分析至少需要2个电极坐标')
-    if sizing_mode not in ('three_size_sml', 'one_size_universal'):
-        raise ValueError(f'不支持的分码模式: {sizing_mode}')
 
     norm_params = coerce_hardware_parameters(parameters)
     problems = validate_hardware_parameters(norm_params)
     if problems:
         raise ValueError(problems[0]['message'])
 
+    resolved_design = '当前电极布局' if design_name is None else _js_to_string(design_name)
+    resolved_mode: Any = 'three_size_sml' if sizing_mode is None else sizing_mode
     tier_factor = norm_params['three_size_tier_factor']
-    req_spacing = float(min_spacing_mm)
+    req_spacing = 4.0 if min_spacing_mm is None else float(js_number(min_spacing_mm))
     archetypes = hardware_archetypes(norm_params)
     morphed = [
         morph_layout_to_subject(template_xyz_mm, region_indices, arch, electrode_names, req_spacing, root=root)
@@ -490,7 +536,7 @@ def analyze_hardware_sizing(
         p_bra = res_bra['rows'][i]['subject_mm']
         n_vec = _outward_normal(p_m, frame)
 
-        if sizing_mode == 'one_size_universal':
+        if resolved_mode == 'one_size_universal':
             candidates = [p_s, p_m, p_l, p_dol, p_bra]
         else:
             candidates = [
@@ -577,10 +623,10 @@ def analyze_hardware_sizing(
     summary['mount_counts'] = mount_counts
 
     return {
-        'design_name': str(design_name),
-        'sizing_mode': sizing_mode,
+        'design_name': resolved_design,
+        'sizing_mode': resolved_mode,
         'electrode_count': len(template_xyz_mm),
-        'region_count': len(set(int(r) for r in region_indices)),
+        'region_count': len({_same_value_zero_key(r) for r in region_indices}),
         'parameters': norm_params,
         'parameter_source': hardware_parameter_source(norm_params),
         'parameter_sources': hardware_parameter_sources(norm_params),
@@ -593,7 +639,7 @@ def analyze_hardware_sizing(
 def hardware_parameter_record(report: Mapping[str, Any]) -> dict[str, Any]:
     """``hardwareParameterRecord`` structured provenance block for CSV/JSON/OpenSCAD exports."""
     p = coerce_hardware_parameters(report['parameters'])
-    source = str(_pick(report, 'parameter_source', 'parameterSource') or hardware_parameter_source(p))
+    source = _js_to_string(_pick(report, 'parameter_source', 'parameterSource') or hardware_parameter_source(p))
     sources_raw = _pick(report, 'parameter_sources', 'parameterSources') or hardware_parameter_sources(p)
 
     def _tier(t: Mapping[str, float]) -> dict[str, Any]:
@@ -614,9 +660,9 @@ def hardware_parameter_record(report: Mapping[str, Any]) -> dict[str, Any]:
     return {
         'source': source,
         'sources': {
-            'mount_limits': str(sources_raw['mount_limits']),
-            'sizes': str(sources_raw['sizes']),
-            'three_size_tier_factor': str(sources_raw['three_size_tier_factor']),
+            'mount_limits': _js_to_string(sources_raw['mount_limits']),
+            'sizes': _js_to_string(sources_raw['sizes']),
+            'three_size_tier_factor': _js_to_string(sources_raw['three_size_tier_factor']),
         },
         'changed_values': changed_hardware_parameter_keys(p),
         'mount_limits': {
@@ -657,8 +703,8 @@ def _csv_parameter_pairs(report: Mapping[str, Any]) -> str:
     return '; '.join(pairs)
 
 
-def _csv_cell(value: str | int | float) -> str:
-    cell = jsjson.number_to_string(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+def _csv_cell(value: Any) -> str:
+    cell = _js_to_string(value)
     if any(ch in cell for ch in '",\r\n') or jsjson.js_trim(cell) != cell:
         return '"' + cell.replace('"', '""') + '"'
     return cell
@@ -670,8 +716,8 @@ def _sanitize_design(name: str) -> str:
 
 def export_hardware_cad_csv(report: Mapping[str, Any]) -> str:
     """``exportHardwareCadCsv`` byte-identical CSV writer."""
-    design_name = str(_pick(report, 'design_name', 'designName'))
-    sizing_mode = str(_pick(report, 'sizing_mode', 'sizingMode'))
+    design_name = _js_to_string(_pick(report, 'design_name', 'designName'))
+    sizing_mode = _js_to_string(_pick(report, 'sizing_mode', 'sizingMode'))
     comment = (
         f"# schema={HARDWARE_SIZING_SCHEMA}; design={_sanitize_design(design_name)}; "
         f"sizing_mode={sizing_mode}; unit=mm; {_csv_parameter_pairs(report)}"
@@ -689,10 +735,10 @@ def export_hardware_cad_csv(report: Mapping[str, Any]) -> str:
         r_stroke = float(_pick(e, 'radial_stroke_mm', 'radialStrokeMm'))
         t_drift = float(_pick(e, 'tangential_drift_mm', 'tangentialDriftMm'))
         c_drift = float(_pick(e, 'cephalic_drift_mm', 'cephalicDriftMm'))
-        m_type = str(_pick(e, 'mount_type', 'mountType'))
+        m_type = _js_to_string(_pick(e, 'mount_type', 'mountType'))
         cells = [
-            _csv_cell(str(e['name'])),
-            _csv_cell(int(e['region'])),
+            _csv_cell(e['name']),
+            _csv_cell(e['region']),
             _csv_cell(to_fixed(float(s_pt[0]), 2)),
             _csv_cell(to_fixed(float(s_pt[1]), 2)),
             _csv_cell(to_fixed(float(s_pt[2]), 2)),
@@ -717,9 +763,9 @@ def export_hardware_cad_csv(report: Mapping[str, Any]) -> str:
 def _wire_archetype(arch: Mapping[str, Any]) -> dict[str, Any]:
     """Serializes an archetype with TypeScript's ``camelCase`` JSON keys for byte-for-byte ``eeg-hardware-sizing-reference/1`` parity."""
     return {
-        'id': str(arch['id']),
-        'sizeGroup': str(_pick(arch, 'size_group', 'sizeGroup')),
-        'label': str(arch['label']),
+        'id': _js_to_string(arch['id']),
+        'sizeGroup': _js_to_string(_pick(arch, 'size_group', 'sizeGroup')),
+        'label': _js_to_string(arch['label']),
         'circumferenceMm': float(_pick(arch, 'circumference_mm', 'circumferenceMm')),
         'cephalicIndex': float(_pick(arch, 'cephalic_index', 'cephalicIndex')),
         'vertexHeightMm': float(_pick(arch, 'vertex_height_mm', 'vertexHeightMm')),
@@ -728,8 +774,8 @@ def _wire_archetype(arch: Mapping[str, Any]) -> dict[str, Any]:
 
 def export_hardware_cad_json(report: Mapping[str, Any]) -> str:
     """``exportHardwareCadJson`` byte-identical JSON writer."""
-    design_name = str(_pick(report, 'design_name', 'designName'))
-    sizing_mode = str(_pick(report, 'sizing_mode', 'sizingMode'))
+    design_name = _pick(report, 'design_name', 'designName')
+    sizing_mode = _pick(report, 'sizing_mode', 'sizingMode')
     elec_count = int(_pick(report, 'electrode_count', 'electrodeCount'))
     reg_count = int(_pick(report, 'region_count', 'regionCount'))
     raw_sum = report['summary']
@@ -763,8 +809,8 @@ def export_hardware_cad_json(report: Mapping[str, Any]) -> str:
     for e in report['electrodes']:
         coords = _pick(e, 'coords_by_size_mm', 'coordsBySizeMm')
         electrodes_out.append({
-            'electrode': str(e['name']),
-            'region': int(e['region']),
+            'electrode': e['name'],
+            'region': e['region'],
             'normal_unit': [float(v) for v in e['normal']],
             'coordinates_mm': {
                 'S': [float(v) for v in coords['S']],
@@ -777,7 +823,7 @@ def export_hardware_cad_json(report: Mapping[str, Any]) -> str:
             'tangential_drift_mm': js_number(to_fixed(float(_pick(e, 'tangential_drift_mm', 'tangentialDriftMm')), 3)),
             's_to_l_span_mm': js_number(to_fixed(float(_pick(e, 's_to_l_span_mm', 'sToLSpanMm')), 3)),
             'cephalic_drift_mm': js_number(to_fixed(float(_pick(e, 'cephalic_drift_mm', 'cephalicDriftMm')), 3)),
-            'recommended_mount': str(_pick(e, 'mount_type', 'mountType')),
+            'recommended_mount': _pick(e, 'mount_type', 'mountType'),
         })
 
     doc = {
@@ -796,13 +842,11 @@ def export_hardware_cad_json(report: Mapping[str, Any]) -> str:
 
 def hardware_cad_filename(sizing_mode: str, kind: str) -> str:
     """``hardwareCadFilename`` from ``webapp/lib/hardware-cad-exports.ts``."""
-    if sizing_mode not in ('three_size_sml', 'one_size_universal'):
-        raise ValueError(f'不支持的分码模式: {sizing_mode}')
-    if kind == 'scad':
-        return f'eeg-hardware-jig-{sizing_mode}.scad'
-    if kind in ('svg', 'png'):
-        return f'eeg-hardware-envelope-{sizing_mode}.{kind}'
-    raise ValueError(f'不支持的导出文件类型: {kind}')
+    mode_text = _js_to_string(sizing_mode)
+    kind_text = _js_to_string(kind)
+    if kind_text == 'scad':
+        return f'eeg-hardware-jig-{mode_text}.scad'
+    return f'eeg-hardware-envelope-{mode_text}.{kind_text}'
 
 
 def _normalize_vec(v: Sequence[float], fallback: Sequence[float]) -> Point3:
@@ -826,7 +870,7 @@ def electrode_local_frame(
 
     norm_params = coerce_hardware_parameters(report['parameters'])
     tier_factor = norm_params['three_size_tier_factor']
-    sizing_mode = str(_pick(report, 'sizing_mode', 'sizingMode'))
+    sizing_mode = _pick(report, 'sizing_mode', 'sizingMode')
 
     if sizing_mode == 'one_size_universal':
         candidates = [p_s, p_m, p_l, p_dol, p_bra]
@@ -888,16 +932,12 @@ def electrode_local_frame(
     return {'tangent': tangent, 'binormal': binormal, 'normal': n_unit}
 
 
-def _scad_comment_text(text: str) -> str:
-    import re
-
-    return jsjson.js_trim(re.sub(r'[\r\n]+', ' ', str(text)))
+def _scad_comment_text(text: Any) -> str:
+    return jsjson.js_trim(re.sub(r'[\r\n]+', ' ', _js_to_string(text)))
 
 
-def _scad_string(text: str) -> str:
-    import re
-
-    safe = str(text).replace('\\', '\\\\').replace('"', '\\"')
+def _scad_string(text: Any) -> str:
+    safe = _js_to_string(text).replace('\\', '\\\\').replace('"', '\\"')
     safe = re.sub(r'[\r\n\t]+', ' ', safe)
     return f'"{safe}"'
 
@@ -906,7 +946,18 @@ def _fmt_coord(p: Sequence[float], digits: int = 3) -> str:
     return f'[{to_fixed(float(p[0]), digits)}, {to_fixed(float(p[1]), digits)}, {to_fixed(float(p[2]), digits)}]'
 
 
-def export_hardware_openscad(report: Mapping[str, Any], *, root: Optional[str] = None) -> str:
+def _localize_builtin_design_name(design_name: str, locale: str) -> str:
+    if locale == 'en' and design_name in _BUILT_IN_DESIGN_NAMES_EN:
+        return _BUILT_IN_DESIGN_NAMES_EN[design_name]
+    return design_name
+
+
+def export_hardware_openscad(
+    report: Mapping[str, Any],
+    locale: str = 'zh-CN',
+    *,
+    root: Optional[str] = None,
+) -> str:
     """``exportHardwareOpenScad`` byte-identical parametric OpenSCAD 3D jig script writer."""
     record = hardware_parameter_record(report)
     changed_text = '|'.join(record['changed_values']) if record['changed_values'] else 'none'
@@ -939,8 +990,9 @@ def export_hardware_openscad(report: Mapping[str, Any], *, root: Optional[str] =
             param_pairs.append(f'{sz}_{k}={jsjson.number_to_string(v)}')
 
     frame = ernie_cranial_frame(root)
-    design_name = str(_pick(report, 'design_name', 'designName'))
-    sizing_mode = str(_pick(report, 'sizing_mode', 'sizingMode'))
+    raw_design_name = _js_to_string(_pick(report, 'design_name', 'designName'))
+    design_name = _localize_builtin_design_name(raw_design_name, locale)
+    sizing_mode = _js_to_string(_pick(report, 'sizing_mode', 'sizingMode'))
     elec_count = int(_pick(report, 'electrode_count', 'electrodeCount'))
     reg_count = int(_pick(report, 'region_count', 'regionCount'))
     raw_sum = report['summary']
@@ -955,9 +1007,10 @@ def export_hardware_openscad(report: Mapping[str, Any], *, root: Optional[str] =
         coords = _pick(e, 'coords_by_size_mm', 'coordsBySizeMm')
         r_stroke = float(_pick(e, 'radial_stroke_mm', 'radialStrokeMm'))
         t_drift = float(_pick(e, 'tangential_drift_mm', 'tangentialDriftMm'))
-        m_type = str(_pick(e, 'mount_type', 'mountType'))
+        m_type = _pick(e, 'mount_type', 'mountType')
+        reg_text = _js_to_string(e['region'])
         electrode_rows.append(
-            f"  [{int(e['index'])}, {_scad_string(str(e['name']))}, {int(e['region'])}, {_scad_string(m_type)}, "
+            f"  [{int(e['index'])}, {_scad_string(e['name'])}, {reg_text}, {_scad_string(m_type)}, "
             f"{_fmt_coord(coords['S'], 3)}, {_fmt_coord(coords['M'], 3)}, {_fmt_coord(coords['L'], 3)}, "
             f"{_fmt_coord(loc['tangent'], 6)}, {_fmt_coord(loc['binormal'], 6)}, {_fmt_coord(loc['normal'], 6)}, "
             f"{to_fixed(r_stroke, 3)}, {to_fixed(t_drift, 3)}]"
@@ -1021,9 +1074,17 @@ def export_hardware_openscad(report: Mapping[str, Any], *, root: Optional[str] =
         '',
         'module boss_label_tag(label_text, outer_r, z_pos) {',
         '  if (show_labels && len(label_text) > 0) {',
-        '    translate([0, outer_r + 1.2, z_pos])',
-        '      linear_extrude(height = label_height_mm)',
-        '        text(label_text, size = 2.6, halign = "center", valign = "bottom", font = "Liberation Sans:style=Bold");',
+        '    tag_w = max(4.4, len(label_text) * 2.2 + 1.2);',
+        '    translate([0, 0, z_pos]) {',
+        '      hull() {',
+        '        cylinder(h = 1.0, r = outer_r + 0.4);',
+        '        translate([-tag_w / 2, outer_r + 0.4, 0])',
+        '          cube([tag_w, 3.6, 1.0]);',
+        '      }',
+        '      translate([0, outer_r + 0.6, 0.95])',
+        '        linear_extrude(height = label_height_mm + 0.05)',
+        '          text(label_text, size = 2.6, halign = "center", valign = "bottom", font = "Liberation Sans:style=Bold");',
+        '    }',
         '  }',
         '}',
         '',

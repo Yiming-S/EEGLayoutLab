@@ -14,10 +14,11 @@ from typing import Any, Mapping, Optional, Sequence
 import zlib
 
 from ..jobs import nodepath
+from ..jobs.identity import UNDEFINED, js_truthy
 from ..jobs.runtime import repository_root
 from ..schemas import jsjson
 from .ernie_mni import load_mapping
-from .jsmath import JS_WHITESPACE_RE, js_number, to_precision
+from .jsmath import JS_WHITESPACE_RE, exp as js_exp, js_number, to_precision
 
 __all__ = [
     'DATA_PRIOR_SCHEMA',
@@ -92,6 +93,7 @@ SCENARIO_PRIOR_PRESETS: tuple[dict[str, Any], ...] = (
 _GAIN_MIN = 0.1
 _GAIN_MAX = 10.0
 _DEFAULT_FWHM_MM = 20.0
+_SAFE_INTEGER = 2**53 - 1
 _NIFTI_DATATYPE_BYTES: dict[int, int] = {
     2: 1,
     256: 1,
@@ -110,6 +112,15 @@ def _is_finite_num(value: Any) -> bool:
     return jsjson.is_number(value) and math.isfinite(float(value))
 
 
+def _nullish(value: Any) -> bool:
+    return value is None or value is UNDEFINED
+
+
+def _coalesce(obj: Mapping[str, Any], k1: str, k2: str) -> Any:
+    v1 = obj.get(k1, UNDEFINED)
+    return obj.get(k2, UNDEFINED) if _nullish(v1) else v1
+
+
 def _round_sig4(value: float) -> float:
     clamped = min(_GAIN_MAX, max(_GAIN_MIN, float(value)))
     return js_number(to_precision(clamped, 4))
@@ -122,7 +133,7 @@ def normalize_data_prior(
     head: Any = None,
 ) -> Optional[dict[str, Any]]:
     """Pure-Python port of ``normalizeDataPrior`` (``webapp/contracts/scientific-options.mjs``)."""
-    if value is None:
+    if value is None or value is UNDEFINED:
         return None
     if not isinstance(value, Mapping):
         raise ValueError('数据先验格式无效')
@@ -156,9 +167,9 @@ def normalize_data_prior(
         if not jsjson.is_integer(length) or int(jsjson.to_number(length)) not in DATA_PRIOR_LENGTHS_MM:
             raise ValueError('数据先验的噪声相关长度无效')
         length_out = int(jsjson.to_number(length))
-    if noise_model:
+    if js_truthy(noise_model):
         raise ValueError('数据先验已包含噪声结构，不能同时选择噪声模型')
-    if head:
+    if js_truthy(head):
         raise ValueError('数据先验只定义在Ernie头模上')
     return {
         'region_gain': [float(g) for g in gains],
@@ -174,11 +185,11 @@ def data_prior_from_file(document: Any) -> Optional[dict[str, Any]]:
         or document.get('schema') != DATA_PRIOR_SCHEMA
         or not isinstance(document.get('regions'), list)
         or jsjson.stringify(document['regions']) != jsjson.stringify(list(DATA_PRIOR_REGIONS))
-        or not document.get('fit')
+        or not js_truthy(document.get('fit', UNDEFINED))
         or not isinstance(document.get('channels'), list)
     ):
         raise ValueError('不是eeg-data-prior/1数据先验文件')
-    return normalize_data_prior(document.get('request'))
+    return normalize_data_prior(document.get('request', UNDEFINED))
 
 
 def _same_prior(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
@@ -324,7 +335,7 @@ def dictionary_roi_shares(root: Optional[str] = None) -> tuple[float, ...]:
 
 def scores_to_region_gains(
     raw_scores: Sequence[float],
-    baseline_floor: float = 0.22,
+    baseline_floor: Optional[float] = 0.22,
     *,
     root: Optional[str] = None,
 ) -> list[float]:
@@ -336,7 +347,7 @@ def scores_to_region_gains(
     max_val = max(clean)
     if max_val <= 1e-12:
         return [1.0] * len(DATA_PRIOR_REGIONS)
-    floor = float(baseline_floor)
+    floor = 0.22 if baseline_floor is None else float(js_number(baseline_floor))
     floored = [floor + (1.0 - floor) * (v / max_val) for v in clean]
     weighted_mean = 0.0
     for i, val in enumerate(floored):
@@ -379,27 +390,31 @@ def parse_fmri_peak_table(text: str) -> list[dict[str, Any]]:
             raise ValueError('JSON中未找到peaks激活峰值列表')
         out_json: list[dict[str, Any]] = []
         for idx, item in enumerate(peak_list):
-            if not isinstance(item, dict):
+            if item is None or not isinstance(item, (dict, list)):
                 raise ValueError(f'第{idx + 1}个峰值格式无效')
+            rec: Mapping[str, Any] = item if isinstance(item, dict) else {}
             coords = (
-                item['mni_mm']
-                if isinstance(item.get('mni_mm'), list)
+                rec['mni_mm']
+                if isinstance(rec.get('mni_mm'), list)
                 else [
-                    item['x'] if 'x' in item else item.get('x_mm'),
-                    item['y'] if 'y' in item else item.get('y_mm'),
-                    item['z'] if 'z' in item else item.get('z_mm'),
+                    _coalesce(rec, 'x', 'x_mm'),
+                    _coalesce(rec, 'y', 'y_mm'),
+                    _coalesce(rec, 'z', 'z_mm'),
                 ]
             )
             if len(coords) < 3:
                 raise ValueError(f'第{idx + 1}个峰值的MNI坐标或平滑核无效')
             x, y, z = js_number(coords[0]), js_number(coords[1]), js_number(coords[2])
-            stat_raw = item['stat'] if 'stat' in item else (item['t'] if 't' in item else 5.0)
-            fwhm_raw = item['fwhm_mm'] if 'fwhm_mm' in item else _DEFAULT_FWHM_MM
+            stat_val = rec.get('stat', UNDEFINED)
+            t_val = rec.get('t', UNDEFINED)
+            stat_raw: Any = stat_val if stat_val is not UNDEFINED else (t_val if t_val is not UNDEFINED else 5.0)
+            fwhm_val = rec.get('fwhm_mm', UNDEFINED)
+            fwhm_raw: Any = fwhm_val if fwhm_val is not UNDEFINED else _DEFAULT_FWHM_MM
             stat = js_number(stat_raw)
             fwhm = js_number(fwhm_raw)
             if not all(math.isfinite(v) for v in (x, y, z, stat, fwhm)) or fwhm <= 1.0 or fwhm > 120.0:
                 raise ValueError(f'第{idx + 1}个峰值的MNI坐标或平滑核无效')
-            lbl = item['label'] if isinstance(item.get('label'), str) else f'Peak {idx + 1}'
+            lbl = rec['label'] if isinstance(rec.get('label'), str) else f'Peak {idx + 1}'
             out_json.append({
                 'label': lbl,
                 'mni_mm': [x, y, z],
@@ -449,9 +464,9 @@ def parse_fmri_peak_table(text: str) -> list[dict[str, Any]]:
 def project_mni_peaks_to_data_prior(
     peaks: Sequence[Mapping[str, Any]],
     *,
-    rho: float = 0.25,
-    length_mm: Optional[int] = 20,
-    baseline_floor: float = 0.2,
+    rho: Optional[float] = 0.25,
+    length_mm: Any = 20,
+    baseline_floor: Optional[float] = 0.2,
     title: Optional[str] = None,
     root: Optional[str] = None,
 ) -> dict[str, Any]:
@@ -463,10 +478,12 @@ def project_mni_peaks_to_data_prior(
         mni = p.get('mni_mm')
         if not isinstance(mni, (list, tuple)) or len(mni) != 3:
             raise ValueError('峰值须包含三维mni_mm坐标')
+        raw_stat = p.get('stat', UNDEFINED)
+        raw_fwhm = p.get('fwhm_mm', UNDEFINED)
         norm_peaks.append({
-            'mni_mm': (float(mni[0]), float(mni[1]), float(mni[2])),
-            'stat': abs(float(p.get('stat', 5.0))),
-            'fwhm_mm': float(p.get('fwhm_mm', _DEFAULT_FWHM_MM)),
+            'mni_mm': (js_number(mni[0]), js_number(mni[1]), js_number(mni[2])),
+            'stat': abs(5.0 if _nullish(raw_stat) else js_number(raw_stat)),
+            'fwhm_mm': _DEFAULT_FWHM_MM if _nullish(raw_fwhm) else js_number(raw_fwhm),
         })
 
     anchors = _calibration_bundle(root)['anchors']
@@ -483,7 +500,7 @@ def project_mni_peaks_to_data_prior(
             dy = ay - pk['mni_mm'][1]
             dz = az - pk['mni_mm'][2]
             d2 = dx * dx + dy * dy + dz * dz
-            val += pk['stat'] * math.exp(-d2 / (2.0 * sigma * sigma))
+            val += pk['stat'] * js_exp(-d2 / (2.0 * sigma * sigma))
         if val >= 0.25:
             active_sources += 1
         g = anchor['group_index']
@@ -491,11 +508,12 @@ def project_mni_peaks_to_data_prior(
         counts[g] += 1
 
     raw_scores = [sums[i] / counts[i] if counts[i] > 0 else 0.0 for i in range(len(DATA_PRIOR_REGIONS))]
-    rho_val = float(rho)
-    len_val = None if rho_val == 0.0 else (20 if length_mm is None else int(length_mm))
+    rho_raw: Any = 0.25 if rho is None else rho
+    floor_val = 0.2 if baseline_floor is None else baseline_floor
+    len_val = None if (jsjson.is_number(rho_raw) and float(rho_raw) == 0.0) else (20 if length_mm is None else length_mm)
     prior = normalize_data_prior({
-        'region_gain': scores_to_region_gains(raw_scores, baseline_floor, root=root),
-        'rho': rho_val,
+        'region_gain': scores_to_region_gains(raw_scores, floor_val, root=root),
+        'rho': rho_raw,
         'length_mm': len_val,
     })
     assert prior is not None
@@ -548,35 +566,32 @@ def decompress_gzip_if_needed(
     data: bytes | bytearray | memoryview,
     max_bytes: int = NIFTI_DECOMPRESSED_MAX_BYTES,
 ) -> bytes:
-    """Streaming gzip decompression capped strictly at ``max_bytes`` (128 MB by default)."""
+    """Single-member streaming gzip decompression capped strictly at ``max_bytes`` (matching ``DecompressionStream('gzip')``)."""
     raw = bytes(data)
     if len(raw) < 2 or raw[0] != 0x1F or raw[1] != 0x8B:
         return raw
     cap = int(max_bytes)
     chunks: list[bytes] = []
     total = 0
-    pending = memoryview(raw)
     try:
-        while len(pending) > 0:
-            decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
-            buf = pending
-            while len(buf) > 0:
-                piece = decomp.decompress(buf, cap + 1 - total)
-                total += len(piece)
-                if total > cap:
-                    raise ValueError(NIFTI_DECOMPRESSED_TOO_LARGE)
-                if piece:
-                    chunks.append(piece)
-                buf = memoryview(decomp.unconsumed_tail)
-            tail = decomp.flush(cap + 1 - total)
-            total += len(tail)
+        decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        buf = memoryview(raw)
+        while len(buf) > 0:
+            piece = decomp.decompress(buf, cap + 1 - total)
+            total += len(piece)
             if total > cap:
                 raise ValueError(NIFTI_DECOMPRESSED_TOO_LARGE)
-            if tail:
-                chunks.append(tail)
-            if not decomp.eof:
-                raise ValueError(NIFTI_GZIP_CORRUPTED)
-            pending = memoryview(decomp.unused_data)
+            if piece:
+                chunks.append(piece)
+            buf = memoryview(decomp.unconsumed_tail)
+        tail = decomp.flush(cap + 1 - total)
+        total += len(tail)
+        if total > cap:
+            raise ValueError(NIFTI_DECOMPRESSED_TOO_LARGE)
+        if tail:
+            chunks.append(tail)
+        if not decomp.eof or len(decomp.unused_data) > 0:
+            raise ValueError(NIFTI_GZIP_CORRUPTED)
     except ValueError:
         raise
     except zlib.error:
@@ -606,12 +621,19 @@ def parse_nifti_header(data: bytes | bytearray | memoryview) -> dict[str, Any]:
     datatype, bitpix = struct.unpack_from(f'{e}2h', buf, 70)
     pixdim0, pix_dx, pix_dy, pix_dz = struct.unpack_from(f'{e}4f', buf, 76)
     qfac = -1.0 if pixdim0 < 0.0 else 1.0
-    dx = abs(pix_dx) or 1.0
-    dy = abs(pix_dy) or 1.0
-    dz = abs(pix_dz) or 1.0
+    dx = abs(pix_dx) if js_truthy(abs(pix_dx)) else 1.0
+    dy = abs(pix_dy) if js_truthy(abs(pix_dy)) else 1.0
+    dz = abs(pix_dz) if js_truthy(abs(pix_dz)) else 1.0
 
     raw_vox_offset, raw_slope, raw_inter = struct.unpack_from(f'{e}3f', buf, 108)
-    vox_offset = max(352, math.floor(raw_vox_offset)) if math.isfinite(raw_vox_offset) else 352
+    if math.isnan(raw_vox_offset):
+        vox_offset: float | int = math.nan
+    elif raw_vox_offset == math.inf:
+        vox_offset = math.inf
+    elif raw_vox_offset == -math.inf:
+        vox_offset = 352
+    else:
+        vox_offset = max(352, math.floor(raw_vox_offset))
     scl_slope = 1.0 if (raw_slope == 0.0 or not math.isfinite(raw_slope)) else raw_slope
     scl_inter = raw_inter if math.isfinite(raw_inter) else 0.0
     qform_code, sform_code = struct.unpack_from(f'{e}2h', buf, 252)
@@ -652,24 +674,41 @@ def parse_nifti_header(data: bytes | bytearray | memoryview) -> dict[str, Any]:
     }
 
 
-def _read_voxel(buf: memoryview, hdr: Mapping[str, Any], index: int) -> float:
+def _dataview_offset(byte_offset: float, elem_bytes: int, nbytes: int) -> int:
+    """ECMA-262 ``DataView`` ``ToIndex(byteOffset)`` and buffer bounds check."""
+    if math.isnan(byte_offset) or byte_offset == 0.0:
+        idx = 0
+    elif not math.isfinite(byte_offset):
+        raise ValueError('Invalid DataView offset')
+    else:
+        trunc = math.trunc(byte_offset)
+        if trunc < 0 or trunc > _SAFE_INTEGER:
+            raise ValueError('Invalid DataView offset')
+        idx = int(trunc)
+    if idx + elem_bytes > nbytes:
+        raise ValueError('Offset is outside the bounds of the DataView')
+    return idx
+
+
+def _read_voxel(buf: memoryview, hdr: Mapping[str, Any], index: int | float) -> float:
     e = '<' if hdr['little_endian'] else '>'
     dt = int(hdr['datatype'])
-    off = int(hdr['vox_offset'])
+    base_off = float(hdr['vox_offset'])
+    idx_f = float(index)
     if dt == 2:
-        raw = float(struct.unpack_from('B', buf, off + index)[0])
+        raw = float(struct.unpack_from('B', buf, _dataview_offset(base_off + idx_f, 1, buf.nbytes))[0])
     elif dt == 256:
-        raw = float(struct.unpack_from('b', buf, off + index)[0])
+        raw = float(struct.unpack_from('b', buf, _dataview_offset(base_off + idx_f, 1, buf.nbytes))[0])
     elif dt == 4:
-        raw = float(struct.unpack_from(f'{e}h', buf, off + index * 2)[0])
+        raw = float(struct.unpack_from(f'{e}h', buf, _dataview_offset(base_off + idx_f * 2.0, 2, buf.nbytes))[0])
     elif dt == 512:
-        raw = float(struct.unpack_from(f'{e}H', buf, off + index * 2)[0])
+        raw = float(struct.unpack_from(f'{e}H', buf, _dataview_offset(base_off + idx_f * 2.0, 2, buf.nbytes))[0])
     elif dt == 8:
-        raw = float(struct.unpack_from(f'{e}i', buf, off + index * 4)[0])
+        raw = float(struct.unpack_from(f'{e}i', buf, _dataview_offset(base_off + idx_f * 4.0, 4, buf.nbytes))[0])
     elif dt == 16:
-        raw = float(struct.unpack_from(f'{e}f', buf, off + index * 4)[0])
+        raw = float(struct.unpack_from(f'{e}f', buf, _dataview_offset(base_off + idx_f * 4.0, 4, buf.nbytes))[0])
     elif dt == 64:
-        raw = float(struct.unpack_from(f'{e}d', buf, off + index * 8)[0])
+        raw = float(struct.unpack_from(f'{e}d', buf, _dataview_offset(base_off + idx_f * 8.0, 8, buf.nbytes))[0])
     else:
         raise ValueError(f'暂不支持该NIfTI体素数据类型（datatype={dt}），请导出为FLOAT32或INT16统计图')
     return raw * float(hdr['scl_slope']) + float(hdr['scl_inter']) if math.isfinite(raw) else 0.0
@@ -678,9 +717,9 @@ def _read_voxel(buf: memoryview, hdr: Mapping[str, Any], index: int) -> float:
 def nifti_volume_to_data_prior(
     data: bytes | bytearray | memoryview,
     *,
-    stat_threshold: float = 1.5,
-    rho: float = 0.25,
-    length_mm: Optional[int] = 20,
+    stat_threshold: Optional[float] = 1.5,
+    rho: Optional[float] = 0.25,
+    length_mm: Any = 20,
     title: Optional[str] = None,
     root: Optional[str] = None,
 ) -> dict[str, Any]:
@@ -697,7 +736,7 @@ def nifti_volume_to_data_prior(
     if buf.nbytes < needed_bytes:
         raise ValueError('NIfTI体素数据不完整或文件已截断')
 
-    thresh = float(stat_threshold)
+    thresh = 1.5 if stat_threshold is None else float(js_number(stat_threshold))
     m2v = hdr['mni_to_vox']
     anchors = _calibration_bundle(root)['anchors']
     sums = [0.0] * len(DATA_PRIOR_REGIONS)
@@ -706,9 +745,12 @@ def nifti_volume_to_data_prior(
 
     for anchor in anchors:
         mx, my, mz = anchor['mni_mm']
-        vx = int(jsjson.round_half_up(m2v[0][0] * mx + m2v[0][1] * my + m2v[0][2] * mz + m2v[0][3]))
-        vy = int(jsjson.round_half_up(m2v[1][0] * mx + m2v[1][1] * my + m2v[1][2] * mz + m2v[1][3]))
-        vz = int(jsjson.round_half_up(m2v[2][0] * mx + m2v[2][1] * my + m2v[2][2] * mz + m2v[2][3]))
+        rx = m2v[0][0] * mx + m2v[0][1] * my + m2v[0][2] * mz + m2v[0][3]
+        ry = m2v[1][0] * mx + m2v[1][1] * my + m2v[1][2] * mz + m2v[1][3]
+        rz = m2v[2][0] * mx + m2v[2][1] * my + m2v[2][2] * mz + m2v[2][3]
+        vx: int | float = int(jsjson.round_half_up(rx)) if math.isfinite(rx) else rx
+        vy: int | float = int(jsjson.round_half_up(ry)) if math.isfinite(ry) else ry
+        vz: int | float = int(jsjson.round_half_up(rz)) if math.isfinite(rz) else rz
         local_peak = 0.0
         for dz in (-1, 0, 1):
             iz = vz + dz
@@ -739,11 +781,11 @@ def nifti_volume_to_data_prior(
         )
 
     raw_scores = [sums[i] / counts[i] if counts[i] > 0 else 0.0 for i in range(len(DATA_PRIOR_REGIONS))]
-    rho_val = float(rho)
-    len_val = None if rho_val == 0.0 else (20 if length_mm is None else int(length_mm))
+    rho_raw: Any = 0.25 if rho is None else rho
+    len_val = None if (jsjson.is_number(rho_raw) and float(rho_raw) == 0.0) else (20 if length_mm is None else length_mm)
     prior = normalize_data_prior({
         'region_gain': scores_to_region_gains(raw_scores, 0.2, root=root),
-        'rho': rho_val,
+        'rho': rho_raw,
         'length_mm': len_val,
     })
     assert prior is not None
@@ -786,9 +828,9 @@ def build_synthetic_fmri_nifti(peaks: Sequence[Mapping[str, Any]]) -> bytes:
 
     norm_peaks = [
         (
-            (float(p['mni_mm'][0]), float(p['mni_mm'][1]), float(p['mni_mm'][2])),
-            float(p.get('stat', 5.0)),
-            float(p.get('fwhm_mm', _DEFAULT_FWHM_MM)),
+            (js_number(p['mni_mm'][0]), js_number(p['mni_mm'][1]), js_number(p['mni_mm'][2])),
+            5.0 if _nullish(p.get('stat', UNDEFINED)) else js_number(p['stat']),
+            _DEFAULT_FWHM_MM if _nullish(p.get('fwhm_mm', UNDEFINED)) else js_number(p['fwhm_mm']),
         )
         for p in peaks
     ]
@@ -803,7 +845,7 @@ def build_synthetic_fmri_nifti(peaks: Sequence[Mapping[str, Any]]) -> bytes:
                 for (px, py, pz), stat, fwhm in norm_peaks:
                     sigma = fwhm / 2.354820045
                     d2 = (mx - px) ** 2 + (my - py) ** 2 + (mz - pz) ** 2
-                    val += stat * math.exp(-d2 / (2.0 * sigma * sigma))
+                    val += stat * js_exp(-d2 / (2.0 * sigma * sigma))
                 idx = ix + nx * (iy + ny * iz)
                 struct.pack_into('<f', buf, vox_offset + idx * 4, val)
     return bytes(buf)
@@ -811,11 +853,12 @@ def build_synthetic_fmri_nifti(peaks: Sequence[Mapping[str, Any]]) -> bytes:
 
 def export_scenario_data_prior_json(
     prior: Mapping[str, Any],
-    label: str = 'fMRI / Scenario Prior',
+    label: Optional[str] = 'fMRI / Scenario Prior',
 ) -> str:
     """``exportScenarioDataPriorJson`` byte-identical ``eeg-data-prior/1`` JSON writer."""
     checked = normalize_data_prior(prior)
     assert checked is not None
+    lbl = 'fMRI / Scenario Prior' if label is None else str(label)
     gains_part = '_'.join(jsjson.number_to_string(g) for g in checked['region_gain'])
     rho_part = jsjson.number_to_string(checked['rho'])
     len_part = jsjson.number_to_string(0 if checked['length_mm'] is None else checked['length_mm'])
@@ -823,7 +866,7 @@ def export_scenario_data_prior_json(
         'schema': DATA_PRIOR_SCHEMA,
         'id': f'scenario-{gains_part}-r{rho_part}-l{len_part}',
         'origin': 'scenario_or_fmri',
-        'label': str(label),
+        'label': lbl,
         'request': checked,
         'regions': list(DATA_PRIOR_REGIONS),
         'atlas': 'dk40-six-roi-v1',

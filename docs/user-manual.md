@@ -369,7 +369,7 @@ Every scientific workflow runs headlessly without Node.js or a browser (see [Com
 | Subcommand | Purpose | Typical example |
 | --- | --- | --- |
 | `quickstart` | Install/link missing data & open browser workspace | `eeglayoutlab quickstart --base-only` |
-| `doctor` | Check installation health (`--smoke` runs real calc check) | `eeglayoutlab doctor --smoke` |
+| `doctor` | Check installation, cache & workspace health (`--workspace`, `--json`, `--smoke`) | `eeglayoutlab doctor --smoke` |
 | `serve` | Launch local web service (`--no-browser`, `--cache-only`) | `eeglayoutlab serve ~/my-workspace --no-browser` |
 | `workspace` | Copy legacy Node-host projects, studies & signal receipts into a workspace | `eeglayoutlab workspace import-legacy ~/my-workspace --dry-run` |
 | `data` | Manage model data packages (`list`, `install`, `verify`, `compose`, `remove`, `build`) | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror --compose` |

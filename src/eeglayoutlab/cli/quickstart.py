@@ -6,7 +6,8 @@
   runs the reproducible smoke calculation (``--verify``), selects ``~/eeglayoutlab-workspace`` by default when
   not already inside a workspace, and opens the local web application.
 - ``doctor`` inspects the scientific root, compute interpreter, numerical dependencies, installed model data,
-  and web interface bundle, and with ``--smoke`` executes Examples 1, 2 & 4 in a temporary directory against
+  web interface bundle, read-only package/computation caches, and optional workspace health (``--workspace``,
+  ``--json``), and with ``--smoke`` executes Examples 1, 2 & 4 in a temporary directory against
   ``examples/expected.json`` to confirm end-to-end calculation readiness.
 
 No stdlib ``json`` import: ``test_guards.py`` enforces ``eeglayoutlab.schemas.jsjson`` across ``cli/``.
@@ -14,13 +15,15 @@ No stdlib ``json`` import: ``test_guards.py`` enforces ``eeglayoutlab.schemas.js
 from __future__ import annotations
 
 import argparse
+import contextlib
+from dataclasses import dataclass
 import importlib.util
+import io
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
 from typing import Any, Optional
 
 from ..data import cli as data_cli
@@ -33,6 +36,7 @@ from ..server.workspace import is_workspace
 
 __all__ = [
     'DEFAULT_WORKSPACE_NAME',
+    'DOCTOR_SCHEMA',
     'DataReadiness',
     'add_commands',
     'default_workspace_path',
@@ -45,6 +49,7 @@ __all__ = [
 ]
 
 DEFAULT_WORKSPACE_NAME = 'eeglayoutlab-workspace'
+DOCTOR_SCHEMA = 'eeglayoutlab-doctor/1'
 
 
 @dataclass(frozen=True)
@@ -183,16 +188,23 @@ def add_commands(commands: Any, root_help: str, port_type: Any) -> None:
 
     doctor = commands.add_parser(
         'doctor',
-        help='check installation, Python worker packages, model data and optional smoke calculation',
-        description='Inspect local installation readiness and optionally run a reproducible smoke calculation.',
+        help='check installation, Python worker packages, model data, caches/workspace and optional smoke calculation',
+        description=(
+            'Inspect local installation readiness, read-only package/computation caches and workspace status, '
+            'and optionally run a reproducible smoke calculation.'
+        ),
     )
     doctor.add_argument('--root', metavar='R', help=root_help)
     doctor.add_argument('--static', metavar='DIR', help='static interface (default: R/webapp/dist/client)')
     doctor.add_argument('--docs', metavar='DIR', help='built documentation site (default: R/site)')
     doctor.add_argument('--data-dir', metavar='D', help='user data package directory')
+    doctor.add_argument('--workspace', metavar='W',
+                        help=f'workspace directory to inspect read-only (default: current directory or ~/{DEFAULT_WORKSPACE_NAME} if present)')
     doctor.add_argument('--python', metavar='PATH', help='explicit compute Python interpreter to inspect')
     doctor.add_argument('--smoke', action='store_true',
                         help='run Examples 1, 2 & 4 in a temporary directory and verify scores against expected.json')
+    doctor.add_argument('--json', action='store_true', dest='json_output',
+                        help='emit machine-readable JSON diagnostics (launch tokens are always redacted)')
 
 
 def ensure_quickstart_data(
@@ -336,102 +348,266 @@ def _probe_compute_python(executable: str) -> tuple[bool, str, set[str]]:
 
 
 def run_doctor(args: argparse.Namespace) -> int:
-    """Prints a clear readiness summary of root, compute runtime, model data, web UI and optional smoke check."""
+    """Prints a clear readiness summary of root, compute runtime, model data, caches/workspace and optional smoke check."""
+    json_mode = bool(getattr(args, 'json_output', False))
     failures = 0
+
+    def emit(message: str) -> None:
+        if not json_mode:
+            print(message, flush=True)
+
     try:
-        root = repository_root(nodepath.resolve(args.root) if args.root else None)
+        root = repository_root(nodepath.resolve(args.root) if getattr(args, 'root', None) else None)
     except ValueError as err:
-        print(f'[FAIL] Scientific root: {err}', file=sys.stderr, flush=True)
+        if json_mode:
+            print(jsjson.stringify({
+                'schema': DOCTOR_SCHEMA,
+                'ok': False,
+                'exit_code': 2,
+                'failures': 1,
+                'error': str(err),
+            }, indent=2), flush=True)
+        else:
+            print(f'[FAIL] Scientific root: {err}', file=sys.stderr, flush=True)
         return 2
 
     is_installed = installed_form(root)
     form_label = 'installed Conda environment' if is_installed else 'source checkout'
     problem = unwritable_root(root)
     if problem is not None:
-        print(f'[FAIL] Scientific root: {root} ({form_label}) — not writable', flush=True)
-        print(f'       {problem}', flush=True)
+        emit(f'[FAIL] Scientific root: {root} ({form_label}) — not writable')
+        emit(f'       {problem}')
         failures += 1
     else:
-        print(f'[ OK ] Scientific root: {root} ({form_label}, writable)', flush=True)
+        emit(f'[ OK ] Scientific root: {root} ({form_label}, writable)')
 
     missing_service = [name for name in ('fastapi', 'uvicorn', 'pydantic') if importlib.util.find_spec(name) is None]
     if missing_service:
-        print(f'[FAIL] Local service packages: missing {", ".join(missing_service)}', flush=True)
+        emit(f'[FAIL] Local service packages: missing {", ".join(missing_service)}')
         failures += 1
     else:
-        print('[ OK ] Local service packages: fastapi, uvicorn, pydantic ready', flush=True)
+        emit('[ OK ] Local service packages: fastapi, uvicorn, pydantic ready')
 
-    cfg = runtime_config(root, python=args.python)
+    cfg = runtime_config(root, python=getattr(args, 'python', None))
     ok_py, py_info, mods = _probe_compute_python(cfg.python)
+    compute_ready = False
+    compute_missing: list[str] = []
+    has_simnibs = False
+    has_table_stack = False
     if not ok_py:
-        print(f'[FAIL] Compute Python: {cfg.python} ({py_info})', flush=True)
+        emit(f'[FAIL] Compute Python: {cfg.python} ({py_info})')
         if not is_installed:
-            print('       Run: python3 scripts/setup_local.py  (or python3 scripts/bootstrap_runtime.py --execute)',
-                  flush=True)
+            emit('       Run: python3 scripts/setup_local.py  (or python3 scripts/bootstrap_runtime.py --execute)')
         failures += 1
     else:
         missing_core = [m for m in ('numpy', 'scipy') if m not in mods]
         has_simnibs = 'simnibs' in mods
         has_table_stack = all(m in mods for m in ('cortech', 'numba', 'nibabel'))
         if missing_core or (not has_simnibs and not has_table_stack):
-            need = missing_core or [m for m in ('cortech', 'numba', 'nibabel') if m not in mods]
-            print(f'[FAIL] Compute Python: {cfg.python} (Python {py_info}; missing {", ".join(need)})', flush=True)
+            compute_missing = missing_core or [m for m in ('cortech', 'numba', 'nibabel') if m not in mods]
+            emit(f'[FAIL] Compute Python: {cfg.python} (Python {py_info}; missing {", ".join(compute_missing)})')
             failures += 1
         else:
+            compute_ready = True
             fem_note = (
                 'SimNIBS available (direct FEM & source-reception/2 enabled)'
                 if has_simnibs
                 else 'table-mode runtime (SimNIBS not installed; source-reception/2 disabled)'
             )
-            print(f'[ OK ] Compute Python: {cfg.python} (Python {py_info}; {fem_note})', flush=True)
+            emit(f'[ OK ] Compute Python: {cfg.python} (Python {py_info}; {fem_note})')
 
     data = inspect_data_readiness(root)
     if data.base_ready:
         count_note = f' ({data.base_present}/{data.base_total} files)' if data.base_total else ''
-        print(f'[ OK ] Base model data: ready{count_note}', flush=True)
+        emit(f'[ OK ] Base model data: ready{count_note}')
     else:
         count_note = f' ({data.base_present}/{data.base_total} files present)' if data.base_total else ''
-        print(f'[WARN] Base model data: missing{count_note}', flush=True)
-        print(model_data_install_hint(root, 'base'), flush=True)
+        emit(f'[WARN] Base model data: missing{count_note}')
+        emit(model_data_install_hint(root, 'base'))
         failures += 1
 
     if data.table_ready:
-        print('[ OK ] Scalp-node table: ready (coordinate evaluation without SimNIBS enabled)', flush=True)
+        emit('[ OK ] Scalp-node table: ready (coordinate evaluation without SimNIBS enabled)')
     else:
         table_use = ('optional with direct SimNIBS FEM; speeds up coordinate evaluation'
                      if ok_py and 'simnibs' in mods else 'needed to evaluate custom coordinates')
-        print(f'[INFO] Scalp-node table: not installed ({table_use}).', flush=True)
-        print(model_data_install_hint(root, 'scalp-node-table'), flush=True)
+        emit(f'[INFO] Scalp-node table: not installed ({table_use}).')
+        emit(model_data_install_hint(root, 'scalp-node-table'))
 
     if data.heads or data.scenarios:
-        print(f'[INFO] Optional data: {len(data.heads)} head package(s), {len(data.scenarios)} conductivity scenario(s)',
-              flush=True)
+        emit(f'[INFO] Optional data: {len(data.heads)} head package(s), {len(data.scenarios)} conductivity scenario(s)')
 
-    static_dir = os.path.abspath(args.static) if args.static else nodepath.join(root, 'webapp/dist/client')
-    if export_root(static_dir) is not None:
-        print(f'[ OK ] Web interface: ready ({static_dir})', flush=True)
+    static_arg = getattr(args, 'static', None)
+    static_dir = os.path.abspath(static_arg) if static_arg else nodepath.join(root, 'webapp/dist/client')
+    web_ready = export_root(static_dir) is not None
+    if web_ready:
+        emit(f'[ OK ] Web interface: ready ({static_dir})')
     else:
-        print(f'[WARN] Web interface: not built ({static_dir})', flush=True)
+        emit(f'[WARN] Web interface: not built ({static_dir})')
         if not is_installed:
-            print('       Run: (cd webapp && npm ci && npm run build)  or  python3 scripts/setup_local.py', flush=True)
+            emit('       Run: (cd webapp && npm ci && npm run build)  or  python3 scripts/setup_local.py')
         failures += 1
 
-    docs_dir = os.path.abspath(args.docs) if args.docs else nodepath.join(root, 'site')
-    if Path(docs_dir, 'index.html').is_file():
-        print(f'[ OK ] Local /docs/ site: built ({docs_dir})', flush=True)
+    docs_arg = getattr(args, 'docs', None)
+    docs_dir = os.path.abspath(docs_arg) if docs_arg else nodepath.join(root, 'site')
+    docs_ready = Path(docs_dir, 'index.html').is_file()
+    if docs_ready:
+        emit(f'[ OK ] Local /docs/ site: built ({docs_dir})')
     else:
-        print('[INFO] Local /docs/ site: not built locally (method links open online documentation)', flush=True)
+        emit('[INFO] Local /docs/ site: not built locally (method links open online documentation)')
 
-    if args.smoke:
+    # Read-only package store, computation cache, and workspace diagnostics.
+    from . import doctor_storage
+
+    pkg_store = doctor_storage.inspect_package_store(getattr(args, 'data_dir', None))
+    if pkg_store['error'] is not None:
+        emit(f"[FAIL] Package cache: {pkg_store['path']} — cannot read ({pkg_store['error']})")
+        failures += 1
+    else:
+        emit(
+            f"[INFO] Package cache: {pkg_store['package_count']} package(s), "
+            f"{doctor_storage.format_bytes(pkg_store['total_bytes'])} ({pkg_store['path']})"
+        )
+
+    rec_cache = doctor_storage.inspect_record_cache(root)
+    emit(
+        f"[INFO] Record cache: {rec_cache['total_records']} cached computation(s), "
+        f"{doctor_storage.format_bytes(rec_cache['total_bytes'])}"
+    )
+
+    ws_explicit = getattr(args, 'workspace', None)
+    ws_path, ws_source = doctor_storage.resolve_doctor_workspace(
+        os.getcwd(),
+        explicit=ws_explicit,
+        default_name=DEFAULT_WORKSPACE_NAME,
+    )
+    ws_info: Optional[dict[str, Any]] = None
+    if ws_path is None:
+        emit(f'[INFO] Workspace: none found in current directory or ~/{DEFAULT_WORKSPACE_NAME}')
+    else:
+        ws_info = doctor_storage.inspect_workspace_readonly(ws_path, source=ws_source)
+        if not ws_info['valid']:
+            emit(f"[FAIL] Workspace: {ws_info['path']} — {ws_info['error']}")
+            failures += 1
+        else:
+            rt = ws_info['runtime']
+            rt_note = f"server running (PID {rt['pid']}, port {rt['port']})" if rt['running'] else 'server stopped'
+            free_note = (
+                f", {doctor_storage.format_bytes(ws_info['disk_free_bytes'])} free"
+                if ws_info['disk_free_bytes'] is not None
+                else ''
+            )
+            emit(f"[ OK ] Workspace: {ws_info['path']} ({rt_note}{free_note})")
+            assets = ws_info['assets']
+            heads_info = assets['personal_heads']
+            heads_note = (
+                f"{heads_info['count']} head(s) ({heads_info['ready_count']} ready)"
+                if heads_info['count']
+                else '0 head(s)'
+            )
+            emit(
+                f"[INFO] Workspace assets: {assets['projects']['count']} project(s), "
+                f"{assets['studies']['count']} study/studies, {assets['sweeps']['count']} sweep(s), "
+                f"{heads_note}, {assets['electrode_annotations']['count']} annotation(s), "
+                f"{assets['record_labels']['count']} label(s) "
+                f"({doctor_storage.format_bytes(assets['total_bytes'])})"
+            )
+            q_info = ws_info['queue']
+            if q_info['needs_attention']:
+                parts_q = []
+                if q_info['blocked_pids']:
+                    parts_q.append(f"{len(q_info['blocked_pids'])} live worker group(s) ({', '.join(str(p) for p in q_info['blocked_pids'])})")
+                if q_info['unconfirmed_starting_count']:
+                    parts_q.append(f"{q_info['unconfirmed_starting_count']} unconfirmed starting")
+                if q_info['interrupted_count']:
+                    parts_q.append(f"{q_info['interrupted_count']} interrupted active task(s)")
+                emit(f"[WARN] Workspace queue: {q_info['task_count']} receipt(s); {', '.join(parts_q)}")
+                if q_info['clear_hint']:
+                    emit(f"       Recovery hint: {q_info['clear_hint']}")
+            elif q_info['present']:
+                sc = q_info['status_counts']
+                emit(
+                    f"[INFO] Workspace queue: {q_info['task_count']} receipt(s) "
+                    f"({sc['completed']} completed, {sc['queued'] + sc['running']} active, "
+                    f"{sc['failed'] + sc['timeout']} failed)"
+                )
+
+    smoke_requested = bool(getattr(args, 'smoke', False))
+    smoke_status = 'not_requested'
+    if smoke_requested:
         if failures:
-            print('[SKIP] Smoke calculation skipped until the items above are resolved.', flush=True)
-            return 1
-        print('Running reproducible smoke calculation (Examples 1, 2 & 4)...', flush=True)
-        rc = run_smoke_examples(root, include_cross_head=False, python=args.python)
-        if rc != 0:
-            print('[FAIL] Smoke calculation did not match examples/expected.json.', flush=True)
-            return 1
-        print('[ OK ] Smoke calculation: Examples 1, 2 & 4 matched examples/expected.json within 1e-6.', flush=True)
+            smoke_status = 'skipped'
+            emit('[SKIP] Smoke calculation skipped until the items above are resolved.')
+        else:
+            emit('Running reproducible smoke calculation (Examples 1, 2 & 4)...')
+            if json_mode:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                    rc = run_smoke_examples(root, include_cross_head=False, python=getattr(args, 'python', None))
+            else:
+                rc = run_smoke_examples(root, include_cross_head=False, python=getattr(args, 'python', None))
+            if rc != 0:
+                smoke_status = 'failed'
+                failures += 1
+                emit('[FAIL] Smoke calculation did not match examples/expected.json.')
+            else:
+                smoke_status = 'passed'
+                emit('[ OK ] Smoke calculation: Examples 1, 2 & 4 matched examples/expected.json within 1e-6.')
+
+    exit_code = 0 if failures == 0 else 1
+    if json_mode:
+        report = {
+            'schema': DOCTOR_SCHEMA,
+            'ok': exit_code == 0,
+            'exit_code': exit_code,
+            'failures': failures,
+            'scientific_root': {
+                'path': root,
+                'form': 'installed' if is_installed else 'source',
+                'writable': problem is None,
+                'error': problem,
+            },
+            'service_packages': {
+                'ready': len(missing_service) == 0,
+                'missing': missing_service,
+            },
+            'compute_python': {
+                'executable': cfg.python,
+                'probed': ok_py,
+                'version': py_info if ok_py else None,
+                'error': None if ok_py else py_info,
+                'ready': compute_ready,
+                'modules': sorted(mods),
+                'missing': compute_missing,
+                'direct_fem': has_simnibs,
+                'table_runtime': has_table_stack,
+            },
+            'model_data': {
+                'base_ready': data.base_ready,
+                'base_present': data.base_present,
+                'base_total': data.base_total,
+                'table_ready': data.table_ready,
+                'heads': list(data.heads),
+                'scenarios': list(data.scenarios),
+            },
+            'web_interface': {
+                'path': static_dir,
+                'ready': web_ready,
+            },
+            'docs_site': {
+                'path': docs_dir,
+                'ready': docs_ready,
+            },
+            'package_store': pkg_store,
+            'record_cache': rec_cache,
+            'workspace': ws_info,
+            'smoke': {
+                'requested': smoke_requested,
+                'status': smoke_status,
+            },
+        }
+        print(jsjson.stringify(report, indent=2), flush=True)
+        return exit_code
 
     if failures == 0:
         executable = 'eeglayoutlab' if is_installed else '.venv/bin/eeglayoutlab'

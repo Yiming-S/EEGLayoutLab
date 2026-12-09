@@ -99,11 +99,17 @@ export function sweepCapacityVerdictCode(capacity: CapacityAnswer | null | undef
 }
 
 /**
- * Saved library record key for a run: strictly null when cut by the wall-clock time limit
- * (`deadline_reached`), since cut runs are never written to the result library.
+ * Saved library record key for a run: non-null only for finished runs (`completed` or `no_layout`)
+ * that were not cut by the wall-clock time limit (`deadline_reached`). Planned, running, failed,
+ * cancelled, or capacity-refused runs carry pre-computed request hashes that are not in the library.
  */
 export function sweepSavedRecordKey(run: Pick<SweepRun, 'status' | 'key' | 'summary' | 'message'>): string | null {
-  return run.key && /^[a-f0-9]{64}$/.test(run.key) && !runDeadline(run) ? run.key : null;
+  return (run.status === 'completed' || run.status === 'no_layout') &&
+    run.key &&
+    /^[a-f0-9]{64}$/.test(run.key) &&
+    !runDeadline(run)
+    ? run.key
+    : null;
 }
 
 function countsFromRuns(runs: readonly SweepRun[]): SweepCounts {

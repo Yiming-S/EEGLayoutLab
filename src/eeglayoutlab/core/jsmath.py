@@ -22,7 +22,7 @@ from ..schemas.jsjson import JS_TRIM, js_trim, number_to_string
 
 __all__ = [
     'JS_WHITESPACE_RE', 'ASCII_DIGITS_RE', 'js_number', 'to_fixed', 'to_precision', 'fixed_2',
-    'atan2', 'acos', 'sin', 'cos', 'graphemes',
+    'atan2', 'acos', 'sin', 'cos', 'exp', 'graphemes',
 ]
 
 # JavaScript \s (WhiteSpace + LineTerminator) and \d (ASCII digits only).
@@ -34,10 +34,55 @@ _JS_DECIMAL_RE = re.compile(r'^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?
 _JS_HEX_RE = re.compile(r'^0[xX][0-9a-fA-F]+$')
 _JS_BIN_RE = re.compile(r'^0[bB][01]+$')
 _JS_OCT_RE = re.compile(r'^0[oO][0-7]+$')
+_ARRAY_JOIN_END = object()
+
+
+def _is_js_undefined(value: object) -> bool:
+    return type(value).__name__ == '_Undefined' and repr(value) == 'undefined'
+
+
+def _js_item_to_string(value: object) -> str:
+    if isinstance(value, str):
+        return value
+    if value is True:
+        return 'true'
+    if value is False:
+        return 'false'
+    if value is None:
+        return 'null'
+    if _is_js_undefined(value):
+        return 'undefined'
+    if isinstance(value, (int, float)):
+        num = float(value)
+        if math.isnan(num):
+            return 'NaN'
+        if math.isinf(num):
+            return 'Infinity' if num > 0 else '-Infinity'
+        return number_to_string(num)
+    return '[object Object]'
+
+
+def _js_array_to_string(items: list[object] | tuple[object, ...]) -> str:
+    """ECMA-262 ``Array.prototype.toString()`` (iterative ``join(',')`` without Python recursion limit)."""
+    parts: list[str] = []
+    stack = [iter(items)]
+    while stack:
+        item = next(stack[-1], _ARRAY_JOIN_END)
+        if item is _ARRAY_JOIN_END:
+            stack.pop()
+        elif isinstance(item, (list, tuple)) and item:
+            stack.append(iter(item))
+        elif isinstance(item, (list, tuple)) or item is None or _is_js_undefined(item):
+            parts.append('')
+        else:
+            parts.append(_js_item_to_string(item))
+    return ','.join(parts)
 
 
 def js_number(value: object) -> float:
-    """ECMA-262 ``Number(value)`` for numbers, booleans, ``None`` and strings."""
+    """ECMA-262 ``Number(value)`` for numbers, booleans, ``None``, ``UNDEFINED``, arrays and strings."""
+    if _is_js_undefined(value):
+        return math.nan
     if isinstance(value, bool):
         return 1.0 if value else 0.0
     if value is None:
@@ -47,6 +92,8 @@ def js_number(value: object) -> float:
             return float(value)
         except OverflowError:
             return math.inf if value > 0 else -math.inf
+    if isinstance(value, (list, tuple)):
+        value = _js_array_to_string(value)
     if not isinstance(value, str):
         return math.nan
     s = js_trim(value)
@@ -522,6 +569,70 @@ def cos(x: float) -> float:
     if q == 2:
         return -_kernel_cos(y0, y1)
     return _kernel_sin(y0, y1, 1)
+
+
+# FDLIBM __ieee754_exp (V8 src/base/ieee754.cc)
+_EXP_HALF = (0.5, -0.5)
+_EXP_TWOM1000 = 9.33263618503218878990e-302
+_EXP_O_THRESHOLD = 7.09782712893383973096e+02
+_EXP_U_THRESHOLD = -7.45133219101941108420e+02
+_EXP_LN2HI = (6.93147180369123816490e-01, -6.93147180369123816490e-01)
+_EXP_LN2LO = (1.90821492927058770002e-10, -1.90821492927058770002e-10)
+_EXP_INVLN2 = 1.44269504088896338700e+00
+_EXP_P1 = 1.66666666666666019037e-01
+_EXP_P2 = -2.77777777770155933842e-03
+_EXP_P3 = 6.61375632143793436117e-05
+_EXP_P4 = -1.65339022054652515390e-06
+_EXP_P5 = 4.13813679705723846039e-08
+
+
+def exp(x: float) -> float:
+    """V8 ``Math.exp(x)`` (FDLIBM ``__ieee754_exp``)."""
+    x = float(x)
+    hx_u, lx = _words(x)
+    xsb = (hx_u >> 31) & 1
+    hx = hx_u & 0x7FFFFFFF
+
+    if hx >= 0x40862E42:  # |x| >= 709.78...
+        if hx >= 0x7FF00000:
+            if ((hx & 0xFFFFF) | lx) != 0:
+                return x + x
+            return 0.0 if xsb != 0 else x
+        if x > _EXP_O_THRESHOLD:
+            return math.inf
+        if x < _EXP_U_THRESHOLD:
+            return 0.0
+
+    if hx > 0x3FD62E42:  # |x| > 0.5 * ln2
+        if hx < 0x3FF0A2B2:  # |x| < 1.5 * ln2
+            # V8 returns the constant E here: the reduction below gets the last bit of exp(1) wrong.
+            if x == 1.0:
+                return 2.718281828459045
+            hi = x - _EXP_LN2HI[xsb]
+            lo = _EXP_LN2LO[xsb]
+            k = 1 - xsb - xsb
+        else:
+            k = int(_EXP_INVLN2 * x + _EXP_HALF[xsb])
+            t = float(k)
+            hi = x - t * _EXP_LN2HI[0]
+            lo = t * _EXP_LN2LO[0]
+        x = hi - lo
+    elif hx < 0x3E300000:  # |x| < 2^-28
+        return 1.0 + x
+    else:
+        k = 0
+        hi = 0.0
+        lo = 0.0
+
+    t = x * x
+    c = x - t * (_EXP_P1 + t * (_EXP_P2 + t * (_EXP_P3 + t * (_EXP_P4 + t * _EXP_P5))))
+    if k == 0:
+        return 1.0 - ((x * c) / (c - 2.0) - x)
+    y = 1.0 - ((lo - (x * c) / (2.0 - c)) - hi)
+    hy_u, ly = _words(y)
+    if k >= -1021:
+        return _from_words((hy_u + (k << 20)) & 0xFFFFFFFF, ly)
+    return _from_words((hy_u + ((k + 1000) << 20)) & 0xFFFFFFFF, ly) * _EXP_TWOM1000
 
 
 # --- UAX #29 Extended Grapheme Clusters ---------------------------------------

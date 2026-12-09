@@ -147,6 +147,18 @@ function scadString(text: string): string {
 const fmtCoord = (p: Point, digits = 3): string =>
   `[${p[0].toFixed(digits)}, ${p[1].toFixed(digits)}, ${p[2].toFixed(digits)}]`;
 
+export const BUILT_IN_HARDWARE_DESIGN_NAMES = new Set([
+  '当前电极布局',
+  '12导前额+双耳周头戴参考示例',
+  '研究草稿布局',
+]);
+
+function localizeHardwareDesignName(designName: string, locale: Locale): string {
+  return BUILT_IN_HARDWARE_DESIGN_NAMES.has(designName)
+    ? translateText(designName, locale)
+    : designName;
+}
+
 /**
  * Generates a self-contained, OpenSCAD Customizer-compatible parametric 3D sensor mounting jig script (.scad).
  * - Preserves full parameter provenance (`parameter_source`, group sources, `changed_values`, all 21 parameters).
@@ -155,7 +167,10 @@ const fmtCoord = (p: Point, digits = 3): string =>
  * - Marks the translucent 3-axis cranial reference ellipsoid and S-to-L travel spans with `%` so F5 shows them
  *   as fit verification context while F6 CGAL/Manifold STL export outputs only the physical jig bosses.
  */
-export function exportHardwareOpenScad(report: HardwareSizingReport): string {
+export function exportHardwareOpenScad(
+  report: HardwareSizingReport,
+  locale: Locale = 'zh-CN',
+): string {
   const record = hardwareParameterRecord(report);
   const changedText = record.changed_values.length ? record.changed_values.join('|') : 'none';
   const defaultShell = 'M';
@@ -189,6 +204,7 @@ export function exportHardwareOpenScad(report: HardwareSizingReport): string {
   }
 
   const { origin, ex, ey, ez } = ERNIE_CRANIAL_FRAME;
+  const localizedDesign = localizeHardwareDesignName(report.designName, locale);
 
   const electrodeRows = report.electrodes.map((e) => {
     const frame = electrodeLocalFrame(e, report);
@@ -204,7 +220,7 @@ export function exportHardwareOpenScad(report: HardwareSizingReport): string {
     [
       '// EEG Layout Lab - Parametric Wearable Sensor Mounting Jig (.scad)',
       `// schema=${HARDWARE_SIZING_SCHEMA}`,
-      `// design=${scadCommentText(report.designName)}; sizing_mode=${report.sizingMode}; electrode_count=${report.electrodeCount}; region_count=${report.regionCount}; unit=mm`,
+      `// design=${scadCommentText(localizedDesign)}; sizing_mode=${report.sizingMode}; electrode_count=${report.electrodeCount}; region_count=${report.regionCount}; unit=mm`,
       `// parameter_source=${record.source}; mount_limits_source=${record.sources.mount_limits}; sizes_source=${record.sources.sizes}; three_size_tier_factor_source=${record.sources.three_size_tier_factor}`,
       `// changed_values=${changedText}`,
       provenanceNotice,
@@ -259,9 +275,17 @@ export function exportHardwareOpenScad(report: HardwareSizingReport): string {
       '',
       'module boss_label_tag(label_text, outer_r, z_pos) {',
       '  if (show_labels && len(label_text) > 0) {',
-      '    translate([0, outer_r + 1.2, z_pos])',
-      '      linear_extrude(height = label_height_mm)',
-      '        text(label_text, size = 2.6, halign = "center", valign = "bottom", font = "Liberation Sans:style=Bold");',
+      '    tag_w = max(4.4, len(label_text) * 2.2 + 1.2);',
+      '    translate([0, 0, z_pos]) {',
+      '      hull() {',
+      '        cylinder(h = 1.0, r = outer_r + 0.4);',
+      '        translate([-tag_w / 2, outer_r + 0.4, 0])',
+      '          cube([tag_w, 3.6, 1.0]);',
+      '      }',
+      '      translate([0, outer_r + 0.6, 0.95])',
+      '        linear_extrude(height = label_height_mm + 0.05)',
+      '          text(label_text, size = 2.6, halign = "center", valign = "bottom", font = "Liberation Sans:style=Bold");',
+      '    }',
       '  }',
       '}',
       '',
@@ -406,8 +430,13 @@ function boxesOverlap(a: Box2D, b: Box2D): boolean {
  * Builds a standalone publication-grade S/M/L top-view dispersion and outward plunger normal SVG figure
  * (pure hex palette, `#ffffff` background, zero CSS variables, compatible with `svgToPng(svg, 3)`).
  */
-export function hardwareSizingFigureSvg(report: HardwareSizingReport, locale: Locale): string {
+export function hardwareSizingFigureSvg(
+  report: HardwareSizingReport,
+  locale: Locale,
+  options: { showLabels?: boolean } = {},
+): string {
   const tr = (text: string) => translateText(text, locale);
+  const showLabels = options.showLabels ?? true;
   const WIDTH = 680;
 
   const heading = tr('S / M / L 传感器散布包络与顶针法向俯视图');
@@ -425,8 +454,9 @@ export function hardwareSizingFigureSvg(report: HardwareSizingReport, locale: Lo
     `${tr('全尺码最小电极间距')} ${report.summary.worstMinSpacingMm.toFixed(2)} mm`,
   ].join(' · ');
 
+  const designLabel = localizeHardwareDesignName(report.designName, locale);
   const subtitleLines = [
-    ...wrap(`${tr(report.designName)} · ${modeLabel} · ${countText}`, 12, WIDTH - 64),
+    ...wrap(`${designLabel} · ${modeLabel} · ${countText}`, 12, WIDTH - 64),
     ...wrap(`${sourceLabel} · ${toleranceText}`, 11.5, WIDTH - 64),
   ];
 
@@ -532,6 +562,7 @@ export function hardwareSizingFigureSvg(report: HardwareSizingReport, locale: Lo
     const [mx, my] = toSvg(m2);
     return { x0: mx - 6.5, y0: my - 6.5, x1: mx + 6.5, y1: my + 6.5 };
   });
+  const omittedLabels: string[] = [];
 
   const electrodeNodes = projectedElectrodes.map(({ spec, s2, m2, l2, tip2 }) => {
     const [sx, sy] = toSvg(s2);
@@ -539,29 +570,35 @@ export function hardwareSizingFigureSvg(report: HardwareSizingReport, locale: Lo
     const [lx, ly] = toSvg(l2);
     const [nx, ny] = toSvg(tip2);
 
-    const labelWidth = Math.max(14, advance(spec.name) * 8.8);
-    const labelHeight = 9.5;
-    const candidateOffsets: Array<{ dx: number; dy: number; anchor: 'middle' | 'start' | 'end' }> = [
-      { dx: 0, dy: 14, anchor: 'middle' },
-      { dx: 0, dy: -9, anchor: 'middle' },
-      { dx: 9, dy: 3, anchor: 'start' },
-      { dx: -9, dy: 3, anchor: 'end' },
-    ];
-
+    const nameText = String(spec.name);
     let labelSvg = '';
-    for (const cand of candidateOffsets) {
-      const tx = mx + cand.dx;
-      const ty = my + cand.dy;
-      const box: Box2D =
-        cand.anchor === 'middle'
-          ? { x0: tx - labelWidth / 2, y0: ty - labelHeight, x1: tx + labelWidth / 2, y1: ty + 1.5 }
-          : cand.anchor === 'start'
-            ? { x0: tx, y0: ty - labelHeight, x1: tx + labelWidth, y1: ty + 1.5 }
-            : { x0: tx - labelWidth, y0: ty - labelHeight, x1: tx, y1: ty + 1.5 };
-      if (!occupiedBoxes.some((other) => boxesOverlap(box, other))) {
-        occupiedBoxes.push(box);
-        labelSvg = `<text x="${fixed(tx)}" y="${fixed(ty)}" text-anchor="${cand.anchor}" font-size="8.8" fill="${FIGURE_INK.secondary}">${escape(spec.name)}</text>`;
-        break;
+    if (showLabels && nameText.length > 0) {
+      const labelWidth = Math.max(14, advance(nameText) * 8.8);
+      const labelHeight = 9.5;
+      const candidateOffsets: Array<{ dx: number; dy: number; anchor: 'middle' | 'start' | 'end' }> = [
+        { dx: 0, dy: 14, anchor: 'middle' },
+        { dx: 0, dy: -9, anchor: 'middle' },
+        { dx: 9, dy: 3, anchor: 'start' },
+        { dx: -9, dy: 3, anchor: 'end' },
+      ];
+
+      for (const cand of candidateOffsets) {
+        const tx = mx + cand.dx;
+        const ty = my + cand.dy;
+        const box: Box2D =
+          cand.anchor === 'middle'
+            ? { x0: tx - labelWidth / 2, y0: ty - labelHeight, x1: tx + labelWidth / 2, y1: ty + 1.5 }
+            : cand.anchor === 'start'
+              ? { x0: tx, y0: ty - labelHeight, x1: tx + labelWidth, y1: ty + 1.5 }
+              : { x0: tx - labelWidth, y0: ty - labelHeight, x1: tx, y1: ty + 1.5 };
+        if (!occupiedBoxes.some((other) => boxesOverlap(box, other))) {
+          occupiedBoxes.push(box);
+          labelSvg = `<text x="${fixed(tx)}" y="${fixed(ty)}" text-anchor="${cand.anchor}" font-size="8.8" fill="${FIGURE_INK.secondary}">${escape(nameText)}</text>`;
+          break;
+        }
+      }
+      if (!labelSvg) {
+        omittedLabels.push(nameText);
       }
     }
 
@@ -571,7 +608,7 @@ export function hardwareSizingFigureSvg(report: HardwareSizingReport, locale: Lo
         : spec.mountType === 'spring_plunger'
           ? tr('弹性顶针/硅胶悬臂')
           : tr('分档滑槽/可调悬臂');
-    const tooltip = `${spec.name}: M(${spec.coordsBySizeMm.M.map((v) => v.toFixed(1)).join(', ')}) mm · ${tr('行程')} ${spec.radialStrokeMm.toFixed(2)} mm · ${tr('漂移')} ${spec.tangentialDriftMm.toFixed(2)} mm · ${mountShort}`;
+    const tooltip = `${nameText}: M(${spec.coordsBySizeMm.M.map((v) => v.toFixed(1)).join(', ')}) mm · ${tr('行程')} ${spec.radialStrokeMm.toFixed(2)} mm · ${tr('漂移')} ${spec.tangentialDriftMm.toFixed(2)} mm · ${mountShort}`;
 
     return (
       `<g><title>${escape(tooltip)}</title>` +
@@ -652,6 +689,13 @@ export function hardwareSizingFigureSvg(report: HardwareSizingReport, locale: Lo
   const captionLines = [
     ...wrap(tr('俯视解剖平面（鼻尖 Nz 朝上，左耳 LPA 居左，右耳 RPA 居右；单位 mm）。'), 10, WIDTH - 64),
     ...wrap(tr('标记形状与颜色区分推荐安装结构；线段连接各通道 S 至 L 尺码坐标并绘出 M 中码外法向顶针轴。'), 10, WIDTH - 64),
+    ...(omittedLabels.length > 0
+      ? wrap(
+          tr(`为避免重叠已省略局部拥挤标签（${omittedLabels.length}）：${omittedLabels.join(', ')}。`),
+          10,
+          WIDTH - 64,
+        )
+      : []),
     ...wrap(sizeSpecLine, 10, WIDTH - 64),
   ];
 

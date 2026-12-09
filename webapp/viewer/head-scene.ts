@@ -11,6 +11,7 @@ import {
 } from '../lib/source-regions.ts';
 import type { HoverTarget, LayoutOptions, ViewName } from './types.ts';
 import { createContactsLayer } from './contacts.ts';
+import { createHelperLayer, type NearestSpacingSummary } from './helper-layer.ts';
 import { createSourceLayer } from './source-layer.ts';
 import { createSceneLifetime, releaseGroup } from './resources.ts';
 
@@ -140,6 +141,9 @@ export function createHeadScene(
       invalidate(),
     );
     const sourceLayer = createSourceLayer(scene);
+    const helperLayer = createHelperLayer(scene, scalpGeometry, canvas, () =>
+      invalidate(),
+    );
     let selectElectrode: ((index: number) => void) | undefined;
     let selectSource: ((index: number) => void) | undefined;
     let hoverListener: ((target: HoverTarget | null) => void) | undefined;
@@ -151,10 +155,40 @@ export function createHeadScene(
       hoverListener?.(next);
     };
     let editor: LayoutOptions['editor'];
+    const syncHelperPoints = () => {
+      const recorded = contactsLayer.recordedLayout;
+      if (recorded) {
+        const activeXyz: XYZ[] = [];
+        const activeLabels: string[] = [];
+        recorded.xyzMm.forEach((xyz, i) => {
+          if (editor && !editor.active[i]) return;
+          activeXyz.push(xyz);
+          const label =
+            (contactsLayer.contacts[i]?.userData.channelName as
+              | string
+              | undefined) ?? `E${i + 1}`;
+          activeLabels.push(label);
+        });
+        helperLayer.setPoints(activeXyz, activeLabels);
+        return;
+      }
+      const schematicXyz: XYZ[] = [];
+      const schematicLabels: string[] = [];
+      contactsLayer.schematicContacts.forEach((contact, i) => {
+        const xyz = contact.userData.surfaceXyzMm as XYZ | undefined;
+        if (!xyz) return;
+        schematicXyz.push(xyz);
+        schematicLabels.push(
+          (contact.userData.schematicLabel as string | undefined) ?? `E${i + 1}`,
+        );
+      });
+      helperLayer.setPoints(schematicXyz, schematicLabels);
+    };
     const setLayout = (options: LayoutOptions) => {
       emitHover(null);
       sourceLayer.setLayout(options);
       contactsLayer.setLayout(options);
+      syncHelperPoints();
     };
     let fitDistance = 6,
       initialized = false;
@@ -651,6 +685,17 @@ export function createHeadScene(
         hoverListener = listener;
         if (!listener) hoveredKey = '';
       },
+      setSpacingListener(
+        listener: ((summary: NearestSpacingSummary | null) => void) | undefined,
+      ) {
+        helperLayer.setSpacingListener(listener);
+      },
+      getSpacingSummary() {
+        return helperLayer.spacingSummary;
+      },
+      setAnatomicalGuides: (value: boolean) =>
+        helperLayer.setAnatomicalGuides(value),
+      setSpacingGuides: (value: boolean) => helperLayer.setSpacingGuides(value),
       capturePng(): Promise<Blob> {
         return new Promise((resolve, reject) => {
           renderFrame(true);
@@ -669,6 +714,7 @@ export function createHeadScene(
       setEditor(value: LayoutOptions['editor']) {
         editor = value;
         contactsLayer.setEditor(value);
+        syncHelperPoints();
       },
       setSignals(
         options: Pick<

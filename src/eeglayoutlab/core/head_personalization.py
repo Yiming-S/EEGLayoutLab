@@ -52,6 +52,27 @@ def _is_finite_num(value: Any) -> bool:
     return jsjson.is_number(value) and math.isfinite(float(value))
 
 
+def _js_to_string(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if value is True:
+        return 'true'
+    if value is False:
+        return 'false'
+    if value is None:
+        return 'null'
+    if type(value).__name__ == '_Undefined' and repr(value) == 'undefined':
+        return 'undefined'
+    if jsjson.is_number(value):
+        num = float(value)
+        if math.isnan(num):
+            return 'NaN'
+        if math.isinf(num):
+            return 'Infinity' if num > 0 else '-Infinity'
+        return jsjson.number_to_string(num)
+    return str(value)
+
+
 def _point3(raw: Any, message: str = '坐标必须是有限的三维数值') -> Point3:
     if not isinstance(raw, (list, tuple)) or len(raw) != 3 or not all(_is_finite_num(v) for v in raw):
         raise ValueError(message)
@@ -326,7 +347,7 @@ def calibrate_from_photo_landmarks(
     front: Mapping[str, Any],
     side: Mapping[str, Any],
     circumference_mm: float,
-    label: str = '头型照片标定个体',
+    label: Optional[str] = '头型照片标定个体',
     *,
     root: Optional[str] = None,
 ) -> dict[str, Any]:
@@ -371,9 +392,10 @@ def calibrate_from_photo_landmarks(
     if not (104.0 <= raw_height_mm <= 152.0):
         raise ValueError(f'解算颅顶高度 {to_fixed(raw_height_mm, 0)} mm 超出成人范围 104–152 mm，请检查标志点位置')
 
+    lbl = '头型照片标定个体' if label is None else _js_to_string(label)
     return {
         'id': 'photo_calibrated',
-        'label': str(label),
+        'label': lbl,
         'circumference_mm': js_number(to_fixed(float(circumference_mm), 1)),
         'cephalic_index': js_number(to_fixed(raw_ci, 1)),
         'vertex_height_mm': js_number(to_fixed(raw_height_mm, 1)),
@@ -403,9 +425,11 @@ def _normalize_profile(profile: Mapping[str, Any]) -> dict[str, Any]:
     vh = _pick_field(profile, 'vertex_height_mm', 'vertexHeightMm')
     if not (_is_finite_num(circ) and _is_finite_num(ci) and _is_finite_num(vh)):
         raise ValueError('个体头围、CI与颅顶高度须为有限数值')
+    raw_id = profile.get('id')
+    raw_label = profile.get('label')
     return {
-        'id': str(profile.get('id', 'subject')),
-        'label': str(profile.get('label', '个体头型')),
+        'id': 'subject' if raw_id is None else _js_to_string(raw_id),
+        'label': '个体头型' if raw_label is None else _js_to_string(raw_label),
         'circumference_mm': float(circ),
         'cephalic_index': float(ci),
         'vertex_height_mm': float(vh),
@@ -414,10 +438,10 @@ def _normalize_profile(profile: Mapping[str, Any]) -> dict[str, Any]:
 
 def morph_layout_to_subject(
     template_xyz_mm: Sequence[Sequence[float]],
-    region_indices: Sequence[int],
+    region_indices: Sequence[Any],
     profile: Mapping[str, Any],
-    electrode_names: Optional[Sequence[str]] = None,
-    min_spacing_mm: float = 4.0,
+    electrode_names: Optional[Sequence[Any]] = None,
+    min_spacing_mm: Optional[float] = 4.0,
     *,
     root: Optional[str] = None,
 ) -> dict[str, Any]:
@@ -472,12 +496,12 @@ def morph_layout_to_subject(
             max_shift = shift_mm
         subject_points.append(subject_mm)
 
-        name = (
-            str(electrode_names[i])
+        name: Any = (
+            electrode_names[i]
             if electrode_names is not None and i < len(electrode_names) and electrode_names[i] is not None
             else f'E{i + 1}'
         )
-        region = int(region_indices[i]) if i < len(region_indices) and region_indices[i] is not None else 0
+        region: Any = region_indices[i] if i < len(region_indices) and region_indices[i] is not None else 0
         rows.append({
             'index': i,
             'name': name,
@@ -490,7 +514,7 @@ def morph_layout_to_subject(
 
     template_min_spacing_mm = _min_pairwise_distance(pts)
     subject_min_spacing_mm = _min_pairwise_distance(subject_points)
-    req_spacing = float(min_spacing_mm)
+    req_spacing = 4.0 if min_spacing_mm is None else float(js_number(min_spacing_mm))
 
     return {
         'profile': prof,
@@ -512,18 +536,15 @@ def morph_layout_to_subject(
     }
 
 
-def _csv_cell(value: str | int | float) -> str:
-    cell = jsjson.number_to_string(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+def _csv_cell(value: Any) -> str:
+    cell = _js_to_string(value)
     if any(ch in cell for ch in '",\r\n') or jsjson.js_trim(cell) != cell:
         return '"' + cell.replace('"', '""') + '"'
     return cell
 
 
 def _sanitize_comment(text: str) -> str:
-    out = []
-    for ch in text:
-        out.append(' ' if ch in '\r\n;' else ch)
-    return ''.join(out)
+    return ''.join(' ' if ch in '\r\n;' else ch for ch in text)
 
 
 def export_personalized_montage_csv(result: Mapping[str, Any]) -> str:
@@ -543,8 +564,8 @@ def export_personalized_montage_csv(result: Mapping[str, Any]) -> str:
         tpl_mm = _pick_field(r, 'template_mm', 'templateMm')
         shift = _pick_field(r, 'shift_mm', 'shiftMm')
         cells = [
-            _csv_cell(str(r['name'])),
-            _csv_cell(int(r['region'])),
+            _csv_cell(r['name']),
+            _csv_cell(r['region']),
             _csv_cell(to_fixed(float(sub_mm[0]), 3)),
             _csv_cell(to_fixed(float(sub_mm[1]), 3)),
             _csv_cell(to_fixed(float(sub_mm[2]), 3)),
@@ -559,7 +580,7 @@ def export_personalized_montage_csv(result: Mapping[str, Any]) -> str:
 
 def export_personalized_montage_json(
     result: Mapping[str, Any],
-    base_name: str = 'personalized-layout',
+    base_name: Optional[str] = 'personalized-layout',
 ) -> str:
     """``exportPersonalizedMontageJson`` byte-identical JSON writer."""
     prof = _normalize_profile(result['profile'])
@@ -571,11 +592,12 @@ def export_personalized_montage_json(
     mean_shift = float(_pick_field(result, 'mean_shift_mm', 'meanShiftMm'))
     max_shift = float(_pick_field(result, 'max_shift_mm', 'maxShiftMm'))
     spacing_safe = bool(_pick_field(result, 'spacing_safe', 'spacingSafe'))
-    ceph_class = str(_pick_field(result, 'cephalic_class', 'cephalicClass'))
+    ceph_class = _js_to_string(_pick_field(result, 'cephalic_class', 'cephalicClass'))
+    resolved_base = 'personalized-layout' if base_name is None else _js_to_string(base_name)
 
     doc = {
         'schema': PERSONALIZED_MONTAGE_SCHEMA,
-        'name': f"{base_name} ({prof['label']})",
+        'name': f"{resolved_base} ({prof['label']})",
         'coordinate_system': 'subject_anatomical_mm',
         'unit': 'mm',
         'subject_profile': {
@@ -602,8 +624,8 @@ def export_personalized_montage_json(
             'spacing_safe': spacing_safe,
             'spacing_safe_4mm': subj_min >= 4.0 - 1e-6,
         },
-        'electrode_names': [str(r['name']) for r in rows],
-        'region_indices': [int(r['region']) for r in rows],
+        'electrode_names': [r['name'] for r in rows],
+        'region_indices': [r['region'] for r in rows],
         'xyz_mm': [list(_pick_field(r, 'subject_mm', 'subjectMm')) for r in rows],
         'template_ernie_xyz_mm': [list(_pick_field(r, 'template_mm', 'templateMm')) for r in rows],
     }

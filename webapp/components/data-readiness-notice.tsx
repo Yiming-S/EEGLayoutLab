@@ -129,7 +129,7 @@ function modelDataInstall(status: DataStatus | null, target: string) {
       ? !EXAMPLE_PACKAGES.every((pkg) => downloadable.includes(pkg))
       : !downloadable.includes(target);
   const mirror = needsMirror ? ' --from "/path/to/model-mirror"' : '';
-  const compose = fromSource ? ' --compose' : '';
+  const compose = status?.installed_form ? '' : ' --compose';
   return { command: `${executable} data install ${target}${mirror}${compose}`, needsMirror };
 }
 

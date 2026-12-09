@@ -195,9 +195,12 @@ export function exportParetoCsv(options: {
     `reference_records=${references.length}`,
   ].join('; ')}`;
 
-  const objectiveHeaders = analysis.objectives.flatMap((o) =>
-    hasMergedSeeds ? [o.id, `${o.id}_min`, `${o.id}_max`] : [o.id],
-  );
+  const objectiveColId = (id: ObjectiveId) =>
+    id === 'electrode_count' ? 'objective_electrode_count' : id;
+  const objectiveHeaders = analysis.objectives.flatMap((o) => {
+    const col = objectiveColId(o.id);
+    return hasMergedSeeds ? [col, `${col}_min`, `${col}_max`] : [col];
+  });
   const header = [
     'rank',
     'dominated_by',
@@ -394,17 +397,23 @@ export function paretoFigureSvg(options: {
 }): string {
   const { groupKey, entries, objectives, axes, showReference, title, locale } = options;
   const tr = (text: string) => translateText(text, locale);
-  const { points, analysis } = paretoGroupPoints(entries, objectives);
+  const { analysis } = paretoGroupPoints(entries, objectives);
+  if (!analysis || !analysis.rows.length) {
+    throw new Error('请至少选择一个目标。');
+  }
   const x = PARETO_OBJECTIVES.find((o) => o.id === axes[0])!;
   const y = PARETO_OBJECTIVES.find((o) => o.id === axes[1])!;
   const at = (p: ParetoPoint, id: ObjectiveId) => p.values[id] as number;
-  const plotted = points.filter((p) => Number.isFinite(p.values[x.id]) && Number.isFinite(p.values[y.id]));
+  const rankedPoints = analysis.rows.map((row) => row.item);
+  const plotted = rankedPoints.filter(
+    (p) => Number.isFinite(p.values[x.id]) && Number.isFinite(p.values[y.id]),
+  );
   if (!plotted.length) {
     throw new Error('当前条件下没有同时具有这两项目标的记录。');
   }
 
   const firstId = (p: ParetoPoint) => p.items[0].id;
-  const rankOf = new Map(analysis?.rows.map((row) => [firstId(row.item), row.rank]) ?? []);
+  const rankOf = new Map(analysis.rows.map((row) => [firstId(row.item), row.rank]));
   const xReference = showReference ? paretoReferenceValue(x.id) : null;
   const yReference = showReference ? paretoReferenceValue(y.id) : null;
 
@@ -417,22 +426,40 @@ export function paretoFigureSvg(options: {
   const [x0, x1] = [xAxis.ticks[0], xAxis.ticks[xAxis.ticks.length - 1]];
   const [y0, y1] = [yAxis.ticks[0], yAxis.ticks[yAxis.ticks.length - 1]];
 
-  const WIDTH = 680;
-  const LEFT = 78;
-  const RIGHT = 648;
+  const xAxisTitle = tr(x.label) + (x.direction === 'min' ? tr('（越小越好）') : '');
+  const yAxisTitle = tr(y.label) + (y.direction === 'min' ? tr('（越小越好）') : '');
   const PLOT_HEIGHT = 290;
+  const yTitleLines = wrap(yAxisTitle, 11.5, PLOT_HEIGHT - 16);
+  const WIDTH = 680;
+  const LEFT = yTitleLines.length > 1 ? 92 : 78;
+  const RIGHT = 648;
+  const xTitleLines = wrap(xAxisTitle, 11.5, RIGHT - LEFT);
 
   const heading = tr('多目标比较（Pareto前沿）');
   const condText = paretoConditionLabels(groupKey, locale).join(' · ');
-  const frontCount = analysis?.rows.filter((r) => r.rank === 1).length ?? 0;
-  const totalRecords = points.reduce((sum, p) => sum + p.items.length, 0);
-  const mergedAny = points.some((p) => p.items.length > 1);
+  const frontCount = analysis.rows.filter((r) => r.rank === 1).length;
+  const totalRecords = rankedPoints.reduce((sum, p) => sum + p.items.length, 0);
+  const mergedAny = rankedPoints.some((p) => p.items.length > 1);
   const countSummary = tr(
     mergedAny
-      ? `${points.length}个点（${totalRecords}条记录）参与比较，${frontCount}个位于Pareto前沿。`
-      : `${points.length}条记录参与比较，${frontCount}条位于Pareto前沿。`,
+      ? `${analysis.rows.length}个点（${totalRecords}条记录）参与比较，${frontCount}个位于Pareto前沿。`
+      : `${analysis.rows.length}条记录参与比较，${frontCount}条位于Pareto前沿。`,
   );
-  const subtitleLines = wrap([condText, countSummary].filter(Boolean).join(' · '), 12, WIDTH - 64);
+  const excludedRecords = analysis.excluded.reduce((sum, p) => sum + p.items.length, 0);
+  const excludedLines =
+    excludedRecords > 0
+      ? wrap(
+          tr(
+            `另有${excludedRecords}条缺少所选目标（如面积只属于搜索记录，稳健性只属于加评稳健性的坐标评价），未参与。`,
+          ),
+          11.5,
+          WIDTH - 64,
+        )
+      : [];
+  const subtitleLines = [
+    ...wrap([condText, countSummary].filter(Boolean).join(' · '), 12, WIDTH - 64),
+    ...excludedLines,
+  ];
 
   const cornerText =
     x.direction === 'max'
@@ -593,9 +620,7 @@ export function paretoFigureSvg(options: {
     return `<g><title>${escape(tooltip)}</title>${whiskers.join('')}${halo}${circle}</g>`;
   });
 
-  const xAxisTitle = tr(x.label) + (x.direction === 'min' ? tr('（越小越好）') : '');
-  const yAxisTitle = tr(y.label) + (y.direction === 'min' ? tr('（越小越好）') : '');
-  const objListText = (analysis?.objectives ?? PARETO_OBJECTIVES.filter((o) => objectives.includes(o.id)))
+  const objListText = analysis.objectives
     .map((o) => tr(o.label))
     .join(locale === 'en' ? ', ' : '、');
   const captionLines = [
@@ -603,7 +628,7 @@ export function paretoFigureSvg(options: {
     ...wrap(`${tr('比较目标')} (${objectives.length}): ${objListText}`, 10, WIDTH - 64),
   ];
 
-  const captionY = bottom + 58;
+  const captionY = bottom + 44 + xTitleLines.length * 14;
   const height = captionY + captionLines.length * 14 + 14;
 
   return (
@@ -625,8 +650,14 @@ export function paretoFigureSvg(options: {
           ]
         : []),
       ...pointNodes,
-      `<text x="${fixed((LEFT + RIGHT) / 2)}" y="${bottom + 38}" text-anchor="middle" font-size="12" font-weight="500" fill="${FIGURE_INK.primary}">${escape(xAxisTitle)}</text>`,
-      `<text transform="translate(20 ${fixed((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="12" font-weight="500" fill="${FIGURE_INK.primary}">${escape(yAxisTitle)}</text>`,
+      ...xTitleLines.map(
+        (line, idx) =>
+          `<text x="${fixed((LEFT + RIGHT) / 2)}" y="${bottom + 38 + idx * 14}" text-anchor="middle" font-size="11.5" font-weight="500" fill="${FIGURE_INK.primary}">${escape(line)}</text>`,
+      ),
+      ...yTitleLines.map(
+        (line, idx) =>
+          `<text transform="translate(${yTitleLines.length > 1 ? 16 + idx * 14 : 20} ${fixed((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="11.5" font-weight="500" fill="${FIGURE_INK.primary}">${escape(line)}</text>`,
+      ),
       ...captionLines.map(
         (line, idx) =>
           `<text x="32" y="${captionY + idx * 14}" font-size="10" fill="${FIGURE_INK.muted}">${escape(line)}</text>`,

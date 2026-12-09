@@ -393,7 +393,7 @@ export function HardwareSizingPanel({
               onClick={() => {
                 setExportError('');
                 downloadBlob(
-                  new Blob([exportHardwareOpenScad(report)], {
+                  new Blob([exportHardwareOpenScad(report, locale)], {
                     type: 'text/plain;charset=utf-8',
                   }),
                   hardwareCadFilename(sizingMode, 'scad'),

@@ -378,7 +378,7 @@ eeglayoutlab channels ./train-summaries \
 | 子命令 | 功能说明 | 常用调用示例 |
 | --- | --- | --- |
 | `quickstart` | 补齐缺失数据并打开浏览器工作区 | `eeglayoutlab quickstart --base-only` |
-| `doctor` | 检查环境与数据健康度（`--smoke` 跑真实计算校验） | `eeglayoutlab doctor --smoke` |
+| `doctor` | 检查环境、缓存与工作区健康度（支持 `--workspace`、`--json`、`--smoke`） | `eeglayoutlab doctor --smoke` |
 | `serve` | 启动本地网页服务（`--no-browser`、`--cache-only`） | `eeglayoutlab serve ~/my-workspace --no-browser` |
 | `workspace` | 导入旧版 Node 服务的项目、稳健性研究和信号记录 | `eeglayoutlab workspace import-legacy ~/my-workspace --dry-run` |
 | `data` | 管理模型数据包（`list`、`install`、`verify`、`compose`、`remove`、`build`） | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror --compose` |
