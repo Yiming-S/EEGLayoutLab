@@ -135,7 +135,7 @@ Linux 使用不含 SimNIBS 的精简环境：Python 3.11.14，与 Mac 相同的 
 
 `base` 包支持区域半径搜索（`search`）和一代信号仿真；评价外部坐标（`evaluate`）需要 `scalp-node-table`（约 1.40 GB）；跨头模研究需要各 `head-<id>` 包。请从维护者提供的模型镜像安装，或从已构建的 Mac 复制。
 
-前置要求：x86_64 Linux（`glibc >= 2.28`，如 Ubuntu 24.04）、Node.js `>= 22.18.0`（仅构建 `webapp/` 与对拍测试需要，`eeglayoutlab` CLI 为纯 Python）、Python `>= 3.9`，以及 Miniforge 或 micromamba。
+前置要求：x86_64 Linux（`glibc >= 2.28`：Ubuntu 22.04 / 24.04、Debian 12、RHEL 8 / 9）、Node.js `>= 22.18.0`（仅构建 `webapp/` 与对拍测试需要，`eeglayoutlab` CLI 为纯 Python）、Python `>= 3.9`，以及 Miniforge 或 micromamba。
 
 准备好包含 `base` 和 `scalp-node-table` 的模型镜像后，在仓库根目录运行：
 
@@ -154,6 +154,8 @@ python3 scripts/bootstrap_runtime.py --execute
 ```
 
 完成后可用 `.runtime/compute-linux-64/bin/python scripts/build_scalp_node_table.py --verify` 校验节点表。当 `.runtime/simnibs-4.6.0/` 不存在时，服务和命令行会自动选用 `.runtime/compute-linux-64/`。
+
+**CI 每周检查：** Install routes 工作流（[`install.yml`](../.github/workflows/install.yml)）每周在全新的 Ubuntu 22.04、24.04、Debian 12、Rocky Linux 8、9 容器里以 root 从零安装：发行版自带的 `python3`（Rocky Linux 8 的 `python3` 是 3.6，改用 `python39`）、最新 Miniforge、Node.js 24.22.3、克隆当前提交，再用公开的 base 数据运行 `setup_local.py --smoke`；然后按 [Intel Mac](#intel-mac) 一节的转发启动服务，从容器外打开界面。Rocky Linux 8 是 RHEL 8 的重建版，glibc 为 2.28。
 
 **实测记录：** 2026-11-21 在 Docker `linux/amd64`（M3 Ultra Rosetta 模拟）中验证，示例 1–3 与 `expected.json` 误差均在 `1e-6` 内（与 Mac 最大差 `4.1e-14`）；2026-11-23 在实体 Ubuntu 26.04.1 LTS（Intel Core i9-14900K）上复验，与 Mac 最大差 `3.5e-14`，坐标评价峰值内存 375 MiB，半径搜索 699 MiB。
 
@@ -183,7 +185,7 @@ python3 scripts/setup_local.py --smoke
 
 ```sh
 socat TCP-LISTEN:8765,bind="$(hostname -i)",fork,reuseaddr TCP:127.0.0.1:8765 &
-.venv/bin/eeglayoutlab serve --no-browser --port 8765
+.venv/bin/eeglayoutlab serve ~/eeglayoutlab-workspace --no-browser --port 8765
 ```
 
 在 Mac 的浏览器里打开终端打印的 `http://127.0.0.1:8765/open?token=…`。以后再用时，运行 `docker start -ai eeglayoutlab`，然后依次运行 `export PATH=…` 那一行、`cd /work/EEGLayoutLab` 和上面两条命令。

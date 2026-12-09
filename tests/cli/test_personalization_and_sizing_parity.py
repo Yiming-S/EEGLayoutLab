@@ -62,7 +62,7 @@ from eeglayoutlab.core.head_personalization import (
 from eeglayoutlab.core import jsmath
 from eeglayoutlab.schemas import jsjson
 
-from .cli_support import ROOT, needs_node, run_node_driver
+from .cli_support import ROOT, needs_node, node_version, run_node_driver
 
 DRIVER = Path(__file__).resolve().parent / 'parity/personalization_and_sizing.mjs'
 
@@ -645,8 +645,13 @@ def test_fmri_personalization_and_hardware_sizing_match_typescript_byte_for_byte
     ) == ec['nested_array_mni_mm']
     assert ec['nested_array_mni_mm']['value'][0]['mni_mm'] == [10, 20, 30]
 
-    assert _capture_py(lambda: len(decompress_gzip_if_needed(multi_member_gzip))) == ec['multi_member_gzip']
-    assert ec['multi_member_gzip'] == {'ok': False, 'error': NIFTI_GZIP_CORRUPTED}
+    # Browsers, the Compression Streams spec and Python stop at the first gzip member and reject the rest. Node did
+    # too only from 24.19.0 (nodejs/node#64023); older Node, 22.x included, decodes every member. The interface runs
+    # this in the browser, so the TypeScript result is compared only on a Node that behaves like one.
+    py_multi_member = _capture_py(lambda: len(decompress_gzip_if_needed(multi_member_gzip)))
+    assert py_multi_member == {'ok': False, 'error': NIFTI_GZIP_CORRUPTED}
+    if node_version() >= (24, 19):
+        assert ec['multi_member_gzip'] == py_multi_member
 
     py_nan_pixdim = _capture_py(
         lambda: nifti_volume_to_data_prior(corrupted_niftis['nifti_nan_pixdim_qform'], root=str(ROOT))

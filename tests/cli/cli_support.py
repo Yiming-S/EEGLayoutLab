@@ -32,6 +32,13 @@ NODE = node_executable()
 needs_node = pytest.mark.skipif(NODE is None, reason='Node is required to run the Node CLI parity reference')
 
 
+def node_version() -> tuple[int, ...]:
+    """The version of the Node that runs the parity drivers, such as ``(24, 22, 3)``."""
+    assert NODE is not None
+    out = subprocess.run([NODE, '-p', 'process.versions.node'], check=True, capture_output=True, text=True).stdout
+    return tuple(int(part) for part in out.strip().split('.'))
+
+
 def run_node_driver(driver: Path, spec: dict[str, Any], scratch: Path) -> dict[str, Any]:
     assert NODE is not None
     spec_path = scratch / f'{driver.stem}-spec.json'

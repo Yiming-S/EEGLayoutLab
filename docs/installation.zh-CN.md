@@ -32,7 +32,7 @@ python3 scripts/setup_local.py --smoke
 | --- | --- | --- | --- |
 | **macOS** | Apple Silicon（M1 / M2 / M3 / M4，`osx-arm64`） | macOS 14 Sonoma 及以上 | 使用原生 arm64 版 Miniforge 或 micromamba，不要在 Rosetta 转译终端下安装 |
 | **macOS（Intel）** | 没有原生版本 | Docker Desktop | 在 Docker 容器里运行 Linux 版（[步骤](source-installation.zh-CN.md#intel-mac)） |
-| **Linux** | 64 位 x86（`linux-64`） | `glibc >= 2.28`（Ubuntu 22.04 / 24.04、Debian 12、RHEL 9） | 无桌面服务器可加 `--no-browser` 配合 SSH 端口转发 |
+| **Linux** | 64 位 x86（`linux-64`） | `glibc >= 2.28`（Ubuntu 22.04 / 24.04、Debian 12、RHEL 8 / 9） | 无桌面服务器可加 `--no-browser` 配合 SSH 端口转发 |
 | **Windows** | WSL2（`linux-64`），尚未实测 | Windows 11 + WSL2（Ubuntu 24.04） | 在 WSL2 中按 Linux 步骤操作 |
 
 **个人可写环境要求：** 请把 Conda 环境建在当前用户主目录下（如 `~/miniforge3/envs/eeglayoutlab`）。共享计算缓存会写入 `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2`，如果装在 `/opt` 等只读系统目录里，`eeglayoutlab serve` 和 `data compose` 会直接以退出码 `2` 中止。

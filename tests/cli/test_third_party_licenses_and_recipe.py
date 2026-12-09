@@ -199,16 +199,21 @@ def test_github_workflows_and_release_readiness_parse_cleanly() -> None:
     assert cache_paths == {'~/eeglayoutlab-data-store'}
     release_wf = yaml.safe_load((workflows_dir / 'release.yml').read_text(encoding='utf-8'))
     assert {'conda-packages', 'web-bundles', 'versioned-docs', 'draft-release'} == set(release_wf['jobs'])
-    # The install routes run the documented Linux steps, so the Intel Mac steps must name the same image and Node.
+    # The install routes run the documented Linux steps, so the Intel Mac steps must name the same image, Node and
+    # service command.
     install_wf = yaml.safe_load((workflows_dir / 'install.yml').read_text(encoding='utf-8'))
     linux_job = install_wf['jobs']['linux']
     assert 'ubuntu:24.04' in linux_job['strategy']['matrix']['image']
-    route = next(step['run'] for step in linux_job['steps'] if 'linux-install.sh' in step.get('run', ''))
+    runs = [step.get('run', '') for step in linux_job['steps']]
+    route = next(run for run in runs if 'linux-install.sh' in run)
     node = route.split('NODE_VERSION=')[1].split()[0]
+    serve = next(line.strip() for run in runs for line in run.splitlines() if 'eeglayoutlab serve' in line)
+    serve = serve.removeprefix('exec ').split(' >')[0]
     for doc in ('docs/source-installation.md', 'docs/source-installation.zh-CN.md'):
         text = (ROOT / doc).read_text(encoding='utf-8')
         assert f'node-v{node}-linux-x64' in text, doc
         assert '-p 127.0.0.1:8765:8765 ubuntu:24.04 bash' in text, doc
+        assert f'\n{serve}\n' in text, doc
 
     res = subprocess.run(
         [sys.executable, str(ROOT / 'scripts/prepare_release.py'), '--check'],

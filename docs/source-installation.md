@@ -145,7 +145,7 @@ With `base` alone, Linux runs regional search (`search`) and v1 signal simulatio
 
 ### Requirements
 
-- Linux x86_64 with `glibc >= 2.28` (e.g., Ubuntu 24.04).
+- Linux x86_64 with `glibc >= 2.28`: Ubuntu 22.04 / 24.04, Debian 12 and RHEL 8 / 9 ([checked in CI](#checked-in-ci)).
 - Node.js `>= 22.18.0` to build `webapp/` and run parity tests (the `eeglayoutlab` CLI itself is pure Python).
 - Python `>= 3.9` for setup scripts.
 - [Miniforge](https://github.com/conda-forge/miniforge) (`conda`) or [micromamba](https://mamba.readthedocs.io/en/latest/installation/micromamba-installation.html).
@@ -173,6 +173,10 @@ Pass `--conda /path/to/micromamba` if needed. The service and CLI pick up `.runt
 ```sh
 .runtime/compute-linux-64/bin/python scripts/build_scalp_node_table.py --verify
 ```
+
+### Checked in CI
+
+Every week, the Install routes workflow ([`install.yml`](../.github/workflows/install.yml)) installs EEGLayoutLab from scratch as root in fresh Ubuntu 22.04 and 24.04, Debian 12 and Rocky Linux 8 and 9 containers: the distribution's `python3` (`python39` on Rocky Linux 8, whose `python3` is 3.6), the latest Miniforge, Node.js 24.22.3, a clone of the commit and `setup_local.py --smoke` with the public base data. It then starts the service behind the [Intel Mac](#intel-mac) relay and opens the interface from outside the container. Rocky Linux 8, a RHEL 8 rebuild, has glibc 2.28.
 
 ### What was verified (2026-11-21)
 
@@ -227,7 +231,7 @@ The service accepts only connections from the loopback interface, but Docker del
 
 ```sh
 socat TCP-LISTEN:8765,bind="$(hostname -i)",fork,reuseaddr TCP:127.0.0.1:8765 &
-.venv/bin/eeglayoutlab serve --no-browser --port 8765
+.venv/bin/eeglayoutlab serve ~/eeglayoutlab-workspace --no-browser --port 8765
 ```
 
 Open the printed `http://127.0.0.1:8765/open?token=…` address in the Mac's browser. To come back later, run `docker start -ai eeglayoutlab`, then the `export PATH=…` line, `cd /work/EEGLayoutLab` and the two commands above.

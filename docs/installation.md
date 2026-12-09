@@ -32,7 +32,7 @@ This sets up the base data, runs a quick check, and opens the app in your browse
 | --- | --- | --- | --- |
 | **macOS** | Apple Silicon (`osx-arm64`, M1 / M2 / M3 / M4) | macOS 14 Sonoma or newer | Use native arm64 Miniforge or micromamba, not Intel x86_64 under Rosetta |
 | **macOS (Intel)** | No native build | Docker Desktop | Run the Linux version in a Docker container ([steps](source-installation.md#intel-mac)) |
-| **Linux** | 64-bit x86 (`linux-64`) | `glibc >= 2.28` (Ubuntu 22.04 / 24.04, Debian 12, RHEL 9) | Works headless with `--no-browser` and SSH port forwarding |
+| **Linux** | 64-bit x86 (`linux-64`) | `glibc >= 2.28` (Ubuntu 22.04 / 24.04, Debian 12, RHEL 8 / 9) | Works headless with `--no-browser` and SSH port forwarding |
 | **Windows** | WSL2 (`linux-64`), untested | Windows 11 + WSL2 Ubuntu 24.04 | Follow the Linux steps inside WSL2 |
 
 **Use a user-writable Conda environment:** Create the environment under your home directory (e.g., `~/miniforge3/envs/eeglayoutlab`). Because shared calculation caches are written to `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2`, installing into a read-only system prefix like `/opt` makes `eeglayoutlab serve` and `eeglayoutlab data compose` exit with code `2`.

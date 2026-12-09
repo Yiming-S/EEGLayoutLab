@@ -59,7 +59,7 @@ jobs:
         run: |
           docker exec -d eeglayoutlab bash -c 'cd /work/EEGLayoutLab
             socat TCP-LISTEN:8765,bind="$(hostname -i)",fork,reuseaddr TCP:127.0.0.1:8765 &
-            exec .venv/bin/eeglayoutlab serve --no-browser --port 8765 > /tmp/serve.log 2>&1'
+            exec .venv/bin/eeglayoutlab serve ~/eeglayoutlab-workspace --no-browser --port 8765 > /tmp/serve.log 2>&1'
           for _ in $(seq 120); do
             url=$(docker exec eeglayoutlab grep -o 'http://127.0.0.1:8765/open?token=[0-9a-f]*' /tmp/serve.log || true)
             [ -n "$url" ] && break
