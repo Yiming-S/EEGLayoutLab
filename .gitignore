@@ -3,6 +3,7 @@
 !/.gitignore
 !/.gitattributes
 !/.github/
+!/.githooks/
 !/README.md
 !/CHANGELOG.md
 !/CITATION.cff

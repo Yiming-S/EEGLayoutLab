@@ -38,6 +38,8 @@ EEG_REQUIRE_SCHEMA_PARITY=1 python -m pytest -m 'not data_bundle and not native_
 
 Build `webapp/` before running pytest: `tests/service/test_static.py` tests `webapp/dist/client` and imports vinext from `webapp/node_modules`. Setting `EEG_REQUIRE_SCHEMA_PARITY=1` (as in CI) fails if Pydantic/FastAPI/Node are missing rather than skipping parity tests. After editing any request schema, regenerate `contracts/generated/` ([contracts](contracts/README.md#generated-request-types)).
 
+**Checking a push to `main` locally:** `python3 .githooks/push_gate.py --install` (once per clone; all worktrees share the hook) makes `git push` run the fast tier on the pushed commit before it reaches `main`, and refuse the push if a check fails. The commit is checked out in `.push-gate/tree`, not your working tree, so uncommitted and unadded files cannot make it pass. It runs with the dependencies CI installs: a Python 3.11 virtual environment of the `dev` and `service` extras (without the native runtime's packages, such as nibabel) and the locked npm packages. The interface checks and the whole Python suite, split by file into parallel processes, take about 2 minutes on an M3 Ultra. A commit that passed is not checked again, so `python3 .githooks/push_gate.py --commit HEAD` can check it before the push. `EEG_SKIP_PUSH_GATE=1 git push` skips the check for one push. Logs go to `.push-gate/logs/`.
+
 **CI workflows (`.github/workflows/`):**
 - `checks.yml`: Frontend + Python fast checks across Node 24.22.3 / 26.5.0 and Python 3.11–3.13.
 - `data.yml`: Restores `base` + `scalp-node-table` (`1.80 GB`) from `actions/cache` (stored at `~/eeglayoutlab-data-store` across OSes), runs `data verify`, `data compose`, `data_bundle` tests, key parity, and Examples 1, 2, 4. Until public Zenodo URLs are live, seed the cache once via `workflow_dispatch` (`seed_cache=true`, `release_tag=<tag>`).
@@ -131,7 +133,7 @@ mkdocs build                 # builds both locales and checks links/anchors
 mkdocs serve --no-strict     # live preview at http://127.0.0.1:8000
 ```
 
-Outputs go to `site/` (gitignored). `docs.yml` runs strict builds on every push; `pages.yml` deploys `main` to <https://eeglayout.org/docs/> alongside the [showcase](docs/showcase.md). Release tags deploy versioned docs (`X.Y` → `latest`) to `docs-versions` via [mike](https://github.com/jimporter/mike) (`NO_MKDOCS_2_WARNING=1` silences Material's EOL banner).
+Outputs go to `site/` (gitignored). `docs.yml` runs strict builds on every push; `pages.yml` deploys `main` to <https://eeglayout.org/docs/>, once Fast checks pass on that commit, alongside the [showcase](docs/showcase.md). Release tags deploy versioned docs (`X.Y` → `latest`) to `docs-versions` via [mike](https://github.com/jimporter/mike) (`NO_MKDOCS_2_WARNING=1` silences Material's EOL banner).
 
 ## Licensing
 

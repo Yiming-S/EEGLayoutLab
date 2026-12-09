@@ -91,8 +91,10 @@ def hold(step):
     if step.get('ignore_term'):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
     child = subprocess.Popen([sys.executable, '-c', 'import time\nfor _ in range(%d): time.sleep(1)' % LIFETIME])
-    with open(os.path.join(HERE, 'grandchild.pid'), 'w') as handle:
+    # The tests read the file as soon as it exists: rename it into place only once it holds the whole pid.
+    with open(os.path.join(HERE, 'grandchild.pid.tmp'), 'w') as handle:
         handle.write(str(child.pid))
+    os.replace(os.path.join(HERE, 'grandchild.pid.tmp'), os.path.join(HERE, 'grandchild.pid'))
     emit(stage='holding', grandchild=child.pid)
     while time.monotonic() - STARTED < LIFETIME:
         time.sleep(0.05)

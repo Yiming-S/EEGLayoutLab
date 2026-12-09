@@ -1,13 +1,19 @@
 name: Website
 
 # Builds the website and deploys it to GitHub Pages: the read-only showcase (docs/showcase.md) at the
-# root and the documentation site (mkdocs.yml) under /docs/. Runs on every push to main and by hand.
+# root and the documentation site (mkdocs.yml) under /docs/. Runs once Fast checks pass on main, and by hand.
 # Needs Pages enabled with "GitHub Actions" as the source and the custom domain (eeglayout.org) set in
 # the Pages settings and as the repository variable SHOWCASE_CNAME: the showcase must be served at a
 # domain root.
+#
+# A push to main deploys only after Fast checks passed on that commit, so the public site never shows a commit
+# whose checks failed. workflow_run starts this workflow from the default branch: the build checks out the commit
+# that Fast checks ran on.
 
 on:
-  push:
+  workflow_run:
+    workflows: [Fast checks]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -20,6 +26,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -28,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
       - name: Require a custom domain
         env:
@@ -64,7 +72,7 @@ jobs:
       - name: Build the documentation under /docs/
         env:
           # Links to repository files point to the commit that was built.
-          DOCS_SOURCE_REF: ${{ github.sha }}
+          DOCS_SOURCE_REF: ${{ github.event.workflow_run.head_sha || github.sha }}
           DOCS_SITE_URL: https://${{ vars.SHOWCASE_CNAME }}/docs/
           NO_MKDOCS_2_WARNING: '1'
         run: |

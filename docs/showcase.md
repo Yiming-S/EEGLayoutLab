@@ -70,7 +70,7 @@ English docs serve at `/docs/` and Simplified Chinese at `/docs/zh-CN/`. `npm ru
 
 Hosted at <https://eeglayout.org> (docs at <https://eeglayout.org/docs/>). Because asset and route links are root-relative (`/design`, `/data/…`, `/models/…`), deploy at a domain root rather than a subpath.
 
-[`.github/workflows/pages.yml`](../.github/workflows/pages.yml) builds and deploys both the showcase and docs to GitHub Pages on pushes to `main` (requires GitHub Pages set to GitHub Actions + custom domain + repository variable `SHOWCASE_CNAME=eeglayout.org`). Published Ernie models and results keep CC BY-NC 4.0 terms ([third-party notices](../THIRD_PARTY_NOTICES.md)).
+[`.github/workflows/pages.yml`](../.github/workflows/pages.yml) builds and deploys both the showcase and docs to GitHub Pages once Fast checks pass on a push to `main` (requires GitHub Pages set to GitHub Actions + custom domain + repository variable `SHOWCASE_CNAME=eeglayout.org`). Published Ernie models and results keep CC BY-NC 4.0 terms ([third-party notices](../THIRD_PARTY_NOTICES.md)).
 
 ## Not covered
 
