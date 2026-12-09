@@ -22,7 +22,7 @@ app route -> feature workspace/controller -> client/task-client
 | [`webapp/components/`](../webapp/components/) | Shared UI and React viewer wrapper |
 | [`webapp/lib/`](../webapp/lib/) | Client-side math (priors, head fit, sizing, Pareto), i18n, URL state, and exports |
 | [`webapp/server/`](../webapp/server/) | Frozen legacy Node host (`node-host-freeze`), kept as parity reference |
-| [`src/compact_eeg/`](../src/compact_eeg/) | Core FEM forward modeling, reconstruction, localization, and `workflows/` |
+| [`src/compact_eeg/`](../src/compact_eeg/) | Core FEM forward modeling, reconstruction, localization, fixed-layout evaluation kernels (`evaluation/`), and `workflows/` |
 | [`src/eeglayoutlab/`](../src/eeglayoutlab/) | Request schemas (`schemas/`), pure-Python algorithms (`core/`), SVG figures (`figures/`), data-package tools (`data/`), CLI (`cli/`), and local service (`server/`, `jobs/`) |
 | [`scripts/`](../scripts/) | Worker entry points, setup, offline builders, and release checks |
 

@@ -563,8 +563,8 @@ NODE_DEPARTURES = {
                            '(RADIUS_PRIOR_CODE); Node\'s codeIdentity hashes every top-level src/compact_eeg/*.py and '
                            'DATA_PRIOR_FILES',
     'design-worker-code': 'jobs.identity.DESIGN_WORKFLOW also hashes src/compact_eeg/__init__.py, protocol.py, '
-                          'artifacts.py and forward_pilot.py, which the design worker imports and Node\'s list '
-                          '(webapp/server/project-paths.mjs) leaves out',
+                          'artifacts.py, forward_pilot.py, evaluation/__init__.py and evaluation/lmmse.py, which the '
+                          'design worker imports and Node\'s list (webapp/server/project-paths.mjs) leaves out',
     'editor-parent-digest': 'the electrode editor\'s parent_digest is the digest of the parent\'s layout-defining '
                             'members (jobs.editor_records.parent_layout_digest); Node\'s is '
                             'sha256(JSON.stringify(parent)) of the whole library record',

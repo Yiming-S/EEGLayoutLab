@@ -556,7 +556,7 @@ void test('research workflow catalog has unique sources, English text and matchi
 
 void test('worker diagnostics and progress messages from evaluation sources render in English', () => {
   const messages = [];
-  for (const file of ['src/compact_eeg/workflows/design_evaluation.py', 'src/compact_eeg/workflows/design_robustness.py', 'src/compact_eeg/workflows/head_package.py',
+  for (const file of ['src/compact_eeg/workflows/design_evaluation.py', 'src/compact_eeg/evaluation/lmmse.py', 'src/compact_eeg/workflows/design_robustness.py', 'src/compact_eeg/workflows/head_package.py',
     'src/compact_eeg/workflows/scalp_node_table.py', 'src/compact_eeg/noise_models.py']) {
     for (const line of fs.readFileSync(path.join(root, '..', file), 'utf8').split('\n')) {
       if (!/raise \w+\(|progress\(|message=/.test(line)) continue;

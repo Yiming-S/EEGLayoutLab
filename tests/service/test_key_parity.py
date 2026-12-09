@@ -7,7 +7,7 @@ the error has one (system errors carry absolute paths in their messages), by nam
 others by Node's message.
 
 Optimization batch 3 departs from the frozen Node host in four identity rules (``key_parity_support.NODE_DEPARTURES``):
-the interpreter fingerprint on macOS, the radius code list, the design worker's four core modules and the editor's
+the interpreter fingerprint on macOS, the radius code list, the design worker's six core modules and the editor's
 parent digest. Every comparison here runs under Node's rules (the ``node_identity_rules`` fixture of tests/conftest.py),
 so it still checks everything else byte for byte; ``test_code_identity_covers_the_radius_worker_modules_only`` and
 ``test_python_identities_depart_from_node_in_the_batch_3_rules`` pin Python's own rules. On a real installation the
@@ -108,10 +108,12 @@ def test_key_parity(case, synthetic):
 @needs_node
 def test_node_constants_match(synthetic):
     constants = synthetic[2]['constants']
-    # Batch 3: Python's design list adds the four core modules its worker imports; Node's rules put Node's back.
+    # Batch 3: Python's design list adds the core modules its worker imports (four, then the two evaluation modules
+    # that took the LMMSE functions out of design_evaluation.py); Node's rules put Node's back.
     assert py_identity.DESIGN_WORKFLOW == NODE_DESIGN_WORKFLOW
     assert BATCH3_DESIGN_WORKFLOW == (*NODE_DESIGN_WORKFLOW, *(f'src/compact_eeg/{name}.py' for name in
-                                                              ('__init__', 'protocol', 'artifacts', 'forward_pilot')))
+                                                              ('__init__', 'protocol', 'artifacts', 'forward_pilot',
+                                                               'evaluation/__init__', 'evaluation/lmmse')))
     assert constants == {
         'NATIVE_RUNTIME_RELATIVE': py_runtime.NATIVE_RUNTIME_RELATIVE,
         'TABLE_RUNTIME_RELATIVE': py_runtime.TABLE_RUNTIME_RELATIVE,
@@ -425,7 +427,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     """Python's own identity rules since optimization batch 3 (``NODE_DEPARTURES``), against Node's as
     ``frozen_node_rules`` restores them, on one radius root that also holds a top-level module no worker imports: the
     radius code (``RADIUS_WORKER_CODE``; with a data prior ``RADIUS_PRIOR_CODE``, the workflow package before
-    ``DATA_PRIOR_FILES``), the design worker's four core modules, and the interpreter fingerprint in ``runtime`` on
+    ``DATA_PRIOR_FILES``), the design worker's six core modules, and the interpreter fingerprint in ``runtime`` on
     every platform (Node's: none on macOS). Every other member is the same under both rules. The editor's parent
     digest is test_editor.py's."""
     require('pydantic')
@@ -455,12 +457,12 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     assert list(node['radius'][0]['code']) == list(node_code_identity(root))  # every top-level .py, decoys included
     assert {*worker, 'src/compact_eeg/unlisted.py'} < set(node['radius'][0]['code'])
     assert list(node['prior'][0]['code']) == [*node['radius'][0]['code'], *py_identity.DATA_PRIOR_FILES]
-    # The design digests: Node's rows plus the four core modules, after the workflow list's own.
+    # The design digests: Node's rows plus the six core modules, after the workflow list's own.
     rows, node_rows = list(python['design'].identity['digests']), list(node['design'].identity['digests'])
     added = list(BATCH3_DESIGN_WORKFLOW[len(NODE_DESIGN_WORKFLOW):])
-    assert len(added) == 4 and not set(added) & set(node_rows)
+    assert len(added) == 6 and not set(added) & set(node_rows)
     assert [row for row in rows if row not in added] == node_rows
-    assert rows[rows.index(NODE_DESIGN_WORKFLOW[-1]) + 1:][:4] == added
+    assert rows[rows.index(NODE_DESIGN_WORKFLOW[-1]) + 1:][:6] == added
     # The runtime member: on every platform under Python's rules, none on macOS under Node's.
     for kind, python_value in (('radius', runtime_identity('python3')), ('prior', runtime_identity('python3'))):
         assert python[kind][0]['runtime'] == python_value

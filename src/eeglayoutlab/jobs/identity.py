@@ -34,7 +34,9 @@ code such a search adds to the radius code identity. ``design_context`` gives th
 
 Optimization batch 3 (decision 4) makes the hashed code lists the code the workers import, and departs from the
 frozen Node host's identities: ``DESIGN_WORKFLOW`` also hashes the four modules the design worker imports that Node's
-list leaves out (``src/compact_eeg/__init__.py``, ``protocol.py``, ``artifacts.py`` and ``forward_pilot.py``);
+list leaves out (``src/compact_eeg/__init__.py``, ``protocol.py``, ``artifacts.py`` and ``forward_pilot.py``), and
+since the evaluation kernels left ``design_evaluation.py`` the two it imports them from (``evaluation/__init__.py``
+and ``evaluation/lmmse.py``);
 the radius worker's code is the explicit list ``RADIUS_WORKER_CODE`` (and ``RADIUS_PRIOR_CODE`` with a data prior),
 not every top-level ``src/compact_eeg/*.py``; a head search hashes ``HEAD_SEARCH_WORKFLOW`` (no ``paths.py``, which it
 never imports, and ``forward_pilot.py``, which it does) and, on a personal head, ``PERSONAL_HEAD_SEARCH_WORKFLOW``;
@@ -79,6 +81,9 @@ DESIGN_WORKFLOW = (
     _CORE + 'protocol.py',
     _CORE + 'artifacts.py',
     _CORE + 'forward_pilot.py',
+    # The fixed-estimator and mismatch evaluations that design_evaluation.py imports (its own functions before).
+    _CORE + 'evaluation/__init__.py',
+    _CORE + 'evaluation/lmmse.py',
 )
 # The design worker's other code, after the bank and surface-admission pointers in the design identity's file order
 # (``design_context``; webapp/runtime/scientific-context.mjs).

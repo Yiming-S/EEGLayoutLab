@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from compact_eeg import noise_models
 from compact_eeg.layout_search_metrics import LayoutSearchMetrics
+from compact_eeg.metrics import helmert_contrast
 from compact_eeg.workflows import design_evaluation, scalp_node_table as table
 from compact_eeg.workflows.head_model import conductivity_scenario
 
@@ -178,8 +179,8 @@ def test_mismatch_never_beats_the_estimator_trained_on_the_truth(fields):
     true = fields["nominal"] * (1 + .3 * rng.normal(size=(64, 1)))
     true_reference = fields["reference"] * (1 + .3 * rng.normal(size=(64, 1)))
     _, candidate, _ = design_evaluation.mismatch_field_retention(fields["nominal"], true, fields["reference"], true_reference, fields["weights"])
-    scale = (np.sum((design_evaluation.helmert_contrast(64) @ fields["reference"]) ** 2 * fields["weights"])
-             / np.sum((design_evaluation.helmert_contrast(64) @ true_reference) ** 2 * fields["weights"]))
+    scale = (np.sum((helmert_contrast(64) @ fields["reference"]) ** 2 * fields["weights"])
+             / np.sum((helmert_contrast(64) @ true_reference) ** 2 * fields["weights"]))
     # Same physical noise in volts: the oracle LMMSE on the true head is the optimum.
     _, oracle_same_noise, _ = design_evaluation.mismatch_field_retention(true, true, true_reference, true_reference, fields["weights"],
                                                                          snr_db=20 + 10 * np.log10(1 / scale))

@@ -253,8 +253,9 @@ def test_the_workers_own_code_lists_are_the_services():
     assert _literal(head, 'CODE_FILES') == HEAD_SEARCH_WORKFLOW
     assert _literal(head, 'PERSONAL_CODE_FILES') == PERSONAL_HEAD_SEARCH_WORKFLOW
     assert RADIUS_PRIOR_CODE == (_W + '__init__.py', *DATA_PRIOR_FILES)
-    assert set(DESIGN_WORKFLOW[-4:]) == {_C + name for name in ('__init__.py', 'protocol.py', 'artifacts.py',
-                                                                'forward_pilot.py')}
+    assert set(DESIGN_WORKFLOW[-6:]) == {_C + name for name in ('__init__.py', 'protocol.py', 'artifacts.py',
+                                                                'forward_pilot.py', 'evaluation/__init__.py',
+                                                                'evaluation/lmmse.py')}
 
 
 _LOADED = """
