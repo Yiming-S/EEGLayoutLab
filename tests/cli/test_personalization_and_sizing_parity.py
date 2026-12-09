@@ -195,6 +195,38 @@ def test_scenario_presets_and_fmri_nifti_guards_work_in_pure_python():
         nifti_volume_to_data_prior(nifti_bytes, stat_threshold=15.0, root=str(ROOT))
 
 
+def test_streaming_gzip_decompression_uses_single_buffer_peak_and_accepts_memoryview():
+    import tracemalloc
+
+    raw_passthrough = b'not-a-gzip-stream'
+    assert decompress_gzip_if_needed(raw_passthrough) is raw_passthrough
+    assert decompress_gzip_if_needed(memoryview(bytearray(raw_passthrough))) == raw_passthrough
+
+    # Build an 8 MiB deterministic payload with non-trivial byte variation across multiple 1 MiB output chunks.
+    block = bytes((i * 73 + 19) & 0xFF for i in range(65536))
+    payload = block * 128  # 8 MiB
+    compressed = gzip.compress(payload, compresslevel=1)
+    mv_input = memoryview(compressed)
+    del block
+
+    tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        out = decompress_gzip_if_needed(mv_input)
+        _, peak_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert out == payload
+    # Single growing bytearray + bounded <= 1 MiB chunk stays well below 1.4x payload (vs >= 2.0x for chunks + join).
+    assert peak_bytes < int(len(payload) * 1.4), f'unexpectedly high peak allocation: {peak_bytes} bytes'
+
+    with pytest.raises(ValueError, match=NIFTI_DECOMPRESSED_TOO_LARGE):
+        decompress_gzip_if_needed(mv_input, max_bytes=len(payload) - 1)
+    with pytest.raises(ValueError, match=NIFTI_DECOMPRESSED_TOO_LARGE):
+        decompress_gzip_if_needed(mv_input, max_bytes=-1)
+
+
 def test_head_personalization_invariants_and_photo_orientation_gates():
     dims = dimensions_from_circumference_and_ci(570.0, 78.0)
     assert abs(ellipse_circumference_mm(dims['length_mm'], dims['breadth_mm']) - 570.0) < 1e-6

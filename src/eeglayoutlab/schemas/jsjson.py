@@ -19,7 +19,7 @@ from decimal import Decimal
 from typing import Any, Optional
 
 __all__ = [
-    'JSONSyntaxError', 'PreEncodedDict', 'parse', 'stringify', 'encode', 'pre_encode', 'raw_bytes',
+    'JSONSyntaxError', 'PreEncodedDict', 'parse', 'stringify', 'stringify_bytes', 'encode', 'pre_encode', 'raw_bytes',
     'encode_with_raw', 'sha256_hex', 'sha256_pre_encoded', 'number_to_string', 'is_array_index',
     'is_number', 'to_number', 'is_integer', 'hypot', 'round_half_up',
     'equals_to_precision', 'slice_utf16', 'JS_TRIM', 'js_trim',
@@ -579,17 +579,34 @@ def sha256_pre_encoded(value: Any) -> str:
     return sha256_hex(value)
 
 
-def _splice_member(envelope: dict, raw: bytes, *, via_stringify: bool = False) -> Optional[bytes]:
+def _find_splice_target(envelope: dict) -> Optional[tuple[dict, bytes, str]]:
     token = f'__jsjson_raw_{os.urandom(16).hex()}__'
+    for key in ('result', 'payload'):
+        direct = raw_bytes(envelope.get(key))
+        if direct is not None:
+            return {**envelope, key: token}, direct, token
+    for outer_key, inner_key in (('job', 'result'), ('snapshot', 'payload')):
+        nested = envelope.get(outer_key)
+        if isinstance(nested, dict):
+            raw = raw_bytes(nested.get(inner_key))
+            if raw is not None:
+                return {**envelope, outer_key: {**nested, inner_key: token}}, raw, token
+    payload = envelope.get('payload')
+    if isinstance(payload, dict):
+        cache = payload.get('cache')
+        if isinstance(cache, dict):
+            raw = raw_bytes(cache.get('result'))
+            if raw is not None:
+                return {**envelope, 'payload': {**payload, 'cache': {**cache, 'result': token}}}, raw, token
+    return None
+
+
+def _splice_member(envelope: dict, *, via_stringify: bool = False) -> Optional[bytes]:
+    target = _find_splice_target(envelope)
+    if target is None:
+        return None
+    shallow, raw, token = target
     quoted = b'"' + token.encode('ascii') + b'"'
-    shallow: dict
-    if raw_bytes(envelope.get('result')) is raw:
-        shallow = {**envelope, 'result': token}
-    else:
-        job = envelope.get('job')
-        if not isinstance(job, dict) or raw_bytes(job.get('result')) is not raw:
-            return None
-        shallow = {**envelope, 'job': {**job, 'result': token}}
     outer = stringify(shallow).encode('utf-8') if via_stringify else encode(shallow)
     head, sep, tail = outer.partition(quoted)
     if not sep or quoted in tail:
@@ -597,26 +614,32 @@ def _splice_member(envelope: dict, raw: bytes, *, via_stringify: bool = False) -
     return b''.join((head, raw, tail))
 
 
-def encode_with_raw(value: Any) -> bytes:
-    """``encode(value)``, splicing any pre-encoded ``result`` member directly without re-serializing its object tree."""
+def stringify_bytes(value: Any) -> bytes:
+    """``stringify(value).encode('utf-8')``, splicing any pre-encoded member (``result``, ``payload``, or
+    ``payload.cache.result``) directly without re-serializing its object tree."""
     raw = raw_bytes(value)
     if raw is not None:
         return raw
     if isinstance(value, dict):
-        direct = raw_bytes(value.get('result'))
-        if direct is not None:
-            if len(value) == 1:
+        spliced = _splice_member(value, via_stringify=True)
+        if spliced is not None:
+            return spliced
+    return stringify(value).encode('utf-8')
+
+
+def encode_with_raw(value: Any) -> bytes:
+    """``encode(value)``, splicing any pre-encoded member directly without re-serializing its object tree."""
+    raw = raw_bytes(value)
+    if raw is not None:
+        return raw
+    if isinstance(value, dict):
+        if len(value) == 1:
+            direct = raw_bytes(value.get('result'))
+            if direct is not None:
                 return b''.join((b'{"result":', direct, b'}'))
-            spliced = _splice_member(value, direct)
-            if spliced is not None:
-                return spliced
-        job = value.get('job')
-        if isinstance(job, dict):
-            nested = raw_bytes(job.get('result'))
-            if nested is not None:
-                spliced = _splice_member(value, nested)
-                if spliced is not None:
-                    return spliced
+        spliced = _splice_member(value)
+        if spliced is not None:
+            return spliced
     return encode(value)
 
 

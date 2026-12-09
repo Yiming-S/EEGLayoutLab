@@ -76,12 +76,12 @@ def _header(scope: Any, name: bytes) -> Optional[str]:
 
 def project_response(status: int, value: Any, headers: dict[str, str]) -> Response:
     """Node's ``send(status, value)`` of the project middleware. A delivery (the export's answer, the only one with a
-    ``Content-Disposition``) is written by ``delivery_json``, which gives ``JSON.stringify``'s text of its file
-    contents faster than ``jsjson.stringify``."""
+    ``Content-Disposition``) is written by ``delivery_bytes``, reusing verified wire bytes from
+    ``build_research_delivery`` without serializing 32 MiB twice."""
     if status == 200 and DISPOSITION in headers:
-        from ..delivery import delivery_json
+        from ..delivery import delivery_bytes
 
-        return Response(delivery_json(value).encode('utf-8'), status_code=status,
+        return Response(delivery_bytes(value), status_code=status,
                         media_type='application/json; charset=utf-8', headers={**HEADERS, **headers})
     return study_response(status, value, headers)
 

@@ -424,3 +424,30 @@ void test('packSourceResult packs waveforms into a single Float32Array slab whil
     assert.equal(visible(htmlPacked), visible(htmlRaw));
   }
 });
+
+void test('ProjectSnapshotViewer accepts snapshotJson, packs source waveforms into Float32Array, and forwards raw JSON for lossless export', () => {
+  const { ProjectSnapshotViewer } = loadUI('features/projects/project-snapshot-viewer.tsx');
+  const experiment = loadUI('features/reception/experiment-result.tsx');
+  const { isPackedSourceResult } = loadUI('lib/source-reception.ts');
+  const sourceId = 'f'.repeat(64), entry = { id: 's', kind: 'source', title: 'K8 signal', record_id: sourceId, summary: { mode: 'single_source', source_index: 3, seed: 2026 } };
+  const payload = receptionResult(8), snapshot = { schema: 'research-project-snapshot/1', kind: 'source', record_id: sourceId, payload };
+  const snapshotJson = JSON.stringify(snapshot);
+  // The saved text shows the same view as the parsed snapshot, in both languages.
+  for (const locale of ['zh-CN', 'en'])
+    assert.equal(visible(render(ProjectSnapshotViewer, { entry, snapshotJson }, locale)), visible(render(ProjectSnapshotViewer, { entry, snapshot }, locale)));
+  // The result view gets the packed waveforms and the saved text, which keeps every float64 for the export.
+  const original = experiment.ExperimentResult, seen = [];
+  experiment.ExperimentResult = props => { seen.push(props); return null; };
+  try { render(ProjectSnapshotViewer, { entry, snapshotJson }, 'en'); }
+  finally { experiment.ExperimentResult = original; }
+  assert.equal(seen.length, 1);
+  const [props] = seen, exact = payload.waveforms.candidate.brain_uv[0][1];
+  assert.equal(props.archived, true);
+  assert.equal(props.snapshotJson, snapshotJson);
+  assert.equal(isPackedSourceResult(props.result), true);
+  assert.notEqual(props.result.waveforms.candidate.brain_uv[0][1], exact);
+  assert.equal(props.result.waveforms.candidate.brain_uv[0][1], Math.fround(exact));
+  const exported = receptionResultJSON(JSON.parse(props.snapshotJson).payload, SAVED);
+  assert.equal(exported, JSON.stringify({ ...payload, electrode_names: SAVED }));
+  assert.notEqual(receptionResultJSON(props.result, SAVED), exported);
+});

@@ -299,7 +299,7 @@ def json_bytes(value: Any) -> bytes:
         raw = jsjson.raw_bytes(value.get('result'))
         if raw is not None:
             _check_acyclic({**value, 'result': None})
-            spliced = jsjson._splice_member(value, raw, via_stringify=True)
+            spliced = jsjson._splice_member(value, via_stringify=True)
             if spliced is not None:
                 return spliced
     _check_acyclic(value)

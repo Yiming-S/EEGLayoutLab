@@ -67,8 +67,9 @@ from ..schemas import jsjson
 from .workspace_files import UUID, SHA, ProjectError
 
 __all__ = [
-    'DELIVERY_SCHEMA', 'MAX_DELIVERY_BYTES', 'HOST_FILES', 'build_research_delivery', 'validate_research_delivery',
-    'delivery_readme', 'delivery_json', 'search_params', 'runtime_lock_path', 'delivery_versions', 'ProjectDelivery',
+    'DELIVERY_SCHEMA', 'MAX_DELIVERY_BYTES', 'HOST_FILES', 'VerifiedDeliverySnapshot', 'build_research_delivery',
+    'validate_research_delivery', 'delivery_readme', 'delivery_reading_payload', 'delivery_json', 'delivery_bytes',
+    'search_params', 'runtime_lock_path', 'delivery_versions', 'ProjectDelivery',
 ]
 
 DELIVERY_SCHEMA = 'eeg-research-delivery/1'
@@ -540,6 +541,147 @@ def _now_iso() -> str:
     return f'{moment:%Y-%m-%dT%H:%M:%S}.{milliseconds % 1000:03d}Z'
 
 
+def delivery_reading_payload(kind: Any, payload: Any) -> dict:
+    """Projects only the lightweight ``payload`` fields read by ``delivery_readme`` (``_saved_readings`` and
+    ``_source_sections``) so multi-megabyte ``waveforms`` and reproduction trees are released after each entry."""
+    if not isinstance(payload, dict):
+        return {}
+    if _same(kind, 'layout'):
+        if 'record' not in payload:
+            return {}
+        record = payload['record']
+        if isinstance(record, dict):
+            return {'record': {'metrics': record['metrics']} if 'metrics' in record else {}}
+        return {'record': record}
+    if _same(kind, 'editor'):
+        if 'cache' not in payload:
+            return {}
+        cache = payload['cache']
+        if isinstance(cache, dict):
+            if 'result' not in cache:
+                return {'cache': {}}
+            result = cache['result']
+            if isinstance(result, dict):
+                return {'cache': {'result': {'edited_metrics': result['edited_metrics']}
+                                  if 'edited_metrics' in result else {}}}
+            return {'cache': {'result': result}}
+        return {'cache': cache}
+    if _same(kind, 'source'):
+        return {'conditions': payload['conditions']} if 'conditions' in payload else {}
+    return {}
+
+
+class VerifiedDeliverySnapshot:
+    """Proof from ``ProjectStore.read_delivery_inputs`` that ``snapshot_json`` was already parsed and verified
+    against ``(sha256, size_bytes, kind, record_id, annotation_id)``, carrying only its README reading summary."""
+
+    __slots__ = ('sha256', 'size_bytes', 'kind', 'record_id', 'annotation_id', 'reading_payload')
+
+    def __init__(self, *, sha256: str, size_bytes: int, kind: Any, record_id: Any, annotation_id: Any,
+                 reading_payload: dict):
+        self.sha256 = sha256
+        self.size_bytes = size_bytes
+        self.kind = kind
+        self.record_id = record_id
+        self.annotation_id = annotation_id
+        self.reading_payload = reading_payload
+
+    def matches(self, *, sha256: str, size_bytes: int, kind: Any, record_id: Any, annotation_id: Any) -> bool:
+        return (self.sha256 == sha256 and self.size_bytes == size_bytes and _same(self.kind, kind)
+                and _same(self.record_id, record_id) and _same(self.annotation_id, annotation_id))
+
+
+class _PreparedDelivery(dict):
+    """A ``dict`` delivery paired with the verified ``delivery_json`` UTF-8 wire bytes computed during
+    ``build_research_delivery``'s size-bound check so HTTP export responses do not serialize 32 MiB twice."""
+
+    __slots__ = ('_wire_bytes', '_bundle_keys', '_manifest_json', '_manifest_sha256', '_file_keys', '_contents')
+
+    def __init__(self, mapping: dict, *, wire_bytes: bytes, manifest_json: str):
+        super().__init__(mapping)
+        files = mapping['files']
+        self._wire_bytes: Optional[bytes] = wire_bytes
+        self._bundle_keys: tuple[str, ...] = tuple(mapping.keys())
+        self._manifest_json: str = manifest_json
+        self._manifest_sha256: str = mapping['manifest_sha256']
+        self._file_keys: tuple[tuple[str, ...], ...] = tuple(tuple(file.keys()) for file in files)
+        self._contents: tuple[str, ...] = tuple(file['content'] for file in files)
+
+    def valid_wire_bytes(self) -> Optional[bytes]:
+        raw = self._wire_bytes
+        if raw is None or tuple(self.keys()) != self._bundle_keys:
+            return None
+        if not _same(self.get('manifest_sha256', UNDEFINED), self._manifest_sha256):
+            return None
+        files = self.get('files')
+        if not isinstance(files, list) or len(files) != len(self._file_keys):
+            return None
+        for file, expected_keys, expected_content in zip(files, self._file_keys, self._contents):
+            if (not isinstance(file, dict) or tuple(file.keys()) != expected_keys
+                    or file.get('content') is not expected_content):
+                return None
+        if jsjson.stringify(_manifest(self)) != self._manifest_json:
+            return None
+        return raw
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        self._wire_bytes = None
+        super().__setitem__(key, value)
+
+    def __delitem__(self, key: Any) -> None:
+        self._wire_bytes = None
+        super().__delitem__(key)
+
+    def clear(self) -> None:
+        self._wire_bytes = None
+        super().clear()
+
+    def pop(self, *args: Any) -> Any:
+        self._wire_bytes = None
+        return super().pop(*args)
+
+    def popitem(self) -> tuple[Any, Any]:
+        self._wire_bytes = None
+        return super().popitem()
+
+    def setdefault(self, key: Any, default: Any = None) -> Any:
+        self._wire_bytes = None
+        return super().setdefault(key, default)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        self._wire_bytes = None
+        super().update(*args, **kwargs)
+
+    def __ior__(self, other: Any) -> '_PreparedDelivery':
+        self._wire_bytes = None
+        return super().__ior__(other)
+
+    def __copy__(self) -> dict:
+        return dict(self)
+
+    def __deepcopy__(self, memo: dict) -> dict:
+        import copy as _copy
+
+        copied: dict = {}
+        memo[id(self)] = copied
+        for key, item in self.items():
+            copied[_copy.deepcopy(key, memo)] = _copy.deepcopy(item, memo)
+        return copied
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return (dict, (list(self.items()),))
+
+
+def delivery_bytes(bundle: dict) -> bytes:
+    """``delivery_json(bundle).encode('utf-8')``, reusing the verified wire bytes from ``build_research_delivery``
+    when ``bundle`` has not been mutated."""
+    if isinstance(bundle, _PreparedDelivery):
+        cached = bundle.valid_wire_bytes()
+        if cached is not None:
+            return cached
+    return delivery_json(bundle).encode('utf-8')
+
+
 def build_research_delivery(saved: Any, versions: Any = UNDEFINED, *, now: Optional[Callable[[], Any]] = None,
                             max_bytes: Any = MAX_DELIVERY_BYTES) -> dict:
     """``buildResearchDelivery({project, entries}, versions = {}, {now, maxBytes})``.
@@ -547,8 +689,9 @@ def build_research_delivery(saved: Any, versions: Any = UNDEFINED, *, now: Optio
     ``saved`` is ``ProjectStore.readSnapshots``'s value: ``project``, a ``research-project/1`` record whose
     ``entries`` list each saved entry, and ``entries``, one ``{entry, snapshot_json}`` per listed entry with the exact
     snapshot text. ``versions`` is ``delivery_versions``'s value (only its five members are read). Returns the
-    delivery (serialize it with ``delivery_json``); the inputs are not changed. Raises ``ProjectError`` with Node's
-    status (409, or 413 over ``max_bytes``), or ``JSTypeError`` where V8 throws ``TypeError``.
+    delivery (serialize it with ``delivery_json`` or ``delivery_bytes``); the inputs are not changed. Raises
+    ``ProjectError`` with Node's status (409, or 413 over ``max_bytes``), or ``JSTypeError`` where V8 throws
+    ``TypeError``.
     """
     source_project, entries = _member(saved, 'project'), _member(saved, 'entries')
     if versions is UNDEFINED:
@@ -582,24 +725,32 @@ def build_research_delivery(saved: Any, versions: Any = UNDEFINED, *, now: Optio
                 or not _same(size, _member(entry, 'snapshot_bytes'))
                 or not _same(size, _member(listed, 'snapshot_bytes'))):
             raise _fail(CHECKSUM_MISMATCH)
-        try:
-            snapshot = jsjson.parse(snapshot_json)
-        except Exception:
-            raise _fail(SNAPSHOT_NOT_JSON) from None
         annotation_id = _member(entry, 'annotation_id')
-        if not _snapshot_matches(snapshot, kind, _member(entry, 'record_id'), annotation_id):
-            raise _fail(SNAPSHOT_MISMATCH)
+        record_id = _member(entry, 'record_id')
+        verified = item.get('_verified_snapshot') if isinstance(item, dict) else None
+        if isinstance(verified, VerifiedDeliverySnapshot) and verified.matches(
+                sha256=sha256, size_bytes=size, kind=kind, record_id=record_id, annotation_id=annotation_id):
+            reading_payload = verified.reading_payload
+        else:
+            try:
+                snapshot = jsjson.parse(snapshot_json)
+            except Exception:
+                raise _fail(SNAPSHOT_NOT_JSON) from None
+            if not _snapshot_matches(snapshot, kind, record_id, annotation_id):
+                raise _fail(SNAPSHOT_MISMATCH)
+            reading_payload = delivery_reading_payload(kind, snapshot['payload'])
+            del snapshot
         total += size
         if total > max_bytes:
             raise _fail(TOO_LARGE, 413)
         path = f'records/{_js_string(entry_id)}.json'
         records.append(_clone(_defined([
-            ('id', entry_id), ('kind', kind), ('record_id', _member(entry, 'record_id')),
+            ('id', entry_id), ('kind', kind), ('record_id', record_id),
             *([('annotation_id', annotation_id)] if js_truthy(annotation_id) else []),
             ('title', _member(entry, 'title')), ('notes', _member(entry, 'notes')),
             ('created_at', _member(entry, 'created_at')), ('summary', _member(entry, 'summary')), ('path', path),
             ('snapshot_sha256', sha256)])))
-        readings.append({'record': records[-1], 'payload': snapshot['payload']})
+        readings.append({'record': records[-1], 'payload': reading_payload})
         files.append({'path': path, 'media_type': 'application/json', 'encoding': 'utf-8', 'size_bytes': size,
                       'sha256': sha256, 'content': snapshot_json})
     # Only explicitly selected host metadata is exported, never environment values.
@@ -613,11 +764,13 @@ def build_research_delivery(saved: Any, versions: Any = UNDEFINED, *, now: Optio
     bundle = _defined([('schema', DELIVERY_SCHEMA), ('exported_at', exported_at), ('project', project),
                        ('host', host), ('records', records), ('files', files),
                        ('scientific_results_recomputed', False)])
-    bundle['manifest_sha256'] = _hash(jsjson.stringify(_manifest(bundle)))
-    # Escaped embedded JSON can exceed its original byte count; bound the wire object too.
-    if len(_utf8(delivery_json(bundle))) > max_bytes:
+    manifest_json = jsjson.stringify(_manifest(bundle))
+    bundle['manifest_sha256'] = _hash(manifest_json)
+    # Escaped embedded JSON can exceed its original byte count; bound the wire object too and retain the checked bytes.
+    wire_bytes = _utf8(delivery_json(bundle))
+    if len(wire_bytes) > max_bytes:
         raise _fail(TOO_LARGE, 413)
-    return bundle
+    return _PreparedDelivery(bundle, wire_bytes=wire_bytes, manifest_json=manifest_json)
 
 
 # --- Host versions and exports ----------------------------------------------------------------------------------------
@@ -712,7 +865,11 @@ class ProjectDelivery:
             raise ProjectError(BUSY, 429)
         self.active = True
         try:
-            saved = await self.store.read_snapshots(project_id, max_bytes=self.maximum_bytes)
+            reader = getattr(self.store, 'read_delivery_inputs', None)
+            if callable(reader):
+                saved = await reader(project_id, max_bytes=self.maximum_bytes)
+            else:
+                saved = await self.store.read_snapshots(project_id, max_bytes=self.maximum_bytes)
             versions = self.versions()
             if inspect.isawaitable(versions):
                 versions = await versions

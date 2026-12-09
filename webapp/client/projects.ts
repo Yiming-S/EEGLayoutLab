@@ -1,4 +1,4 @@
-import { apiJson, sessionToken, type ApiOptions } from './task-client.ts';
+import { ApiError, apiFailure, apiFetch, apiJson, serviceUnreachable, sessionToken, type ApiOptions } from './task-client.ts';
 
 /**
  * Research projects of the open workspace (`W/projects`). The local user owns every project: requests carry the
@@ -53,6 +53,107 @@ export async function projectRequest<T>(id: string, suffix = '', options: ApiOpt
   if (write) headers.set('Content-Type', 'application/json');
   const token = write ? await sessionToken(options.signal ?? undefined) : undefined;
   return apiJson<T>(`/api/projects/${id}${suffix}`, { ...options, headers, token });
+}
+
+/**
+ * Splits a canonical ``{"entry":{...},"snapshot":{...}}`` response into parsed ``entry`` metadata (~500 B) and the raw
+ * ``snapshot_json`` string (up to 16 MiB) without materializing the unpacked ``snapshot`` object tree until the viewer
+ * packs its waveforms into ``Float32Array``. Falls back to ``JSON.parse`` for any non-canonical envelope layout.
+ */
+export function splitProjectEntryResponse(rawText: string): { entry: ProjectEntry; snapshot_json: string } {
+  if (rawText.startsWith('{"entry":{') && rawText.endsWith('}')) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let entryEnd = -1;
+    for (let i = 9; i < rawText.length; i++) {
+      const ch = rawText.charCodeAt(i);
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === 0x5c) escaped = true;
+        else if (ch === 0x22) inString = false;
+        continue;
+      }
+      if (ch === 0x22) inString = true;
+      else if (ch === 0x7b) depth++;
+      else if (ch === 0x7d) {
+        depth--;
+        if (depth === 0) {
+          entryEnd = i;
+          break;
+        }
+      }
+    }
+    if (entryEnd > 9 && rawText.slice(entryEnd + 1, entryEnd + 13) === ',"snapshot":') {
+      const entry = JSON.parse(rawText.slice(9, entryEnd + 1)) as ProjectEntry;
+      const snapshot_json = rawText.slice(entryEnd + 13, -1);
+      if (snapshot_json.startsWith('{') && snapshot_json.endsWith('}')) {
+        return { entry, snapshot_json };
+      }
+    }
+  }
+  const parsed = JSON.parse(rawText) as { entry?: ProjectEntry; snapshot?: unknown };
+  if (!object(parsed) || !object(parsed.entry) || !('snapshot' in parsed)) {
+    throw new Error('项目科学副本格式无效');
+  }
+  return { entry: parsed.entry as ProjectEntry, snapshot_json: JSON.stringify(parsed.snapshot) };
+}
+
+export async function readProjectEntrySnapshot(id: string, entryId: string, options: ApiOptions = {}) {
+  if (!isProjectId(id)) throw new Error('项目编号无效');
+  if (!isProjectId(entryId)) throw new Error('项目实验编号无效');
+  const { errorMessage = '任务连接中断', timeoutMs = 15000, signal, ...init } = options;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, timeoutMs);
+  try {
+    let response: Response;
+    try {
+      response = await apiFetch(`/api/projects/${id}/entries/${entryId}`, {
+        cache: 'no-store',
+        ...init,
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (error instanceof TypeError && !controller.signal.aborted) throw serviceUnreachable();
+      throw error;
+    }
+    const apiVersion = response.headers?.get('X-EEG-API-Version');
+    if (apiVersion && apiVersion !== '1') {
+      throw new ApiError('The application was updated. Reload this page to reconnect.', 426);
+    }
+    if (!response.ok) {
+      let data: unknown = null;
+      try {
+        data = typeof response.json === 'function' ? await response.json() : JSON.parse(await response.text());
+      } catch {
+        throw new ApiError(errorMessage, response.status);
+      }
+      throw apiFailure(response.status, data, errorMessage);
+    }
+    let rawText: string;
+    try {
+      rawText = typeof response.text === 'function' ? await response.text() : JSON.stringify(await response.json());
+    } catch {
+      throw new ApiError(errorMessage, 502);
+    }
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (controller.signal.aborted) throw new ApiError(errorMessage);
+    try {
+      return splitProjectEntryResponse(rawText);
+    } catch {
+      throw new ApiError(errorMessage, 502);
+    }
+  } catch (error) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(errorMessage);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
 }
 
 export async function createProject(input: { title: string; owner_name: string; notes?: string }) {

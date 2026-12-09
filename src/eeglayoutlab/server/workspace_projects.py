@@ -190,7 +190,7 @@ def _hash(value: Any) -> str:
     if value is UNDEFINED:
         raise TypeError('The "data" argument must be of type string or an instance of Buffer, TypedArray, or DataView. '
                         'Received undefined')
-    return jsjson.sha256_hex(value)
+    return jsjson.sha256_pre_encoded(value)
 
 
 def _now_iso() -> str:
@@ -417,6 +417,33 @@ class ProjectStore:
         entries = [{'entry': _clone(entry), **self.snapshot_sync(record, entry)} for entry in record['entries']]
         return {'project': public_project(record), 'role': 'owner', 'entries': entries}
 
+    def read_delivery_inputs_sync(self, id: Any, max_bytes: Any = PROJECT_LIMITS['project_bytes']) -> dict:
+        """Validates every stored snapshot sequentially as ``read_snapshots_sync`` does, but retains only each entry's
+        verified ``snapshot_json`` text and lightweight README summary so parsed multi-megabyte waveform trees are
+        released immediately after each entry."""
+        from .delivery import VerifiedDeliverySnapshot, delivery_reading_payload
+
+        record = self.load_sync(id)
+        total = sum(entry['snapshot_bytes'] for entry in record['entries'])
+        if not safe_integer(max_bytes) or max_bytes < 1 or total > max_bytes:
+            raise ProjectError(EXPORT_SIZE, 413)
+        entries = []
+        for entry in record['entries']:
+            checked = self.snapshot_sync(record, entry)
+            snapshot = checked['snapshot']
+            snapshot_json = checked['snapshot_json']
+            verified = VerifiedDeliverySnapshot(
+                sha256=entry['snapshot_sha256'],
+                size_bytes=entry['snapshot_bytes'],
+                kind=entry['kind'],
+                record_id=entry['record_id'],
+                annotation_id=entry.get('annotation_id', UNDEFINED),
+                reading_payload=delivery_reading_payload(entry['kind'], snapshot['payload']),
+            )
+            del checked, snapshot
+            entries.append({'entry': _clone(entry), 'snapshot_json': snapshot_json, '_verified_snapshot': verified})
+        return {'project': public_project(record), 'role': 'owner', 'entries': entries}
+
     async def load(self, id: Any) -> dict:
         return await asyncio.to_thread(self.load_sync, id)
 
@@ -434,6 +461,9 @@ class ProjectStore:
 
     async def read_snapshots(self, id: Any, max_bytes: Any = PROJECT_LIMITS['project_bytes']) -> dict:
         return await asyncio.to_thread(self.read_snapshots_sync, id, max_bytes)
+
+    async def read_delivery_inputs(self, id: Any, max_bytes: Any = PROJECT_LIMITS['project_bytes']) -> dict:
+        return await asyncio.to_thread(self.read_delivery_inputs_sync, id, max_bytes)
 
     # --- Writes --------------------------------------------------------------------------------------------------
 
@@ -523,9 +553,8 @@ class ProjectStore:
                 or not is_object(snapshot.get('payload')) or not is_object(summary)):
             raise ProjectRequestError(INVALID_SNAPSHOT)
         _validate_annotation(snapshot, input.get('annotation_id', UNDEFINED))
-        snapshot_json = jsjson.stringify(snapshot)
+        data = jsjson.stringify_bytes(snapshot)
         frozen_summary = _clone(summary)
-        data = snapshot_json.encode('utf-8')
         snapshot_bytes, snapshot_sha256 = len(data), _digest(data)
         if snapshot_bytes > PROJECT_LIMITS['snapshot_bytes']:
             raise ProjectError(SNAPSHOT_SIZE, 413)
@@ -789,6 +818,8 @@ class ProjectService:
             cache = await asyncio.to_thread(
                 lambda: editor.store.read(editor.store.path('editor', input['record_id'], 'cache.json')))
             result = _get(cache, 'result')
+            if type(result) is dict and isinstance(cache, dict):
+                result = cache['result'] = jsjson.pre_encode(result)
             request = _optional(result, 'request')
             if (not same(_get(cache, 'key'), input['record_id'])
                     or not same(_hash(result), _get(cache, 'result_sha256'))

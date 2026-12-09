@@ -2261,6 +2261,10 @@ target = "tests/service/test_projects.py::test_layout_summaries_mark_whether_sig
 disposition = "N"
 note = "interface snapshot view (plan 0005, slice 4); the service's count: tests/service/test_project_routes.py::test_a_design_evaluation_of_fewer_electrodes_is_an_entry_bare_and_with_its_names"
 
+[sites."check-project-workflow.mjs::splitProjectEntryResponse slices snapshot JSON without parsing waveforms and handles escaped strings"]
+disposition = "N"
+note = "interface zero-parse project entry snapshot slicing"
+
 # --- check-queue-maintenance.mjs --------------------------------------------------------------------------------------
 
 [sites."check-queue-maintenance.mjs::initial maintenance is durable and permits cache reads and lookup misses"]
@@ -2424,6 +2428,10 @@ note = "interface (plan 0005, slice 8)"
 disposition = "N"
 note = "interface waveform Float32Array slab packing, zero-copy views and JSON export parity"
 
+[sites."check-reception-k.mjs::ProjectSnapshotViewer accepts snapshotJson, packs source waveforms into Float32Array, and forwards raw JSON for lossless export"]
+disposition = "N"
+note = "interface archived project and delivery waveform Float32Array slab packing and lossless JSON export"
+
 # --- check-reconciliation.mjs -----------------------------------------------------------------------------------------
 
 [sites."check-reconciliation.mjs::only running and exact restart-interrupted failed receipts are recoverable"]
@@ -2545,6 +2553,10 @@ note = "interface reader (plan 0005, slice 4); the service's builder and verifie
 [sites."check-research-delivery-reader.mjs::delivery reader refuses 7 and 65 electrodes and names that do not match the points"]
 disposition = "N"
 note = "interface reader (plan 0005, slice 4); the service's builder and verifier: tests/service/test_delivery.py::test_a_layout_of_fewer_electrodes_is_delivered_with_one_name_per_point"
+
+[sites."check-research-delivery-reader.mjs::delivery reader lazily parses entry snapshots in a single active slot and evicts deselected entries"]
+disposition = "N"
+note = "interface delivery reader single-slot lazy snapshot parsing and deselected entry eviction"
 
 # --- check-research-delivery.mjs --------------------------------------------------------------------------------------
 

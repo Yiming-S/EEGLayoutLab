@@ -32,6 +32,7 @@ export function ExperimentResult({
   sourceResultKey,
   archived = false,
   channelNames,
+  snapshotJson,
 }: {
   result: SourceResult;
   label: string;
@@ -47,6 +48,8 @@ export function ExperimentResult({
    * without them, the default 10-05 labels its layout page shows. A 64-point result has none.
    */
   channelNames?: readonly string[] | null;
+  /** Raw ``research-project-snapshot/1`` JSON text for exact IEEE-754 float64 export from packed archived views. */
+  snapshotJson?: string;
 }) {
   const { tx, locale } = useLanguage();
   const [condition, setCondition] = useState<SourceCondition>('mixed'),
@@ -72,26 +75,39 @@ export function ExperimentResult({
   };
 
   const download = async () => {
-    if (!archived && receiptId && isPackedSourceResult(result)) {
-      try {
-        const response = await apiFetch(
-          `/api/community/records/${encodeURIComponent(receiptId)}/result`,
-          { cache: 'no-store' },
-        );
-        if (response.ok) {
-          const text = await response.text();
-          if (!names && text.startsWith('{"result":{') && text.endsWith('}}')) {
-            saveDownloadBlob(text.slice(10, -1));
+    if (isPackedSourceResult(result)) {
+      if (typeof snapshotJson === 'string' && snapshotJson) {
+        try {
+          const parsed = JSON.parse(snapshotJson) as { payload?: SourceResult };
+          if (parsed?.payload) {
+            saveDownloadBlob(receptionResultJSON(parsed.payload, names));
             return;
           }
-          const parsed = JSON.parse(text) as { result?: SourceResult };
-          if (parsed.result) {
-            saveDownloadBlob(receptionResultJSON(parsed.result, names));
-            return;
-          }
+        } catch {
+          /* Malformed or non-snapshot raw JSON falls through cleanly. */
         }
-      } catch {
-        /* Offline or unavailable receipt endpoint: fall back to packed result serialization. */
+      }
+      if (!archived && receiptId) {
+        try {
+          const response = await apiFetch(
+            `/api/community/records/${encodeURIComponent(receiptId)}/result`,
+            { cache: 'no-store' },
+          );
+          if (response.ok) {
+            const text = await response.text();
+            if (!names && text.startsWith('{"result":{') && text.endsWith('}}')) {
+              saveDownloadBlob(text.slice(10, -1));
+              return;
+            }
+            const parsed = JSON.parse(text) as { result?: SourceResult };
+            if (parsed.result) {
+              saveDownloadBlob(receptionResultJSON(parsed.result, names));
+              return;
+            }
+          }
+        } catch {
+          /* Offline or unavailable receipt endpoint: fall back to packed result serialization. */
+        }
       }
     }
     saveDownloadBlob(receptionResultJSON(result, names));

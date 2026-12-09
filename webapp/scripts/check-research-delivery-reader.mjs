@@ -336,3 +336,50 @@ void test('delivery reader refuses 7 and 65 electrodes and names that do not mat
   b.files[1].content = JSON.stringify(s);
   await assert.rejects(openResearchDelivery(JSON.stringify(rehash(b))), /交付电极名称与记录不匹配/);
 });
+
+void test('delivery reader lazily parses entry snapshots in a single active slot and evicts deselected entries', async () => {
+  const b = fixture(),
+    secondId = '18358bf4-143e-4431-8456-b99328462b39',
+    secondRecordId = 'c'.repeat(64);
+  const s2 = JSON.parse(b.files[1].content);
+  s2.record_id = secondRecordId;
+  s2.payload.record.id = secondRecordId;
+  const content2 = JSON.stringify(s2);
+  b.records.push({
+    ...b.records[0],
+    id: secondId,
+    record_id: secondRecordId,
+    title: 'Second layout',
+    path: `records/${secondId}.json`,
+  });
+  b.files.push({
+    path: `records/${secondId}.json`,
+    media_type: 'application/json',
+    encoding: 'utf-8',
+    size_bytes: Buffer.byteLength(content2),
+    sha256: sha(content2),
+    content: content2,
+  });
+  rehash(b);
+
+  const opened = await openResearchDelivery(JSON.stringify(b));
+  assert.equal(opened.entries.length, 2);
+  const desc0 = Object.getOwnPropertyDescriptor(opened.entries[0], 'snapshot');
+  const desc1 = Object.getOwnPropertyDescriptor(opened.entries[1], 'snapshot');
+  assert.equal(typeof desc0?.get, 'function');
+  assert.equal(typeof desc1?.get, 'function');
+  assert.equal(desc0?.enumerable, true);
+
+  // Repeated access on the active entry returns the same cached snapshot reference.
+  const firstRead = opened.entries[0].snapshot;
+  assert.equal(opened.entries[0].snapshot, firstRead);
+  assert.equal(firstRead.record_id, recordId);
+
+  // Selecting the second entry replaces the single active cache slot and evicts entry 0's object tree.
+  const secondRead = opened.entries[1].snapshot;
+  assert.equal(opened.entries[1].snapshot, secondRead);
+  assert.equal(secondRead.record_id, secondRecordId);
+  const rereadFirst = opened.entries[0].snapshot;
+  assert.notEqual(rereadFirst, firstRead);
+  assert.deepEqual(rereadFirst, firstRead);
+});

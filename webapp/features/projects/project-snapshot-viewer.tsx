@@ -7,6 +7,7 @@ import { ExperimentResult } from '@/features/reception/experiment-result';
 import type { ProjectEntry } from '@/client/projects';
 import { defaultElectrodeNames, type RecordCoordinates } from '@/lib/design-decision';
 import { validateLayoutPlot } from '@/lib/layout-figure';
+import { packSourceResult } from '@/lib/source-reception';
 import { metricDistance, metricPercent } from '@/lib/ui-language';
 import { projectSnapshotView, type ProjectSnapshotView } from './project-snapshot-view';
 import { ThresholdSlider } from '@/components/threshold-slider';
@@ -56,11 +57,29 @@ function snapshotFigureDesign(
   }
 }
 
-export function ProjectSnapshotViewer({ entry, snapshot }: { entry: ProjectEntry; snapshot: unknown }) {
+export function ProjectSnapshotViewer({
+  entry,
+  snapshot,
+  snapshotJson,
+}: {
+  entry: ProjectEntry;
+  snapshot?: unknown;
+  snapshotJson?: string;
+}) {
   const { tx } = useLanguage(), [ar, setAR] = useState(90);
   const parsed = useMemo(() => {
     try {
-      const view = projectSnapshotView(entry, snapshot);
+      const rawSnapshot =
+        snapshot !== undefined
+          ? snapshot
+          : typeof snapshotJson === 'string'
+            ? JSON.parse(snapshotJson)
+            : undefined;
+      const rawView = projectSnapshotView(entry, rawSnapshot);
+      const view: ProjectSnapshotView =
+        rawView.kind === 'source'
+          ? { ...rawView, result: packSourceResult(rawView.result) }
+          : rawView;
       const figureDesign = view.kind === 'source' ? null : snapshotFigureDesign(entry, view);
       const names = view.kind === 'source' ? undefined : snapshotNames(view);
       return { ok: true as const, view, figureDesign, names };
@@ -70,10 +89,10 @@ export function ProjectSnapshotViewer({ entry, snapshot }: { entry: ProjectEntry
         message: error instanceof Error ? error.message : '项目科学副本格式无效',
       };
     }
-  }, [entry, snapshot]);
+  }, [entry, snapshot, snapshotJson]);
   if (!parsed.ok) return <p role="alert">{tx(parsed.message)}</p>;
   const { view, figureDesign, names } = parsed;
-  if (view.kind === 'source') return <ExperimentResult result={view.result} label={entry.title} ar={ar} setAR={setAR} cached archived />;
+  if (view.kind === 'source') return <ExperimentResult result={view.result} label={entry.title} ar={ar} setAR={setAR} cached archived snapshotJson={snapshotJson} />;
   const xyz = view.kind === 'layout' ? view.record.layout!.xyzMm : view.result.evaluated_xyz_mm;
   return <div className="space-y-4">
     <p className="text-sm text-muted-foreground">{tx('直接读取项目保存的坐标与指标，不依赖原任务回执或重新计算。')}</p>

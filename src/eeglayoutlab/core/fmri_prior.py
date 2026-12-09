@@ -562,41 +562,71 @@ def _invert_4x4(m: Sequence[Sequence[float]]) -> list[list[float]]:
     return [row[4:8] for row in aug]
 
 
+_GZIP_IN_CHUNK = 256 * 1024
+_GZIP_OUT_CHUNK = 1024 * 1024
+
+
 def decompress_gzip_if_needed(
     data: bytes | bytearray | memoryview,
     max_bytes: int = NIFTI_DECOMPRESSED_MAX_BYTES,
-) -> bytes:
-    """Single-member streaming gzip decompression capped strictly at ``max_bytes`` (matching ``DecompressionStream('gzip')``)."""
-    raw = bytes(data)
-    if len(raw) < 2 or raw[0] != 0x1F or raw[1] != 0x8B:
-        return raw
+) -> bytes | bytearray:
+    """Single-member streaming gzip decompression capped strictly at ``max_bytes`` (matching ``DecompressionStream('gzip')``).
+
+    Streams compressed input in 256 KiB slices and decompressed output in 1 MiB steps into a single ``bytearray``,
+    avoiding upfront ``max_bytes`` buffer allocation in ``zlib`` and the ``chunks`` + ``b''.join`` double-buffer peak.
+    """
+    mv = memoryview(data)
+    if mv.format != 'B' or mv.ndim != 1:
+        mv = mv.cast('B')
+    if mv.nbytes < 2 or mv[0] != 0x1F or mv[1] != 0x8B:
+        return data if isinstance(data, bytes) else bytes(mv)
     cap = int(max_bytes)
-    chunks: list[bytes] = []
+    if cap < 0:
+        raise ValueError(NIFTI_DECOMPRESSED_TOO_LARGE)
+    out = bytearray()
     total = 0
     try:
         decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
-        buf = memoryview(raw)
-        while len(buf) > 0:
-            piece = decomp.decompress(buf, cap + 1 - total)
-            total += len(piece)
-            if total > cap:
-                raise ValueError(NIFTI_DECOMPRESSED_TOO_LARGE)
-            if piece:
-                chunks.append(piece)
-            buf = memoryview(decomp.unconsumed_tail)
-        tail = decomp.flush(cap + 1 - total)
-        total += len(tail)
-        if total > cap:
-            raise ValueError(NIFTI_DECOMPRESSED_TOO_LARGE)
+        offset = 0
+        nbytes = mv.nbytes
+        while offset < nbytes:
+            end = min(offset + _GZIP_IN_CHUNK, nbytes)
+            buf: bytes | memoryview = mv[offset:end]
+            offset = end
+            while len(buf) > 0:
+                limit = min(_GZIP_OUT_CHUNK, cap + 1 - total)
+                piece = decomp.decompress(buf, limit)
+                total += len(piece)
+                if total > cap:
+                    out.clear()
+                    raise ValueError(NIFTI_DECOMPRESSED_TOO_LARGE)
+                if piece:
+                    out.extend(piece)
+                del piece
+                if decomp.eof:
+                    if len(decomp.unused_data) > 0 or offset < nbytes:
+                        out.clear()
+                        raise ValueError(NIFTI_GZIP_CORRUPTED)
+                    break
+                buf = decomp.unconsumed_tail
+        tail = decomp.flush()
         if tail:
-            chunks.append(tail)
+            total += len(tail)
+            if total > cap:
+                out.clear()
+                raise ValueError(NIFTI_DECOMPRESSED_TOO_LARGE)
+            out.extend(tail)
+        del tail
         if not decomp.eof or len(decomp.unused_data) > 0:
+            out.clear()
             raise ValueError(NIFTI_GZIP_CORRUPTED)
     except ValueError:
+        out.clear()
         raise
     except zlib.error:
+        out.clear()
         raise ValueError(NIFTI_GZIP_CORRUPTED) from None
-    return b''.join(chunks)
+    return out
 
 
 def parse_nifti_header(data: bytes | bytearray | memoryview) -> dict[str, Any]:

@@ -1600,6 +1600,69 @@ def test_python_continues_node_written_projects_as_node_does(tmp_path):
 REAL_ROOT = os.environ.get('EEG_KEY_PARITY_ROOT')
 
 
+def test_attaching_pre_encoded_signal_and_editor_snapshots_splices_bytes_without_reserializing_payload(
+    tmp_path, monkeypatch
+):
+    signal_payload = jsjson.pre_encode({
+        'schema_version': 'source-reception/2',
+        '10': 'array-index-first',
+        '2': 'second-index',
+        'request': {'record_id': R1, 'mode': 'single_source', 'source_index': 2, 'seed': 2026},
+        'layout': {'xyzMm': [[1.25, -0.0, 1e-7]]},
+        'waveforms': {'time_s': [0.0, 0.0025], 'baseline': [[1e20, -0.0, 1.42e-14, 1 / 3]]},
+    })
+    editor_inner = jsjson.pre_encode({
+        'schema': 'electrode-editor/1',
+        'status': 'completed',
+        'electrode_count': 2,
+        'evaluated_xyz_mm': [[1.0, -0.0, 1e-7], [4.0, 5.0, 6.0]],
+        'edited_metrics': {'field_relative': 0.9125, 'sensitivity_tail': 1e-6, 'localization_relative': 1.0},
+    })
+    signal_snap = {'schema': 'research-project-snapshot/1', 'kind': 'source', 'record_id': R4, 'payload': signal_payload}
+    editor_snap = {
+        'schema': 'research-project-snapshot/1',
+        'kind': 'editor',
+        'record_id': R3,
+        'payload': {'record': {'key': R3}, 'cache': {'key': R3, 'result': editor_inner, 'result_sha256': sha(jsjson.stringify(dict(editor_inner)))}},
+    }
+    expected_signal = jsjson.stringify(
+        {**signal_snap, 'payload': dict(signal_payload)}
+    ).encode('utf-8')
+    expected_editor = jsjson.stringify({
+        **editor_snap,
+        'payload': {
+            'record': {'key': R3},
+            'cache': {**editor_snap['payload']['cache'], 'result': dict(editor_inner)},
+        },
+    }).encode('utf-8')
+
+    original_stringify = jsjson.stringify
+    seen_waveforms = []
+
+    def guarded_stringify(value: Any, indent: Any = None) -> str:
+        if isinstance(value, dict) and ('waveforms' in value or 'evaluated_xyz_mm' in value):
+            seen_waveforms.append(True)
+        return original_stringify(value, indent)
+
+    monkeypatch.setattr(jsjson, 'stringify', guarded_stringify)
+    assert jsjson.stringify_bytes(signal_snap) == expected_signal
+    assert jsjson.stringify_bytes(editor_snap) == expected_editor
+    assert seen_waveforms == []
+
+    async def scenario():
+        store, created = await fixture(tmp_path)
+        pid = created['project']['id']
+        s_res = await store.attach(pid, {'revision': 1, 'kind': 'source'}, signal_snap, {'protocol': 'source-reception/2'})
+        e_res = await store.attach(pid, {'revision': 2, 'kind': 'editor'}, editor_snap, {'protocol': 'electrode-editor/1'})
+        assert seen_waveforms == []
+        s_disk = (Path(store.directory) / pid / 'snapshots' / f"{s_res['entry']['snapshot_sha256']}.json").read_bytes()
+        e_disk = (Path(store.directory) / pid / 'snapshots' / f"{e_res['entry']['snapshot_sha256']}.json").read_bytes()
+        assert s_disk == expected_signal
+        assert e_disk == expected_editor
+
+    run(scenario())
+
+
 @pytest.mark.data_bundle
 @pytest.mark.skipif(not REAL_ROOT, reason='set EEG_KEY_PARITY_ROOT to an installation')
 @needs_node

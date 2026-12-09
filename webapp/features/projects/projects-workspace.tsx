@@ -9,7 +9,7 @@ import { RuntimeMessage } from '@/components/runtime-message';
 import { Button } from '@/components/ui/button';
 import { apiJson } from '@/client/task-client';
 import {
-  createProject, isProjectId, listProjects, projectRequest, projectSummary,
+  createProject, isProjectId, listProjects, projectRequest, projectSummary, readProjectEntrySnapshot,
   type ProjectEntry, type ProjectEntryKind, type ProjectResponse, type ProjectSummary, type ResearchProject,
 } from '@/client/projects';
 import { collectProjectRecordChoices, projectChoiceId, type ProjectRecordChoice } from './project-record-choices';
@@ -111,7 +111,9 @@ export default function ProjectsWorkspace() {
   const [choicesLoading, setChoicesLoading] = useState(true), [choicesRetry, setChoicesRetry] = useState(0);
   const [choicesWarnings, setChoicesWarnings] = useState<{ kind: ProjectEntryKind; message: string }[]>([]);
   const [entryTitle, setEntryTitle] = useState(''), [entryNotes, setEntryNotes] = useState('');
-  const [snapshot, setSnapshot] = useState<{ entry: ProjectEntry; snapshot: unknown } | null>(null);
+  const [snapshot, setSnapshot] = useState<{ entry: ProjectEntry; snapshot_json: string } | null>(null);
+  const [rawEntryId, setRawEntryId] = useState<string | null>(null);
+  const rawOpen = Boolean(snapshot && rawEntryId === snapshot.entry.id);
   const [initialRecord, setInitialRecord] = useState('');
   const [initialAnnotation, setInitialAnnotation] = useState('');
   const [entryView, setEntryView] = useState<{ projectId: string; filter: ProjectExperimentFilter }>({ projectId: '', filter: 'all' });
@@ -299,12 +301,12 @@ export default function ProjectsWorkspace() {
           {project.entries.length > 0 && entryFilter === 'candidate-source' && !visibleEntries.length && <p className="text-sm text-muted-foreground">{tx('当前候选布局尚无已关联的信号记录。')}</p>}
           <div className="space-y-3.5">
             {visibleEntries.map(entry => <EntryCard key={entry.id} entry={entry} entries={project.entries} busy={busy}
-              inspect={() => void perform(async () => setSnapshot(await projectRequest(project.id, `/entries/${entry.id}`)))}
+              inspect={() => void perform(async () => setSnapshot(await readProjectEntrySnapshot(project.id, entry.id)))}
               update={(nextTitle, nextNotes) => void mutate(`/entries/${entry.id}`, 'PATCH', { title: nextTitle, notes: nextNotes })}
               remove={() => void mutate(`/entries/${entry.id}`, 'DELETE', {})} />)}
           </div>
         </section>
-        {snapshot && <section className="lab-panel space-y-3.5" aria-label={tx('保存的科学数据')}><h2 className="text-lg font-semibold">{snapshot.entry.title}</h2><p className="text-sm text-muted-foreground">{tx('此数据来自项目保存时的原始结果。读取和下载不会重新计算。')}</p><Suspense fallback={<p>{tx('正在载入结果视图…')}</p>}><ProjectSnapshotViewer key={snapshot.entry.id} entry={snapshot.entry} snapshot={snapshot.snapshot} /></Suspense><Button variant="outline" size="sm" onClick={() => download(JSON.stringify(snapshot.snapshot, null, 2) + '\n', `eeg-project-entry-${snapshot.entry.id}.json`)}>{tx('下载保存的科学数据')}</Button><details className="group/raw"><summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-primary select-none [&::-webkit-details-marker]:hidden"><span>{tx('展开原始数据')}</span><ChevronDown aria-hidden className="size-3.5 transition-transform group-open/raw:rotate-180" /></summary><pre className="mt-2.5 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-border/70 bg-muted/45 p-3.5 font-mono text-xs">{JSON.stringify(snapshot.snapshot, null, 2)}</pre></details></section>}
+        {snapshot && <section key={snapshot.entry.id} className="lab-panel space-y-3.5" aria-label={tx('保存的科学数据')}><h2 className="text-lg font-semibold">{snapshot.entry.title}</h2><p className="text-sm text-muted-foreground">{tx('此数据来自项目保存时的原始结果。读取和下载不会重新计算。')}</p><Suspense fallback={<p>{tx('正在载入结果视图…')}</p>}><ProjectSnapshotViewer key={snapshot.entry.id} entry={snapshot.entry} snapshotJson={snapshot.snapshot_json} /></Suspense><Button variant="outline" size="sm" onClick={() => download(JSON.stringify(JSON.parse(snapshot.snapshot_json), null, 2) + '\n', `eeg-project-entry-${snapshot.entry.id}.json`)}>{tx('下载保存的科学数据')}</Button><details className="group/raw" onToggle={event => setRawEntryId(event.currentTarget.open ? snapshot.entry.id : null)}><summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-primary select-none [&::-webkit-details-marker]:hidden"><span>{tx('展开原始数据')}</span><ChevronDown aria-hidden className="size-3.5 transition-transform group-open/raw:rotate-180" /></summary>{rawOpen && <pre className="mt-2.5 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-border/70 bg-muted/45 p-3.5 font-mono text-xs">{JSON.stringify(JSON.parse(snapshot.snapshot_json), null, 2)}</pre>}</details></section>}
         {/* Its key differs from the workflow editor's: equal sibling keys leave stale editors behind. */}
         <ProjectDeliveryPanel key={`delivery:${project.id}:${project.revision}`} project={project} />
       </>}

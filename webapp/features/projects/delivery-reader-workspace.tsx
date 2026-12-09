@@ -1,6 +1,6 @@
 'use client';
 /* oxlint-disable next/no-html-link-for-pages -- retain static local-file navigation */
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { SiteHeader } from '@/components/site-header';
 import { useLanguage } from '@/components/language-provider';
@@ -17,6 +17,8 @@ const kindLabel = { layout: '布局评价', editor: '电极编辑副本', source
 export default function DeliveryReaderWorkspace() {
   const { tx, date } = useLanguage(), reader = useDeliveryReader();
   const { opened, selected, status, error, notice } = reader;
+  const [rawEntryId, setRawEntryId] = useState<string | null>(null);
+  const rawOpen = Boolean(selected && rawEntryId === selected.entry.id);
   return <main className="lab-page">
     <SiteHeader current="projects" offline selection={{ id: null, phase: 'saved' }} />
     <div className="lab-container space-y-5 py-6">
@@ -72,9 +74,9 @@ export default function DeliveryReaderWorkspace() {
               <p className="mt-1 inline-block max-w-full truncate rounded-md bg-muted/65 px-2 py-0.5 font-mono text-xs text-muted-foreground" title={selected.entry.record_id}>{selected.entry.record_id}</p>
             </div>
             {selected.entry.notes && <p className="whitespace-pre-wrap text-sm leading-6">{selected.entry.notes}</p>}
-            <Suspense fallback={<p>{tx('正在载入结果视图…')}</p>}><SnapshotViewer entry={selected.entry} snapshot={selected.snapshot} /></Suspense>
+            <Suspense fallback={<p>{tx('正在载入结果视图…')}</p>}><SnapshotViewer entry={selected.entry} snapshotJson={selected.snapshot_json} /></Suspense>
             <Button type="button" size="sm" variant="outline" onClick={() => saveLocalDeliveryFile(deliverySnapshotDownload(selected))}>{tx('下载此记录的原始快照')}</Button>
-            <details className="group/snap"><summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-primary select-none [&::-webkit-details-marker]:hidden"><span>{tx('展开原始数据')}</span><ChevronDown aria-hidden className="size-3.5 transition-transform group-open/snap:rotate-180" /></summary><pre className="mt-2.5 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-border/70 bg-muted/45 p-3.5 font-mono text-xs">{selected.snapshot_json}</pre></details>
+            <details className="group/snap" onToggle={event => setRawEntryId(event.currentTarget.open ? selected.entry.id : null)}><summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-primary select-none [&::-webkit-details-marker]:hidden"><span>{tx('展开原始数据')}</span><ChevronDown aria-hidden className="size-3.5 transition-transform group-open/snap:rotate-180" /></summary>{rawOpen && <pre className="mt-2.5 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-xl border border-border/70 bg-muted/45 p-3.5 font-mono text-xs">{selected.snapshot_json}</pre>}</details>
           </article> : <p className="text-sm text-muted-foreground">{tx('交付包中没有实验记录。')}</p>}
         </section>
       </>}

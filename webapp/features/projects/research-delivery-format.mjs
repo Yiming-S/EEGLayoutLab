@@ -576,6 +576,8 @@ export async function openResearchDelivery(raw, signal) {
   );
   const entries = [],
     ids = new Set();
+  let activeRow = null,
+    activeSnapshot = null;
   for (const record of value.records) {
     abort(signal);
     requireValue(
@@ -622,7 +624,21 @@ export async function openResearchDelivery(raw, signal) {
         record.annotation_id === snapshot.electrode_annotation?.id,
       '交付电极名称与记录不匹配',
     );
-    entries.push({ entry, snapshot, snapshot_json: file.content });
+    const snapshotJson = file.content;
+    snapshot = null;
+    const row = { entry, snapshot_json: snapshotJson };
+    Object.defineProperty(row, 'snapshot', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        if (activeRow !== row) {
+          activeSnapshot = JSON.parse(snapshotJson);
+          activeRow = row;
+        }
+        return activeSnapshot;
+      },
+    });
+    entries.push(row);
   }
   workflowShape(project.workflow, entries);
   abort(signal);

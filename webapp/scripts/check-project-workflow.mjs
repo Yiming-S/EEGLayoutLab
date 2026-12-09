@@ -122,3 +122,30 @@ void test('a saved layout of fewer electrodes opens with one name per point, and
   for (const [points, names] of [[16, 64], [16, 15], [64, 16], [64, 63], [7, 7]])
     assert.throws(() => projectSnapshotView(layoutEntry, snapshot(points, names)), /项目电极名称与记录不匹配/, `${points}/${names}`);
 });
+
+void test('splitProjectEntryResponse slices snapshot JSON without parsing waveforms and handles escaped strings', async () => {
+  const { splitProjectEntryResponse } = await import('../client/projects.ts');
+  const trickyEntry = {
+    id: '18358bf4-143e-4431-8456-b99328462b38',
+    kind: 'source',
+    title: 'Signal {"quoted"} \\\\ } {',
+    notes: 'Line 1\\n"snapshot":{"fake":true}',
+    record_id: 'a'.repeat(64),
+    created_at: '2026-11-14T12:00:00.000Z',
+    snapshot_sha256: 'b'.repeat(64),
+    summary: { protocol: 'source-reception/2', electrode_count: 64 },
+  };
+  const rawSnapshotText = `{"schema":"research-project-snapshot/1","kind":"source","record_id":"${'a'.repeat(64)}","payload":{"values":[-0,1.42e-14,1.0000000000000002]}}`;
+  const wireText = `{"entry":${JSON.stringify(trickyEntry)},"snapshot":${rawSnapshotText}}`;
+  const split = splitProjectEntryResponse(wireText);
+  assert.deepEqual(split.entry, trickyEntry);
+  // Exact substring slice preserves original -0 and exponent spelling verbatim without re-serializing snapshot.
+  assert.equal(split.snapshot_json, rawSnapshotText);
+
+  // Non-canonical envelope order falls back cleanly to JSON.parse; the snapshot is written again by JSON.stringify,
+  // which writes -0 as 0 (the service never sends -0).
+  const reordered = `{"snapshot":${rawSnapshotText},"entry":${JSON.stringify(trickyEntry)}}`;
+  const fallback = splitProjectEntryResponse(reordered);
+  assert.deepEqual(fallback.entry, trickyEntry);
+  assert.equal(fallback.snapshot_json, JSON.stringify(JSON.parse(rawSnapshotText)));
+});
