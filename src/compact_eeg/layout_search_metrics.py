@@ -137,13 +137,15 @@ class LayoutSearchMetrics:
         source_moment_am=1e-8, numerical_zero_relative_tolerance=1e-8,
         source_tail_fraction=.1, maximum_excluded_source_area_fraction=.001,
         covariance_block_size=256, noise_kernel=None,
-        dictionary_xyz_mm=None, dictionary_anchor_count=128,
+        dictionary_xyz_mm=None, dictionary_anchor_count=128, minimum_candidate_count=64,
     ):
         started = time.perf_counter()
         bank = np.asarray(candidate_leadfield, dtype=np.float64)
         reference = np.asarray(reference_leadfield, dtype=np.float64)
-        if bank.ndim != 2 or bank.shape[0] < 64 or bank.shape[1] < 1:
-            raise ValueError("candidate_leadfield must have shape (M >= 64, Q >= 1)")
+        if type(minimum_candidate_count) is not int or not 2 <= minimum_candidate_count <= 64:
+            raise ValueError("minimum_candidate_count must be an integer in [2,64]")
+        if bank.ndim != 2 or bank.shape[0] < minimum_candidate_count or bank.shape[1] < 1:
+            raise ValueError(f"candidate_leadfield must have shape (M >= {minimum_candidate_count}, Q >= 1)")
         if reference.shape != (64, bank.shape[1]):
             raise ValueError("reference_leadfield must have shape (64, Q)")
         if not np.all(np.isfinite(bank)) or not np.all(np.isfinite(reference)):

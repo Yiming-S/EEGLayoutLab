@@ -1204,15 +1204,12 @@
             "title": "Noise Model"
           },
           "min_spacing_mm": {
-            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
-            "enum": [
-              6,
-              8,
-              10,
-              12
-            ],
+            "description": "Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.",
+            "maximum": 12,
+            "minimum": 0.01,
+            "multipleOf": 0.01,
             "title": "Min Spacing Mm",
-            "type": "integer"
+            "type": "number"
           }
         },
         "required": [
@@ -1478,21 +1475,17 @@
           "min_spacing_mm": {
             "anyOf": [
               {
-                "enum": [
-                  4,
-                  6,
-                  8,
-                  10,
-                  12
-                ],
-                "type": "integer"
+                "maximum": 12,
+                "minimum": 0.01,
+                "multipleOf": 0.01,
+                "type": "number"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
+            "description": "Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.",
             "title": "Min Spacing Mm"
           }
         },
@@ -1913,15 +1906,12 @@
             "title": "Noise Model"
           },
           "min_spacing_mm": {
-            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
-            "enum": [
-              6,
-              8,
-              10,
-              12
-            ],
+            "description": "Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.",
+            "maximum": 12,
+            "minimum": 0.01,
+            "multipleOf": 0.01,
             "title": "Min Spacing Mm",
-            "type": "integer"
+            "type": "number"
           }
         },
         "required": [
@@ -2381,15 +2371,12 @@
             "title": "Noise Model"
           },
           "min_spacing_mm": {
-            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
-            "enum": [
-              6,
-              8,
-              10,
-              12
-            ],
+            "description": "Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.",
+            "maximum": 12,
+            "minimum": 0.01,
+            "multipleOf": 0.01,
             "title": "Min Spacing Mm",
-            "type": "integer"
+            "type": "number"
           },
           "conductivity_scenario": {
             "anyOf": [
@@ -2721,7 +2708,10 @@
             "type": "string"
           },
           "objective_mode": {
-            "const": "composite",
+            "enum": [
+              "composite",
+              "field"
+            ],
             "title": "Objective Mode",
             "type": "string"
           },
@@ -2738,15 +2728,12 @@
             "type": "integer"
           },
           "min_spacing_mm": {
-            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
-            "enum": [
-              6,
-              8,
-              10,
-              12
-            ],
+            "description": "Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.",
+            "maximum": 12,
+            "minimum": 0.01,
+            "multipleOf": 0.01,
             "title": "Min Spacing Mm",
-            "type": "integer"
+            "type": "number"
           },
           "seed_index": {
             "description": "Index of the search seed and of the localization noise stream, 0 to 9 (plan 0005 slice 12); 0, the default, and null are left out of the canonical request.",
@@ -2770,6 +2757,19 @@
             "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$",
             "title": "Head Id",
             "type": "string"
+          },
+          "design_head_ids": {
+            "default": null,
+            "description": "Distinct packaged or personal heads that jointly constrain and score a common layout. Canonicalized in ascending ID order. Mutually exclusive with head_id and data_prior.",
+            "items": {
+              "maxLength": 40,
+              "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$",
+              "type": "string"
+            },
+            "minItems": 2,
+            "title": "Design Head Ids",
+            "type": "array",
+            "uniqueItems": true
           }
         },
         "required": [
@@ -2856,7 +2856,10 @@
             "type": "string"
           },
           "objective_mode": {
-            "const": "composite",
+            "enum": [
+              "composite",
+              "field"
+            ],
             "title": "Objective Mode",
             "type": "string"
           },
@@ -2873,15 +2876,12 @@
             "type": "integer"
           },
           "min_spacing_mm": {
-            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
-            "enum": [
-              6,
-              8,
-              10,
-              12
-            ],
+            "description": "Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.",
+            "maximum": 12,
+            "minimum": 0.01,
+            "multipleOf": 0.01,
             "title": "Min Spacing Mm",
-            "type": "integer"
+            "type": "number"
           },
           "seed_index": {
             "description": "Index of the search seed and of the localization noise stream, 0 to 9 (plan 0005 slice 12); 0, the default, and null are left out of the canonical request.",
@@ -2905,6 +2905,19 @@
             "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$",
             "title": "Head Id",
             "type": "string"
+          },
+          "design_head_ids": {
+            "default": null,
+            "description": "Distinct packaged or personal heads that jointly constrain and score a common layout. Canonicalized in ascending ID order. Mutually exclusive with head_id and data_prior.",
+            "items": {
+              "maxLength": 40,
+              "pattern": "^[a-z0-9]+(?:[_-][a-z0-9]+)*$",
+              "type": "string"
+            },
+            "minItems": 2,
+            "title": "Design Head Ids",
+            "type": "array",
+            "uniqueItems": true
           },
           "time_limit_seconds": {
             "description": "Wall-clock limit of the run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. The search stops at a fixed work budget; a run this limit cuts first is flagged deadline_reached and its result is not saved to the result library. Not part of the request or its key.",
@@ -3052,20 +3065,20 @@
             "type": "string"
           },
           "objective_mode": {
-            "const": "composite",
+            "enum": [
+              "composite",
+              "field"
+            ],
             "title": "Objective Mode",
             "type": "string"
           },
           "min_spacing_mm": {
-            "description": "Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.",
-            "enum": [
-              6,
-              8,
-              10,
-              12
-            ],
+            "description": "Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.",
+            "maximum": 12,
+            "minimum": 0.01,
+            "multipleOf": 0.01,
             "title": "Min Spacing Mm",
-            "type": "integer"
+            "type": "number"
           },
           "time_limit_seconds": {
             "description": "Wall-clock limit of each run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. A run option: it enters no run request or key. A run this limit cuts before the work budget is flagged deadline_reached in its summary and its result is not saved to the result library.",

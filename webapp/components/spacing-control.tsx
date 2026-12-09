@@ -16,15 +16,11 @@ import {
 export function spacingResultText(choice: SpacingChoice) {
   if (!choice.ok) return null;
   if (choice.spacing === DEFAULT_SPACING_MM) return '最小电极间距：4 mm（默认）';
-  return choice.sum !== null && choice.sum !== choice.spacing
-    ? `直径与间隙之和${choice.sum} mm，向上取到最小电极间距${choice.spacing} mm。`
-    : `最小电极间距：${choice.spacing} mm`;
+  return `最小电极间距：${choice.spacing} mm`;
 }
 
 /**
- * Electrode diameter plus edge gap, which give the minimum spacing (plan 0005 slice 9): the smallest of 4, 6, 8, 10 and
- * 12 mm not below their sum. Empty fields are the default 4 mm; a sum above 12 mm is refused and blocks running. The
- * presets are labelled by the spacing they give and fill in example dry-electrode diameters with a 2 mm gap.
+ * The exact diameter plus edge gap, with example dry-electrode presets. Empty fields use the 4 mm default.
  */
 export function SpacingControl({ fields, choice, onChange, disabled = false, className }: {
   fields: SpacingFields;
@@ -86,7 +82,7 @@ export function SpacingControl({ fields, choice, onChange, disabled = false, cla
       {result && <p className="text-xs font-medium text-foreground" data-spacing-result aria-live="polite">{tx(result)}</p>}
       {!choice.ok && <p role="alert" className="text-xs text-danger">{tx(choice.message)}</p>}
       <p className="text-[11px] leading-4 text-muted-foreground">
-        {tx('最小电极间距指电极中心之间的直线距离，取不小于“直径＋间隙”的最小可选值（4、6、8、10、12 mm）；两项留空为默认4 mm。')} {tx(SPACING_PRESET_NOTE)}
+        {tx('最小电极间距是电极中心之间的直线距离，等于直径加边缘间隙。两项留空时使用默认的4 mm。')} {tx(SPACING_PRESET_NOTE)}
       </p>
     </fieldset>
   );

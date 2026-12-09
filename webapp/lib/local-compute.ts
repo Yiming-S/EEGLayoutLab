@@ -1,4 +1,5 @@
 import type { DomainMode, RecordedLayout } from '../../contracts/layout';
+import { normalizeDesignHeadIds, normalizeSpacing } from '../contracts/scientific-options.mjs';
 import type { DataPriorRequest, HeadSearchProvenance } from './api-types';
 import type { NondefaultSpacingMm } from './spacing';
 
@@ -14,18 +15,20 @@ export type ComputeRequest = {
   /** Optional multi-region electrode quota mode; absent means balanced K/R default. */
   allocation_mode?: 'adaptive';
   /** Optional search objective mode; absent means min(field, sensitivity) default. */
-  objective_mode?: 'composite';
+  objective_mode?: 'composite' | 'field';
   /** Optional total electrode count; absent means 64 default. */
   electrode_count?: 8 | 12 | 16 | 24 | 32 | 48;
-  /** Optional minimum chord distance between electrode centres (plan 0005 slice 9); absent means 4 mm default. */
+  /** Minimum chord distance between electrode centres in hundredths of a millimetre; absent means 4 mm. */
   min_spacing_mm?: NondefaultSpacingMm;
   /** Optional index of the search seed and localization noise stream, 1 to 9 (plan 0005 slice 12); absent means 0. */
   seed_index?: number;
   /**
    * Optional head the search scores on (plan 0005 slice 15): a package of the scientific root or a ready personal head
-   * of the workspace; absent means the Ernie template head. The last member; never together with a data prior (K12).
+   * of the workspace; absent means the Ernie template head unless design_head_ids is set. Never with a data prior.
    */
   head_id?: string;
+  /** At least two design heads that jointly constrain and score a common layout; exclusive with head_id and data_prior. */
+  design_head_ids?: string[];
 };
 /** Region gains in DATA_PRIOR_REGIONS order and the fitted noise correlation (eeg-data-prior/1 request value). */
 export type DataPrior = DataPriorRequest;
@@ -194,6 +197,10 @@ export const HEAD_ID_LIMIT = 40;
 export const isHeadId = (value: unknown): value is string => typeof value === 'string' && value.length <= HEAD_ID_LIMIT && HEAD_ID.test(value);
 /** The member a request carries for a head: none for Ernie (''), else `head_id`. */
 export const headField = (head: string): { head_id?: string } => (head ? { head_id: head } : {});
+/** The sorted design head set carried in a shared layout request. */
+export function designHeadField(heads: readonly string[]): { design_head_ids: string[] } {
+  return { design_head_ids: normalizeDesignHeadIds(heads)! };
+}
 /** The design page's `head` address parameter: absent or empty is Ernie (''), a head id is kept, anything else is null (invalid). */
 export function parseHeadParam(value: string | null): string | null {
   if (value === null || value === '') return '';
@@ -208,10 +215,11 @@ export const requestHead = (request: { head_id?: unknown } | null | undefined): 
 export const HEAD_DATA_PRIOR = '数据先验只用于Ernie模板头；在其他头模上搜索只用面积先验';
 
 /** The request as the service keys it, masks in catalog order: the body of lookups and submissions, and the
- * comparison of a request with a job's, a result's or a record's. A seed index of 1 to 9 is the last member but one, so
- * searches that differ only in their seed are different requests; a head (plan 0005 slice 15) is the last member, so a
- * search on another head and the Ernie search of the same settings are different requests. */
+ * comparison of a request with a job's, a result's or a record's. The canonical member order is preserved for
+ * existing requests. The identity of a shared search depends on its design head set, independent of selection order. */
 export function requestKey(request: ComputeRequest) {
+  const spacing = normalizeSpacing(request.min_spacing_mm);
+  const designHeads = normalizeDesignHeadIds(request.design_head_ids);
   return JSON.stringify({ region_count: request.region_count, radius_mm: request.radius_mm,
     mode: request.mode, ...(request.mode === 'preset' ? { mask_codes: request.mask_codes && inCatalogOrder(request.mask_codes) } : {}),
     ...(request.noise_model ? { noise_model: request.noise_model } : {}),
@@ -219,9 +227,10 @@ export function requestKey(request: ComputeRequest) {
     ...(request.allocation_mode ? { allocation_mode: request.allocation_mode } : {}),
     ...(request.objective_mode ? { objective_mode: request.objective_mode } : {}),
     ...(request.electrode_count ? { electrode_count: request.electrode_count } : {}),
-    ...(request.min_spacing_mm ? { min_spacing_mm: request.min_spacing_mm } : {}),
+    ...(spacing === undefined ? {} : { min_spacing_mm: spacing }),
     ...seedField(request.seed_index ?? DEFAULT_SEED_INDEX),
-    ...(request.head_id ? { head_id: request.head_id } : {}) });
+    ...(request.head_id ? { head_id: request.head_id } : {}),
+    ...(designHeads === undefined ? {} : { design_head_ids: designHeads }) });
 }
 
 /**

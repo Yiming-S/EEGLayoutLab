@@ -41,7 +41,8 @@ export function withLayoutNames(decision: string, record: SavedSummary, pageHref
 
 /** Nominal evaluations first, then robustness, then other conditions (a search on another head is one, slice 15). */
 export function conditionRank(record: SavedSummary) {
-  if (record.evaluation_condition || record.request?.noise_model || record.request?.data_prior || record.request?.head_id) return 2;
+  if (record.evaluation_condition || record.request?.noise_model || record.request?.data_prior ||
+      record.request?.head_id || record.request?.design_head_ids?.length) return 2;
   return record.robustness ? 1 : 0;
 }
 const DATASET_ORDER: SavedSummary['dataset_id'][] = ['strict_area', 'cache', 'design_evaluation', 'historical_area', 'offline_radius'];

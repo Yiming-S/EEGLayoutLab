@@ -275,6 +275,8 @@ def test_a_personal_job_never_carries_the_workspace_path_into_its_texts_or_r(tmp
     configured, real = nodepath.resolve(str(alias)), os.path.realpath(workspace)
     assert configured != real
     missing = f'heads/{PERSONAL}/results/v2/heads/{PERSONAL}/scalp.npz'
+    mapped = [[3.0 * i, 1.25, 0.0] for i in range(len(REQUEST['design']['xyz_mm']))]
+    geometry = {'head_id': PERSONAL, 'head_xyz_mm': mapped}
 
     async def failed(raw: dict) -> tuple[dict, list]:
         spawner = Spawner()
@@ -289,7 +291,8 @@ def test_a_personal_job_never_carries_the_workspace_path_into_its_texts_or_r(tmp
         await until(lambda: job.message != '准备本地坐标评价')
         running = job.message
         child.stdout(jsjson.stringify({'type': 'error',
-                                       'message': f"[Errno 2] No such file or directory: '{real}/{missing}'"}) + '\n')
+                                       'message': f"[Errno 2] No such file or directory: '{real}/{missing}'",
+                                       'mapped_geometry': geometry}) + '\n')
         child.close(1)
         await until(lambda: jobs.active is None)
         view = jobs.view(job)
@@ -304,6 +307,7 @@ def test_a_personal_job_never_carries_the_workspace_path_into_its_texts_or_r(tmp
     assert view['status'] == 'failed'
     assert view['message'] == f"[Errno 2] No such file or directory: 'workspace:{missing}'"
     assert len(stored) == 1 and stored[0]['message'] == view['message']
+    assert view['mapped_geometry'] == stored[0]['mapped_geometry'] == geometry
     assert stored[0]['stderr'] == f'RuntimeWarning in workspace:{missing}\nunder workspace:\n'
     for path in Path(root).rglob('*'):
         if path.is_file():
@@ -315,4 +319,5 @@ def test_a_personal_job_never_carries_the_workspace_path_into_its_texts_or_r(tmp
     view, stored = asyncio.run(failed({**REQUEST, 'head_id': 'ixi002'}))
     assert view['running'] == f'reading {real}/{missing}'
     assert view['message'] == f"[Errno 2] No such file or directory: '{real}/{missing}'"
+    assert 'mapped_geometry' not in view and 'mapped_geometry' not in stored[0]
     assert stored[0]['stderr'] == f'RuntimeWarning in {configured}/{missing}\nunder {real}\n'

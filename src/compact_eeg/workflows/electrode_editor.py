@@ -45,7 +45,7 @@ def parent_spacing_mm(parent):
     ``min_spacing_mm`` of a radius layout's request, else 4 (every strict-area layout, and a radius layout without it)."""
     request = parent.get('request') if parent.get('dataset_id') == 'cache' else None
     value = request.get('min_spacing_mm') if isinstance(request, dict) else None
-    return DEFAULT_SPACING_MM if value is None else int(value)
+    return DEFAULT_SPACING_MM if value is None else value
 
 
 def parent_domain(parent, data, pointer, root, current_geometry_sha):

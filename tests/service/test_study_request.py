@@ -57,7 +57,7 @@ K_MESSAGES = {
     'k16-grid-radius4-refused': '计算动作、偏移或种子无效',
 }
 # Slice 9: the refused spacings, which Node refuses as an unknown field.
-SPACING_MESSAGES = {'min-spacing-5-refused': SPACING_VALUE, 'min-spacing-10-pitch6-refused': spacing_message(10)}
+SPACING_MESSAGES = {'min-spacing-precision-refused': SPACING_VALUE, 'min-spacing-10-pitch6-refused': spacing_message(10)}
 
 
 def _outcome(value):

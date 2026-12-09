@@ -170,6 +170,13 @@ def summary_objectives(record: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _score_head(request: dict[str, Any], condition: dict[str, Any]) -> Any:
+    design_heads = request.get('design_head_ids')
+    if design_heads:
+        return ' + '.join(design_heads)
+    return condition.get('head_id') or request.get('head_id')
+
+
 def comparison_group(record: dict[str, Any]) -> Any:
     """``comparisonGroup(record)`` from ``webapp/lib/pareto.ts``."""
     ds = record.get('dataset_id')
@@ -184,8 +191,7 @@ def comparison_group(record: dict[str, Any]) -> Any:
         'noise': noise if noise is not None else None,
         'scenario': cond.get('conductivity_scenario') if cond.get('conductivity_scenario') is not None else None,
         # Plan 0005 slice 15: a search on another head groups with the evaluations on that head.
-        'head': (cond.get('head_id') if cond.get('head_id') is not None
-                 else req.get('head_id') if req.get('head_id') is not None else None),
+        'head': _score_head(req, cond),
     }
     if prior:
         group['prior'] = prior
@@ -353,7 +359,7 @@ def run_objectives(path: str, run: Any) -> dict[str, Any]:
             'condition': {
                 'noise': request.get('noise_model') if request.get('noise_model') is not None else None,
                 'scenario': request.get('conductivity_scenario') if request.get('conductivity_scenario') is not None else None,
-                'head': request.get('head_id') if request.get('head_id') is not None else None,
+                'head': _score_head(request, {}),
                 'prior': request.get('data_prior') if request.get('data_prior') is not None else None,
             },
             'values': summary_objectives({
@@ -375,9 +381,7 @@ def run_objectives(path: str, run: Any) -> dict[str, Any]:
             'condition': {
                 'noise': request.get('noise_model') if request.get('noise_model') is not None else None,
                 'scenario': None,
-                # A search on another head (plan 0005 slice 15, Python only) is that head's condition, as an evaluation
-                # there is; Node's search runs have no head_id.
-                'head': request.get('head_id') if request.get('head_id') is not None else None,
+                'head': _score_head(request, {}),
                 'prior': request.get('data_prior') if request.get('data_prior') is not None else None,
             },
             'values': summary_objectives({

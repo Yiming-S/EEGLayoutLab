@@ -26,7 +26,8 @@ from ..jobs import nodepath
 from ..jobs.annotations import design_submission
 from ..jobs.design_result import normalize_design_request, validate_design_result
 from ..jobs.fingerprint import runtime_identity
-from ..jobs.head_search import REFUSAL_CODES, head_search_identity, is_head_search, refusal_message
+from ..jobs.head_search import (REFUSAL_CODES, SHARED_WORKER_SCRIPT, head_search_identity, is_shared_search,
+                                refusal_message, shared_search_identity, uses_head_models)
 from ..jobs.identity import UNDEFINED, JSTypeError, _js_string, _member, _same, design_context, js_truthy, request_key, to_number
 from ..jobs.integrity import InputIntegrity
 from ..jobs.kinds import deadline_flagged
@@ -351,15 +352,16 @@ def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> di
     stdin = worker_input(request, limit)
     timeout_ms = int(job_timeout(SEARCH_TIMEOUT_MS, limit) * 1000)
     capacity_check(request, read_capacity_table(env.root) if request.get('min_spacing_mm') is not None else None)
-    if is_head_search(request):
-        # Plan 0005 slice 15: the native interpreter, the service's head-search identity and worker.
-        head_id = request['head_id']
+    if uses_head_models(request):
         env = replace(env, python=env.native_python or env.python)
-        identity = head_search_identity(env.root, request, code_identity(env.root), env.inputs, env.python,
-                                        None, runtime_identity(env.python))
+        shared = is_shared_search(request)
+        build_identity = shared_search_identity if shared else head_search_identity
+        identity = build_identity(env.root, request, code_identity(env.root), env.inputs, env.python,
+                                  None, runtime_identity(env.python))
         result = run_worker_sync(
-            env, 'scripts/run_head_radius_compute.py', stdin, threads=2, timeout_ms=timeout_ms, label='search',
-            refusal=lambda event: (refusal_message(head_id, event) if event.get('code', UNDEFINED) in REFUSAL_CODES
+            env, SHARED_WORKER_SCRIPT if shared else 'scripts/run_head_radius_compute.py', stdin,
+            threads=2, timeout_ms=timeout_ms, label='search',
+            refusal=lambda event: (refusal_message(request.get('head_id'), event) if event.get('code', UNDEFINED) in REFUSAL_CODES
                                    else None))
     else:
         runtime = runtime_identity(env.python)

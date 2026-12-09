@@ -16,7 +16,7 @@
  * first is flagged in its summary (`deadline_reached`), its result is not saved to the result library, and the table
  * marks it and links neither a layout page nor the design page, which read the library.
  */
-import { ELECTRODE_COUNTS, dataPriorLabel, noiseModelLabel } from '../contracts/scientific-options.mjs';
+import { ELECTRODE_COUNTS, dataPriorLabel, noiseModelLabel, objectiveModeLabel } from '../contracts/scientific-options.mjs';
 import type { RadiusSweepInput } from './api-types';
 import { DEADLINE_MESSAGE, DEFAULT_TIME_LIMIT_SECONDS, capacityState, inCatalogOrder, timeLimitField, type CapacityAnswer,
   type ComputeRequest, type DataPrior } from './local-compute.ts';
@@ -293,7 +293,7 @@ export function sharedLabels(shared: SweepShared) {
   return [
     noiseModelLabel(shared.noise_model),
     shared.allocation_mode === 'adaptive' ? '跨区自适应配额' : '各区均分（默认）',
-    shared.objective_mode === 'composite' ? '子空间信息复合目标' : '下尾极小极大（默认）',
+    objectiveModeLabel(shared.objective_mode) || '下尾极小极大（默认）',
     spacingLabel(shared.min_spacing_mm ?? 4),
   ];
 }

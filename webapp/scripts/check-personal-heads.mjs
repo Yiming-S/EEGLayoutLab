@@ -18,7 +18,9 @@ import * as client from '../client/personal-heads.ts';
 import { ApiError } from '../client/task-client.ts';
 import { translateText } from '../lib/i18n/core.ts';
 import { validateDesign } from '../lib/design-decision.ts';
+import { mappedDistanceText, personalMappedSpacing } from '../lib/mapped-layout-spacing.ts';
 import { headEvaluationBody } from '../lib/nearest-heads.ts';
+import { PERSONAL_LAYOUT_COUNTS, PERSONAL_LAYOUT_DEFAULT_COUNT, personalLayoutPreset } from '../lib/personal-layout-presets.ts';
 import catalog from '../lib/i18n/catalog.json' with { type: 'json' };
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -49,6 +51,7 @@ function loadUI(file) {
 }
 const { LanguageProvider } = loadUI('components/language-provider.tsx');
 const section = loadUI('features/robustness/personal-heads-section.tsx');
+const { PersonalLayoutCheckResult } = loadUI('features/robustness/personal-layout-preset-check.tsx');
 const render = (component, props, locale) =>
   renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale }, React.createElement(component, props)));
 const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'" };
@@ -449,7 +452,7 @@ void test('the section shows the requirements, every status of a head and its bu
     assert.deepEqual([...html.matchAll(/data-personal-head-status="true">([^<]*)</g)].map(match => match[1]),
       ['草稿', '构建中', '正在取消', '失败', '已取消', '可用', '可用', '记录损坏'].map(tr));
     // English shows no Chinese apart from the user's own label.
-    if (locale === 'en') assert.doesNotMatch(visible.replace('受试者甲', ''), CHINESE);
+    if (locale === 'en') assert.doesNotMatch(visible.replaceAll('受试者甲', ''), CHINESE);
   }
 });
 
@@ -558,6 +561,80 @@ void test('a ready head evaluates the study layout beside Ernie\'s cross-head pa
   assert.match(source, /headEvaluationBody\(chosen, id, at\)/);
   assert.match(source, /referenceHead\(measured\.current\)/);
   assert.doesNotMatch(source, /\bfetch\(/);
+});
+
+void test('the personal layout presets default to 48, preserve frozen slot order, and use the existing evaluation request', () => {
+  assert.deepEqual(PERSONAL_LAYOUT_COUNTS, [48, 64]);
+  assert.equal(PERSONAL_LAYOUT_DEFAULT_COUNT, 48);
+  for (const count of PERSONAL_LAYOUT_COUNTS) {
+    const design = personalLayoutPreset(count);
+    assert.deepEqual(validateDesign(design), design);
+    assert.equal(design.xyz_mm.length, count);
+    assert.equal(design.region_indices.filter((region) => region === 0).length, count / 2);
+    assert.equal(design.region_indices.filter((region) => region === 1).length, count / 2);
+    const request = headEvaluationBody(design, ID.ready, 4);
+    assert.equal(request.head_id, ID.ready);
+    assert.equal(request.action, 'evaluate');
+    assert.equal(request.radius_mm, 6);
+    assert.equal(request.seed, 42);
+    assert.equal(request.min_spacing_mm, undefined);
+    assert.deepEqual(request.design.xyz_mm, design.xyz_mm);
+    design.xyz_mm[0][0] = 0;
+    assert.notEqual(personalLayoutPreset(count).xyz_mm[0][0], 0);
+  }
+  const readyOnly = { ...LISTING, active: null, heads: [LISTING.heads[0], LISTING.heads[5]] };
+  for (const locale of ['zh-CN', 'en']) {
+    const html = render(section.PersonalHeadsView, viewProps({ listing: readyOnly }), locale);
+    assert.match(html, /id="personal-layout-presets"/);
+    assert.match(html, /data-personal-preset-count="true"><option value="48" selected="">/);
+    assert.match(html, /data-personal-preset-threshold="true" value="4"/);
+    assert.match(html, /data-personal-preset-download/);
+    assert.match(html, new RegExp(`<option value="${ID.ready}">`));
+    assert.doesNotMatch(html, new RegExp(`<option value="${ID.draft}">`));
+    assert.doesNotMatch(html, /data-personal-preset-check-result/);
+    if (locale === 'en') assert.doesNotMatch(text(html), CHINESE);
+  }
+});
+
+void test('personal spacing reports every conflict and handles scored, refused, and incomplete mappings', () => {
+  const outside = Array.from({ length: 61 }, (_, i) => [(i + 1) * 20, 0, 0]);
+  const points = [[0, 0, 0], [1.25, 0, 0], [3.75, 0, 0], ...outside];
+  const refusal = { ...job('failed'), message: '计算未启动', mapped_geometry: { head_id: ID.ready, head_xyz_mm: points } };
+  const mapping = personalMappedSpacing(refusal, ID.ready, 64);
+  assert.equal(mapping.minimumMm, 1.25);
+  assert.deepEqual(mapping.conflicts, [
+    { first: 1, second: 2, distanceMm: 1.25 },
+    { first: 1, second: 3, distanceMm: 3.75 },
+    { first: 2, second: 3, distanceMm: 2.5 },
+  ]);
+  assert.equal(personalMappedSpacing(refusal, ID.ready, 64, 3).conflicts.length, 2);
+  assert.equal(personalMappedSpacing(refusal, ID.ready, 64, null).minimumMm, 1.25);
+  assert.equal(personalMappedSpacing(refusal, ID.ready, 48), null);
+  assert.equal(personalMappedSpacing(refusal, ID.draft, 64), null);
+  assert.equal(personalMappedSpacing({ ...refusal, mapped_geometry: { head_id: ID.ready, head_xyz_mm: [[NaN, 0, 0], ...points.slice(1)] } },
+    ID.ready, 64), null);
+
+  const native = { head_package: { head_id: ID.ready }, head_xyz_mm: [[0, 0, 0], [4 - 0.5e-7, 0, 0], ...outside, [1240, 0, 0]] };
+  const scored = { ...job('completed', SCORES), result: { nominal: SCORES, native_qa: { head: native } } };
+  assert.equal(personalMappedSpacing(scored, ID.ready, 64).conflicts.length, 0);
+  assert.equal(personalMappedSpacing(scored, ID.ready, 64, 4.5).conflicts.length, 1);
+  assert.equal(mappedDistanceText(4 - 2e-7), '3.9999998');
+  const props = { headId: ID.ready, count: 64, requiredMm: 4, onUse48() {} };
+  for (const locale of ['zh-CN', 'en']) {
+    const html = render(PersonalLayoutCheckResult, { ...props, state: { job: refusal } }, locale);
+    assert.match(html, /data-personal-preset-spacing-status="below"/);
+    assert.match(html, /data-personal-preset-switch-48/);
+    const pairs = [...html.matchAll(/data-personal-preset-conflict="([^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(pairs, ['1-2', '1-3', '2-3']);
+    assert.ok(text(html).includes('E1 / E3 · 3.750 mm'));
+    const unknown = render(PersonalLayoutCheckResult, { ...props, state: { job: job('completed', SCORES) } }, locale);
+    assert.match(unknown, /data-personal-preset-spacing-status="unknown"/);
+    assert.doesNotMatch(unknown, /data-personal-preset-switch-48/);
+    const passed = render(PersonalLayoutCheckResult, { ...props, state: { job: scored } }, locale);
+    assert.match(passed, /data-personal-preset-spacing-status="pass"/);
+    assert.doesNotMatch(passed, /data-personal-preset-switch-48/);
+    if (locale === 'en') for (const markup of [html, unknown, passed]) assert.doesNotMatch(text(markup), CHINESE);
+  }
 });
 
 void test('the robustness page renders the section below the study and merges the ready personal heads into a heads study', () => {

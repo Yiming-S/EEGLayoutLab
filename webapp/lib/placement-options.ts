@@ -2,6 +2,7 @@ import type { ComputeRequest } from './local-compute';
 
 export type PlacementChoice = { id: string; label: string; mode: ComputeRequest['mode']; maskCodes?: string[] };
 export type PlacementProtocol = { anatomical_preset_matrix: Record<string, Array<{ masks?: string[]; mirror_variants?: string[][] }>> };
+export const DEFAULT_DESIGN_ELECTRODE_COUNT = 48;
 
 export function placementChoices(protocol: PlacementProtocol | null, count: number, names: Record<string, string>): PlacementChoice[] {
   const base: PlacementChoice[] = [

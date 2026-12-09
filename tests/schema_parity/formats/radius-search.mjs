@@ -231,6 +231,8 @@ add('allocation-single-rejected', free({ region_count: 1, allocation_mode: 'adap
 add('allocation-invalid-rejected', preset({ allocation_mode: 'free' }));
 add('objective-composite-preset', preset({ objective_mode: 'composite' }));
 add('objective-composite-adaptive', preset({ allocation_mode: 'adaptive', objective_mode: 'composite' }));
+add('objective-field-preset', preset({ objective_mode: 'field', electrode_count: 8 }));
+add('objective-field-adaptive', preset({ allocation_mode: 'adaptive', objective_mode: 'field', electrode_count: 12 }));
 add('objective-min-dropped', preset({ objective_mode: 'min' }));
 add('objective-null-dropped', preset({ objective_mode: null }));
 add('objective-invalid-rejected', preset({ objective_mode: 'shannon' }));
@@ -253,8 +255,7 @@ add('electrode-count-full-order-shuffled', {
   noise_model: SPATIAL, mask_codes: ['PL', 'FM'], mode: 'preset', radius_mm: 30, region_count: 2,
 });
 // Minimum electrode spacing (plan 0005 slice 9, decision K8), which Node refuses as an unknown field. Python accepts
-// 4 and null (both dropped) and 6, 8, 10 and 12 (kept as the last key), listed in ../divergences.json; every other
-// value both refuse, Python with its own message (tests/service/test_radius_search.py).
+// 4 and null are dropped and exact custom spacings are kept (see ../divergences.json for the legacy cases).
 for (const spacing of [6, 8, 10, 12]) add(`min-spacing-${spacing}`, preset({ min_spacing_mm: spacing }));
 add('min-spacing-4-dropped', preset({ min_spacing_mm: 4 }));
 add('min-spacing-null-dropped', preset({ min_spacing_mm: null }));
@@ -262,7 +263,7 @@ add('min-spacing-10-free', free({ min_spacing_mm: 10 }));
 add('min-spacing-12-k8-adaptive-composite', preset({ electrode_count: 8, allocation_mode: 'adaptive', objective_mode: 'composite', min_spacing_mm: 12 }));
 add('min-spacing-float-10', preset({ min_spacing_mm: raw('10.0') }));
 add('min-spacing-first', { min_spacing_mm: 8, ...preset({ electrode_count: 16 }) });
-for (const [lbl, value] of Object.entries({ 5: 5, 14: 14, string10: '10', true: true, half: raw('10.5'), zero: 0, negative: -4, array: [10] }))
+for (const [lbl, value] of Object.entries({ 14: 14, string10: '10', true: true, precision: raw('3.851'), zero: 0, negative: -4, array: [10] }))
   add(`min-spacing-${lbl}-refused`, preset({ min_spacing_mm: value }));
 // Seed index (plan 0005 slice 12, decision K7), which Node refuses as an unknown field. Python accepts 0 and null (both
 // dropped) and 1 to 9 (kept as the last key, after min_spacing_mm), listed in ../divergences.json; every other value
@@ -290,6 +291,15 @@ add('head-id-spatial-noise', free({ noise_model: SPATIAL, head_id: 'ernie_xh' })
 for (const [lbl, value] of [['uppercase', 'IXI002'], ['41-chars', 'a'.repeat(41)], ['number', 2]])
   add(`head-id-${lbl}-refused`, preset({ head_id: value }));
 add('head-id-with-data-prior-refused', free({ data_prior: PRIOR, head_id: 'ixi002' }));
+
+// Node refuses the new field itself. The Python service checks head count, identity, and compatible options.
+const designHeads = ['ernie_xh', 'ixi002'];
+add('design-heads-single-refused', preset({ design_head_ids: ['ixi002'] }));
+add('design-heads-duplicate-refused', preset({ design_head_ids: ['ixi002', 'ixi002'] }));
+add('design-heads-invalid-id-refused', preset({ design_head_ids: ['ernie_xh', 'IXI002'] }));
+add('design-heads-with-head-id-refused', preset({ design_head_ids: designHeads, head_id: 'ixi035' }));
+add('design-heads-with-data-prior-refused', preset({ design_head_ids: designHeads, data_prior: PRIOR }));
+add('design-heads-with-composite-refused', preset({ design_head_ids: designHeads, objective_mode: 'composite' }));
 
 // Raw bytes: the body is decoded as UTF-8 with replacement before JSON.parse.
 for (const [lbl, bytes] of Object.entries({

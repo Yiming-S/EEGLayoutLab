@@ -113,7 +113,9 @@ export function aggregateSeeds<T>(entries: { item: T; values: ObjectiveValues; g
 export function savedEvaluationSettings(record: Pick<SavedSummary, 'request' | 'evaluation_condition'>) {
   const c = record.evaluation_condition;
   const prior = record.request?.data_prior ?? c?.data_prior;
-  return { noise: record.request?.noise_model ?? c?.noise_model ?? null, scenario: c?.conductivity_scenario ?? null, head: c?.head_id ?? record.request?.head_id ?? null,
+  const designHeads = record.request?.design_head_ids;
+  return { noise: record.request?.noise_model ?? c?.noise_model ?? null, scenario: c?.conductivity_scenario ?? null,
+    head: designHeads?.length ? designHeads.join(' + ') : c?.head_id ?? record.request?.head_id ?? null,
     ...(prior ? { prior } : {}) };
 }
 

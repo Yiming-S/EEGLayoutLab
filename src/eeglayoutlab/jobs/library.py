@@ -75,7 +75,7 @@ from ..schemas.layout_key import layout_key as _key_of
 from . import jssort, library_index, nodefs, nodepath
 from .annotations import ElectrodeAnnotations
 from .design_result import _distinct
-from .head_search import is_head_search
+from .head_search import is_head_search, is_shared_search, uses_head_models
 from .identity import UNDEFINED, IdentityError, JSTypeError, _js_string, _member, _same, js_truthy
 from .radius import RadiusCache, previous_version
 from .reception_records import (
@@ -329,6 +329,8 @@ def allocation_mode_label(value: Any) -> str:
 
 def objective_mode_label(value: Any) -> str:
     """``objectiveModeLabel(value)`` (scientific-options.mjs)."""
+    if _same(value, 'field'):
+        return '重建保留率优先'
     return '子空间信息复合目标' if _same(value, 'composite') else ''
 
 
@@ -757,7 +759,7 @@ class Library:
             except IdentityError:
                 # Plan 0005 slice 15: a search on a head this service cannot identify (a personal head of
                 # another workspace, a deleted head or table) stays listed, not compatible, without a warning.
-                if not is_head_search(request):
+                if not uses_head_models(request):
                     raise
                 row['compatible'] = False
             if row['compatible']:
@@ -958,6 +960,8 @@ class Library:
         # Plan 0005 slice 15: a search on another head says so; the head stays in the request alone.
         if is_head_search(request):
             label += ' · ' + head_label(request['head_id'])
+        if is_shared_search(request):
+            label += ' · 多头模共用布局'
         record: dict[str, Any] = {
             'id': cache['key'], 'dataset_id': 'cache', 'status': r['status'], 'label': label,
             'region_count': request['region_count'], 'radius_cap_mm': request['radius_mm'], 'mode': mode,

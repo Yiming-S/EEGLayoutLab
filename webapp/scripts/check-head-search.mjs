@@ -23,7 +23,7 @@ import { dataPriorParam, parseDataPriorParam } from '../lib/data-prior.ts';
 import { exactScenarioPreset } from '../lib/scenario-presets.ts';
 import { comparisonLink, parseAR, REGION_COUNTS } from '../lib/lab-workflow.ts';
 import { MASK_NAMES, recordConditionLabels, recordTitle } from '../lib/ui-language.ts';
-import { placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
+import { DEFAULT_DESIGN_ELECTRODE_COUNT, placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
 import { localizedRecordTitle } from '../lib/i18n/records.ts';
 import { translateText } from '../lib/i18n/core.ts';
 import { activeTaskLink, latestPerCondition } from '../lib/records-catalog.ts';
@@ -104,7 +104,7 @@ async function designController(t, search, records = []) {
     imports: {
       requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS,
       MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES,
-      placementChoices, choiceFromSlots, dataPriorParam, parseDataPriorParam, apiJson, readLibraryRecord,
+      DEFAULT_DESIGN_ELECTRODE_COUNT, placementChoices, choiceFromSlots, dataPriorParam, parseDataPriorParam, apiJson, readLibraryRecord,
       saveRecordLabel: async () => { throw new Error('Unexpected record label'); }, ...spacing,
     },
     globals: { window: { location: { search }, matchMedia: () => ({ matches: false }), history: { replaceState: (_state, _title, href) => history.push(href) } } },

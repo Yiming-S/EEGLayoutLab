@@ -102,28 +102,28 @@ HELP = """EEGLayoutLab command line
   eeglayoutlab evaluate --design DESIGN.json --radius 6 --seed 42
       [--action evaluate|perturb] [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
       [--conductivity skull_x0.5|skull_x2] [--head HEAD_ID] [--robustness standard/1|standard/2]
-      [--data-prior PRIOR.json] [--min-spacing 4|6|8|10|12] --out-dir DIR
+      [--data-prior PRIOR.json] [--min-spacing MM] --out-dir DIR
       Score fixed coordinates (8–64 electrodes), as /api/design-evaluation does. --action perturb
       moves every electrode to a distinct bank node within --radius (3, 6 or 10 mm; Ernie only).
       --robustness adds electrode dropout, unequal electrode noise and cap re-placement (evaluate
       on Ernie only): standard/1 for 64 electrodes, standard/2 for 8–63.
       --data-prior applies a prior from the prior command (replaces --noise; Ernie only).
-      --min-spacing is the layout's minimum electrode spacing in mm (default 4), which the
+      --min-spacing is the layout's minimum electrode spacing from 0.01 to 12 mm in hundredths (default 4), which the
       coordinates, their offsets and the cross-head screen (three quarters of it) keep.
 
   eeglayoutlab search REQUEST.json... [--data-prior PRIOR.json] [--time-limit SECONDS] --out-dir DIR
   eeglayoutlab search --regions 1|2|3|4|6 --radius MM --mode whole_surface|low_hair|preset
       [--masks CODE,...] [--electrodes 8|12|16|24|32|48|64] [--allocation balanced|adaptive]
-      [--objective default|composite]
+      [--objective min|composite|field]
       [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
-      [--min-spacing 4|6|8|10|12] [--seed-index N] [--head HEAD_ID] [--data-prior PRIOR.json]
+      [--min-spacing MM] [--seed-index N] [--head HEAD_ID] [--data-prior PRIOR.json]
       [--time-limit SECONDS] --out-dir DIR
       Search a layout for a region count and radius, as /api/local-compute does.
       --time-limit SECONDS  wall-clock safety net of each search, 30–900 (default 135); the search
       itself stops at a fixed work budget. A search the limit cuts first is flagged deadline_reached,
       depends on this machine, and is reported with a warning (exit status 0).
-      --min-spacing is the minimum electrode spacing in mm (default 4); a request whose regions
-      cannot hold its electrodes at that spacing is refused before the search starts.
+      --min-spacing is the minimum electrode spacing from 0.01 to 12 mm in hundredths (default 4).
+      If a capacity table proves the regions cannot hold the requested electrodes, the search is refused.
       --seed-index N  search seed and localization noise stream, 0–9 (default 0, the results of before).
       --head HEAD_ID  search on a published head of the root (not a data prior): Ernie's candidates
       mapped onto that head, scored there; the result keeps Ernie coordinates.
@@ -189,7 +189,7 @@ def add_commands(commands: Any) -> None:
     evaluate.add_argument('--head', metavar='HEAD_ID')
     evaluate.add_argument('--robustness', metavar='standard/1|standard/2')
     evaluate.add_argument('--data-prior', metavar='PRIOR.json')
-    evaluate.add_argument('--min-spacing', metavar='4|6|8|10|12')
+    evaluate.add_argument('--min-spacing', metavar='MM')
     evaluate.add_argument('--root', metavar='DIR')
     evaluate.add_argument('--python', metavar='PATH')
     evaluate.add_argument('--out-dir', metavar='DIR')
@@ -204,7 +204,7 @@ def add_commands(commands: Any) -> None:
     search.add_argument('--allocation', metavar='balanced|adaptive')
     search.add_argument('--objective', metavar='OBJECTIVE')
     search.add_argument('--noise', metavar='PRESET')
-    search.add_argument('--min-spacing', metavar='4|6|8|10|12')
+    search.add_argument('--min-spacing', metavar='MM')
     search.add_argument('--seed-index', metavar='N')
     search.add_argument('--head', metavar='HEAD_ID')
     search.add_argument('--data-prior', metavar='PRIOR.json')

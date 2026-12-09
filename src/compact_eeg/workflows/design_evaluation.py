@@ -14,8 +14,8 @@ K-1 candidate contrasts against the 63 of the reference). Session robustness use
 protocol ``standard/1`` at 64 electrodes and ``standard/2`` for K < 64
 (``design_robustness``, plan 0005 decision K5), with the K-row engine below.
 
-A request may name the layout's minimum electrode spacing (``min_spacing_mm``: 6,
-8, 10 or 12 mm; 4 mm when it is left out, plan 0005 slice 9). The coordinates,
+A request may name the layout's minimum electrode spacing (``min_spacing_mm`` from
+0.01 to 12 mm in hundredths; 4 mm when it is left out). The coordinates,
 their surface projections and the offset trials keep at least that spacing, and
 the cross-head screen requires 0.75 of it.
 """
@@ -51,8 +51,14 @@ from .head_package import DICTIONARY_COUNT, GENERATION_COUNT
 REQUIRED_FIELDS = {'action', 'design', 'radius_mm', 'seed'}
 OPTIONAL_FIELDS = {'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior', 'min_spacing_mm'}
 DEFAULT_SPACING_MM = 4
-NONDEFAULT_SPACINGS_MM = (6, 8, 10, 12)  # plan 0005 slice 9 (decision K8)
 MINIMUM_ELECTRODES = 8
+
+
+def validate_spacing_mm(value):
+    """Accept an exact positive hundredth up to the supported 12 mm cap."""
+    if type(value) not in (int, float) or not 0.01 <= value <= 12 or round(value * 100) / 100 != value:
+        raise ValueError('min_spacing_mm must be between 0.01 and 12 mm with at most two decimals')
+    return int(value) if int(value) == value else value
 MINIMUM_REGION_ELECTRODES = 2
 
 
@@ -79,8 +85,9 @@ def validate_request(raw):
         from .data_prior import canonical
         if canonical(raw['data_prior']) != raw['data_prior'] or 'noise_model' in raw or 'head_id' in raw:
             raise ValueError('data_prior must be canonical; it replaces noise_model and applies to the Ernie head only')
-    if 'min_spacing_mm' in raw and (type(raw['min_spacing_mm']) is not int or raw['min_spacing_mm'] not in NONDEFAULT_SPACINGS_MM):
-        raise ValueError('min_spacing_mm must be one of 6, 8, 10, 12 when provided; omit for 4 mm default')
+    spacing = request_spacing_mm(raw)
+    if 'min_spacing_mm' in raw and spacing == DEFAULT_SPACING_MM:
+        raise ValueError('omit min_spacing_mm for the 4 mm default')
     d = raw['design']
     if not isinstance(d, dict) or d.get('schema') != 'eeg-electrode-design/1' or d.get('coordinate_system') != 'ernie_native_mm' or d.get('unit') != 'mm':
         raise ValueError('Requires Ernie native millimetre coordinates')
@@ -100,7 +107,6 @@ def validate_request(raw):
             raise ValueError('Region allocation must be balanced and zero-based')
     if raw['action'] not in ('evaluate', 'perturb') or type(raw['radius_mm']) is not int or raw['radius_mm'] not in (3, 6, 10) or type(raw['seed']) is not int or not 0 <= raw['seed'] <= 9999:
         raise ValueError('Unsupported evaluation action, displacement or seed')
-    spacing = request_spacing_mm(raw)
     if float(pdist(xyz).min()) < spacing - 1e-7:
         raise ValueError(f'最小直线点距需达到{spacing} mm；请修改坐标后计算。')
     return raw
@@ -108,7 +114,7 @@ def validate_request(raw):
 
 def request_spacing_mm(request):
     """The minimum electrode spacing of a validated request in millimetres: 4 unless ``min_spacing_mm`` is given."""
-    return request.get('min_spacing_mm', DEFAULT_SPACING_MM)
+    return validate_spacing_mm(request.get('min_spacing_mm', DEFAULT_SPACING_MM))
 
 
 def _check_subset_design(xyz, labels):
@@ -203,6 +209,14 @@ def scenario_fields(root, tables, points, data, h, hb, candidate_ids=None):
     return true[64:], true[:64], qa
 
 
+class MappedLayoutRefusal(ValueError):
+    """A score was refused after the layout's electrode positions were mapped."""
+
+    def __init__(self, message, head_id, xyz_mm):
+        super().__init__(message)
+        self.geometry = {'head_id': head_id, 'head_xyz_mm': xyz_mm.tolist()}
+
+
 def head_space(root, head_id, ernie_points, data, progress, spacing_mm=DEFAULT_SPACING_MM):
     """Fields, sources and positions of a layout mapped onto an additional head package.
 
@@ -210,7 +224,7 @@ def head_space(root, head_id, ernie_points, data, progress, spacing_mm=DEFAULT_S
     interpolation of Ernie scalp vertices mapped through MNI, then projection).
     Layout electrodes must pass head_package.layout_screen on that head (within
     10 mm of its scalp, on admissible triangles, at least 3 mm apart, or 0.75 of
-    the layout's minimum spacing when it is wider than 4 mm); the mapped
+    the layout's specified minimum spacing, if any); the mapped
     reference normalizes every score, so it must pass the same screen at 3 mm. Corners
     with zero barycentric weight do not count: a point on a vertex or an edge is
     judged and superposed by the vertices that carry it, as in scenario_fields.
@@ -224,35 +238,40 @@ def head_space(root, head_id, ernie_points, data, progress, spacing_mm=DEFAULT_S
     if package.manifest['ernie']['bank_candidate_sha256'] != data['_candidate_sha256']:
         raise ValueError(f'头模 {head_id} 的映射基于另一版本的Ernie表面。')
     eligible = package.admission['eligible_vertex_mask']
-    if not head_package.layout_screen(eligible, package.mapping['reference_vertex_rows'], package.mapping['reference_xyz_mm'],
-                                      package.mapping['reference_projection_mm'])[3]:
-        raise ValueError(f'头模 {head_id} 上映射后的标准64参照未通过映射筛选（10 mm投影距离、外部曝光或3 mm间距）；该头模不用于评价。')
     mapped = head_package.map_points(ernie_points, data['_surface_vertices_mm'], data['_surface_faces'],
                                      package.mapping['ernie_scalp_to_head_mm'], package.scalp['vertices_mm'], package.scalp['triangles'])
+    head_xyz = mapped['projected_mm']
+    if not head_package.layout_screen(eligible, package.mapping['reference_vertex_rows'], package.mapping['reference_xyz_mm'],
+                                      package.mapping['reference_projection_mm'])[3]:
+        raise MappedLayoutRefusal(f'头模 {head_id} 上映射后的标准64参照未通过映射筛选（10 mm投影距离、外部曝光或3 mm间距）；该头模不用于评价。',
+                                  head_id, head_xyz)
     rows = head_package.supporting_rows(mapped['vertex_rows'], mapped['barycentric_weights'])
     floor = head_package.LAYOUT_SPACING_FRACTION * spacing_mm  # 3.0 at the 4 mm default
-    screened, spacing, projection, passes = head_package.layout_screen(eligible, rows, mapped['projected_mm'],
+    screened, spacing, projection, passes = head_package.layout_screen(eligible, rows, head_xyz,
                                                                        mapped['mapping_projection_mm'],
                                                                        minimum_spacing_mm=floor)
     screened = screened and bool(np.isin(rows, table.vertex_indices).all())
     if not (passes and screened):  # thresholds live in layout_screen; the message names the first failed test
         if projection > head_package.LAYOUT_PROJECTION_LIMIT_MM:
             shown = np.ceil(projection * 10 - 1e-9) / 10  # rounded away from the limit, never "10.0 mm, more than 10 mm"
-            raise ValueError(f'布局映射到头模 {head_id} 后，有电极距该头模头皮 {shown:.1f} mm，超过10 mm；该布局在此头模上不评价。')
+            raise MappedLayoutRefusal(f'布局映射到头模 {head_id} 后，有电极距该头模头皮 {shown:.1f} mm，超过10 mm；该布局在此头模上不评价。',
+                                      head_id, head_xyz)
         if not screened:
-            raise ValueError(f'布局映射到头模 {head_id} 后，有电极落在外部曝光筛选未通过的面片；该布局在此头模上不评价。')
+            raise MappedLayoutRefusal(f'布局映射到头模 {head_id} 后，有电极落在外部曝光筛选未通过的面片；该布局在此头模上不评价。',
+                                      head_id, head_xyz)
         shown = np.floor(spacing * 100 + 1e-9) / 100
-        raise ValueError(f'布局映射到头模 {head_id} 后最小电极间距为 {shown:.2f} mm，低于{floor:g} mm；该布局在此头模上不评价。')
+        raise MappedLayoutRefusal(f'布局映射到头模 {head_id} 后最小电极间距为 {shown:.2f} mm，低于{floor:g} mm；该布局在此头模上不评价。',
+                                  head_id, head_xyz)
     h = table.superpose(rows, mapped['barycentric_weights'])
     hb = table.superpose(package.mapping['reference_vertex_rows'], package.mapping['reference_weights'])
     if not (np.all(np.isfinite(h)) and np.all(np.isfinite(hb))):
-        raise ValueError('头模前向场含非有限值')
+        raise MappedLayoutRefusal('头模前向场含非有限值', head_id, head_xyz)
     s = package.sources
     qa = {'head_package': package.provenance(), 'scalp_node_table': table.provenance(),
           'mapping_projection_mm': {'maximum': float(mapped['mapping_projection_mm'].max()),
                                     'median': float(np.median(mapped['mapping_projection_mm']))},
-          'minimum_spacing_mm': spacing, 'head_xyz_mm': mapped['projected_mm'].tolist()}
-    return (h, hb, mapped['projected_mm'], package.mapping['reference_xyz_mm'], s['source_area_weights'],
+          'minimum_spacing_mm': spacing, 'head_xyz_mm': head_xyz.tolist()}
+    return (h, hb, head_xyz, package.mapping['reference_xyz_mm'], s['source_area_weights'],
             (s['source_xyz_mm'], s['generation_xyz_mm'], s['generation_area_weights']), qa)
 
 
@@ -868,6 +887,9 @@ def main():
             result = evaluate(json.loads(body), progress=lambda p, message: emit({'type': 'progress', 'progress': p, 'message': message}))
         emit({'type': 'result', 'result': result})
         return 0
+    except MappedLayoutRefusal as e:
+        emit({'type': 'error', 'message': str(e), 'mapped_geometry': e.geometry})
+        return 1
     except Exception as e:
         emit({'type': 'error', 'message': str(e)})
         return 1

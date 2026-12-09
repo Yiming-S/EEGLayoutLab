@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
 from compact_eeg.local_radius_compute import (
-    RadiusDomain, validate_request, request_rois, bounded_radius_search,
+    JointSpacing, RadiusDomain, validate_request, request_rois, bounded_radius_search,
     select_radius_center_combinations,
 )
 
@@ -259,12 +259,15 @@ def test_allocation_mode_request_validation_and_seed_sharing():
     base = {"region_count": 2, "radius_mm": 30, "mode": "preset", "mask_codes": ["PL", "FM"]}
     adaptive = validate_request({**base, "allocation_mode": "adaptive"})
     composite = validate_request({**base, "allocation_mode": "adaptive", "objective_mode": "composite"})
+    field = validate_request({**base, "objective_mode": "field"})
     assert adaptive["allocation_mode"] == "adaptive"
     assert composite["objective_mode"] == "composite"
+    assert field["objective_mode"] == "field"
     assert "allocation_mode" not in validate_request(base)
     assert "objective_mode" not in validate_request(base)
     assert search_seed(adaptive) == search_seed(validate_request(base))
     assert search_seed(composite) == search_seed(validate_request(base))
+    assert search_seed(field) == search_seed(validate_request(base))
     for bad in (
         {**base, "allocation_mode": "balanced"},
         {**base, "allocation_mode": None},
@@ -290,6 +293,29 @@ def test_composite_objective_mode_optimizes_field_and_subspace_information():
     assert diag_comp["objective_mode"] == "composite"
     assert np.isfinite(win_comp["info20"]) and win_comp["info20"] > 0
     assert domain.validate(win_comp, adaptive_allocation=True)["union_connected_component_count"] == 2
+
+
+@pytest.mark.parametrize(("count", "adaptive"), [(8, False), (12, True)])
+def test_field_objective_uses_reconstruction_for_moves_but_reports_amplitude(monkeypatch, count, adaptive):
+    domain, engine, idx_grid = _grid_patch_fixture()
+    start_combos = ((int(idx_grid[5, 4]), int(idx_grid[20, 4])),)
+
+    def uses_tail_to_rank_candidates(*args, **kwargs):
+        pytest.fail("The field objective should not rank candidates by their amplitude or composite score")
+
+    monkeypatch.setattr(engine, "tail_dual_certificate", uses_tail_to_rank_candidates)
+    monkeypatch.setattr(engine, "best_pruned_exchange", uses_tail_to_rank_candidates)
+    monkeypatch.setattr(engine, "best_pruned_addition", uses_tail_to_rank_candidates)
+    winner, diagnostics = bounded_radius_search(domain, engine, start_combos, seed=202612,
+                                                total_electrodes=count, adaptive_allocation=adaptive,
+                                                objective_mode="field")
+    assert diagnostics["objective_mode"] == "field" and not diagnostics["dictionary_margin_proxy"]["enabled"]
+    assert diagnostics["pruning"]["candidates"] > 0 and diagnostics["pruning"]["exact_tail_evals"] == 0
+    assert winner["objective"] == winner["field20"] >= diagnostics["initial"]["field20"]
+    assert winner["field20"] == pytest.approx(engine.evaluate(winner["candidate_bank_indices"], snr_db=(20,),
+                                                              count=count)["conditions"][0]["field_retention_unclipped"])
+    assert np.isfinite(winner["sensitivity_tail"])
+    assert domain.validate(winner, adaptive_allocation=adaptive, total_electrodes=count)["union_connected_component_count"] == 2
 
 
 def test_adaptive_quota_unlocks_asymmetric_apertures_and_improves_objective():
@@ -839,6 +865,51 @@ def test_a_fallback_that_proves_every_centre_tuple_empty_certifies_only_an_exhau
         assert summary["proven_empty"] == 2 and summary["stopped_by"] is None and summary["orderings_covered"]
         assert summary["infeasibility_certified"] is exhaustive and diagnostics["infeasibility_certified"] is exhaustive
         assert summary["result"] == ("proven_infeasible" if exhaustive else "not_found")
+
+
+@pytest.mark.parametrize("adaptive,force_exact", [(False, False), (True, False), (False, True)])
+def test_shared_search_starts_and_keeps_head_specific_spacing(adaptive, force_exact, monkeypatch):
+    from scipy.spatial.distance import pdist
+    from compact_eeg.layout_search_metrics import LayoutSearchMetrics
+    from compact_eeg.workflows.shared_radius_search import MaximinFieldEngine
+
+    domain, first_engine, points = _grid_patch_fixture()
+    xyz = domain.vertices[domain.bank_ids]
+    head = xyz * [0.80, 0.80, 1.0]
+    other_head = xyz * [1.0, 0.73, 1.0]
+    spacing = .00425  # grid neighbors satisfy the template but fail on one or more heads
+    domain.joint_spacing = JointSpacing([xyz, head, other_head], spacing)
+    rng = np.random.default_rng(6601)
+    other_fields = rng.normal(size=(len(xyz), 28))
+    second_engine = LayoutSearchMetrics(other_fields, other_fields[::4][:64], np.ones(28))
+    engine = MaximinFieldEngine([first_engine, second_engine])
+    if force_exact:
+        _no_bounded_construction(monkeypatch)
+
+    winner, diagnostics = bounded_radius_search(
+        domain, engine, ((int(points[3, 4]), int(points[22, 4])),), seed=421, objective_mode="field",
+        adaptive_allocation=adaptive, total_electrodes=12, spacing_m=spacing, work_budget=20_000)
+    assert ("exact_fallback" in diagnostics) is force_exact
+    for layout in (diagnostics["initial"], winner):
+        selected = layout["candidate_bank_indices"]
+        for positions in (xyz, head, other_head):
+            assert pdist(positions[selected]).min() >= spacing
+        direct = [model.make_state(selected, count=12).field_relative for model in (first_engine, second_engine)]
+        # The search's state and this one hold the same electrodes in another order: equal to rounding, and bit for
+        # bit only under some BLAS builds (OpenBLAS yes, Accelerate one unit in the last place apart).
+        assert layout["objective"] == pytest.approx(min(direct), rel=1e-12, abs=0)
+
+
+def test_shared_exact_fallback_cannot_certify_pairs_on_the_template_alone(monkeypatch):
+    _no_bounded_construction(monkeypatch)
+    domain = _chain_domain(8, {"a": np.ones(8, bool)}, {"a": [0]}, ["a"], .05)
+    xyz = domain.vertices
+    domain.joint_spacing = JointSpacing([xyz, xyz * .8], .00425)
+    assert len(domain.joint_spacing.eligible(np.arange(8), [0])) == 6
+    winner, diagnostics = bounded_radius_search(
+        domain, None, ((0,),), 1, total_electrodes=8, spacing_m=.00425, center_tuples_exhaustive=True)
+    assert winner is None and diagnostics["infeasibility_certified"]
+    assert diagnostics["exact_fallback"]["proven_empty"] == 1
 
 
 def test_identical_rois_with_unequal_quotas_are_never_certified(monkeypatch):

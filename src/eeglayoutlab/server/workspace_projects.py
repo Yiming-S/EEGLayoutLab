@@ -796,14 +796,14 @@ class ProjectService:
             # head's; Node stores no request with head_id, so its records keep Node's rule.
             count = _length(_get(_get(record, 'layout'), 'xyzMm'))
             dataset = _get(record, 'dataset_id')
-            head = truthy(_optional(_get(record, 'request'), 'head_id'))
+            request = _get(record, 'request')
+            head = truthy(_optional(request, 'head_id')) or truthy(_optional(request, 'design_head_ids'))
             simulation = (isinstance(dataset, str) and dataset in COMPARISON_DATASETS
                           and same(count, 64) and not truthy(_optional(_get(record, 'request'), 'noise_model'))
                           and not head)
             from ..jobs.reception import reception_electrode_count  # here: building the application loads no job module
             if reception_electrode_count(record) is not None:
                 # A layout of 8 to 63 electrodes (plan 0005 slice 8): the reception context's rule.
-                request = _get(record, 'request')
                 simulation = not head and not any(truthy(value) for value in (
                     _optional(request, 'noise_model'), _optional(request, 'data_prior'),
                     _get(record, 'evaluation_condition')))

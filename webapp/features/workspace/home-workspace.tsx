@@ -10,7 +10,7 @@ import { RuntimeMessage } from '@/components/runtime-message';
 import { SiteHeader } from '@/components/site-header';
 import { TaskList, useTaskStatus } from '@/components/community-status';
 import { TermHint } from '@/components/term-hint';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { listRobustnessStudies } from '@/client/robustness';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { protocolName, metricPercent } from '@/lib/ui-language';
@@ -140,10 +140,11 @@ function NewLayout({ ar }: { ar: number }) {
   const { tx } = useLanguage();
   return (
     <section aria-labelledby="new-layout" className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="new-layout" className="text-sm font-semibold tracking-tight text-foreground">
           {tx('新建布局')}
         </h2>
+        {!SHOWCASE && <a href={'/robustness?ar=' + ar + '#personal-layout-presets'} className={buttonVariants({ size: 'sm' })}>{tx('使用推荐的48导耳周布局')}</a>}
       </div>
       <ArchitecturalMatrix
         framed

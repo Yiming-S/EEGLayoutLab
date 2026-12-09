@@ -6,6 +6,7 @@ import workspaceCatalog from './workspace-catalog.json' with { type: 'json' };
 import exportsCatalog from './exports-catalog.json' with { type: 'json' };
 import projectsCatalog from './projects-catalog.json' with { type: 'json' };
 import researchWorkflowCatalog from './research-workflow-catalog.json' with { type: 'json' };
+import layoutRecommendationCatalog from './layout-recommendation-catalog.json' with { type: 'json' };
 
 export type Locale = 'en' | 'zh-CN';
 export const LANGUAGE_COOKIE = 'eeg-layout-language';
@@ -59,7 +60,7 @@ export function retentionTerminology(text: string): string {
 }
 
 type Entry = { source: string; en: string; zh?: string };
-const entries = [...Object.values(catalog), ...Object.values(editorCatalog), ...Object.values(simulationCatalog), ...Object.values(documentationCatalog), ...Object.values(workspaceCatalog), ...Object.values(exportsCatalog), ...Object.values(projectsCatalog), ...Object.values(researchWorkflowCatalog)] as Entry[];
+const entries = [...Object.values(catalog), ...Object.values(editorCatalog), ...Object.values(simulationCatalog), ...Object.values(documentationCatalog), ...Object.values(workspaceCatalog), ...Object.values(exportsCatalog), ...Object.values(projectsCatalog), ...Object.values(researchWorkflowCatalog), ...Object.values(layoutRecommendationCatalog)] as Entry[];
 const exact = new Map(entries.map((entry) => [normalizeText(entry.source), entry]));
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const templateToken = /\{\{(\d+)\}\}/g;

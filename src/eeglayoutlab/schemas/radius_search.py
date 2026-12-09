@@ -9,23 +9,20 @@ The canonical form keeps Node's key order: ``region_count``, ``radius_mm``, ``mo
 only), ``noise_model`` and ``data_prior`` (only when not the default). A free mode drops an empty ``mask_codes``, and
 the independent noise model is dropped, so default requests keep their original cache keys.
 
-Plan 0005 slice 9 (decision K8) adds ``min_spacing_mm``, the minimum chord distance between electrode centres, which
-Node refuses as an unknown field (K2): 4 (the default), 6, 8, 10 or 12 mm. Absent, ``null`` and 4 are accepted and
-dropped, so every request of before keeps its canonical form and key; another of these values is kept after
-``electrode_count``; anything else is refused with ``SPACING_VALUE``.
+``min_spacing_mm`` is the minimum chord distance between electrode centres, 0.01–12 mm in hundredths. Omission,
+``null`` and 4 share the same canonical form. A custom value is kept after ``electrode_count``.
 
 Plan 0005 slice 12 (decision K7) adds ``seed_index``, the index of the search seed and of the localization noise
 stream, which Node refuses as an unknown field (K2): an integer 0 to 9 (``1.0`` is 1). Absent, ``null`` and 0 are
-accepted and dropped, so every request of before keeps its canonical form and key; 1 to 9 is kept as the last key,
-after ``min_spacing_mm``; anything else is refused with ``SEED_INDEX_VALUE``, checked right after the spacing.
+accepted and dropped. An index from 1 to 9 is kept after ``min_spacing_mm``.
 
 Plan 0005 slice 15 adds ``head_id``, the head the search scores its candidates on (an R head or a personal head of the
 workspace), which Node refuses as an unknown field (K2): a string of at most 40 characters of the head-id pattern
 (``[a-z0-9]+(?:[_-][a-z0-9]+)*``), else ``HEAD_ID_VALUE``. Absent and ``null`` are dropped, so every request of before
-keeps its canonical form and key; a head is kept as the last key, after ``seed_index``, and checked right after the
-seed index. A ``data_prior`` with a head is refused with ``HEAD_DATA_PRIOR`` (decision K12; the worker's text,
-``compact_eeg.workflows.head_search``, which the service does not import). A sweep never takes a head
-(``radius_sweep``).
+keeps its canonical form and key. A head is kept after ``seed_index``. A ``data_prior`` with a head is refused.
+``design_head_ids`` is a set of at least two packaged or personal heads that constrain and score a common layout.
+The IDs are sorted and stored after all other options. Joint searches take neither a ``head_id`` nor a ``data_prior``.
+A legacy sweep takes neither head option (``radius_sweep``).
 
 ``submitted_request`` is what the service keys and computes (plan 0005, decision K6): the canonical request with its
 preset ``mask_codes`` in catalog order (``MASK_CODES``), repeats kept, so PR+PL and PL+PR are one request. This is
@@ -51,15 +48,15 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstr
 from . import jsjson
 from . import options as _options  # SPACING_DESCRIPTION, SEED_INDEX_DESCRIPTION: not messages of this module
 from .options import (DATA_PRIOR_LENGTHS_MM, DEFAULT_SPACING_MM, NONDEFAULT_SEED_INDICES, NONDEFAULT_SPACINGS_MM,
-                      SEED_INDEX_VALUE, SPACING_VALUE, SPACINGS_MM, SPATIAL_NOISE_LENGTHS_MM, DataPrior, SpatialNoise,
-                      seed_index_or_none, spacing_or_none)
+                      SEED_INDEX_VALUE, SPACING_VALUE, SPACINGS_MM, SPATIAL_NOISE_LENGTHS_MM, DataPrior, ExactSpacing,
+                      SpatialNoise, seed_index_or_none, spacing_or_none)
 from .types import integer, js_integer
 
 __all__ = [
     'RadiusSearchRequest', 'normalize_request', 'submitted_request', 'in_catalog_order', 'canonical', 'MASK_CODES',
     'REGION_COUNTS', 'RADII_MM', 'MODES', 'ELECTRODE_COUNTS', 'SPACINGS_MM', 'NONDEFAULT_SPACINGS_MM',
     'DEFAULT_SPACING_MM', 'SPACING_VALUE', 'request_spacing_mm', 'NONDEFAULT_SEED_INDICES', 'SEED_INDEX_VALUE',
-    'HEAD_ID_VALUE', 'HEAD_DATA_PRIOR', 'head_id_or_none', 'TIME_LIMIT_SECONDS', 'TIME_LIMIT_RANGE_SECONDS',
+    'HEAD_ID_VALUE', 'HEAD_DATA_PRIOR', 'head_id_or_none', 'design_head_ids_or_none', 'TIME_LIMIT_SECONDS', 'TIME_LIMIT_RANGE_SECONDS',
     'TIME_LIMIT', 'time_limit_or_none', 'split_submission', 'RadiusSearchSubmission', 'canonical_submission',
 ]
 
@@ -73,7 +70,7 @@ MIN_ADAPTIVE_REGION_ELECTRODES = 4
 RADII_MM = tuple(range(15, 81, 5))
 MODES = ('whole_surface', 'low_hair', 'preset')
 FIELDS = ('region_count', 'radius_mm', 'mode', 'mask_codes', 'noise_model', 'data_prior', 'allocation_mode',
-          'objective_mode', 'electrode_count', 'min_spacing_mm', 'seed_index', 'head_id')
+          'objective_mode', 'electrode_count', 'min_spacing_mm', 'seed_index', 'head_id', 'design_head_ids')
 
 # Node's messages, verbatim.
 NOT_OBJECT = '配置必须是JSON对象'
@@ -100,7 +97,12 @@ FREE_MASKS = '自由中心模式不接受指定掩膜'
 # Plan 0005 slice 15 (Python only): the head of a search on another head.
 HEAD_ID_VALUE = '头模编号无效'
 HEAD_DATA_PRIOR = '数据先验只用于Ernie模板头；在其他头模上搜索只用面积先验'
-_HEAD_ID = re.compile('[a-z0-9]+(?:[_-][a-z0-9]+)*')
+DESIGN_HEAD_IDS_VALUE = '共用布局至少需要两个不同的设计头模'
+DESIGN_HEAD_IDS_CONFLICT = '共用布局不能同时指定单个头模或数据先验'
+DESIGN_HEAD_IDS_OBJECTIVE = '共用布局使用重建保留率作为搜索目标'
+HEAD_ID_PATTERN = r'^[a-z0-9]+(?:[_-][a-z0-9]+)*$'
+_HEAD_ID = re.compile(HEAD_ID_PATTERN)
+SearchHeadId = Annotated[str, StringConstraints(strict=True, max_length=40, pattern=HEAD_ID_PATTERN)]
 # Batch 3 (Python only): the run's time limit in whole seconds, a run option beside the request (never a field of it).
 # compact_eeg.local_radius_compute.TIME_LIMIT_SECONDS and TIME_LIMIT_RANGE_SECONDS, which the worker checks; a test
 # keeps the two copies equal.
@@ -192,13 +194,16 @@ def _allocation_mode(value: Any, region_count: int) -> Literal['adaptive'] | Non
     return 'adaptive'
 
 
-def _objective_mode(value: Any) -> Literal['composite'] | None:
-    """``normalizeObjectiveMode(value)``: ``'composite'`` or ``None`` for min default."""
+SearchObjective = Literal['composite', 'field']
+
+
+def _objective_mode(value: Any) -> SearchObjective | None:
+    """``normalizeObjectiveMode(value)``: the explicit objective, or ``None`` for the min default."""
     if value is None or value == 'min':
         return None
-    if value != 'composite':
+    if value not in ('composite', 'field'):
         raise ValueError(OBJECTIVE_MODE)
-    return 'composite'
+    return value
 
 
 def _electrode_count(value: Any, region_count: int, allocation_mode: str | None) -> int | None:
@@ -226,10 +231,25 @@ def head_id_or_none(value: Any) -> str | None:
     return value
 
 
-def request_spacing_mm(request: Any) -> int:
+def design_head_ids_or_none(value: Any) -> list[str] | None:
+    """A canonical set of design heads, sorted by ID for request identity."""
+    if value is None:
+        return None
+    if not _is_array(value) or len(value) < 2:
+        raise ValueError(DESIGN_HEAD_IDS_VALUE)
+    heads = [head_id_or_none(head) for head in value]
+    if any(head is None for head in heads):
+        raise ValueError(HEAD_ID_VALUE)
+    if len(set(heads)) != len(heads):
+        raise ValueError(DESIGN_HEAD_IDS_VALUE)
+    return sorted(heads)
+
+
+def request_spacing_mm(request: Any) -> int | float:
     """The minimum spacing of a canonical radius request: its ``min_spacing_mm``, else 4."""
     value = request.get('min_spacing_mm') if isinstance(request, dict) else None
-    return DEFAULT_SPACING_MM if value is None else int(jsjson.to_number(value))
+    spacing = spacing_or_none(value)
+    return DEFAULT_SPACING_MM if spacing is None else spacing
 
 
 def normalize_request(value: Any) -> dict[str, Any]:
@@ -251,19 +271,24 @@ def normalize_request(value: Any) -> dict[str, Any]:
     electrode_count = _electrode_count(value.get('electrode_count'), region_count, allocation_mode)
     # Plan 0005 slice 9: checked after the electrode count, as that count is; the default is dropped as 64 is.
     spacing = spacing_or_none(value.get('min_spacing_mm'))
-    # Plan 0005 slice 12: checked after the spacing; index 0 is dropped as 4 mm is, and a seed is always the last key.
+    # Preserve the optional fields' established key order.
     seed = seed_index_or_none(value.get('seed_index'))
-    # Plan 0005 slice 15: checked after the seed index; a head is always the last key and never takes a data prior.
     head = head_id_or_none(value.get('head_id'))
     if head is not None and prior:
         raise ValueError(HEAD_DATA_PRIOR)
+    design_heads = design_head_ids_or_none(value.get('design_head_ids'))
+    if design_heads is not None and (head is not None or prior):
+        raise ValueError(DESIGN_HEAD_IDS_CONFLICT)
+    if design_heads is not None and objective_mode == 'composite':
+        raise ValueError(DESIGN_HEAD_IDS_OBJECTIVE)
     options = {**({'noise_model': noise_model} if noise_model else {}), **({'data_prior': prior} if prior else {}),
                **({'allocation_mode': allocation_mode} if allocation_mode else {}),
                **({'objective_mode': objective_mode} if objective_mode else {}),
                **({'electrode_count': electrode_count} if electrode_count else {}),
                **({'min_spacing_mm': spacing} if spacing else {}),
                **({'seed_index': seed} if seed else {}),
-               **({'head_id': head} if head is not None else {})}
+               **({'head_id': head} if head is not None else {}),
+               **({'design_head_ids': design_heads} if design_heads is not None else {})}
     if not jsjson.is_integer(radius_mm) or jsjson.to_number(radius_mm) not in RADII_MM:
         raise ValueError(RADIUS)
     if not (isinstance(mode, str) and mode in MODES):
@@ -342,17 +367,21 @@ class RadiusSearchRequest(BaseModel):
     noise_model: SpatialNoise = Field(default=None, json_schema_extra=_absent_default)
     data_prior: DataPrior = Field(default=None, json_schema_extra=_absent_default)
     allocation_mode: Literal['adaptive'] = Field(default=None, json_schema_extra=_absent_default)
-    objective_mode: Literal['composite'] = Field(default=None, json_schema_extra=_absent_default)
+    objective_mode: SearchObjective = Field(default=None, json_schema_extra=_absent_default)
     electrode_count: Annotated[Literal[NONDEFAULT_ELECTRODE_COUNTS], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
         default=None, json_schema_extra=_absent_default)
-    min_spacing_mm: Annotated[Literal[NONDEFAULT_SPACINGS_MM], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
+    min_spacing_mm: ExactSpacing = Field(
         default=None, json_schema_extra=_absent_default, description=_options.SPACING_DESCRIPTION)
     seed_index: Annotated[Literal[NONDEFAULT_SEED_INDICES], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
         default=None, json_schema_extra=_absent_default, description=_options.SEED_INDEX_DESCRIPTION)
-    head_id: Annotated[str, StringConstraints(strict=True, max_length=40, pattern=r'^[a-z0-9]+(?:[_-][a-z0-9]+)*$')] = Field(
+    head_id: SearchHeadId = Field(
         default=None, json_schema_extra=_absent_default, description=(
             'Head the candidates are scored on (plan 0005 slice 15): a head package of the root or a personal head of '
             'the workspace; left out (or null) for the Ernie template head. Not with a data_prior.'))
+    design_head_ids: list[SearchHeadId] = Field(
+        default=None, min_length=2, json_schema_extra={'uniqueItems': True}, description=(
+            'Distinct packaged or personal heads that jointly constrain and score a common layout. Canonicalized in '
+            'ascending ID order. Mutually exclusive with head_id and data_prior.'))
 
     @model_validator(mode='before')
     @classmethod
@@ -375,11 +404,13 @@ class RadiusSearchRequest(BaseModel):
         if self.electrode_count is not None:
             out['electrode_count'] = self.electrode_count
         if self.min_spacing_mm is not None:
-            out['min_spacing_mm'] = self.min_spacing_mm
+            out['min_spacing_mm'] = spacing_or_none(self.min_spacing_mm)
         if self.seed_index is not None:
             out['seed_index'] = self.seed_index
         if self.head_id is not None:
             out['head_id'] = self.head_id
+        if self.design_head_ids is not None:
+            out['design_head_ids'] = list(self.design_head_ids)
         return out
 
 

@@ -21,6 +21,7 @@ import pytest
 from eeglayoutlab.core.pareto import comparison_group
 from eeglayoutlab.jobs import editor_records, reception_records
 from eeglayoutlab.jobs.editor import NOT_A_PARENT, EditorContextError, EditorJobs
+from eeglayoutlab.jobs.head_search import SHARED_SCHEMA, SHARED_WORKER_SCRIPT, SHARED_WORKFLOW
 from eeglayoutlab.jobs.identity import HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW
 from eeglayoutlab.jobs.library import Library, head_label
 from eeglayoutlab.jobs.personal_heads import PersonalHeadDirectory
@@ -90,6 +91,49 @@ async def test_an_r_head_job_runs_the_head_worker_under_the_native_interpreter(t
     assert job.status == 'completed' and job.message == '当前配置已计算'
     cache = jsjson.parse((Path(root) / 'results/v2/local_app_jobs' / job.key / 'cache.json').read_text())
     assert cache['request'] == HEAD and jobs.read_cache(job.key, HEAD) is not None
+
+
+@run_async
+async def test_a_joint_radius_job_keys_every_head_and_rejects_a_subthreshold_spacing(tmp_path):
+    jobs, spawner, root, workspace = jobs_for(tmp_path, serve_searches=True)
+    for name in SHARED_WORKFLOW:
+        path = Path(root) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('shared worker code')
+    request = {**K64, 'objective_mode': 'field', 'min_spacing_mm': 3.85,
+               'design_head_ids': ['ixi002', PERSONAL]}
+    joint = await submitted(jobs, request)
+    folder = os.path.realpath(workspace / 'heads' / PERSONAL)
+    child = spawner.children[-1]
+    assert child.executable == NATIVE and joint.serve is False
+    assert child.args == ['-u', os.path.join(root, SHARED_WORKER_SCRIPT), '--head-root', f'{PERSONAL}={folder}']
+    assert jsjson.parse(child.inputs[0].decode()) == request
+    digests = joint.identity['shared_heads']['digests']
+    assert any(key.startswith('results/v2/heads/ixi002/') for key in digests)
+    assert any(key.startswith(f'workspace:heads/{PERSONAL}/') for key in digests)
+    assert joint.key != jobs.identity_for({**request, 'min_spacing_mm': 3.86})[1]
+
+    def result(spacing: float) -> dict:
+        return radius_result(request, {
+            'code_sha256': {file: joint.identity['code'][file] for file in SHARED_WORKFLOW},
+            'shared_search': {
+                'schema': SHARED_SCHEMA, 'design_head_ids': request['design_head_ids'],
+                'spacing_mm': 3.85, 'template_minimum_spacing_mm': 4.2,
+                'heads': [{'head_id': 'ixi002', 'minimum_spacing_mm': spacing, 'metrics': {'field_relative': 0.8}},
+                          {'head_id': PERSONAL, 'minimum_spacing_mm': 4.2, 'metrics': {'field_relative': 0.81}}],
+            },
+        })
+
+    child.complete(result(3.849))
+    await finished(joint)
+    assert joint.status == 'failed' and '共用布局的逐头模间距' in joint.message
+    assert jobs.read_cache(joint.key, request) is None
+
+    retry = await submitted(jobs, request)
+    spawner.children[-1].complete(result(3.851))
+    await finished(retry)
+    assert retry.status == 'completed' and retry.key == joint.key
+    assert jobs.read_cache(retry.key, request) is not None
 
 
 @run_async

@@ -145,6 +145,50 @@ def _sha256_rows(values):
     return hashlib.sha256(np.ascontiguousarray(np.asarray(values, "<i8")).tobytes()).hexdigest()
 
 
+def map_candidate_bank(template, head_root, head_id):
+    """Map every Ernie bank row and screen individual points, before any pairwise spacing rule."""
+    package = head_package.load(head_root, head_id)
+    if not scalp_node_table.available(head_root, head=head_id):
+        raise ValueError(f"头模 {head_id} 的头皮节点表尚未预计算。")
+    table = scalp_node_table.load(head_root, head=head_id)
+    if package.manifest["ernie"]["bank_candidate_sha256"] != template.provenance["geometry_sha256"]:
+        raise ValueError(f"头模 {head_id} 的映射基于另一版本的Ernie表面。")
+    mapping, eligible = package.mapping, package.admission["eligible_vertex_mask"]
+    if not head_package.layout_screen(eligible, mapping["reference_vertex_rows"], mapping["reference_xyz_mm"],
+                                      mapping["reference_projection_mm"])[3]:
+        raise HeadSearchRefusal({"code": "head_reference_screen"})
+    mapped = head_package.map_points(template.candidate_xyz_mm, template.vertices * 1000, template.faces,
+                                     mapping["ernie_scalp_to_head_mm"], package.scalp["vertices_mm"],
+                                     package.scalp["triangles"])
+    rows = head_package.supporting_rows(mapped["vertex_rows"], mapped["barycentric_weights"])
+    near = mapped["mapping_projection_mm"] <= head_package.LAYOUT_PROJECTION_LIMIT_MM
+    screened = eligible[rows].all(axis=1)
+    in_table = np.isin(rows, table.vertex_indices).all(axis=1)
+    return package, table, mapped, rows, near, screened, in_table
+
+
+def restore_ernie_diagnostics(diagnostics, ernie_indices):
+    """Express kept-bank snapshots and move traces in the original Ernie bank's row IDs."""
+    if not isinstance(diagnostics, dict):
+        return
+
+    def ernie(value):
+        return int(ernie_indices[int(value)])
+
+    for name in ("initial", "final"):
+        snapshot = diagnostics.get(name)
+        if isinstance(snapshot, dict) and isinstance(snapshot.get("candidate_bank_indices"), list):
+            snapshot["candidate_bank_indices"] = [ernie(v) for v in snapshot["candidate_bank_indices"]]
+    moves = {id(move): move for move in diagnostics.get("trace") or () if isinstance(move, dict)}
+    for move in moves.values():
+        for name in ("old_bank_row", "new_bank_row"):
+            if name in move:
+                move[name] = ernie(move[name])
+        for name in ("old_bank_rows", "new_bank_rows"):
+            if name in move:
+                move[name] = [ernie(v) for v in move[name]]
+
+
 class HeadRadiusComputer(LocalRadiusComputer):
     """``LocalRadiusComputer`` on another head: Ernie's bank, admission and surface from ``root``, the head package and
     table from ``head_root`` (a personal head's folder P) or ``root``, for one minimum spacing (the cover is per
@@ -157,7 +201,7 @@ class HeadRadiusComputer(LocalRadiusComputer):
         if missing is not None:
             raise RuntimeError(f"LocalRadiusComputer has no member {missing}, which the head search rebinds")
         self.head_id = head_package.check_head_id(head_id)
-        self.spacing_mm = int(spacing_mm)
+        self.spacing_mm = spacing_mm
         self.code_root = Path(code_root).resolve() if code_root is not None else self.root
         files = CODE_FILES + (PERSONAL_CODE_FILES if head_root is not None else ())
         self.head_code_sha256 = {path: sha256_file(self.code_root / path) for path in files}
@@ -166,25 +210,9 @@ class HeadRadiusComputer(LocalRadiusComputer):
 
     def _derive_bank(self, head_root):
         from ..surface_admissibility import load_admissibility
-        head_id = self.head_id
-        package = head_package.load(head_root, head_id)
-        if not scalp_node_table.available(head_root, head=head_id):
-            raise ValueError(f"头模 {head_id} 的头皮节点表尚未预计算。")
-        table = scalp_node_table.load(head_root, head=head_id)
-        if package.manifest["ernie"]["bank_candidate_sha256"] != self.provenance["geometry_sha256"]:
-            raise ValueError(f"头模 {head_id} 的映射基于另一版本的Ernie表面。")
-        mapping, eligible = package.mapping, package.admission["eligible_vertex_mask"]
-        if not head_package.layout_screen(eligible, mapping["reference_vertex_rows"], mapping["reference_xyz_mm"],
-                                          mapping["reference_projection_mm"])[3]:
-            raise HeadSearchRefusal({"code": "head_reference_screen"})
+        package, table, mapped, rows, near, screened, in_table = map_candidate_bank(self, head_root, self.head_id)
+        mapping = package.mapping
         allowed = np.asarray(load_admissibility(self.root, self.provenance["geometry_sha256"])[0][self.bank_ids], bool)
-        mapped = head_package.map_points(self.candidate_xyz_mm, self.vertices * 1000, self.faces,
-                                         mapping["ernie_scalp_to_head_mm"], package.scalp["vertices_mm"],
-                                         package.scalp["triangles"])
-        rows = head_package.supporting_rows(mapped["vertex_rows"], mapped["barycentric_weights"])
-        near = mapped["mapping_projection_mm"] <= head_package.LAYOUT_PROJECTION_LIMIT_MM
-        screened = eligible[rows].all(axis=1)
-        in_table = np.isin(rows, table.vertex_indices).all(axis=1)
         kept0 = allowed & near & screened & in_table
         drop, conflict_pairs = spacing_cover(self.candidate_xyz_mm, mapped["projected_mm"],
                                              mapped["mapping_projection_mm"], kept0, self.spacing_mm)
@@ -257,21 +285,7 @@ class HeadRadiusComputer(LocalRadiusComputer):
         initial and final snapshots' ``candidate_bank_indices`` and the trace's ``old_bank_row``/``new_bank_row``
         (``old_bank_rows``/``new_bank_rows`` of a paired swap), so that the record and its exports read them as the
         layout's ``candidateBankIndices`` are read."""
-        if not isinstance(diagnostics, dict):
-            return
-        ernie = lambda value: int(self.ernie_index[int(value)])
-        for name in ("initial", "final"):
-            snapshot = diagnostics.get(name)
-            if isinstance(snapshot, dict) and isinstance(snapshot.get("candidate_bank_indices"), list):
-                snapshot["candidate_bank_indices"] = [ernie(v) for v in snapshot["candidate_bank_indices"]]
-        moves = {id(move): move for move in diagnostics.get("trace") or () if isinstance(move, dict)}
-        for move in moves.values():  # each move once, even if the trace held one twice
-            for name in ("old_bank_row", "new_bank_row"):
-                if name in move:
-                    move[name] = ernie(move[name])
-            for name in ("old_bank_rows", "new_bank_rows"):
-                if name in move:
-                    move[name] = [ernie(v) for v in move[name]]
+        restore_ernie_diagnostics(diagnostics, self.ernie_index)
 
     def compute(self, raw, progress=lambda **kwargs: None, *, enable_localization_proxy=True, time_limit_seconds=None):
         """The search of ``raw`` (a request with this computer's ``head_id``) on the head, in Ernie terms;
@@ -279,7 +293,7 @@ class HeadRadiusComputer(LocalRadiusComputer):
         from scipy.spatial.distance import pdist
         head_id, ernie_raw = split_request(raw)
         request = validate_request(ernie_raw)
-        if head_id != self.head_id or int(request.get("min_spacing_mm", 4)) != self.spacing_mm:
+        if head_id != self.head_id or request.get("min_spacing_mm", 4) != self.spacing_mm:
             raise ValueError("the request names another head or spacing than this computer's bank")
         refused = self.refusal(request)
         if refused is not None:

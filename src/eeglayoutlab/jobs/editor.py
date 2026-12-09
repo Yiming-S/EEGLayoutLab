@@ -202,7 +202,8 @@ class EditorJobs(DesignJobs):
         if js_truthy(_opt(_member(parent, 'request'), 'noise_model')):
             raise EditorContextError(NOT_INDEPENDENT)
         # Plan 0005 slice 15: a search on another head was scored on that head; the editor compares on Ernie.
-        if js_truthy(_opt(_member(parent, 'request'), 'head_id')):
+        if (js_truthy(_opt(_member(parent, 'request'), 'head_id'))
+                or js_truthy(_opt(_member(parent, 'request'), 'design_head_ids'))):
             raise EditorContextError(NOT_A_PARENT)
         count = parent_electrode_count(_member(_member(parent, 'layout'), 'xyzMm'))
         # A K parent is searched under independent noise and the area source prior: a data prior reweights the

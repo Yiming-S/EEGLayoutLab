@@ -23,7 +23,7 @@ import { inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField
 import { exactScenarioPreset, SCENARIO_PRIOR_PRESETS } from '../lib/scenario-presets.ts';
 import { comparisonLink, parseAR, REGION_COUNTS } from '../lib/lab-workflow.ts';
 import { MASK_NAMES } from '../lib/ui-language.ts';
-import { placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
+import { DEFAULT_DESIGN_ELECTRODE_COUNT, placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
 import { createHookHarness } from './helpers/hook-harness.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -110,6 +110,11 @@ void test('a sweep input is built from the design page search: sorted axes, regi
   // The shared settings are those of the page's search, in the canonical request's order; the axes are not among them.
   assert.equal(JSON.stringify(sweeps.sweepShared(seed)), '{"allocation_mode":"adaptive","objective_mode":"composite","min_spacing_mm":10}');
   assert.deepEqual(sweeps.sweepShared({ region_count: 1, radius_mm: 35, mode: 'whole_surface' }), {});
+  const fieldShared = sweeps.sweepShared({ ...seed, objective_mode: 'field' });
+  const fieldInput = sweeps.sweepInput(draft, fieldShared);
+  assert.equal(sweeps.previewBody(fieldInput).objective_mode, 'field');
+  assert.deepEqual(sweeps.sweepShareOf(fieldInput), fieldShared);
+  assert.ok(sweeps.sharedLabels(fieldShared).includes('重建保留率优先'));
   // Chips toggle and stay sorted; the input sorts again.
   assert.deepEqual(sweeps.toggleValue([16], 8), [8, 16]); assert.deepEqual(sweeps.toggleValue([8, 16], 16), [8]);
   const axes = { ...draft, electrodeCounts: [48, 8, 16], radii: [35, 30], title: '  K sweep  ' };
@@ -693,7 +698,7 @@ void test('the draft previews its input after a pause, only for 1 to 500 combina
 // --- Rendering, messages, client and page -----------------------------------------------------------------------
 
 void test('the sweep section renders in both languages, and English has no Chinese text', () => {
-  const { SweepSection, SweepDirectory, SweepDraftForm, SWEEP_INTRO, SWEEP_PRIORS_LOCKED, previewSummaryLine, sweepSeedHint } = loadUI('features/design/sweep-section.tsx');
+  const { SweepSection, SweepDirectory, SweepDraftForm, SweepDetail, SWEEP_INTRO, SWEEP_PRIORS_LOCKED, previewSummaryLine, sweepSeedHint } = loadUI('features/design/sweep-section.tsx');
   assert.equal(sweepSeedHint({ editing: false, hasChoice: true, spacingOk: true }), '新建每区半径约束方案后才能新建扫描。');
   assert.equal(sweepSeedHint({ editing: true, hasChoice: false, spacingOk: true }), '请先选择与区域数量兼容的位置组合。');
   assert.equal(sweepSeedHint({ editing: true, hasChoice: true, spacingOk: false }), '请先修正电极直径与边缘间隙。');
@@ -727,6 +732,15 @@ void test('the sweep section renders in both languages, and English has no Chine
     const locked = render(SweepDraftForm, { controller: draftController({ priorsLocked: true, shared: { noise_model: { kind: 'spatial', rho: 0.5, length_mm: 20 } } }), busy: false, disabled: false, onCreate() {} }, locale);
     assert.match(locked, /data-sweep-priors="locked"/); assert.ok(text(locked).includes(tr(SWEEP_PRIORS_LOCKED)), locale);
     assert.ok(text(locked).includes(tr('空间相关噪声 ρ=0.5，L=20 mm')), locale);
+    const field = { objective_mode: 'field' };
+    const fieldDraft = render(SweepDraftForm, { controller: draftController({ shared: field }), busy: false, disabled: false, onCreate() {} }, locale);
+    const fieldDetail = render(SweepDetail, { sweep: view('completed', { input: { ...view().input, ...field } }), ar: 90,
+      busy: false, disabled: false, connection: 'connected', onClose() {}, onDelete() {} }, locale);
+    for (const html of [fieldDraft, fieldDetail]) {
+      assert.ok(text(html).includes(tr('重建保留率优先')), locale);
+      assert.ok(!text(html).includes(tr('下尾极小极大（默认）')), locale);
+      if (locale === 'en') assert.doesNotMatch(text(html), CHINESE);
+    }
     for (const preview of [{ phase: 'checking' }, { phase: 'error', message: '扫描预览无法读取' }]) {
       const html = render(SweepDraftForm, { controller: draftController({ preview }), busy: false, disabled: false, onCreate() {} }, locale);
       assert.match(html, new RegExp(`data-sweep-preview="${preview.phase}"`));
@@ -919,7 +933,7 @@ async function designController(t, search) {
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
+      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, DEFAULT_DESIGN_ELECTRODE_COUNT, placementChoices, choiceFromSlots,
       apiJson, readLibraryRecord: async () => { throw new Error('Unexpected record read'); }, saveRecordLabel: async () => { throw new Error('Unexpected record label'); }, ...spacing,
     },
     globals: { window: { location: { search }, matchMedia: () => ({ matches: false }), history: { replaceState: (_state, _title, href) => history.push(href) } } },

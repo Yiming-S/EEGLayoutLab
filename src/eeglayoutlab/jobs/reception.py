@@ -362,7 +362,7 @@ def assert_independent_noise_parent(record: Any) -> None:
     also a search on another head (its scores are that head's)."""
     request = _opt(record, 'request')
     if (js_truthy(_opt(request, 'noise_model')) or js_truthy(_opt(request, 'data_prior'))
-            or js_truthy(_opt(request, 'head_id'))
+            or js_truthy(_opt(request, 'head_id')) or js_truthy(_opt(request, 'design_head_ids'))
             or js_truthy(_opt(record, 'evaluation_condition'))):
         raise ReceptionError(NOISE)
 

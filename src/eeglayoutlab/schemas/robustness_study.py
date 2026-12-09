@@ -18,7 +18,7 @@ gives the same normalized study.
 
 Plan 0005 slice 6: the design has 8 to 64 points under the design-evaluation rules (``ElectrodeDesign``), with one
 electrode name per point; a 64-point design keeps Node's rules and canonical form. Plan 0005 slice 9: an optional
-``min_spacing_mm`` (6, 8, 10 or 12; left out at the 4 mm default), the layout's minimum spacing, applies to every case.
+``min_spacing_mm`` (0.01–12 mm in hundredths; left out for the 4 mm default) applies to every case.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from pydantic import (AfterValidator, BaseModel, BeforeValidator, ConfigDict, Fi
 from . import coordinate_source, jsjson
 from .coordinate_source import CoordinateSource
 from .design_evaluation import ElectrodeDesign
-from .options import NONDEFAULT_SPACINGS_MM, SPACING_DESCRIPTION, ConductivityScenario, NoiseModel
+from .options import SPACING_DESCRIPTION, ConductivityScenario, ExactSpacing, NoiseModel, spacing_or_none
 from .submission import ElectrodeNames, names_message
 from .types import integer, js_integer
 
@@ -135,7 +135,7 @@ class _Study(BaseModel):
     design: StudyDesign
     cases: list[Any]
     noise_model: NoiseModel = Field(default=None, json_schema_extra=_absent_default)
-    min_spacing_mm: Annotated[Literal[NONDEFAULT_SPACINGS_MM], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
+    min_spacing_mm: ExactSpacing = Field(
         default=None, json_schema_extra=_absent_default, description=SPACING_DESCRIPTION)
     _normalized: Optional[dict] = PrivateAttr(default=None)
 
@@ -150,7 +150,7 @@ class _Study(BaseModel):
         if scenario is not None:
             out['conductivity_scenario'] = scenario
         if self.min_spacing_mm is not None:
-            out['min_spacing_mm'] = self.min_spacing_mm
+            out['min_spacing_mm'] = spacing_or_none(self.min_spacing_mm)
         return out
 
 

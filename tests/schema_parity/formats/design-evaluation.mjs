@@ -405,7 +405,7 @@ add('min-spacing-4-dropped', request({ min_spacing_mm: 4 }));
 add('min-spacing-null-dropped', request({ min_spacing_mm: null }));
 add('min-spacing-12-perturb', request({ action: 'perturb', min_spacing_mm: 12 }, { xyz_mm: grid(12) }));
 add('min-spacing-first', { min_spacing_mm: 8, ...kRequest(16, { noise_model: SPATIAL }, { xyz_mm: gridK(16, 8) }) });
-for (const [lbl, value] of Object.entries({ 5: 5, 14: 14, string10: '10', true: true, half: raw('10.5') }))
+for (const [lbl, value] of Object.entries({ 14: 14, string10: '10', true: true, half: raw('10.5'), precision: raw('3.851') }))
   add(`min-spacing-${lbl}-refused`, request({ min_spacing_mm: value }));
 add('min-spacing-10-pitch5-refused', request({ min_spacing_mm: 10 }));
 add('min-spacing-10-k16-pitch5-refused', kRequest(16, { min_spacing_mm: 10 }));

@@ -44,17 +44,18 @@ job with ``refusal_message``, built here from its validated numbers, and for a p
 stores or shows names the workspace ``workspace:`` (``personal_heads.private_text``). Requests without ``head_id``
 take exactly the path they took before.
 
-The previous search versions' successes (0.3.0). The exact-construction fallback (9) and its final deadline check (10)
-change the search module, so every radius key changes, but no layout the search already built. A lookup therefore
+The previous search versions' successes. The exact-construction fallback (9), its final deadline check (10) and the
+field objective (11) change the search module, so every radius key changes. The first two do not alter a layout the
+search already built; the third leaves the previous objectives' search path in place. A lookup therefore
 reads ``stored_identity_for``'s record: the current key's when that record is a valid result, else the record of the
-newest previous version (``PREVIOUS_SEARCH['versions']``, 9 then 8: the same canonical request and service identity
+newest previous version (``PREVIOUS_SEARCH['versions']``, 10 then 9 then 8: the same canonical request and service identity
 with that version's search-module digest) that is a valid, uncut, successful result of that version, under its own
 key, bytes, layout id and provenance; it is never rewritten. That holds only while the running search module is
 exactly this tree's (``PREVIOUS_SEARCH['current_sha256']``). A previous record without a layout (a proof of 9 that a
 deadline passed in its last stretch included), cut by the time limit or failing the record checks never answers, and
 the request is computed under the current key. The search's lookup and submission, the queue
 (``kinds.local_compute_adapter``), sweeps and the library's ``compatible`` (``record_is_current``) use this one rule.
-A hit of any version passes the same input check (``InputIntegrity.verify``: the bank and, for 3, 8, 9 and 10, the
+A hit of any version passes the same input check (``InputIntegrity.verify``: the bank and, for 3, 8–11, the
 surface mask's bytes). A result without a layout says whether the search proved that none exists on the candidate
 grid (``diagnostics.infeasibility_certified``); the job's message says so too.
 """
@@ -79,7 +80,8 @@ from ..schemas.radius_search import (MASK_CODES, TIME_LIMIT_MEMBER, TIME_LIMIT_S
 from . import nodepath
 from .bundle import to_number as js_number
 from .fingerprint import runtime_identity
-from .head_search import REFUSAL_CODES, head_search_identity, is_head_search, refusal_message
+from .head_search import (REFUSAL_CODES, SHARED_SCHEMA, SHARED_WORKER_SCRIPT, head_search_identity, is_head_search,
+                          is_shared_search, refusal_message, shared_search_identity, uses_head_models)
 from .identity import (DATA_PRIOR_FILES, RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE, UNDEFINED, IdentityError, _js_string,
                        _member, _same, js_truthy, request_key)
 from .integrity import ADMISSION_POINTER, BANK_POINTER, InputIntegrity
@@ -108,13 +110,25 @@ CODE_FILES = ('scripts/run_local_radius_compute.py', 'configs/single_head_optimi
 _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
 # The search module, a member of every radius code identity.
 SEARCH_CODE = 'src/compact_eeg/local_radius_compute.py'
-# 0.3.0's exact-construction fallback (9, commit 2152d0c) and its final deadline check (10, this tree) change no layout
-# the search already built, so a successful record of 9 or of 8 (commit 32203ad) stays the result of its request while
-# the running module is exactly this tree's (``current_sha256``): ``RadiusCache.stored_identity_for``. Newest first;
-# each version is its algorithm version and its search module's digest.
+# These versions used the same single-head searches at the supported spacings.
+# The old code hashes allow unchanged requests to reuse their verified records.
 PREVIOUS_SEARCH = {
-    'current_sha256': '20f2fe27e0126a26be58f3d1fbb9469db918b3ebc9521c3eb455161dfc3fe5dd',
+    'current_sha256': '298fb61b2aac7a9a393b845b0514793c68abc710ff315e73e8c5d40f96750bfe',
+    'base_code': {
+        'src/compact_eeg/layout_search_metrics.py': (
+            '1df8469c255111b208c326cb3f08889b099d76ce2b2cbe0735c6bd9e3a70b9f0',
+            'd7a50ebfbbb4a0a9a5ac6dea5ac170aa21bcdab3bd55320a8fa8c5cd803a3bce'),
+    },
+    'head_code': {
+        'src/compact_eeg/workflows/head_search.py': (
+            'dda897e28506d0a70beaae4ce29806151d8fbbd71cebb953c933b16372820bb4',
+            '6fd65dc42ad90ce150138c7c05d674558da94254b1d8b44acb0114ed8cf6ca51'),
+    },
     'versions': (
+        {'algorithm_version': 'strict-radius-local/11-field-objective', 'supports_field': True,
+         'sha256': '054f958f0901742808ab609acf48217729e4a841356629aa90e3c98964ff7a02'},
+        {'algorithm_version': 'strict-radius-local/10-final-deadline-check',
+         'sha256': '20f2fe27e0126a26be58f3d1fbb9469db918b3ebc9521c3eb455161dfc3fe5dd'},
         {'algorithm_version': 'strict-radius-local/9-exact-construction-fallback',
          'sha256': '0dabec1c0745bea41f88a57d4d09ef85cc20f0e5c4c58392c7c1d3004d9778bb'},
         {'algorithm_version': 'strict-radius-local/8-work-budget',
@@ -211,7 +225,7 @@ def validate_worker_result(result: Any, request: dict) -> None:
     xyz = layout['xyzMm']
     # Plan 0005 slice 9: the request's spacing; 4 mm (Node's) when it has none.
     raw_spacing = _member(request, 'min_spacing_mm')
-    spacing = 4 if raw_spacing in (None, UNDEFINED) else int(raw_spacing)
+    spacing = 4 if raw_spacing in (None, UNDEFINED) else raw_spacing
     for i in range(expected_count):
         for j in range(i + 1, expected_count):
             if jsjson.hypot(*(a - b for a, b in zip(xyz[i], xyz[j]))) < spacing - 1e-7:
@@ -226,6 +240,28 @@ def validate_worker_result(result: Any, request: dict) -> None:
     if (conditional is not None if expected is None
             else not (_finite(conditional) and abs(conditional - expected) <= 1e-10)):
         raise RadiusResultError('综合约束计算不一致')
+    if is_shared_search(request):
+        _validate_shared_result(result, request, spacing)
+
+
+def _validate_shared_result(result: dict, request: dict, spacing: float) -> None:
+    shared = _member(_member(result, 'provenance'), 'shared_search')
+    heads = _member(shared, 'heads')
+
+    def full_spacing(value: Any) -> bool:
+        return _finite(value) and value >= spacing - 1e-7
+
+    if (_member(shared, 'schema') != SHARED_SCHEMA or _member(shared, 'spacing_mm') != spacing
+            or _member(shared, 'design_head_ids') != request['design_head_ids']
+            or not full_spacing(_member(shared, 'template_minimum_spacing_mm'))
+            or not isinstance(heads, list)
+            or [_member(head, 'head_id') for head in heads] != request['design_head_ids']
+            or not all(full_spacing(_member(head, 'minimum_spacing_mm')) for head in heads)):
+        raise RadiusResultError('共用布局的逐头模间距或头模编号无效')
+    fields = [_member(_member(head, 'metrics'), 'field_relative') for head in heads]
+    field = _member(result['metrics'], 'field_relative')
+    if not all(_finite(value) for value in fields) or not _finite(field) or abs(field - min(fields)) > 1e-10:
+        raise RadiusResultError('共用布局的最低场重建保留率不一致')
 
 
 # --- Identity ----------------------------------------------------------------------------------------------------
@@ -304,13 +340,14 @@ class RadiusCache:
         """``identityFor(request, code = this.getIdentity())``: the identity and its key. A request with ``head_id``
         (plan 0005 slice 15) has ``head_search_identity``'s; without a native interpreter it raises
         ``IdentityError('该头模或其头皮节点表尚未预计算')``."""
-        if is_head_search(request):
+        if uses_head_models(request):
             if not self.native_python:
                 raise IdentityError('该头模或其头皮节点表尚未预计算')
             if code is None:
                 code = self.get_identity()
-            identity = head_search_identity(self.root, request, code, self.head_inputs, self.native_python,
-                                            self.personal_heads, self.get_head_runtime())
+            build_identity = shared_search_identity if is_shared_search(request) else head_search_identity
+            identity = build_identity(self.root, request, code, self.head_inputs, self.native_python,
+                                      self.personal_heads, self.get_head_runtime())
             return identity, request_key(request, identity)
         if code is None:
             code = self.get_identity()
@@ -321,7 +358,7 @@ class RadiusCache:
     async def identity_off_loop(self, request: Any) -> tuple[dict, str]:
         """``identity_for(request)``: a head search's in a worker thread (its first table digest takes about half a
         second), any other request's at once, as before."""
-        if is_head_search(request):
+        if uses_head_models(request):
             return await asyncio.to_thread(self.identity_for, request)
         return self.identity_for(request)
 
@@ -330,14 +367,32 @@ class RadiusCache:
         """Each supported previous search version (``previous_search['versions']``, newest first) with the identity
         and key it gave ``request``: ``identity_for`` with the search module's digest replaced by that version's, all
         else (the other code, threads, runtime, head) the running service's. Empty unless the running search module's
-        digest is exactly ``previous_search['current_sha256']``."""
+        digest is exactly ``previous_search['current_sha256']``. Joint search has no previous version."""
+        if is_shared_search(request):
+            return []
         if code is None:
             code = self.get_identity()
         previous = self.previous_search
         if previous is None or not _same(code.get(SEARCH_CODE, UNDEFINED), previous['current_sha256']):
             return []
-        return [(version, self.identity_for(request, {**code, SEARCH_CODE: version['sha256']}))
-                for version in previous['versions']]
+        base_code = previous.get('base_code', {})
+        if any(code.get(path) != new for path, (new, _) in base_code.items()):
+            return []
+        base = {**code, **{path: old for path, (_, old) in base_code.items()}}
+        head_code = previous.get('head_code', {}) if is_head_search(request) else {}
+        field_only = _member(request, 'objective_mode') == 'field'
+        compatible = []
+        for version in previous['versions']:
+            if field_only and not version.get('supports_field'):
+                continue
+            identity, key = self.identity_for(request, {**base, SEARCH_CODE: version['sha256']})
+            if head_code:
+                if any(identity['code'].get(path) != new for path, (new, _) in head_code.items()):
+                    return []
+                identity['code'].update({path: old for path, (_, old) in head_code.items()})
+                key = request_key(request, identity)
+            compatible.append((version, (identity, key)))
+        return compatible
 
     def _stored_choice(self, request: Any, current: tuple[dict, str],
                        previous: list[tuple[Mapping, tuple[dict, str]]],
@@ -395,7 +450,7 @@ class RadiusCache:
     async def identities_off_loop(self, request: Any) -> tuple[tuple[dict, str], tuple[dict, str]]:
         """``identities_for(request)``: a head search's in a worker thread; any other request's identity at once, as
         ``identity_off_loop``, and the record reads of the previous version's check in a worker thread."""
-        if is_head_search(request):
+        if uses_head_models(request):
             return await asyncio.to_thread(self.identities_for, request)
         code = self.get_identity()
         current = self.identity_for(request, code)
@@ -807,7 +862,7 @@ class RadiusJobs(RadiusCache):
             # Plan 0005 slice 15: a search on another head never runs in the warm worker. Batch 2: any other search
             # does when serve_searches is on, not only a sweep's (serve_keys), whose worker keeps its idle time.
             sweep = key in self.serve_keys
-            job.serve = (sweep or self.serve_searches) and not is_head_search(request)
+            job.serve = (sweep or self.serve_searches) and not uses_head_models(request)
             job.serve_idle = self.serve_idle_seconds if sweep else self.search_idle_seconds
             job.done = asyncio.get_running_loop().create_future()
             self.jobs[id] = job
@@ -845,7 +900,7 @@ class RadiusJobs(RadiusCache):
     def _personal(self, job: RadiusJob) -> bool:
         """Plan 0005 slice 15: the job searches on a personal head of this workspace's directory."""
         return (self.personal_heads is not None and isinstance(job.request, Mapping)
-                and is_personal(job.request.get('head_id')))
+                and (is_personal(job.request.get('head_id')) or any(is_personal(head) for head in job.request.get('design_head_ids', ()))))
 
     def _private(self, job: RadiusJob, text: Any) -> Any:
         """``text`` with the workspace written ``workspace:`` for a search on a personal head
@@ -862,10 +917,13 @@ class RadiusJobs(RadiusCache):
     async def _head_arguments(self, job: RadiusJob) -> list[str]:
         """The worker's arguments of a search on another head: its script, and ``--head-root P`` for a personal
         head, P resolved again now (``IdentityError(NOT_READY)`` when it is no longer a ready head)."""
-        arguments = ['-u', nodepath.join(self.root, HEAD_WORKER_SCRIPT)]
+        shared = is_shared_search(job.request)
+        arguments = ['-u', nodepath.join(self.root, SHARED_WORKER_SCRIPT if shared else HEAD_WORKER_SCRIPT)]
         if self._personal(job):
-            folder = await asyncio.to_thread(self.personal_heads.directory, job.request['head_id'])
-            arguments += ['--head-root', folder]
+            heads = job.request['design_head_ids'] if shared else [job.request['head_id']]
+            for head in filter(is_personal, heads):
+                folder = await asyncio.to_thread(self.personal_heads.directory, head)
+                arguments += ['--head-root', f'{head}={folder}' if shared else folder]
         return arguments
 
     async def _start(self, job: RadiusJob) -> None:
@@ -897,7 +955,7 @@ class RadiusJobs(RadiusCache):
             job.events.append({'type': 'log', 'text': self._private(job, text)})
 
         python, arguments = self.python, ['-u', nodepath.join(self.root, WORKER_SCRIPT)]
-        if is_head_search(job.request):
+        if uses_head_models(job.request):
             # Plan 0005 slice 15: the native interpreter runs a search on another head.
             try:
                 python, arguments = self.native_python, await self._head_arguments(job)

@@ -63,6 +63,7 @@ export type DesignTrial = {
 export type DesignResult = {
   forward_mode: string;
   evaluated_xyz_mm: [number, number, number][];
+  native_qa?: { head?: { head_package?: { head_id?: string }; head_xyz_mm?: number[][]; minimum_spacing_mm?: number } };
   nominal: {
     field_relative: number;
     field_absolute: number;
@@ -87,6 +88,8 @@ export type DesignJob = {
   message: string;
   progress: number;
   result: DesignResult | null;
+  /** Mapped positions in the submitted electrode order, including geometry-only results when scoring is refused. */
+  mapped_geometry?: { head_id: string; head_xyz_mm: number[][] };
   key?: string;
   cached?: boolean;
   /** Normalized request echoed by the queue; present on receipts and active jobs. */

@@ -89,9 +89,11 @@ def identity_inputs() -> list[str]:
       and the personal-head workflow that enters only a personal head's design keys (plan 0005 slice 14);
     - the code of a search on another head, which enters only such a search's keys (plan 0005 slice 15), and on a
       personal head (``PERSONAL_HEAD_SEARCH_WORKFLOW``, batch 3);
+    - the shared worker and workflow, which enter only joint searches' keys;
     - the worker inputs under ``webapp/public/models`` and ``webapp/public/data`` (library records and ROI files).
     The pointers and data under ``results/`` are not in git, and CI has none.
     """
+    from eeglayoutlab.jobs.head_search import SHARED_WORKFLOW
     from eeglayoutlab.jobs.identity import (
         DATA_PRIOR_FILES, DESIGN_CODE_FILES, DESIGN_WORKFLOW, EDITOR_WORKFLOW, HEAD_SEARCH_WORKFLOW,
         PERSONAL_HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW, RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE,
@@ -103,7 +105,7 @@ def identity_inputs() -> list[str]:
     paths |= {*RADIUS_WORKER_CODE, *RADIUS_PRIOR_CODE}
     paths |= {*DESIGN_WORKFLOW, *RECEPTION_WORKFLOW, *RECEPTION_V2_WORKFLOW, *EDITOR_WORKFLOW, *DATA_PRIOR_FILES}
     paths |= set(PERSONAL_HEAD_WORKFLOW)
-    paths |= {*HEAD_SEARCH_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW}
+    paths |= {*HEAD_SEARCH_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW, *SHARED_WORKFLOW}
     # jobs.identity.design_context (webapp/server/runtime/scientific-context.mjs)
     paths |= {*DESIGN_CODE_FILES, 'configs/ernie_fem_point_pilot.json', 'configs/conductivity_scenarios.json',
               'src/compact_eeg/workflows/design_robustness.py'}

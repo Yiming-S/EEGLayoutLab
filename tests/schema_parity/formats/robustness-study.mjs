@@ -382,5 +382,5 @@ add('min-spacing-10-noise', study({ design: pitch12, min_spacing_mm: 10 }));
 add('min-spacing-12-heads', headStudy({ design: pitch12, min_spacing_mm: 12 }));
 add('min-spacing-8-grid-k16', gridStudy({ design: kDesign(16, { xyz_mm: gridK(16, 8) }), min_spacing_mm: 8 }));
 add('min-spacing-4-noise', study({ min_spacing_mm: 4 }));
-add('min-spacing-5-refused', study({ min_spacing_mm: 5 }));
+add('min-spacing-precision-refused', study({ min_spacing_mm: 3.851 }));
 add('min-spacing-10-pitch6-refused', study({ min_spacing_mm: 10 }));

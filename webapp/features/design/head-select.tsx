@@ -9,7 +9,7 @@ import { headOptionText, mergeHeadLists, type HeadListEntry } from '@/lib/person
 
 export const HEADS_UNREADABLE = '头模列表读取失败';
 /** The heads a search may score on after Ernie, and why a list could not be read (each list fails on its own). */
-export type DesignHeadLists = { heads: HeadListEntry[]; error: string };
+export type DesignHeadLists = { heads: HeadListEntry[]; error: string; loading?: boolean };
 
 /**
  * The heads of the design page's selector (plan 0005 slice 15): the scientific root's packages
@@ -17,7 +17,7 @@ export type DesignHeadLists = { heads: HeadListEntry[]; error: string };
  * (`/api/personal-heads`), read once the page edits a search. A failed list leaves the other usable.
  */
 export function useDesignHeads(enabled: boolean): DesignHeadLists {
-  const [lists, setLists] = useState<DesignHeadLists>({ heads: [], error: '' });
+  const [lists, setLists] = useState<DesignHeadLists>({ heads: [], error: '', loading: true });
   useEffect(() => {
     if (!enabled) return;
     const abort = new AbortController();

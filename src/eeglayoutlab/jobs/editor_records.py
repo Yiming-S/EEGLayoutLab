@@ -120,13 +120,16 @@ def _defined(members: list[tuple[str, Any]]) -> dict:
 
 # --- validateEditorResult ---------------------------------------------------------------------------------------
 
-def parent_spacing_mm(parent: Any) -> int:
+def parent_spacing_mm(parent: Any) -> int | float:
     """The minimum electrode spacing of a parent library record (plan 0005 slice 9): a radius layout's
     ``request.min_spacing_mm``, else 4 (a strict-area layout, a radius layout without it, or no parent)."""
     if not isinstance(parent, dict) or not _same(parent.get('dataset_id', UNDEFINED), 'cache'):
         return 4
     value = _opt(parent.get('request', UNDEFINED), 'min_spacing_mm')
-    return int(jsjson.to_number(value)) if jsjson.is_number(value) else 4
+    if not jsjson.is_number(value):
+        return 4
+    spacing = jsjson.to_number(value)
+    return int(spacing) if spacing.is_integer() else spacing
 
 
 def parent_layout(parent: Any) -> dict:
@@ -156,7 +159,7 @@ def parent_layout_digest(parent: Any) -> str:
     return jsjson.sha256_hex(parent_layout(parent))
 
 
-def validate_editor_result(r: Any, request: Any, spacing_mm: int = 4) -> None:
+def validate_editor_result(r: Any, request: Any, spacing_mm: int | float = 4) -> None:
     """``validateEditorResult(r, request)``: raises ``EditorResultError`` with Node's message, or ``JSTypeError``
     where V8 throws one; returns ``None`` for a result Node accepts. ``spacing_mm`` is the parent's minimum spacing
     (plan 0005 slice 9; Node's 4 mm by default)."""
@@ -294,6 +297,7 @@ def parents(library: Any) -> list[dict]:
                 or js_truthy(_opt(summary.get('request', UNDEFINED), 'noise_model'))
                 # Plan 0005 slice 15: a search on another head was scored there; the editor scores on Ernie.
                 or js_truthy(_opt(summary.get('request', UNDEFINED), 'head_id'))
+                or js_truthy(_opt(summary.get('request', UNDEFINED), 'design_head_ids'))
                 or (js_truthy(count) and (not _k_count(count)
                                           or js_truthy(_opt(summary.get('request', UNDEFINED), 'data_prior'))))):
             continue

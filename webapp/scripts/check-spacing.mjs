@@ -1,6 +1,6 @@
 /**
  * Plan 0005 slice 9 (decision K8) on the interface: the electrode diameter plus edge gap gives the minimum spacing
- * (4, 6, 8, 10 or 12 mm); a request carries `min_spacing_mm` only when it is not 4 mm, as its last member; the design
+ * (0.01 to 12 mm); a request carries `min_spacing_mm` only when it is not 4 mm; the design
  * page shows each region's capacity before a run and does not run a request the capacity refuses; the coordinate page
  * takes a typed spacing for imported coordinates and a saved layout's own spacing otherwise; the editor keeps its
  * parent's spacing; and records, labels and notes name a spacing other than 4 mm, in both languages. Every 4 mm text and
@@ -21,14 +21,14 @@ import * as spacing from '../lib/spacing.ts';
 import { ERNIE_MNI_MAPPING } from '../lib/ernie-mni.ts';
 import { localize, translateText } from '../lib/i18n/core.ts';
 import { localizedRecordTitle } from '../lib/i18n/records.ts';
-import { capacityRefusal, capacityState, inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached } from '../lib/local-compute.ts';
+import { capacityRefusal, capacityState, designHeadField, inCatalogOrder, parseSeedParam, requestKey, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached } from '../lib/local-compute.ts';
 import { draftError, editorSpacingMm } from '../lib/electrode-editor.ts';
 import { evaluationLabels } from '../lib/layout-page.ts';
 import { activeTaskLink } from '../lib/records-catalog.ts';
 import { exactScenarioPreset } from '../lib/scenario-presets.ts';
 import { comparisonLink, parseAR, REGION_COUNTS } from '../lib/lab-workflow.ts';
 import { MASK_NAMES, recordTitle, safeReturnHref } from '../lib/ui-language.ts';
-import { placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
+import { DEFAULT_DESIGN_ELECTRODE_COUNT, placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
 import { apiFetch } from '../client/task-client.ts';
 import { isShowcaseDisplayCopy, verifyShowcaseDisplayCopy } from '../lib/showcase-display-copy.ts';
 import { canCompareRecord } from '../lib/workspace-navigation.ts';
@@ -79,14 +79,15 @@ const text = html => html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/g, '').
   .replace(/&(?:amp|lt|gt|quot|#x27);/g, entity => entities[entity]).replace(/\s+/g, ' ');
 const source = file => fs.readFileSync(path.join(root, file), 'utf8');
 
-void test('electrode diameter plus edge gap gives the smallest spacing not below their sum; a sum above 12 mm is refused', () => {
+void test('electrode diameter plus edge gap gives its exact sum up to 12 mm', () => {
   const choose = (diameter, gap) => spacingFromFields({ diameter, gap });
   // Both fields empty: the default 4 mm, with no sum.
   assert.deepEqual(choose('', ''), { ok: true, spacing: 4, sum: null });
   assert.deepEqual(choose(' ', ''), { ok: true, spacing: 4, sum: null });
   for (const [diameter, gap, sum, expected] of [
-    ['3', '0.5', 3.5, 4], ['4', '', 4, 4], ['4', '0.5', 4.5, 6], ['5', '1', 6, 6], ['6', '2', 8, 8], ['6.5', '1', 7.5, 8],
-    ['8', '2', 10, 10], ['8.5', '2', 10.5, 12], ['10', '2', 12, 12], ['', '12', 12, 12], ['0', '0', 0, 4], ['.5', '0', 0.5, 4],
+    ['3', '0.8', 3.8, 3.8], ['3.84', '0.01', 3.85, 3.85], ['4', '', 4, 4], ['4', '0.5', 4.5, 4.5],
+    ['5', '1', 6, 6], ['6', '2', 8, 8], ['6.5', '1', 7.5, 7.5], ['8', '2', 10, 10], ['8.5', '2', 10.5, 10.5],
+    ['10', '2', 12, 12], ['', '12', 12, 12], ['0', '0', 0, 4], ['.5', '0', 0.5, 0.5], ['', '0.01', 0.01, 0.01],
   ]) assert.deepEqual(choose(diameter, gap), { ok: true, spacing: expected, sum }, `${diameter} + ${gap}`);
   // Above 12 mm: refused, saying the sum.
   for (const [diameter, gap, sum] of [['10', '2.5', 12.5], ['12', '0.5', 12.5], ['12', '12', 24]]) {
@@ -94,8 +95,7 @@ void test('electrode diameter plus edge gap gives the smallest spacing not below
     assert.equal(choice.ok, false);
     assert.equal(choice.message, `直径与间隙之和为${sum} mm，超过12 mm；最小电极间距最多支持12 mm。`);
   }
-  // A field that is not a number from 0 to 12 mm in steps of 0.5 mm.
-  for (const [diameter, gap] of [['-1', '2'], ['6.3', '2'], ['13', '0'], ['abc', '1'], ['1e1', '0'], ['6', '0.25'], ['Infinity', '']])
+  for (const [diameter, gap] of [['-1', '2'], ['6.301', '2'], ['13', '0'], ['abc', '1'], ['1e1', '0'], ['6', '0.251'], ['Infinity', '']])
     assert.deepEqual(choose(diameter, gap), { ok: false, message: spacing.SPACING_FIELD_MESSAGE }, `${diameter} + ${gap}`);
   for (const locale of ['en']) {
     assert.equal(translateText(choose('10', '2.5').message, locale), 'Diameter plus gap is 12.5 mm, more than 12 mm; the minimum electrode spacing supports at most 12 mm.');
@@ -115,18 +115,20 @@ void test('the presets are example values for dry electrodes, and a spacing reop
     assert.equal(translateText(presetFieldsLabel(preset.fields), 'en'), `Diameter ${preset.fields.diameter} + gap 2 mm`);
   }
   for (const preset of SPACING_PRESETS) assert.equal(spacingFromFields(preset.fields).spacing, preset.spacing, preset.label);
-  for (const value of spacing.SPACINGS_MM) assert.equal(spacingFromFields(fieldsForSpacing(value)).spacing, value, String(value));
+  for (const value of [...spacing.SPACINGS_MM, 0.01, 3.8, 3.85, 4.5]) assert.equal(spacingFromFields(fieldsForSpacing(value)).spacing, value, String(value));
   assert.deepEqual(fieldsForSpacing(4), { diameter: '', gap: '' });
   // The URL names a spacing other than 4 mm; anything else is invalid (null).
   assert.equal(parseSpacingParam(null), 4);
-  for (const value of [6, 8, 10, 12]) assert.equal(parseSpacingParam(String(value)), value);
-  for (const value of ['4', '7', '8.0', '', 'x', '16']) assert.equal(parseSpacingParam(value), null, value);
+  for (const value of [0.01, 3.8, 3.85, 4.5, 6, 7, 8, 10, 12]) assert.equal(parseSpacingParam(String(value)), value);
+  assert.equal(parseSpacingParam('8.0'), 8);
+  for (const value of ['4', '3.851', '', 'x', '16', 'Infinity']) assert.equal(parseSpacingParam(value), null, value);
   assert.equal(translateText(spacing.SPACING_PRESET_NOTE, 'en'), 'Example values; change them to match your electrodes.');
   // A running search at a wider spacing reopens with it; a 4 mm link is unchanged.
   const task = request => ({ kind: 'local-compute', status: 'running', request });
   const base = { region_count: 2, radius_mm: 35, mode: 'whole_surface' };
   assert.equal(activeTaskLink(task(base)), '/design?ar=90&draft=1&r=2&radius=35&mode=whole_surface');
   assert.equal(activeTaskLink(task({ ...base, min_spacing_mm: 8 })), '/design?ar=90&draft=1&r=2&radius=35&mode=whole_surface&spacing=8');
+  assert.equal(activeTaskLink(task({ ...base, min_spacing_mm: 3.85 })), '/design?ar=90&draft=1&r=2&radius=35&mode=whole_surface&spacing=3.85');
 });
 
 void test('a request at 4 mm carries no spacing member and keeps its bytes; any other spacing is its last member', () => {
@@ -137,6 +139,15 @@ void test('a request at 4 mm carries no spacing member and keeps its bytes; any 
   assert.equal(requestKey(search), JSON.stringify({ region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'], data_prior: prior, allocation_mode: 'adaptive', objective_mode: 'composite', electrode_count: 32 }));
   assert.deepEqual(Object.keys(JSON.parse(requestKey({ ...search, min_spacing_mm: 8 }))).at(-1), 'min_spacing_mm');
   assert.equal(requestKey({ ...search, min_spacing_mm: 8 }), requestKey(search).slice(0, -1) + ',"min_spacing_mm":8}');
+  assert.equal(requestKey({ ...search, min_spacing_mm: 4 }), requestKey(search));
+  const joint = { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'], objective_mode: 'field', min_spacing_mm: 3.85 };
+  const heads = ['personal-0123456789ab', 'ernie_xh', 'ixi002'];
+  assert.equal(requestKey({ ...joint, ...designHeadField(heads) }), requestKey({ ...joint, design_head_ids: heads }));
+  assert.equal(requestKey({ ...joint, design_head_ids: heads }), requestKey({ ...joint, design_head_ids: heads.slice().reverse() }));
+  assert.deepEqual(JSON.parse(requestKey({ ...joint, design_head_ids: heads })), {
+    ...joint, design_head_ids: ['ernie_xh', 'ixi002', 'personal-0123456789ab'],
+  });
+  assert.throws(() => designHeadField(['ixi002', 'ixi002']));
   // Coordinate evaluation: after the data prior, absent at 4 mm.
   // An 8-point design goes with its names (design-submission/1); its request is the evaluation's.
   const design = validateDesign({ ...eight, electrode_names: LABELS });
@@ -155,7 +166,8 @@ void test('a request at 4 mm carries no spacing member and keeps its bytes; any 
   const request = { action: 'evaluate', design: scientificDesign(design), radius_mm: 6, seed: 42 };
   assert.equal(decision.restoreDesignEvaluation(bundleFor(request), record).spacing, 4);
   assert.equal(decision.restoreDesignEvaluation(bundleFor({ ...request, min_spacing_mm: 10 }), record).spacing, 10);
-  for (const value of [4, 7, '8']) assert.throws(() => decision.restoreDesignEvaluation(bundleFor({ ...request, min_spacing_mm: value }), record), /评价条件/, String(value));
+  assert.equal(decision.restoreDesignEvaluation(bundleFor({ ...request, min_spacing_mm: 3.85 }), record).spacing, 3.85);
+  for (const value of [4, 3.851, '8']) assert.throws(() => decision.restoreDesignEvaluation(bundleFor({ ...request, min_spacing_mm: value }), record), /评价条件/, String(value));
   // Robustness study: after the conductivity scenario, absent at 4 mm; the coordinate hand-off carries it likewise.
   const rows = [{ seed: '42', radius: '6' }, { seed: '43', radius: '6' }];
   const study = createStudyInput(design, 'noise_seeds', rows, 'Spacing study', '', undefined, 'skull_x2');
@@ -182,7 +194,7 @@ async function designController(t, search) {
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
+      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, DEFAULT_DESIGN_ELECTRODE_COUNT, placementChoices, choiceFromSlots,
       apiJson, readLibraryRecord: async () => { throw new Error('Unexpected record read'); }, saveRecordLabel: async () => { throw new Error('Unexpected record label'); }, ...spacing,
     },
     globals: { window: { location: { search }, matchMedia: () => ({ matches: false }), history: { replaceState: (_state, _title, href) => history.push(href) } } },
@@ -211,7 +223,9 @@ void test('the design page takes the spacing after the electrode total, keeps it
   // A draft address restores the preset's fields; a spacing outside the choices is an invalid draft.
   const { harness: reopened } = await designController(t, draft + '&spacing=10');
   assert.deepEqual(reopened.current.spacingFields, { diameter: '8', gap: '2' }); assert.equal(reopened.current.request.min_spacing_mm, 10);
-  const { harness: invalid } = await designController(t, draft + '&spacing=7');
+  const { harness: decimal } = await designController(t, draft + '&spacing=3.85');
+  assert.equal(decimal.current.request.min_spacing_mm, 3.85);
+  const { harness: invalid } = await designController(t, draft + '&spacing=3.851');
   assert.equal(invalid.current.error, '草稿最小电极间距无效'); assert.equal(invalid.current.ready, false);
   assert.equal(translateText('草稿最小电极间距无效', 'en'), 'Draft minimum electrode spacing is invalid');
 });
@@ -293,12 +307,12 @@ void test('the capacity answer is shown per region before a run; a refused reque
 void test('the spacing control shows the presets, the two fields and the spacing they give, in both languages', () => {
   const { SpacingControl, spacingResultText } = loadUI('components/spacing-control.tsx');
   assert.equal(spacingResultText(spacingFromFields({ diameter: '', gap: '' })), '最小电极间距：4 mm（默认）');
-  assert.equal(spacingResultText(spacingFromFields({ diameter: '6.5', gap: '1' })), '直径与间隙之和7.5 mm，向上取到最小电极间距8 mm。');
+  assert.equal(spacingResultText(spacingFromFields({ diameter: '6.5', gap: '1' })), '最小电极间距：7.5 mm');
   assert.equal(spacingResultText(spacingFromFields({ diameter: '6', gap: '2' })), '最小电极间距：8 mm');
   assert.equal(spacingResultText(spacingFromFields({ diameter: '12', gap: '1' })), null);
   for (const locale of ['zh-CN', 'en']) {
     const tr = value => translateText(value, locale);
-    for (const [diameter, gap, expected] of [['', '', '4'], ['6', '2', '8'], ['7', '2.5', '10'], ['11', '2', 'invalid']]) {
+    for (const [diameter, gap, expected] of [['', '', '4'], ['6', '2', '8'], ['3.35', '.5', '3.85'], ['11', '2', 'invalid']]) {
       const fields = { diameter, gap }, choice = spacingFromFields(fields), html = render(SpacingControl, { fields, choice, onChange() {} }, locale), visible = text(html);
       assert.ok(html.includes(`data-spacing="${expected}"`), expected);
       assert.deepEqual([...html.matchAll(/data-spacing-preset="(\d+)"/g)].map(match => Number(match[1])), [4, 8, 10, 12]);
@@ -338,14 +352,16 @@ void test('records name a spacing other than 4 mm after their electrode count or
   // An area record's stored spacing belongs to its own protocol: never named.
   const area = { id: 'a'.repeat(64), dataset_id: 'strict_area', status: 'completed', label: 'x', region_count: 2, mode: 'whole_surface', area_cap_cm2: 60, spacing_mm: 6 };
   assert.equal(spacing.layoutSpacingMm(area), 4); assert.equal(spacing.recordSpacingLabel(area), '');
-  assert.equal(spacing.layoutSpacingMm(wide), 8); assert.equal(spacing.layoutSpacingMm(designRecord(12)), 12); assert.equal(spacing.layoutSpacingMm(designRecord(7)), 4);
+  assert.equal(spacing.layoutSpacingMm(wide), 8); assert.equal(spacing.layoutSpacingMm(designRecord(12)), 12);
+  assert.equal(spacing.layoutSpacingMm(designRecord(3.85)), 3.85); assert.equal(spacing.layoutSpacingMm(designRecord(3.851)), 4);
+  assert.equal(localizedRecordTitle(designRecord(3.85), 'en'), localizedRecordTitle(designRecord(4), 'en') + ' · Minimum spacing 3.85 mm');
   // The design page's limits: the 4 mm text word for word, the spacing named otherwise.
   const { designLimitsText } = loadUI('features/design/design-workspace.tsx');
-  const limits = '支持8–64导（默认64导） · 最小电极直线间距4 mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。';
+  const limits = '支持8–64导（默认48导） · 最小电极直线间距4 mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。';
   assert.equal(designLimitsText(4), limits); assert.equal(designLimitsText(null), limits);
   assert.equal(designLimitsText(12), limits.replace('间距4 mm', '间距12 mm'));
   assert.equal(translateText(designLimitsText(4), 'en'), translateText(limits, 'en'));
-  assert.match(translateText(designLimitsText(12), 'en'), /^Supports 8–64 channels \(default 64\) · minimum straight-line electrode spacing of 12 mm · /);
+  assert.match(translateText(designLimitsText(12), 'en'), /^Supports 8–64 channels \(default 48\) · minimum straight-line electrode spacing of 12 mm · /);
   // The comparison table adds a spacing row only when a layout is not at 4 mm.
   const panel = source('features/decision/comparison-records-panel.tsx');
   assert.match(panel, /\.\.\.\(shown\.some\(\(r\) => layoutSpacingMm\(r\) !== 4\)\s*\? \[\['最小电极间距', \(r: SavedRecord\) => `\$\{layoutSpacingMm\(r\)\} mm`\] as const\]\s*: \[\]\)/);

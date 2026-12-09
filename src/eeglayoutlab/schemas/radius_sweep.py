@@ -34,9 +34,9 @@ from typing import Annotated, Any, Literal, Optional, Union
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from . import jsjson
-from .options import NONDEFAULT_SPACINGS_MM, SPACING_DESCRIPTION, DataPrior, SpatialNoise
+from .options import SPACING_DESCRIPTION, DataPrior, ExactSpacing, SpatialNoise, spacing_or_none
 from .options import SEED_INDICES as _SEED_INDICES
-from .radius_search import (ELECTRODE_COUNTS, MASK_CODES, PRIOR_WITH_NOISE, RADII_MM, REGION_COUNTS,
+from .radius_search import (ELECTRODE_COUNTS, MASK_CODES, PRIOR_WITH_NOISE, RADII_MM, REGION_COUNTS, SearchObjective,
                             TIME_LIMIT_RANGE_SECONDS, _data_prior, normalize_request, submitted_request,
                             time_limit_or_none)
 from .types import integer, js_integer
@@ -253,8 +253,8 @@ class RadiusSweepInput(BaseModel):
         default=None, json_schema_extra=_absent_default)
     noise_model: SpatialNoise = Field(default=None, json_schema_extra=_absent_default)
     allocation_mode: Literal['adaptive'] = Field(default=None, json_schema_extra=_absent_default)
-    objective_mode: Literal['composite'] = Field(default=None, json_schema_extra=_absent_default)
-    min_spacing_mm: Annotated[Literal[NONDEFAULT_SPACINGS_MM], BeforeValidator(js_integer)] = Field(  # type: ignore[valid-type]
+    objective_mode: SearchObjective = Field(default=None, json_schema_extra=_absent_default)
+    min_spacing_mm: ExactSpacing = Field(
         default=None, json_schema_extra=_absent_default, description=SPACING_DESCRIPTION)
     time_limit_seconds: integer(ge=TIME_LIMIT_RANGE_SECONDS[0], le=TIME_LIMIT_RANGE_SECONDS[1]) = Field(  # type: ignore[valid-type]
         default=None, json_schema_extra=_absent_default, description=(
@@ -281,7 +281,7 @@ class RadiusSweepInput(BaseModel):
         if self.objective_mode is not None:
             out['objective_mode'] = self.objective_mode
         if self.min_spacing_mm is not None:
-            out['min_spacing_mm'] = self.min_spacing_mm
+            out['min_spacing_mm'] = spacing_or_none(self.min_spacing_mm)
         if self.time_limit_seconds is not None:
             out['time_limit_seconds'] = self.time_limit_seconds
         return out

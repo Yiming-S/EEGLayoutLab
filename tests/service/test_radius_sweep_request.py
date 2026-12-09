@@ -58,12 +58,21 @@ def test_the_canonical_input_has_its_defaults_order_and_no_repeats():
     assert 'noise_model' not in sweep.normalize_sweep({**BASE, 'noise_model': {'kind': 'iid'}})
 
 
+def test_field_objective_survives_sweep_validation_and_expansion():
+    request = {**BASE, 'objective_mode': 'field', 'seed_indices': [0, 1], 'min_spacing_mm': 3.85}
+    normalized = sweep.normalize_sweep(request)
+    assert sweep.RadiusSweepInput.model_validate(request).canonical() == normalized
+    assert [run['request']['objective_mode'] for run in sweep.expand(normalized)] == ['field', 'field']
+    assert [run['request']['min_spacing_mm'] for run in sweep.expand(normalized)] == [3.85, 3.85]
+
+
 def test_every_rule_refuses_with_its_message():
     assert refused([BASE]) == refused(None) == sweep.BODY
     for member in ('data_prior', 'electrode_count', 'radius_mm', 'mode', 'seed_index', 'name'):
         assert refused({**BASE, member: None}) == sweep.FIELDS_MESSAGE
     # Plan 0005 slice 15: a sweep runs on the Ernie template head only.
     assert refused({**BASE, 'head_id': 'ixi002'}) == sweep.FIELDS_MESSAGE
+    assert refused({**BASE, 'design_head_ids': ['ernie_xh', 'ixi002']}) == sweep.FIELDS_MESSAGE
     for title, notes in ((1, ''), ('a' * 201, ''), ('😀' * 101, ''), ('t', 'n' * 2001), ('t', 4), (None, 3)):
         value = {**BASE, 'title': title, 'notes': notes}
         if title is None:
@@ -94,7 +103,7 @@ def test_every_rule_refuses_with_its_message():
     assert refused({**BASE, 'noise_model': {'kind': 'brain_background', 'fraction': 0.5}}) == \
         radius_search.NOISE_BRAIN_BACKGROUND
     assert refused({**BASE, 'allocation_mode': 'greedy'}) == radius_search.ALLOCATION_MODE
-    assert refused({**BASE, 'min_spacing_mm': 5}) == SPACING_VALUE
+    assert refused({**BASE, 'min_spacing_mm': 3.851}) == SPACING_VALUE
     assert refused({**BASE, 'noise_model': SPATIAL, 'data_priors': [None, PRIOR]}) == radius_search.PRIOR_WITH_NOISE
     assert sweep.normalize_sweep({**BASE, 'noise_model': SPATIAL, 'data_priors': [None]})['noise_model']
 

@@ -130,6 +130,11 @@ void test('a running search reopens the design page with its electrode count as 
   assert.equal(activeTaskLink(task({ ...base, electrode_count: 16, min_spacing_mm: 8, seed_index: 2 }), 90),
     '/design?ar=90&draft=1&r=2&radius=35&mode=preset&masks=AL%2CAR&electrodes=16&spacing=8&seed=2');
   assert.equal(activeTaskLink(task({ ...base, seed_index: 9 }, 'queued')), '/design?ar=90&draft=1&r=2&radius=35&mode=preset&masks=AL%2CAR&seed=9');
+  for (const mode of ['field', 'composite']) {
+    const q = new URL(activeTaskLink(task({ ...base, objective_mode: mode })), 'http://localhost').searchParams;
+    assert.equal(q.get('objective'), mode);
+  }
+  assert.doesNotMatch(activeTaskLink(task({ ...base, objective_mode: 'min' })), /objective=/);
   for (const link of [activeTaskLink(task({ ...base, electrode_count: 8, seed_index: 2 }))]) {
     const q = new URL(link, 'http://localhost').searchParams;
     assert.equal(q.has('k'), false); assert.equal(q.get('electrodes'), '8'); assert.equal(q.get('seed'), '2');

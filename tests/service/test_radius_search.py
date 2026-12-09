@@ -10,6 +10,7 @@ in ``tests/schema_parity/divergences.json``; the refused ones (``min-spacing-*-r
 ``SPACING_VALUE`` where Node gives ``UNKNOWN_FIELD``. Plan 0005 slice 12: ``seed_index`` likewise, the refused ones
 (``seed-index-*-refused``) giving ``SEED_INDEX_VALUE``. Plan 0005 slice 15: ``head_id`` likewise, the refused ones
 (``head-id-*-refused``) giving ``HEAD_ID_VALUE``, or ``HEAD_DATA_PRIOR`` with a data prior.
+The ``design-heads-*-refused`` cases give the joint search's validation messages where Node gives ``UNKNOWN_FIELD``.
 """
 from __future__ import annotations
 
@@ -28,10 +29,9 @@ from eeglayoutlab.schemas.radius_search import in_catalog_order, normalize_reque
 
 ROOT = Path(__file__).resolve().parents[2]
 VARIANTS = FORMATS.get('radius-search', [])
-# Batch 3: the run option's member name and message are no request's (the radius-search format refuses the member as
-# an unknown field; the submission format gives TIME_LIMIT, test_radius_time_limit.py).
+# The run option belongs to the submission format. The head ID pattern is schema metadata.
 MESSAGES = {value for name, value in vars(radius_search).items() if name.isupper() and isinstance(value, str)} - {
-    radius_search.TIME_LIMIT_MEMBER, radius_search.TIME_LIMIT}
+    radius_search.TIME_LIMIT_MEMBER, radius_search.TIME_LIMIT, radius_search.HEAD_ID_PATTERN}
 # Plan 0005 slice 9: the message of a min_spacing_mm both refuse, which Node gives as an unknown field.
 SPACING_REFUSED = {variant['name']: radius_search.SPACING_VALUE for variant in VARIANTS
                    if variant['name'].startswith('min-spacing-') and variant['name'].endswith('-refused')}
@@ -42,7 +42,15 @@ SEED_REFUSED = {variant['name']: radius_search.SEED_INDEX_VALUE for variant in V
 HEAD_REFUSED = {variant['name']: radius_search.HEAD_DATA_PRIOR if 'data-prior' in variant['name']
                 else radius_search.HEAD_ID_VALUE for variant in VARIANTS
                 if variant['name'].startswith('head-id-') and variant['name'].endswith('-refused')}
-PYTHON_REFUSED = {**SPACING_REFUSED, **SEED_REFUSED, **HEAD_REFUSED}
+DESIGN_HEADS_REFUSED = {
+    'design-heads-single-refused': radius_search.DESIGN_HEAD_IDS_VALUE,
+    'design-heads-duplicate-refused': radius_search.DESIGN_HEAD_IDS_VALUE,
+    'design-heads-invalid-id-refused': radius_search.HEAD_ID_VALUE,
+    'design-heads-with-head-id-refused': radius_search.DESIGN_HEAD_IDS_CONFLICT,
+    'design-heads-with-data-prior-refused': radius_search.DESIGN_HEAD_IDS_CONFLICT,
+    'design-heads-with-composite-refused': radius_search.DESIGN_HEAD_IDS_OBJECTIVE,
+}
+PYTHON_REFUSED = {**SPACING_REFUSED, **SEED_REFUSED, **HEAD_REFUSED, **DESIGN_HEADS_REFUSED}
 
 
 def _outcome(value):
@@ -69,6 +77,7 @@ def test_normalize_request_gives_node_canonical_or_node_message(variant):
 
 @needs_node
 def test_the_variants_reach_every_node_message():
+    assert PYTHON_REFUSED.keys() <= {variant['name'] for variant in VARIANTS if 'error' in variant}
     assert {variant['error'] for variant in VARIANTS if 'error' in variant} | set(PYTHON_REFUSED.values()) == MESSAGES
 
 

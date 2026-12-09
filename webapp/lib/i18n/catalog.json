@@ -7607,6 +7607,22 @@
     "source": "最小电极间距只支持4、6、8、10、12 mm",
     "en": "Minimum electrode spacing supports only 4, 6, 8, 10 or 12 mm"
   },
+  "server.exactSpacing": {
+    "source": "最小电极间距须为0.01–12 mm，最多保留两位小数",
+    "en": "Minimum electrode spacing must be between 0.01 and 12 mm with up to two decimal places"
+  },
+  "server.sharedDesignHeadCount": {
+    "source": "共用布局至少需要两个不同的设计头模",
+    "en": "A shared layout requires at least two distinct design head models"
+  },
+  "server.sharedDesignHeadConflict": {
+    "source": "共用布局不能同时指定单个头模或数据先验",
+    "en": "A shared layout cannot also specify a single head or a data prior"
+  },
+  "server.sharedDesignObjective": {
+    "source": "共用布局使用重建保留率作为搜索目标",
+    "en": "Shared layout search uses field reconstruction retention as its objective"
+  },
   "server.9508a11857ed": {
     "source": "最小间距{{0}} mm、半径{{1}} mm时，{{2}}区最多容纳{{3}}个电极（容量上界），本次需要{{4}}个。请增大半径、减少电极总数或减小间距。",
     "en": "At {{0}} mm minimum spacing and a {{1}} mm radius, region {{2}} holds at most {{3}} electrodes (capacity upper bound); this request needs {{4}}. Increase the radius, lower the electrode count or reduce the spacing."
@@ -8535,6 +8551,82 @@
     "source": "在此头模上评价当前布局",
     "en": "Evaluate the current layout on this head"
   },
+  "personalHeads.4acc778c7070": {
+    "source": "双侧耳周布局",
+    "en": "Bilateral periauricular layout"
+  },
+  "personalHeads.ea717b034b83": {
+    "source": "选择个人头模",
+    "en": "Select a personal head"
+  },
+  "personalHeads.f46336f920e0": {
+    "source": "请选择头模",
+    "en": "Select a head"
+  },
+  "personalHeads.7c41653aa170": {
+    "source": "暂无就绪的个人头模",
+    "en": "No personal heads are ready"
+  },
+  "personalHeads.d4e6c99fd7c4": {
+    "source": "48 导（默认）",
+    "en": "48 electrodes (default)"
+  },
+  "personalHeads.95a59891f964": {
+    "source": "64 导",
+    "en": "64 electrodes"
+  },
+  "personalHeads.5fb4d6125939": {
+    "source": "请输入 0.01 至 12 mm 的间距，最多两位小数。",
+    "en": "Enter a spacing from 0.01 to 12 mm with at most two decimal places."
+  },
+  "personalHeads.af0bdac538ec": {
+    "source": "间距要求",
+    "en": "Spacing requirement"
+  },
+  "personalHeads.8811e279c7b0": {
+    "source": "间距要求 {{0}} mm",
+    "en": "Spacing requirement {{0}} mm"
+  },
+  "personalHeads.389736d1c281": {
+    "source": "间距达标",
+    "en": "Spacing passes"
+  },
+  "personalHeads.6624cb655bcf": {
+    "source": "间距未达标",
+    "en": "Spacing falls short"
+  },
+  "personalHeads.30f5c2e79564": {
+    "source": "正在检查间距…",
+    "en": "Checking spacing…"
+  },
+  "personalHeads.4e928af5e4cc": {
+    "source": "间距未知",
+    "en": "Spacing unknown"
+  },
+  "personalHeads.e62638788aa0": {
+    "source": "结果缺少可用的映射坐标。",
+    "en": "The result has no usable mapped coordinates."
+  },
+  "personalHeads.06fd7b2671e1": {
+    "source": "冲突电极对（{{0}} 对）",
+    "en": "Conflicting electrode pairs ({{0}})"
+  },
+  "personalHeads.c958bab4ca3d": {
+    "source": "切回 48 导并检查",
+    "en": "Switch to 48 electrodes and check"
+  },
+  "personalHeads.2dddb8298223": {
+    "source": "下载模板坐标",
+    "en": "Download template coordinates"
+  },
+  "personalHeads.38b591f0ca52": {
+    "source": "布局检查未启动",
+    "en": "The layout check did not start"
+  },
+  "personalHeads.2a9301fd2b34": {
+    "source": "布局检查连接中断",
+    "en": "The layout check lost its connection"
+  },
   "personalHeads.13fcdd050cbd": {
     "source": "请先在上方准备研究布局。",
     "en": "Prepare the study layout above first."
@@ -8671,9 +8763,9 @@
     "source": "布局详情汇总这个布局在各条件下的评价。在其他头模上搜索的布局不进入电极编辑和信号仿真。",
     "en": "The layout’s page gathers its evaluations under every condition. Layouts searched on another head do not enter the electrode editor or signal simulation."
   },
-  "design.97fe754a885e": {
-    "source": "支持8–64导（默认64导） · 最小电极直线间距{{0}} mm · 头模 {{1}}（跨头协议） · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。",
-    "en": "Supports 8–64 channels (default 64) · minimum straight-line electrode spacing of {{0}} mm · head model {{1}} (cross-head protocol) · nominal standard-64 SNR = 20 dB. All layouts use the same physical noise scale. The algorithm searches a finite candidate grid; placement domains are approximated using model coordinates."
+  "design.3301c8b57001": {
+    "source": "支持8–64导（默认48导） · 最小电极直线间距{{0}} mm · 头模 {{1}}（跨头协议） · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。",
+    "en": "Supports 8–64 channels (default 48) · minimum straight-line electrode spacing of {{0}} mm · head model {{1}} (cross-head protocol) · nominal standard-64 SNR = 20 dB. All layouts use the same physical noise scale. The algorithm searches a finite candidate grid; placement domains are approximated using model coordinates."
   },
   "server.d3be2825ecaa": {
     "source": "已穷举全部候选中心组合与点位：在当前候选网格和{{0}}mm间距下，不存在满足严格区域约束的{{1}}点布局；该证明仅限候选网格。",

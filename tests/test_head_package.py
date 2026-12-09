@@ -173,12 +173,18 @@ def test_mapped_reference_must_pass_the_layout_screen(package, monkeypatch):
     # Evaluation refuses a package whose mapped reference fails any part of the screen, whatever its builder recorded.
     from compact_eeg.workflows import design_evaluation as de
     crowded[1] = crowded[0] + [0, 0, 2.9]
+    # The refusal carries the layout as it was mapped onto the head, so the layout is mapped first.
+    data = {"_candidate_sha256": "c" * 64, "_surface_vertices_mm": None, "_surface_faces": None}
+    monkeypatch.setattr(hp, "map_points", lambda *a: {
+        "vertex_rows": inside, "barycentric_weights": np.full((4, 3), 1 / 3), "projected_mm": xyz[inside[:, 0]],
+        "mapping_projection_mm": np.zeros(4)})
     for mapping in ({"reference_vertex_rows": outside, "reference_xyz_mm": xyz[outside[:, 0]], "reference_projection_mm": near},
                     {"reference_vertex_rows": inside, "reference_xyz_mm": xyz[inside[:, 0]], "reference_projection_mm": [0, 0, 0, 10.5]},
                     {"reference_vertex_rows": inside, "reference_xyz_mm": crowded, "reference_projection_mm": near}):
         publish(root, mapping)
-        with pytest.raises(ValueError, match="标准64参照未通过"):
-            de.head_space(root, "synthetic", None, {"_candidate_sha256": "c" * 64}, lambda *a: None)
+        with pytest.raises(de.MappedLayoutRefusal, match="标准64参照未通过") as refused:
+            de.head_space(root, "synthetic", None, data, lambda *a: None)
+        assert refused.value.geometry == {"head_id": "synthetic", "head_xyz_mm": xyz[inside[:, 0]].tolist()}
     assert (hp.LAYOUT_PROJECTION_LIMIT_MM, hp.LAYOUT_MINIMUM_SPACING_MM) == (10.0, 3.0)
 
 

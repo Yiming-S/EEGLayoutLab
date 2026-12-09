@@ -189,9 +189,8 @@ def _data_prior(value: Any, noise_model: Any, head: Any) -> None:
         raise DesignResultError('数据先验只定义在Ernie头模上')
 
 
-def _spacing(value: Any) -> int:
-    """The request's minimum spacing in millimetres (plan 0005 slice 9): 4 for absent, ``null`` and 4, else the
-    value of ``SPACINGS_MM``; ``SPACING_VALUE`` for anything else."""
+def _spacing(value: Any) -> int | float:
+    """The request's exact spacing in millimetres, defaulting to 4."""
     from ..schemas.options import DEFAULT_SPACING_MM, SPACING_VALUE, spacing_or_none
     try:
         spacing = spacing_or_none(None if value is UNDEFINED else value)
@@ -200,10 +199,10 @@ def _spacing(value: Any) -> int:
     return DEFAULT_SPACING_MM if spacing is None else spacing
 
 
-def request_spacing_mm(request: Any) -> int:
-    """The minimum spacing of a canonical design request: its ``min_spacing_mm``, else 4 (plan 0005 slice 9)."""
+def request_spacing_mm(request: Any) -> int | float:
+    """The minimum spacing of a canonical design request: its ``min_spacing_mm``, else 4."""
     value = request.get('min_spacing_mm', UNDEFINED) if isinstance(request, dict) else UNDEFINED
-    return 4 if value is None or value is UNDEFINED else int(jsjson.to_number(value))
+    return _spacing(value)
 
 
 def _set_size(values: list) -> int:
@@ -310,10 +309,11 @@ def _refuse(x: Any, k_channels: bool = False) -> None:
     elif counts[-1] < MIN_REGION_ELECTRODES:
         raise DesignResultError(K_REGION_SIZE)
     points = [[jsjson.to_number(v) for v in p] for p in xyz]
-    for i in range(n):
-        for j in range(i + 1, n):
-            if _gap(points[i], points[j]) < 4 - 1e-7:
-                raise DesignResultError(SPACING)
+    if spacing == 4:
+        for i in range(n):
+            for j in range(i + 1, n):
+                if _gap(points[i], points[j]) < 4 - 1e-7:
+                    raise DesignResultError(SPACING)
     seed = x['seed']
     if (not (isinstance(action, str) and action in ('evaluate', 'perturb'))
             or not _number_in(x['radius_mm'], (3, 6, 10)) or not jsjson.is_integer(seed) or seed < 0 or seed > 9999):

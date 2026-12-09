@@ -38,9 +38,13 @@ from .identity import (HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW, Iden
 from .records import read_file
 
 __all__ = ['SCHEMA', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'SITES', 'REFUSAL_CODES', 'NOT_PRECOMPUTED',
-           'TABLE_MISMATCH', 'head_search_identity', 'refusal_message', 'is_head_search']
+           'TABLE_MISMATCH', 'head_search_identity', 'shared_search_identity', 'refusal_message', 'is_head_search',
+           'is_shared_search', 'uses_head_models']
 
 SCHEMA = 'head-radius-search/1'
+SHARED_SCHEMA = 'shared-radius-search/1'
+SHARED_WORKER_SCRIPT = 'scripts/run_shared_radius_compute.py'
+SHARED_WORKFLOW = ('src/compact_eeg/workflows/shared_radius_search.py', SHARED_WORKER_SCRIPT)
 # The quota's share floor (compact_eeg.workflows.head_search.SHARE_FLOOR), for the message.
 SHARE_FLOOR = 0.8
 # The 11 sites of a request: the nine preset masks and the two free modes.
@@ -55,6 +59,14 @@ _RADIUS_THREADS = 2
 def is_head_search(request: Any) -> bool:
     """Whether a radius request searches on another head (it has a ``head_id``)."""
     return isinstance(request, dict) and js_truthy(request.get('head_id'))
+
+
+def is_shared_search(request: Any) -> bool:
+    return isinstance(request, dict) and bool(request.get('design_head_ids'))
+
+
+def uses_head_models(request: Any) -> bool:
+    return is_head_search(request) or is_shared_search(request)
 
 
 def head_search_identity(root: str, request: Any, code: dict, inputs: Any, native_python: Optional[str],
@@ -85,6 +97,33 @@ def head_search_identity(root: str, request: Any, code: dict, inputs: Any, nativ
     workflow_digests = {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in workflow}
     identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': {**code, **workflow_digests},
                                 'threads': _RADIUS_THREADS, 'head': {'schema': SCHEMA, 'digests': digests}}
+    if js_truthy(runtime):
+        identity['runtime'] = runtime
+    return identity
+
+
+def shared_search_identity(root: str, request: dict, code: dict, inputs: Any, native_python: str,
+                           personal: Any = None, runtime: Any = None) -> dict:
+    """Identify all the forward models and mappings used by a joint search, in canonical cohort order."""
+    from .personal_heads import NOT_READY
+
+    digests = inputs.digest_all(interpreter_rows(root, native_python))
+    personal_input = False
+    for head_id in request['design_head_ids']:
+        rows, table, prefix = head_rows(root, head_id, personal)
+        try:
+            head_digests = inputs.digest_all(rows)
+        except FileNotFoundError:
+            raise IdentityError(NOT_READY if prefix else NOT_PRECOMPUTED) from None
+        if not _same(head_digests[head_table_row(table, prefix)], _member(table, 'manifest_sha256')):
+            raise IdentityError(TABLE_MISMATCH)
+        digests.update(head_digests)
+        personal_input = personal_input or bool(prefix)
+    # The joint worker reuses the scientific head helpers and their dependencies.
+    workflow = (*HEAD_SEARCH_WORKFLOW, *SHARED_WORKFLOW, *(PERSONAL_HEAD_SEARCH_WORKFLOW if personal_input else ()))
+    workflow_digests = {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in workflow}
+    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': {**code, **workflow_digests},
+                                'threads': _RADIUS_THREADS, 'shared_heads': {'schema': SHARED_SCHEMA, 'digests': digests}}
     if js_truthy(runtime):
         identity['runtime'] = runtime
     return identity

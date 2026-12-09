@@ -367,6 +367,7 @@ def reception_layouts(library: Any) -> dict:
                and not js_truthy(_option(record.get('request'), 'data_prior'))
                # Plan 0005 slice 15: a search on another head was scored there; signal simulation runs on Ernie.
                and not js_truthy(_option(record.get('request'), 'head_id'))
+               and not js_truthy(_option(record.get('request'), 'design_head_ids'))
                and (not js_truthy(_option(record.get('request'), 'electrode_count'))
                     or _k_search(record))]
     warnings = list(listed['warnings'])

@@ -55,9 +55,12 @@ from .radius_support import OTHER, REQUEST, Spawner, code_root, make_jobs, resul
 ROOT = Path(__file__).resolve().parents[2]
 V8 = 'strict-radius-local/8-work-budget'
 V9 = 'strict-radius-local/9-exact-construction-fallback'
-CURRENT_VERSION = 'strict-radius-local/10-final-deadline-check'
-# Stand-in search-module digests of the two previous versions on a code root.
-DIGESTS = {V9: hashlib.sha256(b'search module 9').hexdigest(), V8: hashlib.sha256(b'search module 8').hexdigest()}
+V10 = 'strict-radius-local/10-final-deadline-check'
+V11 = 'strict-radius-local/11-field-objective'
+CURRENT_VERSION = 'strict-radius-local/12-shared-spacing'
+# Stand-in search-module digests of the previous versions on a code root.
+DIGESTS = {V10: hashlib.sha256(b'search module 10').hexdigest(), V9: hashlib.sha256(b'search module 9').hexdigest(),
+           V8: hashlib.sha256(b'search module 8').hexdigest()}
 FINISHED = '2026-11-30T12:00:00Z'
 MASK = 'data/admission.npz'  # library_support.forward_inputs' surface mask
 
@@ -111,14 +114,18 @@ def current_result(provenance: dict, request: dict = REQUEST) -> dict:
 
 # --- The previous versions' successes ---------------------------------------------------------------------------
 
-def test_previous_search_names_commits_2152d0c_and_32203ad_and_this_tree():
+def test_previous_search_names_the_verified_commits_and_this_tree():
     module = ROOT / SEARCH_CODE
     assert PREVIOUS_SEARCH['current_sha256'] == hashlib.sha256(module.read_bytes()).hexdigest()
     assert f'ALGORITHM_VERSION = "{CURRENT_VERSION}"' in module.read_text()
-    assert [entry['algorithm_version'] for entry in PREVIOUS_SEARCH['versions']] == [V9, V8]
+    assert [entry['algorithm_version'] for entry in PREVIOUS_SEARCH['versions']] == [V11, V10, V9, V8]
+    assert PREVIOUS_SEARCH['versions'][0]['supports_field'] is True
+    for section in ('base_code', 'head_code'):
+        for path, (current, _) in PREVIOUS_SEARCH[section].items():
+            assert current == hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
     # Every version a lookup reads has its surface mask checked (InputIntegrity.verify).
-    assert {CURRENT_VERSION, V9, V8} <= set(MASK_CHECKED_VERSIONS)
-    for commit, entry in zip(('2152d0c', '32203ad'), PREVIOUS_SEARCH['versions']):
+    assert {CURRENT_VERSION, V11, V10, V9, V8} <= set(MASK_CHECKED_VERSIONS)
+    for commit, entry in zip(('0ed9d3d', '2152d0c', '32203ad'), PREVIOUS_SEARCH['versions'][1:]):
         try:
             old = subprocess.run(['git', 'show', f'{commit}:{SEARCH_CODE}'], cwd=ROOT, capture_output=True,
                                  check=True).stdout
@@ -128,7 +135,7 @@ def test_previous_search_names_commits_2152d0c_and_32203ad_and_this_tree():
         assert f'ALGORITHM_VERSION = "{entry["algorithm_version"]}"'.encode() in old
 
 
-@pytest.mark.parametrize('version', [V9, V8])
+@pytest.mark.parametrize('version', [V10, V9, V8])
 def test_an_old_success_is_read_under_its_own_key_without_a_worker(tmp_path, version):
     async def scenario():
         spawner = Spawner()
@@ -146,6 +153,13 @@ def test_an_old_success_is_read_under_its_own_key_without_a_worker(tmp_path, ver
         assert file.read_bytes() == before and not cache_file(tmp_path, current).exists()
         jobs.dispose()
     run(scenario())
+
+
+def test_field_objective_has_no_previous_search_cache_key(tmp_path):
+    jobs, _ = compat_jobs(tmp_path)
+    request = submitted_request({**REQUEST, 'objective_mode': 'field'})
+    assert jobs.previous_identities_for(request) == []
+    assert jobs.stored_identity_for(request) == jobs.identity_for(request)
 
 
 @pytest.mark.parametrize('version', [V9, V8])

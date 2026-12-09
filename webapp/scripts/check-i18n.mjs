@@ -14,6 +14,8 @@ import { sourceKey } from '../lib/source-reception.ts';
 import catalog from '../lib/i18n/catalog.json' with { type: 'json' };
 import simulationCatalog from '../lib/i18n/simulation-catalog.json' with { type: 'json' };
 import researchWorkflowCatalog from '../lib/i18n/research-workflow-catalog.json' with { type: 'json' };
+import layoutRecommendationCatalog from '../lib/i18n/layout-recommendation-catalog.json' with { type: 'json' };
+import { recommendMultiHead, recommendSingleHead } from '../lib/layout-recommendation.ts';
 import { METHOD_ENTRIES, METHOD_GROUPS, docsHref, methodEntryDoc, movedSection } from '../lib/method-index.ts';
 import { COPYRIGHT_NOTICE, copyrightHref, isCopyrightHash } from '../lib/copyright.ts';
 import { documentationHref, METHOD_CONTENTS } from '../lib/documentation.ts';
@@ -127,6 +129,115 @@ void test('catalog has unique sources, both languages, and matching typed placeh
     assert.doesNotMatch(entry.en, /[\u3400-\u9fff]/, id);
     const tokens = s => [...s.matchAll(/\{\{(\d+)\}\}/g)].map(m=>m[1]).sort((a,b)=>Number(a)-Number(b));
     assert.deepEqual(tokens(entry.source), tokens(entry.en), id);
+  }
+});
+
+void test('recommendation renders recorded counts, held-out scores, and saved layout actions in both languages', () => {
+  const { LayoutRecommendationResults, LayoutRecommendationSection } = loadUI('features/design/layout-recommendation-section.tsx');
+  const { MAPPED_SPACING_REFUSED } = loadUI('client/layout-recommendation.ts');
+  const knownSources = new Set();
+  for (const file of fs.readdirSync(path.join(root, 'lib/i18n')).filter(name => name.endsWith('-catalog.json') || name === 'catalog.json')) {
+    if (file === 'layout-recommendation-catalog.json') continue;
+    for (const entry of Object.values(loadUI(`lib/i18n/${file}`))) knownSources.add(entry.source);
+  }
+  for (const entry of Object.values(layoutRecommendationCatalog)) {
+    assert.ok(!knownSources.has(entry.source), entry.source);
+    knownSources.add(entry.source);
+    assert.doesNotMatch(entry.en, /[\u3400-\u9fff]/);
+    const tokens = text => [...text.matchAll(/\{\{(\d+)\}\}/g)].map(match => Number(match[1])).sort((a, b) => a - b);
+    assert.deepEqual(tokens(entry.source), tokens(entry.en));
+  }
+
+  const request = { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'], electrode_count: 16 };
+  const thresholds = { minFieldPercent: 60, maxMedianMm: 32 };
+  const selection = { mode: 'single', request, designHeads: [], holdoutHeads: [], maxElectrodes: 16, thresholds };
+  const model = head_id => ({ head_id, dataset: 'IXI', subject: head_id });
+  const heads = { heads: ['head1', 'head2', 'head3'].map(model), error: '' };
+  const candidate = (id, electrodeCount, field_relative) => ({
+    id: id.repeat(64), electrodeCount, radiusMm: 35, spacingMm: 4, seedIndex: 0, recordId: id.repeat(64),
+    metrics: { field_relative, sensitivity_tail: .65, median_mm: 25, p90_mm: 45 }, status: 'evaluated',
+  });
+  const candidates = [candidate('a', 8, .62), candidate('b', 16, .68)];
+  const single = {
+    mode: 'single', plan: selection, searchedCounts: [8, 12, 16], searchComplete: true, candidates,
+    searches: [{ headId: '', electrodeCount: 12, spacingMm: 4, seedIndex: 0, objective: 'field', status: 'no_layout' }],
+    single: recommendSingleHead(candidates, thresholds),
+  };
+  const sharedCandidates = [
+    { ...candidate('a', 32, .62), layoutRecordId: 'a'.repeat(64), evaluations: [
+      { headId: 'head1', status: 'evaluated', metrics: candidates[0].metrics, mappedMinimumSpacingMm: 4.15 },
+      { headId: 'head2', status: 'geometry_refused', reason: MAPPED_SPACING_REFUSED, mappedMinimumSpacingMm: 3.59 },
+    ] },
+    { ...candidate('c', 48, .68), spacingMm: 3.8, layoutRecordId: 'c'.repeat(64), evaluations: [
+      { headId: 'head1', status: 'evaluated', metrics: candidates[0].metrics, mappedMinimumSpacingMm: 4.01 },
+      { headId: 'head2', status: 'evaluated', metrics: candidates[1].metrics, mappedMinimumSpacingMm: 4.17 },
+      { headId: 'head3', status: 'evaluated', recordId: 'e'.repeat(64), metrics: candidates[1].metrics, mappedMinimumSpacingMm: 3.91 },
+    ] },
+    { ...candidate('d', 64, .68), spacingMm: 4.5, layoutRecordId: 'd'.repeat(64), evaluations: [
+      { headId: 'head1', status: 'evaluated', metrics: candidates[1].metrics, mappedMinimumSpacingMm: 4.51 },
+      { headId: 'head2', status: 'evaluated', metrics: candidates[1].metrics, mappedMinimumSpacingMm: 4.68 },
+      { headId: 'head3', status: 'evaluated', recordId: 'f'.repeat(64), metrics: candidates[0].metrics, mappedMinimumSpacingMm: 4.66 },
+    ] },
+  ];
+  const sharedOptions = { designHeadIds: ['head1', 'head2'], holdoutHeadIds: ['head3'], thresholds, policy: 'joint' };
+  const sharedRanking = recommendMultiHead(sharedCandidates, sharedOptions);
+  const shared = {
+    mode: 'shared', plan: { ...selection, mode: 'shared', maxElectrodes: 64, designHeads: ['head1', 'head2'], holdoutHeads: ['head3'] },
+    searchedCounts: [32, 48, 64], searchComplete: true, candidates: sharedCandidates,
+    searches: [{ spacingMm: 4, electrodeCount: 64, seedIndex: 0, objective: 'field', status: 'no_layout' }],
+    shared: sharedRanking,
+    settings: [
+      { spacingMm: 3.8, electrodeCount: 48, status: 'ready', best: sharedRanking.rows[1] },
+      { spacingMm: 4, electrodeCount: 32, status: 'geometry_refused', best: sharedRanking.rows[0] },
+      { spacingMm: 4, electrodeCount: 64, status: 'not_found', best: null },
+      { spacingMm: 4.5, electrodeCount: 64, status: 'ready', best: sharedRanking.rows[2] },
+      { spacingMm: 7, electrodeCount: 48, status: 'incomplete', best: { ...sharedRanking.rows[1], design: {
+        ...sharedRanking.rows[1].design, heads: sharedRanking.rows[1].design.heads.map((head) => head.headId === 'head2' ? { ...head, state: 'unavailable' } : head),
+      } } },
+    ],
+  };
+
+  for (const locale of ['en', 'zh-CN']) {
+    const form = render(LayoutRecommendationSection, { request, heads, ar: 73 }, locale);
+    const singleHtml = render(LayoutRecommendationResults, { result: single, heads, ar: 73 }, locale);
+    const sharedHtml = render(LayoutRecommendationResults, { result: shared, heads, ar: 73 }, locale);
+    assert.match(form, /<section id="layout-recommendation"/);
+    assert.match(form, /<option value="extended">/);
+    assert.match(form, locale === 'en' ? /Maximum median localization error/ : /定位误差中位数上限/);
+    assert.match(singleHtml, /\+6\.00/);
+    assert.match(singleHtml, new RegExp(`/layout\\?id=${'b'.repeat(64)}&amp;ar=73`));
+    assert.match(singleHtml, locale === 'en' ? /No layout found in this search/ : /本次搜索未得到布局/);
+    assert.match(sharedHtml, locale === 'en' ? /Highest field retention meeting the requirements/ : /达标方案中模型场重建保留率最高/);
+    assert.match(sharedHtml, locale === 'en' ? /Fewest electrodes meeting the requirements/ : /达标方案中电极最少/);
+    assert.match(sharedHtml, locale === 'en' ? /differ by 16 electrodes and 6\.00 percentage points/ : /相差 16 个电极，最低模型场重建保留率相差 6\.00 个百分点/);
+    assert.match(sharedHtml, locale === 'en' ? /Results on held-out heads/ : /留出头模的验证结果/);
+    assert.match(sharedHtml, locale === 'en' ? /Geometry requirements failed/ : /几何条件未通过/);
+    assert.match(sharedHtml, locale === 'en' ? /below the design minimum/ : /映射后的最小电极间距低于设计要求/);
+    assert.match(sharedHtml, new RegExp(`/layout\\?id=${'e'.repeat(64)}&amp;ar=73`));
+    assert.match(sharedHtml, new RegExp(`/layout\\?id=${'f'.repeat(64)}&amp;ar=73`));
+    assert.match(sharedHtml, locale === 'en' ? /1 of 2 heads met the requirements/ : /1 \/ 2 个头模达到要求/);
+    assert.match(sharedHtml, /data-shared-setting="3.8:48"/);
+    assert.match(sharedHtml, /data-shared-setting="4:64"/);
+    assert.match(sharedHtml, locale === 'en' ? /Actual minimum spacing/ : /实际最小间距/);
+    const actualCell = (setting) => sharedHtml.split(`data-shared-setting="${setting}"`)[1].split('</tr>')[0].split('data-actual-spacing="true">')[1].split('</td>')[0];
+    assert.match(visibleText(actualCell('3.8:48')), /4\.01 mmhead1/);
+    assert.doesNotMatch(actualCell('3.8:48'), /3\.91|head3/);
+    assert.match(visibleText(actualCell('4:32')), /3\.59 mmhead2/);
+    assert.equal(actualCell('4:64'), '—');
+    assert.equal(actualCell('7:48'), '—');
+    assert.match(sharedHtml, locale === 'en' ? /No layout found within the search budget/ : /搜索预算内未找到布局/);
+
+    const same = { ...shared, shared: recommendMultiHead(sharedCandidates.slice(0, 2), sharedOptions), settings: [] };
+    const sameHtml = render(LayoutRecommendationResults, { result: same, heads, ar: 73 }, locale);
+    assert.match(sameHtml, locale === 'en' ? /Highest field retention and fewest electrodes/ : /达标方案中保留率最高且电极最少/);
+    const detailHeading = locale === 'en' ? /<h4[^>]*>Results on held-out heads<\/h4>/g : /<h4[^>]*>留出头模的验证结果<\/h4>/g;
+    assert.equal([...sameHtml.matchAll(detailHeading)].length, 1);
+
+    const noThresholds = { ...shared, shared: recommendMultiHead(sharedCandidates, { ...sharedOptions, thresholds: {} }) };
+    const noThresholdsHtml = render(LayoutRecommendationResults, { result: noThresholds, heads, ar: 73 }, locale);
+    assert.match(noThresholdsHtml, locale === 'en' ? /Set performance requirements/ : /填写性能要求后/);
+    assert.doesNotMatch(noThresholdsHtml, locale === 'en' ? /Fewest electrodes meeting the requirements/ : /达标方案中电极最少/);
+    if (locale === 'en') assert.doesNotMatch(visibleText(form + singleHtml + sharedHtml + sameHtml + noThresholdsHtml), /[\u3400-\u9fff]/);
   }
 });
 
@@ -591,8 +702,9 @@ void test('the catalog translates the K refusals the design schema still gives a
   const constants = [...schema.matchAll(/^K_\w+ = '([^']+)'$/gm)].map(match => match[1]), forNow = text => text.includes('目前只用于64点布局');
   assert.ok(!constants.includes('稳健性评价目前只用于64点布局') && constants.includes('少于64点的布局使用稳健性协议standard/2') && constants.length >= 3,
     constants.join(', '));
-  assert.deepEqual(Object.entries(catalog).filter(([id, entry]) => id.startsWith('server.') && forNow(entry.source)).map(([, entry]) => entry.source).sort(),
-    constants.filter(forNow).sort());
+  const byText = (a, b) => a.localeCompare(b);
+  assert.deepEqual(Object.entries(catalog).filter(([id, entry]) => id.startsWith('server.') && forNow(entry.source)).map(([, entry]) => entry.source).sort(byText),
+    constants.filter(forNow).sort(byText));
   for (const text of constants) assert.doesNotMatch(translateText(text, 'en'), /[㐀-鿿]/, text);
 });
 

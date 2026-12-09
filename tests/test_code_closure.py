@@ -33,6 +33,7 @@ from typing import Optional
 
 import pytest
 
+from eeglayoutlab.jobs.head_search import SHARED_WORKER_SCRIPT, SHARED_WORKFLOW
 from eeglayoutlab.jobs.identity import (DATA_PRIOR_FILES, DESIGN_CODE_FILES, DESIGN_WORKFLOW, EDITOR_WORKFLOW,
                                         HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW,
                                         RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE)
@@ -56,6 +57,9 @@ CONFIGURATIONS = {
     'head': ('head', HEAD_SCRIPT, (), (*RADIUS, *HEAD_SEARCH_WORKFLOW)),
     'personal head': ('head', HEAD_SCRIPT, ('personal_head',),
                       (*RADIUS, *HEAD_SEARCH_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW)),
+    'shared head': ('head', SHARED_WORKER_SCRIPT, (), (*RADIUS, *HEAD_SEARCH_WORKFLOW, *SHARED_WORKFLOW)),
+    'shared and personal head': ('head', SHARED_WORKER_SCRIPT, ('personal_head',),
+                                 (*RADIUS, *HEAD_SEARCH_WORKFLOW, *SHARED_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW)),
     'design': ('design', 'scripts/design_evaluation.py', (), DESIGN),
     'design, robustness and data prior': ('design', 'scripts/design_evaluation.py', ('robustness', 'data_prior'),
                                           (*DESIGN, ROBUSTNESS, *DATA_PRIOR_FILES)),
@@ -75,6 +79,7 @@ GATES = {
     (_W + 'design_evaluation.py', 'evaluate', ROBUSTNESS): 'robustness',
     # The head worker's --head-root (a personal head: PERSONAL_HEAD_SEARCH_WORKFLOW).
     (HEAD_SCRIPT, 'main', _W + 'personal_head.py'): 'personal_head',
+    (SHARED_WORKER_SCRIPT, 'parse_head_roots', _W + 'personal_head.py'): 'personal_head',
 }
 _FIT = 'only data_prior.fit (the data-prior job, not a worker here) calls channel_fields'
 # (importer, function, module imported): (the worker families whose worker never runs it, why).
@@ -97,6 +102,10 @@ _INSPECTOR = ('the forward inspector the design identity pins (as the reception 
 NOT_IMPORTED = {
     ('head', RADIUS_SCRIPT): 'the radius code identity, which a head search keeps whole',
     ('personal head', RADIUS_SCRIPT): 'the radius code identity, which a head search keeps whole',
+    ('shared head', RADIUS_SCRIPT): 'the radius code inherited by the shared search',
+    ('shared head', HEAD_SCRIPT): 'the single-head code inherited by the shared search',
+    ('shared and personal head', RADIUS_SCRIPT): 'the radius code inherited by the shared search',
+    ('shared and personal head', HEAD_SCRIPT): 'the single-head code inherited by the shared search',
     ('design', 'scripts/inspect_ernie_cortical_forward.py'): _INSPECTOR,
     ('design, robustness and data prior', 'scripts/inspect_ernie_cortical_forward.py'): _INSPECTOR,
     ('personal design', 'scripts/inspect_ernie_cortical_forward.py'): _INSPECTOR,
@@ -252,6 +261,8 @@ def test_the_workers_own_code_lists_are_the_services():
     head = _tree(_W + 'head_search.py')
     assert _literal(head, 'CODE_FILES') == HEAD_SEARCH_WORKFLOW
     assert _literal(head, 'PERSONAL_CODE_FILES') == PERSONAL_HEAD_SEARCH_WORKFLOW
+    shared = _tree(_W + 'shared_radius_search.py')
+    assert _literal(shared, 'SHARED_CODE_FILES') == SHARED_WORKFLOW
     assert RADIUS_PRIOR_CODE == (_W + '__init__.py', *DATA_PRIOR_FILES)
     assert set(DESIGN_WORKFLOW[-6:]) == {_C + name for name in ('__init__.py', 'protocol.py', 'artifacts.py',
                                                                 'forward_pilot.py', 'evaluation/__init__.py',
@@ -268,6 +279,7 @@ print(json.dumps(sorted(name for name in sys.modules if name == 'compact_eeg' or
 WORKER_MODULES = {
     'compact_eeg.local_radius_compute': RADIUS_SCRIPT,
     'compact_eeg.workflows.head_search': HEAD_SCRIPT,
+    'compact_eeg.workflows.shared_radius_search': SHARED_WORKER_SCRIPT,
     'compact_eeg.workflows.design_evaluation': 'scripts/design_evaluation.py',
     'compact_eeg.workflows.personal_head': 'scripts/personal_head_evaluation.py',
     'compact_eeg.workflows.electrode_editor': EDITOR_SCRIPT,

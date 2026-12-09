@@ -30,6 +30,7 @@ import {
 } from '@/lib/personal-heads';
 import type { SpacingMm } from '@/lib/spacing';
 import { cn } from '@/lib/utils';
+import { PersonalLayoutPresetCheck } from './personal-layout-preset-check';
 
 export const PERSONAL_HEADS_HEADING = '个人头模（MRI）';
 export const PERSONAL_HEADS_INTRO =
@@ -163,6 +164,7 @@ export function PersonalHeadsView(props: PersonalHeadsViewProps) {
         <p className="mt-2 text-xs leading-5 text-muted-foreground">{tx(MEMORY_NOTE)}</p>
       </div>
       {listError && <p role="alert" className="text-sm text-danger" data-personal-heads-list-error><RuntimeMessage message={listError} /></p>}
+      <PersonalLayoutPresetCheck heads={listing?.heads ?? []} />
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); if (label) onCreate?.(); }}>
         <label className="lab-label min-w-64 flex-1 sm:max-w-sm">
           {tx(LABEL_FIELD)}

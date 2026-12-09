@@ -75,11 +75,12 @@ export function canSimulateRecord(record: SavedRecord | null | undefined) {
     ['cache', 'strict_area', 'design_evaluation'].includes(record.dataset_id) &&
     count >= MIN_SIMULATION_ELECTRODES && count <= 64 &&
     (record.dataset_id === 'design_evaluation' || count === (record.request?.electrode_count ?? 64)) &&
-    !record.request?.noise_model && !record.request?.data_prior && !record.request?.head_id && !record.evaluation_condition;
+    !record.request?.noise_model && !record.request?.data_prior && !record.request?.head_id &&
+    !record.request?.design_head_ids?.length && !record.evaluation_condition;
 }
 
 export function designLink(record: SavedSummary, ar = 90) {
   // A historical record may supply parameters, never a current cache result.
-  return record.dataset_id === 'cache' && record.request
+  return record.dataset_id === 'cache' && record.request && !record.request.design_head_ids?.length
     ? `/design?saved=${record.id}&ar=${ar}` : null;
 }

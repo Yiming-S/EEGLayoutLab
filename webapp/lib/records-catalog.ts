@@ -127,12 +127,13 @@ export function activeTaskLink(task: ExperimentReceipt, ar = 90, returnTo = '/li
   if (!['queued', 'running'].includes(task.status)) return null;
   const request = task.request as Record<string, unknown>;
   if (task.kind === 'local-compute') {
+    if (Array.isArray(request.design_head_ids) && request.design_head_ids.length) return null;
     const q = new URLSearchParams({ ar: String(ar), draft: '1', r: String(request.region_count), radius: String(request.radius_mm), mode: String(request.mode) });
     if (Array.isArray(request.mask_codes) && request.mask_codes.length) q.set('masks', request.mask_codes.join(','));
     // The design page reads the electrode count as `electrodes` (plan 0005 slice 12; the link wrote `k` before).
     if (typeof request.electrode_count === 'number' && request.electrode_count !== 64) q.set('electrodes', String(request.electrode_count));
     if (request.allocation_mode === 'adaptive') q.set('allocation', 'adaptive');
-    if (request.objective_mode === 'composite') q.set('objective', 'composite');
+    if (request.objective_mode === 'composite' || request.objective_mode === 'field') q.set('objective', request.objective_mode);
     // A search at a wider minimum spacing reopens with it (plan 0005 slice 9); a 4 mm link is unchanged.
     if (isNondefaultSpacingMm(request.min_spacing_mm)) q.set('spacing', String(request.min_spacing_mm));
     // A search at another seed index reopens with it (plan 0005 slice 12); a seed-0 link is unchanged.

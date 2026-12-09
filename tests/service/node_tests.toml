@@ -768,6 +768,14 @@ note = "interface (batch 3 review): the design controller's savedId for a cut se
 disposition = "N"
 note = "interface (plan 0005, slice 12)"
 
+[sites."check-design-state.mjs::saved field objectives and draft links restore the same search request after editing or reopening"]
+disposition = "N"
+note = "interface controller, without launching a search"
+
+[sites."check-design-state.mjs::a fresh design defaults to 48 around-ear electrodes and permits 64"]
+disposition = "N"
+note = "interface controller, without launching a search"
+
 # --- check-editor-ar-restoration.mjs ----------------------------------------------------------------------------------
 
 [sites."check-editor-ar-restoration.mjs::changing AR preserves the saved 63-point record and all working URL parameters across reload"]
@@ -1290,6 +1298,9 @@ disposition = "N"
 [sites."check-i18n.mjs::Pareto duplicate-objective error, Ernie equator guard, optional clear label and multi-electrode scalp messages translate without Han leaks"]
 disposition = "N"
 
+[sites."check-i18n.mjs::recommendation renders recorded counts, held-out scores, and saved layout actions in both languages"]
+disposition = "N"
+
 # --- check-key-parity.mjs ---------------------------------------------------------------------------------------------
 
 [sites."check-key-parity.mjs::a lookup that misses on both hosts compares no key"]
@@ -1500,6 +1511,76 @@ disposition = "N"
 disposition = "N"
 
 [sites."check-layout-geometry-ranking.mjs::exact geometry ties use ID independently of field score"]
+disposition = "N"
+
+# --- check-layout-recommendation-flow.mjs -----------------------------------------------------------------------------
+
+[sites."check-layout-recommendation-flow.mjs::recommendation captures the plan and evaluates each unique fixed layout after deterministic searches"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::shared layouts enforce full mapped spacing and validate only the frozen winner on holdout heads"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::shared searches compare every selected count and exact spacing, then validate the overall eligible winner"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::shared setting validation rejects unsupported counts and spacings before fetching a session"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::head screening distinguishes refusal of that candidate from missing technical results"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::an ambiguous submission stops the queue even after earlier work completed"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::stopping while the server owns an active job prevents all subsequent submissions"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::losing an accepted evaluation stops the queue before another layout is submitted"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::a time-limited candidate stays identified as partial and retains a later saved duplicate link"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::only a capacity-confirmed search refusal leaves the other electrode counts eligible for recommendation"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::incomplete shared search reports observed results without choosing or validating a winner"]
+disposition = "N"
+
+[sites."check-layout-recommendation-flow.mjs::shared search freezes both distinct recommendations before evaluating their unchanged layouts on holdout heads"]
+disposition = "N"
+
+# --- check-layout-recommendation.mjs ----------------------------------------------------------------------------------
+
+[sites."check-layout-recommendation.mjs::single head chooses the fewest passing electrodes and reports the independent highest field"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::single head uses deterministic concrete layouts for ties and never averages seeds"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::single head separates a missing cutoff metric from a missing field score and a geometry refusal"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::single head handles optional limits, negative retention, invalid input and no passing layout"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::multi head counts refused heads in coverage and ranks by coverage then worst then median field"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::without thresholds the shared layout uses successful geometry coverage and worst field"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::joint policy requires geometry and thresholds on every head, then ranks by worst and median field"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::missing design-head evaluations withhold rankings without discarding observed head results"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::holdout outcomes are reported separately and never change design selection"]
+disposition = "N"
+
+[sites."check-layout-recommendation.mjs::joint policy picks the fewest qualified electrodes and breaks count ties by rank"]
 disposition = "N"
 
 # --- check-library-search.mjs -----------------------------------------------------------------------------------------
@@ -1963,6 +2044,14 @@ note = "interface (plan 0005, slice 14)"
 [sites."check-personal-heads.mjs::every service message of the personal heads has its English in the catalog"]
 disposition = "N"
 note = "interface (plan 0005, slice 14)"
+
+[sites."check-personal-heads.mjs::personal spacing reports every conflict and handles scored, refused, and incomplete mappings"]
+disposition = "N"
+note = "interface: mapped spacing of a layout on a personal head"
+
+[sites."check-personal-heads.mjs::the personal layout presets default to 48, preserve frozen slot order, and use the existing evaluation request"]
+disposition = "N"
+note = "interface: layout presets on a personal head"
 
 # --- check-personalization-and-sizing.mjs -----------------------------------------------------------------------------
 
@@ -3252,7 +3341,7 @@ target = "tests/service/test_source.py::test_v2_validator_rejects_wrong_source_i
 
 # --- check-spacing.mjs ------------------------------------------------------------------------------------------------
 
-[sites."check-spacing.mjs::electrode diameter plus edge gap gives the smallest spacing not below their sum; a sum above 12 mm is refused"]
+[sites."check-spacing.mjs::electrode diameter plus edge gap gives its exact sum up to 12 mm"]
 disposition = "N"
 note = "interface (plan 0005, slice 9)"
 

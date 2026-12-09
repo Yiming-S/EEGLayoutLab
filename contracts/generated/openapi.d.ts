@@ -452,10 +452,9 @@ export interface components {
             noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"];
             /**
              * Min Spacing Mm
-             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
-             * @enum {integer}
+             * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
              */
-            min_spacing_mm?: 6 | 8 | 10 | 12;
+            min_spacing_mm?: number;
         };
         /**
          * CrossRegionReception
@@ -548,10 +547,10 @@ export interface components {
             data_prior?: components["schemas"]["DataPrior"] | null;
             /**
              * Min Spacing Mm
-             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
+             * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
              * @default null
              */
-            min_spacing_mm?: (4 | 6 | 8 | 10 | 12) | null;
+            min_spacing_mm?: number | null;
         };
         /** DesignSubmission */
         DesignSubmission: {
@@ -743,10 +742,9 @@ export interface components {
             noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"];
             /**
              * Min Spacing Mm
-             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
-             * @enum {integer}
+             * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
              */
-            min_spacing_mm?: 6 | 8 | 10 | 12;
+            min_spacing_mm?: number;
         };
         /**
          * HeadRegistration
@@ -990,10 +988,9 @@ export interface components {
             noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"];
             /**
              * Min Spacing Mm
-             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
-             * @enum {integer}
+             * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
              */
-            min_spacing_mm?: 6 | 8 | 10 | 12;
+            min_spacing_mm?: number;
             /**
              * Conductivity Scenario
              * @default null
@@ -1149,9 +1146,9 @@ export interface components {
             allocation_mode?: "adaptive";
             /**
              * Objective Mode
-             * @constant
+             * @enum {string}
              */
-            objective_mode?: "composite";
+            objective_mode?: "composite" | "field";
             /**
              * Electrode Count
              * @enum {integer}
@@ -1159,10 +1156,9 @@ export interface components {
             electrode_count?: 8 | 12 | 16 | 24 | 32 | 48;
             /**
              * Min Spacing Mm
-             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
-             * @enum {integer}
+             * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
              */
-            min_spacing_mm?: 6 | 8 | 10 | 12;
+            min_spacing_mm?: number;
             /**
              * Seed Index
              * @description Index of the search seed and of the localization noise stream, 0 to 9 (plan 0005 slice 12); 0, the default, and null are left out of the canonical request.
@@ -1174,6 +1170,12 @@ export interface components {
              * @description Head the candidates are scored on (plan 0005 slice 15): a head package of the root or a personal head of the workspace; left out (or null) for the Ernie template head. Not with a data_prior.
              */
             head_id?: string;
+            /**
+             * Design Head Ids
+             * @description Distinct packaged or personal heads that jointly constrain and score a common layout. Canonicalized in ascending ID order. Mutually exclusive with head_id and data_prior.
+             * @default null
+             */
+            design_head_ids?: string[];
         };
         /**
          * RadiusSearchSubmission
@@ -1209,9 +1211,9 @@ export interface components {
             allocation_mode?: "adaptive";
             /**
              * Objective Mode
-             * @constant
+             * @enum {string}
              */
-            objective_mode?: "composite";
+            objective_mode?: "composite" | "field";
             /**
              * Electrode Count
              * @enum {integer}
@@ -1219,10 +1221,9 @@ export interface components {
             electrode_count?: 8 | 12 | 16 | 24 | 32 | 48;
             /**
              * Min Spacing Mm
-             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
-             * @enum {integer}
+             * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
              */
-            min_spacing_mm?: 6 | 8 | 10 | 12;
+            min_spacing_mm?: number;
             /**
              * Seed Index
              * @description Index of the search seed and of the localization noise stream, 0 to 9 (plan 0005 slice 12); 0, the default, and null are left out of the canonical request.
@@ -1234,6 +1235,12 @@ export interface components {
              * @description Head the candidates are scored on (plan 0005 slice 15): a head package of the root or a personal head of the workspace; left out (or null) for the Ernie template head. Not with a data_prior.
              */
             head_id?: string;
+            /**
+             * Design Head Ids
+             * @description Distinct packaged or personal heads that jointly constrain and score a common layout. Canonicalized in ascending ID order. Mutually exclusive with head_id and data_prior.
+             * @default null
+             */
+            design_head_ids?: string[];
             /**
              * Time Limit Seconds
              * @description Wall-clock limit of the run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. The search stops at a fixed work budget; a run this limit cuts first is flagged deadline_reached and its result is not saved to the result library. Not part of the request or its key.
@@ -1275,15 +1282,14 @@ export interface components {
             allocation_mode?: "adaptive";
             /**
              * Objective Mode
-             * @constant
+             * @enum {string}
              */
-            objective_mode?: "composite";
+            objective_mode?: "composite" | "field";
             /**
              * Min Spacing Mm
-             * @description Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the default, and null are left out of the canonical request.
-             * @enum {integer}
+             * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
              */
-            min_spacing_mm?: 6 | 8 | 10 | 12;
+            min_spacing_mm?: number;
             /**
              * Time Limit Seconds
              * @description Wall-clock limit of each run in whole seconds, 30 to 900; left out (or null, or 135) for the default 135 s. A run option: it enters no run request or key. A run this limit cuts before the work budget is flagged deadline_reached in its summary and its result is not saved to the result library.

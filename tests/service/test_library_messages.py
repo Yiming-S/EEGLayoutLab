@@ -150,8 +150,9 @@ K_MESSAGES = {
     'k16-standard2-perturb': '稳健性评价只用于坐标评价，不用于网格偏移',
     'k16-standard2-head': '稳健性评价只定义在Ernie名义头模上，不与电导率情景或其他头模同时使用',
     'k16-standard2-scenario': '稳健性评价只定义在Ernie名义头模上，不与电导率情景或其他头模同时使用',
-    # Slice 9: a min_spacing_mm Node refuses as an unknown field; Python names the allowed values or the spacing.
-    **{f'min-spacing-{label}-refused': SPACING_VALUE for label in ('5', '14', 'string10', 'true', 'half')},
+    # Slice 9: Node refuses min_spacing_mm as an unknown field. Python checks its decimal range and then the geometry.
+    **{f'min-spacing-{label}-refused': SPACING_VALUE for label in ('14', 'string10', 'true', 'precision')},
+    'min-spacing-half-refused': spacing_message(10.5),
     'min-spacing-10-pitch5-refused': spacing_message(10), 'min-spacing-10-k16-pitch5-refused': spacing_message(10),
     'min-spacing-12-pitch-below-refused': spacing_message(12),
 }

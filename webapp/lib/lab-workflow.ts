@@ -1,4 +1,4 @@
-import type { SavedSummary } from './local-library';
+import { designLink, type SavedSummary } from './local-library.ts';
 import type { ComputeResult } from './local-compute';
 import { layoutHref } from './layout-page.ts';
 import { FIELD_RETENTION_LABEL, FIELD_RETENTION_DEFINITION } from './field-retention-copy.ts';
@@ -43,7 +43,7 @@ export function comparisonLink(record?: SavedSummary | null, ar = 90) {
 /** A saved layout record opens on its layout's page. */
 export function recordLink(record: SavedSummary, ar: number) { return layoutHref({ id: record.id }, ar); }
 export function radiusDesignLink(record: SavedSummary, ar: number) {
-  if (record.dataset_id === 'cache') return record.request ? `/design?saved=${record.id}&ar=${ar}` : null;
+  if (record.dataset_id === 'cache') return designLink(record, ar);
   // Area record opens read-only; creating a radius configuration requires a separate explicit action.
   return record.dataset_id === 'strict_area' ? `/design?from=${record.id}&ar=${ar}` : null;
 }

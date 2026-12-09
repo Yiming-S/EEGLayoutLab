@@ -372,8 +372,8 @@
     "en": "Total electrodes K"
   },
   "electrode_count_hint": {
-    "source": "默认64导（与标准全头64导参考基线一致）；指定更少导联（如8、16、24、32导）可在固定贴片半径下测试通道饱和拐点。",
-    "en": "Default 64 channels (matching the full-scalp standard64 baseline); specify fewer channels (e.g., 8, 16, 24, 32) to map channel-saturation knees under a fixed patch radius."
+    "source": "默认48导；指定更少导联（如8、16、24、32导）可在固定贴片半径下测试通道饱和拐点。",
+    "en": "Default 48 channels; specify fewer channels (e.g., 8, 16, 24, 32) to map channel-saturation knees under a fixed patch radius."
   },
   "allocation_auto_short": {
     "source": "自动调配（每区 ≥ 4）",
@@ -432,8 +432,12 @@
     "en": "48 channels"
   },
   "design_limits_variable_k": {
-    "source": "支持8–64导（默认64导） · 最小电极直线间距4 mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。",
-    "en": "Supports 8–64 channels (default 64) · minimum straight-line electrode spacing of 4 mm · one Ernie head model · nominal standard-64 SNR = 20 dB. All layouts use the same physical noise scale. The algorithm searches a finite candidate grid; placement domains are approximated using model coordinates."
+    "source": "支持8–64导（默认48导） · 最小电极直线间距4 mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。",
+    "en": "Supports 8–64 channels (default 48) · minimum straight-line electrode spacing of 4 mm · one Ernie head model · nominal standard-64 SNR = 20 dB. All layouts use the same physical noise scale. The algorithm searches a finite candidate grid; placement domains are approximated using model coordinates."
+  },
+  "recommended_periauricular_preset": {
+    "source": "使用推荐的48导耳周布局",
+    "en": "Use the recommended 48-channel around-ear layout"
   },
   "design_next_empty_k": {
     "source": "计算出完整布局后，可打开布局详情、加入方案对比，或在64导默认协议下用同一脑源测试。",
@@ -444,7 +448,7 @@
     "en": "Once a complete layout is computed, open its page, compare it with another layout, or test it with the same brain sources under the default protocol."
   },
   "home_start_lead_k": {
-    "source": "把电极集中放在头上少数几个区域（默认64导，支持8–64导探索），相比标准64导全头布置还能保留多少信号？本应用用头模仿真回答这个问题，并帮你设计、评价和比较这样的布局。",
+    "source": "把电极集中放在头上少数几个区域（默认48导，支持8–64导探索），相比标准64导全头布置还能保留多少信号？本应用用头模仿真回答这个问题，并帮你设计、评价和比较这样的布局。",
     "en": "If electrodes are concentrated in a few regions of the head (default 64 channels, with 8–64-channel exploration), how much signal do they keep compared with the standard whole-head 64-electrode layout? This application answers that by head-model simulation, and helps you design, evaluate and compare such layouts."
   },
   "home_start_design_k": {
@@ -452,8 +456,8 @@
     "en": "Choose the head locations, region count, total electrodes (8–64 channels), and each region's size, then search for a layout and evaluate it."
   },
   "home_new_search_k": {
-    "source": "选择部位、区域数、电极总数（默认64导）和每区半径，搜索最优布局。",
-    "en": "Choose sites, the number of regions, total electrodes (default 64), and the radius per region to search for a layout."
+    "source": "选择部位、区域数、电极总数（默认48导）和每区半径，搜索最优布局。",
+    "en": "Choose sites, the number of regions, total electrodes (default 48), and the radius per region to search for a layout."
   },
   "decision_svg_subtitle_k": {
     "source": "{{0}}导 · {{1}}个区域 · Ernie模板头",
@@ -2259,13 +2263,9 @@
     "source": "最小电极间距：{{0}} mm",
     "en": "Minimum electrode spacing: {{0}} mm"
   },
-  "spacing_result_rounded": {
-    "source": "直径与间隙之和{{0}} mm，向上取到最小电极间距{{1}} mm。",
-    "en": "Diameter plus gap is {{0}} mm, rounded up to a minimum electrode spacing of {{1}} mm."
-  },
   "spacing_control_note": {
-    "source": "最小电极间距指电极中心之间的直线距离，取不小于“直径＋间隙”的最小可选值（4、6、8、10、12 mm）；两项留空为默认4 mm。",
-    "en": "Minimum electrode spacing is the straight-line distance between electrode centres: the smallest available value (4, 6, 8, 10 or 12 mm) not below diameter + gap. Leave both fields empty for the default 4 mm."
+    "source": "最小电极间距是电极中心之间的直线距离，等于直径加边缘间隙。两项留空时使用默认的4 mm。",
+    "en": "Minimum electrode spacing is the straight-line distance between electrode centres. It equals the diameter plus the edge gap. Leave both fields empty for the 4 mm default."
   },
   "spacing_preset_note": {
     "source": "示例值，请按实际电极修改。",
@@ -2284,8 +2284,8 @@
     "en": "Diameter {{0}} + gap {{1}} mm"
   },
   "spacing_field_invalid": {
-    "source": "电极直径与边缘间隙须为0–12 mm之间的数值，步长0.5 mm。",
-    "en": "Electrode diameter and edge gap must be numbers from 0 to 12 mm in steps of 0.5 mm."
+    "source": "电极直径与边缘间隙须为0–12 mm之间的数值，最多保留两位小数。",
+    "en": "Electrode diameter and edge gap must be between 0 and 12 mm with up to two decimal places."
   },
   "spacing_sum_refused": {
     "source": "直径与间隙之和为{{0}} mm，超过12 mm；最小电极间距最多支持12 mm。",
@@ -2300,8 +2300,8 @@
     "en": "Draft minimum electrode spacing is invalid"
   },
   "spacing_design_limits": {
-    "source": "支持8–64导（默认64导） · 最小电极直线间距{{0}} mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。",
-    "en": "Supports 8–64 channels (default 64) · minimum straight-line electrode spacing of {{0}} mm · one Ernie head model · nominal standard-64 SNR = 20 dB. All layouts use the same physical noise scale. The algorithm searches a finite candidate grid; placement domains are approximated using model coordinates."
+    "source": "支持8–64导（默认48导） · 最小电极直线间距{{0}} mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。",
+    "en": "Supports 8–64 channels (default 48) · minimum straight-line electrode spacing of {{0}} mm · one Ernie head model · nominal standard-64 SNR = 20 dB. All layouts use the same physical noise scale. The algorithm searches a finite candidate grid; placement domains are approximated using model coordinates."
   },
   "spacing_search_line": {
     "source": "本次搜索的最小电极间距为{{0}} mm。",

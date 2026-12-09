@@ -1,7 +1,7 @@
 """The minimum electrode spacing in the science code (plan 0005 slice 9, decision K8), on synthetic data.
 
-- The radius worker's request takes ``min_spacing_mm`` 6, 8, 10 or 12 as its last key and refuses 4, ``null`` and
-  anything else (the service drops 4 and ``null`` before the worker); the search seed does not depend on it.
+- The radius worker's request takes ``min_spacing_mm`` from 0.01 to 12 with up to two decimals. The service omits
+  explicit default values before calling the worker, and the search seed does not depend on spacing.
 - The search at 8, 10 and 12 mm places every pair of electrodes at least the spacing apart and gives the same layout
   and diagnostics when run again; at 4 mm its operations are the literal ones (``.004``, ``.004 ** 2``, ``.0085``,
   ``.020``) or floats equal to them.
@@ -37,23 +37,19 @@ from test_design_evaluation_k import bank, dense, evaluate, request, spread_rows
 from test_head_package import package, publish  # noqa: E402,F401 - fixtures
 from test_local_radius_compute import _grid_patch_fixture  # noqa: E402
 
-WORKER_SPACING = "min_spacing_mm must be one of 6, 8, 10, 12 when provided; omit for 4 mm default"
-
-
 # --- The radius worker's request ------------------------------------------------------------------------------------
 
-def test_the_worker_request_keeps_a_wider_spacing_last_and_shares_the_seed():
+def test_the_worker_request_keeps_decimal_spacing_and_shares_the_seed():
     base = {"region_count": 2, "radius_mm": 30, "mode": "preset", "mask_codes": ["PL", "FM"]}
     plain = validate_request(base)
     assert plain == base and "min_spacing_mm" not in plain
-    for spacing in (6, 8, 10, 12):
+    for spacing in (0.01, 3.85, 4.25, 6, 8, 10.0, 11.99, 12):
         spaced = validate_request({**base, "electrode_count": 16, "allocation_mode": "adaptive", "min_spacing_mm": spacing})
         assert list(spaced)[-1] == "min_spacing_mm" and spaced["min_spacing_mm"] == spacing
         assert search_seed(spaced) == search_seed(plain)
-    for bad in (4, None, 5, 7, 14, 0, -10, True, 10.0, "10", [10]):
-        with pytest.raises(ValueError) as caught:
+    for bad in (4, None, 12.01, 0, -10, True, 0.001, 4.251, "10", [10], float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="min_spacing_mm must be 0.01–12 mm"):
             validate_request({**base, "min_spacing_mm": bad})
-        assert str(caught.value) == WORKER_SPACING
 
 
 # --- The search -----------------------------------------------------------------------------------------------------
@@ -108,7 +104,7 @@ def test_the_evaluation_request_refuses_points_closer_than_its_spacing():
     xyz = [[(i % 8) * 12.0, (i // 8) * 12.0, 80.0] for i in range(16)]
     raw = request(xyz, [i % 2 for i in range(16)])
     assert de.validate_request(raw) is raw and de.request_spacing_mm(raw) == 4
-    for spacing in (6, 8, 10, 12):
+    for spacing in (3.8, 3.85, 4.5, 6, 8, 10, 12, 10.0):
         spaced = {**raw, "min_spacing_mm": spacing}
         assert de.validate_request(spaced) is spaced and de.request_spacing_mm(spaced) == spacing
     close = request([xyz[0], [xyz[0][0] + 9.0, *xyz[0][1:]], *xyz[2:]], [i % 2 for i in range(16)])
@@ -120,10 +116,15 @@ def test_the_evaluation_request_refuses_points_closer_than_its_spacing():
     with pytest.raises(ValueError) as caught:
         de.validate_request(closer)
     assert str(caught.value) == "最小直线点距需达到4 mm；请修改坐标后计算。"
-    for bad in (4, None, 5, True, 10.0, "10"):
-        with pytest.raises(ValueError) as caught:
+    precise = request([xyz[0], [xyz[0][0] + 3.85, *xyz[0][1:]], *xyz[2:]], [i % 2 for i in range(16)])
+    assert de.validate_request({**precise, "min_spacing_mm": 3.85})
+    with pytest.raises(ValueError, match="最小直线点距需达到3.86 mm"):
+        de.validate_request({**precise, "min_spacing_mm": 3.86})
+    with pytest.raises(ValueError, match="omit min_spacing_mm for the 4 mm default"):
+        de.validate_request({**raw, "min_spacing_mm": 4})
+    for bad in (None, 3.851, True, "10"):
+        with pytest.raises(ValueError, match="at most two decimals"):
             de.validate_request({**raw, "min_spacing_mm": bad})
-        assert str(caught.value) == WORKER_SPACING
 
 
 def test_offset_trials_below_the_spacing_are_geometry_rejected(dense):
@@ -212,6 +213,7 @@ def test_the_cross_head_screen_takes_three_quarters_of_the_spacing(package, monk
 
 def test_the_editor_keeps_the_parents_spacing():
     assert ee.parent_spacing_mm({"dataset_id": "cache", "request": {"min_spacing_mm": 10}}) == 10
+    assert ee.parent_spacing_mm({"dataset_id": "cache", "request": {"min_spacing_mm": 3.85}}) == 3.85
     for parent in ({"dataset_id": "cache", "request": {"region_count": 2}}, {"dataset_id": "cache"},
                    {"dataset_id": "area", "request": {"min_spacing_mm": 10}}, {}):
         assert ee.parent_spacing_mm(parent) == 4

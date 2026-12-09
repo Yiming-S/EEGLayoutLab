@@ -49,10 +49,11 @@ from eeglayoutlab.jobs.studies import StudyError, normalize_study_input  # noqa:
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 from eeglayoutlab.schemas.design_evaluation import spacing_message  # noqa: E402
 from eeglayoutlab.schemas.options import SPACING_VALUE  # noqa: E402
-from eeglayoutlab.schemas.radius_search import normalize_request, submitted_request  # noqa: E402
+from eeglayoutlab.schemas.radius_search import RadiusSearchRequest, normalize_request, submitted_request  # noqa: E402
 
 from .compute_support import REQUESTS, compute_root, json_body, key_of, poll, post, serving  # noqa: E402
 from .design_support import DESIGN, baseline_result, perturbation  # noqa: E402
+from .key_parity_support import PRIOR  # noqa: E402
 from .editor_support import evaluate as editor_request, evaluate_result  # noqa: E402
 from .library_support import SPACING_GRID, forward_inputs, library_root, radius_result, spacing_layouts  # noqa: E402
 from .studies_support import STUDY_DESIGN, study_input  # noqa: E402
@@ -61,7 +62,7 @@ REAL_TABLE = Path(__file__).resolve().parents[2] / capacity.TABLE
 CAPACITY = '/api/local-compute/capacity'
 LOOKUP = '/api/local-compute/lookup'
 JOBS = '/api/local-compute/jobs'
-BAD_SPACINGS = (5, 7, 14, 0, -4, 10.5, '10', True, False, [10], {})
+BAD_SPACINGS = (14, 0, -4, 3.851, 0.001, 12.01, float('nan'), float('inf'), '10', True, False, [10], {})
 GRID_12 = [[(i % 8) * 12.0, (i // 8) * 12.0, 0.0] for i in range(64)]
 
 
@@ -80,12 +81,30 @@ def test_the_radius_request_drops_the_default_keeps_the_others_last_and_refuses_
         plain = outcome(normalize, base)
         for default in (4, 4.0, None):
             assert outcome(normalize, {**base, 'min_spacing_mm': default}) == plain
-        for spacing in (6, 8, 10, 12, 10.0):
+        for spacing in (0.01, 3.8, 3.85, 4.5, 5, 6, 8, 10, 12, 10.0):
             text, error = outcome(normalize, {**base, 'min_spacing_mm': spacing})
-            assert error is None and text == plain[0][:-1] + f',"min_spacing_mm":{int(spacing)}}}'
+            assert error is None and text == plain[0][:-1] + f',"min_spacing_mm":{spacing:g}}}'
+            assert RadiusSearchRequest.model_validate(jsjson.parse(text)).canonical() == jsjson.parse(text)
         for bad in BAD_SPACINGS:
             assert outcome(normalize, {**base, 'min_spacing_mm': bad}) == (None, SPACING_VALUE)
-    assert SPACING_VALUE == '最小电极间距只支持4、6、8、10、12 mm'
+    assert SPACING_VALUE == '最小电极间距须为0.01–12 mm，最多保留两位小数'
+
+
+def test_joint_radius_request_normalizes_head_order_rejects_conflicts_and_preserves_spacing():
+    base = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR'], 'min_spacing_mm': 3.85}
+    heads = ['personal-0123456789ab', 'ixi002', 'ernie_xh']
+    for normalize in (normalize_request, submitted_request):
+        joint = normalize({**base, 'design_head_ids': heads, 'objective_mode': 'field'})
+        assert joint == normalize({**base, 'design_head_ids': heads[::-1], 'objective_mode': 'field'})
+        assert list(joint)[-1] == 'design_head_ids' and joint['design_head_ids'] == sorted(heads)
+        assert joint['min_spacing_mm'] == 3.85
+        assert RadiusSearchRequest.model_validate(joint).canonical() == joint
+        for invalid in ([], ['ixi002'], ['ixi002', 'ixi002'], ['ixi002', 'IXI003'], ['ixi002', None], 'ixi002'):
+            with pytest.raises(ValueError):
+                normalize({**base, 'design_head_ids': invalid})
+        for incompatible in ({'head_id': 'ixi002'}, {'data_prior': PRIOR}, {'objective_mode': 'composite'}):
+            with pytest.raises(ValueError):
+                normalize({**base, 'design_head_ids': heads, **incompatible})
 
 
 def test_the_design_request_keeps_its_spacing_last_and_refuses_closer_points():
@@ -95,7 +114,7 @@ def test_the_design_request_keeps_its_spacing_last_and_refuses_closer_points():
     assert plain[1] is None
     for default in (4, None):
         assert outcome(normalize_design_request, {**request, 'min_spacing_mm': default}) == plain
-    for spacing in (6, 8, 10, 12):
+    for spacing in (3.8, 3.85, 4.5, 6, 8, 10, 12):
         canonical = normalize_design_request({**request, 'min_spacing_mm': spacing})
         assert list(canonical)[-1] == 'min_spacing_mm' and canonical['min_spacing_mm'] == spacing
         assert {k: v for k, v in canonical.items() if k != 'min_spacing_mm'} == jsjson.parse(plain[0])
@@ -107,6 +126,10 @@ def test_the_design_request_keeps_its_spacing_last_and_refuses_closer_points():
         assert outcome(normalize_design_request, {**pitch6, 'min_spacing_mm': spacing}) == \
             (None, spacing_message(spacing))
     assert spacing_message(10) == '最小直线点距需达到10 mm'
+    pitch385 = {**request, 'design': {**DESIGN, 'xyz_mm': [[(i % 8) * 3.85, (i // 8) * 3.85, 0] for i in range(64)]}}
+    assert normalize_design_request({**pitch385, 'min_spacing_mm': 3.85})['min_spacing_mm'] == 3.85
+    assert outcome(normalize_design_request, pitch385) == (None, spacing_message(4))
+    assert outcome(normalize_design_request, {**pitch385, 'min_spacing_mm': 3.86}) == (None, spacing_message(3.86))
 
 
 def test_the_study_copies_its_spacing_into_every_case():
@@ -119,7 +142,7 @@ def test_the_study_copies_its_spacing_into_every_case():
     assert study['min_spacing_mm'] == 12
     assert [list(r)[-1] for r in study['requests']] == ['min_spacing_mm'] * 2
     assert [r['min_spacing_mm'] for r in study['requests']] == [12, 12]
-    for value, message in ((5, SPACING_VALUE), ('10', SPACING_VALUE)):
+    for value, message in ((3.851, SPACING_VALUE), ('10', SPACING_VALUE)):
         with pytest.raises(StudyError) as caught:
             normalize_study_input(study_input(design=design, min_spacing_mm=value))
         assert (caught.value.status, caught.value.message) == (400, message)
@@ -415,7 +438,9 @@ def test_the_capacity_endpoint_answers_and_a_refused_search_queues_nothing(site)
         assert json_body(answer) == capacity.assess(submitted_request(spaced('done')), table)
         assert json_body(answer)['verdict'] == 'refused'
         assert json_body(post(client, CAPACITY, REQUESTS['done'])) == capacity.unavailable(REQUESTS['done'])
-        for body, message in ((spaced('done', 5), SPACING_VALUE), ({**REQUESTS['done'], 'AR': 1}, None)):
+        decimal = spaced('done', 3.85)
+        assert json_body(post(client, CAPACITY, decimal)) == capacity.unavailable(decimal)
+        for body, message in ((spaced('done', 3.851), SPACING_VALUE), ({**REQUESTS['done'], 'AR': 1}, None)):
             refused = post(client, CAPACITY, body)
             assert refused.status_code == 400
             assert message is None or json_body(refused)['error'] == message
@@ -452,6 +477,7 @@ def test_the_capacity_endpoint_needs_the_radius_search(site):
 def test_the_command_line_takes_min_spacing_and_refuses_before_the_worker(tmp_path):
     options = {'regions': '2', 'radius': '35', 'mode': 'preset', 'masks': 'PR,PL', 'min-spacing': '10'}
     assert cli_run.search_request_from_options(options)['min_spacing_mm'] == 10
+    assert submitted_request(cli_run.search_request_from_options({**options, 'min-spacing': '3.85'}))['min_spacing_mm'] == 3.85
     plain = {key: value for key, value in options.items() if key != 'min-spacing'}
     assert submitted_request(cli_run.search_request_from_options({**options, 'min-spacing': '4'})) == \
         submitted_request(cli_run.search_request_from_options(plain))
@@ -460,6 +486,7 @@ def test_the_command_line_takes_min_spacing_and_refuses_before_the_worker(tmp_pa
     evaluation = cli_run.request_from_options({'design': str(design), 'min-spacing': '12'})
     assert evaluation['min_spacing_mm'] == 12
     assert normalize_design_request(evaluation)['min_spacing_mm'] == 12
+    assert normalize_design_request(cli_run.request_from_options({'design': str(design), 'min-spacing': '4.5'}))['min_spacing_mm'] == 4.5
     assert 'min_spacing_mm' not in normalize_design_request(cli_run.request_from_options(
         {'design': str(design), 'min-spacing': '4'}))
     for command in (['search', '--regions', '2', '--radius', '35', '--mode', 'whole_surface', '--min-spacing', '8'],
@@ -475,5 +502,5 @@ def test_the_command_line_takes_min_spacing_and_refuses_before_the_worker(tmp_pa
             cli_run.search_one(env, cli_run.search_request_from_options(options))
     assert caught.value.message == capacity.region_message(10, 35, 'PL', 1, 32)
     with pytest.raises(ValueError) as caught:
-        cli_run.search_one(env, cli_run.search_request_from_options({**options, 'min-spacing': '5'}))
+        cli_run.search_one(env, cli_run.search_request_from_options({**options, 'min-spacing': '3.851'}))
     assert str(caught.value) == SPACING_VALUE

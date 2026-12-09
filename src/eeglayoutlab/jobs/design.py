@@ -36,7 +36,7 @@ import uuid
 
 from ..schemas import jsjson
 from . import nodepath
-from .design_result import normalize_design_request, same, validate_design_result
+from .design_result import _points, normalize_design_request, same, validate_design_result
 from .identity import UNDEFINED, IdentityError, _js_string, _same, design_context, js_truthy, to_number
 from .integrity import InputIntegrity
 from .personal_heads import NOT_READY, PersonalHeadDirectory, is_personal, private_text
@@ -124,6 +124,7 @@ class DesignJob:
         self.stderr = ''
         self.terminal: Any = UNDEFINED
         self.worker_error: Optional[str] = None
+        self.mapped_geometry: Any = UNDEFINED
         self.cancel_reason: Optional[str] = None
         self.worker: Any = None
         self.child: Any = None
@@ -234,7 +235,8 @@ class DesignJobs:
         return _defined(('id', job.id), ('key', job.key), ('status', job.status), ('message', job.message),
                         ('progress', job.progress),
                         ('result', None if result is None or result is UNDEFINED else result),
-                        ('cached', js_truthy(job.cached)))
+                        ('cached', js_truthy(job.cached)),
+                        ('mapped_geometry', job.mapped_geometry if job.status == 'failed' else UNDEFINED))
 
     def remember(self, job: DesignJob) -> None:
         """``remember(j)``: keeps at most 20 jobs, dropping the oldest that is not the active one."""
@@ -424,6 +426,8 @@ class DesignJobs:
         return self._track(self._start(job))
 
     async def _start(self, job: DesignJob) -> None:
+        head_id = job.request.get('head_id') if isinstance(job.request, Mapping) else None
+
         def on_event(event: dict, _append: Any) -> None:
             kind = event.get('type', UNDEFINED)
             if _same(kind, 'progress') and not job.cancel_reason:
@@ -434,6 +438,11 @@ class DesignJobs:
                 job.terminal = event.get('result', UNDEFINED)
             if _same(kind, 'error'):
                 job.worker_error = self.private_text(job, _js_string(event.get('message', UNDEFINED)))
+                geometry = event.get('mapped_geometry')
+                if is_personal(head_id) and isinstance(geometry, dict) and geometry.get('head_id') == head_id:
+                    points = geometry.get('head_xyz_mm')
+                    if _points(points, len(job.request['design']['xyz_mm'])):
+                        job.mapped_geometry = {'head_id': head_id, 'head_xyz_mm': points}
 
         def on_stderr(text: str) -> None:
             job.stderr = self.private_text(job, text)
@@ -445,7 +454,6 @@ class DesignJobs:
             job.cancel_reason, job.status, job.message = reason, 'cancelling', '正在停止计算'
 
         args = ['-u', nodepath.join(self.root, self.script_name or WORKER_SCRIPT)]
-        head_id = job.request.get('head_id') if isinstance(job.request, Mapping) else None
         if is_personal(head_id):
             # The head's folder, resolved again: it may have been deleted since the context was computed.
             try:

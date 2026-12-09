@@ -909,6 +909,7 @@ class WorkspaceQueue:
             combined['result'] = None if stored is None else stored
         else:
             combined.pop('result', None)
+            combined.pop('mapped_geometry', None)
         return {**combined, **(await self._annotation_view(task, annotation_id))}
 
     async def _annotation_view(self, task: dict, selected: Optional[str]) -> dict:

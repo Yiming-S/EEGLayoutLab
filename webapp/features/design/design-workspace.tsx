@@ -19,6 +19,7 @@ import { editorLink } from '@/lib/electrode-editor';
 import { DesignPlacementOptions } from '@/components/placement-options';
 import { ELECTRODE_COUNTS } from '../../contracts/scientific-options.mjs';
 import { minElectrodesFor, useDesignController } from './use-design-controller';
+import { DEFAULT_DESIGN_ELECTRODE_COUNT } from '@/lib/placement-options';
 import { designViewState } from './design-state';
 import { EvaluationConditions } from '@/features/conditions/evaluation-conditions';
 import { ThresholdSlider } from '@/components/threshold-slider';
@@ -32,6 +33,7 @@ import { SweepSection, sweepSeedHint } from './sweep-section';
 import { SeedControl } from './seed-control';
 import { HeadSelect, useDesignHeads } from './head-select';
 import { HeadSearchNote } from './head-search-note';
+import { LayoutRecommendationSection } from './layout-recommendation-section';
 import { HEAD_NEXT_STEP, headLimitsPart } from '@/lib/head-search';
 import { readLibraryRecord } from '@/client/record-labels';
 import type { SavedRecord } from '@/lib/local-library';
@@ -39,7 +41,7 @@ import { SHOWCASE } from '@/lib/showcase';
 import { ShowcaseComputeNotice } from '@/components/showcase-banner';
 
 const Head = lazy(() => import('@/components/cluster-head-viewer').then((m) => ({ default: m.ClusterHeadViewer })));
-const DESIGN_LIMITS = '支持8–64导（默认64导） · 最小电极直线间距4 mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。';
+const DESIGN_LIMITS = '支持8–64导（默认48导） · 最小电极直线间距4 mm · 单Ernie头模 · 标准64导名义SNR＝20 dB。各布局使用相同物理噪声尺度。算法在有限候选网格内搜索，位置范围按模型坐标近似定义。';
 /**
  * The limits text names the request's spacing (plan 0005 slice 9) and, for a search on another head, that head in place
  * of the Ernie head (slice 15); at the default spacing on Ernie it is the 4 mm text word for word.
@@ -84,7 +86,7 @@ export default function DesignWorkspace() {
   const headLists = useDesignHeads(ready && editing);
   const state = designViewState({ ready, error, editing, hasLayout: !!layout, hasChoice: !!choice, currentStatus });
   const radiusRatio = Math.max(0, Math.min(1, (radius - 15) / (80 - 15)));
-  const activeChannelTotal = editing ? electrodeCount : (layout?.xyzMm?.length ?? 64);
+  const activeChannelTotal = editing ? electrodeCount : (layout?.xyzMm?.length ?? DEFAULT_DESIGN_ELECTRODE_COUNT);
   const defaultAllocation = Array.from({ length: count }, (_, i) => Math.floor(activeChannelTotal / count) + Number(i < activeChannelTotal % count));
   const actualAllocation = layout?.regionIndices?.length
     ? Array.from({ length: count }, (_, r) => layout.regionIndices.filter((v) => v === r).length)
@@ -102,6 +104,7 @@ export default function DesignWorkspace() {
           <h1 className="text-2xl font-semibold tracking-[-0.028em] sm:text-[1.65rem]">{tx(state.title)}</h1>
           {state.detail && <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground" aria-live="polite">{tx(state.detail)}</p>}
         </div>
+        {!SHOWCASE && ready && !source && <a className={buttonVariants({ size: 'sm' })} href={'/robustness?ar=' + ar + '#personal-layout-presets'}>{tx('使用推荐的48导耳周布局')}</a>}
         {state.action && state.action !== 'configure' && <Button size="sm" variant={state.action === 'new-radius' ? 'default' : 'outline'} onClick={state.action === 'new-radius' ? startRadius : revealSettings}>{tx(state.actionLabel)}</Button>}
       </header>
       <DataReadinessNotice scope="design" className="mb-4" />
@@ -155,6 +158,7 @@ export default function DesignWorkspace() {
                   {headPriorRefused && <p className="mt-2 text-sm text-warning">{tx(HEAD_DATA_PRIOR)}</p>}
                 </>}
               <CapacityNotice capacity={capacity} />
+              {!SHOWCASE && <a className="lab-link-pill mt-2" href="#layout-recommendation">{tx('自动推荐布局')}</a>}
             </div>
             <details className="group/advanced border-t border-border pt-3" data-design-advanced>
               <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
@@ -185,15 +189,18 @@ export default function DesignWorkspace() {
                   </fieldset>}
                   <fieldset className="space-y-1.5">
                     <legend className="block text-xs font-medium text-foreground">{tx('搜索优化目标')}</legend>
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                       <button type="button" onClick={() => selectObjectiveMode('min')} aria-pressed={objectiveMode === 'min'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', objectiveMode === 'min' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
                         {tx('下尾极小极大（默认）')}
                       </button>
                       <button type="button" onClick={() => selectObjectiveMode('composite')} aria-pressed={objectiveMode === 'composite'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', objectiveMode === 'composite' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
                         {tx('子空间信息复合目标')}
                       </button>
+                      <button type="button" onClick={() => selectObjectiveMode('field')} aria-pressed={objectiveMode === 'field'} className={cn('rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors', objectiveMode === 'field' ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-ink-soft hover:border-foreground/30')}>
+                        {tx('重建保留率优先')}
+                      </button>
                     </div>
-                    <p className="text-[11px] leading-4 text-muted-foreground">{tx(objectiveMode === 'composite' ? '联合优化下尾保留率、全脑场保留率与63维子空间互信息（0.55·min + 0.30·场 + 0.15·信息），为贴片内部电极提供持续空间去相关梯度。' : '最大化场重建与双极幅值下10%分位数的较小值 min(场, 幅值)，与默认基线完全一致。')}</p>
+                    <p className="text-[11px] leading-4 text-muted-foreground">{tx(objectiveMode === 'field' ? '按模型场重建保留率搜索布局。' : objectiveMode === 'composite' ? '联合优化下尾保留率、全脑场保留率与63维子空间互信息（0.55·min + 0.30·场 + 0.15·信息），为贴片内部电极提供持续空间去相关梯度。' : '最大化场重建与双极幅值下10%分位数的较小值 min(场, 幅值)，与默认基线完全一致。')}</p>
                   </fieldset>
                   <EvaluationConditions action="search" values={{ noiseModelId, dataPrior, dataPriorSource }}
                     hints={{ noise: '空间相关噪声使相邻电极共享部分噪声，搜索与评价同时使用；结果与独立噪声分开保存。' }}
@@ -240,6 +247,7 @@ export default function DesignWorkspace() {
           </> : <span className="text-sm text-muted-foreground">{tx(activeChannelTotal === 64 ? '计算出完整布局后，可打开布局详情、加入方案对比，或在64导默认协议下用同一脑源测试。'
             : '计算出完整布局后，可打开布局详情、加入方案对比，或在默认协议下用同一脑源测试。')}</span>}
         </section>
+        {editing && <LayoutRecommendationSection request={request} heads={headLists} ar={ar} />}
         {/* Sweeps of the radius search (plan 0005 slice 11): seeded by this page's search, which they leave unchanged. */}
         <SweepSection seed={editing ? request : null} seedHint={sweepSeedHint({ editing, hasChoice: !!choice, spacingOk: spacing !== null, head: !!head })}
           selectedId={sweepId} onSelect={selectSweep} ar={ar} />

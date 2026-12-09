@@ -4,6 +4,7 @@ of the scratch root's ixi002 package and table in a private folder and asks for 
 from __future__ import annotations
 
 import json
+from io import StringIO
 import os
 from pathlib import Path
 import shutil
@@ -116,6 +117,22 @@ def test_the_worker_script_reports_a_missing_folder_as_one_line(tmp_path):
     assert process.returncode == 1
     assert [json.loads(line) for line in process.stdout.splitlines()] == [{"type": "error", "message": ph.NOT_READY}]
 
+
+def test_personal_worker_returns_mapped_points_when_scoring_is_refused(monkeypatch, tmp_path, capsys):
+    folder = personal_folder(tmp_path)
+    positions = de.np.asarray([[4.0 * i, 0.0, 0.0] for i in range(8)])
+    positions[-1, 0] = 25.75
+
+    def refuse(*_args, **_kwargs):
+        raise de.MappedLayoutRefusal('间距低于评分下限', PERSONAL, positions)
+
+    monkeypatch.setattr(sys, 'stdin', StringIO('{}'))
+    monkeypatch.setattr(de, 'evaluate', refuse)
+    assert ph.main(['--head-root', str(folder)]) == 1
+    assert json.loads(capsys.readouterr().out) == {
+        'type': 'error', 'message': '间距低于评分下限',
+        'mapped_geometry': {'head_id': PERSONAL, 'head_xyz_mm': positions.tolist()},
+    }
 
 def clone(source, target):
     """An APFS clone (``cp -c``) where the volume allows it, otherwise a copy."""

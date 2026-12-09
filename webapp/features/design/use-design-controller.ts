@@ -7,13 +7,15 @@ import { headField, inCatalogOrder, jobDeadlineReached, parseHeadParam, parseSee
 import { dataPriorParam, parseDataPriorParam } from '@/lib/data-prior';
 import { ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, noiseModelId as presetIdFor, normalizeDataPrior } from '../../contracts/scientific-options.mjs';
 import { comparisonLink, parseAR, REGION_COUNTS } from '@/lib/lab-workflow';
+import { layoutHref } from '@/lib/layout-page';
 import type { SavedRecord } from '@/lib/local-library';
 import { MASK_NAMES } from '@/lib/ui-language';
-import { placementChoices, choiceFromSlots, type PlacementChoice as Choice, type PlacementProtocol as Protocol } from '@/lib/placement-options';
+import { DEFAULT_DESIGN_ELECTRODE_COUNT, placementChoices, choiceFromSlots, type PlacementChoice as Choice, type PlacementProtocol as Protocol } from '@/lib/placement-options';
 import { DEFAULT_SPACING_FIELDS, fieldsForSpacing, parseSpacingParam, requestSpacingMm, spacingField, spacingFromFields, type SpacingFields } from '@/lib/spacing';
 
 const MASKS = MASK_NAMES;
 const choicesFor = (protocol: Protocol | null, count: number) => placementChoices(protocol, count, MASKS);
+const DEFAULT_DESIGN_SITES = ['AL', 'AR'];
 /** Noise presets usable by layout search (brain background is localization-only). */
 export const SEARCH_NOISE_PRESETS = NOISE_MODEL_PRESETS.filter((preset) => preset.search);
 const searchNoise = (id: string) => SEARCH_NOISE_PRESETS.find((preset) => preset.id === id)?.value as SearchNoiseModel | undefined;
@@ -21,6 +23,7 @@ export const minElectrodesFor = (regionCount: number, allocationMode: 'balanced'
   allocationMode === 'adaptive' ? regionCount * MIN_ADAPTIVE_REGION_ELECTRODES : regionCount * 2;
 // The sweep the page shows (plan 0005 slice 11): `sweep=<id>` in the address, a lowercase UUID; anything else is none.
 const SWEEP_PARAM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+type ObjectiveMode = 'min' | NonNullable<ComputeRequest['objective_mode']>;
 const coerceElectrodeCount = (current: number, regionCount: number, allocationMode: 'balanced' | 'adaptive') => {
   const minReq = minElectrodesFor(regionCount, allocationMode);
   return current >= minReq ? current : (ELECTRODE_COUNTS.find((k) => k >= minReq) ?? 64);
@@ -30,10 +33,10 @@ export function useDesignController() {
   const [protocol, setProtocol] = useState<Protocol | null>(null), [ready, setReady] = useState(false), [error, setError] = useState('');
   const [source, setSource] = useState<SavedRecord | null>(null), [originId, setOriginId] = useState(''), [originKind, setOriginKind] = useState('saved');
   const [editing, setEditing] = useState(true), [draft, setDraft] = useState(false);
-  const [regions, setRegions] = useState(2), [choiceId, setChoiceId] = useState('PL,PR'), [radius, setRadius] = useState(35), [ar, setAR] = useState(90);
+  const [regions, setRegions] = useState(2), [choiceId, setChoiceId] = useState(DEFAULT_DESIGN_SITES.join(',')), [radius, setRadius] = useState(35), [ar, setAR] = useState(90);
   const [allocationMode, setAllocationMode] = useState<'balanced' | 'adaptive'>('balanced');
-  const [objectiveMode, setObjectiveMode] = useState<'min' | 'composite'>('min');
-  const [electrodeCount, setElectrodeCount] = useState<number>(64);
+  const [objectiveMode, setObjectiveMode] = useState<ObjectiveMode>('min');
+  const [electrodeCount, setElectrodeCount] = useState<number>(DEFAULT_DESIGN_ELECTRODE_COUNT);
   // Electrode diameter plus edge gap gives the minimum spacing (plan 0005 slice 9); empty fields are the default 4 mm.
   const [spacingFields, setSpacingFields] = useState<SpacingFields>(DEFAULT_SPACING_FIELDS);
   // The search seed index (plan 0005 slice 12): 0, the default, gives the results of before.
@@ -44,7 +47,7 @@ export function useDesignController() {
   const [notice, setNotice] = useState('');
   const [routeParams, setRouteParams] = useState('');
   const [extraChoice, setExtraChoice] = useState<Choice | null>(null);
-  const [customSlots, setCustomSlots] = useState<string[]>(['PL', 'PR']);
+  const [customSlots, setCustomSlots] = useState<string[]>(DEFAULT_DESIGN_SITES);
   const [noiseModelId, setNoiseModelId] = useState('iid');
   const [dataPrior, setDataPrior] = useState<DataPrior | null>(null), [dataPriorSource, setDataPriorSource] = useState('');
   const [sweepId, selectSweep] = useState<string | null>(null);
@@ -63,6 +66,10 @@ export function useDesignController() {
         if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('方案编号无效，请从计算记录重新选择');
         const { record } = await readLibraryRecord(id, { signal: controller.signal, errorMessage: '所选方案无法读取，请从计算记录重新选择' });
         if (record.id !== id || (q.has('saved') ? record.dataset_id !== 'cache' || !record.request : record.dataset_id !== 'strict_area')) throw new Error('记录不兼容当前入口，请在计算记录中按原协议查看');
+        if (record.request?.design_head_ids?.length) {
+          if (!controller.signal.aborted) window.location.replace(layoutHref({ id }, parseAR(q.get('ar'))));
+          return;
+        }
         // Historical radius records restore constraints only. Current scores and
         // coordinates still come exclusively from the current-version lookup.
         if (q.has('saved') && !record.compatible) setNotice('已恢复旧记录的区域与半径条件。下方优先读取当前版本的匹配结果，也可手动启动搜索。原记录可单独查阅。');
@@ -74,7 +81,7 @@ export function useDesignController() {
           const key = known?.id ?? (r.mode === 'preset' ? ordered : r.mode);
           setRegions(r.region_count); setRadius(r.radius_mm); setChoiceId(key);
           setAllocationMode(r.allocation_mode === 'adaptive' && r.region_count > 1 ? 'adaptive' : 'balanced');
-          setObjectiveMode(r.objective_mode === 'composite' ? 'composite' : 'min');
+          setObjectiveMode(r.objective_mode ?? 'min');
           setElectrodeCount(r.electrode_count ?? 64);
           setSpacingFields(fieldsForSpacing(requestSpacingMm(r)));
           setSeed(requestSeedIndex(r));
@@ -94,14 +101,14 @@ export function useDesignController() {
         const alloc = q.get('allocation') ?? 'balanced';
         if (!['balanced', 'adaptive'].includes(alloc) || (alloc === 'adaptive' && r === 1)) throw new Error('草稿配额模式无效');
         const obj = q.get('objective') ?? 'min';
-        if (!['min', 'composite'].includes(obj)) throw new Error('草稿优化目标无效');
+        if (obj !== 'min' && obj !== 'composite' && obj !== 'field') throw new Error('草稿优化目标无效');
         const ec = q.has('electrodes') ? Number(q.get('electrodes')) : 64;
         if (!Number.isInteger(ec) || !ELECTRODE_COUNTS.includes(ec) || ec < minElectrodesFor(r, alloc as 'balanced' | 'adaptive')) throw new Error('草稿电极总数无效');
         const sp = parseSpacingParam(q.get('spacing'));
         if (sp === null) throw new Error('草稿最小电极间距无效');
         setRegions(r); setRadius(a); setChoiceId(mode === 'choose' ? '' : mode === 'preset' ? masks.join(',') : mode!);
         setAllocationMode(alloc as 'balanced' | 'adaptive');
-        setObjectiveMode(obj as 'min' | 'composite');
+        setObjectiveMode(obj);
         setElectrodeCount(ec);
         setSpacingFields(fieldsForSpacing(sp));
         // An integer 0 to 9; anything else is ignored.
@@ -143,7 +150,7 @@ export function useDesignController() {
     return { region_count: regions, radius_mm: radius, mode: choice.mode, ...(choice.mode === 'preset' && choice.maskCodes ? { mask_codes: inCatalogOrder(choice.maskCodes) } : {}),
       ...(noise_model && !dataPrior ? { noise_model } : {}), ...(dataPrior ? { data_prior: dataPrior } : {}),
       ...(allocationMode === 'adaptive' && regions > 1 ? { allocation_mode: 'adaptive' as const } : {}),
-      ...(objectiveMode === 'composite' ? { objective_mode: 'composite' as const } : {}),
+      ...(objectiveMode !== 'min' ? { objective_mode: objectiveMode } : {}),
       ...(electrodeCount !== 64 ? { electrode_count: electrodeCount as ComputeRequest['electrode_count'] } : {}),
       // Last, and only when not 4 mm, seed 0 or Ernie, so a request at the defaults keeps its bytes (plan 0005 slices 9, 12, 15).
       ...spacingField(spacing), ...seedField(seed), ...headField(head) };
@@ -166,7 +173,7 @@ export function useDesignController() {
       if (noiseModelId !== 'iid') q.set('noise', noiseModelId);
       if (dataPrior) q.set('prior', dataPriorParam(dataPrior));
       if (allocationMode === 'adaptive' && regions > 1) q.set('allocation', 'adaptive');
-      if (objectiveMode === 'composite') q.set('objective', 'composite');
+      if (objectiveMode !== 'min') q.set('objective', objectiveMode);
       if (electrodeCount !== 64) q.set('electrodes', String(electrodeCount));
       if (spacing !== null && spacing !== 4) q.set('spacing', String(spacing));
       if (seed) q.set('seed', String(seed));
@@ -207,7 +214,7 @@ export function useDesignController() {
     setElectrodeCount((prev) => coerceElectrodeCount(prev, regions, mode));
     setDraft(true);
   };
-  const selectObjectiveMode = (mode: 'min' | 'composite') => {
+  const selectObjectiveMode = (mode: ObjectiveMode) => {
     setObjectiveMode(mode); setDraft(true);
   };
   const selectSpacingFields = (fields: SpacingFields) => {

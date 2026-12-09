@@ -45,13 +45,41 @@ export function normalizeConductivityScenario(value, action) {
 }
 
 const HEAD_ID = /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/;
+const isHeadId = (value) => typeof value === 'string' && value.length <= 40 && HEAD_ID.test(value);
 
 /** Additional head package ID, or undefined for the production Ernie head; evaluation only. */
 export function normalizeHeadId(value, action, scenario) {
   if (value === undefined || value === null || value === '') return undefined;
-  if (typeof value !== 'string' || value.length > 40 || !HEAD_ID.test(value)) throw new Error('头模编号无效');
+  if (!isHeadId(value)) throw new Error('头模编号无效');
   if (action !== 'evaluate') throw new Error('其他头模只用于坐标评价，不用于网格偏移');
   if (scenario) throw new Error('电导率情景只定义在Ernie头模上');
+  return value;
+}
+
+/** The ID set of packaged or personal design heads for a jointly searched layout. */
+export function normalizeDesignHeadIds(value) {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value) || value.length < 2) throw new Error('共用布局至少需要两个不同的设计头模');
+  const heads = [...value];
+  if (!heads.every(isHeadId)) throw new Error('头模编号无效');
+  if (new Set(heads).size !== heads.length) throw new Error('共用布局至少需要两个不同的设计头模');
+  return heads.sort((a, b) => {
+    if (a < b) return -1;
+    return a > b ? 1 : 0;
+  });
+}
+
+export const DEFAULT_SPACING_MM = 4;
+export const MIN_SPACING_MM = 0.01;
+export const MAX_SPACING_MM = 12;
+
+export const isExactSpacing = (value) => typeof value === 'number' && value >= MIN_SPACING_MM && value <= MAX_SPACING_MM &&
+  Math.round(value * 100) / 100 === value;
+
+/** A request omits its spacing at the 4 mm default. */
+export function normalizeSpacing(value) {
+  if (value === undefined || value === null || value === DEFAULT_SPACING_MM) return undefined;
+  if (!isExactSpacing(value)) throw new Error('最小电极间距须为0.01–12 mm，最多保留两位小数');
   return value;
 }
 
@@ -163,15 +191,17 @@ export function allocationModeLabel(value) {
 export const OBJECTIVE_MODES = [
   { id: 'min', label: '下尾极小极大（默认）', value: undefined },
   { id: 'composite', label: '子空间信息复合目标', value: 'composite' },
+  { id: 'field', label: '重建保留率优先', value: 'field' },
 ];
 
 export function normalizeObjectiveMode(value) {
   if (value === undefined || value === null || value === 'min') return undefined;
-  if (value !== 'composite') throw new Error('搜索优化目标模式无效');
-  return 'composite';
+  if (value !== 'composite' && value !== 'field') throw new Error('搜索优化目标模式无效');
+  return value;
 }
 
 export function objectiveModeLabel(value) {
+  if (value === 'field') return '重建保留率优先';
   return value === 'composite' ? '子空间信息复合目标' : '';
 }
 

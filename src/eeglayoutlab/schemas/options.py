@@ -76,30 +76,33 @@ def _robustness_absent(value: Any) -> Any:
 ROBUSTNESS_PROTOCOLS = ('standard/1', 'standard/2')
 Robustness = Annotated[Literal[ROBUSTNESS_PROTOCOLS] | None, BeforeValidator(_robustness_absent)]  # type: ignore[valid-type]
 
-# Plan 0005 slice 9 (decision K8): the minimum chord spacing between electrode centres in millimetres, which Node does
-# not know (K2). Absent, null and the 4 mm default are left out of every canonical request, so the requests of before
-# keep their keys; the radius search, the design evaluation and the robustness studies share these values.
+# Minimum chord spacing between electrode centres in millimetres. Omission, null and the 4 mm default share a key.
 DEFAULT_SPACING_MM = 4
 SPACINGS_MM = (4, 6, 8, 10, 12)
 NONDEFAULT_SPACINGS_MM = (6, 8, 10, 12)
-SPACING_VALUE = '最小电极间距只支持4、6、8、10、12 mm'
-SPACING_DESCRIPTION = ('Minimum chord distance between electrode centres in millimetres (plan 0005 slice 9); 4 mm, the '
-                       'default, and null are left out of the canonical request.')
+MIN_SPACING_MM = 0.01
+MAX_SPACING_MM = 12
+SPACING_VALUE = '最小电极间距须为0.01–12 mm，最多保留两位小数'
+SPACING_DESCRIPTION = ('Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. '
+                       'Omit for the 4 mm default.')
 
 
-def spacing_or_none(value: Any) -> int | None:
-    """A non-default spacing (6, 8, 10 or 12), or ``None`` for the default (absent, ``null`` or 4); any other value,
-    a string or a boolean among them, raises ``ValueError(SPACING_VALUE)``."""
+def spacing_or_none(value: Any) -> int | float | None:
+    """An exact non-default spacing, or ``None`` for the default (absent, null or 4)."""
     if value is None:
         return None
-    if not jsjson.is_integer(value) or jsjson.to_number(value) not in SPACINGS_MM:
+    if not jsjson.is_number(value):
         raise ValueError(SPACING_VALUE)
-    spacing = int(jsjson.to_number(value))
-    return None if spacing == DEFAULT_SPACING_MM else spacing
+    spacing = jsjson.to_number(value)
+    if not MIN_SPACING_MM <= spacing <= MAX_SPACING_MM or jsjson.round_half_up(spacing * 100) / 100 != spacing:
+        raise ValueError(SPACING_VALUE)
+    if spacing == DEFAULT_SPACING_MM:
+        return None
+    return int(spacing) if spacing.is_integer() else spacing
 
 
-MinSpacing = Annotated[Literal[SPACINGS_MM] | None, BeforeValidator(spacing_or_none),  # type: ignore[valid-type]
-                       Field(description=SPACING_DESCRIPTION)]
+ExactSpacing = number(ge=MIN_SPACING_MM, le=MAX_SPACING_MM, multiple_of=0.01)
+MinSpacing = Annotated[ExactSpacing | None, BeforeValidator(spacing_or_none), Field(description=SPACING_DESCRIPTION)]
 
 # Plan 0005 slice 12 (decision K7): the index of the radius search's seed and localization noise stream, which Node does
 # not know (K2). Absent, null and 0 are left out of every canonical request, so the requests of before keep their keys.

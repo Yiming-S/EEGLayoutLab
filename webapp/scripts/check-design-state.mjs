@@ -6,7 +6,7 @@ import { DEADLINE_MESSAGE, inCatalogOrder, parseSeedParam, requestKey, requestSe
 import { exactScenarioPreset } from '../lib/scenario-presets.ts';
 import { comparisonLink, parseAR, REGION_COUNTS } from '../lib/lab-workflow.ts';
 import { MASK_NAMES } from '../lib/ui-language.ts';
-import { placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
+import { DEFAULT_DESIGN_ELECTRODE_COUNT, placementChoices, choiceFromSlots } from '../lib/placement-options.ts';
 import { createHookHarness } from './helpers/hook-harness.mjs';
 import * as spacing from '../lib/spacing.ts';
 
@@ -84,7 +84,7 @@ async function controller(t, search, records = [source]) {
   const calls = [], history = [];
   const apiJson = async (url, options) => {
     calls.push({ url, options });
-    if (url === '/data/experiment_protocol_v2.json') return { anatomical_preset_matrix: { 2: [{ masks: ['PL', 'PR'] }] } };
+    if (url === '/data/experiment_protocol_v2.json') return { anatomical_preset_matrix: { 2: [{ masks: ['PL', 'PR'] }, { masks: ['AL', 'AR'] }] } };
     const record = records.find(item => url === '/api/local-compute/library/' + item.id);
     if (record) return { record };
     throw new Error('Unexpected controller request: ' + url);
@@ -92,7 +92,7 @@ async function controller(t, search, records = [source]) {
   const harness = await createHookHarness({
     filename: new URL('../features/design/use-design-controller.ts', import.meta.url), exportName: 'useDesignController',
     imports: {
-      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, placementChoices, choiceFromSlots,
+      requestKey, inCatalogOrder, parseSeedParam, requestSeedIndex, seedField, SEED_INDICES, headField, parseHeadParam, jobDeadlineReached, exactScenarioPreset, ELECTRODE_COUNTS, MIN_ADAPTIVE_REGION_ELECTRODES, NOISE_MODEL_PRESETS, normalizeDataPrior, presetIdFor: noiseModelId, comparisonLink, parseAR, REGION_COUNTS, MASK_NAMES, DEFAULT_DESIGN_ELECTRODE_COUNT, placementChoices, choiceFromSlots,
       apiJson, readLibraryRecord: (id, options) => apiJson('/api/local-compute/library/' + id, options),
       saveRecordLabel: async () => { throw new Error('Unexpected record label'); }, ...spacing,
     },
@@ -103,6 +103,15 @@ async function controller(t, search, records = [source]) {
   return { harness, calls, history };
 }
 const view = state => designViewState({ ready: state.ready, error: state.error, editing: state.editing, hasLayout: !!state.layout, hasChoice: !!state.choice, currentStatus: state.currentStatus });
+
+void test('a fresh design defaults to 48 around-ear electrodes and permits 64', async t => {
+  const { harness } = await controller(t, '');
+  const defaults = { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'] };
+  assert.deepEqual(harness.current.request, { ...defaults, electrode_count: 48 });
+  await harness.act(state => state.selectElectrodeCount(64));
+  assert.equal(harness.current.electrodeCount, 64);
+  assert.deepEqual(harness.current.request, defaults);
+});
 
 void test('real design controller restores area records and creates the same radius request only after the explicit action', async t => {
   const { harness, calls } = await controller(t, `?from=${source.id}&ar=87`);
@@ -246,4 +255,21 @@ void test('the design page takes the search seed last, restores it from a saved 
   assert.equal(area.current.seed, 4);
   await area.act(state => state.startRadius());
   assert.equal(area.current.seed, 0); assert.deepEqual(area.current.request, request);
+});
+
+void test('saved field objectives and draft links restore the same search request after editing or reopening', async t => {
+  const saved = freeze({ ...source, id: '7'.repeat(64), dataset_id: 'cache', compatible: true,
+    request: { ...request, objective_mode: 'field', electrode_count: 12 } });
+  const { harness } = await controller(t, `?saved=${saved.id}`, [saved]);
+  assert.equal(harness.current.objectiveMode, 'field');
+  assert.deepEqual(harness.current.request, saved.request);
+  await harness.act(state => { state.setRadius(40); state.setDraft(true); });
+  const edited = new URL(harness.current.here, 'http://localhost');
+  assert.equal(edited.searchParams.get('objective'), 'field');
+  const { harness: reloaded } = await controller(t, edited.search, [saved]);
+  assert.equal(reloaded.current.objectiveMode, 'field');
+  assert.deepEqual(reloaded.current.request, { ...saved.request, radius_mm: 40 });
+  await reloaded.act(state => state.selectObjectiveMode('min'));
+  assert.equal('objective_mode' in reloaded.current.request, false);
+  assert.equal(new URL(reloaded.current.here, 'http://localhost').searchParams.get('objective'), null);
 });
