@@ -4,8 +4,12 @@ Checks that every request format in `eeglayoutlab.schemas.registry` gives exactl
 normalizer it replaces ([design 0001](../../docs/design/0001-local-first-architecture.md), decision 4):
 the same parse result, the same acceptance and the same canonical bytes.
 
-- `generate.mjs` imports one module per format from `formats/`, runs Node's own normalizer over that
-  module's variants and writes the corpus. It also writes the reference corpora of `reference.mjs`:
+- `formats.json.gz` records what the Node host's normalizers answer: `generate.mjs --formats` imports one module
+  per format from `formats/` and runs Node's own normalizer over that module's variants;
+  `python tests/schema_parity/record_formats.py` writes the file, and the tests read it, so they do not run the
+  host. While the host is in the repository a test generates the corpus again and compares (phase 4 plan, slice 1).
+- `generate.mjs --reference` writes the reference corpora of `reference.mjs`, generated at each test session; they
+  need Node and nothing of the host:
   - `numbers`, `hypot`, `precision` and `round2`: JavaScript number spelling, `Math.hypot`, `toPrecision(4)` and
     `Math.round` on sampled doubles;
   - `keyorder`: `[text, JSON.stringify(JSON.parse(text))]` pairs, whose keys mix array indices (`"0"` to
@@ -29,7 +33,7 @@ the same parse result, the same acceptance and the same canonical bytes.
    explicit canonical form in Node's key order.
 2. Add it to `REQUEST_FORMATS` in `registry.py`.
 3. Add `formats/<name>.mjs` exporting `name`, `normalize` (the Node functions, unchanged) and `variants`, and
-   import it in `generate.mjs`. Cover each rule at and around its bounds, number spellings, UTF-16 strings,
+   name it in `FORMAT_MODULES` of `generate.mjs`; then record the corpus again (`python tests/schema_parity/record_formats.py`). Cover each rule at and around its bounds, number spellings, UTF-16 strings,
    missing and extra keys, and random combinations. The shared fixtures alone miss most rule errors. Build the
    variants for a list of allowed values from Node's list, and export the lists as `options` so that
    `test_option_lists_match_node` compares them with the Python schema. A normalizer that throws a

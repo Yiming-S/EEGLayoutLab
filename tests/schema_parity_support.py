@@ -1,6 +1,9 @@
 """Shared setup for the schema parity tests (tests/schema_parity/README.md).
 
-The Node corpus is generated once per test session by ``tests/schema_parity/generate.mjs``.
+The corpus has two parts. What the Node host's request normalizers answer is read from the recording
+``tests/schema_parity/formats.json.gz`` (``record_formats.py``; phase 4 plan, slice 1). The reference corpora of V8
+and the Node runtime are generated once per test session by ``tests/schema_parity/generate.mjs --reference``,
+which loads nothing of the host.
 
 Without Pydantic, FastAPI or Node the parity tests are skipped, so the native runtime suite runs unchanged.
 With ``EEG_REQUIRE_SCHEMA_PARITY=1`` (set in CI) a missing dependency is an error instead.
@@ -8,6 +11,7 @@ With ``EEG_REQUIRE_SCHEMA_PARITY=1`` (set in CI) a missing dependency is an erro
 from __future__ import annotations
 
 import base64
+import gzip
 import importlib
 import importlib.util
 import json
@@ -32,6 +36,9 @@ def require(module: str) -> ModuleType:
     return pytest.importorskip(module)
 
 
+FORMATS_PATH = ROOT / 'tests/schema_parity/formats.json.gz'
+
+
 def _node_corpus() -> dict[str, Any] | None:
     # Without the service extra every consumer of the corpus skips, so it is not generated: a failure of the
     # generator must not stop the native runtime suite, which has no Pydantic.
@@ -43,8 +50,13 @@ def _node_corpus() -> dict[str, Any] | None:
         return None
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / 'corpus.json'
-        subprocess.run(['node', str(ROOT / 'tests/schema_parity/generate.mjs'), str(path)], check=True, cwd=ROOT)
-        return json.loads(path.read_text(encoding='utf-8'))
+        subprocess.run(['node', str(ROOT / 'tests/schema_parity/generate.mjs'), '--reference', str(path)], check=True,
+                       cwd=ROOT)
+        reference = json.loads(path.read_text(encoding='utf-8'))
+    # The host's outcomes come from the recording; ``node`` stays the version of the Node that runs the tests.
+    recorded = json.loads(gzip.decompress(FORMATS_PATH.read_bytes()).decode('utf-8'))
+    return {'node': reference.pop('node'), 'formats': recorded['formats'], 'formats_node': recorded['node'],
+            **reference}
 
 
 DIVERGENCES_PATH = ROOT / 'tests/schema_parity/divergences.json'

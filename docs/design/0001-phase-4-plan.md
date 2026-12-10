@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slice 0 done
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slice 0 done, slice 1 in progress
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -22,7 +22,7 @@ Decided on 2026-12-10: they are done together, so that every key changes once. T
 - **Keys.** Every key is `sha256(stringify({request, identity}))`. The identities hash hand-kept lists of repository paths (`DESIGN_WORKFLOW` 14 files, `DESIGN_CODE_FILES` 9, `RADIUS_WORKER_CODE` 23, the head, joint, reception and prior lists), pointer files, and for design, editor and reception v2 the absolute path of the native interpreter. Reception v2 hashes an object that holds the absolute prefix and the path of every hashed file. Records are in `R/results/v2/<kind>_jobs`.
 - **Workers.** The service runs `python -u R/scripts/<name>.py` with `cwd=R`. Nineteen scripts put `R/src` on the import path themselves; five replace themselves with a `compact_eeg` module in `sys.modules`. Fourteen scripts are hashed into keys. The package hashes its own paths in six modules, and `workflows/paths.py` finds the root by its own position.
 - **Installed form.** The conda build installs `eeglayoutlab` alone and copies `src/compact_eeg`, `scripts`, `configs` and `examples` into `share/eeglayoutlab/root`.
-- **Node.** Seventeen Python test files are named as comparisons with the Node host (`NODE_COMPARISONS`), and more hold single comparisons or key snapshots made under its rules (`frozen_node_rules`); `checks.yml` and the push gate run them and 101 `node:test` scripts, and `data.yml` runs the key comparison on real data. `tests/cli/parity` compares the Python mirrors with the interface's TypeScript, not with the host, and stays.
+- **Node.** Seventeen Python test files are named as comparisons with the Node host (`NODE_COMPARISONS`), and more hold single comparisons or key snapshots made under its rules (`frozen_node_rules`); `checks.yml` and the push gate run them and 101 `node:test` scripts, and `data.yml` runs the key comparison on real data. The five drivers of `tests/cli/parity` compare the Python mirrors with the interface's TypeScript, not with the host, and stay; eleven command-line tests go through the host's command line (`webapp/scripts/eeglayoutlab.mjs`) and do not.
 - **Guards of today's identity.** `tests/test_code_closure.py`, `tests/service/identity_inputs.json` (77 files), `PREVIOUS_SEARCH`, key snapshots in the head-search and personal-head tests.
 - **The move in numbers.** About 165 import lines and 29 dotted strings in tests, 216 path strings in 42 test files, 50 import lines in scripts, 34 inside the package, and path strings on about 26 lines of `src/eeglayoutlab` and 49 of the webapp outside the host.
 - **Data packages.** All 15 declare `accepts_code >=0.2.0,<1.0.0`; the store and the installer enforce it.
@@ -78,8 +78,29 @@ Decided on 2026-12-10: they are done together, so that every key changes once. T
 
 ### Slice 1 — what the Node comparison proved, kept without Node
 
-- For each test that compares with the host: response bytes and messages that do not depend on a key are written to files generated once, with Node, at this commit; the test then compares with the file. Tests that compare keys or identities are listed for deletion in slice 2, with what each one guarded.
-- `tests/cli/parity` is not touched.
+What exists (counted on 7a08981): about 203 test functions run Node, in some 150 processes a run, through 20 launchers and 30 drivers. They are of five kinds, and each kind has its own answer.
+
+| Kind | Where | What becomes of it |
+| --- | --- | --- |
+| The host's request normalizers on a corpus (10,342 variants of 11 formats) | `tests/schema_parity`, the request tests of `tests/service` | Recorded: `tests/schema_parity/formats.json.gz`, the host's outcome of every variant; the tests read the file |
+| V8 and the Node runtime itself (number formatting, key order, the sort, `util.inspect`, `fs` and `path`) | `tests/schema_parity/reference.mjs`, `fs.mjs`, `test_nodepath`, `test_jsjson_*`, parts of `test_library_messages` | Stay live: they need `node`, which the interface keeps, and nothing of the host |
+| The interface's own code | the five drivers of `tests/cli/parity`, `webapp/contracts` | Stay live |
+| The host's command line (11 tests) | `run_node_cli` | Recorded: the files it writes for fixed inputs |
+| The host's service: responses, stored records, messages, most of them with keys or record ids in them | routes, run paths, library, catalogs, bundle, projects, studies, annotations, delivery, legacy import, storage, queue, worker, health | Recorded where the compared bytes hold no key once the test's own masks are applied; where they hold keys, the key members are masked and the rest recorded; a comparison that is of keys alone is listed for slice 2 |
+| Keys, identities and their inputs | `test_key_parity`, `test_runtime_digest`, `test_fingerprint`, key snapshots | Listed for deletion in slice 2 with what each guarded; slice 14 gives the keys of 1.0 their own tests |
+
+- A recorded file is generated with Node at a commit that has the host, by a command the test module names; while the host is there, a test regenerates it and compares, so a recording cannot drift before slice 2.
+- Recordings hold no temporary path, time, port or random id: the launchers already mask them for the comparison, and the same masks are applied before writing.
+- In parts, each a commit: the normalizer corpus; the command line; then the service by area.
+
+**Part 1, the normalizer corpus: done on macOS, 2026-12-10.**
+
+- `tests/schema_parity/formats.json.gz` (405 KB; 13.9 MB of JSON) records the host's outcome of all 10,342 variants; `record_formats.py` writes it from `generate.mjs --formats`, with the same bytes each time.
+- `tests/schema_parity_support.py` reads the recording; `generate.mjs --reference` gives the corpora of V8 and the runtime and loads nothing of the host.
+- Two tests: the recording is whole (no Node needed), and, while the host is there, the host run now gives the recorded bytes.
+- The 39 tests that read the corpus, and the key comparison that takes its requests from it, pass on the recording (push gate, 144 s).
+- The review of the slice is made once, at its end.
+
 
 ### Slice 2 — the Node host and its tests leave
 

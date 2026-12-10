@@ -1,31 +1,33 @@
-// Runs the real Node normalizers over the generated request texts of every format in formats/ and writes the
-// corpus that tests/schema_parity_support.py compares with eeglayoutlab.schemas. Deterministic.
-// Usage: node tests/schema_parity/generate.mjs <output.json>
+// Writes the corpus that tests/schema_parity_support.py compares with eeglayoutlab.schemas. Deterministic.
+//
+//   node tests/schema_parity/generate.mjs --reference <output.json>
+//       The reference corpora of V8 and the Node runtime (reference.mjs: number texts, hypot, precision, key order,
+//       paths). Nothing of the Node host is loaded.
+//   node tests/schema_parity/generate.mjs --formats <output.json>
+//       The host's own normalizers over the generated request texts of every format in formats/: what
+//       tests/schema_parity/formats.json.gz records (tests/schema_parity/record_formats.py writes it). Needs the
+//       host, webapp/server; this mode leaves the repository with it (phase 4 plan, slices 1 and 2).
 //
 // A format module exports `name` (the key in eeglayoutlab.schemas.registry.REQUEST_FORMATS), `normalize`
 // (Node's own functions: returns the canonical value, or a promise of it, or throws or rejects) and `variants`
 // ({name, text} or {name, bytes}, optionally with `expect` for a shared fixture), and optionally `options`: Node's
 // lists of allowed values.
 import { writeFileSync } from 'node:fs';
-import * as coordinateSource from './formats/coordinate-source.mjs';
-import * as designEvaluation from './formats/design-evaluation.mjs';
-import * as electrodeEditor from './formats/electrode-editor.mjs';
-import * as projectCreate from './formats/project-create.mjs';
-import * as projectEntry from './formats/project-entry.mjs';
-import * as projectEntryDelete from './formats/project-entry-delete.mjs';
-import * as projectEntryPatch from './formats/project-entry-patch.mjs';
-import * as projectPatch from './formats/project-patch.mjs';
-import * as radiusSearch from './formats/radius-search.mjs';
-import * as robustnessStudy from './formats/robustness-study.mjs';
-import * as sourceReception from './formats/source-reception.mjs';
-import { internalFault } from '../../webapp/server/http/public-errors.mjs';
 import { referenceCorpora } from './reference.mjs';
 
-const FORMATS = [coordinateSource, designEvaluation, electrodeEditor, projectCreate, projectEntry, projectEntryDelete,
-  projectEntryPatch, projectPatch, radiusSearch, robustnessStudy, sourceReception];
+const [mode, output] = process.argv.slice(2);
+if (!output || !['--reference', '--formats'].includes(mode))
+  throw new Error('usage: generate.mjs --reference|--formats <output.json>');
+if (mode === '--reference') {
+  writeFileSync(output, JSON.stringify({ node: process.version, ...referenceCorpora() }));
+  process.exit(0);
+}
 
-const output = process.argv[2];
-if (!output) throw new Error('usage: generate.mjs <output.json>');
+const FORMAT_MODULES = ['coordinate-source', 'design-evaluation', 'electrode-editor', 'project-create', 'project-entry',
+  'project-entry-delete', 'project-entry-patch', 'project-patch', 'radius-search', 'robustness-study', 'source-reception'];
+const FORMATS = [];
+for (const name of FORMAT_MODULES) FORMATS.push(await import(`./formats/${name}.mjs`));
+const { internalFault } = await import('../../webapp/server/http/public-errors.mjs');
 
 // Request bodies are decoded as Node's services decode them: UTF-8 with replacement, then JSON.parse.
 const decode = variant => (variant.bytes !== undefined ? Buffer.from(variant.bytes, 'base64').toString() : variant.text);
@@ -60,4 +62,4 @@ for (const format of FORMATS) {
   formats[format.name] = { variants, ...(format.options ? { options: format.options } : {}) };
 }
 
-writeFileSync(output, JSON.stringify({ node: process.version, formats, ...referenceCorpora() }));
+writeFileSync(output, JSON.stringify({ node: process.version, formats }));
