@@ -65,6 +65,8 @@ The Python distribution `eeglayoutlab` contains the service, the command line an
 ```text
 eeglayoutlab/
   core/       science: geometry, metrics, priors, robustness (no HTTP, no queue)
+  workflows/  scientific use cases: the inputs of a root, the core computation and the result (no HTTP, no queue)
+  adapters/   what the core reads and writes: file formats parsed into plain values and written back
   forward/    forward-field backends: lead-field bank, scalp-node table, FEM
   schemas/    the single definition of request and result formats
   jobs/       scientific identity, cache, queue, one process per job
@@ -77,6 +79,8 @@ frontend/     React source of the interface
 ```
 
 The package lives at `src/eeglayoutlab`, beside `src/compact_eeg`.
+
+`workflows/` and `adapters/` were added to the layout on 2026-12-09, when the fMRI and scenario prior was split into reading and writing (`adapters/formats/`), computing (`core/models/`) and its use cases on a root (`workflows/`): `core/models/` computes from parsed values and neither finds nor parses a file; a format module reads and writes its format and leaves the projection to `core/models/`, whose rule of a prior it calls; a workflow loads the model data of a root and puts the two together. `core` imports neither `adapters` nor `workflows`, and `adapters` no `workflows` (`tests/cli/test_fmri_prior_layers.py`); the one exception is `core/fmri_prior.py`, which keeps the old names and defines nothing. The rest of `core/` is as it was: several of its modules still locate and parse files (`ernie_mni.py`, `bids.py`, `montage.py`, `design_file.py`) and are sorted the same way when they are next changed. `core/` gains sub-packages by responsibility as that happens (`core/decision/`, `core/models/`). Where the modules of `compact_eeg`, its `workflows/` among them, sit after the move of design 0003, section 6, is decided with that move.
 
 **The science code stays at `src/compact_eeg` until 1.0.** Scientific identities hash repository-relative paths such as `src/compact_eeg/metrics.py`, so moving the files would change every cache key. The new `eeglayoutlab` package imports `compact_eeg`. Moving it into `eeglayoutlab/core` is a deliberate identity change reserved for 1.0. Old records stay readable; only cache reuse is lost (see decision 8).
 
