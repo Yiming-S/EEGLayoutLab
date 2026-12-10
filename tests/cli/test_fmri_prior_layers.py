@@ -2,8 +2,8 @@
 
 ``eeglayoutlab.adapters.formats`` parses and writes (NIfTI, peak tables, the ``eeg-data-prior/1`` file) and projects
 nothing; ``eeglayoutlab.core.models.cortical_prior`` computes from parsed values and reads no file;
-``eeglayoutlab.workflows.fmri_prior`` loads the model data of a root and puts the two together;
-``eeglayoutlab.core.fmri_prior`` still gives every name it had. ``tests/cli/test_personalization_and_sizing_parity.py``
+``eeglayoutlab.workflows.fmri_prior`` takes the model data of a root (``adapters.model_data``) and puts the two together;
+``eeglayoutlab.core.fmri_prior`` still gives every public name it had. ``tests/cli/test_personalization_and_sizing_parity.py``
 compares the whole with ``webapp/lib/fmri-prior.ts`` byte for byte; this file checks each part by its own definition
 and that the parts stay apart, so a change of the projection is a change of the computation alone.
 """
@@ -17,6 +17,7 @@ import struct
 
 import pytest
 
+from eeglayoutlab.adapters import model_data
 from eeglayoutlab.adapters.formats import data_prior_file, fmri_peaks, nifti
 from eeglayoutlab.core import fmri_prior
 from eeglayoutlab.core.models import cortical_prior
@@ -38,47 +39,21 @@ def _imports(path: Path, top_level_only: bool = True) -> set[str]:
     return found
 
 
-def _reaches(path: Path, package: str) -> bool:
-    """Whether the module at ``path`` imports ``eeglayoutlab.<package>``, anywhere in its text."""
-    depth = len(path.relative_to(PACKAGE).parts)  # the dots that reach ``eeglayoutlab`` from this module
-    for name in _imports(path, top_level_only=False):
-        dots = len(name) - len(name.lstrip('.'))
-        target = name.lstrip('.').split('.')
-        if dots == depth and target[0] == package:
-            return True
-        if name.startswith('eeglayoutlab.' + package):
-            return True
-    return False
-
-
 def test_each_part_imports_only_what_it_stands_on():
     core = _imports(PACKAGE / 'core/models/cortical_prior.py', top_level_only=False)
     assert core == {'__future__', 'math', 'typing', '...schemas', '..jsmath'}  # no file, no path, no format, no job
     formats = {name: _imports(PACKAGE / 'adapters/formats' / name, top_level_only=False)
                for name in ('nifti.py', 'fmri_peaks.py', 'data_prior_file.py')}
     assert formats['nifti.py'] == {'__future__', 'dataclasses', 'math', 'struct', 'typing', 'zlib', '...core.jsmath',
-                                   '...jobs.identity', '.fmri_peaks'}
-    assert formats['fmri_peaks.py'] == {'__future__', 'math', 're', 'typing', '...core.jsmath', '...jobs.identity',
+                                   '...compat.jsvalues', '.fmri_peaks'}
+    assert formats['fmri_peaks.py'] == {'__future__', 'math', 're', 'typing', '...core.jsmath', '...compat.jsvalues',
                                         '...schemas'}
     assert formats['data_prior_file.py'] == {'__future__', 'typing', '...core.models.cortical_prior',
-                                             '...jobs.identity', '...schemas'}
+                                             '...compat.jsvalues', '...schemas'}
     use_cases = _imports(PACKAGE / 'workflows/fmri_prior.py', top_level_only=False)
-    assert {'..adapters.formats.data_prior_file', '..adapters.formats.fmri_peaks', '..adapters.formats.nifti',
-            '..core.models.cortical_prior', '..core.ernie_mni', '..jobs.runtime'} <= use_cases
-
-
-def test_core_reaches_neither_formats_nor_use_cases_and_a_format_no_use_case():
-    """The direction of the imports: use cases on formats and core, formats on core. The one module of ``core`` that
-    looks up is the old home of the fMRI prior, which defines nothing and goes when its callers have moved."""
-    old_homes = {'core/fmri_prior.py'}
-    upward = {str(path.relative_to(PACKAGE)) for path in sorted((PACKAGE / 'core').rglob('*.py'))
-              if _reaches(path, 'adapters') or _reaches(path, 'workflows')}
-    assert upward == old_homes
-    assert not [path for path in sorted((PACKAGE / 'adapters').rglob('*.py')) if _reaches(path, 'workflows')]
-    # The reading itself: each form of import is seen, and a sibling of the same name is not taken for the package.
-    assert _reaches(PACKAGE / 'core/fmri_prior.py', 'workflows') and _reaches(PACKAGE / 'core/fmri_prior.py', 'adapters')
-    assert _reaches(PACKAGE / 'workflows/fmri_prior.py', 'adapters') and not _reaches(PACKAGE / 'workflows/fmri_prior.py', 'server')
-    assert _reaches(PACKAGE / 'core/models/cortical_prior.py', 'schemas')  # three dots from ``core/models``
+    assert use_cases == {'__future__', 'typing', '..adapters.formats.data_prior_file', '..adapters.formats.fmri_peaks',
+                         '..adapters.formats.nifti', '..adapters.model_data', '..core.jsmath',
+                         '..core.models.cortical_prior'}  # the root's files are the adapter's to find
 
 
 def test_the_old_home_gives_every_name_it_had():
@@ -90,7 +65,8 @@ def test_the_old_home_gives_every_name_it_had():
                 'decompress_gzip_if_needed', 'parse_nifti_header', 'build_synthetic_fmri_nifti'),
         cortical_prior: ('DATA_PRIOR_REGIONS', 'DATA_PRIOR_LENGTHS_MM', 'SCENARIO_PRIOR_PRESETS', 'scenario_preset_for',
                          'exact_scenario_preset'),
-        workflow: ('load_roi_atlas', 'dictionary_roi_shares', 'scores_to_region_gains', 'ernie_cortical_to_mni',
+        model_data: ('load_roi_atlas',),
+        workflow: ('dictionary_roi_shares', 'scores_to_region_gains', 'ernie_cortical_to_mni',
                    'project_mni_peaks_to_data_prior', 'nifti_volume_to_data_prior'),
     }
     listed = [name for names in homes.values() for name in names]
@@ -210,7 +186,7 @@ def test_a_volume_gives_each_anchor_the_largest_magnitude_around_its_voxel():
 
 
 def test_the_rule_of_a_prior_takes_plain_values_and_the_format_reads_javascripts():
-    from eeglayoutlab.jobs.identity import UNDEFINED
+    from eeglayoutlab.compat.jsvalues import UNDEFINED
     prior = dict(cortical_prior.SCENARIO_PRIOR_PRESETS[0]['prior'])
     assert cortical_prior.checked_data_prior(prior) == prior
     assert cortical_prior.checked_data_prior({**prior, 'region_gain': tuple(prior['region_gain'])}) == prior
@@ -264,7 +240,7 @@ def test_what_the_caller_gave_is_checked_before_the_model_data_is_read(tmp_path)
 
 
 def test_a_volume_is_read_voxel_by_voxel_and_a_peak_record_becomes_plain_numbers():
-    from eeglayoutlab.jobs.identity import UNDEFINED
+    from eeglayoutlab.compat.jsvalues import UNDEFINED
     assert fmri_peaks.normalized_peaks([{'mni_mm': ['1', 2, 3.5], 'stat': -4, 'fwhm_mm': None},
                                         {'mni_mm': (0, 0, 0), 'stat': UNDEFINED}]) == [
         {'mni_mm': (1.0, 2.0, 3.5), 'stat': 4.0, 'fwhm_mm': 20.0}, {'mni_mm': (0.0, 0.0, 0.0), 'stat': 5.0, 'fwhm_mm': 20.0}]

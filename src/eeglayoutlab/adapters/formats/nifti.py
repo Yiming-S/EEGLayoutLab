@@ -16,7 +16,7 @@ from typing import Any, Mapping, Sequence
 import zlib
 
 from ...core.jsmath import exp as js_exp, js_number
-from ...jobs.identity import UNDEFINED, js_truthy
+from ...compat.jsvalues import UNDEFINED, js_truthy
 from .fmri_peaks import DEFAULT_FWHM_MM as _DEFAULT_FWHM_MM, _nullish
 
 __all__ = ['NIFTI_DECOMPRESSED_MAX_BYTES', 'NIFTI_DECOMPRESSED_TOO_LARGE', 'NIFTI_GZIP_CORRUPTED', 'NiftiVolume',

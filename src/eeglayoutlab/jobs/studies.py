@@ -39,7 +39,7 @@ from ..schemas.study_options import CASE_STATUSES, NOMINAL_METRICS, STUDY_PROTOC
 from . import annotations
 from .design_result import normalize_design_request
 from .identity import UNDEFINED, JSTypeError, _member, _same, js_truthy, to_number
-from .jssort import array_sort
+from ..compat.jssort import array_sort
 
 __all__ = [
     'STUDY_LIMITS', 'STUDY_PROTOCOLS', 'STUDY_STATUSES', 'CASE_STATUSES', 'TERMINAL_CASE_STATUSES',

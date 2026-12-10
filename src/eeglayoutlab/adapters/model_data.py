@@ -1,0 +1,91 @@
+"""The model data of a scientific root: where it is, how it is read and that it is what the mapping says.
+
+The Ernie-MNI mapping (``data/ernie-mni-mapping.json``), the two scalp buffers it names and checks by digest, and
+the cortical ROI atlas (``models/ernie/source-roi.json``) are files under ``R/webapp/public``. ``public_dir`` finds
+that directory for a root: the one given, else the root in force, which is ``EEG_REPOSITORY_ROOT`` when it is set
+and otherwise the checkout that holds this package or the installed root (``jobs.runtime.repository_root``, with
+Node's path rules). This is the one module of the science side that knows the rule of the root; the science core
+takes what is read here as parsed values (``core.geometry.ernie_surface``, ``core.models.cortical_prior``).
+
+Each file is parsed once per path and kept: the callers compare and keep the returned objects.
+"""
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from typing import Any, Optional
+
+from ..core.geometry.ernie_surface import ErnieMniSurface, unpack_surface
+from ..jobs import nodepath
+from ..jobs.runtime import repository_root
+from ..schemas import jsjson
+
+__all__ = ['public_dir', 'load_mapping', 'load_roi_atlas', 'surface_from_buffers', 'verified_surface']
+
+MAPPING_REL = 'webapp/public/data/ernie-mni-mapping.json'
+_MAPPING_MEMO: dict[str, dict[str, Any]] = {}
+_ATLAS_MEMO: dict[str, dict[str, Any]] = {}
+
+
+def public_dir(root: Optional[str] = None) -> str:
+    """``R/webapp/public`` of the root ``root``, or of the root in force for ``None`` or ``''``; ``ValueError``
+    when there is no such root."""
+    resolved = repository_root(nodepath.resolve(root) if root else None)
+    return nodepath.join(resolved, 'webapp/public')
+
+
+def load_mapping(root: Optional[str] = None) -> dict[str, Any]:
+    """Loads and caches ``R/webapp/public/data/ernie-mni-mapping.json``."""
+    pub = public_dir(root)
+    path = nodepath.join(pub, 'data/ernie-mni-mapping.json')
+    cached = _MAPPING_MEMO.get(path)
+    if cached is not None:
+        return cached
+    data = jsjson.parse(Path(path).read_text(encoding='utf-8'))
+    _MAPPING_MEMO[path] = data
+    return data
+
+
+def load_roi_atlas(root: Optional[str] = None) -> dict[str, Any]:
+    """Loads and caches ``R/webapp/public/models/ernie/source-roi.json``."""
+    resolved = repository_root(nodepath.resolve(root) if root else None)
+    path = nodepath.join(resolved, 'webapp/public/models/ernie/source-roi.json')
+    cached = _ATLAS_MEMO.get(path)
+    if cached is not None:
+        return cached
+    data = jsjson.parse(Path(path).read_text(encoding='utf-8'))
+    _ATLAS_MEMO[path] = data
+    return data
+
+
+def surface_from_buffers(scalp: bytes, mni_buffer: bytes, mapping: Optional[dict[str, Any]] = None) -> ErnieMniSurface:
+    """``surfaceFromBuffers``: the surface of the two buffers by ``mapping``, for ``None`` that of the root in force."""
+    if mapping is None:
+        mapping = load_mapping()
+    return unpack_surface(scalp, mni_buffer, mapping)
+
+
+def verified_surface(
+    scalp: Optional[bytes] = None,
+    mni_buffer: Optional[bytes] = None,
+    *,
+    root: Optional[str] = None,
+) -> ErnieMniSurface:
+    """``verifiedSurface``: checks SHA-256 of both binary buffers against ``ernie-mni-mapping.json``."""
+    mapping = load_mapping(root)
+    if scalp is None or mni_buffer is None:
+        pub = public_dir(root)
+        scalp_file = str(mapping['scalp_buffer']['file']).lstrip('/')
+        mni_file = str(mapping['mni_buffer']['file']).lstrip('/')
+        try:
+            if scalp is None:
+                scalp = Path(nodepath.join(pub, scalp_file)).read_bytes()
+            if mni_buffer is None:
+                mni_buffer = Path(nodepath.join(pub, mni_file)).read_bytes()
+        except OSError as error:
+            raise ValueError('无法读取Ernie–MNI映射数据。') from error
+    scalp_hash = hashlib.sha256(scalp).hexdigest()
+    mni_hash = hashlib.sha256(mni_buffer).hexdigest()
+    if scalp_hash != mapping['scalp_buffer']['sha256'] or mni_hash != mapping['mni_buffer']['sha256']:
+        raise ValueError('Ernie–MNI映射数据校验失败。')
+    return surface_from_buffers(scalp, mni_buffer, mapping)

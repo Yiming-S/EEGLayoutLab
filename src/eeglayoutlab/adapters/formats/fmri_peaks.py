@@ -14,7 +14,7 @@ import re
 from typing import Any, Mapping, Optional, Sequence
 
 from ...core.jsmath import JS_WHITESPACE_RE, js_number
-from ...jobs.identity import UNDEFINED
+from ...compat.jsvalues import UNDEFINED
 from ...schemas import jsjson
 
 __all__ = ['DEFAULT_FWHM_MM', 'parse_fmri_peak_table', 'normalized_peaks']

@@ -6,7 +6,7 @@ from __future__ import annotations
 import math
 from typing import Any, Optional
 
-from ..jobs import jssort
+from ..compat import jssort
 from ..schemas import jsjson
 from . import jsmath
 from .coordinate_source import HEAD_REGISTRATION_LIMIT_MM, HEAD_REGISTRATION_METHOD

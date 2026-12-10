@@ -22,7 +22,7 @@ from ..core.bids import (
 )
 from ..core.channel_subset import SUMMARY_SCHEMA, channel_subsets
 from ..core.design_file import parse_design, validate_design
-from ..core.ernie_mni import verified_surface
+from ..adapters.model_data import verified_surface
 from ..core.montage import export_eeglab_sfp, export_mne_elc, parse_montage_file
 from ..core.pareto import pareto_cli_report
 from ..figures.channel_subset import channel_subset_figure_svg

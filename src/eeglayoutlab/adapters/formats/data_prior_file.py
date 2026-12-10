@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any, Mapping, Optional
 
 from ...core.models.cortical_prior import DATA_PRIOR_REGIONS, checked_data_prior
-from ...jobs.identity import UNDEFINED, js_truthy
+from ...compat.jsvalues import UNDEFINED, js_truthy
 from ...schemas import jsjson
 
 __all__ = ['DATA_PRIOR_SCHEMA', 'normalize_data_prior', 'data_prior_from_file', 'export_scenario_data_prior_json']

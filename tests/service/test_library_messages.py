@@ -34,7 +34,8 @@ from schema_parity_support import FORMATS, body_text, is_divergent, require
 
 require('pydantic')
 
-from eeglayoutlab.jobs import jssort, nodefs  # noqa: E402
+from eeglayoutlab.compat import jssort  # noqa: E402
+from eeglayoutlab.jobs import nodefs  # noqa: E402
 from eeglayoutlab.jobs.design_result import DesignResultError, normalize_design_request  # noqa: E402
 from eeglayoutlab.jobs.identity import UNDEFINED, JSTypeError, _js_string, js_truthy  # noqa: E402
 from eeglayoutlab.jobs.library import Library, _newest_first  # noqa: E402
@@ -436,7 +437,7 @@ def test_received_is_nodes(node):
 def test_array_sort_compares_as_v8(node):
     """``jssort.array_sort`` calls the comparator with V8's arguments in V8's order, gives V8's order (for
     inconsistent comparators too) and rethrows where V8 does."""
-    from eeglayoutlab.jobs import jssort
+    from eeglayoutlab.compat import jssort
 
     spec, out = node
     limit = node_generation()['insertionLimit']

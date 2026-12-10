@@ -38,7 +38,7 @@ from schema_parity_support import require
 
 require('pydantic')
 
-from eeglayoutlab.jobs import jssort  # noqa: E402
+from eeglayoutlab.compat import jssort  # noqa: E402
 from eeglayoutlab.jobs.design_heads import heads  # noqa: E402
 from eeglayoutlab.jobs.editor_records import (  # noqa: E402
     EditorResultError, parents, records, validate_editor_result,

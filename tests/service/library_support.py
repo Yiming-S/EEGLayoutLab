@@ -572,7 +572,7 @@ def run_node(roots: list[dict], scratch: Path) -> dict:
     return json.loads(out_path.read_text(encoding='utf-8'))
 
 
-# Where Node releases differ in what the service reproduces: V8's short-array sort (jobs/jssort) and the Received part
+# Where Node releases differ in what the service reproduces: V8's short-array sort (compat/jssort) and the Received part
 # of ERR_INVALID_ARG_TYPE (reception_records.received).
 GENERATION_PROBE = r"""
 const path = require('node:path');
@@ -607,7 +607,7 @@ def node_generation() -> dict:
 @contextlib.contextmanager
 def sorting_as_node() -> Iterator[None]:
     """Python's sorts (``jssort.INSERTION_LIMIT``) with the running Node's limit, for comparisons with that Node."""
-    from eeglayoutlab.jobs import jssort
+    from eeglayoutlab.compat import jssort
 
     saved = jssort.INSERTION_LIMIT
     jssort.INSERTION_LIMIT = node_generation()['insertionLimit']

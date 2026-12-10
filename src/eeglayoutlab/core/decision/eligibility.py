@@ -11,14 +11,14 @@ The rules of a comparison, apart from its mathematics (``decision.ranking``):
 - the objectives a comparison may name and the items that have a finite value for each of them
   (``chosen_objectives``, ``complete_items``): an item without one is left out, never scored as zero.
 
-Pure Python floats, V8 TimSort (``jobs/jssort.py``) and ``schemas/jsjson`` only, as the interface computes them.
+Pure Python floats, V8 TimSort (``compat/jssort.py``) and ``schemas/jsjson`` only, as the interface computes them.
 """
 from __future__ import annotations
 
 import math
 from typing import Any, Sequence
 
-from ...jobs.jssort import array_sort
+from ...compat.jssort import array_sort
 from ...schemas import jsjson
 
 __all__ = [

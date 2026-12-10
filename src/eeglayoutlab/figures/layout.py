@@ -7,7 +7,7 @@ from typing import Any, Callable, Optional
 
 from ..core import jsmath
 from ..core.design_file import validate_design
-from ..core.ernie_mni import load_mapping
+from ..adapters.model_data import load_mapping
 from ..schemas import jsjson
 
 __all__ = [

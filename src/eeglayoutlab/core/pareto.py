@@ -7,7 +7,7 @@ Three layers. The mathematics (dominance, fronts, row order) is ``core.decision.
 (``robustness_summary_from_block``, ``summary_objectives``, ``run_objectives``) and writes the report
 (``pareto_cli_report``). The names the first two layers define are given here too, as before.
 
-Pure Python floats, V8 TimSort (``jobs/jssort.py``) and ``schemas/jsjson`` only (no ``numpy``, no stdlib ``json``,
+Pure Python floats, V8 TimSort (``compat/jssort.py``) and ``schemas/jsjson`` only (no ``numpy``, no stdlib ``json``,
 no ``pydantic``).
 
 Plan 0005 slice 12 mirrors the objectives ``electrode_count`` and ``dropout_eighth``, ``PARETO_REFERENCE``,

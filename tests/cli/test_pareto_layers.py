@@ -33,8 +33,8 @@ def _imports(path: Path) -> set[str]:
 
 
 def test_the_layers_import_only_what_they_stand_on():
-    assert _imports(CORE / 'decision/ranking.py') == {'__future__', 'typing', '...jobs.jssort'}
-    assert _imports(CORE / 'decision/eligibility.py') == {'__future__', 'math', 'typing', '...jobs.jssort', '...schemas'}
+    assert _imports(CORE / 'decision/ranking.py') == {'__future__', 'typing', '...compat.jssort'}
+    assert _imports(CORE / 'decision/eligibility.py') == {'__future__', 'math', 'typing', '...compat.jssort', '...schemas'}
     assert _imports(CORE / 'decision/analysis.py') == {'__future__', 'typing', '.eligibility', '.ranking'}
     assert _imports(CORE / 'pareto.py') == {'__future__', 'typing', '..schemas', '.decision'}
 

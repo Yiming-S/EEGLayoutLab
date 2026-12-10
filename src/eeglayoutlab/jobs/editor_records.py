@@ -44,7 +44,7 @@ import re
 from typing import Any
 
 from ..schemas import jsjson
-from . import jssort
+from ..compat import jssort
 from .design_result import same
 from .identity import UNDEFINED, JSTypeError, _js_string, _member, _same, js_truthy, request_key
 from .records import RecordStore

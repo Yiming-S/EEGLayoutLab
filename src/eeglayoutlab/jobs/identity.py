@@ -50,6 +50,7 @@ import re
 import sys
 from typing import Any, NamedTuple, Optional
 
+from ..compat.jsvalues import UNDEFINED, js_truthy
 from ..schemas import jsjson
 from . import nodefs, nodepath
 from .fingerprint import runtime_identity
@@ -182,28 +183,6 @@ class DesignContext(NamedTuple):
     identity: dict
     admission: Any
     key: str
-
-
-class _Undefined:
-    """JavaScript ``undefined``: a member that is absent, which is not ``null``."""
-
-    def __repr__(self) -> str:
-        return 'undefined'
-
-
-UNDEFINED = _Undefined()
-
-
-def js_truthy(value: Any) -> bool:
-    """JavaScript truthiness: ``{}`` and ``[]`` are true; only ``undefined``, ``null``, ``false``, ``0``, ``NaN``
-    and ``''`` are false (Python's ``bool({})`` is ``False``)."""
-    if value is None or value is UNDEFINED or value is False:
-        return False
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return value != 0 and not math.isnan(value)
-    if isinstance(value, str):
-        return value != ''
-    return True
 
 
 def _same(a: Any, b: Any) -> bool:

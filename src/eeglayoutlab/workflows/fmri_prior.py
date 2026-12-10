@@ -1,46 +1,31 @@
 """The fMRI and scenario prior from the model data of a root (``webapp/lib/fmri-prior.ts``, use case by use case).
 
-Each function finds the Ernie-MNI mapping and the ROI atlas of a scientific root (``root``; the repository root for
-``None``), reads what it is given with ``eeglayoutlab.adapters.formats``, computes with
+Each function takes the Ernie-MNI mapping and the ROI atlas of a scientific root from
+``eeglayoutlab.adapters.model_data`` (``root``; for ``None`` the root in force, as ``public_dir`` there finds it),
+reads what it is given with
+``eeglayoutlab.adapters.formats``, computes with
 ``eeglayoutlab.core.models.cortical_prior`` and returns the prior with a summary. The order of the checks is the
 interface's: the number of scores, the point, the peaks and the volume are checked before the model data is read;
 the threshold, ``rho``, ``length_mm`` and the floor are read after it, with the result.
 """
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
 from ..adapters.formats.data_prior_file import normalize_data_prior
 from ..adapters.formats.fmri_peaks import normalized_peaks
 from ..adapters.formats.nifti import read_nifti_volume
-from ..core.ernie_mni import load_mapping
+from ..adapters.model_data import load_mapping, load_roi_atlas
 from ..core.jsmath import js_number
 from ..core.models.cortical_prior import (PEAK_ACTIVATION_THRESHOLD, calibration, check_point, check_region_scores,
                                           native_to_mni, noise_condition, project_peaks, project_volume, region_gains)
-from ..jobs import nodepath
-from ..jobs.runtime import repository_root
-from ..schemas import jsjson
 
 __all__ = ['load_roi_atlas', 'dictionary_roi_shares', 'scores_to_region_gains', 'ernie_cortical_to_mni',
            'project_mni_peaks_to_data_prior', 'nifti_volume_to_data_prior']
 
-_ATLAS_MEMO: dict[str, dict[str, Any]] = {}
 # (id(mapping), id(atlas)) -> (mapping, atlas, calibration). Both loaders keep one object per file, so there is one
 # entry per root; the two objects are held and compared, so an id is never taken for another object's.
 _CALIB_MEMO: dict[tuple[int, int], tuple[Any, Any, dict[str, Any]]] = {}
-
-
-def load_roi_atlas(root: Optional[str] = None) -> dict[str, Any]:
-    """Loads and caches ``R/webapp/public/models/ernie/source-roi.json``."""
-    resolved = repository_root(nodepath.resolve(root) if root else None)
-    path = nodepath.join(resolved, 'webapp/public/models/ernie/source-roi.json')
-    cached = _ATLAS_MEMO.get(path)
-    if cached is not None:
-        return cached
-    data = jsjson.parse(Path(path).read_text(encoding='utf-8'))
-    _ATLAS_MEMO[path] = data
-    return data
 
 
 def _calibration_bundle(root: Optional[str] = None) -> dict[str, Any]:

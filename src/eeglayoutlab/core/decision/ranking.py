@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Sequence
 
-from ...jobs.jssort import array_sort
+from ...compat.jssort import array_sort
 
 __all__ = ['TIE', 'dominates', 'pareto_ranks', 'ranked_rows']
 
@@ -59,7 +59,7 @@ def pareto_ranks(points: Sequence[Sequence[float]], directions: Sequence[str]) -
 
 def ranked_rows(items: Sequence[Any], points: Sequence[Sequence[float]], directions: Sequence[str]) -> list[dict[str, Any]]:
     """One row ``{item, values, rank, dominated_by}`` per point, by rank and within a rank by the first objective,
-    best first. The sort is V8's (``jobs/jssort.py``), so rows that tie keep the order they came in."""
+    best first. The sort is V8's (``compat/jssort.py``), so rows that tie keep the order they came in."""
     ranks_info = pareto_ranks(points, directions)
     ranks = ranks_info['rank']
     dom_by = ranks_info['dominatedBy']

@@ -72,7 +72,8 @@ from typing import Any, Callable, Mapping, Optional
 
 from ..schemas import jsjson
 from ..schemas.layout_key import layout_key as _key_of
-from . import jssort, library_index, nodefs, nodepath
+from ..compat import jssort
+from . import library_index, nodefs, nodepath
 from .annotations import ElectrodeAnnotations
 from .design_result import _distinct
 from .head_search import is_head_search, is_shared_search, uses_head_models

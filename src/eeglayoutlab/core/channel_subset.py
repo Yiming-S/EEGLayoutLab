@@ -10,7 +10,7 @@ import math
 import re
 from typing import Any, Callable, Optional, Sequence
 
-from ..jobs.jssort import array_sort
+from ..compat.jssort import array_sort
 from ..schemas import jsjson
 from . import jsmath
 

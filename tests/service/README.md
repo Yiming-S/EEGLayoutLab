@@ -183,7 +183,7 @@ with one thread-pool worker and a queue directory that is only resolved, never c
 - `test_library_messages.py`: Node's messages and orders the library reproduces, against Node (inline
   `MESSAGES_DRIVER`): `normalizeDesignRequest`'s refusals over the design-evaluation corpus and requests that
   reach each check, `util.inspect` and the NUL-path message, the `Received` part of `ERR_INVALID_ARG_TYPE`, every
-  comparison of V8's `Array.prototype.sort` (`jobs/jssort`), Object.prototype members as family names and `idFor`
+  comparison of V8's `Array.prototype.sort` (`compat/jssort`), Object.prototype members as family names and `idFor`
   of lone surrogates; then end to end through `LIBRARY_DRIVER` on roots with refused stored requests, broken
   strict-area pointers, these identifiers, and `finished_at` values that are not strings at several positions of
   lists of 3 to 12 records. Where Node releases differ, `library_support.node_generation` measures the running
