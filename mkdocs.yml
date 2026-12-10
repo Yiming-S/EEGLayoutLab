@@ -90,6 +90,7 @@ nav:
       - "0001: Own surface projection": docs/design/0001-own-projection.md
       - "0001: Phase 2 plan": docs/design/0001-phase-2-plan.md
       - "0001: Phase 3 plan": docs/design/0001-phase-3-plan.md
+      - "0001: Phase 4 plan": docs/design/0001-phase-4-plan.md
       - "0002: Installed scientific root": docs/design/0002-installed-scientific-root.md
       - "0003: Identity change at 1.0": docs/design/0003-identity-at-1.0.md
       - "0004: Structure of the interface": docs/design/0004-interface-structure.md

@@ -1,0 +1,165 @@
+# 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
+
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slice 0 done
+- **Date:** 2026-12-10
+- **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
+
+## Context
+
+0.3.0 holds two Python packages and two services. `src/compact_eeg` (46 modules, 14,395 lines) is the science and its workers; `src/eeglayoutlab` is the service, the command line and, since December, the sorted layers (`compat`, `core`, `adapters`, `workflows`). The frozen Node host (`webapp/server`, 44 files) is kept only as the reference that the Python service is compared with.
+
+Four things are left of the restructuring, and each of them edits a file that is hashed into cache keys:
+
+1. `compact_eeg` moves into `eeglayoutlab`, and the identity rules become one rule per kind of input (0003).
+2. The thread and process settings leave `workflows/design_evaluation.py`, which sets four thread variables and `sys.dont_write_bytecode` when it is imported; only then can there be a public Python API (`eeglayoutlab/api.py`).
+3. The internal science types.
+4. The metric and simulation modules are grouped by what they do.
+
+Decided on 2026-12-10: they are done together, so that every key changes once. That is the 1.0 identity change of 0003, and 0003 places it "in phase 4, after the Node host is removed". This plan is therefore phase 4 of 0001 and the whole of 0003, in slices that each leave `main` passing.
+
+## What exists (facts behind the slices)
+
+- **Keys.** Every key is `sha256(stringify({request, identity}))`. The identities hash hand-kept lists of repository paths (`DESIGN_WORKFLOW` 14 files, `DESIGN_CODE_FILES` 9, `RADIUS_WORKER_CODE` 23, the head, joint, reception and prior lists), pointer files, and for design, editor and reception v2 the absolute path of the native interpreter. Reception v2 hashes an object that holds the absolute prefix and the path of every hashed file. Records are in `R/results/v2/<kind>_jobs`.
+- **Workers.** The service runs `python -u R/scripts/<name>.py` with `cwd=R`. Nineteen scripts put `R/src` on the import path themselves; five replace themselves with a `compact_eeg` module in `sys.modules`. Fourteen scripts are hashed into keys. The package hashes its own paths in six modules, and `workflows/paths.py` finds the root by its own position.
+- **Installed form.** The conda build installs `eeglayoutlab` alone and copies `src/compact_eeg`, `scripts`, `configs` and `examples` into `share/eeglayoutlab/root`.
+- **Node.** Seventeen Python test files are named as comparisons with the Node host (`NODE_COMPARISONS`), and more hold single comparisons or key snapshots made under its rules (`frozen_node_rules`); `checks.yml` and the push gate run them and 101 `node:test` scripts, and `data.yml` runs the key comparison on real data. `tests/cli/parity` compares the Python mirrors with the interface's TypeScript, not with the host, and stays.
+- **Guards of today's identity.** `tests/test_code_closure.py`, `tests/service/identity_inputs.json` (77 files), `PREVIOUS_SEARCH`, key snapshots in the head-search and personal-head tests.
+- **The move in numbers.** About 165 import lines and 29 dotted strings in tests, 216 path strings in 42 test files, 50 import lines in scripts, 34 inside the package, and path strings on about 26 lines of `src/eeglayoutlab` and 49 of the webapp outside the host.
+- **Data packages.** All 15 declare `accepts_code >=0.2.0,<1.0.0`; the store and the installer enforce it.
+
+## Rules for every slice
+
+1. **Same numbers.** A slice that touches code a worker runs repeats the request suite of slice 0 and compares with its baseline bit for bit, on this Mac. A slice says in its result what it could not compare.
+2. **One thing at a time.** A slice moves files or changes behaviour, not both. Moved definitions are compared with their old text; every top-level statement of an old module is found in the new ones.
+3. **Old import paths are run before and after** where they still exist, on the same inputs, including absent and damaged inputs.
+4. **`main` passes after every slice:** the push gate, then one independent review, its findings reproduced and fixed, then a local commit. Nothing is pushed without the maintainer's word.
+5. **Keys.** Until slice 14 the identity schemas keep their names and key values change as files change; no release is made in between. Slice 14 changes every schema to `/2` once.
+6. **The plan is the record.** Each slice ends with "Result: done on …", what was checked and what was left open.
+
+## Slices
+
+| # | Stage | Slice | Usable afterwards | Size |
+| --- | --- | --- | --- | --- |
+| 0 | — | The last 0.x: request suite and baseline | Every later slice can prove the numbers are unchanged | medium |
+| 1 | A | What the Node comparison proved, kept without Node | Response bytes and messages stay pinned by files in the repository | large |
+| 2 | A | The Node host and its tests leave | One service implementation; CI needs Node only for the interface | large |
+| 3 | B | Workers as modules | `python -m eeglayoutlab.workers.<name>`; thread and process settings in the worker entries only | large |
+| 4 | B | Importing the science changes nothing in the process | `design_evaluation` and the reception provider set no variable at import or call | medium |
+| 5 | C | Code identity from the import closure | No hand-kept file list; a module added to a worker enters its key by itself | large |
+| 6 | D | The science moves: metrics, geometry, search, evaluation, simulation | `eeglayoutlab.core.*` holds the numbers; `compact_eeg` holds use cases and model data only | large |
+| 7 | D | The use cases and the model data move | No `compact_eeg`; `eeglayoutlab.workflows`, `forward`, `adapters` | large |
+| 8 | D | The internal types, where values cross a layer | A layout, a forward input, a search outcome and an evaluation result have one meaning each | medium |
+| 9 | E | Data identity by package content | A key names the packages a request uses by their content digest; no pointer file in a key | large |
+| 10 | E | Runtime identity, the platform, no absolute path | The same key in a checkout and in an installation, at any path | large |
+| 11 | E | Records and caches in the data directory | `<data dir>/results/<kind>/<key>`; references by `{kind, key, sha256}` | large |
+| 12 | E | 0.x records, read only | Old results are listed as 0.x and are never a cache hit | medium |
+| 13 | E | No scientific root for users | Nothing under `share/eeglayoutlab/root`; configurations and model inputs are package data | medium |
+| 14 | E | Every identity schema to `/2`, and the key matrix | The keys of 1.0; a test for each thing that must and must not change a key | medium |
+| 15 | F | The public Python API | `eeglayoutlab.api`: the use cases that run in the caller's process, with no effect on it | medium |
+| 16 | F | Documentation, release notes, version 1.0.0 | A release candidate | medium |
+
+### Slice 0 — the last 0.x: request suite and baseline
+
+- The suite existed for the most part: `tests/regression/k64_baseline.py` (plan 0005, slice 0) runs 111 cases through the command line and the root's workers as the service runs them, on a scratch clone of a scientific root: 12 searches, 34 evaluations (noise models, a conductivity scenario, another head, position offsets, robustness), 20 electrode edits and 45 signal simulations (v1 and v2). It compares within a relative 1e-12.
+- `tests/regression/phase4_baseline.py` runs those cases and seven more, the request kinds that file lacks: the field objective; two decimal minimum spacings on either side of a layout's own (7.2 and 7.4 mm, where the 4 mm search leaves 7.28 mm: rounded to a whole millimetre in either direction, one of them would give the other's layout); a search on another head; a joint search over two heads, with the numbers of each head; and a data prior in a search and in an evaluation. It compares with tolerance 0.
+- `tests/regression/phase4-baseline.json` keeps the scores of the tree at 0.3.0 before any worker changes, and the two input files the new cases use; keys, code digests and timings are not in it.
+- `tests/regression/test_phase4_baseline.py`: the file checks always run (every case as defined, tolerance 0, and the 111 shared cases equal to `k64-baseline.json` bit for bit); the rerun needs `EEG_REGRESSION_ROOT`, the native runtime and macOS arm64.
+
+**Result: done on macOS, 2026-12-10.**
+
+- The 111 recorded cases pass on the tree of today (3 min 50 s), and their numbers are the recorded ones bit for bit, not only within 1e-12. They were recorded from 2026-11-28 to 2026-11-30 (the file names version 0.2.0): the restructuring of December changed no number in a search, an evaluation, an edit or a simulation.
+- The cases were captured and run again in full, bit for bit. Each time a case was replaced after review, the capture was repeated and the unchanged cases kept their bits (115 of 115 the last time); the new cases were run again and matched (8 of 8 with the search they evaluate).
+- A full run takes about five minutes.
+- Review fixes: the first decimal-spacing case (7.75 mm) gave the layout of the 8 mm case and so showed nothing, replaced by the two above; the joint search recorded its summary only, now each head; the input files are recorded; the rerun is marked for the native runtime and macOS arm64. In this plan: decision F8 (the range is in the manifests), what 0003 requires and three slices did not say (slices 3, 9, 13, 14), and five wrong counts.
+- Left open:
+  - Linux (decision F6): no file was captured there. The baseline is bit for bit on macOS arm64 with the bundled runtime only.
+  - Not in the suite yet: the examples compared exactly and a study as a whole (both before slice 3 changes a worker); a personal head; a search that proves no layout exists.
+  - The scratch clone is the author's (`artifacts/`, not in the repository); another machine needs its own clone with the heads.
+
+### Slice 1 — what the Node comparison proved, kept without Node
+
+- For each test that compares with the host: response bytes and messages that do not depend on a key are written to files generated once, with Node, at this commit; the test then compares with the file. Tests that compare keys or identities are listed for deletion in slice 2, with what each one guarded.
+- `tests/cli/parity` is not touched.
+
+### Slice 2 — the Node host and its tests leave
+
+- Removed: `webapp/server`, the host's command line and example runner, `tests/service/parity`, `frozen_node_rules`, `NODE_COMPARISONS`, the `node:test` scripts that test the host, their CI steps and gate steps. `node-host-freeze` keeps the host.
+- The Python rules that exist only to equal Node (0001 phase 2, B1–B25) are listed; none is changed here.
+- Documentation: architecture, contributing, changelog.
+
+### Slice 3 — workers as modules
+
+- `eeglayoutlab/workers/<name>.py` for each worker the service starts: arguments, the stdin and stdout protocol, the thread variables and `sys.dont_write_bytecode`, set before anything numerical is imported, with the values of today (1 or 2 threads per worker).
+- The service starts `python -m eeglayoutlab.workers.<name>`; the five self-replacing scripts and the worker scripts leave `scripts/`, which keeps the maintainer tools.
+- Before a worker changes, the suite of slice 0 gains what 0003 section 7 names and it lacks: the examples, compared exactly and not within their 1e-6, and one study as a whole.
+- Rule 1 for every worker. Where a worker sets the variables after numpy is loaded today (personal head, data prior inside a radius search), the entry sets them at the equivalent point and the result names the comparison that shows it.
+
+### Slice 4 — importing the science changes nothing in the process
+
+- The import-time and call-time settings leave `workflows/design_evaluation.py` and `reception_forward_provider.py`; scoped `threadpool_limits` blocks stay.
+- A test imports every science module in a fresh process and compares the environment and `sys` flags before and after.
+
+### Slice 5 — code identity from the import closure
+
+- 0003 section 1: per worker, `{module name: sha256}` of the modules of this project that its entry imports, computed at build time into a manifest shipped with the package; a test compares the manifest with the computed closure.
+- The hand-kept lists, `identity_inputs.json`, the paths the package hashes of itself and the first-form closure test leave. `PREVIOUS_SEARCH` leaves with them (0003 decision 4: no reuse of 0.x results).
+
+### Slices 6 and 7 — the move
+
+- By what a module does (0003 section 6, "Where the modules go"): metrics, noise, scoring and the LMMSE kernels to `core/metrics` and `core/evaluation`; surfaces, packing, domains to `core/geometry`; the search to `core/search`; the pure parts of the reception simulation to `core/simulation`; the use cases to `workflows`; bank, scalp-node table, head packages, the forward caches and FEM to `forward`; recordings to `adapters` and `core/recordings`.
+- Slice 6 moves what is numbers in, numbers out; slice 7 the rest, the tests' imports, the interface's check scripts, the packaging and `workflows/paths.py`.
+- Modules that mix kinds (`design_evaluation`, `source_reception*`, `head_package`, `data_prior`) are split at their functions, as the fMRI prior and the coordinates were.
+- The ten old homes in `eeglayoutlab/core` leave in slice 7. There is no `compact_eeg` package afterwards (decision F9).
+
+### Slice 8 — the internal types
+
+- Only where a value crosses from a use case into the core or back and its meaning is carried by position or by a dictionary key today: the layout with its electrode identity and frame, the forward input with its row and column order and reference, the search outcome with its stop reason, the evaluation result with the status of each number. Small dataclasses or protocols in `core/types.py`; no request model is copied.
+
+### Slices 9 to 14 — the identity of 1.0
+
+- 0003 sections 2 to 5 and 7, one section a slice, in the order of the table. Slice 9 reads the data from the installed packages themselves, without a composed root (0003 section 5), since a key then names packages. Slice 12 is the read-only reader of 0.x records and their place in the library. Slice 13 gives the configurations and the model inputs of `webapp/public` that workers read a place in the package (a gap 0003 leaves, decision F13); they enter a worker's code identity as its declared data files, by the rule 0003 section 1 gives for an extension's.
+- Slice 14: every identity schema to `/2`, and the result and record formats that hold an identity or a reference to a record to their next version. The key matrix of 0003 section 7 as tests. Equal keys when only the install path, the checkout or installed form, an unrelated package or a data version label varies; other keys for one byte of a module in the closure, one byte of a data file, a numerical distribution's version or build, the thread count, the platform.
+
+### Slice 15 — the public Python API
+
+- `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.
+
+### Slice 16 — documentation, release notes, version 1.0.0
+
+- The request suite of slice 0 on the final tree; the release notes of 0003 section 7; the data packages (decision F8); the recipe; the version. The result is a release candidate. The release itself is the maintainer's, and so is whether 1.0.0 waits for the plugin API (decision F10).
+
+## Decisions
+
+| # | Question | Recommended default | Reason |
+| --- | --- | --- | --- |
+| F1 | Does the Node host leave first? | Yes, slices 1 and 2 | 0003 section 7; every key comparison with it fails the moment an identity changes |
+| F2 | What pins response bytes after Node? | Files generated with Node at the last commit that has it | The behaviour stays pinned; the oracle is recorded, not kept running |
+| F3 | Is all of 0003 in this plan, or the move alone? | All of it | Otherwise keys change again for data, runtime and paths |
+| F4 | Where is the work done? | On `main`, one local commit a slice, pushed when the maintainer says | No extra branches; key values change between slices, so the author's own cache is recomputed until slice 12 reads the old records |
+| F5 | Other tools editing `main` during slices 6 and 7? | A freeze for those two slices | They rewrite the imports of almost every file |
+| F6 | The Linux half of "same numbers"? | A CI job on the data tier for what its data allows; the full suite on Linux before the release | The Linux test machine is not available now |
+| F7 | The distribution's name | `eeglayoutlab` from 1.0 | No `compact_eeg` package is left to name it after |
+| F8 | `accepts_code` of the data packages | New manifests for the 15 packages with `>=0.2.0,<2.0.0`, their contents and content digests unchanged, and the index that names them; issued with the release | The range is in each package's manifest, which the index pins by digest and the store enforces, so the index alone cannot widen it. Until slice 16 the version stays 0.x and the packages of today install |
+| F9 | A `compact_eeg` package that forwards imports? | None, and the old homes in `core` leave too | 0003: one move, one release |
+| F10 | The plugin API of phase 4 | Not in this plan, which ends at a release candidate | 0003 wants the identity change before it is published; 0001 lists it in phase 4 and in its exit, so whether 1.0.0 is released before it is decided at slice 16 |
+| F11 | Review | One independent round a slice, findings reproduced before they are fixed | As in plan 0005 |
+| F12 | Where records go | The data directory of the package store | 0003 decision 3 |
+| F13 | Configurations and `webapp/public` model inputs once R is gone | Package data of `eeglayoutlab`, read by `adapters/model_data.py` | 0003 does not place them |
+
+## Cost
+
+Seventeen slices, nine of them large. Each is a working session of its own with real-data runs; the two move slices and the Node slices are the longest.
+
+## Not in this plan
+
+- The plugin API and extension options (0004).
+- The server edition; publication on PyPI.
+- Any change of a metric, a search or a result. A slice that would need one stops and says so.
+
+## Risks
+
+- **The thread settings.** Some workers set them after numpy is loaded. Whether that reaches Accelerate on macOS or a late OpenMP start is not known; slice 3 measures it instead of assuming.
+- **Linux.** Until F6 is met, "same numbers" is shown on macOS only.
+- **The oracle.** After slice 2 nothing recomputes what Node gave; slice 1 must record enough.
+- **Size of the move.** About 540 lines of imports and paths; rule 2 and the request suite are the check.
+- **The author's records.** From slice 3 to slice 12 the cache of the working installation is recomputed slice by slice.
