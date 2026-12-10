@@ -157,7 +157,7 @@ def test_every_module_gives_the_names_it_lists():
 def test_the_sorted_parts_take_no_root():
     """Where a module has been sorted, no function takes a scientific root and no format finds the model data: the
     root belongs to the use cases and to ``adapters/model_data.py``."""
-    sorted_parts = ('compat', 'core/decision', 'core/geometry', 'core/models', 'adapters/formats')
+    sorted_parts = ('compat', 'core/decision', 'core/geometry', 'core/models', 'core/recordings', 'adapters/formats')
     read = dict.fromkeys(sorted_parts, 0)
     for part in sorted_parts:
         for path in sorted((PACKAGE / part).rglob('*.py')):
@@ -176,12 +176,14 @@ def test_an_old_home_only_gives_names_and_is_reached_by_the_modules_named_here()
     import it are these. A module of ``core`` that newly reaches a loader through one fails here."""
     from eeglayoutlab.core import (bids, design_file, fmri_prior, geometry_ranking, hardware_sizing, head_personalization,
                                    head_registration, montage)
+    from eeglayoutlab.core import channel_subset as old_channel_subset
     old_homes = {
         'eeglayoutlab.core.ernie_mni': (ernie_mni, {'MAPPING_REL'}, set()),  # no module loads the mapping through it
         'eeglayoutlab.core.geometry_ranking': (geometry_ranking, {'MAX_ELECTRODES', 'MIN_ELECTRODES'}, set()),
         'eeglayoutlab.core.hardware_sizing': (hardware_sizing, {'Point3'}, set()),
         'eeglayoutlab.core.head_personalization': (head_personalization, {'Point3'}, set()),
         'eeglayoutlab.core.fmri_prior': (fmri_prior, set(), set()),
+        'eeglayoutlab.core.channel_subset': (old_channel_subset, set(), set()),
         'eeglayoutlab.core.bids': (bids, {'COORDINATE_DESCRIPTION', 'HEAD_COLUMNS', 'MNI_DESCRIPTION', 'PAIR_ERROR'}, set()),
         'eeglayoutlab.core.design_file': (design_file, {'ELECTRODES', 'MIN_ELECTRODES', 'MIN_REGION_ELECTRODES'}, set()),
         'eeglayoutlab.core.head_registration': (head_registration, {'MAX_ITERATIONS', 'TOLERANCE_MM'}, set()),
@@ -203,9 +205,9 @@ def test_an_old_home_only_gives_names_and_is_reached_by_the_modules_named_here()
 
 
 def test_the_sort_has_one_module_and_one_limit(monkeypatch):
-    from eeglayoutlab.core import channel_subset
     from eeglayoutlab.core.decision import eligibility, ranking
     from eeglayoutlab.core.geometry import registration
+    from eeglayoutlab.core.recordings import channel_subset
     from eeglayoutlab.jobs import editor_records, studies
     assert importlib.util.find_spec('eeglayoutlab.jobs.jssort') is None  # no second module to set a limit on
     assert editor_records.jssort is jssort and registration.jssort is jssort

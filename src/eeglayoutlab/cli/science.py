@@ -20,7 +20,7 @@ from ..adapters.formats.bids_electrodes import (
     REGION_DESCRIPTION, SPARSE_REGION_DESCRIPTION, bids_needs_mni_surface, export_mni_bids_electrodes,
 )
 from ..adapters.formats.design_file import parse_design
-from ..core.channel_subset import SUMMARY_SCHEMA, channel_subsets
+from ..core.recordings.channel_subset import SUMMARY_SCHEMA, channel_subsets
 from ..core.geometry.electrode_design import validate_design
 from ..adapters.model_data import verified_surface
 from ..workflows.coordinates import (
