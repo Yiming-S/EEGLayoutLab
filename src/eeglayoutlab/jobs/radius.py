@@ -53,7 +53,10 @@ as that version had it, with its search-module digest, the earlier digests of th
 the modules that were part of the search module then) that is a valid, uncut, successful result of that version,
 under its own key, bytes, layout id and provenance; it is never rewritten. That holds only while the running search
 module and the modules that left it are exactly this tree's (``PREVIOUS_SEARCH['current_sha256']`` and the digests
-of ``added_code``). A previous record without a layout (a proof of 9 that a
+of ``added_code``). Since 12 the search is a module of its own, so the entry that will keep 12's records readable
+names that version by its search module's digest (``named_by``) and lists the files changed since with their
+digests of then (``code``); the comment at ``PREVIOUS_SEARCH`` says what to add when the search version next
+changes, and what cannot be kept. A previous record without a layout (a proof of 9 that a
 deadline passed in its last stretch included), cut by the time limit or failing the record checks never answers, and
 the request is computed under the current key. The search's lookup and submission, the queue
 (``kinds.local_compute_adapter``), sweeps and the library's ``compatible`` (``record_is_current``) use this one rule.
@@ -102,7 +105,8 @@ __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusRes
            'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_HIGH_RSS_BYTES',
            'SERVE_PRESSURE_MEMORY_BYTES', 'HIGH_WATER_IDLE_SECONDS', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT',
            'SEARCH_IDLE_SECONDS', 'SERVE_WATCH_SECONDS', 'HEAD_WORKER_SCRIPT', 'DEADLINE_MESSAGE', 'deadline_flagged',
-           'worker_input', 'job_timeout', 'SEARCH_CODE', 'PREVIOUS_SEARCH', 'previous_success', 'previous_version']
+           'worker_input', 'job_timeout', 'SEARCH_CODE', 'SEARCH_MODULE', 'PREVIOUS_SEARCH', 'previous_success',
+           'previous_version']
 
 RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
 RADIUS_THREADS = 2
@@ -112,9 +116,11 @@ CODE_FILES = ('scripts/run_local_radius_compute.py', 'configs/single_head_optimi
 _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
 # The file whose digest names a search version of 8 to 11 in a record's provenance and in its code identity: it held
 # the whole search then. It keeps the request rules now and the search is one of ``added_code``, so an edit to the
-# search no longer changes this digest: a search version after 12 that is to stay readable needs its own entry here,
-# named by the digest of compact_eeg/search/local_radius.py.
+# search no longer changes this digest. A version from 12 on is named by the file that holds its search (an entry's
+# ``named_by``, SEARCH_MODULE for 12).
 SEARCH_CODE = 'src/compact_eeg/local_radius_compute.py'
+# The module that holds the search since version 12 (compact_eeg.search.local_radius).
+SEARCH_MODULE = 'src/compact_eeg/search/local_radius.py'
 # These versions used the same single-head searches at the supported spacings.
 # The old code hashes allow unchanged requests to reuse their verified records. ``added_code`` lists the worker's
 # modules that no previous version had: the domain, the scoring-capability rules, the search itself and the
@@ -122,6 +128,35 @@ SEARCH_CODE = 'src/compact_eeg/local_radius_compute.py'
 # them (and the workflow package
 # only where a data prior or a head search adds it, after the worker's code). Each is named with its digest in this
 # tree: like the search module they came from, an edit to one of them ends the reuse of the previous versions' records.
+#
+# An entry of ``versions`` is one of two kinds. Versions 8 to 11 are named by SEARCH_CODE's digest of then
+# (``sha256``); their identity is this tree's without ``added_code`` and with the earlier digests of ``base_code`` and
+# ``head_code``. A version whose search is a module of its own has
+#   ``named_by``  the file whose digest of then is its ``sha256``, in a record's provenance and in its identity;
+#   ``code``      {path: (this tree's digest, the version's)} for every other file of an identity, of any kind of
+#                 request (the worker's modules, the data-prior files, the head and the joint workflow), that has
+#                 changed since. The first digest pins the entry to this tree: if the file is not exactly that here,
+#                 the entry answers nothing, as with ``added_code``;
+#   ``without``   the files of an identity that the version did not have (added to the lists since).
+# Its identity is this tree's with those digests put back and those files left out, each file in its place.
+# ``supports_field`` and ``supports_shared`` say whether the version had the field objective and the joint search.
+#
+# When the search version changes after 12:
+# 1. Give the pins this tree's new digests: ``added_code``, ``current_sha256``, the first digest of each
+#    ``base_code`` and ``head_code`` pair; add a ``base_code`` pair for each file of the identities of 8 to 11 that
+#    changed (else those versions stop being read).
+# 2. Add, before the others,
+#        {'algorithm_version': 'strict-radius-local/12-shared-spacing', 'named_by': SEARCH_MODULE,
+#         'sha256': <the digest of SEARCH_MODULE in the last tree of version 12>,
+#         'code': {<each other identity file changed since that tree>: (<its digest now>, <its digest in that tree>)},
+#         'without': (<each file added to the identity lists since>),
+#         'supports_field': True, 'supports_shared': True}
+#    It reads the records of that last tree only. A file taken off the identity lists or renamed since cannot be put
+#    back: version 12's records then stop being read and are computed again, which the changelog must say.
+# 3. At every later change, bring the first digest of each pair of every such entry up to date and add the files
+#    changed since; add the new version to ``integrity.MASK_CHECKED_VERSIONS``.
+# 4. Compare the keys on a real root: the keys this tree gives the previous versions must be the keys those versions
+#    gave (tests/service/test_radius_previous_version.py rebuilds them on a small root for each kind of request).
 PREVIOUS_SEARCH = {
     'added_code': {
         'src/compact_eeg/geometry/__init__.py':
@@ -167,7 +202,7 @@ def previous_version(result: Any, previous: Optional[Mapping] = None) -> Optiona
     """The search-module digest of the supported previous version (``previous['versions']``) of which ``result`` (a
     record's, ``read_cache`` checked) is a successful search, else ``None``: status ``completed``, not cut by the time
     limit, ``provenance.algorithm_version`` that version's and the search module's digest in ``provenance.code_sha256``
-    its ``sha256``."""
+    its ``sha256``. The search module is the version's ``named_by``, SEARCH_CODE for the versions that have none."""
     previous = PREVIOUS_SEARCH if previous is None else previous
     provenance = result.get('provenance') if isinstance(result, dict) else None
     sources = provenance.get('code_sha256') if isinstance(provenance, dict) else None
@@ -175,7 +210,7 @@ def previous_version(result: Any, previous: Optional[Mapping] = None) -> Optiona
         return None
     for version in previous['versions']:
         if (provenance.get('algorithm_version') == version['algorithm_version']
-                and sources.get(SEARCH_CODE) == version['sha256']):
+                and sources.get(version.get('named_by', SEARCH_CODE)) == version['sha256']):
             return version['sha256']
     return None
 
@@ -397,12 +432,16 @@ class RadiusCache:
         since (``base_code``, ``head_code``) put back; all else (the other code, threads, runtime, head) is the
         running service's. Empty unless the running search module's digest is exactly
         ``previous_search['current_sha256']`` and the modules that left it (``added_code``) and the files changed
-        since (``base_code``) have exactly the digests named there. Joint search has no previous version."""
-        if is_shared_search(request):
+        since (``base_code``) have exactly the digests named there. A version with ``named_by`` (its search a module
+        of its own) has ``_named_version_identity``'s, and answers only while the files it lists are this tree's. A
+        joint search is answered only by a version that had it (``supports_shared``), a field objective only by one
+        with ``supports_field``."""
+        previous = self.previous_search
+        shared = is_shared_search(request)
+        if shared and not any(version.get('supports_shared') for version in (previous or {}).get('versions', ())):
             return []
         if code is None:
             code = self.get_identity()
-        previous = self.previous_search
         if previous is None or not _same(code.get(SEARCH_CODE, UNDEFINED), previous['current_sha256']):
             return []
         base_code = previous.get('base_code', {})
@@ -419,6 +458,13 @@ class RadiusCache:
         for version in previous['versions']:
             if field_only and not version.get('supports_field'):
                 continue
+            if shared and not version.get('supports_shared'):
+                continue
+            if 'named_by' in version:
+                answer = self._named_version_identity(request, code, version)
+                if answer is not None:
+                    compatible.append((version, answer))
+                continue
             identity, key = self.identity_for(request, {**base, SEARCH_CODE: version['sha256']})
             if head_code:
                 if any(identity['code'].get(path) != new for path, (new, _) in head_code.items()):
@@ -427,6 +473,32 @@ class RadiusCache:
                 key = request_key(request, identity)
             compatible.append((version, (identity, key)))
         return compatible
+
+    def _named_version_identity(self, request: Any, code: dict, version: Mapping) -> Optional[tuple[dict, str]]:
+        """The identity and key a version with ``named_by`` gave ``request``: this tree's, with the version's digest
+        of its search module and of the files changed since (``code``: path to this tree's digest and the
+        version's) put back and the files it did not have (``without``) left out, every other file in its place.
+        ``None`` when a file of ``code`` that this request's identity has is not this tree's pinned digest. Files of
+        the code table are replaced there; the files an identity takes from the tree (data prior, head and joint
+        workflow) after it is built, so a file is never given to a request that does not have it."""
+        pinned = version.get('code', {})
+        absent = version.get('without', ())
+        if any(code[path] != now for path, (now, _) in pinned.items() if path in code):
+            return None
+        then = {version['named_by']: version['sha256'], **{path: old for path, (_, old) in pinned.items()}}
+        table = {path: then.get(path, digest) for path, digest in code.items() if path not in absent}
+        identity, key = self.identity_for(request, table)
+        files = identity['code']
+        from_tree = {path: pair for path, pair in pinned.items() if path not in code and path in files}
+        if any(files[path] != now for path, (now, _) in from_tree.items()):
+            return None
+        if from_tree or any(path in files for path in absent) or (version['named_by'] not in code
+                                                                 and version['named_by'] in files):
+            late = {**{path: old for path, (_, old) in from_tree.items()}, version['named_by']: version['sha256']}
+            identity['code'] = {path: late.get(path, digest) if path not in table else digest
+                                for path, digest in files.items() if path not in absent}
+            key = request_key(request, identity)
+        return identity, key
 
     def _stored_choice(self, request: Any, current: tuple[dict, str],
                        previous: list[tuple[Mapping, tuple[dict, str]]],

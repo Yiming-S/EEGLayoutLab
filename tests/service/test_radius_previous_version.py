@@ -218,6 +218,171 @@ def test_a_previous_identity_leaves_out_the_modules_no_previous_version_had(tmp_
     run(scenario())
 
 
+def _digest(root, path: str) -> str:
+    return hashlib.sha256((Path(root) / path).read_bytes()).hexdigest()
+
+
+def test_a_version_named_by_its_own_search_module_is_read_after_the_search_changes(tmp_path):
+    """The rule for the version after 12. Since 12 the search is a module of its own, so the next change of the
+    search leaves the digest that named 8 to 11 (``SEARCH_CODE``) as it is. An entry with ``named_by`` names such a
+    version by its search module's digest of then, lists the other identity files changed since with this tree's
+    digest and the version's (``code``) and the files added since (``without``). The identity it rebuilds is the one
+    of then, file for file and in its order, for a plain request and for one with a data prior; a file of another
+    kind of request in the entry disturbs neither. A record of the version is read under its own key, without a
+    worker, with its bytes. An entry that leaves out a changed or an added file gives another key; a listed file
+    edited again ends the entry's answers for the requests that have it."""
+    from eeglayoutlab.jobs.identity import DATA_PRIOR_FILES
+    from eeglayoutlab.jobs.radius import SEARCH_MODULE
+
+    from .library_support import RADIUS_REQUESTS
+
+    scoring, prior_file = 'src/compact_eeg/scoring.py', DATA_PRIOR_FILES[0]
+    head_file, added = 'src/compact_eeg/workflows/head_search.py', 'src/compact_eeg/a_later_module.py'
+
+    async def scenario():
+        spawner = Spawner()
+        jobs, provenance = compat_jobs(tmp_path, spawner)
+        requests = {'plain': submitted_request(REQUEST), 'prior': submitted_request(RADIUS_REQUESTS['prior'])}
+        then = code_identity(str(tmp_path))
+        before = {name: jobs.identity_for(request) for name, request in requests.items()}
+        assert prior_file in before['prior'][0]['code'] and prior_file not in then  # a file the identity takes from the tree
+        assert prior_file not in before['plain'][0]['code']
+        prior_then = _digest(tmp_path, prior_file)
+        canonical = normalize_request(REQUEST)
+        file = write_cache(tmp_path, before['plain'][1], canonical, radius_result(canonical, provenance), FINISHED)
+        bytes_then = file.read_bytes()
+        stored = jsjson.parse(bytes_then.decode())['result']
+        assert stored['provenance']['algorithm_version'] == CURRENT_VERSION
+        assert stored['provenance']['code_sha256'][SEARCH_MODULE] == then[SEARCH_MODULE]
+
+        # The next version: the search module, a worker module and a data-prior file change, and the worker's code
+        # has one more module. The file that named 8 to 11 does not change.
+        (tmp_path / SEARCH_MODULE).write_bytes(b'the search of the next version')
+        (tmp_path / scoring).write_bytes(b'the scoring rules of the next version')
+        (tmp_path / prior_file).write_bytes(b'the data prior of the next version')
+        (tmp_path / added).write_bytes(b'a module the next version adds')
+        jobs.get_identity = lambda: {**code_identity(str(tmp_path)), added: _digest(tmp_path, added)}
+        now = jobs.get_identity()
+        assert now[SEARCH_CODE] == then[SEARCH_CODE] and now[SEARCH_MODULE] != then[SEARCH_MODULE]
+        current = jobs.identity_for(requests['plain'])[1]
+        assert current != before['plain'][1] and (await jobs.lookup(REQUEST))['hit'] is False  # 8 to 11 do not find it
+        older = jobs.previous_search['versions']
+        entry = {'algorithm_version': CURRENT_VERSION, 'named_by': SEARCH_MODULE, 'sha256': then[SEARCH_MODULE],
+                 'code': {scoring: (now[scoring], then[scoring]),
+                          prior_file: (_digest(tmp_path, prior_file), prior_then),
+                          head_file: ('0' * 64, '1' * 64)},  # a head search's file: no part of these two requests
+                 'without': (added,), 'supports_field': True, 'supports_shared': True}
+        table = {'current_sha256': now[SEARCH_CODE], 'versions': (entry, *older)}
+        jobs.previous_search = table
+        for name, request in requests.items():
+            previous = jobs.previous_identities_for(request)
+            assert [found['algorithm_version'] for found, _ in previous] == [CURRENT_VERSION, *DIGESTS], name
+            assert previous[0][1] == before[name], name  # the identity of then and its key
+            assert list(previous[0][1][0]['code']) == list(before[name][0]['code']), name  # file for file, in order
+        hit = await jobs.lookup(REQUEST)
+        assert hit['hit'] is True and hit['job']['key'] == before['plain'][1] and hit['job']['cached'] is True
+        assert hit['job']['result'] == stored and spawner.children == []
+        assert file.read_bytes() == bytes_then and not cache_file(tmp_path, current).exists()
+        assert previous_version(stored, table) == then[SEARCH_MODULE] and previous_success(stored, table, entry)
+        assert not previous_success(stored, table, older[0])
+        # Named by the file that named 8 to 11, the record is not one of this version: that file's digest is another.
+        unnamed = {key: value for key, value in entry.items() if key != 'named_by'}
+        assert previous_version(stored, {**table, 'versions': (unnamed,)}) is None
+
+        def first_keys(changed_entry):
+            jobs.previous_search = {**table, 'versions': (changed_entry, *older)}
+            return {name: [pair[1] for found, pair in jobs.previous_identities_for(request)
+                           if found['algorithm_version'] == CURRENT_VERSION] for name, request in requests.items()}
+
+        good = {name: [pair[1]] for name, pair in before.items()}
+        assert first_keys(entry) == good
+        # A changed worker module or an added one left out: no request has the key of then.
+        for incomplete in ({**entry, 'code': {path: pair for path, pair in entry['code'].items() if path != scoring}},
+                           {**entry, 'without': ()}):
+            keys = first_keys(incomplete)
+            assert all(len(keys[name]) == 1 and keys[name] != good[name] for name in requests), incomplete
+        # The data-prior file left out: the plain request keeps its key, the one with a prior does not.
+        keys = first_keys({**entry, 'code': {path: pair for path, pair in entry['code'].items() if path != prior_file}})
+        assert keys['plain'] == good['plain'] and keys['prior'] != good['prior']
+        jobs.previous_search = {**table, 'versions': ({**entry, 'code': {}}, *older)}
+        assert (await jobs.lookup(REQUEST))['hit'] is False
+
+        # The field objective and the joint search are answered by a version that had them, and only by it.
+        jobs.previous_search = table
+        field = submitted_request({**REQUEST, 'objective_mode': 'field'})
+        assert [found['algorithm_version'] for found, _ in jobs.previous_identities_for(field)] == [CURRENT_VERSION]
+        jobs.previous_search = {**table, 'versions': ({**entry, 'supports_field': False}, *older)}
+        assert jobs.previous_identities_for(field) == []
+
+        # A listed file edited again: the entry is not for this tree any more, for the requests that have the file.
+        (tmp_path / prior_file).write_bytes(b'the data prior, edited again')
+        assert first_keys(entry) == {'plain': good['plain'], 'prior': []}
+        (tmp_path / scoring).write_bytes(b'the scoring rules, edited again')
+        assert first_keys(entry) == {'plain': [], 'prior': []}
+        jobs.previous_search = table
+        assert [found['algorithm_version'] for found, _ in jobs.previous_identities_for(requests['plain'])] == list(DIGESTS)
+        jobs.dispose()
+    run(scenario())
+
+
+def test_a_named_version_rebuilds_head_and_joint_identities_from_their_own_files(tmp_path):
+    """A head search and a joint search take files into their identity from the tree (the head workflow, the joint
+    workflow and its worker), after the code table. The entry lists those that changed; each request gets back the
+    ones it has, in their place, and its key of then. A joint search is answered only with ``supports_shared``, and
+    a listed file edited again ends the answers of the requests that have it and of no other."""
+    from eeglayoutlab.jobs.head_search import SHARED_WORKFLOW
+    from eeglayoutlab.jobs.radius import SEARCH_MODULE
+
+    from .test_head_search_identity import head_cache, head_search_root
+    from .test_head_search_jobs import K64
+    from .test_personal_head_identity import PERSONAL
+
+    root, workspace = head_search_root(tmp_path)
+    for name in SHARED_WORKFLOW:
+        path = Path(root) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('joint search code')
+    cache = head_cache(root, workspace)
+    requests = {'head': {**K64, 'head_id': 'ixi002'},
+                'joint': {**K64, 'objective_mode': 'field', 'min_spacing_mm': 3.85, 'design_head_ids': ['ixi002', PERSONAL]}}
+    then = code_identity(root)
+    before = {name: cache.identity_for(request) for name, request in requests.items()}
+    head_file, joint_file = 'src/compact_eeg/workflows/head_search.py', SHARED_WORKFLOW[0]
+    assert head_file in before['head'][0]['code'] and head_file not in then
+    assert joint_file in before['joint'][0]['code'] and joint_file not in before['head'][0]['code'] and joint_file not in then
+    files_then = {path: _digest(root, path) for path in (head_file, joint_file)}
+
+    # The next version: the search module and both workflow files.
+    for path in (SEARCH_MODULE, head_file, joint_file):
+        (Path(root) / path).write_bytes(f'{path} of the next version'.encode())
+    now = code_identity(root)
+    assert all(cache.identity_for(request)[1] != before[name][1] for name, request in requests.items())
+    entry = {'algorithm_version': CURRENT_VERSION, 'named_by': SEARCH_MODULE, 'sha256': then[SEARCH_MODULE],
+             'code': {path: (_digest(root, path), files_then[path]) for path in (head_file, joint_file)},
+             'supports_field': True, 'supports_shared': True}
+    table = {'current_sha256': now[SEARCH_CODE], 'versions': (entry,)}
+
+    def answers(changed_entry=entry):
+        cache.previous_search = {**table, 'versions': (changed_entry,)}
+        return {name: [pair for _, pair in cache.previous_identities_for(request)] for name, request in requests.items()}
+
+    good = {name: [pair] for name, pair in before.items()}
+    assert answers() == good
+    for name, request in requests.items():
+        (identity, key), = answers()[name]
+        assert list(identity['code']) == list(before[name][0]['code']), name
+        assert key == jsjson.sha256_hex({'request': request, 'identity': identity}), name
+    assert answers({**entry, 'supports_shared': False}) == {'head': good['head'], 'joint': []}
+    # A changed file left out: the requests that have it get another key.
+    left_out = answers({**entry, 'code': {head_file: entry['code'][head_file]}})
+    assert left_out['head'] == good['head'] and len(left_out['joint']) == 1 and left_out['joint'] != good['joint']
+    # The joint workflow edited again: the joint search is not answered, the head search is.
+    (Path(root) / joint_file).write_bytes(b'the joint workflow, edited again')
+    assert answers() == {'head': good['head'], 'joint': []}
+    (Path(root) / head_file).write_bytes(b'the head workflow, edited again')
+    assert answers() == {'head': [], 'joint': []}
+
+
 def test_field_objective_has_no_previous_search_cache_key(tmp_path):
     jobs, _ = compat_jobs(tmp_path)
     request = submitted_request({**REQUEST, 'objective_mode': 'field'})
