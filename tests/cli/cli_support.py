@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import subprocess
@@ -76,9 +77,16 @@ def _node_cli_live(args: Sequence[str], cwd: Optional[Path], env: Optional[Mappi
 #
 #   EEG_NODE_CLI=record   run the host and write the recordings (needs Node and the host);
 #   EEG_NODE_CLI=replay   answer from the recordings, running nothing;
-#   unset                 with Node and the host: run the host and require that it answers as recorded, so that a
-#                         recording cannot drift while the host is in the repository; without them: replay.
+#   unset                 with Node and the host: run the host and, on the platform the recording was made on,
+#                         require that it answers as recorded, so that a recording cannot drift while the host is in
+#                         the repository; without them: replay.
+#
+# A recording names its platform. The host's answers hold numbers and identity members that differ between platforms
+# (a worker's linear algebra, the runtime member that macOS leaves out), so on another platform the host is run and
+# not held to the recording, and a replay there is skipped: the recordings pin macOS arm64 until they are also made
+# on Linux (decision F6).
 RECORDED = Path(__file__).resolve().parent / 'recorded'
+PLATFORM = f'{platform.system()} {platform.machine()}'
 NODE_CLI_MODE = os.environ.get('EEG_NODE_CLI', '')
 # Members whose values depend on where a test runs: a cache key or an identity digest holds the absolute paths of
 # the test's root and interpreter, and a fake worker's digest of a recording holds its path. A recording keeps
@@ -107,8 +115,9 @@ class NodeCliRecorder:
         self.volatile = re.compile('"(' + '|'.join(members) + ')": "[0-9a-f]{64}"') if members else None
         self.replaying = False
         self.calls: list[dict[str, Any]] = []
-        self.recorded: Optional[list[dict[str, Any]]] = (
-            json.loads(self.path.read_text(encoding='utf-8'))['calls'] if self.path.exists() else None)
+        document = json.loads(self.path.read_text(encoding='utf-8')) if self.path.exists() else None
+        self.recorded: Optional[list[dict[str, Any]]] = None if document is None else document['calls']
+        self.same_platform = document is None or document.get('platform') == PLATFORM
         places = [('<tmp>', os.path.realpath(tmp)), ('<tmp>', str(tmp)), ('<repo>', os.path.realpath(ROOT)),
                   ('<repo>', str(ROOT)), ('<python>', sys.executable)]
         self.places = sorted(set(places), key=lambda pair: -len(pair[1]))  # the longest path first
@@ -152,6 +161,8 @@ class NodeCliRecorder:
                    'env': {key: self.neutral(str(value)) for key, value in sorted((env or {}).items())}}
         live = NODE is not None and NODE_CLI.exists() and NODE_CLI_MODE != 'replay'
         if not live:
+            if not self.same_platform:
+                pytest.skip(f'{self.path.name} was recorded on another platform than {PLATFORM}')
             self.replaying = True
             call = self._expected(index, request)
             for name, content in call['files'].items():
@@ -172,7 +183,7 @@ class NodeCliRecorder:
                 'stderr': self._message(done.stderr),
                 'files': {name: self._file(data) for name, data in after.items() if before.get(name) != data},
                 'removed': sorted(name for name in before if name not in after)}
-        if NODE_CLI_MODE != 'record':
+        if NODE_CLI_MODE != 'record' and self.same_platform:
             expected = self._expected(index, request)
             assert call == expected, (f'the host\'s command line no longer answers as {self.path} records, call '
                                       f'{index}: ' + ', '.join(key for key in call if call[key] != expected.get(key)))
@@ -191,9 +202,10 @@ class NodeCliRecorder:
         if NODE_CLI_MODE == 'record':
             if self.calls:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-                self.path.write_text(json.dumps({'schema': 'eeglayoutlab-node-cli-recording/1', 'calls': self.calls},
+                self.path.write_text(json.dumps({'schema': 'eeglayoutlab-node-cli-recording/1', 'platform': PLATFORM,
+                                                 'calls': self.calls},
                                                 indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
-        elif self.recorded is not None:
+        elif self.recorded is not None and self.same_platform:
             assert len(self.calls) == len(self.recorded), (
                 f'{self.path} records {len(self.recorded)} calls, the test made {len(self.calls)}')
 

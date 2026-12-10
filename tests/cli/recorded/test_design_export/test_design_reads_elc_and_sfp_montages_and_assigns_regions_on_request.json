@@ -1,5 +1,6 @@
 {
  "schema": "eeglayoutlab-node-cli-recording/1",
+ "platform": "Darwin arm64",
  "calls": [
   {
    "args": [
