@@ -130,6 +130,19 @@ The move edits the imports of every module, so every code digest changes whateve
 - R stops existing as a concept for users: code is in `site-packages`, data in the store and records in the data directory;
 - 0002's `share/eeglayoutlab/root` is no longer installed.
 
+**Where the modules go (amendment of 2026-12-10 to decision 5).** As written on 2026-11-23, this document and decision 5 say "into `eeglayoutlab/core`". Amended: `compact_eeg` moves into the `eeglayoutlab` package in the same release as the identity change, the science into `eeglayoutlab/core` and the rest beside it; wherever this document says "into `eeglayoutlab/core`", that is what is meant. Since 0.3.0 the package keeps the science core apart from the use cases and from what reads and writes for it ([0001](0001-local-first-architecture.md), section 3, as amended on 2026-12-09 and 2026-12-10), and the modules of `compact_eeg` go by what they do:
+
+| In `compact_eeg` | In `eeglayoutlab` at 1.0 |
+| --- | --- |
+| Metrics, scoring, noise models, `evaluation/`, `geometry/`, `search/`: numbers in, numbers out | `core/`, in its sub-packages by responsibility |
+| `workflows/`: the use cases (design evaluation, radius and head searches, robustness, source reception, the electrode editor, data priors, EEG recordings) | `workflows/`, beside the use cases that are there now |
+| What a use case reads from model data and from files | `forward/` for forward-field data and backends, `adapters/` for other formats |
+| The worker scripts of `scripts/` | `workers/`, as above |
+
+Which part of a module of `compact_eeg/workflows` is the use case and which is its reading is settled when that module moves, as it was for the fMRI prior and the electrode coordinates in 0.3.0; a module may first move whole into `workflows/`. Until 1.0 `compact_eeg.workflows` and `eeglayoutlab.workflows` are two packages: the first holds the use cases whose files are hashed into keys and stays where it is; the second holds use cases over code that is in no key.
+
+The identity rules do not depend on the directory. A workflow's code identity is its worker's import closure by module name (section 1), whichever sub-package a module is in; "`eeglayoutlab.core`, the former `compact_eeg`" there reads as the modules of `eeglayoutlab` that were `compact_eeg`'s.
+
 ### 7. Migration, tests and release
 
 - **When.** In phase 4, after the Node host is removed: no Node parity is needed then, and the B1–B25 rules can be dropped. It comes before the plugin API is published, because extensions follow section 1. It is released as 1.0.
@@ -166,7 +179,7 @@ Confirmed on 2026-11-23:
 2. **The runtime is identified by named distributions, versions and builds** (option 3b), not by every `conda-meta` record. Decided: yes.
 3. **Records move to the user data directory** (`<data dir>/results`), not to an operating-system cache directory. Decided: yes.
 4. **No reuse of 0.x results under 1.0;** they are readable only. Decided: yes.
-5. **`compact_eeg` moves into `eeglayoutlab/core`** (0001's open question "Rename at 1.0"), **in the same release as the identity change**, in phase 4 (section 6). Decided: yes.
+5. **`compact_eeg` moves into `eeglayoutlab/core`** (0001's open question "Rename at 1.0"), **in the same release as the identity change**, in phase 4 (section 6). Decided: yes. Amended on 2026-12-10: into the `eeglayoutlab` package, the science into `eeglayoutlab/core` and the use cases, readers and workers beside it (section 6, "Where the modules go").
 6. **A data package's version label stays out of keys** (section 2). Decided: yes.
 
 ## Addendum: identity changes made in 0.3.0

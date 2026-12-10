@@ -16,14 +16,17 @@ import sys
 from typing import Any, Optional, Sequence
 
 from ..core import jsmath
-from ..core.bids import (
-    REGION_DESCRIPTION, SPARSE_REGION_DESCRIPTION, bids_needs_mni_surface, export_bids_electrodes,
-    export_mni_bids_electrodes, parse_bids_electrodes, parse_electrode_labels,
+from ..adapters.formats.bids_electrodes import (
+    REGION_DESCRIPTION, SPARSE_REGION_DESCRIPTION, bids_needs_mni_surface, export_mni_bids_electrodes,
 )
+from ..adapters.formats.design_file import parse_design
 from ..core.channel_subset import SUMMARY_SCHEMA, channel_subsets
-from ..core.design_file import parse_design, validate_design
+from ..core.geometry.electrode_design import validate_design
 from ..adapters.model_data import verified_surface
-from ..core.montage import export_eeglab_sfp, export_mne_elc, parse_montage_file
+from ..workflows.coordinates import (
+    export_bids_electrodes, export_eeglab_sfp, export_mne_elc, parse_bids_electrodes, parse_electrode_labels,
+    parse_montage_file,
+)
 from ..core.pareto import pareto_cli_report
 from ..figures.channel_subset import channel_subset_figure_svg
 from ..figures.layout import plot_figure_spacing, plot_figure_svg, validate_layout_plot

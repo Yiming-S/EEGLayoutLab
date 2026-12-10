@@ -5,8 +5,9 @@ computes on ``compat`` and ``schemas`` and imports no task system; ``adapters`` 
 ``workflows`` put the two together. What still looks the other way is named here, module by module, so that a new
 exception fails this file and a removed one is taken off the list:
 
-- ``core/fmri_prior.py`` and ``core/ernie_mni.py`` are old homes that give the public names they had and define
-  nothing; the modules that still import them are listed too;
+- ``core/fmri_prior.py``, ``core/ernie_mni.py``, ``core/bids.py``, ``core/montage.py``, ``core/design_file.py`` and
+  ``core/head_registration.py`` are old homes that give the public names they had and define nothing; the modules
+  that still import them are listed too;
 - ``adapters/model_data.py`` knows the rule of the scientific root (``jobs.runtime``, ``jobs.nodepath``), the one
   place on this side.
 
@@ -102,7 +103,11 @@ def test_the_direction_of_the_imports():
         'workflows': {'workflows', 'adapters', 'core', 'compat', 'schemas'},
     }
     looks_the_other_way = {
-        # Two old homes: the public names of before, nothing defined.
+        # Six old homes: the public names of before, nothing defined.
+        'core/bids.py': {'eeglayoutlab.adapters.formats.bids_electrodes', 'eeglayoutlab.workflows.coordinates'},
+        'core/design_file.py': {'eeglayoutlab.adapters.formats.design_file', 'eeglayoutlab.workflows.coordinates'},
+        'core/head_registration.py': {'eeglayoutlab.workflows.coordinates'},
+        'core/montage.py': {'eeglayoutlab.adapters.formats.montage_files', 'eeglayoutlab.workflows.coordinates'},
         'core/fmri_prior.py': {'eeglayoutlab.adapters.formats.data_prior_file', 'eeglayoutlab.adapters.formats.fmri_peaks',
                                'eeglayoutlab.adapters.formats.nifti', 'eeglayoutlab.adapters.model_data',
                                'eeglayoutlab.workflows.fmri_prior'},
@@ -130,16 +135,35 @@ def test_the_direction_of_the_imports():
     assert {path.name for path in (PACKAGE / 'compat').glob('*.py')} == {'__init__.py', 'jssort.py', 'jsvalues.py'}
 
 
+def test_the_sorted_parts_take_no_root():
+    """Where a module has been sorted, no function takes a scientific root and no format finds the model data: the
+    root belongs to the use cases and to ``adapters/model_data.py``."""
+    sorted_parts = ('compat', 'core/decision', 'core/geometry', 'core/models', 'adapters/formats')
+    read = dict.fromkeys(sorted_parts, 0)
+    for part in sorted_parts:
+        for path in sorted((PACKAGE / part).rglob('*.py')):
+            read[part] += 1
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+            takes_root = [node.name for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                          and 'root' in [arg.arg for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)]]
+            assert not takes_root, (str(path.relative_to(PACKAGE)), takes_root)
+            assert 'eeglayoutlab.adapters.model_data' not in _targets(path), str(path.relative_to(PACKAGE))
+    assert all(count >= 2 for count in read.values()), read  # each directory was read
+
+
 def test_an_old_home_only_gives_names_and_is_reached_by_the_modules_named_here():
     """An old home looks up to the formats and the use cases, so what comes through it is listed: its own text is a
     docstring, imports and ``__all__``; it gives the public names it had and no other; and the modules that still
     import it are these. A module of ``core`` that newly reaches a loader through one fails here."""
-    from eeglayoutlab.core import fmri_prior
+    from eeglayoutlab.core import bids, design_file, fmri_prior, head_registration, montage
     old_homes = {
         'eeglayoutlab.core.ernie_mni': (ernie_mni, {'MAPPING_REL'}, {
-            'core/bids.py', 'core/design_file.py', 'core/geometry_ranking.py', 'core/head_personalization.py',
-            'core/head_registration.py', 'core/montage.py'}),  # they take a root and load the mapping themselves
+            'core/geometry_ranking.py', 'core/head_personalization.py'}),  # they take a root and load the mapping
         'eeglayoutlab.core.fmri_prior': (fmri_prior, set(), set()),
+        'eeglayoutlab.core.bids': (bids, {'COORDINATE_DESCRIPTION', 'HEAD_COLUMNS', 'MNI_DESCRIPTION', 'PAIR_ERROR'}, set()),
+        'eeglayoutlab.core.design_file': (design_file, {'ELECTRODES', 'MIN_ELECTRODES', 'MIN_REGION_ELECTRODES'}, set()),
+        'eeglayoutlab.core.head_registration': (head_registration, {'MAX_ITERATIONS', 'TOLERANCE_MM'}, set()),
+        'eeglayoutlab.core.montage': (montage, set(), set()),
     }
     importers: dict[str, set[str]] = {name: set() for name in old_homes}
     for path in sorted(PACKAGE.rglob('*.py')):
@@ -157,11 +181,12 @@ def test_an_old_home_only_gives_names_and_is_reached_by_the_modules_named_here()
 
 
 def test_the_sort_has_one_module_and_one_limit(monkeypatch):
-    from eeglayoutlab.core import channel_subset, head_registration
+    from eeglayoutlab.core import channel_subset
     from eeglayoutlab.core.decision import eligibility, ranking
+    from eeglayoutlab.core.geometry import registration
     from eeglayoutlab.jobs import editor_records, studies
     assert importlib.util.find_spec('eeglayoutlab.jobs.jssort') is None  # no second module to set a limit on
-    assert editor_records.jssort is jssort and head_registration.jssort is jssort
+    assert editor_records.jssort is jssort and registration.jssort is jssort
     for user in (studies, channel_subset, eligibility, ranking):
         assert user.array_sort is jssort.array_sort
 

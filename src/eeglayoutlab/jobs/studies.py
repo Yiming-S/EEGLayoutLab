@@ -10,7 +10,7 @@ canonical design-evaluation request; every refusal is ``StudyError`` (400) with 
 Plan 0005 slice 6 (decision K2): the design may have 8 to 63 points, which Node refuses, in every protocol. Its
 requests are those the design evaluation accepts (``normalize_design_request``, with its K messages), its names are
 one per point (``annotations.electrode_names(value, K)``), and a coordinate source without names gets the design's
-default names (``core.design_file.default_electrode_names``: the nearest unused 10-05 labels of the Ernie cap). A
+default names (``workflows.coordinates.default_electrode_names``: the nearest unused 10-05 labels of the Ernie cap). A
 64-point design keeps Node's rules, messages, ``E1``..``E64`` and normalized study, byte for byte. Grid-displacement
 trials of a K-point design have K rows; the aggregation reads only their metrics.
 
@@ -252,7 +252,7 @@ def _default_names(points: list) -> list:
     points (``defaultElectrodeNames``, plan 0005 slice 6)."""
     if len(points) == annotations.ELECTRODES:
         return [f'E{index + 1}' for index in range(64)]
-    from ..core.design_file import default_electrode_names
+    from ..workflows.coordinates import default_electrode_names
     return default_electrode_names(points)
 
 

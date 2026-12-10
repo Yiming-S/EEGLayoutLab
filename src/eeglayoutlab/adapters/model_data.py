@@ -13,14 +13,14 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Mapping, Optional
 
 from ..core.geometry.ernie_surface import ErnieMniSurface, unpack_surface
 from ..jobs import nodepath
 from ..jobs.runtime import repository_root
 from ..schemas import jsjson
 
-__all__ = ['public_dir', 'load_mapping', 'load_roi_atlas', 'surface_from_buffers', 'verified_surface']
+__all__ = ['public_dir', 'load_mapping', 'mapping_of', 'load_roi_atlas', 'surface_from_buffers', 'verified_surface']
 
 MAPPING_REL = 'webapp/public/data/ernie-mni-mapping.json'
 _MAPPING_MEMO: dict[str, dict[str, Any]] = {}
@@ -44,6 +44,37 @@ def load_mapping(root: Optional[str] = None) -> dict[str, Any]:
     data = jsjson.parse(Path(path).read_text(encoding='utf-8'))
     _MAPPING_MEMO[path] = data
     return data
+
+
+class _MappingOfRoot(Mapping[str, Any]):
+    """The Ernie-MNI mapping of a root, read (``load_mapping``) when it is first used."""
+
+    __slots__ = ('_root', '_read')
+
+    def __init__(self, root: Optional[str]) -> None:
+        self._root = root
+        self._read: Optional[dict[str, Any]] = None
+
+    def _mapping(self) -> dict[str, Any]:
+        if self._read is None:
+            self._read = load_mapping(self._root)
+        return self._read
+
+    def __getitem__(self, key: str) -> Any:
+        return self._mapping()[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._mapping())
+
+    def __len__(self) -> int:
+        return len(self._mapping())
+
+
+def mapping_of(root: Optional[str] = None) -> Mapping[str, Any]:
+    """The Ernie-MNI mapping of ``root`` as a mapping that is read when it is first used. A function that is given
+    it checks what else it was given first and meets a root that is not there only when it needs the mapping, in
+    the order it did when it loaded the mapping itself; a path that needs no mapping reads no file."""
+    return _MappingOfRoot(root)
 
 
 def load_roi_atlas(root: Optional[str] = None) -> dict[str, Any]:

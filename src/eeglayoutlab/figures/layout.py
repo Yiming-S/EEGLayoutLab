@@ -6,7 +6,7 @@ import re
 from typing import Any, Callable, Optional
 
 from ..core import jsmath
-from ..core.design_file import validate_design
+from ..core.geometry.electrode_design import validate_design
 from ..adapters.model_data import load_mapping
 from ..schemas import jsjson
 
