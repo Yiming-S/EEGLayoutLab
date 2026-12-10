@@ -110,12 +110,16 @@ MIN_ADAPTIVE_REGION_ELECTRODES = 4
 CODE_FILES = ('scripts/run_local_radius_compute.py', 'configs/single_head_optimization.json', BANK_POINTER,
               ADMISSION_POINTER)
 _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
-# The search module, a member of every radius code identity.
+# The file whose digest names a search version of 8 to 11 in a record's provenance and in its code identity: it held
+# the whole search then. It keeps the request rules now and the search is one of ``added_code``, so an edit to the
+# search no longer changes this digest: a search version after 12 that is to stay readable needs its own entry here,
+# named by the digest of compact_eeg/search/local_radius.py.
 SEARCH_CODE = 'src/compact_eeg/local_radius_compute.py'
 # These versions used the same single-head searches at the supported spacings.
 # The old code hashes allow unchanged requests to reuse their verified records. ``added_code`` lists the worker's
-# modules that no previous version had: the domain, the scoring-capability rules and the request-to-result workflow
-# were part of the search module then, so a previous version's identity has none of them (and the workflow package
+# modules that no previous version had: the domain, the scoring-capability rules, the search itself and the
+# request-to-result workflow were all in local_radius_compute.py then, so a previous version's identity has none of
+# them (and the workflow package
 # only where a data prior or a head search adds it, after the worker's code). Each is named with its digest in this
 # tree: like the search module they came from, an edit to one of them ends the reuse of the previous versions' records.
 PREVIOUS_SEARCH = {
@@ -123,15 +127,19 @@ PREVIOUS_SEARCH = {
         'src/compact_eeg/geometry/__init__.py':
             'f3617ff775bc0fac37922d9b182b56f484e2de76d4935d7fdbb7bb8c772e5911',
         'src/compact_eeg/geometry/radius_domain.py':
-            'f5cc45dd5a6b59b164a349e8f50325342ab1ca2ae62f10ad959bf373f3643a3b',
+            'cb9b9139ff19a652f6043f97291bfb35491bba88c575cc26e1382a26da99e0e0',
         'src/compact_eeg/scoring.py':
             'f3979ec325c83a396c5bd07fe44ee623d8f1ef670b4c7048b213c86bb45f471e',
+        'src/compact_eeg/search/__init__.py':
+            '9b58c2d11e4077039d04583fe811f19b6384e361f3128df5c243eec15d306021',
+        'src/compact_eeg/search/local_radius.py':
+            'c8f42a38e5881087760c06a18978af09e00fd1ca953ae43cbf21e11edbb9f012',
         'src/compact_eeg/workflows/__init__.py':
             '4b65646e2029e39ed139b1f68bffc114e8eb73bccf967d0fc67d1e3bc33d3d71',
         'src/compact_eeg/workflows/radius_search.py':
-            '9f8b03b51a7eca562e4531122bfbede7f4fd8fb732f1db05bf88e76a07320357',
+            'fc1bd5d891ee07776ed757da6397530bfc57c77c148f79ce13ea05cfc8d67119',
     },
-    'current_sha256': 'd2e31ca12bf61f7152e70364bca5fee54a91b9adc15c55695079b14d654f1042',
+    'current_sha256': '86ceaf4f58f6b3b31c534133c135d71215e7f3ad9b75e52d262509ef45135adb',
     'base_code': {
         'src/compact_eeg/layout_search_metrics.py': (
             '1df8469c255111b208c326cb3f08889b099d76ce2b2cbe0735c6bd9e3a70b9f0',

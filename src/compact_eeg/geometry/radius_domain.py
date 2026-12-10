@@ -7,9 +7,9 @@ layout shared by several heads; ``spacing_neighbours`` and ``_eligible_pool_by_s
 fit beside the electrodes placed; ``_patch_pool_feasible`` and ``_patch_union_lookup`` are the patch helpers of the
 search's constructions.
 
-Geometry only: no scoring engine, no search state and no random numbers. The search
-(``compact_eeg.local_radius_compute``) and its constructions call these, and that module still gives every name
-here under its own name.
+Geometry only: no scoring engine, no search state and no random numbers. The search and its constructions
+(``compact_eeg.search.local_radius``) call these, and ``compact_eeg.local_radius_compute`` still gives the public
+names here (``__all__``) under its own name.
 """
 from __future__ import annotations
 

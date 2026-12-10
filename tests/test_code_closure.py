@@ -278,7 +278,7 @@ print(json.dumps(sorted(name for name in sys.modules if name == 'compact_eeg' or
 # Worker modules and the entry script whose module-level imports load them.
 WORKER_MODULES = {
     'compact_eeg.local_radius_compute': RADIUS_SCRIPT,
-    # LocalRadiusComputer, which the radius script takes from the search module on first use.
+    # LocalRadiusComputer, which the radius script takes from the request-rules module on first use.
     'compact_eeg.workflows.radius_search': RADIUS_SCRIPT,
     'compact_eeg.workflows.head_search': HEAD_SCRIPT,
     'compact_eeg.workflows.shared_radius_search': SHARED_WORKER_SCRIPT,

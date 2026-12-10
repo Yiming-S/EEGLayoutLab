@@ -387,8 +387,9 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     ``src/compact_eeg/workflows/``. The code identity is Python's own since optimization batch 3
     (``NODE_DEPARTURES['radius-code-closure']``): ``CODE_FILES`` then the radius worker's modules
     (``RADIUS_WORKER_CODE``, files of this checkout in UTF-16 order: 16 at the top of ``src/compact_eeg`` and, since
-    the search's domain, scoring rules and workflow left the search module, 5 more, 4 of them in its ``geometry``
-    and ``workflows`` packages), no other file, and a listed module that is missing fails the read with ``ENOENT``;
+    the search's domain, scoring rules, search and workflow left the one module, 7 more, 6 of them in its
+    ``geometry``, ``search`` and ``workflows`` packages), no other file, and a listed module that is missing fails
+    the read with ``ENOENT``;
     Node's (``node_code_identity``) hashes every top-level ``.py`` and nothing below."""
     require('pydantic')  # jobs.radius imports the radius-search schema; the native runtime suite has no Pydantic
     from eeglayoutlab.jobs.radius import CODE_FILES, code_identity
@@ -397,11 +398,12 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     assert py_runtime.default_repository_root() == os.path.realpath(checkout)
     assert py_runtime.native_python_path(str(checkout)) == f'{checkout}/.runtime/simnibs-4.6.0/bin/python'
     worker = py_identity.RADIUS_WORKER_CODE
-    assert list(worker) == nodepath.js_sort(worker) and len(set(worker)) == len(worker) == 21
+    assert list(worker) == nodepath.js_sort(worker) and len(set(worker)) == len(worker) == 23
     assert all(path.startswith('src/compact_eeg/') for path in worker)
     top = [path for path in worker if '/' not in path[16:]]
     assert sorted(set(worker) - set(top)) == [
         'src/compact_eeg/geometry/__init__.py', 'src/compact_eeg/geometry/radius_domain.py',
+        'src/compact_eeg/search/__init__.py', 'src/compact_eeg/search/local_radius.py',
         'src/compact_eeg/workflows/__init__.py', 'src/compact_eeg/workflows/radius_search.py']
     assert len(top) == 17 and 'src/compact_eeg/scoring.py' in top
     assert all((checkout / path).is_file() for path in worker)

@@ -126,14 +126,15 @@ PERSONAL_HEAD_SEARCH_WORKFLOW = (_WORKFLOWS + 'personal_head.py',)
 # Batch 3 (decision 4): the radius worker's code (scripts/run_local_radius_compute.py and the modules it imports;
 # LocalRadiusComputer's dependency_names in compact_eeg.workflows.radius_search), sorted by UTF-16 code units as Node
 # sorted the top-level files it hashed. The radius code identity hashes it after ``jobs.radius.CODE_FILES``. The
-# search's domain (geometry/), its scoring-capability rules (scoring.py) and its request-to-result workflow
-# (workflows/radius_search.py, with the workflow package) left local_radius_compute.py and are listed with it.
+# search's domain (geometry/), its scoring-capability rules (scoring.py), the search itself (search/) and its
+# request-to-result workflow (workflows/radius_search.py, with the workflow package) left local_radius_compute.py,
+# which keeps the request rules, and are listed with it.
 RADIUS_WORKER_CODE = tuple(_CORE + name for name in (
     '__init__.py', 'area_budget_study.py', 'artifacts.py', 'fixed64_geometry.py', 'geometry/__init__.py',
     'geometry/radius_domain.py', 'inverse_pilot.py', 'layout_search_metrics.py', 'local_radius_compute.py',
     'metrics.py', 'multiregion_geometry.py', 'multiregion_search.py', 'noise_models.py', 'packing_pilot.py',
-    'protocol.py', 'prototype_localization.py', 'scoring.py', 'surface.py', 'surface_admissibility.py',
-    'workflows/__init__.py', 'workflows/radius_search.py',
+    'protocol.py', 'prototype_localization.py', 'scoring.py', 'search/__init__.py', 'search/local_radius.py',
+    'surface.py', 'surface_admissibility.py', 'workflows/__init__.py', 'workflows/radius_search.py',
 ))
 # webapp/contracts/scientific-options.mjs:110
 DATA_PRIOR_FILES = (

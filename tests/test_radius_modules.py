@@ -1,11 +1,12 @@
-"""Where the parts of a radius search live, and that the search module still gives their names.
+"""Where the parts of a radius search live, and that their old home still gives their public names.
 
-``compact_eeg.geometry.radius_domain`` is the domain and the spacing rules; ``compact_eeg.workflows.radius_search``
-is a request's inputs, scoring engines and result (``LocalRadiusComputer``); ``compact_eeg.local_radius_compute``
-keeps the request rules, the centre selection, the constructions and the search. A name has one definition, and the
-search module gives the moved ones as the same objects, so its callers and the tests that replace a function there
-reach the code that runs. The numbers are checked elsewhere: ``tests/test_local_radius_compute.py`` and the service
-tests run the same searches as before the parts were separated.
+``compact_eeg.geometry.radius_domain`` is the domain and the spacing rules; ``compact_eeg.search.local_radius`` the
+search with its version, budget, centre selection and constructions; ``compact_eeg.workflows.radius_search`` a
+request's inputs, scoring engines and result (``LocalRadiusComputer``); ``compact_eeg.local_radius_compute`` keeps
+the request rules and gives the public names of the others as the same objects. A name has one definition. The
+helpers a module keeps to itself are not given by the old home, so a test that replaces one names the module that
+runs it and a stale replacement fails instead of doing nothing. The numbers are checked elsewhere:
+``tests/test_local_radius_compute.py`` and the service tests run the same searches as before the parts were separated.
 """
 from __future__ import annotations
 
@@ -20,10 +21,18 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
 import compact_eeg.local_radius_compute as lrc  # noqa: E402
 from compact_eeg.geometry import radius_domain  # noqa: E402
+from compact_eeg.search import local_radius  # noqa: E402
 from compact_eeg.workflows import radius_search  # noqa: E402
 
-DOMAIN_NAMES = ("MIN_ADAPTIVE_REGION_ELECTRODES", "RadiusDomain", "JointSpacing", "spacing_neighbours",
-                "_eligible_pool_by_spacing", "_patch_pool_feasible", "_patch_union_lookup")
+DOMAIN_PUBLIC = ("MIN_ADAPTIVE_REGION_ELECTRODES", "RadiusDomain", "JointSpacing", "spacing_neighbours")
+DOMAIN_PRIVATE = ("_integer_vector", "_eligible_pool_by_spacing", "_patch_pool_feasible", "_patch_union_lookup")
+SEARCH_PUBLIC = ("ALGORITHM_VERSION", "SEARCH_BUDGET", "select_radius_center_combinations", "bounded_radius_search")
+SEARCH_PRIVATE = ("EXACT_CONSTRUCTION_BLOCK_ROWS", "EXACT_CONSTRUCTION_CHECK_NODES", "_signal_aware_center_shortlist",
+                  "_pack_region_with_backtrack", "_spacing_compatibility", "_NodeBudgetReached", "_ConstructionStopped",
+                  "_exact_construction", "_initial_adaptive_layout", "_neighbor_center_proposals", "_best_field_move")
+REQUEST_RULES = ("ELECTRODE_COUNTS", "MASK_ROIS", "FREE_ROIS", "TIME_LIMIT_SECONDS", "TIME_LIMIT_RANGE_SECONDS",
+                 "TIME_LIMIT_MEMBER", "SEED", "SEED_NAMESPACE", "check_time_limit", "stop_last", "split_time_limit",
+                 "validate_request", "search_seed", "request_rois")
 
 
 def _top_level_imports(path: Path) -> set[str]:
@@ -43,10 +52,16 @@ def _definitions(path: Path) -> set[str]:
                for target in node.targets if isinstance(target, ast.Name)})
 
 
-def test_the_search_module_gives_the_moved_names_as_the_same_objects():
-    for name in DOMAIN_NAMES:
+def test_the_old_home_gives_the_public_names_as_the_same_objects_and_no_private_helper():
+    for name in DOMAIN_PUBLIC:
         assert getattr(lrc, name) is getattr(radius_domain, name), name
+    for name in SEARCH_PUBLIC:
+        assert getattr(lrc, name) is getattr(local_radius, name), name
     assert lrc.LocalRadiusComputer is radius_search.LocalRadiusComputer
+    for name in (*DOMAIN_PRIVATE, *SEARCH_PRIVATE):  # a replacement of one of these here would replace nothing
+        assert not hasattr(lrc, name), name
+    with pytest.MonkeyPatch.context() as patch, pytest.raises(AttributeError):
+        patch.setattr(lrc, "_exact_construction", None)
     from compact_eeg.local_radius_compute import LocalRadiusComputer, RadiusDomain  # the old imports
     assert LocalRadiusComputer is radius_search.LocalRadiusComputer and RadiusDomain is radius_domain.RadiusDomain
     assert set(lrc.__all__) <= set(dir(lrc)) | {"LocalRadiusComputer"}
@@ -55,33 +70,41 @@ def test_the_search_module_gives_the_moved_names_as_the_same_objects():
 
 
 def test_each_name_has_one_definition():
-    search = _definitions(SRC / "compact_eeg/local_radius_compute.py")
+    rules = _definitions(SRC / "compact_eeg/local_radius_compute.py")
+    search = _definitions(SRC / "compact_eeg/search/local_radius.py")
     domain = _definitions(SRC / "compact_eeg/geometry/radius_domain.py")
     workflow = _definitions(SRC / "compact_eeg/workflows/radius_search.py")
-    assert set(DOMAIN_NAMES) | {"_integer_vector"} <= domain
-    assert workflow >= {"LocalRadiusComputer"} and "LocalRadiusComputer" not in search
-    for one, other in ((search, domain), (search, workflow), (domain, workflow)):
-        assert one & other == {"__all__"}
-    # What stays with the search: the request rules, the centre selection, the constructions and the search.
-    assert {"validate_request", "search_seed", "select_radius_center_combinations", "_pack_region_with_backtrack",
-            "_exact_construction", "_spacing_compatibility", "bounded_radius_search", "SEARCH_BUDGET",
-            "ALGORITHM_VERSION"} <= search
+    assert domain == {*DOMAIN_PUBLIC, *DOMAIN_PRIVATE, "__all__"}
+    assert search == {*SEARCH_PUBLIC, *SEARCH_PRIVATE, "__all__"}
+    assert rules == {*REQUEST_RULES, "__getattr__", "__all__"}
+    assert workflow == {"LocalRadiusComputer", "__all__"}
+    modules = (rules, search, domain, workflow)
+    for i, one in enumerate(modules):
+        for other in modules[i + 1:]:
+            assert one & other == {"__all__"}
 
 
 def test_the_domain_is_geometry_only_and_the_search_does_not_import_the_workflow():
     domain = _top_level_imports(SRC / "compact_eeg/geometry/radius_domain.py")
     assert domain == {"__future__", "numpy", "scipy.sparse", "scipy.sparse.csgraph", "..area_budget_study",
                       "..multiregion_geometry"}
-    search = _top_level_imports(SRC / "compact_eeg/local_radius_compute.py")
-    assert ".geometry.radius_domain" in search and ".scoring" in search
-    assert not any("workflows" in name for name in search)  # the workflow imports the search, never the reverse
+    # The search stands on the domain, the engine's scores and the scoring rules: no request, no file, no workflow.
+    search = _top_level_imports(SRC / "compact_eeg/search/local_radius.py")
+    assert search == {"__future__", "itertools", "math", "time", "numpy", "..area_budget_study",
+                      "..geometry.radius_domain", "..layout_search_metrics", "..multiregion_geometry",
+                      "..multiregion_search", "..scoring"}
+    # The request rules search nothing; they import the search only to give its public names.
+    rules = _top_level_imports(SRC / "compact_eeg/local_radius_compute.py")
+    assert rules == {"__future__", "hashlib", "json", "math", "numpy", ".geometry.radius_domain", ".", ".search.local_radius"}
+    assert not any("workflows" in name for name in (*search, *rules, *domain))  # the workflow imports them, never the reverse
     workflow = _top_level_imports(SRC / "compact_eeg/workflows/radius_search.py")
-    assert {"..local_radius_compute", "..geometry.radius_domain", "..layout_search_metrics"} <= workflow
+    assert {"..local_radius_compute", "..search.local_radius", "..geometry.radius_domain", "..layout_search_metrics"} <= workflow
 
 
 @pytest.mark.parametrize("first,second", [("compact_eeg.workflows.radius_search", "compact_eeg.local_radius_compute"),
                                           ("compact_eeg.local_radius_compute", "compact_eeg.workflows.radius_search"),
-                                          ("compact_eeg.workflows.head_search", "compact_eeg.local_radius_compute")])
+                                          ("compact_eeg.workflows.head_search", "compact_eeg.local_radius_compute"),
+                                          ("compact_eeg.search.local_radius", "compact_eeg.workflows.radius_search")])
 def test_the_modules_import_in_either_order(first, second):
     program = (f"import {first}, {second}\n"
                "import compact_eeg.local_radius_compute as lrc, compact_eeg.workflows.radius_search as rs\n"

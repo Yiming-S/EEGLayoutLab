@@ -151,7 +151,7 @@ def test_mixed_roi_keeps_region_labels_and_rejects_repeated_centers():
 
 
 def test_large_center_space_keeps_bounded_selector(monkeypatch):
-    import compact_eeg.local_radius_compute as module
+    import compact_eeg.search.local_radius as module  # the centre selection reads the name there
     vertices, _ = chain(34)
     calls = []
     def bounded(vertices, centers, rois, **kwargs):
@@ -585,13 +585,13 @@ def test_the_time_limit_constants_match_the_service():
 
 
 def _brute_force_filter(xyz, pool, occupied, spacing_m):
-    from compact_eeg.local_radius_compute import _eligible_pool_by_spacing
+    from compact_eeg.geometry.radius_domain import _eligible_pool_by_spacing
     return _eligible_pool_by_spacing(xyz, pool, occupied, spacing_m)
 
 
 @pytest.mark.parametrize("spacing_mm", [4, 6, 8, 10])
 def test_the_neighbour_lists_keep_exactly_the_rows_of_the_full_distance_test(spacing_mm):
-    from compact_eeg.local_radius_compute import _eligible_pool_by_spacing, spacing_neighbours
+    from compact_eeg.geometry.radius_domain import _eligible_pool_by_spacing, spacing_neighbours
     s = spacing_mm / 1000
     rng = np.random.default_rng(spacing_mm)
     xyz = rng.uniform(0, .06, size=(400, 3))
@@ -618,7 +618,7 @@ def test_the_neighbour_lists_keep_exactly_the_rows_of_the_full_distance_test(spa
 
 
 def test_the_search_with_neighbour_lists_equals_the_full_distance_test(monkeypatch):
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     winner, diagnostics = _grid_search(adaptive_allocation=True, objective_mode="composite")
     real = lrc._eligible_pool_by_spacing
     calls = []
@@ -724,7 +724,7 @@ class _FallbackClock:
 
 def _no_bounded_construction(monkeypatch):
     """The bounded construction builds nothing, so every search below reaches the fallback."""
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     monkeypatch.setattr(lrc, "_initial_layout", lambda *args, **options: (None, [0, 0]))
     monkeypatch.setattr(lrc, "_pack_region_with_backtrack", lambda *args, **options: None)
     return lrc
@@ -759,7 +759,7 @@ def test_the_fallback_builds_a_layout_the_validator_accepts_and_the_optimizer_st
 
 def test_a_deadline_passed_before_the_fallback_starts_stops_it_there(monkeypatch):
     calls = []
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     real = lrc._exact_construction
     monkeypatch.setattr(lrc, "_exact_construction", lambda *args, **options: calls.append(1) or real(*args, **options))
     _, _, (winner, diagnostics) = _fallback_search(monkeypatch, _FallbackClock("search_exhausted"))
@@ -771,7 +771,7 @@ def test_a_deadline_passed_before_the_fallback_starts_stops_it_there(monkeypatch
 
 
 def test_a_deadline_during_the_spacing_table_stops_it_between_row_blocks(monkeypatch):
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     monkeypatch.setattr(lrc, "EXACT_CONSTRUCTION_BLOCK_ROWS", 4)
     tables = []
     real = lrc._spacing_compatibility
@@ -787,7 +787,7 @@ def test_a_deadline_during_the_spacing_table_stops_it_between_row_blocks(monkeyp
 
 
 def test_a_deadline_during_the_depth_first_search_stops_it_within_a_check_interval(monkeypatch):
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     monkeypatch.setattr(lrc, "EXACT_CONSTRUCTION_CHECK_NODES", 8)
     clock = _FallbackClock("place", after=1)
     _, _, (winner, diagnostics) = _fallback_search(monkeypatch, clock)
@@ -799,7 +799,7 @@ def test_a_deadline_during_the_depth_first_search_stops_it_within_a_check_interv
 
 
 def test_the_node_budget_stops_the_fallback_at_the_same_point_without_a_deadline(monkeypatch):
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     monkeypatch.setitem(lrc.SEARCH_BUDGET, "exact_construction_nodes", 10)
     runs = [_fallback_search(monkeypatch)[2] for _ in range(2)]
     for winner, diagnostics in runs:
@@ -815,7 +815,7 @@ def test_the_node_budget_stops_the_fallback_at_the_same_point_without_a_deadline
 
 
 def test_a_layout_the_production_validator_refuses_never_starts_the_optimizer(monkeypatch):
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     real = lrc._exact_construction
 
     def misplaced(*args, **options):
@@ -834,7 +834,7 @@ def test_a_layout_the_production_validator_refuses_never_starts_the_optimizer(mo
 
 
 def test_the_spacing_table_in_blocks_equals_the_whole_distance_matrix():
-    from compact_eeg.local_radius_compute import _spacing_compatibility
+    from compact_eeg.search.local_radius import _spacing_compatibility
     rng = np.random.default_rng(5)
     for n, spacing in ((1, .01), (255, .008), (256, .01), (257, .012), (900, .01)):
         points = rng.uniform(0, .08, size=(n, 3))
@@ -1008,7 +1008,7 @@ def test_a_deadline_passed_in_the_last_short_stretch_of_the_search_proves_nothin
 
 
 def test_a_layout_found_as_the_deadline_passes_stays_a_cut_result(monkeypatch):
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     clock = _BoundaryClock()
     real = lrc._exact_construction
 

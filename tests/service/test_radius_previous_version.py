@@ -117,7 +117,9 @@ def current_result(provenance: dict, request: dict = REQUEST) -> dict:
 def test_previous_search_names_the_verified_commits_and_this_tree():
     module = ROOT / SEARCH_CODE
     assert PREVIOUS_SEARCH['current_sha256'] == hashlib.sha256(module.read_bytes()).hexdigest()
-    assert f'ALGORITHM_VERSION = "{CURRENT_VERSION}"' in module.read_text()
+    # The search itself, with its version, left this file for its own module; the file's digest still names a version.
+    assert f'ALGORITHM_VERSION = "{CURRENT_VERSION}"' in (ROOT / 'src/compact_eeg/search/local_radius.py').read_text()
+    assert 'ALGORITHM_VERSION = ' not in module.read_text()
     assert [entry['algorithm_version'] for entry in PREVIOUS_SEARCH['versions']] == [V11, V10, V9, V8]
     assert PREVIOUS_SEARCH['versions'][0]['supports_field'] is True
     for section in ('base_code', 'head_code'):
@@ -126,8 +128,8 @@ def test_previous_search_names_the_verified_commits_and_this_tree():
     # The modules that were part of the search module in every previous version, pinned like it.
     assert list(PREVIOUS_SEARCH['added_code']) == [
         'src/compact_eeg/geometry/__init__.py', 'src/compact_eeg/geometry/radius_domain.py',
-        'src/compact_eeg/scoring.py', 'src/compact_eeg/workflows/__init__.py',
-        'src/compact_eeg/workflows/radius_search.py']
+        'src/compact_eeg/scoring.py', 'src/compact_eeg/search/__init__.py', 'src/compact_eeg/search/local_radius.py',
+        'src/compact_eeg/workflows/__init__.py', 'src/compact_eeg/workflows/radius_search.py']
     for path, current in PREVIOUS_SEARCH['added_code'].items():
         assert current == hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), path
     # Every version a lookup reads has its surface mask checked (InputIntegrity.verify).
@@ -172,7 +174,7 @@ THEN_WORKER_CODE = tuple('src/compact_eeg/' + name for name in (
 
 
 def test_a_previous_identity_leaves_out_the_modules_no_previous_version_had(tmp_path):
-    """The domain, the scoring rules and the request-to-result workflow were part of the search module in every
+    """The domain, the scoring rules, the search and the request-to-result workflow were one module in every
     previous version (``PREVIOUS_SEARCH['added_code']``). A previous version's identity lists the code of then, file
     for file and in its order; a data prior adds the workflow package where it added it then, after the worker's
     code; an old record under that key is read; and an edit to a module that left the search module ends the reuse,
@@ -183,7 +185,7 @@ def test_a_previous_identity_leaves_out_the_modules_no_previous_version_had(tmp_
     from .library_support import RADIUS_REQUESTS
 
     added = tuple(PREVIOUS_SEARCH['added_code'])
-    assert set(RADIUS_WORKER_CODE) - set(added) == set(THEN_WORKER_CODE) and len(RADIUS_WORKER_CODE) == 21
+    assert set(RADIUS_WORKER_CODE) - set(added) == set(THEN_WORKER_CODE) and len(RADIUS_WORKER_CODE) == 23
 
     async def scenario():
         spawner = Spawner()
@@ -519,7 +521,7 @@ class _Clock:
 
 def _clocked_worker(monkeypatch, plans):
     from test_local_radius_compute import _radius_worker
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     module = _radius_worker(monkeypatch, ROOT)
     clock = _Clock()
     monkeypatch.setattr(lrc, 'time', clock)
@@ -688,7 +690,7 @@ class _LimitClock:
 
 def _limit_worker(monkeypatch):
     from test_local_radius_compute import _radius_worker
-    import compact_eeg.local_radius_compute as lrc
+    import compact_eeg.search.local_radius as lrc  # the module that runs the search
     import numpy as np
     module = _radius_worker(monkeypatch, ROOT)
     clock = _LimitClock()

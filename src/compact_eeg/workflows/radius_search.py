@@ -2,12 +2,12 @@
 
 ``LocalRadiusComputer`` loads and checks the forward bank and the candidate geometry once, builds the scoring engine
 of a noise model or data prior (the variants share the signal caches), and for a request builds the domain
-(``compact_eeg.geometry.radius_domain``), selects the centre combinations, runs the search
-(``compact_eeg.local_radius_compute.bounded_radius_search``), validates the winner, scores it directly from its
-frozen points and assembles the result with its provenance. It reads files and writes none.
+(``compact_eeg.geometry.radius_domain``), selects the centre combinations and runs the search
+(``compact_eeg.search.local_radius``), validates the winner, scores it directly from its frozen points and assembles
+the result with its provenance. It reads files and writes none.
 
-The search itself, its constructions, its budget and the request rules stay in ``compact_eeg.local_radius_compute``,
-which still gives ``LocalRadiusComputer`` under its own name.
+The request rules are ``compact_eeg.local_radius_compute``'s, which still gives ``LocalRadiusComputer`` under its
+own name.
 """
 from __future__ import annotations
 
@@ -24,11 +24,11 @@ import scipy
 from ..artifacts import sha256_file
 from ..geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES, RadiusDomain
 from ..layout_search_metrics import COMPOSITE_WEIGHTS, LayoutSearchMetrics
-from ..local_radius_compute import (ALGORITHM_VERSION, SEARCH_BUDGET, SEED, bounded_radius_search, check_time_limit,
-                                    request_rois, search_seed, select_radius_center_combinations, stop_last,
-                                    validate_request)
+from ..local_radius_compute import SEED, check_time_limit, request_rois, search_seed, stop_last, validate_request
 from ..packing_pilot import build_surface_edge_graph
 from ..prototype_localization import evaluate_grid_localization
+from ..search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,
+                                   select_radius_center_combinations)
 from .. import noise_models
 from ..surface import vertex_area_weights
 
@@ -79,8 +79,8 @@ class LocalRadiusComputer:
         dependency_names = ["__init__.py", "protocol.py", "local_radius_compute.py", "area_budget_study.py", "artifacts.py", "layout_search_metrics.py", "noise_models.py",
             "multiregion_geometry.py", "multiregion_search.py", "packing_pilot.py", "prototype_localization.py",
             "surface.py", "metrics.py", "inverse_pilot.py", "fixed64_geometry.py", "surface_admissibility.py",
-            "geometry/__init__.py", "geometry/radius_domain.py", "scoring.py", "workflows/__init__.py",
-            "workflows/radius_search.py"]
+            "geometry/__init__.py", "geometry/radius_domain.py", "scoring.py", "search/__init__.py",
+            "search/local_radius.py", "workflows/__init__.py", "workflows/radius_search.py"]
         dependencies = [self.root / "src/compact_eeg" / name for name in dependency_names]
         dependencies.append(self.root / "scripts/run_local_radius_compute.py")
         self.provenance = {**admission, "algorithm_version": ALGORITHM_VERSION, "head_model": "Ernie single template",
