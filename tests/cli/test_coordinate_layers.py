@@ -42,6 +42,10 @@ ON_A_ROOT = {  # the functions that took a root: where each lives now, and the o
     'place_on_ernie': (registration, head_registration),
 }
 
+MODULE = coordinates
+SPECIAL = frozenset({'export_bids_electrodes'})  # it checks the design and reads the mapping itself
+INNER = {name: getattr(home, name) for name, (home, _) in ON_A_ROOT.items()}  # before any test replaces one
+
 
 def test_a_function_that_took_a_root_takes_the_mapping_and_the_use_case_takes_the_root():
     assert sorted(ON_A_ROOT) == sorted(coordinates.__all__)
@@ -169,3 +173,26 @@ def test_the_registration_takes_the_landmarks_of_the_mapping_or_of_the_surface()
     for landmarks, unit in ((lm, 'mm'), (ernie, 'cm')):
         with pytest.raises(ValueError, match='头坐标配准需要先读取Ernie头皮数据'):
             registration.place_on_ernie(POINTS, landmarks, None, {**meta, 'unit': unit}, mapping=MAPPING)
+
+
+def test_each_use_case_hands_on_what_it_was_given_and_the_mapping_of_its_root(monkeypatch):
+    """Every argument reaches the function of the same name unchanged, with the mapping of the root that was named,
+    and what that function returns is returned."""
+    for name, (home, _) in ON_A_ROOT.items():
+        if name in SPECIAL:
+            continue
+        outer = inspect.signature(getattr(MODULE, name)).parameters
+        given = {key: object() for key in outer if key != 'root'}
+        asked, seen, result, lazy = [], [], object(), object()
+        monkeypatch.setattr(MODULE, 'mapping_of', lambda root=None: asked.append(root) or lazy)
+        monkeypatch.setattr(home, name, lambda *args, **kwargs: seen.append((args, kwargs)) or result)
+        positional = [given[key] for key, p in outer.items() if key != 'root' and p.kind is p.POSITIONAL_OR_KEYWORD]
+        keywords = {key: given[key] for key, p in outer.items() if key != 'root' and p.kind is p.KEYWORD_ONLY}
+        root_first = list(outer)[0] == 'root'
+        got = getattr(MODULE, name)('R') if root_first and len(outer) == 1 else getattr(MODULE, name)(*positional, **keywords, root='R')
+        assert got is result and asked == ['R'], name
+        (args, kwargs), = seen
+        bound = dict(zip([key for key in inspect.signature(INNER[name]).parameters], args)) | kwargs
+        assert bound.pop('mapping') is lazy, name
+        assert bound == given, name
+        monkeypatch.undo()

@@ -5,9 +5,9 @@ computes on ``compat`` and ``schemas`` and imports no task system; ``adapters`` 
 ``workflows`` put the two together. What still looks the other way is named here, module by module, so that a new
 exception fails this file and a removed one is taken off the list:
 
-- ``core/fmri_prior.py``, ``core/ernie_mni.py``, ``core/bids.py``, ``core/montage.py``, ``core/design_file.py`` and
-  ``core/head_registration.py`` are old homes that give the public names they had and define nothing; the modules
-  that still import them are listed too;
+- nine modules of ``core`` are old homes that give the public names they had and define nothing (``fmri_prior``,
+  ``ernie_mni``, ``bids``, ``montage``, ``design_file``, ``head_registration``, ``head_personalization``,
+  ``hardware_sizing``, ``geometry_ranking``); the modules that still import them are listed too, and there are none;
 - ``adapters/model_data.py`` knows the rule of the scientific root (``jobs.runtime``, ``jobs.nodepath``), the one
   place on this side.
 
@@ -17,6 +17,7 @@ is the object the file formats read with.
 from __future__ import annotations
 
 import ast
+import importlib
 import importlib.util
 import inspect
 import math
@@ -103,7 +104,10 @@ def test_the_direction_of_the_imports():
         'workflows': {'workflows', 'adapters', 'core', 'compat', 'schemas'},
     }
     looks_the_other_way = {
-        # Six old homes: the public names of before, nothing defined.
+        # Nine old homes: the public names of before, nothing defined.
+        'core/geometry_ranking.py': {'eeglayoutlab.workflows.head_fit'},
+        'core/hardware_sizing.py': {'eeglayoutlab.adapters.formats.hardware_cad', 'eeglayoutlab.workflows.head_fit'},
+        'core/head_personalization.py': {'eeglayoutlab.adapters.formats.personalized_montage', 'eeglayoutlab.workflows.head_fit'},
         'core/bids.py': {'eeglayoutlab.adapters.formats.bids_electrodes', 'eeglayoutlab.workflows.coordinates'},
         'core/design_file.py': {'eeglayoutlab.adapters.formats.design_file', 'eeglayoutlab.workflows.coordinates'},
         'core/head_registration.py': {'eeglayoutlab.workflows.coordinates'},
@@ -135,6 +139,21 @@ def test_the_direction_of_the_imports():
     assert {path.name for path in (PACKAGE / 'compat').glob('*.py')} == {'__init__.py', 'jssort.py', 'jsvalues.py'}
 
 
+def test_every_module_gives_the_names_it_lists():
+    """``__all__`` of each module of the four layers names what the module has, so ``import *`` works and a name
+    that moved away is taken off the list it left."""
+    read = 0
+    for layer in ('compat', 'core', 'adapters', 'workflows'):
+        for path in sorted((PACKAGE / layer).rglob('*.py')):
+            name = '.'.join(['eeglayoutlab', *path.relative_to(PACKAGE).with_suffix('').parts]).removesuffix('.__init__')
+            module = importlib.import_module(name)
+            listed = getattr(module, '__all__', ())
+            assert len(set(listed)) == len(listed), name
+            assert [entry for entry in listed if not hasattr(module, entry)] == [], name
+            read += 1
+    assert read > 30
+
+
 def test_the_sorted_parts_take_no_root():
     """Where a module has been sorted, no function takes a scientific root and no format finds the model data: the
     root belongs to the use cases and to ``adapters/model_data.py``."""
@@ -155,10 +174,13 @@ def test_an_old_home_only_gives_names_and_is_reached_by_the_modules_named_here()
     """An old home looks up to the formats and the use cases, so what comes through it is listed: its own text is a
     docstring, imports and ``__all__``; it gives the public names it had and no other; and the modules that still
     import it are these. A module of ``core`` that newly reaches a loader through one fails here."""
-    from eeglayoutlab.core import bids, design_file, fmri_prior, head_registration, montage
+    from eeglayoutlab.core import (bids, design_file, fmri_prior, geometry_ranking, hardware_sizing, head_personalization,
+                                   head_registration, montage)
     old_homes = {
-        'eeglayoutlab.core.ernie_mni': (ernie_mni, {'MAPPING_REL'}, {
-            'core/geometry_ranking.py', 'core/head_personalization.py'}),  # they take a root and load the mapping
+        'eeglayoutlab.core.ernie_mni': (ernie_mni, {'MAPPING_REL'}, set()),  # no module loads the mapping through it
+        'eeglayoutlab.core.geometry_ranking': (geometry_ranking, {'MAX_ELECTRODES', 'MIN_ELECTRODES'}, set()),
+        'eeglayoutlab.core.hardware_sizing': (hardware_sizing, {'Point3'}, set()),
+        'eeglayoutlab.core.head_personalization': (head_personalization, {'Point3'}, set()),
         'eeglayoutlab.core.fmri_prior': (fmri_prior, set(), set()),
         'eeglayoutlab.core.bids': (bids, {'COORDINATE_DESCRIPTION', 'HEAD_COLUMNS', 'MNI_DESCRIPTION', 'PAIR_ERROR'}, set()),
         'eeglayoutlab.core.design_file': (design_file, {'ELECTRODES', 'MIN_ELECTRODES', 'MIN_REGION_ELECTRODES'}, set()),

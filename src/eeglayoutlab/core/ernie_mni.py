@@ -6,8 +6,8 @@ before, from the two parts the module became.
 - The surface and the transfer of points between the two frames: ``eeglayoutlab.core.geometry.ernie_surface``,
   which reads no file and knows no root.
 
-New code imports from the two parts; this module only keeps its seven public names and ``MAPPING_REL``. The modules of ``core`` that still
-take a root and load the mapping themselves reach the loader through it until they take the mapping as a value.
+New code imports from the two parts; this module only keeps its seven public names and ``MAPPING_REL``. No module
+of the package imports it: every function of ``core`` that took a root takes the mapping as a value now.
 """
 from __future__ import annotations
 
