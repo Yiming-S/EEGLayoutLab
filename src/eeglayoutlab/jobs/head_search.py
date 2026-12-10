@@ -12,7 +12,8 @@ what only such a search reads::
      head: {schema: 'head-radius-search/1', digests: {head package and table rows, native interpreter rows}},
      runtime?: runtime identity of the native interpreter}
 
-Batch 3: ``HEAD_SEARCH_WORKFLOW`` is the head worker's import closure beyond the radius code (no ``workflows/paths.py``,
+Batch 3: ``HEAD_SEARCH_WORKFLOW`` is the head worker's import closure beyond the radius code of then (the workflow
+package is among the radius worker's modules now and keeps its place there; no ``workflows/paths.py``,
 which it never imports; ``forward_pilot.py``, which the scalp node table imports), and a personal head adds only
 ``workflows/personal_head.py`` (``PERSONAL_HEAD_SEARCH_WORKFLOW``), whose design-evaluation import is lazy.
 

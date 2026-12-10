@@ -25,7 +25,8 @@ import time
 from typing import Any, Callable, Optional
 
 from eeglayoutlab.jobs.integrity import BANK_POINTER
-from eeglayoutlab.jobs.radius import MAX_OUTPUT_BYTES, WORKER_ENV, WORKER_SCRIPT, RadiusJobs, code_identity
+from eeglayoutlab.jobs import radius as radius_module
+from eeglayoutlab.jobs.radius import MAX_OUTPUT_BYTES, WORKER_ENV, WORKER_SCRIPT, RadiusJobs
 from eeglayoutlab.jobs.worker import WorkerError
 from eeglayoutlab.schemas import jsjson
 
@@ -175,10 +176,12 @@ def bare_root(root: Path) -> None:
 
 def code_root(root: Path) -> dict:
     """A root with the radius code, the data-prior files and the forward inputs; returns the provenance its
-    results carry (``InputIntegrity.verify`` accepts it, ``code_sha256`` is the code identity)."""
+    results carry (``InputIntegrity.verify`` accepts it, ``code_sha256`` is the code identity). The code identity is
+    the one in force when the root is built (``jobs.radius.code_identity``, read here): Node's under the frozen Node
+    rules, where the worker's modules in a package are not hashed and Node refuses a result that names them."""
     code_tree(root)
     provenance = forward_inputs(root)
-    return {**provenance, 'code_sha256': code_identity(str(root))}
+    return {**provenance, 'code_sha256': radius_module.code_identity(str(root))}
 
 
 BUILDERS: dict[str, Callable[[Path], Any]] = {'bare': bare_root, 'code': code_root}

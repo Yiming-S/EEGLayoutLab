@@ -42,7 +42,7 @@ The standard64 cap stays the denominator of every ratio.
 - **Identity.**
   - A key is `sha256(JSON.stringify({request, identity}))`.
   - The design identity hashes `design_evaluation.py`, `layout_search_metrics.py`, `metrics.py`, `noise_models.py`, `prototype_localization.py` and more (`src/eeglayoutlab/jobs/identity.py:338-466`). Editor and reception v2 identities embed it.
-  - The radius identity hashes every top-level `src/compact_eeg/*.py` (`jobs/radius.py:136-145`). (Since 0.3.0 it hashes `jobs.radius.CODE_FILES` and the 16 modules the radius worker imports, `jobs.identity.RADIUS_WORKER_CODE`.)
+  - The radius identity hashes every top-level `src/compact_eeg/*.py` (`jobs/radius.py:136-145`). (Since 0.3.0 it hashes `jobs.radius.CODE_FILES` and the modules the radius worker imports, `jobs.identity.RADIUS_WORKER_CODE`: 16 at first, 21 since the search's domain, scoring rules and workflow became modules of their own.)
   - So **any edit of the science code changes these keys**. Old records stay readable and comparable; the same request is computed again under a new key.
 - **Heads.**
   - 11 heads (`ernie_xh` and 10 IXI) exist only in the scratch root `artifacts/qa-portable-heads-2026-11-23` (45 GB). Their T1/T2 sources are in `artifacts/heads-sources`.

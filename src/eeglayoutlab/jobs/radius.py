@@ -48,10 +48,12 @@ The previous search versions' successes. The exact-construction fallback (9), it
 field objective (11) change the search module, so every radius key changes. The first two do not alter a layout the
 search already built; the third leaves the previous objectives' search path in place. A lookup therefore
 reads ``stored_identity_for``'s record: the current key's when that record is a valid result, else the record of the
-newest previous version (``PREVIOUS_SEARCH['versions']``, 10 then 9 then 8: the same canonical request and service identity
-with that version's search-module digest) that is a valid, uncut, successful result of that version, under its own
-key, bytes, layout id and provenance; it is never rewritten. That holds only while the running search module is
-exactly this tree's (``PREVIOUS_SEARCH['current_sha256']``). A previous record without a layout (a proof of 9 that a
+newest previous version (``PREVIOUS_SEARCH['versions']``, newest first: the same canonical request and service identity
+as that version had it, with its search-module digest, the earlier digests of the files changed since and without
+the modules that were part of the search module then) that is a valid, uncut, successful result of that version,
+under its own key, bytes, layout id and provenance; it is never rewritten. That holds only while the running search
+module and the modules that left it are exactly this tree's (``PREVIOUS_SEARCH['current_sha256']`` and the digests
+of ``added_code``). A previous record without a layout (a proof of 9 that a
 deadline passed in its last stretch included), cut by the time limit or failing the record checks never answers, and
 the request is computed under the current key. The search's lookup and submission, the queue
 (``kinds.local_compute_adapter``), sweeps and the library's ``compatible`` (``record_is_current``) use this one rule.
@@ -111,9 +113,25 @@ _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
 # The search module, a member of every radius code identity.
 SEARCH_CODE = 'src/compact_eeg/local_radius_compute.py'
 # These versions used the same single-head searches at the supported spacings.
-# The old code hashes allow unchanged requests to reuse their verified records.
+# The old code hashes allow unchanged requests to reuse their verified records. ``added_code`` lists the worker's
+# modules that no previous version had: the domain, the scoring-capability rules and the request-to-result workflow
+# were part of the search module then, so a previous version's identity has none of them (and the workflow package
+# only where a data prior or a head search adds it, after the worker's code). Each is named with its digest in this
+# tree: like the search module they came from, an edit to one of them ends the reuse of the previous versions' records.
 PREVIOUS_SEARCH = {
-    'current_sha256': '298fb61b2aac7a9a393b845b0514793c68abc710ff315e73e8c5d40f96750bfe',
+    'added_code': {
+        'src/compact_eeg/geometry/__init__.py':
+            'f3617ff775bc0fac37922d9b182b56f484e2de76d4935d7fdbb7bb8c772e5911',
+        'src/compact_eeg/geometry/radius_domain.py':
+            'f5cc45dd5a6b59b164a349e8f50325342ab1ca2ae62f10ad959bf373f3643a3b',
+        'src/compact_eeg/scoring.py':
+            'f3979ec325c83a396c5bd07fe44ee623d8f1ef670b4c7048b213c86bb45f471e',
+        'src/compact_eeg/workflows/__init__.py':
+            '4b65646e2029e39ed139b1f68bffc114e8eb73bccf967d0fc67d1e3bc33d3d71',
+        'src/compact_eeg/workflows/radius_search.py':
+            '9f8b03b51a7eca562e4531122bfbede7f4fd8fb732f1db05bf88e76a07320357',
+    },
+    'current_sha256': 'd2e31ca12bf61f7152e70364bca5fee54a91b9adc15c55695079b14d654f1042',
     'base_code': {
         'src/compact_eeg/layout_search_metrics.py': (
             '1df8469c255111b208c326cb3f08889b099d76ce2b2cbe0735c6bd9e3a70b9f0',
@@ -121,7 +139,7 @@ PREVIOUS_SEARCH = {
     },
     'head_code': {
         'src/compact_eeg/workflows/head_search.py': (
-            'dda897e28506d0a70beaae4ce29806151d8fbbd71cebb953c933b16372820bb4',
+            '54e4fa633179e4a9ee660df66495fda692c80f027bd03c83840c94fad6577a8b',
             '6fd65dc42ad90ce150138c7c05d674558da94254b1d8b44acb0114ed8cf6ca51'),
     },
     'versions': (
@@ -281,8 +299,9 @@ def radius_identity(root: str, request: Any, code: dict, runtime: Any) -> dict:
     """``identityFor(request, code).identity``: ``{version, code: {...code, ...prior}, threads, runtime?}``.
 
     The data-prior code (``RADIUS_PRIOR_CODE``: the workflow package and ``DATA_PRIOR_FILES``, raw bytes) is added
-    only for a request with a ``data_prior``, so the keys of other requests are unchanged; ``runtime`` only when it is
-    truthy.
+    only for a request with a ``data_prior``, so the keys of other requests are unchanged; a path ``code`` already has
+    keeps its place there (the workflow package, among the worker's modules now, is added here only when a previous
+    version's identity is rebuilt without it); ``runtime`` only when it is truthy.
     """
     prior = ({path: _sha256(read_file(nodepath.join(root, path))) for path in RADIUS_PRIOR_CODE}
              if js_truthy(_member(request, 'data_prior')) else {})
@@ -365,9 +384,12 @@ class RadiusCache:
     def previous_identities_for(self, request: Any, code: Optional[dict] = None
                                 ) -> list[tuple[Mapping, tuple[dict, str]]]:
         """Each supported previous search version (``previous_search['versions']``, newest first) with the identity
-        and key it gave ``request``: ``identity_for`` with the search module's digest replaced by that version's, all
-        else (the other code, threads, runtime, head) the running service's. Empty unless the running search module's
-        digest is exactly ``previous_search['current_sha256']``. Joint search has no previous version."""
+        and key it gave ``request``: ``identity_for`` with the search module's digest replaced by that version's, the
+        modules no previous version had left out (``added_code``) and the earlier digests of the files that changed
+        since (``base_code``, ``head_code``) put back; all else (the other code, threads, runtime, head) is the
+        running service's. Empty unless the running search module's digest is exactly
+        ``previous_search['current_sha256']`` and the modules that left it (``added_code``) and the files changed
+        since (``base_code``) have exactly the digests named there. Joint search has no previous version."""
         if is_shared_search(request):
             return []
         if code is None:
@@ -378,7 +400,11 @@ class RadiusCache:
         base_code = previous.get('base_code', {})
         if any(code.get(path) != new for path, (new, _) in base_code.items()):
             return []
-        base = {**code, **{path: old for path, (_, old) in base_code.items()}}
+        added = previous.get('added_code', {})
+        if any(code.get(path) != digest for path, digest in added.items()):
+            return []
+        base = {path: digest for path, digest in code.items() if path not in added}
+        base.update({path: old for path, (_, old) in base_code.items()})
         head_code = previous.get('head_code', {}) if is_head_search(request) else {}
         field_only = _member(request, 'objective_mode') == 'field'
         compatible = []

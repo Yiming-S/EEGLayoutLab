@@ -386,9 +386,10 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     explicit': the checkout root and native interpreter, and workflow lists that name files of this checkout under
     ``src/compact_eeg/workflows/``. The code identity is Python's own since optimization batch 3
     (``NODE_DEPARTURES['radius-code-closure']``): ``CODE_FILES`` then the radius worker's modules
-    (``RADIUS_WORKER_CODE``, files of this checkout in UTF-16 order), no other top-level file and no workflow, and a
-    listed module that is missing fails the read with ``ENOENT``; Node's (``node_code_identity``) hashes every
-    top-level ``.py``."""
+    (``RADIUS_WORKER_CODE``, files of this checkout in UTF-16 order: 16 at the top of ``src/compact_eeg`` and, since
+    the search's domain, scoring rules and workflow left the search module, 5 more, 4 of them in its ``geometry``
+    and ``workflows`` packages), no other file, and a listed module that is missing fails the read with ``ENOENT``;
+    Node's (``node_code_identity``) hashes every top-level ``.py`` and nothing below."""
     require('pydantic')  # jobs.radius imports the radius-search schema; the native runtime suite has no Pydantic
     from eeglayoutlab.jobs.radius import CODE_FILES, code_identity
 
@@ -396,8 +397,13 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     assert py_runtime.default_repository_root() == os.path.realpath(checkout)
     assert py_runtime.native_python_path(str(checkout)) == f'{checkout}/.runtime/simnibs-4.6.0/bin/python'
     worker = py_identity.RADIUS_WORKER_CODE
-    assert list(worker) == nodepath.js_sort(worker) and len(set(worker)) == len(worker) == 16
-    assert all(path.startswith('src/compact_eeg/') and '/' not in path[16:] for path in worker)
+    assert list(worker) == nodepath.js_sort(worker) and len(set(worker)) == len(worker) == 21
+    assert all(path.startswith('src/compact_eeg/') for path in worker)
+    top = [path for path in worker if '/' not in path[16:]]
+    assert sorted(set(worker) - set(top)) == [
+        'src/compact_eeg/geometry/__init__.py', 'src/compact_eeg/geometry/radius_domain.py',
+        'src/compact_eeg/workflows/__init__.py', 'src/compact_eeg/workflows/radius_search.py']
+    assert len(top) == 17 and 'src/compact_eeg/scoring.py' in top
     assert all((checkout / path).is_file() for path in worker)
     unlisted = ('src/compact_eeg/unlisted.py', 'src/compact_eeg/workflows/other.py')
     for path in (*CODE_FILES, *worker, *unlisted):
@@ -408,8 +414,8 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     assert identity['src/compact_eeg/local_radius_compute.py'] == digest('src/compact_eeg/local_radius_compute.py')
     assert not set(unlisted) & set(identity)
     node = node_code_identity(str(tmp_path))
-    assert list(node) == [*CODE_FILES, *nodepath.js_sort([*worker, unlisted[0]])]
-    assert {path: node[path] for path in identity} == identity
+    assert list(node) == [*CODE_FILES, *nodepath.js_sort([*top, unlisted[0]])]
+    assert {path: node[path] for path in node if path in identity} == {path: identity[path] for path in [*CODE_FILES, *top]}
     (tmp_path / 'src/compact_eeg/surface.py').unlink()
     with pytest.raises(OSError) as missing:
         code_identity(str(tmp_path))
@@ -453,9 +459,13 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     # The radius code: the worker's modules, then (a data prior) the workflow package and the data-prior files.
     assert py_identity.RADIUS_PRIOR_CODE == ('src/compact_eeg/workflows/__init__.py', *py_identity.DATA_PRIOR_FILES)
     assert list(python['radius'][0]['code']) == worker
-    assert list(python['prior'][0]['code']) == [*worker, *py_identity.RADIUS_PRIOR_CODE]
+    # The workflow package is one of the worker's modules now, so a data prior adds its own files only.
+    assert list(python['prior'][0]['code']) == list(dict.fromkeys([*worker, *py_identity.RADIUS_PRIOR_CODE]))
+    assert list(python['prior'][0]['code']) == [*worker, *py_identity.DATA_PRIOR_FILES]
     assert list(node['radius'][0]['code']) == list(node_code_identity(root))  # every top-level .py, decoys included
-    assert {*worker, 'src/compact_eeg/unlisted.py'} < set(node['radius'][0]['code'])
+    # Node hashes the top-level files only: the worker's modules in a package are Python's alone.
+    assert {*(path for path in worker if path in CODE_FILES or '/' not in path[16:]),
+            'src/compact_eeg/unlisted.py'} < set(node['radius'][0]['code'])
     assert list(node['prior'][0]['code']) == [*node['radius'][0]['code'], *py_identity.DATA_PRIOR_FILES]
     # The design digests: Node's rows plus the six core modules, after the workflow list's own.
     rows, node_rows = list(python['design'].identity['digests']), list(node['design'].identity['digests'])

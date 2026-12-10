@@ -94,7 +94,7 @@ def test_spacing_cover_drops_the_most_conflicted_candidate_first():
 
 
 def test_rebound_members_are_set_by_the_radius_computer():
-    source = (ROOT / "src/compact_eeg/local_radius_compute.py").read_text()
+    source = (ROOT / "src/compact_eeg/workflows/radius_search.py").read_text()
     computer = next(node for node in ast.parse(source).body
                     if isinstance(node, ast.ClassDef) and node.name == "LocalRadiusComputer")
     assigned = {target.attr for node in ast.walk(computer) if isinstance(node, (ast.Assign, ast.AnnAssign))
@@ -201,7 +201,7 @@ def ixi002_k8():
         captured["cover"] = tuple(np.array(value, copy=True) if isinstance(value, np.ndarray) else value
                                   for value in args)
         return real(*args)
-    from compact_eeg import local_radius_compute as lrc
+    from compact_eeg.workflows import radius_search as rs
     engines, members = [], []
     real_engine, real_member = hs.LayoutSearchMetrics, np.lib.npyio.NpzFile.__getitem__
 
@@ -215,7 +215,7 @@ def ixi002_k8():
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(hs, "spacing_cover", recording)
         patch.setattr(hs, "LayoutSearchMetrics", counting_engine)
-        patch.setattr(lrc, "LayoutSearchMetrics", counting_engine)
+        patch.setattr(rs, "LayoutSearchMetrics", counting_engine)
         patch.setattr(np.lib.npyio.NpzFile, "__getitem__", recording_member)
         machine = computer("ixi002")
     result = search(machine, {**K8, "head_id": "ixi002"})

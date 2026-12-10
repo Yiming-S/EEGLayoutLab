@@ -71,8 +71,8 @@ CONFIGURATIONS = {
 # adds (CONFIGURATIONS opens it).
 GATES = {
     (_C + 'local_radius_compute.py', 'validate_request', _W + 'data_prior.py'): 'data_prior',
-    (_C + 'local_radius_compute.py', 'LocalRadiusComputer.engine_for', _W + 'data_prior.py'): 'data_prior',
-    (_C + 'local_radius_compute.py', 'LocalRadiusComputer.compute', _W + 'data_prior.py'): 'data_prior',
+    (_W + 'radius_search.py', 'LocalRadiusComputer.engine_for', _W + 'data_prior.py'): 'data_prior',
+    (_W + 'radius_search.py', 'LocalRadiusComputer.compute', _W + 'data_prior.py'): 'data_prior',
     (_W + 'design_evaluation.py', 'validate_request', _W + 'data_prior.py'): 'data_prior',
     (_W + 'design_evaluation.py', 'evaluate', _W + 'data_prior.py'): 'data_prior',
     (_W + 'design_evaluation.py', 'validate_request', ROBUSTNESS): 'robustness',
@@ -254,7 +254,7 @@ def _tree(path: str) -> ast.AST:
 def test_the_workers_own_code_lists_are_the_services():
     data_prior = _literal(_tree(_W + 'data_prior.py'), 'ATLAS_PATH')
     assert data_prior == DATA_PRIOR_FILES[-1]
-    radius = _tree(_C + 'local_radius_compute.py')
+    radius = _tree(_W + 'radius_search.py')  # LocalRadiusComputer, which records its provenance
     names = _literal(radius, 'dependency_names')
     assert len(names) == len(set(names)) and {_C + name for name in names} == set(RADIUS_WORKER_CODE)
     assert tuple(_literal(radius, 'prior_files', {'data_prior.ATLAS_PATH': data_prior})) == RADIUS_PRIOR_CODE
@@ -278,6 +278,8 @@ print(json.dumps(sorted(name for name in sys.modules if name == 'compact_eeg' or
 # Worker modules and the entry script whose module-level imports load them.
 WORKER_MODULES = {
     'compact_eeg.local_radius_compute': RADIUS_SCRIPT,
+    # LocalRadiusComputer, which the radius script takes from the search module on first use.
+    'compact_eeg.workflows.radius_search': RADIUS_SCRIPT,
     'compact_eeg.workflows.head_search': HEAD_SCRIPT,
     'compact_eeg.workflows.shared_radius_search': SHARED_WORKER_SCRIPT,
     'compact_eeg.workflows.design_evaluation': 'scripts/design_evaluation.py',

@@ -123,6 +123,13 @@ def test_previous_search_names_the_verified_commits_and_this_tree():
     for section in ('base_code', 'head_code'):
         for path, (current, _) in PREVIOUS_SEARCH[section].items():
             assert current == hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+    # The modules that were part of the search module in every previous version, pinned like it.
+    assert list(PREVIOUS_SEARCH['added_code']) == [
+        'src/compact_eeg/geometry/__init__.py', 'src/compact_eeg/geometry/radius_domain.py',
+        'src/compact_eeg/scoring.py', 'src/compact_eeg/workflows/__init__.py',
+        'src/compact_eeg/workflows/radius_search.py']
+    for path, current in PREVIOUS_SEARCH['added_code'].items():
+        assert current == hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), path
     # Every version a lookup reads has its surface mask checked (InputIntegrity.verify).
     assert {CURRENT_VERSION, V11, V10, V9, V8} <= set(MASK_CHECKED_VERSIONS)
     for commit, entry in zip(('0ed9d3d', '2152d0c', '32203ad'), PREVIOUS_SEARCH['versions'][1:]):
@@ -151,6 +158,60 @@ def test_an_old_success_is_read_under_its_own_key_without_a_worker(tmp_path, ver
         submitted = await jobs.submit(REQUEST)
         assert submitted['job']['cached'] is True and submitted['job']['key'] == key and spawner.children == []
         assert file.read_bytes() == before and not cache_file(tmp_path, current).exists()
+        jobs.dispose()
+    run(scenario())
+
+
+# The radius worker's modules as every previous version listed them (jobs.identity.RADIUS_WORKER_CODE before the
+# domain, the scoring rules and the workflow left the search module), in the order their keys were made with.
+THEN_WORKER_CODE = tuple('src/compact_eeg/' + name for name in (
+    '__init__.py', 'area_budget_study.py', 'artifacts.py', 'fixed64_geometry.py', 'inverse_pilot.py',
+    'layout_search_metrics.py', 'local_radius_compute.py', 'metrics.py', 'multiregion_geometry.py',
+    'multiregion_search.py', 'noise_models.py', 'packing_pilot.py', 'protocol.py', 'prototype_localization.py',
+    'surface.py', 'surface_admissibility.py'))
+
+
+def test_a_previous_identity_leaves_out_the_modules_no_previous_version_had(tmp_path):
+    """The domain, the scoring rules and the request-to-result workflow were part of the search module in every
+    previous version (``PREVIOUS_SEARCH['added_code']``). A previous version's identity lists the code of then, file
+    for file and in its order; a data prior adds the workflow package where it added it then, after the worker's
+    code; an old record under that key is read; and an edit to a module that left the search module ends the reuse,
+    as an edit to the search module does."""
+    from eeglayoutlab.jobs.identity import DATA_PRIOR_FILES, RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE
+    from eeglayoutlab.jobs.radius import CODE_FILES
+
+    from .library_support import RADIUS_REQUESTS
+
+    added = tuple(PREVIOUS_SEARCH['added_code'])
+    assert set(RADIUS_WORKER_CODE) - set(added) == set(THEN_WORKER_CODE) and len(RADIUS_WORKER_CODE) == 21
+
+    async def scenario():
+        spawner = Spawner()
+        jobs, provenance = compat_jobs(tmp_path, spawner)
+        code = code_identity(str(tmp_path))
+        table = {**jobs.previous_search, 'added_code': {path: code[path] for path in added}}
+        jobs.previous_search = table
+        for raw, prior in ((REQUEST, ()), (RADIUS_REQUESTS['prior'], RADIUS_PRIOR_CODE)):
+            request = submitted_request(raw)
+            assert set(added) <= set(jobs.identity_for(request)[0]['code'])
+            previous = jobs.previous_identities_for(request)
+            assert [entry['algorithm_version'] for entry, _ in previous] == list(DIGESTS)
+            for entry, (identity, key) in previous:
+                # The code of then: the worker's sixteen modules and, with a data prior, the workflow package after.
+                assert list(identity['code']) == [*CODE_FILES, *THEN_WORKER_CODE, *prior]
+                assert identity['code'][SEARCH_CODE] == entry['sha256']
+                assert all(identity['code'][path] == code[path] for path in identity['code'] if path != SEARCH_CODE
+                           and path not in DATA_PRIOR_FILES)
+                assert key == jsjson.sha256_hex({'request': request, 'identity': identity})
+        key, file, before = write_old(tmp_path, jobs, provenance, version=V10)
+        hit = await jobs.lookup(REQUEST)
+        assert hit['hit'] is True and hit['job']['key'] == key and file.read_bytes() == before and spawner.children == []
+        # A module that left the search module, edited: no previous version answers any more.
+        for path in added:
+            jobs.previous_search = {**table, 'added_code': {**table['added_code'], path: '0' * 64}}
+            assert jobs.previous_identities_for(submitted_request(REQUEST)) == []
+        jobs.previous_search = table
+        assert len(jobs.previous_identities_for(submitted_request(REQUEST))) == len(DIGESTS)
         jobs.dispose()
     run(scenario())
 
@@ -632,6 +693,9 @@ def _limit_worker(monkeypatch):
     module = _radius_worker(monkeypatch, ROOT)
     clock = _LimitClock()
     clock._interval = lrc.EXACT_CONSTRUCTION_CHECK_NODES
+    # The run's clock is read by the computer (its start and deadline) and by the search: one clock for both.
+    from compact_eeg.workflows import radius_search
+    monkeypatch.setattr(radius_search, 'time', clock)
     monkeypatch.setattr(lrc, 'time', clock)
     real_search, real_table, real_norm = lrc._exact_construction, lrc._spacing_compatibility, np.linalg.norm
 

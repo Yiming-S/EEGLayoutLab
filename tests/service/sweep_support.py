@@ -30,7 +30,8 @@ import time
 from typing import Any, Iterator, Optional
 
 from eeglayoutlab.jobs import radius_capacity as capacity
-from eeglayoutlab.jobs.radius import WORKER_SCRIPT, code_identity
+from eeglayoutlab.jobs import radius as radius_module
+from eeglayoutlab.jobs.radius import WORKER_SCRIPT
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.app import Service, create_app
@@ -150,7 +151,8 @@ def sweep_root(root: Path, plan: Optional[dict] = None, **config: Any) -> dict:
     """The root: the radius code, the stand-in worker and the forward inputs; returns the results' provenance."""
     code_tree(root)
     write(root, WORKER_SCRIPT, SWEEP_WORKER)
-    provenance = {**forward_inputs(root), 'code_sha256': code_identity(str(root))}
+    # The code identity in force when the root is built: Node's under the frozen Node rules (jobs.radius).
+    provenance = {**forward_inputs(root), 'code_sha256': radius_module.code_identity(str(root))}
     write(root, CONFIG, {'provenance': provenance, 'plan': plan or {}, **config})
     return provenance
 

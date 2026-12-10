@@ -1,6 +1,6 @@
 """Radius search on another head (plan 0005 slice 15).
 
-The search itself is ``local_radius_compute.LocalRadiusComputer``'s, unchanged: ``HeadRadiusComputer`` loads Ernie's
+The search itself is ``workflows.radius_search.LocalRadiusComputer``'s, unchanged: ``HeadRadiusComputer`` loads Ernie's
 surface, admission and bank metadata as that class does, without Ernie's lead fields or engine
 (``ernie_fields=False``), then rebinds the members the search reads so that the candidates are scored on another head
 (an R head ``R/results/v2/heads/<id>`` or a personal head of the workspace, read from its folder P). The candidate
@@ -36,9 +36,9 @@ import numpy as np
 
 from ..artifacts import sha256_file
 from ..layout_search_metrics import LayoutSearchMetrics
-from ..local_radius_compute import (FREE_ROIS, MASK_ROIS, MIN_ADAPTIVE_REGION_ELECTRODES, LocalRadiusComputer,
-                                    validate_request)
+from ..local_radius_compute import FREE_ROIS, MASK_ROIS, MIN_ADAPTIVE_REGION_ELECTRODES, validate_request
 from . import head_package, scalp_node_table
+from .radius_search import LocalRadiusComputer
 
 __all__ = ["SCHEMA", "SHARE_FLOOR", "HEAD_DATA_PRIOR", "HEAD_REFUSAL_CODES", "PROTOCOL", "LIMITATION",
            "CODE_FILES", "PERSONAL_CODE_FILES", "SITE_ROIS", "HeadSearchRefusal", "split_request", "spacing_cover",

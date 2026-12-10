@@ -21,36 +21,34 @@ The search stops at a fixed amount of work (``SEARCH_BUDGET["work_budget_units"]
 counters, so a search that reaches the budget stops at the same point on every machine. The run's wall-clock limit
 (``time_limit_seconds``, default ``TIME_LIMIT_SECONDS``) is only a safety net; ``diagnostics.search_stop`` says which
 one stopped the search, and a result the clock stopped depends on the machine.
+
+This module holds the request rules, the centre selection, the constructions and the search. The domain and the
+spacing rules are ``compact_eeg.geometry.radius_domain``; the inputs, the scoring engines and the result of a request
+are ``compact_eeg.workflows.radius_search`` (``LocalRadiusComputer``). Their names are still given here.
 """
 from __future__ import annotations
 
-import copy
 import hashlib
 import itertools
 import json
 import math
-from pathlib import Path
-import sys
 import time
 
 import numpy as np
-import scipy
-from scipy.sparse import csr_matrix
-from scipy.sparse.csgraph import connected_components, dijkstra
 
-from .area_budget_study import _initial_layout, center_combinations, union_area_cm2
-from .artifacts import sha256_file
-from .layout_search_metrics import (COMPOSITE_WEIGHTS, STAGE_MARGIN_WEIGHT, LayoutSearchMetrics, PrunedMoveResult,
+from .area_budget_study import _initial_layout, center_combinations
+# The domain and the spacing rules, under the names this module has always given them.
+from .geometry.radius_domain import (MIN_ADAPTIVE_REGION_ELECTRODES, JointSpacing, RadiusDomain,  # noqa: F401
+                                     _eligible_pool_by_spacing, _patch_pool_feasible, _patch_union_lookup,
+                                     spacing_neighbours)
+from .layout_search_metrics import (COMPOSITE_WEIGHTS, STAGE_MARGIN_WEIGHT, PrunedMoveResult,
                                     combine_search_objective)
 from .multiregion_geometry import balanced_region_point_counts, bounded_center_combinations
 from .multiregion_search import _mixed_proposals
-from .packing_pilot import build_surface_edge_graph
-from .prototype_localization import evaluate_grid_localization
 from . import noise_models
-from .surface import vertex_area_weights
+from .scoring import require_scoring
 
 ALGORITHM_VERSION = "strict-radius-local/12-shared-spacing"
-MIN_ADAPTIVE_REGION_ELECTRODES = 4
 ELECTRODE_COUNTS = (8, 12, 16, 24, 32, 48, 64)
 MASK_ROIS = {
     "PL": "left_near_ear_posterolateral_approx",
@@ -232,15 +230,6 @@ def search_seed(request):
 
 def request_rois(request):
     return tuple(MASK_ROIS[c] for c in request["mask_codes"]) if request["mode"] == "preset" else (FREE_ROIS[request["mode"]],) * request["region_count"]
-
-
-def _patch_pool_feasible(patch, allocation, adaptive_allocation, total_electrodes=64):
-    if patch is None:
-        return False
-    pools = patch["bank_pools"]
-    if adaptive_allocation:
-        return sum(len(p) for p in pools) >= total_electrodes and all(len(p) >= MIN_ADAPTIVE_REGION_ELECTRODES for p in pools)
-    return all(len(p) >= req for p, req in zip(pools, allocation, strict=True))
 
 
 def _signal_aware_center_shortlist(vertices, choices, rois, identical, limit, seed, domain, signal_power, *,
@@ -428,211 +417,6 @@ def select_radius_center_combinations(vertices, centers, region_rois, seed, *,
     return combinations, selection
 
 
-def _integer_vector(value, upper, name):
-    a = np.asarray(value)
-    if a.ndim != 1 or a.dtype.kind not in "iu" or not len(a) or a.min() < 0 or a.max() >= upper:
-        raise ValueError(f"Invalid {name}")
-    return a.astype(np.int64, copy=False)
-
-
-class RadiusDomain:
-    """ROI-specific distances with a common radius reduced before any disk merge."""
-
-    def __init__(self, vertices, adjacency, bank_ids, vertex_areas, masks, centers, region_rois, radius_m,
-                 *, joint_spacing=None):
-        self.vertices = np.asarray(vertices, float)
-        self.adjacency = adjacency.tocsr()
-        self.bank_ids = _integer_vector(bank_ids, len(self.vertices), "bank indices")
-        self.vertex_areas = np.asarray(vertex_areas, float)
-        self.region_rois = tuple(region_rois)
-        self.radius_m = float(radius_m)
-        self.joint_spacing = joint_spacing
-        if self.vertices.ndim != 2 or self.vertices.shape[1] != 3 or not np.all(np.isfinite(self.vertices)):
-            raise ValueError("Invalid surface coordinates")
-        if len(np.unique(self.bank_ids)) != len(self.bank_ids):
-            raise ValueError("Duplicate bank vertex indices")
-        if self.adjacency.shape != (len(self.vertices), len(self.vertices)):
-            raise ValueError("Adjacency size mismatch")
-        if self.vertex_areas.shape != (len(self.vertices),) or np.any(self.vertex_areas < 0) or not np.all(np.isfinite(self.vertex_areas)):
-            raise ValueError("Invalid vertex areas")
-        if not np.isfinite(self.radius_m) or self.radius_m <= 0:
-            raise ValueError("Invalid radius cap")
-        self.masks, self.centers, self.distances, self.center_rows = {}, {}, {}, {}
-        graph = self.adjacency.tocoo()
-        for roi in dict.fromkeys(self.region_rois):
-            if roi not in masks or roi not in centers:
-                raise ValueError(f"Unsupported ROI: {roi}")
-            mask = np.asarray(masks[roi])
-            ids = _integer_vector(centers[roi], len(self.vertices), "center shortlist")
-            if mask.dtype.kind != "b" or mask.shape != (len(self.vertices),) or not np.all(mask[ids]):
-                raise ValueError("Center or ROI mask invalid")
-            keep = mask[graph.row] & mask[graph.col]
-            restricted = csr_matrix((graph.data[keep], (graph.row[keep], graph.col[keep])), shape=self.adjacency.shape)
-            self.masks[roi], self.centers[roi] = mask, ids
-            self.distances[roi] = dijkstra(restricted, directed=False, indices=ids)
-            self.center_rows[roi] = {int(c): i for i, c in enumerate(ids)}
-        self._patch_cache = {}
-
-    def patches(self, centers):
-        key = tuple(int(c) for c in centers)
-        if len(key) != len(self.region_rois) or len(set(key)) != len(key):
-            return None
-        if key in self._patch_cache:
-            return self._patch_cache[key]
-        try:
-            distance = np.stack([self.distances[roi][self.center_rows[roi][c]] for roi, c in zip(self.region_rois, key, strict=True)])
-        except KeyError:
-            return None
-        minimum = distance.min(axis=0)
-        shells = np.unique(minimum[np.isfinite(minimum) & (minimum <= self.radius_m)])
-        def components(radius):
-            union = np.flatnonzero(minimum <= radius)
-            return int(connected_components(self.adjacency[union][:, union], directed=False)[0])
-        if not len(shells) or components(float(shells[0])) != len(key):
-            self._patch_cache[key] = None
-            return None
-        lo, hi = 0, len(shells) - 1
-        while lo < hi:
-            middle = (lo + hi + 1) // 2
-            if components(float(shells[middle])) == len(key):
-                lo = middle
-            else:
-                hi = middle - 1
-        radius = self.radius_m if lo == len(shells) - 1 else float(shells[lo])
-        patches = tuple(np.flatnonzero(row <= radius) for row in distance)
-        union = np.unique(np.concatenate(patches))
-        result = {"radius_m": radius, "patches": patches,
-            "bank_pools": tuple(np.flatnonzero(np.isin(self.bank_ids, p)) for p in patches),
-            "union_area_cm2": union_area_cm2(patches, self.vertex_areas),
-            "region_areas_cm2": [float(self.vertex_areas[p].sum()) for p in patches],
-            "union_connected_component_count": components(radius),
-            "radius_limited_by_separation": radius < self.radius_m,
-            "union_vertex_count": len(union)}
-        if result["union_connected_component_count"] != len(key):
-            raise RuntimeError("Region component invariant violated")
-        self._patch_cache[key] = result
-        return result
-
-    def validate(self, snapshot, *, spacing_m=.004, adaptive_allocation=False, total_electrodes=64):
-        ids = _integer_vector(snapshot["candidate_bank_indices"], len(self.bank_ids), "layout bank indices")
-        labels = _integer_vector(snapshot["region_indices"], len(self.region_rois), "region labels")
-        centers = tuple(int(c) for c in snapshot["centers"])
-        if len(ids) != total_electrodes or len(labels) != total_electrodes or len(np.unique(ids)) != total_electrodes:
-            raise ValueError(f"Layout requires {total_electrodes} unique physical points")
-        counts = np.bincount(labels, minlength=len(self.region_rois)).tolist()
-        if adaptive_allocation:
-            if sum(counts) != total_electrodes or any(c < MIN_ADAPTIVE_REGION_ELECTRODES for c in counts):
-                raise ValueError("Adaptive regional allocation floor violated")
-        elif counts != list(balanced_region_point_counts(len(self.region_rois), total_physical_nodes=total_electrodes)):
-            raise ValueError("Balanced regional allocation violated")
-        xyz = self.vertices[self.bank_ids[ids]]
-        gap = float(np.linalg.norm(xyz[:, None] - xyz[None], axis=2)[np.triu_indices(total_electrodes, 1)].min())
-        if gap + 1e-12 < spacing_m:
-            raise ValueError("Minimum physical spacing violated, including repeated coordinates")
-        if self.joint_spacing is not None and not self.joint_spacing.compatibility(ids)[np.triu_indices(total_electrodes, 1)].all():
-            raise ValueError("Minimum physical spacing violated on a design head")
-        patch = self.patches(centers)
-        if patch is None or patch["union_connected_component_count"] != len(self.region_rois):
-            raise ValueError("Regions overlap or touch")
-        maximum = []
-        for r, (roi, center) in enumerate(zip(self.region_rois, centers, strict=True)):
-            rows = ids[labels == r]
-            if not np.all(np.isin(rows, patch["bank_pools"][r])):
-                raise ValueError("Electrode leaves its ROI-connected radius disk")
-            distance = self.distances[roi][self.center_rows[roi][center], self.bank_ids[rows]]
-            maximum.append(float(distance.max() * 1000))
-        if max(maximum) > self.radius_m * 1000 + 1e-8:
-            raise ValueError("Requested radius cap violated")
-        return {"valid": True, "actual_region_counts": counts,
-            "requested_radius_mm": self.radius_m * 1000, "common_graph_radius_mm": patch["radius_m"] * 1000,
-            "maximum_electrode_graph_distances_mm": maximum,
-            "union_area_cm2": patch["union_area_cm2"], "region_areas_cm2": patch["region_areas_cm2"],
-            "minimum_chord_distance_mm": gap * 1000,
-            "union_connected_component_count": patch["union_connected_component_count"],
-            "radius_limited_by_separation": patch["radius_limited_by_separation"],
-            "region_roi_ids": list(self.region_rois), "union_vertex_count": patch["union_vertex_count"]}
-
-
-class JointSpacing:
-    """Pair eligibility across aligned banks, including Ernie and every selected design head."""
-
-    def __init__(self, positions_m, spacing_m):
-        from scipy.spatial import cKDTree
-        n = len(positions_m[0])
-        self.conflicts = csr_matrix((n, n), dtype=bool)
-        for xyz in positions_m:
-            xyz = np.asarray(xyz, float)
-            if xyz.shape != (n, 3) or not np.isfinite(xyz).all():
-                raise ValueError("Head bank coordinates are not aligned")
-            pairs = cKDTree(xyz).query_pairs(spacing_m * (1 + 1e-6), output_type="ndarray")
-            if len(pairs):
-                too_close = np.linalg.norm(xyz[pairs[:, 0]] - xyz[pairs[:, 1]], axis=1) + 1e-12 < spacing_m
-                left, right = pairs[too_close].T
-                conflicts = csr_matrix((np.ones(len(left), dtype=bool), (left, right)), shape=(n, n))
-                self.conflicts = self.conflicts.maximum(conflicts).maximum(conflicts.T)
-        self.conflicts.setdiag(True)  # The same electrode can never be placed twice.
-        self.conflicts.sort_indices()
-
-    def eligible(self, pool, occupied):
-        blocked = np.zeros(self.conflicts.shape[0], dtype=bool)
-        blocked[self.conflicts[occupied].indices] = True
-        return pool[~blocked[pool]]
-
-    def compatibility(self, rows):
-        return ~self.conflicts[rows][:, rows].toarray()
-
-
-def spacing_neighbours(xyz, spacing_m):
-    """CSR ``(indptr, indices)``: for each row of ``xyz``, every row within ``spacing_m`` (1e-6 relative margin).
-
-    A superset of the rows that ``_eligible_pool_by_spacing``'s test refuses; that test is then applied to them
-    only, unchanged, so the filter keeps exactly the same rows in the same order."""
-    from scipy.spatial import cKDTree
-    lists = cKDTree(xyz).query_ball_point(xyz, spacing_m * (1 + 1e-6), return_sorted=True)
-    indptr = np.zeros(len(lists) + 1, dtype=np.int64)
-    np.cumsum([len(row) for row in lists], out=indptr[1:])
-    indices = np.fromiter((j for row in lists for j in row), dtype=np.int64, count=int(indptr[-1]))
-    return indptr, indices
-
-
-def _eligible_pool_by_spacing(xyz, pool, occupied_ids, spacing_m=.004, neighbours=None):
-    """Filter candidate bank indices in pool that are >= spacing_m from occupied_ids.
-
-    ``neighbours`` (``spacing_neighbours(xyz, spacing_m)``) restricts the distance test to the pool rows near an
-    occupied row; every other row passes it anyway."""
-    pool = np.asarray(pool, dtype=np.int64)
-    if not len(pool):
-        return pool
-    occupied = np.asarray(occupied_ids, dtype=np.int64)
-    if not len(occupied):
-        return pool
-    if isinstance(neighbours, JointSpacing):
-        return neighbours.eligible(pool, occupied)
-    if neighbours is None:
-        pool = pool[~np.isin(pool, occupied)]
-        if not len(pool):
-            return pool
-        d2 = np.min(np.sum((xyz[pool, None, :] - xyz[occupied][None, :, :]) ** 2, axis=2), axis=1)
-        return pool[np.sqrt(d2) + 1e-12 >= spacing_m]
-    # 1: within spacing_m of an occupied row (from the lists), 2: occupied; pool rows are indices into xyz.
-    indptr, indices = neighbours
-    starts, lengths = indptr[occupied], indptr[occupied + 1] - indptr[occupied]
-    offsets = np.repeat(starts - (np.cumsum(lengths) - lengths), lengths) + np.arange(int(lengths.sum()))
-    mark = np.zeros(len(xyz), dtype=np.int8)
-    mark[indices[offsets]] = 1
-    mark[occupied] = 2
-    state = mark[pool]
-    free = state != 2
-    pool, near = pool[free], state[free] == 1
-    if not near.any():
-        return pool
-    keep = ~near
-    tested = pool[near]
-    d2 = np.min(np.sum((xyz[tested, None, :] - xyz[occupied][None, :, :]) ** 2, axis=2), axis=1)
-    keep[near] = np.sqrt(d2) + 1e-12 >= spacing_m
-    return pool[keep]
-
-
 def _pack_region_with_backtrack(xyz, pool, needed, blocked_ids, spacing_m, rng, *,
                                 repair_depth=2, branch_width=3, max_nodes=64, neighbours=None):
     """Maximin chord packing of ``needed`` points in ``pool`` with bounded tail repair."""
@@ -771,15 +555,6 @@ def _exact_construction(xyz, patch, allocation, spacing_m, node_cap, should_stop
         return None, nodes, "stopped" if should_stop() else "exhausted"
     region_of = np.concatenate([np.full(len(p), r) for r, p in enumerate(pools)])
     return ([int(rows[k]) for k in found], [int(region_of[k]) for k in found]), nodes, "found"
-
-
-def _patch_union_lookup(patch, total_bank_size):
-    """Disjoint union of region bank pools and O(1) bank-index -> region lookup array."""
-    union_pool = np.concatenate(patch["bank_pools"]).astype(np.int64, copy=False)
-    bank_to_region = np.full(total_bank_size, -1, dtype=np.int64)
-    for r, pool in enumerate(patch["bank_pools"]):
-        bank_to_region[pool] = int(r)
-    return union_pool, bank_to_region
 
 
 def _initial_adaptive_layout(xyz, centers, patch, signal_power, spacing_m, trial, rng, *,
@@ -942,6 +717,9 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         raise ValueError(f"Unsupported objective_mode: {objective_mode}")
     if type(total_electrodes) is not int or not 2 <= total_electrodes <= 64:
         raise ValueError("total_electrodes must be an integer in [2, 64]")
+    if engine is not None:
+        # The field objective scores every candidate; the others take pruned moves, which need a proved bound.
+        require_scoring(engine, objective_mode, pruned=objective_mode != "field")
     n_reg = len(domain.region_rois)
     adaptive = bool(adaptive_allocation and n_reg >= 2)
     field_only = objective_mode == "field"
@@ -1827,224 +1605,13 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
     return winner_snap, diagnostics
 
 
-class LocalRadiusComputer:
-    """Reusable process-local covariance bank; no native FEM or filesystem writes."""
-
-    def __init__(self, root, progress=lambda **kwargs: None, *, ernie_fields=True):
-        self.root = Path(root).resolve()
-        progress(stage="loading", message="加载并校验本地前向模型", progress=.03)
-        pointer_path = self.root / "results/v2/current_multiregion_bank.json"
-        pointer = json.loads(pointer_path.read_text())
-        bank_path, geometry_path = self.root / pointer["path"], self.root / pointer["candidates"]
-        bank_report_path = self.root / pointer["report"]
-        bank_report = json.loads(bank_report_path.read_text())
-        bank_sha, geometry_sha = sha256_file(bank_path), sha256_file(geometry_path)
-        if bank_sha != pointer["sha256"] or geometry_sha != bank_report["candidate_sha256"]:
-            raise ValueError("Forward bank or geometry SHA256 mismatch")
-        from .surface_admissibility import load_admissibility
-        eligible, admission = load_admissibility(self.root, geometry_sha)
-        with np.load(geometry_path, allow_pickle=False) as g, np.load(bank_path, allow_pickle=False) as h:
-            self.vertices, self.faces, self.bank_ids = g["surface_vertices_m"], g["surface_triangles"], g["candidate_vertex_indices"]
-            if not np.array_equal(self.bank_ids, h["candidate_vertex_indices"]):
-                raise ValueError("Forward and geometry bank ordering mismatch")
-            self.candidate_xyz_mm, self.reference_xyz_mm = h["candidate_xyz_mm"], h["reference_xyz_mm"]
-            if not np.allclose(self.vertices[self.bank_ids] * 1000, self.candidate_xyz_mm, atol=1e-10, rtol=0):
-                raise ValueError("Bank millimetre coordinates differ from original surface vertices")
-            self.masks = {str(name): g["surface_roi_masks"][:, i] for i, name in enumerate(g["roi_names"])}
-            self.centers = {k.removeprefix("centers_"): g[k] for k in g.files if k.startswith("centers_")}
-            self.masks = {name: mask & eligible for name, mask in self.masks.items()}
-            self.centers = {name: ids[self.masks[name][ids]] for name, ids in self.centers.items()}
-            # A search on another head rebinds every field (workflows/head_search.py): Ernie's are not read.
-            self.hc, self.hb = ((h["candidate_leadfield_v_per_am"], h["reference_leadfield_v_per_am"]) if ernie_fields
-                                else (None, None))
-            self.n = int(h["dictionary_source_count"])
-            self.weights, self.generation_weights = h["source_area_weights"], h["generation_area_weights"]
-            self.source_xyz_mm, self.generation_xyz_mm = h["source_xyz_mm"], h["generation_xyz_mm"]
-        progress(stage="loading", message="构建共享信号协方差缓存", progress=.12)
-        self.adjacency = build_surface_edge_graph(self.vertices, self.faces).adjacency
-        self.areas = vertex_area_weights(self.vertices, self.faces) * 10000
-        self.engine = LayoutSearchMetrics(
-            self.hc[:, :self.n], self.hb[:, :self.n], self.weights,
-            dictionary_xyz_mm=self.source_xyz_mm,
-        ) if ernie_fields else None
-        self._engines = {None: self.engine} if ernie_fields else {}
-        dependency_names = ["__init__.py", "protocol.py", "local_radius_compute.py", "area_budget_study.py", "artifacts.py", "layout_search_metrics.py", "noise_models.py",
-            "multiregion_geometry.py", "multiregion_search.py", "packing_pilot.py", "prototype_localization.py",
-            "surface.py", "metrics.py", "inverse_pilot.py", "fixed64_geometry.py", "surface_admissibility.py"]
-        dependencies = [self.root / "src/compact_eeg" / name for name in dependency_names]
-        dependencies.append(self.root / "scripts/run_local_radius_compute.py")
-        self.provenance = {**admission, "algorithm_version": ALGORITHM_VERSION, "head_model": "Ernie single template",
-            "bank_path": pointer["path"], "bank_sha256": bank_sha, "geometry_path": pointer["candidates"],
-            "geometry_sha256": geometry_sha, "pointer_sha256": sha256_file(pointer_path),
-            "bank_report_sha256": sha256_file(bank_report_path),
-            "code_sha256": {str(p.relative_to(self.root)): sha256_file(p) for p in dependencies},
-            "python": sys.version, "numpy": np.__version__, "scipy": scipy.__version__,
-            "candidate_count": len(self.bank_ids), "dictionary_source_count": self.n,
-            "generation_source_count": len(self.generation_xyz_mm), "noise_repetitions": 16,
-            "source_moment_am": 1e-8, "nominal_reference_snr_db": noise_models.REFERENCE_SNR_DB, "thread_limit": 2,
-            "minimum_chord_spacing_mm": 4, "physical_electrode_count": 64,
-            "source_prior": "same frozen 4096 cortical area quadrature used for optimization",
-            "evaluation_role": "model_conditional_exploration_not_new_independent_validation",
-            "optimization_objective": "min(field_relative20,sensitivity_tail)", "search_budget": copy.deepcopy(SEARCH_BUDGET),
-            "formal_population_ar": False, "global_optimum_certified": False, "fem_recomputed": False,
-            "limitations": ["Finite candidate bank, finite center list and bounded alternating search; no global optimum or infeasibility proof.",
-                "Approximate low-hair and periauricular coordinate ROIs are not validated anatomical hair-free or strict behind-ear masks.",
-                "Radius is an ROI-restricted mesh-edge path bound, not exact continuous geodesic radius; area is native vertex quadrature.",
-                "Exactly R disconnected and non-touching patches on the original mesh; common radius may shrink before patches merge.",
-                "Same head, conductivity, source bank and solver; not an independent-head or fresh-source validation and not human accuracy.",
-                "Field, amplitude sensitivity and localization utility are different relative metrics; their minimum is a conditional threshold rule.",
-                "Localization is evaluated after freezing the joint field/sensitivity winner; its result never selects another layout.",
-                "Physical noise is calibrated once from full-head64; localization remains grid-limited with independently seeded layout noise."]}
-        self._baselines = {}
-
-    def engine_for(self, model, prior=None):
-        """Field engine and source weights for a noise model or data prior; noise variants share the signal caches."""
-        if prior is not None:
-            key = ("data_prior", json.dumps(prior, sort_keys=True))
-            if key not in self._engines:
-                from .workflows import data_prior
-                data = {"source_xyz_mm": self.source_xyz_mm, "generation_xyz_mm": self.generation_xyz_mm}
-                weights, generation = data_prior.apply(self.root, data, prior, self.weights, self.generation_weights)
-                kernel = data_prior.kernel(prior)
-                engine = LayoutSearchMetrics(
-                    self.hc[:, :self.n], self.hb[:, :self.n], weights,
-                    noise_kernel=None if kernel is None else (self.candidate_xyz_mm, self.reference_xyz_mm, *kernel),
-                    dictionary_xyz_mm=self.source_xyz_mm,
-                )
-                self._engines[key] = (engine, weights, generation)
-            return self._engines[key]
-        kernel = noise_models.field_kernel(model)
-        if kernel not in self._engines:
-            self._engines[kernel] = self.engine.with_noise_kernel((self.candidate_xyz_mm, self.reference_xyz_mm, *kernel))
-        return self._engines[kernel], self.weights, self.generation_weights
-
-    def _localize(self, field, layout_id, model=None, xyz=None, prior=None, noise_seed=SEED):
-        engine, weights, generation = self.engine_for(model, prior) if prior is not None else (self.engine, self.weights, self.generation_weights)
-        sigma = np.sqrt(engine.reference_mean_contrast_signal_power_v2 * noise_models.REFERENCE_NOISE_RATIO)
-        covariance = noise_models.localization_covariance(model, xyz, field[:, :self.n], weights, sigma * sigma, 1e-8)
-        return evaluate_grid_localization(field[:, :self.n], field[:, self.n:], self.source_xyz_mm, self.generation_xyz_mm,
-            source_moment_am=1e-8, physical_electrode_noise_std_v=sigma,
-            noise_seed=noise_seed, layout_id=layout_id, noise_repetitions=16, generation_source_weights=generation,
-            physical_noise_covariance_v2=covariance, noise_model=noise_models.describe(model),
-            expected_electrodes=int(field.shape[0]))
-
-    def compute(self, raw, progress=lambda **kwargs: None, *, enable_localization_proxy=True, time_limit_seconds=None):
-        """The search of ``raw``. ``time_limit_seconds`` (``check_time_limit``; a run option, not a request member) is
-        the wall-clock safety net, counted from here; the work budget is the search's own stop."""
-        started = time.perf_counter()
-        limit = check_time_limit(time_limit_seconds)
-        deadline = started + limit
-        request = validate_request(raw)
-        adaptive = request.get("allocation_mode") == "adaptive"
-        objective_mode = request.get("objective_mode", "min")
-        total_electrodes = int(request.get("electrode_count", 64))
-        spacing_mm = request.get("min_spacing_mm", 4)
-        spacing_m = spacing_mm / 1000
-        seed = search_seed(request)
-        # Plan 0005 slice 12: the candidate and the standard64 reference are localized with the stream of the seed index.
-        noise_seed = SEED + request.get("seed_index", 0)
-        rois = request_rois(request)
-        progress(stage="geometry", message="构建ROI约束路径与不接触区域", progress=.16)
-        domain = RadiusDomain(self.vertices, self.adjacency, self.bank_ids, self.areas, self.masks, self.centers, rois, request["radius_mm"] / 1000)
-        prior = request.get("data_prior")
-        if prior is not None:
-            from .workflows import data_prior
-            model = data_prior.noise_model(prior)
-        else:
-            model = request.get("noise_model")
-        engine = self.engine_for(model, prior)[0]
-        use_margin_shortlist = bool(enable_localization_proxy and objective_mode == "composite" and engine.has_nonlocal_margin)
-        combinations, center_selection = select_radius_center_combinations(
-            self.vertices, self.centers, rois, seed,
-            maximum_combinations=SEARCH_BUDGET["initial_center_combinations"],
-            domain=domain, signal_power=engine.diagonal_signal_power(),
-            adaptive_allocation=adaptive, total_electrodes=total_electrodes,
-            engine=engine, use_margin_proxy=use_margin_shortlist, spacing_m=spacing_m)
-        winner, diagnostics = bounded_radius_search(
-            domain, engine, combinations, seed, progress,
-            deadline_monotonic=deadline, work_budget=int(SEARCH_BUDGET["work_budget_units"]), adaptive_allocation=adaptive,
-            objective_mode=objective_mode, total_electrodes=total_electrodes,
-            enable_localization_proxy=enable_localization_proxy, spacing_m=spacing_m,
-            center_tuples_exhaustive=bool(center_selection.get("finite_center_tuples_exhausted")))
-        if diagnostics.get("infeasibility_certified"):
-            # The fallback searched every admissible centre tuple to the end: no layout exists on the candidate grid.
-            center_selection.update(point_packings_exhausted=True, infeasibility_certified=True)
-        stop = diagnostics.get("search_stop")
-        if isinstance(stop, dict):
-            stop["time_limit_seconds"] = limit  # a run member, like elapsed_seconds
-        obj_desc = {
-            "min": "min(field_relative20,sensitivity_tail)",
-            "composite": "0.55*min(field_relative20,sensitivity_tail)+0.30*field_relative20+0.15*information_relative20",
-            "field": "field_relative20",
-        }[objective_mode]
-        provenance = {**self.provenance, "physical_electrode_count": total_electrodes, "minimum_chord_spacing_mm": spacing_mm,
-            "search_seed": seed, "localization_noise_seed": noise_seed,
-            "region_roi_ids": list(rois), "center_selection": center_selection,
-            "allocation_mode": "adaptive" if adaptive else "balanced",
-            "objective_mode": objective_mode,
-            "optimization_objective": obj_desc,
-            **({"min_adaptive_region_electrodes": MIN_ADAPTIVE_REGION_ELECTRODES,
-                "search_seed_excludes_allocation_mode": True} if adaptive else {}),
-            **({"composite_weights": list(COMPOSITE_WEIGHTS)} if objective_mode == "composite" else {}),
-            **({"search_seed_excludes_objective_mode": True} if objective_mode != "min" else {}),
-            **({"search_seed_excludes_electrode_count": True} if "electrode_count" in request else {}),
-            **({"search_seed_excludes_min_spacing_mm": True} if "min_spacing_mm" in request else {}),
-            **({"seed_index": request["seed_index"]} if "seed_index" in request else {}),
-            **({"noise_model": noise_models.describe(model), "search_seed_excludes_noise_model": True} if model and not prior else {})}
-        if prior is not None:
-            prior_files = ["src/compact_eeg/workflows/__init__.py", "src/compact_eeg/workflows/data_prior.py", "src/compact_eeg/workflows/eeg_recording.py", data_prior.ATLAS_PATH]
-            provenance.update(data_prior=data_prior.describe(prior), search_seed_excludes_data_prior=True,
-                              source_prior="data_prior region gains on the frozen 4096 cortical area quadrature",
-                              code_sha256={**provenance["code_sha256"], **{path: sha256_file(self.root / path) for path in prior_files}})
-        result = {"status": "no_layout" if winner is None else "completed", "request": request,
-            "layout": None, "metrics": None, "geometry": None, "provenance": provenance,
-            "diagnostics": {**diagnostics, "center_combinations": [list(c) for c in combinations],
-                "center_selection": center_selection}}
-        if winner is None:
-            stop_last(result["diagnostics"])
-            message = (f"已穷举全部候选中心组合与点位：在当前候选网格和{spacing_mm}mm间距下，不存在满足严格区域约束的{total_electrodes}点布局；该证明仅限候选网格。"
-                       if diagnostics.get("infeasibility_certified") else
-                       f"在当前候选网格、{spacing_mm}mm间距和有限搜索预算内，未构造出满足严格区域约束的{total_electrodes}点布局；这不是数学不可行证明。")
-            result.update(message=message, elapsed_seconds=time.perf_counter() - started)
-            return result
-        selected = np.asarray(winner["candidate_bank_indices"], int)
-        layout_id = hashlib.sha256(self.bank_ids[selected].astype("<i8").tobytes()).hexdigest()[:24]
-        geometry = domain.validate(winner, spacing_m=spacing_m, adaptive_allocation=adaptive, total_electrodes=total_electrodes)
-        progress(stage="metrics", message="冻结点位，评价重建、敏感度及源定位", progress=.84)
-        field = engine.evaluate(selected, snr_db=(20,), count=total_electrodes)
-        condition = field["conditions"][0]
-        key = (json.dumps([model, prior], sort_keys=True), noise_seed)  # a warm worker serves several seed indices
-        if key not in self._baselines:
-            self._baselines[key] = self._localize(self.hb, "local_radius_reference64", model, self.reference_xyz_mm, prior, noise_seed)
-        baseline = self._baselines[key]
-        progress(stage="localization", message="计算冻结布局的离散源定位误差", progress=.92)
-        loc = self._localize(self.hc[selected], "local_radius_" + layout_id, model, self.candidate_xyz_mm[selected], prior, noise_seed)
-        reference_utility = baseline.report["source_lower10_utility_dmax50mm"]
-        relative_loc = loc.report["source_lower10_utility_dmax50mm"] / reference_utility if reference_utility > 1e-12 else None
-        values = [condition["field_retention_unclipped"], winner["sensitivity_tail"], relative_loc]
-        result.update(layout={"id": layout_id, "xyzMm": self.candidate_xyz_mm[selected].tolist(),
-                "regionIndices": winner["region_indices"], "referenceXyzMm": self.reference_xyz_mm.tolist(),
-                "regionPatchVertexIndices": [p.tolist() for p in domain.patches(winner["centers"])["patches"]],
-                "regionAreasCm2": geometry["region_areas_cm2"],
-                "candidateBankIndices": selected.tolist(), "electrodeVertexIndices": self.bank_ids[selected].tolist(),
-                "centerVertexIndices": winner["centers"], "centerXyzMm": (self.vertices[winner["centers"]] * 1000).tolist()},
-            metrics={"field_relative": values[0], "field_absolute": condition["candidate_field_explained_energy"],
-                "reference_field_absolute": condition["reference_field_explained_energy"], "sensitivity_tail": values[1],
-                "localization_relative": relative_loc, "conditional_global": min(values) if all(v is not None and np.isfinite(v) for v in values) else None,
-                "median_mm": loc.report["median_mm"] if "median_mm" in loc.report else loc.report["median_error_mm"],
-                "p90_mm": loc.report["p90_error_mm"],
-                "p95_mm": loc.report["p95_error_mm"], "reference_median_mm": baseline.report["median_error_mm"],
-                "reference_p90_mm": baseline.report["p90_error_mm"],
-                "localization_utility": loc.report["source_lower10_utility_dmax50mm"], "reference_localization_utility": reference_utility,
-                "effective_rank": condition["candidate_noise_whitened_area_weighted_effective_rank"]}, geometry=geometry)
-        result["diagnostics"].update(final=winner, field_report=field, localization_report=loc.report,
-            reference_localization_report=baseline.report,
-            localization_errors_mm=loc.errors_mm.tolist(), reference_localization_errors_mm=baseline.errors_mm.tolist())
-        stop_last(result["diagnostics"])
-        result["elapsed_seconds"] = time.perf_counter() - started
-        if any(sha256_file(self.root / p) != digest for p, digest in provenance["code_sha256"].items()):
-            raise RuntimeError("Scientific source code changed during computation")
-        return result
+def __getattr__(name):
+    """``LocalRadiusComputer`` lives in ``compact_eeg.workflows.radius_search``, which imports this module: it is
+    given here on first use, under the name it has always had."""
+    if name == "LocalRadiusComputer":
+        from .workflows.radius_search import LocalRadiusComputer
+        return LocalRadiusComputer
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = ["LocalRadiusComputer", "RadiusDomain", "MIN_ADAPTIVE_REGION_ELECTRODES", "ELECTRODE_COUNTS", "validate_request", "search_seed",

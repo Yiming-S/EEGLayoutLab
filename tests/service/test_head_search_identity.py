@@ -197,7 +197,9 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
                                                  f'{table}/index.npz', f'{table}/rows.npy']
     code = code_identity(root)
     assert list(code) == [*RADIUS_CODE_FILES, *RADIUS_WORKER_CODE]
-    assert list(identity['code']) == [*code, *HEAD_SEARCH_WORKFLOW]
+    # The workflow package is one of the radius worker's modules, so it keeps its place among them.
+    assert list(identity['code']) == list(dict.fromkeys([*code, *HEAD_SEARCH_WORKFLOW]))
+    assert HEAD_SEARCH_WORKFLOW[0] in code and set(HEAD_SEARCH_WORKFLOW[1:]).isdisjoint(code)
     assert 'src/compact_eeg/workflows/paths.py' not in identity['code']
     assert 'src/compact_eeg/forward_pilot.py' in HEAD_SEARCH_WORKFLOW
     assert {path: identity['code'][path] for path in code} == code
@@ -214,7 +216,8 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     identity, key = head_cache(root, workspace).identity_for(request)
     prefix = f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/'
     assert identity['head']['digests'] and all(row.startswith(prefix) for row in identity['head']['digests'])
-    assert list(identity['code']) == [*code_identity(root), *HEAD_SEARCH_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW]
+    assert list(identity['code']) == list(dict.fromkeys(
+        [*code_identity(root), *HEAD_SEARCH_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW]))
     assert PERSONAL_HEAD_SEARCH_WORKFLOW == PERSONAL_HEAD_WORKFLOW[:1]  # the design worker's script is not hashed
     assert identity['runtime'] == runtime_identity(NATIVE)
     text = jsjson.stringify(identity)

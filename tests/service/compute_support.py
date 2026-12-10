@@ -90,7 +90,8 @@ import time
 from typing import Any, Callable, Iterator, Optional
 
 from eeglayoutlab.jobs.identity import UNDEFINED
-from eeglayoutlab.jobs.radius import WORKER_SCRIPT, RadiusCache, code_identity
+from eeglayoutlab.jobs import radius as radius_module
+from eeglayoutlab.jobs.radius import WORKER_SCRIPT, RadiusCache
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.app import Service, create_app
@@ -195,7 +196,8 @@ def compute_root(root: Path) -> dict:
     """Builds the root; returns the provenance of its planned results."""
     code_tree(root)
     write(root, WORKER_SCRIPT, FAKE_WORKER)
-    provenance = {**forward_inputs(root), 'code_sha256': code_identity(str(root))}
+    # The code identity in force when the root is built: Node's under the frozen Node rules (jobs.radius).
+    provenance = {**forward_inputs(root), 'code_sha256': radius_module.code_identity(str(root))}
     hold = {'stdout': [progress(0.25, 'geometry', '构建候选区域')], 'hold': HOLD}
     steps = {
         'done': {'stdout': [progress(0.25, 'geometry', '构建候选区域'), 'plain log line',

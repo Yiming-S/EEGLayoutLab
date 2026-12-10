@@ -10,12 +10,14 @@ from .. import noise_models
 from ..artifacts import sha256_file
 from ..layout_search_metrics import ExchangeScores, LayoutSearchMetrics
 from ..local_radius_compute import (
-    SEARCH_BUDGET, SEED, JointSpacing, LocalRadiusComputer, RadiusDomain, bounded_radius_search,
+    SEARCH_BUDGET, SEED, JointSpacing, RadiusDomain, bounded_radius_search,
     check_time_limit, request_rois, search_seed, select_radius_center_combinations, stop_last, validate_request,
 )
 from ..prototype_localization import evaluate_grid_localization
+from ..scoring import ScoringCapabilities
 from ..surface_admissibility import load_admissibility
 from . import head_package, head_search
+from .radius_search import LocalRadiusComputer
 
 
 SCHEMA = "shared-radius-search/1"
@@ -55,6 +57,9 @@ class MaximinFieldEngine:
     """Exact per-candidate minima of head-specific, full-head64-normalized field scores."""
 
     has_nonlocal_margin = False
+    # The minimum of the heads' field scores: the field objective only, every candidate scored, no pruning bound.
+    scoring_capabilities = ScoringCapabilities(objectives=("field",), incremental=True, pruned_objectives=(),
+                                               nonlocal_margin=False)
 
     def __init__(self, engines):
         self.engines = tuple(engines)
