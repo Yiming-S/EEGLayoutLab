@@ -1,0 +1,114 @@
+{
+ "schema": "eeglayoutlab-node-cli-recording/1",
+ "calls": [
+  {
+   "args": [
+    "evaluate",
+    "request.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: evaluate needs --out-dir\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "search"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: search needs --out-dir\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "study",
+    "a.json",
+    "b.json",
+    "--out-dir",
+    "x"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: study takes one study file\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "unknown",
+    "--out-dir",
+    "x"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: unknown command unknown\n\nEEGLayoutLab command line\n\n  node webapp/scripts/eeglayoutlab.mjs design FILE... [--name NAME] [--regions 1|2|3|4|6] [--unit mm|cm|m] --out DESIGN.json\n      Build a design from coordinate files: a BIDS pair (Ernie native, MNI, or a head frame\n      such as CapTrak with NAS/LPA/RPA landmarks), an MNE .elc or EEGLAB .sfp file, a 10-05\n      name list, the layout CSV, a design JSON, or a search run from this tool. Head-frame,\n      .elc and .sfp coordinates are registered onto Ernie's scalp by their landmarks.\n      --regions assigns balanced spatial regions to files without a region column;\n      --unit gives the unit of an .sfp file, which declares none.\n\n  node webapp/scripts/eeglayoutlab.mjs export DESIGN.json --format bids|mni|mne|eeglab|svg --out-dir DIR\n      Write the web page's coordinate files or the layout figure (SVG, English text;\n      --labels yes|no, by default names are hidden where they would overlap).\n\n  node webapp/scripts/eeglayoutlab.mjs evaluate REQUEST.json... --out-dir DIR\n  node webapp/scripts/eeglayoutlab.mjs evaluate --design DESIGN.json --radius 6 --seed 42\n      [--action evaluate|perturb] [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]\n      [--conductivity skull_x0.5|skull_x2] [--head HEAD_ID] [--robustness standard/1]\n      [--data-prior PRIOR.json] --out-dir DIR\n      Score fixed coordinates, as /api/design-evaluation does. --robustness adds electrode\n      dropout, unequal electrode noise and cap re-placement (evaluate on Ernie only).\n      --data-prior applies a prior from the prior command (replaces --noise; Ernie only).\n\n  node webapp/scripts/eeglayoutlab.mjs search REQUEST.json... [--data-prior PRIOR.json] --out-dir DIR\n      Search a layout for a region count and radius, as /api/local-compute does.\n\n  node webapp/scripts/eeglayoutlab.mjs eeg-summary RECORDING... [--band 1,40] [--epoch 2] [--label TEXT] --out-dir DIR\n      Covariance summary of recorded EEG (EDF/EDF+C, BDF, BrainVision .vhdr, EEGLAB .set):\n      10-05 channels on Ernie, band-pass and notch, average reference, artifact epochs removed.\n      Only the summary leaves this step; the recording is read in place.\n\n  node webapp/scripts/eeglayoutlab.mjs prior SUMMARY.json|DIR... --out PRIOR.json\n      Fit region source power and noise structure to summaries, with leave-one-out shrinkage\n      toward the area prior when there are three or more.\n\n  node webapp/scripts/eeglayoutlab.mjs channels SUMMARY.json|DIR... [--test FILE,...|DIR] [--prior PRIOR.json]\n      [--counts 8,16,24,32] [--draws 200] [--seed 1] [--figure FIGURE.svg] --out SUBSET.json\n      Choose channel subsets that best reconstruct all recorded channels: greedy on the data,\n      greedy on the prior's model (with --prior), the 10-20 subset and random subsets,\n      scored on the training summaries and on held-out --test summaries. --figure also writes\n      the error against subset size as an SVG figure.\n\n  node webapp/scripts/eeglayoutlab.mjs pareto RUN.result.json... [--objectives LIST] --out PARETO.json\n      Rank evaluate and search results by Pareto dominance. LIST is comma-separated from\n      field, sensitivity, localization, p90, area, dropout, impedance, replacement\n      (default field,sensitivity,localization). All inputs must share one evaluation condition.\n\n  node webapp/scripts/eeglayoutlab.mjs study STUDY.json --out-dir DIR\n      Run every case of a robustness study (noise_seeds, grid_displacements or heads)\n      and write the same per-case summaries and aggregation as the web study page.\n\n  Options: --root DIR (scientific checkout; default EEG_REPOSITORY_ROOT or the repository)\n           --python PATH (default: the managed runtime, else EEG_COMPUTE_PYTHON, else python3)\n\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "unknown"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: unknown command unknown\n\nEEGLayoutLab command line\n\n  node webapp/scripts/eeglayoutlab.mjs design FILE... [--name NAME] [--regions 1|2|3|4|6] [--unit mm|cm|m] --out DESIGN.json\n      Build a design from coordinate files: a BIDS pair (Ernie native, MNI, or a head frame\n      such as CapTrak with NAS/LPA/RPA landmarks), an MNE .elc or EEGLAB .sfp file, a 10-05\n      name list, the layout CSV, a design JSON, or a search run from this tool. Head-frame,\n      .elc and .sfp coordinates are registered onto Ernie's scalp by their landmarks.\n      --regions assigns balanced spatial regions to files without a region column;\n      --unit gives the unit of an .sfp file, which declares none.\n\n  node webapp/scripts/eeglayoutlab.mjs export DESIGN.json --format bids|mni|mne|eeglab|svg --out-dir DIR\n      Write the web page's coordinate files or the layout figure (SVG, English text;\n      --labels yes|no, by default names are hidden where they would overlap).\n\n  node webapp/scripts/eeglayoutlab.mjs evaluate REQUEST.json... --out-dir DIR\n  node webapp/scripts/eeglayoutlab.mjs evaluate --design DESIGN.json --radius 6 --seed 42\n      [--action evaluate|perturb] [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]\n      [--conductivity skull_x0.5|skull_x2] [--head HEAD_ID] [--robustness standard/1]\n      [--data-prior PRIOR.json] --out-dir DIR\n      Score fixed coordinates, as /api/design-evaluation does. --robustness adds electrode\n      dropout, unequal electrode noise and cap re-placement (evaluate on Ernie only).\n      --data-prior applies a prior from the prior command (replaces --noise; Ernie only).\n\n  node webapp/scripts/eeglayoutlab.mjs search REQUEST.json... [--data-prior PRIOR.json] --out-dir DIR\n      Search a layout for a region count and radius, as /api/local-compute does.\n\n  node webapp/scripts/eeglayoutlab.mjs eeg-summary RECORDING... [--band 1,40] [--epoch 2] [--label TEXT] --out-dir DIR\n      Covariance summary of recorded EEG (EDF/EDF+C, BDF, BrainVision .vhdr, EEGLAB .set):\n      10-05 channels on Ernie, band-pass and notch, average reference, artifact epochs removed.\n      Only the summary leaves this step; the recording is read in place.\n\n  node webapp/scripts/eeglayoutlab.mjs prior SUMMARY.json|DIR... --out PRIOR.json\n      Fit region source power and noise structure to summaries, with leave-one-out shrinkage\n      toward the area prior when there are three or more.\n\n  node webapp/scripts/eeglayoutlab.mjs channels SUMMARY.json|DIR... [--test FILE,...|DIR] [--prior PRIOR.json]\n      [--counts 8,16,24,32] [--draws 200] [--seed 1] [--figure FIGURE.svg] --out SUBSET.json\n      Choose channel subsets that best reconstruct all recorded channels: greedy on the data,\n      greedy on the prior's model (with --prior), the 10-20 subset and random subsets,\n      scored on the training summaries and on held-out --test summaries. --figure also writes\n      the error against subset size as an SVG figure.\n\n  node webapp/scripts/eeglayoutlab.mjs pareto RUN.result.json... [--objectives LIST] --out PARETO.json\n      Rank evaluate and search results by Pareto dominance. LIST is comma-separated from\n      field, sensitivity, localization, p90, area, dropout, impedance, replacement\n      (default field,sensitivity,localization). All inputs must share one evaluation condition.\n\n  node webapp/scripts/eeglayoutlab.mjs study STUDY.json --out-dir DIR\n      Run every case of a robustness study (noise_seeds, grid_displacements or heads)\n      and write the same per-case summaries and aggregation as the web study page.\n\n  Options: --root DIR (scientific checkout; default EEG_REPOSITORY_ROOT or the repository)\n           --python PATH (default: the managed runtime, else EEG_COMPUTE_PYTHON, else python3)\n\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "export",
+    "d.json",
+    "--out-dir",
+    "x"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: export takes one design file and --format\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "design",
+    "x.tsv"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: design needs input files and --out\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "design",
+    "x.tsv",
+    "--regions"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: --regions needs a value\n",
+   "files": {},
+   "removed": []
+  }
+ ]
+}

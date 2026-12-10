@@ -1,0 +1,85 @@
+{
+ "schema": "eeglayoutlab-node-cli-recording/1",
+ "calls": [
+  {
+   "args": [
+    "channels",
+    "<tmp>/a.json",
+    "--test",
+    "<tmp>/held",
+    "--counts",
+    "3,5",
+    "--draws",
+    "20",
+    "--figure",
+    "<tmp>/node/figures/subset.svg",
+    "--out",
+    "<tmp>/node/subset.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 0,
+   "stdout": "count\tdata\trandom median\n3\t0.395/1.340\t0.465/1.265\n5\t0.032/2.059\t0.073/2.577\n10-20 (16)\t0.000/0.000\n",
+   "stderr": "wrote <tmp>/node/figures/subset.svg\nwrote <tmp>/node/subset.json: 16 channels, 1 training and 1 held-out summaries; errors are training/held-out\n",
+   "files": {
+    "node/figures/subset.svg": {
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"502\" viewBox=\"0 0 640 502\" font-family=\"Helvetica, Arial, 'PingFang SC', 'Noto Sans CJK SC', sans-serif\">\n<title>Reconstruction error of channel subsets</title>\n<style>.point:hover .mark{stroke:#0b0b0b}</style>\n<rect width=\"640\" height=\"502\" fill=\"#ffffff\"/>\n<text x=\"32\" y=\"36\" font-size=\"16\" font-weight=\"600\" fill=\"#0b0b0b\">Reconstruction error of channel subsets</text>\n<text x=\"32\" y=\"56\" font-size=\"12\" fill=\"#52514e\">Mean held-out error · 16 shared channels · 1–40 Hz</text>\n<g><line x1=\"32\" y1=\"80\" x2=\"54\" y2=\"80\" stroke=\"#2a78d6\" stroke-width=\"2\" stroke-linecap=\"round\"/><circle cx=\"43\" cy=\"80\" r=\"4.5\" class=\"mark\" fill=\"#2a78d6\" stroke=\"#ffffff\" stroke-width=\"2\"/><text x=\"62\" y=\"84\" font-size=\"11\" fill=\"#0b0b0b\">Greedy on the data</text></g>\n<g><polygon points=\"199.24,71.5 207.74,80 199.24,88.5 190.74,80\" class=\"mark\" fill=\"#ffffff\" stroke=\"#eda100\" stroke-width=\"2\" stroke-linejoin=\"round\"/><text x=\"218.24\" y=\"84\" font-size=\"11\" fill=\"#0b0b0b\">10-20 system (16)</text></g>\n<g><rect x=\"337.22\" y=\"74\" width=\"22\" height=\"12\" rx=\"2\" fill=\"#8a8984\" fill-opacity=\"0.16\"/><line x1=\"337.22\" y1=\"80\" x2=\"359.22\" y2=\"80\" stroke=\"#8a8984\" stroke-width=\"2\" stroke-linecap=\"round\"/><text x=\"367.22\" y=\"84\" font-size=\"11\" fill=\"#0b0b0b\">Random subsets, median and P10–P90</text></g>\n<line x1=\"64\" y1=\"370\" x2=\"612\" y2=\"370\" stroke=\"#8a8984\" stroke-width=\"1\"/>\n<text x=\"56\" y=\"374\" text-anchor=\"end\" font-size=\"11\" fill=\"#52514e\">0%</text>\n<line x1=\"64\" y1=\"318\" x2=\"612\" y2=\"318\" stroke=\"#e6e5e0\" stroke-width=\"1\"/>\n<text x=\"56\" y=\"322\" text-anchor=\"end\" font-size=\"11\" fill=\"#52514e\">100%</text>\n<line x1=\"64\" y1=\"266\" x2=\"612\" y2=\"266\" stroke=\"#e6e5e0\" stroke-width=\"1\"/>\n<text x=\"56\" y=\"270\" text-anchor=\"end\" font-size=\"11\" fill=\"#52514e\">200%</text>\n<line x1=\"64\" y1=\"214\" x2=\"612\" y2=\"214\" stroke=\"#e6e5e0\" stroke-width=\"1\"/>\n<text x=\"56\" y=\"218\" text-anchor=\"end\" font-size=\"11\" fill=\"#52514e\">300%</text>\n<line x1=\"64\" y1=\"162\" x2=\"612\" y2=\"162\" stroke=\"#e6e5e0\" stroke-width=\"1\"/>\n<text x=\"56\" y=\"166\" text-anchor=\"end\" font-size=\"11\" fill=\"#52514e\">400%</text>\n<line x1=\"64\" y1=\"110\" x2=\"612\" y2=\"110\" stroke=\"#e6e5e0\" stroke-width=\"1\"/>\n<text x=\"56\" y=\"114\" text-anchor=\"end\" font-size=\"11\" fill=\"#52514e\">500%</text>\n<line x1=\"88.91\" y1=\"370\" x2=\"88.91\" y2=\"374\" stroke=\"#8a8984\" stroke-width=\"1\"/>\n<text x=\"88.91\" y=\"388\" text-anchor=\"middle\" font-size=\"11\" fill=\"#52514e\">3</text>\n<line x1=\"165.55\" y1=\"370\" x2=\"165.55\" y2=\"374\" stroke=\"#8a8984\" stroke-width=\"1\"/>\n<text x=\"165.55\" y=\"388\" text-anchor=\"middle\" font-size=\"11\" fill=\"#52514e\">5</text>\n<line x1=\"587.09\" y1=\"370\" x2=\"587.09\" y2=\"374\" stroke=\"#8a8984\" stroke-width=\"1\"/>\n<text x=\"587.09\" y=\"388\" text-anchor=\"middle\" font-size=\"11\" fill=\"#52514e\">16</text>\n<path d=\"M 88.91 267.06 L 165.55 156.08 L 165.55 281.09 L 88.91 313.37 Z\" fill=\"#8a8984\" fill-opacity=\"0.16\"/>\n<path d=\"M 88.91 304.22 L 165.55 235.97\" fill=\"none\" stroke=\"#8a8984\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n<g class=\"point\"><title>Random subsets, median and P10–P90 · 3 channels · 126.5% (P10–P90 108.9%–198.0%)</title><circle cx=\"88.91\" cy=\"304.22\" r=\"12\" fill=\"#ffffff\" fill-opacity=\"0\"/></g>\n<g class=\"point\"><title>Random subsets, median and P10–P90 · 5 channels · 257.7% (P10–P90 171.0%–411.4%)</title><circle cx=\"165.55\" cy=\"235.97\" r=\"12\" fill=\"#ffffff\" fill-opacity=\"0\"/></g>\n<g class=\"point\"><title>10-20 system (16) · 0.0%</title><circle cx=\"587.09\" cy=\"370\" r=\"12\" fill=\"#ffffff\" fill-opacity=\"0\"/><polygon points=\"587.09,361.5 595.59,370 587.09,378.5 578.59,370\" class=\"mark\" fill=\"#ffffff\" stroke=\"#eda100\" stroke-width=\"2\" stroke-linejoin=\"round\"/></g>\n<path d=\"M 88.91 300.3 L 165.55 262.92\" fill=\"none\" stroke=\"#2a78d6\" stroke-width=\"2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n<g class=\"point\"><title>Greedy on the data · 3 channels · 134.0%</title><circle cx=\"88.91\" cy=\"300.3\" r=\"12\" fill=\"#ffffff\" fill-opacity=\"0\"/><circle cx=\"88.91\" cy=\"300.3\" r=\"4.5\" class=\"mark\" fill=\"#2a78d6\" stroke=\"#ffffff\" stroke-width=\"2\"/></g>\n<g class=\"point\"><title>Greedy on the data · 5 channels · 205.9%</title><circle cx=\"165.55\" cy=\"262.92\" r=\"12\" fill=\"#ffffff\" fill-opacity=\"0\"/><circle cx=\"165.55\" cy=\"262.92\" r=\"4.5\" class=\"mark\" fill=\"#2a78d6\" stroke=\"#ffffff\" stroke-width=\"2\"/></g>\n<text x=\"575.09\" y=\"358\" text-anchor=\"end\" font-size=\"11\" fill=\"#52514e\">10-20 system (16)</text>\n<text x=\"338\" y=\"410\" text-anchor=\"middle\" font-size=\"12\" fill=\"#52514e\">Channels in the subset</text>\n<text transform=\"translate(18 240) rotate(-90)\" text-anchor=\"middle\" font-size=\"12\" fill=\"#52514e\">Unexplained variance (lower is better)</text>\n<text x=\"32\" y=\"434\" font-size=\"10\" fill=\"#6f6e69\">Error is the unexplained variance fraction of the average-referenced shared channels. Each subset is</text>\n<text x=\"32\" y=\"448\" font-size=\"10\" fill=\"#6f6e69\">recorded against one of its own channels; the reconstructor is fitted on the training summaries.</text>\n<text x=\"32\" y=\"462\" font-size=\"10\" fill=\"#6f6e69\">Curves are the mean held-out error; the band is the P10–P90 of the random subsets&#39; mean held-out error</text>\n<text x=\"32\" y=\"476\" font-size=\"10\" fill=\"#6f6e69\">over draws. The data-greedy curve includes the size of the 10-20 subset.</text>\n</svg>\n"
+    },
+    "node/subset.json": {
+     "text": "{\n  \"schema\": \"eeg-channel-subset/1\",\n  \"band_hz\": [\n    1,\n    40\n  ],\n  \"universe\": [\n    \"Fp1\",\n    \"Fp2\",\n    \"F7\",\n    \"F3\",\n    \"Fz\",\n    \"F4\",\n    \"F8\",\n    \"T7\",\n    \"C3\",\n    \"Cz\",\n    \"C4\",\n    \"T8\",\n    \"P3\",\n    \"Pz\",\n    \"P4\",\n    \"O1\"\n  ],\n  \"channels_outside_prior\": [],\n  \"counts\": [\n    3,\n    5\n  ],\n  \"training\": [\n    {\n      \"label\": \"a\",\n      \"file\": \"a.edf\",\n      \"sha256\": \"6100000000000000000000000000000000000000000000000000000000000000\"\n    }\n  ],\n  \"training_skipped\": [],\n  \"test\": [\n    {\n      \"label\": \"b\",\n      \"file\": \"b.edf\",\n      \"sha256\": \"6200000000000000000000000000000000000000000000000000000000000000\"\n    }\n  ],\n  \"test_skipped\": [],\n  \"prior\": null,\n  \"methods\": {\n    \"data\": {\n      \"order\": [\n        \"Pz\",\n        \"P4\",\n        \"P3\",\n        \"Fz\",\n        \"T8\"\n      ],\n      \"counts\": [\n        {\n          \"count\": 3,\n          \"channels\": [\n            \"Pz\",\n            \"P4\",\n            \"P3\"\n          ],\n          \"train_error\": 0.395053,\n          \"test_error\": {\n            \"mean\": 1.34034,\n            \"median\": 1.34034,\n            \"p10\": 1.34034,\n            \"p90\": 1.34034\n          }\n        },\n        {\n          \"count\": 5,\n          \"channels\": [\n            \"Pz\",\n            \"P4\",\n            \"P3\",\n            \"Fz\",\n            \"T8\"\n          ],\n          \"train_error\": 0.0316709,\n          \"test_error\": {\n            \"mean\": 2.05927,\n            \"median\": 2.05927,\n            \"p10\": 2.05927,\n            \"p90\": 2.05927\n          }\n        }\n      ]\n    }\n  },\n  \"standard_10_20\": {\n    \"channels\": [\n      \"Fp1\",\n      \"Fp2\",\n      \"F7\",\n      \"F3\",\n      \"Fz\",\n      \"F4\",\n      \"F8\",\n      \"T7\",\n      \"C3\",\n      \"Cz\",\n      \"C4\",\n      \"T8\",\n      \"P3\",\n      \"Pz\",\n      \"P4\",\n      \"O1\"\n    ],\n    \"missing\": [\n      \"P7\",\n      \"P8\",\n      \"O2\"\n    ],\n    \"count\": 16,\n    \"train_error\": 0,\n    \"test_error\": {\n      \"mean\": 0,\n      \"median\": 0,\n      \"p10\": 0,\n      \"p90\": 0\n    },\n    \"data_same_count\": null\n  },\n  \"random\": {\n    \"draws\": 20,\n    \"seed\": 1,\n    \"generator\": \"mulberry32\",\n    \"counts\": [\n      {\n        \"count\": 3,\n        \"train_error\": {\n          \"mean\": 0.488066,\n          \"median\": 0.464663,\n          \"p10\": 0.436758,\n          \"p90\": 0.594019\n        },\n        \"test_error_mean\": {\n          \"mean\": 1.47273,\n          \"median\": 1.26502,\n          \"p10\": 1.08903,\n          \"p90\": 1.97967\n        }\n      },\n      {\n        \"count\": 5,\n        \"train_error\": {\n          \"mean\": 0.0833443,\n          \"median\": 0.0730867,\n          \"p10\": 0.0451813,\n          \"p90\": 0.126661\n        },\n        \"test_error_mean\": {\n          \"mean\": 2.92661,\n          \"median\": 2.57749,\n          \"p10\": 1.70983,\n          \"p90\": 4.11377\n        }\n      }\n    ]\n  },\n  \"definition\": {\n    \"error\": \"unexplained variance fraction of the average-referenced universe channels; subset recorded against one of its own channels\",\n    \"reconstructor\": \"linear minimum mean-square error, fitted on the pooled trace-normalized training covariance for every method\",\n    \"selection\": \"greedy forward: best pair, then the channel explaining the most residual variance; methods differ only in the covariance used\",\n    \"test_error\": \"per held-out summary: mean, median, P10, P90; random subsets report the distribution over draws of the mean held-out error\"\n  }\n}\n"
+    }
+   },
+   "removed": []
+  },
+  {
+   "args": [
+    "channels",
+    "<tmp>/a.json",
+    "--counts",
+    "40",
+    "--out",
+    "<tmp>/py/subset.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: 通道数须为2到15之间的整数\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "channels",
+    "<tmp>/a.json",
+    "--test",
+    "<tmp>/a.json",
+    "--out",
+    "<tmp>/py/subset.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: 训练和检验摘要包含同一份录制：a.edf\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "eeg-summary",
+    "<tmp>/x/Rec.edf",
+    "<tmp>/y/rec.EDF",
+    "--out-dir",
+    "<tmp>"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: two recordings would both write rec.summary.json; run them into different --out-dir folders\n",
+   "files": {},
+   "removed": []
+  }
+ ]
+}

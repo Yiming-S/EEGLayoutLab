@@ -1,0 +1,77 @@
+{
+ "schema": "eeglayoutlab-node-cli-recording/1",
+ "calls": [
+  {
+   "args": [
+    "pareto",
+    "<tmp>/k8.json",
+    "<tmp>/k16.json",
+    "<tmp>/k64.json",
+    "<tmp>/again.json",
+    "--objectives",
+    "field,localization",
+    "--out",
+    "<tmp>/node-field,localization.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 0,
+   "stdout": "1\tsearch 2 regions, 35 mm, preset\t0.7\t0.33\n2\tsearch 2 regions, 35 mm, preset\t0.66\t0.24\n3\tsearch 2 regions, 35 mm, preset\t0.63\t0.21\n3\tsearch 2 regions, 35 mm, preset\t0.63\t0.21\n",
+   "stderr": "wrote <tmp>/node-field,localization.json: 1 of 4 on the front\n",
+   "files": {
+    "node-field,localization.json": {
+     "text": "{\n  \"schema\": \"eeglayoutlab-cli-pareto/1\",\n  \"objectives\": [\n    \"field\",\n    \"localization\"\n  ],\n  \"directions\": {\n    \"field\": \"max\",\n    \"localization\": \"max\"\n  },\n  \"condition\": {\n    \"noise\": null,\n    \"scenario\": null,\n    \"head\": null,\n    \"prior\": null\n  },\n  \"rows\": [\n    {\n      \"file\": \"<tmp>/k64.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"rank\": 1,\n      \"dominated_by\": 0,\n      \"values\": {\n        \"field\": 0.7,\n        \"localization\": 0.33\n      }\n    },\n    {\n      \"file\": \"<tmp>/k16.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"rank\": 2,\n      \"dominated_by\": 1,\n      \"values\": {\n        \"field\": 0.66,\n        \"localization\": 0.24\n      }\n    },\n    {\n      \"file\": \"<tmp>/k8.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"rank\": 3,\n      \"dominated_by\": 2,\n      \"values\": {\n        \"field\": 0.63,\n        \"localization\": 0.21\n      }\n    },\n    {\n      \"file\": \"<tmp>/again.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"rank\": 3,\n      \"dominated_by\": 2,\n      \"values\": {\n        \"field\": 0.63,\n        \"localization\": 0.21\n      }\n    }\n  ],\n  \"excluded\": []\n}\n"
+    }
+   },
+   "removed": []
+  },
+  {
+   "args": [
+    "pareto",
+    "<tmp>/k8.json",
+    "<tmp>/k16.json",
+    "<tmp>/k64.json",
+    "<tmp>/again.json",
+    "--objectives",
+    "field,dropout_eighth,area",
+    "--out",
+    "<tmp>/node-field,dropout_eighth,area.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 0,
+   "stdout": "",
+   "stderr": "wrote <tmp>/node-field,dropout_eighth,area.json: 0 of 0 on the front\n",
+   "files": {
+    "node-field,dropout_eighth,area.json": {
+     "text": "{\n  \"schema\": \"eeglayoutlab-cli-pareto/1\",\n  \"objectives\": [\n    \"field\",\n    \"dropout_eighth\",\n    \"area\"\n  ],\n  \"directions\": {\n    \"field\": \"max\",\n    \"dropout_eighth\": \"max\",\n    \"area\": \"min\"\n  },\n  \"condition\": {\n    \"noise\": null,\n    \"scenario\": null,\n    \"head\": null,\n    \"prior\": null\n  },\n  \"rows\": [],\n  \"excluded\": [\n    {\n      \"file\": \"<tmp>/k8.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"missing\": [\n        \"dropout_eighth\"\n      ]\n    },\n    {\n      \"file\": \"<tmp>/k16.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"missing\": [\n        \"dropout_eighth\"\n      ]\n    },\n    {\n      \"file\": \"<tmp>/k64.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"missing\": [\n        \"dropout_eighth\"\n      ]\n    },\n    {\n      \"file\": \"<tmp>/again.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"missing\": [\n        \"dropout_eighth\"\n      ]\n    }\n  ]\n}\n"
+    }
+   },
+   "removed": []
+  },
+  {
+   "args": [
+    "pareto",
+    "<tmp>/k8.json",
+    "<tmp>/k16.json",
+    "<tmp>/k64.json",
+    "<tmp>/again.json",
+    "--objectives",
+    "field,electrode_count",
+    "--out",
+    "<tmp>/node-count.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 0,
+   "stdout": "",
+   "stderr": "wrote <tmp>/node-count.json: 0 of 0 on the front\n",
+   "files": {
+    "node-count.json": {
+     "text": "{\n  \"schema\": \"eeglayoutlab-cli-pareto/1\",\n  \"objectives\": [\n    \"field\",\n    \"electrode_count\"\n  ],\n  \"directions\": {\n    \"field\": \"max\",\n    \"electrode_count\": \"min\"\n  },\n  \"condition\": {\n    \"noise\": null,\n    \"scenario\": null,\n    \"head\": null,\n    \"prior\": null\n  },\n  \"rows\": [],\n  \"excluded\": [\n    {\n      \"file\": \"<tmp>/k8.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"missing\": [\n        \"electrode_count\"\n      ]\n    },\n    {\n      \"file\": \"<tmp>/k16.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"missing\": [\n        \"electrode_count\"\n      ]\n    },\n    {\n      \"file\": \"<tmp>/k64.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"missing\": [\n        \"electrode_count\"\n      ]\n    },\n    {\n      \"file\": \"<tmp>/again.json\",\n      \"name\": \"search 2 regions, 35 mm, preset\",\n      \"missing\": [\n        \"electrode_count\"\n      ]\n    }\n  ]\n}\n"
+    }
+   },
+   "removed": []
+  }
+ ]
+}

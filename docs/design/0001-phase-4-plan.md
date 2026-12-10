@@ -101,6 +101,12 @@ What exists (counted on 7a08981): about 203 test functions run Node, in some 150
 - The 39 tests that read the corpus, and the key comparison that takes its requests from it, pass on the recording (push gate, 144 s).
 - The review of the slice is made once, at its end.
 
+**Part 2, the host's command line: done on macOS, 2026-12-10.**
+
+- `tests/cli/cli_support.py`: every call a test makes through `run_node_cli` is recorded in `tests/cli/recorded/<module>/<test>.json` (11 tests, 960 KB): arguments, exit status, output and each file written under the test's temporary directory, with the temporary directory, the checkout and the interpreter written as `<tmp>`, `<repo>` and `<python>`. `EEG_NODE_CLI=record` writes the recordings, `replay` answers from them; by default, with Node and the host there, the host is run and must answer as recorded.
+- Three tests hold values that depend on where they run (cache keys and identity digests, which hold absolute paths; a fake worker's digest of a recording's path). The recordings keep `<varies>` there, and a replayed comparison masks both sides (`VOLATILE`, `tree_bytes`); with the host running, the two sides are compared whole, as before. Those keys are compared nowhere once the host has left.
+- The 21 tests of the four files pass recorded, held to the recordings twice, and replayed, here and in the gate's own checkout with another interpreter; the push gate passes (151 s).
+
 
 ### Slice 2 — the Node host and its tests leave
 

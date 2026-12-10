@@ -1,0 +1,124 @@
+{
+ "schema": "eeglayoutlab-node-cli-recording/1",
+ "calls": [
+  {
+   "args": [
+    "pareto",
+    "<tmp>/a.json",
+    "<tmp>/b.json",
+    "<tmp>/c.json",
+    "<tmp>/search.json",
+    "--objectives",
+    "field,localization",
+    "--out",
+    "<tmp>/node-field,localization.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 0,
+   "stdout": "1\tsearch 2 regions, 30 mm, whole_surface\t0.95\t0.6\n1\tb\t0.8\t0.7\n2\ta\t0.9\t0.5\n3\tc\t0.7\t0.4\n",
+   "stderr": "wrote <tmp>/node-field,localization.json: 2 of 4 on the front\n",
+   "files": {
+    "node-field,localization.json": {
+     "text": "{\n  \"schema\": \"eeglayoutlab-cli-pareto/1\",\n  \"objectives\": [\n    \"field\",\n    \"localization\"\n  ],\n  \"directions\": {\n    \"field\": \"max\",\n    \"localization\": \"max\"\n  },\n  \"condition\": {\n    \"noise\": null,\n    \"scenario\": null,\n    \"head\": null,\n    \"prior\": null\n  },\n  \"rows\": [\n    {\n      \"file\": \"<tmp>/search.json\",\n      \"name\": \"search 2 regions, 30 mm, whole_surface\",\n      \"rank\": 1,\n      \"dominated_by\": 0,\n      \"values\": {\n        \"field\": 0.95,\n        \"localization\": 0.6\n      }\n    },\n    {\n      \"file\": \"<tmp>/b.json\",\n      \"name\": \"b\",\n      \"rank\": 1,\n      \"dominated_by\": 0,\n      \"values\": {\n        \"field\": 0.8,\n        \"localization\": 0.7\n      }\n    },\n    {\n      \"file\": \"<tmp>/a.json\",\n      \"name\": \"a\",\n      \"rank\": 2,\n      \"dominated_by\": 1,\n      \"values\": {\n        \"field\": 0.9,\n        \"localization\": 0.5\n      }\n    },\n    {\n      \"file\": \"<tmp>/c.json\",\n      \"name\": \"c\",\n      \"rank\": 3,\n      \"dominated_by\": 3,\n      \"values\": {\n        \"field\": 0.7,\n        \"localization\": 0.4\n      }\n    }\n  ],\n  \"excluded\": []\n}\n"
+    }
+   },
+   "removed": []
+  },
+  {
+   "args": [
+    "pareto",
+    "<tmp>/a.json",
+    "<tmp>/b.json",
+    "<tmp>/c.json",
+    "<tmp>/search.json",
+    "--objectives",
+    "field,area",
+    "--out",
+    "<tmp>/node-field,area.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 0,
+   "stdout": "1\tsearch 2 regions, 30 mm, whole_surface\t0.95\t40\n",
+   "stderr": "wrote <tmp>/node-field,area.json: 1 of 1 on the front\n",
+   "files": {
+    "node-field,area.json": {
+     "text": "{\n  \"schema\": \"eeglayoutlab-cli-pareto/1\",\n  \"objectives\": [\n    \"field\",\n    \"area\"\n  ],\n  \"directions\": {\n    \"field\": \"max\",\n    \"area\": \"min\"\n  },\n  \"condition\": {\n    \"noise\": null,\n    \"scenario\": null,\n    \"head\": null,\n    \"prior\": null\n  },\n  \"rows\": [\n    {\n      \"file\": \"<tmp>/search.json\",\n      \"name\": \"search 2 regions, 30 mm, whole_surface\",\n      \"rank\": 1,\n      \"dominated_by\": 0,\n      \"values\": {\n        \"field\": 0.95,\n        \"area\": 40\n      }\n    }\n  ],\n  \"excluded\": [\n    {\n      \"file\": \"<tmp>/a.json\",\n      \"name\": \"a\",\n      \"missing\": [\n        \"area\"\n      ]\n    },\n    {\n      \"file\": \"<tmp>/b.json\",\n      \"name\": \"b\",\n      \"missing\": [\n        \"area\"\n      ]\n    },\n    {\n      \"file\": \"<tmp>/c.json\",\n      \"name\": \"c\",\n      \"missing\": [\n        \"area\"\n      ]\n    }\n  ]\n}\n"
+    }
+   },
+   "removed": []
+  },
+  {
+   "args": [
+    "pareto",
+    "<tmp>/a.json",
+    "<tmp>/b.json",
+    "<tmp>/c.json",
+    "<tmp>/search.json",
+    "--out",
+    "<tmp>/node-default.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 0,
+   "stdout": "1\tsearch 2 regions, 30 mm, whole_surface\t0.95\t0.5\t0.6\n1\ta\t0.9\t0.8\t0.5\n1\tb\t0.8\t0.8\t0.7\n2\tc\t0.7\t0.8\t0.4\n",
+   "stderr": "wrote <tmp>/node-default.json: 3 of 4 on the front\n",
+   "files": {
+    "node-default.json": {
+     "text": "{\n  \"schema\": \"eeglayoutlab-cli-pareto/1\",\n  \"objectives\": [\n    \"field\",\n    \"sensitivity\",\n    \"localization\"\n  ],\n  \"directions\": {\n    \"field\": \"max\",\n    \"sensitivity\": \"max\",\n    \"localization\": \"max\"\n  },\n  \"condition\": {\n    \"noise\": null,\n    \"scenario\": null,\n    \"head\": null,\n    \"prior\": null\n  },\n  \"rows\": [\n    {\n      \"file\": \"<tmp>/search.json\",\n      \"name\": \"search 2 regions, 30 mm, whole_surface\",\n      \"rank\": 1,\n      \"dominated_by\": 0,\n      \"values\": {\n        \"field\": 0.95,\n        \"sensitivity\": 0.5,\n        \"localization\": 0.6\n      }\n    },\n    {\n      \"file\": \"<tmp>/a.json\",\n      \"name\": \"a\",\n      \"rank\": 1,\n      \"dominated_by\": 0,\n      \"values\": {\n        \"field\": 0.9,\n        \"sensitivity\": 0.8,\n        \"localization\": 0.5\n      }\n    },\n    {\n      \"file\": \"<tmp>/b.json\",\n      \"name\": \"b\",\n      \"rank\": 1,\n      \"dominated_by\": 0,\n      \"values\": {\n        \"field\": 0.8,\n        \"sensitivity\": 0.8,\n        \"localization\": 0.7\n      }\n    },\n    {\n      \"file\": \"<tmp>/c.json\",\n      \"name\": \"c\",\n      \"rank\": 2,\n      \"dominated_by\": 2,\n      \"values\": {\n        \"field\": 0.7,\n        \"sensitivity\": 0.8,\n        \"localization\": 0.4\n      }\n    }\n  ],\n  \"excluded\": []\n}\n"
+    }
+   },
+   "removed": []
+  },
+  {
+   "args": [
+    "pareto",
+    "<tmp>/a.json",
+    "<tmp>/spatial.json",
+    "--out",
+    "<tmp>/bad.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: the results use different noise models, data priors, conductivity scenarios or heads; compare one condition at a time\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "pareto",
+    "<tmp>/a.json",
+    "<tmp>/b.json",
+    "--objectives",
+    "speed",
+    "--out",
+    "<tmp>/bad.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: unknown objective speed\n",
+   "files": {},
+   "removed": []
+  },
+  {
+   "args": [
+    "pareto",
+    "<tmp>/a.json",
+    "--out",
+    "<tmp>/bad.json"
+   ],
+   "cwd": null,
+   "env": {},
+   "returncode": 2,
+   "stdout": "",
+   "stderr": "error: pareto needs at least two result files and --out\n",
+   "files": {},
+   "removed": []
+  }
+ ]
+}
