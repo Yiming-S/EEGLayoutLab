@@ -3,7 +3,7 @@
 The file checks always run: ``phase4-baseline.json`` holds every case of ``phase4_baseline.CASES`` as it is defined
 now, with tolerance 0, and the cases it shares with ``k64-baseline.json`` have that file's numbers bit for bit, so
 the two baselines cannot drift apart. It also holds the four examples with every number of their results, the third
-of them a study over eleven heads as a whole. The comparison reruns every case on a scientific root and expects the recorded
+of them a study over eleven heads as a whole, and a data prior fitted from three covariance summaries. The comparison reruns every case on a scientific root and expects the recorded
 numbers exactly; it needs a scratch clone with the native runtime and the heads whose code equals this checkout:
 set ``EEG_REGRESSION_ROOT`` (``python tests/regression/k64_baseline.py`` prints the command that updates the clone).
 It takes about five minutes on the Mac the file was captured on, and is bit for bit only there (decision F6).
@@ -81,6 +81,28 @@ def test_the_file_holds_the_four_examples_and_the_study_as_a_whole():
     assert p4.compare_examples({**baseline, 'examples': fewer}, examples) == {'04-eight-channel': ['not recorded']}
 
 
+def test_the_file_holds_a_data_prior_fitted_from_the_three_summaries():
+    baseline = p4.load_baseline()
+    fit = baseline['prior_fit']
+    assert p4.compare_prior(baseline, fit) == [] and p4.compare_prior({'scores': {}}, fit) == ['not recorded']
+    summaries = sorted(p4.PRIOR_SUMMARIES.glob('*.summary.json'))
+    assert [path.name for path in summaries] == [f'model-{index}.summary.json' for index in range(3)]
+    channels = json.loads(summaries[0].read_text(encoding='utf-8'))['channels']
+    assert fit['schema'] == 'eeg-data-prior/1' and fit['channels'] == channels and len(channels) == 29
+    assert [row['label'] for row in fit['inputs']] == ['model-0', 'model-1', 'model-2']
+    assert fit['channels_outside_table'] == [] and fit['summaries_excluded'] == []
+    # Three summaries: the held-out check ran, and each summary has its own fit beside the pooled one.
+    assert fit['fit']['cross_validated'] is True and fit['fit']['held_out'] is not None
+    assert len(fit['fit']['per_summary']) == 3 and all('region_gain' in row for row in fit['fit']['per_summary'])
+    assert len(fit['request']['region_gain']) == len(fit['regions']) == 7 and len(set(fit['request']['region_gain'])) == 7
+    assert 'sha256' not in json.dumps(fit['provenance']).replace('bank_sha256', '')  # no code digest: it never changes
+    # The last digit of one gain is a difference.
+    changed = json.loads(json.dumps(fit))
+    changed['request']['region_gain'][3] = round(changed['request']['region_gain'][3] + 1e-3, 4)
+    assert p4.compare_prior(baseline, changed) == [
+        f"prior.request.region_gain[3]: {fit['request']['region_gain'][3]!r} != {changed['request']['region_gain'][3]!r}"]
+
+
 def test_the_cases_of_the_k64_baseline_have_its_numbers_bit_for_bit():
     older, newer = kb.load_baseline()['scores'], p4.load_baseline()['scores']
     assert set(older) <= set(newer) and len(older) == 111
@@ -136,3 +158,4 @@ def test_a_fresh_run_gives_the_recorded_numbers_bit_for_bit(tmp_path):
     assert kb.code_mismatch(root) == [], kb.sync_hint(root)
     assert p4.compare(p4.load_baseline(), p4.run(root, tmp_path)) == {}
     assert p4.compare_examples(p4.load_baseline(), p4.run_examples(root, tmp_path)) == {}
+    assert p4.compare_prior(p4.load_baseline(), p4.run_prior(root, tmp_path)) == []

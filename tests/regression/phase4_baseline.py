@@ -10,7 +10,9 @@ them) and the request kinds that file does not have:
 - a data prior in a search and in an evaluation;
 - the four examples (``eeglayoutlab examples run``), which check their 39 scores within 1e-6 themselves: here every
   number their results hold is compared exactly, and the third, an evaluation of one layout on eleven heads, is a
-  study as a whole (its aggregation, each case's summary and each case's result).
+  study as a whole (its aggregation, each case's summary and each case's result);
+- a data prior fitted from three covariance summaries (``prior-summaries/``, made by ``make_prior_summaries.py``): the
+  whole file the fit writes, whose numbers it rounds to four to six digits.
 
 ``phase4-baseline.json`` keeps the scores of the tree before phase 4 changes a worker. A later run must give the same
 numbers bit for bit: the comparison uses ``k64_baseline.differences`` with tolerance 0. Keys, code digests and
@@ -37,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import k64_baseline as kb  # noqa: E402
 
 BASELINE = Path(__file__).with_name('phase4-baseline.json')
-SCHEMA = 'eeglayoutlab-phase4-baseline/2'  # /2: with the examples
+SCHEMA = 'eeglayoutlab-phase4-baseline/3'  # /2: with the examples; /3: with the data-prior fit
 K16 = kb.SEARCH + ('--electrodes', '16')
 OTHER_HEAD = 'ixi002'
 # The occipital scenario preset as the file the interface exports (``exportScenarioDataPriorJson``).
@@ -169,6 +171,27 @@ def compare_examples(baseline: dict[str, Any], captured: dict[str, Any]) -> dict
     return out
 
 
+PRIOR_SUMMARIES = Path(__file__).with_name('prior-summaries')
+
+
+def run_prior(root: Path, work: Path) -> dict[str, Any]:
+    """The data prior ``eeglayoutlab prior`` fits on ``root`` from the three summaries of ``prior-summaries/``, as
+    the file it writes: the request (region gains, noise), the fit with its held-out check and each summary's own
+    fit, the channel model, and what it was fitted on. The file holds no code digest and no time."""
+    out = work / 'prior-fit.json'
+    work.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)
+    kb._cli(['prior', str(PRIOR_SUMMARIES), '--root', str(root), '--out', str(out)])
+    return json.loads(out.read_text(encoding='utf-8'))
+
+
+def compare_prior(baseline: dict[str, Any], captured: dict[str, Any]) -> list[str]:
+    """Where the fitted prior is not exactly the recorded one."""
+    if 'prior_fit' not in baseline:
+        return ['not recorded']
+    return kb.differences(baseline['prior_fit'], captured, 'prior', 0.0)
+
+
 def load_baseline(path: Path = BASELINE) -> dict[str, Any]:
     baseline = json.loads(path.read_text(encoding='utf-8'))
     if baseline.get('schema') != SCHEMA:
@@ -214,6 +237,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     cases = (tuple(case for case in kb.CASES if case.id == 'search-balanced-iid') + NEW_CASES) if args.only_new else CASES
     captured = run(root, args.work.resolve(), cases)
     examples = None if args.only_new else run_examples(root, args.work.resolve())
+    prior = None if args.only_new else run_prior(root, args.work.resolve())
     if args.write:
         sys.path.insert(0, str(kb.REPO / 'src'))
         from eeglayoutlab.data.store import code_version
@@ -225,9 +249,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             'inputs': {PRIOR_FILE: PRIOR, JOINT_FILE: JOINT},
             'scores': captured,
             'examples': examples,
+            'prior_fit': prior,
         }
         BASELINE.write_text(kb._serialized(document), encoding='utf-8')
-        print(f'wrote {BASELINE} ({len(captured)} cases and {len(examples)} examples)')
+        print(f'wrote {BASELINE} ({len(captured)} cases, {len(examples)} examples and the prior fit)')
         return 0
     baseline = load_baseline()
     if args.only_new:
@@ -249,7 +274,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             for line in wrong.get(name, [])[:20]:
                 print(f'     {line}')
         print(f'{len(EXAMPLES) - len(wrong)} of {len(EXAMPLES)} examples are the recorded numbers bit for bit')
-    return 1 if failed or wrong else 0
+    unfit = [] if prior is None else compare_prior(baseline, prior)
+    if prior is not None:
+        print(f"{'FAIL' if unfit else 'ok  '} prior fit")
+        for line in unfit[:20]:
+            print(f'     {line}')
+    return 1 if failed or wrong or unfit else 0
 
 
 if __name__ == '__main__':
