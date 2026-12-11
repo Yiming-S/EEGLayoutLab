@@ -1,4 +1,5 @@
 """Explicit data and native-runtime tiers; original scientific tests stay intact."""
+import os
 from pathlib import Path
 
 import pytest
@@ -99,9 +100,64 @@ def node_identity_rules():
         yield
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _node_host_recordings(tmp_path_factory):
+    """With ``EEG_NODE_RECORDINGS=record``, ``verify`` or ``replay``: every run of the Node host a test starts is
+    recorded, held to its recording, or answered from it (``tests/node_recording.py``; phase 4 plan, slice 1).
+    Otherwise nothing changes."""
+    import node_recording
+
+    if node_recording.MODE not in ("record", "replay", "verify"):
+        yield
+        return
+    node_recording.install(str(tmp_path_factory.getbasetemp()))
+    yield
+    node_recording.uninstall()
+
+
+def pytest_runtest_setup(item):
+    import node_recording
+
+    node_recording.set_current_test(item.nodeid)
+
+
+# Tests that cannot pass on a recording of the Node host: each compares a value the host computed from the absolute
+# paths of its session (a cache key, an identity) with the service's own for the paths of now, or gives the host an
+# input that changes with every session. With ``EEG_NODE_RECORDINGS=replay`` they are skipped
+# (``EEG_NODE_RECORDINGS_ALL=1`` runs them all the same, to see what they do). They leave with the host (phase 4
+# plan, slice 2, which says what each one guarded).
+HOST_SESSION_TESTS = {
+    "service/test_key_parity.py": None,
+    "service/test_design.py": ("test_run_path_writes_the_bytes_and_reports_the_states_of_node[managed]",),
+    "service/test_studies.py": ("test_identity_equals_node",),
+    # The routes that submit jobs and read their records back: every answer and every record holds the key the host
+    # computed, the records are stored under it, and digests and sizes of texts that hold it follow from it. A key
+    # of 0.x holds the interpreter's absolute path, so in another environment nothing of that can be compared.
+    "service/test_compute_routes.py": (
+        "test_the_design_routes_answer_and_write_as_node_does",
+        "test_the_editor_routes_answer_and_write_as_node_does",
+        "test_the_reception_routes_answer_and_write_as_node_does",
+    ),
+    "service/test_project_routes.py": ("test_the_project_routes_answer_and_write_as_node_does",),
+    "service/test_study_routes.py": ("test_the_study_routes_answer_and_write_as_node_does",),
+    # The inspector runs while the service holds ``acquiring.lock``, which names the process and the time of now.
+    "test_service_reconciliation.py": (
+        "test_actual_node_inspector_reads_legacy_queue_without_initializing_or_starting_service",),
+}
+
+
+def _host_session_test(item) -> bool:
+    names = HOST_SESSION_TESTS.get(item.path.relative_to(ROOT / "tests").as_posix(), ())
+    return names is None or item.name in names
+
+
 def pytest_collection_modifyitems(items):
+    import node_recording
+
     restored = (ROOT / "results/v2/historical_strict_area_budget_study.json").is_file()
     for item in items:
+        if node_recording.MODE == "replay" and not os.environ.get("EEG_NODE_RECORDINGS_ALL") and _host_session_test(item):
+            item.add_marker(pytest.mark.skip(reason="compares with the Node host what depends on its session"))
         if _node_comparison(item) and "node_identity_rules" not in item.fixturenames:
             item.fixturenames.insert(0, "node_identity_rules")
         if item.name in NATIVE_TESTS:

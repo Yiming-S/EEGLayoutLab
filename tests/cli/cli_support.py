@@ -75,8 +75,8 @@ def _node_cli_live(args: Sequence[str], cwd: Optional[Path], env: Optional[Mappi
 # the interpreter are written as ``<tmp>``, ``<repo>`` and ``<python>``, so a recording does not depend on where or
 # when it was made.
 #
-#   EEG_NODE_CLI=record   run the host and write the recordings (needs Node and the host);
-#   EEG_NODE_CLI=replay   answer from the recordings, running nothing;
+#   EEG_NODE_RECORDINGS=record   run the host and write the recordings (needs Node and the host);
+#   EEG_NODE_RECORDINGS=replay   answer from the recordings, running nothing;
 #   unset                 with Node and the host: run the host and, on the platform the recording was made on,
 #                         require that it answers as recorded, so that a recording cannot drift while the host is in
 #                         the repository; without them: replay.
@@ -87,7 +87,7 @@ def _node_cli_live(args: Sequence[str], cwd: Optional[Path], env: Optional[Mappi
 # on Linux (decision F6).
 RECORDED = Path(__file__).resolve().parent / 'recorded'
 PLATFORM = f'{platform.system()} {platform.machine()}'
-NODE_CLI_MODE = os.environ.get('EEG_NODE_CLI', '')
+NODE_CLI_MODE = os.environ.get('EEG_NODE_RECORDINGS', '')  # one switch for every recording of the host
 # Members whose values depend on where a test runs: a cache key or an identity digest holds the absolute paths of
 # the test's root and interpreter, and a fake worker's digest of a recording holds its path. A recording keeps
 # ``<varies>`` in their place, and a replayed comparison masks both sides the same way (``tree_bytes``); while the
@@ -192,7 +192,7 @@ class NodeCliRecorder:
 
     def _expected(self, index: int, request: dict[str, Any]) -> dict[str, Any]:
         if self.recorded is None or index >= len(self.recorded):
-            pytest.fail(f'{self.path} has no recording of call {index}; record with EEG_NODE_CLI=record at a commit '
+            pytest.fail(f'{self.path} has no recording of call {index}; record with EEG_NODE_RECORDINGS=record at a commit '
                         'that has the Node host', pytrace=False)
         call = self.recorded[index]
         assert {key: call[key] for key in request} == request, f'{self.path}: call {index} is another call'
