@@ -13,8 +13,9 @@ sys.path.insert(0, str(ROOT / "src"))
 from eeglayoutlab.core.metrics import noise_models
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.core.metrics.metrics import helmert_contrast
-from compact_eeg.workflows import design_evaluation, scalp_node_table as table
-from compact_eeg.workflows.head_model import conductivity_scenario
+from eeglayoutlab.workflows import design_evaluation
+from eeglayoutlab.forward import scalp_node_table as table
+from eeglayoutlab.forward.head_model import conductivity_scenario
 
 FROZEN = {"bank_sha256": "b" * 64, "source_count": table.SOURCE_COUNT}
 VERTICES = np.array([1, 4, 7, 9, 12])

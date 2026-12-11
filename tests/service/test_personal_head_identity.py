@@ -200,10 +200,10 @@ def test_a_ready_personal_head_adds_workspace_rows_where_an_r_head_adds_its_rows
     personal_files = worker_files.closure_paths('personal_head_evaluation')
     assert list(r_head.identity['code']) == list(design_files)
     assert list(mine.identity['code']) == list(personal_files) == sorted(personal_files)
-    assert set(personal_files) - set(design_files) == {'compact_eeg.workflows.personal_head',
+    assert set(personal_files) - set(design_files) == {'eeglayoutlab.workflows.personal_head',
                                                        'eeglayoutlab.workers.personal_head_evaluation'}
     assert set(design_files) - set(personal_files) == {'eeglayoutlab.workers.design_evaluation'}
-    assert personal_files['compact_eeg.workflows.personal_head'] == 'src/compact_eeg/workflows/personal_head.py'
+    assert personal_files['eeglayoutlab.workflows.personal_head'] == 'src/compact_eeg/workflows/personal_head.py'
     assert personal_files['eeglayoutlab.workers.personal_head_evaluation'] == \
         'src/eeglayoutlab/workers/personal_head_evaluation.py'
     assert all(mine.identity['code'][module] == _sha((Path(root) / path).read_text(encoding='utf-8'))
@@ -215,7 +215,7 @@ def test_a_ready_personal_head_adds_workspace_rows_where_an_r_head_adds_its_rows
     robust = design_context(config.repository_root, config.native_python, inputs,
                             {**REQUEST, 'head_id': PERSONAL, 'robustness': 'standard/1'}, personal=directory)
     assert jsjson.stringify(robust.identity) == jsjson.stringify(mine.identity) and robust.key != mine.key
-    assert 'compact_eeg.workflows.design_robustness' in mine.identity['code']
+    assert 'eeglayoutlab.workflows.design_robustness' in mine.identity['code']
 
     def keys() -> tuple[str, str]:
         return (design_context(config.repository_root, config.native_python, inputs,
@@ -227,7 +227,7 @@ def test_a_ready_personal_head_adds_workspace_rows_where_an_r_head_adds_its_rows
     # design worker's entry, for the R head alone; of a module both import, for both.
     before = keys()
     assert before == (r_head.key, mine.key)
-    for module in ('compact_eeg.workflows.personal_head', 'eeglayoutlab.workers.personal_head_evaluation'):
+    for module in ('eeglayoutlab.workflows.personal_head', 'eeglayoutlab.workers.personal_head_evaluation'):
         (Path(root) / personal_files[module]).write_text(f'changed {module}', encoding='utf-8')
         after = keys()
         assert after[0] == before[0] and after[1] != before[1], module
@@ -236,11 +236,11 @@ def test_a_ready_personal_head_adds_workspace_rows_where_an_r_head_adds_its_rows
     after = keys()
     assert after[0] != before[0] and after[1] == before[1]
     before = after
-    (Path(root) / design_files['compact_eeg.workflows.head_package']).write_text('changed shared', encoding='utf-8')
+    (Path(root) / design_files['eeglayoutlab.forward.head_package']).write_text('changed shared', encoding='utf-8')
     after = keys()
     assert after[0] != before[0] and after[1] != before[1]
     # A personal head whose worker's module is missing fails as a missing input does.
-    (Path(root) / personal_files['compact_eeg.workflows.personal_head']).unlink()
+    (Path(root) / personal_files['eeglayoutlab.workflows.personal_head']).unlink()
     assert design_context(config.repository_root, config.native_python, inputs, {**REQUEST, 'head_id': 'ixi002'})
     with pytest.raises(FileNotFoundError):
         design_context(config.repository_root, config.native_python, inputs, {**REQUEST, 'head_id': PERSONAL},

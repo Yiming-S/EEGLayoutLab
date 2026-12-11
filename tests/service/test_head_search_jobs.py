@@ -98,7 +98,7 @@ async def test_an_r_head_job_runs_the_head_worker_under_the_native_interpreter(t
     # is what the worker reports, module for module.
     code = head_code(root)
     assert job.identity['code'] == code and list(job.identity['code']) == sorted(code) and len(code) > 40
-    assert {'compact_eeg.workflows.head_search', 'compact_eeg.workflows.personal_head',
+    assert {'eeglayoutlab.workflows.head_search', 'eeglayoutlab.workflows.personal_head',
             'eeglayoutlab.workers.run_head_radius_compute'} <= set(code)
     child.complete(radius_result(HEAD, {'code_sha256': code}))
     await finished(job)
@@ -112,7 +112,7 @@ async def test_a_joint_radius_job_keys_every_head_and_rejects_a_subthreshold_spa
     jobs, spawner, root, workspace = jobs_for(tmp_path, serve_searches=True)
     # The joint worker's own module and entry, with bytes of their own (the root holds a stand-in for every module).
     files = worker_files.closure_paths(SHARED_WORKER)
-    for module in ('compact_eeg.workflows.shared_radius_search', 'eeglayoutlab.workers.run_shared_radius_compute'):
+    for module in ('eeglayoutlab.workflows.shared_radius_search', 'eeglayoutlab.workers.run_shared_radius_compute'):
         (Path(root) / files[module]).write_text('shared worker code')
     assert files['eeglayoutlab.workers.run_shared_radius_compute'] == SHARED_WORKER_SCRIPT
     request = {**K64, 'objective_mode': 'field', 'min_spacing_mm': 3.85,
@@ -131,8 +131,8 @@ async def test_a_joint_radius_job_keys_every_head_and_rejects_a_subthreshold_spa
     # entry, with the joint search's module and entry.
     code = worker_code(root, SHARED_WORKER)
     assert joint.identity['code'] == code and list(joint.identity['code']) == sorted(files)
-    assert code['compact_eeg.workflows.shared_radius_search'] == sha('shared worker code')
-    assert set(code) - set(head_code(root)) == {'compact_eeg.workflows.shared_radius_search',
+    assert code['eeglayoutlab.workflows.shared_radius_search'] == sha('shared worker code')
+    assert set(code) - set(head_code(root)) == {'eeglayoutlab.workflows.shared_radius_search',
                                                'eeglayoutlab.workers.run_shared_radius_compute'}
     assert set(head_code(root)) - set(code) == {'eeglayoutlab.workers.run_head_radius_compute'}
 
@@ -278,9 +278,9 @@ CHANGED = '计算结果校验失败：任务排队后科学代码已变化'
 
 @run_async
 @pytest.mark.parametrize('module', [
-    'compact_eeg.workflows.head_search', 'compact_eeg.workflows.personal_head',  # what only a head search imports
+    'eeglayoutlab.workflows.head_search', 'eeglayoutlab.workflows.personal_head',  # what only a head search imports
     'eeglayoutlab.workers.run_head_radius_compute',                              # the worker's entry
-    'compact_eeg.workflows.radius_search', 'compact_eeg.forward_pilot',          # shared with the radius search
+    'eeglayoutlab.workflows.radius_search', 'eeglayoutlab.forward.forward_pilot',          # shared with the radius search
     'compact_eeg', 'compact_eeg.workflows',                                      # the packages above them
 ])
 async def test_the_provenance_code_check_covers_the_head_search_code(tmp_path, module):
@@ -304,8 +304,8 @@ async def test_the_provenance_code_check_reads_module_names_of_the_identity_only
     jobs, spawner, root, _workspace = jobs_for(tmp_path / 'unrelated')
     job = await submitted(jobs, HEAD)
     others = worker_files.closure_paths()
-    assert 'compact_eeg.workflows.source_reception' not in job.identity['code']
-    for relative in (others['compact_eeg.workflows.source_reception'], 'src/compact_eeg/unlisted.py',
+    assert 'eeglayoutlab.workflows.source_reception' not in job.identity['code']
+    for relative in (others['eeglayoutlab.workflows.source_reception'], 'src/compact_eeg/unlisted.py',
                      'scripts/run_head_radius_compute.py'):
         (Path(root) / relative).parent.mkdir(parents=True, exist_ok=True)
         (Path(root) / relative).write_text('changed', encoding='utf-8')
@@ -316,7 +316,7 @@ async def test_the_provenance_code_check_reads_module_names_of_the_identity_only
     # lists of before the slice), and a module the identity does not hold.
     path = 'src/compact_eeg/workflows/head_search.py'
     for name, extra in (('path', {path: sha((Path(root) / path).read_bytes())}),
-                        ('module', {'compact_eeg.workflows.source_reception': sha('changed')})):
+                        ('module', {'eeglayoutlab.workflows.source_reception': sha('changed')})):
         jobs, spawner, root, _workspace = jobs_for(tmp_path / name)
         job = await submitted(jobs, HEAD)
         spawner.children[0].complete(radius_result(HEAD, {'code_sha256': {**head_code(root), **extra}}))

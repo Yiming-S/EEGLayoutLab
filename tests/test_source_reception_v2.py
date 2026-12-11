@@ -15,8 +15,8 @@ from unittest.mock import patch
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
-from compact_eeg import code_identity
-from compact_eeg.workflows import source_reception_v2 as workflow  # the catalog and inputs of a root, the run
+from eeglayoutlab.adapters import code_identity
+from eeglayoutlab.workflows import source_reception_v2 as workflow  # the catalog and inputs of a root, the run
 from eeglayoutlab.core.simulation import source_reception_v2 as sr  # the calculation
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -289,7 +289,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
         atlas = {"sha256": "4" * 64, "definition": {}, "generation_sources": [
             {"id": i, "roi_id": sr.CROSS_REGION_ORDER[i % 6], "xyz_mm": catalog["generation_xyz_mm"][i].tolist(), "normal": catalog["generation_normals"][i].tolist()}
             for i in range(256)]}
-        with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}), patch.object(workflow, "load_atlas", return_value=atlas):
+        with patch.dict(sys.modules, {"eeglayoutlab.forward.reception_forward_provider": provider}), patch.object(workflow, "load_atlas", return_value=atlas):
             result = workflow.get_source_catalog(ROOT)
         self.assertEqual(calls, [ROOT])
         self.assertEqual(len(result["sources"]), 256)
@@ -307,7 +307,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
         provider = types.ModuleType("reception_forward_provider")
         provider.load_reception_forward = lambda *a, **k: self.fail("rejected records must not compute a forward model")
         multi = {key: val for key, val in request(mode="multi_source", brain_region="frontal").items() if key != "source_index"}
-        with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}):
+        with patch.dict(sys.modules, {"eeglayoutlab.forward.reception_forward_provider": provider}):
             for req, record in ((request(), {"id": "2" * 64, "status": "pending", "layout": {}}),
                                 (multi, {"id": "2" * 64, "status": "completed", "dataset_id": "cache", "layout": {}})):
                 with self.subTest(request=req), self.assertRaises(ValueError):
@@ -322,7 +322,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
             return {**inputs(), "dictionary_count": 4096}, {"forward_mode": "exact_bank"}
         provider.load_reception_forward = load
         record = {"id": "2" * 64, "status": "completed", "dataset_id": "cache", "layout": {}}
-        with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}):
+        with patch.dict(sys.modules, {"eeglayoutlab.forward.reception_forward_provider": provider}):
             _, _, _, provenance = workflow.load_inputs(ROOT, {"request": request(), "record": record}, lambda **event: events.append(event))
         self.assertEqual(calls, [(ROOT, record["id"], True)])
         self.assertEqual(events[0]["stage"], "forward")
@@ -333,15 +333,15 @@ class SourceReceptionV2Tests(unittest.TestCase):
         code = code_identity.digests(ROOT, "run_source_reception_v2")
         self.assertEqual(provenance["code_sha256"], code)
         self.assertEqual(list(provenance["code_sha256"]), list(code_identity.modules(ROOT, "run_source_reception_v2")))
-        self.assertLessEqual({"compact_eeg.workflows.source_reception_v2",
-                              "compact_eeg.workflows.source_roi", "compact_eeg.workflows.reception_forward_provider",
-                              "compact_eeg.workflows.paths", "compact_eeg.workflows",
+        self.assertLessEqual({"eeglayoutlab.workflows.source_reception_v2",
+                              "eeglayoutlab.adapters.source_roi", "eeglayoutlab.forward.reception_forward_provider",
+                              "eeglayoutlab.adapters.paths", "compact_eeg.workflows",
                               "eeglayoutlab.core.simulation.source_reception",
                               "eeglayoutlab.core.simulation.source_reception_v2",
                               "eeglayoutlab.core.simulation.source_roi",
                               "eeglayoutlab.workers.run_source_reception_v2"}, set(code))
         # Version 2 runs the v1 calculation, not the v1 reading of a root: that workflow module is not its code.
-        self.assertNotIn("compact_eeg.workflows.source_reception", code)
+        self.assertNotIn("eeglayoutlab.workflows.source_reception", code)
         self.assertFalse(hasattr(workflow, "DEPENDENCY_PATHS"))
 
     def test_cross_region_load_accepts_bank_and_native_records_with_updated_provenance(self):
@@ -355,7 +355,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
         code = code_identity.digests(ROOT, "run_source_reception_v2")
         for dataset in ("cache", "strict_area", "historical_area", "design_evaluation"):
             record = {"id": "2" * 64, "status": "completed", "dataset_id": dataset, "layout": {}}
-            with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}):
+            with patch.dict(sys.modules, {"eeglayoutlab.forward.reception_forward_provider": provider}):
                 req, _, _, provenance = workflow.load_inputs(ROOT, {"request": cross_request(["temporal_right", "frontal"]), "record": record})
             self.assertEqual(req["brain_regions"], ["frontal", "temporal_right"])
             # The code rows of the forward field stay, and the worker's closure follows them.
@@ -368,7 +368,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("SOURCE_RECEPTION_V2_REAL_BANK") == "1", "opt-in read-only existing bank plus bounded no-FEM job")
     def test_real_catalog_and_existing_bank_cli(self):
-        from compact_eeg.workflows.reception_forward_provider import load_frozen_source_catalog
+        from eeglayoutlab.forward.reception_forward_provider import load_frozen_source_catalog
         catalog, _ = load_frozen_source_catalog(ROOT)
         result = workflow.get_source_catalog(ROOT)
         assert_array_equal([s["xyz_mm"] for s in result["sources"]], catalog["generation_xyz_mm"])

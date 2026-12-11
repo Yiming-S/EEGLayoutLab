@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read one radius-search request on another head from stdin and emit NDJSON, without files (plan 0005 slice 15).
 
-The request is a radius request with ``head_id`` (``compact_eeg.workflows.head_search``). ``--head-root P`` reads the
+The request is a radius request with ``head_id`` (``eeglayoutlab.workflows.head_search``). ``--head-root P`` reads the
 head from a personal head's folder P (``personal_head.head_root``; the request's ``head_id`` must be P's name), else
 from this root. One request per process (no ``--serve``). Lines: the loading progress, ``{"type": "progress", "stage":
 "head", ...}``, the search's progress, then ``{"type": "result", "result": ...}``. A request the validator refuses
@@ -24,14 +24,14 @@ for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECL
 sys.dont_write_bytecode = True
 
 from threadpoolctl import threadpool_limits
-import compact_eeg
-from compact_eeg.local_radius_compute import split_time_limit, validate_request
-from compact_eeg.workflows.head_search import HeadRadiusComputer, HeadSearchRefusal, split_request
+import eeglayoutlab
+from eeglayoutlab.workflows.local_radius_compute import split_time_limit, validate_request
+from eeglayoutlab.workflows.head_search import HeadRadiusComputer, HeadSearchRefusal, split_request
 
-# The scientific root R is the tree that holds ``src/compact_eeg``, the code this worker runs and its key hashes:
+# The scientific root R is the tree that holds ``src/eeglayoutlab``, the code this worker runs and its key hashes:
 # two levels above the package as the import path names it, so that a root whose ``src`` is a link is still that
 # root (the script took R from its own place in ``R/scripts``), and then its real path.
-ROOT = Path(compact_eeg.__file__).parents[2].resolve()
+ROOT = Path(eeglayoutlab.__file__).parents[2].resolve()
 
 
 def emit(value):
@@ -46,7 +46,7 @@ def main(argv=None):
         if args:
             if len(args) != 2 or args[0] != "--head-root":
                 raise ValueError("usage: run_head_radius_compute.py [--head-root P] < request.json")
-            from compact_eeg.workflows import personal_head
+            from eeglayoutlab.workflows import personal_head
             head_root = personal_head.head_root(args[1])
         payload = sys.stdin.read(8193)
         if len(payload) > 8192:

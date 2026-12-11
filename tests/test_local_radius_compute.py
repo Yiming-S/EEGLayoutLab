@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
-from compact_eeg.local_radius_compute import (
+from eeglayoutlab.workflows.local_radius_compute import (
     JointSpacing, RadiusDomain, validate_request, request_rois, bounded_radius_search,
     select_radius_center_combinations,
 )
@@ -255,7 +255,7 @@ def test_convergent_fedorov_and_center_shift_with_out_of_disk_repair():
 
 
 def test_allocation_mode_request_validation_and_seed_sharing():
-    from compact_eeg.local_radius_compute import search_seed
+    from eeglayoutlab.workflows.local_radius_compute import search_seed
     base = {"region_count": 2, "radius_mm": 30, "mode": "preset", "mask_codes": ["PL", "FM"]}
     adaptive = validate_request({**base, "allocation_mode": "adaptive"})
     composite = validate_request({**base, "allocation_mode": "adaptive", "objective_mode": "composite"})
@@ -394,7 +394,7 @@ def test_adaptive_quota_unlocks_asymmetric_apertures_and_improves_objective():
 
 
 def test_variable_electrode_count_request_and_bounded_search():
-    from compact_eeg.local_radius_compute import search_seed
+    from eeglayoutlab.workflows.local_radius_compute import search_seed
     base = {"region_count": 2, "radius_mm": 30, "mode": "preset", "mask_codes": ["PL", "FM"]}
     req16 = validate_request({**base, "allocation_mode": "adaptive", "objective_mode": "composite", "electrode_count": 16})
     assert req16["electrode_count"] == 16
@@ -504,7 +504,7 @@ def _grid_search(**options):
 
 
 def test_the_work_units_are_the_three_counters_with_their_weights():
-    from compact_eeg.local_radius_compute import SEARCH_BUDGET
+    from eeglayoutlab.workflows.local_radius_compute import SEARCH_BUDGET
     _, diagnostics = _grid_search()
     stop, pruning = diagnostics["search_stop"], diagnostics["pruning"]
     assert list(diagnostics)[-1] == "search_stop"
@@ -556,7 +556,7 @@ def test_a_search_without_a_start_reports_its_stop():
 
 @pytest.mark.parametrize("value, expected", [(None, 135), (30, 30), (900, 900), (135.0, 135), (60, 60), (60.0, 60)])
 def test_the_time_limit_takes_whole_seconds_from_30_to_900(value, expected):
-    from compact_eeg.local_radius_compute import check_time_limit, split_time_limit
+    from eeglayoutlab.workflows.local_radius_compute import check_time_limit, split_time_limit
     limit = check_time_limit(value)
     assert limit == expected and type(limit) is int
     raw = {"region_count": 2, "radius_mm": 35, "mode": "low_hair"}
@@ -567,14 +567,14 @@ def test_the_time_limit_takes_whole_seconds_from_30_to_900(value, expected):
 
 @pytest.mark.parametrize("value", [29, 901, 12.5, True, False, "60", [60], float("inf"), float("nan"), -60, 10 ** 400])
 def test_the_time_limit_refuses_anything_else(value):
-    from compact_eeg.local_radius_compute import check_time_limit, split_time_limit
+    from eeglayoutlab.workflows.local_radius_compute import check_time_limit, split_time_limit
     for call in (lambda: check_time_limit(value), lambda: split_time_limit({"time_limit_seconds": value})):
         with pytest.raises(ValueError, match="time_limit_seconds must be an integer from 30 to 900"):
             call()
 
 
 def test_the_time_limit_constants_match_the_service():
-    from compact_eeg import local_radius_compute as lrc
+    from eeglayoutlab.workflows import local_radius_compute as lrc
     assert (lrc.TIME_LIMIT_SECONDS, lrc.TIME_LIMIT_RANGE_SECONDS) == (135, (30, 900))
     service = Path(__file__).resolve().parents[1] / "src/eeglayoutlab/schemas/radius_search.py"
     if "TIME_LIMIT_RANGE_SECONDS" not in service.read_text():
@@ -872,7 +872,7 @@ def test_a_fallback_that_proves_every_centre_tuple_empty_certifies_only_an_exhau
 def test_shared_search_starts_and_keeps_head_specific_spacing(adaptive, force_exact, monkeypatch):
     from scipy.spatial.distance import pdist
     from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
-    from compact_eeg.workflows.shared_radius_search import MaximinFieldEngine
+    from eeglayoutlab.workflows.shared_radius_search import MaximinFieldEngine
 
     domain, first_engine, points = _grid_patch_fixture()
     xyz = domain.vertices[domain.bank_ids]

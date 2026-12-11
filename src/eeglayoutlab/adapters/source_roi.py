@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from eeglayoutlab.core.simulation.source_roi import DEFINITION_ID, REGIONS
+from ..core.simulation.source_roi import DEFINITION_ID, REGIONS
 
 ATLAS_PATH = "webapp/public/models/ernie/source-roi.json"
 DEFINITION_PATH = "webapp/public/models/ernie/source-roi-definition.json"

@@ -44,7 +44,7 @@ import numpy as np
 from scipy.optimize import lsq_linear
 from scipy.spatial.distance import cdist
 
-from .eeg_recording import check_summary
+from ..adapters.formats.eeg_recording import check_summary
 
 PRIOR_SCHEMA = 'eeg-data-prior/1'
 ATLAS_PATH = 'webapp/public/models/ernie/source-roi.json'
@@ -128,9 +128,9 @@ def _vec(matrix):
 
 def channel_fields(root, xyz_mm):
     """Dictionary-source fields at cap positions; channels off the scalp-node table are reported, not used."""
-    from . import scalp_node_table
+    from ..forward import scalp_node_table
     from .design_evaluation import ernie_scalp, load_bank
-    from .head_package import supporting_rows
+    from ..forward.head_package import supporting_rows
     if not scalp_node_table.available(root):
         raise ValueError('拟合数据先验需要预计算头皮节点表，本安装没有。')
     data, pointer, _ = load_bank(root, candidate_fields=False)

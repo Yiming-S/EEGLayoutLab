@@ -11,30 +11,19 @@ npm run build
 node scripts/third-party-licenses.mjs --out "${SRC_DIR}/THIRD_PARTY_WEB_LICENSES.txt"
 popd
 
-# 2. The eeglayoutlab package only. compact_eeg is installed once, in the root tree below, because the workers
-#    take the scientific root from where the compact_eeg they import is and identities hash the files at
-#    root-relative paths.
-"${PYTHON}" - <<'EOF'
-import pathlib
-pyproject = pathlib.Path('pyproject.toml')
-text = pyproject.read_text()
-old = '[tool.setuptools.packages.find]\nwhere = ["src"]\n'
-assert old in text, 'pyproject.toml layout changed'
-pyproject.write_text(text.replace(old, old + 'include = ["eeglayoutlab*"]\n'))
-EOF
+# 2. The package. The workers take the scientific root from where the eeglayoutlab they import is and identities
+#    hash the files at root-relative paths, so the root tree below holds a copy of what the workers import.
 "${PYTHON}" -m pip install . -vv --no-deps --no-build-isolation
 # The recipe's entry point replaces the script that pip writes.
 rm -f "${PREFIX}/bin/eeglayoutlab"
-test ! -e "${SP_DIR}/compact_eeg"
 
 # 3. The scientific root: the checkout's files at their relative paths, nothing renamed.
 root="${PREFIX}/share/eeglayoutlab/root"
 mkdir -p "${root}/src" "${root}/data" "${root}/webapp/dist"
-cp -R src/compact_eeg "${root}/src/"
 # The workers are modules of eeglayoutlab (phase 4 plan, slice 3). They run from R/src, which the service puts first
 # on their import path, and their keys hash them there: R holds that package's own file, its workers and the
-# modules of the science core that the workers import, nothing else of it. The service itself runs from
-# site-packages.
+# science modules that the workers import (core, forward, adapters, workflows), nothing of the task system. The
+# service itself runs from site-packages.
 mkdir -p "${root}/src/eeglayoutlab"
 cp src/eeglayoutlab/__init__.py "${root}/src/eeglayoutlab/"
 cp -R src/eeglayoutlab/workers "${root}/src/eeglayoutlab/"

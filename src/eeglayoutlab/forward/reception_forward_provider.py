@@ -38,11 +38,11 @@ import numpy as np
 import scipy
 from threadpoolctl import threadpool_info, threadpool_limits
 
-from .paths import PROJECT_ROOT as ROOT
+from ..adapters.paths import PROJECT_ROOT as ROOT
 from . import shared_native_forward
-from compact_eeg import code_identity
-from compact_eeg.artifacts import sha256_file
-from compact_eeg.forward_pilot import deterministic_npz_bytes
+from ..adapters import code_identity
+from ..adapters.artifacts import sha256_file
+from .forward_pilot import deterministic_npz_bytes
 
 PROVIDER_VERSION = "reception-exact-forward/2"
 MIN_CANDIDATE_ELECTRODES = 8  # a record of 8 to 64 points (plan 0005 slice 8)
@@ -444,7 +444,7 @@ def _read_cache(root, entry, identity, bundle, xyz):
 
 def _run_native(root, xyz, progress):
     """Lazy native import: normal catalog/bank reads do not load SimNIBS."""
-    from . import design_evaluation
+    from ..workflows import design_evaluation
     data, pointer, report = design_evaluation.load_bank(root, candidate_fields=False)
     with threadpool_limits(limits=1):
         return design_evaluation.native_field(root, xyz, data, pointer, report, progress)
@@ -452,7 +452,7 @@ def _run_native(root, xyz, progress):
 
 def _run_table(root, xyz, progress):
     """Same projection path as the design's table evaluation; no native import."""
-    from . import design_evaluation
+    from ..workflows import design_evaluation
     data, pointer, report = design_evaluation.load_bank(root, candidate_fields=False)
     return design_evaluation.table_field(root, xyz, data, pointer, report, progress)
 

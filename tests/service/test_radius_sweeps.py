@@ -238,7 +238,7 @@ def test_a_changed_code_identity_fails_the_remaining_runs(site, changed):
         files = worker_files.closure_paths('run_local_radius_compute')
         assert files['eeglayoutlab.core.metrics.metrics'] == 'src/eeglayoutlab/core/metrics/metrics.py'
         assert (root / files['eeglayoutlab.core.metrics.metrics']).is_file()
-        others = (worker_files.closure_paths()['compact_eeg.workflows.source_reception'], 'src/compact_eeg/b.py')
+        others = (worker_files.closure_paths()['eeglayoutlab.workflows.source_reception'], 'src/compact_eeg/b.py')
         assert not set(others) & set(files.values())
         for path in (files['eeglayoutlab.core.metrics.metrics'],) if changed == 'module' else others:
             write(root, path, 'new code')

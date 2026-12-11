@@ -22,9 +22,9 @@ electrodes or less than ``SHARE_FLOOR`` of their Ernie candidates (decision Q1).
 head's scores, ``provenance.head_model`` naming the head, and ``provenance.head_search``, which holds counts, shares
 and scalars only: no head coordinates, no path.
 
-This module is not imported by ``compact_eeg.workflows``; its bytes enter only the identities of the workers whose
+No other use case imports this module; its bytes enter only the identities of the workers whose
 import closure holds it (the head and the joint search). ``HeadRadiusComputer`` names its worker, whose closure
-``LocalRadiusComputer`` records as ``provenance.code_sha256`` (``compact_eeg.code_identity``, phase 4 slice 5), read
+``LocalRadiusComputer`` records as ``provenance.code_sha256`` (``eeglayoutlab.adapters.code_identity``, phase 4 slice 5), read
 under ``code_root``.
 """
 from __future__ import annotations
@@ -34,9 +34,9 @@ from pathlib import Path
 
 import numpy as np
 
-from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
-from ..local_radius_compute import FREE_ROIS, MASK_ROIS, MIN_ADAPTIVE_REGION_ELECTRODES, validate_request
-from . import head_package, scalp_node_table
+from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
+from .local_radius_compute import FREE_ROIS, MASK_ROIS, MIN_ADAPTIVE_REGION_ELECTRODES, validate_request
+from ..forward import head_package, scalp_node_table
 from .radius_search import LocalRadiusComputer
 
 __all__ = ["SCHEMA", "SHARE_FLOOR", "HEAD_DATA_PRIOR", "HEAD_REFUSAL_CODES", "PROTOCOL", "LIMITATION",
@@ -200,7 +200,7 @@ class HeadRadiusComputer(LocalRadiusComputer):
         self._derive_bank(Path(head_root).resolve() if head_root is not None else self.root)
 
     def _derive_bank(self, head_root):
-        from ..surface_admissibility import load_admissibility
+        from ..forward.surface_admissibility import load_admissibility
         package, table, mapped, rows, near, screened, in_table = map_candidate_bank(self, head_root, self.head_id)
         mapping = package.mapping
         allowed = np.asarray(load_admissibility(self.root, self.provenance["geometry_sha256"])[0][self.bank_ids], bool)

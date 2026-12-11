@@ -8,8 +8,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from compact_eeg.workflows import data_prior as dp
-from compact_eeg.workflows import eeg_recording as er
+from eeglayoutlab.workflows import data_prior as dp
+from eeglayoutlab.adapters.formats import eeg_recording as er
 
 POSITIONS = json.loads((ROOT / er.MAPPING_PATH).read_text())['labels']['positions_mm']
 NAMES = [p[0] for p in POSITIONS[:85:3]]
@@ -151,8 +151,8 @@ def test_prior_weights_follow_the_atlas_regions():
 
 
 def test_requests_carry_a_prior_instead_of_a_noise_model():
-    from compact_eeg.local_radius_compute import search_seed, validate_request as radius_request
-    from compact_eeg.workflows import design_evaluation as de
+    from eeglayoutlab.workflows.local_radius_compute import search_seed, validate_request as radius_request
+    from eeglayoutlab.workflows import design_evaluation as de
     prior = {'region_gain': [1.037, 2.829, .09946, 1.344, .4122, 1.072, .09946], 'rho': .2, 'length_mm': 20}
     spatial = {'kind': 'spatial', 'rho': .5, 'length_mm': 20}
     base = radius_request({'region_count': 2, 'radius_mm': 30, 'mode': 'whole_surface'})

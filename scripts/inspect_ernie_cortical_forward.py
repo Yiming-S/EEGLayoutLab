@@ -13,14 +13,14 @@ for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLI
 import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg.artifacts import atomic_write_json, sha256_file, semantic_id
-from compact_eeg.forward_pilot import write_npz_once
-from compact_eeg.cortical_fem import FixedMeshLeadfield
-from compact_eeg.workflows.scalp_node_table import GAUGE_NODE_ONE_BASED
+from eeglayoutlab.adapters.artifacts import atomic_write_json, sha256_file, semantic_id
+from eeglayoutlab.forward.forward_pilot import write_npz_once
+from eeglayoutlab.forward.cortical_fem import FixedMeshLeadfield
+from eeglayoutlab.forward.scalp_node_table import GAUGE_NODE_ONE_BASED
 
 
 def load_head():
-    from compact_eeg.workflows.head_model import load_head as load_frozen_head
+    from eeglayoutlab.forward.head_model import load_head as load_frozen_head
     return load_frozen_head(ROOT)
 
 
@@ -33,8 +33,8 @@ def main():
     mesh, cond, vertices, triangles, mapping, hashes = load_head()
     identity = {"inputs": str(path.relative_to(ROOT)), "input_sha256": sha256_file(path), "head_hashes": hashes,
                 "script_sha256": sha256_file(Path(__file__)),
-                "head_loader_sha256": sha256_file(ROOT / "src/compact_eeg/workflows/head_model.py"),
-                "workflow_paths_sha256": sha256_file(ROOT / "src/compact_eeg/workflows/paths.py"), "fem_module_sha256": sha256_file(ROOT / "src/compact_eeg/cortical_fem.py")}
+                "head_loader_sha256": sha256_file(ROOT / "src/eeglayoutlab/forward/head_model.py"),
+                "workflow_paths_sha256": sha256_file(ROOT / "src/eeglayoutlab/adapters/paths.py"), "fem_module_sha256": sha256_file(ROOT / "src/eeglayoutlab/forward/cortical_fem.py")}
     run_id = semantic_id("corticalqa", identity)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     run = ROOT / "results/v2/campaigns/stage2_ernie_cortical_forward_qualification/runs" / run_id

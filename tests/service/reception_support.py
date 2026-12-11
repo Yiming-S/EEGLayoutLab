@@ -279,7 +279,7 @@ def v2_code_file() -> str:
     worker's closure holds and v1's does not."""
     if node_rules_in_force():
         return NODE_V2_CODE[2]
-    module = 'compact_eeg.workflows.source_reception_v2'
+    module = 'eeglayoutlab.workflows.source_reception_v2'
     assert module not in worker_files.closure_paths('run_source_reception')
     return worker_files.closure_paths('run_source_reception_v2')[module]
 

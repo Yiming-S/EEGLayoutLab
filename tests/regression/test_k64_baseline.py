@@ -52,7 +52,7 @@ import sys
 
 import pytest
 
-from compact_eeg.workflows.design_robustness import dropout_levels
+from eeglayoutlab.workflows.design_robustness import dropout_levels
 from eeglayoutlab.jobs import launch, radius as radius_jobs
 
 from .k64_baseline import (BASELINE, CASES, CONSISTENCY, CONSISTENCY_TOLERANCE, EDITOR_CASES, EDITOR_SEED,
@@ -536,7 +536,7 @@ def test_spacing_cases_keep_their_spacing():
     assert len(moved) == 2 and all(step['from'] != step['to'] for step in moved)
 
 
-SEED_0_NOISE = 2026090901  # compact_eeg.local_radius_compute.SEED, the localization noise stream of seed index 0
+SEED_0_NOISE = 2026090901  # eeglayoutlab.workflows.local_radius_compute.SEED, the localization noise stream of seed index 0
 
 
 def test_search_seed_cases_draw_another_seed():

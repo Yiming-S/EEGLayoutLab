@@ -4,7 +4,7 @@ import importlib.util
 import numpy as np
 from scipy import sparse
 
-from compact_eeg.cortical_fem import (
+from eeglayoutlab.forward.cortical_fem import (
     FixedMeshLeadfield, balanced_sampling_rhs, compose_normal_operator, point_sampling_matrix,
     preserved_numpy_search_seed,
 )
@@ -143,7 +143,7 @@ class NativeCorticalFEMSmokeTests(unittest.TestCase):
 
 def test_the_generic_fem_module_names_no_gauge():
     import inspect
-    from compact_eeg.workflows.scalp_node_table import GAUGE_NODE_ONE_BASED
+    from eeglayoutlab.forward.scalp_node_table import GAUGE_NODE_ONE_BASED
     assert inspect.signature(FixedMeshLeadfield.__init__).parameters["gauge_node"].default is inspect.Parameter.empty
     assert GAUGE_NODE_ONE_BASED == 122743
 

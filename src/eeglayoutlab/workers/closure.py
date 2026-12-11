@@ -31,7 +31,7 @@ from typing import Optional, Sequence
 __all__ = ['PACKAGES', 'MANIFEST', 'SCHEMA', 'module_path', 'imported', 'closure', 'workers', 'compute', 'recorded',
            'modules', 'digests', 'main']
 
-PACKAGES = ('compact_eeg', 'eeglayoutlab')
+PACKAGES = ('eeglayoutlab',)
 MANIFEST = 'closures.json'
 SCHEMA = 'eeglayoutlab-worker-closures/1'
 WORKERS = 'eeglayoutlab.workers'

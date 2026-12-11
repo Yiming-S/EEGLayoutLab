@@ -13,7 +13,8 @@ root = pathlib.Path(sys.prefix) / 'share/eeglayoutlab/root'
 root_real = pathlib.Path(os.path.realpath(root))
 
 for relative in (
-    'src/compact_eeg/workflows/paths.py',
+    'src/eeglayoutlab/adapters/paths.py',
+    'src/eeglayoutlab/workflows/design_evaluation.py',
     'src/eeglayoutlab/__init__.py',
     'src/eeglayoutlab/core/metrics/metrics.py',
     'src/eeglayoutlab/workers/__init__.py',
@@ -35,8 +36,9 @@ assert not list(root.rglob('__pycache__')), 'bytecode in the root tree'
 sidecars = [p for p in (root / 'webapp/dist/client').rglob('*') if p.suffix in ('.br', '.gz')]
 assert not sidecars, f'precompressed sidecars in the interface: {sidecars[:3]}'
 
-# compact_eeg exists once, in the root tree, so the code that runs is the code that is hashed.
-assert importlib.util.find_spec('compact_eeg') is None, 'compact_eeg is importable from site-packages'
+# No compact_eeg since 1.0: the science is modules of eeglayoutlab, and a worker runs the root's copy (below).
+assert importlib.util.find_spec('compact_eeg') is None, 'a compact_eeg package is importable'
+assert not (root / 'src/compact_eeg').exists(), 'a compact_eeg package in the root tree'
 
 from eeglayoutlab.data.index import load_index  # noqa: E402
 from eeglayoutlab.data.store import code_version  # noqa: E402
@@ -70,7 +72,7 @@ fp = runtime_identity(expected_py)
 assert isinstance(fp, dict) and fp.get('python') and fp.get('numpy') and fp.get('scipy'), fp
 
 # The service starts a worker as a module with R/src first on the import path (jobs.launch): the worker that runs
-# is R's copy, which is the installed package's file byte for byte, and it finds R from compact_eeg's place.
+# is R's copy, which is the installed package's file byte for byte, and it finds R from that package's place.
 from eeglayoutlab.jobs import launch  # noqa: E402
 import eeglayoutlab  # noqa: E402
 
@@ -84,8 +86,8 @@ assert len(closures) >= 12, sorted(closures)
 for name in closures:
     assert len(closure.digests(name, root / 'src')) == len(closures[name]), name
 assert closure.main(['--source', str(root / 'src'), '--check']) == 0, 'the manifest is not the closure of R/src'
-# Of eeglayoutlab, R holds the package's own file, the workers and the modules of the science core that the
-# closures name (slice 6), each the installed package's file byte for byte, and nothing else of the service.
+# Of eeglayoutlab, R holds the package's own file, the workers and the science modules that the closures name
+# (slices 6 and 7), each the installed package's file byte for byte, and nothing of the task system.
 named = {root / 'src' / path for name in closures for module, path in closure.files(name, root / 'src').items()
          if module.split('.')[0] == 'eeglayoutlab'}
 copies = sorted(named | set((root / 'src/eeglayoutlab/workers').glob('*.py'))
@@ -97,10 +99,10 @@ for copy in copies:
 held = {path for path in (root / 'src/eeglayoutlab').rglob('*') if path.is_file() and '__pycache__' not in path.parts}
 assert held == set(copies), f'more than the workers and their closures in R: {sorted(held - set(copies))}'
 assert sorted(p.name for p in (root / 'src/eeglayoutlab').iterdir() if p.name != '__pycache__') == [
-    '__init__.py', 'core', 'workers'], 'more than the workers and the science core in R'
+    '__init__.py', 'adapters', 'core', 'forward', 'workers', 'workflows'], 'more than the workers and the science in R'
 script = launch.worker('eeg_data')
 probe = (
-    'import sys, pathlib, eeglayoutlab, eeglayoutlab.workers.eeg_data as worker, compact_eeg.workflows.paths as p; '
+    'import sys, pathlib, eeglayoutlab, eeglayoutlab.workers.eeg_data as worker, eeglayoutlab.adapters.paths as p; '
     'root = pathlib.Path(sys.argv[1]).resolve(); '
     'assert pathlib.Path(eeglayoutlab.__file__).resolve() == root / "src/eeglayoutlab/__init__.py", eeglayoutlab.__file__; '
     'assert worker.ROOT == root == p.PROJECT_ROOT, (worker.ROOT, p.PROJECT_ROOT)'

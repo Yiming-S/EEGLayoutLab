@@ -61,7 +61,7 @@
     <line x1="16" y1="92" x2="340" y2="92" stroke="#ECEAE3" />
     <text x="16" y="111" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#63615C">核心子目录</text>
     <rect x="16" y="122" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
-    <text x="26" y="140" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">src/compact_eeg/</text>
+    <text x="26" y="140" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">src/eeglayoutlab/</text>
     <text x="330" y="140" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">受哈希保护的科学计算核</text>
     <rect x="16" y="156" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
     <text x="26" y="174" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">webapp/dist/client/</text>

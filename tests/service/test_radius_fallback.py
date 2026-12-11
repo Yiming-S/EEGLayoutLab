@@ -428,7 +428,7 @@ def _limit_worker(monkeypatch):
     clock = _LimitClock()
     clock._interval = lrc.EXACT_CONSTRUCTION_CHECK_NODES
     # The run's clock is read by the computer (its start and deadline) and by the search: one clock for both.
-    from compact_eeg.workflows import radius_search
+    from eeglayoutlab.workflows import radius_search
     monkeypatch.setattr(radius_search, 'time', clock)
     monkeypatch.setattr(lrc, 'time', clock)
     real_search, real_table, real_norm = lrc._exact_construction, lrc._spacing_compatibility, np.linalg.norm

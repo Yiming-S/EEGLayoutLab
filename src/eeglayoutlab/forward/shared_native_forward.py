@@ -14,8 +14,8 @@ import uuid
 
 import numpy as np
 
-from compact_eeg.artifacts import sha256_file
-from compact_eeg.forward_pilot import deterministic_npz_bytes
+from ..adapters.artifacts import sha256_file
+from .forward_pilot import deterministic_npz_bytes
 
 SCHEMA = "shared-native-forward/1"
 RELATIVE_ROOT = Path("results/v2/reception_forward/shared_fields")

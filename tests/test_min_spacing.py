@@ -8,7 +8,7 @@
 - The coordinate evaluation refuses points closer than the request's spacing, its offset trials below it are
   ``geometry_rejected``, the electrode editor keeps the parent's spacing, and the cross-head screen takes 0.75 of it
   (3 mm at 4 mm); every 4 mm message keeps its words.
-- Capacity bounds (``compact_eeg.workflows.radius_capacity``): the greedy packing, the clique cover and the dual bound
+- Capacity bounds (``eeglayoutlab.workflows.radius_capacity``): the greedy packing, the clique cover and the dual bound
   against exhaustive maximum packings of small point sets, the monotone closures and the stored table's pinned cells.
 """
 from __future__ import annotations
@@ -26,12 +26,12 @@ from scipy.spatial.distance import pdist
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-import compact_eeg.local_radius_compute as lrc  # noqa: E402
-from compact_eeg.local_radius_compute import RadiusDomain, bounded_radius_search, search_seed, validate_request  # noqa: E402
-from compact_eeg.workflows import design_evaluation as de  # noqa: E402
-from compact_eeg.workflows import electrode_editor as ee  # noqa: E402
-from compact_eeg.workflows import head_package as hp  # noqa: E402
-from compact_eeg.workflows import radius_capacity as rc  # noqa: E402
+import eeglayoutlab.workflows.local_radius_compute as lrc  # noqa: E402
+from eeglayoutlab.workflows.local_radius_compute import RadiusDomain, bounded_radius_search, search_seed, validate_request  # noqa: E402
+from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
+from eeglayoutlab.workflows import electrode_editor as ee  # noqa: E402
+from eeglayoutlab.forward import head_package as hp  # noqa: E402
+from eeglayoutlab.workflows import radius_capacity as rc  # noqa: E402
 
 from test_design_evaluation_k import bank, dense, evaluate, request, spread_rows  # noqa: E402,F401 - fixtures
 from test_head_package import package, publish  # noqa: E402,F401 - fixtures

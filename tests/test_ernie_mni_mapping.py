@@ -15,12 +15,24 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+# Later versions of the builder that build this very mapping: a rebuild gives the committed buffer byte for byte and
+# the committed mapping but for the builder's digest and the identifier, which is the digest of the content. The
+# mapping is not rebuilt for such a version, so that its identifier, which stored designs name, stays. A digest is
+# added here only after that rebuild (the builder with --repository-root <a root with the Ernie data> and
+# --output-dir <a scratch folder>, then the two files compared); any other change of the builder needs a new mapping.
+SAME_MAPPING_BUILDERS = {
+    "d9a59e4c677f196247c93aaf574867abb0677795c958f46c453ed3c2f6c4c6d5",  # phase 4, slice 7: three import lines
+}
+
+
 def test_mapping_is_bound_to_its_buffers_builder_and_content():
     display = json.loads((PUBLIC / "models/ernie/manifest.json").read_text())
     scalp = next(mesh for mesh in display["meshes"] if mesh["id"] == "scalp")
     assert MAPPING["scalp_buffer"]["sha256"] == scalp["sha256"] == sha256(PUBLIC / "models/ernie/scalp.bin")
     assert MAPPING["mni_buffer"]["sha256"] == sha256(PUBLIC / "data/ernie-scalp-mni.bin")
-    assert MAPPING["builder"]["sha256"] == sha256(ROOT / MAPPING["builder"]["path"]), "rebuild the mapping after changing its builder"
+    builder = sha256(ROOT / MAPPING["builder"]["path"])
+    assert builder == MAPPING["builder"]["sha256"] or builder in SAME_MAPPING_BUILDERS, "rebuild the mapping after changing its builder"
+    assert MAPPING["builder"]["sha256"] not in SAME_MAPPING_BUILDERS  # the list is of later versions only
     content = {key: value for key, value in MAPPING.items() if key != "mapping_id"}
     assert MAPPING["mapping_id"] == hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 

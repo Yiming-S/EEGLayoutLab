@@ -31,11 +31,11 @@ from scipy.signal import butter, resample_poly, sosfiltfilt
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from compact_eeg import code_identity  # noqa: E402
-from compact_eeg.workflows import reception_forward_provider as provider  # noqa: E402
-from compact_eeg.workflows import source_reception as workflow_v1  # noqa: E402 - the inputs of a root and the run
-from compact_eeg.workflows import source_reception_v2 as workflow_v2  # noqa: E402
-from compact_eeg.workflows import source_roi as workflow_roi  # noqa: E402
+from eeglayoutlab.adapters import code_identity  # noqa: E402
+from eeglayoutlab.forward import reception_forward_provider as provider  # noqa: E402
+from eeglayoutlab.workflows import source_reception as workflow_v1  # noqa: E402 - the inputs of a root and the run
+from eeglayoutlab.workflows import source_reception_v2 as workflow_v2  # noqa: E402
+from eeglayoutlab.adapters import source_roi as workflow_roi  # noqa: E402
 from eeglayoutlab.core.simulation import source_reception as legacy  # noqa: E402 - the calculation
 from eeglayoutlab.core.simulation import source_reception_v2 as sr  # noqa: E402
 from eeglayoutlab.core.simulation import source_roi  # noqa: E402
@@ -1143,9 +1143,9 @@ def test_a_k_search_runs_end_to_end_through_the_v2_worker(frozen):
     code = result['provenance']['code_sha256']
     assert code == code_identity.digests(frozen['root'], 'run_source_reception_v2')
     assert list(code) == list(worker_files.closure_paths('run_source_reception_v2'))
-    assert {'compact_eeg.workflows.source_reception_v2',
-            'compact_eeg.workflows.source_roi', 'compact_eeg.workflows.reception_forward_provider',
-            'compact_eeg.workflows.paths', 'eeglayoutlab.core.simulation.source_reception',
+    assert {'eeglayoutlab.workflows.source_reception_v2',
+            'eeglayoutlab.adapters.source_roi', 'eeglayoutlab.forward.reception_forward_provider',
+            'eeglayoutlab.adapters.paths', 'eeglayoutlab.core.simulation.source_reception',
             'eeglayoutlab.core.simulation.source_reception_v2', 'eeglayoutlab.core.simulation.source_roi',
             'eeglayoutlab.workers.run_source_reception_v2'} <= set(code)
     # One byte of a module of the closure is another code identity; without the manifest the worker cannot name its
@@ -1154,7 +1154,7 @@ def test_a_k_search_runs_end_to_end_through_the_v2_worker(frozen):
     module.write_bytes(module.read_bytes() + b'#')
     changed = workflow_v2.run_experiment(frozen['root'], {'request': request, 'record': record})
     changed = changed['provenance']['code_sha256']
-    assert {name for name in code if changed[name] != code[name]} == {'compact_eeg.workflows.source_roi'}
+    assert {name for name in code if changed[name] != code[name]} == {'eeglayoutlab.adapters.source_roi'}
     (frozen['root'] / code_identity.MANIFEST).unlink()
     with pytest.raises((FileNotFoundError, ValueError)):
         workflow_v2.run_experiment(frozen['root'], {'request': request, 'record': record})

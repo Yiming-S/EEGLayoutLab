@@ -184,7 +184,7 @@ def test_one_scalp_node_table_projector_is_bit_identical_to_cortech():
     cortech = pytest.importorskip("cortech")
     import sys
     sys.path.insert(0, str(ROOT / "src"))
-    from compact_eeg.workflows import scalp_node_table as snt
+    from eeglayoutlab.forward import scalp_node_table as snt
 
     rng = np.random.default_rng(29)
     surfaces = [grid_surface(), grid_surface(9, 5.0, lambda x, y: 6 * np.sin(x / 9) * np.cos(y / 7))]
@@ -225,8 +225,8 @@ def ernie():
     """The bank's scalp geometry and admissibility mask, and both point sets checked by hash."""
     if not BANK_POINTER.is_file():
         pytest.skip("Ernie data bundle not restored")
-    from compact_eeg.artifacts import sha256_file
-    from compact_eeg.surface_admissibility import load_admissibility
+    from eeglayoutlab.adapters.artifacts import sha256_file
+    from eeglayoutlab.forward.surface_admissibility import load_admissibility
     pointer = json.loads(BANK_POINTER.read_text())
     report = json.loads((ROOT / pointer["report"]).read_text())
     if sha256_file(ROOT / pointer["candidates"]) != report["candidate_sha256"]:

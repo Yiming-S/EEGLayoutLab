@@ -18,10 +18,10 @@ from typing import Callable
 import numpy as np
 import scipy
 
-from .. import code_identity
-from .source_roi import load_atlas
-from eeglayoutlab.core.simulation import source_roi
-from eeglayoutlab.core.simulation.source_reception_v2 import (ALGORITHM_VERSION, COORDINATE_SYSTEM, CROSS_REGION_ORDER,
+from ..adapters import code_identity
+from ..adapters.source_roi import load_atlas
+from ..core.simulation import source_roi
+from ..core.simulation.source_reception_v2 import (ALGORITHM_VERSION, COORDINATE_SYSTEM, CROSS_REGION_ORDER,
                                                               GENERATION_COUNT, SCHEMA_VERSION, _generation_geometry,
                                                               simulate, validate_request)
 
@@ -30,7 +30,7 @@ CATALOG_SCHEMA_VERSION = "source-catalog/1"
 
 def get_source_catalog(root: Path) -> dict:
     """Read-only catalog for the UI; no FEM, noise generation, or simulation."""
-    from .reception_forward_provider import load_frozen_source_catalog
+    from ..forward.reception_forward_provider import load_frozen_source_catalog
 
     catalog, provenance = load_frozen_source_catalog(Path(root).resolve())
     xyz, normals = _generation_geometry(catalog)
@@ -63,7 +63,7 @@ def get_source_catalog(root: Path) -> dict:
 
 
 def load_inputs(root: Path, payload: object, progress: Callable[..., None] | None = None) -> tuple[dict, dict, dict, dict]:
-    from .reception_forward_provider import load_reception_forward
+    from ..forward.reception_forward_provider import load_reception_forward
 
     root = Path(root).resolve()
     if not isinstance(payload, dict) or set(payload) != {"request", "record"}:

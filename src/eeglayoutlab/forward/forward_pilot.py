@@ -17,7 +17,7 @@ import zipfile
 
 import numpy as np
 
-from eeglayoutlab.core.metrics.metrics import helmert_contrast
+from ..core.metrics.metrics import helmert_contrast
 
 
 @dataclass(frozen=True)

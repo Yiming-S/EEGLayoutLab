@@ -10,7 +10,7 @@ from pathlib import Path
 import stat
 import sys
 
-from compact_eeg.workflows.reception_forward_provider import (
+from eeglayoutlab.forward.reception_forward_provider import (
     NATIVE_LIBRARY_PATTERNS, NATIVE_PACKAGES, SIMNIBS_SOURCE_FILES,
     _json_sha, _native_runtime_identity, _native_runtime_locations,
 )

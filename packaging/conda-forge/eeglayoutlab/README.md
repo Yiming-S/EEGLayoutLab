@@ -6,12 +6,12 @@ A rattler-build recipe (format v1) for building EEGLayoutLab in a local Conda ch
 $PREFIX/lib/python3.11/site-packages/eeglayoutlab/   the service, all 9 scientific CLI commands, examples & data CLI
 $PREFIX/bin/eeglayoutlab                             the entry point
 $PREFIX/share/eeglayoutlab/root/                     the scientific root R
-  src/compact_eeg/  src/eeglayoutlab/{__init__.py,workers/,core/}  scripts/  configs/  examples/
+  src/eeglayoutlab/{__init__.py,workers/,core/,forward/,adapters/,workflows/}  scripts/  configs/  examples/
   data/{manifest.json,packages.json,SOURCES.md,README.md}
   webapp/public/  webapp/dist/client/                the interface, exported as static pages at build time
 ```
 
-`compact_eeg` is installed under R, and so is a copy of the worker modules and of the science core they import (`eeglayoutlab/__init__.py`, `eeglayoutlab/workers/` and the modules of `eeglayoutlab/core/` that the manifest of the workers' import closures names; `python -m eeglayoutlab.workers.closure --copy-to` copies them): the service starts a worker as `python -m eeglayoutlab.workers.<name>` with `R/src` first on its import path, so the worker that runs is the file under R that its cache key hashes. The build uses Node to export the static interface and generate `THIRD_PARTY_WEB_LICENSES.txt`. Install model files from a separate mirror with `eeglayoutlab data install --from`. It verifies the packages against `data/packages.json` and places them in R using hard links where possible and verified copies otherwise.
+R holds a copy of the worker modules and of the science they import (`eeglayoutlab/__init__.py`, `eeglayoutlab/workers/` and the modules of `core/`, `forward/`, `adapters/` and `workflows/` that the manifest of the workers' import closures names, nothing of the task system; until 1.0 the science was the package `compact_eeg`, installed under R only; `python -m eeglayoutlab.workers.closure --copy-to` copies them): the service starts a worker as `python -m eeglayoutlab.workers.<name>` with `R/src` first on its import path, so the worker that runs is the file under R that its cache key hashes. The build uses Node to export the static interface and generate `THIRD_PARTY_WEB_LICENSES.txt`. Install model files from a separate mirror with `eeglayoutlab data install --from`. It verifies the packages against `data/packages.json` and places them in R using hard links where possible and verified copies otherwise.
 
 The recipe is not submitted yet. It builds the checkout it sits in (`source: path`); a submitted recipe takes the public release tarball and its SHA-256 after `cortech` is on conda-forge.
 
@@ -19,7 +19,7 @@ The recipe is not submitted yet. It builds the checkout it sits in (`source: pat
 | --- | --- |
 | `recipe.yaml` | Requirements, entry point, bundled web license file and package tests |
 | `build.sh` | Builds the interface, generates `THIRD_PARTY_WEB_LICENSES.txt`, installs `eeglayoutlab` only, copies R |
-| `run_test.py` | Package test: R tree, no `compact_eeg` in `site-packages`, `default_repository_root()`, worker interpreter, numerical-closure `environment:` rows, fixture `data build`/`install`/`verify`, and `design`/`export` without Node |
+| `run_test.py` | Package test: R tree (the workers and the science they import, byte for byte the installed package's files), `default_repository_root()`, worker interpreter, numerical-closure `environment:` rows, fixture `data build`/`install`/`verify`, and `design`/`export` without Node |
 
 ## Building and installing locally
 
@@ -45,7 +45,7 @@ ENV/bin/eeglayoutlab serve                                      # starts local w
 
 All code items required by [design 0002](../../../docs/design/0002-installed-scientific-root.md) and Phase 3 Slices 2–9 & 11–13 are implemented and verified:
 
-1. **Default scientific root (`Slice 2`).** `default_repository_root()` selects the checkout holding the package, else `<realpath(sys.prefix)>/share/eeglayoutlab/root` when it holds `src/compact_eeg`. `serve`, `data install`, `data compose`, `examples run` and all scientific CLI commands need no `--root` in the installed form.
+1. **Default scientific root (`Slice 2`).** `default_repository_root()` selects the checkout holding the package, else `<realpath(sys.prefix)>/share/eeglayoutlab/root` when it holds `src/eeglayoutlab/workers`. `serve`, `data install`, `data compose`, `examples run` and all scientific CLI commands need no `--root` in the installed form.
 2. **Default worker interpreter (`Slice 2`, `U8`).** In the installed form when R is the installed root, workers run with `<realpath(sys.prefix)>/bin/python` without `EEG_COMPUTE_PYTHON`.
 3. **Read-only root refusal (`Slice 2`).** `serve` (including `--cache-only`), `data compose` and an auto-composing `data install` exit 2 when R or `results/v2` is not writable, instructing the user to create a writable user environment.
 4. **Deliveries (`Slice 2`).** Delivery exports read version metadata from `compact-eeg` and reference `configs/runtime/manifest-linux-64.json` when no managed SimNIBS runtime is present.

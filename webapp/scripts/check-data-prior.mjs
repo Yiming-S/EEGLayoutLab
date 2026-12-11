@@ -15,7 +15,7 @@ const design = { schema: 'eeg-electrode-design/1', coordinate_system: 'ernie_nat
 const request = { action: 'evaluate', design, radius_mm: 6, seed: 42 };
 const spatial = { kind: 'spatial', rho: 0.5, length_mm: 20 };
 
-/** An eeg-data-prior/1 file with the fields the page reads (src/compact_eeg/workflows/data_prior.py). */
+/** An eeg-data-prior/1 file with the fields the page reads (src/eeglayoutlab/workflows/data_prior.py). */
 const priorFile = (overrides = {}) => ({
   schema: 'eeg-data-prior/1', id: 'a'.repeat(16), request: prior,
   regions: ['frontal', 'central', 'parietal', 'occipital', 'temporal_left', 'temporal_right', 'other'],

@@ -40,8 +40,8 @@ import uuid
 
 import numpy as np
 
-from compact_eeg.artifacts import sha256_file
-from compact_eeg.forward_pilot import deterministic_npz_bytes
+from ..adapters.artifacts import sha256_file
+from .forward_pilot import deterministic_npz_bytes
 
 SCHEMA = "scalp-node-superposition/1"
 POINTER_RELATIVE = Path("results/v2/current_scalp_node_table.json")

@@ -1,6 +1,6 @@
 """A radius search on another head (plan 0005 slice 15): its identity and its refusal messages, for the radius jobs
 (``jobs.radius``), the library and the command line. JSON only: the search itself is
-``compact_eeg.workflows.head_search`` (``eeglayoutlab.workers.run_head_radius_compute``), run by the native interpreter.
+``eeglayoutlab.workflows.head_search`` (``eeglayoutlab.workers.run_head_radius_compute``), run by the native interpreter.
 
 A request with ``head_id`` (``schemas.radius_search``) searches the Ernie bank's candidates mapped onto that head and
 scores them there; its record keeps Ernie coordinates. Its identity is the radius identity of the request's code plus
@@ -45,7 +45,7 @@ SHARED_WORKER_SCRIPT = launch.worker('run_shared_radius_compute')
 # The workers of a search on another head and of a joint search (``eeglayoutlab.workers``).
 HEAD_WORKER = 'run_head_radius_compute'
 SHARED_WORKER = 'run_shared_radius_compute'
-# The quota's share floor (compact_eeg.workflows.head_search.SHARE_FLOOR), for the message.
+# The quota's share floor (eeglayoutlab.workflows.head_search.SHARE_FLOOR), for the message.
 SHARE_FLOOR = 0.8
 # The 11 sites of a request: the nine preset masks and the two free modes.
 SITES = (*MASK_CODES, *(mode for mode in MODES if mode != 'preset'))

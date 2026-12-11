@@ -16,8 +16,8 @@ from typing import Callable
 import numpy as np
 import scipy
 
-from .. import code_identity
-from eeglayoutlab.core.simulation.source_reception import (ALGORITHM_VERSION, _finite_matrix, exact_layout_rows,
+from ..adapters import code_identity
+from ..core.simulation.source_reception import (ALGORITHM_VERSION, _finite_matrix, exact_layout_rows,
                                                            simulate, validate_request)
 
 

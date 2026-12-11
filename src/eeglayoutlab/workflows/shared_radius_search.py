@@ -6,17 +6,18 @@ import time
 
 import numpy as np
 
-from .. import code_identity
-from eeglayoutlab.core.metrics import noise_models
-from eeglayoutlab.core.metrics.layout_search_metrics import ExchangeScores, LayoutSearchMetrics
-from ..local_radius_compute import (
+from ..adapters import code_identity
+from ..core.metrics import noise_models
+from ..core.metrics.layout_search_metrics import ExchangeScores, LayoutSearchMetrics
+from .local_radius_compute import (
     SEARCH_BUDGET, SEED, JointSpacing, RadiusDomain, bounded_radius_search,
     check_time_limit, request_rois, search_seed, select_radius_center_combinations, stop_last, validate_request,
 )
-from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
-from eeglayoutlab.core.metrics.scoring import ScoringCapabilities
-from ..surface_admissibility import load_admissibility
-from . import head_package, head_search
+from ..core.metrics.prototype_localization import evaluate_grid_localization
+from ..core.metrics.scoring import ScoringCapabilities
+from ..forward.surface_admissibility import load_admissibility
+from ..forward import head_package
+from . import head_search
 from .radius_search import LocalRadiusComputer
 
 

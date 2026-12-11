@@ -244,6 +244,6 @@ Native Windows is not supported yet; use WSL2 (Ubuntu 24.04) with the [Linux](#l
 
 - **A `win-64` lock:** `cortech 0.1`, `numba 0.64.0`, and `llvmlite 0.46.0` publish cp311 Windows wheels, but the conda-forge lock and Windows prefix paths (`python.exe`, `Lib/site-packages`) are not wired up yet.
 - **Runtime lookup (legacy Node host, at the tag `node-host-freeze`):** its `webapp/server/project-paths.mjs` and `webapp/server/runtime/scientific-context.mjs` assume POSIX paths (workaround: `EEG_COMPUTE_PYTHON=C:\path\to\python.exe`).
-- **File locking:** `src/compact_eeg/workflows/reception_forward_provider.py` imports `fcntl` at top level, which breaks signal reception on Windows (moving it would change design-evaluation cache keys across all platforms).
+- **File locking:** `src/eeglayoutlab/forward/reception_forward_provider.py` imports `fcntl` at top level, which breaks signal reception on Windows (moving it would change design-evaluation cache keys across all platforms).
 - **Line endings:** `.gitattributes` disables CRLF conversion so `data/manifest.json` stays byte-identical on Windows checkouts.
 - **Worker stop (legacy Node host, at the tag):** its `webapp/server/jobs/python-worker.mjs` terminates only the Python process on Windows (sufficient for table-path workers, which spawn no children).

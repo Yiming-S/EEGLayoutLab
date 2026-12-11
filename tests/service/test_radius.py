@@ -247,7 +247,7 @@ def test_the_code_identity_is_the_radius_workers_closure_by_module_name(tmp_path
     assert list(identity) == list(files) == sorted(files) and len(files) > 30
     assert WORKER_SCRIPT == files['eeglayoutlab.workers.run_local_radius_compute']
     assert identity['eeglayoutlab.workers.run_local_radius_compute'] == sha('worker')
-    assert identity['compact_eeg.local_radius_compute'] == sha('# compact_eeg.local_radius_compute\n')
+    assert identity['eeglayoutlab.workflows.local_radius_compute'] == sha('# eeglayoutlab.workflows.local_radius_compute\n')
     assert identity['compact_eeg'] == sha('# compact_eeg\n')  # a package is its __init__.py
     assert all(identity[module] == hashlib.sha256((root / path).read_bytes()).hexdigest() for module, path in files.items())
     assert not any('/' in name or name.endswith('.json') for name in identity)
@@ -318,7 +318,7 @@ def test_a_result_names_the_code_and_the_atlas_of_its_key_or_is_refused(tmp_path
     queue compared it there; it is an input of the identity now, compared in its own member."""
     root = _code_root(tmp_path)
     code = code_identity(str(root))
-    module = 'compact_eeg.local_radius_compute'
+    module = 'eeglayoutlab.workflows.local_radius_compute'
     atlas = hashlib.sha256((root / ATLAS_FILE).read_bytes()).hexdigest()
     plain = radius_identity(str(root), REQUEST, code, None)
     prior = radius_identity(str(root), {**REQUEST, 'data_prior': PRIOR}, code, None)

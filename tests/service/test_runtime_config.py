@@ -20,8 +20,8 @@ from eeglayoutlab.jobs.runtime import (
 from eeglayoutlab.schemas import jsjson
 
 from .installed_support import (
-    DISTRIBUTION, PYTHON_VERSION, ROOT_TREES, SITE, VERSION, environment, fake_prefix, links_in, needs_non_root,
-    read_only, tree_state,
+    DISTRIBUTION, PYTHON_VERSION, ROOT_FILES, ROOT_TREES, SITE, VERSION, environment, fake_prefix, links_in,
+    needs_non_root, read_only, tree_state,
 )
 
 CHECKOUT = Path(__file__).resolve().parents[2]
@@ -143,7 +143,7 @@ def test_default_root_resolves_link_targets_as_node_does(tmp_path):
     decoy = tmp_path / 'decoy'
     (decoy / 'src/eeglayoutlab/jobs').mkdir(parents=True)
     (decoy / 'src/eeglayoutlab/jobs/runtime.py').write_text('', encoding='utf-8')
-    (decoy / 'src/compact_eeg').mkdir()
+    (decoy / 'src/eeglayoutlab/workers').mkdir()
     (decoy / 'pyproject.toml').write_text('', encoding='utf-8')
     (tmp_path / 'deep/b').mkdir(parents=True)
     (tmp_path / 'deep/real').symlink_to(PACKAGE_CHECKOUT)
@@ -161,7 +161,7 @@ def test_default_root_resolves_link_targets_as_node_does(tmp_path):
 def _installed(base: Path, name: str = 'P') -> tuple[str, str, str]:
     """(P, the package's runtime.py inside P, R) of a minimal installed form under ``base``."""
     prefix = base / name
-    (prefix / 'share/eeglayoutlab/root/src/compact_eeg').mkdir(parents=True)
+    (prefix / 'share/eeglayoutlab/root/src/eeglayoutlab/workers').mkdir(parents=True)
     package = prefix / 'lib/python3.11/site-packages/eeglayoutlab/jobs/runtime.py'
     package.parent.mkdir(parents=True)
     package.write_text('', encoding='utf-8')
@@ -214,9 +214,11 @@ def test_installed_defaults_are_spelled_with_the_real_path_of_a_linked_prefix(tm
     assert (config.repository_root, config.python) == (linked_root, f'{prefix}/bin/python')
 
 
-def test_a_prefix_root_without_compact_eeg_is_no_root(tmp_path):
+def test_a_prefix_root_without_the_workers_is_no_root(tmp_path):
     prefix, package, root = _installed(tmp_path)
-    os.rmdir(f'{root}/src/compact_eeg')
+    os.rmdir(f'{root}/src/eeglayoutlab/workers')
+    # What marked a root until phase 4, slice 7, marks none.
+    os.mkdir(f'{root}/src/compact_eeg')
     where = {'prefix': prefix, 'package_file': package}
     assert runtime_module.installed_root(prefix) is None and default_repository_root(**where) is None
     with pytest.raises(ValueError, match='^A repository root is required.$'):
@@ -303,7 +305,16 @@ def test_the_fake_prefix_has_the_layout_of_design_0002(tmp_path):
         assert (prefix.root / tree).is_dir()
     assert not (prefix.root / 'examples/outputs').exists() and not list(prefix.root.rglob('__pycache__'))
     assert (prefix.root / 'data/SOURCES.md').read_bytes() == (CHECKOUT / 'data/SOURCES.md').read_bytes()
+    # One package (phase 4, slice 7): whole in site-packages; of it R holds the workers and what they import, which
+    # is nothing of the task system.
     assert not (prefix.site / 'compact_eeg').exists() and (prefix.site / 'eeglayoutlab/jobs/runtime.py').is_file()
+    assert [path.name for path in (prefix.root / 'src').iterdir()] == ['eeglayoutlab']
+    in_root = {path.relative_to(prefix.root).as_posix() for path in (prefix.root / 'src').rglob('*') if path.is_file()}
+    workers = {path.relative_to(CHECKOUT).as_posix() for path in (CHECKOUT / 'src/eeglayoutlab/workers').iterdir()
+               if path.is_file()}
+    assert in_root == set(ROOT_FILES) | workers and 'src/eeglayoutlab/forward/head_model.py' in in_root
+    assert not any(path.startswith(('src/eeglayoutlab/jobs/', 'src/eeglayoutlab/server/', 'src/eeglayoutlab/cli/'))
+                   for path in in_root)
     metadata = (prefix.site / f'compact_eeg-{VERSION}.dist-info/METADATA').read_text(encoding='utf-8')
     assert f'Name: {DISTRIBUTION}\n' in metadata and f'Version: {VERSION}\n' in metadata
     assert sorted(path.name for path in prefix.site.glob('*-info')) == [
@@ -319,12 +330,15 @@ def test_the_fake_prefix_has_the_layout_of_design_0002(tmp_path):
     assert result.returncode == 0 and result.stdout.strip() == str(tuple(sys.version_info[:2]))
 
 
-def test_the_fake_prefix_imports_neither_package_from_a_checkout(tmp_path):
+def test_the_fake_prefix_imports_the_package_from_no_checkout(tmp_path):
     # An editable install (CI's pip install -e) appends a checkout's src to sys.path through a .pth file, after
     # site-packages; so does bootstrap_runtime.py in a managed runtime. Here that entry is appended before the prelude.
+    # The one package is importable from P's site-packages and from no other entry of the path (until phase 4,
+    # slice 7, the checkout's entry showed in ``compact_eeg``, which only it held).
     prefix = fake_prefix(tmp_path / 'P', public=())
     probe = ('import importlib.util\nimport eeglayoutlab\n'
-             'print(importlib.util.find_spec("compact_eeg"), eeglayoutlab.__file__)\n')
+             'holders = [entry for entry in sys.path if os.path.isdir(os.path.join(entry, "eeglayoutlab"))]\n'
+             'print(importlib.util.find_spec("compact_eeg"), holders, eeglayoutlab.__file__)\n')
     editable = prefix.command(probe)
     code = editable.index('-c') + 1
     editable[code] = f'import sys\nsys.path.append({str(CHECKOUT / "src")!r})\n' + editable[code]
@@ -332,7 +346,7 @@ def test_the_fake_prefix_imports_neither_package_from_a_checkout(tmp_path):
         result = subprocess.run(command, cwd=tmp_path, env=environment(), stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, timeout=60)
         assert result.returncode == 0, result.stderr
-        assert result.stdout == f'None {prefix.site}/eeglayoutlab/__init__.py\n'
+        assert result.stdout == f'None {[str(prefix.site)]} {prefix.site}/eeglayoutlab/__init__.py\n'
 
 
 # --- A read-only R (0002, decision 3) ----------------------------------------------------------------------------

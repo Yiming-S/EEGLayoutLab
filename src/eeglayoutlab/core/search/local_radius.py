@@ -25,8 +25,8 @@ What is here: the search's version and budget (``ALGORITHM_VERSION``, ``SEARCH_B
 centre combinations, the bounded and the exact constructions of a first layout, and ``bounded_radius_search``. A
 search takes a domain, a scoring engine (``eeglayoutlab.core.metrics.scoring`` says what it must offer), centre combinations, a
 seed and its bounds, and returns the winner and its diagnostics. It reads no file and no request: the request rules
-are ``compact_eeg.local_radius_compute``'s, and a request's inputs and result ``compact_eeg.workflows.radius_search``'s.
-``compact_eeg.local_radius_compute`` still gives the public names here (``__all__``) under its own name.
+are ``eeglayoutlab.workflows.local_radius_compute``'s, and a request's inputs and result ``eeglayoutlab.workflows.radius_search``'s.
+``eeglayoutlab.workflows.local_radius_compute`` still gives the public names here (``__all__``) under its own name.
 """
 from __future__ import annotations
 

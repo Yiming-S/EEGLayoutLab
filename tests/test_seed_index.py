@@ -20,11 +20,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-import compact_eeg.local_radius_compute as lrc  # noqa: E402
-from compact_eeg import code_identity  # noqa: E402
-from compact_eeg.workflows import radius_search as rs  # noqa: E402
+import eeglayoutlab.workflows.local_radius_compute as lrc  # noqa: E402
+from eeglayoutlab.adapters import code_identity  # noqa: E402
+from eeglayoutlab.workflows import radius_search as rs  # noqa: E402
 import worker_files  # noqa: E402
-from compact_eeg.local_radius_compute import SEED, search_seed, validate_request  # noqa: E402
+from eeglayoutlab.workflows.local_radius_compute import SEED, search_seed, validate_request  # noqa: E402
 
 WORKER_SEED = "seed_index must be one of 1..9 when provided; omit for seed 0"
 AL_AR = {"region_count": 2, "radius_mm": 35, "mode": "preset", "mask_codes": ["AL", "AR"]}
@@ -149,7 +149,7 @@ def test_a_data_prior_search_names_the_atlas_it_read(monkeypatch, tmp_path):
     module name), but named with its digest in ``input_sha256``, which the service compares with the key's."""
     import hashlib
 
-    from compact_eeg.workflows import data_prior
+    from eeglayoutlab.workflows import data_prior
 
     computer = _computer(monkeypatch, tmp_path)
     atlas = tmp_path / data_prior.ATLAS_PATH

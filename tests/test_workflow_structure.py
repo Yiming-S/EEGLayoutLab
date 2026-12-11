@@ -26,7 +26,7 @@ def test_a_workflow_has_one_import_path(name):
 
 
 def test_project_root_is_independent_of_working_directory(tmp_path):
-    command = "import sys; sys.path.insert(0, sys.argv[1]); from compact_eeg.workflows.paths import PROJECT_ROOT; print(PROJECT_ROOT)"
+    command = "import sys; sys.path.insert(0, sys.argv[1]); from eeglayoutlab.adapters.paths import PROJECT_ROOT; print(PROJECT_ROOT)"
     result = subprocess.run([sys.executable, '-B', '-c', command, str(ROOT / 'src')],
                             cwd=tmp_path, capture_output=True, text=True, check=True)
     assert Path(result.stdout.strip()) == ROOT

@@ -7,8 +7,8 @@ worker's import closure, under the module's name (phase 4 plan, slice 5). Until 
     python -u -m eeglayoutlab.workers.<name>        with R/src first on PYTHONPATH
 
 ``R/src`` is put on the import path because the interpreter that computes is not the one that serves: in a checkout
-it is the managed runtime, which has neither this package nor ``compact_eeg`` installed, and in the installed form
-``compact_eeg`` is ``R/src/compact_eeg`` (design 0002). Two more variables make the start what a script's was:
+it is the managed runtime, which does not have this package installed, and in the installed form the science a
+key hashes is the copy under ``R/src`` (design 0002). Two more variables make the start what a script's was:
 
 - ``PYTHONSAFEPATH=1``: ``python -m`` would otherwise put the working directory before ``R/src``, and a start is not
   always made in R (the history export runs where the service was started). With it the import path begins at

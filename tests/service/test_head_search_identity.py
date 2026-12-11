@@ -171,7 +171,7 @@ NATIVE = 'native-python'  # neither a managed runtime nor an installed environme
 # closure holds beside the radius worker's (``personal_head`` for every head: its import is inside a function, and
 # the closure is the static one).
 RADIUS_WORKER, HEAD_WORKER = 'run_local_radius_compute', head_search.HEAD_WORKER
-HEAD_ONLY = {'compact_eeg.workflows.head_search', 'compact_eeg.workflows.personal_head',
+HEAD_ONLY = {'eeglayoutlab.workflows.head_search', 'eeglayoutlab.workflows.personal_head',
              'eeglayoutlab.workers.run_head_radius_compute'}
 
 
@@ -218,8 +218,8 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     assert set(identity['code']) - set(code) == HEAD_ONLY and set(head_files) - set(radius_files) == HEAD_ONLY
     assert set(identity['code']) - set(head_files) == {'eeglayoutlab.workers.run_local_radius_compute'}
     # The workflow package and the modules a head search shares with a radius search are in both, once.
-    assert {'compact_eeg.workflows', 'compact_eeg.workflows.head_package', 'compact_eeg.workflows.scalp_node_table',
-            'compact_eeg.forward_pilot', 'compact_eeg.workflows.paths'} <= set(code)
+    assert {'compact_eeg.workflows', 'eeglayoutlab.forward.head_package', 'eeglayoutlab.forward.scalp_node_table',
+            'eeglayoutlab.forward.forward_pilot', 'eeglayoutlab.adapters.paths'} <= set(code)
     assert {module: identity['code'][module] for module in code} == code
     assert all(identity['code'][module] == _sha(Path(root) / path) for module, path in head_files.items())
     # The worker of an evaluation on a personal head is in no search's closure; no file path is a name.
@@ -274,15 +274,15 @@ def test_one_byte_of_the_head_workers_closure_or_of_an_input_is_another_key(tmp_
     # A file in no closure of the two workers changes nothing: another worker's module, a module beside the closure's
     # in the package, a script.
     others = worker_files.closure_paths()
-    unrelated = [others['compact_eeg.workflows.source_reception'], others['eeglayoutlab.workers.design_evaluation'],
+    unrelated = [others['eeglayoutlab.workflows.source_reception'], others['eeglayoutlab.workers.design_evaluation'],
                  'src/compact_eeg/b.py', 'src/compact_eeg/workflows/unlisted.py', 'scripts/run_head_radius_compute.py']
-    assert not {'compact_eeg.workflows.source_reception',
+    assert not {'eeglayoutlab.workflows.source_reception',
                 'eeglayoutlab.workers.design_evaluation'} & set(identity['code'])
     for path in unrelated:
         assert changed(path) == (set(), set(), key), path
     # A module of the closure without its file fails as a missing code file does; a root whose manifest does not
     # name the head worker cannot form the identity.
-    missing = Path(root) / head_files['compact_eeg.workflows.head_search']
+    missing = Path(root) / head_files['eeglayoutlab.workflows.head_search']
     saved = missing.read_bytes()
     missing.unlink()
     with pytest.raises(OSError) as caught:
@@ -324,7 +324,7 @@ def test_a_listing_identifies_a_head_search_without_reading_its_code_again(tmp_p
         assert cache.identity_for(request, code, fixed) == first
     assert code_read(streamed) == [] and code_read(raw) == []
     assert {os.path.basename(path) for path in (*streamed, *raw)} == {'table.json'}
-    module = worker_files.closure_paths('run_head_radius_compute')['compact_eeg.workflows.head_search']
+    module = worker_files.closure_paths('run_head_radius_compute')['eeglayoutlab.workflows.head_search']
     with open(Path(root) / module, 'ab') as handle:
         handle.write(b'\n# one more line\n')
     assert cache.identity_for(request, code, fixed)[1] != first[1]
@@ -346,7 +346,7 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     # head is not hashed.
     assert identity['code'] == head_cache(root, workspace).identity_for({**K8, 'head_id': 'ixi002'})[0]['code']
     assert list(identity['code']) == sorted({*code_identity(root), *worker_files.closure_paths(HEAD_WORKER)})
-    assert identity['code']['compact_eeg.workflows.personal_head'] == _sha(
+    assert identity['code']['eeglayoutlab.workflows.personal_head'] == _sha(
         Path(root) / 'src/compact_eeg/workflows/personal_head.py')
     assert 'eeglayoutlab.workers.personal_head_evaluation' not in identity['code']
     assert list(identity) == ['version', 'code', 'inputs', 'threads', 'head', 'runtime']
@@ -423,12 +423,12 @@ def test_the_head_search_code_is_the_closure_of_the_worker_the_science_names():
     # but for the head worker's entry.
     head, joint = (worker_files.closure_paths(worker)
                    for worker in (head_search.HEAD_WORKER, head_search.SHARED_WORKER))
-    assert head['compact_eeg.workflows.head_search'] == science + 'head_search.py'
+    assert head['eeglayoutlab.workflows.head_search'] == science + 'head_search.py'
     assert head['eeglayoutlab.workers.run_head_radius_compute'] == radius_module.HEAD_WORKER_SCRIPT
-    assert joint['compact_eeg.workflows.shared_radius_search'] == science + 'shared_radius_search.py'
+    assert joint['eeglayoutlab.workflows.shared_radius_search'] == science + 'shared_radius_search.py'
     assert joint['eeglayoutlab.workers.run_shared_radius_compute'] == head_search.SHARED_WORKER_SCRIPT
     assert set(head) - set(joint) == {'eeglayoutlab.workers.run_head_radius_compute'}
-    assert set(joint) - set(head) == {'compact_eeg.workflows.shared_radius_search',
+    assert set(joint) - set(head) == {'eeglayoutlab.workflows.shared_radius_search',
                                      'eeglayoutlab.workers.run_shared_radius_compute'}
 
 

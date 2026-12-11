@@ -184,7 +184,7 @@ Sites classify into `rigid_pod` (default ≤ `3.5 / 2.5 mm`), `spring_plunger` (
 
 ## Cross-session robustness
 
-With `robustness: "standard/1"`, an evaluation adds three between-session perturbations ([`design_robustness.py`](../src/compact_eeg/workflows/design_robustness.py)), each scored as 20 dB LMMSE field retention relative to unperturbed `standard64` (with `standard64` scored under paired draws):
+With `robustness: "standard/1"`, an evaluation adds three between-session perturbations ([`design_robustness.py`](../src/eeglayoutlab/workflows/design_robustness.py)), each scored as 20 dB LMMSE field retention relative to unperturbed `standard64` (with `standard64` scored under paired draws):
 
 | Perturbation | Model | Draws |
 | --- | --- | --- |
@@ -259,7 +259,7 @@ These display rules do not alter saved scores or Pareto ranks.
 
 By default, every cortical source gets power proportional to its area. A data prior fits regional cortical gains and sensor-noise correlation from recorded EEG so search and evaluation match real signal structure.
 
-**Covariance summaries.** `eeg-summary` ([`eeg_recording.py`](../src/compact_eeg/workflows/eeg_recording.py)) reads EDF/EDF+C, BDF, BrainVision (`.vhdr`), and EEGLAB `.set` (rejecting discontinuous EDF+D/BDF+D and MATLAB v7.3). Channels map to the Ernie 10-05 cap (`T3/T4/T5/T6 → T7/T8/P7/P8`; unknown/bipolar channels skipped with reasons), units convert to µV, and recordings are processed as:
+**Covariance summaries.** `eeg-summary` ([`eeg_recording.py`](../src/eeglayoutlab/adapters/formats/eeg_recording.py)) reads EDF/EDF+C, BDF, BrainVision (`.vhdr`), and EEGLAB `.set` (rejecting discontinuous EDF+D/BDF+D and MATLAB v7.3). Channels map to the Ernie 10-05 cap (`T3/T4/T5/T6 → T7/T8/P7/P8`; unknown/bipolar channels skipped with reasons), units convert to µV, and recordings are processed as:
 
 - causal 4th-order Butterworth band-pass (default 1–40 Hz) + 50/60 Hz notches (Q 30), dropping the first 2 s epoch of each segment;
 - flat or outlier channels dropped (variance < `10⁻⁶` median, or robust log-variance `|z| > 5` with > 4× or < 0.25× median);

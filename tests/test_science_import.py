@@ -1,6 +1,6 @@
 """Importing the science changes nothing in the process (phase 4 plan, slice 4).
 
-Until phase 4 ``compact_eeg.workflows.design_evaluation`` set four thread variables and
+Until phase 4 ``eeglayoutlab.workflows.design_evaluation`` set four thread variables and
 ``sys.dont_write_bytecode`` when it was imported, and it and the reception forward provider set the variables again
 inside two functions. A process that imported the science to call it, a test or a caller of the Python interface,
 got one thread for every library it loaded afterwards. Of the processes this package starts, the workers set
@@ -107,8 +107,8 @@ def run(program: str, argument: list, cwd: Path) -> dict:
 @NUMERICAL
 def test_importing_every_science_module_leaves_the_process_as_its_libraries_alone_would(tmp_path):
     names = [module_name(path) for path in science_files()]
-    assert len(names) > 80 and 'compact_eeg.workflows.design_evaluation' in names
-    assert 'compact_eeg.workflows.reception_forward_provider' in names and 'eeglayoutlab.core.jsmath' in names
+    assert len(names) > 80 and 'eeglayoutlab.workflows.design_evaluation' in names
+    assert 'eeglayoutlab.forward.reception_forward_provider' in names and 'eeglayoutlab.core.jsmath' in names
     science = run(IMPORT_SCIENCE, names, tmp_path)
     control = run(IMPORT_LIBRARIES, science['loaded'], tmp_path)
     assert control['ours'] == [] and set(names) <= set(science['ours'])

@@ -667,8 +667,8 @@ void test('research workflow catalog has unique sources, English text and matchi
 
 void test('worker diagnostics and progress messages from evaluation sources render in English', () => {
   const messages = [];
-  for (const file of ['src/compact_eeg/workflows/design_evaluation.py', 'src/eeglayoutlab/core/evaluation/lmmse.py', 'src/compact_eeg/workflows/design_robustness.py', 'src/compact_eeg/workflows/head_package.py',
-    'src/compact_eeg/workflows/scalp_node_table.py', 'src/eeglayoutlab/core/metrics/noise_models.py']) {
+  for (const file of ['src/eeglayoutlab/workflows/design_evaluation.py', 'src/eeglayoutlab/core/evaluation/lmmse.py', 'src/eeglayoutlab/workflows/design_robustness.py', 'src/eeglayoutlab/forward/head_package.py',
+    'src/eeglayoutlab/forward/scalp_node_table.py', 'src/eeglayoutlab/core/metrics/noise_models.py']) {
     for (const line of fs.readFileSync(path.join(root, '..', file), 'utf8').split('\n')) {
       if (!/raise \w+\(|progress\(|message=/.test(line)) continue;
       // Scan literals in order so f-string fields quoted with the other quote stay inside their literal.

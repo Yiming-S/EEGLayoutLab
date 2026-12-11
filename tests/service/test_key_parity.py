@@ -378,19 +378,19 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     assert files['eeglayoutlab'] == 'src/eeglayoutlab/__init__.py'  # a package is its __init__.py
     top = _top_level(files)
     below = {module: path for module, path in files.items() if module not in top and module not in entry}
-    assert {'compact_eeg', 'compact_eeg.local_radius_compute', 'compact_eeg.artifacts'} <= set(top) and len(top) == 8
+    assert {'compact_eeg', 'eeglayoutlab.workflows.local_radius_compute', 'eeglayoutlab.adapters.artifacts'} <= set(top) and len(top) == 8
     assert len(core) == 21 and len(below) == 33
     assert {'eeglayoutlab.core.metrics.scoring', 'eeglayoutlab.core.geometry', 'eeglayoutlab.core.geometry.radius_domain',
             'eeglayoutlab.core.search',
-            'eeglayoutlab.core.search.local_radius', 'compact_eeg.workflows', 'compact_eeg.workflows.radius_search',
+            'eeglayoutlab.core.search.local_radius', 'compact_eeg.workflows', 'eeglayoutlab.workflows.radius_search',
             # Reached by an import inside a function, or only when a request has a data prior: in the closure all
             # the same (the plan's decision 1).
-            'compact_eeg.workflows.data_prior', 'compact_eeg.workflows.eeg_recording',
-            'compact_eeg.workflows.design_evaluation', 'eeglayoutlab.core.evaluation.lmmse'} <= set(below)
+            'eeglayoutlab.workflows.data_prior', 'eeglayoutlab.adapters.formats.eeg_recording',
+            'eeglayoutlab.workflows.design_evaluation', 'eeglayoutlab.core.evaluation.lmmse'} <= set(below)
     # What other workers import and the radius worker does not.
     others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
-    assert {'compact_eeg.workflows.electrode_editor', 'compact_eeg.workflows.source_reception',
-            'compact_eeg.workflows.head_search', 'compact_eeg.workflows.personal_head',
+    assert {'eeglayoutlab.workflows.electrode_editor', 'eeglayoutlab.workflows.source_reception',
+            'eeglayoutlab.workflows.head_search', 'eeglayoutlab.workflows.personal_head',
             'eeglayoutlab.workers.design_evaluation'} <= set(others)
 
     # A root with this checkout's manifest, a stand-in for every module of every closure, the files of Node's
@@ -403,7 +403,7 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     identity = code_identity(str(tmp_path))
     assert list(identity) == modules
     assert identity == {module: digest((tmp_path / path).read_text(encoding='utf-8')) for module, path in files.items()}
-    assert identity['compact_eeg.local_radius_compute'] == digest('# compact_eeg.local_radius_compute\n')
+    assert identity['eeglayoutlab.workflows.local_radius_compute'] == digest('# eeglayoutlab.workflows.local_radius_compute\n')
     assert not any('/' in name or name.endswith(('.py', '.json')) for name in identity)  # module names, no path
     assert not {'compact_eeg.unlisted', 'compact_eeg.workflows.other', *others} & set(identity)
     # One byte of a file that is not of the closure (Node's script, the configuration and the pointers, which are
@@ -488,11 +488,11 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
                       for name in ('design_evaluation', 'electrode_editor'))
     reception = py_identity.closure_files(str(checkout), 'run_source_reception')
     # Each is scoped to its own worker: the editor's workflow is code of an edit alone, reception's of reception.
-    assert 'compact_eeg.workflows.electrode_editor' in editor and 'compact_eeg.workflows.electrode_editor' not in {
+    assert 'eeglayoutlab.workflows.electrode_editor' in editor and 'eeglayoutlab.workflows.electrode_editor' not in {
         **design, **reception, **files}
-    assert 'compact_eeg.workflows.source_reception' in reception and 'compact_eeg.workflows.source_reception' not in {
+    assert 'eeglayoutlab.workflows.source_reception' in reception and 'eeglayoutlab.workflows.source_reception' not in {
         **design, **editor, **files}
-    assert 'compact_eeg.workflows.design_evaluation' not in reception and len(reception) < len(design) < len(files)
+    assert 'eeglayoutlab.workflows.design_evaluation' not in reception and len(reception) < len(design) < len(files)
 
 
 def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
@@ -632,12 +632,12 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     # The closure holds more than Node's list: the six core modules of batch 3 and everything else the worker
     # imports, the modules of a protocol and of a prior among it.
     beyond = set(design_files) - {_module_of(row) for row in code_rows if row != orphan}
-    added = ['compact_eeg', 'compact_eeg.protocol', 'compact_eeg.artifacts', 'compact_eeg.forward_pilot',
+    added = ['compact_eeg', 'eeglayoutlab.adapters.protocol', 'eeglayoutlab.adapters.artifacts', 'eeglayoutlab.forward.forward_pilot',
              'eeglayoutlab.core.evaluation', 'eeglayoutlab.core.evaluation.lmmse']
     assert set(added) < beyond and not {design_files[module] for module in beyond} & set(node_rows)
     optional = {_module_of(path) for path in (*NODE_ROBUSTNESS, *NODE_DATA_PRIOR_FILES[:2])}
-    assert optional == {'compact_eeg.workflows.design_robustness', 'compact_eeg.workflows.data_prior',
-                        'compact_eeg.workflows.eeg_recording'} < beyond
+    assert optional == {'eeglayoutlab.workflows.design_robustness', 'eeglayoutlab.workflows.data_prior',
+                        'eeglayoutlab.adapters.formats.eeg_recording'} < beyond
     # A robustness protocol and a data prior: Node appends their files to the rows; Python's code is the same for
     # every request, a protocol adds no row and a prior its atlas, the one file of Node's that is no code.
     for kind, node_added, python_added in (('design-robust', NODE_ROBUSTNESS, ()),

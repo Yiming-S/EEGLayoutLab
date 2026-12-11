@@ -230,12 +230,12 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
     # worker, where the service has it, and the workflow file) and the design worker's modules but its entry.
     assert list(context['identity']['code']) == list(files) == sorted(files)
     assert files['eeglayoutlab.workers.electrode_editor'] == editor_module.WORKER_SCRIPT == service.script_name
-    assert files['compact_eeg.workflows.electrode_editor'] == EDITOR_CODE
+    assert files['eeglayoutlab.workflows.electrode_editor'] == EDITOR_CODE
     assert context['identity']['code']['eeglayoutlab.workers.electrode_editor'] == digest('editor worker')
-    assert context['identity']['code']['compact_eeg.workflows.electrode_editor'] == digest('editor code')
+    assert context['identity']['code']['eeglayoutlab.workflows.electrode_editor'] == digest('editor code')
     assert list(design.identity['code']) == list(design_files)
     assert set(files) - set(design_files) == {'eeglayoutlab.workers.electrode_editor',
-                                              'compact_eeg.workflows.electrode_editor'}
+                                              'eeglayoutlab.workflows.electrode_editor'}
     assert set(design_files) - set(files) == {'eeglayoutlab.workers.design_evaluation'}
     # The rows are the design identity's, none of them a file of the editor's code.
     assert context['identity']['digests'] == design.identity['digests']
@@ -276,7 +276,7 @@ def test_one_byte_of_the_editors_closure_is_another_key_and_a_missing_module_fai
     before = keys()
     for path, edit, evaluation in (
             (worker, True, False), (EDITOR_CODE, True, False),
-            (files['compact_eeg.workflows.design_evaluation'], True, True), (files['eeglayoutlab.core.metrics.metrics'], True, True),
+            (files['eeglayoutlab.workflows.design_evaluation'], True, True), (files['eeglayoutlab.core.metrics.metrics'], True, True),
             (files['compact_eeg'], True, True),
             (worker_files.closure_paths('design_evaluation')['eeglayoutlab.workers.design_evaluation'], False, True),
             ('src/compact_eeg/workflows/source_reception.py', False, False),

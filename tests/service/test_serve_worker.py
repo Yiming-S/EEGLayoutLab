@@ -182,7 +182,7 @@ def test_a_fingerprint_change_spawns_a_fresh_process(tmp_path, changed):
         assert fingerprint is not None and jobs.serve_fingerprint() == fingerprint
         # A data-prior file changed: the warm process no longer matches its inputs.
         files = worker_files.closure_paths('run_local_radius_compute')
-        path = ATLAS_FILE if changed == 'atlas' else files['compact_eeg.workflows.data_prior']
+        path = ATLAS_FILE if changed == 'atlas' else files['eeglayoutlab.workflows.data_prior']
         assert (tmp_path / path).is_file() and ATLAS_FILE not in files.values()
         (tmp_path / path).write_text('changed', encoding='utf-8')
         assert jobs.serve_fingerprint() not in (None, fingerprint)
@@ -195,7 +195,7 @@ def test_a_fingerprint_change_spawns_a_fresh_process(tmp_path, changed):
         await until(lambda: jobs.active is None)
         # Files the radius worker does not import changed: another worker's module, a module beside the closure's.
         fingerprint = jobs.serve_fingerprint()
-        for other in (worker_files.closure_paths()['compact_eeg.workflows.source_reception'], 'src/compact_eeg/b.py'):
+        for other in (worker_files.closure_paths()['eeglayoutlab.workflows.source_reception'], 'src/compact_eeg/b.py'):
             assert other not in files.values()
             (tmp_path / other).write_text('changed', encoding='utf-8')
         assert jobs.serve_fingerprint() == fingerprint

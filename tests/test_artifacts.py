@@ -12,7 +12,7 @@ import unittest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from compact_eeg.artifacts import (  # noqa: E402
+from eeglayoutlab.adapters.artifacts import (  # noqa: E402
     TREE_MANIFEST_SCHEMA,
     atomic_write_json,
     build_tree_manifest,

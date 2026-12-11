@@ -35,7 +35,7 @@ H_iq = -n_qᵀ E_i(r_q) / I
 [H] = V/(A m),   [j] = A m,   [H j] = V
 ```
 
-Fields are interpolated from gray-matter elements (the 108 of 4,352 Ernie sources outside gray-matter elements take the nearest gray-matter node, ≤ 1.55 mm away) and scaled by 1000 from mm⁻¹ to V/m. Implemented in `FixedMeshLeadfield.evaluate` ([`cortical_fem.py`](../src/compact_eeg/cortical_fem.py)) following the SimNIBS [EEG leadfield tutorial](https://simnibs.github.io/simnibs/build/html/tutorial/advanced/eeg_leadfields.html).
+Fields are interpolated from gray-matter elements (the 108 of 4,352 Ernie sources outside gray-matter elements take the nearest gray-matter node, ≤ 1.55 mm away) and scaled by 1000 from mm⁻¹ to V/m. Implemented in `FixedMeshLeadfield.evaluate` ([`cortical_fem.py`](../src/eeglayoutlab/forward/cortical_fem.py)) following the SimNIBS [EEG leadfield tutorial](https://simnibs.github.io/simnibs/build/html/tutorial/advanced/eeg_leadfields.html).
 
 ## Source activity
 
@@ -117,7 +117,7 @@ Regional searches (`strict-radius-local/12-shared-spacing`, [`search/local_radiu
 
 ### Minimum spacing and region capacity
 
-Electrode diameter plus edge gap rounds up to `min_spacing_mm ∈ {4, 6, 8, 10, 12}` (recorded as `spacing_mm`). For `s ∈ {6, 8, 10, 12}`, `configs/radius_capacity.json` ([`radius_capacity.py`](../src/compact_eeg/workflows/radius_capacity.py), built by `scripts/build_radius_capacity.py`) stores per-site, per-radius bounds:
+Electrode diameter plus edge gap rounds up to `min_spacing_mm ∈ {4, 6, 8, 10, 12}` (recorded as `spacing_mm`). For `s ∈ {6, 8, 10, 12}`, `configs/radius_capacity.json` ([`radius_capacity.py`](../src/eeglayoutlab/workflows/radius_capacity.py), built by `scripts/build_radius_capacity.py`) stores per-site, per-radius bounds:
 
 - `lower`: max electrodes placed in one isolated region by farthest-point construction (monotone closure).
 - `upper`: min of a greedy clique cover and LP-relaxation bound (no single region can exceed it; `null` when ≥ 64).
@@ -151,7 +151,7 @@ Ernie searches share one warm worker (`run_local_radius_compute.py --serve`) tha
 
 ## Electrode editing
 
-Loads a saved 8–64 electrode layout with region boundaries (independent noise, no data prior). Electrodes can be disabled/re-enabled or snapped to another bank candidate in the same region (keeping ≥ 2 active electrodes and the parent's minimum spacing; 2 electrodes report localization unavailable). Evaluations share paired noise draws with the parent, pin `parent_layout_digest` (`electrode-editor-parent/1`, ignoring parent label/status changes), and are cached separately ([`electrode_editor.py`](../src/compact_eeg/workflows/electrode_editor.py)).
+Loads a saved 8–64 electrode layout with region boundaries (independent noise, no data prior). Electrodes can be disabled/re-enabled or snapped to another bank candidate in the same region (keeping ≥ 2 active electrodes and the parent's minimum spacing; 2 electrodes report localization unavailable). Evaluations share paired noise draws with the parent, pin `parent_layout_digest` (`electrode-editor-parent/1`, ignoring parent label/status changes), and are cached separately ([`electrode_editor.py`](../src/eeglayoutlab/workflows/electrode_editor.py)).
 
 ## Coordinate evaluation
 
@@ -159,11 +159,11 @@ Imported designs (8–64 points in Ernie native mm; [coordinate file interface](
 
 ### Grid displacement test
 
-Each region shifts along one seeded random direction by `d ∈ {3, 6, 10}` mm across 4 deterministic trials on bank candidates via minimum-squared-distance assignment ([`design_evaluation.py`](../src/compact_eeg/workflows/design_evaluation.py)). Trials breaking `min_spacing_mm` are rejected without scores. Both fixed-estimator (`H_0` applied to `y_δ`) and recalibrated (`H_δ` applied to `y_δ`) explained-energy scores are reported relative to `standard64`.
+Each region shifts along one seeded random direction by `d ∈ {3, 6, 10}` mm across 4 deterministic trials on bank candidates via minimum-squared-distance assignment ([`design_evaluation.py`](../src/eeglayoutlab/workflows/design_evaluation.py)). Trials breaking `min_spacing_mm` are rejected without scores. Both fixed-estimator (`H_0` applied to `y_δ`) and recalibrated (`H_δ` applied to `y_δ`) explained-energy scores are reported relative to `standard64`.
 
 ### Session robustness
 
-Adds dropout, unequal noise (`s = 0.5, 1.0`), and cap re-placement (`5, 10 mm` RMS + 2 mm jitter) on nominal Ernie at 20 dB ([`design_robustness.py`](../src/compact_eeg/workflows/design_robustness.py)): `standard/1` for 64 electrodes and `standard/2` for 8–63 electrodes (scaling random dropouts to `r1 = ceil(K/8)` and `r2 = ceil(K/4)` against matched fractions `m = floor(64 r / K + 1/2)` on `standard64`).
+Adds dropout, unequal noise (`s = 0.5, 1.0`), and cap re-placement (`5, 10 mm` RMS + 2 mm jitter) on nominal Ernie at 20 dB ([`design_robustness.py`](../src/eeglayoutlab/workflows/design_robustness.py)): `standard/1` for 64 electrodes and `standard/2` for 8–63 electrodes (scaling random dropouts to `r1 = ceil(K/8)` and `r2 = ceil(K/4)` against matched fractions `m = floor(64 r / K + 1/2)` on `standard64`).
 
 ### Compute limits
 

@@ -16,8 +16,8 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg import code_identity
-from compact_eeg.workflows import source_reception as workflow  # the inputs of a root and the run of a request
+from eeglayoutlab.adapters import code_identity
+from eeglayoutlab.workflows import source_reception as workflow  # the inputs of a root and the run of a request
 from eeglayoutlab.core.simulation import source_reception as sr  # the calculation
 
 
@@ -230,7 +230,7 @@ class SourceReceptionTests(unittest.TestCase):
         code = result["provenance"]["code_sha256"]
         self.assertEqual(code, code_identity.digests(ROOT, "run_source_reception"))
         self.assertLessEqual({"eeglayoutlab.workers.run_source_reception", "compact_eeg.workflows",
-                              "compact_eeg.workflows.source_reception",
+                              "eeglayoutlab.workflows.source_reception",
                               "eeglayoutlab.core.simulation.source_reception"}, set(code))
         for condition in result["conditions"]:
             self.assertTrue(np.isfinite(condition["baseline"]["nmse"]))

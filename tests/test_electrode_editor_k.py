@@ -26,8 +26,8 @@ from eeglayoutlab.core.metrics import inverse_pilot
 from eeglayoutlab.core.metrics.inverse_pilot import error_summary, fixed_normal_scan
 from eeglayoutlab.core.metrics.metrics import helmert_contrast, weighted_lower_cvar
 from eeglayoutlab.core.metrics.prototype_localization import _layout_noise_generator
-from compact_eeg.workflows import design_evaluation as design
-from compact_eeg.workflows import electrode_editor as ee
+from eeglayoutlab.workflows import design_evaluation as design
+from eeglayoutlab.workflows import electrode_editor as ee
 
 SEED = 2026
 GEOMETRY, ADMISSION = 'g' * 64, 'a' * 64

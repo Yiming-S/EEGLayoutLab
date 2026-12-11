@@ -106,7 +106,7 @@ def readable_json(value) -> str:
 
 
 def surface_map(points, from_vertices, faces, to_vertices):
-    from compact_eeg.workflows import scalp_node_table
+    from eeglayoutlab.forward import scalp_node_table
 
     projection = scalp_node_table.project(from_vertices, faces, points)
     mapped = np.einsum("kj,kjc->kc", projection["barycentric_weights"], to_vertices[projection["vertex_rows"]])
@@ -124,7 +124,7 @@ def main() -> None:
     import simnibs
     from simnibs import mni2subject_coords, subject2mni_coords
 
-    from compact_eeg.workflows import design_evaluation as de
+    from eeglayoutlab.workflows import design_evaluation as de
 
     root = Path(args.repository_root).resolve()
     data, pointer, report = de.load_bank(root)
@@ -174,7 +174,7 @@ def main() -> None:
     if reference_difference > 1e-9:
         raise SystemExit("standard64 reference is not the BioSemi64-named cap positions")
 
-    from compact_eeg.workflows import scalp_node_table
+    from eeglayoutlab.forward import scalp_node_table
 
     cap_projection = scalp_node_table.project(vertices, faces, native_xyz)
     cap_on_scalp = cap_projection["distances_mm"]

@@ -15,9 +15,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg.workflows import design_evaluation as de  # noqa: E402
-from compact_eeg.workflows import head_package as hp  # noqa: E402
-from compact_eeg.workflows import personal_head as ph  # noqa: E402
+from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
+from eeglayoutlab.forward import head_package as hp  # noqa: E402
+from eeglayoutlab.workflows import personal_head as ph  # noqa: E402
 
 PERSONAL = "personal-0123456789ab"
 SCRATCH = ROOT / "artifacts/qa-k-channel-2026-11-28"  # the QA scratch root of plan 0005 (never the checkout's results)

@@ -11,7 +11,7 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from compact_eeg.forward_pilot import (
+from eeglayoutlab.forward.forward_pilot import (
     compute_forward_diagnostics,
     deterministic_farthest_point_indices,
     deterministic_npz_bytes,

@@ -36,6 +36,8 @@ import unicodedata
 
 import pytest
 
+from moved_modules import MOVED
+
 from eeglayoutlab.jobs import identity as identity_module, radius as radius_module
 from eeglayoutlab.jobs.identity import IdentityError, JSTypeError, design_context
 from eeglayoutlab.jobs.integrity import InputIntegrity
@@ -632,35 +634,17 @@ RECORDED_RADIUS_WORKER_CODE = tuple('src/compact_eeg/' + name for name in (
 RECORDED_RADIUS_PRIOR_CODE = (_W + '__init__.py', *NODE_DATA_PRIOR_FILES)
 
 
-# Where the numeric modules of ``compact_eeg`` are since they moved into the science core (phase 4 plan, slice 6):
-# the module then, the module now. The Node host's lists name the files of the first column, and they stay as the
-# host had them; a test that reads one root under both rule sets writes each moved file under both names
-# (``node_copies``).
-MOVED_TO_CORE = {
-    'compact_eeg.metrics': 'eeglayoutlab.core.metrics.metrics',
-    'compact_eeg.noise_models': 'eeglayoutlab.core.metrics.noise_models',
-    'compact_eeg.scoring': 'eeglayoutlab.core.metrics.scoring',
-    'compact_eeg.layout_search_metrics': 'eeglayoutlab.core.metrics.layout_search_metrics',
-    'compact_eeg.prototype_metrics': 'eeglayoutlab.core.metrics.prototype_metrics',
-    'compact_eeg.prototype_localization': 'eeglayoutlab.core.metrics.prototype_localization',
-    'compact_eeg.inverse_pilot': 'eeglayoutlab.core.metrics.inverse_pilot',
-    'compact_eeg.evaluation.lmmse': 'eeglayoutlab.core.evaluation.lmmse',
-    'compact_eeg.surface': 'eeglayoutlab.core.geometry.surface',
-    'compact_eeg.packing_pilot': 'eeglayoutlab.core.geometry.packing_pilot',
-    'compact_eeg.fixed64_geometry': 'eeglayoutlab.core.geometry.fixed64_geometry',
-    'compact_eeg.multiregion_geometry': 'eeglayoutlab.core.geometry.multiregion_geometry',
-    'compact_eeg.geometry.radius_domain': 'eeglayoutlab.core.geometry.radius_domain',
-    'compact_eeg.search.local_radius': 'eeglayoutlab.core.search.local_radius',
-    'compact_eeg.multiregion_search': 'eeglayoutlab.core.search.multiregion_search',
-    'compact_eeg.area_budget_study': 'eeglayoutlab.core.search.area_budget_study',
-}
+# Where the modules of ``compact_eeg`` are since phase 4 (``tests/moved_modules.py``): the Node host's lists name the
+# files they were, and stay as the host had them; a test that reads one root under both rule sets writes each moved
+# file under both names (``node_copies``).
+MOVED_TO_CORE = MOVED  # the name the tests of slice 6 use
 
 
 def node_copies(root: str) -> dict[str, str]:
     """Writes, for every moved module whose file ``root`` holds, the same bytes at the path the Node host read it
     at, so that both rule sets find it there; returns ``{the host's path: the module's file now}``."""
     copies = {}
-    for old, new in MOVED_TO_CORE.items():
+    for old, new in MOVED.items():
         then, now = (f'src/{name.replace(".", "/")}.py' for name in (old, new))
         if (Path(root) / now).is_file():
             assert not (Path(root) / then).exists(), then

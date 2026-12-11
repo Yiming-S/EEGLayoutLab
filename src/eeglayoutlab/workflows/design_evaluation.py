@@ -30,19 +30,19 @@ import sys
 import time
 import uuid
 
-from .paths import PROJECT_ROOT as ROOT
+from ..adapters.paths import PROJECT_ROOT as ROOT
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist, pdist
 from threadpoolctl import threadpool_limits, threadpool_info
-from compact_eeg.artifacts import sha256_file
+from ..adapters.artifacts import sha256_file
 # The fixed-estimator and mismatch evaluations, under the names this module has always given them.
-from eeglayoutlab.core.evaluation.lmmse import fixed_estimator_baseline, fixed_estimator_retention, mismatch_field_retention  # noqa: F401
-from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
-from eeglayoutlab.core.metrics import noise_models
-from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
-from compact_eeg.surface_admissibility import load_admissibility
-from .head_package import DICTIONARY_COUNT, GENERATION_COUNT
+from ..core.evaluation.lmmse import fixed_estimator_baseline, fixed_estimator_retention, mismatch_field_retention  # noqa: F401
+from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
+from ..core.metrics import noise_models
+from ..core.metrics.prototype_localization import evaluate_grid_localization
+from ..forward.surface_admissibility import load_admissibility
+from ..forward.head_package import DICTIONARY_COUNT, GENERATION_COUNT
 
 
 REQUIRED_FIELDS = {'action', 'design', 'radius_mm', 'seed'}
@@ -66,12 +66,12 @@ def validate_request(raw):
     if 'noise_model' in raw and (raw['noise_model'] is None or noise_models.normalize(raw['noise_model']) != raw['noise_model']):
         raise ValueError('noise_model must be a non-default preset in canonical form')
     if 'conductivity_scenario' in raw:
-        from .head_model import conductivity_scenario
+        from ..forward.head_model import conductivity_scenario
         conductivity_scenario(ROOT, raw['conductivity_scenario'])
         if raw.get('action') != 'evaluate':
             raise ValueError('conductivity_scenario applies to the evaluate action only')
     if 'head_id' in raw:
-        from .head_package import check_head_id
+        from ..forward.head_package import check_head_id
         check_head_id(raw['head_id'])
         if raw.get('action') != 'evaluate' or 'conductivity_scenario' in raw:
             raise ValueError('head_id applies to the evaluate action only, without a conductivity scenario')
@@ -150,7 +150,7 @@ def layout_engine(field, xyz, reference, reference_xyz, weights, kernel=None):
 
 def ernie_scalp(root, data):
     """Frozen Ernie exterior surface, which must index exactly like the screened bank surface."""
-    from .head_model import load_scalp
+    from ..forward.head_model import load_scalp
     vertices, faces, _mapping, head_hashes = load_scalp(root)
     if not np.array_equal(faces, data['_surface_faces']) or not np.allclose(vertices, data['_surface_vertices_mm'], rtol=0, atol=1e-9):
         raise ValueError('Native and screened surface indexing differ')
@@ -159,7 +159,7 @@ def ernie_scalp(root, data):
 
 def scenario_tables(root, scenario):
     """Scenario and nominal tables, opened and identity-checked before any forward computation."""
-    from . import scalp_node_table
+    from ..forward import scalp_node_table
     if not scalp_node_table.available(root, scenario):
         raise ValueError(f'电导率情景 {scenario} 的头皮节点表尚未预计算。')
     if not scalp_node_table.available(root):
@@ -175,13 +175,13 @@ def scenario_fields(root, tables, points, data, h, hb, candidate_ids=None):
     used by the inversion, so the scenario changes conductivities only, never
     electrode sampling. ``candidate_ids`` names bank candidates in errors.
     """
-    from . import scalp_node_table
+    from ..forward import scalp_node_table
     table, nominal_table = tables
     vertices, faces, head_hashes = ernie_scalp(root, data)
     projection = scalp_node_table.project(vertices, faces, np.vstack([data['reference_xyz_mm'], points]))
     if projection['distances_mm'].max() > 1e-5:
         raise ValueError('情景前向场的表面重投影移动了评价坐标')
-    from .head_package import supporting_rows
+    from ..forward.head_package import supporting_rows
     weights = projection['barycentric_weights']
     # Zero-weight corners contribute nothing; point them at the dominant vertex so
     # bank vertices on partly screened triangles stay inside the table.
@@ -226,7 +226,7 @@ def head_space(root, head_id, ernie_points, data, progress, spacing_mm=DEFAULT_S
     with zero barycentric weight do not count: a point on a vertex or an edge is
     judged and superposed by the vertices that carry it, as in scenario_fields.
     """
-    from . import head_package, scalp_node_table
+    from ..forward import head_package, scalp_node_table
     progress(.8, f'映射到头模 {head_id} 并读取其预计算前向场')
     package = head_package.load(root, head_id)
     if not scalp_node_table.available(root, head=head_id):
@@ -553,8 +553,8 @@ def checked_native_model(mesh, cond, vertices, faces, mapping, sources, normals,
     ``exceptions`` is the recorded list of sources outside every tissue element
     (Ernie's frozen list by default; a head package records its own).
     """
-    from compact_eeg.cortical_fem import FixedMeshLeadfield
-    from .scalp_node_table import GAUGE_NODE_ONE_BASED
+    from ..forward.cortical_fem import FixedMeshLeadfield
+    from ..forward.scalp_node_table import GAUGE_NODE_ONE_BASED
     model = FixedMeshLeadfield(mesh, cond, vertices, faces, mapping, sources, normals, progress=advance,
                                gauge_node=GAUGE_NODE_ONE_BASED if gauge_node is None else gauge_node)
     q = model.source_qa
@@ -575,7 +575,7 @@ def ernie_projection(root, points, data, progress, spacing_mm=DEFAULT_SPACING_MM
     The head package supplies every field, so no Ernie table or FEM is read;
     the evaluated coordinates are the ones the Ernie path would produce.
     """
-    from . import scalp_node_table
+    from ..forward import scalp_node_table
     progress(.12, '读取Ernie头皮表面，检查坐标到表面的投影')
     vertices, faces, head_hashes = ernie_scalp(root, data)
     projected = candidate_projector(vertices, faces, data, spacing_mm)(points)
@@ -595,7 +595,7 @@ def table_field(root, points, data, pointer, bank_report, progress, table=None, 
     barycentric sum of three precomputed unit-node rows of the same operator.
     ``table`` is the already opened current nominal table, if any.
     """
-    from . import scalp_node_table
+    from ..forward import scalp_node_table
     started = time.perf_counter()
     progress(.12, '读取Ernie头皮表面，检查坐标到表面的投影')
     vertices, faces, head_hashes = ernie_scalp(root, data)
@@ -628,7 +628,7 @@ def native_field(root, points, data, pointer, bank_report, progress, *, receptio
                  spacing_mm=DEFAULT_SPACING_MM):
     """Direct FEM for all requested points, no montage interpolation."""
     # This loader enforces the frozen head mesh, mapping and conductivity hashes.
-    from .head_model import load_head
+    from ..forward.head_model import load_head
     progress(.12, '读取Ernie体积网格，检查坐标到表面的投影')
     mesh, cond, vertices, faces, mapping, head_hashes = load_head(root)
     if not np.array_equal(faces, data['_surface_faces']) or not np.allclose(vertices, data['_surface_vertices_mm'], rtol=0, atol=1e-9):
@@ -671,7 +671,7 @@ def native_field(root, points, data, pointer, bank_report, progress, *, receptio
     design_qa = checked_qa(h, qa)
     actual = projection.projected_mm[64:]
     if reception_publisher is not None:
-        from .shared_native_forward import IdentityChanged, IntegrityError
+        from ..forward.shared_native_forward import IdentityChanged, IntegrityError
         try:
             # Reception historically calls native_field(actual), performing both
             # projections again. Repeat that exact path: even sub-ULP coordinate
@@ -741,7 +741,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         # The head package supplies every field below; only the Ernie surface gate runs here.
         projected, projection_max, qa = ernie_projection(root, xyz, data, progress, spacing)
     else:
-        from . import scalp_node_table
+        from ..forward import scalp_node_table
         if scalp_node_table.available(root):
             # A published table replaces the per-request solve; an invalid table is an error, not a fallback.
             h, projected, projection_max, qa = table_field(root, xyz, data, pointer, bank_report, progress,
@@ -749,7 +749,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
                                                            spacing_mm=spacing)
             mode = 'scalp_node_table'
         elif k == 64:
-            from .reception_forward_provider import design_forward_session
+            from ..forward.reception_forward_provider import design_forward_session
             with design_forward_session(root, xyz) as publish:
                 h, projected, projection_max, qa = native_field(root, xyz, data, pointer, bank_report, progress,
                                                                reception_publisher=publish, spacing_mm=spacing)
@@ -757,7 +757,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         else:
             # Signal simulation takes 64 candidate channels, so nothing is published for it; the
             # design solve still holds the native lock that serializes direct FEM.
-            from .reception_forward_provider import CACHE_RELATIVE_ROOT, _native_lock
+            from ..forward.reception_forward_provider import CACHE_RELATIVE_ROOT, _native_lock
             with _native_lock(Path(root).resolve() / CACHE_RELATIVE_ROOT):
                 h, projected, projection_max, qa = native_field(root, xyz, data, pointer, bank_report, progress,
                                                                spacing_mm=spacing)

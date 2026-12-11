@@ -213,17 +213,17 @@ def test_no_file_takes_a_moved_name_from_a_workflow_module():
 
 FORMS = '''
 import importlib
-import compact_eeg.workflows.source_reception
-import compact_eeg.workflows.source_reception as a
+import eeglayoutlab.workflows.source_reception
+import eeglayoutlab.workflows.source_reception as a
 from compact_eeg.workflows import source_reception_v2 as b, source_roi
-from compact_eeg.workflows.source_reception import simulate, load_inputs as read
+from eeglayoutlab.workflows.source_reception import simulate, load_inputs as read
 from . import source_reception as c
 from .source_roi import REGIONS, load_atlas
 from eeglayoutlab.core.simulation import source_reception as calculation
 d = b
 e = d.source_roi
-f = importlib.import_module('compact_eeg.workflows.source_reception')
-compact_eeg.workflows.source_reception.helmert(8)
+f = importlib.import_module('eeglayoutlab.workflows.source_reception')
+eeglayoutlab.workflows.source_reception.helmert(8)
 a.fit_decoders(1, 2, 3), a.run_experiment
 b.run_experiment, b.cross_region_representatives
 source_roi.select_sources, source_roi.ATLAS_PATH
@@ -235,8 +235,8 @@ f.metrics_for
 calculation.simulate
 getattr(a, 'average_reference')
 patch.object(b, 'simulate', None)
-monkeypatch.setattr('compact_eeg.workflows.source_roi.DEFINITION_ID', 1)
-"""Prose that names compact_eeg.workflows.source_reception.candidate_count, and
+monkeypatch.setattr('eeglayoutlab.adapters.source_roi.DEFINITION_ID', 1)
+"""Prose that names eeglayoutlab.workflows.source_reception.candidate_count, and
 eeglayoutlab.core.simulation.source_reception.helmert where it is."""
 
 

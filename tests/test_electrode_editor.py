@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from numpy.testing import assert_allclose
 
-from compact_eeg.workflows import electrode_editor as ee
+from eeglayoutlab.workflows import electrode_editor as ee
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
 

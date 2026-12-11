@@ -9,7 +9,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg.workflows import design_evaluation as de
+from eeglayoutlab.workflows import design_evaluation as de
 
 
 def request():
@@ -64,7 +64,7 @@ class DesignEvaluationTests(unittest.TestCase):
         with patch.object(de, 'load_bank', return_value=(data, {'sha256': 'b' * 64}, {})), \
              patch.object(de, 'ernie_projection', return_value=(xyz + .5, .5, {})) as gate, \
              patch.object(de, 'table_field', side_effect=forbidden), patch.object(de, 'native_field', side_effect=forbidden), \
-             patch('compact_eeg.workflows.scalp_node_table.available', side_effect=forbidden), \
+             patch('eeglayoutlab.forward.scalp_node_table.available', side_effect=forbidden), \
              patch.object(de, 'head_space', side_effect=head_space):
             with self.assertRaises(Reached): de.evaluate(r)
         gate.assert_called_once()

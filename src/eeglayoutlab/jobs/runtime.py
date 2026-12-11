@@ -18,7 +18,7 @@ The installed form (design 0002, decision U17 of the phase 3 plan) has no Node c
 ``P/lib/pythonX.Y/site-packages`` of a conda prefix P (``sys.prefix``) and R in ``P/share/eeglayoutlab/root``:
 
 - the default root is a checkout's when the package is in one, else the real path of the installed root when it
-  holds ``src/compact_eeg``;
+  holds ``src/eeglayoutlab/workers`` (``SCIENCE_MARKER``; ``src/compact_eeg`` until phase 4);
 - the worker interpreter is ``<real path of P>/bin/python`` after a managed runtime and before ``python3``, only
   when the package is not in a checkout and R is the installed root. A checkout's strings never change.
 
@@ -49,23 +49,25 @@ NATIVE_RUNTIME_RELATIVE = '.runtime/simnibs-4.6.0'
 TABLE_RUNTIME_RELATIVE = '.runtime/compute-linux-64'
 # R of the installed form, relative to the prefix (design 0002, layout).
 INSTALLED_ROOT_RELATIVE = 'share/eeglayoutlab/root'
+# What a tree holds when it is a scientific root: the workers, which a calculation starts from R/src.
+SCIENCE_MARKER = 'src/eeglayoutlab/workers'
 
 
 def checkout_root(package_file: Optional[str] = None) -> Optional[str]:
     """The real path of the checkout that contains this package, or ``None`` outside a checkout."""
     checkout = Path(nodefs.realpath_sync(nodepath.resolve(package_file or __file__))).parents[3]
-    if (checkout / 'pyproject.toml').is_file() and (checkout / 'src/compact_eeg').is_dir():
+    if (checkout / 'pyproject.toml').is_file() and (checkout / SCIENCE_MARKER).is_dir():
         return str(checkout)
     return None
 
 
 def installed_root(prefix: Optional[str] = None) -> Optional[str]:
-    """The real path of ``P/share/eeglayoutlab/root`` when it holds ``src/compact_eeg``, else ``None``."""
+    """The real path of ``P/share/eeglayoutlab/root`` when it holds ``src/eeglayoutlab/workers``, else ``None``."""
     selected = prefix or sys.prefix
     if not selected:
         return None
     candidate = nodepath.join(nodepath.resolve(selected), INSTALLED_ROOT_RELATIVE)
-    if not os.path.isdir(nodepath.join(candidate, 'src/compact_eeg')):
+    if not os.path.isdir(nodepath.join(candidate, SCIENCE_MARKER)):
         return None
     try:
         return nodefs.realpath_sync(candidate)

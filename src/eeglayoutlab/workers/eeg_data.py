@@ -4,7 +4,7 @@
 Request on stdin, JSON events on stdout (``progress``, then ``result`` or ``error``):
   {"action": "summary", "path": FILE, "band_hz": [1, 40], "epoch_s": 2, "label": TEXT|null}
   {"action": "prior", "files": [SUMMARY.json, ...]}
-Implementation: compact_eeg.workflows.eeg_recording and compact_eeg.workflows.data_prior.
+Implementation: eeglayoutlab.adapters.formats.eeg_recording and eeglayoutlab.workflows.data_prior.
 """
 from pathlib import Path
 import json
@@ -15,11 +15,11 @@ for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLI
     os.environ.setdefault(key, '1')
 sys.dont_write_bytecode = True
 
-import compact_eeg  # noqa: E402 - after the thread variables
+import eeglayoutlab  # noqa: E402 - after the thread variables
 
-# The scientific root R is the tree that holds ``src/compact_eeg``: two levels above the package as the import
+# The scientific root R is the tree that holds ``src/eeglayoutlab``: two levels above the package as the import
 # path names it (a root whose ``src`` is a link is still that root), and then its real path.
-ROOT = Path(compact_eeg.__file__).parents[2].resolve()
+ROOT = Path(eeglayoutlab.__file__).parents[2].resolve()
 
 
 def main():
@@ -36,7 +36,7 @@ def main():
         if not isinstance(request, dict):
             raise ValueError('Request must be an object')
         if request.get('action') == 'summary':
-            from compact_eeg.workflows import eeg_recording
+            from eeglayoutlab.adapters.formats import eeg_recording
             if set(request) - {'action', 'path', 'band_hz', 'epoch_s', 'label'}:
                 raise ValueError('Unsupported summary fields')
             if not isinstance(request.get('path'), str) or not request['path']:
@@ -53,7 +53,7 @@ def main():
             result = eeg_recording.summarize(Path(request['path']), ROOT, band=tuple(band), epoch_seconds=float(epoch), label=label,
                                              progress=lambda value: progress(.05 + .9 * value, '读取、滤波并分段'))
         elif request.get('action') == 'prior':
-            from compact_eeg.workflows import data_prior
+            from eeglayoutlab.workflows import data_prior
             files = request.get('files')
             if set(request) != {'action', 'files'} or not isinstance(files, list) or not files or len(files) > 2000:
                 raise ValueError('prior needs 1 to 2000 summary files')

@@ -12,9 +12,9 @@ from scipy.spatial import ConvexHull
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg.forward_pilot import deterministic_npz_bytes
-from compact_eeg.workflows import head_package as hp
-from compact_eeg.workflows import scalp_node_table as table
+from eeglayoutlab.forward.forward_pilot import deterministic_npz_bytes
+from eeglayoutlab.forward import head_package as hp
+from eeglayoutlab.forward import scalp_node_table as table
 
 
 def sphere(count, radius, seed=0):
@@ -149,7 +149,7 @@ def test_identifiers_are_matched_whole():
     for bad in ("ixi002\n", "ixi002\n\n", " ixi002"):
         with pytest.raises(hp.HeadPackageError):
             hp.check_head_id(bad)
-    from compact_eeg.workflows.head_model import conductivity_scenario
+    from eeglayoutlab.forward.head_model import conductivity_scenario
     with pytest.raises(ValueError, match="identifier"):
         conductivity_scenario(ROOT, "skull_x2\n")
 
@@ -171,7 +171,7 @@ def test_mapped_reference_must_pass_the_layout_screen(package, monkeypatch):
         screened, _spacing, projection, passes = hp.layout_screen(eligible, inside, xyz[inside[:, 0]], [0, distance, 0, 0])
         assert screened and projection == distance and passes is accepted
     # Evaluation refuses a package whose mapped reference fails any part of the screen, whatever its builder recorded.
-    from compact_eeg.workflows import design_evaluation as de
+    from eeglayoutlab.workflows import design_evaluation as de
     crowded[1] = crowded[0] + [0, 0, 2.9]
     # The refusal carries the layout as it was mapped onto the head, so the layout is mapped first.
     data = {"_candidate_sha256": "c" * 64, "_surface_vertices_mm": None, "_surface_faces": None}
@@ -190,7 +190,7 @@ def test_mapped_reference_must_pass_the_layout_screen(package, monkeypatch):
 
 def test_evaluation_screens_the_mapped_layout(package, monkeypatch):
     """head_space refuses a layout by projection distance, then admissibility, then spacing."""
-    from compact_eeg.workflows import design_evaluation as de
+    from eeglayoutlab.workflows import design_evaluation as de
     root, faces, eligible = package
     xyz = hp.load(root, "synthetic").scalp["vertices_mm"]
     inside = faces[np.all(eligible[faces], axis=1)][:4]
@@ -807,8 +807,8 @@ def test_supporting_rows_is_the_inline_redirect_it_replaced():
 
 
 def test_source_counts_have_one_home():
-    from compact_eeg.workflows import design_evaluation as de
-    from compact_eeg.workflows import electrode_editor as editor
+    from eeglayoutlab.workflows import design_evaluation as de
+    from eeglayoutlab.workflows import electrode_editor as editor
     assert table.SOURCE_COUNT == hp.DICTIONARY_COUNT + hp.GENERATION_COUNT
     assert (de.DICTIONARY_COUNT, de.GENERATION_COUNT) == (hp.DICTIONARY_COUNT, hp.GENERATION_COUNT) == (4096, 256)
     assert (editor.DICTIONARY_COUNT, editor.GENERATION_COUNT) == (4096, 256)

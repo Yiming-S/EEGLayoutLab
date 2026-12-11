@@ -1,12 +1,12 @@
 """How many electrodes the regions of a radius search can hold at its minimum spacing (plan 0005 slice 9).
 
 ``configs/radius_capacity.json`` (built by ``scripts/build_radius_capacity.py`` with
-``compact_eeg.workflows.radius_capacity``) gives, for each region site (a preset mask code or a free mode), each
+``eeglayoutlab.workflows.radius_capacity``) gives, for each region site (a preset mask code or a free mode), each
 radius cap and each spacing of 6, 8, 10 and 12 mm, a ``lower`` count one region of that site can be built with and an
 ``upper`` count no region can exceed (``null`` when it is 64 or more). It names the digests of the root's bank and
 surface-admission pointer files; it is used only while both match, and otherwise (or when it is missing or not in its
 format) capacity is unavailable and nothing is refused. This module reads JSON only: the service never imports
-``compact_eeg``.
+the science (``eeglayoutlab.workflows.radius_capacity`` builds the table).
 
 ``assess(request, table)`` judges a canonical radius request, its sites in submitted (catalog) order, every region of
 a free mode the mode's own, with ``K`` its ``electrode_count`` or 64:

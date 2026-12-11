@@ -34,7 +34,7 @@ import re
 import numpy as np
 from scipy.spatial import cKDTree
 
-from compact_eeg.artifacts import sha256_file
+from ..adapters.artifacts import sha256_file
 
 SCHEMA = "eeglayoutlab-head-package/1"
 HEADS_RELATIVE_ROOT = Path("results/v2/heads")
@@ -107,14 +107,14 @@ def exterior_scalp(node_numbers, node_coord_mm, elm_type, tag1, node_number_list
 
 def admission_directions():
     from scipy.spatial.transform import Rotation
-    from compact_eeg.surface_admissibility import fibonacci_directions
+    from .surface_admissibility import fibonacci_directions
     first, second, third = (fibonacci_directions(count) for count in ADMISSION_DIRECTION_COUNTS)
     return [first, second, Rotation.from_rotvec(ADMISSION_ROTATION_RAD).apply(third)]
 
 
 def admissibility(vertices_mm, triangles, progress=None):
     """Ernie's external exposure screen: eligible when every direction set has an open ray."""
-    from compact_eeg.surface_admissibility import exposure_counts
+    from .surface_admissibility import exposure_counts
     counts = np.stack([exposure_counts(np.asarray(vertices_mm) / 1000, triangles, directions, progress)
                        for directions in admission_directions()])
     eligible = np.all(counts > 0, axis=0)

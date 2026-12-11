@@ -15,15 +15,15 @@ sys.dont_write_bytecode = True
 
 from threadpoolctl import threadpool_limits
 
-import compact_eeg
-from compact_eeg.local_radius_compute import split_time_limit
-from compact_eeg.workflows.head_search import HeadSearchRefusal
-from compact_eeg.workflows.shared_radius_search import compute_shared_radius, split_request
+import eeglayoutlab
+from eeglayoutlab.workflows.local_radius_compute import split_time_limit
+from eeglayoutlab.workflows.head_search import HeadSearchRefusal
+from eeglayoutlab.workflows.shared_radius_search import compute_shared_radius, split_request
 
-# The scientific root R is the tree that holds ``src/compact_eeg``, the code this worker runs and its key hashes:
+# The scientific root R is the tree that holds ``src/eeglayoutlab``, the code this worker runs and its key hashes:
 # two levels above the package as the import path names it, so that a root whose ``src`` is a link is still that
 # root (the script took R from its own place in ``R/scripts``), and then its real path.
-ROOT = Path(compact_eeg.__file__).parents[2].resolve()
+ROOT = Path(eeglayoutlab.__file__).parents[2].resolve()
 
 
 def emit(value):
@@ -35,7 +35,7 @@ def parse_head_roots(args, head_ids):
     if len(args) % 2 or any(flag != "--head-root" for flag in args[::2]):
         raise ValueError("usage: run_shared_radius_compute.py [--head-root ID=ABSOLUTE_PATH]... < request.json")
     if args:
-        from compact_eeg.workflows import personal_head
+        from eeglayoutlab.workflows import personal_head
 
         for item in args[1::2]:
             head_id, separator, path = item.partition("=")

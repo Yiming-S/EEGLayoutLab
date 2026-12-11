@@ -10,7 +10,7 @@ The parts of a search live in their own modules, and their public names are stil
   (``ALGORITHM_VERSION``, ``SEARCH_BUDGET``, ``select_radius_center_combinations``, ``bounded_radius_search``);
 - the domain and the spacing rules: ``eeglayoutlab.core.geometry.radius_domain`` (``RadiusDomain``, ``JointSpacing``,
   ``spacing_neighbours``, ``MIN_ADAPTIVE_REGION_ELECTRODES``);
-- a request's inputs, scoring engines and result: ``compact_eeg.workflows.radius_search``
+- a request's inputs, scoring engines and result: ``eeglayoutlab.workflows.radius_search``
   (``LocalRadiusComputer``, given on first use because that module imports this one).
 
 What those modules keep to themselves is not given here (their underscore-prefixed helpers, the search's two
@@ -25,10 +25,10 @@ import math
 
 import numpy as np
 
-from eeglayoutlab.core.geometry.radius_domain import (MIN_ADAPTIVE_REGION_ELECTRODES, JointSpacing, RadiusDomain,  # noqa: F401
+from ..core.geometry.radius_domain import (MIN_ADAPTIVE_REGION_ELECTRODES, JointSpacing, RadiusDomain,  # noqa: F401
                                                       spacing_neighbours)
-from eeglayoutlab.core.metrics import noise_models
-from eeglayoutlab.core.search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,  # noqa: F401
+from ..core.metrics import noise_models
+from ..core.search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,  # noqa: F401
                                                    select_radius_center_combinations)
 
 ELECTRODE_COUNTS = (8, 12, 16, 24, 32, 48, 64)
@@ -96,7 +96,7 @@ def validate_request(raw):
         raise ValueError("noise_model must be a non-default spatial preset in canonical form")
     prior = None
     if "data_prior" in raw:
-        from .workflows.data_prior import canonical
+        from .data_prior import canonical
         prior = canonical(raw["data_prior"])
         if prior != raw["data_prior"] or noise:
             raise ValueError("data_prior must be canonical and replaces noise_model")
@@ -176,10 +176,10 @@ def request_rois(request):
 
 
 def __getattr__(name):
-    """``LocalRadiusComputer`` lives in ``compact_eeg.workflows.radius_search``, which imports this module: it is
+    """``LocalRadiusComputer`` lives in ``eeglayoutlab.workflows.radius_search``, which imports this module: it is
     given here on first use, under the name it has always had."""
     if name == "LocalRadiusComputer":
-        from .workflows.radius_search import LocalRadiusComputer
+        from .radius_search import LocalRadiusComputer
         return LocalRadiusComputer
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 

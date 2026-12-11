@@ -18,10 +18,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from eeglayoutlab.core.metrics import layout_search_metrics, scoring  # noqa: E402
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics, combine_search_objective  # noqa: E402
-from compact_eeg.local_radius_compute import bounded_radius_search  # noqa: E402
+from eeglayoutlab.workflows.local_radius_compute import bounded_radius_search  # noqa: E402
 from eeglayoutlab.core.metrics.scoring import (IncrementalScorer, LayoutScorer, PRUNING_BOUNDS, PrunedScorer,  # noqa: E402
                                  ScoringCapabilities, capabilities, pruning_assumptions_hold, require_scoring)
-from compact_eeg.workflows.shared_radius_search import MaximinFieldEngine  # noqa: E402
+from eeglayoutlab.workflows.shared_radius_search import MaximinFieldEngine  # noqa: E402
 
 COUNT = 12
 

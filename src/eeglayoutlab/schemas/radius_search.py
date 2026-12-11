@@ -104,7 +104,7 @@ HEAD_ID_PATTERN = r'^[a-z0-9]+(?:[_-][a-z0-9]+)*$'
 _HEAD_ID = re.compile(HEAD_ID_PATTERN)
 SearchHeadId = Annotated[str, StringConstraints(strict=True, max_length=40, pattern=HEAD_ID_PATTERN)]
 # Batch 3 (Python only): the run's time limit in whole seconds, a run option beside the request (never a field of it).
-# compact_eeg.local_radius_compute.TIME_LIMIT_SECONDS and TIME_LIMIT_RANGE_SECONDS, which the worker checks; a test
+# eeglayoutlab.workflows.local_radius_compute.TIME_LIMIT_SECONDS and TIME_LIMIT_RANGE_SECONDS, which the worker checks; a test
 # keeps the two copies equal.
 TIME_LIMIT_SECONDS = 135
 TIME_LIMIT_RANGE_SECONDS = (30, 900)

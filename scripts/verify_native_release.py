@@ -298,10 +298,10 @@ def run_worker(spec_file):
     sys.path.insert(0, str(root / "src"))
     import numpy as np
     from threadpoolctl import threadpool_limits
-    from compact_eeg.workflows import design_evaluation as design
-    from compact_eeg.workflows import reception_forward_provider as provider
-    from compact_eeg.workflows import source_reception_v2 as source
-    from compact_eeg.cortical_fem import FixedMeshLeadfield
+    from eeglayoutlab.workflows import design_evaluation as design
+    from eeglayoutlab.forward import reception_forward_provider as provider
+    from eeglayoutlab.workflows import source_reception_v2 as source
+    from eeglayoutlab.forward.cortical_fem import FixedMeshLeadfield
     for module in (design, provider, source):
         if not Path(module.__file__).resolve().is_relative_to(root / "src"):
             raise GateError("Scientific imports leave isolated source: " + module.__file__)

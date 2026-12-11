@@ -903,7 +903,7 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     assert 'eeglayoutlab.workers.run_source_reception' not in v2_files
     # Of v1 alone: its worker and its reading of a root. The calculation is of both.
     assert set(v1_files) - set(v2_files) == {'eeglayoutlab.workers.run_source_reception',
-                                             'compact_eeg.workflows.source_reception'} and len(v1_files) <= 12
+                                             'eeglayoutlab.workflows.source_reception'} and len(v1_files) <= 12
     assert 'eeglayoutlab.core.simulation.source_reception' in set(v1_files) & set(v2_files)
     assert {'eeglayoutlab.core.simulation.source_reception_v2', 'eeglayoutlab.core.simulation.source_roi'} <= \
         set(v2_files) - set(v1_files)
@@ -925,10 +925,10 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     # Node's v2 list alone.
     assert {module_of(path) for path in (*NODE_RECEPTION_V2_WORKFLOW, *NODE_V2_CODE)
             if path not in gone} - set(v2_files) == {'eeglayoutlab.workers.run_source_reception',
-                                                      'compact_eeg.workflows.source_reception',
+                                                      'eeglayoutlab.workflows.source_reception',
                                                       'eeglayoutlab.workers.inspect_reception_runtime'}
     # The atlas files of Node's list: the membership code is a module of v2's closure, the two files are data.
-    assert module_of(NODE_ATLAS_CODE[0]) == 'compact_eeg.workflows.source_roi' in v2_files
+    assert module_of(NODE_ATLAS_CODE[0]) == 'eeglayoutlab.adapters.source_roi' in v2_files
     assert NODE_ATLAS_CODE[1:] == (ATLAS_FILE, ATLAS_DEFINITION_FILE) and REGION_DEFINITION == 'dk40-six-roi-v1'
 
     # v1: the record's id and layout, the code, the bank pointer and the bank's files, two threads; no interpreter.
@@ -939,7 +939,7 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
         (V1_CACHE_SCHEMA, record['id'], record['layout'], 2)
     assert list(identity['code']) == list(v1_files) == sorted(v1_files)
     assert identity['code'] == {module: sha(path) for module, path in v1_files.items()}
-    assert identity['code']['compact_eeg.workflows.source_reception'] == _hash_text('reception workflow')
+    assert identity['code']['eeglayoutlab.workflows.source_reception'] == _hash_text('reception workflow')
     assert list(identity['digests']) == [BANK_POINTER, BANK, 'data/candidates.npz', 'data/report.json']
     assert first['v1']['key'] == request_key(requests['v1'], identity)
 
@@ -970,18 +970,18 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     before = {kind: context['key'] for kind, context in first.items()}
     for path, reached in (
             (v1_files['eeglayoutlab.core.simulation.source_reception'], set(kinds)),  # the v1 calculation: of both
-            (v1_files['compact_eeg.workflows.source_reception'], {'v1'}),  # the v1 reading of a root: v1's alone
+            (v1_files['eeglayoutlab.workflows.source_reception'], {'v1'}),  # the v1 reading of a root: v1's alone
             (v1_script, {'v1'}),                                           # v1's entry: its closure alone
             (v2_files['eeglayoutlab.core.simulation.source_reception_v2'], v2_kinds),
             # The selection of sources within the atlas is code of every v2 request, as the module that reads it is.
             (v2_files['eeglayoutlab.core.simulation.source_roi'], v2_kinds),
-            (v2_files['compact_eeg.workflows.source_reception_v2'], v2_kinds),
+            (v2_files['eeglayoutlab.workflows.source_reception_v2'], v2_kinds),
             (v2_script, v2_kinds),
             (SNAPSHOT_SCRIPT, v2_kinds), (watch, v2_kinds),
             # The module that reads the atlas is code of every v2 request, with a definition or not.
-            (v2_files['compact_eeg.workflows.source_roi'], v2_kinds),
+            (v2_files['eeglayoutlab.adapters.source_roi'], v2_kinds),
             # The forward model's code reaches v2 twice (its closure, and ``forward``), v1 never.
-            (v2_files['compact_eeg.workflows.design_evaluation'], v2_kinds),
+            (v2_files['eeglayoutlab.workflows.design_evaluation'], v2_kinds),
             # The atlas, then its definition: the requests with a region definition alone.
             (ATLAS_FILE, set(defined)), (ATLAS_DEFINITION_FILE, set(defined)),
             # In no closure of a reception: the inspector the snapshot replaced, the editor's workflow, a file no
@@ -1009,10 +1009,10 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
         return {kind for kind, context in found.items() if not isinstance(context, dict)}
 
     assert failing(v1_script) == {'v1'}
-    assert failing(v2_files['compact_eeg.workflows.source_reception_v2']) == v2_kinds
+    assert failing(v2_files['eeglayoutlab.workflows.source_reception_v2']) == v2_kinds
     assert failing(SNAPSHOT_SCRIPT) == v2_kinds and failing(watch) == v2_kinds
     assert failing(v1_files['eeglayoutlab.core.simulation.source_reception']) == set(kinds)
-    assert failing(v1_files['compact_eeg.workflows.source_reception']) == {'v1'}
+    assert failing(v1_files['eeglayoutlab.workflows.source_reception']) == {'v1'}
     assert failing(ATLAS_DEFINITION_FILE) == set(defined)
     assert failing(ATLAS_FILE) == set(defined)
     assert {kind: context['key'] for kind, context in _contexts(root, requests).items()} == before

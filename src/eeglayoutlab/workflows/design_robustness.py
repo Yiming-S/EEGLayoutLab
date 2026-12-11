@@ -57,7 +57,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from eeglayoutlab.core.metrics.noise_models import REFERENCE_SNR_DB
+from ..core.metrics.noise_models import REFERENCE_SNR_DB
 
 PROTOCOL = 'standard/1'  # 64 electrodes
 K_PROTOCOL = 'standard/2'  # 8 to 63 electrodes (plan 0005 decision K5)
@@ -196,11 +196,11 @@ def replacement(context, seed):
 
     The layout has K rows (``context['h']``, ``context['xyz']``): 64, or 8 to 63 under ``standard/2``, where it moves
     with the first K jitter rows of each trial and its redigitized estimator is a K-row engine."""
-    from . import scalp_node_table
-    from .head_package import supporting_rows
+    from ..forward import scalp_node_table
+    from ..forward.head_package import supporting_rows
     from .design_evaluation import fixed_estimator_baseline, fixed_estimator_retention, layout_engine
-    from eeglayoutlab.core.metrics import noise_models
-    from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+    from ..core.metrics import noise_models
+    from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
     root, data, kernel = context['root'], context['data'], context['kernel']
     if not scalp_node_table.available(root):
         return {'status': 'unavailable', 'reason': '重新佩戴试验需要预计算头皮节点表，本安装没有。'}

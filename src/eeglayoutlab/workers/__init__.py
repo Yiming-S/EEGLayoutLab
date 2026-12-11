@@ -4,6 +4,7 @@ working directory off it (``eeglayoutlab.jobs.launch``).
 
 A worker module holds what belongs to the process: its arguments, what it reads on stdin and writes on stdout, the
 thread variables and ``sys.dont_write_bytecode``, which it sets before it imports anything numerical. The
-calculation is in ``compact_eeg``. A worker imports nothing else of ``eeglayoutlab`` than this package: under the
-compute interpreter only this package and ``compact_eeg`` need to be importable.
+calculation is in ``eeglayoutlab.workflows``, ``forward``, ``adapters`` and ``core``. A worker imports nothing of the
+task system: under the compute interpreter only this package and those four need to be importable, and the
+scientific root holds no more of ``eeglayoutlab`` than the modules the workers' import closures name.
 """

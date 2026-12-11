@@ -97,7 +97,7 @@ export function noiseModelLabel(value) {
   return NOISE_MODEL_PRESETS.find(preset => preset.id === noiseModelId(value))?.label ?? '未记录';
 }
 
-/** Session-robustness protocol (src/compact_eeg/workflows/design_robustness.py); evaluation on Ernie only. */
+/** Session-robustness protocol (src/eeglayoutlab/workflows/design_robustness.py); evaluation on Ernie only. */
 export const ROBUSTNESS_PROTOCOL = 'standard/1';
 export const ROBUSTNESS_LEVELS = { dropout: [2, 4, 8], impedance: [0.5, 1.0], replacement: [5, 10] };
 
@@ -129,7 +129,7 @@ export function robustnessSummary(block) {
   };
 }
 
-/** Data-derived source prior (src/compact_eeg/workflows/data_prior.py): region gains and fitted noise. */
+/** Data-derived source prior (src/eeglayoutlab/workflows/data_prior.py): region gains and fitted noise. */
 export const DATA_PRIOR_SCHEMA = 'eeg-data-prior/1';
 export const DATA_PRIOR_REGIONS = ['frontal', 'central', 'parietal', 'occipital', 'temporal_left', 'temporal_right', 'other'];
 export const DATA_PRIOR_REGION_LABELS = ['额叶', '中央感觉运动区', '顶叶', '枕叶', '左颞叶', '右颞叶', '其他（未归入）'];

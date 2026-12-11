@@ -162,7 +162,7 @@ def test_the_service_names_the_modules_files_where_it_starts_a_worker_and_keeps_
     assert identity.RADIUS_INPUTS == (
         'configs/single_head_optimization.json', 'results/v2/current_multiregion_bank.json',
         'results/v2/current_surface_admissibility.json')
-    # Nor does the science package: its workers read the same manifest (``compact_eeg.code_identity``).
+    # Nor does the science package: its workers read the same manifest (``eeglayoutlab.adapters.code_identity``).
     for relative, names in REMOVED_SCIENCE_LISTS.items():
         tree = ast.parse((ROOT / 'src/compact_eeg' / relative).read_text(encoding='utf-8'))
         used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}

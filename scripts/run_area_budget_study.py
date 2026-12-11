@@ -20,14 +20,14 @@ from threadpoolctl import threadpool_limits
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from eeglayoutlab.core.search.area_budget_study import AreaDomain, center_combinations, nested_coarse_bank, search_area_condition
-from compact_eeg.artifacts import atomic_write_json, sha256_file, semantic_id
+from eeglayoutlab.adapters.artifacts import atomic_write_json, sha256_file, semantic_id
 from eeglayoutlab.core.geometry.packing_pilot import build_surface_edge_graph
 from eeglayoutlab.core.geometry.surface import vertex_area_weights
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.core.metrics.prototype_metrics import evaluate_prototype_metrics
 from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
-from compact_eeg.forward_pilot import write_npz_once
-from compact_eeg.surface_admissibility import load_admissibility
+from eeglayoutlab.forward.forward_pilot import write_npz_once
+from eeglayoutlab.forward.surface_admissibility import load_admissibility
 
 
 def log(event, **values):
@@ -40,15 +40,15 @@ def conditions(config):
 
 
 # The code of a run beside this script and its configuration, relative to the root, in the order the run identity
-# lists it: the search and what it stands on. Since phase 4, slice 6 most of it is in the science core.
+# lists it: the search and what it stands on, where they are since phase 4 (slices 6 and 7).
 DEPENDENCIES = (
-    "src/eeglayoutlab/core/search/area_budget_study.py", "src/compact_eeg/artifacts.py",
+    "src/eeglayoutlab/core/search/area_budget_study.py", "src/eeglayoutlab/adapters/artifacts.py",
     "src/eeglayoutlab/core/geometry/packing_pilot.py", "src/eeglayoutlab/core/geometry/surface.py",
     "src/eeglayoutlab/core/metrics/layout_search_metrics.py", "src/eeglayoutlab/core/metrics/prototype_metrics.py",
-    "src/eeglayoutlab/core/metrics/prototype_localization.py", "src/compact_eeg/forward_pilot.py",
+    "src/eeglayoutlab/core/metrics/prototype_localization.py", "src/eeglayoutlab/forward/forward_pilot.py",
     "src/eeglayoutlab/core/search/multiregion_search.py", "src/eeglayoutlab/core/geometry/multiregion_geometry.py",
     "src/eeglayoutlab/core/geometry/fixed64_geometry.py", "src/eeglayoutlab/core/metrics/metrics.py",
-    "src/eeglayoutlab/core/metrics/inverse_pilot.py", "src/compact_eeg/surface_admissibility.py",
+    "src/eeglayoutlab/core/metrics/inverse_pilot.py", "src/eeglayoutlab/forward/surface_admissibility.py",
 )
 
 

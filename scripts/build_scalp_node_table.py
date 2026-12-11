@@ -51,16 +51,16 @@ import numpy as np  # noqa: E402
 # phase 4 took every such setting out of the science code (the thread variables are set above).
 sys.dont_write_bytecode = True
 
-from compact_eeg.artifacts import sha256_file  # noqa: E402
-from compact_eeg.workflows import design_evaluation as de  # noqa: E402
-from compact_eeg.workflows import head_package as hp  # noqa: E402
-from compact_eeg.workflows import scalp_node_table as snt  # noqa: E402
+from eeglayoutlab.adapters.artifacts import sha256_file  # noqa: E402
+from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
+from eeglayoutlab.forward import head_package as hp  # noqa: E402
+from eeglayoutlab.forward import scalp_node_table as snt  # noqa: E402
 
-BUILDER_CODE = ("scripts/build_scalp_node_table.py", "src/compact_eeg/workflows/scalp_node_table.py",
-                "src/compact_eeg/workflows/design_evaluation.py", "src/compact_eeg/workflows/head_model.py",
-                "src/compact_eeg/cortical_fem.py", "src/compact_eeg/workflows/head_package.py",
-                "src/compact_eeg/surface_admissibility.py", "src/compact_eeg/forward_pilot.py",
-                "src/compact_eeg/workflows/reception_forward_provider.py")
+BUILDER_CODE = ("scripts/build_scalp_node_table.py", "src/eeglayoutlab/forward/scalp_node_table.py",
+                "src/eeglayoutlab/workflows/design_evaluation.py", "src/eeglayoutlab/forward/head_model.py",
+                "src/eeglayoutlab/forward/cortical_fem.py", "src/eeglayoutlab/forward/head_package.py",
+                "src/eeglayoutlab/forward/surface_admissibility.py", "src/eeglayoutlab/forward/forward_pilot.py",
+                "src/eeglayoutlab/forward/reception_forward_provider.py")
 SCENARIO_DATA = ("configs/conductivity_scenarios.json",)  # read from --repository-root, like the head and bank
 SUPERPOSITION_TOLERANCE = 1e-9  # relative Frobenius, table vs direct FEM at standard64
 SECONDS_PER_NODE = (0.08, 0.34)  # wall s x jobs / rows of the 30 builds of 2026-11-20..30: 0.082-0.135, 0.337 contended
@@ -143,8 +143,8 @@ def progress_reporter(index, stage):
 def run_shard(root, staging, index, count, block_size, scenario=None, head=None, method=snt.METHOD_NODE_LOADS):
     """One worker: factorize once, solve its share of nodes (or sources), write rows (columns) and QA."""
     from threadpoolctl import threadpool_info, threadpool_limits
-    from compact_eeg.workflows.head_model import load_head
-    from compact_eeg.workflows import reception_forward_provider as provider
+    from eeglayoutlab.forward.head_model import load_head
+    from eeglayoutlab.forward import reception_forward_provider as provider
     started = time.perf_counter()
     every = plan(root, head)[1]
     vertices = shard_vertices(every, index, count) if method == snt.METHOD_NODE_LOADS else every

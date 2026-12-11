@@ -529,7 +529,7 @@ def _levels(items: Any, key: str, values: tuple, count: int) -> bool:
 def k_dropout_levels(count: int) -> tuple:
     """``standard/2``'s random-dropout levels of a design of ``count`` = K points (8 to 63; plan 0005 decision K5):
     ``(r, m)`` for r = ceil(K/8) and ceil(K/4) of the K electrodes removed and m = floor(64 r / K + 1/2) of the
-    reference's 64, as ``compact_eeg.workflows.design_robustness.dropout_levels`` draws them."""
+    reference's 64, as ``eeglayoutlab.workflows.design_robustness.dropout_levels`` draws them."""
     return tuple((removed, (128 * removed + count) // (2 * count)) for removed in (-(-count // 8), -(-count // 4)))
 
 

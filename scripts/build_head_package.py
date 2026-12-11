@@ -62,21 +62,25 @@ for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECL
     os.environ[_key] = "1"
 sys.dont_write_bytecode = True
 
-from compact_eeg.artifacts import sha256_file  # noqa: E402
-from compact_eeg.forward_pilot import deterministic_npz_bytes  # noqa: E402
-from compact_eeg.workflows import design_evaluation as de  # noqa: E402
-from compact_eeg.workflows import head_package as hp  # noqa: E402
+from eeglayoutlab.adapters.artifacts import sha256_file  # noqa: E402
+from eeglayoutlab.forward.forward_pilot import deterministic_npz_bytes  # noqa: E402
+from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
+from eeglayoutlab.forward import head_package as hp  # noqa: E402
 
 ERNIE_M2M = Path("data/external/simnibs4_examples/m2m_ernie")
-CODE = ("scripts/build_head_package.py", "src/compact_eeg/workflows/head_package.py",
-        "src/compact_eeg/surface_admissibility.py", "src/compact_eeg/cortical_fem.py",
-        "src/compact_eeg/workflows/scalp_node_table.py", "src/compact_eeg/workflows/design_evaluation.py")
+CODE = ("scripts/build_head_package.py", "src/eeglayoutlab/forward/head_package.py",
+        "src/eeglayoutlab/forward/surface_admissibility.py", "src/eeglayoutlab/forward/cortical_fem.py",
+        "src/eeglayoutlab/forward/scalp_node_table.py", "src/eeglayoutlab/workflows/design_evaluation.py")
 # Source files each stage executes; a change re-runs the stage.
-STAGE_CODE = {"scalp.npz": ("src/compact_eeg/workflows/head_package.py",),
-              "admissibility.npz": ("src/compact_eeg/workflows/head_package.py", "src/compact_eeg/surface_admissibility.py"),
-              "sources.npz": ("scripts/build_head_package.py", "src/compact_eeg/workflows/head_package.py"),
-              "mapping.npz": ("scripts/build_head_package.py", "src/compact_eeg/workflows/head_package.py",
-                              "src/compact_eeg/workflows/scalp_node_table.py")}
+STAGE_CODE = {"scalp.npz": ("src/eeglayoutlab/forward/head_package.py",),
+              "admissibility.npz": ("src/eeglayoutlab/forward/head_package.py", "src/eeglayoutlab/forward/surface_admissibility.py"),
+              "sources.npz": ("scripts/build_head_package.py", "src/eeglayoutlab/forward/head_package.py"),
+              "mapping.npz": ("scripts/build_head_package.py", "src/eeglayoutlab/forward/head_package.py",
+                              "src/eeglayoutlab/forward/scalp_node_table.py")}
+# Stage code files that moved (phase 4, slice 7): a stage finished before names the file by the path of its time.
+MOVED_STAGE_CODE = {"src/compact_eeg/workflows/head_package.py": "src/eeglayoutlab/forward/head_package.py",
+                    "src/compact_eeg/surface_admissibility.py": "src/eeglayoutlab/forward/surface_admissibility.py",
+                    "src/compact_eeg/workflows/scalp_node_table.py": "src/eeglayoutlab/forward/scalp_node_table.py"}
 # Earlier versions of a stage code file whose stage code is the same as now: stages they finished are
 # reused. Add the outgoing SHA256 when a change leaves every stage's computation alone; empty the
 # entry when a change touches what a stage computes.
@@ -86,10 +90,16 @@ SAME_STAGE_CODE = {"scripts/build_head_package.py": frozenset({
     "4be1d2920c0c2e8ab4aa72921671e08dbb6b3e7a1b9960e957a337e7cd3a62d0",  # --package-root and the scans preview only; same stage arrays
     "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",  # batch 3: docstring (table method) and this list only
     "02f5afdafb541b01d455dc7ece986b0a990e53826492a6c046b1aaaacf0bf102",  # phase 4: one thread and no bytecode set here, not by an import
-}), "src/compact_eeg/workflows/scalp_node_table.py": frozenset({
+    "4e1aefaa8863f7683596344de1f1b189ebf8082436b4fa4985358dd873dd5b97",  # phase 4, slice 7: the modules' new places (imports, the lists above)
+}), "src/eeglayoutlab/forward/scalp_node_table.py": frozenset({
     # Batch 3: project() delegates to SurfaceProjector (the same bits), and the table builder gained source reciprocity;
     # the mapping stage's projection (head_package.map_points) is unchanged.
     "e6a44b44ab137ed1c35f95f8e451a8a5087974c1b2f6e08d914ebe1c8532da37",
+    "fafb514e2f1df1de89b8d259e44ae2f6ede352602b25e3b3ce4db97911ad30b6",  # phase 4, slice 7: the file as it was in compact_eeg; imports only
+}), "src/eeglayoutlab/forward/head_package.py": frozenset({
+    "168d4ea7ccface949042b24e6b75eec651f9224eba50fe9e5004099ca813c4c9",  # phase 4, slice 7: the file as it was in compact_eeg; imports only
+}), "src/eeglayoutlab/forward/surface_admissibility.py": frozenset({
+    "9cb70c883de3cf0ec380736e040246a35ea6c5ab63d882a15a93f0243d11c24d",  # phase 4, slice 7: the file as it was in compact_eeg; imports only
 })}
 CHARM_LABELS = Path("label_prep/tissue_labeling_upsampled.nii.gz")  # written after the MNI warps
 PERSONAL_PREFIX = "personal-"
@@ -134,10 +144,12 @@ def write_stage(directory, name, arrays, inputs, stages):
 
 
 def same_inputs(recorded, inputs):
-    """Recorded stage inputs equal these, reading a code version in SAME_STAGE_CODE as the current file."""
+    """Recorded stage inputs equal these, reading a code version in SAME_STAGE_CODE as the current file and a file
+    that moved (MOVED_STAGE_CODE) under the path it has now."""
     code = recorded.get("code_sha256")
     if isinstance(code, dict):
         current = inputs.get("code_sha256") or {}
+        code = {MOVED_STAGE_CODE.get(path, path): sha for path, sha in code.items()}
         recorded = {**recorded, "code_sha256": {
             path: current.get(path, sha) if sha in SAME_STAGE_CODE.get(path, ()) else sha for path, sha in code.items()}}
     return recorded == inputs

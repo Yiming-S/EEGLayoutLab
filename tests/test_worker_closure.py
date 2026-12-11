@@ -12,7 +12,7 @@
   source directory without one of the project's packages.
 - Importing a worker in a fresh process loads no module of this project that its closure lacks.
 - ``digests`` gives ``{module: sha256}`` of the recorded closure, and one byte of a module changes it.
-- The service (``jobs.identity.code_digests``, for a key) and the workers (``compact_eeg.code_identity.digests``, for a
+- The service (``jobs.identity.code_digests``, for a key) and the workers (``eeglayoutlab.adapters.code_identity.digests``, for a
   result's provenance) read the same manifest and hash the same files: for every worker the same names in the same
   order with the same digests, and a root without a manifest, or whose manifest lacks the worker, fails on both sides.
 """
@@ -68,23 +68,23 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
             assert '.'.join(name.split('.')[:-1]) in (*modules, ''), (worker, name)
     recorded = closure.recorded(SRC)['workers']
     # What a worker runs is in its closure, through whatever imports it there.
-    assert 'compact_eeg.workflows.design_evaluation' in recorded['design_evaluation']
-    assert 'compact_eeg.workflows.design_robustness' in recorded['design_evaluation']  # imported inside a function
-    assert 'compact_eeg.workflows.personal_head' in recorded['personal_head_evaluation']
-    assert 'compact_eeg.workflows.electrode_editor' in recorded['electrode_editor']
-    assert {'eeglayoutlab.core.search.local_radius', 'compact_eeg.workflows.radius_search',
-            'compact_eeg.workflows.data_prior'} <= set(recorded['run_local_radius_compute'])
-    assert 'compact_eeg.workflows.head_search' in recorded['run_head_radius_compute']
-    assert 'compact_eeg.workflows.shared_radius_search' in recorded['run_shared_radius_compute']
-    assert {'compact_eeg.workflows.source_reception',
+    assert 'eeglayoutlab.workflows.design_evaluation' in recorded['design_evaluation']
+    assert 'eeglayoutlab.workflows.design_robustness' in recorded['design_evaluation']  # imported inside a function
+    assert 'eeglayoutlab.workflows.personal_head' in recorded['personal_head_evaluation']
+    assert 'eeglayoutlab.workflows.electrode_editor' in recorded['electrode_editor']
+    assert {'eeglayoutlab.core.search.local_radius', 'eeglayoutlab.workflows.radius_search',
+            'eeglayoutlab.workflows.data_prior'} <= set(recorded['run_local_radius_compute'])
+    assert 'eeglayoutlab.workflows.head_search' in recorded['run_head_radius_compute']
+    assert 'eeglayoutlab.workflows.shared_radius_search' in recorded['run_shared_radius_compute']
+    assert {'eeglayoutlab.workflows.source_reception',
             'eeglayoutlab.core.simulation.source_reception'} <= set(recorded['run_source_reception'])
-    assert 'compact_eeg.workflows.reception_forward_provider' in recorded['run_source_reception_v2']
+    assert 'eeglayoutlab.forward.reception_forward_provider' in recorded['run_source_reception_v2']
     # The v1 calculation is of both versions (v2 runs its functions); the v1 reading of a root is of v1 alone, and
     # v1 holds nothing of version 2 or of the atlas.
     simulation = ('source_reception', 'source_reception_v2', 'source_roi')
-    assert {'compact_eeg.workflows.source_reception_v2', 'compact_eeg.workflows.source_roi',
+    assert {'eeglayoutlab.workflows.source_reception_v2', 'eeglayoutlab.adapters.source_roi',
             *(f'eeglayoutlab.core.simulation.{name}' for name in simulation)} <= set(recorded['run_source_reception_v2'])
-    assert 'compact_eeg.workflows.source_reception' not in recorded['run_source_reception_v2']
+    assert 'eeglayoutlab.workflows.source_reception' not in recorded['run_source_reception_v2']
     assert not [name for name in recorded['run_source_reception'] if name.endswith(simulation[1:])]
     assert 'eeglayoutlab.workers.runtime_identity_watch' in recorded['inspect_reception_runtime_snapshot']
     assert recorded['export_history_coordinates'] == ['eeglayoutlab', 'eeglayoutlab.workers',
@@ -246,7 +246,7 @@ def test_the_reading_refuses_what_it_cannot_follow(tmp_path, capsys):
 def test_a_package_is_its_init_file_for_every_reader_even_beside_a_plain_module(tmp_path):
     """Python imports ``pkg/__init__.py`` when ``pkg.py`` lies beside it, so the three readers of a closure (the
     manifest's own, the service's and the workers') hash that file; where only the plain module exists, that one."""
-    from compact_eeg import code_identity
+    from eeglayoutlab.adapters import code_identity
     from eeglayoutlab.jobs import identity
     from eeglayoutlab.jobs.integrity import InputIntegrity
 
@@ -311,7 +311,7 @@ def test_the_service_and_the_workers_hash_the_same_closure(tmp_path):
     """What a key hashes is what a worker records: ``RadiusJobs._closed`` and ``cli.run.search_one`` compare a
     result's ``provenance.code_sha256`` with the identity's ``code`` entry for entry, so the two readers of the
     manifest must agree module for module."""
-    from compact_eeg import code_identity
+    from eeglayoutlab.adapters import code_identity
     from eeglayoutlab.jobs import identity
     from eeglayoutlab.jobs.integrity import InputIntegrity
     from eeglayoutlab.jobs.records import error_code

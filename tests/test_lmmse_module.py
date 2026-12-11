@@ -1,6 +1,6 @@
 """The fixed-estimator and mismatch LMMSE evaluations live in ``eeglayoutlab.core.evaluation.lmmse``.
 
-``compact_eeg.workflows.design_evaluation`` held them before and still gives them under its own names: the same
+``eeglayoutlab.workflows.design_evaluation`` held them before and still gives them under its own names: the same
 function objects, so every caller of the workflow module runs the module's code. The module is numerical only:
 importing it sets no thread limit and no interpreter flag, and loads neither the workflow nor the service (the
 workflow module set both on import until phase 4; no science module does now, tests/test_science_import.py).
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.core.metrics.metrics import helmert_contrast
-from compact_eeg.workflows import design_evaluation, design_robustness
+from eeglayoutlab.workflows import design_evaluation, design_robustness
 
 THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
 PUBLIC = ("fixed_estimator_retention", "fixed_estimator_baseline", "mismatch_field_retention")

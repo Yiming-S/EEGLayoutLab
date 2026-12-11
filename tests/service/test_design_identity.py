@@ -195,8 +195,8 @@ def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
         previous = current.key
     # What only other workers import, and what no worker does, is not this calculation's code.
     others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
-    assert {'compact_eeg.workflows.electrode_editor', 'compact_eeg.workflows.source_reception',
-            'compact_eeg.workflows.personal_head', 'compact_eeg.local_radius_compute'} <= set(others)
+    assert {'eeglayoutlab.workflows.electrode_editor', 'eeglayoutlab.workflows.source_reception',
+            'eeglayoutlab.workflows.personal_head', 'eeglayoutlab.workflows.local_radius_compute'} <= set(others)
     for path in (*others.values(), 'src/compact_eeg/unlisted.py', 'src/compact_eeg/workflows/unlisted.py',
                  'scripts/design_evaluation.py', 'scripts/inspect_ernie_cortical_forward.py'):
         _write(root, path, 'changed')
@@ -258,7 +258,7 @@ def test_a_prior_adds_its_atlas_to_the_rows_and_its_modules_are_code_of_every_re
     assert ATLAS_FILE not in plain.identity['digests']
     assert list(with_prior.identity['digests']) == [*plain.identity['digests'], ATLAS_FILE]
     assert with_prior.identity['digests'][ATLAS_FILE] == digest('atlas')
-    modules = ('compact_eeg.workflows.data_prior', 'compact_eeg.workflows.eeg_recording')
+    modules = ('eeglayoutlab.workflows.data_prior', 'eeglayoutlab.adapters.formats.eeg_recording')
     files = worker_files.closure_paths(WORKER)
     assert set(modules) <= set(plain.identity['code']) and plain.identity['code'] == with_prior.identity['code']
     assert not {files[module] for module in modules} & set(with_prior.identity['digests'])
@@ -287,7 +287,7 @@ def test_the_robustness_module_is_code_of_every_request_and_a_protocol_adds_no_r
     root = Path(design_root(tmp_path))
     service = Service(str(root))
     plain, robust = service.context(REQUEST), service.context(ROBUST_REQUEST)
-    module = 'compact_eeg.workflows.design_robustness'
+    module = 'eeglayoutlab.workflows.design_robustness'
     path = worker_files.closure_paths(WORKER)[module]
     assert path == 'src/compact_eeg/workflows/design_robustness.py'
     assert path not in plain.identity['digests'] and path not in robust.identity['digests']

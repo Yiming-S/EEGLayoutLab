@@ -6,7 +6,7 @@ of a noise model or data prior (the variants share the signal caches), and for a
 (``eeglayoutlab.core.search.local_radius``), validates the winner, scores it directly from its frozen points and assembles
 the result with its provenance. It reads files and writes none.
 
-The request rules are ``compact_eeg.local_radius_compute``'s, which still gives ``LocalRadiusComputer`` under its
+The request rules are ``eeglayoutlab.workflows.local_radius_compute``'s, which still gives ``LocalRadiusComputer`` under its
 own name.
 """
 from __future__ import annotations
@@ -21,17 +21,17 @@ import time
 import numpy as np
 import scipy
 
-from .. import code_identity
-from ..artifacts import sha256_file
-from eeglayoutlab.core.geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES, RadiusDomain
-from eeglayoutlab.core.metrics.layout_search_metrics import COMPOSITE_WEIGHTS, LayoutSearchMetrics
-from ..local_radius_compute import SEED, check_time_limit, request_rois, search_seed, stop_last, validate_request
-from eeglayoutlab.core.geometry.packing_pilot import build_surface_edge_graph
-from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
-from eeglayoutlab.core.search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,
+from ..adapters import code_identity
+from ..adapters.artifacts import sha256_file
+from ..core.geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES, RadiusDomain
+from ..core.metrics.layout_search_metrics import COMPOSITE_WEIGHTS, LayoutSearchMetrics
+from .local_radius_compute import SEED, check_time_limit, request_rois, search_seed, stop_last, validate_request
+from ..core.geometry.packing_pilot import build_surface_edge_graph
+from ..core.metrics.prototype_localization import evaluate_grid_localization
+from ..core.search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,
                                                    select_radius_center_combinations)
-from eeglayoutlab.core.metrics import noise_models
-from eeglayoutlab.core.geometry.surface import vertex_area_weights
+from ..core.metrics import noise_models
+from ..core.geometry.surface import vertex_area_weights
 
 __all__ = ["LocalRadiusComputer"]
 
@@ -56,7 +56,7 @@ class LocalRadiusComputer:
         bank_sha, geometry_sha = sha256_file(bank_path), sha256_file(geometry_path)
         if bank_sha != pointer["sha256"] or geometry_sha != bank_report["candidate_sha256"]:
             raise ValueError("Forward bank or geometry SHA256 mismatch")
-        from ..surface_admissibility import load_admissibility
+        from ..forward.surface_admissibility import load_admissibility
         eligible, admission = load_admissibility(self.root, geometry_sha)
         with np.load(geometry_path, allow_pickle=False) as g, np.load(bank_path, allow_pickle=False) as h:
             self.vertices, self.faces, self.bank_ids = g["surface_vertices_m"], g["surface_triangles"], g["candidate_vertex_indices"]

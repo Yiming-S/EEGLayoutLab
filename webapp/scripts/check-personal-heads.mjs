@@ -721,7 +721,7 @@ void test('every service message of the personal heads has its English in the ca
   assert.equal(sources.size, Object.keys(catalog).length);
   // The service's modules: every Chinese constant or raised message translates fully (values sampled as 12).
   const files = ['src/eeglayoutlab/jobs/personal_heads.py', 'src/eeglayoutlab/server/personal_heads.py', 'src/eeglayoutlab/server/routes/personal_heads.py',
-    'src/compact_eeg/workflows/personal_head.py'];
+    'src/eeglayoutlab/workflows/personal_head.py'];
   let count = 0;
   for (const file of files) {
     if (!fs.existsSync(path.join(repository, file))) continue;

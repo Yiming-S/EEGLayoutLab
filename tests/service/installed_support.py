@@ -13,7 +13,7 @@
     P/share/eeglayoutlab/root/                          R: real copies (never links) of the files build.sh copies
 
 X.Y is the running interpreter's version, as slice 3 reads the site-packages path from it (3.11 in both tiers). R
-holds ``src/compact_eeg``, the workers of ``src/eeglayoutlab`` and the modules of its science core that they import, ``scripts``, ``configs``, ``examples`` (without ``outputs``), the three ``data`` files, the
+holds the workers of ``src/eeglayoutlab`` and the science modules of that package that they import, ``scripts``, ``configs``, ``examples`` (without ``outputs``), the three ``data`` files, the
 worker inputs of ``webapp/public`` (all of it with ``public=True``) and a built interface at ``webapp/dist/client``:
 a small stand-in, or a copy of ``interface``. Model data is not there; ``data compose`` places it.
 
@@ -22,8 +22,8 @@ A subprocess that sets ``sys.prefix`` and puts P's site-packages first on ``sys.
 ``PYTHONPATH`` and the current directory, but not the ``.pth`` files of this interpreter's site-packages, and an
 editable install (CI's ``pip install -e``, or ``scripts/bootstrap_runtime.py``'s into a managed runtime, which may
 be another checkout's) puts a checkout's ``src`` on ``sys.path`` through one. So the prelude first drops every
-entry that holds ``compact_eeg`` or ``eeglayoutlab``: neither is importable from a checkout there, and
-``compact_eeg`` is in R only, as in 0002. This interpreter's site-packages stays after P's with what is installed in
+entry that holds ``eeglayoutlab``: it is not importable from a checkout there, and the science a worker runs
+is R's copy, as in 0002. This interpreter's site-packages stays after P's with what is installed in
 it: the service extra, and an editable install's ``compact_eeg-V.dist-info``, which ``importlib.metadata`` finds
 only after P's. A regular (not editable) install of the package into this interpreter is not supported: the prelude
 would drop its site-packages.
@@ -55,7 +55,7 @@ VERSION = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['
 DISTRIBUTION = 'compact-eeg'
 
 # build.sh, step 3: the checkout's files at their relative paths.
-ROOT_TREES = ('src/compact_eeg', 'src/eeglayoutlab/workers', 'scripts', 'configs', 'examples')
+ROOT_TREES = ('src/eeglayoutlab/workers', 'scripts', 'configs', 'examples')
 # With the workers, what they import of their package (build.sh): its own file and the modules of the science core
 # that the manifest of the workers' closures names. R/src/eeglayoutlab is importable and holds nothing else.
 ROOT_FILES = tuple(f'src/{path}' for path in worker_closure.root_files(ROOT / 'src'))
@@ -118,7 +118,7 @@ HISTORY = ('==> 2026-11-23 18:12:00 <==\n# cmd: conda create -p P -c conda-forge
 # Entries that hold either package (an editable install's src) go first; then P's site-packages leads.
 PRELUDE = ('import os, sys\nsys.prefix = sys.argv[1]\n'
            "sys.path[:] = [entry for entry in sys.path if not any(os.path.isdir(os.path.join(entry, name))\n"
-           "                                                      for name in ('compact_eeg', 'eeglayoutlab'))]\n"
+           "                                                      for name in ('eeglayoutlab',))]\n"
            'sys.path.insert(0, sys.argv[2])\ndel sys.argv[1:3]\n')
 # The command line's entry point (recipe.yaml: eeglayoutlab = eeglayoutlab.cli.main:main).
 MAIN = 'from eeglayoutlab.cli.main import main\nsys.exit(main(sys.argv[1:]))\n'
@@ -239,7 +239,7 @@ def fake_prefix(path: Path, *, version: str = VERSION, public: Union[bool, Seque
     """
     prefix = FakePrefix(path, version)
     site = prefix.site
-    # The package, without compact_eeg, and its distribution's metadata.
+    # The package and its distribution's metadata (the distribution keeps its name until 1.0).
     _copy_package(ROOT / 'src/eeglayoutlab', site / 'eeglayoutlab', 'eeglayoutlab')
     dist_info = site / f'compact_eeg-{version}.dist-info'
     dist_info.mkdir()

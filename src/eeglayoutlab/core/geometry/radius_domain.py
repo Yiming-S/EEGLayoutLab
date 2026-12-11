@@ -8,7 +8,7 @@ fit beside the electrodes placed; ``_patch_pool_feasible`` and ``_patch_union_lo
 search's constructions.
 
 Geometry only: no scoring engine, no search state and no random numbers. The search and its constructions
-(``eeglayoutlab.core.search.local_radius``) call these, and ``compact_eeg.local_radius_compute`` still gives the public
+(``eeglayoutlab.core.search.local_radius``) call these, and ``eeglayoutlab.workflows.local_radius_compute`` still gives the public
 names here (``__all__``) under its own name.
 """
 from __future__ import annotations

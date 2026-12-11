@@ -21,8 +21,8 @@ from eeglayoutlab.core.metrics import noise_models
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.core.metrics.metrics import helmert_contrast
 from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
-from compact_eeg.workflows import data_prior
-from compact_eeg.workflows import design_evaluation as de
+from eeglayoutlab.workflows import data_prior
+from eeglayoutlab.workflows import design_evaluation as de
 
 N, G = 4096, 256
 SPATIAL = {"kind": "spatial", "rho": .5, "length_mm": 20}
@@ -342,9 +342,9 @@ def test_direct_fem_for_k_holds_the_native_lock_and_publishes_nothing(bank, tmp_
         calls.append(options)
         return bank["field"](xyz), xyz, 0., {"head_hashes": {}}
     refused = AssertionError("K layouts must not open the reception forward session")
-    with patch("compact_eeg.workflows.scalp_node_table.available", return_value=False), \
+    with patch("eeglayoutlab.forward.scalp_node_table.available", return_value=False), \
          patch.object(de, "native_field", side_effect=native_field), \
-         patch("compact_eeg.workflows.reception_forward_provider.design_forward_session", side_effect=refused):
+         patch("eeglayoutlab.forward.reception_forward_provider.design_forward_session", side_effect=refused):
         result = evaluate(bank, request(points, labels_for(10)), root=tmp_path)
     # The request's minimum spacing (plan 0005 slice 9) reaches the solve's projection: 4 mm by default.
     assert calls == [{"spacing_mm": 4}] and result["forward_mode"] == "direct_fem"
@@ -354,9 +354,9 @@ def test_direct_fem_for_k_holds_the_native_lock_and_publishes_nothing(bank, tmp_
         assert len(xyz) == 64
         yield "publisher"
     points = d["candidate_xyz_mm"][layout(bank, 64, seed=5)] + [0, 0, 1.]
-    with patch("compact_eeg.workflows.scalp_node_table.available", return_value=False), \
+    with patch("eeglayoutlab.forward.scalp_node_table.available", return_value=False), \
          patch.object(de, "native_field", side_effect=native_field), \
-         patch("compact_eeg.workflows.reception_forward_provider.design_forward_session", side_effect=session):
+         patch("eeglayoutlab.forward.reception_forward_provider.design_forward_session", side_effect=session):
         evaluate(bank, request(points, labels_for(64)), root=tmp_path)
     assert calls[-1] == {"reception_publisher": "publisher", "spacing_mm": 4}
 

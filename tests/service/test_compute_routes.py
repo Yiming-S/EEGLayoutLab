@@ -1165,7 +1165,7 @@ def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_reco
         assert list(identity['code']) == list(editor_files)
         assert identity['code'] == {module: hashlib.sha256((root / path).read_bytes()).hexdigest()
                                     for module, path in editor_files.items()}
-        assert editor_files['compact_eeg.workflows.electrode_editor'] == EDITOR_CODE
+        assert editor_files['eeglayoutlab.workflows.electrode_editor'] == EDITOR_CODE
         assert not set(editor_files.values()) & set(identity['digests'])
         listed = records()
         assert set(listed) == {key, stored_keys['stored-evaluate']}

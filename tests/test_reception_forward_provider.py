@@ -9,8 +9,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg import code_identity
-from compact_eeg.workflows import reception_forward_provider as provider
+from eeglayoutlab.adapters import code_identity
+from eeglayoutlab.forward import reception_forward_provider as provider
 import worker_files
 
 # The code of a native forward field (phase 4 plan, slice 5): the import closure of the design worker, by module name.
@@ -445,15 +445,15 @@ def test_the_code_of_a_native_field_is_the_design_workers_closure(frozen):
     code = provider._code_identities(root)
     assert code == code_identity.digests(root, DESIGN_WORKER) and list(code) == list(files) == sorted(files)
     assert all(code[module] == provider.sha256_file(root / path) for module, path in files.items())
-    assert {"compact_eeg.workflows", "compact_eeg.workflows.paths", "compact_eeg.workflows.reception_forward_provider",
-            "compact_eeg.workflows.design_evaluation", "compact_eeg.workflows.head_model",
-            "compact_eeg.workflows.shared_native_forward", "eeglayoutlab.workers.design_evaluation",
-            "compact_eeg.cortical_fem", "compact_eeg.surface_admissibility", "compact_eeg.artifacts",
-            "compact_eeg.forward_pilot"} <= set(code)
+    assert {"compact_eeg.workflows", "eeglayoutlab.adapters.paths", "eeglayoutlab.forward.reception_forward_provider",
+            "eeglayoutlab.workflows.design_evaluation", "eeglayoutlab.forward.head_model",
+            "eeglayoutlab.forward.shared_native_forward", "eeglayoutlab.workers.design_evaluation",
+            "eeglayoutlab.forward.cortical_fem", "eeglayoutlab.forward.surface_admissibility", "eeglayoutlab.adapters.artifacts",
+            "eeglayoutlab.forward.forward_pilot"} <= set(code)
     assert not hasattr(provider, "CODE_PATHS") and not any("/" in name for name in code)
     record, _, _ = shared_fields(frozen)
-    outside = worker_files.closure_paths()["compact_eeg.workflows.source_reception"]
-    assert "compact_eeg.workflows.source_reception" not in files
+    outside = worker_files.closure_paths()["eeglayoutlab.workflows.source_reception"]
+    assert "eeglayoutlab.workflows.source_reception" not in files
     for relative in (outside, "scripts/inspect_ernie_cortical_forward.py"):
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
         (root / relative).write_bytes(b"# changed, and in no closure of the design worker\n")
@@ -468,7 +468,7 @@ def test_the_code_of_a_native_field_is_the_design_workers_closure(frozen):
     # A module of the closure without its file, and a root whose manifest does not name the worker, fail: the
     # provider never computes or reads a field whose code it cannot name. A missing file is refused as the list of
     # before refused it: a ValueError, not a request to compute.
-    (root / files["compact_eeg.forward_pilot"]).unlink()
+    (root / files["eeglayoutlab.forward.forward_pilot"]).unlink()
     with pytest.raises(ValueError, match="Native forward code must be existing files inside the repository") as missing:
         provider.load_reception_forward(root, record)
     assert not isinstance(missing.value, provider.ForwardComputationRequired)
@@ -546,8 +546,9 @@ def test_different_field_for_same_shared_identity_is_rejected(frozen):
 def test_design_preparation_retains_both_original_projection_paths(frozen, monkeypatch, preparation_failure):
     """Two fresh legacy calls must equal one prepared design call, including ULP shifts."""
     from types import SimpleNamespace
-    from compact_eeg import cortical_fem
-    from compact_eeg.workflows import design_evaluation, head_model
+    from eeglayoutlab.forward import cortical_fem
+    from eeglayoutlab.workflows import design_evaluation
+    from eeglayoutlab.forward import head_model
     data = {"reference_xyz_mm": frozen["ref"], "reference_leadfield_v_per_am": frozen["hb"],
         "_surface_faces": np.array([[0, 1, 2]]), "_surface_vertices_mm": frozen["xyz"],
         "_eligible_surface": np.ones(80, dtype=bool)}

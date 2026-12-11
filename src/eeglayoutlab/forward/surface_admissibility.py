@@ -2,7 +2,7 @@
 from pathlib import Path
 import json
 import numpy as np
-from .artifacts import sha256_file
+from ..adapters.artifacts import sha256_file
 
 POINTER = "results/v2/current_surface_admissibility.json"
 

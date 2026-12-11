@@ -29,11 +29,11 @@ from scipy.linalg import cho_factor, cho_solve
 from scipy.spatial import cKDTree
 from scipy.spatial.distance import pdist
 from threadpoolctl import threadpool_limits
-from eeglayoutlab.core.metrics.metrics import helmert_contrast, weighted_lower_cvar
-from eeglayoutlab.core.metrics.noise_models import REFERENCE_NOISE_RATIO, REFERENCE_SNR_DB
-from .head_package import DICTIONARY_COUNT, GENERATION_COUNT
-from eeglayoutlab.core.metrics.inverse_pilot import fixed_normal_scan, error_summary
-from eeglayoutlab.core.metrics.prototype_localization import _layout_noise_generator
+from ..core.metrics.metrics import helmert_contrast, weighted_lower_cvar
+from ..core.metrics.noise_models import REFERENCE_NOISE_RATIO, REFERENCE_SNR_DB
+from ..forward.head_package import DICTIONARY_COUNT, GENERATION_COUNT
+from ..core.metrics.inverse_pilot import fixed_normal_scan, error_summary
+from ..core.metrics.prototype_localization import _layout_noise_generator
 
 SCHEMA = 'electrode-editor/1'
 MIN_PARENT_ELECTRODES = 8  # plan 0005 slice 7: parents of 8 to 64 electrodes

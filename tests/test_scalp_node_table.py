@@ -11,8 +11,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg.cortical_fem import balanced_sampling_rhs, point_sampling_matrix
-from compact_eeg.workflows import scalp_node_table as table
+from eeglayoutlab.forward.cortical_fem import balanced_sampling_rhs, point_sampling_matrix
+from eeglayoutlab.forward import scalp_node_table as table
 
 FROZEN = {"bank_sha256": "b" * 64, "candidate_geometry_sha256": "c" * 64, "source_inputs_sha256": "s" * 64,
           "head_hashes": {"mesh": "m" * 64}, "surface_admissibility_sha256": "a" * 64,
@@ -91,7 +91,7 @@ def test_real_bank_candidates_and_reference_stay_inside_the_table_vertices():
     if not (ROOT / "results/v2/current_multiregion_bank.json").is_file():
         pytest.skip("real bank not restored; tests/test_conductivity_scenarios.py covers the rule synthetically")
     pytest.importorskip("cortech")
-    from compact_eeg.workflows import design_evaluation as de
+    from eeglayoutlab.workflows import design_evaluation as de
     data, _pointer, _report = de.load_bank(ROOT)
     vertices, faces = data["_surface_vertices_mm"], data["_surface_faces"]
     covered = table.table_vertices(data["_eligible_surface"], faces, data["_candidate_vertex_indices"], data["_allowed_bank"])
@@ -422,7 +422,7 @@ class FakeNativeModel:
 
 def test_reciprocal_builds_do_not_depend_on_jobs_or_block_size(tmp_path, monkeypatch, capsys):
     import build_scalp_node_table as builder
-    from compact_eeg.workflows import reception_forward_provider as provider
+    from eeglayoutlab.forward import reception_forward_provider as provider
     rng = np.random.default_rng(17)
     node_rows = np.r_[np.sort(rng.choice(np.r_[0:4, 5:30], 19, replace=False)), 4]  # the gauge node is a table node too
     vertices = np.arange(len(node_rows))

@@ -1,4 +1,4 @@
-"""The search on another head (plan 0005 slice 15, ``compact_eeg.workflows.head_search``).
+"""The search on another head (plan 0005 slice 15, ``eeglayoutlab.workflows.head_search``).
 
 The first tests run anywhere. The native ones read the QA scratch root's published Ernie bank and the ixi002 and
 ixi035 packages and tables (read-only; never the checkout's results) and are skipped without them: the K8 AL+AR 35 mm
@@ -25,11 +25,11 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg import code_identity  # noqa: E402
-from compact_eeg.workflows import head_package as hp  # noqa: E402
+from eeglayoutlab.adapters import code_identity  # noqa: E402
+from eeglayoutlab.forward import head_package as hp  # noqa: E402
 from eeglayoutlab.jobs import launch  # noqa: E402
-from compact_eeg.workflows import head_search as hs  # noqa: E402
-from compact_eeg.workflows import personal_head as ph  # noqa: E402
+from eeglayoutlab.workflows import head_search as hs  # noqa: E402
+from eeglayoutlab.workflows import personal_head as ph  # noqa: E402
 
 SCRATCH = ROOT / "artifacts/qa-k-channel-2026-11-28"  # the QA scratch root of plan 0005 (never the checkout's results)
 K8 = {"region_count": 2, "radius_mm": 35, "mode": "preset", "mask_codes": ["AL", "AR"], "electrode_count": 8}
@@ -39,7 +39,7 @@ GIB = 1 << 30
 # radius worker's modules it holds what only a head search imports, ``personal_head`` among it for every head (its
 # import is inside a function: the closure follows it whether the head is read from a personal folder or not).
 HEAD_WORKER = "run_head_radius_compute"
-HEAD_ONLY = {"compact_eeg.workflows.head_search", "compact_eeg.workflows.personal_head",
+HEAD_ONLY = {"eeglayoutlab.workflows.head_search", "eeglayoutlab.workflows.personal_head",
              "eeglayoutlab.workers.run_head_radius_compute"}
 NATIVE = pytest.mark.skipif(
     not all((SCRATCH / "results/v2/heads" / head / "table.json").is_file() for head in ("ixi002", "ixi035")),
@@ -166,7 +166,7 @@ def test_worker_hands_the_time_limit_to_the_search_and_not_to_the_request(monkey
 
 @pytest.mark.parametrize("limit", [None, 30, 900])
 def test_the_head_computer_hands_the_time_limit_to_the_radius_search(monkeypatch, limit):
-    from compact_eeg import local_radius_compute as lrc
+    from eeglayoutlab.workflows import local_radius_compute as lrc
     seen = {}
 
     class Stop(Exception):
@@ -201,7 +201,7 @@ def search(machine, request):
 @pytest.fixture(scope="module")
 def ixi002_k8():
     """The K8 AL+AR 35 mm search on ixi002 and what the checks need of its computer, which is then freed."""
-    from compact_eeg.local_radius_compute import validate_request
+    from eeglayoutlab.workflows.local_radius_compute import validate_request
     captured = {}
     real = hs.spacing_cover
 
@@ -209,7 +209,7 @@ def ixi002_k8():
         captured["cover"] = tuple(np.array(value, copy=True) if isinstance(value, np.ndarray) else value
                                   for value in args)
         return real(*args)
-    from compact_eeg.workflows import radius_search as rs
+    from eeglayoutlab.workflows import radius_search as rs
     engines, members = [], []
     real_engine, real_member = hs.LayoutSearchMetrics, np.lib.npyio.NpzFile.__getitem__
 
@@ -275,8 +275,8 @@ def test_k8_search_on_ixi002_keeps_ernie_coordinates_and_the_prototype_scores(ix
     assert list(code) == list(code_identity.modules(ROOT, HEAD_WORKER))
     radius = set(code_identity.modules(ROOT, "run_local_radius_compute"))
     assert set(code) - radius == HEAD_ONLY and radius - set(code) == {"eeglayoutlab.workers.run_local_radius_compute"}
-    assert {"compact_eeg.workflows.head_package", "compact_eeg.workflows.scalp_node_table",
-            "compact_eeg.forward_pilot", "compact_eeg.workflows"} <= set(code)
+    assert {"eeglayoutlab.forward.head_package", "eeglayoutlab.forward.scalp_node_table",
+            "eeglayoutlab.forward.forward_pilot", "compact_eeg.workflows"} <= set(code)
     assert not any("/" in name or name.endswith(".py") for name in code)
     text = json.dumps(head)
     assert str(SCRATCH) not in text and str(ROOT) not in text and '"/' not in text
@@ -321,7 +321,7 @@ def test_diagnostics_hold_ernie_bank_indices_and_the_provenance_names_the_head(i
 @NATIVE
 def test_reevaluation_on_ixi002_gives_the_search_fields(ixi002_k8):
     from threadpoolctl import threadpool_limits
-    from compact_eeg.workflows import design_evaluation as de
+    from eeglayoutlab.workflows import design_evaluation as de
     result = ixi002_k8["result"]
     layout = result["layout"]
     design = {"schema": "eeg-electrode-design/1", "coordinate_system": "ernie_native_mm", "unit": "mm",

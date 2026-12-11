@@ -11,7 +11,7 @@ from unittest.mock import patch
 import numpy as np
 from numpy.testing import assert_array_equal, assert_allclose
 
-from compact_eeg.workflows import source_roi as workflow_roi  # where the atlas of a root is, and its reading
+from eeglayoutlab.adapters import source_roi as workflow_roi  # where the atlas of a root is, and its reading
 from eeglayoutlab.core.simulation import source_reception_v2 as sr  # the calculation
 
 ROOT = Path(__file__).resolve().parents[1]

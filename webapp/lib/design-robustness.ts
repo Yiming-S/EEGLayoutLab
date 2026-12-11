@@ -1,5 +1,5 @@
 /**
- * Session-robustness results of a coordinate evaluation (see src/compact_eeg/workflows/design_robustness.py). Every
+ * Session-robustness results of a coordinate evaluation (see src/eeglayoutlab/workflows/design_robustness.py). Every
  * value is field retention relative to the unperturbed standard64 reference at 20 dB, like `field_relative`.
  *
  * - `standard/1`, 64-point designs: each electrode removed in turn, 2, 4 and 8 removed at random, unequal noise and

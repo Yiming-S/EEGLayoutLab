@@ -14,7 +14,8 @@ interpreter, one thread):
 import json, sys
 from pathlib import Path
 import numpy as np
-from compact_eeg.workflows import data_prior as dp, eeg_recording as er
+from eeglayoutlab.workflows import data_prior as dp
+from eeglayoutlab.adapters.formats import eeg_recording as er
 
 root, out = Path(sys.argv[1]), Path(sys.argv[2])
 positions = json.loads((root / er.MAPPING_PATH).read_text())['labels']['positions_mm']

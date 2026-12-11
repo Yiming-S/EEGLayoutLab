@@ -41,10 +41,10 @@ from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
-from compact_eeg.artifacts import sha256_file
-from compact_eeg.local_radius_compute import FREE_ROIS, MASK_ROIS
-from eeglayoutlab.core.geometry.packing_pilot import build_surface_edge_graph
-from compact_eeg.surface_admissibility import load_admissibility
+from ..adapters.artifacts import sha256_file
+from .local_radius_compute import FREE_ROIS, MASK_ROIS
+from ..core.geometry.packing_pilot import build_surface_edge_graph
+from ..forward.surface_admissibility import load_admissibility
 
 SCHEMA = 'eeglayoutlab-radius-capacity/1'
 BANK_POINTER = 'results/v2/current_multiregion_bank.json'

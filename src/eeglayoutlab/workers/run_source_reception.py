@@ -14,7 +14,7 @@ for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECL
 sys.dont_write_bytecode = True
 
 from threadpoolctl import threadpool_limits
-from compact_eeg.workflows.source_reception import run_experiment
+from eeglayoutlab.workflows.source_reception import run_experiment
 
 
 def emit(**data):

@@ -3,8 +3,8 @@ import json
 import re
 from pathlib import Path
 import numpy as np
-from compact_eeg.artifacts import sha256_file
-from .paths import PROJECT_ROOT
+from ..adapters.artifacts import sha256_file
+from ..adapters.paths import PROJECT_ROOT
 
 SCENARIO_CONFIG = "configs/conductivity_scenarios.json"
 SCENARIO_NAME = re.compile(r"^[a-z0-9]+(?:[_.][a-z0-9]+)*$")

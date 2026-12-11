@@ -5,7 +5,7 @@ The radius search stops at a fixed work budget; the run's wall-clock limit, ``ti
 request. Checked here:
 
 - the option's values and the ``radius-submission`` format (``schemas.radius_search``), equal to the compute side's
-  constants (``compact_eeg.local_radius_compute``);
+  constants (``eeglayoutlab.workflows.local_radius_compute``);
 - ``RadiusJobs`` (driven through ``radius_support.FakeChild`` and ``test_serve_worker.FakeServeChild``): the adapter
   splits the option off and the key is the one without it; the worker's input carries it only when it is not the
   default; the timeout of a one-shot worker and of the warm worker's request grows by the excess over 135 s;
@@ -118,7 +118,7 @@ def test_the_request_format_refuses_the_member_and_the_submission_format_keeps_i
 
 
 def test_the_service_and_the_compute_side_share_the_constants():
-    compute = pytest.importorskip('compact_eeg.local_radius_compute')
+    compute = pytest.importorskip('eeglayoutlab.workflows.local_radius_compute')
     assert compute.TIME_LIMIT_SECONDS == TIME_LIMIT_SECONDS == 135
     assert tuple(compute.TIME_LIMIT_RANGE_SECONDS) == tuple(TIME_LIMIT_RANGE_SECONDS) == (30, 900)
     assert compute.TIME_LIMIT_MEMBER == TIME_LIMIT_MEMBER

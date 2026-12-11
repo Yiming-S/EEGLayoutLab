@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from compact_eeg.local_radius_compute import validate_request as validate_radius
-from compact_eeg.workflows.design_evaluation import validate_request as validate_design
+from eeglayoutlab.workflows.local_radius_compute import validate_request as validate_radius
+from eeglayoutlab.workflows.design_evaluation import validate_request as validate_design
 from eeglayoutlab.core.simulation.source_reception import validate_request as validate_source
 from eeglayoutlab.core.simulation.source_reception_v2 import validate_request as validate_source_v2
 

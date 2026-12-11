@@ -3,7 +3,7 @@
 
 Plan 0005 slice 9: for each region site, radius cap and spacing, the number of electrodes one region can hold, from
 below (the search's maximin construction) and from above (a clique cover and a linear relaxation); see
-src/compact_eeg/workflows/radius_capacity.py. It reads the candidate bank and surface admission of --root and
+src/eeglayoutlab/workflows/radius_capacity.py. It reads the candidate bank and surface admission of --root and
 writes no file there; the table names the digests of their two pointer files, and the service ignores it once
 they change. About a minute on one core.
 
@@ -24,7 +24,7 @@ for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECL
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOURCE_ROOT / "src"))
 
-from compact_eeg.workflows import radius_capacity as rc  # noqa: E402
+from eeglayoutlab.workflows import radius_capacity as rc  # noqa: E402
 
 
 def main(argv=None):

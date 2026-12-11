@@ -137,7 +137,7 @@ def parent_layout(parent: Any) -> dict:
     parent's ``id``, ``dataset_id`` and ``region_count``, its minimum spacing (``parent_spacing_mm``), its layout's
     points, region labels, region patches and reference (``PARENT_LAYOUT_MEMBERS``) and the provenance members that
     pin a strict-area report, the region geometry and the surface admission (``PARENT_PROVENANCE_MEMBERS``), in this
-    order. These are what the worker reads of the parent (``compact_eeg.workflows.electrode_editor``) besides its
+    order. These are what the worker reads of the parent (``eeglayoutlab.workflows.electrode_editor``) besides its
     label and the report's location; a member the worker comes to read must be added here. Members a record lacks
     are left out, so any JSON value (a partial echo, ``null``) has a projection."""
     layout, provenance = _opt(parent, 'layout'), _opt(parent, 'provenance')

@@ -407,7 +407,7 @@ void test('every service message and interface text of a head search has its Eng
   assert.equal(sources.size, Object.keys(catalog).length);
   assert.equal(translateText('草稿头模无效', 'en'), 'Invalid draft head model');
   // The service's head-search modules: every Chinese constant or raised message translates fully (values sampled as 12).
-  const files = ['src/eeglayoutlab/jobs/head_search.py', 'src/compact_eeg/workflows/head_search.py', 'src/eeglayoutlab/schemas/radius_search.py'];
+  const files = ['src/eeglayoutlab/jobs/head_search.py', 'src/eeglayoutlab/workflows/head_search.py', 'src/eeglayoutlab/schemas/radius_search.py'];
   for (const file of files) {
     if (!fs.existsSync(path.join(repository, file))) continue;
     for (const message of pythonMessages(file)) assert.doesNotMatch(translateText(message, 'en'), CHINESE, `${file}: ${message}`);

@@ -10,7 +10,7 @@ from scipy.signal import sosfilt, sosfilt_zi
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from compact_eeg.workflows import eeg_recording as er
+from eeglayoutlab.adapters.formats import eeg_recording as er
 
 LABELS = ['Fp1', 'Fp2', 'F3', 'F4', 'C3', 'C4', 'P3', 'P4', 'O1', 'O2', 'Fz', 'Cz', 'Pz', 'T7', 'T8']
 RATE = 250

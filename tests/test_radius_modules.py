@@ -1,8 +1,8 @@
 """Where the parts of a radius search live, and that their old home still gives their public names.
 
 ``eeglayoutlab.core.geometry.radius_domain`` is the domain and the spacing rules; ``eeglayoutlab.core.search.local_radius`` the
-search with its version, budget, centre selection and constructions; ``compact_eeg.workflows.radius_search`` a
-request's inputs, scoring engines and result (``LocalRadiusComputer``); ``compact_eeg.local_radius_compute`` keeps
+search with its version, budget, centre selection and constructions; ``eeglayoutlab.workflows.radius_search`` a
+request's inputs, scoring engines and result (``LocalRadiusComputer``); ``eeglayoutlab.workflows.local_radius_compute`` keeps
 the request rules and gives the public names of the others as the same objects. A name has one definition. The
 helpers a module keeps to itself are not given by the old home, so a test that replaces one names the module that
 runs it and a stale replacement fails instead of doing nothing. The numbers are checked elsewhere:
@@ -19,10 +19,10 @@ import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC))
-import compact_eeg.local_radius_compute as lrc  # noqa: E402
+import eeglayoutlab.workflows.local_radius_compute as lrc  # noqa: E402
 from eeglayoutlab.core.geometry import radius_domain  # noqa: E402
 from eeglayoutlab.core.search import local_radius  # noqa: E402
-from compact_eeg.workflows import radius_search  # noqa: E402
+from eeglayoutlab.workflows import radius_search  # noqa: E402
 
 DOMAIN_PUBLIC = ("MIN_ADAPTIVE_REGION_ELECTRODES", "RadiusDomain", "JointSpacing", "spacing_neighbours")
 DOMAIN_PRIVATE = ("_integer_vector", "_eligible_pool_by_spacing", "_patch_pool_feasible", "_patch_union_lookup")
@@ -62,7 +62,7 @@ def test_the_old_home_gives_the_public_names_as_the_same_objects_and_no_private_
         assert not hasattr(lrc, name), name
     with pytest.MonkeyPatch.context() as patch, pytest.raises(AttributeError):
         patch.setattr(lrc, "_exact_construction", None)
-    from compact_eeg.local_radius_compute import LocalRadiusComputer, RadiusDomain  # the old imports
+    from eeglayoutlab.workflows.local_radius_compute import LocalRadiusComputer, RadiusDomain  # the old imports
     assert LocalRadiusComputer is radius_search.LocalRadiusComputer and RadiusDomain is radius_domain.RadiusDomain
     assert set(lrc.__all__) <= set(dir(lrc)) | {"LocalRadiusComputer"}
     with pytest.raises(AttributeError, match="has no attribute 'no_such_name'"):
@@ -106,15 +106,15 @@ def test_the_domain_is_geometry_only_and_the_search_does_not_import_the_workflow
             "eeglayoutlab.core.metrics.layout_search_metrics"} <= workflow
 
 
-@pytest.mark.parametrize("first,second", [("compact_eeg.workflows.radius_search", "compact_eeg.local_radius_compute"),
-                                          ("compact_eeg.local_radius_compute", "compact_eeg.workflows.radius_search"),
-                                          ("compact_eeg.workflows.head_search", "compact_eeg.local_radius_compute"),
-                                          ("eeglayoutlab.core.search.local_radius", "compact_eeg.workflows.radius_search")])
+@pytest.mark.parametrize("first,second", [("eeglayoutlab.workflows.radius_search", "eeglayoutlab.workflows.local_radius_compute"),
+                                          ("eeglayoutlab.workflows.local_radius_compute", "eeglayoutlab.workflows.radius_search"),
+                                          ("eeglayoutlab.workflows.head_search", "eeglayoutlab.workflows.local_radius_compute"),
+                                          ("eeglayoutlab.core.search.local_radius", "eeglayoutlab.workflows.radius_search")])
 def test_the_modules_import_in_either_order(first, second):
     program = (f"import {first}, {second}\n"
-               "import compact_eeg.local_radius_compute as lrc, compact_eeg.workflows.radius_search as rs\n"
+               "import eeglayoutlab.workflows.local_radius_compute as lrc, eeglayoutlab.workflows.radius_search as rs\n"
                "assert lrc.LocalRadiusComputer is rs.LocalRadiusComputer\n"
-               "from compact_eeg.local_radius_compute import LocalRadiusComputer\n"
+               "from eeglayoutlab.workflows.local_radius_compute import LocalRadiusComputer\n"
                "print('ok')\n")
     done = subprocess.run([sys.executable, "-c", program], env={"PYTHONPATH": str(SRC), "PATH": ""}, capture_output=True,
                           text=True)

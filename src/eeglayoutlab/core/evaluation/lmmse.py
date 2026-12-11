@@ -5,7 +5,7 @@ contrasts of the 64-row standard64 target. The estimator is frozen on a nominal 
 other observations (``fixed_estimator_retention``: a displaced or perturbed layout) or another head
 (``mismatch_field_retention``). The functions take arrays and return numbers: no file, no thread limit and no
 process state, so the module imports without the design worker's settings
-(``compact_eeg.workflows.design_evaluation`` assembles the fields and calls them).
+(``eeglayoutlab.workflows.design_evaluation`` assembles the fields and calls them).
 """
 from __future__ import annotations
 

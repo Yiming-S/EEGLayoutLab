@@ -100,7 +100,7 @@ def inspect(prefix, native=False):
                 module = importlib.import_module(name)
                 if not Path(module.__file__).resolve().is_relative_to(prefix):
                     raise ValueError("Native import is outside this runtime: " + name)
-            from compact_eeg.workflows.reception_forward_provider import _native_runtime_identity
+            from eeglayoutlab.forward.reception_forward_provider import _native_runtime_identity
             identity = _native_runtime_identity()
             report["native_audit"] = {"schema": identity["schema"], "packages": list(identity["packages"]),
                 "conda_records": len(identity["conda_records"]), "native_libraries": len(identity["native_libraries"])}
