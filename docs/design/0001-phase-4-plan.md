@@ -304,6 +304,23 @@ A personal head is not a case of the second bullet above: its worker imports the
 - 0003 section 1: per worker, `{module name: sha256}` of the modules of this project that its entry imports, computed at build time into a manifest shipped with the package; a test compares the manifest with the computed closure.
 - The hand-kept lists, `identity_inputs.json`, the paths the package hashes of itself and the first-form closure test leave. `PREVIOUS_SEARCH` leaves with them (0003 decision 4: no reuse of 0.x results).
 
+**How slice 5 is done** (written before the work, 2026-12-11; the result follows it).
+
+What exists: every identity holds one mapping of root-relative paths to digests in which code files and data files are mixed, in the order the Node host gave them (`digests` of a coordinate evaluation, `code` of a radius search and of reception v2). The paths come from fourteen hand-kept lists in `jobs/identity.py`, `jobs/radius.py`, `jobs/reception.py` and `jobs/head_search.py`, and the workers of the radius family keep lists of their own, whose digests they write into a result's `provenance.code_sha256` and the service compares with its identity.
+
+Decisions:
+
+1. **The closure is the whole static one.** For a worker, every module of `eeglayoutlab` and `compact_eeg` that an import statement reaches from its entry, at module level or inside a function, with the packages above each module. No gate for a request option and no list of imports that "never run": both are hand-kept knowledge. A radius key therefore also changes when a module only the data-prior fit runs is edited. The splits of slices 6 and 7 make the closures finer; nothing by hand does.
+2. **Where it is computed and kept.** `eeglayoutlab/workers/closure.py` (standard library only, so a worker may import it) reads the sources and gives the closure; `eeglayoutlab/workers/closures.json` records it for every worker. `python -m eeglayoutlab.workers.closure --write` makes the file and `--check` compares, and a test does the same, so a stale manifest fails. The service and the workers read the manifest and hash the files; neither parses sources at run time.
+3. **Which files are hashed.** The modules under `R/src`, which is what a worker imports (slice 3): the name in the identity is the module's, the bytes are `R/src/<path>`.
+4. **The shape of an identity.** The code is one member, `code: {module name: sha256}`, sorted by name; the data files keep their paths and their mapping, in their order, without the code rows that were among them. A radius identity gains `inputs` for the three files that were in its `code` and are not code (the search configuration and the two pointers). The schema names stay until slice 14 (rule 5).
+5. **What is in no closure leaves the identity.** `scripts/inspect_ernie_cortical_forward.py`, which no worker imports; the editor's two extra members (`editor_sha256`, `editor_implementation_sha256`), which its closure covers. Reception v2 hashes the closures of its worker and of the runtime inspector whose output it holds.
+6. **The workers' own lists.** A radius-family worker takes its closure's digests from its entry and writes them as `provenance.code_sha256`, by module name; the service's check that they are the identity's stays. The other workers' code digests in a result (a single file's, or a short list's) become the closure's too. The native forward cache is keyed by the design worker's closure.
+7. **The comparisons with the Node host.** Its lists and the shape of its identities live in the tests (`key_parity_support`), and `frozen_node_rules` puts them in place of the service's builders, as it does for the rules that departed before. The service keeps no list.
+8. **`PREVIOUS_SEARCH` leaves** with everything that reads it: a lookup reads the record of the current key or computes.
+
+Order: the closure and its manifest first (nothing else changes); then the removal of `PREVIOUS_SEARCH`; then the identities and the workers' lists. Each part passes the gate and is committed; the review is of the whole slice.
+
 ### Slices 6 and 7 — the move
 
 - By what a module does (0003 section 6, "Where the modules go"): metrics, noise, scoring and the LMMSE kernels to `core/metrics` and `core/evaluation`; surfaces, packing, domains to `core/geometry`; the search to `core/search`; the pure parts of the reception simulation to `core/simulation`; the use cases to `workflows`; bank, scalp-node table, head packages, the forward caches and FEM to `forward`; recordings to `adapters` and `core/recordings`.
