@@ -353,6 +353,31 @@ Order: the closure and its manifest first (nothing else changes); then the remov
 - Modules that mix kinds (`design_evaluation`, `source_reception*`, `head_package`, `data_prior`) are split at their functions, as the fMRI prior and the coordinates were.
 - The ten old homes in `eeglayoutlab/core` leave in slice 7. There is no `compact_eeg` package afterwards (decision F9).
 
+**How slice 6 is done** (written before the work, 2026-12-11; the result follows it).
+
+What exists: `compact_eeg` has 23 modules outside `workflows/`. Sixteen of them take arrays and return arrays and import only one another; none reads a file in what a worker calls (`layout_search_metrics` ends in a benchmark command that loads two). The other seven read or write (`artifacts`, `code_identity`, `protocol`, `surface_admissibility`), run the solver (`cortical_fem`), write a field (`forward_pilot`) or hold the rules of a request (`local_radius_compute`), and go in slice 7 with `workflows/`. Of the reception simulation, `source_reception`, `source_reception_v2` and `source_roi` each hold a calculation and the reading of its inputs in one module.
+
+Decisions:
+
+1. **A module keeps its file name.** The slice moves; it renames nothing but the package. A name that tells of an early stage (`packing_pilot`, `prototype_metrics`, `fixed64_geometry`) stays, because a new name is a judgement of its own and costs no more later than now: a key holds a module's bytes, so any release that edits a module changes the keys that hold it, renamed or not.
+2. **Where the sixteen go.**
+
+   | `compact_eeg` | `eeglayoutlab.core` |
+   | --- | --- |
+   | `metrics`, `noise_models`, `scoring`, `layout_search_metrics`, `prototype_metrics`, `prototype_localization`, `inverse_pilot` | `metrics/`, under the same names |
+   | `evaluation/lmmse` | `evaluation/lmmse` |
+   | `surface`, `packing_pilot`, `fixed64_geometry`, `multiregion_geometry`, `geometry/radius_domain` | `geometry/`, beside the electrode and head geometry that is there |
+   | `search/local_radius`, `multiregion_search`, `area_budget_study` | `search/` |
+
+   `area_budget_study` is a search with its domain, and the radius domain imports it; that import stays as it is, from `core.geometry` into `core.search`.
+3. **The reception simulation is split at its functions.** What computes from arrays goes to `core/simulation/` under the module's name (`source_reception`, `source_reception_v2`, `source_roi`); what reads the inputs of a root, names the code and runs a request stays in `compact_eeg/workflows` until slice 7 and imports the calculation. Every top-level statement of the three modules is in one of the two files, unchanged.
+4. **No name is left behind.** `compact_eeg` keeps no module that passes an import on: every import in the package, the workers, the scripts, the tests and the documents names the new module. The tests that replace a function of a module name the module where the function now is.
+5. **The moved modules import nothing outside `eeglayoutlab.core`**: no `compact_eeg`, no task system, no reader. A test holds that for each of them.
+6. **The installed root.** A worker imports from `R/src` (slice 3), so the installed root holds, of `eeglayoutlab`, the package's own file, the workers and every module of `core` that a closure names, and nothing else of the service. The recipe copies what the manifest lists; its test compares.
+7. **Same numbers.** No function body changes: the request suite, the examples and the prior fit give the recorded numbers bit for bit, and every key is another.
+
+Order: the sixteen modules (one commit); the reception simulation (one commit); the review is of the whole slice.
+
 ### Slice 8 — the internal types
 
 - Only where a value crosses from a use case into the core or back and its meaning is carried by position or by a dictionary key today: the layout with its electrode identity and frame, the forward input with its row and column order and reference, the search outcome with its stop reason, the evaluation result with the status of each number. Small dataclasses or protocols in `core/types.py`; no request model is copied.
