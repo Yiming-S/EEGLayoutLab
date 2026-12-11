@@ -16,7 +16,7 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.spatial import cKDTree
 
-from compact_eeg.packing_pilot import minimum_pairwise_chord_distance
+from .packing_pilot import minimum_pairwise_chord_distance
 
 
 @dataclass(frozen=True)

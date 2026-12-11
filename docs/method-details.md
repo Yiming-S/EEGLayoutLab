@@ -56,7 +56,7 @@ C_j = a² diag(w_1, ..., w_Q),   Σ_q w_q = 1
 C_yy = H C_j Hᵀ + C_epsilon
 ```
 
-Here `w_q` is each source's share of cortical area and `a = 10 nA m`. A [data-derived prior](model-and-metrics.md#data-derived-source-prior) can replace the area weights. Implemented in `LayoutSearchMetrics` ([`layout_search_metrics.py`](../src/compact_eeg/layout_search_metrics.py)). Signal simulation groups generation sources into six DK40 atlas ROIs ([source ROIs](SOURCE_ROI_VALIDATION.md)).
+Here `w_q` is each source's share of cortical area and `a = 10 nA m`. A [data-derived prior](model-and-metrics.md#data-derived-source-prior) can replace the area weights. Implemented in `LayoutSearchMetrics` ([`layout_search_metrics.py`](../src/eeglayoutlab/core/metrics/layout_search_metrics.py)). Signal simulation groups generation sources into six DK40 atlas ROIs ([source ROIs](SOURCE_ROI_VALIDATION.md)).
 
 ### Waveforms
 
@@ -107,7 +107,7 @@ Signal simulation adds synthetic ECG (~72 bpm P–Q–R–S–T template, jitter
 
 ## Local layout search
 
-Regional searches (`strict-radius-local/12-shared-spacing`, [`search/local_radius.py`](../src/compact_eeg/search/local_radius.py)) place `K` electrodes (`64` default, or `8, 12, 16, 24, 32, 48`) across `R` disconnected ROI-constrained scalp graph patches with minimum chord spacing `s` (`4 mm` default, or `6, 8, 10, 12 mm`).
+Regional searches (`strict-radius-local/12-shared-spacing`, [`search/local_radius.py`](../src/eeglayoutlab/core/search/local_radius.py)) place `K` electrodes (`64` default, or `8, 12, 16, 24, 32, 48`) across `R` disconnected ROI-constrained scalp graph patches with minimum chord spacing `s` (`4 mm` default, or `6, 8, 10, 12 mm`).
 
 - **Centre selection & screening:** Enumerates all centre combinations up to 256 (otherwise a 24-tuple leadfield-power/spread shortlist), seeds 2 starts per tuple (+ Schur/water-filling starts under `adaptive`), and runs 1-sweep successive halving across up to 6 tuples to keep 2 finalists.
 - **Exact-construction fallback:** If bounded construction finds no layout for a balanced request (common at wide spacing + small radius), deterministic DFS tries each tuple up to `5,000,000` nodes (`SEARCH_BUDGET.exact_construction_nodes`, skipping tuples with > 4,000 pooled candidates). When all tuples are enumerated and exhausted without hitting the node or time limit, `diagnostics.infeasibility_certified` is set true.

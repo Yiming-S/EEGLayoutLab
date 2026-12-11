@@ -9,9 +9,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from compact_eeg.inverse_pilot import fixed_normal_scan
-from compact_eeg.metrics import helmert_contrast
-from compact_eeg.prototype_localization import evaluate_grid_localization
+from eeglayoutlab.core.metrics.inverse_pilot import fixed_normal_scan
+from eeglayoutlab.core.metrics.metrics import helmert_contrast
+from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
 
 
 class PrototypeLocalizationTests(unittest.TestCase):

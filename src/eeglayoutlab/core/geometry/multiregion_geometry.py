@@ -18,11 +18,11 @@ from typing import Iterable, Mapping, Sequence
 
 import numpy as np
 
-from compact_eeg.fixed64_geometry import (
+from .fixed64_geometry import (
     build_coordinate_clipped_patch,
     coordinate_roi_mask,
 )
-from compact_eeg.packing_pilot import (
+from .packing_pilot import (
     GraphDistanceCache,
     minimum_pairwise_chord_distance,
 )

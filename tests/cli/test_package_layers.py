@@ -139,6 +139,26 @@ def test_the_direction_of_the_imports():
     assert {path.name for path in (PACKAGE / 'compat').glob('*.py')} == {'__init__.py', 'jssort.py', 'jsvalues.py'}
 
 
+def test_the_science_that_came_from_compact_eeg_imports_the_core_alone():
+    """Phase 4 plan, slice 6: the numeric modules of ``compact_eeg`` are modules of ``core`` now (metrics, noise and
+    scoring, the LMMSE kernels, the surface, packing and region geometry, the searches). A worker imports them from
+    the scientific root, which holds of this package only its workers and the science core, so they name nothing
+    outside ``eeglayoutlab.core``: not the package they left, no reader, no task system, not even ``compat``."""
+    core = PACKAGE / 'core'
+    moved = [*sorted((core / 'metrics').glob('*.py')), *sorted((core / 'evaluation').glob('*.py')),
+             *sorted((core / 'search').glob('*.py')),
+             *(core / 'geometry' / name for name in ('surface.py', 'packing_pilot.py', 'fixed64_geometry.py',
+                                                     'multiregion_geometry.py', 'radius_domain.py'))]
+    assert len([path for path in moved if path.name != '__init__.py']) == 16 and all(path.is_file() for path in moved)
+    for path in moved:
+        assert [target for target in _targets(path) if not target.startswith('eeglayoutlab.core.')] == [], path
+        assert [name for name in _outside(path) if name.split('.')[0] in ('compact_eeg', 'eeglayoutlab')] == [], path
+    # And the package they left holds none of them, nor a module that passes an import on.
+    old = PACKAGE.parent / 'compact_eeg'
+    assert not [path for path in moved if (old / path.name).exists() and path.name != '__init__.py']
+    assert not any((old / name).exists() for name in ('evaluation', 'geometry', 'search'))
+
+
 def test_every_module_gives_the_names_it_lists():
     """``__all__`` of each module of the four layers names what the module has, so ``import *`` works and a name
     that moved away is taken off the list it left."""

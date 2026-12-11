@@ -9,7 +9,7 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from compact_eeg.metrics import (
+from eeglayoutlab.core.metrics.metrics import (
     helmert_contrast,
     lmmse_explained_energy,
     localization_utility,

@@ -7,8 +7,8 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics
-from compact_eeg.prototype_metrics import evaluate_prototype_metrics
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics.prototype_metrics import evaluate_prototype_metrics
 
 
 class LayoutSearchMetricsTests(unittest.TestCase):
@@ -215,8 +215,8 @@ class LayoutSearchMetricsTests(unittest.TestCase):
             self.engine.make_partial_state(self.indices)
 
     def test_helmert_information_retention_and_composite_pruning_exact(self):
-        from compact_eeg.layout_search_metrics import combine_search_objective
-        from compact_eeg.prototype_metrics import helmert_contrast
+        from eeglayoutlab.core.metrics.layout_search_metrics import combine_search_objective
+        from eeglayoutlab.core.metrics.prototype_metrics import helmert_contrast
         xyz_cand = self.rng.normal(size=(100, 3)) * 35.0
         xyz_ref = xyz_cand[:64].copy()
         engines = [
@@ -269,8 +269,8 @@ class LayoutSearchMetricsTests(unittest.TestCase):
             self.assertAlmostEqual(p_add.objective, float(add_comp[best_add]), places=12)
 
     def test_variable_electrode_count_states_exchanges_and_evaluation(self):
-        from compact_eeg.layout_search_metrics import combine_search_objective
-        from compact_eeg.prototype_metrics import helmert_contrast
+        from eeglayoutlab.core.metrics.layout_search_metrics import combine_search_objective
+        from eeglayoutlab.core.metrics.prototype_metrics import helmert_contrast
         xyz_cand = self.rng.normal(size=(100, 3)) * 35.0
         xyz_ref = xyz_cand[:64].copy()
         engines = [

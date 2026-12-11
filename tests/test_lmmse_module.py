@@ -1,4 +1,4 @@
-"""The fixed-estimator and mismatch LMMSE evaluations live in ``compact_eeg.evaluation.lmmse``.
+"""The fixed-estimator and mismatch LMMSE evaluations live in ``eeglayoutlab.core.evaluation.lmmse``.
 
 ``compact_eeg.workflows.design_evaluation`` held them before and still gives them under its own names: the same
 function objects, so every caller of the workflow module runs the module's code. The module is numerical only:
@@ -16,8 +16,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg.evaluation import lmmse
-from compact_eeg.metrics import helmert_contrast
+from eeglayoutlab.core.evaluation import lmmse
+from eeglayoutlab.core.metrics.metrics import helmert_contrast
 from compact_eeg.workflows import design_evaluation, design_robustness
 
 THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
@@ -41,7 +41,7 @@ def test_the_workflow_module_gives_the_module_functions_under_its_own_names():
 def test_importing_the_module_sets_no_thread_limit_and_loads_no_workflow_or_service():
     program = (
         "import json, os, sys\n"
-        "import compact_eeg.evaluation.lmmse\n"
+        "import eeglayoutlab.core.evaluation.lmmse\n"
         f"print(json.dumps({{'threads': [os.environ.get(name) for name in {THREAD_VARIABLES!r}],\n"
         "                  'bytecode': sys.dont_write_bytecode,\n"
         "                  'loaded': sorted(name for name in sys.modules\n"
@@ -54,8 +54,11 @@ def test_importing_the_module_sets_no_thread_limit_and_loads_no_workflow_or_serv
     seen = json.loads(done.stdout)
     assert seen["threads"] == [None] * len(THREAD_VARIABLES)
     assert seen["bytecode"] is False
-    assert seen["loaded"] == ["compact_eeg", "compact_eeg.evaluation", "compact_eeg.evaluation.lmmse", "compact_eeg.metrics",
-                              "compact_eeg.protocol"]
+    # Since phase 4, slice 6 the kernels are in the science core: the packages above them and the one module they
+    # import, nothing of ``compact_eeg``, no workflow and no module of the service.
+    assert seen["loaded"] == ["eeglayoutlab", "eeglayoutlab.core", "eeglayoutlab.core.evaluation",
+                              "eeglayoutlab.core.evaluation.lmmse", "eeglayoutlab.core.metrics",
+                              "eeglayoutlab.core.metrics.metrics"]
 
 
 @pytest.mark.parametrize("k", [8, 33, 64])

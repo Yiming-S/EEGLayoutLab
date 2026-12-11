@@ -13,7 +13,7 @@ from typing import Mapping
 
 import numpy as np
 
-from .multiregion_geometry import (
+from ..geometry.multiregion_geometry import (
     _region_greedy_with_tail_repair,
     balanced_region_point_counts,
     bounded_center_combinations,

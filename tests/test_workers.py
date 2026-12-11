@@ -262,8 +262,10 @@ def test_importing_a_worker_in_a_fresh_process_sets_what_the_script_set(name, tm
     # compact_eeg it imported, whatever the working directory.
     assert seen['package'] == str(ROOT / 'src/eeglayoutlab/__init__.py')
     assert seen['science'] == str(ROOT / 'src/compact_eeg/__init__.py')
-    assert set(seen['service']) <= {'eeglayoutlab', 'eeglayoutlab.workers', module,
-                                    'eeglayoutlab.workers.runtime_identity_watch'}
+    # Of eeglayoutlab it loaded its own package and the science core (phase 4, slice 6), all of it named by the
+    # manifest of its import closure.
+    assert set(seen['service']) <= set(closure.modules(name))
+    assert not [loaded for loaded in seen['service'] if loaded.split('.')[1:2] not in ([], ['workers'], ['core'])]
     if name in ('run_local_radius_compute', 'run_head_radius_compute', 'run_shared_radius_compute', 'eeg_data'):
         assert seen['root'] == str(ROOT)
     else:

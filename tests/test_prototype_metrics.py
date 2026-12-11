@@ -9,8 +9,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from compact_eeg.metrics import helmert_contrast, lmmse_explained_energy
-from compact_eeg.prototype_metrics import evaluate_prototype_metrics
+from eeglayoutlab.core.metrics.metrics import helmert_contrast, lmmse_explained_energy
+from eeglayoutlab.core.metrics.prototype_metrics import evaluate_prototype_metrics
 
 
 class PrototypeMetricTests(unittest.TestCase):

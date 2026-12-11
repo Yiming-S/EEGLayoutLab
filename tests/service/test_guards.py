@@ -21,7 +21,11 @@ PACKAGE = ROOT / 'src/eeglayoutlab'
 # key or stored as a record; JSON.stringify cannot indent it, so it keeps json.dumps.
 # jobs/library_index.py: a private cache of Python values read back as they were (integers stay integers), never
 # hashed and never compared with Node.
-JSON_ALLOWED = {'server/openapi.py', 'jobs/library_index.py'}
+# core/metrics/prototype_localization.py, core/metrics/layout_search_metrics.py: science that came from compact_eeg
+# (phase 4, slice 6), whose JSON is its own (the text a localization noise stream's seed is derived from, the output
+# of a benchmark command), in the science's own spelling and never compared with Node.
+JSON_ALLOWED = {'server/openapi.py', 'jobs/library_index.py', 'core/metrics/prototype_localization.py',
+                'core/metrics/layout_search_metrics.py'}
 
 
 def _imports_json(tree: ast.AST) -> list[int]:

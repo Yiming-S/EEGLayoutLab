@@ -13,9 +13,9 @@ root = pathlib.Path(sys.prefix) / 'share/eeglayoutlab/root'
 root_real = pathlib.Path(os.path.realpath(root))
 
 for relative in (
-    'src/compact_eeg/metrics.py',
     'src/compact_eeg/workflows/paths.py',
     'src/eeglayoutlab/__init__.py',
+    'src/eeglayoutlab/core/metrics/metrics.py',
     'src/eeglayoutlab/workers/__init__.py',
     'src/eeglayoutlab/workers/design_evaluation.py',
     'src/eeglayoutlab/workers/run_local_radius_compute.py',
@@ -74,23 +74,30 @@ assert isinstance(fp, dict) and fp.get('python') and fp.get('numpy') and fp.get(
 from eeglayoutlab.jobs import launch  # noqa: E402
 import eeglayoutlab  # noqa: E402
 
-installed = pathlib.Path(eeglayoutlab.__file__).resolve().parent
-copies = [root / 'src/eeglayoutlab/__init__.py', *sorted((root / 'src/eeglayoutlab/workers').glob('*.py')),
-          root / 'src/eeglayoutlab/workers/closures.json']
-assert len(copies) > 10, copies
-for copy in copies:
-    original = installed / copy.relative_to(root / 'src/eeglayoutlab')
-    assert copy.read_bytes() == original.read_bytes(), f'{copy} differs from {original}'
-assert sorted(p.name for p in (root / 'src/eeglayoutlab').iterdir()) == ['__init__.py', 'workers'], 'more than the workers in R'
-# R holds every module of every worker's import closure, which a key hashes and the worker imports there, and the
-# manifest is the closure of R's own sources (phase 4 plan, slice 5).
 from eeglayoutlab.workers import closure  # noqa: E402
 
+installed = pathlib.Path(eeglayoutlab.__file__).resolve().parent
+# R holds every module of every worker's import closure, which a key hashes and the worker imports there, and the
+# manifest is the closure of R's own sources (phase 4 plan, slice 5).
 closures = closure.recorded(root / 'src')['workers']
 assert len(closures) >= 12, sorted(closures)
 for name in closures:
     assert len(closure.digests(name, root / 'src')) == len(closures[name]), name
 assert closure.main(['--source', str(root / 'src'), '--check']) == 0, 'the manifest is not the closure of R/src'
+# Of eeglayoutlab, R holds the package's own file, the workers and the modules of the science core that the
+# closures name (slice 6), each the installed package's file byte for byte, and nothing else of the service.
+named = {root / 'src' / path for name in closures for module, path in closure.files(name, root / 'src').items()
+         if module.split('.')[0] == 'eeglayoutlab'}
+copies = sorted(named | set((root / 'src/eeglayoutlab/workers').glob('*.py'))
+                | {root / 'src/eeglayoutlab/workers/closures.json'})
+assert len(copies) > 30 and root / 'src/eeglayoutlab/__init__.py' in copies, copies
+for copy in copies:
+    original = installed / copy.relative_to(root / 'src/eeglayoutlab')
+    assert copy.read_bytes() == original.read_bytes(), f'{copy} differs from {original}'
+held = {path for path in (root / 'src/eeglayoutlab').rglob('*') if path.is_file() and '__pycache__' not in path.parts}
+assert held == set(copies), f'more than the workers and their closures in R: {sorted(held - set(copies))}'
+assert sorted(p.name for p in (root / 'src/eeglayoutlab').iterdir() if p.name != '__pycache__') == [
+    '__init__.py', 'core', 'workers'], 'more than the workers and the science core in R'
 script = launch.worker('eeg_data')
 probe = (
     'import sys, pathlib, eeglayoutlab, eeglayoutlab.workers.eeg_data as worker, compact_eeg.workflows.paths as p; '

@@ -7,7 +7,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from compact_eeg.workflows import design_robustness as robust
 from compact_eeg.workflows import design_evaluation as de
 

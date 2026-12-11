@@ -1,7 +1,7 @@
 """The bounded radius search: centre selection, constructions, and the search itself.
 
 Region disks follow ROI-restricted edge paths; their union must have exactly R components on the ORIGINAL scalp
-adjacency, including edges crossing ROI labels (``compact_eeg.geometry.radius_domain``). The search is exploratory
+adjacency, including edges crossing ROI labels (``eeglayoutlab.core.geometry.radius_domain``). The search is exploratory
 on one model: no independent-head test and no optimality proof.
 
 Search version 6 builds on convergent Fedorov + center shift + adaptive quota:
@@ -23,7 +23,7 @@ one stopped the search, and a result the clock stopped depends on the machine.
 
 What is here: the search's version and budget (``ALGORITHM_VERSION``, ``SEARCH_BUDGET``), the selection of region
 centre combinations, the bounded and the exact constructions of a first layout, and ``bounded_radius_search``. A
-search takes a domain, a scoring engine (``compact_eeg.scoring`` says what it must offer), centre combinations, a
+search takes a domain, a scoring engine (``eeglayoutlab.core.metrics.scoring`` says what it must offer), centre combinations, a
 seed and its bounds, and returns the winner and its diagnostics. It reads no file and no request: the request rules
 are ``compact_eeg.local_radius_compute``'s, and a request's inputs and result ``compact_eeg.workflows.radius_search``'s.
 ``compact_eeg.local_radius_compute`` still gives the public names here (``__all__``) under its own name.
@@ -36,14 +36,14 @@ import time
 
 import numpy as np
 
-from ..area_budget_study import _initial_layout, center_combinations
+from .area_budget_study import _initial_layout, center_combinations
 from ..geometry.radius_domain import (MIN_ADAPTIVE_REGION_ELECTRODES, _eligible_pool_by_spacing, _patch_pool_feasible,
                                       _patch_union_lookup, spacing_neighbours)
-from ..layout_search_metrics import (COMPOSITE_WEIGHTS, STAGE_MARGIN_WEIGHT, PrunedMoveResult,
+from ..metrics.layout_search_metrics import (COMPOSITE_WEIGHTS, STAGE_MARGIN_WEIGHT, PrunedMoveResult,
                                      combine_search_objective)
-from ..multiregion_geometry import balanced_region_point_counts, bounded_center_combinations
-from ..multiregion_search import _mixed_proposals
-from ..scoring import require_scoring
+from ..geometry.multiregion_geometry import balanced_region_point_counts, bounded_center_combinations
+from .multiregion_search import _mixed_proposals
+from ..metrics.scoring import require_scoring
 
 __all__ = ["ALGORITHM_VERSION", "SEARCH_BUDGET", "select_radius_center_combinations", "bounded_radius_search"]
 

@@ -1,6 +1,6 @@
 /**
  * Optional scientific model choices shared by browser, server and Python
- * (src/compact_eeg/noise_models.py). Defaults are returned as undefined so a
+ * (src/eeglayoutlab/core/metrics/noise_models.py). Defaults are returned as undefined so a
  * default request keeps its original fields and cache key.
  */
 export const SPATIAL_NOISE_LENGTHS_MM = [10, 20, 40];

@@ -32,11 +32,29 @@ root="${PREFIX}/share/eeglayoutlab/root"
 mkdir -p "${root}/src" "${root}/data" "${root}/webapp/dist"
 cp -R src/compact_eeg "${root}/src/"
 # The workers are modules of eeglayoutlab (phase 4 plan, slice 3). They run from R/src, which the service puts first
-# on their import path, and their keys hash them there: R holds that package's own file and its workers, nothing
-# else of it. The service itself runs from site-packages.
+# on their import path, and their keys hash them there: R holds that package's own file, its workers and the
+# modules of the science core that the workers import, nothing else of it. The service itself runs from
+# site-packages.
 mkdir -p "${root}/src/eeglayoutlab"
 cp src/eeglayoutlab/__init__.py "${root}/src/eeglayoutlab/"
 cp -R src/eeglayoutlab/workers "${root}/src/eeglayoutlab/"
+# What the workers import of the package is what the manifest of their import closures names (slices 5 and 6).
+"${PYTHON}" - "${root}" <<'PY'
+import json
+import pathlib
+import shutil
+import sys
+
+root, source = pathlib.Path(sys.argv[1]), pathlib.Path('src')
+closures = json.loads((source / 'eeglayoutlab/workers/closures.json').read_text(encoding='utf-8'))['workers']
+for module in sorted({name for names in closures.values() for name in names}):
+    if module.split('.')[0] != 'eeglayoutlab':
+        continue
+    package = source / module.replace('.', '/') / '__init__.py'
+    file = package if package.is_file() else source / (module.replace('.', '/') + '.py')
+    (root / file).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(file, root / file)
+PY
 cp -R scripts configs examples "${root}/"
 cp data/manifest.json data/packages.json data/SOURCES.md data/README.md "${root}/data/"
 cp -R webapp/public "${root}/webapp/"

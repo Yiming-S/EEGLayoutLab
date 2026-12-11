@@ -37,10 +37,10 @@ from scipy.spatial.distance import cdist, pdist
 from threadpoolctl import threadpool_limits, threadpool_info
 from compact_eeg.artifacts import sha256_file
 # The fixed-estimator and mismatch evaluations, under the names this module has always given them.
-from compact_eeg.evaluation.lmmse import fixed_estimator_baseline, fixed_estimator_retention, mismatch_field_retention  # noqa: F401
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics
-from compact_eeg import noise_models
-from compact_eeg.prototype_localization import evaluate_grid_localization
+from eeglayoutlab.core.evaluation.lmmse import fixed_estimator_baseline, fixed_estimator_retention, mismatch_field_retention  # noqa: F401
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics import noise_models
+from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
 from compact_eeg.surface_admissibility import load_admissibility
 from .head_package import DICTIONARY_COUNT, GENERATION_COUNT
 

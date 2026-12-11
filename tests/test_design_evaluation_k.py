@@ -17,10 +17,10 @@ from scipy.linalg import cho_factor, cho_solve
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg import noise_models
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics
-from compact_eeg.metrics import helmert_contrast
-from compact_eeg.prototype_localization import evaluate_grid_localization
+from eeglayoutlab.core.metrics import noise_models
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics.metrics import helmert_contrast
+from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
 from compact_eeg.workflows import data_prior
 from compact_eeg.workflows import design_evaluation as de
 

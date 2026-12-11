@@ -2,8 +2,8 @@
 
 ``LocalRadiusComputer`` loads and checks the forward bank and the candidate geometry once, builds the scoring engine
 of a noise model or data prior (the variants share the signal caches), and for a request builds the domain
-(``compact_eeg.geometry.radius_domain``), selects the centre combinations and runs the search
-(``compact_eeg.search.local_radius``), validates the winner, scores it directly from its frozen points and assembles
+(``eeglayoutlab.core.geometry.radius_domain``), selects the centre combinations and runs the search
+(``eeglayoutlab.core.search.local_radius``), validates the winner, scores it directly from its frozen points and assembles
 the result with its provenance. It reads files and writes none.
 
 The request rules are ``compact_eeg.local_radius_compute``'s, which still gives ``LocalRadiusComputer`` under its
@@ -23,15 +23,15 @@ import scipy
 
 from .. import code_identity
 from ..artifacts import sha256_file
-from ..geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES, RadiusDomain
-from ..layout_search_metrics import COMPOSITE_WEIGHTS, LayoutSearchMetrics
+from eeglayoutlab.core.geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES, RadiusDomain
+from eeglayoutlab.core.metrics.layout_search_metrics import COMPOSITE_WEIGHTS, LayoutSearchMetrics
 from ..local_radius_compute import SEED, check_time_limit, request_rois, search_seed, stop_last, validate_request
-from ..packing_pilot import build_surface_edge_graph
-from ..prototype_localization import evaluate_grid_localization
-from ..search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,
+from eeglayoutlab.core.geometry.packing_pilot import build_surface_edge_graph
+from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
+from eeglayoutlab.core.search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,
                                    select_radius_center_combinations)
-from .. import noise_models
-from ..surface import vertex_area_weights
+from eeglayoutlab.core.metrics import noise_models
+from eeglayoutlab.core.geometry.surface import vertex_area_weights
 
 __all__ = ["LocalRadiusComputer"]
 

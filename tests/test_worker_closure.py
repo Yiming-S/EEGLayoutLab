@@ -5,8 +5,9 @@
 - The reading follows every import statement of this project's packages, at module level or in a function,
   absolute or relative, and adds the packages above each module; it ignores other distributions and names that are
   not modules.
-- No closure holds a module of the service: of ``eeglayoutlab`` only the package's own file and its workers, which
-  is all the installed root holds of it. Every closure holds its worker and the two packages above it.
+- No closure holds a module of the service: of ``eeglayoutlab`` only the package's own file, its workers and the
+  science core, which is all the installed root holds of it. Every closure holds its worker and the two packages
+  above it.
 - What the reading cannot follow is refused: a star import of this project, an import by a computed name, and a
   source directory without one of the project's packages.
 - Importing a worker in a fresh process loads no module of this project that its closure lacks.
@@ -55,10 +56,11 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
         assert {'eeglayoutlab', 'eeglayoutlab.workers', f'eeglayoutlab.workers.{worker}'} <= set(modules), worker
         assert not [name for name in modules if name.startswith(SERVICE)], worker
         assert all(name.split('.')[0] in closure.PACKAGES for name in modules), worker
-        # The installed root holds compact_eeg, eeglayoutlab/__init__.py and eeglayoutlab/workers, nothing else of
-        # the service's package (packaging/conda-forge/eeglayoutlab/build.sh): a worker can import nothing else.
+        # Of eeglayoutlab a worker imports its own package and the science core (phase 4, slice 6); the installed root
+        # holds those modules and nothing else of the service's package (packaging/conda-forge/eeglayoutlab/build.sh
+        # copies what this manifest names).
         assert not [name for name in modules if name.startswith('eeglayoutlab.')
-                    and name != 'eeglayoutlab.workers' and not name.startswith('eeglayoutlab.workers.')], worker
+                    and name.split('.')[1] not in ('workers', 'core')], worker
         for name in modules:  # every listed module is a file, and so is each package above it
             assert any((SRC / relative).is_file() for relative in closure.module_path(name)), (worker, name)
             assert '.'.join(name.split('.')[:-1]) in (*modules, ''), (worker, name)
@@ -68,7 +70,7 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
     assert 'compact_eeg.workflows.design_robustness' in recorded['design_evaluation']  # imported inside a function
     assert 'compact_eeg.workflows.personal_head' in recorded['personal_head_evaluation']
     assert 'compact_eeg.workflows.electrode_editor' in recorded['electrode_editor']
-    assert {'compact_eeg.search.local_radius', 'compact_eeg.workflows.radius_search',
+    assert {'eeglayoutlab.core.search.local_radius', 'compact_eeg.workflows.radius_search',
             'compact_eeg.workflows.data_prior'} <= set(recorded['run_local_radius_compute'])
     assert 'compact_eeg.workflows.head_search' in recorded['run_head_radius_compute']
     assert 'compact_eeg.workflows.shared_radius_search' in recorded['run_shared_radius_compute']

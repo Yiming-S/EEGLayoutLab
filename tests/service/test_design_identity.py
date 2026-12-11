@@ -68,7 +68,7 @@ def test_source_scalp_and_manifest_bytes_all_invalidate_the_context_identity(tmp
     previous = service.context(REQUEST).key
     for path in ('src/compact_eeg/workflows/design_evaluation.py', 'src/compact_eeg/workflows/head_model.py',
                  'src/compact_eeg/workflows/reception_forward_provider.py', 'src/compact_eeg/workflows/shared_native_forward.py',
-                 'src/compact_eeg/workflows/scalp_node_table.py', 'src/compact_eeg/noise_models.py',
+                 'src/compact_eeg/workflows/scalp_node_table.py', 'src/eeglayoutlab/core/metrics/noise_models.py',
                  'src/compact_eeg/workflows/head_package.py', 'data/sources.npz', 'data/scalp/external_scalp_vertices_m.npy',
                  'data/scalp/external_scalp_triangles.npy'):
         _write(root, path, 'changed')
@@ -173,7 +173,7 @@ def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
     assert all(code[module] == digest((root / path).read_text(encoding='utf-8')) for module, path in files.items())
     assert files['eeglayoutlab.workers.design_evaluation'] == 'src/eeglayoutlab/workers/design_evaluation.py'
     assert files['compact_eeg'] == 'src/compact_eeg/__init__.py'  # a package is its __init__.py
-    assert code['compact_eeg.metrics'] == digest('# compact_eeg.metrics\n')
+    assert code['eeglayoutlab.core.metrics.metrics'] == digest('# eeglayoutlab.core.metrics.metrics\n')
     # The rows are data: no file of the code tree, and none of the closure's.
     rows = list(first.identity['digests'])
     assert not any(str(row).startswith(('src/', 'scripts/')) or str(row).endswith('.py') for row in rows)
@@ -207,24 +207,24 @@ def test_a_missing_module_fails_like_a_missing_input_and_a_missing_manifest_with
     root = Path(design_root(tmp_path))
     files = worker_files.closure_paths(WORKER)
     assert Service(str(root)).context(REQUEST)
-    (root / files['compact_eeg.noise_models']).unlink()
+    (root / files['eeglayoutlab.core.metrics.noise_models']).unlink()
     with pytest.raises(FileNotFoundError):
         Service(str(root)).context(REQUEST)
-    (root / files['compact_eeg.noise_models']).mkdir()
+    (root / files['eeglayoutlab.core.metrics.noise_models']).mkdir()
     with pytest.raises(IsADirectoryError):
         Service(str(root)).context(REQUEST)
-    (root / files['compact_eeg.noise_models']).rmdir()
-    _write(root, files['compact_eeg.noise_models'], 'back')
+    (root / files['eeglayoutlab.core.metrics.noise_models']).rmdir()
+    _write(root, files['eeglayoutlab.core.metrics.noise_models'], 'back')
     assert Service(str(root)).context(REQUEST)
     # A module linked out of the root is refused as any input is.
     outside = tmp_path / 'outside.py'
     outside.write_text('outside', encoding='utf-8')
-    (root / files['compact_eeg.metrics']).unlink()
-    (root / files['compact_eeg.metrics']).symlink_to(outside)
+    (root / files['eeglayoutlab.core.metrics.metrics']).unlink()
+    (root / files['eeglayoutlab.core.metrics.metrics']).symlink_to(outside)
     with pytest.raises(IdentityError, match='^输入文件超出本项目$'):
         Service(str(root)).context(REQUEST)
-    (root / files['compact_eeg.metrics']).unlink()
-    _write(root, files['compact_eeg.metrics'], 'back')
+    (root / files['eeglayoutlab.core.metrics.metrics']).unlink()
+    _write(root, files['eeglayoutlab.core.metrics.metrics'], 'back')
     # The manifest of closures: missing, not a manifest, or without the worker.
     manifest = root / 'src/eeglayoutlab/workers/closures.json'
     recorded = manifest.read_text(encoding='utf-8')

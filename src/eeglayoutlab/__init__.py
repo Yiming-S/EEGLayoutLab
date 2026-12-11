@@ -1,6 +1,7 @@
 """EEGLayoutLab application package: request schemas and the local service (docs/design/0001-local-first-architecture.md).
 
-The science code stays in ``compact_eeg`` until 1.0 (design 0001, decision 3).
+The science moves in from ``compact_eeg`` in phase 4 (design 0003, section 6): what computes from arrays is in
+``eeglayoutlab.core`` since slice 6, the rest follows in slice 7.
 """
 
 API_VERSION = '1'

@@ -10,11 +10,11 @@ import scipy.linalg
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg import noise_models
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics import noise_models
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from compact_eeg.local_radius_compute import search_seed, validate_request as radius_request
-from compact_eeg.metrics import helmert_contrast
-from compact_eeg.prototype_localization import evaluate_grid_localization
+from eeglayoutlab.core.metrics.metrics import helmert_contrast
+from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
 from compact_eeg.workflows import design_evaluation
 
 SPATIAL = {"kind": "spatial", "rho": 0.5, "length_mm": 20}

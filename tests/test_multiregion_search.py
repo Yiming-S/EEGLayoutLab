@@ -10,8 +10,8 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from compact_eeg.multiregion_search import search_condition
-from compact_eeg.packing_pilot import GraphDistanceCache, build_surface_edge_graph
+from eeglayoutlab.core.search.multiregion_search import search_condition
+from eeglayoutlab.core.geometry.packing_pilot import GraphDistanceCache, build_surface_edge_graph
 
 
 class MockMetrics:
@@ -243,8 +243,8 @@ class MultiregionSearchTests(unittest.TestCase):
             self.assert_snapshot_valid(outcome["final"], arguments)
 
     def test_real_cached_metric_engine_matches_final_direct_lmmse(self):
-        from compact_eeg.layout_search_metrics import LayoutSearchMetrics
-        from compact_eeg.prototype_metrics import evaluate_prototype_metrics
+        from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+        from eeglayoutlab.core.metrics.prototype_metrics import evaluate_prototype_metrics
         rng = np.random.default_rng(521)
         bank = rng.normal(size=(len(self.vertices), 80))
         reference = rng.normal(size=(64, 80))

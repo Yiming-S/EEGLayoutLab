@@ -236,11 +236,11 @@ def test_a_changed_code_identity_fails_the_remaining_runs(site, changed):
         # changes; a file the worker does not import (another worker's module, a file beside the closure's in the
         # package) is no change of the identity, and the sweep goes on.
         files = worker_files.closure_paths('run_local_radius_compute')
-        assert files['compact_eeg.metrics'] == 'src/compact_eeg/metrics.py'
-        assert (root / files['compact_eeg.metrics']).is_file()
+        assert files['eeglayoutlab.core.metrics.metrics'] == 'src/eeglayoutlab/core/metrics/metrics.py'
+        assert (root / files['eeglayoutlab.core.metrics.metrics']).is_file()
         others = (worker_files.closure_paths()['compact_eeg.workflows.source_reception'], 'src/compact_eeg/b.py')
         assert not set(others) & set(files.values())
-        for path in (files['compact_eeg.metrics'],) if changed == 'module' else others:
+        for path in (files['eeglayoutlab.core.metrics.metrics'],) if changed == 'module' else others:
             write(root, path, 'new code')
         done = wait_sweep(client, id)
         assert done['status'] == 'completed'

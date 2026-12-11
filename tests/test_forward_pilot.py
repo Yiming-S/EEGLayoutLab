@@ -17,7 +17,7 @@ from compact_eeg.forward_pilot import (
     deterministic_npz_bytes,
     write_npz_once,
 )
-from compact_eeg.metrics import helmert_contrast
+from eeglayoutlab.core.metrics.metrics import helmert_contrast
 
 
 class ForwardPilotTests(unittest.TestCase):

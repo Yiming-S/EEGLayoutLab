@@ -22,10 +22,10 @@ from scipy.spatial.distance import pdist
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from compact_eeg import inverse_pilot
-from compact_eeg.inverse_pilot import error_summary, fixed_normal_scan
-from compact_eeg.metrics import helmert_contrast, weighted_lower_cvar
-from compact_eeg.prototype_localization import _layout_noise_generator
+from eeglayoutlab.core.metrics import inverse_pilot
+from eeglayoutlab.core.metrics.inverse_pilot import error_summary, fixed_normal_scan
+from eeglayoutlab.core.metrics.metrics import helmert_contrast, weighted_lower_cvar
+from eeglayoutlab.core.metrics.prototype_localization import _layout_noise_generator
 from compact_eeg.workflows import design_evaluation as design
 from compact_eeg.workflows import electrode_editor as ee
 

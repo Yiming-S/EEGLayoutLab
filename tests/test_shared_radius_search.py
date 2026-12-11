@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from compact_eeg import code_identity
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from compact_eeg.workflows import shared_radius_search
 from compact_eeg.workflows.shared_radius_search import MaximinFieldEngine, split_request
 import worker_files
@@ -80,7 +80,7 @@ def test_a_joint_result_names_the_joint_workers_closure_and_fails_when_it_change
     (tmp_path / "src/compact_eeg/unlisted.py").write_text("", encoding="utf-8")
     edited[:] = ["src/compact_eeg/unlisted.py"]  # a file outside the closure
     assert shared_radius_search.compute_shared_radius(tmp_path, request, {})["status"] == "no_layout"
-    for module in ("compact_eeg.workflows.shared_radius_search", "compact_eeg.search.local_radius",
+    for module in ("compact_eeg.workflows.shared_radius_search", "eeglayoutlab.core.search.local_radius",
                    "eeglayoutlab.workers.run_shared_radius_compute"):
         edited[:] = [files[module]]
         with pytest.raises(RuntimeError, match="Scientific source code changed during computation"):

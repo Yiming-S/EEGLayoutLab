@@ -1,4 +1,4 @@
-"""What a scoring engine offers a search (``compact_eeg.scoring``), checked against what the engines do.
+"""What a scoring engine offers a search (``eeglayoutlab.core.metrics.scoring``), checked against what the engines do.
 
 - Every objective that ``PRUNING_BOUNDS`` lists has a bound that holds for the objective as it is computed, and its
   pruned moves are the best moves of a full enumeration on problems small enough to enumerate. An objective that is
@@ -16,10 +16,10 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from compact_eeg import layout_search_metrics, scoring  # noqa: E402
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics, combine_search_objective  # noqa: E402
+from eeglayoutlab.core.metrics import layout_search_metrics, scoring  # noqa: E402
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics, combine_search_objective  # noqa: E402
 from compact_eeg.local_radius_compute import bounded_radius_search  # noqa: E402
-from compact_eeg.scoring import (IncrementalScorer, LayoutScorer, PRUNING_BOUNDS, PrunedScorer,  # noqa: E402
+from eeglayoutlab.core.metrics.scoring import (IncrementalScorer, LayoutScorer, PRUNING_BOUNDS, PrunedScorer,  # noqa: E402
                                  ScoringCapabilities, capabilities, pruning_assumptions_hold, require_scoring)
 from compact_eeg.workflows.shared_radius_search import MaximinFieldEngine  # noqa: E402
 

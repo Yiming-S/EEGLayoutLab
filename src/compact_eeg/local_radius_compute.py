@@ -6,9 +6,9 @@ seed (``search_seed``) and its region ROIs (``request_rois``). Nothing here sear
 
 The parts of a search live in their own modules, and their public names are still given here:
 
-- the search, its version, budget, centre selection and constructions: ``compact_eeg.search.local_radius``
+- the search, its version, budget, centre selection and constructions: ``eeglayoutlab.core.search.local_radius``
   (``ALGORITHM_VERSION``, ``SEARCH_BUDGET``, ``select_radius_center_combinations``, ``bounded_radius_search``);
-- the domain and the spacing rules: ``compact_eeg.geometry.radius_domain`` (``RadiusDomain``, ``JointSpacing``,
+- the domain and the spacing rules: ``eeglayoutlab.core.geometry.radius_domain`` (``RadiusDomain``, ``JointSpacing``,
   ``spacing_neighbours``, ``MIN_ADAPTIVE_REGION_ELECTRODES``);
 - a request's inputs, scoring engines and result: ``compact_eeg.workflows.radius_search``
   (``LocalRadiusComputer``, given on first use because that module imports this one).
@@ -25,10 +25,10 @@ import math
 
 import numpy as np
 
-from .geometry.radius_domain import (MIN_ADAPTIVE_REGION_ELECTRODES, JointSpacing, RadiusDomain,  # noqa: F401
+from eeglayoutlab.core.geometry.radius_domain import (MIN_ADAPTIVE_REGION_ELECTRODES, JointSpacing, RadiusDomain,  # noqa: F401
                                      spacing_neighbours)
-from . import noise_models
-from .search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,  # noqa: F401
+from eeglayoutlab.core.metrics import noise_models
+from eeglayoutlab.core.search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,  # noqa: F401
                                   select_radius_center_combinations)
 
 ELECTRODE_COUNTS = (8, 12, 16, 24, 32, 48, 64)

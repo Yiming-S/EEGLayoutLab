@@ -89,8 +89,8 @@ def test_the_search_keeps_a_wider_spacing_between_every_pair_and_is_deterministi
 def test_the_4_mm_search_is_the_default_and_its_operations_are_the_literals():
     assert 4 / 1000 == .004 and (4 / 1000) ** 2 == .004 ** 2
     assert .004 * 2.125 == .0085 and (.004 * 5) ** 2 == .020 ** 2
-    from compact_eeg.geometry.radius_domain import _eligible_pool_by_spacing
-    from compact_eeg.search.local_radius import _signal_aware_center_shortlist
+    from eeglayoutlab.core.geometry.radius_domain import _eligible_pool_by_spacing
+    from eeglayoutlab.core.search.local_radius import _signal_aware_center_shortlist
     for function in (_signal_aware_center_shortlist, lrc.select_radius_center_combinations, bounded_radius_search,
                      RadiusDomain.validate, _eligible_pool_by_spacing):
         assert inspect.signature(function).parameters["spacing_m"].default == .004

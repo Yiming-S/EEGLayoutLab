@@ -13,7 +13,7 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra, connected_components
 
-from .multiregion_geometry import balanced_region_point_counts
+from ..geometry.multiregion_geometry import balanced_region_point_counts
 from .multiregion_search import _mixed_proposals
 
 

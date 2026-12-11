@@ -43,7 +43,7 @@ from scipy.spatial import cKDTree
 
 from compact_eeg.artifacts import sha256_file
 from compact_eeg.local_radius_compute import FREE_ROIS, MASK_ROIS
-from compact_eeg.packing_pilot import build_surface_edge_graph
+from eeglayoutlab.core.geometry.packing_pilot import build_surface_edge_graph
 from compact_eeg.surface_admissibility import load_admissibility
 
 SCHEMA = 'eeglayoutlab-radius-capacity/1'

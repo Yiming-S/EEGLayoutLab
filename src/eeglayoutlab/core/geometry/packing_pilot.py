@@ -17,7 +17,7 @@ import numpy as np
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
-from compact_eeg.surface import edge_incidence_counts, triangle_areas, vertex_area_weights
+from .surface import edge_incidence_counts, triangle_areas, vertex_area_weights
 
 
 @dataclass(frozen=True)

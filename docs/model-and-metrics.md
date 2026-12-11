@@ -72,11 +72,11 @@ E_X = 1 - expected(||z_64 - estimated_z_64(y_X)||²)
 R_field = E_X / E_64
 ```
 
-Read `R_field` alongside the absolute explained-energy values `E_X` and `E_64` (implemented in [`layout_search_metrics.py`](../src/compact_eeg/layout_search_metrics.py) and [`metrics.py`](../src/compact_eeg/metrics.py)).
+Read `R_field` alongside the absolute explained-energy values `E_X` and `E_64` (implemented in [`layout_search_metrics.py`](../src/eeglayoutlab/core/metrics/layout_search_metrics.py) and [`metrics.py`](../src/eeglayoutlab/core/metrics/metrics.py)).
 
 ### Optional noise models
 
-Independent equal-variance noise lets closely packed electrodes average noise away, favoring dense clusters. Two optional models ([`noise_models.py`](../src/compact_eeg/noise_models.py)) test that effect:
+Independent equal-variance noise lets closely packed electrodes average noise away, favoring dense clusters. Two optional models ([`noise_models.py`](../src/eeglayoutlab/core/metrics/noise_models.py)) test that effect:
 
 - `spatial`: noise covariance `sigma² N` with `N = (1 - rho) I + rho exp(-d² / 2L²)`, `rho = 0.5`, and `L ∈ {10, 20, 40}` mm. Every electrode keeps the same 20 dB variance while nearby sensors become correlated. Applies to field reconstruction, radius search, and localization (`R_sens` has no noise term).
 - `brain_background`: at `standard64`, half the noise power is cortical background `kappa H diag(area) Hᵀ` and half is independent sensor noise. Applies to localization only (field reconstruction already treats whole-brain activity as signal). Because background activity concentrates in a few spatial modes, whitening lowers noise in most directions and reduces `standard64` median error from 10.75 mm to ~8.6 mm—compare reference-normalized ratios across noise models rather than raw millimetres.
@@ -344,7 +344,7 @@ r(q) = A_X(q) / A_64(q)
 R_sens = cortical-area-weighted mean of the lowest 10% mass of r(q)
 ```
 
-Sources are sorted by `r(q)` and averaged by cortical area over the worst 10% tail (with the boundary source weighted to reach exactly 10%). Near-zero reference sources (`A_64(q) <= 2 × 10⁻⁸` times the max absolute average-referenced potential) are excluded and weights renormalized; if excluded sources exceed 0.1% of cortical area, `R_sens` is reported unavailable ([`layout_search_metrics.py`](../src/compact_eeg/layout_search_metrics.py)).
+Sources are sorted by `r(q)` and averaged by cortical area over the worst 10% tail (with the boundary source weighted to reach exactly 10%). Near-zero reference sources (`A_64(q) <= 2 × 10⁻⁸` times the max absolute average-referenced potential) are excluded and weights renormalized; if excluded sources exceed 0.1% of cortical area, `R_sens` is reported unavailable ([`layout_search_metrics.py`](../src/eeglayoutlab/core/metrics/layout_search_metrics.py)).
 
 ## Relative localization score
 
@@ -354,7 +354,7 @@ Localization tests 256 held-out generation sources (16 noise draws each) against
 u(d) = max(0, 1 - d / 50 mm)
 ```
 
-Average `u(d)` over the 16 noise draws per source, take the cortical-area-weighted lower-10% mean `U` separately for each layout, and divide: `R_loc = U_X / U_64`. Always read median and P90 errors (mm) alongside `R_loc` ([`prototype_localization.py`](../src/compact_eeg/prototype_localization.py), [`inverse_pilot.py`](../src/compact_eeg/inverse_pilot.py)).
+Average `u(d)` over the 16 noise draws per source, take the cortical-area-weighted lower-10% mean `U` separately for each layout, and divide: `R_loc = U_X / U_64`. Always read median and P90 errors (mm) alongside `R_loc` ([`prototype_localization.py`](../src/eeglayoutlab/core/metrics/prototype_localization.py), [`inverse_pilot.py`](../src/eeglayoutlab/core/metrics/inverse_pilot.py)).
 
 | Localization error | Utility |
 | --- | --- |

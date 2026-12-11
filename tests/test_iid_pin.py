@@ -20,10 +20,10 @@ from scipy.linalg import cho_factor, cho_solve
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg import prototype_localization
-from compact_eeg.inverse_pilot import fixed_normal_scan
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics
-from compact_eeg.metrics import helmert_contrast, participation_effective_rank
+from eeglayoutlab.core.metrics import prototype_localization
+from eeglayoutlab.core.metrics.inverse_pilot import fixed_normal_scan
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics.metrics import helmert_contrast, participation_effective_rank
 from compact_eeg.workflows.design_evaluation import fixed_estimator_retention
 
 

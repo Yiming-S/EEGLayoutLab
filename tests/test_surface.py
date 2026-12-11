@@ -9,7 +9,7 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from compact_eeg.surface import (
+from eeglayoutlab.core.geometry.surface import (
     connected_components,
     edge_incidence_counts,
     inspect_surface_mesh,

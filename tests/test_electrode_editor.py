@@ -6,8 +6,8 @@ import numpy as np
 from numpy.testing import assert_allclose
 
 from compact_eeg.workflows import electrode_editor as ee
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics
-from compact_eeg.prototype_localization import evaluate_grid_localization
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
 
 
 class EditorTests(unittest.TestCase):

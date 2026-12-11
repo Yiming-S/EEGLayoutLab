@@ -57,7 +57,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from compact_eeg.noise_models import REFERENCE_SNR_DB
+from eeglayoutlab.core.metrics.noise_models import REFERENCE_SNR_DB
 
 PROTOCOL = 'standard/1'  # 64 electrodes
 K_PROTOCOL = 'standard/2'  # 8 to 63 electrodes (plan 0005 decision K5)
@@ -199,8 +199,8 @@ def replacement(context, seed):
     from . import scalp_node_table
     from .head_package import supporting_rows
     from .design_evaluation import fixed_estimator_baseline, fixed_estimator_retention, layout_engine
-    from compact_eeg import noise_models
-    from compact_eeg.layout_search_metrics import LayoutSearchMetrics
+    from eeglayoutlab.core.metrics import noise_models
+    from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
     root, data, kernel = context['root'], context['data'], context['kernel']
     if not scalp_node_table.available(root):
         return {'status': 'unavailable', 'reason': '重新佩戴试验需要预计算头皮节点表，本安装没有。'}

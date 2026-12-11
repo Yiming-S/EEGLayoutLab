@@ -327,14 +327,14 @@ def test_a_search_names_its_code_by_module_under_the_services_own_rules(
     code, out = search('unrelated', 'ok')
     assert code == 0
     assert jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))['key'] == record['key']
-    module = Path(root) / files['compact_eeg.metrics']
+    module = Path(root) / files['eeglayoutlab.core.metrics.metrics']
     module.write_bytes(module.read_bytes() + b'#')
     code, out = search('changed', 'ok')
     assert code == 0
     changed = jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))
     assert changed['key'] != record['key'] and changed['identity']['inputs'] == identity['inputs']
     assert {name for name in files
-            if changed['identity']['code'][name] != identity['code'][name]} == {'compact_eeg.metrics'}
+            if changed['identity']['code'][name] != identity['code'][name]} == {'eeglayoutlab.core.metrics.metrics'}
     assert not (Path(root) / 'results/v2/local_app_jobs').exists()
 
 

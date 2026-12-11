@@ -19,13 +19,13 @@ from threadpoolctl import threadpool_limits
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from compact_eeg.area_budget_study import AreaDomain, center_combinations, nested_coarse_bank, search_area_condition
+from eeglayoutlab.core.search.area_budget_study import AreaDomain, center_combinations, nested_coarse_bank, search_area_condition
 from compact_eeg.artifacts import atomic_write_json, sha256_file, semantic_id
-from compact_eeg.packing_pilot import build_surface_edge_graph
-from compact_eeg.surface import vertex_area_weights
-from compact_eeg.layout_search_metrics import LayoutSearchMetrics
-from compact_eeg.prototype_metrics import evaluate_prototype_metrics
-from compact_eeg.prototype_localization import evaluate_grid_localization
+from eeglayoutlab.core.geometry.packing_pilot import build_surface_edge_graph
+from eeglayoutlab.core.geometry.surface import vertex_area_weights
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics.prototype_metrics import evaluate_prototype_metrics
+from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
 from compact_eeg.forward_pilot import write_npz_once
 from compact_eeg.surface_admissibility import load_admissibility
 

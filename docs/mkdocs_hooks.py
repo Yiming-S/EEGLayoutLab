@@ -1,7 +1,7 @@
 """MkDocs hooks that build the documentation site from the Markdown as it is read on GitHub.
 
 The repository's Markdown is written for GitHub: README.md links to docs/..., pages in docs/
-link back to ../CONTRIBUTING.md and to source files such as ../src/compact_eeg/metrics.py.
+link back to ../CONTRIBUTING.md and to source files such as ../src/eeglayoutlab/core/metrics/metrics.py.
 These hooks let MkDocs read the same files unchanged (mkdocs.yml loads them):
 
 - Every page keeps its repository path as its source path, so relative links resolve as on

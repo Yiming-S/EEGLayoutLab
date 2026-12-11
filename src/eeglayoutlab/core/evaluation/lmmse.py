@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
-from compact_eeg.metrics import helmert_contrast
+from ..metrics.metrics import helmert_contrast
 
 __all__ = ['fixed_estimator_retention', 'fixed_estimator_baseline', 'mismatch_field_retention']
 

@@ -276,7 +276,7 @@ def test_one_byte_of_the_editors_closure_is_another_key_and_a_missing_module_fai
     before = keys()
     for path, edit, evaluation in (
             (worker, True, False), (EDITOR_CODE, True, False),
-            (files['compact_eeg.workflows.design_evaluation'], True, True), (files['compact_eeg.metrics'], True, True),
+            (files['compact_eeg.workflows.design_evaluation'], True, True), (files['eeglayoutlab.core.metrics.metrics'], True, True),
             (files['compact_eeg'], True, True),
             (worker_files.closure_paths('design_evaluation')['eeglayoutlab.workers.design_evaluation'], False, True),
             ('src/compact_eeg/workflows/source_reception.py', False, False),

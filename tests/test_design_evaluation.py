@@ -124,7 +124,7 @@ SCRATCH = ROOT / 'artifacts/qa-k-channel-2026-11-28'  # the QA scratch root (rea
 
 @pytest.mark.parametrize('spatial', [False, True])
 def test_the_hoisted_baseline_is_the_inline_one(spatial):
-    from compact_eeg import noise_models
+    from eeglayoutlab.core.metrics import noise_models
     rng = np.random.default_rng(31)
     reference, weights = rng.normal(size=(64, 90)), rng.uniform(.2, 2, 90)
     nominal = reference[:16] + .1 * rng.normal(size=(16, 90))

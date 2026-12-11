@@ -13,7 +13,7 @@
     P/share/eeglayoutlab/root/                          R: real copies (never links) of the files build.sh copies
 
 X.Y is the running interpreter's version, as slice 3 reads the site-packages path from it (3.11 in both tiers). R
-holds ``src/compact_eeg``, the workers of ``src/eeglayoutlab``, ``scripts``, ``configs``, ``examples`` (without ``outputs``), the three ``data`` files, the
+holds ``src/compact_eeg``, the workers of ``src/eeglayoutlab`` and the modules of its science core that they import, ``scripts``, ``configs``, ``examples`` (without ``outputs``), the three ``data`` files, the
 worker inputs of ``webapp/public`` (all of it with ``public=True``) and a built interface at ``webapp/dist/client``:
 a small stand-in, or a copy of ``interface``. Model data is not there; ``data compose`` places it.
 
@@ -45,6 +45,8 @@ from typing import Iterable, Iterator, Optional, Sequence, Union
 
 import pytest
 
+from eeglayoutlab.workers import closure as worker_closure
+
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON_VERSION = f'{sys.version_info.major}.{sys.version_info.minor}'
 SITE = f'lib/python{PYTHON_VERSION}/site-packages'
@@ -54,8 +56,12 @@ DISTRIBUTION = 'compact-eeg'
 
 # build.sh, step 3: the checkout's files at their relative paths.
 ROOT_TREES = ('src/compact_eeg', 'src/eeglayoutlab/workers', 'scripts', 'configs', 'examples')
-# With the workers, the file of their package (build.sh): R/src/eeglayoutlab is importable and holds nothing else.
-ROOT_FILES = ('src/eeglayoutlab/__init__.py',)
+# With the workers, what they import of their package (build.sh): its own file and the modules of the science core
+# that the manifest of the workers' closures names. R/src/eeglayoutlab is importable and holds nothing else.
+ROOT_FILES = tuple(sorted({'src/eeglayoutlab/__init__.py'} | {
+    f'src/{path}' for worker in worker_closure.recorded(ROOT / 'src')['workers']
+    for module, path in worker_closure.files(worker, ROOT / 'src').items()
+    if module.split('.')[0] == 'eeglayoutlab' and not module.startswith('eeglayoutlab.workers')}))
 DATA_FILES = ('data/manifest.json', 'data/packages.json', 'data/SOURCES.md', 'data/README.md')
 # The worker inputs in the interface tree (0002, "What R holds today").
 WORKER_INPUTS = ('webapp/public/models/ernie/source-roi.json', 'webapp/public/models/ernie/source-roi-definition.json',

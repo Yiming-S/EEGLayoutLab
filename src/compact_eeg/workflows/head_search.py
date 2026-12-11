@@ -34,7 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from ..local_radius_compute import FREE_ROIS, MASK_ROIS, MIN_ADAPTIVE_REGION_ELECTRODES, validate_request
 from . import head_package, scalp_node_table
 from .radius_search import LocalRadiusComputer

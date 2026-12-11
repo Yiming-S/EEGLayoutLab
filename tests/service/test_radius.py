@@ -264,9 +264,9 @@ def test_code_identity_follows_links_and_fails_like_a_missing_input(tmp_path):
     root = _code_root(tmp_path)
     outside = tmp_path / 'outside.py'
     outside.write_text('outside', encoding='utf-8')
-    (root / 'src/compact_eeg/metrics.py').unlink()
-    (root / 'src/compact_eeg/metrics.py').symlink_to(outside)
-    assert code_identity(str(root))['compact_eeg.metrics'] == sha('outside')
+    (root / 'src/eeglayoutlab/core/metrics/metrics.py').unlink()
+    (root / 'src/eeglayoutlab/core/metrics/metrics.py').symlink_to(outside)
+    assert code_identity(str(root))['eeglayoutlab.core.metrics.metrics'] == sha('outside')
     (root / 'src/compact_eeg/protocol.py').unlink()
     (root / 'src/compact_eeg/protocol.py').mkdir()
     with pytest.raises(OSError) as caught:

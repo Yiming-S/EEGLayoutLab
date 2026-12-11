@@ -183,7 +183,7 @@ def test_a_module_changed_while_the_search_ran_fails_the_computation(monkeypatch
     (tmp_path / "src/compact_eeg/unlisted.py").write_text("", encoding="utf-8")
     monkeypatch.setattr(rs, "bounded_radius_search", editing("src/compact_eeg/unlisted.py"))
     assert computer.compute(AL_AR)["status"] == "completed"
-    for module in ("compact_eeg.search.local_radius", f"eeglayoutlab.workers.{computer.worker}", "compact_eeg"):
+    for module in ("eeglayoutlab.core.search.local_radius", f"eeglayoutlab.workers.{computer.worker}", "compact_eeg"):
         monkeypatch.setattr(rs, "bounded_radius_search", editing(files[module]))
         with pytest.raises(RuntimeError, match="Scientific source code changed during computation"):
             computer.compute(AL_AR)

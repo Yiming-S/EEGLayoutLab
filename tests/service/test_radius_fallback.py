@@ -78,7 +78,7 @@ def write_earlier(root: Path, jobs, provenance: dict, request: dict = REQUEST, v
     identity); returns the key and the file."""
     canonical = normalize_request(request)
     identity, current = jobs.identity_for(canonical)
-    module = 'compact_eeg.search.local_radius'
+    module = 'eeglayoutlab.core.search.local_radius'
     assert module in identity['code'] and list(identity['code']) == list(code_identity(str(root)))
     then = {**identity, 'code': {**identity['code'], module: hashlib.sha256(version.encode()).hexdigest()}}
     key = request_key(canonical, then)
@@ -253,7 +253,7 @@ class _Clock:
 
 def _clocked_worker(monkeypatch, plans):
     from test_local_radius_compute import _radius_worker
-    import compact_eeg.search.local_radius as lrc  # the module that runs the search
+    import eeglayoutlab.core.search.local_radius as lrc  # the module that runs the search
     module = _radius_worker(monkeypatch, ROOT)
     clock = _Clock()
     monkeypatch.setattr(lrc, 'time', clock)
@@ -422,7 +422,7 @@ class _LimitClock:
 
 def _limit_worker(monkeypatch):
     from test_local_radius_compute import _radius_worker
-    import compact_eeg.search.local_radius as lrc  # the module that runs the search
+    import eeglayoutlab.core.search.local_radius as lrc  # the module that runs the search
     import numpy as np
     module = _radius_worker(monkeypatch, ROOT)
     clock = _LimitClock()

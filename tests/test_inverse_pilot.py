@@ -6,7 +6,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from compact_eeg.inverse_pilot import fixed_normal_scan, sample_cortical_triangles, error_summary
+from eeglayoutlab.core.metrics.inverse_pilot import fixed_normal_scan, sample_cortical_triangles, error_summary
 
 
 class InversePilotTests(unittest.TestCase):

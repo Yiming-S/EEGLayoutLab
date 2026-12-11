@@ -88,8 +88,9 @@ from eeglayoutlab.jobs.radius import WORKER_SCRIPT  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 
 from .compute_support import (
-    CHANGED_INPUT, DESIGN_JOBS, DESIGN_REQUESTS, DESIGN_STEPS, NODE_ANNOTATIONS, REQUESTS,
-    SOURCE, STORED_AT, TERMINAL, WORKSPACE_ANNOTATIONS, annotation_tree, cache_digests, chunked, compute_root,
+    DESIGN_JOBS, DESIGN_REQUESTS, DESIGN_STEPS, NODE_ANNOTATIONS, REQUESTS,
+    SOURCE, STORED_AT, TERMINAL, WORKSPACE_ANNOTATIONS, annotation_tree, cache_digests, changed_input, chunked,
+    compute_root,
     design_compute_root, design_key, design_tree, design_view, editor_compute_root, editor_context, editor_key,
     editor_steps, editor_tree, envelope, json_body, jobs_tree, key_of, masked, masked_tree, names,
     null_measured_geometry, padded, poll, post, queue_file, reception_compute_root, reception_context,
@@ -947,7 +948,7 @@ def test_a_receipt_whose_identity_changed_after_close_is_not_served(design_site)
     with serving(root, workspace) as (app, client):
         done = submit_design(client, envelope(DESIGN_REQUESTS['done'], 'A'))['job']
         poll(client, done['id'], kind='design-evaluation')
-    with open(root / CHANGED_INPUT, 'a', encoding='utf-8') as handle:
+    with open(root / changed_input(), 'a', encoding='utf-8') as handle:
         handle.write('# changed after the run\n')
     with serving(root, workspace) as (app, client):
         view = json_body(client.get(f'{DESIGN_JOBS_PATH}/{done["id"]}'))['job']
@@ -1427,9 +1428,9 @@ def test_a_stored_edit_survives_its_parents_status_and_display_changes(editor_si
     built, root, workspace = editor_site
     r, ids = built['requests'], built['ids']
     # A module of the radius worker's closure and of neither the editor's nor the design worker's.
-    module = 'compact_eeg.packing_pilot'
+    module = 'eeglayoutlab.core.geometry.packing_pilot'
     radius_only = worker_files.closure_paths('run_local_radius_compute')[module]
-    assert radius_only == 'src/compact_eeg/packing_pilot.py'
+    assert radius_only == 'src/eeglayoutlab/core/geometry/packing_pilot.py'
     assert module not in worker_files.closure_paths('electrode_editor', 'design_evaluation')
     with serving(root, workspace) as (app, client):
         evaluation = submit_edit(client, r['stored-evaluate'])['job']

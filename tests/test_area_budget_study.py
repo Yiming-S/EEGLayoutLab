@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from types import SimpleNamespace
 from scipy.sparse import csr_matrix
-from compact_eeg.area_budget_study import union_area_cm2, fit_union_radius, center_combinations, nested_coarse_bank, AreaDomain, search_area_condition
-from compact_eeg.packing_pilot import build_surface_edge_graph
+from eeglayoutlab.core.search.area_budget_study import union_area_cm2, fit_union_radius, center_combinations, nested_coarse_bank, AreaDomain, search_area_condition
+from eeglayoutlab.core.geometry.packing_pilot import build_surface_edge_graph
 
 
 def test_union_counts_overlap_only_once():
