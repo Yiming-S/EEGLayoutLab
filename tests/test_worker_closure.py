@@ -18,11 +18,13 @@
 """
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -74,11 +76,82 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
             'compact_eeg.workflows.data_prior'} <= set(recorded['run_local_radius_compute'])
     assert 'compact_eeg.workflows.head_search' in recorded['run_head_radius_compute']
     assert 'compact_eeg.workflows.shared_radius_search' in recorded['run_shared_radius_compute']
-    assert 'compact_eeg.workflows.source_reception' in recorded['run_source_reception']
+    assert {'compact_eeg.workflows.source_reception',
+            'eeglayoutlab.core.simulation.source_reception'} <= set(recorded['run_source_reception'])
     assert 'compact_eeg.workflows.reception_forward_provider' in recorded['run_source_reception_v2']
+    # The v1 calculation is of both versions (v2 runs its functions); the v1 reading of a root is of v1 alone, and
+    # v1 holds nothing of version 2 or of the atlas.
+    simulation = ('source_reception', 'source_reception_v2', 'source_roi')
+    assert {'compact_eeg.workflows.source_reception_v2', 'compact_eeg.workflows.source_roi',
+            *(f'eeglayoutlab.core.simulation.{name}' for name in simulation)} <= set(recorded['run_source_reception_v2'])
+    assert 'compact_eeg.workflows.source_reception' not in recorded['run_source_reception_v2']
+    assert not [name for name in recorded['run_source_reception'] if name.endswith(simulation[1:])]
     assert 'eeglayoutlab.workers.runtime_identity_watch' in recorded['inspect_reception_runtime_snapshot']
     assert recorded['export_history_coordinates'] == ['eeglayoutlab', 'eeglayoutlab.workers',
                                                       'eeglayoutlab.workers.export_history_coordinates']
+
+
+def test_the_root_holds_of_the_package_what_the_closures_name(tmp_path, capsys):
+    """A worker imports from the scientific root, so the installed root holds, of ``eeglayoutlab``, the modules that
+    the closures name and no other: its own file, the workers and the science core. One command copies them
+    (``--copy-to``); the recipe runs it and the tests build their installed root with it."""
+    named = closure.root_files(SRC)
+    assert named == sorted(set(named)) and all((SRC / path).is_file() for path in named)
+    recorded = closure.recorded(SRC)['workers']
+    wanted = {path for worker in recorded for module, path in closure.files(worker, SRC).items()
+              if module.split('.')[0] == 'eeglayoutlab'}
+    assert set(named) == wanted and 'eeglayoutlab/__init__.py' in named
+    assert {path.split('/')[1] for path in named} == {'__init__.py', 'workers', 'core'}
+    assert not [path for path in named if path.startswith('compact_eeg')]
+    assert closure.main(['--source', str(SRC), '--copy-to', str(tmp_path / 'src')]) == 0
+    assert f'copied {len(named)} files' in capsys.readouterr().out
+    copied = sorted(path.relative_to(tmp_path / 'src').as_posix() for path in (tmp_path / 'src').rglob('*') if path.is_file())
+    assert copied == named
+    assert all((tmp_path / 'src' / path).read_bytes() == (SRC / path).read_bytes() for path in named)
+    # With compact_eeg beside it, as the recipe copies it, every worker's closure is whole there.
+    shutil.copytree(SRC / 'compact_eeg', tmp_path / 'src/compact_eeg', ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copy(SRC / 'eeglayoutlab/workers' / closure.MANIFEST, tmp_path / 'src/eeglayoutlab/workers' / closure.MANIFEST)
+    for worker, modules in recorded.items():
+        assert list(closure.digests(worker, tmp_path / 'src')) == modules, worker
+    build = (ROOT / 'packaging/conda-forge/eeglayoutlab/build.sh').read_text(encoding='utf-8')
+    assert '"${PYTHON}" -m eeglayoutlab.workers.closure --source src --copy-to "${root}/src"\n' in build
+    # A source directory without a manifest copies nothing and says so.
+    assert closure.main(['--source', str(tmp_path / 'none'), '--copy-to', str(tmp_path / 'other')]) == 1
+    assert 'cannot be copied' in capsys.readouterr().err and not (tmp_path / 'other').exists()
+
+
+def test_the_scripts_of_the_root_find_what_they_import_there():
+    """The recipe copies ``scripts`` and ``examples`` into the root beside ``compact_eeg`` and the package's part.
+    A script there that imports this project finds every module it reaches: nothing of the service, and of the
+    science core only what a closure names. The area-budget script also lists the code of a run by file."""
+    held = {path for path in closure.root_files(SRC)}
+
+    def in_root(module: str) -> bool:
+        return module.split('.')[0] == 'compact_eeg' or any(relative in held for relative in closure.module_path(module))
+
+    read = 0
+    for directory in ('scripts', 'examples'):
+        for path in sorted((ROOT / directory).rglob('*.py')):
+            direct = set()
+            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                if isinstance(node, ast.Import):
+                    direct.update(alias.name for alias in node.names)
+                elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+                    direct.update([node.module, *(f'{node.module}.{alias.name}' for alias in node.names)])
+            reached = set()
+            for module in direct:
+                if module.split('.')[0] in closure.PACKAGES and any(
+                        (SRC / relative).is_file() for relative in closure.module_path(module)):
+                    reached.update(closure.closure(SRC, module))
+            read += bool(reached)
+            assert [module for module in sorted(reached) if not in_root(module)] == [], path
+    assert read >= 5  # scripts and examples that import this project
+    script = ast.parse((ROOT / 'scripts/run_area_budget_study.py').read_text(encoding='utf-8'))
+    listed = [ast.literal_eval(node.value) for node in script.body if isinstance(node, ast.Assign)
+              and [getattr(target, 'id', None) for target in node.targets] == ['DEPENDENCIES']]
+    assert len(listed) == 1 and len(listed[0]) == 14 == len(set(listed[0]))
+    assert all((ROOT / path).is_file() and path.startswith('src/') for path in listed[0])
+    assert all(in_root(path[len('src/'):-len('.py')].replace('/', '.')) for path in listed[0])
 
 
 def tree(base: Path, files: dict[str, str]) -> Path:

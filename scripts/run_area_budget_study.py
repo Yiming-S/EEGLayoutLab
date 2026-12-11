@@ -39,6 +39,19 @@ def conditions(config):
         for area in config["union_area_caps_cm2"] for domain in config["domains"] for r in config["region_counts"]]
 
 
+# The code of a run beside this script and its configuration, relative to the root, in the order the run identity
+# lists it: the search and what it stands on. Since phase 4, slice 6 most of it is in the science core.
+DEPENDENCIES = (
+    "src/eeglayoutlab/core/search/area_budget_study.py", "src/compact_eeg/artifacts.py",
+    "src/eeglayoutlab/core/geometry/packing_pilot.py", "src/eeglayoutlab/core/geometry/surface.py",
+    "src/eeglayoutlab/core/metrics/layout_search_metrics.py", "src/eeglayoutlab/core/metrics/prototype_metrics.py",
+    "src/eeglayoutlab/core/metrics/prototype_localization.py", "src/compact_eeg/forward_pilot.py",
+    "src/eeglayoutlab/core/search/multiregion_search.py", "src/eeglayoutlab/core/geometry/multiregion_geometry.py",
+    "src/eeglayoutlab/core/geometry/fixed64_geometry.py", "src/eeglayoutlab/core/metrics/metrics.py",
+    "src/eeglayoutlab/core/metrics/inverse_pilot.py", "src/compact_eeg/surface_admissibility.py",
+)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=ROOT / "configs/area_budget_study.json")
@@ -52,10 +65,7 @@ def main():
     bank_report = json.loads((ROOT / pointer["report"]).read_text())
     if sha256_file(bank_path) != pointer["sha256"] or sha256_file(geometry_path) != bank_report["candidate_sha256"]:
         raise ValueError("input bank or geometry hash mismatch")
-    dependency_names = ["area_budget_study.py", "artifacts.py", "packing_pilot.py", "surface.py",
-        "layout_search_metrics.py", "prototype_metrics.py", "prototype_localization.py", "forward_pilot.py",
-        "multiregion_search.py", "multiregion_geometry.py", "fixed64_geometry.py", "metrics.py", "inverse_pilot.py", "surface_admissibility.py"]
-    source_files = [args.config, Path(__file__), *[ROOT / "src/compact_eeg" / name for name in dependency_names]]
+    source_files = [args.config, Path(__file__), *[ROOT / name for name in DEPENDENCIES]]
     identity = {"input_bank_sha256": pointer["sha256"], "geometry_sha256": bank_report["candidate_sha256"],
         "code_config_hashes": {str(p.relative_to(ROOT)): sha256_file(p) for p in source_files},
         "python": sys.version, "numpy": np.__version__, "scipy": scipy.__version__, "blas_threads": 1}

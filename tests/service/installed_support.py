@@ -58,10 +58,7 @@ DISTRIBUTION = 'compact-eeg'
 ROOT_TREES = ('src/compact_eeg', 'src/eeglayoutlab/workers', 'scripts', 'configs', 'examples')
 # With the workers, what they import of their package (build.sh): its own file and the modules of the science core
 # that the manifest of the workers' closures names. R/src/eeglayoutlab is importable and holds nothing else.
-ROOT_FILES = tuple(sorted({'src/eeglayoutlab/__init__.py'} | {
-    f'src/{path}' for worker in worker_closure.recorded(ROOT / 'src')['workers']
-    for module, path in worker_closure.files(worker, ROOT / 'src').items()
-    if module.split('.')[0] == 'eeglayoutlab' and not module.startswith('eeglayoutlab.workers')}))
+ROOT_FILES = tuple(f'src/{path}' for path in worker_closure.root_files(ROOT / 'src'))
 DATA_FILES = ('data/manifest.json', 'data/packages.json', 'data/SOURCES.md', 'data/README.md')
 # The worker inputs in the interface tree (0002, "What R holds today").
 WORKER_INPUTS = ('webapp/public/models/ernie/source-roi.json', 'webapp/public/models/ernie/source-roi-definition.json',
@@ -274,8 +271,9 @@ def fake_prefix(path: Path, *, version: str = VERSION, public: Union[bool, Seque
     root = prefix.root
     for tree in ROOT_TREES:
         _copy_tree(ROOT / tree, root / tree)
-    for name in ROOT_FILES:
-        _copy_file(ROOT / name, root / name)
+    # The package's part of R is copied by the command build.sh runs (``closure --copy-to``).
+    assert worker_closure.main(['--source', str(ROOT / 'src'), '--copy-to', str(root / 'src')]) == 0
+    assert all((root / name).is_file() for name in ROOT_FILES) and 'src/eeglayoutlab/__init__.py' in ROOT_FILES
     shutil.rmtree(root / 'examples/outputs', ignore_errors=True)
     for name in DATA_FILES:
         _copy_file(ROOT / name, root / name)

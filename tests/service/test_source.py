@@ -858,7 +858,9 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     host named files among v1's digests and in v2's ``code`` instead (``key_parity_support.NODE_V1_CODE``,
     ``NODE_V2_CODE`` and its workflow lists; test_key_parity.py checks them on Node's contexts): each of them but the
     three scripts that only passed an import on is a module of the closure that replaced its list, v1's worker
-    excepted in v2's, which never imported it."""
+    excepted in v2's, which never imported it, and v1's workflow module, which v2 imported for the calculation it
+    held: that is ``eeglayoutlab.core.simulation.source_reception`` now, a module of both closures, and the workflow
+    module keeps the v1 reading of a root, which v2 never runs (phase 4 plan, slice 6)."""
     import hashlib
 
     import worker_files
@@ -899,7 +901,12 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     watch = v2_files['eeglayoutlab.workers.runtime_identity_watch']
     assert 'eeglayoutlab.workers.inspect_reception_runtime' not in v2_files
     assert 'eeglayoutlab.workers.run_source_reception' not in v2_files
-    assert set(v1_files) - set(v2_files) == {'eeglayoutlab.workers.run_source_reception'} and len(v1_files) < 12
+    # Of v1 alone: its worker and its reading of a root. The calculation is of both.
+    assert set(v1_files) - set(v2_files) == {'eeglayoutlab.workers.run_source_reception',
+                                             'compact_eeg.workflows.source_reception'} and len(v1_files) <= 12
+    assert 'eeglayoutlab.core.simulation.source_reception' in set(v1_files) & set(v2_files)
+    assert {'eeglayoutlab.core.simulation.source_reception_v2', 'eeglayoutlab.core.simulation.source_roi'} <= \
+        set(v2_files) - set(v1_files)
     assert not any('reception_v2' in module or 'design_evaluation' in module or 'source_roi' in module
                    for module in v1_files)
     # What Node's lists named, by module: every file but the three scripts that only passed an import on.
@@ -914,9 +921,11 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
 
     assert {module_of(path) for path in (*NODE_RECEPTION_WORKFLOW, *NODE_V1_CODE) if path not in gone} <= set(v1_files)
     assert gone < {*NODE_V1_CODE, *NODE_V2_CODE} and len(gone - set(NODE_V1_CODE)) == 2
-    # v1's worker, which v2 never runs, and the inspector the snapshot replaced are in Node's v2 list alone.
+    # v1's worker and v1's reading of a root, which v2 never runs, and the inspector the snapshot replaced are in
+    # Node's v2 list alone.
     assert {module_of(path) for path in (*NODE_RECEPTION_V2_WORKFLOW, *NODE_V2_CODE)
             if path not in gone} - set(v2_files) == {'eeglayoutlab.workers.run_source_reception',
+                                                      'compact_eeg.workflows.source_reception',
                                                       'eeglayoutlab.workers.inspect_reception_runtime'}
     # The atlas files of Node's list: the membership code is a module of v2's closure, the two files are data.
     assert module_of(NODE_ATLAS_CODE[0]) == 'compact_eeg.workflows.source_roi' in v2_files
@@ -960,8 +969,12 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     v2_kinds = set(kinds[1:])
     before = {kind: context['key'] for kind, context in first.items()}
     for path, reached in (
-            (v1_files['compact_eeg.workflows.source_reception'], set(kinds)),  # of both closures
-            (v1_script, {'v1'}),                                               # v1's entry: its closure alone
+            (v1_files['eeglayoutlab.core.simulation.source_reception'], set(kinds)),  # the v1 calculation: of both
+            (v1_files['compact_eeg.workflows.source_reception'], {'v1'}),  # the v1 reading of a root: v1's alone
+            (v1_script, {'v1'}),                                           # v1's entry: its closure alone
+            (v2_files['eeglayoutlab.core.simulation.source_reception_v2'], v2_kinds),
+            # The selection of sources within the atlas is code of every v2 request, as the module that reads it is.
+            (v2_files['eeglayoutlab.core.simulation.source_roi'], v2_kinds),
             (v2_files['compact_eeg.workflows.source_reception_v2'], v2_kinds),
             (v2_script, v2_kinds),
             (SNAPSHOT_SCRIPT, v2_kinds), (watch, v2_kinds),
@@ -998,7 +1011,8 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     assert failing(v1_script) == {'v1'}
     assert failing(v2_files['compact_eeg.workflows.source_reception_v2']) == v2_kinds
     assert failing(SNAPSHOT_SCRIPT) == v2_kinds and failing(watch) == v2_kinds
-    assert failing(v1_files['compact_eeg.workflows.source_reception']) == set(kinds)
+    assert failing(v1_files['eeglayoutlab.core.simulation.source_reception']) == set(kinds)
+    assert failing(v1_files['compact_eeg.workflows.source_reception']) == {'v1'}
     assert failing(ATLAS_DEFINITION_FILE) == set(defined)
     assert failing(ATLAS_FILE) == set(defined)
     assert {kind: context['key'] for kind, context in _contexts(root, requests).items()} == before

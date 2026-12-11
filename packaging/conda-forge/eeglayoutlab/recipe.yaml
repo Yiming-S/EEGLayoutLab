@@ -89,7 +89,7 @@ tests:
       - eeglayoutlab data --help
       - eeglayoutlab design --help
       - eeglayoutlab examples --help
-      # The scientific core lives in the installed root, outside site-packages.
+      # The scientific code a worker runs lives in the installed root, outside site-packages (compact_eeg, and the workers and science core of eeglayoutlab).
       - PYTHONPATH="$PREFIX/share/eeglayoutlab/root/src" python -m pytest tests/test_iid_pin.py -q
 
 about:

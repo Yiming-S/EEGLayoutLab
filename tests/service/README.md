@@ -1228,8 +1228,10 @@ sites in 97 files: P 196, C 16, N 566, D 80, E 4).
 
 ## Guards
 
-`test_guards.py` keeps Python's `json` out of `eeglayoutlab.jobs` and `eeglayoutlab.server` (except the
-OpenAPI writer) and keeps `os.path` out of the identity module. Until phase 4 it also compared
+`test_guards.py` keeps Python's `json` out of the service's code (`jobs`, `server`, `core`, `figures`, `cli`,
+`adapters`, `workflows`, `compat`; except the OpenAPI writer, the library's private index and two modules of the
+science core that came from `compact_eeg`, whose JSON is the science's own: the text a localization noise stream's
+seed is derived from, and a benchmark command's output) and keeps `os.path` out of the identity module. Until phase 4 it also compared
 `identity_inputs.json` with every file the service's hand-kept lists hashed into a request key; the lists and that
 file left in slice 5. What a key hashes of the code is now the import closure of its worker:
 `tests/test_worker_closure.py` compares the manifest `src/eeglayoutlab/workers/closures.json` with the closure

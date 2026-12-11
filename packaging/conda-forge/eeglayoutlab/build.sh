@@ -38,23 +38,9 @@ cp -R src/compact_eeg "${root}/src/"
 mkdir -p "${root}/src/eeglayoutlab"
 cp src/eeglayoutlab/__init__.py "${root}/src/eeglayoutlab/"
 cp -R src/eeglayoutlab/workers "${root}/src/eeglayoutlab/"
-# What the workers import of the package is what the manifest of their import closures names (slices 5 and 6).
-"${PYTHON}" - "${root}" <<'PY'
-import json
-import pathlib
-import shutil
-import sys
-
-root, source = pathlib.Path(sys.argv[1]), pathlib.Path('src')
-closures = json.loads((source / 'eeglayoutlab/workers/closures.json').read_text(encoding='utf-8'))['workers']
-for module in sorted({name for names in closures.values() for name in names}):
-    if module.split('.')[0] != 'eeglayoutlab':
-        continue
-    package = source / module.replace('.', '/') / '__init__.py'
-    file = package if package.is_file() else source / (module.replace('.', '/') + '.py')
-    (root / file).parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(file, root / file)
-PY
+# What the workers import of the package is what the manifest of their import closures names (slices 5 and 6);
+# the command is the one the tests build their installed root with.
+"${PYTHON}" -m eeglayoutlab.workers.closure --source src --copy-to "${root}/src"
 cp -R scripts configs examples "${root}/"
 cp data/manifest.json data/packages.json data/SOURCES.md data/README.md "${root}/data/"
 cp -R webapp/public "${root}/webapp/"

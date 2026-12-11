@@ -16,7 +16,8 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
 from compact_eeg import code_identity
-from compact_eeg.workflows import source_reception_v2 as sr
+from compact_eeg.workflows import source_reception_v2 as workflow  # the catalog and inputs of a root, the run
+from eeglayoutlab.core.simulation import source_reception_v2 as sr  # the calculation
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -288,8 +289,8 @@ class SourceReceptionV2Tests(unittest.TestCase):
         atlas = {"sha256": "4" * 64, "definition": {}, "generation_sources": [
             {"id": i, "roi_id": sr.CROSS_REGION_ORDER[i % 6], "xyz_mm": catalog["generation_xyz_mm"][i].tolist(), "normal": catalog["generation_normals"][i].tolist()}
             for i in range(256)]}
-        with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}), patch.object(sr.source_roi, "load_atlas", return_value=atlas):
-            result = sr.get_source_catalog(ROOT)
+        with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}), patch.object(workflow, "load_atlas", return_value=atlas):
+            result = workflow.get_source_catalog(ROOT)
         self.assertEqual(calls, [ROOT])
         self.assertEqual(len(result["sources"]), 256)
         self.assertEqual(result["sources"][17]["id"], 17)
@@ -310,7 +311,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
             for req, record in ((request(), {"id": "2" * 64, "status": "pending", "layout": {}}),
                                 (multi, {"id": "2" * 64, "status": "completed", "dataset_id": "cache", "layout": {}})):
                 with self.subTest(request=req), self.assertRaises(ValueError):
-                    sr.load_inputs(ROOT, {"request": req, "record": record})
+                    workflow.load_inputs(ROOT, {"request": req, "record": record})
 
     def test_provider_fraction_progress_is_adapted_to_reception_events(self):
         provider = types.ModuleType("reception_forward_provider")
@@ -322,7 +323,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
         provider.load_reception_forward = load
         record = {"id": "2" * 64, "status": "completed", "dataset_id": "cache", "layout": {}}
         with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}):
-            _, _, _, provenance = sr.load_inputs(ROOT, {"request": request(), "record": record}, lambda **event: events.append(event))
+            _, _, _, provenance = workflow.load_inputs(ROOT, {"request": request(), "record": record}, lambda **event: events.append(event))
         self.assertEqual(calls, [(ROOT, record["id"], True)])
         self.assertEqual(events[0]["stage"], "forward")
         self.assertAlmostEqual(events[0]["progress"], .13)
@@ -332,11 +333,16 @@ class SourceReceptionV2Tests(unittest.TestCase):
         code = code_identity.digests(ROOT, "run_source_reception_v2")
         self.assertEqual(provenance["code_sha256"], code)
         self.assertEqual(list(provenance["code_sha256"]), list(code_identity.modules(ROOT, "run_source_reception_v2")))
-        self.assertLessEqual({"compact_eeg.workflows.source_reception", "compact_eeg.workflows.source_reception_v2",
+        self.assertLessEqual({"compact_eeg.workflows.source_reception_v2",
                               "compact_eeg.workflows.source_roi", "compact_eeg.workflows.reception_forward_provider",
                               "compact_eeg.workflows.paths", "compact_eeg.workflows",
+                              "eeglayoutlab.core.simulation.source_reception",
+                              "eeglayoutlab.core.simulation.source_reception_v2",
+                              "eeglayoutlab.core.simulation.source_roi",
                               "eeglayoutlab.workers.run_source_reception_v2"}, set(code))
-        self.assertFalse(hasattr(sr, "DEPENDENCY_PATHS"))
+        # Version 2 runs the v1 calculation, not the v1 reading of a root: that workflow module is not its code.
+        self.assertNotIn("compact_eeg.workflows.source_reception", code)
+        self.assertFalse(hasattr(workflow, "DEPENDENCY_PATHS"))
 
     def test_cross_region_load_accepts_bank_and_native_records_with_updated_provenance(self):
         provider = types.ModuleType("reception_forward_provider")
@@ -350,7 +356,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
         for dataset in ("cache", "strict_area", "historical_area", "design_evaluation"):
             record = {"id": "2" * 64, "status": "completed", "dataset_id": dataset, "layout": {}}
             with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}):
-                req, _, _, provenance = sr.load_inputs(ROOT, {"request": cross_request(["temporal_right", "frontal"]), "record": record})
+                req, _, _, provenance = workflow.load_inputs(ROOT, {"request": cross_request(["temporal_right", "frontal"]), "record": record})
             self.assertEqual(req["brain_regions"], ["frontal", "temporal_right"])
             # The code rows of the forward field stay, and the worker's closure follows them.
             self.assertEqual(provenance["code_sha256"], {"forward.code": "f" * 64, **code})
@@ -364,7 +370,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
     def test_real_catalog_and_existing_bank_cli(self):
         from compact_eeg.workflows.reception_forward_provider import load_frozen_source_catalog
         catalog, _ = load_frozen_source_catalog(ROOT)
-        result = sr.get_source_catalog(ROOT)
+        result = workflow.get_source_catalog(ROOT)
         assert_array_equal([s["xyz_mm"] for s in result["sources"]], catalog["generation_xyz_mm"])
         assert_array_equal([s["normal"] for s in result["sources"]], catalog["generation_normals"])
         pointer = json.loads((ROOT / "results/v2/current_multiregion_bank.json").read_text())

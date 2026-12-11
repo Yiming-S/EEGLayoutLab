@@ -550,11 +550,11 @@ RECEPTION_PLAN = 'reception-plan.json'
 
 def reception_changed() -> str:
     """A code file of every reception identity (v1's and v2's), which the ``change`` worker alters, read now: under
-    Node's rules the first of v1's list (the script ``source_reception.py``); else the file of the reception workflow
-    module, which the closures of both reception workers hold."""
+    Node's rules the first of v1's list (the script ``source_reception.py``); else the file of the v1 calculation
+    (``eeglayoutlab.core.simulation.source_reception``), which the closures of both reception workers hold."""
     if node_rules_in_force():
         return NODE_V1_CODE[0]
-    module = 'compact_eeg.workflows.source_reception'
+    module = 'eeglayoutlab.core.simulation.source_reception'
     assert module in worker_files.closure_paths('run_source_reception_v2')
     return worker_files.closure_paths('run_source_reception')[module]
 

@@ -141,20 +141,51 @@ def test_the_direction_of_the_imports():
 
 def test_the_science_that_came_from_compact_eeg_imports_the_core_alone():
     """Phase 4 plan, slice 6: the numeric modules of ``compact_eeg`` are modules of ``core`` now (metrics, noise and
-    scoring, the LMMSE kernels, the surface, packing and region geometry, the searches). A worker imports them from
-    the scientific root, which holds of this package only its workers and the science core, so they name nothing
-    outside ``eeglayoutlab.core``: not the package they left, no reader, no task system, not even ``compat``."""
+    scoring, the LMMSE kernels, the surface, packing and region geometry, the searches), and so is the calculation
+    of the reception simulation (``core/simulation``: what the three workflow modules of the same names computed;
+    the reading of a root's inputs stays in ``compact_eeg/workflows``, tests/test_reception_split.py). A worker
+    imports them from the scientific root, which holds of this package only its workers and the science core, so
+    they name nothing outside ``eeglayoutlab.core``: not the package they left, no reader, no task system, not even
+    ``compat``."""
     core = PACKAGE / 'core'
+    simulation = sorted((core / 'simulation').glob('*.py'))
+    assert [path.name for path in simulation] == ['__init__.py', 'source_reception.py', 'source_reception_v2.py',
+                                                  'source_roi.py']
     moved = [*sorted((core / 'metrics').glob('*.py')), *sorted((core / 'evaluation').glob('*.py')),
              *sorted((core / 'search').glob('*.py')),
              *(core / 'geometry' / name for name in ('surface.py', 'packing_pilot.py', 'fixed64_geometry.py',
-                                                     'multiregion_geometry.py', 'radius_domain.py'))]
-    assert len([path for path in moved if path.name != '__init__.py']) == 16 and all(path.is_file() for path in moved)
+                                                     'multiregion_geometry.py', 'radius_domain.py')),
+             *simulation]
+    assert len([path for path in moved if path.name != '__init__.py']) == 19 and all(path.is_file() for path in moved)
     for path in moved:
         assert [target for target in _targets(path) if not target.startswith('eeglayoutlab.core.')] == [], path
         assert [name for name in _outside(path) if name.split('.')[0] in ('compact_eeg', 'eeglayoutlab')] == [], path
-    # And the package they left holds none of them, nor a module that passes an import on.
+    # They read nothing: what they import from outside the project is the numerical libraries and these modules of
+    # the standard library, at module level; the one command that reads files (the benchmark at the end of
+    # ``layout_search_metrics``) imports what it needs inside its function.
+    libraries = {'__future__', 'collections', 'copy', 'dataclasses', 'hashlib', 'itertools', 'json', 'math', 'numpy',
+                 're', 'scipy', 'time', 'typing'}
+    nested: dict[str, set[str]] = {}
+    for path in moved:
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                names = ({alias.name.split('.')[0] for alias in node.names} if isinstance(node, ast.Import)
+                         else {node.module.split('.')[0]} if not node.level and node.module else set())
+                if node in tree.body:
+                    assert names <= libraries, (path, names - libraries)
+                elif names - libraries:
+                    nested.setdefault(path.name, set()).update(names - libraries)
+    assert nested == {'layout_search_metrics.py': {'argparse', 'pathlib'}}
+    # The package they left holds none of them under its old name, and no module that only passes imports on: each
+    # module of compact_eeg defines something of its own. (Two of them still give names of the core beside their own,
+    # ``local_radius_compute`` the search's and ``workflows.design_evaluation`` the LMMSE kernels', until slice 7.)
     old = PACKAGE.parent / 'compact_eeg'
+    for path in sorted(old.rglob('*.py')):
+        own = [node for node in ast.parse(path.read_text(encoding='utf-8')).body
+               if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+               or isinstance(node, ast.Assign) and [getattr(target, 'id', None) for target in node.targets] != ['__all__']]
+        assert own or path.name == '__init__.py', f'{path} defines nothing of its own'
     assert not [path for path in moved if (old / path.name).exists() and path.name != '__init__.py']
     assert not any((old / name).exists() for name in ('evaluation', 'geometry', 'search'))
 

@@ -358,6 +358,9 @@
    "compact_eeg.workflows",
    "compact_eeg.workflows.source_reception",
    "eeglayoutlab",
+   "eeglayoutlab.core",
+   "eeglayoutlab.core.simulation",
+   "eeglayoutlab.core.simulation.source_reception",
    "eeglayoutlab.workers",
    "eeglayoutlab.workers.run_source_reception"
   ],
@@ -380,7 +383,6 @@
    "compact_eeg.workflows.reception_forward_provider",
    "compact_eeg.workflows.scalp_node_table",
    "compact_eeg.workflows.shared_native_forward",
-   "compact_eeg.workflows.source_reception",
    "compact_eeg.workflows.source_reception_v2",
    "compact_eeg.workflows.source_roi",
    "eeglayoutlab",
@@ -394,6 +396,10 @@
    "eeglayoutlab.core.metrics.noise_models",
    "eeglayoutlab.core.metrics.prototype_localization",
    "eeglayoutlab.core.metrics.prototype_metrics",
+   "eeglayoutlab.core.simulation",
+   "eeglayoutlab.core.simulation.source_reception",
+   "eeglayoutlab.core.simulation.source_reception_v2",
+   "eeglayoutlab.core.simulation.source_roi",
    "eeglayoutlab.workers",
    "eeglayoutlab.workers.run_source_reception_v2"
   ]

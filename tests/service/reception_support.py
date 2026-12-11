@@ -306,9 +306,11 @@ def reception_files(tree: Path) -> None:
 def reception_root(directory: Path, *, reception: Optional[str] = None, **options: Any) -> dict:
     """A reception root under ``directory``: ``editor_root(directory, **options)`` plus ``reception_file_texts()``.
     ``reception`` changes one thing: ``no_v1_script`` (v1's worker is gone), ``no_v2_code`` (``v2_code_file()`` is
-    gone), ``no_atlas`` (the atlas definition is gone), ``no_workflow`` (both versions' workflow file is gone),
-    ``legacy_inspector`` (only the inspector without observations), ``bad_digest`` (the inspector prints another
-    schema) or ``inspector_fails`` (it exits with 2). Returns ``editor_root``'s ``{root, tree, ids}``."""
+    gone), ``no_atlas`` (the atlas definition is gone), ``no_workflow`` (the v1 workflow file is gone: a file of both
+    versions' identities under the Node host's rules, of v1's alone under the service's own, where the calculation
+    that both run is a module of the core), ``legacy_inspector`` (only the inspector without observations),
+    ``bad_digest`` (the inspector prints another schema) or ``inspector_fails`` (it exits with 2). Returns
+    ``editor_root``'s ``{root, tree, ids}``."""
     assert reception in RECEPTION_VARIANTS
     built = editor_root(directory, **options)
     tree = Path(built['tree'])

@@ -69,7 +69,7 @@ g(t)   = 0.12 + Σ_{c ∈ {2.5, 7, 12, 17} s} exp(-0.5 ((t - c) / 0.65 s)²)
 a = 10 nA m,   Σ_q w̃_q = 1,   sqrt( Σ_q mean_t j_q(t)² ) = a
 ```
 
-Shared `b_0` and source-specific `b_q` are 6–18 Hz band-limited Gaussian noise (3rd-order zero-phase Butterworth, unit RMS), `f_q ∈ [9, 11]` Hz, and `φ_q` is seeded random phase. Rhythm mode sets `g(t) = 1`; burst mode applies `g(t)`. Weights are `1` (single), normalized area weights (local), or `1/K` (cross-region). Reconstruction keeps the whole-brain dictionary prior (`generate_latents` / `fit_decoders` in [`source_reception.py`](../src/compact_eeg/workflows/source_reception.py) and `_single_source_result` in [`source_reception_v2.py`](../src/compact_eeg/workflows/source_reception_v2.py)).
+Shared `b_0` and source-specific `b_q` are 6–18 Hz band-limited Gaussian noise (3rd-order zero-phase Butterworth, unit RMS), `f_q ∈ [9, 11]` Hz, and `φ_q` is seeded random phase. Rhythm mode sets `g(t) = 1`; burst mode applies `g(t)`. Weights are `1` (single), normalized area weights (local), or `1/K` (cross-region). Reconstruction keeps the whole-brain dictionary prior (`generate_latents` / `fit_decoders` in [`source_reception.py`](../src/eeglayoutlab/core/simulation/source_reception.py) and `_single_source_result` in [`source_reception_v2.py`](../src/eeglayoutlab/core/simulation/source_reception_v2.py)).
 
 ## Layout comparison
 

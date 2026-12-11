@@ -29,7 +29,7 @@ from ..local_radius_compute import SEED, check_time_limit, request_rois, search_
 from eeglayoutlab.core.geometry.packing_pilot import build_surface_edge_graph
 from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
 from eeglayoutlab.core.search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,
-                                   select_radius_center_combinations)
+                                                   select_radius_center_combinations)
 from eeglayoutlab.core.metrics import noise_models
 from eeglayoutlab.core.geometry.surface import vertex_area_weights
 

@@ -7,8 +7,8 @@ import pytest
 
 from compact_eeg.local_radius_compute import validate_request as validate_radius
 from compact_eeg.workflows.design_evaluation import validate_request as validate_design
-from compact_eeg.workflows.source_reception import validate_request as validate_source
-from compact_eeg.workflows.source_reception_v2 import validate_request as validate_source_v2
+from eeglayoutlab.core.simulation.source_reception import validate_request as validate_source
+from eeglayoutlab.core.simulation.source_reception_v2 import validate_request as validate_source_v2
 
 
 ROOT = Path(__file__).resolve().parents[1]

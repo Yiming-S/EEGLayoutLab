@@ -17,7 +17,8 @@ from numpy.testing import assert_allclose, assert_array_equal
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from compact_eeg import code_identity
-from compact_eeg.workflows import source_reception as sr
+from compact_eeg.workflows import source_reception as workflow  # the inputs of a root and the run of a request
+from eeglayoutlab.core.simulation import source_reception as sr  # the calculation
 
 
 def request(**changes):
@@ -221,7 +222,7 @@ class SourceReceptionTests(unittest.TestCase):
             record = {"id": "1" * 64, "dataset_id": "integration_fixture", "label": "existing-bank exact-coordinate check",
                       "layout": {"xyzMm": bank["candidate_xyz_mm"][:64].tolist(), "referenceXyzMm": bank["reference_xyz_mm"].tolist(), "regionIndices": [0] * 64}}
         payload = {"request": request(), "record": record}
-        result = sr.run_experiment(ROOT, payload)
+        result = workflow.run_experiment(ROOT, payload)
         self.assertEqual(result["provenance"]["bank_sha256"], pointer["sha256"])
         self.assertEqual(result["layout"], record["layout"])
         self.assertFalse(result["provenance"]["fem_recomputed"])
@@ -229,7 +230,8 @@ class SourceReceptionTests(unittest.TestCase):
         code = result["provenance"]["code_sha256"]
         self.assertEqual(code, code_identity.digests(ROOT, "run_source_reception"))
         self.assertLessEqual({"eeglayoutlab.workers.run_source_reception", "compact_eeg.workflows",
-                              "compact_eeg.workflows.source_reception"}, set(code))
+                              "compact_eeg.workflows.source_reception",
+                              "eeglayoutlab.core.simulation.source_reception"}, set(code))
         for condition in result["conditions"]:
             self.assertTrue(np.isfinite(condition["baseline"]["nmse"]))
             self.assertTrue(np.isfinite(condition["candidate"]["nmse"]))
@@ -255,7 +257,7 @@ class SourceReceptionTests(unittest.TestCase):
             self.assertEqual(output_file.read_bytes(), before)
         payload["record"]["layout"]["referenceXyzMm"][0][0] += 1e-9
         with self.assertRaisesRegex(ValueError, "exact reference"):
-            sr.load_inputs(ROOT, payload)
+            workflow.load_inputs(ROOT, payload)
 
 
 if __name__ == "__main__":

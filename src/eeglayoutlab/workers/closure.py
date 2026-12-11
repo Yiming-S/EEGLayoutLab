@@ -24,6 +24,7 @@ import ast
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import sys
 from typing import Optional, Sequence
 
@@ -189,13 +190,43 @@ def digests(worker: str, source: Path = SOURCE) -> dict[str, str]:
     return out
 
 
+def root_files(source: Path = SOURCE, package: str = WORKERS.split('.')[0]) -> list[str]:
+    """The files of ``package`` that the recorded closures name, relative to ``source``, sorted: what a scientific
+    root holds of the service's package, since a worker imports from the root and nothing else of that package
+    belongs there (the installed form copies these; phase 4 plan, slices 3 and 6)."""
+    source = Path(source)
+    named: set[str] = set()
+    for worker in recorded(source)['workers']:
+        named.update(path for module, path in files(worker, source).items() if module.split('.')[0] == package)
+    return sorted(named)
+
+
+def copy_root_files(source: Path, target: Path) -> list[str]:
+    """Copies ``root_files(source)`` to the same relative paths under ``target``; returns them."""
+    copied = root_files(source)
+    for relative in copied:
+        (Path(target) / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(Path(source) / relative, Path(target) / relative)
+    return copied
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description='Write or check the manifest of the workers\' import closures.')
     parser.add_argument('--source', type=Path, default=SOURCE, help='the directory that holds the packages')
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--write', action='store_true', help=f'write {MANIFEST}')
     action.add_argument('--check', action='store_true', help='fail when the manifest is not the sources\' closure')
+    action.add_argument('--copy-to', type=Path, metavar='DIRECTORY',
+                        help='copy what the recorded closures name of this package into the src directory of a root')
     args = parser.parse_args(argv)
+    if args.copy_to is not None:
+        try:
+            copied = copy_root_files(args.source, args.copy_to)
+        except (OSError, ValueError) as error:
+            print(f'the closures under {args.source} cannot be copied: {error}', file=sys.stderr)
+            return 1
+        print(f'copied {len(copied)} files to {args.copy_to}')
+        return 0
     path = args.source / WORKERS.replace('.', '/') / MANIFEST
     try:
         manifest = compute(args.source)

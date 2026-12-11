@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 5 done on macOS arm64 (2026-12-11, local commits), slice 6 next
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 6 done on macOS arm64 (2026-12-11, local commits), slice 7 next
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -377,6 +377,26 @@ Decisions:
 7. **Same numbers.** No function body changes: the request suite, the examples and the prior fit give the recorded numbers bit for bit, and every key is another.
 
 Order: the sixteen modules (one commit); the reception simulation (one commit); the review is of the whole slice.
+
+**Result of slice 6: done on macOS arm64, 2026-12-11.** The sixteen numeric modules are modules of `eeglayoutlab.core`, and the calculation of the reception simulation is `core/simulation`. Checked on the final state: the request suite with the examples and the data-prior fit, on the scratch root synchronized with this tree, 118 of 118 cases and 4 of 4 examples the recorded numbers bit for bit and the fit's file the recorded one; 18 reception runs on real inputs (versions 1 and 2; single, local and cross-region sources; with and without the atlas; 64 points and K = 8, 16 and 32), every number of every result the same before and after the split; the whole Python suite, 52,020 passed and none failed (136 skipped, 1 expected failure), with all 63 recordings of the Node host replayed; the Fast checks of the push gate passed in 108 s. Not checked: a conda build, Linux, CI, `mkdocs build --strict`.
+
+| What | Where it is now |
+| --- | --- |
+| `metrics`, `noise_models`, `scoring`, `layout_search_metrics`, `prototype_metrics`, `prototype_localization`, `inverse_pilot` | `eeglayoutlab/core/metrics/` |
+| `evaluation/lmmse` | `eeglayoutlab/core/evaluation/` |
+| `surface`, `packing_pilot`, `fixed64_geometry`, `multiregion_geometry`, `geometry/radius_domain` | `eeglayoutlab/core/geometry/` |
+| `search/local_radius`, `multiregion_search`, `area_budget_study` | `eeglayoutlab/core/search/` |
+| Of `workflows/source_reception`, `source_reception_v2`, `source_roi`: the constants and every function that computes (33, 13 and 5 top-level statements) | `eeglayoutlab/core/simulation/`, under the same module names |
+| Of the same three: `sha256_file`, `_contained`, `load_inputs`, `run_experiment`; `CATALOG_SCHEMA_VERSION`, `get_source_catalog`, `load_inputs`, `run_experiment`; `ATLAS_PATH`, `DEFINITION_PATH`, `load_atlas` | `compact_eeg/workflows/`, as before, until slice 7 |
+
+- **Keys.** Every closure names the moved modules by their new names and holds the packages above them, so each grew by two (a coordinate evaluation's from 29 to 31 modules, a radius search's from 42 to 44) and reception's by the simulation modules (version 1 from 9 to 12, version 2 from 32 to 37). Version 2's closure no longer holds the reading module of version 1, which it never ran: its calculation calls version 1's calculation, and that is in the core.
+- **The installed root** holds, of `eeglayoutlab`, the package's own file, the workers and the modules of `core` that the manifest names: 40 files. One command copies them, `python -m eeglayoutlab.workers.closure --copy-to`; the recipe runs it and the tests build their installed root with it.
+- **Where the work departs from what was written before it.**
+  - Decision 3, "unchanged": the two halves of each reception module have docstrings of their own, and two calls in version 2's reading changed their spelling, `source_roi.load_atlas(...)` to `load_atlas(...)`. The functions that read the atlas also use the regions' rules, and with one name for both the reading module would have had to pass the core's names on. The algorithm version of version 2 is with its calculation.
+  - Decision 4, "no name is left behind": no module is left under an old name and no module of `compact_eeg` only passes imports on, and for the reception split no file takes a moved name through the module it left (`tests/test_reception_split.py`). Two modules still give names of the core beside what they define: `compact_eeg.local_radius_compute` the public names of the search and its domain, as it has since the search became a module of its own, and `compact_eeg.workflows.design_evaluation` the three LMMSE kernels. Three workflows and about ten test files take them there. They go when the two modules move in slice 7.
+  - The slice table says that after this slice `compact_eeg` holds use cases and model data only. It also still holds the numeric parts of the use cases (`design_evaluation`, `design_robustness`, `electrode_editor`, the engines in `radius_search` and `shared_radius_search`), which slice 7 splits off as it moves them.
+- **Review.** One independent review of the whole slice. It compared every statement of the sixteen modules and of the three split ones with the files before (no change beyond imports, the docstrings and the two calls named above), resolved all 3,437 import statements of the project, imported every module first in a fresh interpreter, and ran the reception runs again. One defect: `scripts/run_area_budget_study.py` listed the code of a run by file name under `src/compact_eeg` and failed at its start; it lists the files where they are, so the identifier of a new `strict_area` run is another. Tests added for what none held, each checked by breaking the rule: the copy command and the recipe's use of it, the scripts of the root importing only what the root holds, a module of `compact_eeg` that only passes imports on, a moved module that imports a reader. Stale statements corrected in two docstrings of hashed modules, the recipe's README and the contributing guide.
+- **Left as found.** `webapp/scripts/helpers/robustness-fixture.mjs` still has `designContextRoot`, a fixture of the Node host's tests that nothing has called since slice 2; it names the host's files and is left with them.
 
 ### Slice 8 — the internal types
 

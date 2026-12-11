@@ -33,9 +33,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from compact_eeg import code_identity  # noqa: E402
 from compact_eeg.workflows import reception_forward_provider as provider  # noqa: E402
-from compact_eeg.workflows import source_reception as legacy  # noqa: E402
-from compact_eeg.workflows import source_reception_v2 as sr  # noqa: E402
-from compact_eeg.workflows import source_roi  # noqa: E402
+from compact_eeg.workflows import source_reception as workflow_v1  # noqa: E402 - the inputs of a root and the run
+from compact_eeg.workflows import source_reception_v2 as workflow_v2  # noqa: E402
+from compact_eeg.workflows import source_roi as workflow_roi  # noqa: E402
+from eeglayoutlab.core.simulation import source_reception as legacy  # noqa: E402 - the calculation
+from eeglayoutlab.core.simulation import source_reception_v2 as sr  # noqa: E402
+from eeglayoutlab.core.simulation import source_roi  # noqa: E402
 
 from test_reception_forward_provider import fake_table, frozen, write_json  # noqa: E402,F401 - the frozen-bank fixture
 import worker_files  # noqa: E402
@@ -668,7 +671,7 @@ def _originals() -> tuple[types.SimpleNamespace, types.SimpleNamespace]:
 OLD_V1, OLD_V2 = _originals()
 N = 80  # dictionary sources of the synthetic fields
 T = legacy.SAMPLE_RATE * legacy.DURATION
-ATLAS = json.loads((ROOT / source_roi.ATLAS_PATH).read_text())
+ATLAS = json.loads((ROOT / workflow_roi.ATLAS_PATH).read_text())
 COMMON = {'record_id': '2' * 64, 'waveform': 'burst', 'artifact_scale': 1, 'seed': 2026}
 PLAIN = {'record_id': '2' * 64, 'waveform': 'rhythm', 'artifact_scale': 2, 'seed': 7}
 ATLAS_ID = {'region_definition': source_roi.DEFINITION_ID}
@@ -697,7 +700,7 @@ def inputs(k: int = 64, seed: int = 510) -> dict:
         'baseline_xyz_mm': rng.normal(size=(64, 3)) * [45, 65, 35] + [0, 10, 30],
         'candidate_xyz_mm': (rng.normal(size=(64, 3)) * [20, 10, 15] + [0, 75, 30])[:k].copy(),
     }
-    values['source_atlas'] = source_roi.load_atlas(ROOT, values, ATLAS['source_inputs_sha256'])
+    values['source_atlas'] = workflow_roi.load_atlas(ROOT, values, ATLAS['source_inputs_sha256'])
     return values
 
 
@@ -999,7 +1002,7 @@ def test_k_electrode_refusals_name_the_count():
     record = {'id': '3' * 64, 'status': 'completed',
               'layout': {'xyzMm': values['candidate_xyz_mm'].tolist(), 'referenceXyzMm': values['baseline_xyz_mm'].tolist()}}
     request = {'record_id': '3' * 64, 'brain_region': 'frontal', 'waveform': 'burst', 'artifact_scale': 1, 'seed': 1}
-    assert message(lambda: legacy.load_inputs(ROOT / 'missing-root', {'request': request, 'record': record})) == \
+    assert message(lambda: workflow_v1.load_inputs(ROOT / 'missing-root', {'request': request, 'record': record})) == \
         'layout.xyzMm must contain exactly 64 finite 3D millimetre coordinates'
 
 
@@ -1131,7 +1134,7 @@ def test_a_k_search_runs_end_to_end_through_the_v2_worker(frozen):
     record = k_record(frozen, rows)
     request = {'record_id': record['id'], 'mode': 'single_source', 'source_index': 5, 'waveform': 'burst',
                'artifact_scale': 1, 'seed': 2026}
-    result = sr.run_experiment(frozen['root'], {'request': request, 'record': record})
+    result = workflow_v2.run_experiment(frozen['root'], {'request': request, 'record': record})
     assert result['layout'] == {key: record['layout'][key] for key in ('xyzMm', 'referenceXyzMm', 'regionIndices')}
     assert result['provenance']['candidate_bank_indices'] == rows
     assert len(result['waveforms']['candidate']['brain_uv']) == 16
@@ -1140,15 +1143,18 @@ def test_a_k_search_runs_end_to_end_through_the_v2_worker(frozen):
     code = result['provenance']['code_sha256']
     assert code == code_identity.digests(frozen['root'], 'run_source_reception_v2')
     assert list(code) == list(worker_files.closure_paths('run_source_reception_v2'))
-    assert {'compact_eeg.workflows.source_reception', 'compact_eeg.workflows.source_reception_v2',
+    assert {'compact_eeg.workflows.source_reception_v2',
             'compact_eeg.workflows.source_roi', 'compact_eeg.workflows.reception_forward_provider',
-            'compact_eeg.workflows.paths', 'eeglayoutlab.workers.run_source_reception_v2'} <= set(code)
+            'compact_eeg.workflows.paths', 'eeglayoutlab.core.simulation.source_reception',
+            'eeglayoutlab.core.simulation.source_reception_v2', 'eeglayoutlab.core.simulation.source_roi',
+            'eeglayoutlab.workers.run_source_reception_v2'} <= set(code)
     # One byte of a module of the closure is another code identity; without the manifest the worker cannot name its
     # code and the experiment fails before it simulates.
     module = frozen['root'] / 'src/compact_eeg/workflows/source_roi.py'
     module.write_bytes(module.read_bytes() + b'#')
-    changed = sr.run_experiment(frozen['root'], {'request': request, 'record': record})['provenance']['code_sha256']
+    changed = workflow_v2.run_experiment(frozen['root'], {'request': request, 'record': record})
+    changed = changed['provenance']['code_sha256']
     assert {name for name in code if changed[name] != code[name]} == {'compact_eeg.workflows.source_roi'}
     (frozen['root'] / code_identity.MANIFEST).unlink()
     with pytest.raises((FileNotFoundError, ValueError)):
-        sr.run_experiment(frozen['root'], {'request': request, 'record': record})
+        workflow_v2.run_experiment(frozen['root'], {'request': request, 'record': record})

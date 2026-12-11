@@ -26,10 +26,10 @@ import math
 import numpy as np
 
 from eeglayoutlab.core.geometry.radius_domain import (MIN_ADAPTIVE_REGION_ELECTRODES, JointSpacing, RadiusDomain,  # noqa: F401
-                                     spacing_neighbours)
+                                                      spacing_neighbours)
 from eeglayoutlab.core.metrics import noise_models
 from eeglayoutlab.core.search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,  # noqa: F401
-                                  select_radius_center_combinations)
+                                                   select_radius_center_combinations)
 
 ELECTRODE_COUNTS = (8, 12, 16, 24, 32, 48, 64)
 MASK_ROIS = {

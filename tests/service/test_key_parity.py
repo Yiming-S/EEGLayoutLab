@@ -366,7 +366,7 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     files = py_identity.closure_files(str(checkout), worker)
     assert files == worker_files.closure_paths(worker)
     modules = list(files)
-    assert modules == sorted(modules) and len(set(modules)) == len(modules) > 40
+    assert modules == sorted(modules) and len(set(modules)) == len(modules) == 44
     assert all((checkout / path).is_file() for path in files.values())
     entry = [module for module in modules if module.split('.')[:2] in (['eeglayoutlab'], ['eeglayoutlab', 'workers'])]
     assert entry == ['eeglayoutlab', 'eeglayoutlab.workers', f'eeglayoutlab.workers.{worker}']
@@ -378,7 +378,8 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     assert files['eeglayoutlab'] == 'src/eeglayoutlab/__init__.py'  # a package is its __init__.py
     top = _top_level(files)
     below = {module: path for module, path in files.items() if module not in top and module not in entry}
-    assert {'compact_eeg', 'compact_eeg.local_radius_compute', 'compact_eeg.artifacts'} <= set(top)
+    assert {'compact_eeg', 'compact_eeg.local_radius_compute', 'compact_eeg.artifacts'} <= set(top) and len(top) == 8
+    assert len(core) == 21 and len(below) == 33
     assert {'eeglayoutlab.core.metrics.scoring', 'eeglayoutlab.core.geometry', 'eeglayoutlab.core.geometry.radius_domain',
             'eeglayoutlab.core.search',
             'eeglayoutlab.core.search.local_radius', 'compact_eeg.workflows', 'compact_eeg.workflows.radius_search',
@@ -438,9 +439,14 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     # list Node kept for it (webapp/server/project-paths.mjs and the lists beside it), but the three scripts that
     # only passed an import on, the script no worker imports and the entry of another worker, which Node's lists
     # held and no worker imports: the design worker's in an edit's, v1's in v2's, and in v2's the runtime inspector
-    # that the snapshot inspector replaced (the service runs the snapshot one, whose closure v2's code holds).
+    # that the snapshot inspector replaced (the service runs the snapshot one, whose closure v2's code holds). Of
+    # v1 the v2 list also held the workflow module, for the calculation that was in it: that is a module of the
+    # science core now (phase 4 plan, slice 6), of both closures, and the workflow module, which reads a root for
+    # a v1 request, is of v1's alone.
     gone = {'scripts/source_reception.py', 'scripts/source_reception_v2.py', 'scripts/reception_forward_provider.py',
             'scripts/inspect_ernie_cortical_forward.py'}
+    v1_workflow = NODE_RECEPTION_WORKFLOW[1]
+    assert v1_workflow == 'src/compact_eeg/workflows/source_reception.py' in NODE_RECEPTION_V2_WORKFLOW
     scoped = {
         ('design_evaluation',): ((*NODE_DESIGN_WORKFLOW, *NODE_DESIGN_CODE_FILES, *NODE_ROBUSTNESS,
                                   *NODE_DATA_PRIOR_FILES[:2]), ()),
@@ -449,9 +455,13 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
         ('run_source_reception',): ((*NODE_RECEPTION_WORKFLOW, *NODE_V1_CODE), ()),
         ('run_source_reception_v2', 'inspect_reception_runtime_snapshot'): (
             (*NODE_RECEPTION_V2_WORKFLOW, *NODE_V2_CODE, NODE_ATLAS_CODE[0]),
-            (NODE_WORKERS['run_source_reception'], NODE_WORKERS['inspect_reception_runtime'])),
+            (NODE_WORKERS['run_source_reception'], NODE_WORKERS['inspect_reception_runtime'], v1_workflow)),
         (worker,): ((NODE_RADIUS_CODE_FILES[0], *NODE_DATA_PRIOR_FILES[:2]), ()),
     }
+    simulation = {name: f'eeglayoutlab.core.simulation.{name}' for name in ('source_reception', 'source_reception_v2',
+                                                                             'source_roi')}
+    assert simulation['source_reception'] in py_identity.closure_files(str(checkout), 'run_source_reception')
+    assert set(simulation.values()) <= set(py_identity.closure_files(str(checkout), 'run_source_reception_v2'))
     workflows = set()
     for workers, (listed, foreign) in scoped.items():
         closure = py_identity.closure_files(str(checkout), *workers)
@@ -462,7 +472,7 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
         assert set(foreign) <= set(listed)
         # A file of ``src`` that Node's list named is the very file of its module in the closure, or, for a module
         # the science core took, the file of the module that holds its code now.
-        in_src = [path for path in listed if path.startswith('src/')]
+        in_src = [path for path in listed if path.startswith('src/') and path not in foreign]
         kept = [path for path in in_src if not _module_of(path).startswith('eeglayoutlab.core.')]
         assert [closure[_module_of(path)] for path in kept] == kept, workers
         for path in set(in_src) - set(kept):
@@ -568,7 +578,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     # both rules, its modules in a package are Python's alone, and the files no worker imports are Node's alone.
     top = _top_level(radius_files)
     below = {module: path for module, path in radius_files.items() if module not in top and module != entry}
-    assert len(top) > 5 and len(below) > 15
+    assert len(top) == 8 and len(below) == 35
     assert {path: node_code[path] for path in top.values()} == {path: identity['code'][module]
                                                                 for module, path in top.items()}
     assert not set(below.values()) & set(node_code)
@@ -576,7 +586,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     # closure under its new name, with one digest.
     assert len(old_top) == 13 and old_top < set(node_code)
     shared = [path for path in old_top if _module_of(path) in identity['code']]
-    assert len(shared) > 8 and all(node_code[path] == identity['code'][_module_of(path)] for path in shared)
+    assert len(shared) == 13 and all(node_code[path] == identity['code'][_module_of(path)] for path in shared)
     decoys = {'src/compact_eeg/unlisted.py', *(f'src/compact_eeg/{name}' for name in RADIUS_CODE_NAMES
                                                if name.endswith('.py'))}
     every_top = _top_level(worker_files.closure_paths())  # the root holds the modules of every closure

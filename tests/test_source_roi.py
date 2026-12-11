@@ -11,7 +11,8 @@ from unittest.mock import patch
 import numpy as np
 from numpy.testing import assert_array_equal, assert_allclose
 
-from compact_eeg.workflows import source_reception_v2 as sr
+from compact_eeg.workflows import source_roi as workflow_roi  # where the atlas of a root is, and its reading
+from eeglayoutlab.core.simulation import source_reception_v2 as sr  # the calculation
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,7 +20,7 @@ roi = sr.source_roi
 
 
 def data():
-    manifest = json.loads((ROOT / roi.ATLAS_PATH).read_text())
+    manifest = json.loads((ROOT / workflow_roi.ATLAS_PATH).read_text())
     rng = np.random.default_rng(271828)
     n = 80
     inputs = {
@@ -32,7 +33,7 @@ def data():
         "baseline_xyz_mm": rng.normal(size=(64, 3)) * 40,
         "candidate_xyz_mm": rng.normal(size=(64, 3)) * 25,
     }
-    inputs["source_atlas"] = roi.load_atlas(ROOT, inputs, manifest["source_inputs_sha256"])
+    inputs["source_atlas"] = workflow_roi.load_atlas(ROOT, inputs, manifest["source_inputs_sha256"])
     return inputs
 
 
@@ -92,19 +93,19 @@ class SourceRoiTests(unittest.TestCase):
     def test_atlas_and_source_corruption_rejected(self):
         inputs = data()
         sha = inputs["source_atlas"]["source_inputs_sha256"]
-        with self.assertRaises(ValueError): roi.load_atlas(ROOT, inputs, "0" * 64)
+        with self.assertRaises(ValueError): workflow_roi.load_atlas(ROOT, inputs, "0" * 64)
         bad = deepcopy(inputs)
         bad["generation_xyz_mm"][0, 0] += .01
-        with self.assertRaises(ValueError): roi.load_atlas(ROOT, bad, sha)
+        with self.assertRaises(ValueError): workflow_roi.load_atlas(ROOT, bad, sha)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / roi.ATLAS_PATH).parent.mkdir(parents=True)
-            (root / roi.DEFINITION_PATH).write_bytes((ROOT / roi.DEFINITION_PATH).read_bytes())
-            atlas = json.loads((ROOT / roi.ATLAS_PATH).read_text())
+            (root / workflow_roi.ATLAS_PATH).parent.mkdir(parents=True)
+            (root / workflow_roi.DEFINITION_PATH).write_bytes((ROOT / workflow_roi.DEFINITION_PATH).read_bytes())
+            atlas = json.loads((ROOT / workflow_roi.ATLAS_PATH).read_text())
             assigned = next(s for s in atlas["generation_sources"] if s["roi_id"])
             assigned["parent_atlas_labels"] = [35, 35, 35]  # insula cannot inherit a frontal or other ROI
-            (root / roi.ATLAS_PATH).write_text(json.dumps(atlas))
-            with self.assertRaises(ValueError): roi.load_atlas(root, inputs, sha)
+            (root / workflow_roi.ATLAS_PATH).write_text(json.dumps(atlas))
+            with self.assertRaises(ValueError): workflow_roi.load_atlas(root, inputs, sha)
 
     def test_single_source_same_numbers_with_or_without_atlas_and_other_sources_retained(self):
         inputs = data()
