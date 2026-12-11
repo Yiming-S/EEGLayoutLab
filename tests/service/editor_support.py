@@ -38,7 +38,6 @@ from eeglayoutlab.jobs import editor as editor_module
 from eeglayoutlab.jobs.design import MAX_OUTPUT_BYTES, WORKER_ENV
 from eeglayoutlab.jobs import editor as editor_jobs, radius as radius_jobs
 from eeglayoutlab.jobs.editor import EditorJobs
-from eeglayoutlab.jobs.identity import EDITOR_WORKFLOW
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER
 from eeglayoutlab.jobs.library import Library, _id_for
 from eeglayoutlab.jobs.radius import RadiusCache
@@ -61,7 +60,8 @@ from .radius_support import FakeChild, PinnedClock, PinnedIds, Spawner, b64, lin
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/editor_run.mjs'
 EDITOR_JOBS = 'results/v2/electrode_editor_jobs'
-EDITOR_CODE = EDITOR_WORKFLOW[0]
+# The editor's workflow module: a file of every edit's identity (of Node's list; of the editor worker's closure).
+EDITOR_CODE = 'src/compact_eeg/workflows/electrode_editor.py'
 REPORT = 'results/v2/campaigns/area/current.json'
 # The current report's times, a whole second: Node gives a file's times back in milliseconds (the tamper step), so
 # both hosts restore them exactly and the library's memo keeps the report.

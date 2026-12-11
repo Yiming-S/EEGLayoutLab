@@ -28,11 +28,12 @@ import node_recording
 import worker_files
 
 from eeglayoutlab.jobs import radius as radius_module
-from eeglayoutlab.jobs.identity import RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE, request_key
+from eeglayoutlab.jobs.identity import ATLAS_FILE, request_key
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER
 from eeglayoutlab.schemas import jsjson
 
-from .key_parity_support import NODE_ENV, PRIOR, SPATIAL
+from .key_parity_support import (NODE_ENV, PRIOR, RECORDED_RADIUS_PRIOR_CODE, RECORDED_RADIUS_WORKER_CODE, SPATIAL,
+                                 node_rules_in_force)
 
 ROOT = Path(__file__).resolve().parents[2]
 WEBAPP = ROOT / 'webapp'
@@ -72,18 +73,23 @@ def balanced(regions: int) -> list[int]:
 
 
 def code_tree(root: Path, linked: Optional[Path] = None) -> None:
-    """The radius code files (``codeIdentity``: the worker's modules, ``RADIUS_WORKER_CODE``, which Python hashes
-    since batch 3, and other top-level names, which Node's hashes too) and the data-prior code (``RADIUS_PRIOR_CODE``);
-    ``linked`` adds a code file that is a link to a file outside the root, which Node follows."""
+    """The code of a radius root, by the rules in force. Under the service's own: the workers' closures
+    (``worker_files.code_tree``) and the atlas a data prior reads. Under the Node host's (the roots of the recorded
+    comparisons): its script, the modules batch 3 listed and the data-prior files. Either way the search
+    configuration and other top-level names of ``src/compact_eeg``, which Node's code identity hashes and the
+    service's does not; ``linked`` adds a code file that is a link to a file outside the root, which Node follows."""
+    node = node_rules_in_force()
     write(root, radius_module.WORKER_SCRIPT, 'worker')  # read now: a script under Node's rules
     write(root, 'configs/single_head_optimization.json', '{}')
-    for path in RADIUS_WORKER_CODE:
+    for path in RECORDED_RADIUS_WORKER_CODE if node else ():
         write(root, path, path.rsplit('/', 1)[1])
     for name in CODE_NAMES:
         write(root, f'src/compact_eeg/{name}', name)
     (root / 'src/compact_eeg/workflows.py.d').mkdir()
-    for path in RADIUS_PRIOR_CODE:
+    for path in RECORDED_RADIUS_PRIOR_CODE if node else (ATLAS_FILE,):
         write(root, path, path)
+    if not node:
+        worker_files.code_tree(root)
     if linked is not None:
         (root / 'src/compact_eeg/linked.py').symlink_to(linked)
 

@@ -6,7 +6,7 @@ import time
 
 import numpy as np
 
-from .. import noise_models
+from .. import code_identity, noise_models
 from ..artifacts import sha256_file
 from ..layout_search_metrics import ExchangeScores, LayoutSearchMetrics
 from ..local_radius_compute import (
@@ -21,7 +21,8 @@ from .radius_search import LocalRadiusComputer
 
 
 SCHEMA = "shared-radius-search/1"
-SHARED_CODE_FILES = ("src/compact_eeg/workflows/shared_radius_search.py", "src/eeglayoutlab/workers/run_shared_radius_compute.py")
+# The worker whose import closure is the code of a joint search (``code_identity``).
+WORKER = "run_shared_radius_compute"
 
 
 def split_request(raw):
@@ -198,8 +199,7 @@ def compute_shared_radius(root, raw, head_roots, progress=lambda **kwargs: None,
         heads.append(DesignHead(package, table, mapped, rows))
 
     ernie_indices = np.flatnonzero(allowed)
-    code_files = head_search.CODE_FILES + SHARED_CODE_FILES + (head_search.PERSONAL_CODE_FILES if head_roots else ())
-    code = {**template.provenance["code_sha256"], **{path: sha256_file(template.root / path) for path in code_files}}
+    code = code_identity.digests(template.root, WORKER)
     shared = {"schema": SCHEMA, "design_head_ids": design_head_ids, "spacing_mm": spacing,
               "joint_candidate_count": len(ernie_indices), "joint_candidate_sha256": head_search._sha256_rows(ernie_indices),
               "objective": "maximum_worst_head_field_relative", "template_minimum_spacing_mm": None,
@@ -228,7 +228,7 @@ def compute_shared_radius(root, raw, head_roots, progress=lambda **kwargs: None,
         _search(result, template, heads, ernie_indices, request, rois, seed, count, spacing, adaptive, model,
                 noise_seed, started, limit, progress)
     result["elapsed_seconds"] = time.perf_counter() - started
-    if any(sha256_file(template.root / path) != digest for path, digest in code.items()):
+    if code_identity.digests(template.root, WORKER) != code:
         raise RuntimeError("Scientific source code changed during computation")
     stop_last(result["diagnostics"])
     return result

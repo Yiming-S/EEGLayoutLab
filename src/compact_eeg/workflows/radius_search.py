@@ -21,6 +21,7 @@ import time
 import numpy as np
 import scipy
 
+from .. import code_identity
 from ..artifacts import sha256_file
 from ..geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES, RadiusDomain
 from ..layout_search_metrics import COMPOSITE_WEIGHTS, LayoutSearchMetrics
@@ -37,6 +38,10 @@ __all__ = ["LocalRadiusComputer"]
 
 class LocalRadiusComputer:
     """Reusable process-local covariance bank; no native FEM or filesystem writes."""
+
+    # The worker whose import closure is the code of a result (``code_identity``); a subclass run by another worker
+    # names its own.
+    worker = "run_local_radius_compute"
 
     def __init__(self, root, progress=lambda **kwargs: None, *, ernie_fields=True):
         self.root = Path(root).resolve()
@@ -76,18 +81,13 @@ class LocalRadiusComputer:
             dictionary_xyz_mm=self.source_xyz_mm,
         ) if ernie_fields else None
         self._engines = {None: self.engine} if ernie_fields else {}
-        dependency_names = ["__init__.py", "protocol.py", "local_radius_compute.py", "area_budget_study.py", "artifacts.py", "layout_search_metrics.py", "noise_models.py",
-            "multiregion_geometry.py", "multiregion_search.py", "packing_pilot.py", "prototype_localization.py",
-            "surface.py", "metrics.py", "inverse_pilot.py", "fixed64_geometry.py", "surface_admissibility.py",
-            "geometry/__init__.py", "geometry/radius_domain.py", "scoring.py", "search/__init__.py",
-            "search/local_radius.py", "workflows/__init__.py", "workflows/radius_search.py"]
-        dependencies = [self.root / "src/compact_eeg" / name for name in dependency_names]
-        dependencies.append(self.root / "src/eeglayoutlab/workers/run_local_radius_compute.py")
+        # The code of a result: the import closure of the worker that computes it, as the root's manifest has it.
+        self.code_sha256 = code_identity.digests(self.root, self.worker)
         self.provenance = {**admission, "algorithm_version": ALGORITHM_VERSION, "head_model": "Ernie single template",
             "bank_path": pointer["path"], "bank_sha256": bank_sha, "geometry_path": pointer["candidates"],
             "geometry_sha256": geometry_sha, "pointer_sha256": sha256_file(pointer_path),
             "bank_report_sha256": sha256_file(bank_report_path),
-            "code_sha256": {str(p.relative_to(self.root)): sha256_file(p) for p in dependencies},
+            "code_sha256": dict(self.code_sha256),
             "python": sys.version, "numpy": np.__version__, "scipy": scipy.__version__,
             "candidate_count": len(self.bank_ids), "dictionary_source_count": self.n,
             "generation_source_count": len(self.generation_xyz_mm), "noise_repetitions": 16,
@@ -202,10 +202,8 @@ class LocalRadiusComputer:
             **({"seed_index": request["seed_index"]} if "seed_index" in request else {}),
             **({"noise_model": noise_models.describe(model), "search_seed_excludes_noise_model": True} if model and not prior else {})}
         if prior is not None:
-            prior_files = ["src/compact_eeg/workflows/__init__.py", "src/compact_eeg/workflows/data_prior.py", "src/compact_eeg/workflows/eeg_recording.py", data_prior.ATLAS_PATH]
             provenance.update(data_prior=data_prior.describe(prior), search_seed_excludes_data_prior=True,
-                              source_prior="data_prior region gains on the frozen 4096 cortical area quadrature",
-                              code_sha256={**provenance["code_sha256"], **{path: sha256_file(self.root / path) for path in prior_files}})
+                              source_prior="data_prior region gains on the frozen 4096 cortical area quadrature")
         result = {"status": "no_layout" if winner is None else "completed", "request": request,
             "layout": None, "metrics": None, "geometry": None, "provenance": provenance,
             "diagnostics": {**diagnostics, "center_combinations": [list(c) for c in combinations],
@@ -252,6 +250,6 @@ class LocalRadiusComputer:
             localization_errors_mm=loc.errors_mm.tolist(), reference_localization_errors_mm=baseline.errors_mm.tolist())
         stop_last(result["diagnostics"])
         result["elapsed_seconds"] = time.perf_counter() - started
-        if any(sha256_file(self.root / p) != digest for p, digest in provenance["code_sha256"].items()):
+        if code_identity.digests(self.root, self.worker) != provenance["code_sha256"]:
             raise RuntimeError("Scientific source code changed during computation")
         return result

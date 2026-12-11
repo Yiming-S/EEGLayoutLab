@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import code_identity
 from ..artifacts import sha256_file
 from ..layout_search_metrics import LayoutSearchMetrics
 from ..local_radius_compute import FREE_ROIS, MASK_ROIS, MIN_ADAPTIVE_REGION_ELECTRODES, validate_request
@@ -54,13 +55,6 @@ PROTOCOL = ("cross-head search: Ernie candidates mapped to the head, package sou
 LIMITATION = ("Scores use the cross-head protocol on head {0} (package sources, mapped standard64 reference, default "
               "conductivities); compare them with evaluations on that head or a search on ernie_xh, not with scores "
               "on the Ernie template head.")
-# The code of a head search beside the radius search's own (eeglayoutlab.jobs.identity.HEAD_SEARCH_WORKFLOW).
-CODE_FILES = ("src/compact_eeg/workflows/__init__.py",
-              "src/compact_eeg/workflows/head_package.py", "src/compact_eeg/workflows/scalp_node_table.py",
-              "src/compact_eeg/workflows/head_search.py", "src/eeglayoutlab/workers/run_head_radius_compute.py",
-              "src/compact_eeg/forward_pilot.py")  # scalp_node_table imports forward_pilot.deterministic_npz_bytes
-# A head read from a personal head's folder: the worker resolves it with personal_head.head_root.
-PERSONAL_CODE_FILES = ("src/compact_eeg/workflows/personal_head.py",)
 # The 11 sites of a request: the nine preset masks and the two free modes, with their ROI names.
 SITE_ROIS = {**MASK_ROIS, **FREE_ROIS}
 # Members of LocalRadiusComputer this class reads or rebinds; a rename there fails here at construction.
@@ -194,6 +188,8 @@ class HeadRadiusComputer(LocalRadiusComputer):
     table from ``head_root`` (a personal head's folder P) or ``root``, for one minimum spacing (the cover is per
     spacing). ``code_root`` (default ``root``) holds the code files whose digests the result records."""
 
+    worker = "run_head_radius_compute"
+
     def __init__(self, root, head_id, spacing_mm=4, head_root=None, progress=lambda **kwargs: None, *,
                  code_root=None):
         super().__init__(root, progress, ernie_fields=False)
@@ -202,9 +198,10 @@ class HeadRadiusComputer(LocalRadiusComputer):
             raise RuntimeError(f"LocalRadiusComputer has no member {missing}, which the head search rebinds")
         self.head_id = head_package.check_head_id(head_id)
         self.spacing_mm = spacing_mm
+        # The code of a head search is its own worker's closure, read under ``code_root`` when the code is not in
+        # the root the data is in (the base class has read the same worker's under the root).
         self.code_root = Path(code_root).resolve() if code_root is not None else self.root
-        files = CODE_FILES + (PERSONAL_CODE_FILES if head_root is not None else ())
-        self.head_code_sha256 = {path: sha256_file(self.code_root / path) for path in files}
+        self.code_sha256 = code_identity.digests(self.code_root, self.worker)
         progress(stage="head", message=f"映射候选电极位置到头模 {head_id}", progress=.15)
         self._derive_bank(Path(head_root).resolve() if head_root is not None else self.root)
 
@@ -321,7 +318,7 @@ class HeadRadiusComputer(LocalRadiusComputer):
             "schema": SCHEMA, "head": {"head_id": head_id, **self.head_provenance}, "spacing_mm": self.spacing_mm,
             "share_floor": SHARE_FLOOR, "candidates": self.head_candidates, "regions": self.regions(request),
             "layout_on_head": on_head}
-        provenance["code_sha256"] = {**provenance["code_sha256"], **self.head_code_sha256}
-        if any(sha256_file(self.code_root / path) != digest for path, digest in self.head_code_sha256.items()):
+        provenance["code_sha256"] = dict(self.code_sha256)
+        if code_identity.digests(self.code_root, self.worker) != self.code_sha256:
             raise RuntimeError("Scientific source code changed during computation")
         return result

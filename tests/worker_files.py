@@ -9,15 +9,22 @@ the recorded comparisons have it.
 
 Read a worker's name when it is used (``design.WORKER_SCRIPT``, not a name imported from the module): the rules a
 test runs under decide it.
+
+The code a key hashes is the workers' import closures, which a root records in ``closures.json`` beside its workers
+(phase 4 plan, slice 5). ``code_tree`` gives a test root this checkout's manifest and a stand-in file for every
+module it names; under ``frozen_node_rules`` a root holds the files of the Node host's lists instead, and no
+manifest.
 """
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 from typing import Union
 
 from eeglayoutlab.jobs import launch
+from eeglayoutlab.workers import closure
 
-__all__ = ['plant', 'packages', 'command']
+__all__ = ['plant', 'packages', 'command', 'code_tree', 'closure_paths']
 
 
 def plant(root: Union[str, Path], script: str, text: Union[str, bytes]) -> Path:
@@ -50,3 +57,36 @@ def command(root: Union[str, Path], script: str, *arguments: str) -> list[str]:
     """What follows the interpreter when the service starts ``script`` unbuffered: ``['-u', '-m', <module>, ...]``
     for a module, ``['-u', '<root>/<script>', ...]`` for a script."""
     return ['-u', *launch.target(str(root), script), *arguments]
+
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+
+
+def closure_paths(*workers: str) -> dict[str, str]:
+    """``{module name: root-relative file}`` of the real import closures of ``workers`` (all of them when none is
+    named), as this checkout's manifest and tree have them."""
+    source = REPOSITORY / launch.SOURCE
+    names = workers or tuple(closure.recorded(source)['workers'])
+    out = {}
+    for module in sorted({module for worker in names for module in closure.modules(worker, source)}):
+        package, plain = closure.module_path(module)
+        out[module] = f'{launch.SOURCE}/{package if (source / package).is_file() else plain}'
+    return out
+
+
+def code_tree(root: Union[str, Path]) -> dict[str, str]:
+    """The code of a test root under the service's own rules: this checkout's manifest of worker closures, and a
+    stand-in file for every module it names that the root does not hold yet (a comment naming the module, so a
+    package's ``__init__.py`` can be imported by a worker started on the root). Files that exist are left as they
+    are: a stand-in worker planted before or after is not overwritten. Returns ``closure_paths()``."""
+    root = Path(root)
+    manifest = root / launch.WORKERS / closure.MANIFEST
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(REPOSITORY / launch.WORKERS / closure.MANIFEST, manifest)
+    paths = closure_paths()
+    for module, relative in paths.items():
+        target = root / relative
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(f'# {module}\n', encoding='utf-8')
+    return paths

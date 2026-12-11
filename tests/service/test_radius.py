@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,16 +26,18 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import worker_files
 
 from schema_parity_support import require
 
 require('pydantic')
 
 from eeglayoutlab.jobs import radius as radius_module  # noqa: E402
-from eeglayoutlab.jobs.identity import RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE, request_key  # noqa: E402
+from eeglayoutlab.jobs.identity import ATLAS_FILE, IdentityError, request_key  # noqa: E402
+from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER  # noqa: E402
 from eeglayoutlab.jobs.library import Library  # noqa: E402
 from eeglayoutlab.jobs.radius import (  # noqa: E402
-    CODE_FILES, RADIUS_IDENTITY_VERSION, WORKER_ENV, WORKER_SCRIPT, RadiusCache, RadiusJobError, RadiusJobs,
+    RADIUS_IDENTITY_VERSION, WORKER_ENV, WORKER_SCRIPT, RadiusCache, RadiusJobError, RadiusJobs,
     RadiusResultError, code_identity, radius_identity, validate_worker_result,
 )
 from eeglayoutlab.jobs.records import error_code  # noqa: E402
@@ -42,7 +45,7 @@ from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
 from eeglayoutlab.jobs.slot import InstallationLock, execution_lock_path  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 
-from .key_parity_support import NODE_ENV, PRIOR, needs_node, node_code_identity  # noqa: E402
+from .key_parity_support import NODE_ENV, PRIOR, frozen_node_rules, needs_node, node_code_identity  # noqa: E402
 from .library_support import (  # noqa: E402
     CODE_NAMES, WEBAPP, code_tree, forward_inputs, radius_result, sha, write, write_cache,
 )
@@ -233,30 +236,37 @@ def _code_root(tmp_path: Path) -> Path:
     return root
 
 
-def test_code_identity_hashes_the_worker_modules_after_the_code_files(tmp_path):
-    """Batch 3 (decision 4): ``CODE_FILES``, then the worker's modules (``RADIUS_WORKER_CODE``, in UTF-16 order);
-    other top-level names are not hashed. Node's rule (every top-level ``.py`` in code-unit order) is
-    ``node_code_identity``, which the comparisons with Node use."""
+def test_the_code_identity_is_the_radius_workers_closure_by_module_name(tmp_path):
+    """Phase 4, slice 5: ``{module name: sha256}`` over the import closure the root's manifest records for the
+    radius worker, sorted by name; the search configuration and the pointers are not code, and other top-level names
+    of ``src/compact_eeg`` are not hashed. Node's rule (its script, the configuration, the pointers, then every
+    top-level ``.py`` in code-unit order) is ``node_code_identity``, which the comparisons with Node use."""
     root = _code_root(tmp_path)
     identity = code_identity(str(root))
-    assert list(identity) == [*CODE_FILES, *RADIUS_WORKER_CODE]
-    assert list(RADIUS_WORKER_CODE) == sorted(RADIUS_WORKER_CODE, key=lambda path: path.encode('utf-16-be'))
-    assert identity['src/compact_eeg/local_radius_compute.py'] == sha('local_radius_compute.py')
-    assert identity[WORKER_SCRIPT] == sha('worker') and WORKER_SCRIPT == CODE_FILES[0]
+    files = worker_files.closure_paths('run_local_radius_compute')
+    assert list(identity) == list(files) == sorted(files) and len(files) > 30
+    assert WORKER_SCRIPT == files['eeglayoutlab.workers.run_local_radius_compute']
+    assert identity['eeglayoutlab.workers.run_local_radius_compute'] == sha('worker')
+    assert identity['compact_eeg.local_radius_compute'] == sha('# compact_eeg.local_radius_compute\n')
+    assert identity['compact_eeg'] == sha('# compact_eeg\n')  # a package is its __init__.py
+    assert all(identity[module] == hashlib.sha256((root / path).read_bytes()).hexdigest() for module, path in files.items())
+    assert not any('/' in name or name.endswith('.json') for name in identity)
     names = ['Z.py', 'a.py', 'b.py', 'ä.py', '\U0001F600.py', 'ｚ.py']
-    assert not any(f'src/compact_eeg/{name}' in identity for name in names)
-    node = [path.rsplit('/', 1)[1] for path in node_code_identity(str(root)) if path.startswith('src/compact_eeg/')]
+    with frozen_node_rules():
+        (root / 'scripts').mkdir()
+        (root / 'scripts/run_local_radius_compute.py').write_text('worker', encoding='utf-8')
+        node = [path.rsplit('/', 1)[1] for path in node_code_identity(str(root)) if path.startswith('src/compact_eeg/')]
     assert [name for name in node if name in names] == names
     assert 'notes.txt' not in node and set(CODE_NAMES) - set(names) == {'notes.txt', 'cache.pyc'}
 
 
-def test_code_identity_follows_links_and_fails_like_node(tmp_path):
+def test_code_identity_follows_links_and_fails_like_a_missing_input(tmp_path):
     root = _code_root(tmp_path)
     outside = tmp_path / 'outside.py'
     outside.write_text('outside', encoding='utf-8')
     (root / 'src/compact_eeg/metrics.py').unlink()
     (root / 'src/compact_eeg/metrics.py').symlink_to(outside)
-    assert code_identity(str(root))['src/compact_eeg/metrics.py'] == sha('outside')
+    assert code_identity(str(root))['compact_eeg.metrics'] == sha('outside')
     (root / 'src/compact_eeg/protocol.py').unlink()
     (root / 'src/compact_eeg/protocol.py').mkdir()
     with pytest.raises(OSError) as caught:
@@ -266,24 +276,40 @@ def test_code_identity_follows_links_and_fails_like_node(tmp_path):
     with pytest.raises(OSError) as caught:
         code_identity(str(root))
     assert error_code(caught.value) == 'ENOENT'
-    with pytest.raises(OSError) as caught:
+    # A root without a manifest of the workers' closures, or with one that does not name the worker.
+    with pytest.raises(IdentityError, match='科学代码清单缺失或无效'):
         code_identity(str(tmp_path / 'missing'))
-    assert error_code(caught.value) == 'ENOENT'
+    manifest = root / 'src/eeglayoutlab/workers/closures.json'
+    manifest.write_text('{"schema": "eeglayoutlab-worker-closures/1", "workers": {}}', encoding='utf-8')
+    with pytest.raises(IdentityError, match='科学代码清单缺失或无效'):
+        code_identity(str(root))
 
 
-def test_radius_identity_adds_prior_files_and_runtime_only_when_present(tmp_path):
+def test_radius_identity_has_the_inputs_and_adds_the_atlas_and_the_runtime_only_when_present(tmp_path):
     root = _code_root(tmp_path)
-    code = {'src/compact_eeg/a.py': sha('a.py')}
+    code = {'compact_eeg.a': sha('a.py')}
+    inputs = {'configs/single_head_optimization.json': sha('{}'),
+              BANK_POINTER: hashlib.sha256((root / BANK_POINTER).read_bytes()).hexdigest(),
+              ADMISSION_POINTER: hashlib.sha256((root / ADMISSION_POINTER).read_bytes()).hexdigest()}
     plain = radius_identity(str(root), REQUEST, code, None)
     assert jsjson.stringify(plain) == jsjson.stringify(
-        {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2})
+        {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'inputs': inputs, 'threads': 2})
     prior = radius_identity(str(root), {**REQUEST, 'data_prior': PRIOR}, code, {'python': 'x'})
-    assert list(prior['code']) == [*code, *RADIUS_PRIOR_CODE]  # batch 3: the workflow package first
-    assert prior['code'][RADIUS_PRIOR_CODE[0]] == sha(RADIUS_PRIOR_CODE[0]) and prior['runtime'] == {'python': 'x'}
+    # A data prior adds the atlas it weighs regions by to the inputs; its code is in the worker's closure already.
+    assert prior['code'] == code and list(prior['inputs']) == [*inputs, ATLAS_FILE]
+    assert prior['inputs'][ATLAS_FILE] == sha(ATLAS_FILE) and prior['runtime'] == {'python': 'x'}
     assert 'runtime' not in radius_identity(str(root), REQUEST, code, '')
     cache = RadiusCache(str(root), 'python3', get_identity=lambda: code)
     identity, key = cache.identity_for(REQUEST)
-    assert key == request_key(REQUEST, identity) == jsjson.sha256_hex({'request': REQUEST, 'identity': plain})
+    # A cache given its code identity hashes no fixed input: what it was given stands for them.
+    given = {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2}
+    assert identity == given and key == request_key(REQUEST, identity) == jsjson.sha256_hex({'request': REQUEST, 'identity': given})
+    # With the root's own code identity the inputs are in the key: one byte of one is another key.
+    own = RadiusCache(str(root), 'python3', get_runtime=lambda: None)
+    first = own.identity_for(REQUEST)
+    assert list(first[0]) == ['version', 'code', 'inputs', 'threads'] and first[0]['inputs'] == inputs
+    (root / 'configs/single_head_optimization.json').write_text('{ }', encoding='utf-8')
+    assert own.identity_for(REQUEST)[1] != first[1]
 
 
 def test_read_cache_returns_the_canonical_request_or_a_miss(tmp_path):

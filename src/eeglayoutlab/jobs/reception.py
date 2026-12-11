@@ -62,7 +62,8 @@ from . import launch, nodefs, nodepath
 from .design import DesignJobError, _defined, _get, _get_member, _now_ms, _unreadable
 from .design_result import _set_size, same
 from .editor_records import _finite, _length, _method, _nullish, _opt, _required_length
-from .identity import (RECEPTION_V2_WORKFLOW, RECEPTION_WORKFLOW, UNDEFINED, JSTypeError, _js_string, _member,
+from . import identity as identity_rules
+from .identity import (UNDEFINED, JSTypeError, _js_string, _member,
                        _path, _read_json, _same, design_context, js_truthy, request_key, to_number)
 from .integrity import BANK_POINTER, InputIntegrity
 from .radius import iso_time
@@ -76,20 +77,12 @@ from .worker import STDERR_LIMIT, WorkerError, _tail, _utf8, start_worker
 __all__ = ['ReceptionJobs', 'ReceptionJob', 'ReceptionError', 'ReceptionResultError', 'validate_source_result',
            'validate_reception_result', 'assert_independent_noise_parent', 'reception_electrode_count', 'V1_SCRIPT', 'V2_SCRIPT', 'TIMEOUT_MS',
            'V2_TIMEOUT_MS', 'MAX_OUTPUT_BYTES', 'RESULT_LIMIT', 'CACHE_LIMIT', 'JOB_LIMIT', 'RUNNING',
-           'V1_CACHE_SCHEMA', 'V2_CACHE_SCHEMA', 'V1_CODE', 'V2_CODE', 'ATLAS_CODE']
+           'V1_CACHE_SCHEMA', 'V2_CACHE_SCHEMA']
 
 V1_SCRIPT = launch.worker('run_source_reception')
 V2_SCRIPT = launch.worker('run_source_reception_v2')
 V1_CACHE_SCHEMA = 'source-reception-cache/1'
 V2_CACHE_SCHEMA = 'source-reception-cache/2'
-# The files of each identity beside the workflow lists (source-reception-server.mjs:66, reception-v2-support.mjs:155):
-# the worker entries, in Node's order. The three scripts that only passed an import on to ``compact_eeg`` (the
-# two ``source_reception*`` and ``reception_forward_provider``) left with the scripts and have no successor here;
-# the modules they named are in the workflow lists.
-V1_CODE = (V1_SCRIPT,)
-V2_CODE = (V1_SCRIPT, V2_SCRIPT, launch.worker('inspect_reception_runtime'))
-ATLAS_CODE = ('src/compact_eeg/workflows/source_roi.py', 'webapp/public/models/ernie/source-roi.json',
-              'webapp/public/models/ernie/source-roi-definition.json')
 TIMEOUT_MS = 120000
 V2_TIMEOUT_MS = 600000
 MAX_OUTPUT_BYTES = 1024 * 1024
@@ -515,16 +508,20 @@ class ReceptionJobs:
 
     def _v1_identity(self, request: Any, record: Any) -> dict:
         pointer = _read_json(self.root, BANK_POINTER)
-        paths = [*RECEPTION_WORKFLOW, BANK_POINTER, _member(pointer, 'path'), _member(pointer, 'candidates'),
-                 _member(pointer, 'report'), *V1_CODE]
+        rules = identity_rules.CODE_RULES  # read now: the comparisons with the Node host replace it
+        paths = [*rules.reception_workflow, BANK_POINTER, _member(pointer, 'path'), _member(pointer, 'candidates'),
+                 _member(pointer, 'report'), *rules.reception_code]
         digests = self.inputs.digest_all([_path(path) for path in paths])
         if not _same(digests[_member(pointer, 'path')], _member(pointer, 'sha256')):
             raise ReceptionError(BANK_MISMATCH)
         report = _read_json(self.root, _member(pointer, 'report'))
         if not _same(_member(report, 'candidate_sha256'), digests[_member(pointer, 'candidates')]):
             raise ReceptionError(CANDIDATE_MISMATCH)
+        # The code: the closure of v1's worker (the Node host named its files among the digests instead).
+        code = rules.closure(self.root, self.inputs, 'run_source_reception')
         identity = _defined(('version', V1_CACHE_SCHEMA), ('record_id', _member(record, 'id')),
-                            ('layout', _member(record, 'layout')), ('digests', digests), ('threads', 2))
+                            ('layout', _member(record, 'layout')), *([('code', code)] if code is not None else []),
+                            ('digests', digests), ('threads', 2))
         return {'record': record, 'identity': identity, 'key': request_key(request, identity)}
 
     async def _v2_context(self, request: Any) -> dict:
@@ -551,14 +548,18 @@ class ReceptionJobs:
         forward = await call(self.native_context, {})
         if _nullish(forward):
             _member(forward, 'identity')  # V8's TypeError
-        names = [*RECEPTION_V2_WORKFLOW, *V2_CODE,
-                 *(ATLAS_CODE if js_truthy(_member(request, 'region_definition')) else ())]
-        code = await call(self.inputs.digest_all, names)
+        rules = identity_rules.CODE_RULES  # read now: the comparisons with the Node host replace it
+        names = [*rules.reception_v2, *(rules.atlas if js_truthy(_member(request, 'region_definition')) else ())]
+        rows = await call(self.inputs.digest_all, names)
+        # The code: the closures of v2's worker and of the runtime inspector whose digest this identity holds. The
+        # atlas files of a region definition, which the Node host hashed among its code, are their own member.
+        code = await call(rules.closure, self.root, self.inputs, 'run_source_reception_v2', 'inspect_reception_runtime')
         # Source-result hits keep the original numerical digest; every call checks the inspector's observations.
         runtime = await self.runtime(self.python, self.root)
         historical = _same(record['dataset_id'], 'cache') and not js_truthy(_member(record, 'compatible'))
         identity = _defined(
-            ('version', V2_CACHE_SCHEMA), ('forward', _get(forward, 'identity')), ('code', code),
+            ('version', V2_CACHE_SCHEMA), ('forward', _get(forward, 'identity')),
+            *([('code', rows)] if code is None else [('code', code), *([('region_files', rows)] if rows else [])]),
             ('layout', _member(record, 'layout')), ('record_provenance', _member(record, 'provenance')),
             ('layout_scope', 'historical_frozen_coordinates_not_requalified' if historical
              else 'saved_coordinates_no_new_layout_optimization'),

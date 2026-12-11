@@ -35,6 +35,8 @@ import numpy as np
 import scipy
 from scipy.signal import butter, resample_poly, sosfiltfilt
 
+from .. import code_identity
+
 SCHEMA_VERSION = "source-reception/1"
 ALGORITHM_VERSION = "source-reception-ernie-coordinate-stress-v1"
 SAMPLE_RATE = 200
@@ -200,7 +202,7 @@ def load_inputs(root: Path, payload: object) -> tuple[dict, dict, dict, dict]:
         "record_dataset_id": record.get("dataset_id"), "record_label": record.get("label"),
         "resolved_record_sha256": hashlib.sha256(json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest(),
         "candidate_bank_indices": None if indices is None else indices.tolist(),
-        "code_sha256": {name: sha256_file(root / name) for name in ("src/eeglayoutlab/workers/run_source_reception.py", "src/compact_eeg/workflows/__init__.py", "src/compact_eeg/workflows/source_reception.py")},
+        "code_sha256": code_identity.digests(root, "run_source_reception"),
         "head_model": "Ernie single-template FEM", "fem_recomputed": False,
         "layout_optimized": False, "independent_head_validation": False,
         "anatomical_atlas_used": False, "physiological_artifact_forward_model": False,

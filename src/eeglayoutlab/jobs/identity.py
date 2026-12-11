@@ -21,27 +21,25 @@ Rules that keep the keys equal (design 0001 phase 2 plan, section 4):
 
 Personal heads (plan 0005 slice 14, Python only): a ``head_id`` that is a personal head id (``personal-`` and 12
 hexadecimal digits) names a head of the workspace, not of R. Its package files and table enter the identity as
-``workspace:heads/<id>/results/v2/heads/<id>/...`` rows, where an R head's rows sit, followed by
-``PERSONAL_HEAD_WORKFLOW``, the worker that loads the head from the workspace. ``design_context`` takes the workspace's
+``workspace:heads/<id>/results/v2/heads/<id>/...`` rows, where an R head's rows sit; its worker is
+``personal_head_evaluation``, which loads the head from the workspace. ``design_context`` takes the workspace's
 resolver (``personal``, a ``jobs.personal_heads.PersonalHeadDirectory``); without one, or for a head that is not a
 ready head of that workspace, it refuses with ``该个人头模不在此工作区或尚未构建完成``. Every other request keeps its
 rows, their order and its key.
 
 Searches on another head (plan 0005 slice 15, Python only): ``head_rows`` (a head's package and table rows, as above)
 and ``interpreter_rows`` (the runtime rows of an interpreter) are the parts of ``design_context`` that the identity of
-a radius search on another head (``jobs.head_search.head_search_identity``) shares; ``HEAD_SEARCH_WORKFLOW`` is the
-code such a search adds to the radius code identity. ``design_context`` gives the bytes it gave before.
+a radius search on another head (``jobs.head_search.head_search_identity``) shares.
 
-Optimization batch 3 (decision 4) makes the hashed code lists the code the workers import, and departs from the
-frozen Node host's identities: ``DESIGN_WORKFLOW`` also hashes the four modules the design worker imports that Node's
-list leaves out (``src/compact_eeg/__init__.py``, ``protocol.py``, ``artifacts.py`` and ``forward_pilot.py``), and
-since the evaluation kernels left ``design_evaluation.py`` the two it imports them from (``evaluation/__init__.py``
-and ``evaluation/lmmse.py``);
-the radius worker's code is the explicit list ``RADIUS_WORKER_CODE`` (and ``RADIUS_PRIOR_CODE`` with a data prior),
-not every top-level ``src/compact_eeg/*.py``; a head search hashes ``HEAD_SEARCH_WORKFLOW`` (no ``paths.py``, which it
-never imports, and ``forward_pilot.py``, which it does) and, on a personal head, ``PERSONAL_HEAD_SEARCH_WORKFLOW``;
-and ``runtime`` (``fingerprint.runtime_identity``) enters on macOS too. ``tests/test_code_closure.py`` checks these
-lists against the workers' imports. No identity schema or version string changes; every affected key changes value.
+The code (phase 4 plan, slice 5; design 0003, section 1). An identity names its code in one member, ``code``:
+``{module name: sha256}`` over the import closure of the worker that computes, read from the manifest of the root's
+workers (``R/src/eeglayoutlab/workers/closures.json``, ``eeglayoutlab.workers.closure``) and hashed from the files
+under ``R/src`` that the worker imports. The data rows keep their paths and their order; no code file is among
+them, and no list of code files is kept by hand. ``CODE_RULES`` says where code enters; the Node host named code
+files among its rows instead, and the comparisons with its recorded answers put its rules there
+(``tests/service/key_parity_support.frozen_node_rules``). ``runtime`` (``fingerprint.runtime_identity``) enters on
+macOS too, which Node's did not. Identity schemas and version strings keep their names until they all change
+together (the plan's rule 5).
 """
 from __future__ import annotations
 
@@ -50,103 +48,110 @@ import re
 import sys
 from typing import Any, NamedTuple, Optional
 
+from pathlib import Path
+
 from ..compat.jsvalues import UNDEFINED, js_truthy
 from ..schemas import jsjson
+from ..workers import closure as worker_closure
 from . import launch, nodefs, nodepath
 from .fingerprint import runtime_identity
 from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_environment
 
 __all__ = [
-    'WORKFLOW_BASE', 'DESIGN_WORKFLOW', 'RECEPTION_WORKFLOW', 'RECEPTION_V2_WORKFLOW', 'EDITOR_WORKFLOW',
-    'PERSONAL_HEAD_WORKFLOW', 'HEAD_SEARCH_WORKFLOW', 'PERSONAL_HEAD_SEARCH_WORKFLOW', 'DESIGN_CODE_FILES',
-    'RADIUS_WORKER_CODE', 'RADIUS_PRIOR_CODE', 'DATA_PRIOR_FILES', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
+    'ATLAS_FILE', 'ATLAS_DEFINITION_FILE', 'RADIUS_INPUTS', 'MANIFEST_ERROR', 'CodeRules', 'CODE_RULES', 'closure_files',
+    'code_digests', 'radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
     'IdentityError', 'JSTypeError', 'DesignContext',
     'js_truthy', 'to_number', 'request_key', '_environment_rows', 'design_context', 'head_rows', 'head_table_row',
     'interpreter_rows',
 ]
 
-# webapp/server/project-paths.mjs:16-38. Actual implementations must be fingerprinted, not just legacy CLI shims.
-_WORKFLOWS = 'src/compact_eeg/workflows/'
-WORKFLOW_BASE = (_WORKFLOWS + '__init__.py', _WORKFLOWS + 'paths.py')
-_CORE = 'src/compact_eeg/'
-DESIGN_WORKFLOW = (
-    *WORKFLOW_BASE,
-    _WORKFLOWS + 'design_evaluation.py',
-    _WORKFLOWS + 'head_model.py',
-    _WORKFLOWS + 'reception_forward_provider.py',
-    _WORKFLOWS + 'shared_native_forward.py',
-    _WORKFLOWS + 'scalp_node_table.py',
-    _WORKFLOWS + 'head_package.py',
-    # Batch 3 (decision 4): modules the design worker imports that Node's list leaves out (Python only).
-    _CORE + '__init__.py',
-    _CORE + 'protocol.py',
-    _CORE + 'artifacts.py',
-    _CORE + 'forward_pilot.py',
-    # The fixed-estimator and mismatch evaluations that design_evaluation.py imports (its own functions before).
-    _CORE + 'evaluation/__init__.py',
-    _CORE + 'evaluation/lmmse.py',
-)
-# The design worker's other code, after the bank and surface-admission pointers in the design identity's file order
-# (``design_context``; webapp/runtime/scientific-context.mjs).
-DESIGN_CODE_FILES = (
-    _CORE + 'surface_admissibility.py',
-    launch.worker('design_evaluation'),
-    'scripts/inspect_ernie_cortical_forward.py',
-    _CORE + 'cortical_fem.py',
-    _CORE + 'layout_search_metrics.py',
-    _CORE + 'noise_models.py',
-    _CORE + 'metrics.py',
-    _CORE + 'prototype_localization.py',
-    _CORE + 'inverse_pilot.py',
-)
-RECEPTION_WORKFLOW = (_WORKFLOWS + '__init__.py', _WORKFLOWS + 'source_reception.py')
-RECEPTION_V2_WORKFLOW = (
-    *WORKFLOW_BASE,
-    _WORKFLOWS + 'source_reception.py',
-    _WORKFLOWS + 'source_reception_v2.py',
-    _WORKFLOWS + 'reception_forward_provider.py',
-    _WORKFLOWS + 'shared_native_forward.py',
-)
-EDITOR_WORKFLOW = (_WORKFLOWS + 'electrode_editor.py',)
-# Plan 0005 slice 14: the worker of an evaluation on a personal head (Python only).
-PERSONAL_HEAD_WORKFLOW = (_WORKFLOWS + 'personal_head.py', launch.worker('personal_head_evaluation'))
-# Plan 0005 slice 15: the code of a radius search on another head beside the radius code identity (Python only;
-# compact_eeg.workflows.head_search.CODE_FILES). Batch 3: the modules it imports (no workflows/paths.py, which it
-# never imports; forward_pilot.py, whose deterministic_npz_bytes scalp_node_table imports).
-HEAD_SEARCH_WORKFLOW = (
-    _WORKFLOWS + '__init__.py',
-    _WORKFLOWS + 'head_package.py',
-    _WORKFLOWS + 'scalp_node_table.py',
-    _WORKFLOWS + 'head_search.py',
-    launch.worker('run_head_radius_compute'),
-    _CORE + 'forward_pilot.py',
-)
-# Batch 3: a head search on a personal head adds only the module its worker imports for --head-root
-# (compact_eeg.workflows.head_search.PERSONAL_CODE_FILES); PERSONAL_HEAD_WORKFLOW is the design worker's.
-PERSONAL_HEAD_SEARCH_WORKFLOW = (_WORKFLOWS + 'personal_head.py',)
-# Batch 3 (decision 4): the radius worker's code (eeglayoutlab.workers.run_local_radius_compute and the modules it imports;
-# LocalRadiusComputer's dependency_names in compact_eeg.workflows.radius_search), sorted by UTF-16 code units as Node
-# sorted the top-level files it hashed. The radius code identity hashes it after ``jobs.radius.CODE_FILES``. The
-# search's domain (geometry/), its scoring-capability rules (scoring.py), the search itself (search/) and its
-# request-to-result workflow (workflows/radius_search.py, with the workflow package) left local_radius_compute.py,
-# which keeps the request rules, and are listed with it.
-RADIUS_WORKER_CODE = tuple(_CORE + name for name in (
-    '__init__.py', 'area_budget_study.py', 'artifacts.py', 'fixed64_geometry.py', 'geometry/__init__.py',
-    'geometry/radius_domain.py', 'inverse_pilot.py', 'layout_search_metrics.py', 'local_radius_compute.py',
-    'metrics.py', 'multiregion_geometry.py', 'multiregion_search.py', 'noise_models.py', 'packing_pilot.py',
-    'protocol.py', 'prototype_localization.py', 'scoring.py', 'search/__init__.py', 'search/local_radius.py',
-    'surface.py', 'surface_admissibility.py', 'workflows/__init__.py', 'workflows/radius_search.py',
-))
-# webapp/contracts/scientific-options.mjs:110
-DATA_PRIOR_FILES = (
-    'src/compact_eeg/workflows/data_prior.py',
-    'src/compact_eeg/workflows/eeg_recording.py',
-    'webapp/public/models/ernie/source-roi.json',
-)
-# Batch 3: what a data prior adds to the radius code identity; the worker imports the workflow package first.
-# The package is one of the worker's modules since the request-to-result workflow left the search module, so it
-# is in every radius identity already; here it still names where a previous version's identity had it.
-RADIUS_PRIOR_CODE = (_WORKFLOWS + '__init__.py', *DATA_PRIOR_FILES)
+# Data files that sat among the code files of the Node host's lists: the region atlas a data prior and a region
+# definition read, and the definition's own file.
+ATLAS_FILE = 'webapp/public/models/ernie/source-roi.json'
+ATLAS_DEFINITION_FILE = 'webapp/public/models/ernie/source-roi-definition.json'
+# The files of a radius identity that are not code: the search configuration and the two pointers.
+RADIUS_INPUTS = ('configs/single_head_optimization.json', 'results/v2/current_multiregion_bank.json',
+                 'results/v2/current_surface_admissibility.json')
+MANIFEST_ERROR = '科学代码清单缺失或无效，请重新安装或运行 python -m eeglayoutlab.workers.closure --write'
+
+
+def closure_files(root: str, *workers: str) -> dict[str, str]:
+    """``{module name: root-relative file}`` of the recorded import closures of ``workers`` under ``R/src``, sorted
+    by module name: what those workers import of this project (``eeglayoutlab.workers.closure``). Raises
+    ``IdentityError(MANIFEST_ERROR)`` when the root has no valid manifest or it does not name a worker."""
+    source = Path(nodepath.join(root, launch.SOURCE))
+    names: set[str] = set()
+    try:
+        for worker in workers:
+            names.update(worker_closure.modules(worker, source))
+    except (OSError, ValueError) as error:
+        raise IdentityError(MANIFEST_ERROR) from error
+    files = {}
+    for module in sorted(names):
+        package, plain = worker_closure.module_path(module)
+        files[module] = f'{launch.SOURCE}/{package if (source / package).is_file() else plain}'
+    return files
+
+
+def code_digests(root: str, *workers: str, inputs: Any = None) -> dict[str, str]:
+    """The code identity of ``workers``: ``{module name: sha256 of its file under R/src}``, sorted by module name.
+    With ``inputs`` (an ``InputIntegrity`` of the root) the files are hashed as its other rows are, inside the root
+    and memoized; without, as raw bytes with links followed, as the radius identity reads its files. A module of the
+    manifest without a file fails as a missing input does."""
+    files = closure_files(root, *workers)
+    if inputs is not None:
+        digests = inputs.digest_all(list(files.values()))
+        return {module: digests[path] for module, path in files.items()}
+    from .records import read_file  # here: records imports this module
+
+    import hashlib
+    return {module: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for module, path in files.items()}
+
+
+def radius_inputs(root: str, request: Any, fixed: tuple[str, ...] = RADIUS_INPUTS) -> dict[str, str]:
+    """The ``inputs`` member of a radius identity: the digests of ``fixed`` (``RADIUS_INPUTS``) and, for a request
+    with a data prior, of the atlas the prior weighs regions by (raw bytes, links followed; a missing file fails as
+    in Node). A caller that was given its code identity, not the root's, passes no fixed files: the identity it was
+    given stands for them, as it did when they were among the code."""
+    import hashlib
+
+    from .records import read_file  # here: the records module is imported after this one
+
+    paths = [*fixed, *(CODE_RULES.data_prior if js_truthy(_member(request, 'data_prior')) else ())]
+    return {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in paths}
+
+
+class CodeRules:
+    """Where code enters an identity under the service's own rules: as the member ``code``, the import closure of
+    the worker that computes (``closure``), and nowhere among the data rows.
+
+    The tuples are the places where the Node host's identities held code files among their rows, each empty here
+    but for the data files that sat there. ``frozen_node_rules`` replaces this object with the host's lists and no
+    ``code`` member, for the comparisons with its recorded answers; nothing else reads them."""
+
+    design_workflow: tuple[str, ...] = ()   # before the bank pointer
+    design_code: tuple[str, ...] = ()       # after the surface-admission rows
+    personal_head: tuple[str, ...] = ()     # after a personal head's rows
+    robustness: tuple[str, ...] = ()        # with a robustness protocol
+    data_prior: tuple[str, ...] = (ATLAS_FILE,)  # with a data prior: the atlas it weighs regions by
+    reception_workflow: tuple[str, ...] = ()     # reception v1, before the bank pointer
+    reception_code: tuple[str, ...] = ()         # reception v1, after the bank files
+    reception_v2: tuple[str, ...] = ()           # reception v2's code rows
+    atlas: tuple[str, ...] = (ATLAS_FILE, ATLAS_DEFINITION_FILE)  # reception v2 with a region definition
+
+    def closure(self, root: str, inputs: Any, *workers: str) -> Optional[dict[str, str]]:
+        """The ``code`` member of an identity whose workers are ``workers``; ``None`` gives the identity none."""
+        return code_digests(root, *workers, inputs=inputs)
+
+    def editor(self, identity: dict, root: str, inputs: Any, script: str) -> None:
+        """What an edit adds to the design identity it is built on: its own worker's closure in place of the
+        design worker's."""
+        module = launch.module(script)
+        worker = module.rsplit('.', 1)[1] if module is not None else 'electrode_editor'
+        identity['code'] = code_digests(root, worker, inputs=inputs)
+
+
+CODE_RULES = CodeRules()
 
 DESIGN_CACHE_SCHEMA = 'design-evaluation-cache/1'
 _BANK_POINTER = 'results/v2/current_multiregion_bank.json'
@@ -469,14 +474,15 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
     p = _read_json(root, _BANK_POINTER)
     admission = _read_json(root, _ADMISSION_POINTER)
     config = _read_json(root, 'configs/ernie_fem_point_pilot.json')
+    rules = CODE_RULES  # read now: the comparisons with the Node host replace it
     files: list[Any] = [
-        *DESIGN_WORKFLOW,
+        *rules.design_workflow,
         _BANK_POINTER,
         _member(p, 'path'),
         _member(p, 'candidates'),
         _member(p, 'report'),
         _ADMISSION_POINTER, _member(admission, 'path'),
-        *DESIGN_CODE_FILES,
+        *rules.design_code,
         'configs/ernie_fem_point_pilot.json',
         _member(config, 'mesh_path'),
         _member(config, 'external_node_mapping_path'),
@@ -530,12 +536,12 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
         rows, head_table, head_prefix = head_rows(root, head_id, personal)
         files += rows
         if head_prefix:
-            files += PERSONAL_HEAD_WORKFLOW
-    # The robustness module enters the identity only for requests that use it.
+            files += rules.personal_head
+    # What a robustness protocol and a data prior add to the rows: under the service's rules, the prior's atlas.
     if js_truthy(_option(request, 'robustness')):
-        files.append('src/compact_eeg/workflows/design_robustness.py')
+        files += rules.robustness
     if js_truthy(_option(request, 'data_prior')):
-        files += DATA_PRIOR_FILES
+        files += rules.data_prior
     files += interpreter_rows(root, python, prefix, package_file)
     # Object.fromEntries(await Promise.all(...)): a repeated path keeps its first position.
     digests = inputs.digest_all([_path(path) for path in files])
@@ -556,12 +562,12 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
             and not _same(digests[head_table_row(head_table, head_prefix)], _member(head_table, 'manifest_sha256'))):
         raise IdentityError('头模头皮节点表身份不匹配')
     runtime = runtime_identity(python)
-    identity: dict[str, Any] = {
-        'schema': DESIGN_CACHE_SCHEMA,
-        'digests': digests,
-        'python': python,
-        'threads': 1,
-    }
+    # The code: the closure of the worker that evaluates, which for a personal head is its own.
+    code = rules.closure(root, inputs, 'personal_head_evaluation' if head_prefix else 'design_evaluation')
+    identity: dict[str, Any] = {'schema': DESIGN_CACHE_SCHEMA}
+    if code is not None:
+        identity['code'] = code
+    identity.update({'digests': digests, 'python': python, 'threads': 1})
     if js_truthy(runtime):
         identity['runtime'] = runtime
     return DesignContext(identity=identity, admission=admission, key=request_key(request, identity))

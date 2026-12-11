@@ -7,15 +7,14 @@ scores them there; its record keeps Ernie coordinates. Its identity is the radiu
 what only such a search reads::
 
     {version: 'local-radius-queue/1',
-     code: {...code identity, ...HEAD_SEARCH_WORKFLOW, ...PERSONAL_HEAD_SEARCH_WORKFLOW for a personal head},
+     code: {module name: sha256} over the import closure of the head worker (the joint worker's for a joint search),
+     inputs: the radius identity's (the search configuration and the two pointers),
      threads: 2,
      head: {schema: 'head-radius-search/1', digests: {head package and table rows, native interpreter rows}},
      runtime?: runtime identity of the native interpreter}
 
-Batch 3: ``HEAD_SEARCH_WORKFLOW`` is the head worker's import closure beyond the radius code of then (the workflow
-package is among the radius worker's modules now and keeps its place there; no ``workflows/paths.py``,
-which it never imports; ``forward_pilot.py``, which the scalp node table imports), and a personal head adds only
-``workflows/personal_head.py`` (``PERSONAL_HEAD_SEARCH_WORKFLOW``), whose design-evaluation import is lazy.
+The closure holds the radius worker's and what only such a search imports (``personal_head`` among it, whose
+import is inside a function: the closure follows it for every head search, personal or not).
 
 The head rows are ``jobs.identity.head_rows``' (the design identity's): an R head's under ``results/v2/heads/<id>/``,
 a personal head's as ``workspace:heads/<id>/...``, so no absolute path enters the identity. A request without
@@ -27,16 +26,14 @@ shows. The worker's own text is never shown.
 """
 from __future__ import annotations
 
-import hashlib
 import math
 from typing import Any, Optional
 
 from ..schemas import jsjson
 from ..schemas.radius_search import HEAD_DATA_PRIOR, MASK_CODES, MODES
 from . import launch, nodepath
-from .identity import (HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW, IdentityError, _member, _path, _same,
-                       head_rows, head_table_row, interpreter_rows, js_truthy)
-from .records import read_file
+from .identity import (RADIUS_INPUTS, IdentityError, _member, _path, _same, code_digests, head_rows, head_table_row,
+                       interpreter_rows, js_truthy, radius_inputs)
 
 __all__ = ['SCHEMA', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'SITES', 'REFUSAL_CODES', 'NOT_PRECOMPUTED',
            'TABLE_MISMATCH', 'head_search_identity', 'shared_search_identity', 'refusal_message', 'is_head_search',
@@ -45,7 +42,9 @@ __all__ = ['SCHEMA', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'SITES', 'REFUSAL_CODES',
 SCHEMA = 'head-radius-search/1'
 SHARED_SCHEMA = 'shared-radius-search/1'
 SHARED_WORKER_SCRIPT = launch.worker('run_shared_radius_compute')
-SHARED_WORKFLOW = ('src/compact_eeg/workflows/shared_radius_search.py', SHARED_WORKER_SCRIPT)
+# The workers of a search on another head and of a joint search (``eeglayoutlab.workers``).
+HEAD_WORKER = 'run_head_radius_compute'
+SHARED_WORKER = 'run_shared_radius_compute'
 # The quota's share floor (compact_eeg.workflows.head_search.SHARE_FLOOR), for the message.
 SHARE_FLOOR = 0.8
 # The 11 sites of a request: the nine preset masks and the two free modes.
@@ -70,8 +69,15 @@ def uses_head_models(request: Any) -> bool:
     return is_head_search(request) or is_shared_search(request)
 
 
+def _with_worker(root: str, code: dict, worker: str) -> dict[str, str]:
+    """``code`` (the radius code identity the caller has) with the import closure of ``worker``, which holds the
+    radius worker's, sorted by module name: raw bytes, links followed, as the radius code identity reads its files."""
+    return dict(sorted({**code, **code_digests(root, worker)}.items()))
+
+
 def head_search_identity(root: str, request: Any, code: dict, inputs: Any, native_python: Optional[str],
-                         personal: Any = None, runtime: Any = None) -> dict:
+                         personal: Any = None, runtime: Any = None, *,
+                         fixed: tuple[str, ...] = RADIUS_INPUTS) -> dict:
     """The identity of a head search (module docstring). ``code`` is the radius code identity
     (``jobs.radius.code_identity``), ``inputs`` an ``InputIntegrity`` of ``root`` (with the workspace for a personal
     head), ``personal`` the workspace's ``PersonalHeadDirectory`` and ``runtime`` the native interpreter's runtime
@@ -93,18 +99,18 @@ def head_search_identity(root: str, request: Any, code: dict, inputs: Any, nativ
         raise IdentityError(NOT_PRECOMPUTED) from None
     if not _same(digests[head_table_row(head_table, prefix)], _member(head_table, 'manifest_sha256')):
         raise IdentityError(TABLE_MISMATCH)
-    workflow = HEAD_SEARCH_WORKFLOW + (PERSONAL_HEAD_SEARCH_WORKFLOW if prefix else ())
-    # Raw bytes, links followed, as the radius code identity reads its files.
-    workflow_digests = {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in workflow}
-    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': {**code, **workflow_digests},
-                                'threads': _RADIUS_THREADS, 'head': {'schema': SCHEMA, 'digests': digests}}
+    fixed_inputs = radius_inputs(root, request, fixed)
+    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, HEAD_WORKER),
+                                **({'inputs': fixed_inputs} if fixed_inputs else {}), 'threads': _RADIUS_THREADS,
+                                'head': {'schema': SCHEMA, 'digests': digests}}
     if js_truthy(runtime):
         identity['runtime'] = runtime
     return identity
 
 
 def shared_search_identity(root: str, request: dict, code: dict, inputs: Any, native_python: str,
-                           personal: Any = None, runtime: Any = None) -> dict:
+                           personal: Any = None, runtime: Any = None, *,
+                           fixed: tuple[str, ...] = RADIUS_INPUTS) -> dict:
     """Identify all the forward models and mappings used by a joint search, in canonical cohort order."""
     from .personal_heads import NOT_READY
 
@@ -120,11 +126,10 @@ def shared_search_identity(root: str, request: dict, code: dict, inputs: Any, na
             raise IdentityError(TABLE_MISMATCH)
         digests.update(head_digests)
         personal_input = personal_input or bool(prefix)
-    # The joint worker reuses the scientific head helpers and their dependencies.
-    workflow = (*HEAD_SEARCH_WORKFLOW, *SHARED_WORKFLOW, *(PERSONAL_HEAD_SEARCH_WORKFLOW if personal_input else ()))
-    workflow_digests = {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in workflow}
-    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': {**code, **workflow_digests},
-                                'threads': _RADIUS_THREADS, 'shared_heads': {'schema': SHARED_SCHEMA, 'digests': digests}}
+    fixed_inputs = radius_inputs(root, request, fixed)
+    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, SHARED_WORKER),
+                                **({'inputs': fixed_inputs} if fixed_inputs else {}), 'threads': _RADIUS_THREADS,
+                                'shared_heads': {'schema': SHARED_SCHEMA, 'digests': digests}}
     if js_truthy(runtime):
         identity['runtime'] = runtime
     return identity

@@ -40,6 +40,7 @@ from threadpoolctl import threadpool_info, threadpool_limits
 
 from .paths import PROJECT_ROOT as ROOT
 from . import shared_native_forward
+from compact_eeg import code_identity
 from compact_eeg.artifacts import sha256_file
 from compact_eeg.forward_pilot import deterministic_npz_bytes
 
@@ -49,14 +50,6 @@ PROJECTION_TOLERANCE_MM = 1e-7
 CACHE_RELATIVE_ROOT = Path("results/v2/reception_forward")
 CATALOG_KEYS = ("source_xyz_mm", "source_normals", "source_area_weights",
                 "generation_xyz_mm", "generation_normals", "generation_area_weights")
-CODE_PATHS = ("src/compact_eeg/workflows/__init__.py", "src/compact_eeg/workflows/paths.py",
-              "src/compact_eeg/workflows/reception_forward_provider.py",
-              "src/compact_eeg/workflows/design_evaluation.py", "src/compact_eeg/workflows/head_model.py",
-              "src/compact_eeg/workflows/shared_native_forward.py",
-              "src/eeglayoutlab/workers/design_evaluation.py",
-              "scripts/inspect_ernie_cortical_forward.py", "src/compact_eeg/cortical_fem.py",
-              "src/compact_eeg/surface_admissibility.py", "src/compact_eeg/artifacts.py",
-              "src/compact_eeg/forward_pilot.py")
 NATIVE_PACKAGES = ("numpy", "scipy", "simnibs", "cortech")
 SIMNIBS_SOURCE_FILES = ("simulation/fem.py", "mesh_tools/mesh_io.py", "eeg/forward.py",
                       "utils/mesh_element_properties.py")
@@ -244,7 +237,9 @@ def _inputs(bundle, xyz, candidate_h):
 
 
 def _code_identities(root):
-    return {name: sha256_file(_existing(root, name)) for name in CODE_PATHS}
+    """The code of a native forward field: the import closure of the design worker, whichever worker computes it
+    (an evaluation publishes fields that signal simulation and the editor read)."""
+    return code_identity.digests(root, "design_evaluation")
 
 
 def _native_runtime_locations():

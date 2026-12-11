@@ -26,6 +26,7 @@ from typing import Callable
 import numpy as np
 import scipy
 
+from .. import code_identity
 from . import source_reception as legacy
 from . import source_roi
 
@@ -35,15 +36,6 @@ CATALOG_SCHEMA_VERSION = "source-catalog/1"
 GENERATION_COUNT = 256
 CROSS_REGION_ORDER = ("frontal", "central", "parietal", "occipital", "temporal_left", "temporal_right")
 COORDINATE_SYSTEM = "Ernie MRI coordinates: X right, Y anterior, Z superior; millimetres"
-DEPENDENCY_PATHS = (
-    "src/compact_eeg/workflows/__init__.py",
-    "src/compact_eeg/workflows/paths.py",
-    "src/compact_eeg/workflows/source_reception.py",
-    "src/compact_eeg/workflows/source_reception_v2.py",
-    "src/compact_eeg/workflows/source_roi.py",
-    "src/compact_eeg/workflows/reception_forward_provider.py",
-    "src/eeglayoutlab/workers/run_source_reception_v2.py",
-)
 
 
 def validate_request(value: object) -> dict:
@@ -209,8 +201,7 @@ def load_inputs(root: Path, payload: object, progress: Callable[..., None] | Non
         "algorithm_version": ALGORITHM_VERSION, "schema_version": SCHEMA_VERSION,
         "record_id": request["record_id"], "record_dataset_id": record["dataset_id"],
         "record_label": record.get("label"),
-        "code_sha256": {**provenance.get("code_sha256", {}),
-                        **{name: legacy.sha256_file(root / name) for name in DEPENDENCY_PATHS}},
+        "code_sha256": {**provenance.get("code_sha256", {}), **code_identity.digests(root, "run_source_reception_v2")},
         "python": sys.version, "numpy": np.__version__, "scipy": scipy.__version__,
         "thread_limit": 1, "layout_optimized": False,
         "orientation_mode": "fixed_cortical_normal", "free_orientation_computed": False,

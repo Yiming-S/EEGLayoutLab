@@ -50,7 +50,8 @@ from ..schemas.electrode_editor import normalize_editor_request
 from . import launch, nodefs, nodepath
 from .design import DesignJob, DesignJobError, DesignJobs
 from .editor_records import _length, parent_layout_digest, parent_spacing_mm, parents, records, validate_editor_result
-from .identity import EDITOR_WORKFLOW, UNDEFINED, _member, _path, _same, js_truthy, request_key
+from . import identity as identity_rules
+from .identity import UNDEFINED, _member, _path, _same, js_truthy, request_key
 from .reception_records import _spread
 
 __all__ = ['EditorJobs', 'EditorContextError', 'editor_jobs', 'WORKER_SCRIPT', 'EDITOR_CACHE_SCHEMA', 'NOT_A_PARENT',
@@ -220,7 +221,8 @@ class EditorJobs(DesignJobs):
 
     def _editor_context(self, request: Any, base: Any, parent: Any, parent_digest: str) -> dict:
         """The parent's region geometry and surface admission against the design context's, then the identity
-        (B17: the design identity copied, ``schema`` overwritten in place, three members appended) and the key."""
+        (the design identity copied, ``schema`` and ``code`` overwritten in place, ``parent_digest`` appended) and
+        the key."""
         geometry = _member(_member(parent, 'provenance'), 'geometry_sha256')
         if _same(_member(parent, 'dataset_id'), 'strict_area'):
             report = _member(_member(parent, 'provenance'), 'file')
@@ -234,8 +236,9 @@ class EditorJobs(DesignJobs):
                              _member(admission, 'sha256'))):
             raise EditorContextError(GEOMETRY_DIFFERS)
         identity = {**_spread(_member(base, 'identity')), 'schema': EDITOR_CACHE_SCHEMA, 'parent_digest': parent_digest}
-        identity['editor_sha256'] = self.inputs.digest(self.script_name)
-        identity['editor_implementation_sha256'] = self.inputs.digest_all(EDITOR_WORKFLOW)
+        # The code of an edit: its own worker's closure in place of the design worker's (the Node host added the
+        # digests of two files of the editor instead).
+        identity_rules.CODE_RULES.editor(identity, self.root, self.inputs, self.script_name)
         return {**_spread(base), 'parent': parent, 'parent_digest': parent_digest, 'identity': identity,
                 'key': request_key(request, identity)}
 

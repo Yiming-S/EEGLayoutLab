@@ -75,7 +75,8 @@ from .bundle import to_number as js_number
 from .fingerprint import runtime_identity
 from .head_search import (REFUSAL_CODES, SHARED_SCHEMA, SHARED_WORKER_SCRIPT, head_search_identity, is_head_search,
                           is_shared_search, refusal_message, shared_search_identity, uses_head_models)
-from .identity import (DATA_PRIOR_FILES, RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE, UNDEFINED, IdentityError, _js_string,
+from . import identity as identity_rules
+from .identity import (UNDEFINED, IdentityError, _js_string,
                        _member, _same, js_truthy, request_key)
 from .integrity import ADMISSION_POINTER, BANK_POINTER, InputIntegrity
 from .kinds import DEADLINE_MESSAGE, deadline_flagged
@@ -98,8 +99,6 @@ __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusRes
 RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
 RADIUS_THREADS = 2
 MIN_ADAPTIVE_REGION_ELECTRODES = 4
-CODE_FILES = (launch.worker('run_local_radius_compute'), 'configs/single_head_optimization.json', BANK_POINTER,
-              ADMISSION_POINTER)
 _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
 class RadiusResultError(ValueError):
     """A worker result ``validateWorkerResult`` refuses; the message is Node's, verbatim."""
@@ -207,28 +206,22 @@ def _validate_shared_result(result: dict, request: dict, spacing: float) -> None
 # --- Identity ----------------------------------------------------------------------------------------------------
 
 def code_identity(root: str) -> dict[str, str]:
-    """``codeIdentity(repositoryRoot)``: SHA-256 of the raw bytes of each code file, ``CODE_FILES`` first.
-
-    Batch 3: the ``src/compact_eeg`` files are the worker's import closure, ``RADIUS_WORKER_CODE`` (UTF-16 order;
-    ``tests/test_code_closure.py`` keeps it equal to the imports), where Node lists the directory and hashes every
-    top-level ``.py``. A missing file raises ``ENOENT`` and a directory ``EISDIR``, as Node's reads do.
-    """
-    paths = [*CODE_FILES, *RADIUS_WORKER_CODE]
-    return {path: _sha256(read_file(nodepath.join(root, path))) for path in paths}
+    """The code of a radius search: ``{module name: sha256}`` over the import closure of its worker
+    (``identity.code_digests``; raw bytes, links followed). A root without a valid manifest of closures raises
+    ``IdentityError``; a listed module without a file ``ENOENT``, as a missing code file always did."""
+    return identity_rules.code_digests(root, 'run_local_radius_compute')
 
 
-def radius_identity(root: str, request: Any, code: dict, runtime: Any) -> dict:
-    """``identityFor(request, code).identity``: ``{version, code: {...code, ...prior}, threads, runtime?}``.
-
-    The data-prior code (``RADIUS_PRIOR_CODE``: the workflow package and ``DATA_PRIOR_FILES``, raw bytes) is added
-    only for a request with a ``data_prior``, so the keys of other requests are unchanged; a path ``code`` already has
-    keeps its place there (the workflow package, among the worker's modules now, is added here only when a previous
-    version's identity is rebuilt without it); ``runtime`` only when it is truthy.
-    """
-    prior = ({path: _sha256(read_file(nodepath.join(root, path))) for path in RADIUS_PRIOR_CODE}
-             if js_truthy(_member(request, 'data_prior')) else {})
-    identity: dict[str, Any] = {'version': RADIUS_IDENTITY_VERSION, 'code': {**code, **prior},
-                                'threads': RADIUS_THREADS}
+def radius_identity(root: str, request: Any, code: dict, runtime: Any,
+                    fixed: tuple[str, ...] = identity_rules.RADIUS_INPUTS) -> dict:
+    """The identity of a radius search: ``{version, code, inputs, threads, runtime?}``. ``code`` is the worker's
+    closure (``code_identity``); ``inputs`` the search configuration, the two pointers (``fixed``) and, for a request
+    with a data prior, the prior's atlas (``identity.radius_inputs``), so the keys of other requests do not depend
+    on it; ``runtime`` only when it is truthy. ``inputs`` is left out when it is empty, which it is only for a
+    caller that gives its own code identity and no fixed files (``RadiusCache`` with ``get_identity``)."""
+    inputs = identity_rules.radius_inputs(root, request, fixed)
+    identity: dict[str, Any] = {'version': RADIUS_IDENTITY_VERSION, 'code': code,
+                                **({'inputs': inputs} if inputs else {}), 'threads': RADIUS_THREADS}
     if js_truthy(runtime):
         identity['runtime'] = runtime
     return identity
@@ -255,6 +248,8 @@ class RadiusCache:
         self.python = python
         self.store = RecordStore(self.root)
         self.get_identity = get_identity or (lambda: code_identity(self.root))
+        # A code identity given from outside stands for the search configuration and the pointers too.
+        self.fixed_inputs = () if get_identity else identity_rules.RADIUS_INPUTS
         if get_head_runtime is None:
             get_head_runtime = ((lambda: None) if get_identity or not native_python
                                 else (lambda: runtime_identity(native_python)))
@@ -286,12 +281,12 @@ class RadiusCache:
                 code = self.get_identity()
             build_identity = shared_search_identity if is_shared_search(request) else head_search_identity
             identity = build_identity(self.root, request, code, self.head_inputs, self.native_python,
-                                      self.personal_heads, self.get_head_runtime())
+                                      self.personal_heads, self.get_head_runtime(), fixed=self.fixed_inputs)
             return identity, request_key(request, identity)
         if code is None:
             code = self.get_identity()
         runtime = self.get_runtime()
-        identity = radius_identity(self.root, request, code, runtime)
+        identity = radius_identity(self.root, request, code, runtime, fixed=self.fixed_inputs)
         return identity, request_key(request, identity)
 
     async def identity_off_loop(self, request: Any) -> tuple[dict, str]:
@@ -1009,7 +1004,7 @@ class RadiusJobs(RadiusCache):
 
         try:
             return jsjson.sha256_hex({'code': self.get_identity(), 'runtime': self.get_runtime(),
-                                      'priors': {path: digest(path) for path in DATA_PRIOR_FILES},
+                                      'priors': {path: digest(path) for path in identity_rules.CODE_RULES.data_prior},
                                       'pointers': {path: digest(path) for path in (BANK_POINTER, ADMISSION_POINTER)}})
         except Exception:  # noqa: BLE001 - an input that cannot be read: a fresh worker reports it
             return None
