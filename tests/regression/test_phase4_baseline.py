@@ -2,13 +2,15 @@
 
 The file checks always run: ``phase4-baseline.json`` holds every case of ``phase4_baseline.CASES`` as it is defined
 now, with tolerance 0, and the cases it shares with ``k64-baseline.json`` have that file's numbers bit for bit, so
-the two baselines cannot drift apart. The comparison reruns every case on a scientific root and expects the recorded
+the two baselines cannot drift apart. It also holds the four examples with every number of their results, the third
+of them a study over eleven heads as a whole. The comparison reruns every case on a scientific root and expects the recorded
 numbers exactly; it needs a scratch clone with the native runtime and the heads whose code equals this checkout:
 set ``EEG_REGRESSION_ROOT`` (``python tests/regression/k64_baseline.py`` prints the command that updates the clone).
 It takes about five minutes on the Mac the file was captured on, and is bit for bit only there (decision F6).
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import platform
@@ -40,6 +42,43 @@ def test_the_file_holds_every_case_as_it_is_defined_and_compares_exactly():
     fewer = {case_id: scores for case_id, scores in baseline['scores'].items() if case_id != 'search-k16-joint'}
     assert p4.compare(baseline, fewer) == {'search-k16-joint': ['missing']}
     assert p4.compare({**baseline, 'scores': fewer}, baseline['scores']) == {'search-k16-joint': ['not recorded']}
+
+
+def test_the_file_holds_the_four_examples_and_the_study_as_a_whole():
+    baseline = p4.load_baseline()
+    examples = baseline['examples']
+    assert list(examples) == list(p4.EXAMPLES) and p4.compare_examples(baseline, examples) == {}
+    # The 39 scores the examples check within 1e-6 are among the recorded numbers, here exactly.
+    expected = json.loads((kb.REPO / 'examples/expected.json').read_text(encoding='utf-8'))['scores']
+    for name in ('01-standard64', '02-compact-search', '04-eight-channel'):
+        nominal = examples[name]['evaluation']['nominal']
+        wanted = expected[name].get('evaluation', expected[name])
+        assert {key: nominal[key] for key in wanted} == wanted, name
+    for name in ('02-compact-search', '04-eight-channel'):
+        search = examples[name]['search']
+        got = {**search['metrics'], 'union_area_cm2': search['geometry']['union_area_cm2']}
+        assert {key: got[key] for key in expected[name]['search']} == expected[name]['search'], name
+    study = examples['03-cross-head']
+    group = study['aggregation']['groups'][0]
+    assert study['aggregation']['completed_cases'] == expected['03-cross-head']['completed_cases'] == 11
+    for key in ('field_relative', 'localization_relative'):
+        assert group['nominal'][key] == expected['03-cross-head'][key], key
+    # The study as a whole: eleven heads, each with the summary the study keeps and its own result, which agree.
+    assert study['protocol'] == 'heads' and len(study['cases']) == 11
+    assert len({case['head_id'] for case in study['cases']}) == 11 and study['cases'][0]['head_id'] == 'ernie_xh'
+    for case in study['cases']:
+        assert case['status'] == 'completed' and case['summary']['nominal'] == case['result']['nominal'], case['head_id']
+    fields = [case['result']['nominal']['field_relative'] for case in study['cases']]
+    assert len(set(fields)) == 11  # the heads differ
+    assert examples['04-eight-channel']['evaluation']['robustness']  # standard/2
+    # One bit of one head's result is a difference, and so is an example that is missing or was never recorded.
+    changed = json.loads(json.dumps(examples))
+    value = changed['03-cross-head']['cases'][7]['result']['nominal']['field_relative']
+    changed['03-cross-head']['cases'][7]['result']['nominal']['field_relative'] = float.fromhex((value * (1 + 2 ** -52)).hex())
+    assert list(p4.compare_examples(baseline, changed)) == ['03-cross-head']
+    fewer = {name: scores for name, scores in examples.items() if name != '04-eight-channel'}
+    assert p4.compare_examples(baseline, fewer) == {'04-eight-channel': ['missing']}
+    assert p4.compare_examples({**baseline, 'examples': fewer}, examples) == {'04-eight-channel': ['not recorded']}
 
 
 def test_the_cases_of_the_k64_baseline_have_its_numbers_bit_for_bit():
@@ -96,3 +135,4 @@ def test_a_fresh_run_gives_the_recorded_numbers_bit_for_bit(tmp_path):
     root = Path(os.environ['EEG_REGRESSION_ROOT']).resolve()
     assert kb.code_mismatch(root) == [], kb.sync_hint(root)
     assert p4.compare(p4.load_baseline(), p4.run(root, tmp_path)) == {}
+    assert p4.compare_examples(p4.load_baseline(), p4.run_examples(root, tmp_path)) == {}

@@ -7,7 +7,10 @@ them) and the request kinds that file does not have:
 
 - a search under the field objective, and two at decimal minimum spacings on either side of a layout's own spacing;
 - a search on another head, and a joint search over two heads;
-- a data prior in a search and in an evaluation.
+- a data prior in a search and in an evaluation;
+- the four examples (``eeglayoutlab examples run``), which check their 39 scores within 1e-6 themselves: here every
+  number their results hold is compared exactly, and the third, an evaluation of one layout on eleven heads, is a
+  study as a whole (its aggregation, each case's summary and each case's result).
 
 ``phase4-baseline.json`` keeps the scores of the tree before phase 4 changes a worker. A later run must give the same
 numbers bit for bit: the comparison uses ``k64_baseline.differences`` with tolerance 0. Keys, code digests and
@@ -17,7 +20,7 @@ timings are not in the scores, since every slice changes them.
 
 The root is a scratch clone whose code equals this checkout (``k64_baseline.sync_hint``), never the author's
 installation. Without ``--write`` the run is compared with the file. The cases of ``k64_baseline.py`` take about four
-minutes, the others about as long again. The file was captured on macOS arm64; another platform's linear algebra
+minutes, the others about as long again, the examples under a minute. The file was captured on macOS arm64; another platform's linear algebra
 gives other bits, so the Linux half of rule 1 needs its own file (decision F6).
 """
 from __future__ import annotations
@@ -26,6 +29,7 @@ import argparse
 import json
 from pathlib import Path
 import platform
+import shutil
 import sys
 from typing import Any, Optional, Sequence
 
@@ -33,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import k64_baseline as kb  # noqa: E402
 
 BASELINE = Path(__file__).with_name('phase4-baseline.json')
-SCHEMA = 'eeglayoutlab-phase4-baseline/1'
+SCHEMA = 'eeglayoutlab-phase4-baseline/2'  # /2: with the examples
 K16 = kb.SEARCH + ('--electrodes', '16')
 OTHER_HEAD = 'ixi002'
 # The occipital scenario preset as the file the interface exports (``exportScenarioDataPriorJson``).
@@ -106,6 +110,65 @@ def run(root: Path, work: Path, cases: Sequence[kb.Case] = CASES) -> dict[str, d
     return captured
 
 
+EXAMPLES = ('01-standard64', '02-compact-search', '03-cross-head', '04-eight-channel')
+
+
+def example_scores(out: Path) -> dict[str, Any]:
+    """Every number in what ``eeglayoutlab examples run --out-dir out`` wrote: each search and evaluation as a case
+    of the suite is scored (``k64_baseline.scores``), and of the study its protocol, its aggregation and, case by
+    case, the head, the status, the summary the study keeps and the result file of the case."""
+    def result(name: str, command: str) -> dict[str, Any]:
+        return kb.scores(kb.Case(name, command, ()), json.loads((out / name).read_text(encoding='utf-8')))
+
+    study = json.loads((out / '03-cross-head/study.json').read_text(encoding='utf-8'))
+    files = sorted((out / '03-cross-head/cases').glob('*.result.json'))
+    if len(files) != len(study['cases']):
+        raise RuntimeError(f"the study has {len(study['cases'])} cases and {len(files)} result files")
+    cases = []
+    for case, file in zip(study['cases'], files):
+        run_result = json.loads(file.read_text(encoding='utf-8'))
+        if run_result['request'] != case['request']:
+            raise RuntimeError(f'{file.name} is not the result of case {case["index"]}')
+        cases.append({'index': case['index'], 'head_id': case['request']['head_id'],
+                      'radius_mm': case['request']['radius_mm'], 'seed': case['request']['seed'],
+                      'status': case['status'], 'summary': kb._numbers(case['summary']),
+                      'result': kb.scores(kb.Case(file.name, 'evaluate', ()), run_result)})
+    return {
+        '01-standard64': {'evaluation': result('01-standard64/request.result.json', 'evaluate')},
+        '02-compact-search': {'search': result('02-compact-search/search.result.json', 'search'),
+                              'evaluation': result('02-compact-search/request.result.json', 'evaluate')},
+        '03-cross-head': {'protocol': study['protocol'], 'aggregation': kb._numbers(study['aggregation']),
+                          'cases': cases},
+        '04-eight-channel': {'search': result('04-eight-channel/search.result.json', 'search'),
+                             'evaluation': result('04-eight-channel/request.result.json', 'evaluate')},
+    }
+
+
+def run_examples(root: Path, work: Path) -> dict[str, Any]:
+    """The four examples run on ``root`` into ``work/examples`` (emptied first) and scored. The command itself fails
+    when one of its 39 scores is further than 1e-6 from ``examples/expected.json``."""
+    out = work / 'examples'
+    if out.exists():
+        shutil.rmtree(out)
+    kb._cli(['examples', 'run', '--root', str(root), '--out-dir', str(out)])
+    return example_scores(out)
+
+
+def compare_examples(baseline: dict[str, Any], captured: dict[str, Any]) -> dict[str, list[str]]:
+    """The examples that are not exactly the recorded ones, each with its differences."""
+    out: dict[str, list[str]] = {}
+    for name in EXAMPLES:
+        if name not in captured:
+            out[name] = ['missing']
+        elif name not in baseline.get('examples', {}):
+            out[name] = ['not recorded']
+        else:
+            found = kb.differences(baseline['examples'][name], captured[name], name, 0.0)
+            if found:
+                out[name] = found
+    return out
+
+
 def load_baseline(path: Path = BASELINE) -> dict[str, Any]:
     baseline = json.loads(path.read_text(encoding='utf-8'))
     if baseline.get('schema') != SCHEMA:
@@ -150,6 +213,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                      f'Update the scratch root first:\n  {kb.sync_hint(root)}')
     cases = (tuple(case for case in kb.CASES if case.id == 'search-balanced-iid') + NEW_CASES) if args.only_new else CASES
     captured = run(root, args.work.resolve(), cases)
+    examples = None if args.only_new else run_examples(root, args.work.resolve())
     if args.write:
         sys.path.insert(0, str(kb.REPO / 'src'))
         from eeglayoutlab.data.store import code_version
@@ -160,9 +224,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             'cases': {case.id: kb._definition(case) for case in CASES},
             'inputs': {PRIOR_FILE: PRIOR, JOINT_FILE: JOINT},
             'scores': captured,
+            'examples': examples,
         }
         BASELINE.write_text(kb._serialized(document), encoding='utf-8')
-        print(f'wrote {BASELINE} ({len(captured)} cases)')
+        print(f'wrote {BASELINE} ({len(captured)} cases and {len(examples)} examples)')
         return 0
     baseline = load_baseline()
     if args.only_new:
@@ -177,7 +242,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f'FAIL {case_id}\n     {failed[case_id][0]}')
     print(f'{len(captured) - sum(case_id in failed for case_id in captured)} of {len(captured)} cases are the '
           f'recorded numbers bit for bit')
-    return 1 if failed else 0
+    wrong = {} if examples is None else compare_examples(baseline, examples)
+    if examples is not None:
+        for name in EXAMPLES:
+            print(f"{'FAIL' if name in wrong else 'ok  '} example {name}")
+            for line in wrong.get(name, [])[:20]:
+                print(f'     {line}')
+        print(f'{len(EXAMPLES) - len(wrong)} of {len(EXAMPLES)} examples are the recorded numbers bit for bit')
+    return 1 if failed or wrong else 0
 
 
 if __name__ == '__main__':
