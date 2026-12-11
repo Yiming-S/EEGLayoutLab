@@ -398,6 +398,33 @@ Order: the sixteen modules (one commit); the reception simulation (one commit); 
 - **Review.** One independent review of the whole slice. It compared every statement of the sixteen modules and of the three split ones with the files before (no change beyond imports, the docstrings and the two calls named above), resolved all 3,437 import statements of the project, imported every module first in a fresh interpreter, and ran the reception runs again. One defect: `scripts/run_area_budget_study.py` listed the code of a run by file name under `src/compact_eeg` and failed at its start; it lists the files where they are, so the identifier of a new `strict_area` run is another. Tests added for what none held, each checked by breaking the rule: the copy command and the recipe's use of it, the scripts of the root importing only what the root holds, a module of `compact_eeg` that only passes imports on, a moved module that imports a reader. Stale statements corrected in two docstrings of hashed modules, the recipe's README and the contributing guide.
 - **Left as found.** `webapp/scripts/helpers/robustness-fixture.mjs` still has `designContextRoot`, a fixture of the Node host's tests that nothing has called since slice 2; it names the host's files and is left with them.
 
+**How slice 7 is done** (written before the work, 2026-12-11; the result follows it).
+
+What exists: `compact_eeg` has seven modules at its top and nineteen in `workflows/`. None is only numbers: each reads or writes files, runs the solver, or puts a request together. `eeglayoutlab` already has `forward/`, `adapters/` and `workflows/` with a few modules that are in no key, and ten modules in `core/` that only give the names of modules that moved in 0.3.0. Two builders the service starts for a personal head are scripts.
+
+Decisions:
+
+1. **Whole modules first, splits after.** 0003 allows a module to move whole into `workflows/` before it is split. The slice first moves every remaining module whole, under its own file name, so that `compact_eeg` is gone and every importer names a module of `eeglayoutlab`; then it splits the modules that mix kinds at their functions, each split checked statement by statement as the reception simulation's was. A split that is not made in this slice is named in the result with what it holds.
+2. **Where the modules go.**
+
+   | `compact_eeg` | `eeglayoutlab` |
+   | --- | --- |
+   | `cortical_fem`, `forward_pilot`, `surface_admissibility`, `workflows/head_model`, `workflows/head_package`, `workflows/scalp_node_table`, `workflows/shared_native_forward`, `workflows/reception_forward_provider` | `forward/`: the solver, the bank's admission mask, head and scalp, head packages, the scalp-node table and the two forward caches |
+   | `artifacts`, `code_identity`, `protocol`, `workflows/paths`, `workflows/source_roi` | `adapters/`: file primitives, the manifest of the workers' code, the protocol file, where the root is, the atlas of a root |
+   | `workflows/eeg_recording` | `adapters/formats/` |
+   | `local_radius_compute`, `workflows/data_prior`, `design_evaluation`, `design_robustness`, `electrode_editor`, `head_search`, `personal_head`, `radius_capacity`, `radius_search`, `shared_radius_search`, `source_reception`, `source_reception_v2` | `workflows/` |
+
+   `paths.py` keeps its depth under `src`, so the root it gives is the same without a change. `forward/reception_forward_provider` imports upward (`workflows.design_evaluation`) until the evaluation is split; the test of the import direction names it.
+3. **The names that two modules still pass on leave.** `local_radius_compute` stops giving the search's and the domain's names and `design_evaluation` the LMMSE kernels'; their importers take them from the core.
+4. **The root.** A worker finds the scientific root from the place of the `eeglayoutlab` it imported (`R/src/eeglayoutlab`), as it did from `compact_eeg`'s; the service knows a root by `src/eeglayoutlab/workers`. The installed root holds no `compact_eeg`; of `eeglayoutlab` it holds what the manifest names, now also under `forward`, `adapters` and `workflows`, and still nothing of the task system. The closure reads one package.
+5. **The two head builders become workers** (`eeglayoutlab.workers.build_head_package`, `build_scalp_node_table`), started as the other workers are; what they build from is already in `forward/`. Their closures are recorded and enter no key: a head package and a table are identified by their content.
+6. **The ten old homes in `eeglayoutlab/core` leave**; their importers name the modules that hold the code. No key holds them.
+7. **The comparisons with the Node host** keep the host's file lists at their old paths; the table of where each module is now (`key_parity_support`) gains the modules of this slice, and a recorded fixture text stays byte for byte under the host's rules.
+8. **Same numbers.** No function body changes but for what a moved file must say differently (the root rule in four workers, an import). The request suite, the examples, the prior fit and the reception runs give the recorded numbers bit for bit.
+9. **The distribution's name** (decision F7) changes with the version, in slice 16, not here.
+
+Order: the whole modules, with the names passed on and the root (one commit); the builders; the old homes; the splits; the review is of the whole slice.
+
 ### Slice 8 — the internal types
 
 - Only where a value crosses from a use case into the core or back and its meaning is carried by position or by a dictionary key today: the layout with its electrode identity and frame, the forward input with its row and column order and reference, the search outcome with its stop reason, the evaluation result with the status of each number. Small dataclasses or protocols in `core/types.py`; no request model is copied.
