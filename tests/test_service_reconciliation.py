@@ -194,13 +194,3 @@ def test_queue_and_plan_links_are_rejected(fixture, monkeypatch, tmp_path):
     assert not (directory / "acquiring.lock").exists()
 
 
-def test_actual_node_inspector_reads_legacy_queue_without_initializing_or_starting_service(fixture):
-    root, directory, state, canary = fixture
-    state.pop("maintenance"); state["tasks"][0]["status"] = "queued"
-    state["tasks"][0].pop("workerPid")
-    dump(directory / "queue.json", state)
-    original, scientific = (directory / "queue.json").read_bytes(), canary.read_bytes()
-    preview = service.reconcile(root, directory, plan_path(root))
-    assert not preview["apply_allowed"] and preview["changes"] == []
-    assert (directory / "queue.json").read_bytes() == original and canary.read_bytes() == scientific
-    assert not (directory / "worker.lock").exists()

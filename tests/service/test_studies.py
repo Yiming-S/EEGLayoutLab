@@ -34,10 +34,12 @@ from eeglayoutlab.server.workspace_studies import (_ISO_DATE as ISO_DATE, UNAVAI
                                                    RobustnessStudyService, StudyStore, error_answer,
                                                    iso_date_finite, safe_failure)
 
-from .key_parity_support import HEADS, ROOTS, design_root, needs_node
-from .studies_support import (FIXTURE_PROTOCOL, INTERRUPTED, STUDY_DESIGN, StudyFixture, cache_text, heads_input,
-                              js_stringify, node_form, node_outcome, prepared_for, python_aggregate, python_export,
-                              python_identity, python_store, random_aggregate_cases, run_driver, study_input, to_text)
+from .key_parity_support import needs_node
+from .studies_support import (
+    FIXTURE_PROTOCOL, INTERRUPTED, STUDY_DESIGN, StudyFixture, cache_text, heads_input, js_stringify, node_form,
+    node_outcome, prepared_for, python_aggregate, python_export, python_store, random_aggregate_cases, run_driver,
+    study_input, to_text
+)
 
 EPSILON = sys.float_info.epsilon
 DESIGN = {'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm',
@@ -1776,53 +1778,6 @@ def test_the_store_cases_reach_every_refusal(store_parity):
     codes = {record['code'] for case in node['cases'] for record in case['records'] if not record['ok']}
     assert {'ENOENT', 'EACCES'} <= codes
     assert sum(record['ok'] for case in node['cases'] for record in case['records']) > 100
-
-
-def _identity_cases(base: Path) -> list[dict]:
-    roots = {name: design_root(base / 'roots' / name, **ROOTS[name])
-             for name in ('base', 'table', 'full', 'simnibs', 'odd', 'broken-no_pointer', 'broken-escape',
-                          'broken-bank_sha', 'broken-head_sha', 'broken-scenario_sha', 'broken-table_sha',
-                          'broken-head_dir', 'broken-admission_bom', 'broken-table_corrupt')}
-    inputs = {
-        'noise': study_input((42, 43, 44)),
-        'grid': study_input((42,), protocol='grid_displacements',
-                            cases=[{'seed': 42, 'radius_mm': 3}, {'seed': 42, 'radius_mm': 10}]),
-        'heads': heads_input(*HEADS), 'heads-unknown': heads_input('ixi002', 'zz'),
-        'scenario': study_input((42,), conductivity_scenario='skull_x2'),
-        'scenario-unknown': study_input((42,), conductivity_scenario='skull_x3'),
-        'names': study_input((42,), design={**STUDY_DESIGN, 'electrode_names': [f'E{i}' for i in range(64)]}),
-        'noise-model': study_input((42,), noise_model={'kind': 'spatial', 'rho': 0.5, 'length_mm': 20.0}),
-        'invalid': study_input((42, 42)),
-    }
-    return [{'id': f'{root}-{name}', 'root': path, 'python': 'python3', 'input': raw, 'study_id': ID[1]}
-            for root, path in roots.items() for name, raw in inputs.items()]
-
-
-@needs_node
-def test_identity_equals_node(tmp_path):
-    # Case keys, identity_sha256 (B18: the shared identity, or the hash of the heads' identities) and the draft's
-    # bytes from Node's own scientific context and study service on synthetic roots.
-    require('pydantic')
-    base = Path(os.path.realpath(tmp_path))
-    cases = _identity_cases(base)
-    now = '2026-11-25T00:00:00.000Z'
-    node = run_driver('identity', [{**case, 'base': str(base / 'node' / case['id'])} for case in cases], base,
-                      owner=LOCAL_OWNER, now=now)
-    differing = [case['id'] for case in cases
-                 if node_outcome(node['by_id'][case['id']]) != python_identity(
-                     {**case, 'base': str(base / 'python' / case['id'])}, now)]
-    assert differing == []
-    results = node['by_id']
-    assert all(result['tasks'] == 0 for result in results.values())
-    assert sum(result['ok'] for result in results.values()) >= 20
-    heads = results['full-heads']
-    record = jsjson.parse(heads['bytes'])
-    assert heads['ok'] and len(record['cases']) == len(HEADS)
-    assert record['identity_sha256'] == jsjson.sha256_hex([entry['identity_sha256'] for entry in record['cases']])
-    assert len({entry['identity_sha256'] for entry in record['cases']}) == len(HEADS)
-    noise = jsjson.parse(results['full-noise']['bytes'])
-    assert all('identity_sha256' not in entry for entry in noise['cases'])
-    assert results['full-invalid']['status'] == 400 and results['full-invalid']['safe']
 
 
 def _export_cases() -> dict[str, tuple[list, list]]:

@@ -48,15 +48,14 @@ require('fastapi')
 require('httpx')
 require('pydantic')
 
-from eeglayoutlab.jobs.annotations import LOCAL_OWNER  # noqa: E402
 from eeglayoutlab.jobs.queue import INTERRUPTED_MESSAGE  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 from eeglayoutlab.server.app import ERROR_CODES, Service  # noqa: E402
 
-from .compute_support import (  # noqa: E402
-    DESIGN_JOBS, SETTLE, STUDY_DONE, STUDY_NETWORK, STUDY_STEPS, design_compute_root, design_tree, json_body,
-    masked_tree, padded, post, queue_file, run_node, run_python, serving, study_body, study_compute_root,
-    study_digests, study_ids, study_masked, study_tree, study_tree_masked, wait_for,
+from .compute_support import (
+    DESIGN_JOBS, SETTLE, STUDY_DONE, STUDY_STEPS, design_compute_root, design_tree, json_body, padded, post,
+    queue_file, run_python, serving, study_body, study_compute_root, study_digests, study_ids, study_masked,
+    study_tree_masked, wait_for
 )
 from .service_support import TOKENS  # noqa: E402
 
@@ -486,38 +485,6 @@ def test_stop_soon_leaves_the_queues_last_write_until_the_studies_are_done(site,
 
 # --- Parity ----------------------------------------------------------------------------------------------------------
 
-@needs_node
-def test_the_study_routes_answer_and_write_as_node_does(tmp_path):
-    """compute_support.STUDY_STEPS against Node's composed service and the Python application on the same root (a
-    design root with two head packages, built again at the same path for Python), with the same stand-in worker:
-    the answers, the design records and the study trees. Node's session is the local owner on a network whose name
-    is a SHA-256, as its study records require."""
-    directory = tmp_path / 'design'
-    root = study_compute_root(directory)
-    scratch = tmp_path / 'node'
-    scratch.mkdir()
-    theirs = run_node(root, scratch, STUDY_STEPS, owner=LOCAL_OWNER, network=STUDY_NETWORK)
-    node_tree = design_tree(root)
-    node_studies = study_tree(scratch / 'queue' / 'studies')
-    directory.rename(tmp_path / 'design.node')
-    root = study_compute_root(directory)
-    workspace = tmp_path / 'workspace'
-    workspace.mkdir()
-    ours = run_python(root, workspace, STUDY_STEPS)
-    node_digests = study_digests(node_tree, node_studies)
-    our_digests = study_digests(ours['design_tree'], ours['studies'])
-    expected = study_masked(theirs['answers'], theirs['token'], node_digests, STUDY_STEPS)
-    actual = study_masked(ours['answers'], ours['token'], our_digests, STUDY_STEPS)
-    for step, (node, python) in enumerate(zip(expected, actual)):
-        assert python == node, f'step {step}: {python} != {node}'
-    assert len(actual) == len(expected) == len(STUDY_STEPS)
-    assert masked_tree(ours['design_tree']) == masked_tree(node_tree)
-    node_masked = study_tree_masked(node_studies, node_digests, study_ids(theirs['answers'], STUDY_STEPS))
-    our_masked = study_tree_masked(ours['studies'], our_digests, study_ids(ours['answers'], STUDY_STEPS))
-    assert our_masked == node_masked
-    assert sum(path.endswith('/study.json') for path in our_masked) == 9  # the studies the steps create
-    assert not (root / 'results/web-service').exists()
-
 
 # --- check-robustness-browser.mjs's fixture --------------------------------------------------------------------------
 
@@ -569,3 +536,24 @@ def test_the_robustness_fixture_is_nodes_canonical_requests(tmp_path):
 
 if __name__ == '__main__':
     (FIXTURE / 'case-requests.json').write_bytes(robustness_requests().encode('utf-8'))
+
+
+@needs_node
+def test_the_study_steps_run_on_the_service(tmp_path):
+    """compute_support.STUDY_STEPS on the Python application over a design root with two head packages, with the
+    stand-in worker: every step is answered, and the steps leave nine studies and nothing under
+    ``results/web-service``.
+
+    Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
+    with what its composed service gave for the same steps; a key the host computed is in all of them, so no
+    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    root = study_compute_root(tmp_path / 'design')
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    ours = run_python(root, workspace, STUDY_STEPS)
+    our_digests = study_digests(ours['design_tree'], ours['studies'])
+    actual = study_masked(ours['answers'], ours['token'], our_digests, STUDY_STEPS)
+    assert len(actual) == len(STUDY_STEPS)
+    our_masked = study_tree_masked(ours['studies'], our_digests, study_ids(ours['answers'], STUDY_STEPS))
+    assert sum(path.endswith('/study.json') for path in our_masked) == 9  # the studies the steps create
+    assert not (root / 'results/web-service').exists()

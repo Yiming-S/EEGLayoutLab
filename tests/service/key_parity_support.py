@@ -56,7 +56,8 @@ def _node_available() -> bool:
 
 
 NODE = _node_available()
-needs_node = pytest.mark.skipif(not NODE, reason='Node (and the service extra) are required to run the Node reference')
+needs_node = pytest.mark.skipif(not NODE, reason='Node and the service extra are required for the comparisons with '
+                                'Node: the live ones run it, the ones with the recorded host are skipped with them')
 
 
 def digest(text: str) -> str:

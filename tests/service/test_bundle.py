@@ -54,7 +54,6 @@ from .library_support import (  # noqa: E402
     GRID, code_tree, design_record, design_request, forward_inputs, node_failure, offline_datasets, sha,
 )
 
-NODE_SOURCE = ROOT / 'webapp/server/experiment-bundle.mjs'
 NAN = float('nan')
 
 
@@ -272,16 +271,39 @@ def test_synthetic_completed_native_record_resolves_evaluated_coordinates_not_un
 # --- Python behaviour -------------------------------------------------------------------------------------------
 
 def test_messages_are_nodes_verbatim():
-    source = NODE_SOURCE.read_text(encoding='utf-8')
-    texts = [value for name, value in vars(bundle_module).items() if isinstance(value, str) and not value.isascii()]
-    texts += [*bundle_module.SNAPSHOT_LABELS, *bundle_module.ENTRYPOINTS.values(), bundle_module.OTHER_ENTRYPOINT,
-              bundle_module.HISTORY_SCRIPT, bundle_module.RADIUS_POINTER, bundle_module.BUNDLE_SCHEMA]
-    assert len(texts) > 20
-    for text in texts:
-        assert text in source, text
-    for name, value in bundle_module.HISTORY_ENV.items():
-        assert f"{name}: '{value}'" in source
-    assert 'timeout: 10000' in source and 'maxBuffer: 1024 * 1024' in source
+    """The texts of the bundle, letter for letter as the Node host's experiment-bundle.mjs had them when it left
+    (node-host-freeze): every text of the module that is not ASCII, the labels, the entry points, the history
+    script with its environment, and the limits of its run."""
+    texts = {name: value for name, value in vars(bundle_module).items() if isinstance(value, str) and not value.isascii()}
+    assert texts == NODE_TEXTS
+    assert bundle_module.SNAPSHOT_LABELS == ('初始化', '优化后')
+    assert bundle_module.ENTRYPOINTS == {'cache': 'scripts/run_local_radius_compute.py',
+                                         'strict_area': 'scripts/run_area_budget_study.py',
+                                         'design_evaluation': 'scripts/design_evaluation.py'}
+    assert bundle_module.OTHER_ENTRYPOINT == 'see original_record provenance and run manifest'
+    assert bundle_module.HISTORY_SCRIPT == 'scripts/export_history_coordinates.py'
+    assert bundle_module.RADIUS_POINTER == 'results/v2/current_single_head_optimization.json'
+    assert bundle_module.BUNDLE_SCHEMA == 'eeg-reproducibility-bundle/1'
+    assert bundle_module.HISTORY_ENV == {'PYTHONDONTWRITEBYTECODE': '1', 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
+
+
+NODE_TEXTS = \
+    {'CACHE_CHECKSUM': '坐标评价缓存校验失败',
+     'COORDINATE_IDENTITY': '坐标评价记录身份不匹配',
+     'COORDINATE_MISMATCH': '坐标评价来源与所选记录不匹配',
+     'COORDINATE_NOTE': '固定坐标评价无布局搜索历史；输入坐标见 original_record.result.request.design.xyz_mm，实际评价坐标见 '
+                        'record.layout.xyzMm。',
+     'COORDINATE_REPRODUCTION': '固定坐标评价的原始输入、实际评价坐标与保存指标归档；不包含布局搜索历史。运行需要对应代码版本、头模和前向矩阵。',
+     'COORDINATE_SCOPE': '固定坐标评价，不执行布局搜索；原始输入坐标与实际评价坐标分别保留。',
+     'COORDINATE_SOURCE': '坐标评价来源路径或身份无效',
+     'HISTORY_NOTE': '原前向库坐标未载入；原始点位索引仍保留在实验包中。',
+     'HISTORY_SCOPE': '保存的初始化及接受步骤；未记录的被拒绝提案不补造。',
+     'NO_SOURCE': '原始记录未提供来源文件',
+     'OUTSIDE': '来源文件不在实验目录内',
+     'RADIUS_CHECKSUM': '原始缓存校验失败',
+     'RADIUS_REPORT': '历史优化报告与导出身份不符',
+     'REPRODUCTION': '原始输入与轨迹归档；运行需要对应代码版本、头模和前向矩阵。',
+     'SOURCE_CHECKSUM': '原始文件校验失败'}
 
 
 @pytest.mark.parametrize('value, expected', [
@@ -671,46 +693,3 @@ def test_historical_field_objective_keeps_its_saved_trajectory_and_is_not_replac
     assert search['curve'][0]['value'] != min(search['initial']['field20'], search['initial']['sensitivity_tail'])
 
 
-@pytest.mark.data_bundle
-@real_root
-@needs_node
-def test_real_root_bundle_parity(tmp_path):
-    """The bundle of every record of the installation, as the library route builds it in Node (the cache records
-    export their frozen-bank coordinates with the installation's compute interpreter)."""
-    watched = [Path(REAL_ROOT) / name for name in ('results/v2', 'webapp/public/data', 'scripts', 'src')]
-    before = [snapshot(path) for path in watched]
-    library = Library(REAL_ROOT, runtime_config(REAL_ROOT))
-    ids = [row['id'] for row in library.list()['records']]
-    spec = {'roots': [{'id': 'real', 'root': REAL_ROOT, 'cases': [[id, id, None] for id in ids]}]}
-    node = run_node(spec, tmp_path)['library']['real']
-    with pytest.MonkeyPatch.context() as patch:
-        patch.chdir(ROOT)
-        python = python_side(spec)['library']['real']
-    assert (python['root'], python['python']) == (node['root'], node['python'])
-    assert _differences(node['bundles'], python['bundles']) == []
-    datasets: dict[str, int] = {}
-    for result in node['bundles'].values():
-        if result['ok']:
-            dataset = _bundle(result)['record']['dataset_id']
-            datasets[dataset] = datasets.get(dataset, 0) + 1
-    assert (datasets['offline_radius'], datasets['strict_area'], datasets['historical_area']) == (342, 30, 30)
-    # The cache records whose snapshots hold bank indices only (whatever their number on this installation): the
-    # real export script ran in both hosts and gave every coordinate.
-    attempted = []
-    for id in ids:
-        record = library.get(id)
-        if record is not None and record['dataset_id'] == 'cache':
-            calls = []
-
-            def stub(*args, calls=calls, **kwargs):
-                calls.append(args)
-                raise RuntimeError('not run')
-
-            experiment_bundle(library.root, record, 'python', execute=stub)
-            if calls:
-                attempted.append(id)
-    exported = [id for id in attempted if node['bundles'][id]['ok'] and _bundle(node['bundles'][id])[
-        'coordinate_note'] is None and all(isinstance(s and s.get('xyzMm'), list)
-                                           for s in _bundle(node['bundles'][id])['snapshots'])]
-    assert exported == attempted
-    assert [before == after for before, after in zip(before, [snapshot(path) for path in watched])] == [True] * 4

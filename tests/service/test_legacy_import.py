@@ -665,7 +665,6 @@ def test_collisions_are_refused_and_the_workspace_records_kept(node_q, tmp_path)
     assert report['receipts']['listed'] == 1 and report['receipts']['imported'] == [imported[0], imported[2]]
 
 
-
 @needs_node
 def test_a_record_the_node_host_changes_after_an_import_is_refused_by_the_next_run(node_q, tmp_path, capsys):
     """Another run adds what the Node host created since; a project it changed since is a collision, and the
@@ -828,7 +827,6 @@ def test_the_workspace_and_the_queue_directory_must_be_apart(tmp_path):
     assert digest_tree(tmp_path) == before
 
 
-
 def test_serve_refuses_the_node_queue_directory_as_its_workspace(tmp_path, monkeypatch, capsys):
     """``eeglayoutlab serve`` writes its workspace (its marker, state, projects and studies), so Node's queue
     directory of the root, or a directory inside it, is refused before anything is written."""
@@ -861,7 +859,6 @@ def test_a_dry_run_reports_and_writes_nothing(node_q, tmp_path):
     written = digest_tree(workspace)
     again = import_legacy(str(workspace), str(q.queue), dry_run=True)
     assert again['projects']['present'] == PROJECTS and digest_tree(workspace) == written
-
 
 
 @needs_node
@@ -1024,13 +1021,12 @@ REAL_ROOT = os.environ.get('EEG_KEY_PARITY_ROOT')
 
 
 @pytest.mark.data_bundle
-@pytest.mark.skipif(not REAL_ROOT, reason='set EEG_KEY_PARITY_ROOT to an installation')
-@needs_node
-def test_the_installations_queue_directory_imports_as_node_lists_it(tmp_path):
+@pytest.mark.skipif(not REAL_ROOT, reason='set EEG_KEY_PARITY_ROOT to a checkout with results/web-service')
+def test_the_installations_queue_directory_imports_and_is_only_read(tmp_path):
     """The installation's Q is only read: its ``queue.json`` (which its Node host may be rewriting) and any
-    ``projects`` or ``studies`` are copied to ``tmp_path`` first, and the import, Node's ``records`` and Node's
-    project reads run on the copy. Every imported signal record lists as Node lists it for one owner of all, and every
-    Node-written project there reads back unchanged."""
+    ``projects`` or ``studies`` are copied to ``tmp_path`` first, and the import runs on the copy. It refuses
+    nothing, leaves the copy as it was, and every imported signal record is listed. Until the host left the
+    repository the list and the projects were also compared with what Node gave for the same directory."""
     real = Path(REAL_ROOT) / 'results' / 'web-service'
     if not (real / 'queue.json').is_file():
         pytest.skip(f'{real} has no queue.json')
@@ -1045,9 +1041,6 @@ def test_the_installations_queue_directory_imports_as_node_lists_it(tmp_path):
     report = import_legacy(str(workspace), str(queue), root=REAL_ROOT)
     assert digest_tree(queue) == before
     assert report['failure'] is None and report['receipts']['refused'] == []
-    scratch = tmp_path / 'node'
-    scratch.mkdir()
-    every = jsjson.parse(node_records(queue / 'queue.json', scratch)['all'])
 
     async def workspace_records() -> dict:
         state = WorkspaceQueue(str(workspace / STATE), {}, boot_id=lambda: 'legacy-tests')
@@ -1056,13 +1049,8 @@ def test_the_installations_queue_directory_imports_as_node_lists_it(tmp_path):
         finally:
             state.dispose()
     python = asyncio.run(workspace_records())
-    kept = set(report['receipts']['imported'])
-    assert jsjson.stringify(python['records']) == jsjson.stringify(
-        [view for view in every['records'] if view['id'] in kept])
-    assert len(kept) + report['receipts']['retention'] == len(every['records'])
+    assert {view['id'] for view in python['records']} == set(report['receipts']['imported'])
     ids = sorted(name for name in os.listdir(queue / 'projects')) if (queue / 'projects').is_dir() else []
     if ids:
-        case = {'id': 'real', 'directory': str(queue / 'projects'), 'projects': ids}
-        assert node_read(run_projects('read', [case], scratch)['by_id']['real']) == python_read(
-            {**case, 'directory': str(workspace / 'projects')})
+        python_read({'id': 'real', 'directory': str(workspace / 'projects'), 'projects': ids})
     assert stat.S_ISREG((real / 'queue.json').lstat().st_mode)

@@ -87,14 +87,14 @@ from eeglayoutlab.jobs.queue import INTERRUPTED_MESSAGE, MAINTENANCE, NOT_FOUND,
 from eeglayoutlab.jobs.radius import WORKER_SCRIPT  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 
-from .compute_support import (  # noqa: E402
-    CHANGED_INPUT, DESIGN_JOBS, DESIGN_REQUESTS, DESIGN_STEPS, NODE_ANNOTATIONS, RECEPTION_CHANGED, REQUESTS, SOURCE,
-    STORED_AT, TERMINAL, WORKSPACE_ANNOTATIONS, annotation_tree, briefed_tree, cache_digests, chunked, compute_root,
+from .compute_support import (
+    CHANGED_INPUT, DESIGN_JOBS, DESIGN_REQUESTS, DESIGN_STEPS, NODE_ANNOTATIONS, RECEPTION_CHANGED, REQUESTS,
+    SOURCE, STORED_AT, TERMINAL, WORKSPACE_ANNOTATIONS, annotation_tree, cache_digests, chunked, compute_root,
     design_compute_root, design_key, design_tree, design_view, editor_compute_root, editor_context, editor_key,
-    editor_steps, editor_tree, envelope, json_body, jobs_tree, key_of, masked, masked_tree, names, null_measured_geometry,
-    padded, poll, post,
-    queue_file, reception_compute_root, reception_context, reception_key, reception_masked, reception_steps,
-    reception_tree, run_node, run_python, serving, stored_edit, stored_reception, wait_for, write_queue,
+    editor_steps, editor_tree, envelope, json_body, jobs_tree, key_of, masked, masked_tree, names,
+    null_measured_geometry, padded, poll, post, queue_file, reception_compute_root, reception_context,
+    reception_key, reception_masked, reception_steps, reception_tree, run_node, run_python, serving, stored_edit,
+    stored_reception, wait_for, write_queue
 )
 from .editor_support import EDITOR_CODE, EDITOR_JOBS, REPORT, STALE, evaluate, prepare, tampered_report  # noqa: E402
 from .key_parity_support import EDITOR_ACCEPTED  # noqa: E402
@@ -997,37 +997,24 @@ def test_design_writes_need_the_csrf_token_and_fit_the_kind_limit(design_site):
         assert jsjson.parse(stored)['electrode_names'] == names('B')
 
 
-
 @needs_node
-def test_the_design_routes_answer_and_write_as_node_does(tmp_path, monkeypatch):
-    """compute_support.DESIGN_STEPS against Node's composed service and the Python application on the same design
-    root (built again at the same path for Python), with the same stand-in worker: the answers, the design records and
-    the annotation files. Node's session is the local owner, so its annotations have the Python service's ids and
-    bytes; Node writes them under R, the Python service under W. The library route's measured geometry is checked
-    and compared as Node's ``null`` (``null_measured_geometry``)."""
-    from eeglayoutlab.jobs.annotations import LOCAL_OWNER
+def test_the_design_steps_run_on_the_service(tmp_path, monkeypatch):
+    """compute_support.DESIGN_STEPS on the Python application over a design root, with the stand-in worker: every
+    step is answered, the library route reads measured geometry, and the named submissions leave their annotations
+    in the workspace and none under the root.
 
-    directory = tmp_path / 'design'
-    root = design_compute_root(directory)
-    scratch = tmp_path / 'node'
-    scratch.mkdir()
-    theirs = run_node(root, scratch, DESIGN_STEPS, owner=LOCAL_OWNER)
-    node_tree = design_tree(root)
-    node_annotations = annotation_tree(root / NODE_ANNOTATIONS)
-    directory.rename(tmp_path / 'design.node')
-    root = design_compute_root(directory)
+    Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
+    with what its composed service gave for the same steps; a key the host computed is in all of them, so no
+    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    root = design_compute_root(tmp_path / 'design')
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
     measured = null_measured_geometry(monkeypatch)
     ours = run_python(root, workspace, DESIGN_STEPS)
     assert measured, 'the library route reads no measured geometry'
-    expected = masked(cache_digests(theirs['answers'], node_tree), theirs['token'])
     actual = masked(cache_digests(ours['answers'], ours['design_tree']), ours['token'])
-    for step, (node, python) in enumerate(zip(expected, actual)):
-        assert python == node, f'step {step}: {python} != {node}'
-    assert len(actual) == len(expected)
-    assert masked_tree(ours['design_tree']) == masked_tree(node_tree)
-    assert ours['annotations'] == node_annotations and len(node_annotations) == 6
+    assert len(actual) == len(DESIGN_STEPS)
+    assert len(ours['annotations']) == 6
     assert not (root / NODE_ANNOTATIONS).exists()
 
 
@@ -1566,47 +1553,6 @@ def test_an_edit_whose_parent_changed_while_it_waited_fails_at_dispatch_with_nod
     assert [record.getMessage() for record in caplog.records if record.levelno >= logging.ERROR] == []
 
 
-@needs_node
-def test_the_editor_routes_answer_and_write_as_node_does(tmp_path):
-    """compute_support.editor_steps against Node's composed service and the Python application on the same editor
-    root (built again at the same path for Python), with the same stand-in workers: every answer, and the records
-    under ``R/results/v2/electrode_editor_jobs`` and ``design_evaluation_jobs``."""
-    directory = tmp_path / 'editor'
-    built = editor_compute_root(directory)
-    root = Path(built['root'])
-    steps = editor_steps(built)
-    scratch = tmp_path / 'node'
-    scratch.mkdir()
-    theirs = run_node(root, scratch, steps)
-    node_editor, node_design = editor_tree(root), design_tree(root)
-    directory.rename(tmp_path / 'editor.node')
-    again = editor_compute_root(directory)
-    assert (again['root'], again['digests'], again['stored']) == (built['root'], built['digests'], built['stored'])
-    workspace = tmp_path / 'workspace'
-    workspace.mkdir()
-    ours = run_python(root, workspace, steps)
-    expected = masked(cache_digests(theirs['answers'], node_design), theirs['token'])
-    actual = masked(cache_digests(ours['answers'], ours['design_tree']), ours['token'])
-    for step, (node, python) in enumerate(zip(expected, actual)):
-        assert python == node, f'step {step}: {python} != {node}'
-    assert len(actual) == len(expected)
-    assert masked_tree(ours['editor_tree']) == masked_tree(node_editor)
-    assert masked_tree(ours['design_tree']) == masked_tree(node_design)
-    # What the steps reached: every outcome of an edit, the refusals, and the records of both kinds.
-    outcomes = {}
-    for answer in actual:
-        body = jsjson.parse(answer['body'])
-        job = body.get('job') if isinstance(body, dict) else None
-        if isinstance(job, dict) and job.get('kind') == 'electrode-editor':
-            outcomes.setdefault(job['status'], set()).add(job['message'])
-    assert {'completed', 'cancelled', 'failed', 'queued', 'running'} <= set(outcomes)
-    assert {'编辑评价失败', 'Editor result identity mismatch', 'Parent changed; reload the layout before editing',
-            '计算期间输入或代码发生变化', '模型或代码已更新，请重新提交'} <= outcomes['failed']
-    statuses = [answer['status'] for answer in actual]
-    assert {200, 202, 400, 403, 404, 413, 415} <= set(statuses)
-    assert sum(path.endswith('/cache.json') for path in node_editor) == 6
-
-
 # --- Signal reception -------------------------------------------------------------------------------------------------
 
 RECEPTION = '/api/source-reception'
@@ -2029,62 +1975,6 @@ def test_reception_writes_need_the_csrf_token_and_fit_the_kind_limit(reception_s
         assert error(client.get(f'{RECEPTION_JOBS}/{id}/cancel'))[1] == 'Unknown queue endpoint'
 
 
-@needs_node
-def test_the_reception_routes_answer_and_write_as_node_does(tmp_path):
-    """compute_support.reception_steps against Node's composed service and the Python application on the same
-    reception root (built again at the same path for Python), with the same stand-in workers: every answer (each
-    saved result by its digest, Node's records scope read as the workspace's), and the records under
-    ``R/results/v2/source_reception_jobs``, ``source_reception_v2_jobs`` and ``design_evaluation_jobs``."""
-    directory = tmp_path / 'reception'
-    built = reception_compute_root(directory)
-    root = Path(built['root'])
-    steps = reception_steps(built)
-    scratch = tmp_path / 'node'
-    scratch.mkdir()
-    theirs = run_node(root, scratch, steps)
-    node_reception, node_design = reception_tree(root), design_tree(root)
-    directory.rename(tmp_path / 'reception.node')
-    again = reception_compute_root(directory)
-    assert (again['root'], again['ids'], again['stored']) == (built['root'], built['ids'], built['stored'])
-    workspace = tmp_path / 'workspace'
-    workspace.mkdir()
-    ours = run_python(root, workspace, steps)
-    expected = reception_masked(cache_digests(theirs['answers'], node_design), theirs['token'], node=True)
-    actual = reception_masked(cache_digests(ours['answers'], ours['design_tree']), ours['token'])
-    for step, (node, python) in enumerate(zip(expected, actual)):
-        assert python == node, f'step {step}: {python} != {node}'
-    assert len(actual) == len(expected)
-    assert briefed_tree(ours['reception_tree']) == briefed_tree(node_reception)
-    assert masked_tree(ours['design_tree']) == masked_tree(node_design)
-    # What the steps reached: every outcome of a reception, the refusals, the records and the saved results.
-    outcomes: dict[str, set] = {}
-    refusals = set()
-    for answer in actual:
-        if answer['method'] == 'FILE':
-            continue
-        body = jsjson.parse(answer['body'])
-        if answer['status'] >= 400:
-            refusals.add((answer['status'], body['error']))
-        job = body.get('job') if isinstance(body, dict) else None
-        if isinstance(job, dict) and job.get('kind') == 'source-reception':
-            outcomes.setdefault(job['status'], set()).add(job['message'])
-    assert {'completed', 'cancelled', 'cancelling', 'failed', 'queued', 'running'} <= set(outcomes)
-    assert {COMPLETED, HIT} <= outcomes['completed']
-    assert {WORKER_FAILED, '结果校验失败：源实验结果身份不一致', CHANGED_DURING_RUN, '模型或代码已更新，请重新提交',
-            SAVED_MISSING} <= outcomes['failed']
-    assert {(400, TAMPERED), (400, NOT_JSON_MESSAGE), (400, SAVED_MISSING), (400, '已有前向库布局使用原多源协议'),
-            (404, SAVED_MISSING), (404, NOT_FOUND), (404, 'Unknown community endpoint'), (404, '未知源实验接口'),
-            (404, 'Unknown queue endpoint'), (403, CSRF_REFUSAL), (413, '配置过大'), (415, 'JSON required'),
-            (500, '计算记录无法读取')} <= refusals
-    listed = [jsjson.parse(answer['body']) for answer in actual if answer['path'] == RECORDS
-              and answer['method'] == 'GET']
-    assert [len(body['records']) for body in listed] == [0, 0, 5, 5, 5]
-    saved = [answer for answer in actual if answer['path'].endswith('/result') and answer['status'] == 200]
-    assert len(saved) == 4 and all(jsjson.parse(answer['body'])['result'].startswith('sha256:') for answer in saved)
-    assert sorted(path.split('/')[0] for path in node_reception if path.endswith('/cache.json')) == [
-        'source_reception_jobs'] + ['source_reception_v2_jobs'] * 3
-
-
 def test_a_k_point_evaluation_runs_and_its_record_and_names_are_in_the_library(design_site):
     """Plan 0005 slice 3: a 16-point design with 16 names runs on the stand-in worker to its stored record; the
     annotation keeps one name per point, the library lists it with its electrode count (slice 4) and shows the
@@ -2212,3 +2102,80 @@ def test_serving_completed_and_cached_reception_results_skips_re_encoding(recept
         assert download_resp.status_code == 200
         assert download_resp.content == orig_stringify({'result': expected_result}).encode('utf-8')
         assert waveform_serializations == []
+
+
+@needs_node
+def test_the_editor_steps_reach_every_outcome_of_an_edit(tmp_path):
+    """compute_support.editor_steps on the Python application over an editor root, with the stand-in workers: what
+    the steps reach, and the records under ``R/results/v2/electrode_editor_jobs``.
+
+    Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
+    with what its composed service gave for the same steps; a key the host computed is in all of them, so no
+    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    built = editor_compute_root(tmp_path / 'editor')
+    root = Path(built['root'])
+    steps = editor_steps(built)
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    ours = run_python(root, workspace, steps)
+    actual = masked(cache_digests(ours['answers'], ours['design_tree']), ours['token'])
+    assert len(actual) == len(steps)
+    # What the steps reached: every outcome of an edit, the refusals, and the records of both kinds.
+    outcomes = {}
+    for answer in actual:
+        body = jsjson.parse(answer['body'])
+        job = body.get('job') if isinstance(body, dict) else None
+        if isinstance(job, dict) and job.get('kind') == 'electrode-editor':
+            outcomes.setdefault(job['status'], set()).add(job['message'])
+    assert {'completed', 'cancelled', 'failed', 'queued', 'running'} <= set(outcomes)
+    assert {'编辑评价失败', 'Editor result identity mismatch', 'Parent changed; reload the layout before editing',
+            '计算期间输入或代码发生变化', '模型或代码已更新，请重新提交'} <= outcomes['failed']
+    statuses = [answer['status'] for answer in actual]
+    assert {200, 202, 400, 403, 404, 413, 415} <= set(statuses)
+    assert sum(path.endswith('/cache.json') for path in ours['editor_tree']) == 6
+
+
+@needs_node
+def test_the_reception_steps_reach_every_outcome_of_a_reception(tmp_path):
+    """compute_support.reception_steps on the Python application over a reception root, with the stand-in workers:
+    what the steps reach, the refusals, the records listed and the saved results, and the records under
+    ``R/results/v2/source_reception_jobs`` and ``source_reception_v2_jobs``.
+
+    Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
+    with what its composed service gave for the same steps; a key the host computed is in all of them, so no
+    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    built = reception_compute_root(tmp_path / 'reception')
+    root = Path(built['root'])
+    steps = reception_steps(built)
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    ours = run_python(root, workspace, steps)
+    actual = reception_masked(cache_digests(ours['answers'], ours['design_tree']), ours['token'])
+    assert len(actual) == len(steps)
+    # What the steps reached: every outcome of a reception, the refusals, the records and the saved results.
+    outcomes: dict[str, set] = {}
+    refusals = set()
+    for answer in actual:
+        if answer['method'] == 'FILE':
+            continue
+        body = jsjson.parse(answer['body'])
+        if answer['status'] >= 400:
+            refusals.add((answer['status'], body['error']))
+        job = body.get('job') if isinstance(body, dict) else None
+        if isinstance(job, dict) and job.get('kind') == 'source-reception':
+            outcomes.setdefault(job['status'], set()).add(job['message'])
+    assert {'completed', 'cancelled', 'cancelling', 'failed', 'queued', 'running'} <= set(outcomes)
+    assert {COMPLETED, HIT} <= outcomes['completed']
+    assert {WORKER_FAILED, '结果校验失败：源实验结果身份不一致', CHANGED_DURING_RUN, '模型或代码已更新，请重新提交',
+            SAVED_MISSING} <= outcomes['failed']
+    assert {(400, TAMPERED), (400, NOT_JSON_MESSAGE), (400, SAVED_MISSING), (400, '已有前向库布局使用原多源协议'),
+            (404, SAVED_MISSING), (404, NOT_FOUND), (404, 'Unknown community endpoint'), (404, '未知源实验接口'),
+            (404, 'Unknown queue endpoint'), (403, CSRF_REFUSAL), (413, '配置过大'), (415, 'JSON required'),
+            (500, '计算记录无法读取')} <= refusals
+    listed = [jsjson.parse(answer['body']) for answer in actual if answer['path'] == RECORDS
+              and answer['method'] == 'GET']
+    assert [len(body['records']) for body in listed] == [0, 0, 5, 5, 5]
+    saved = [answer for answer in actual if answer['path'].endswith('/result') and answer['status'] == 200]
+    assert len(saved) == 4 and all(jsjson.parse(answer['body'])['result'].startswith('sha256:') for answer in saved)
+    assert sorted(path.split('/')[0] for path in ours['reception_tree'] if path.endswith('/cache.json')) == [
+        'source_reception_jobs'] + ['source_reception_v2_jobs'] * 3

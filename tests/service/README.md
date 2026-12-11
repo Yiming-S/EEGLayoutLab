@@ -4,6 +4,22 @@ Tests of the Python service (`src/eeglayoutlab/jobs`, `src/eeglayoutlab/server`)
 [design 0001](../../docs/design/0001-local-first-architecture.md). The directory is a package, so its module names
 cannot collide with the top-level tests.
 
+**The Node host is no longer in the repository** (slice 2 of [the phase 4 plan](../../docs/design/0001-phase-4-plan.md),
+2026-12-10; the tag `node-host-freeze` keeps it). The sections below were written while it was here and describe
+each comparison as it was made, by a driver of `tests/service/parity` run under `node`. Read them as the record of
+what was compared:
+
+- What the host answered is now read from recordings ([Recordings of the Node host](#recordings-of-the-node-host)).
+  Where a section says that Node runs or that a driver is run, the recorded answer of that run is used. The drivers
+  that loaded the host are gone; `parity/fs.mjs` and `parity/static_requests.mjs`, which load nothing of it, still run.
+- The comparisons of keys, identity texts and admission texts with the host, and the comparisons on a real
+  installation, could not be recorded (a key of 0.x holds the absolute paths of its session) and are removed. What
+  their tests said about the Python service alone is kept: the tests of `test_key_parity.py` that reach every branch
+  of the identity code, the step lists of the route tests, the read-back of a real installation. The plan lists
+  each.
+- The tests that compare with recorded answers still run under Node's identity rules (`NODE_COMPARISONS` of
+  `tests/conftest.py`).
+
 ## Key parity
 
 The first phase 2 exit criterion is that, on the same installation, Python request keys equal Node request keys.
@@ -1138,53 +1154,47 @@ languages), `check-design-state.mjs` (a cut search links no library page, editor
 
 ## Recordings of the Node host
 
-The comparisons above run a driver of `tests/service/parity` under `node`. The host leaves the repository in
-slice 2 of [the phase 4 plan](../../docs/design/0001-phase-4-plan.md); what it answers is kept in
-`tests/service/recorded/` (64 runs of 23 driver files and 2 inline scripts, 5.8 MB), one file per run, written and read by
-`tests/node_recording.py` at the one place every such run passes through, `subprocess.run(['node', ...])`.
-`tests/conftest.py` installs it for the session:
-
-```sh
-EEG_NODE_RECORDINGS=record python -m pytest tests/service tests/test_service_reconciliation.py   # needs the host
-EEG_NODE_RECORDINGS=verify python -m pytest tests/service tests/cli   # the host must answer as recorded
-EEG_NODE_RECORDINGS=replay python -m pytest tests/service   # no host: answered from the recordings
-```
+What the host answered to the drivers is kept in `tests/service/recorded/` (64 runs of 23 driver files and 2 inline
+scripts, 5.8 MB, made on macOS arm64 under Node 26.5.0 in slice 1 of the phase 4 plan), one file per run. It is
+read by `tests/node_recording.py` at the one place every such run passes through, `subprocess.run(['node', ...])`;
+`tests/conftest.py` installs it for every session. There is no switch, nothing runs the host, and nothing can
+record: the last commit that holds the host and a recorder is the one titled "Correct what the review of slice 1
+found in the recordings of the Node host".
 
 - A recording holds the run's command, standard input and environment, a digest of each path under pytest's
   directory that these or the files given to the command name and of all that is under it (files with their modes,
   links, directories), and what the run answered in full: exit status, output, what it wrote and removed there and
-  the files it wrote directly beside. The inputs are digests, not contents: a run that is not found is told which
-  names differ in the nearest recording of the same command, and no more. Places are written `<tmp0>`, `<tmp1>`, ... (a test's directories, in the order they are
-  named), `<base>`, `<repo>` and `<python>`, so a recording names no machine
-  (`test_the_recordings_of_the_repository_are_whole_and_name_no_machine`).
+  the files it wrote directly beside. Places are written `<tmp0>`, `<tmp1>`, ... (a test's directories, in the order
+  they are named), `<base>`, `<repo>` and `<python>`, so a recording names no machine
+  (`test_no_recording_of_the_host_names_a_machine_or_this_one`). The inputs are digests, not contents: a run that is
+  not found is told which names differ in the nearest recording of the same command, and no more.
+- Which runs are the host's: a driver of the repository that a recording names (they were in `tests/service/parity`),
+  and a driver a test writes into its temporary directory or an inline script whose text loads the host. Any other
+  run of `node` runs as it is.
 - A run is found by the digest of what it could see. A run whose keys are those of another session (a key of 0.x
   holds absolute paths, the interpreter's among them) is found by its shape: the same request with every 64-digit
   hexadecimal value numbered in the order of first appearance. The recorded values of the request are then replaced
   by the values of now wherever the answer holds them. Two recordings of one shape answer nothing.
 - A key the host computed itself stays the key of the session that recorded it. Where a test compares answers that
-  hold one, it compares `keyless(...)` of both sides: on a replay the 64-digit values are left out, with the host
-  running the values are compared whole.
-- `record` keeps the first answer of a run; a later answer that differs marks the recording `repeatable: false`.
-  Of the 64 recordings 49 are repeatable. Run twice, the others gave the same exit status and output and differed
-  only in what the host wrote: times, random ids (also as the names of job directories), durations, and in the
-  queue's operations log the order and the states that timing gives, all of which the tests mask. `verify` holds
-  the host to the exit status, the output and what was removed of every recording, and to what was written of the
-  repeatable ones. No test or workflow runs it: it is run by hand, and passed over everything on 2026-12-10.
-- The recordings were made on macOS arm64 under Node 26.5.0 (`recorded/PLATFORM`, `recorded/NODE`). On another
-  platform `verify` checks nothing, `record` refuses, and a test that needs a recording on `replay` is skipped
-  (decision F6 of the plan). Under another Node `verify` checks nothing, and on a replay the tests that ask which
-  Node runs (`node_generation`: the sort's insertion limit, the wording of one error) are told the Node that
-  recorded, since the recorded answers are that Node's.
-- A replay does not depend on the length of pytest's directory, with four exceptions that are listed as not
-  replayable: Node cuts an inspected path at 128 characters.
-- `HOST_SESSION_TESTS` of `tests/conftest.py` lists the tests that cannot pass on a recording; `replay` skips
-  them (`EEG_NODE_RECORDINGS_ALL=1` runs them all the same). They leave with the host.
-- `EEG_NODE_RECORDINGS_LOG=<file>` writes a line per run of `node` (recorded, same, differs, replayed, replayed by
-  shape, missing, ambiguous, live), which is how the recordings no replay uses are found and removed.
+  hold one, it compares `keyless(...)` of both sides, which leaves the 64-digit values out.
+- 49 of the 64 recordings gave the same answer in two recording runs. The other 15 gave the same exit status and
+  output and differed only in what the host wrote: times, random ids (also as the names of job directories),
+  durations, and in the queue's operations log the order and the states that timing gives, all of which the tests
+  mask. The last run that held the host to every recording passed on 2026-12-10.
+- On another platform a test that needs a recording is skipped (decision F6 of the plan). The tests that ask what
+  Node does (`node_generation`: the sort's insertion limit, the wording of one error) are told what the recording
+  Node did, since the recorded answers are that Node's.
+- A replay does not depend on the length of pytest's directory. Four roots whose answer did, because Node cuts an
+  inspected path at 128 characters, are in the recorded run and are not compared.
+- `EEG_NODE_RECORDINGS_LOG=<file>` writes a line per run of `node` (replayed, replayed by shape, missing, ambiguous,
+  live), which shows whether every recording is still used.
+- A test or a fixture that is changed so that a recorded run sees something else loses its recording: the failure
+  says so. The comparison with the host is then over for that test; what it asserts about the Python service has to
+  stand without it.
 
-`tests/test_node_recording.py` tests the recorder without Node, a function standing in for the host. The host's
-command line has its own recordings (`tests/cli/recorded`, `tests/cli/cli_support.py`), and its request
-normalizers theirs (`tests/schema_parity/formats.json.gz`).
+`tests/test_node_recording.py` tests the replayer without Node; it makes its own recordings from a function that
+stands in for the host. The host's command line has its own recordings (`tests/cli/recorded`,
+`tests/cli/cli_support.py`), and its request normalizers theirs (`tests/schema_parity/formats.json.gz`).
 
 ## Node test map
 

@@ -22,7 +22,6 @@ import copy
 import errno
 import os
 from pathlib import Path
-import re
 import sys
 import threading
 import time
@@ -37,10 +36,11 @@ from eeglayoutlab.jobs.worker import WorkerError
 from eeglayoutlab.schemas import jsjson
 
 from .key_parity_support import needs_node
-from .runtime_digest_support import (Fixture, ROOT, apply, build, environment, hash_text, mode, observation,
-                                     parity_cases, python_case, run, run_driver, stub_root)
+from .runtime_digest_support import (
+    Fixture, apply, build, environment, hash_text, mode, observation, parity_cases, python_case, run, run_driver,
+    stub_root
+)
 
-NODE_SOURCE = ROOT / 'webapp/server/runtime/identity-cache.mjs'
 # The parity's timeout case waits this long on each host instead of 15 s (the constant itself is checked below).
 TIMEOUT_MS = 5000
 # Parity cases whose runs depend on permissions, which the superuser does not have refused.
@@ -279,32 +279,28 @@ def test_zero_entry_budget_disables_retention_malformed_runtime_output_fails(tmp
 
 # --- What Python adds -------------------------------------------------------------------------------------------
 
-def _constant(pattern: str) -> str:
-    match = re.search(pattern, NODE_SOURCE.read_text(encoding='utf-8'))
-    assert match, f'{pattern} moved in identity-cache.mjs'
-    return match.group(1)
-
-
 def test_constants_are_nodes():
-    assert _constant(r"const digestSchema = '([^']+)'") == runtime_digest.DIGEST_SCHEMA
-    assert _constant(r"const watchSchema = '([^']+)'") == runtime_digest.WATCH_SCHEMA
-    assert _constant(r"let script = join\(root, '([^']+)'\)") == runtime_digest.SNAPSHOT_SCRIPT
-    assert _constant(r"(?<!let )script = join\(root, '([^']+)'\)") == runtime_digest.LEGACY_SCRIPT
-    settings = dict(re.findall(r"(\w+): '(\d)'", _constant(r'env = \{ \.\.\.env, ([^}]+) \}')))
+    """The constants of the Node host's runtime/identity-cache.mjs, as they were when the host left
+    (node-host-freeze): schemas, the two inspector scripts, the inspector's environment, its limits and messages."""
+    assert runtime_digest.DIGEST_SCHEMA == 'reception-runtime-digest/1'
+    assert runtime_digest.WATCH_SCHEMA == 'reception-runtime-watch/1'
+    assert runtime_digest.SNAPSHOT_SCRIPT == 'scripts/inspect_reception_runtime_snapshot.py'
+    assert runtime_digest.LEGACY_SCRIPT == 'scripts/inspect_reception_runtime.py'
+    settings = {'PYTHONDONTWRITEBYTECODE': '1', 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1',
+                'MKL_NUM_THREADS': '1', 'VECLIB_MAXIMUM_THREADS': '1'}
     assert settings == runtime_digest.INSPECT_ENV and list(settings) == list(runtime_digest.INSPECT_ENV)
-    assert int(_constant(r'timeout: (\d+),')) == runtime_digest.INSPECT_TIMEOUT_SECONDS * 1000
-    assert _constant(r'maxBuffer: ([\d *]+) \}') == '8 * 1024 * 1024'
+    assert runtime_digest.INSPECT_TIMEOUT_SECONDS * 1000 == 15000
     assert runtime_digest.INSPECT_MAX_BUFFER == 8 * 1024 * 1024
-    assert int(_constant(r'maxEntries = (\d+)')) == runtime_digest.MAX_ENTRIES
-    assert int(_constant(r'watch\.entries\.length > (\d+)')) == runtime_digest.WATCH_LIMIT
-    assert int(_constant(r'expanded\.size > (\d+)')) == runtime_digest.LAUNCHER_LIMIT
-    assert _constant(r"new Error\('(接收[^']+)'\)") == runtime_digest.INVALID_DIGEST
-    assert _constant(r"new Error\('(数值[^']+)'\)") == runtime_digest.CHANGED_DURING_INSPECTION
-    assert _constant(r"new Error\('(Python launcher[^']+)'\)") == runtime_digest.LAUNCHER_CHAIN_TOO_LARGE
-    assert _constant(r"new Error\('(Invalid runtime[^']+)'\)") == runtime_digest.INVALID_LIMIT
-    source = NODE_SOURCE.read_text(encoding='utf-8')
-    assert f"/^{runtime_digest._STAMP.pattern.replace('[0-9]', chr(92) + 'd')}$/.test(item[2])" in source
-    assert f'/^{runtime_digest._HEX64.pattern}$/.test(result.sha256)' in source
+    assert runtime_digest.MAX_ENTRIES == 4
+    assert runtime_digest.WATCH_LIMIT == 100000
+    assert runtime_digest.LAUNCHER_LIMIT == 10000
+    assert runtime_digest.INVALID_DIGEST == '接收数值环境身份无效'
+    assert runtime_digest.CHANGED_DURING_INSPECTION == '数值运行环境在检查期间发生变化'
+    assert runtime_digest.LAUNCHER_CHAIN_TOO_LARGE == 'Python launcher link chain is too large'
+    assert runtime_digest.INVALID_LIMIT == 'Invalid runtime cache limit'
+    # Node tested a stamp with the same pattern written with \\d, and a digest with this one.
+    assert runtime_digest._STAMP.pattern == '[0-9]+(?::[0-9]+){2}(?::[0-9]+:-?[0-9]+:-?[0-9]+)?'
+    assert runtime_digest._HEX64.pattern == '[a-f0-9]{64}'
 
 
 def test_max_entries_follow_number_is_integer():
@@ -541,6 +537,11 @@ def parity(tmp_path_factory):
     node = run_driver(build(scratch / 'n', cases, python), python, scratch, inspect_timeout_ms=TIMEOUT_MS)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(runtime_digest, 'INSPECT_TIMEOUT_SECONDS', TIMEOUT_MS / 1000)
+        # The stub inspector reports two variables of the process it inherits from (``MODE['env']``). The host's
+        # answers were recorded in a session that had PYTHONPATH=src and no CHOICE, and a recording does not hold the
+        # environment a run inherits: the Python side is given the same two.
+        patch.setenv('PYTHONPATH', 'src')
+        patch.delenv('CHOICE', raising=False)
         ours = {case['id']: run(python_case(case, python)) for case in build(scratch / 'p', cases, python)}
     return cases, node, ours
 
@@ -618,8 +619,10 @@ def _shadow_cortech(directory: Path) -> str:
 
 
 @pytest.mark.native_runtime
-@needs_node
-def test_the_real_inspector_gives_nodes_digest(tmp_path, capsys):
+def test_the_real_inspector_gives_one_digest_for_an_environment(tmp_path, capsys):
+    """The real inspector under the installation's native interpreter (``EEG_KEY_PARITY_ROOT``): one digest for an
+    environment, another when ``PYTHONPATH`` shadows a module, and each environment inspected once. Until the host
+    left the repository the digests were also compared with the ones its identity cache gave."""
     root = os.environ.get('EEG_KEY_PARITY_ROOT')
     if not root or not os.path.exists(native_python_path(root)):
         pytest.skip('EEG_KEY_PARITY_ROOT with the native runtime is required to run the real inspector')
@@ -627,9 +630,6 @@ def test_the_real_inspector_gives_nodes_digest(tmp_path, capsys):
     leak = _shadow_cortech(tmp_path / 'leak')
     base = {'base': 'process', 'unset': ['PYTHONPATH']}
     shadowed = {'base': 'process', 'set': {'PYTHONPATH': leak}}
-    reads = [['read', {'root': root, 'env': env}] for env in (base, base, shadowed, shadowed)]
-    case = {'id': 'real', 'dir': str(tmp_path / 'case'), 'steps': reads}
-    node = run_driver([case], python, tmp_path)['by_id']['real']
     inspections = 0
 
     def inspect(python: str, root: str, env: dict):
@@ -638,9 +638,6 @@ def test_the_real_inspector_gives_nodes_digest(tmp_path, capsys):
         return runtime_digest.run_inspector(python, root, env)
     cache = RuntimeIdentityCache(inspect=inspect)
     ours = [run(cache(python, root, environment(env))) for env in (base, base, shadowed, shadowed)]
-    values = [step['outcomes'][0] for step in node['steps']]
-    assert all(outcome['ok'] for outcome in values), values
-    assert [outcome['value'] for outcome in values] == ours
     assert ours[0] == ours[1] != ours[2] == ours[3]
     assert inspections == 2  # each environment inspected once, then reused
     with capsys.disabled():

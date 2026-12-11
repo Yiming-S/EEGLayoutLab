@@ -10,14 +10,13 @@ in a chosen way.
 
 ``run_node`` runs ``LIBRARY_DRIVER`` (Node's own ``LocalComputeQueue`` and ``ElectrodeAnnotations``) once over a
 list of roots, with one thread-pool worker and a queue directory that is never created; ``python_entry`` computes
-the same entry with ``eeglayoutlab.jobs``. ``node_generation`` measures where the running Node differs from the
-releases the service follows, and ``sorting_as_node`` runs Python's sorts with that Node's V8 limit. Nothing here
-needs Pydantic until a root is built.
+the same entry with ``eeglayoutlab.jobs``. ``node_generation`` says where the Node that made the recordings
+differs from the releases the service follows, and ``sorting_as_node`` runs Python's sorts with that Node's V8
+limit. Nothing here needs Pydantic until a root is built.
 """
 from __future__ import annotations
 
 import contextlib
-import functools
 import hashlib
 import json
 import os
@@ -576,43 +575,19 @@ def run_node(roots: list[dict], scratch: Path) -> dict:
 
 # Where Node releases differ in what the service reproduces: V8's short-array sort (compat/jssort) and the Received part
 # of ERR_INVALID_ARG_TYPE (reception_records.received).
-GENERATION_PROBE = r"""
-const path = require('node:path');
-const reversedCalls = n => {
-  let count = 0;
-  Array.from({ length: n }, (_, i) => n - i).sort((a, b) => { count += 1; return a - b; });
-  return count;
-};
-// A reversed array is one run for TimSort (n - 1 comparisons); binary insertion alone makes more from n = 3.
-const sizes = Array.from({ length: 30 }, (_, i) => i + 3);
-let received = '';
-try { path.join('/r', { constructor: 5 }); } catch (error) { received = error.message; }
-process.stdout.write(JSON.stringify({
-  node: process.versions.node,
-  insertionLimit: Math.max(2, ...sizes.filter(n => reversedCalls(n) !== n - 1)),
-  receivedHardened: received.endsWith('Received [Object]'),
-}));
-"""
-
-
-@functools.cache
 def node_generation() -> dict:
-    """The running Node: ``insertionLimit``, the longest array its V8 sorts by binary insertion alone (7 on Node 26,
-    the service's; 2, no such path, on Node 24 and older), and ``receivedHardened``, whether its
-    ``ERR_INVALID_ARG_TYPE`` names an object only by a non-empty string ``constructor.name`` (nodejs/node#65607,
-    the service's; Node 26.5 and 24.21 do not)."""
-    def probe() -> dict:
-        done = subprocess.run(['node', '-e', GENERATION_PROBE], check=True, capture_output=True, text=True, cwd=ROOT,
-                              env=NODE_ENV)
-        return json.loads(done.stdout)
-
-    # On a replay of the host's recorded answers: the Node that recorded them (tests/node_recording.py).
-    return node_recording.node_generation(probe)
+    """The Node whose answers the recordings hold (``tests/service/recorded/NODE``): ``insertionLimit``, the longest
+    array its V8 sorts by binary insertion alone (7 on Node 26, the service's; 2, no such path, on Node 24 and
+    older), and ``receivedHardened``, whether its ``ERR_INVALID_ARG_TYPE`` names an object only by a non-empty string
+    ``constructor.name`` (nodejs/node#65607, the service's; Node 26.5 and 24.21 do not). While the host was in the
+    repository this was measured on the running Node; the recorded messages and orders are that one Node's."""
+    return node_recording.node_generation()
 
 
 @contextlib.contextmanager
 def sorting_as_node() -> Iterator[None]:
-    """Python's sorts (``jssort.INSERTION_LIMIT``) with the running Node's limit, for comparisons with that Node."""
+    """Python's sorts (``jssort.INSERTION_LIMIT``) with the limit of the Node that made the recordings, for
+    comparisons with what it answered."""
     from eeglayoutlab.compat import jssort
 
     saved = jssort.INSERTION_LIMIT

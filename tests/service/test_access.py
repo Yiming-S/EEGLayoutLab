@@ -36,7 +36,6 @@ from .service_support import (  # noqa: E402
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-NODE_SERVER = ROOT / 'webapp/server'
 SESSION_HELPER = ROOT / 'webapp/scripts/helpers/service-session.mjs'
 COMPUTE_REFUSED = '会话已更新，请刷新页面后重新计算'
 
@@ -332,16 +331,10 @@ def test_every_write_needs_the_csrf_token_with_the_route_message(app, path, mess
 
 
 def test_write_messages_are_node_messages():
-    sources = {
-        COMPUTE_REFUSED: ['community-queue.mjs', 'local-compute-server.mjs'],
-        'Refresh the page before saving the project.': ['projects/service.mjs'],
-        'Refresh the page before changing a study.': ['studies/service.mjs'],
-        '刷新页面后重试': ['community-queue.mjs'],
-        FORBIDDEN: ['community-queue.mjs', 'local-compute-server.mjs', 'projects/service.mjs'],
-    }
-    for message, files in sources.items():
-        for name in files:
-            assert message in (NODE_SERVER / name).read_text(encoding='utf-8'), (message, name)
+    # The refusals of a write, letter for letter as the Node host's sources had them when it left
+    # (community-queue.mjs, local-compute-server.mjs, projects/service.mjs, studies/service.mjs at node-host-freeze).
+    assert COMPUTE_REFUSED == '会话已更新，请刷新页面后重新计算'
+    assert FORBIDDEN == 'Request rejected by access policy.'
 
 
 def test_reads_never_need_the_csrf_token(client):
@@ -405,17 +398,6 @@ def test_unknown_api_paths_get_nodes_message_per_prefix(client, path, message):
     assert_error(client.get(path), 404, 'not_found', message)
 
 
-def test_fallback_messages_are_node_messages():
-    for name, messages in {
-        'community-queue.mjs': ['Unknown queue endpoint', 'Unknown community endpoint'],
-        'local-compute-server.mjs': ['未知计算接口'], 'design-evaluation-server.mjs': ['未知设计评价接口'],
-        'source-reception-server.mjs': ['未知源实验接口'], 'electrode-editor-server.mjs': ['Unknown editor endpoint'],
-        'projects/service.mjs': ['Project endpoint not found.'], 'studies/service.mjs': ['Study not found.'],
-    }.items():
-        text = (NODE_SERVER / name).read_text(encoding='utf-8')
-        assert all(f"'{message}'" in text or f'"{message}"' in text for message in messages), name
-
-
 def test_other_methods_on_the_health_routes_are_unknown_queue_endpoints(app, client):
     for method in ('HEAD', 'OPTIONS'):
         response = client.request(method, '/api/local-compute/health')
@@ -427,13 +409,10 @@ def test_other_methods_on_the_health_routes_are_unknown_queue_endpoints(app, cli
 
 
 def test_body_limits_are_nodes_per_kind():
-    text = (NODE_SERVER / 'community-queue.mjs').read_text(encoding='utf-8')
-    match = re.search(r"const limit = kind === 'design-evaluation' \? (\d+) : "
-                      r"kind === 'electrode-editor' \? (\d+) : (\d+);", text)
-    assert match, 'the Node limit expression changed'
-    design, editor, other = map(int, match.groups())
-    assert BODY_LIMITS == {'design-evaluation': design, 'electrode-editor': editor, 'local-compute': other,
-                           'source-reception': other}
+    # The limits of community-queue.mjs when the host left: 65536 for a design evaluation, 32768 for an edit, 4096
+    # for the others.
+    assert BODY_LIMITS == {'design-evaluation': 65536, 'electrode-editor': 32768, 'local-compute': 4096,
+                           'source-reception': 4096}
 
 
 @pytest.mark.parametrize('kind', sorted(BODY_LIMITS))

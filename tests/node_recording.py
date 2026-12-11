@@ -1,38 +1,35 @@
-"""What the Node host answered, recorded where a test starts it (phase 4 plan, slice 1).
+"""What the Node host answered, replayed where a test asks it (phase 4 plan, slices 1 and 2).
 
 The service tests compare the Python service with the frozen Node host by running a driver under ``node``: a
 specification file in, a JSON file out, sometimes records written into the roots the specification names. The host
-leaves the repository in slice 2. Until then every such run can be recorded, and afterwards answered from the
-recording, at the one place they all pass through: ``subprocess.run(['node', ...])``.
+left the repository in slice 2 (the tag ``node-host-freeze`` keeps it). What it answered was recorded in slice 1,
+run by run, and is answered from the recordings at the one place those runs pass through:
+``subprocess.run(['node', ...])``. Nothing here runs the host, and nothing can record: the last commit that holds
+the host and the recorder is the one titled "Correct what the review of slice 1 found in the recordings of the Node
+host".
 
 A recording is addressed by what the driver could see: its command, its input and environment, and the paths under
 pytest's temporary directory that the command, its input, its environment or the files it is given name, each with
-all that is under it (files with their modes, links, directories), with the places made neutral. The rest of a test's temporary directory is no
-part of the address: the service under test writes there too, with the time and the ids of its session. The
-temporary directories become ``<tmp0>``, ``<tmp1>``, ... in the order they are first named, the checkout ``<repo>``
-and the interpreter ``<python>``, so that the same test finds its recording in another session, another order,
-another shard or another checkout. What the run wrote and removed under those paths, and the files it wrote
-directly beside them, its output and its exit status are kept with the same tokens.
-
-    EEG_NODE_RECORDINGS=record   run the host and keep what it answered (the first answer stays; a second answer
-                                 that differs marks the recording as not repeatable);
-    EEG_NODE_RECORDINGS=verify   run the host and require the recorded answer: exit status, output and what was
-                                 removed of every recording, what was written of every repeatable one;
-    EEG_NODE_RECORDINGS=replay   answer from the recordings and run no host driver;
-    unset                        run the host, as before.
-
-The recordings were made on one platform and under one Node (``tests/service/recorded/PLATFORM`` and ``NODE``). The
-host's answers hold messages of the operating system and identity members that differ between platforms, so on
-another platform ``verify`` checks nothing, ``record`` refuses, and a test that needs a recording on ``replay`` is
-skipped, until the recordings are also made there (phase 4 plan, decision F6). Messages and the sort differ between
-Node versions too: ``verify`` checks nothing under another Node, and on a replay the tests that ask which Node runs
-(``node_generation``) are told the one that recorded.
+all that is under it (files with their modes, links, directories), with the places made neutral. The rest of a
+test's temporary directory is no part of the address: the service under test writes there too, with the time and
+the ids of its session. The temporary directories are ``<tmp0>``, ``<tmp1>``, ... in the order they are first named,
+the checkout ``<repo>`` and the interpreter ``<python>``, so that the same test finds its recording in another
+session, another order, another shard or another checkout. What the run wrote and removed under those paths, and the
+files it wrote directly beside them, its output and its exit status are kept with the same tokens and put back.
 
 A recording holds the digests of what the run could see, not the contents: a run that is not found is told which
 of the recorded names differ in the nearest recording of the same command, and no more.
 
-A run that does not load the host (the reference corpora of V8, ``fs``, the static server of the interface) is never
-recorded and always runs. The command line of the host has its own recorder (``tests/cli/cli_support.py``).
+The recordings were made on one platform and under one Node (``tests/service/recorded/PLATFORM`` and ``NODE``). The
+host's answers hold messages of the operating system and identity members that differ between platforms, so on
+another platform a test that needs a recording is skipped (phase 4 plan, decision F6). Messages and the sort differ
+between Node versions too: the tests that ask what Node does (``node_generation``) are told what the recording Node
+did, whichever Node is installed now.
+
+Which runs are the host's: a driver of the repository that a recording names (they were in
+``tests/service/parity``), and a driver a test writes into its temporary directory or an inline script whose text
+loads the host. Anything else under ``node`` runs as it is: the reference corpora of V8, ``fs``, the interface's own
+code. Without Node on the path such a test is skipped; a replayed one needs no Node.
 
 Keys. A cache key or an identity digest of 0.x holds the absolute paths of the session that made it, and the
 interpreter's, so a run whose input holds such a key (a fixture with records under their keys) is literally another
@@ -44,9 +41,7 @@ replaced by the values of now wherever the answer holds them. Two recordings of 
 meant cannot be told.
 
 What a recording cannot give: a key the host computed itself is the key of the session that recorded it. A test
-that compares such a value with the service's own, computed for the paths of now, cannot pass on a recording. Those
-tests are listed in ``tests/conftest.py`` (``HOST_SESSION_TESTS``), skipped on ``replay``, and leave in slice 2 with
-what each guarded.
+that compares answers which hold one compares ``keyless(...)`` of both sides.
 """
 from __future__ import annotations
 
@@ -66,37 +61,51 @@ from typing import Any, Optional
 ROOT = Path(__file__).resolve().parents[1]
 RECORDED = ROOT / 'tests/service/recorded'
 PLATFORM = f'{platform.system()} {platform.machine()}'
-MODE = os.environ.get('EEG_NODE_RECORDINGS', '')
-LOG = os.environ.get('EEG_NODE_RECORDINGS_LOG')  # a file that gets one line per host run: for sorting the tests
+LOG = os.environ.get('EEG_NODE_RECORDINGS_LOG')  # a file that gets one line per run of node: which recordings are used
 # The host by its path, or loaded from the checkout a specification names (``${spec.webapp}/server/x.mjs``).
 HOST = re.compile(r'webapp/server/|webapp/scripts/|schema_parity/formats/|server/[\w./-]+\.mjs')
-NEVER = ('tests/schema_parity/generate.mjs', 'webapp/scripts/eeglayoutlab.mjs')  # recorded by their own means
 HEX = re.compile(r'(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])')
 _run = subprocess.run
 _base: Optional[str] = None
 _current_test = ''
+_recordings: Optional[dict[str, Any]] = None
 
 
-def _driver_text(argv: list[str]) -> Optional[str]:
-    """The text of the script ``node`` is given: the argument after ``-e``, or the first file argument."""
+def _all() -> dict[str, Any]:
+    """Every recording by its file's path (read once a session), for what the address alone does not find."""
+    global _recordings
+    if _recordings is None or _recordings.get('') != RECORDED:
+        _recordings = {'': RECORDED}
+        for path in sorted(RECORDED.rglob('*.json.gz')):
+            _recordings[str(path)] = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))
+    return _recordings
+
+
+def _script(argv: list[str]) -> tuple[Optional[str], Optional[str]]:
+    """What ``node`` is given to run: (the file argument, None), or (None, the text after ``-e``)."""
     for index, arg in enumerate(argv[1:], 1):
         if arg == '-e' and index + 1 < len(argv):
-            return argv[index + 1]
+            return None, argv[index + 1]
         if not arg.startswith('-'):
-            try:
-                return Path(arg).read_text(encoding='utf-8')
-            except (OSError, UnicodeDecodeError):
-                return None
-    return None
+            return arg, None
+    return None, None
 
 
 def is_host_run(argv: Any) -> bool:
+    """Whether this is a run the host answered: a driver of the repository that a recording names, or a driver in
+    pytest's directory or an inline script whose text loads the host."""
     if not isinstance(argv, (list, tuple)) or not argv or os.path.basename(str(argv[0])) != 'node':
         return False
-    argv = [str(arg) for arg in argv]
-    if any(arg.endswith(name) for arg in argv[1:3] for name in NEVER):
-        return False
-    text = _driver_text(argv)
+    path, text = _script([str(arg) for arg in argv])
+    if path is not None:
+        real = os.path.realpath(path)
+        if _base is None or not real.startswith(os.path.realpath(_base) + os.sep):
+            name = '<repo>/' + os.path.relpath(real, os.path.realpath(ROOT))
+            return any(name in document['request']['argv'] for key, document in _all().items() if key)
+        try:
+            text = Path(path).read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError):
+            return False
     return text is not None and HOST.search(text) is not None
 
 
@@ -209,35 +218,6 @@ class _Places:
                               None)
                 if target and not any(target == other or target.startswith(other + os.sep) for other in starts):
                     starts.append(target)
-        return out
-
-    def beside(self) -> dict[str, dict[str, Any]]:
-        """The files directly beside each named path (not the directories, and nothing under them): a run that is
-        given ``root`` may write ``root/../x``. They are compared before and after the run and are no part of its
-        address, since the service under test writes beside the named paths too."""
-        out: dict[str, dict[str, Any]] = {}
-        for start in self.scopes:
-            parent = os.path.dirname(start)
-            if not any(parent.startswith(base + '/') for base in self.bases):
-                continue
-            try:
-                names = sorted(os.listdir(parent))
-            except OSError:
-                continue
-            for child in names:
-                path = os.path.join(parent, child)
-                if path in self.scopes or os.path.isdir(path) and not os.path.islink(path):
-                    continue
-                try:
-                    status = os.lstat(path)
-                    if os.path.islink(path):
-                        out[self.neutral(path)] = {'kind': 'link', 'target': self.neutral(os.readlink(path))}
-                    elif os.path.isfile(path):
-                        with open(path, 'rb') as handle:
-                            out[self.neutral(path)] = {'kind': 'file', 'mode': status.st_mode & 0o7777,
-                                                       **self.content(handle.read())}
-                except OSError:
-                    pass
         return out
 
     def content(self, data: bytes) -> dict[str, str]:
@@ -374,19 +354,9 @@ def _shape(request: dict[str, Any], tree: dict[str, dict[str, Any]], first: list
     return (_digest({**out, 'files': files}), order) if emit(tops) else None
 
 
-_shapes: Optional[dict[str, list[Path]]] = None
-
-
 def _of_shape(shape: str) -> list[Path]:
-    """The recordings of a shape (read once a session)."""
-    global _shapes
-    if _shapes is None or _shapes.get('') != [RECORDED]:
-        _shapes = {'': [RECORDED]}
-        for path in sorted(RECORDED.rglob('*.json.gz')):
-            document = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))
-            if document.get('shape'):
-                _shapes.setdefault(document['shape'], []).append(path)
-    return _shapes.get(shape, [])
+    """The recordings of a shape."""
+    return [Path(key) for key, document in _all().items() if key and document.get('shape') == shape]
 
 
 def _digest(value: Any) -> str:
@@ -401,14 +371,8 @@ def _log(event: str, address: str, argv: list[str]) -> None:
                          + '\n')
 
 
-def run(argv: Any, *args: Any, **kwargs: Any) -> Any:
-    """``subprocess.run`` for the test session: a run of the host under ``node`` is recorded or answered from its
-    recording, as ``EEG_NODE_RECORDINGS`` says; anything else runs as it is."""
-    if MODE not in ('record', 'replay', 'verify') or args or _base is None or not is_host_run(argv):
-        if LOG and isinstance(argv, (list, tuple)) and argv and os.path.basename(str(argv[0])) == 'node':
-            _log('live', '', [str(arg) for arg in argv])
-        return _run(argv, *args, **kwargs)
-    argv = [str(arg) for arg in argv]
+def _request(argv: list[str], kwargs: dict[str, Any]) -> tuple['_Places', dict[str, dict[str, Any]], dict[str, Any]]:
+    """The places of a run, what is at its named paths, and the run as a recording describes it."""
     cwd = None if kwargs.get('cwd') is None else str(kwargs['cwd'])
     asked = kwargs.get('input')
     asked = None if asked is None else asked if isinstance(asked, str) else asked.decode('utf-8')
@@ -417,117 +381,72 @@ def run(argv: Any, *args: Any, **kwargs: Any) -> Any:
                                                     if os.environ.get(key) != value}
     places = _Places(argv, cwd, tuple(([] if asked is None else [asked]) + list((environment or {}).values())))
     before = places.tree()
-    beside = places.beside() if MODE in ('record', 'verify') else {}
-    request = {
+    return places, before, {
         'argv': [places.neutral(arg) for arg in argv[1:]],
         'cwd': None if cwd is None else places.neutral(cwd),
         'input': None if asked is None else places.neutral(asked),
         'env': None if environment is None else {key: places.neutral(value) for key, value in environment.items()},
         'files': {name: _digest(item) for name, item in before.items()},
     }
+
+
+def run(argv: Any, *args: Any, **kwargs: Any) -> Any:
+    """``subprocess.run`` for the test session: a run of the host under ``node`` is answered from its recording;
+    anything else runs as it is."""
+    node = isinstance(argv, (list, tuple)) and bool(argv) and os.path.basename(str(argv[0])) == 'node'
+    if args or _base is None or not is_host_run(argv):
+        if node:
+            _log('live', '', [str(arg) for arg in argv])
+            if shutil.which(str(argv[0])) is None:
+                import pytest
+                pytest.skip('Node is required for this comparison with the Node runtime or the interface')
+        return _run(argv, *args, **kwargs)
+    if recorded_platform() != PLATFORM:
+        import pytest
+        pytest.skip(f'the Node host was recorded on {recorded_platform()}, not on {PLATFORM}')
+    argv = [str(arg) for arg in argv]
+    places, before, request = _request(argv, kwargs)
     address = _digest(request)
     path = RECORDED / address[:2] / f'{address}.json.gz'
-    given = [places.neutral(str(item)) for item in places.inputs]
+    values: dict[str, str] = {}
+    now = None
+    if not path.exists():
+        now = _shape(request, before, [places.neutral(str(item)) for item in places.inputs])
+        found = [] if now is None else _of_shape(now[0])
+        if len(found) != 1:
+            _log('missing' if not found else 'ambiguous', address, argv)
+            raise AssertionError(
+                f'no recording of this run of the Node host ({" ".join(request["argv"][:2])}): it sees something '
+                'that changes from one session to the next, or the test or its fixture was changed since the host '
+                'was recorded' + (f'; {len(found)} recordings have its shape' if found else f'; {_nearest(request)}'))
+        path = found[0]
+    recorded = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))
+    if path.name != f'{address}.json.gz':
+        assert now is not None and len(recorded['hex']) == len(now[1])
+        values = {then: here for then, here in zip(recorded['hex'], now[1]) if then != here}
 
-    def shape() -> Optional[tuple[str, list[str]]]:
-        return _shape(request, before, given)
+    def here(text: str) -> str:  # the request's values of the recording as the values of now
+        return HEX.sub(lambda match: values.get(match.group(0), match.group(0)), text) if values else text
 
-    if MODE == 'replay':
-        if recorded_platform() != PLATFORM:
-            import pytest
-            pytest.skip(f'the Node host was recorded on {recorded_platform()}, not on {PLATFORM}')
-        values: dict[str, str] = {}
-        if not path.exists():
-            now = shape()
-            found = [] if now is None else _of_shape(now[0])
-            if len(found) != 1:
-                _log('missing' if not found else 'ambiguous', address, argv)
-                if LOG:  # what this run was seen to be, to compare with the recordings of the same command
-                    Path(f'{LOG}.{address[:12]}.request.json').write_text(json.dumps(request, indent=1, sort_keys=True))
-                raise AssertionError(
-                    f'no recording of this run of the Node host ({" ".join(request["argv"][:2])}): it was not recorded, '
-                    'or it sees something that changes from one session to the next'
-                    + (f'; {len(found)} recordings have its shape' if found else f'; {_nearest(request)}'))
-            path = found[0]
-        recorded = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))
-        if path.name != f'{address}.json.gz':
-            assert now is not None and len(recorded['hex']) == len(now[1])
-            values = {then: here for then, here in zip(recorded['hex'], now[1]) if then != here}
-
-        def here(text: str) -> str:  # the request's values of the recording as the values of now
-            return HEX.sub(lambda match: values.get(match.group(0), match.group(0)), text) if values else text
-
-        written = {here(name): {key: here(value) if key in ('text', 'target') else value for key, value in item.items()}
-                   for name, item in recorded['written'].items()}
-        places.restore(written, [here(name) for name in recorded['removed']])
-        _log('replayed' if not values and path.name == f'{address}.json.gz' else 'replayed by shape', path.name[:64], argv)
-        out, err = places.local(here(recorded['stdout'])), places.local(here(recorded['stderr']))
-        if kwargs.get('check') and recorded['returncode'] != 0:
-            raise subprocess.CalledProcessError(recorded['returncode'], argv, out, err)
-        binary = not (kwargs.get('text') or kwargs.get('universal_newlines') or kwargs.get('encoding'))
-        captured = kwargs.get('capture_output') or kwargs.get('stdout') is not None
-        return subprocess.CompletedProcess(argv, recorded['returncode'],
-                                           (out.encode('utf-8') if binary else out) if captured else None,
-                                           (err.encode('utf-8') if binary else err) if captured else None)
-    if MODE == 'verify' and (recorded_platform() != PLATFORM or not path.exists() or not _same_node()):
-        _log('unchecked', address, argv)
-        return _run(argv, **kwargs)
-    if MODE == 'record' and recorded_platform() not in (None, PLATFORM):
-        raise RuntimeError(f'the recordings were made on {recorded_platform()}, not on {PLATFORM}: recording here would '
-                           'mix the answers of two platforms')
-    try:
-        done = _run(argv, **kwargs)
-    except subprocess.CalledProcessError as error:  # a failing run is an answer too
-        done = subprocess.CompletedProcess(argv, error.returncode, error.stdout, error.stderr)
-        raised: Optional[BaseException] = error
-    else:
-        raised = None
-
-    def text(value: Any) -> str:
-        return '' if value is None else places.neutral(value if isinstance(value, str) else value.decode('utf-8', 'replace'))
-
-    after, after_beside = places.tree(), places.beside()
-    shaped = shape()
-    answer = {'request': request, 'shape': None if shaped is None else shaped[0], 'hex': [] if shaped is None else shaped[1],
-              'returncode': done.returncode, 'stdout': text(done.stdout), 'stderr': text(done.stderr),
-              'written': {**{name: item for name, item in after.items() if before.get(name) != item},
-                          **{name: item for name, item in after_beside.items() if beside.get(name) != item}},
-              'removed': sorted([name for name in before if name not in after]
-                                + [name for name in beside if name not in after_beside]), 'repeatable': True}
-    if path.exists():
-        recorded = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))
-        same = all(recorded[key] == answer[key] for key in ('returncode', 'stdout', 'stderr', 'written', 'removed'))
-        if MODE == 'verify':
-            # What the host writes may hold the time and the ids of its session; the rest never varied.
-            held = ('returncode', 'stdout', 'stderr', 'removed') + (('written',) if recorded['repeatable'] else ())
-            other = [key for key in held if recorded[key] != answer[key]]
-            _log('same' if same else 'differs' if other else 'varies', address, argv)
-            assert not other, (f'the Node host no longer answers as recorded ({" ".join(request["argv"][:2])}): '
-                               + ', '.join(other))
-            if raised is not None:
-                raise raised
-            return done
-        if not same and recorded['repeatable']:
-            recorded['repeatable'] = False
-            _write(path, recorded)
-        _log('same' if same else 'differs', address, argv)
-    else:
-        _write(path, answer)
-        (RECORDED / 'PLATFORM').write_text(PLATFORM + '\n', encoding='utf-8')
-        _log('recorded', address, argv)
-    if raised is not None:
-        raise raised
-    return done
+    written = {here(name): {key: here(value) if key in ('text', 'target') else value for key, value in item.items()}
+               for name, item in recorded['written'].items()}
+    places.restore(written, [here(name) for name in recorded['removed']])
+    _log('replayed' if path.name == f'{address}.json.gz' else 'replayed by shape', path.name[:64], argv)
+    out, err = places.local(here(recorded['stdout'])), places.local(here(recorded['stderr']))
+    if kwargs.get('check') and recorded['returncode'] != 0:
+        raise subprocess.CalledProcessError(recorded['returncode'], argv, out, err)
+    binary = not (kwargs.get('text') or kwargs.get('universal_newlines') or kwargs.get('encoding'))
+    captured = kwargs.get('capture_output') or kwargs.get('stdout') is not None
+    return subprocess.CompletedProcess(argv, recorded['returncode'],
+                                       (out.encode('utf-8') if binary else out) if captured else None,
+                                       (err.encode('utf-8') if binary else err) if captured else None)
 
 
 def keyless(value: Any) -> Any:
-    """What a test compares between the host and the service, for a replay: ``value`` with every 64-digit
+    """What a test compares between the host's recorded answer and the service's: ``value`` with every 64-digit
     hexadecimal value written as ``<hex>``, and a mapping as its pairs in the order of what is left, since its keys
     may be such values. A key the host computed is the key of the session that recorded it, and a digest of a text
-    that holds such a key differs with it; everything else is compared as it is. While the host itself runs, the
-    value comes back unchanged and is compared whole."""
-    if MODE != 'replay':
-        return value
+    that holds such a key differs with it; everything else is compared as it is."""
     if isinstance(value, str):
         return HEX.sub('<hex>', value)
     if isinstance(value, (bytes, bytearray)):
@@ -555,45 +474,22 @@ def recorded_node() -> Optional[dict[str, Any]]:
     return json.loads(marker.read_text(encoding='utf-8')) if marker.exists() else None
 
 
-def node_generation(probe: Any) -> dict[str, Any]:
-    """The answer of ``probe()``, which asks the running Node what it is. On a replay it is the answer the
-    recording Node gave: the recorded messages and orders are that Node's, whichever Node is installed now. While
-    recording, the answer is kept beside the recordings; another Node may not add to them."""
-    if MODE == 'replay' and recorded_node() is not None:
-        return recorded_node()  # type: ignore[return-value]
-    answer = probe()
-    if MODE == 'record':
-        known = recorded_node()
-        if known is not None and known != answer and any(RECORDED.rglob('*.json.gz')):
-            raise RuntimeError(f'the recordings were made under Node {known.get("node")}, not {answer.get("node")}: '
-                               'record under that Node, or remove tests/service/recorded and record everything again')
-        RECORDED.mkdir(parents=True, exist_ok=True)
-        (RECORDED / 'NODE').write_text(json.dumps(answer, sort_keys=True) + '\n', encoding='utf-8')
-    return answer
-
-
-_live_node: Optional[str] = None
-
-
-def _same_node() -> bool:
-    """Whether the installed Node is the version that made the recordings (unknown counts as the same)."""
-    global _live_node
+def node_generation() -> dict[str, Any]:
+    """What the Node that made the recordings answered when the tests asked what it does (the longest array its V8
+    sorts by insertion alone, the wording of one error). The recorded messages and orders are that Node's."""
     known = recorded_node()
-    if known is None or 'node' not in known:
-        return True
-    if _live_node is None:
-        _live_node = _run(['node', '--version'], capture_output=True, text=True).stdout.strip().lstrip('v')
-    return _live_node == known['node']
+    assert known is not None, 'tests/service/recorded/NODE is missing'
+    return known
 
 
 def _nearest(request: dict[str, Any]) -> str:
     """For a run that has no recording: the recording of the same command that differs in the fewest names, and
     those names. The recordings hold digests only, so this is all that can be said."""
     best: Optional[tuple[int, str, list[str]]] = None
-    for path in sorted(RECORDED.rglob('*.json.gz')):
-        other = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))['request']
-        if other['argv'] != request['argv']:
+    for key, document in _all().items():
+        if not key or document['request']['argv'] != request['argv']:
             continue
+        other, path = document['request'], Path(key)
         names = sorted(name for name in set(other['files']) | set(request['files'])
                        if other['files'].get(name) != request['files'].get(name))
         names += [member for member in ('cwd', 'input', 'env') if other[member] != request[member]]
@@ -602,13 +498,6 @@ def _nearest(request: dict[str, Any]) -> str:
     if best is None:
         return 'no recording has its command'
     return f'the nearest recording ({best[1]}) differs in {best[0]}: ' + ', '.join(best[2][:6]) + (', ...' if best[0] > 6 else '')
-
-
-def _write(path: Path, document: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    data = json.dumps(document, ensure_ascii=False, sort_keys=True).encode('utf-8', 'surrogatepass')
-    with path.open('wb') as raw, gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0, compresslevel=9) as out:
-        out.write(data)
 
 
 def install(base: str) -> None:

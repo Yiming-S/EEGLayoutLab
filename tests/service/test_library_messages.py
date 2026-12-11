@@ -606,8 +606,14 @@ def roots(tmp_path_factory):
 ROOT_IDS = ['refused', *(f'pointer-{name}' for name in POINTERS), 'quirks', *(f'finished-{name}' for name in FINISHED)]
 
 
+# Node cuts an inspected path at 128 characters, so what the host answered for these four roots depends on the length
+# of the directory it was recorded in. The roots stay in the recorded run; they are not compared. The wording and
+# the cut themselves are compared on fixed strings (``test_inspect_and_nul_paths_are_nodes``).
+LENGTH_BOUND = {f'pointer-nul-{name}' for name in ('quote', 'quotes', 'backtick', 'long')}
+
+
 @needs_node
-@pytest.mark.parametrize('root', ROOT_IDS)
+@pytest.mark.parametrize('root', [root for root in ROOT_IDS if root not in LENGTH_BOUND])
 def test_library_messages_parity(root, roots, request):
     if root == 'pointer-primitive' and not node_generation()['receivedHardened']:
         request.applymarker(pytest.mark.xfail(strict=True, reason="this Node predates nodejs/node#65607: its 'in' "

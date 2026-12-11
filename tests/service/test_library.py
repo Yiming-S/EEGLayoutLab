@@ -558,15 +558,3 @@ def test_area_importer_rejects_changed_scientific_protocols():
             area_records(changed, {})
 
 
-@pytest.mark.data_bundle
-@real_root
-@needs_node
-def test_real_root_library_parity(tmp_path):
-    """Every record of the installation, as Node lists and gets it: the parent-digest inputs (plan B13)."""
-    before = snapshot(Path(REAL_ROOT) / 'results/v2')
-    item = {'id': 'real', 'root': REAL_ROOT, 'ids': EXTRA_IDS, 'requests': dict(RADIUS_REQUESTS)}
-    node = run_node([item], tmp_path)['real']
-    python = python_entry(item)
-    assert_same_entry(item, node, python)
-    assert len(node['get']) > 400
-    assert snapshot(Path(REAL_ROOT) / 'results/v2') == before

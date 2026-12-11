@@ -778,18 +778,4 @@ def test_catalog_parity_covers_each_outcome(parity):
 
 # --- The real installation (EEG_KEY_PARITY_ROOT) ----------------------------------------------------------------
 
-REAL_ROOT = os.environ.get('EEG_KEY_PARITY_ROOT')
-real_root = pytest.mark.skipif(not REAL_ROOT, reason='set EEG_KEY_PARITY_ROOT to a checkout with results/v2')
 
-
-@pytest.mark.data_bundle
-@real_root
-@needs_node
-def test_real_root_catalog_parity(tmp_path):
-    """The installation's editor records, parents, reception layouts and heads, as Node gives them."""
-    before = snapshot(Path(REAL_ROOT) / 'results/v2')
-    node = run_catalog_node([{'id': 'real', 'root': REAL_ROOT}], [], tmp_path)['roots']['real']
-    python = python_catalogs(REAL_ROOT)
-    assert_same_catalogs(node, python)
-    assert all(node[name]['ok'] for name in node)
-    assert snapshot(Path(REAL_ROOT) / 'results/v2') == before

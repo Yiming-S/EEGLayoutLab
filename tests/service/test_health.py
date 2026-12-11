@@ -71,9 +71,8 @@ def test_health_body_in_nodes_member_order(tmp_path):
 
 
 def test_mask_codes_are_nodes():
-    text = (ROOT / 'webapp/server/local-compute-server.mjs').read_text(encoding='utf-8')
-    match = re.search(r'export const MASK_CODES = (\[[^\]]*\]);', text)
-    assert match and json.loads(match.group(1).replace("'", '"')) == MASK_CODES
+    # ``MASK_CODES`` of the Node host's local-compute-server.mjs, as it was when the host left (node-host-freeze).
+    assert MASK_CODES == ['PL', 'PR', 'AL', 'AR', 'FL', 'FM', 'FR', 'OL', 'OR']
 
 
 def test_availability_is_read_per_request(tmp_path):

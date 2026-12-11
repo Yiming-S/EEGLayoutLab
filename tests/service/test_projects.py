@@ -26,7 +26,6 @@ import os
 from pathlib import Path
 import random
 import shutil
-import stat
 import subprocess
 import sys
 from typing import Any
@@ -46,10 +45,10 @@ from eeglayoutlab.server.workspace_projects import (  # noqa: E402
 from eeglayoutlab.server.workspace_studies import ResourceError  # noqa: E402
 
 from .key_parity_support import needs_node  # noqa: E402
-from .projects_support import (  # noqa: E402
-    CRAFTED_KEY, NOT_OWNED, ExportedIds, StandInAnnotations, StandIns, annotation, b64, crafted_project,
-    editor_cache, layout_bundle, layout_record, node_read, node_records, python_read, python_service, python_store,
-    run_driver, scientific, sha, snapshot, source_result,
+from .projects_support import (
+    NOT_OWNED, ExportedIds, StandInAnnotations, StandIns, annotation, b64, crafted_project, editor_cache,
+    layout_bundle, layout_record, node_read, node_records, python_read, python_service, python_store, run_driver,
+    scientific, sha, snapshot, source_result
 )
 from .studies_support import tree  # noqa: E402
 
@@ -1597,9 +1596,6 @@ def test_python_continues_node_written_projects_as_node_does(tmp_path):
     assert all(entry['ok'] for entry in python['records'][:6])
 
 
-REAL_ROOT = os.environ.get('EEG_KEY_PARITY_ROOT')
-
-
 def test_attaching_pre_encoded_signal_and_editor_snapshots_splices_bytes_without_reserializing_payload(
     tmp_path, monkeypatch
 ):
@@ -1663,19 +1659,3 @@ def test_attaching_pre_encoded_signal_and_editor_snapshots_splices_bytes_without
     run(scenario())
 
 
-@pytest.mark.data_bundle
-@pytest.mark.skipif(not REAL_ROOT, reason='set EEG_KEY_PARITY_ROOT to an installation')
-@needs_node
-def test_the_installations_projects_read_as_node_reads_them(tmp_path):
-    """The installation's Q (``results/web-service/projects``), read only: every project and snapshot as Node reads
-    it. Both stores are opened only on an existing directory (opening one creates a missing directory), and the
-    files are compared before and after; an installation without projects has nothing to read."""
-    projects = Path(REAL_ROOT) / 'results' / 'web-service' / 'projects'
-    if not projects.is_dir() or projects.is_symlink():
-        pytest.skip(f'{projects} does not exist: no Node-written project to read back')
-    before = tree(projects)
-    ids = sorted(name for name in os.listdir(projects) if len(name) == 36)
-    case = {'id': 'real', 'directory': str(projects), 'projects': ids}
-    node = run_driver('read', [case], tmp_path)['by_id']['real']
-    _diff('real projects', node_read(node), python_read(case))
-    assert tree(projects) == before

@@ -3,7 +3,6 @@ import json
 import fcntl
 import os
 from pathlib import Path
-import re
 import shutil
 import stat
 import subprocess
@@ -402,9 +401,12 @@ def test_scientific_checkout_shims_must_match_the_selected_host_version(checkout
 
 
 def test_release_scientific_inventory_covers_current_server_python_dependencies():
-    root = Path(__file__).resolve().parents[1]
-    paths = set()
-    for file in (root / 'webapp/server').rglob('*.mjs'):
-        paths.update(re.findall(r"['\"](scripts/[^'\"]+\.py)['\"]", file.read_text()))
-    assert paths
+    # The scripts the Node host's sources named when it left (node-host-freeze); the Python service starts the same.
+    paths = {
+        'scripts/design_evaluation.py', 'scripts/electrode_editor.py', 'scripts/export_history_coordinates.py',
+        'scripts/inspect_ernie_cortical_forward.py', 'scripts/inspect_reception_runtime.py',
+        'scripts/inspect_reception_runtime_snapshot.py', 'scripts/reception_forward_provider.py',
+        'scripts/run_area_budget_study.py', 'scripts/run_local_radius_compute.py', 'scripts/run_source_reception.py',
+        'scripts/run_source_reception_v2.py', 'scripts/source_reception.py', 'scripts/source_reception_v2.py',
+    }
     assert paths <= release.SCIENTIFIC_SCRIPTS

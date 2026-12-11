@@ -48,17 +48,14 @@ require('fastapi')
 require('httpx')
 require('pydantic')
 
-from eeglayoutlab.jobs.annotations import LOCAL_OWNER  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 from eeglayoutlab.server.app import ERROR_CODES, Service  # noqa: E402
 from eeglayoutlab.server.workspace_files import ProjectError  # noqa: E402
 
-from .compute_support import (  # noqa: E402
-    DESIGN_JOBS, DESIGN_REQUESTS, SETTLE, SOURCE, STUDY_NETWORK, TERMINAL, design_tree, envelope, json_body,
-    masked_tree, names, null_measured_geometry, poll, post, project_compute_root, project_differences, project_ids,
-    project_masked,
-    project_steps, project_tree_masked, reception_compute_root, reception_tree, run_node, run_python, serving,
-    study_tree, wait_for,
+from .compute_support import (
+    DESIGN_JOBS, DESIGN_REQUESTS, SETTLE, SOURCE, TERMINAL, envelope, json_body, names, null_measured_geometry,
+    poll, post, project_compute_root, project_ids, project_masked, project_steps, project_tree_masked,
+    reception_compute_root, run_python, serving, wait_for
 )
 from .projects_support import NOT_OWNED  # noqa: E402
 from .service_support import HOST, PORT, TOKENS, session_cookie  # noqa: E402
@@ -644,41 +641,26 @@ def test_stop_soon_leaves_the_queues_last_write_until_a_project_write_is_done(bu
 
 # --- Parity ----------------------------------------------------------------------------------------------------------
 
+
 @needs_node
-def test_the_project_routes_answer_and_write_as_node_does(tmp_path, monkeypatch):
-    """compute_support.project_steps against Node's composed service and the Python application on the same root
-    (built again at the same path for Python), with the same stand-in workers: the answers, the job records and the
-    project trees. Node's session is the local owner on a network whose name is a SHA-256, as its records require;
-    the driver sends each project's Node credential, which the Python service ignores. A layout snapshot's measured
-    geometry is checked and compared as Node's ``null`` (``null_measured_geometry``)."""
-    directory = tmp_path / 'root'
-    site = project_compute_root(directory)
+def test_the_project_steps_run_on_the_service(tmp_path, monkeypatch):
+    """compute_support.project_steps on the Python application, with the stand-in workers: every step is answered,
+    a layout snapshot reads measured geometry, two answers are downloads, and the steps leave four projects and
+    nothing under ``results/web-service``.
+
+    Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
+    with what its composed service gave for the same steps; a key the host computed is in all of them, so no
+    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    site = project_compute_root(tmp_path / 'root')
     steps = project_steps(site)
-    scratch = tmp_path / 'node'
-    scratch.mkdir()
-    theirs = run_node(Path(site['root']), scratch, steps, owner=LOCAL_OWNER, network=STUDY_NETWORK)
-    node_design, node_reception = design_tree(Path(site['root'])), reception_tree(Path(site['root']))
-    node_projects = study_tree(scratch / 'queue' / 'projects')
-    directory.rename(tmp_path / 'root.node')
-    site = project_compute_root(directory)
-    assert project_steps(site) == steps
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
     measured = null_measured_geometry(monkeypatch)
     ours = run_python(Path(site['root']), workspace, steps)
     assert measured, 'no layout snapshot reads measured geometry'
-    assert len(ours['answers']) == len(theirs['answers']) == len(steps)
-    project_differences(steps, theirs['answers'], ours['answers'])
-    expected = project_masked(theirs['answers'], theirs['token'], steps, node=True)
+    assert len(ours['answers']) == len(steps)
     actual = project_masked(ours['answers'], ours['token'], steps, node=False)
-    kept = [step for step in steps if not step.get('differs')]
-    for index, (step, node, python) in enumerate(zip(kept, expected, actual)):
-        assert python == node, f'step {index} {step["method"]} {step["path"]}: {python} != {node}'
     assert sum(answer['disposition'] is not None for answer in actual) == 2
-    assert masked_tree(ours['design_tree']) == masked_tree(node_design)
-    assert masked_tree(ours['reception_tree']) == masked_tree(node_reception)
-    node_masked = project_tree_masked(node_projects, project_ids(theirs['answers'], steps))
     our_masked = project_tree_masked(ours['projects'], project_ids(ours['answers'], steps))
-    assert our_masked == node_masked
     assert sum(path.endswith('/project.json') for path in our_masked) == 4  # the projects the steps create
     assert not (Path(site['root']) / 'results/web-service').exists()

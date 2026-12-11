@@ -10,7 +10,6 @@ import json
 import math
 from pathlib import Path
 import struct
-import sys
 
 import pytest
 
@@ -52,28 +51,6 @@ def test_the_recording_holds_every_format_and_variant():
         assert 0 < accepted < len(names), name
     if CORPUS is not None:  # what the tests of this session compare with is this file
         assert CORPUS['formats'] == recorded['formats'] and CORPUS['formats_node'] == recorded['node']
-
-
-@needs_node
-def test_the_recorded_formats_are_the_hosts():
-    """While the Node host is in the repository: its normalizers, run now, give the recorded bytes. The recording
-    cannot drift before the host leaves, and a variant added to ``formats/*.mjs`` must be recorded
-    (``python tests/schema_parity/record_formats.py``). This test leaves with the host (phase 4 plan, slice 2)."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent / 'schema_parity'))
-    import record_formats
-    generated, recorded = record_formats.generated(), record_formats.recorded()
-    if generated == recorded:
-        return
-    # Another Node than the one the file was recorded with may word a message differently; everything else, the
-    # variants, what is parsed and accepted and every canonical text, is the same under any Node.
-    now, then = json.loads(generated.decode('utf-8')), json.loads(recorded.decode('utf-8'))
-    assert now['node'].split('.')[0] != then['node'].split('.')[0], 'the same Node gives other bytes than recorded'
-
-    def without_messages(corpus):
-        return {name: {**entry, 'variants': [{key: value for key, value in variant.items() if key != 'error'}
-                                             for variant in entry['variants']]} for name, entry in corpus['formats'].items()}
-
-    assert without_messages(now) == without_messages(then)
 
 
 def python_outcome(format_name, text):

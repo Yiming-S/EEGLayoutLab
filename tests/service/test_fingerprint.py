@@ -8,11 +8,9 @@ macOS) is ``key_parity_support.node_runtime_identity``, which the comparisons wi
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import platform
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -210,25 +208,6 @@ def test_bare_names_are_searched_as_execvp_does_off_macos(tmp_path, monkeypatch)
         except OSError:
             value = {'python': None}
         assert value == expected, spec
-
-
-@needs_node
-@pytest.mark.skipif(sys.platform == 'darwin', reason="Node spawns with posix_spawn on macOS, not glibc's execvp")
-def test_bare_names_match_node(tmp_path, monkeypatch):
-    dirs = _path_fakes(tmp_path)
-    node = shutil.which('node')
-    script = ("import { pythonFingerprint } from " + json.dumps(NODE_SOURCE.as_uri()) + ";\n"
-              "console.log(JSON.stringify(pythonFingerprint('fakepy')));")
-    for spec, expected in PATH_CASES.items():
-        path = _path_value(dirs, spec)
-        output = subprocess.run([node, '--input-type=module', '-e', script], check=True, capture_output=True, text=True,
-                                cwd=dirs['a'], env={**os.environ, 'PATH': path}).stdout
-        assert json.loads(output) == expected, spec
-        fingerprint._memo.pop('fakepy', None)
-        monkeypatch.chdir(dirs['a'])
-        monkeypatch.setenv('PATH', path)
-        assert python_fingerprint('fakepy') == expected, spec
-    fingerprint._memo.pop('fakepy', None)
 
 
 @needs_node
