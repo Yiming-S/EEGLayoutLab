@@ -75,7 +75,8 @@ from eeglayoutlab.jobs import launch  # noqa: E402
 import eeglayoutlab  # noqa: E402
 
 installed = pathlib.Path(eeglayoutlab.__file__).resolve().parent
-copies = [root / 'src/eeglayoutlab/__init__.py', *sorted((root / 'src/eeglayoutlab/workers').glob('*.py'))]
+copies = [root / 'src/eeglayoutlab/__init__.py', *sorted((root / 'src/eeglayoutlab/workers').glob('*.py')),
+          root / 'src/eeglayoutlab/workers/closures.json']
 assert len(copies) > 10, copies
 for copy in copies:
     original = installed / copy.relative_to(root / 'src/eeglayoutlab')

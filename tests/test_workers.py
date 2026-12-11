@@ -46,8 +46,8 @@ SETTINGS = {
     'inspect_reception_runtime': ((), None, False),
     'inspect_reception_runtime_snapshot': ((), None, False),
 }
-# Not started: the snapshot inspector's observations.
-HELPERS = {'runtime_identity_watch'}
+# Not workers: the snapshot inspector's observations, and the reader of the workers' import closures.
+HELPERS = {'runtime_identity_watch', 'closure'}
 NUMERICAL = pytest.mark.skipif(any(importlib.util.find_spec(name) is None for name in ('numpy', 'scipy', 'threadpoolctl')),
                                reason='the workers import numpy, SciPy and threadpoolctl')
 
