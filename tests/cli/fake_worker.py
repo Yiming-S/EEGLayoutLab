@@ -8,6 +8,11 @@ Reads the canonical JSON request from stdin and emits NDJSON events matching ``d
 Batch 3: like the real radius worker it takes a top-level ``time_limit_seconds`` (the run's time limit) off its input
 before it reads the request; mode ``deadline`` makes a search result whose ``diagnostics.search_stop`` says the limit
 cut it. With ``EEG_FAKE_WORKER_INPUT_LOG`` set, it appends each input it reads, as read, to that file.
+
+The code a search reports (``provenance.code_sha256``, which the command line compares with the identity's ``code``
+entry for entry): started as a module, the module's name with the digest of its file under the root, one entry of
+what a real worker reports for its whole import closure (phase 4 plan, slice 5); started as a script, the script's
+path relative to the root, as the Node host's worker named it. Mode ``bad_code_digest`` reports another digest.
 """
 from __future__ import annotations
 
@@ -246,7 +251,7 @@ def _radius_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
     admission = json.loads(admission_path.read_text(encoding='utf-8'))
 
     worker = worker_file(root)
-    code_sha = {worker: '0' * 64 if mode == 'bad_code_digest' else _sha_file(root / worker)}
+    code_sha = {code_name(root): '0' * 64 if mode == 'bad_code_digest' else _sha_file(root / worker)}
     provenance = {
         'algorithm_version': 'strict-radius-local/3-external-exposure',
         'pointer_sha256': _sha_file(pointer_path),
@@ -318,6 +323,15 @@ def worker_file(root: Path) -> str:
     if sys.argv[1] == '-m':
         return 'src/' + sys.argv[2].replace('.', '/') + '.py'
     return os.path.relpath(os.path.realpath(sys.argv[1]), os.path.realpath(root))
+
+
+def code_name(root: Path) -> str:
+    """The name this process reports its own code under: the module it was started as (``-m <module>``), which is
+    how the identity of the service's own rules names code; else the script's path relative to the root, which is
+    how the Node host's identity did."""
+    if sys.argv[1] == '-m':
+        return sys.argv[2]
+    return worker_file(root)
 
 
 def main() -> int:

@@ -31,12 +31,14 @@ from scipy.signal import butter, resample_poly, sosfiltfilt
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
+from compact_eeg import code_identity  # noqa: E402
 from compact_eeg.workflows import reception_forward_provider as provider  # noqa: E402
 from compact_eeg.workflows import source_reception as legacy  # noqa: E402
 from compact_eeg.workflows import source_reception_v2 as sr  # noqa: E402
 from compact_eeg.workflows import source_roi  # noqa: E402
 
 from test_reception_forward_provider import fake_table, frozen, write_json  # noqa: E402,F401 - the frozen-bank fixture
+import worker_files  # noqa: E402
 
 # The slice 7 workers (src/compact_eeg/workflows/source_reception.py and source_reception_v2.py before plan 0005
 # slice 8), verbatim.
@@ -1123,12 +1125,8 @@ def test_k_records_are_refused_with_their_count(frozen, monkeypatch):
 
 def test_a_k_search_runs_end_to_end_through_the_v2_worker(frozen):
     """``run_experiment`` on the frozen bank: the record's K rows reach the simulation, whose result keeps the
-    record's layout and has K received candidate channels."""
-    for name in sr.DEPENDENCY_PATHS:
-        target = frozen['root'] / name
-        if not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes((ROOT / name).read_bytes())
+    record's layout and has K received candidate channels. The code it records is the closure of the v2 worker under
+    the root (the ``frozen`` root holds the manifest and a stand-in file for every module), by module name."""
     rows = list(range(8, 24))
     record = k_record(frozen, rows)
     request = {'record_id': record['id'], 'mode': 'single_source', 'source_index': 5, 'waveform': 'burst',
@@ -1139,3 +1137,18 @@ def test_a_k_search_runs_end_to_end_through_the_v2_worker(frozen):
     assert len(result['waveforms']['candidate']['brain_uv']) == 16
     assert len(result['waveforms']['candidate']['reconstructed_brain_uv']) == 64
     assert result['protocol']['physical_electrode_count'] == 16
+    code = result['provenance']['code_sha256']
+    assert code == code_identity.digests(frozen['root'], 'run_source_reception_v2')
+    assert list(code) == list(worker_files.closure_paths('run_source_reception_v2'))
+    assert {'compact_eeg.workflows.source_reception', 'compact_eeg.workflows.source_reception_v2',
+            'compact_eeg.workflows.source_roi', 'compact_eeg.workflows.reception_forward_provider',
+            'compact_eeg.workflows.paths', 'eeglayoutlab.workers.run_source_reception_v2'} <= set(code)
+    # One byte of a module of the closure is another code identity; without the manifest the worker cannot name its
+    # code and the experiment fails before it simulates.
+    module = frozen['root'] / 'src/compact_eeg/workflows/source_roi.py'
+    module.write_bytes(module.read_bytes() + b'#')
+    changed = sr.run_experiment(frozen['root'], {'request': request, 'record': record})['provenance']['code_sha256']
+    assert {name for name in code if changed[name] != code[name]} == {'compact_eeg.workflows.source_roi'}
+    (frozen['root'] / code_identity.MANIFEST).unlink()
+    with pytest.raises((FileNotFoundError, ValueError)):
+        sr.run_experiment(frozen['root'], {'request': request, 'record': record})

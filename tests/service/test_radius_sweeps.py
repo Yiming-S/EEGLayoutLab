@@ -21,6 +21,7 @@ import time
 import uuid
 
 import pytest
+import worker_files
 
 from .key_parity_support import require
 
@@ -153,8 +154,14 @@ def test_capacity_and_invalid_runs_are_not_submitted_and_the_preview_writes_noth
     value = {'electrode_counts': [48, 8, 16], 'radii_mm': [30, 35], 'min_spacing_mm': 10,
              'regions': [{'mode': 'preset', 'mask_codes': ['AR', 'AL']}, {'mode': 'whole_surface', 'region_count': 6}]}
     with sweep_serving(root, workspace) as (app, client):
+        # The inputs every radius identity holds are read once for the ten keys of the expansion, as the code is.
+        radius, reads = app.compute.radius, []
+        get_inputs = radius.get_inputs
+        radius.get_inputs = lambda: (reads.append('inputs'), get_inputs())[1]
         response = post(client, f'{SWEEPS}/preview', value)
+        radius.get_inputs = get_inputs
         assert response.status_code == 200, response.text
+        assert reads == ['inputs']
         preview = body(response)['preview']
         assert preview['input']['min_spacing_mm'] == 10 and preview['input']['electrode_counts'] == [8, 16, 48]
         assert preview['counts'] == {'total': 12, 'invalid': 2, 'refused': 2, 'pending': 8, 'stored': 0}
@@ -218,16 +225,28 @@ def test_a_user_task_waits_for_at_most_one_sweep_run(site, serve_searches):
         assert tasks[user_id]['finished_at'] <= tasks[done['runs'][1]['receipt_id']]['finished_at']
 
 
-def test_a_changed_code_identity_fails_the_remaining_runs(site):
+@pytest.mark.parametrize('changed', ['module', 'unrelated'])
+def test_a_changed_code_identity_fails_the_remaining_runs(site, changed):
     root, workspace = site
     set_plan(root, {'8/30': 'hold'}, hold=0.5)
     with sweep_serving(root, workspace) as (app, client):
         id = create(client, sweep_body())['id']
         current_running(client, id)
-        # Batch 3: the code identity hashes the worker's modules (RADIUS_WORKER_CODE), so one of them changes.
-        write(root, 'src/compact_eeg/metrics.py', 'new code')
+        # The code identity is the radius worker's import closure (phase 4 plan, slice 5), so one of its modules
+        # changes; a file the worker does not import (another worker's module, a file beside the closure's in the
+        # package) is no change of the identity, and the sweep goes on.
+        files = worker_files.closure_paths('run_local_radius_compute')
+        assert files['compact_eeg.metrics'] == 'src/compact_eeg/metrics.py'
+        assert (root / files['compact_eeg.metrics']).is_file()
+        others = (worker_files.closure_paths()['compact_eeg.workflows.source_reception'], 'src/compact_eeg/b.py')
+        assert not set(others) & set(files.values())
+        for path in (files['compact_eeg.metrics'],) if changed == 'module' else others:
+            write(root, path, 'new code')
         done = wait_sweep(client, id)
         assert done['status'] == 'completed'
+        if changed == 'unrelated':
+            assert done['last_error'] is None and [run['status'] for run in done['runs']] == ['completed'] * 4
+            return
         assert done['last_error'] == {'code': 'identity_changed', 'message': sweeps.IDENTITY}
         assert [(run['status'], run['message']) for run in done['runs']] == [('completed', None)] + [
             ('failed', sweeps.IDENTITY)] * 3

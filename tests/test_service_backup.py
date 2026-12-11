@@ -410,16 +410,29 @@ def test_scientific_checkout_workers_and_scripts_must_match_the_selected_host_ve
 
 
 def test_release_scientific_inventory_covers_current_server_python_dependencies():
-    # Everything under src/ is scientific, which holds the workers (modules of eeglayoutlab.workers) and what they
-    # import; of the scripts, the two the service's lists and bundles still name.
-    from eeglayoutlab.jobs import bundle, design, editor, head_search, identity, radius, reception, runtime_digest
+    # Everything under src/ is scientific, which holds the workers (modules of eeglayoutlab.workers), what they
+    # import and the manifest that says so: the code of an identity is the import closure of its worker (phase 4
+    # plan, slice 5), every file of which is a module under src/. Of the scripts, the service names one, in a
+    # bundle; no identity names a script any more.
+    from eeglayoutlab.jobs import (bundle, design, editor, head_search, identity, launch, radius, reception,
+                                   runtime_digest)
+    from eeglayoutlab.workers import closure
 
-    named = {design.WORKER_SCRIPT, design.PERSONAL_WORKER_SCRIPT, editor.WORKER_SCRIPT, radius.WORKER_SCRIPT,
-             radius.HEAD_WORKER_SCRIPT, head_search.SHARED_WORKER_SCRIPT, reception.V1_SCRIPT, reception.V2_SCRIPT,
-             runtime_digest.SNAPSHOT_SCRIPT, runtime_digest.LEGACY_SCRIPT, bundle.HISTORY_SCRIPT,
-             *bundle.ENTRYPOINTS.values(), *identity.DESIGN_CODE_FILES, *reception.V2_CODE}
+    root = str(Path(__file__).resolve().parents[1])
+    workers = closure.recorded(Path(root) / launch.SOURCE)['workers']
+    started = {design.WORKER_SCRIPT, design.PERSONAL_WORKER_SCRIPT, editor.WORKER_SCRIPT, radius.WORKER_SCRIPT,
+               radius.HEAD_WORKER_SCRIPT, head_search.SHARED_WORKER_SCRIPT, reception.V1_SCRIPT, reception.V2_SCRIPT,
+               runtime_digest.SNAPSHOT_SCRIPT, runtime_digest.LEGACY_SCRIPT, bundle.HISTORY_SCRIPT}
+    hashed = set(identity.closure_files(root, *workers).values())
+    assert started <= {launch.worker(name) for name in workers} <= hashed and len(hashed) > 50
+    assert all(path.startswith('src/') and (Path(root) / path).is_file() for path in hashed)
+    assert (Path(root) / launch.WORKERS / closure.MANIFEST).is_file() and launch.WORKERS.startswith('src/')
+    named = {*started, *bundle.ENTRYPOINTS.values(), *hashed}
     scripts = {path for path in named if not path.startswith('src/')}
-    assert scripts == {'scripts/inspect_ernie_cortical_forward.py', 'scripts/run_area_budget_study.py'}
-    assert scripts == release.SCIENTIFIC_SCRIPTS
+    assert scripts == {'scripts/run_area_budget_study.py'}
+    # The release still checks the forward inspector script as scientific code; the design identity named it until
+    # the closures, and it is in none (no worker imports it).
+    assert scripts <= release.SCIENTIFIC_SCRIPTS
+    assert release.SCIENTIFIC_SCRIPTS - scripts == {'scripts/inspect_ernie_cortical_forward.py'}
     assert release.RUNTIME_INSPECTOR == 'eeglayoutlab.workers.inspect_reception_runtime'
     assert runtime_digest.LEGACY_SCRIPT == 'src/' + release.RUNTIME_INSPECTOR.replace('.', '/') + '.py'

@@ -46,3 +46,8 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# The manifest of the workers' import closures (phase 4 plan, slice 5): the one file of the packages that is not
+# Python, so setuptools carries it only when it is named here.
+[tool.setuptools.package-data]
+"eeglayoutlab.workers" = ["closures.json"]

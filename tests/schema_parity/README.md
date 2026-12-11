@@ -61,12 +61,13 @@ by the schema's own Python tests, and a recorded variant whose outcome it change
 
 Optimization batch 3 also departs from Node in four cache identity rules, not in any request format
 (`NODE_DEPARTURES` in `tests/service/key_parity_support.py`): the interpreter fingerprint enters keys on macOS too,
-the radius code identity hashes the worker's modules (`RADIUS_WORKER_CODE`, and `RADIUS_PRIOR_CODE` with a data
-prior) rather than every top-level `src/compact_eeg/*.py`, the design identity also hashes the six core modules its
-worker imports, and the electrode editor's `parent_digest` is the digest of the parent's layout rather than of the
-whole record. The tests that compare with Node run under Node's rules (the `node_identity_rules` fixture, listed in
-`NODE_COMPARISONS` in `tests/conftest.py`); Python-only tests pin the new rules, and `tests/test_code_closure.py`
-keeps each code list equal to its worker's imports.
+the radius code identity hashes what the radius worker imports rather than every top-level `src/compact_eeg/*.py`,
+the design identity also hashes the six core modules its worker imports, and the electrode editor's `parent_digest`
+is the digest of the parent's layout rather than of the whole record. Phase 4 adds two: the workers are modules
+(`workers-as-modules`), and an identity names its code in one member, the import closure of its worker by module
+name (`code-as-closure`). The tests that compare with Node run under Node's rules (the `node_identity_rules`
+fixture, listed in `NODE_COMPARISONS` in `tests/conftest.py`); Python-only tests pin the new rules, and
+`tests/test_worker_closure.py` keeps the manifest of the closures equal to the workers' imports.
 
 ## Running
 

@@ -21,7 +21,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import compact_eeg.local_radius_compute as lrc  # noqa: E402
+from compact_eeg import code_identity  # noqa: E402
 from compact_eeg.workflows import radius_search as rs  # noqa: E402
+import worker_files  # noqa: E402
 from compact_eeg.local_radius_compute import SEED, search_seed, validate_request  # noqa: E402
 
 WORKER_SEED = "seed_index must be one of 1..9 when provided; omit for seed 0"
@@ -68,21 +70,24 @@ class _Domain:
 def _computer(monkeypatch, root: Path):
     """A ``LocalRadiusComputer`` without its bank: the search picks bank points 0 to 7 and the localization of a
     layout depends on its noise stream (the reference's utility is 1 + (stream - SEED) / 10). ``calls`` lists each
-    localization as ``(layout_id, noise_seed)``."""
+    localization as ``(layout_id, noise_seed)``. ``root`` gets the manifest of the workers' closures and a stand-in
+    file for each module (``worker_files.code_tree``): the computer's code is its worker's closure under its root,
+    which ``compute`` reads again when it ends."""
+    worker_files.code_tree(root)
     monkeypatch.setattr(rs, "RadiusDomain", _Domain)
     monkeypatch.setattr(rs, "select_radius_center_combinations", lambda *args, **options: ([(0, 1)], {"method": "stub"}))
     winner = {"candidate_bank_indices": list(range(8)), "region_indices": [i % 2 for i in range(8)], "centers": [0, 1],
               "sensitivity_tail": .4}
     monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, **options: (dict(winner), {"evaluated": 1}))
     computer = object.__new__(lrc.LocalRadiusComputer)
-    computer.root = root
+    computer.root = computer.code_root = root
     computer.vertices = np.arange(30.).reshape(10, 3)
     computer.adjacency = computer.areas = computer.masks = computer.centers = None
     computer.bank_ids = np.arange(10)
     computer.candidate_xyz_mm = np.arange(30.).reshape(10, 3)
     computer.reference_xyz_mm = np.zeros((64, 3))
     computer.hb, computer.hc = np.zeros((64, 2)), np.zeros((10, 2))
-    computer.provenance = {"code_sha256": {}}
+    computer.provenance = {"code_sha256": code_identity.digests(root, computer.worker)}
     computer._baselines = {}
     computer.calls = []
 
@@ -137,6 +142,57 @@ def test_the_provenance_and_echo_name_the_seed_index(monkeypatch, tmp_path):
     keys = list(provenance)
     assert keys.index("seed_index") == keys.index("search_seed_excludes_electrode_count") + 1
     assert list(seeded["request"])[-1] == "seed_index" and seeded["request"]["seed_index"] == 2
+
+
+def test_a_data_prior_search_names_the_atlas_it_read(monkeypatch, tmp_path):
+    """A data prior weighs regions by the atlas: a data file, so not in ``code_sha256`` (the worker's closure by
+    module name), but named with its digest in ``input_sha256``, which the service compares with the key's."""
+    import hashlib
+
+    from compact_eeg.workflows import data_prior
+
+    computer = _computer(monkeypatch, tmp_path)
+    atlas = tmp_path / data_prior.ATLAS_PATH
+    atlas.parent.mkdir(parents=True)
+    atlas.write_bytes(b"an atlas")
+    assert data_prior.ATLAS_PATH == "webapp/public/models/ernie/source-roi.json"
+    assert "input_sha256" not in computer.compute(AL_AR)["provenance"]
+    prior = {"region_gain": [1.037, 2.829, 0.09946, 1.344, 0.4122, 1.072, 0.09946], "rho": 0.2, "length_mm": 20}
+    provenance = computer.compute({**AL_AR, "data_prior": prior})["provenance"]
+    assert provenance["input_sha256"] == {data_prior.ATLAS_PATH: hashlib.sha256(b"an atlas").hexdigest()}
+    assert provenance["code_sha256"] == code_identity.digests(tmp_path, computer.worker)
+    assert not any("/" in name for name in provenance["code_sha256"])
+    assert list(provenance)[-1] == "input_sha256" and provenance["data_prior"]["kind"] == "data_prior"
+
+
+def test_a_module_changed_while_the_search_ran_fails_the_computation(monkeypatch, tmp_path):
+    """The code a result names is the code that ran: ``compute`` hashes its worker's closure again when it ends, and
+    a module that changed meanwhile fails the computation; a file outside the closure does not."""
+    computer = _computer(monkeypatch, tmp_path)
+    files = worker_files.closure_paths(computer.worker)
+    assert computer.compute(AL_AR)["provenance"]["code_sha256"] == code_identity.digests(tmp_path, computer.worker)
+    search = rs.bounded_radius_search
+
+    def editing(path):
+        def run(*args, **options):
+            with open(tmp_path / path, "ab") as handle:
+                handle.write(b"\n# edited while the search ran\n")
+            return search(*args, **options)
+        return run
+
+    (tmp_path / "src/compact_eeg/unlisted.py").write_text("", encoding="utf-8")
+    monkeypatch.setattr(rs, "bounded_radius_search", editing("src/compact_eeg/unlisted.py"))
+    assert computer.compute(AL_AR)["status"] == "completed"
+    for module in ("compact_eeg.search.local_radius", f"eeglayoutlab.workers.{computer.worker}", "compact_eeg"):
+        monkeypatch.setattr(rs, "bounded_radius_search", editing(files[module]))
+        with pytest.raises(RuntimeError, match="Scientific source code changed during computation"):
+            computer.compute(AL_AR)
+        # The computer keeps the digests it started with: the next request fails too, until a new process.
+        monkeypatch.setattr(rs, "bounded_radius_search", search)
+        with pytest.raises(RuntimeError, match="Scientific source code changed during computation"):
+            computer.compute(AL_AR)
+        computer.provenance["code_sha256"] = code_identity.digests(tmp_path, computer.worker)
+        assert computer.compute(AL_AR)["status"] == "completed"
 
 
 # --- Batch 3: the run's time limit and the work budget -------------------------------------------------------------

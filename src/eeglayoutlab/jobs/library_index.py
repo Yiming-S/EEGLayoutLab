@@ -26,7 +26,6 @@ from pathlib import Path
 import sys
 from typing import Any, Optional
 
-from ..schemas import jsjson
 from . import nodefs, nodepath
 from .records import atomic_bytes
 

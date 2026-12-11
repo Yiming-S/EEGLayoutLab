@@ -6,6 +6,13 @@ module enters the context identity only for requests that use it').
 Each Node test builds `new DesignEvaluationService({root, python: 'python3'})`; here that is
 `runtime_config(root, 'python3').native_python` with one InputIntegrity, so memos persist across file changes as in
 the Node service.
+
+The code is the service's own rule since slice 5 of the phase 4 plan: the member ``code``, ``{module name: sha256}``
+over the import closure of the design worker, and no code file among the rows of ``digests``. The closure is the
+whole static one, so the modules of a data prior and of a robustness protocol are code of every request; what a
+prior still adds to the rows is its atlas, and a protocol adds nothing. The Node host's rule (code files among the
+rows, the prior's and the protocol's only for requests that use them) is ``key_parity_support.NodeCodeRules``, which
+the comparisons with its recorded answers run under.
 """
 from __future__ import annotations
 
@@ -16,12 +23,16 @@ from types import SimpleNamespace
 import pytest
 
 from eeglayoutlab.jobs import nodefs
-from eeglayoutlab.jobs.identity import DATA_PRIOR_FILES, IdentityError, design_context
+from eeglayoutlab.jobs.identity import ATLAS_FILE, MANIFEST_ERROR, IdentityError, closure_files, design_context
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 
+import worker_files
+
 from .key_parity_support import design_root, digest
+
+WORKER = 'design_evaluation'
 
 DESIGN = {
     'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm', 'name': 'test',
@@ -147,37 +158,152 @@ def test_source_scalp_and_manifest_bytes_all_invalidate_the_context_identity(tmp
         service.context(REQUEST)
 
 
-def test_prior_files_enter_the_identity_only_with_a_prior(tmp_path):
-    # check-data-prior.mjs:98. Its last part (the radius queue adds the same files to its code identity) is the
-    # radius identity, ported with it in slice 3.
+def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
+    """Phase 4, slice 5: ``code`` is ``{module name: sha256}`` over the import closure the root's manifest records
+    for the design worker, sorted by name, each the digest of the module's file under ``R/src``; no code file is
+    among the rows of ``digests``. One byte of any module of the closure is another key; a module of another
+    worker's closure alone, or a file of ``src`` that no closure names, is not."""
+    root = Path(design_root(tmp_path))
+    service = Service(str(root))
+    first = service.context(REQUEST)
+    files = worker_files.closure_paths(WORKER)
+    assert closure_files(str(root), WORKER) == files
+    code = first.identity['code']
+    assert list(code) == list(files) == sorted(files) and len(files) > 20
+    assert all(code[module] == digest((root / path).read_text(encoding='utf-8')) for module, path in files.items())
+    assert files['eeglayoutlab.workers.design_evaluation'] == 'src/eeglayoutlab/workers/design_evaluation.py'
+    assert files['compact_eeg'] == 'src/compact_eeg/__init__.py'  # a package is its __init__.py
+    assert code['compact_eeg.metrics'] == digest('# compact_eeg.metrics\n')
+    # The rows are data: no file of the code tree, and none of the closure's.
+    rows = list(first.identity['digests'])
+    assert not any(str(row).startswith(('src/', 'scripts/')) or str(row).endswith('.py') for row in rows)
+    assert not set(rows) & set(files.values())
+    assert rows == [
+        'results/v2/current_multiregion_bank.json', 'results/v2/bank/runs/r/batches/b/bank.npz', 'data/candidates.npz',
+        'data/report.json', 'results/v2/current_surface_admissibility.json', 'data/admission.npz',
+        'configs/ernie_fem_point_pilot.json', 'data/head.msh', 'data/scalp/mapping.npy',
+        'results/v2/bank/runs/r/run_manifest.json', 'data/sources.npz', 'data/scalp/external_scalp_vertices_m.npy',
+        'data/scalp/external_scalp_triangles.npy']
+    # Every module of the closure, whatever a request uses of it.
+    previous = first.key
+    for module, path in files.items():
+        _write(root, path, f'changed {module}')
+        current = service.context(REQUEST)
+        assert current.key != previous, module
+        assert current.identity['code'][module] == digest(f'changed {module}')
+        assert current.identity['digests'] == first.identity['digests']
+        previous = current.key
+    # What only other workers import, and what no worker does, is not this calculation's code.
+    others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
+    assert {'compact_eeg.workflows.electrode_editor', 'compact_eeg.workflows.source_reception',
+            'compact_eeg.workflows.personal_head', 'compact_eeg.local_radius_compute'} <= set(others)
+    for path in (*others.values(), 'src/compact_eeg/unlisted.py', 'src/compact_eeg/workflows/unlisted.py',
+                 'scripts/design_evaluation.py', 'scripts/inspect_ernie_cortical_forward.py'):
+        _write(root, path, 'changed')
+        assert service.context(REQUEST).key == previous, path
+
+
+def test_a_missing_module_fails_like_a_missing_input_and_a_missing_manifest_with_its_own_message(tmp_path):
+    root = Path(design_root(tmp_path))
+    files = worker_files.closure_paths(WORKER)
+    assert Service(str(root)).context(REQUEST)
+    (root / files['compact_eeg.noise_models']).unlink()
+    with pytest.raises(FileNotFoundError):
+        Service(str(root)).context(REQUEST)
+    (root / files['compact_eeg.noise_models']).mkdir()
+    with pytest.raises(IsADirectoryError):
+        Service(str(root)).context(REQUEST)
+    (root / files['compact_eeg.noise_models']).rmdir()
+    _write(root, files['compact_eeg.noise_models'], 'back')
+    assert Service(str(root)).context(REQUEST)
+    # A module linked out of the root is refused as any input is.
+    outside = tmp_path / 'outside.py'
+    outside.write_text('outside', encoding='utf-8')
+    (root / files['compact_eeg.metrics']).unlink()
+    (root / files['compact_eeg.metrics']).symlink_to(outside)
+    with pytest.raises(IdentityError, match='^输入文件超出本项目$'):
+        Service(str(root)).context(REQUEST)
+    (root / files['compact_eeg.metrics']).unlink()
+    _write(root, files['compact_eeg.metrics'], 'back')
+    # The manifest of closures: missing, not a manifest, or without the worker.
+    manifest = root / 'src/eeglayoutlab/workers/closures.json'
+    recorded = manifest.read_text(encoding='utf-8')
+    for text in (None, 'not json', '{"schema": "another/1", "workers": {}}',
+                 '{"schema": "eeglayoutlab-worker-closures/1", "workers": {}}',
+                 '{"schema": "eeglayoutlab-worker-closures/1", "workers": {"design_evaluation": "compact_eeg"}}'):
+        if text is None:
+            manifest.unlink()
+        else:
+            manifest.write_text(text, encoding='utf-8')
+        with pytest.raises(IdentityError) as refused:
+            Service(str(root)).context(REQUEST)
+        assert str(refused.value) == MANIFEST_ERROR, text
+    manifest.write_text(recorded, encoding='utf-8')
+    assert Service(str(root)).context(REQUEST)
+    # A root of before the slice (no manifest, no closure) forms no identity.
+    with pytest.raises(IdentityError) as refused:
+        Service(design_root(tmp_path / 'bare', worker_code=False)).context(REQUEST)
+    assert str(refused.value) == MANIFEST_ERROR
+
+
+def test_a_prior_adds_its_atlas_to_the_rows_and_its_modules_are_code_of_every_request(tmp_path):
+    """check-data-prior.mjs:98 under the closure rule: the prior's modules are in the design worker's closure, so
+    they are code of every request (the plan's decision 1: no gate for a request option); the atlas the prior weighs
+    regions by is the one row a prior adds, the last. Its last part (the radius queue's identity) is
+    test_radius.py's."""
     root = Path(design_root(tmp_path))
     service = Service(str(root))
     plain, with_prior = service.context(REQUEST), service.context({**REQUEST, 'data_prior': PRIOR})
-    for path in DATA_PRIOR_FILES:
-        assert path not in plain.identity['digests']
-        assert path in with_prior.identity['digests']
-    assert list(with_prior.identity['digests'])[-len(DATA_PRIOR_FILES):] == list(DATA_PRIOR_FILES)
-    _write(root, 'src/compact_eeg/workflows/data_prior.py', 'changed')
+    assert ATLAS_FILE == 'webapp/public/models/ernie/source-roi.json'
+    assert ATLAS_FILE not in plain.identity['digests']
+    assert list(with_prior.identity['digests']) == [*plain.identity['digests'], ATLAS_FILE]
+    assert with_prior.identity['digests'][ATLAS_FILE] == digest('atlas')
+    modules = ('compact_eeg.workflows.data_prior', 'compact_eeg.workflows.eeg_recording')
+    files = worker_files.closure_paths(WORKER)
+    assert set(modules) <= set(plain.identity['code']) and plain.identity['code'] == with_prior.identity['code']
+    assert not {files[module] for module in modules} & set(with_prior.identity['digests'])
+    # The atlas: the key of a request with a prior only.
+    _write(root, ATLAS_FILE, 'changed')
     assert service.context(REQUEST).key == plain.key
-    assert service.context({**REQUEST, 'data_prior': PRIOR}).key != with_prior.key
+    changed = service.context({**REQUEST, 'data_prior': PRIOR})
+    assert changed.key != with_prior.key and changed.identity['digests'][ATLAS_FILE] == digest('changed')
+    # A module of the prior: every key.
+    for module in modules:
+        before = service.context(REQUEST).key, service.context({**REQUEST, 'data_prior': PRIOR}).key
+        _write(root, files[module], f'changed {module}')
+        after = service.context(REQUEST).key, service.context({**REQUEST, 'data_prior': PRIOR}).key
+        assert after[0] != before[0] and after[1] != before[1], module
+    # A request without a prior does not read the atlas; one with a prior fails without it as a missing input does.
+    (root / ATLAS_FILE).unlink()
+    assert service.context(REQUEST)
+    with pytest.raises(FileNotFoundError):
+        service.context({**REQUEST, 'data_prior': PRIOR})
 
 
-def test_robustness_module_enters_the_identity_only_for_robustness_requests(tmp_path):
-    # check-design-robustness.mjs:80
+def test_the_robustness_module_is_code_of_every_request_and_a_protocol_adds_no_row(tmp_path):
+    """check-design-robustness.mjs:80 under the closure rule: the robustness module is in the design worker's
+    closure, so it is code of every request, and a request with a protocol has the rows and the code of one
+    without (its key differs by the request alone)."""
     root = Path(design_root(tmp_path))
     service = Service(str(root))
     plain, robust = service.context(REQUEST), service.context(ROBUST_REQUEST)
-    assert 'src/compact_eeg/workflows/design_robustness.py' not in plain.identity['digests']
-    assert 'src/compact_eeg/workflows/design_robustness.py' in robust.identity['digests']
-    _write(root, 'src/compact_eeg/workflows/design_robustness.py', 'changed')
-    assert service.context(REQUEST).key == plain.key
+    module = 'compact_eeg.workflows.design_robustness'
+    path = worker_files.closure_paths(WORKER)[module]
+    assert path == 'src/compact_eeg/workflows/design_robustness.py'
+    assert path not in plain.identity['digests'] and path not in robust.identity['digests']
+    assert module in plain.identity['code']
+    assert jsjson.stringify(robust.identity) == jsjson.stringify(plain.identity) and robust.key != plain.key
+    _write(root, path, 'changed')
+    assert service.context(REQUEST).key != plain.key
     assert service.context(ROBUST_REQUEST).key != robust.key
+    assert service.context(ROBUST_REQUEST).identity['code'][module] == digest('changed')
 
 
 def test_identity_members_and_key_formula(tmp_path):
     service = Service(design_root(tmp_path))
     context = service.context(REQUEST)
-    assert list(context.identity)[:4] == ['schema', 'digests', 'python', 'threads']
+    assert list(context.identity)[:5] == ['schema', 'code', 'digests', 'python', 'threads']
+    assert list(context.identity)[5:] in ([], ['runtime'])
     assert context.identity['schema'] == 'design-evaluation-cache/1' and context.identity['python'] == 'python3'
     assert context.identity['threads'] == 1
     assert context.key == jsjson.sha256_hex({'request': REQUEST, 'identity': context.identity})

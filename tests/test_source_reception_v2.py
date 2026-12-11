@@ -15,6 +15,7 @@ from unittest.mock import patch
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
+from compact_eeg import code_identity
 from compact_eeg.workflows import source_reception_v2 as sr
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -320,25 +321,40 @@ class SourceReceptionV2Tests(unittest.TestCase):
             return {**inputs(), "dictionary_count": 4096}, {"forward_mode": "exact_bank"}
         provider.load_reception_forward = load
         record = {"id": "2" * 64, "status": "completed", "dataset_id": "cache", "layout": {}}
-        with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}), patch.object(sr.legacy, "sha256_file", lambda path: "0" * 64):
+        with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}):
             _, _, _, provenance = sr.load_inputs(ROOT, {"request": request(), "record": record}, lambda **event: events.append(event))
         self.assertEqual(calls, [(ROOT, record["id"], True)])
         self.assertEqual(events[0]["stage"], "forward")
         self.assertAlmostEqual(events[0]["progress"], .13)
         self.assertEqual(provenance["thread_limit"], 1)
+        # The code of a v2 result (phase 4 plan, slice 5): the import closure of its worker under the root, by
+        # module name, read from the root's manifest; the workflow keeps no list of its files.
+        code = code_identity.digests(ROOT, "run_source_reception_v2")
+        self.assertEqual(provenance["code_sha256"], code)
+        self.assertEqual(list(provenance["code_sha256"]), list(code_identity.modules(ROOT, "run_source_reception_v2")))
+        self.assertLessEqual({"compact_eeg.workflows.source_reception", "compact_eeg.workflows.source_reception_v2",
+                              "compact_eeg.workflows.source_roi", "compact_eeg.workflows.reception_forward_provider",
+                              "compact_eeg.workflows.paths", "compact_eeg.workflows",
+                              "eeglayoutlab.workers.run_source_reception_v2"}, set(code))
+        self.assertFalse(hasattr(sr, "DEPENDENCY_PATHS"))
 
     def test_cross_region_load_accepts_bank_and_native_records_with_updated_provenance(self):
         provider = types.ModuleType("reception_forward_provider")
         calls = []
         def load(root, record, *, progress, allow_native):
             calls.append((record["dataset_id"], allow_native))
-            return {**inputs(), "dictionary_count": 4096}, {"forward_mode": "test-provider"}
+            return {**inputs(), "dictionary_count": 4096}, {"forward_mode": "test-provider",
+                                                            "code_sha256": {"forward.code": "f" * 64}}
         provider.load_reception_forward = load
+        code = code_identity.digests(ROOT, "run_source_reception_v2")
         for dataset in ("cache", "strict_area", "historical_area", "design_evaluation"):
             record = {"id": "2" * 64, "status": "completed", "dataset_id": dataset, "layout": {}}
-            with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}), patch.object(sr.legacy, "sha256_file", lambda path: "0" * 64):
+            with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}):
                 req, _, _, provenance = sr.load_inputs(ROOT, {"request": cross_request(["temporal_right", "frontal"]), "record": record})
             self.assertEqual(req["brain_regions"], ["frontal", "temporal_right"])
+            # The code rows of the forward field stay, and the worker's closure follows them.
+            self.assertEqual(provenance["code_sha256"], {"forward.code": "f" * 64, **code})
+            self.assertEqual(list(provenance["code_sha256"]), ["forward.code", *code])
             self.assertEqual(provenance["algorithm_version"], sr.ALGORITHM_VERSION)
             self.assertFalse(provenance["physiological_artifact_forward_model"])
             self.assertFalse(provenance["independent_head_validation"])

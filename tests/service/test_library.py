@@ -29,8 +29,8 @@ from schema_parity_support import require
 require('pydantic')
 
 from eeglayoutlab.jobs.annotations import AnnotationError, ElectrodeAnnotations  # noqa: E402
-from eeglayoutlab.jobs.identity import IdentityError  # noqa: E402
-from eeglayoutlab.jobs.integrity import InputIntegrity  # noqa: E402
+from eeglayoutlab.jobs.identity import MANIFEST_ERROR, RADIUS_INPUTS, IdentityError  # noqa: E402
+from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER, InputIntegrity  # noqa: E402
 from eeglayoutlab.jobs.library import (  # noqa: E402
     DATASETS, INPUT_WARNING, Library, LibraryError, area_records, validate_saved_record,
 )
@@ -38,6 +38,7 @@ from eeglayoutlab.jobs.radius import RadiusCache, RadiusJob, RadiusJobs, normali
 from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 from eeglayoutlab.schemas.layout_key import layout_key  # noqa: E402
+import worker_files  # noqa: E402
 
 from .key_parity_support import needs_node  # noqa: E402
 from .library_support import (  # noqa: E402
@@ -254,17 +255,56 @@ def test_records_reload_when_their_file_changes(tmp_path):
     assert library.list()['records'] == [] and library.get(key) is None
 
 
-def test_a_root_without_radius_code_fails_like_node(tmp_path):
-    """Node reads the code identity on every refresh; without ``src/compact_eeg`` the listing rejects."""
+def test_a_root_without_the_radius_code_fails_the_listing(tmp_path):
+    """The code identity is read on every refresh, as Node's was: the listing rejects on a root without the manifest
+    of the workers' closures (with the manifest's message) and on one where a module of the radius worker's closure
+    is missing (``ENOENT``, as Node's rejected without ``src/compact_eeg``). A module of another worker's closure
+    alone is not read. Since slice 5 of the phase 4 plan the search configuration and the two pointers are no code
+    file but inputs of every radius identity; the listing reads them once, after the code, and rejects without one
+    as it did when they were among the code (``ENOENT``), so a stored record is never dropped for a missing
+    pointer."""
     root = tmp_path / 'empty'
     root.mkdir()
     library = Library(str(root), runtime_config(str(root)))
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(IdentityError) as refused:
         library.list()
+    assert str(refused.value) == MANIFEST_ERROR
     code_tree(root)
-    with pytest.raises(FileNotFoundError):
-        library.list()  # the bank pointer is a code file
+    files = worker_files.closure_paths('run_local_radius_compute')
+    for module in ('eeglayoutlab.workers.run_local_radius_compute', 'compact_eeg.local_radius_compute', 'compact_eeg',
+                   'compact_eeg.workflows.data_prior'):
+        kept = (root / files[module]).read_bytes()
+        (root / files[module]).unlink()
+        with pytest.raises(FileNotFoundError) as missing:
+            library.list()
+        # A package without its __init__.py is looked for as a plain module.
+        assert os.fsdecode(missing.value.filename).endswith(
+            '/src/compact_eeg.py' if module == 'compact_eeg' else '/' + files[module]), module
+        (root / files[module]).write_bytes(kept)
+    others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
+    assert 'compact_eeg.workflows.electrode_editor' in others
+    for path in others.values():
+        (root / path).unlink()
+    assert RADIUS_INPUTS == ('configs/single_head_optimization.json', BANK_POINTER, ADMISSION_POINTER)
+    assert (root / RADIUS_INPUTS[0]).is_file() and not (root / BANK_POINTER).exists()
+    # No pointer yet: the code identity does not read them, the listing and an identity do.
+    assert list(library.radius.get_identity()) == list(files)
+    for call in (library.list, lambda: library.radius.identity_for(REQUEST)):
+        with pytest.raises(FileNotFoundError) as missing:
+            call()
+        assert os.fsdecode(missing.value.filename).endswith('/' + BANK_POINTER)
     forward_inputs(root)
+    identity, _ = library.radius.identity_for(REQUEST)
+    assert list(identity['inputs']) == list(RADIUS_INPUTS) and list(identity['code']) == list(files)
+    assert library.radius.get_inputs() == identity['inputs']
+    for path in RADIUS_INPUTS:
+        kept = (root / path).read_bytes()
+        (root / path).unlink()
+        for call in (library.list, lambda: library.radius.identity_for(REQUEST)):
+            with pytest.raises(FileNotFoundError) as missing:
+                call()
+            assert os.fsdecode(missing.value.filename).endswith('/' + path)
+        (root / path).write_bytes(kept)
     listed = library.list()
     assert listed['records'] == []
     assert listed['warnings'] == [f"{dataset['label']}：数据未提供" for dataset in reversed(DATASETS[2:])]

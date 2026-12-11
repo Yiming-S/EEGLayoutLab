@@ -11,11 +11,12 @@ time limit cut it). Like the real worker it splits a top-level ``time_limit_seco
 off the payload before it reads the request. Each process appends its spawn and each payload it answers (as received),
 with its pid, to ``R/sweep-worker.log``; ``rss`` is the peak it reports (``rss_step`` more per request).
 
-``sweep_root`` builds the root (the radius code tree, the stand-in, the forward inputs), ``set_plan`` changes the
-behaviours, ``release`` opens a gate, ``worker_log`` reads the log, ``capacity_table`` writes a synthetic capacity table
-(every site ``(lower, upper)`` at 30 and 35 mm) that names the root's pointers, and ``sweep_serving`` starts the
-application with its lifespan, as ``compute_support.serving`` does, with options for the sweep service and the radius
-search.
+``sweep_root`` builds the root (the radius code tree with the workers' closures, the stand-in as the radius worker's
+module, the forward inputs; its results carry the root's code identity as ``provenance.code_sha256``), ``set_plan``
+changes the behaviours, ``release`` opens a gate, ``worker_log`` reads the log, ``capacity_table`` writes a synthetic
+capacity table (every site ``(lower, upper)`` at 30 and 35 mm) that names the root's pointers, and ``sweep_serving``
+starts the application with its lifespan, as ``compute_support.serving`` does, with options for the sweep service and
+the radius search.
 """
 from __future__ import annotations
 
@@ -34,6 +35,8 @@ from eeglayoutlab.jobs import radius as radius_module
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.app import Service, create_app
+
+import worker_files
 
 from .library_support import code_tree, forward_inputs, write
 from .service_support import loopback_client, service_config
@@ -149,8 +152,11 @@ else:
 def sweep_root(root: Path, plan: Optional[dict] = None, **config: Any) -> dict:
     """The root: the radius code, the stand-in worker and the forward inputs; returns the results' provenance."""
     code_tree(root)
-    write(root, radius_module.WORKER_SCRIPT, SWEEP_WORKER)
-    # The code identity in force when the root is built: Node's under the frozen Node rules (jobs.radius).
+    # The stand-in is the radius worker's module of the root (a script under the frozen Node rules): read now.
+    worker_files.plant(root, radius_module.WORKER_SCRIPT, SWEEP_WORKER)
+    # The code identity in force when the root is built, with the stand-in's bytes: under the service's own rules
+    # ``{module name: sha256}`` over the radius worker's closure, which is what a worker reports; Node's file paths
+    # under the frozen Node rules (jobs.radius).
     provenance = {**forward_inputs(root), 'code_sha256': radius_module.code_identity(str(root))}
     write(root, CONFIG, {'provenance': provenance, 'plan': plan or {}, **config})
     return provenance

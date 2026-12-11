@@ -168,13 +168,15 @@ export function libraryDepartures(difference, pythonRows) {
  * on purpose (tests/service/key_parity_support.py, NODE_DEPARTURES): the runtime fingerprint enters on macOS too, the
  * radius code identity hashes the radius worker's modules, the design identity hashes four more modules its worker
  * imports, and an electrode edit's parent digest is that of the parent's layout. Since phase 4 a fifth: every worker
- * is a module of eeglayoutlab.workers, hashed under that path where Node hashes its script. So the keys of a radius
+ * is a module of eeglayoutlab.workers, hashed as that module where Node hashes its script. And a sixth: an identity
+ * names its code in one member, `code`, by module name over the import closure of the worker that computes, and its
+ * other rows are data, where Node's identities hold code files among their rows. So the keys of a radius
  * search, a coordinate evaluation, an electrode edit and a signal-reception request of either version differ on the
  * two hosts, on every platform. The Python tests compare such keys under Node's rules (the node_identity_rules
  * seam); live, a lookup of such a kind is checked by `identityOutcome`.
  */
 export const IDENTITY_DEPARTURES = ['runtime-on-macos', 'radius-code-closure', 'design-worker-code', 'editor-parent-digest',
-  'workers-as-modules'];
+  'workers-as-modules', 'code-as-closure'];
 export const identityDeparts = kind => kind === 'local-compute' || kind === 'design-evaluation' || kind === 'electrode-editor'
   || kind === 'source-reception';
 

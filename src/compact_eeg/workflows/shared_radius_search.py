@@ -7,7 +7,6 @@ import time
 import numpy as np
 
 from .. import code_identity, noise_models
-from ..artifacts import sha256_file
 from ..layout_search_metrics import ExchangeScores, LayoutSearchMetrics
 from ..local_radius_compute import (
     SEARCH_BUDGET, SEED, JointSpacing, RadiusDomain, bounded_radius_search,

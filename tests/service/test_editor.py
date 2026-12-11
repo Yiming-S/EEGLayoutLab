@@ -2,7 +2,7 @@
 
 Ports check-electrode-editor.mjs's result-schema test (:48) and its service test (:68, driven through ``FakeChild``
 as Node drives its fake children, with the same context stub). Then what Python adds: the context on synthetic
-editor roots (each refusal in Node's order, the B17 identity, the parent's digest, the worker input), the view's
+editor roots (each refusal in Node's order, the identity, the parent's digest, the worker input), the view's
 parent digest for every kind of job, the catalogs, the factory, shared capacity with the coordinate evaluation and a
 real worker process; and the byte parity of every record the run path writes with Node's own
 ``ElectrodeEditorService`` (``parity/editor_run.mjs``) on editor roots, where the library, the design context and
@@ -11,6 +11,10 @@ the digests are the real ones on both sides.
 Since optimization batch 3 the parent digest is the digest of the parent's layout (``parent_layout_digest``), not of
 the whole library record as in Node; the parity tests run under Node's formula (``node_identity_rules``,
 tests/conftest.py), the others under Python's.
+
+Since slice 5 of the phase 4 plan the code of an edit is the import closure of the editor's worker, in the member
+``code`` of its identity, where Node's identity (B17) appended the digests of the worker script and of the workflow
+file (``editor_sha256``, ``editor_implementation_sha256``); the parity tests run under Node's rule there too.
 """
 from __future__ import annotations
 
@@ -36,12 +40,13 @@ from eeglayoutlab.jobs.editor_records import (  # noqa: E402
     PARENT_LAYOUT_MEMBERS, PARENT_LAYOUT_SCHEMA, PARENT_PROVENANCE_MEMBERS, EditorResultError, parent_layout,
     parent_layout_digest, parents as editor_parents, records as editor_records, validate_editor_result,
 )
-from eeglayoutlab.jobs.identity import design_context, request_key  # noqa: E402
+from eeglayoutlab.jobs.identity import MANIFEST_ERROR, IdentityError, design_context, request_key  # noqa: E402
 from eeglayoutlab.jobs.integrity import InputIntegrity  # noqa: E402
 from eeglayoutlab.jobs.library import Library  # noqa: E402
 from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
 from eeglayoutlab.jobs.slot import ExecutionSlot, InstallationLock  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
+import worker_files  # noqa: E402
 
 from .design_support import REQUEST as DESIGN_REQUEST, Fixture, baseline_result, done, record_tree  # noqa: E402
 from .editor_support import (  # noqa: E402
@@ -199,22 +204,42 @@ def test_the_context_refuses_each_parent_in_nodes_order(base):
 
 
 def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors_code(base):
-    """B17: the design context's identity with ``schema`` overwritten in its first position and the parent's digest
-    and the editor's digests appended; the key is ``sha256({request, identity})``; the worker reads the request and
-    the parent's full library record."""
+    """The design context's identity with ``schema`` overwritten in its first position, ``code`` overwritten in its
+    own by the import closure of the editor's worker, and the parent's digest appended; the key is
+    ``sha256({request, identity})``; the worker reads the request and the parent's full library record. The two
+    members Node's identity appended for the editor's code (B17: ``editor_sha256``, the worker script, and
+    ``editor_implementation_sha256``, the workflow file) are gone: both files are modules of that closure."""
+    from eeglayoutlab.jobs import editor as editor_module  # the worker's file is read when it is used
+
     service = _service(base)
     ids = base['ids']
     parent = parent_records(base['root'], ids, 'python3')['cache']
     request = evaluate(ids['cache'], parent_layout_digest(parent))
     context = _context(service, request)
     design = design_context(service.root, service.python, InputIntegrity(service.root), request)
+    files = worker_files.closure_paths('electrode_editor')
+    design_files = worker_files.closure_paths('design_evaluation')
+    code = {module: digest((Path(base['tree']) / path).read_text(encoding='utf-8')) for module, path in files.items()}
     assert list(context) == ['identity', 'admission', 'key', 'parent', 'parent_digest']
-    assert list(context['identity']) == [*design.identity, 'parent_digest', 'editor_sha256',
-                                         'editor_implementation_sha256']
-    assert context['identity'] == {**design.identity, 'schema': EDITOR_CACHE_SCHEMA,
-                                   'parent_digest': parent_layout_digest(parent),
-                                   'editor_sha256': digest('editor worker'),
-                                   'editor_implementation_sha256': {EDITOR_CODE: digest('editor code')}}
+    assert list(context['identity']) == [*design.identity, 'parent_digest']
+    assert list(context['identity'])[:3] == ['schema', 'code', 'digests']
+    assert context['identity'] == {**design.identity, 'schema': EDITOR_CACHE_SCHEMA, 'code': code,
+                                   'parent_digest': parent_layout_digest(parent)}
+    assert not {'editor_sha256', 'editor_implementation_sha256'} & set(context['identity'])
+    # The code: the editor worker's closure by module name, sorted. It holds what Node's two members named (the
+    # worker, where the service has it, and the workflow file) and the design worker's modules but its entry.
+    assert list(context['identity']['code']) == list(files) == sorted(files)
+    assert files['eeglayoutlab.workers.electrode_editor'] == editor_module.WORKER_SCRIPT == service.script_name
+    assert files['compact_eeg.workflows.electrode_editor'] == EDITOR_CODE
+    assert context['identity']['code']['eeglayoutlab.workers.electrode_editor'] == digest('editor worker')
+    assert context['identity']['code']['compact_eeg.workflows.electrode_editor'] == digest('editor code')
+    assert list(design.identity['code']) == list(design_files)
+    assert set(files) - set(design_files) == {'eeglayoutlab.workers.electrode_editor',
+                                              'compact_eeg.workflows.electrode_editor'}
+    assert set(design_files) - set(files) == {'eeglayoutlab.workers.design_evaluation'}
+    # The rows are the design identity's, none of them a file of the editor's code.
+    assert context['identity']['digests'] == design.identity['digests']
+    assert not set(files.values()) & set(context['identity']['digests'])
     assert context['admission'] == design.admission
     assert (context['parent'], context['parent_digest']) == (parent, request['parent_digest'])
     assert context['key'] == request_key(request, context['identity'])
@@ -226,6 +251,70 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
     # The strict-area parent's geometry is its report's.
     strict = _context(service, prepare(ids['strict']))
     assert strict['parent']['provenance']['file'] == REPORT and 'geometry_sha256' not in strict['parent']['provenance']
+
+
+def test_one_byte_of_the_editors_closure_is_another_key_and_a_missing_module_fails_like_a_missing_input(tmp_path):
+    """The files Node's identity named apart (the worker and the workflow file) and every other module of the
+    editor worker's closure reach an edit's key; the design worker's entry, which the editor never imports, reaches
+    the coordinate evaluation's alone. A module of the closure that is missing or a directory fails the context as a
+    missing input does, and a root without the manifest of closures with the manifest's message; a parent that is
+    no parent is still refused first."""
+    from eeglayoutlab.jobs import editor as editor_module  # the worker's file is read when it is used
+
+    built = editor_root(tmp_path / 'root')
+    tree, ids = Path(built['tree']), built['ids']
+    files = worker_files.closure_paths('electrode_editor')
+    worker = editor_module.WORKER_SCRIPT
+    assert worker == files['eeglayoutlab.workers.electrode_editor']
+    request = prepare(ids['cache'])
+
+    def keys() -> tuple[str, str]:
+        service = _service(built)
+        design = design_context(service.root, service.python, InputIntegrity(service.root), DESIGN_REQUEST)
+        return _context(service, request)['key'], design.key
+
+    before = keys()
+    for path, edit, evaluation in (
+            (worker, True, False), (EDITOR_CODE, True, False),
+            (files['compact_eeg.workflows.design_evaluation'], True, True), (files['compact_eeg.metrics'], True, True),
+            (files['compact_eeg'], True, True),
+            (worker_files.closure_paths('design_evaluation')['eeglayoutlab.workers.design_evaluation'], False, True),
+            ('src/compact_eeg/workflows/source_reception.py', False, False),
+            ('src/compact_eeg/workflows/unlisted.py', False, False), ('scripts/electrode_editor.py', False, False)):
+        (tree / path).parent.mkdir(parents=True, exist_ok=True)
+        with open(tree / path, 'a', encoding='utf-8') as handle:
+            handle.write('# one more line\n')
+        after = keys()
+        assert (after[0] != before[0], after[1] != before[1]) == (edit, evaluation), path
+        before = after
+    for module in files:  # every module of the closure
+        with open(tree / files[module], 'a', encoding='utf-8') as handle:
+            handle.write('# another\n')
+        after = keys()
+        assert after[0] != before[0], module
+        before = after
+    # A missing module, or a directory in its place (Node's roots: no script, no code, the code a directory).
+    for path in (worker, EDITOR_CODE):
+        kept = (tree / path).read_bytes()
+        (tree / path).unlink()
+        with pytest.raises(FileNotFoundError):
+            _context(_service(built), request)
+        with pytest.raises(EditorContextError, match=f'^{NOT_A_PARENT}$'):
+            _context(_service(built), prepare(ids['missing']))
+        (tree / path).mkdir()
+        with pytest.raises(IsADirectoryError):
+            _context(_service(built), request)
+        (tree / path).rmdir()
+        (tree / path).write_bytes(kept)
+    assert keys() == before
+    manifest = tree / 'src/eeglayoutlab/workers/closures.json'
+    recorded = manifest.read_text(encoding='utf-8')
+    manifest.write_text(recorded.replace('"electrode_editor"', '"another_editor"'), encoding='utf-8')
+    with pytest.raises(IdentityError) as refused:
+        _context(_service(built), request)
+    assert str(refused.value) == MANIFEST_ERROR
+    manifest.write_text(recorded, encoding='utf-8')
+    assert keys() == before
 
 
 # The projection of a radius parent at 10 mm (not a fixture record: it pins the serialization itself).

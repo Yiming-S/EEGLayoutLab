@@ -5,9 +5,15 @@
 - The reading follows every import statement of this project's packages, at module level or in a function,
   absolute or relative, and adds the packages above each module; it ignores other distributions and names that are
   not modules.
-- No closure holds a module of the service; every closure holds its worker and the two packages above it.
+- No closure holds a module of the service: of ``eeglayoutlab`` only the package's own file and its workers, which
+  is all the installed root holds of it. Every closure holds its worker and the two packages above it.
+- What the reading cannot follow is refused: a star import of this project, an import by a computed name, and a
+  source directory without one of the project's packages.
 - Importing a worker in a fresh process loads no module of this project that its closure lacks.
 - ``digests`` gives ``{module: sha256}`` of the recorded closure, and one byte of a module changes it.
+- The service (``jobs.identity.code_digests``, for a key) and the workers (``compact_eeg.code_identity.digests``, for a
+  result's provenance) read the same manifest and hash the same files: for every worker the same names in the same
+  order with the same digests, and a root without a manifest, or whose manifest lacks the worker, fails on both sides.
 """
 from __future__ import annotations
 
@@ -49,6 +55,10 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
         assert {'eeglayoutlab', 'eeglayoutlab.workers', f'eeglayoutlab.workers.{worker}'} <= set(modules), worker
         assert not [name for name in modules if name.startswith(SERVICE)], worker
         assert all(name.split('.')[0] in closure.PACKAGES for name in modules), worker
+        # The installed root holds compact_eeg, eeglayoutlab/__init__.py and eeglayoutlab/workers, nothing else of
+        # the service's package (packaging/conda-forge/eeglayoutlab/build.sh): a worker can import nothing else.
+        assert not [name for name in modules if name.startswith('eeglayoutlab.')
+                    and name != 'eeglayoutlab.workers' and not name.startswith('eeglayoutlab.workers.')], worker
         for name in modules:  # every listed module is a file, and so is each package above it
             assert any((SRC / relative).is_file() for relative in closure.module_path(name)), (worker, name)
             assert '.'.join(name.split('.')[:-1]) in (*modules, ''), (worker, name)
@@ -83,8 +93,11 @@ def test_the_reading_follows_every_import_of_the_project_and_nothing_else(tmp_pa
         'eeglayoutlab/workers/one.py': ('import os, json\nimport numpy as np\nimport compact_eeg.a.deep\n'
                                         'from compact_eeg import b, VALUE\nfrom . import helper\n'
                                         'def run():\n    from compact_eeg.lazy import thing\n'
+                                        "    import importlib\n    importlib.import_module('compact_eeg.late')\n"
+                                        "    __import__('json')\n    importlib.util.find_spec(thing)\n"
                                         "if __name__ == '__main__':\n    run()\n"),
-        'eeglayoutlab/workers/helper.py': 'from ..workers import other_helper as o\nfrom compact_eeg.c import *\n',
+        'eeglayoutlab/workers/helper.py': 'from ..workers import other_helper as o\nimport compact_eeg.c\n'
+                                          'from numpy import *\n',
         'eeglayoutlab/workers/other_helper.py': 'import compact_eeg\n',
         'eeglayoutlab/workers/unused.py': 'import compact_eeg.unreached\n',
         'eeglayoutlab/jobs/__init__.py': '', 'eeglayoutlab/jobs/x.py': '',
@@ -93,17 +106,18 @@ def test_the_reading_follows_every_import_of_the_project_and_nothing_else(tmp_pa
         'compact_eeg/a/sibling.py': '',
         'compact_eeg/b.py': 'class K:\n    def f(self):\n        import compact_eeg.in_method\n',
         'compact_eeg/c.py': '', 'compact_eeg/d.py': 'from .a import deep\n', 'compact_eeg/lazy.py': 'thing = 1\n',
-        'compact_eeg/in_method.py': '', 'compact_eeg/unreached.py': '',
+        'compact_eeg/in_method.py': '', 'compact_eeg/unreached.py': '', 'compact_eeg/late.py': '',
         'numpy/__init__.py': 'import compact_eeg.unreached\n',  # another distribution: never read
     })
     assert closure.imported(source, 'eeglayoutlab.workers.one') == [
         'compact_eeg.a.deep', 'compact_eeg', 'compact_eeg.b', 'eeglayoutlab.workers', 'eeglayoutlab.workers.helper',
-        'compact_eeg.lazy']
+        'compact_eeg.lazy', 'compact_eeg.late']  # the last by importlib.import_module with a literal name
     assert closure.imported(source, 'compact_eeg.a') == ['compact_eeg.a', 'compact_eeg.a.sibling']  # a package: its own
     assert closure.imported(source, 'compact_eeg.a.deep') == ['compact_eeg', 'compact_eeg.d']
     assert closure.closure(source, 'eeglayoutlab.workers.one') == (
         'compact_eeg', 'compact_eeg.a', 'compact_eeg.a.deep', 'compact_eeg.a.sibling', 'compact_eeg.b', 'compact_eeg.c',
-        'compact_eeg.d', 'compact_eeg.in_method', 'compact_eeg.lazy', 'eeglayoutlab', 'eeglayoutlab.workers',
+        'compact_eeg.d', 'compact_eeg.in_method', 'compact_eeg.late', 'compact_eeg.lazy', 'eeglayoutlab',
+        'eeglayoutlab.workers',
         'eeglayoutlab.workers.helper', 'eeglayoutlab.workers.one', 'eeglayoutlab.workers.other_helper')
     # Only a module with a main block is a worker; the manifest names those.
     assert closure.workers(source) == ['one']
@@ -114,6 +128,73 @@ def test_the_reading_follows_every_import_of_the_project_and_nothing_else(tmp_pa
     tree(tmp_path, {'compact_eeg/bad.py': 'from .... import x\n'})
     with pytest.raises(ValueError, match='beyond the top-level package'):
         closure.imported(source, 'compact_eeg.bad')
+
+
+def test_the_reading_refuses_what_it_cannot_follow(tmp_path, capsys):
+    """A module that Python would load and the closure would not name is code outside every key. The constructs
+    that load one without an import statement naming it are refused when the manifest is made or checked."""
+    source = tree(tmp_path / 'src', {
+        'eeglayoutlab/__init__.py': '', 'eeglayoutlab/workers/__init__.py': '',
+        'compact_eeg/__init__.py': '', 'compact_eeg/c/__init__.py': "__all__ = ['sub']\n", 'compact_eeg/c/sub.py': '',
+        'compact_eeg/star.py': 'from compact_eeg.c import *\n', 'compact_eeg/relative_star.py': 'from .c import *\n',
+        'compact_eeg/other_star.py': 'from os.path import *\n',
+        'compact_eeg/computed.py': 'import importlib\nname = "compact_eeg.c.sub"\nimportlib.import_module(name)\n',
+        'compact_eeg/builtin.py': 'def f(name):\n    return __import__(name)\n',
+        'compact_eeg/relative.py': "from importlib import import_module\nimport_module('.c', 'compact_eeg')\n",
+        'compact_eeg/literal.py': "from importlib import import_module\nimport_module('compact_eeg.c.sub')\n",
+    })
+    for module in ('star', 'relative_star'):
+        with pytest.raises(ValueError, match='a star import of compact_eeg.c'):
+            closure.imported(source, f'compact_eeg.{module}')
+    assert closure.imported(source, 'compact_eeg.other_star') == []  # another distribution's: not this project's code
+    for module in ('computed', 'builtin', 'relative'):
+        with pytest.raises(ValueError, match='an import by a computed name'):
+            closure.imported(source, f'compact_eeg.{module}')
+    assert closure.imported(source, 'compact_eeg.literal') == ['compact_eeg.c.sub']
+    # The whole closure fails with the module that cannot be read, so --write and --check do.
+    tree(source, {'eeglayoutlab/workers/one.py': "import compact_eeg.star\nif __name__ == '__main__':\n    pass\n"})
+    with pytest.raises(ValueError, match='a star import'):
+        closure.compute(source)
+    # A directory without the science (the installed package's own, where a reading must name R/src) gives no small
+    # closure: the first import of the missing package fails.
+    only = tree(tmp_path / 'site', {
+        'eeglayoutlab/__init__.py': '', 'eeglayoutlab/workers/__init__.py': '',
+        'eeglayoutlab/workers/one.py': "import compact_eeg.m\nif __name__ == '__main__':\n    pass\n"})
+    with pytest.raises(FileNotFoundError, match='compact_eeg is not a package under'):
+        closure.compute(only)
+    for action in ('--check', '--write'):  # the command says so and writes nothing
+        assert closure.main(['--source', str(only), action]) == 1
+        assert 'compact_eeg is not a package under' in capsys.readouterr().err
+    assert not (only / 'eeglayoutlab/workers' / closure.MANIFEST).exists()
+
+
+def test_a_package_is_its_init_file_for_every_reader_even_beside_a_plain_module(tmp_path):
+    """Python imports ``pkg/__init__.py`` when ``pkg.py`` lies beside it, so the three readers of a closure (the
+    manifest's own, the service's and the workers') hash that file; where only the plain module exists, that one."""
+    from compact_eeg import code_identity
+    from eeglayoutlab.jobs import identity
+    from eeglayoutlab.jobs.integrity import InputIntegrity
+
+    root = tmp_path / 'root'
+    source = tree(root / 'src', {
+        'eeglayoutlab/__init__.py': '', 'eeglayoutlab/workers/__init__.py': '',
+        'eeglayoutlab/workers/one.py': "import compact_eeg.both, compact_eeg.plain\nif __name__ == '__main__':\n    pass\n",
+        'compact_eeg/__init__.py': '', 'compact_eeg/both/__init__.py': 'KIND = "package"\n',
+        'compact_eeg/both.py': 'KIND = "plain"\n', 'compact_eeg/plain.py': 'P = 1\n',
+    })
+    assert closure.main(['--source', str(source), '--write']) == 0
+    probe = subprocess.run([sys.executable, '-c', 'import compact_eeg.both as b; print(b.KIND)'], cwd=str(tmp_path),
+                           env={**os.environ, 'PYTHONPATH': str(source)}, capture_output=True, text=True, check=True)
+    assert probe.stdout.strip() == 'package'
+    package, plain = hashlib.sha256(b'KIND = "package"\n').hexdigest(), hashlib.sha256(b'P = 1\n').hexdigest()
+    assert closure.files('one', source)['compact_eeg.both'] == 'compact_eeg/both/__init__.py'
+    assert closure.files('one', str(source))['compact_eeg.plain'] == 'compact_eeg/plain.py'
+    assert identity.closure_files(str(root), 'one')['compact_eeg.both'] == 'src/compact_eeg/both/__init__.py'
+    assert code_identity.files(root, 'one')['compact_eeg.both'] == source / 'compact_eeg/both/__init__.py'
+    for digests in (closure.digests('one', source), code_identity.digests(root, 'one'),
+                    identity.code_digests(str(root), 'one'),
+                    identity.code_digests(str(root), 'one', inputs=InputIntegrity(str(root)))):
+        assert (digests['compact_eeg.both'], digests['compact_eeg.plain']) == (package, plain)
 
 
 def test_the_manifest_is_written_checked_and_read_under_a_source_directory(tmp_path, capsys):
@@ -149,6 +230,105 @@ def test_the_manifest_is_written_checked_and_read_under_a_source_directory(tmp_p
     (source / 'eeglayoutlab/workers' / closure.MANIFEST).write_text('{"schema": "other"}', encoding='utf-8')
     with pytest.raises(ValueError, match='not a manifest'):
         closure.recorded(source)
+
+
+def test_the_service_and_the_workers_hash_the_same_closure(tmp_path):
+    """What a key hashes is what a worker records: ``RadiusJobs._closed`` and ``cli.run.search_one`` compare a
+    result's ``provenance.code_sha256`` with the identity's ``code`` entry for entry, so the two readers of the
+    manifest must agree module for module."""
+    from compact_eeg import code_identity
+    from eeglayoutlab.jobs import identity
+    from eeglayoutlab.jobs.integrity import InputIntegrity
+    from eeglayoutlab.jobs.records import error_code
+
+    assert code_identity.MANIFEST == f'src/eeglayoutlab/workers/{closure.MANIFEST}'
+    assert code_identity.SCHEMA == closure.SCHEMA
+    recorded = closure.recorded(SRC)['workers']
+    inputs = InputIntegrity(str(ROOT))
+    for worker, modules in recorded.items():
+        science = code_identity.digests(ROOT, worker)
+        service = identity.code_digests(str(ROOT), worker)
+        assert list(science.items()) == list(service.items()), worker
+        assert list(service) == modules and service == closure.digests(worker, SRC), worker
+        assert code_identity.modules(ROOT, worker) == tuple(modules), worker
+        # Hashed as the other rows of an identity are (inside the root, memoized): the same.
+        assert list(identity.code_digests(str(ROOT), worker, inputs=inputs).items()) == list(service.items()), worker
+        # The same files: a package is its __init__.py for both.
+        files = identity.closure_files(str(ROOT), worker)
+        assert {module: path.relative_to(ROOT).as_posix()
+                for module, path in code_identity.files(ROOT, worker).items()} == files, worker
+        assert all(service[module] == hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+                   for module, path in files.items()), worker
+    # Several workers for the service: the union of their closures, sorted by module name.
+    both = identity.code_digests(str(ROOT), 'run_source_reception_v2', 'inspect_reception_runtime')
+    assert list(both) == sorted({*recorded['run_source_reception_v2'], *recorded['inspect_reception_runtime']})
+    assert both == {**code_identity.digests(ROOT, 'run_source_reception_v2'),
+                    **code_identity.digests(ROOT, 'inspect_reception_runtime')}
+
+    # A root of the test's own, with its manifest: the two sides agree there too.
+    root = tmp_path / 'root'
+    source = tree(root / 'src', {
+        'eeglayoutlab/__init__.py': 'A = 1\n', 'eeglayoutlab/workers/__init__.py': '',
+        'eeglayoutlab/workers/one.py': "import compact_eeg.m\nif __name__ == '__main__':\n    pass\n",
+        'compact_eeg/__init__.py': 'B = 2\n', 'compact_eeg/m.py': 'X = 1\n', 'compact_eeg/n.py': '',
+    })
+    assert closure.main(['--source', str(source), '--write']) == 0
+    def sha(data: bytes) -> str:
+        return hashlib.sha256(data).hexdigest()
+    expected = {'compact_eeg': sha(b'B = 2\n'), 'compact_eeg.m': sha(b'X = 1\n'), 'eeglayoutlab': sha(b'A = 1\n'),
+                'eeglayoutlab.workers': sha(b''),
+                'eeglayoutlab.workers.one': sha((source / 'eeglayoutlab/workers/one.py').read_bytes())}
+
+    def both_sides() -> list:
+        return [list(code_identity.digests(root, 'one').items()), list(identity.code_digests(str(root), 'one').items()),
+                list(identity.code_digests(str(root), 'one', inputs=InputIntegrity(str(root))).items())]
+    assert both_sides() == [list(expected.items())] * 3
+    # One byte of a module of the closure changes both the same way; a module outside it changes neither.
+    (source / 'compact_eeg/m.py').write_text('X = 2\n', encoding='utf-8')
+    (source / 'compact_eeg/n.py').write_text('Y = 1\n', encoding='utf-8')
+    changed = {**expected, 'compact_eeg.m': sha(b'X = 2\n')}
+    assert both_sides() == [list(changed.items())] * 3
+
+    def refused(worker: str = 'one') -> None:
+        """Both sides fail: the service with its message, the worker with its own error."""
+        with pytest.raises(identity.IdentityError) as error:
+            identity.code_digests(str(root), worker)
+        assert str(error.value) == identity.MANIFEST_ERROR
+        with pytest.raises(identity.IdentityError) as error:
+            identity.code_digests(str(root), worker, inputs=InputIntegrity(str(root)))
+        assert str(error.value) == identity.MANIFEST_ERROR
+        with pytest.raises((ValueError, FileNotFoundError)) as error:
+            code_identity.digests(root, worker)
+        assert not isinstance(error.value, identity.IdentityError)
+
+    # A manifest that lacks the worker.
+    refused('two')
+    with pytest.raises(ValueError, match='does not record the code of the worker two'):
+        code_identity.digests(root, 'two')
+    # A module of the closure without its file: a missing input for the service, a missing file for the worker.
+    (source / 'compact_eeg/m.py').unlink()
+    with pytest.raises(OSError) as missing:
+        identity.code_digests(str(root), 'one')
+    assert error_code(missing.value) == 'ENOENT'
+    with pytest.raises(FileNotFoundError):
+        identity.code_digests(str(root), 'one', inputs=InputIntegrity(str(root)))
+    with pytest.raises(FileNotFoundError):
+        code_identity.digests(root, 'one')
+    (source / 'compact_eeg/m.py').write_text('X = 2\n', encoding='utf-8')
+    assert both_sides() == [list(changed.items())] * 3
+    # A manifest of another schema, one that is not JSON, and none.
+    manifest = source / 'eeglayoutlab/workers' / closure.MANIFEST
+    good = manifest.read_text(encoding='utf-8')
+    manifest.write_text(good.replace(closure.SCHEMA, 'eeglayoutlab-worker-closures/0'), encoding='utf-8')
+    refused()
+    manifest.write_text(good[:-3], encoding='utf-8')
+    refused()
+    manifest.unlink()
+    refused()
+    with pytest.raises(FileNotFoundError):
+        code_identity.digests(root, 'one')
+    manifest.write_text(good, encoding='utf-8')
+    assert both_sides() == [list(changed.items())] * 3
 
 
 LOADED = ('import importlib, json, sys\n'

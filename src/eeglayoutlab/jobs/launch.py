@@ -1,7 +1,7 @@
 """How a worker process is started (phase 4 plan, slice 3).
 
-A worker is named by its file relative to the scientific root R, which is also the name its cache key hashes it
-under. Until 1.0 the workers were scripts, ``python -u R/scripts/<name>.py``. They are modules of
+A worker is named by its file relative to the scientific root R. Its cache key hashes that file as a module of the
+worker's import closure, under the module's name (phase 4 plan, slice 5). Until 1.0 the workers were scripts, ``python -u R/scripts/<name>.py``. They are modules of
 ``eeglayoutlab.workers`` now, and a file under ``R/src`` is started as its module:
 
     python -u -m eeglayoutlab.workers.<name>        with R/src first on PYTHONPATH

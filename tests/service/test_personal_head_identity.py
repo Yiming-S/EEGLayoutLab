@@ -11,9 +11,10 @@
 - ``workspace:`` rows resolve inside the workspace W only (not ``..``, not an absolute path, not a link out of W, not
   without a workspace), and rows without the prefix never resolve against W.
 - A ready personal head adds its package and table as ``workspace:heads/<id>/...`` rows where an R head adds its rows,
-  followed by ``PERSONAL_HEAD_WORKFLOW``; a head that is missing, a draft, failed, damaged, a link, or asked for
-  without the workspace's resolver is refused with ``NOT_READY``, and a changed table manifest with the R heads'
-  message.
+  and its ``code`` is the import closure of its own worker, ``personal_head_evaluation`` (phase 4 plan, slice 5; the
+  two files that followed the head rows before are modules of that closure); a head that is missing, a draft,
+  failed, damaged, a link, or asked for without the workspace's resolver is refused with ``NOT_READY``, and a
+  changed table manifest with the R heads' message.
 - ``DesignJobs`` spawns the module ``personal_head_evaluation --head-root <real P>`` for a personal head and the usual
   worker otherwise; a head deleted between the submission and the start fails the job with ``NOT_READY``.
 - A personal job's worker error, progress message and stderr reach the job view and R's ``job.json`` with the workspace
@@ -34,11 +35,13 @@ import pytest
 from eeglayoutlab.jobs import nodepath
 from eeglayoutlab.jobs import personal_heads as ph
 from eeglayoutlab.jobs.design import DesignJobs
-from eeglayoutlab.jobs.identity import PERSONAL_HEAD_WORKFLOW, IdentityError, design_context, request_key
+from eeglayoutlab.jobs.identity import IdentityError, design_context, request_key
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.personal_heads import PersonalHeadDirectory
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
+
+import worker_files
 
 from .key_parity_support import design_root
 from .radius_support import Spawner, until
@@ -139,11 +142,11 @@ def personal_head(workspace: Path, id: str = PERSONAL, status: str = 'ready', *,
 
 
 def personal_root(tmp_path: Path) -> tuple[str, Path]:
-    """The design root with an R head and the personal-head worker files, and a workspace."""
+    """The design root with an R head and the workers' closures (the personal-head worker's among them), and a
+    workspace."""
     root = design_root(tmp_path / 'r', table=True, heads=('ixi002',))
-    for path in PERSONAL_HEAD_WORKFLOW:
-        (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
-        (Path(root) / path).write_text('code', encoding='utf-8')
+    personal = worker_files.closure_paths('personal_head_evaluation')
+    assert all((Path(root) / path).is_file() for path in personal.values())
     workspace = tmp_path / 'w'
     workspace.mkdir()
     return root, workspace
@@ -184,18 +187,64 @@ def test_a_ready_personal_head_adds_workspace_rows_where_an_r_head_adds_its_rows
             row = row.replace('results/v2/heads/ixi002/', f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/')
             row = row.replace('h' * 64, TABLE_ID)
         expected.append(row)
-    last_head_row = max(i for i, row in enumerate(expected) if row.startswith('workspace:'))
-    expected[last_head_row + 1:last_head_row + 1] = list(PERSONAL_HEAD_WORKFLOW)
+    # The head's rows and nothing after them: its code is not among the rows.
     assert list(mine.identity['digests']) == expected
+    assert sum(row.startswith('workspace:') for row in expected) == 9
     assert mine.identity['digests'][f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/table/{TABLE_ID}/'
                                     'manifest.json'] == _sha('personal manifest.json')
     assert not any(str(tmp_path) in row or os.path.realpath(tmp_path) in row for row in mine.identity['digests'])
     assert mine.key != r_head.key
-    # The same request with a robustness option keeps the workflow rows right after the head rows.
+    # The code: the closure of the personal-head worker, by module name, where an R head has the design worker's.
+    # It holds the design worker's modules but the entry, and two of its own.
+    design_files = worker_files.closure_paths('design_evaluation')
+    personal_files = worker_files.closure_paths('personal_head_evaluation')
+    assert list(r_head.identity['code']) == list(design_files)
+    assert list(mine.identity['code']) == list(personal_files) == sorted(personal_files)
+    assert set(personal_files) - set(design_files) == {'compact_eeg.workflows.personal_head',
+                                                       'eeglayoutlab.workers.personal_head_evaluation'}
+    assert set(design_files) - set(personal_files) == {'eeglayoutlab.workers.design_evaluation'}
+    assert personal_files['compact_eeg.workflows.personal_head'] == 'src/compact_eeg/workflows/personal_head.py'
+    assert personal_files['eeglayoutlab.workers.personal_head_evaluation'] == \
+        'src/eeglayoutlab/workers/personal_head_evaluation.py'
+    assert all(mine.identity['code'][module] == _sha((Path(root) / path).read_text(encoding='utf-8'))
+               for module, path in personal_files.items())
+    assert {module: r_head.identity['code'][module] for module in design_files if module in personal_files} == \
+        {module: mine.identity['code'][module] for module in personal_files if module in design_files}
+    assert list(mine.identity) == list(r_head.identity) and list(mine.identity)[:3] == ['schema', 'code', 'digests']
+    # The same request with a robustness option has the same rows and code: the protocol's module is in the closure.
     robust = design_context(config.repository_root, config.native_python, inputs,
                             {**REQUEST, 'head_id': PERSONAL, 'robustness': 'standard/1'}, personal=directory)
-    rows = list(robust.identity['digests'])
-    assert rows.index(PERSONAL_HEAD_WORKFLOW[1]) + 1 == rows.index('src/compact_eeg/workflows/design_robustness.py')
+    assert jsjson.stringify(robust.identity) == jsjson.stringify(mine.identity) and robust.key != mine.key
+    assert 'compact_eeg.workflows.design_robustness' in mine.identity['code']
+
+    def keys() -> tuple[str, str]:
+        return (design_context(config.repository_root, config.native_python, inputs,
+                               {**REQUEST, 'head_id': 'ixi002'}).key,
+                design_context(config.repository_root, config.native_python, inputs,
+                               {**REQUEST, 'head_id': PERSONAL}, personal=directory).key)
+
+    # One byte of a module only the personal worker imports is another key for the personal head alone; of the
+    # design worker's entry, for the R head alone; of a module both import, for both.
+    before = keys()
+    assert before == (r_head.key, mine.key)
+    for module in ('compact_eeg.workflows.personal_head', 'eeglayoutlab.workers.personal_head_evaluation'):
+        (Path(root) / personal_files[module]).write_text(f'changed {module}', encoding='utf-8')
+        after = keys()
+        assert after[0] == before[0] and after[1] != before[1], module
+        before = after
+    (Path(root) / design_files['eeglayoutlab.workers.design_evaluation']).write_text('changed entry', encoding='utf-8')
+    after = keys()
+    assert after[0] != before[0] and after[1] == before[1]
+    before = after
+    (Path(root) / design_files['compact_eeg.workflows.head_package']).write_text('changed shared', encoding='utf-8')
+    after = keys()
+    assert after[0] != before[0] and after[1] != before[1]
+    # A personal head whose worker's module is missing fails as a missing input does.
+    (Path(root) / personal_files['compact_eeg.workflows.personal_head']).unlink()
+    assert design_context(config.repository_root, config.native_python, inputs, {**REQUEST, 'head_id': 'ixi002'})
+    with pytest.raises(FileNotFoundError):
+        design_context(config.repository_root, config.native_python, inputs, {**REQUEST, 'head_id': PERSONAL},
+                       personal=directory)
 
 
 def test_a_personal_head_that_is_not_ready_here_is_refused(tmp_path):

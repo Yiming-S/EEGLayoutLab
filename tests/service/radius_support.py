@@ -175,18 +175,21 @@ def bare_root(root: Path) -> None:
 
 
 def code_root(root: Path) -> dict:
-    """A root with the radius code, the data-prior files and the forward inputs; returns the provenance its
-    results carry (``InputIntegrity.verify`` accepts it, ``code_sha256`` is the code identity). The code identity is
-    the one in force when the root is built (``jobs.radius.code_identity``, read here): Node's under the frozen Node
-    rules, where the worker's modules in a package are not hashed and Node refuses a result that names them."""
+    """A root with the radius code, the atlas of a data prior and the forward inputs; returns the provenance its
+    results carry (``InputIntegrity.verify`` accepts it, ``code_sha256`` is the code identity, as a worker reports
+    it). The code identity is the one in force when the root is built (``jobs.radius.code_identity``, read here):
+    under the service's own rules ``{module name: sha256}`` over the radius worker's closure, which the root's
+    manifest records (``worker_files.code_tree``); under the frozen Node rules Node's file paths, where the worker's
+    modules in a package are not hashed and Node refuses a result that names them."""
     code_tree(root)
     provenance = forward_inputs(root)
     return {**provenance, 'code_sha256': radius_module.code_identity(str(root))}
 
 
 BUILDERS: dict[str, Callable[[Path], Any]] = {'bare': bare_root, 'code': code_root}
-# The code identity the cases inject (``identity``): whatever it names its files, the service compares a result's
-# ``code_sha256`` with it. It names the worker as the Node host did, in every run.
+# The code identity the cases inject (``identity``): whatever it names its code, the service compares a result's
+# ``code_sha256`` with it, entry for entry. It names the worker as the Node host did (a file path), in every run: the
+# cases are the recorded comparisons with Node's queue.
 CODE_WORKER = 'scripts/run_local_radius_compute.py'
 CODE = {CODE_WORKER: sha('worker'), 'src/compact_eeg/a.py': sha('a.py')}
 

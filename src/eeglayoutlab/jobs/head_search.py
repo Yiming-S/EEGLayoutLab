@@ -31,8 +31,8 @@ from typing import Any, Optional
 
 from ..schemas import jsjson
 from ..schemas.radius_search import HEAD_DATA_PRIOR, MASK_CODES, MODES
-from . import launch, nodepath
-from .identity import (RADIUS_INPUTS, IdentityError, _member, _path, _same, code_digests, head_rows, head_table_row,
+from . import launch
+from .identity import (IdentityError, _member, _path, _same, code_digests, head_rows, head_table_row,
                        interpreter_rows, js_truthy, radius_inputs)
 
 __all__ = ['SCHEMA', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'SITES', 'REFUSAL_CODES', 'NOT_PRECOMPUTED',
@@ -69,15 +69,16 @@ def uses_head_models(request: Any) -> bool:
     return is_head_search(request) or is_shared_search(request)
 
 
-def _with_worker(root: str, code: dict, worker: str) -> dict[str, str]:
+def _with_worker(root: str, code: dict, worker: str, inputs: Any) -> dict[str, str]:
     """``code`` (the radius code identity the caller has) with the import closure of ``worker``, which holds the
-    radius worker's, sorted by module name: raw bytes, links followed, as the radius code identity reads its files."""
-    return dict(sorted({**code, **code_digests(root, worker)}.items()))
+    radius worker's, sorted by module name. The worker's files are hashed as the head's rows are (``inputs``: inside
+    the root, and read again only when a file's stamp moved, so a listing does not read them for every record)."""
+    return dict(sorted({**code, **code_digests(root, worker, inputs=inputs)}.items()))
 
 
 def head_search_identity(root: str, request: Any, code: dict, inputs: Any, native_python: Optional[str],
                          personal: Any = None, runtime: Any = None, *,
-                         fixed: tuple[str, ...] = RADIUS_INPUTS) -> dict:
+                         fixed: Optional[dict[str, str]] = None) -> dict:
     """The identity of a head search (module docstring). ``code`` is the radius code identity
     (``jobs.radius.code_identity``), ``inputs`` an ``InputIntegrity`` of ``root`` (with the workspace for a personal
     head), ``personal`` the workspace's ``PersonalHeadDirectory`` and ``runtime`` the native interpreter's runtime
@@ -100,7 +101,7 @@ def head_search_identity(root: str, request: Any, code: dict, inputs: Any, nativ
     if not _same(digests[head_table_row(head_table, prefix)], _member(head_table, 'manifest_sha256')):
         raise IdentityError(TABLE_MISMATCH)
     fixed_inputs = radius_inputs(root, request, fixed)
-    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, HEAD_WORKER),
+    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, HEAD_WORKER, inputs),
                                 **({'inputs': fixed_inputs} if fixed_inputs else {}), 'threads': _RADIUS_THREADS,
                                 'head': {'schema': SCHEMA, 'digests': digests}}
     if js_truthy(runtime):
@@ -110,7 +111,7 @@ def head_search_identity(root: str, request: Any, code: dict, inputs: Any, nativ
 
 def shared_search_identity(root: str, request: dict, code: dict, inputs: Any, native_python: str,
                            personal: Any = None, runtime: Any = None, *,
-                           fixed: tuple[str, ...] = RADIUS_INPUTS) -> dict:
+                           fixed: Optional[dict[str, str]] = None) -> dict:
     """Identify all the forward models and mappings used by a joint search, in canonical cohort order."""
     from .personal_heads import NOT_READY
 
@@ -127,7 +128,7 @@ def shared_search_identity(root: str, request: dict, code: dict, inputs: Any, na
         digests.update(head_digests)
         personal_input = personal_input or bool(prefix)
     fixed_inputs = radius_inputs(root, request, fixed)
-    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, SHARED_WORKER),
+    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, SHARED_WORKER, inputs),
                                 **({'inputs': fixed_inputs} if fixed_inputs else {}), 'threads': _RADIUS_THREADS,
                                 'shared_heads': {'schema': SHARED_SCHEMA, 'digests': digests}}
     if js_truthy(runtime):

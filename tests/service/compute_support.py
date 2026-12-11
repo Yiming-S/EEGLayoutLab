@@ -95,13 +95,14 @@ from eeglayoutlab.jobs.radius import RadiusCache
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.app import Service, create_app
+import worker_files
 
 from .design_support import ADMISSION_POINTER, DESIGN, FAKE_WORKER as DESIGN_FAKE_WORKER, run_result
 from .editor_support import (
     EDITOR_CODE, EDITOR_JOBS, FAKE_WORKER as EDITOR_FAKE_WORKER, MISSING, REGIONS, STALE, editor_root, evaluate,
     evaluate_result, parent_digests, prepare, prepare_result,
 )
-from .key_parity_support import NODE_ENV, design_root
+from .key_parity_support import NODE_DATA_PRIOR_FILES, NODE_ENV, NODE_V1_CODE, design_root, node_rules_in_force
 from .library_support import code_tree, forward_inputs, offline_datasets, radius_result, write
 from .reception_support import (
     BRIEF, CATALOG, FAKE_WORKER as RECEPTION_FAKE_WORKER, SOURCE_JOBS, SOURCE_V2_JOBS, brief, cross, fixture,
@@ -214,7 +215,7 @@ def compute_root(root: Path) -> dict:
 
 
 def key_of(root: Path, request: dict) -> str:
-    """The radius key of ``request`` on ``root`` (the service's identity: code files, threads, runtime)."""
+    """The radius key of ``request`` on ``root`` (the service's identity: code, inputs, threads, runtime)."""
     from eeglayoutlab.jobs.radius import normalize_request
 
     return RadiusCache(str(root), sys.executable).identity_for(normalize_request(request))[1]
@@ -354,10 +355,13 @@ def design_compute_root(directory: Path, heads: tuple[str, ...] = ()) -> Path:
     """A design root with ``DESIGN_WORKER``, a stored evaluation of ``DESIGN_REQUESTS['cached']`` and the inputs
     of the library (the radius code tree and the offline datasets), so that its records and bundles can be read;
     ``heads`` adds those head packages (and the nominal table), as ``design_root`` builds them."""
-    from eeglayoutlab.jobs.identity import DATA_PRIOR_FILES
+    from eeglayoutlab.jobs.identity import ATLAS_FILE
 
     root = Path(design_root(directory, heads=heads))
-    kept = {path: (root / path).read_bytes() for path in DATA_PRIOR_FILES}
+    # What the library's code tree writes of the design root's files, by the rules in force: the Node host's
+    # data-prior files, or the atlas of a data prior alone (the prior's modules are stand-ins of the closures).
+    kept = {path: (root / path).read_bytes() for path in (NODE_DATA_PRIOR_FILES if node_rules_in_force()
+                                                         else (ATLAS_FILE,))}
     code_tree(root)
     forward_inputs(root)
     offline_datasets(root)
@@ -534,9 +538,14 @@ RECEPTION_PLAN = 'reception-plan.json'
 
 
 def reception_changed() -> str:
-    """A code file of every reception identity (v1's and v2's), which the ``change`` worker alters: the first of
-    v1's, read now (under Node's rules the script ``source_reception.py``, else v1's worker)."""
-    return reception_jobs.V1_CODE[0]
+    """A code file of every reception identity (v1's and v2's), which the ``change`` worker alters, read now: under
+    Node's rules the first of v1's list (the script ``source_reception.py``); else the file of the reception workflow
+    module, which the closures of both reception workers hold."""
+    if node_rules_in_force():
+        return NODE_V1_CODE[0]
+    module = 'compact_eeg.workflows.source_reception'
+    assert module in worker_files.closure_paths('run_source_reception_v2')
+    return worker_files.closure_paths('run_source_reception')[module]
 
 
 # The seed of a v1 request of the ``cache`` parent that picks a behaviour of the plan.

@@ -31,7 +31,7 @@ from ..jobs.head_search import (REFUSAL_CODES, SHARED_WORKER_SCRIPT, head_search
 from ..jobs.identity import UNDEFINED, JSTypeError, _js_string, _member, _same, design_context, js_truthy, request_key, to_number
 from ..jobs.integrity import InputIntegrity
 from ..jobs.kinds import deadline_flagged
-from ..jobs.radius import (code_identity, job_timeout, radius_identity, submitted_request, validate_worker_result,
+from ..jobs.radius import (RadiusResultError, check_provenance, code_identity, job_timeout, radius_identity, submitted_request, validate_worker_result,
                            worker_input)
 from ..jobs.radius_capacity import check as capacity_check, read_table as read_capacity_table
 from ..jobs.records import node_message
@@ -373,11 +373,11 @@ def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> di
         )
     validate_worker_result(result, request)
     provenance = _member(result, 'provenance')
-    code_sha = _member(provenance, 'code_sha256') if isinstance(provenance, dict) else UNDEFINED
-    if isinstance(code_sha, dict):
-        for path in jsjson._own_keys(code_sha):
-            if identity['code'].get(path, UNDEFINED) != code_sha[path]:
-                raise RuntimeError('scientific code changed during the search')
+    try:
+        # The modules the worker ran and, with a data prior, the atlas it read are those of the key.
+        check_provenance(identity, provenance)
+    except RadiusResultError:
+        raise RuntimeError('scientific code changed during the search') from None
     if _member(result, 'status') == 'completed':
         env.inputs.verify(provenance)
     return {

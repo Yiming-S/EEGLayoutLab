@@ -1,19 +1,27 @@
 """Byte-parity tests for ``evaluate``, ``search`` and ``study`` against ``webapp/scripts/eeglayoutlab.mjs``
 (phase 3 slice 6; U8, U10, U11).
+
+The comparisons with the host's recorded answers run under its identity rules (``tests/conftest.py``), where a search's
+code is file paths and its worker a script. ``test_a_search_names_its_code_by_module_under_the_services_own_rules``
+runs the same search under the service's own (phase 4 plan, slice 5): the import closure of the radius worker by
+module name, which is how the worker reports its code too.
 """
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 import sys
 from unittest import mock
 
 import pytest
+import worker_files
 
 from schema_parity_support import require
 
 require('pydantic')
 
 from eeglayoutlab.cli import run as cli_run  # noqa: E402
+from eeglayoutlab.jobs.identity import ATLAS_FILE, RADIUS_INPUTS  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 from service.key_parity_support import HEADS, PRIOR, SCENARIOS, SPATIAL, design_root, radius_root  # noqa: E402
 
@@ -262,6 +270,72 @@ def test_search_byte_parity_and_off_darwin_runtime_member(
         ['search', '--regions', '2', '--out-dir', str(inline_out)], capsys
     )
     assert miss_code == 2 and 'inline search needs' in miss_err
+
+
+def test_a_search_names_its_code_by_module_under_the_services_own_rules(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The search of the byte-parity test above, under the service's own rules: the identity's ``code`` is the radius
+    worker's import closure, ``{module name: sha256}`` over the root's files; the search configuration and the two
+    pointers are its ``inputs`` (with a data prior the atlas too); the worker, started as a module, reports its code
+    by module name; and a reported digest that is not the identity's fails the search, as it did by file path."""
+    root = radius_root(tmp_path / 'rad-root', table=True)
+    fake_py = _make_fake_python(tmp_path)
+    request = tmp_path / 'whole.json'
+    request.write_text(jsjson.stringify({'region_count': 2, 'radius_mm': 30, 'mode': 'whole_surface'}),
+                       encoding='utf-8')
+    prior_path = tmp_path / 'prior.json'
+    prior_path.write_text(jsjson.stringify(_prior_document()), encoding='utf-8')
+
+    def search(name: str, mode: str, *options: str) -> tuple[int, Path]:
+        monkeypatch.setenv('EEG_FAKE_WORKER_MODE', mode)
+        out = tmp_path / name
+        code, _, _ = run_python_cli_inproc(
+            ['search', str(request), *options, '--root', root, '--python', str(fake_py), '--out-dir', str(out)], capsys)
+        return code, out
+
+    def digest(relative: str) -> str:
+        return hashlib.sha256((Path(root) / relative).read_bytes()).hexdigest()
+
+    code, out = search('plain', 'ok')
+    assert code == 0
+    record = jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))
+    identity = record['identity']
+    files = worker_files.closure_paths('run_local_radius_compute')
+    assert list(identity)[:4] == ['version', 'code', 'inputs', 'threads']
+    assert list(identity['code']) == list(files) and len(files) > 30
+    assert identity['code'] == {module: digest(path) for module, path in files.items()}
+    assert identity['inputs'] == {path: digest(path) for path in RADIUS_INPUTS}
+    assert list(identity['inputs']) == list(RADIUS_INPUTS)
+    # The worker is the module of the root, and names its code as the identity does.
+    worker = 'eeglayoutlab.workers.run_local_radius_compute'
+    assert record['result']['provenance']['code_sha256'] == {worker: identity['code'][worker]}
+    assert files[worker] == cli_run.radius_jobs.WORKER_SCRIPT
+    # A data prior adds the atlas it weighs regions by to the inputs, and nothing to the code.
+    code, out = search('prior', 'ok', '--data-prior', str(prior_path))
+    assert code == 0
+    with_prior = jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))
+    assert with_prior['identity']['code'] == identity['code'] and with_prior['key'] != record['key']
+    assert with_prior['identity']['inputs'] == {**identity['inputs'], ATLAS_FILE: digest(ATLAS_FILE)}
+    # Another digest for the worker's module: the search fails and writes no result.
+    code, out = search('bad-digest', 'bad_code_digest')
+    assert code == 1 and not (out / 'whole.result.json').exists()
+    assert b'scientific code changed during the search' in (out / 'whole.error.json').read_bytes()
+    # One byte of a module of the closure is another key; of a file the worker does not import, the same key.
+    (Path(root) / 'src/compact_eeg/b.py').write_text('changed', encoding='utf-8')
+    assert 'src/compact_eeg/b.py' not in files.values()
+    code, out = search('unrelated', 'ok')
+    assert code == 0
+    assert jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))['key'] == record['key']
+    module = Path(root) / files['compact_eeg.metrics']
+    module.write_bytes(module.read_bytes() + b'#')
+    code, out = search('changed', 'ok')
+    assert code == 0
+    changed = jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))
+    assert changed['key'] != record['key'] and changed['identity']['inputs'] == identity['inputs']
+    assert {name for name in files
+            if changed['identity']['code'][name] != identity['code'][name]} == {'compact_eeg.metrics'}
+    assert not (Path(root) / 'results/v2/local_app_jobs').exists()
 
 
 @needs_node

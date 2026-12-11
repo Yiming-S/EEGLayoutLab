@@ -9,7 +9,12 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from compact_eeg import code_identity
 from compact_eeg.workflows import reception_forward_provider as provider
+import worker_files
+
+# The code of a native forward field (phase 4 plan, slice 5): the import closure of the design worker, by module name.
+DESIGN_WORKER = "design_evaluation"
 
 
 def write_json(path, value):
@@ -72,11 +77,9 @@ def frozen(tmp_path, monkeypatch):
     pointer_path = tmp_path / "results/v2/current_multiregion_bank.json"
     write_json(pointer_path, {"path": str(bank_path.relative_to(tmp_path)),
         "report": str(report_path.relative_to(tmp_path)), "sha256": bank_sha, "candidates": "geometry.npz"})
-    # Fingerprint the actual provider dependencies without importing native code.
-    for name in provider.CODE_PATHS:
-        target = tmp_path / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes((ROOT / name).read_bytes())
+    # The code the provider fingerprints, without importing native code: the manifest of the workers' closures and a
+    # stand-in file for every module it names (the provider hashes the design worker's closure under the root).
+    worker_files.code_tree(tmp_path)
     runtime_root = tmp_path / "native_runtime"
     runtime_files = {"python": runtime_root / "bin/python",
         "conda": runtime_root / "conda-meta/simnibs.json",
@@ -430,6 +433,50 @@ def test_shared_artifact_is_invalidated_by_current_identity(frozen, change):
         write_json(frozen["admission_pointer"], pointer)
     with pytest.raises(provider.ForwardComputationRequired):
         provider.load_reception_forward(frozen["root"], record)
+
+
+def test_the_code_of_a_native_field_is_the_design_workers_closure(frozen):
+    """Phase 4 plan, slice 5: the native cache and the shared fields are keyed by the import closure of the design
+    worker under the root, ``{module name: sha256}``; the provider keeps no list of code files. One byte of any module
+    of the closure is another identity; a file outside it changes nothing (another worker's module, and the forward
+    inspector script, which the provider's list named and no worker imports)."""
+    root = frozen["root"]
+    files = worker_files.closure_paths(DESIGN_WORKER)
+    code = provider._code_identities(root)
+    assert code == code_identity.digests(root, DESIGN_WORKER) and list(code) == list(files) == sorted(files)
+    assert all(code[module] == provider.sha256_file(root / path) for module, path in files.items())
+    assert {"compact_eeg.workflows", "compact_eeg.workflows.paths", "compact_eeg.workflows.reception_forward_provider",
+            "compact_eeg.workflows.design_evaluation", "compact_eeg.workflows.head_model",
+            "compact_eeg.workflows.shared_native_forward", "eeglayoutlab.workers.design_evaluation",
+            "compact_eeg.cortical_fem", "compact_eeg.surface_admissibility", "compact_eeg.artifacts",
+            "compact_eeg.forward_pilot"} <= set(code)
+    assert not hasattr(provider, "CODE_PATHS") and not any("/" in name for name in code)
+    record, _, _ = shared_fields(frozen)
+    outside = worker_files.closure_paths()["compact_eeg.workflows.source_reception"]
+    assert "compact_eeg.workflows.source_reception" not in files
+    for relative in (outside, "scripts/inspect_ernie_cortical_forward.py"):
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        (root / relative).write_bytes(b"# changed, and in no closure of the design worker\n")
+    assert provider._code_identities(root) == code
+    assert provider.load_reception_forward(root, record)[1]["forward_mode"] == "native_fem_cache"
+    for module, relative in files.items():
+        saved = (root / relative).read_bytes()
+        (root / relative).write_bytes(saved + b"#")
+        changed = provider._code_identities(root)
+        assert {name for name in code if changed[name] != code[name]} == {module}
+        (root / relative).write_bytes(saved)
+    # A module of the closure without its file, and a root whose manifest does not name the worker, fail: the
+    # provider never computes or reads a field whose code it cannot name. A missing file is refused as the list of
+    # before refused it: a ValueError, not a request to compute.
+    (root / files["compact_eeg.forward_pilot"]).unlink()
+    with pytest.raises(ValueError, match="Native forward code must be existing files inside the repository") as missing:
+        provider.load_reception_forward(root, record)
+    assert not isinstance(missing.value, provider.ForwardComputationRequired)
+    assert isinstance(missing.value.__cause__, FileNotFoundError)
+    (root / code_identity.MANIFEST).write_text(
+        json.dumps({"schema": code_identity.SCHEMA, "workers": {"run_source_reception": []}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not record the code of the worker design_evaluation"):
+        provider.load_reception_forward(root, record)
 
 
 def test_shared_input_coordinates_must_match_every_bit(frozen):

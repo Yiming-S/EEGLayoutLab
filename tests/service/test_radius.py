@@ -38,7 +38,7 @@ from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER  # noqa:
 from eeglayoutlab.jobs.library import Library  # noqa: E402
 from eeglayoutlab.jobs.radius import (  # noqa: E402
     RADIUS_IDENTITY_VERSION, WORKER_ENV, WORKER_SCRIPT, RadiusCache, RadiusJobError, RadiusJobs,
-    RadiusResultError, code_identity, radius_identity, validate_worker_result,
+    RadiusResultError, check_provenance, code_identity, radius_identity, validate_worker_result,
 )
 from eeglayoutlab.jobs.records import error_code  # noqa: E402
 from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
@@ -310,6 +310,68 @@ def test_radius_identity_has_the_inputs_and_adds_the_atlas_and_the_runtime_only_
     assert list(first[0]) == ['version', 'code', 'inputs', 'threads'] and first[0]['inputs'] == inputs
     (root / 'configs/single_head_optimization.json').write_text('{ }', encoding='utf-8')
     assert own.identity_for(REQUEST)[1] != first[1]
+
+
+def test_a_result_names_the_code_and_the_atlas_of_its_key_or_is_refused(tmp_path):
+    """What a worker says it ran (``provenance.code_sha256``, by module) and, for a data prior, which atlas it read
+    (``provenance.input_sha256``) must be the key's. The atlas was among the code until phase 4, slice 5, and the
+    queue compared it there; it is an input of the identity now, compared in its own member."""
+    root = _code_root(tmp_path)
+    code = code_identity(str(root))
+    module = 'compact_eeg.local_radius_compute'
+    atlas = hashlib.sha256((root / ATLAS_FILE).read_bytes()).hexdigest()
+    plain = radius_identity(str(root), REQUEST, code, None)
+    prior = radius_identity(str(root), {**REQUEST, 'data_prior': PRIOR}, code, None)
+    assert prior['inputs'][ATLAS_FILE] == atlas and ATLAS_FILE not in plain['inputs']
+    for identity, provenance in (
+            (plain, {'code_sha256': code}), (plain, {'code_sha256': {module: code[module]}}), (plain, {}),
+            (plain, None), (plain, {'code_sha256': None, 'input_sha256': None}),
+            (prior, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}}),
+            (prior, {'code_sha256': code}),  # a worker that reports no input, as one that reports no code
+            (prior, {'code_sha256': code, 'input_sha256': dict(prior['inputs'])}),
+            # An identity without inputs (a code identity given from outside, the Node host's) has none to compare.
+            ({'version': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2}, {'code_sha256': code})):
+        check_provenance(identity, provenance)
+    for identity, provenance in (
+            (plain, {'code_sha256': {**code, module: sha('edited')}}),
+            (plain, {'code_sha256': {'compact_eeg.unlisted': sha('x')}}),
+            (plain, {'code_sha256': {'src/compact_eeg/local_radius_compute.py': code[module]}}),  # a path: no module
+            (prior, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: sha('another atlas')}}),
+            (prior, {'code_sha256': code, 'input_sha256': {'webapp/public/models/ernie/other.json': atlas}}),
+            (plain, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}}),  # a prior's atlas without a prior
+            ({'version': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2}, {'input_sha256': {ATLAS_FILE: atlas}})):
+        with pytest.raises(RadiusResultError, match='^任务排队后科学代码已变化$'):
+            check_provenance(identity, provenance)
+
+
+def test_an_atlas_rewritten_after_the_search_was_queued_fails_the_job(tmp_path):
+    """The run path of the rule above: the key of a data-prior search names the atlas at submission; a worker that
+    then reads another one reports its digest, and the queue publishes nothing under the key."""
+    async def scenario():
+        root = _code_root(tmp_path)
+        code = code_identity(str(root))
+        spawner = Spawner()
+        jobs = make_jobs(root, spawner, get_identity=lambda: code_identity(str(root)))
+        outcomes = []
+        for base, rewrite in ((REQUEST, False), (OTHER, True)):  # two keys: the second would hit the first's record
+            submitted = await jobs.submit({**base, 'data_prior': PRIOR})
+            job = jobs.jobs[submitted['job']['id']]
+            assert job.identity['inputs'] == {ATLAS_FILE: hashlib.sha256((root / ATLAS_FILE).read_bytes()).hexdigest()}
+            if rewrite:
+                (root / ATLAS_FILE).write_text('an atlas written after the search was queued', encoding='utf-8')
+            read = hashlib.sha256((root / ATLAS_FILE).read_bytes()).hexdigest()
+            result = run_result(job.request, provenance={'code_sha256': code, 'input_sha256': {ATLAS_FILE: read},
+                                                        'data_prior': {'kind': 'data_prior'}})
+            spawner.children[-1].complete(result)
+            await until(lambda: jobs.active is None)
+            published = (root / 'results/v2/local_app_jobs' / job.key / 'cache.json').exists()
+            outcomes.append((job.status, job.message, published))
+            jobs.jobs.clear()
+        jobs.dispose()
+        return outcomes
+    honest, rewritten = asyncio.run(scenario())
+    assert honest[0] == 'completed' and honest[2] is True
+    assert rewritten == ('failed', '计算结果校验失败：任务排队后科学代码已变化', False)
 
 
 def test_read_cache_returns_the_canonical_request_or_a_miss(tmp_path):

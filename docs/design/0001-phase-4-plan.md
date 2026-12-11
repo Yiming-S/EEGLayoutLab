@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slice 0 done, slice 1 in progress
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 5 done on macOS arm64 (2026-12-11, local commits), slice 6 next
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -320,6 +320,30 @@ Decisions:
 8. **`PREVIOUS_SEARCH` leaves** with everything that reads it: a lookup reads the record of the current key or computes.
 
 Order: the closure and its manifest first (nothing else changes); then the removal of `PREVIOUS_SEARCH`; then the identities and the workers' lists. Each part passes the gate and is committed; the review is of the whole slice.
+
+**Result of slice 5: done on macOS arm64, 2026-12-11.** Every identity names its code in one member, the import closure of the worker that computes, and the service keeps no list of code files. Checked on the final state: the request suite with the examples and the data-prior fit, on the scratch root synchronized with this tree, 118 of 118 cases and 4 of 4 examples the recorded numbers bit for bit and the fit's file the recorded one, though every key is another; the whole Python suite, 52,013 passed and none failed (136 skipped, 1 expected failure), with all 63 recordings of the Node host replayed; the Fast checks of the push gate (build, typecheck, lint, the interface's fast tests, the Python suite in 14 shards) passed in 103 s. Not checked: a conda build (the recipe's `run_test.py` ran only in the simulated prefix of the tests), Linux, CI.
+
+| Identity | `code` | The rows that are not code |
+| --- | --- | --- |
+| Coordinate evaluation (`D`), study (`St`) | Closure of `design_evaluation`, 29 modules; of `personal_head_evaluation`, 30, for a personal head | `digests`: the data rows in the Node host's order; a data prior adds the atlas file |
+| Electrode editor (`E`) | Closure of `electrode_editor`, 30 | As the evaluation's, and `parent_digest`; `editor_sha256` and `editor_implementation_sha256` are gone |
+| Radius search (`Rad`) | Closure of `run_local_radius_compute`, 42 | `inputs`: the search configuration, the bank pointer and the admission pointer; a data prior adds the atlas file |
+| Search on another head, joint search | The radius code joined with the closure of `run_head_radius_compute` (44) or `run_shared_radius_compute` (45) | `inputs` as above; `head` or `shared_heads` unchanged |
+| Reception v1 (`V1`) | Closure of `run_source_reception`, 9 | `digests`: the bank pointer and the bank's files |
+| Reception v2 (`V2`) | Closures of `run_source_reception_v2` (32) and `inspect_reception_runtime_snapshot` (30), joined | `region_files`: the atlas and its definition, only with a region definition; the other members unchanged |
+| Native forward cache | Closure of `design_evaluation`, whichever worker computes the field | Unchanged |
+
+- **How it is built.** `eeglayoutlab/workers/closure.py` reads the sources and `closures.json` records the closure of the twelve workers; the service (`jobs.identity.code_digests`) and the science (`compact_eeg.code_identity`) read that manifest under `R/src` and hash the same files, a package as its `__init__.py`. A root without a valid manifest is refused with a message of its own. The places where the Node host's identities held code are one object (`jobs.identity.CODE_RULES`), empty but for the data files; the comparisons with the host's recordings replace it with the host's lists, which live in `tests/service/key_parity_support.py` with a sixth named departure, `code-as-closure`.
+- **Where the work departs from what was written before it.**
+  - Decision 5, the inspector of reception v2: the closure hashed is the snapshot inspector's, which the service runs, with the module that observes; the Node host's list named the inspector it replaced. A root without the snapshot inspector now fails the identity, so the fallback to the older inspector in `jobs.runtime_digest` is no longer reached through reception v2.
+  - Decision 6, the workers' own lists: the computer names its worker (`LocalRadiusComputer.worker`, the head computer's, `shared_radius_search.WORKER`) and reads the manifest; nothing is taken "from its entry". The two single digests in a coordinate evaluation's result (`code_sha256`, `provider_code_sha256`) stay the module's own digest: the evaluation module runs under several workers and cannot say which one's closure it is in, and the key already holds the closure.
+  - The atlas of a data prior is data, so it left `provenance.code_sha256` with the other paths. The worker names it in `provenance.input_sha256` and the service compares it with the identity's `inputs`, as it compared it among the code (found by the review: without this a search queued before the atlas changed was published under the old key).
+  - The library and the sweeps read the three fixed inputs of a radius identity once per listing (`RadiusCache.get_inputs`), as they read the code, and a missing one fails the listing as it did when they were code files. A head search's own closure is hashed through the memo of the head's rows, so a listing does not read forty files for every stored head search.
+  - The reading refuses what it cannot follow: a star import of this project, an import by a computed name, and a source directory that lacks one of the project's packages (the installed package's own directory, where the command would otherwise write a small closure).
+- **Left as found, for a decision.**
+  - `configs/single_head_optimization.json` is one of the three `inputs` of every radius identity, as decision 4 says, and no code reads it. The data rows of the identities were not audited in this slice.
+  - `tests/service/identity_inputs.json` pinned the bytes of 19 data files beside the code (three configurations and 16 files under `webapp/public`). The plan removes the file; nothing pins those bytes now, so a change of one changes keys without a test saying so.
+- **Review.** One independent review of the whole slice, each finding reproduced before its fix. Defects: the atlas check above; `closures.json` was not package data, so a wheel would not have carried it (named in `pyproject.toml`; the simulated prefix of the tests now holds what a wheel holds, and the recipe's test hashes every closure under R and checks the manifest there); the manifest message advised a command that cannot repair an installed root. Tests added for rules that none held, each checked by removing the rule: the worker's check that its code did not change while it computed (radius and joint search), the joint result's own closure, the three read-once rules, a package beside a plain module of the same name, the refusals of the reading. Stale statements corrected in the READMEs, the changelog and the docstrings that named the removed lists.
 
 ### Slices 6 and 7 — the move
 

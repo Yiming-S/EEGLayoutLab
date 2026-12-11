@@ -1111,8 +1111,13 @@ def rewrite_parent(root: Path, parent_id: str, layout: bool = True) -> None:
 def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_record(editor_site):
     """check-electrode-editor-live.mjs's flow on the stand-in worker: a lookup miss writes nothing; the parent is
     prepared (the view carries its digest and the receipt the parent's catalog), then evaluated with that digest;
-    the records are Node's under ``R/results/v2/electrode_editor_jobs`` (B17 identity), the evaluation is listed by
+    the records are Node's under ``R/results/v2/electrode_editor_jobs`` (their identity the service's own: the design
+    identity with the editor worker's closure as its ``code`` and the parent's digest appended, where Node's B17
+    identity appended two digests of the editor's files), the evaluation is listed by
     ``GET /api/electrode-editor/records``, and asked again each is the stored receipt."""
+    import hashlib
+
+    import worker_files
     from eeglayoutlab.jobs.editor import EDITOR_CACHE_SCHEMA
 
     built, root, workspace = editor_site
@@ -1151,9 +1156,16 @@ def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_reco
         stored = jsjson.parse((root / EDITOR_JOBS / key / 'cache.json').read_text(encoding='utf-8'))
         assert list(stored) == ['key', 'identity', 'result', 'result_sha256', 'finished_at']
         identity = stored['identity']
-        assert list(identity)[0] == 'schema' and list(identity)[-3:] == [
-            'parent_digest', 'editor_sha256', 'editor_implementation_sha256']
+        assert list(identity)[:3] == ['schema', 'code', 'digests'] and list(identity)[-1] == 'parent_digest'
+        assert not {'editor_sha256', 'editor_implementation_sha256'} & set(identity)
         assert (identity['schema'], identity['parent_digest']) == (EDITOR_CACHE_SCHEMA, digests['cache'])
+        # The stored code: the editor worker's closure by module name, each the digest of the root's file.
+        editor_files = worker_files.closure_paths('electrode_editor')
+        assert list(identity['code']) == list(editor_files)
+        assert identity['code'] == {module: hashlib.sha256((root / path).read_bytes()).hexdigest()
+                                    for module, path in editor_files.items()}
+        assert editor_files['compact_eeg.workflows.electrode_editor'] == EDITOR_CODE
+        assert not set(editor_files.values()) & set(identity['digests'])
         listed = records()
         assert set(listed) == {key, stored_keys['stored-evaluate']}
         record = listed[key]
@@ -1408,14 +1420,17 @@ def test_a_stored_edit_survives_its_parents_status_and_display_changes(editor_si
     result under the same key and parent digest. ``compatible`` is the library's for ``python3``, the interpreter the
     parents were keyed with (since batch 3 the fingerprint is in the key on macOS too, and the application here runs
     ``sys.executable``)."""
-    from eeglayoutlab.jobs.identity import DESIGN_CODE_FILES, DESIGN_WORKFLOW, RADIUS_WORKER_CODE
+    import worker_files
 
     from .editor_support import parent_records
 
     built, root, workspace = editor_site
     r, ids = built['requests'], built['ids']
-    radius_only = 'src/compact_eeg/packing_pilot.py'
-    assert radius_only in RADIUS_WORKER_CODE and radius_only not in (*DESIGN_WORKFLOW, *DESIGN_CODE_FILES)
+    # A module of the radius worker's closure and of neither the editor's nor the design worker's.
+    module = 'compact_eeg.packing_pilot'
+    radius_only = worker_files.closure_paths('run_local_radius_compute')[module]
+    assert radius_only == 'src/compact_eeg/packing_pilot.py'
+    assert module not in worker_files.closure_paths('electrode_editor', 'design_evaluation')
     with serving(root, workspace) as (app, client):
         evaluation = submit_edit(client, r['stored-evaluate'])['job']
     before = parent_records(str(root), {'parent': ids['cache-prior']}, 'python3')['parent']

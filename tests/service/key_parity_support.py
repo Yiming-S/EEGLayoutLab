@@ -11,7 +11,8 @@ suite runs unchanged), the parity tests are skipped; with ``EEG_REQUIRE_SCHEMA_P
 dependency is an error instead.
 
 Optimization batch 3 departs from the frozen Node host's identities in four rules, and phase 4 in where a worker is
-(``NODE_DEPARTURES``).
+and in how an identity names its code (``NODE_DEPARTURES``, six rules). The service keeps none of the host's file
+lists: they are the ``NODE_*`` constants here.
 ``frozen_node_rules`` (the ``node_identity_rules`` fixture of tests/conftest.py, the ``under_node_rules`` decorator)
 puts Node's rules back in this process, so every comparison with Node still checks everything else byte for byte;
 Python's own rules are pinned by Python-only tests.
@@ -533,24 +534,39 @@ def _error(error: BaseException) -> dict:
 
 # The Node host is frozen at tag node-host-freeze (tests/schema_parity/README.md). Batch 3 changes these identity rules
 # in Python only (decisions 3 and 4); every key they reach changes value, no identity schema or version string does.
+# Phase 4 adds where a worker is (slice 3) and how an identity names its code (slice 5), which gives the second and
+# the third rule their present form.
 NODE_DEPARTURES = {
     'runtime-on-macos': 'jobs.fingerprint.runtime_identity gives the interpreter fingerprint on macOS too; Node\'s '
                         'runtimeIdentity gives none there, so its design, editor, reception v2 and radius identities '
                         'have no runtime member on a Mac',
-    'radius-code-closure': 'the radius code identity hashes the worker\'s modules (jobs.identity.RADIUS_WORKER_CODE) '
-                           'and, with a data prior, the workflow package before DATA_PRIOR_FILES '
-                           '(RADIUS_PRIOR_CODE); Node\'s codeIdentity hashes every top-level src/compact_eeg/*.py and '
-                           'DATA_PRIOR_FILES',
-    'design-worker-code': 'jobs.identity.DESIGN_WORKFLOW also hashes src/compact_eeg/__init__.py, protocol.py, '
-                          'artifacts.py, forward_pilot.py, evaluation/__init__.py and evaluation/lmmse.py, which the '
-                          'design worker imports and Node\'s list (webapp/server/project-paths.mjs) leaves out',
+    'radius-code-closure': 'the radius code identity covers what the radius worker imports and nothing else of '
+                           'src/compact_eeg (batch 3: a hand-kept list of the worker\'s modules, the data-prior '
+                           'modules only with a data prior; since code-as-closure the worker\'s import closure, '
+                           'which holds them for every request); Node\'s codeIdentity hashes every top-level '
+                           'src/compact_eeg/*.py and, with a data prior, its data-prior files',
+    'design-worker-code': 'the design identity also covers src/compact_eeg/__init__.py, protocol.py, artifacts.py, '
+                          'forward_pilot.py, evaluation/__init__.py and evaluation/lmmse.py, which the design worker '
+                          'imports and Node\'s list (webapp/server/project-paths.mjs) leaves out (batch 3: appended '
+                          'to the design workflow list; since code-as-closure modules of the design worker\'s '
+                          'closure, with everything else it imports)',
     'editor-parent-digest': 'the electrode editor\'s parent_digest is the digest of the parent\'s layout-defining '
                             'members (jobs.editor_records.parent_layout_digest); Node\'s is '
                             'sha256(JSON.stringify(parent)) of the whole library record',
     'workers-as-modules': 'a worker is a module of eeglayoutlab.workers, started as python -u -m with R/src on the '
-                          'import path and hashed as src/eeglayoutlab/workers/<name>.py (phase 4, slice 3); Node '
-                          'starts and hashes R/scripts/<name>.py, and hashes three more scripts that only passed an '
-                          'import on (source_reception.py, source_reception_v2.py, reception_forward_provider.py)',
+                          'import path (phase 4, slice 3) and hashed as the module eeglayoutlab.workers.<name> of its '
+                          'own closure; Node starts and hashes R/scripts/<name>.py, and hashes three more scripts '
+                          'that only passed an import on (source_reception.py, source_reception_v2.py, '
+                          'reception_forward_provider.py)',
+    'code-as-closure': 'an identity names its code in one member, code: {module name: sha256} over the import closure '
+                       'of the worker that computes (jobs.identity.code_digests, from the manifest '
+                       'eeglayoutlab/workers/closures.json; phase 4, slice 5), whatever the request uses of it, and '
+                       'its other rows are data: the design digests, reception v1\'s digests, a region definition\'s '
+                       'atlas files (region_files) and the radius inputs (the search configuration and the two '
+                       'pointers). Node\'s identities hold root-relative code files among those rows, from hand-kept '
+                       'lists, some only for a request with a robustness protocol, a data prior or a region '
+                       'definition, a script no worker imports (inspect_ernie_cortical_forward.py) and, for an edit, '
+                       'two more members (editor_sha256, editor_implementation_sha256)',
 }
 # Where the Node host has each worker, and its lists that name them (``NODE_WORKERS`` values are root-relative).
 NODE_WORKERS = {name: f'scripts/{name}.py' for name in (
@@ -630,6 +646,7 @@ class NodeCodeRules(identity_module.CodeRules):
     reception_code = NODE_V1_CODE
     reception_v2 = (*NODE_RECEPTION_V2_WORKFLOW, *NODE_V2_CODE)
     atlas = NODE_ATLAS_CODE
+    radius_fixed = ()  # among Node's code files (``NODE_RADIUS_CODE_FILES``)
 
     def closure(self, root: str, inputs: Any, *workers: str) -> None:
         return None
@@ -685,9 +702,10 @@ def node_radius_identity(root: str, request: Any, code: dict, runtime: Any, fixe
 def frozen_node_rules():
     """The frozen Node host's identity rules (``NODE_DEPARTURES``) in this process, for comparisons with Node: every
     module that binds a departing name gets Node's (``runtime_identity`` in ``jobs.identity``, ``jobs.radius`` and
-    ``cli.run``; ``code_identity`` in ``jobs.radius`` and ``cli.run``; ``jobs.radius.RADIUS_PRIOR_CODE``;
-    ``jobs.identity.DESIGN_WORKFLOW``; ``jobs.editor.parent_layout_digest``; the workers' files, which
-    ``jobs.launch`` then starts as the scripts they name, and the lists that name them). These are read when an
+    ``cli.run``; ``code_identity`` and ``radius_identity`` in ``jobs.radius`` and ``cli.run``;
+    ``jobs.identity.CODE_RULES``, which becomes ``NodeCodeRules``: the host's files among the rows and no ``code``
+    member; ``jobs.editor.parent_layout_digest``; the workers' files, which ``jobs.launch`` then starts as the
+    scripts they name, and a bundle's entry points). These are read when an
     identity is formed or a worker is started, so a context, library record or key computed inside is Node's and a
     worker started inside is ``R/scripts/<name>.py``; values computed before are not changed."""
     from eeglayoutlab.cli import run as cli_run

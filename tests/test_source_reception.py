@@ -16,6 +16,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from compact_eeg import code_identity
 from compact_eeg.workflows import source_reception as sr
 
 
@@ -224,6 +225,11 @@ class SourceReceptionTests(unittest.TestCase):
         self.assertEqual(result["provenance"]["bank_sha256"], pointer["sha256"])
         self.assertEqual(result["layout"], record["layout"])
         self.assertFalse(result["provenance"]["fem_recomputed"])
+        # The code of a result (phase 4 plan, slice 5): the import closure of the v1 worker, by module name.
+        code = result["provenance"]["code_sha256"]
+        self.assertEqual(code, code_identity.digests(ROOT, "run_source_reception"))
+        self.assertLessEqual({"eeglayoutlab.workers.run_source_reception", "compact_eeg.workflows",
+                              "compact_eeg.workflows.source_reception"}, set(code))
         for condition in result["conditions"]:
             self.assertTrue(np.isfinite(condition["baseline"]["nmse"]))
             self.assertTrue(np.isfinite(condition["candidate"]["nmse"]))

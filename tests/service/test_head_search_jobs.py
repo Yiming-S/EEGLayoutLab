@@ -2,7 +2,8 @@
 
 A head request spawns the native interpreter with the head worker's module (``--head-root P`` for a personal
 head) and never the warm worker; a refusal line fails the job with the service's message; a personal job's texts name
-the workspace ``workspace:``; the provenance code check covers the head-search code. The library lists a head search
+the workspace ``workspace:``; the provenance code check covers the head worker's closure, module by module (phase 4
+plan, slice 5: the worker reports ``{module name: sha256}`` over its closure). The library lists a head search
 it cannot identify as not compatible, without a warning; the electrode editor, signal simulation (also a project
 snapshot's ``simulation`` flag) and the comparison groups keep head searches apart from Ernie's.
 """
@@ -20,13 +21,12 @@ import pytest
 import worker_files
 
 from eeglayoutlab.core.pareto import comparison_group
-from eeglayoutlab.jobs import editor_records, reception_records
+from eeglayoutlab.jobs import editor_records, radius as radius_module, reception_records
 from eeglayoutlab.jobs.editor import NOT_A_PARENT, EditorContextError, EditorJobs
-from eeglayoutlab.jobs.head_search import SHARED_SCHEMA, SHARED_WORKER_SCRIPT, SHARED_WORKFLOW
-from eeglayoutlab.jobs.identity import HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW
+from eeglayoutlab.jobs.head_search import HEAD_WORKER, SHARED_SCHEMA, SHARED_WORKER, SHARED_WORKER_SCRIPT
 from eeglayoutlab.jobs.library import Library, head_label
 from eeglayoutlab.jobs.personal_heads import PersonalHeadDirectory
-from eeglayoutlab.jobs.radius import HEAD_WORKER_SCRIPT, WORKER_SCRIPT, RadiusCache, RadiusJobs
+from eeglayoutlab.jobs.radius import HEAD_WORKER_SCRIPT, RadiusCache, RadiusJobs
 from eeglayoutlab.jobs.reception import NOISE, ReceptionError, assert_independent_noise_parent
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.workspace_projects import ProjectService
@@ -64,10 +64,17 @@ def jobs_for(tmp_path: Path, **options: Any) -> tuple[RadiusJobs, Spawner, str, 
     return jobs, spawner, root, workspace
 
 
-def head_code(root: str, personal: bool = False) -> dict:
-    """The head-search code digests a worker on ``root`` reports in ``provenance.code_sha256``."""
-    files = HEAD_SEARCH_WORKFLOW + (PERSONAL_HEAD_SEARCH_WORKFLOW if personal else ())
-    return {path: sha((Path(root) / path).read_bytes()) for path in files}
+def worker_code(root: str, worker: str) -> dict:
+    """What the worker ``worker`` on ``root`` reports in ``provenance.code_sha256``: ``{module name: sha256}`` over
+    its import closure, hashed from the root's files as the worker hashes them."""
+    return {module: sha((Path(root) / path).read_bytes())
+            for module, path in worker_files.closure_paths(worker).items()}
+
+
+def head_code(root: str) -> dict:
+    """The code a head worker on ``root`` reports, for an R head and a personal one alike: its closure holds
+    ``personal_head`` for every head."""
+    return worker_code(root, HEAD_WORKER)
 
 
 async def submitted(jobs: RadiusJobs, request: dict) -> Any:
@@ -87,7 +94,13 @@ async def test_an_r_head_job_runs_the_head_worker_under_the_native_interpreter(t
     assert child.executable == NATIVE and child.args == worker_files.command(root, HEAD_WORKER_SCRIPT)
     assert jsjson.parse(child.inputs[0].decode()) == HEAD
     assert job.identity['head']['schema'] == 'head-radius-search/1'
-    child.complete(radius_result(HEAD, {'code_sha256': head_code(root)}))
+    # The identity's code is the head worker's closure (the service was given an empty radius code identity), and it
+    # is what the worker reports, module for module.
+    code = head_code(root)
+    assert job.identity['code'] == code and list(job.identity['code']) == sorted(code) and len(code) > 40
+    assert {'compact_eeg.workflows.head_search', 'compact_eeg.workflows.personal_head',
+            'eeglayoutlab.workers.run_head_radius_compute'} <= set(code)
+    child.complete(radius_result(HEAD, {'code_sha256': code}))
     await finished(job)
     assert job.status == 'completed' and job.message == '当前配置已计算'
     cache = jsjson.parse((Path(root) / 'results/v2/local_app_jobs' / job.key / 'cache.json').read_text())
@@ -97,10 +110,11 @@ async def test_an_r_head_job_runs_the_head_worker_under_the_native_interpreter(t
 @run_async
 async def test_a_joint_radius_job_keys_every_head_and_rejects_a_subthreshold_spacing(tmp_path):
     jobs, spawner, root, workspace = jobs_for(tmp_path, serve_searches=True)
-    for name in SHARED_WORKFLOW:
-        path = Path(root) / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('shared worker code')
+    # The joint worker's own module and entry, with bytes of their own (the root holds a stand-in for every module).
+    files = worker_files.closure_paths(SHARED_WORKER)
+    for module in ('compact_eeg.workflows.shared_radius_search', 'eeglayoutlab.workers.run_shared_radius_compute'):
+        (Path(root) / files[module]).write_text('shared worker code')
+    assert files['eeglayoutlab.workers.run_shared_radius_compute'] == SHARED_WORKER_SCRIPT
     request = {**K64, 'objective_mode': 'field', 'min_spacing_mm': 3.85,
                'design_head_ids': ['ixi002', PERSONAL]}
     joint = await submitted(jobs, request)
@@ -113,10 +127,18 @@ async def test_a_joint_radius_job_keys_every_head_and_rejects_a_subthreshold_spa
     assert any(key.startswith('results/v2/heads/ixi002/') for key in digests)
     assert any(key.startswith(f'workspace:heads/{PERSONAL}/') for key in digests)
     assert joint.key != jobs.identity_for({**request, 'min_spacing_mm': 3.86})[1]
+    # The code of a joint search is the joint worker's closure: the head search's modules without the head worker's
+    # entry, with the joint search's module and entry.
+    code = worker_code(root, SHARED_WORKER)
+    assert joint.identity['code'] == code and list(joint.identity['code']) == sorted(files)
+    assert code['compact_eeg.workflows.shared_radius_search'] == sha('shared worker code')
+    assert set(code) - set(head_code(root)) == {'compact_eeg.workflows.shared_radius_search',
+                                               'eeglayoutlab.workers.run_shared_radius_compute'}
+    assert set(head_code(root)) - set(code) == {'eeglayoutlab.workers.run_head_radius_compute'}
 
     def result(spacing: float) -> dict:
         return radius_result(request, {
-            'code_sha256': {file: joint.identity['code'][file] for file in SHARED_WORKFLOW},
+            'code_sha256': code,
             'shared_search': {
                 'schema': SHARED_SCHEMA, 'design_head_ids': request['design_head_ids'],
                 'spacing_mm': 3.85, 'template_minimum_spacing_mm': 4.2,
@@ -144,7 +166,8 @@ async def test_a_personal_job_adds_its_folder_resolved_at_the_spawn(tmp_path):
     (child,) = spawner.children
     folder = os.path.realpath(workspace / 'heads' / PERSONAL)
     assert child.args == worker_files.command(root, HEAD_WORKER_SCRIPT, '--head-root', folder)
-    child.complete(radius_result(OWN, {'code_sha256': head_code(root, personal=True)}))
+    assert job.identity['code'] == head_code(root)  # no module is added for a personal head
+    child.complete(radius_result(OWN, {'code_sha256': head_code(root)}))
     await finished(job)
     assert job.status == 'completed'
     # A head no longer ready at the spawn fails the job with the service's message, without a process.
@@ -189,7 +212,7 @@ async def test_a_head_job_never_takes_the_warm_worker_and_retires_it(tmp_path):
     # An Ernie job of the same root spawns the warm radius worker under the compute interpreter.
     job = await submitted(jobs, K64)
     assert job.serve is True and spawner.children[-1].executable == 'python3'
-    assert spawner.children[-1].args == worker_files.command(root, WORKER_SCRIPT, '--serve')
+    assert spawner.children[-1].args == worker_files.command(root, radius_module.WORKER_SCRIPT, '--serve')
     jobs.dispose()
 
 
@@ -250,14 +273,55 @@ async def test_a_personal_job_names_the_workspace_only_as_workspace(tmp_path):
     assert not any(base in request for base in bases) and f'workspace:heads/{PERSONAL}/' in request
 
 
+CHANGED = '计算结果校验失败：任务排队后科学代码已变化'
+
+
 @run_async
-async def test_the_provenance_code_check_covers_the_head_search_code(tmp_path):
+@pytest.mark.parametrize('module', [
+    'compact_eeg.workflows.head_search', 'compact_eeg.workflows.personal_head',  # what only a head search imports
+    'eeglayoutlab.workers.run_head_radius_compute',                              # the worker's entry
+    'compact_eeg.workflows.radius_search', 'compact_eeg.forward_pilot',          # shared with the radius search
+    'compact_eeg', 'compact_eeg.workflows',                                      # the packages above them
+])
+async def test_the_provenance_code_check_covers_the_head_search_code(tmp_path, module):
+    """One byte of any module of the head worker's closure, changed after the job was queued, fails the check: the
+    worker reports the closure it ran, and the identity holds the one the key was formed with."""
     jobs, spawner, root, _workspace = jobs_for(tmp_path)
     job = await submitted(jobs, HEAD)
-    (Path(root) / 'src/compact_eeg/workflows/head_search.py').write_text('changed', encoding='utf-8')
+    path = Path(root) / worker_files.closure_paths(HEAD_WORKER)[module]
+    path.write_bytes(path.read_bytes() + b'#')
+    reported = head_code(root)
+    assert {name for name in reported if reported[name] != job.identity['code'][name]} == {module}
+    spawner.children[0].complete(radius_result(HEAD, {'code_sha256': reported}))
+    await finished(job)
+    assert job.status == 'failed' and job.message == CHANGED
+    assert jobs.read_cache(job.key, HEAD) is None
+
+
+@run_async
+async def test_the_provenance_code_check_reads_module_names_of_the_identity_only(tmp_path):
+    # A file in no closure of the head worker changed while the job ran: the result stands.
+    jobs, spawner, root, _workspace = jobs_for(tmp_path / 'unrelated')
+    job = await submitted(jobs, HEAD)
+    others = worker_files.closure_paths()
+    assert 'compact_eeg.workflows.source_reception' not in job.identity['code']
+    for relative in (others['compact_eeg.workflows.source_reception'], 'src/compact_eeg/unlisted.py',
+                     'scripts/run_head_radius_compute.py'):
+        (Path(root) / relative).parent.mkdir(parents=True, exist_ok=True)
+        (Path(root) / relative).write_text('changed', encoding='utf-8')
     spawner.children[0].complete(radius_result(HEAD, {'code_sha256': head_code(root)}))
     await finished(job)
-    assert job.status == 'failed' and job.message == '计算结果校验失败：任务排队后科学代码已变化'
+    assert job.status == 'completed' and jobs.read_cache(job.key, HEAD) is not None
+    # A worker that names its code another way fails the check, the digests being right: a file path (the workers'
+    # lists of before the slice), and a module the identity does not hold.
+    path = 'src/compact_eeg/workflows/head_search.py'
+    for name, extra in (('path', {path: sha((Path(root) / path).read_bytes())}),
+                        ('module', {'compact_eeg.workflows.source_reception': sha('changed')})):
+        jobs, spawner, root, _workspace = jobs_for(tmp_path / name)
+        job = await submitted(jobs, HEAD)
+        spawner.children[0].complete(radius_result(HEAD, {'code_sha256': {**head_code(root), **extra}}))
+        await finished(job)
+        assert job.status == 'failed' and job.message == CHANGED, name
 
 
 def _library(root: str, radius: RadiusCache) -> Library:

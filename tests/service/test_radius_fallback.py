@@ -74,10 +74,12 @@ def compat_jobs(root: Path, spawner=None, **options):
 
 def write_earlier(root: Path, jobs, provenance: dict, request: dict = REQUEST, version: str = V9) -> tuple[str, Path]:
     """A valid, successful record of the search version ``version`` for ``request``, under the key a tree whose
-    search module had other bytes gave it; returns the key and the file."""
+    search module had other bytes gave it (one module of the radius worker's closure, which is the code of the
+    identity); returns the key and the file."""
     canonical = normalize_request(request)
     identity, current = jobs.identity_for(canonical)
-    module = next(path for path in identity['code'] if path.endswith('local_radius_compute.py'))
+    module = 'compact_eeg.search.local_radius'
+    assert module in identity['code'] and list(identity['code']) == list(code_identity(str(root)))
     then = {**identity, 'code': {**identity['code'], module: hashlib.sha256(version.encode()).hexdigest()}}
     key = request_key(canonical, then)
     assert key != current

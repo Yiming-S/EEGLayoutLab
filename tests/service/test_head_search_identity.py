@@ -8,31 +8,34 @@
   optimization batch 3 the snapshot is a comparison with the frozen Node rules: it runs under ``node_identity_rules``
   (``tests/conftest.py``) on roots without the batch-3 worker code (``worker_code=False``).
 - The head search's own identity (``jobs.head_search.head_search_identity`` through ``RadiusCache.identity_for``), under
-  the batch-3 rules: an R head's package and table rows, a personal head's as ``workspace:`` rows only, the radius
-  worker's code then ``HEAD_SEARCH_WORKFLOW`` (and ``PERSONAL_HEAD_SEARCH_WORKFLOW`` on a personal head) in ``code``,
-  the interpreter's fingerprint in ``runtime`` on every platform, no absolute path, and the refusals; the refusal
-  messages; the command line's identity and key equal the service's.
+  the service's own rules: an R head's package and table rows, a personal head's as ``workspace:`` rows only; in
+  ``code`` the radius code identity merged with the import closure of the head worker, by module name (phase 4 plan,
+  slice 5: the same for an R head and a personal one, since the closure is the static one); the radius identity's
+  ``inputs``; the interpreter's fingerprint in ``runtime`` on every platform, no absolute path, and the refusals; the
+  refusal messages; the command line's identity and key equal the service's.
 """
 from __future__ import annotations
 
 import ast
+import hashlib
 import os
 from pathlib import Path
 from typing import Any
 
 import pytest
+import worker_files
 
 from eeglayoutlab.cli import run as cli_run
 from eeglayoutlab.cli.science import parse_science_args
-from eeglayoutlab.jobs import head_search, identity as identity_module
+from eeglayoutlab.jobs import head_search, identity as identity_module, launch, radius as radius_module
 from eeglayoutlab.jobs.head_search import (HEAD_DATA_PRIOR, NOT_PRECOMPUTED, TABLE_MISMATCH, head_search_identity,
                                            refusal_message)
 from eeglayoutlab.jobs.fingerprint import runtime_identity
-from eeglayoutlab.jobs.identity import (HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW,
-                                        RADIUS_WORKER_CODE, IdentityError, design_context, request_key)
+from eeglayoutlab.jobs.identity import MANIFEST_ERROR, RADIUS_INPUTS, IdentityError, design_context, request_key
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.personal_heads import NOT_READY, PersonalHeadDirectory
-from eeglayoutlab.jobs.radius import CODE_FILES as RADIUS_CODE_FILES, RadiusCache, code_identity
+from eeglayoutlab.jobs.radius import RadiusCache, code_identity
+from eeglayoutlab.jobs.records import error_code
 from eeglayoutlab.jobs.runtime import installed_environment, runtime_config
 from eeglayoutlab.schemas import jsjson
 
@@ -70,11 +73,14 @@ def _without_runtime(identity: dict) -> dict:
 
 def snapshot_root(base: Path, runtime: Any = None, worker_code: bool = False) -> tuple[str, Path]:
     """A radius and design root with the R head ``ixi002``, the scenario ``skull_x2``, the personal-head worker files
-    and a workspace holding one ready personal head; ``worker_code`` adds the files the batch-3 rules hash (the
-    snapshot's root is the one of before batch 3)."""
+    and a workspace holding one ready personal head; ``worker_code`` adds the code the rules in force hash beyond
+    Node's lists (the snapshot's root is the one of before batch 3): under the service's own rules the workers'
+    closures (``worker_files.code_tree``), which hold the personal-head modules too."""
     root = radius_root(base / 'r', table=True, heads=('ixi002',), scenarios=('skull_x2',), runtime=runtime,
                        worker_code=worker_code)
-    for path in identity_module.PERSONAL_HEAD_WORKFLOW:  # read now: the worker is a script under the frozen rules
+    # Read now: under the frozen rules the two files that follow a personal head's rows (its workflow module and its
+    # worker, a script there); under the service's own, none (they are modules of the worker's closure).
+    for path in identity_module.CODE_RULES.personal_head:
         (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
         (Path(root) / path).write_text('code', encoding='utf-8')
     workspace = base / 'w'
@@ -161,16 +167,24 @@ HEAD_FILES = ('package.json', 'scalp.npz', 'admissibility.npz', 'sources.npz', '
 NATIVE = 'native-python'  # neither a managed runtime nor an installed environment: no interpreter rows
 
 
+# The workers of a radius search, of a search on another head and of a joint search, and what the head worker's
+# closure holds beside the radius worker's (``personal_head`` for every head: its import is inside a function, and
+# the closure is the static one).
+RADIUS_WORKER, HEAD_WORKER = 'run_local_radius_compute', head_search.HEAD_WORKER
+HEAD_ONLY = {'compact_eeg.workflows.head_search', 'compact_eeg.workflows.personal_head',
+             'eeglayoutlab.workers.run_head_radius_compute'}
+
+
 def head_search_root(base: Path) -> tuple[str, Path]:
-    """``snapshot_root`` with the batch-3 worker code plus the head-search code files (the design root has
-    head_package.py and scalp_node_table.py already)."""
+    """``snapshot_root`` with the code the service's rules hash: the manifest of the workers' closures and a file for
+    every module of every closure (the head worker's among them)."""
     root, workspace = snapshot_root(base, worker_code=True)
-    for path in HEAD_SEARCH_WORKFLOW:
-        target = Path(root) / path
-        if not target.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(f'code {path}', encoding='utf-8')
+    assert all((Path(root) / path).is_file() for path in worker_files.closure_paths(HEAD_WORKER).values())
     return root, workspace
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def head_cache(root: str, workspace: Any = None, native: Any = NATIVE) -> RadiusCache:
@@ -188,26 +202,137 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     identity, key = head_cache(root, workspace).identity_for(request)
     head = 'results/v2/heads/ixi002'
     table = f'{head}/table/' + 'h' * 64
-    assert list(identity) == ['version', 'code', 'threads', 'head', 'runtime']
+    assert list(identity) == ['version', 'code', 'inputs', 'threads', 'head', 'runtime']
     assert identity['version'] == 'local-radius-queue/1' and identity['threads'] == 2
     # The head worker's interpreter, on every platform (batch 3): NATIVE cannot run, so {'python': None}.
     assert identity['runtime'] == runtime_identity(NATIVE) == {'python': None}
     assert identity['head']['schema'] == 'head-radius-search/1'
     assert list(identity['head']['digests']) == [*(f'{head}/{name}' for name in HEAD_FILES), f'{table}/manifest.json',
                                                  f'{table}/index.npz', f'{table}/rows.npy']
+    # The code: the radius code identity (the radius worker's closure) merged with the head worker's closure, by
+    # module name and sorted by it. A head search keeps the radius code whole, the radius worker's entry too.
     code = code_identity(root)
-    assert list(code) == [*RADIUS_CODE_FILES, *RADIUS_WORKER_CODE]
-    # The workflow package is one of the radius worker's modules, so it keeps its place among them.
-    assert list(identity['code']) == list(dict.fromkeys([*code, *HEAD_SEARCH_WORKFLOW]))
-    assert HEAD_SEARCH_WORKFLOW[0] in code and set(HEAD_SEARCH_WORKFLOW[1:]).isdisjoint(code)
-    assert 'src/compact_eeg/workflows/paths.py' not in identity['code']
-    assert 'src/compact_eeg/forward_pilot.py' in HEAD_SEARCH_WORKFLOW
-    assert {path: identity['code'][path] for path in code} == code
-    assert not set(PERSONAL_HEAD_WORKFLOW) & set(identity['code'])
+    radius_files, head_files = worker_files.closure_paths(RADIUS_WORKER), worker_files.closure_paths(HEAD_WORKER)
+    assert list(code) == list(radius_files)
+    assert list(identity['code']) == sorted({*radius_files, *head_files}) and len(identity['code']) == len(code) + 3
+    assert set(identity['code']) - set(code) == HEAD_ONLY and set(head_files) - set(radius_files) == HEAD_ONLY
+    assert set(identity['code']) - set(head_files) == {'eeglayoutlab.workers.run_local_radius_compute'}
+    # The workflow package and the modules a head search shares with a radius search are in both, once.
+    assert {'compact_eeg.workflows', 'compact_eeg.workflows.head_package', 'compact_eeg.workflows.scalp_node_table',
+            'compact_eeg.forward_pilot', 'compact_eeg.workflows.paths'} <= set(code)
+    assert {module: identity['code'][module] for module in code} == code
+    assert all(identity['code'][module] == _sha(Path(root) / path) for module, path in head_files.items())
+    # The worker of an evaluation on a personal head is in no search's closure; no file path is a name.
+    assert 'eeglayoutlab.workers.personal_head_evaluation' not in identity['code']
+    assert not any('/' in name or name.endswith('.py') for name in identity['code'])
+    # The inputs are the radius identity's: the search configuration and the two pointers, which are not code.
+    assert list(identity['inputs']) == list(RADIUS_INPUTS)
+    assert identity['inputs'] == {path: _sha(Path(root) / path) for path in RADIUS_INPUTS}
+    assert identity['inputs'] == RadiusCache(root, 'python3').identity_for(K8)[0]['inputs']
     assert key == request_key(request, identity)
     assert key != RadiusCache(root, 'python3').identity_for(K8)[1]
     text = jsjson.stringify(identity)
     assert not any(path in text for path in _absolute_paths(root, workspace))
+
+
+def test_one_byte_of_the_head_workers_closure_or_of_an_input_is_another_key(tmp_path):
+    root, workspace = head_search_root(tmp_path)
+    request = {**K8, 'head_id': 'ixi002'}
+    identity, key = head_cache(root, workspace).identity_for(request)
+    head_files = worker_files.closure_paths(HEAD_WORKER)
+
+    def changed(relative: str) -> tuple[set, set, str]:
+        """The modules and inputs whose digest differs, and the key, after one more byte in ``relative``."""
+        path = Path(root) / relative
+        saved = path.read_bytes() if path.exists() else None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((saved or b'') + b'#')
+        try:
+            other, other_key = head_cache(root, workspace).identity_for(request)
+        finally:
+            if saved is None:
+                path.unlink()
+            else:
+                path.write_bytes(saved)
+        assert {name: value for name, value in other.items() if name not in ('code', 'inputs')} == {
+            name: value for name, value in identity.items() if name not in ('code', 'inputs')}
+        return ({module for module in identity['code'] if other['code'][module] != identity['code'][module]},
+                {path for path in identity['inputs'] if other['inputs'][path] != identity['inputs'][path]}, other_key)
+
+    # Every module of the code, one at a time: what only a head search imports, what it shares with a radius search,
+    # the packages above them, and the radius worker's own entry, which the radius code identity brings.
+    files = {**worker_files.closure_paths(RADIUS_WORKER), **head_files}
+    assert set(files) == set(identity['code']) and HEAD_ONLY <= set(files)
+    assert files['eeglayoutlab.workers.run_local_radius_compute'] == radius_module.WORKER_SCRIPT
+    for module, relative in files.items():
+        modules, inputs, other_key = changed(relative)
+        assert (modules, inputs) == ({module}, set()) and other_key != key, module
+    # Every input, which is bytes only to this identity.
+    for path in RADIUS_INPUTS:
+        modules, inputs, other_key = changed(path)
+        assert (modules, inputs) == (set(), {path}) and other_key != key, path
+    # A file in no closure of the two workers changes nothing: another worker's module, a module beside the closure's
+    # in the package, a script.
+    others = worker_files.closure_paths()
+    unrelated = [others['compact_eeg.workflows.source_reception'], others['eeglayoutlab.workers.design_evaluation'],
+                 'src/compact_eeg/b.py', 'src/compact_eeg/workflows/unlisted.py', 'scripts/run_head_radius_compute.py']
+    assert not {'compact_eeg.workflows.source_reception',
+                'eeglayoutlab.workers.design_evaluation'} & set(identity['code'])
+    for path in unrelated:
+        assert changed(path) == (set(), set(), key), path
+    # A module of the closure without its file fails as a missing code file does; a root whose manifest does not
+    # name the head worker cannot form the identity.
+    missing = Path(root) / head_files['compact_eeg.workflows.head_search']
+    saved = missing.read_bytes()
+    missing.unlink()
+    with pytest.raises(OSError) as caught:
+        head_cache(root, workspace).identity_for(request)
+    assert error_code(caught.value) == 'ENOENT'
+    missing.write_bytes(saved)
+    assert head_cache(root, workspace).identity_for(request)[1] == key
+    manifest = Path(root) / launch.WORKERS / 'closures.json'
+    recorded = jsjson.parse(manifest.read_text(encoding='utf-8'))
+    del recorded['workers'][HEAD_WORKER]
+    manifest.write_text(jsjson.stringify(recorded), encoding='utf-8')
+    with pytest.raises(IdentityError) as refused:
+        head_cache(root, workspace).identity_for(request)
+    assert str(refused.value) == MANIFEST_ERROR
+    assert RadiusCache(root, 'python3').identity_for(K8)[0]['code'] == code_identity(root)  # the radius worker's stays
+
+
+def test_a_listing_identifies_a_head_search_without_reading_its_code_again(tmp_path, monkeypatch):
+    """A library listing forms the identity of every stored record at each refresh. A head search's code is the
+    head worker's closure, some forty files: they are hashed through the memo of the head's other rows
+    (``InputIntegrity``), so a record whose files kept their stamps costs no read, and one byte of a module is
+    still read and seen."""
+    from eeglayoutlab.jobs import nodefs, records
+
+    root, workspace = head_search_root(tmp_path)
+    cache = head_cache(root, workspace)
+    request = {**K8, 'head_id': 'ixi002'}
+    code, fixed = cache.get_identity(), cache.get_inputs()
+    first = cache.identity_for(request, code, fixed)
+    assert first[0]['inputs'] == fixed and list(fixed) == list(RADIUS_INPUTS)
+    streamed, raw = [], []
+    read_stream, read_file = nodefs.read_stream, records.read_file
+    monkeypatch.setattr(nodefs, 'read_stream', lambda path, *rest: (streamed.append(path), read_stream(path, *rest))[1])
+    monkeypatch.setattr(records, 'read_file', lambda path, *rest: (raw.append(path), read_file(path, *rest))[1])
+    def code_read(reads: list) -> list:  # the head's table.json is parsed at every identity: not code
+        return [os.path.basename(path) for path in reads if path.endswith('.py')]
+
+    for _ in range(3):  # three records of one listing
+        assert cache.identity_for(request, code, fixed) == first
+    assert code_read(streamed) == [] and code_read(raw) == []
+    assert {os.path.basename(path) for path in (*streamed, *raw)} == {'table.json'}
+    module = worker_files.closure_paths('run_head_radius_compute')['compact_eeg.workflows.head_search']
+    with open(Path(root) / module, 'ab') as handle:
+        handle.write(b'\n# one more line\n')
+    assert cache.identity_for(request, code, fixed)[1] != first[1]
+    assert code_read(streamed) == ['head_search.py'] and code_read(raw) == []
+    # Without the listing's own readings an identity reads the radius code and the inputs itself (raw).
+    cache.identity_for(request)
+    assert len(code_read(raw)) == len(code)
+    assert {path for path in raw if path.endswith(RADIUS_INPUTS)} == {os.path.join(root, path) for path in RADIUS_INPUTS}
 
 
 def test_a_personal_head_has_workspace_rows_only(tmp_path):
@@ -216,9 +341,15 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     identity, key = head_cache(root, workspace).identity_for(request)
     prefix = f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/'
     assert identity['head']['digests'] and all(row.startswith(prefix) for row in identity['head']['digests'])
-    assert list(identity['code']) == list(dict.fromkeys(
-        [*code_identity(root), *HEAD_SEARCH_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW]))
-    assert PERSONAL_HEAD_SEARCH_WORKFLOW == PERSONAL_HEAD_WORKFLOW[:1]  # the design worker's script is not hashed
+    # The code is the one of a search on an R head: the head worker's closure holds ``personal_head`` (which resolves
+    # the head's folder) for every head, and no file is added for a personal one. The design worker of a personal
+    # head is not hashed.
+    assert identity['code'] == head_cache(root, workspace).identity_for({**K8, 'head_id': 'ixi002'})[0]['code']
+    assert list(identity['code']) == sorted({*code_identity(root), *worker_files.closure_paths(HEAD_WORKER)})
+    assert identity['code']['compact_eeg.workflows.personal_head'] == _sha(
+        Path(root) / 'src/compact_eeg/workflows/personal_head.py')
+    assert 'eeglayoutlab.workers.personal_head_evaluation' not in identity['code']
+    assert list(identity) == ['version', 'code', 'inputs', 'threads', 'head', 'runtime']
     assert identity['runtime'] == runtime_identity(NATIVE)
     text = jsjson.stringify(identity)
     assert not any(path in text for path in _absolute_paths(root, workspace))
@@ -259,16 +390,46 @@ def test_requests_without_a_head_keep_the_radius_path(tmp_path):
         assert head_cache(root, workspace).identity_for(request) == RadiusCache(root, 'python3').identity_for(request)
 
 
-def test_the_head_search_code_is_the_worker_s_code_list():
-    tree = ast.parse((REPOSITORY / 'src/compact_eeg/workflows/head_search.py').read_text(encoding='utf-8'))
-    values = {node.targets[0].id: ast.literal_eval(node.value) for node in tree.body
-              if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
-              and node.targets[0].id in ('CODE_FILES', 'PERSONAL_CODE_FILES', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR',
-                                         'HEAD_REFUSAL_CODES', 'SCHEMA')}
-    assert values['CODE_FILES'] == HEAD_SEARCH_WORKFLOW
-    assert values['PERSONAL_CODE_FILES'] == PERSONAL_HEAD_SEARCH_WORKFLOW
+def _assigned(path: str, names: tuple[str, ...], within: Any = None) -> dict:
+    """The literal values assigned to ``names`` at the top of the module ``path`` (of the class ``within``)."""
+    body = ast.parse((REPOSITORY / path).read_text(encoding='utf-8')).body
+    if within is not None:
+        body = next(node for node in body if isinstance(node, ast.ClassDef) and node.name == within).body
+    return {node.targets[0].id: ast.literal_eval(node.value) for node in body
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id in names}
+
+
+def test_the_head_search_code_is_the_closure_of_the_worker_the_science_names():
+    """The science keeps no list of its code files (phase 4 plan, slice 5): each computer names its worker, whose
+    closure it records as ``provenance.code_sha256``; the service hashes the closure of the same worker, so the two
+    agree module for module (``RadiusJobs._closed`` and ``cli.run.search_one`` compare them)."""
+    science = 'src/compact_eeg/workflows/'
+    removed = ('CODE_FILES', 'PERSONAL_CODE_FILES', 'SHARED_CODE_FILES')
+    values = _assigned(science + 'head_search.py', (*removed, 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'HEAD_REFUSAL_CODES',
+                                                     'SCHEMA'))
+    assert not set(removed) & set(values)
     assert values['SHARE_FLOOR'] == head_search.SHARE_FLOOR and values['SCHEMA'] == head_search.SCHEMA
     assert values['HEAD_DATA_PRIOR'] == HEAD_DATA_PRIOR and values['HEAD_REFUSAL_CODES'] == head_search.REFUSAL_CODES
+    # The workers the computers name are the ones whose closures the service hashes and whose modules it starts.
+    assert _assigned(science + 'radius_search.py', ('worker',), 'LocalRadiusComputer') == {'worker': RADIUS_WORKER}
+    assert _assigned(science + 'head_search.py', ('worker',), 'HeadRadiusComputer') == {
+        'worker': head_search.HEAD_WORKER}
+    shared = _assigned(science + 'shared_radius_search.py', (*removed, 'WORKER', 'SCHEMA'))
+    assert shared == {'WORKER': head_search.SHARED_WORKER, 'SCHEMA': head_search.SHARED_SCHEMA}
+    assert radius_module.WORKER_SCRIPT == launch.worker(RADIUS_WORKER)
+    assert radius_module.HEAD_WORKER_SCRIPT == launch.worker(head_search.HEAD_WORKER)
+    assert head_search.SHARED_WORKER_SCRIPT == launch.worker(head_search.SHARED_WORKER)
+    # Each closure holds its worker's entry and the module that computes; the joint search's holds the head search's
+    # but for the head worker's entry.
+    head, joint = (worker_files.closure_paths(worker)
+                   for worker in (head_search.HEAD_WORKER, head_search.SHARED_WORKER))
+    assert head['compact_eeg.workflows.head_search'] == science + 'head_search.py'
+    assert head['eeglayoutlab.workers.run_head_radius_compute'] == radius_module.HEAD_WORKER_SCRIPT
+    assert joint['compact_eeg.workflows.shared_radius_search'] == science + 'shared_radius_search.py'
+    assert joint['eeglayoutlab.workers.run_shared_radius_compute'] == head_search.SHARED_WORKER_SCRIPT
+    assert set(head) - set(joint) == {'eeglayoutlab.workers.run_head_radius_compute'}
+    assert set(joint) - set(head) == {'compact_eeg.workflows.shared_radius_search',
+                                     'eeglayoutlab.workers.run_shared_radius_compute'}
 
 
 def test_the_service_module_imports_no_compact_eeg_and_no_json():

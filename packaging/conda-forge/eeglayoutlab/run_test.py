@@ -82,6 +82,15 @@ for copy in copies:
     original = installed / copy.relative_to(root / 'src/eeglayoutlab')
     assert copy.read_bytes() == original.read_bytes(), f'{copy} differs from {original}'
 assert sorted(p.name for p in (root / 'src/eeglayoutlab').iterdir()) == ['__init__.py', 'workers'], 'more than the workers in R'
+# R holds every module of every worker's import closure, which a key hashes and the worker imports there, and the
+# manifest is the closure of R's own sources (phase 4 plan, slice 5).
+from eeglayoutlab.workers import closure  # noqa: E402
+
+closures = closure.recorded(root / 'src')['workers']
+assert len(closures) >= 12, sorted(closures)
+for name in closures:
+    assert len(closure.digests(name, root / 'src')) == len(closures[name]), name
+assert closure.main(['--source', str(root / 'src'), '--check']) == 0, 'the manifest is not the closure of R/src'
 script = launch.worker('eeg_data')
 probe = (
     'import sys, pathlib, eeglayoutlab, eeglayoutlab.workers.eeg_data as worker, compact_eeg.workflows.paths as p; '

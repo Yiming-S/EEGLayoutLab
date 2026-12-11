@@ -22,10 +22,10 @@ electrodes or less than ``SHARE_FLOOR`` of their Ernie candidates (decision Q1).
 head's scores, ``provenance.head_model`` naming the head, and ``provenance.head_search``, which holds counts, shares
 and scalars only: no head coordinates, no path.
 
-This module is not imported by ``compact_eeg.workflows``; its bytes enter only the identities of head searches
-(``eeglayoutlab.jobs.identity.HEAD_SEARCH_WORKFLOW``). ``CODE_FILES`` lists those files (since optimization batch 3 the
-modules the worker imports: no ``workflows/paths.py``, and ``forward_pilot.py``), and ``PERSONAL_CODE_FILES`` what a
-search on a personal head adds.
+This module is not imported by ``compact_eeg.workflows``; its bytes enter only the identities of the workers whose
+import closure holds it (the head and the joint search). ``HeadRadiusComputer`` names its worker, whose closure
+``LocalRadiusComputer`` records as ``provenance.code_sha256`` (``compact_eeg.code_identity``, phase 4 slice 5), read
+under ``code_root``.
 """
 from __future__ import annotations
 
@@ -34,15 +34,13 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import code_identity
-from ..artifacts import sha256_file
 from ..layout_search_metrics import LayoutSearchMetrics
 from ..local_radius_compute import FREE_ROIS, MASK_ROIS, MIN_ADAPTIVE_REGION_ELECTRODES, validate_request
 from . import head_package, scalp_node_table
 from .radius_search import LocalRadiusComputer
 
 __all__ = ["SCHEMA", "SHARE_FLOOR", "HEAD_DATA_PRIOR", "HEAD_REFUSAL_CODES", "PROTOCOL", "LIMITATION",
-           "CODE_FILES", "PERSONAL_CODE_FILES", "SITE_ROIS", "HeadSearchRefusal", "split_request", "spacing_cover",
+           "SITE_ROIS", "HeadSearchRefusal", "split_request", "spacing_cover",
            "site_needs", "HeadRadiusComputer"]
 
 SCHEMA = "head-radius-search/1"
@@ -186,22 +184,18 @@ def restore_ernie_diagnostics(diagnostics, ernie_indices):
 class HeadRadiusComputer(LocalRadiusComputer):
     """``LocalRadiusComputer`` on another head: Ernie's bank, admission and surface from ``root``, the head package and
     table from ``head_root`` (a personal head's folder P) or ``root``, for one minimum spacing (the cover is per
-    spacing). ``code_root`` (default ``root``) holds the code files whose digests the result records."""
+    spacing). ``code_root`` (default ``root``) holds the code whose digests the result records."""
 
     worker = "run_head_radius_compute"
 
     def __init__(self, root, head_id, spacing_mm=4, head_root=None, progress=lambda **kwargs: None, *,
                  code_root=None):
-        super().__init__(root, progress, ernie_fields=False)
+        super().__init__(root, progress, ernie_fields=False, code_root=code_root)
         missing = next((name for name in _REBOUND if not hasattr(self, name)), None)
         if missing is not None:
             raise RuntimeError(f"LocalRadiusComputer has no member {missing}, which the head search rebinds")
         self.head_id = head_package.check_head_id(head_id)
         self.spacing_mm = spacing_mm
-        # The code of a head search is its own worker's closure, read under ``code_root`` when the code is not in
-        # the root the data is in (the base class has read the same worker's under the root).
-        self.code_root = Path(code_root).resolve() if code_root is not None else self.root
-        self.code_sha256 = code_identity.digests(self.code_root, self.worker)
         progress(stage="head", message=f"映射候选电极位置到头模 {head_id}", progress=.15)
         self._derive_bank(Path(head_root).resolve() if head_root is not None else self.root)
 
@@ -318,7 +312,4 @@ class HeadRadiusComputer(LocalRadiusComputer):
             "schema": SCHEMA, "head": {"head_id": head_id, **self.head_provenance}, "spacing_mm": self.spacing_mm,
             "share_floor": SHARE_FLOOR, "candidates": self.head_candidates, "regions": self.regions(request),
             "layout_on_head": on_head}
-        provenance["code_sha256"] = dict(self.code_sha256)
-        if code_identity.digests(self.code_root, self.worker) != self.code_sha256:
-            raise RuntimeError("Scientific source code changed during computation")
         return result

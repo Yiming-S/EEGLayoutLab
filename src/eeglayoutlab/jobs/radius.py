@@ -4,10 +4,11 @@
   was computed for, with 64 distinct points at least 4 mm apart, balanced regions, the geometry of the request and
   a consistent minimum of the three retention scores. Since plan 0005 slice 9 the points are at least the request's
   ``min_spacing_mm`` apart (4 mm when it is left out, Node's check).
-- ``code_identity`` is ``codeIdentity`` (99-109) with batch 3's file list: the raw bytes of the radius worker, its
-  configuration, the bank and surface-mask pointers and the worker's import closure (``RADIUS_WORKER_CODE``, where
-  Node hashes every top-level ``src/compact_eeg/*.py``), read at ``nodepath.join(root, path)`` without a containment
-  check, links followed (plan B8: unlike the design inputs).
+- ``code_identity`` replaces ``codeIdentity`` (99-109): ``{module name: sha256}`` over the radius worker's import
+  closure, as the root's manifest records it (phase 4, slice 5; ``identity.code_digests``), read at
+  ``nodepath.join(root, path)`` without a containment check, links followed (plan B8: unlike the design inputs).
+  The search configuration and the bank and surface-mask pointers, which Node hashed among the code, are the
+  ``inputs`` member of ``radius_identity``.
 - ``RadiusCache`` is the read side of ``LocalComputeQueue``: ``identity_for`` (148-155, the key format of every
   radius record), ``read_cache`` (157-170) and the input check of a cache hit (``InputIntegrity.verify``); since plan
   0005 slice 9 also ``capacity``, the root's capacity table (``jobs.radius_capacity.CapacityTable``), whose check
@@ -89,7 +90,7 @@ from .slot import ExecutionSlot, InstallationLock
 from .worker import KILL_AFTER_SECONDS, WorkerError, start_worker
 
 __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusResultError', 'validate_worker_result',
-           'code_identity', 'radius_identity', 'RadiusCache', 'normalize_request', 'submitted_request', 'RadiusJobs',
+           'code_identity', 'radius_identity', 'check_provenance', 'RadiusCache', 'normalize_request', 'submitted_request', 'RadiusJobs',
            'RadiusJob', 'RadiusJobError', 'WORKER_SCRIPT', 'WORKER_ENV', 'MAX_OUTPUT_BYTES', 'TIMEOUT_MS', 'iso_time',
            'LOADING', 'REUSED', 'SERVE_IDLE_SECONDS', 'SERVE_RSS_LIMIT', 'SERVE_HIGH_RSS_BYTES',
            'SERVE_PRESSURE_MEMORY_BYTES', 'HIGH_WATER_IDLE_SECONDS', 'SERVE_REQUEST_LIMIT', 'SERVE_INFO_LIMIT',
@@ -212,13 +213,26 @@ def code_identity(root: str) -> dict[str, str]:
     return identity_rules.code_digests(root, 'run_local_radius_compute')
 
 
+def check_provenance(identity: dict, provenance: Any) -> None:
+    """What a worker says it ran and read against the identity its key was formed from: every entry of
+    ``provenance.code_sha256`` must be a module of ``identity['code']`` with that digest, and every entry of
+    ``provenance.input_sha256`` (the atlas of a data prior) a file of ``identity['inputs']`` with that digest. Raises
+    ``RadiusResultError('任务排队后科学代码已变化')``: a file changed between the key and the computation."""
+    for member, known in (('code_sha256', identity['code']), ('input_sha256', identity.get('inputs', {}))):
+        said = UNDEFINED if provenance is None or provenance is UNDEFINED else _member(provenance, member)
+        for path, digest in _entries({} if said is None or said is UNDEFINED else said):
+            if not _same(known.get(path, UNDEFINED), digest):
+                raise RadiusResultError('任务排队后科学代码已变化')
+
+
 def radius_identity(root: str, request: Any, code: dict, runtime: Any,
-                    fixed: tuple[str, ...] = identity_rules.RADIUS_INPUTS) -> dict:
+                    fixed: Optional[dict[str, str]] = None) -> dict:
     """The identity of a radius search: ``{version, code, inputs, threads, runtime?}``. ``code`` is the worker's
-    closure (``code_identity``); ``inputs`` the search configuration, the two pointers (``fixed``) and, for a request
-    with a data prior, the prior's atlas (``identity.radius_inputs``), so the keys of other requests do not depend
-    on it; ``runtime`` only when it is truthy. ``inputs`` is left out when it is empty, which it is only for a
-    caller that gives its own code identity and no fixed files (``RadiusCache`` with ``get_identity``)."""
+    closure (``code_identity``); ``inputs`` the digests of the search configuration and the two pointers (``fixed``:
+    ``identity.fixed_radius_inputs``, read here when the caller has not) and, for a request with a data prior, of
+    the prior's atlas (``identity.radius_inputs``), so the keys of other requests do not depend on it; ``runtime``
+    only when it is truthy. ``inputs`` is left out when it is empty, which it is only for a caller that gives its
+    own code identity and no fixed files (``RadiusCache`` with ``get_identity``)."""
     inputs = identity_rules.radius_inputs(root, request, fixed)
     identity: dict[str, Any] = {'version': RADIUS_IDENTITY_VERSION, 'code': code,
                                 **({'inputs': inputs} if inputs else {}), 'threads': RADIUS_THREADS}
@@ -248,8 +262,10 @@ class RadiusCache:
         self.python = python
         self.store = RecordStore(self.root)
         self.get_identity = get_identity or (lambda: code_identity(self.root))
-        # A code identity given from outside stands for the search configuration and the pointers too.
-        self.fixed_inputs = () if get_identity else identity_rules.RADIUS_INPUTS
+        # The digests every identity of the root has among its inputs, read once per listing as the code is. A code
+        # identity given from outside stands for the search configuration and the pointers too.
+        self.get_inputs: Callable[[], dict] = ((lambda: {}) if get_identity
+                                               else (lambda: identity_rules.fixed_radius_inputs(self.root)))
         if get_head_runtime is None:
             get_head_runtime = ((lambda: None) if get_identity or not native_python
                                 else (lambda: runtime_identity(native_python)))
@@ -270,23 +286,29 @@ class RadiusCache:
                              else (lambda result: inputs.verify(_member(result, 'provenance'))))
         self.verify_inputs = verify_inputs
 
-    def identity_for(self, request: Any, code: Optional[dict] = None) -> tuple[dict, str]:
-        """``identityFor(request, code = this.getIdentity())``: the identity and its key. A request with ``head_id``
-        (plan 0005 slice 15) has ``head_search_identity``'s; without a native interpreter it raises
+    def identity_for(self, request: Any, code: Optional[dict] = None,
+                     fixed: Optional[dict] = None) -> tuple[dict, str]:
+        """``identityFor(request, code = this.getIdentity())``: the identity and its key. ``fixed`` is
+        ``get_inputs()``, which a caller that identifies many requests reads once, as it reads ``code``. A request
+        with ``head_id`` (plan 0005 slice 15) has ``head_search_identity``'s; without a native interpreter it raises
         ``IdentityError('该头模或其头皮节点表尚未预计算')``."""
         if uses_head_models(request):
             if not self.native_python:
                 raise IdentityError('该头模或其头皮节点表尚未预计算')
             if code is None:
                 code = self.get_identity()
+            if fixed is None:
+                fixed = self.get_inputs()
             build_identity = shared_search_identity if is_shared_search(request) else head_search_identity
             identity = build_identity(self.root, request, code, self.head_inputs, self.native_python,
-                                      self.personal_heads, self.get_head_runtime(), fixed=self.fixed_inputs)
+                                      self.personal_heads, self.get_head_runtime(), fixed=fixed)
             return identity, request_key(request, identity)
         if code is None:
             code = self.get_identity()
+        if fixed is None:
+            fixed = self.get_inputs()
         runtime = self.get_runtime()
-        identity = radius_identity(self.root, request, code, runtime, fixed=self.fixed_inputs)
+        identity = radius_identity(self.root, request, code, runtime, fixed)
         return identity, request_key(request, identity)
 
     async def identity_off_loop(self, request: Any) -> tuple[dict, str]:
@@ -826,13 +848,7 @@ class RadiusJobs(RadiusCache):
               and _same_status(_member(terminal, 'status'))):
             try:
                 validate_worker_result(terminal, job.request)
-                provenance = _member(terminal, 'provenance')
-                sources = (UNDEFINED if provenance is None or provenance is UNDEFINED
-                           else _member(provenance, 'code_sha256'))
-                code_digests = job.identity['code']
-                for path, digest in _entries({} if sources is None or sources is UNDEFINED else sources):
-                    if not _same(code_digests.get(path, UNDEFINED), digest):
-                        raise RadiusResultError('任务排队后科学代码已变化')
+                check_provenance(job.identity, _member(terminal, 'provenance'))
             except Exception as error:  # noqa: BLE001 - Node's catch
                 self.finish(job, 'failed', f'计算结果校验失败：{_message(error)}')
                 return

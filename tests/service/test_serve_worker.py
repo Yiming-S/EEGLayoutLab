@@ -32,7 +32,8 @@ import pytest
 import worker_files
 
 from eeglayoutlab.jobs import launch, radius as radius_module
-from eeglayoutlab.jobs.radius import LOADING, REUSED, SERVE_RSS_LIMIT, WORKER_SCRIPT, RadiusJobs
+from eeglayoutlab.jobs.identity import ATLAS_FILE
+from eeglayoutlab.jobs.radius import LOADING, REUSED, SERVE_RSS_LIMIT, WORKER_SCRIPT, RadiusJobs, code_identity
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.schemas.radius_search import submitted_request
 
@@ -100,10 +101,13 @@ class Spawner:
 
 
 def make_jobs(root: Path, spawner: Spawner, identity: Optional[list] = None, **options: Any) -> RadiusJobs:
+    """``RadiusJobs`` with a code identity given from outside: ``identity[0]`` (empty by default), or the option
+    ``get_identity``."""
     holder = identity if identity is not None else [{}]
+    options.setdefault('get_identity', lambda: holder[0])
     options.setdefault('timeout_ms', 3000)
     options.setdefault('kill_after', KILL_AFTER)
-    return RadiusJobs(str(root), 'python3', spawn=spawner, get_identity=lambda: holder[0], **options)
+    return RadiusJobs(str(root), 'python3', spawn=spawner, **options)
 
 
 def serve(jobs: RadiusJobs, *requests: dict) -> list[str]:
@@ -159,25 +163,42 @@ def test_consecutive_serve_jobs_share_one_process_and_say_so(tmp_path):
     run(scenario())
 
 
-def test_a_fingerprint_change_spawns_a_fresh_process(tmp_path):
+@pytest.mark.parametrize('changed', ['atlas', 'module'])
+def test_a_fingerprint_change_spawns_a_fresh_process(tmp_path, changed):
+    """What a data prior reads: the atlas it weighs regions by, which is the data-prior file of the fingerprint, and
+    its module, which is one of the radius worker's closure and so of the code identity (phase 4 plan, slice 5; both
+    were files of the fingerprint's own list). A file in no closure of the worker leaves the process warm."""
     async def scenario():
-        spawner, identity = Spawner(), [{'scripts/run_local_radius_compute.py': 'a' * 64}]
+        spawner = Spawner()
         code_tree(tmp_path)
         forward_inputs(tmp_path)
-        jobs = make_jobs(tmp_path, spawner, identity)
+        jobs = make_jobs(tmp_path, spawner, get_identity=lambda: code_identity(str(tmp_path)))
         serve(jobs, REQUEST, OTHER, THIRD)
         await jobs.submit(REQUEST)
         spawner.children[0].ready(0)
         spawner.children[0].answer(REQUEST, 1)
         await until(lambda: jobs.active is None)
+        fingerprint = jobs.serve_fingerprint()
+        assert fingerprint is not None and jobs.serve_fingerprint() == fingerprint
         # A data-prior file changed: the warm process no longer matches its inputs.
-        (tmp_path / radius_module.DATA_PRIOR_FILES[0]).write_text('changed', encoding='utf-8')
+        files = worker_files.closure_paths('run_local_radius_compute')
+        path = ATLAS_FILE if changed == 'atlas' else files['compact_eeg.workflows.data_prior']
+        assert (tmp_path / path).is_file() and ATLAS_FILE not in files.values()
+        (tmp_path / path).write_text('changed', encoding='utf-8')
+        assert jobs.serve_fingerprint() not in (None, fingerprint)
+        jobs.serve_keys.add(jobs.identity_for(submitted_request(OTHER))[1])
         await jobs.submit(OTHER)
         assert len(spawner.children) == 2 and spawner.children[0].input_closed
         assert jobs.active.message == LOADING
         spawner.children[1].ready(0)
         spawner.children[1].answer(OTHER, 1)
         await until(lambda: jobs.active is None)
+        # Files the radius worker does not import changed: another worker's module, a module beside the closure's.
+        fingerprint = jobs.serve_fingerprint()
+        for other in (worker_files.closure_paths()['compact_eeg.workflows.source_reception'], 'src/compact_eeg/b.py'):
+            assert other not in files.values()
+            (tmp_path / other).write_text('changed', encoding='utf-8')
+        assert jobs.serve_fingerprint() == fingerprint
         jobs.serve_keys.add(jobs.identity_for(submitted_request(THIRD))[1])
         await jobs.submit(THIRD)
         assert len(spawner.children) == 2 and jobs.active.message == REUSED
@@ -587,7 +608,7 @@ def test_a_search_with_another_data_prior_gets_a_fresh_process(tmp_path):
     second_prior = {**first_prior, 'rho': 0.2, 'length_mm': 15}
 
     async def scenario():
-        code_tree(tmp_path)  # the data-prior files of the identity
+        code_tree(tmp_path)  # the atlas, which a data prior adds to the identity's inputs
         spawner = Spawner()
         jobs = make_jobs(tmp_path, spawner)
         requests = [submitted_request({**REQUEST, 'data_prior': first_prior}),

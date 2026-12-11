@@ -7,9 +7,8 @@ so that the head package and the table load from P, while the forward bank, the 
 stay in R. ``main`` is the worker (``eeglayoutlab.workers.personal_head_evaluation --head-root P``): the request on stdin, JSON
 lines of progress, then the result or an error, as ``design_evaluation.main``.
 
-This module is not imported by ``compact_eeg.workflows``; its bytes enter only the identities of a personal-head
-evaluation (``eeglayoutlab.jobs.identity.PERSONAL_HEAD_WORKFLOW``) and, since optimization batch 3, of a head search on
-a personal head (``PERSONAL_HEAD_SEARCH_WORKFLOW``).
+This module is not imported by ``compact_eeg.workflows``; its bytes enter only the identities of the workers whose
+import closure holds it (``eeglayoutlab.workers.closures.json``: the personal-head evaluation and the head searches).
 """
 from __future__ import annotations
 

@@ -21,8 +21,9 @@ def modules(root, worker: str) -> tuple[str, ...]:
     """The module names of ``worker``'s closure, as the manifest under ``root`` records them (sorted)."""
     path = Path(root) / MANIFEST
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    listed = manifest.get("workers", {}).get(worker) if isinstance(manifest, dict) else None
-    if manifest.get("schema") != SCHEMA or not isinstance(listed, list) or not all(isinstance(name, str) for name in listed):
+    workers = manifest.get("workers") if isinstance(manifest, dict) and manifest.get("schema") == SCHEMA else None
+    listed = workers.get(worker) if isinstance(workers, dict) else None
+    if not isinstance(listed, list) or not listed or not all(isinstance(name, str) for name in listed):
         raise ValueError(f"{path} does not record the code of the worker {worker}")
     return tuple(listed)
 

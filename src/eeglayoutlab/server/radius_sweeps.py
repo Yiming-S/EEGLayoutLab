@@ -525,6 +525,7 @@ class SweepService:
         """The run records of a canonical input and whether each key's ``cache.json`` exists."""
         radius = self.radius
         code = radius.get_identity()
+        fixed = radius.get_inputs()
         identity_for = radius.identity_for  # the key a lookup reads, as the queue's
         table = read_table(radius.root) if 'min_spacing_mm' in canonical else None
         out = []
@@ -533,7 +534,7 @@ class SweepService:
             if request is None:
                 out.append((_run_record(run, None, None, 'invalid', run['message']), False))
                 continue
-            key = identity_for(request, code)[1]
+            key = identity_for(request, code, fixed)[1]
             capacity = assess(request, table)
             refused = capacity.get('verdict') == 'refused'
             record = _run_record(run, key, capacity, 'refused' if refused else 'pending',

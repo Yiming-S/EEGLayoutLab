@@ -9,7 +9,8 @@
 - Started as the service starts it, a worker module answers on its protocol, and its scientific root is the tree
   that holds the ``compact_eeg`` it imported, also when that root's ``src`` is a link.
 - The start does not depend on the working directory, which is off the import path, and writes no bytecode.
-- The scripts are gone; the names the service starts and hashes are the modules' files.
+- The scripts are gone; the names the service starts are the modules' files, every worker has a closure in the
+  manifest, and neither the service nor the science package keeps a list of code files (phase 4 plan, slice 5).
 """
 from __future__ import annotations
 
@@ -25,6 +26,7 @@ import pytest
 
 from eeglayoutlab.jobs import bundle, design, editor, head_search, identity, launch, radius, reception, runtime_digest
 from eeglayoutlab.cli import run as cli_run
+from eeglayoutlab.workers import closure
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKERS = ROOT / 'src/eeglayoutlab/workers'
@@ -81,17 +83,41 @@ def test_a_file_under_src_is_started_as_its_module_and_any_other_as_a_script():
     assert launch.target('/r/./', 'scripts/a.py', lambda root, script: f'<{root}|{script}>') == ['</r/./|scripts/a.py>']
 
 
-def test_the_service_names_the_modules_files_where_it_starts_and_hashes_a_worker():
+# The hand-kept lists of code files, which left with the import closures (phase 4 plan, slice 5): by module, the
+# names that are gone. The science package's own lists are named with the file that held them.
+REMOVED_LISTS = {
+    identity: ('WORKFLOW_BASE', 'DESIGN_WORKFLOW', 'DESIGN_CODE_FILES', 'RECEPTION_WORKFLOW', 'RECEPTION_V2_WORKFLOW',
+               'EDITOR_WORKFLOW', 'PERSONAL_HEAD_WORKFLOW', 'HEAD_SEARCH_WORKFLOW', 'PERSONAL_HEAD_SEARCH_WORKFLOW',
+               'RADIUS_WORKER_CODE', 'RADIUS_PRIOR_CODE', 'DATA_PRIOR_FILES'),
+    radius: ('CODE_FILES', 'RADIUS_WORKER_CODE', 'RADIUS_PRIOR_CODE', 'PREVIOUS_SEARCH', 'SEARCH_CODE', 'SEARCH_MODULE',
+             'previous_success'),
+    reception: ('V1_CODE', 'V2_CODE', 'ATLAS_CODE', 'RECEPTION_WORKFLOW', 'RECEPTION_V2_WORKFLOW'),
+    head_search: ('SHARED_WORKFLOW', 'HEAD_SEARCH_WORKFLOW', 'PERSONAL_HEAD_SEARCH_WORKFLOW'),
+    editor: ('EDITOR_WORKFLOW',),
+    design: ('DESIGN_WORKFLOW', 'DESIGN_CODE_FILES', 'PERSONAL_HEAD_WORKFLOW'),
+    cli_run: ('CODE_FILES', 'RADIUS_PRIOR_CODE', 'PREVIOUS_SEARCH'),
+}
+REMOVED_SCIENCE_LISTS = {
+    'workflows/head_search.py': ('CODE_FILES', 'PERSONAL_CODE_FILES', 'head_code_sha256'),
+    'workflows/shared_radius_search.py': ('SHARED_CODE_FILES', 'CODE_FILES', 'PERSONAL_CODE_FILES'),
+    'workflows/radius_search.py': ('dependency_names', 'prior_files'),
+    'workflows/source_reception.py': ('DEPENDENCY_PATHS',),
+    'workflows/source_reception_v2.py': ('DEPENDENCY_PATHS',),
+    'workflows/reception_forward_provider.py': ('CODE_PATHS',),
+}
+
+
+def test_the_service_names_the_modules_files_where_it_starts_a_worker_and_keeps_no_list_of_code():
     named = {
         'design_evaluation': [design.WORKER_SCRIPT, design.DesignJobs.script_name, bundle.ENTRYPOINTS['design_evaluation']],
-        'personal_head_evaluation': [design.PERSONAL_WORKER_SCRIPT, identity.PERSONAL_HEAD_WORKFLOW[-1]],
+        'personal_head_evaluation': [design.PERSONAL_WORKER_SCRIPT],
         'electrode_editor': [editor.WORKER_SCRIPT, editor.EditorJobs.script_name],
-        'run_local_radius_compute': [radius.WORKER_SCRIPT, radius.CODE_FILES[0], bundle.ENTRYPOINTS['cache']],
-        'run_head_radius_compute': [radius.HEAD_WORKER_SCRIPT],
-        'run_shared_radius_compute': [head_search.SHARED_WORKER_SCRIPT, head_search.SHARED_WORKFLOW[-1]],
-        'run_source_reception': [reception.V1_SCRIPT, reception.V1_CODE[0], reception.V2_CODE[0]],
-        'run_source_reception_v2': [reception.V2_SCRIPT, reception.V2_CODE[1]],
-        'inspect_reception_runtime': [runtime_digest.LEGACY_SCRIPT, reception.V2_CODE[2]],
+        'run_local_radius_compute': [radius.WORKER_SCRIPT, bundle.ENTRYPOINTS['cache']],
+        'run_head_radius_compute': [radius.HEAD_WORKER_SCRIPT, launch.worker(head_search.HEAD_WORKER)],
+        'run_shared_radius_compute': [head_search.SHARED_WORKER_SCRIPT, launch.worker(head_search.SHARED_WORKER)],
+        'run_source_reception': [reception.V1_SCRIPT],
+        'run_source_reception_v2': [reception.V2_SCRIPT],
+        'inspect_reception_runtime': [runtime_digest.LEGACY_SCRIPT],
         'inspect_reception_runtime_snapshot': [runtime_digest.SNAPSHOT_SCRIPT],
         'export_history_coordinates': [bundle.HISTORY_SCRIPT],
         'eeg_data': [cli_run.EEG_DATA_WORKER_SCRIPT],
@@ -99,18 +125,54 @@ def test_the_service_names_the_modules_files_where_it_starts_and_hashes_a_worker
     assert set(named) == set(SETTINGS)
     for name, values in named.items():
         assert set(values) == {f'src/eeglayoutlab/workers/{name}.py'}, name
-    assert launch.worker('design_evaluation') in identity.DESIGN_CODE_FILES
-    assert launch.worker('run_head_radius_compute') in identity.HEAD_SEARCH_WORKFLOW
-    # No list of hashed files names a script that left; the one script still hashed is a file of scripts/.
-    lists = (identity.DESIGN_WORKFLOW, identity.DESIGN_CODE_FILES, identity.RECEPTION_WORKFLOW,
-             identity.RECEPTION_V2_WORKFLOW, identity.EDITOR_WORKFLOW, identity.PERSONAL_HEAD_WORKFLOW,
-             identity.HEAD_SEARCH_WORKFLOW, identity.PERSONAL_HEAD_SEARCH_WORKFLOW, identity.RADIUS_WORKER_CODE,
-             identity.RADIUS_PRIOR_CODE, radius.CODE_FILES, reception.V1_CODE, reception.V2_CODE,
-             head_search.SHARED_WORKFLOW)
-    scripts = {path for files in lists for path in files if path.startswith('scripts/')}
-    assert scripts == {'scripts/inspect_ernie_cortical_forward.py'}
-    for path in {path for files in lists for path in files if path.endswith('.py')}:
+    # Every worker has a closure in the manifest, which holds the worker's own module; the file the service hashes
+    # for that module is the file it starts.
+    recorded = closure.recorded(ROOT / 'src')['workers']
+    assert set(recorded) == set(SETTINGS)
+    for name in SETTINGS:
+        files = identity.closure_files(str(ROOT), name)
+        assert list(files) == recorded[name] == sorted(set(recorded[name])), name
+        assert files[f'eeglayoutlab.workers.{name}'] == launch.worker(name) == named[name][0], name
+        assert list(identity.code_digests(str(ROOT), name)) == recorded[name], name
+    with pytest.raises(identity.IdentityError) as refused:
+        identity.closure_files(str(ROOT), 'run_no_such_worker')
+    assert str(refused.value) == identity.MANIFEST_ERROR
+    # No hashed code file is a script: every file of every closure is a module under src/ that exists. The forward
+    # inspector script, which the design identity named, is in no closure and no rule.
+    hashed = identity.closure_files(str(ROOT), *SETTINGS)
+    assert len(hashed) > 50 and all(path.startswith('src/') and path.endswith('.py') for path in hashed.values())
+    for path in hashed.values():
         assert (ROOT / path).is_file(), path
+    assert hashed['compact_eeg'] == 'src/compact_eeg/__init__.py'  # a package is its __init__.py
+    # The service keeps no list of code files: the names of the lists are gone, and what its rules still name
+    # beside the closures are data files (the region atlas and its definition, the radius search's configuration
+    # and pointers).
+    for module, names in REMOVED_LISTS.items():
+        assert not [name for name in names if hasattr(module, name)], module.__name__
+    rules = identity.CODE_RULES
+    assert type(rules) is identity.CodeRules
+    places = {name: value for name, value in vars(identity.CodeRules).items() if isinstance(value, tuple)}
+    assert set(places) == {'design_workflow', 'design_code', 'personal_head', 'robustness', 'data_prior',
+                           'radius_fixed', 'reception_workflow', 'reception_code', 'reception_v2', 'atlas'}
+    assert {name: value for name, value in places.items() if value} == {
+        'data_prior': (identity.ATLAS_FILE,), 'radius_fixed': identity.RADIUS_INPUTS,
+        'atlas': (identity.ATLAS_FILE, identity.ATLAS_DEFINITION_FILE)}
+    named_files = {*identity.RADIUS_INPUTS, identity.ATLAS_FILE, identity.ATLAS_DEFINITION_FILE}
+    assert all(path.endswith('.json') and not path.startswith(('src/', 'scripts/')) for path in named_files)
+    assert identity.RADIUS_INPUTS == (
+        'configs/single_head_optimization.json', 'results/v2/current_multiregion_bank.json',
+        'results/v2/current_surface_admissibility.json')
+    # Nor does the science package: its workers read the same manifest (``compact_eeg.code_identity``).
+    for relative, names in REMOVED_SCIENCE_LISTS.items():
+        tree = ast.parse((ROOT / 'src/compact_eeg' / relative).read_text(encoding='utf-8'))
+        used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+        used |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+        assert not used & set(names), relative
+        # The head search names its worker and inherits the reading from the radius computer.
+        assert 'code_identity' in used or relative == 'workflows/head_search.py', relative
+    head = ast.parse((ROOT / 'src/compact_eeg/workflows/head_search.py').read_text(encoding='utf-8'))
+    assert [node.value.value for node in ast.walk(head) if isinstance(node, ast.Assign)
+            and [getattr(target, 'id', None) for target in node.targets] == ['worker']] == ['run_head_radius_compute']
 
 
 def _statements(name: str) -> list[ast.stmt]:

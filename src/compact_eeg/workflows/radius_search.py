@@ -43,8 +43,10 @@ class LocalRadiusComputer:
     # names its own.
     worker = "run_local_radius_compute"
 
-    def __init__(self, root, progress=lambda **kwargs: None, *, ernie_fields=True):
+    def __init__(self, root, progress=lambda **kwargs: None, *, ernie_fields=True, code_root=None):
         self.root = Path(root).resolve()
+        # Where the code that runs is, when it is not in the root the data is in.
+        self.code_root = Path(code_root).resolve() if code_root is not None else self.root
         progress(stage="loading", message="加载并校验本地前向模型", progress=.03)
         pointer_path = self.root / "results/v2/current_multiregion_bank.json"
         pointer = json.loads(pointer_path.read_text())
@@ -82,7 +84,7 @@ class LocalRadiusComputer:
         ) if ernie_fields else None
         self._engines = {None: self.engine} if ernie_fields else {}
         # The code of a result: the import closure of the worker that computes it, as the root's manifest has it.
-        self.code_sha256 = code_identity.digests(self.root, self.worker)
+        self.code_sha256 = code_identity.digests(self.code_root, self.worker)
         self.provenance = {**admission, "algorithm_version": ALGORITHM_VERSION, "head_model": "Ernie single template",
             "bank_path": pointer["path"], "bank_sha256": bank_sha, "geometry_path": pointer["candidates"],
             "geometry_sha256": geometry_sha, "pointer_sha256": sha256_file(pointer_path),
@@ -202,8 +204,11 @@ class LocalRadiusComputer:
             **({"seed_index": request["seed_index"]} if "seed_index" in request else {}),
             **({"noise_model": noise_models.describe(model), "search_seed_excludes_noise_model": True} if model and not prior else {})}
         if prior is not None:
+            # The data file a prior reads beside the bank: its digest goes with the result, so that the service can
+            # tell a search that read another atlas than the one its key names (the code is in ``code_sha256``).
             provenance.update(data_prior=data_prior.describe(prior), search_seed_excludes_data_prior=True,
-                              source_prior="data_prior region gains on the frozen 4096 cortical area quadrature")
+                              source_prior="data_prior region gains on the frozen 4096 cortical area quadrature",
+                              input_sha256={data_prior.ATLAS_PATH: sha256_file(self.root / data_prior.ATLAS_PATH)})
         result = {"status": "no_layout" if winner is None else "completed", "request": request,
             "layout": None, "metrics": None, "geometry": None, "provenance": provenance,
             "diagnostics": {**diagnostics, "center_combinations": [list(c) for c in combinations],
@@ -250,6 +255,6 @@ class LocalRadiusComputer:
             localization_errors_mm=loc.errors_mm.tolist(), reference_localization_errors_mm=baseline.errors_mm.tolist())
         stop_last(result["diagnostics"])
         result["elapsed_seconds"] = time.perf_counter() - started
-        if code_identity.digests(self.root, self.worker) != provenance["code_sha256"]:
+        if code_identity.digests(self.code_root, self.worker) != provenance["code_sha256"]:
             raise RuntimeError("Scientific source code changed during computation")
         return result

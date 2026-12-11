@@ -50,10 +50,11 @@ from eeglayoutlab.jobs.slot import ExecutionSlot, InstallationLock
 from eeglayoutlab.jobs.worker import _utf8
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.schemas.source_reception import REGION_DEFINITION, SOURCE_REGIONS, normalize_reception_request
+import worker_files
 
 from .design_support import CLOCK, SETTLE, TIMEOUT_CASE_MS, _progress_lines, _stderr_chunks
 from .editor_support import editor_root
-from .key_parity_support import NODE_ENV, under_node_rules
+from .key_parity_support import NODE_ENV, NODE_V2_CODE, node_rules_in_force, under_node_rules
 from .library_support import write
 from .radius_support import FakeChild, PinnedClock, PinnedIds, Spawner, b64, line, until
 
@@ -235,7 +236,8 @@ CATALOG = {'schema_version': 'source-catalog/1',
            'sources': [{'index': i, 'region': SOURCE_REGIONS[i % 6], 'xyz_mm': [i, 0, 0]} for i in range(256)]}
 RUNTIME_TEXT = 'numerical runtime 1'
 
-# The files a reception context reads beyond the design root's (the inspectors also enter v2's code digests).
+# The files a reception context reads beyond the design root's (the inspectors also enter v2's code digests). The
+# three modules are of the reception workers' closures, and files of the Node host's lists.
 _RECEPTION_FIXED = {
     'src/compact_eeg/workflows/source_reception.py': 'reception workflow',
     'src/compact_eeg/workflows/source_reception_v2.py': 'reception v2 workflow',
@@ -257,7 +259,9 @@ def reception_file_texts() -> dict[str, str]:
     two inspectors where the service has them now (the Node host's scripts under its rules, with its three other
     scripts; else the worker modules)."""
     files = dict(_RECEPTION_FIXED)
-    files.update({path: text for path, text in _NODE_ONLY.items() if path in reception_jobs.V2_CODE})
+    if node_rules_in_force():
+        assert set(_NODE_ONLY) < set(NODE_V2_CODE)
+        files.update(_NODE_ONLY)
     files[reception_jobs.V1_SCRIPT] = FAKE_WORKER
     files[reception_jobs.V2_SCRIPT] = FAKE_WORKER
     files[runtime_digest.LEGACY_SCRIPT] = _placed(LEGACY_INSPECTOR)
@@ -267,6 +271,17 @@ def reception_file_texts() -> dict[str, str]:
 
 _ROOT_FROM_SCRIPT = "root = os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[0])))\n"
 assert _INSPECTOR.count(_ROOT_FROM_SCRIPT) == 1
+
+
+def v2_code_file() -> str:
+    """A code file of v2's identity that v1's does not hold, for the rules in force: under the Node host's the third
+    of its v2 list (the script ``source_reception_v2.py``); else the file of the v2 workflow module, which the v2
+    worker's closure holds and v1's does not."""
+    if node_rules_in_force():
+        return NODE_V2_CODE[2]
+    module = 'compact_eeg.workflows.source_reception_v2'
+    assert module not in worker_files.closure_paths('run_source_reception')
+    return worker_files.closure_paths('run_source_reception_v2')[module]
 
 
 def _placed(inspector: str) -> str:
@@ -290,8 +305,8 @@ def reception_files(tree: Path) -> None:
 
 def reception_root(directory: Path, *, reception: Optional[str] = None, **options: Any) -> dict:
     """A reception root under ``directory``: ``editor_root(directory, **options)`` plus ``reception_file_texts()``.
-    ``reception`` changes one thing: ``no_v1_script`` (v1's worker is gone), ``no_v2_code`` (a v2 script is gone),
-    ``no_atlas`` (the atlas definition is gone), ``no_workflow`` (both versions' workflow file is gone),
+    ``reception`` changes one thing: ``no_v1_script`` (v1's worker is gone), ``no_v2_code`` (``v2_code_file()`` is
+    gone), ``no_atlas`` (the atlas definition is gone), ``no_workflow`` (both versions' workflow file is gone),
     ``legacy_inspector`` (only the inspector without observations), ``bad_digest`` (the inspector prints another
     schema) or ``inspector_fails`` (it exits with 2). Returns ``editor_root``'s ``{root, tree, ids}``."""
     assert reception in RECEPTION_VARIANTS
@@ -301,7 +316,7 @@ def reception_root(directory: Path, *, reception: Optional[str] = None, **option
     if reception == 'no_v1_script':
         (tree / reception_jobs.V1_SCRIPT).unlink()
     elif reception == 'no_v2_code':
-        (tree / reception_jobs.V2_CODE[2]).unlink()
+        (tree / v2_code_file()).unlink()
     elif reception == 'no_atlas':
         (tree / 'webapp/public/models/ernie/source-roi-definition.json').unlink()
     elif reception == 'no_workflow':
@@ -702,7 +717,7 @@ def parity_cases(base: Path, parents: dict) -> list[dict]:
         ['result', files.result(b)], ['close', 0, None], ['settle'], ['view'],
         ['submit', s], ['change', 'stub/numerical-runtime.txt', 'numerical runtime 2'], ['result', files.result(s)],
         ['close', 0, None], ['settle'], ['view'],
-        ['submit', s], ['change', reception_jobs.V2_CODE[2], 'changed v2'], ['result', files.result(s)],
+        ['submit', s], ['change', v2_code_file(), 'changed v2'], ['result', files.result(s)],
         ['close', 0, None], ['settle'], ['view'],
         ['submit', m], ['change', 'webapp/public/models/ernie/source-roi-definition.json', '{}'],
         ['result', files.result(m)], ['close', 0, None], ['settle'], ['view'],

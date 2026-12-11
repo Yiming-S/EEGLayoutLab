@@ -48,8 +48,6 @@ import re
 import sys
 from typing import Any, NamedTuple, Optional
 
-from pathlib import Path
-
 from ..compat.jsvalues import UNDEFINED, js_truthy
 from ..schemas import jsjson
 from ..workers import closure as worker_closure
@@ -59,7 +57,7 @@ from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_
 
 __all__ = [
     'ATLAS_FILE', 'ATLAS_DEFINITION_FILE', 'RADIUS_INPUTS', 'MANIFEST_ERROR', 'CodeRules', 'CODE_RULES', 'closure_files',
-    'code_digests', 'radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
+    'code_digests', 'fixed_radius_inputs', 'radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
     'IdentityError', 'JSTypeError', 'DesignContext',
     'js_truthy', 'to_number', 'request_key', '_environment_rows', 'design_context', 'head_rows', 'head_table_row',
     'interpreter_rows',
@@ -72,25 +70,24 @@ ATLAS_DEFINITION_FILE = 'webapp/public/models/ernie/source-roi-definition.json'
 # The files of a radius identity that are not code: the search configuration and the two pointers.
 RADIUS_INPUTS = ('configs/single_head_optimization.json', 'results/v2/current_multiregion_bank.json',
                  'results/v2/current_surface_admissibility.json')
-MANIFEST_ERROR = '科学代码清单缺失或无效，请重新安装或运行 python -m eeglayoutlab.workers.closure --write'
+# The second half is for a checkout: there the command reads and writes the checkout's own ``src``. An installed root
+# is repaired by installing again (its package directory holds no science, so the command would refuse to read it).
+MANIFEST_ERROR = ('科学代码清单缺失或无效，请重新安装；源码检出可在其根目录运行 '
+                  'PYTHONPATH=src python -m eeglayoutlab.workers.closure --write')
 
 
 def closure_files(root: str, *workers: str) -> dict[str, str]:
     """``{module name: root-relative file}`` of the recorded import closures of ``workers`` under ``R/src``, sorted
     by module name: what those workers import of this project (``eeglayoutlab.workers.closure``). Raises
     ``IdentityError(MANIFEST_ERROR)`` when the root has no valid manifest or it does not name a worker."""
-    source = Path(nodepath.join(root, launch.SOURCE))
-    names: set[str] = set()
+    source = nodepath.join(root, launch.SOURCE)
+    files: dict[str, str] = {}
     try:
         for worker in workers:
-            names.update(worker_closure.modules(worker, source))
+            files.update(worker_closure.files(worker, source))
     except (OSError, ValueError) as error:
         raise IdentityError(MANIFEST_ERROR) from error
-    files = {}
-    for module in sorted(names):
-        package, plain = worker_closure.module_path(module)
-        files[module] = f'{launch.SOURCE}/{package if (source / package).is_file() else plain}'
-    return files
+    return {module: f'{launch.SOURCE}/{files[module]}' for module in sorted(files)}
 
 
 def code_digests(root: str, *workers: str, inputs: Any = None) -> dict[str, str]:
@@ -108,17 +105,31 @@ def code_digests(root: str, *workers: str, inputs: Any = None) -> dict[str, str]
     return {module: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for module, path in files.items()}
 
 
-def radius_inputs(root: str, request: Any, fixed: tuple[str, ...] = RADIUS_INPUTS) -> dict[str, str]:
-    """The ``inputs`` member of a radius identity: the digests of ``fixed`` (``RADIUS_INPUTS``) and, for a request
-    with a data prior, of the atlas the prior weighs regions by (raw bytes, links followed; a missing file fails as
-    in Node). A caller that was given its code identity, not the root's, passes no fixed files: the identity it was
-    given stands for them, as it did when they were among the code."""
+def _raw_digests(root: str, paths: Any) -> dict[str, str]:
     import hashlib
 
     from .records import read_file  # here: the records module is imported after this one
 
-    paths = [*fixed, *(CODE_RULES.data_prior if js_truthy(_member(request, 'data_prior')) else ())]
     return {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in paths}
+
+
+def fixed_radius_inputs(root: str) -> dict[str, str]:
+    """The digests of the files every radius identity of the root has among its ``inputs`` (``RADIUS_INPUTS``: the
+    search configuration and the two pointers; raw bytes, links followed, a missing file fails as in Node, which
+    hashed them among the code). They are the same for every request, so a listing reads them once for all its
+    records, as it reads the code."""
+    return _raw_digests(root, CODE_RULES.radius_fixed)
+
+
+def radius_inputs(root: str, request: Any, fixed: Optional[dict[str, str]] = None) -> dict[str, str]:
+    """The ``inputs`` member of a radius identity: ``fixed`` (``fixed_radius_inputs(root)``, read here when the
+    caller has not) and, for a request with a data prior, the digest of the atlas the prior weighs regions by. A
+    caller that was given its code identity, not the root's, gives no fixed files: the identity it was given stands
+    for them, as it did when they were among the code."""
+    inputs = dict(fixed_radius_inputs(root) if fixed is None else fixed)
+    if js_truthy(_member(request, 'data_prior')):
+        inputs.update(_raw_digests(root, CODE_RULES.data_prior))
+    return inputs
 
 
 class CodeRules:
@@ -134,6 +145,7 @@ class CodeRules:
     personal_head: tuple[str, ...] = ()     # after a personal head's rows
     robustness: tuple[str, ...] = ()        # with a robustness protocol
     data_prior: tuple[str, ...] = (ATLAS_FILE,)  # with a data prior: the atlas it weighs regions by
+    radius_fixed: tuple[str, ...] = RADIUS_INPUTS  # a radius identity's inputs, which Node held among the code
     reception_workflow: tuple[str, ...] = ()     # reception v1, before the bank pointer
     reception_code: tuple[str, ...] = ()         # reception v1, after the bank files
     reception_v2: tuple[str, ...] = ()           # reception v2's code rows

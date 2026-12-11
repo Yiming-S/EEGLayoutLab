@@ -25,6 +25,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from compact_eeg import code_identity  # noqa: E402
 from compact_eeg.workflows import head_package as hp  # noqa: E402
 from eeglayoutlab.jobs import launch  # noqa: E402
 from compact_eeg.workflows import head_search as hs  # noqa: E402
@@ -34,6 +35,12 @@ SCRATCH = ROOT / "artifacts/qa-k-channel-2026-11-28"  # the QA scratch root of p
 K8 = {"region_count": 2, "radius_mm": 35, "mode": "preset", "mask_codes": ["AL", "AR"], "electrode_count": 8}
 PERSONAL = "personal-0123456789ab"
 GIB = 1 << 30
+# The code of a head search (phase 4 plan, slice 5): the import closure of its worker, by module name. Beside the
+# radius worker's modules it holds what only a head search imports, ``personal_head`` among it for every head (its
+# import is inside a function: the closure follows it whether the head is read from a personal folder or not).
+HEAD_WORKER = "run_head_radius_compute"
+HEAD_ONLY = {"compact_eeg.workflows.head_search", "compact_eeg.workflows.personal_head",
+             "eeglayoutlab.workers.run_head_radius_compute"}
 NATIVE = pytest.mark.skipif(
     not all((SCRATCH / "results/v2/heads" / head / "table.json").is_file() for head in ("ixi002", "ixi035")),
     reason="needs the QA scratch root's bank and the ixi002 and ixi035 packages and tables")
@@ -261,7 +268,16 @@ def test_k8_search_on_ixi002_keeps_ernie_coordinates_and_the_prototype_scores(ix
     assert np.array_equal(xyz, ixi002_k8["ernie_xyz"][result["layout"]["candidateBankIndices"]])
     assert pdist(xyz).min() >= 4 - 1e-7 and pdist(ixi002_k8["head_xyz"]).min() >= 3 - 1e-7
     assert head["layout_on_head"]["minimum_spacing_mm"] >= 3 - 1e-7
-    assert set(hs.CODE_FILES) <= set(result["provenance"]["code_sha256"])
+    # The code is the head worker's closure under the code root, by module name: the radius worker's modules but its
+    # entry, and what only a head search imports. No path is among the names.
+    code = result["provenance"]["code_sha256"]
+    assert code == code_identity.digests(ROOT, HEAD_WORKER)
+    assert list(code) == list(code_identity.modules(ROOT, HEAD_WORKER))
+    radius = set(code_identity.modules(ROOT, "run_local_radius_compute"))
+    assert set(code) - radius == HEAD_ONLY and radius - set(code) == {"eeglayoutlab.workers.run_local_radius_compute"}
+    assert {"compact_eeg.workflows.head_package", "compact_eeg.workflows.scalp_node_table",
+            "compact_eeg.forward_pilot", "compact_eeg.workflows"} <= set(code)
+    assert not any("/" in name or name.endswith(".py") for name in code)
     text = json.dumps(head)
     assert str(SCRATCH) not in text and str(ROOT) not in text and '"/' not in text
     assert ixi002_k8["rebound"]
@@ -397,12 +413,15 @@ def test_a_head_read_from_a_personal_folder_has_the_same_fields(tmp_path):
     machine = computer("ixi002", 4, folder)
     try:
         digest = hashlib.sha256(np.ascontiguousarray(machine.hc).tobytes()).hexdigest()
-        files = set(machine.head_code_sha256)
+        code = dict(machine.code_sha256)
     finally:
         del machine
         gc.collect()
     assert digest == "425e948193ac8183201c814f2dde63c90473b125c5611ebfa0fae6f12b762e15"
-    assert files == set(hs.CODE_FILES) | set(hs.PERSONAL_CODE_FILES)
+    # The code of a head read from a personal folder is the head worker's closure, which holds ``personal_head`` for
+    # every head: no module is added for the folder.
+    assert code == code_identity.digests(ROOT, HEAD_WORKER) and HEAD_ONLY <= set(code)
+    assert set(code) == set(code_identity.modules(ROOT, HEAD_WORKER))
 
 
 @pytest.mark.native_runtime
@@ -444,6 +463,9 @@ def test_the_worker_process_gives_the_same_result_below_4_gib(ixi002_k8, tmp_pat
     for name in ("request", "status", "layout", "metrics", "geometry"):
         assert worker[name] == expected[name], name
     assert worker["provenance"]["head_search"] == expected["provenance"]["head_search"]
-    head_code = {path: expected["provenance"]["code_sha256"][path] for path in hs.CODE_FILES}
-    assert {path: worker["provenance"]["code_sha256"][path] for path in hs.CODE_FILES} == head_code
+    # The worker read its closure under R', whose sources are this checkout's: module for module the digests of the
+    # computer that was given this checkout as its code root.
+    assert worker["provenance"]["code_sha256"] == expected["provenance"]["code_sha256"]
+    assert list(worker["provenance"]["code_sha256"]) == list(code_identity.modules(ROOT, HEAD_WORKER))
+    assert HEAD_ONLY <= set(worker["provenance"]["code_sha256"])
     assert peak < 4 * GIB

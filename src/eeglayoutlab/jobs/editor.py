@@ -6,8 +6,9 @@ An editor request (``schemas.electrode_editor.normalize_editor_request``) names 
 (``prepare``), or also carries the parent's digest and its stable slots, one per parent electrode (``evaluate``).
 Its context starts from the parent's full library record (``jobs.library.Library.get``, Node's record bytes: B13)
 and from the design context of the same request (slice 1), and its identity is the design identity with ``schema``
-overwritten in its first position, then ``parent_digest``, ``editor_sha256`` (``eeglayoutlab.workers.electrode_editor``) and
-``editor_implementation_sha256`` (``EDITOR_WORKFLOW``) appended (B17). The key is
+overwritten in its first position, ``code`` replaced by the import closure of the editor's worker
+(``eeglayoutlab.workers.electrode_editor``; phase 4, slice 5: the closure holds what Node's ``editor_sha256`` and
+``editor_implementation_sha256`` members named, B17) and ``parent_digest`` appended. The key is
 ``sha256(JSON.stringify({request, identity}))``. Records go to ``R/results/v2/electrode_editor_jobs/<key>/``, as the
 coordinate evaluation's do: ``<uuid>/request.json``, ``<uuid>/job.json`` (the view, with ``parent_digest``, and
 ``stderr``) and ``cache.json`` for a completed result, published once (B16).

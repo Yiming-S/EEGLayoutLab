@@ -13,17 +13,17 @@ The worker entry points are no longer here. Since phase 4 they are modules of [`
 | `run_head_radius_compute` | `search --head`, `/api/local-compute` with `head_id` | Radius search on another head, one request per process; `--head-root P` reads a personal head's folder |
 | `run_shared_radius_compute` | `/api/local-compute` and `search` with `design_head_ids` | One layout searched on several heads; `--head-root ID=PATH` for each personal head |
 | `run_source_reception`, `run_source_reception_v2` | `/api/source-reception` (v1, v2) | The signal-reception workers; v2 also reads the frozen source catalog (`--catalog`) |
-| `inspect_reception_runtime`, `inspect_reception_runtime_snapshot` | `jobs.runtime_digest` | The numerical-runtime digest of v2's identity, and the same with what it observed (`runtime_identity_watch`) |
+| `inspect_reception_runtime_snapshot`, `inspect_reception_runtime` | `jobs.runtime_digest` | The numerical-runtime digest of v2's identity with what the inspector observed (`runtime_identity_watch`), which the service runs; and the inspector it replaced, which `scripts/release_manifest.py` still runs |
 | `export_history_coordinates` | Experiment bundles | Exact frozen-bank coordinates of a search's first and last snapshot |
 | `eeg_data` | `eeg-summary`, `prior` | Covariance summaries of recordings and data-prior fits |
 
-All but the last two rows enter scientific cache keys (`D`, `Rad`, `E`, `V1`, `V2`, `St`) under their paths `src/eeglayoutlab/workers/<name>.py`, pinned in [`tests/service/identity_inputs.json`](../tests/service/identity_inputs.json); `export_history_coordinates` and `eeg_data` enter none, and neither does `runtime_identity_watch`. The two builders the service starts for a personal head (`build_head_package.py`, `build_scalp_node_table.py`) are still scripts, listed below.
+The workers of the first rows enter scientific cache keys (`D`, `Rad`, `E`, `V1`, `V2`, `St`) with everything of this project they import: the `code` member of an identity is `{module name: sha256}` over the worker's import closure, recorded in [`src/eeglayoutlab/workers/closures.json`](../src/eeglayoutlab/workers/closures.json) (after a change of imports: `PYTHONPATH=src python -m eeglayoutlab.workers.closure --write`). The code of a `V2` key is the closure of its worker joined with the snapshot inspector's, `runtime_identity_watch` included. `export_history_coordinates`, `eeg_data` and the older `inspect_reception_runtime` enter no key. The two builders the service starts for a personal head (`build_head_package.py`, `build_scalp_node_table.py`) are still scripts, listed below.
 
-## 1. Identity-locked script (1 file — do not edit or move)
+## 1. Cortical forward inspector (1 file)
 
 | Script | Role |
 | --- | --- |
-| [`inspect_ernie_cortical_forward.py`](inspect_ernie_cortical_forward.py) | Read-only cortical source interpolation and template scalp-projection QA inspector. Its digest and exact path are in the design identity (`D`) and pinned in `tests/service/identity_inputs.json`; do not rename, move or reformat it outside an identity decision ([design 0003](../docs/design/0003-identity-at-1.0.md)) |
+| [`inspect_ernie_cortical_forward.py`](inspect_ernie_cortical_forward.py) | Read-only cortical source interpolation and template scalp-projection QA inspector. Until 1.0 its digest and exact path were in the design identity (`D`); since phase 4, slice 5 an identity holds only what its worker imports, and no worker imports this script, so it is in no key |
 
 ## 2. Source-checkout setup & local data management (4 files)
 

@@ -29,7 +29,7 @@ require('pydantic')
 
 from eeglayoutlab.jobs import library as library_module, reception_records  # noqa: E402
 from eeglayoutlab.jobs.editor_records import _k_count, _length, _opt, parents  # noqa: E402
-from eeglayoutlab.jobs.identity import UNDEFINED, _same, js_truthy  # noqa: E402
+from eeglayoutlab.jobs.identity import MANIFEST_ERROR, UNDEFINED, _same, js_truthy  # noqa: E402
 from eeglayoutlab.jobs.library import INPUT_WARNING, Library  # noqa: E402
 from eeglayoutlab.jobs.reception_records import (  # noqa: E402
     K_MIN, _k_search, _option, design_reception_record, reception_layouts, summary,
@@ -145,8 +145,8 @@ def test_a_get_answers_as_after_a_full_refresh(roots, name):
     fresh = outcome(library_of(root).list)
     for library in (cold, listed, refreshed):
         assert outcome(library.list) == fresh
-    if name == 'bare':
-        assert fresh[0] == 'FileNotFoundError'
+    if name == 'bare':  # no manifest of the workers' closures: the code identity refuses the root
+        assert fresh == ('IdentityError', MANIFEST_ERROR)
     if name == 'collide':
         assert '一条坐标评价记录未载入：设计记录身份校验失败' in fresh[1]
 

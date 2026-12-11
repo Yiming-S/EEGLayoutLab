@@ -134,8 +134,6 @@ export const DATA_PRIOR_SCHEMA = 'eeg-data-prior/1';
 export const DATA_PRIOR_REGIONS = ['frontal', 'central', 'parietal', 'occipital', 'temporal_left', 'temporal_right', 'other'];
 export const DATA_PRIOR_REGION_LABELS = ['额叶', '中央感觉运动区', '顶叶', '枕叶', '左颞叶', '右颞叶', '其他（未归入）'];
 export const DATA_PRIOR_LENGTHS_MM = [5, 10, 15, 20, 30, 40];
-/** Files a data-prior request adds to the computation identity. */
-export const DATA_PRIOR_FILES = ['src/compact_eeg/workflows/data_prior.py', 'src/compact_eeg/workflows/eeg_recording.py', 'webapp/public/models/ernie/source-roi.json'];
 
 const fourDigits = value => typeof value === 'number' && Number.isFinite(value) && value >= 1e-3 && value <= 1e3 && Number(value.toPrecision(4)) === value;
 

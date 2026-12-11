@@ -238,8 +238,12 @@ def _inputs(bundle, xyz, candidate_h):
 
 def _code_identities(root):
     """The code of a native forward field: the import closure of the design worker, whichever worker computes it
-    (an evaluation publishes fields that signal simulation and the editor read)."""
-    return code_identity.digests(root, "design_evaluation")
+    (an evaluation publishes fields that signal simulation and the editor read). A root that does not hold that
+    code is refused as any other missing input of a field is."""
+    try:
+        return code_identity.digests(root, "design_evaluation")
+    except OSError as error:
+        raise ValueError("Native forward code must be existing files inside the repository") from error
 
 
 def _native_runtime_locations():

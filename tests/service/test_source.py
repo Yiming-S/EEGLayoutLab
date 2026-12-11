@@ -30,7 +30,7 @@ from eeglayoutlab.jobs.design import DesignJobError  # noqa: E402
 from eeglayoutlab.jobs.identity import JSTypeError  # noqa: E402
 from eeglayoutlab.jobs.radius import RadiusJobError  # noqa: E402
 from eeglayoutlab.jobs.reception import (  # noqa: E402
-    ATLAS_CODE, JOB_LIMIT, V1_CODE, V1_SCRIPT, V2_CODE, V2_SCRIPT, ReceptionError, ReceptionJobs, ReceptionResultError, _hash,
+    JOB_LIMIT, V1_SCRIPT, V2_SCRIPT, ReceptionError, ReceptionJobs, ReceptionResultError, _hash,
     validate_reception_result, validate_source_result,
 )
 from eeglayoutlab.jobs.runtime_digest import InspectorError  # noqa: E402
@@ -823,23 +823,191 @@ def test_a_step_that_fails_while_a_fake_job_runs_fails_the_test_instead_of_hangi
     assert 'the radius run did not settle' in fails(run_case({**item, 'steps': [['submit', a], ['settle']]}))
 
 
-def test_the_code_identity_files_are_the_worker_modules_in_nodes_order():
-    """The files beside the workflow lists (Node's: source-reception-server.mjs:66, reception-v2-support.mjs:155):
-    the worker modules where Node named the worker scripts, in its order, without the three scripts that only
-    passed an import on (``key_parity_support.NODE_V1_CODE`` and ``NODE_V2_CODE`` are Node's own lists). The atlas
-    files enter v2's code identity of a ``region_definition`` request only, the inspector every v2 one
-    (test_key_parity.py checks both on Node's contexts)."""
-    from .key_parity_support import NODE_V1_CODE, NODE_V2_CODE
+def _contexts(root: str, requests: dict) -> dict:
+    """The service's context of each request on ``root`` under the rules in force (``python3``, no
+    ``EEG_COMPUTE_PYTHON``), one service for all (one memo of inputs and of the runtime inspector's answer); a
+    failure is the exception."""
+    from eeglayoutlab.jobs.library import Library
+    from eeglayoutlab.jobs.runtime import runtime_config
+    from eeglayoutlab.jobs.slot import ExecutionSlot
 
-    workers = 'src/eeglayoutlab/workers/'
-    assert V1_CODE == (workers + 'run_source_reception.py',) == (V1_SCRIPT,)
-    assert V2_CODE == (*V1_CODE, workers + 'run_source_reception_v2.py', workers + 'inspect_reception_runtime.py')
+    config = runtime_config(root, 'python3', env={})
+    service = ReceptionJobs(config.repository_root, config.native_python, Library(config.repository_root, config),
+                            compute_python=config.python, execution_slot=ExecutionSlot())
+
+    async def scenario() -> dict:
+        found = {}
+        try:
+            for name, request in requests.items():
+                try:
+                    found[name] = await service.context(request)
+                except Exception as error:  # noqa: BLE001 - the test reads which
+                    found[name] = error
+        finally:
+            await service.aclose()
+        return found
+    return run(scenario())
+
+
+def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_files_are_region_files(tmp_path):
+    """Phase 4 plan, slice 5, on a reception root with the real contexts. v1's identity holds ``code``, the import
+    closure of its worker by module name, and among its ``digests`` the bank pointer and the bank's files only. v2's
+    holds ``code``, the closures of its worker and of the runtime inspector whose digest it holds, merged and sorted
+    by name; the atlas and its definition, which are data, are ``region_files`` of a request with a
+    ``region_definition`` and of no other, while the module that reads them is code of every v2 request. The Node
+    host named files among v1's digests and in v2's ``code`` instead (``key_parity_support.NODE_V1_CODE``,
+    ``NODE_V2_CODE`` and its workflow lists; test_key_parity.py checks them on Node's contexts): each of them but the
+    three scripts that only passed an import on is a module of the closure that replaced its list, v1's worker
+    excepted in v2's, which never imported it."""
+    import hashlib
+
+    import worker_files
+    from eeglayoutlab.jobs import reception as reception_jobs  # the workers' files are read when they are used
+    from eeglayoutlab.jobs.identity import ATLAS_DEFINITION_FILE, ATLAS_FILE, design_context, request_key
+    from eeglayoutlab.jobs.integrity import BANK_POINTER, InputIntegrity
+    from eeglayoutlab.jobs.reception import V1_CACHE_SCHEMA, V2_CACHE_SCHEMA
+    from eeglayoutlab.jobs.runtime_digest import LEGACY_SCRIPT, SNAPSHOT_SCRIPT
+
+    from .key_parity_support import (BANK, NODE_ATLAS_CODE, NODE_RECEPTION_V2_WORKFLOW, NODE_RECEPTION_WORKFLOW,
+                                     NODE_V1_CODE, NODE_V2_CODE, NODE_WORKERS, reception_request)
+    from .reception_support import RUNTIME_TEXT
+
+    def sha(path: str) -> str:
+        return hashlib.sha256((tree / path).read_bytes()).hexdigest()
+
+    built = reception_root(tmp_path / 'root')
+    root, tree, strict = built['root'], Path(built['tree']), built['ids']['strict']
+    v1_script, v2_script = reception_jobs.V1_SCRIPT, reception_jobs.V2_SCRIPT
+    kinds = ('v1', 'single', 'single-atlas', 'multi', 'cross', 'cross-legacy')
+    defined = ('single-atlas', 'multi', 'cross')
+    requests = {kind: reception_request(kind, strict) for kind in kinds}
+    assert {kind for kind in kinds if 'region_definition' in requests[kind]} == set(defined)
+    first = _contexts(root, requests)
+    assert all(isinstance(context, dict) for context in first.values()), first
+
+    # The closures, as this checkout's manifest has them and the root holds them.
+    v1_files = worker_files.closure_paths('run_source_reception')
+    # v2's code is its worker's closure and that of the runtime inspector the service runs for the digest the
+    # identity holds: the snapshot inspector, with the module that observes. The inspector it replaced, which the
+    # Node host's list named, is in neither.
+    v2_files = worker_files.closure_paths('run_source_reception_v2', 'inspect_reception_runtime_snapshot')
+    assert v2_files == dict(sorted({**worker_files.closure_paths('run_source_reception_v2'),
+                                    **worker_files.closure_paths('inspect_reception_runtime_snapshot')}.items()))
+    assert v1_files['eeglayoutlab.workers.run_source_reception'] == v1_script
+    assert v2_files['eeglayoutlab.workers.run_source_reception_v2'] == v2_script
+    assert v2_files['eeglayoutlab.workers.inspect_reception_runtime_snapshot'] == SNAPSHOT_SCRIPT
+    watch = v2_files['eeglayoutlab.workers.runtime_identity_watch']
+    assert 'eeglayoutlab.workers.inspect_reception_runtime' not in v2_files
+    assert 'eeglayoutlab.workers.run_source_reception' not in v2_files
+    assert set(v1_files) - set(v2_files) == {'eeglayoutlab.workers.run_source_reception'} and len(v1_files) < 12
+    assert not any('reception_v2' in module or 'design_evaluation' in module or 'source_roi' in module
+                   for module in v1_files)
+    # What Node's lists named, by module: every file but the three scripts that only passed an import on.
     gone = {'scripts/source_reception.py', 'scripts/source_reception_v2.py', 'scripts/reception_forward_provider.py'}
-    for ours, nodes in ((V1_CODE, NODE_V1_CODE), (V2_CODE, NODE_V2_CODE)):
-        assert [path.rsplit('/', 1)[1] for path in ours] == [path.rsplit('/', 1)[1] for path in nodes if path not in gone]
-    assert ATLAS_CODE == ('src/compact_eeg/workflows/source_roi.py', 'webapp/public/models/ernie/source-roi.json',
-                          'webapp/public/models/ernie/source-roi-definition.json')
-    assert workers + 'inspect_reception_runtime.py' in V2_CODE and REGION_DEFINITION == 'dk40-six-roi-v1'
+    scripts = {script: f'eeglayoutlab.workers.{name}' for name, script in NODE_WORKERS.items()}
+
+    def module_of(path: str) -> str:
+        if path in scripts:
+            return scripts[path]
+        assert path.startswith('src/') and path.endswith('.py'), path
+        return path[4:-3].removesuffix('/__init__').replace('/', '.')
+
+    assert {module_of(path) for path in (*NODE_RECEPTION_WORKFLOW, *NODE_V1_CODE) if path not in gone} <= set(v1_files)
+    assert gone < {*NODE_V1_CODE, *NODE_V2_CODE} and len(gone - set(NODE_V1_CODE)) == 2
+    # v1's worker, which v2 never runs, and the inspector the snapshot replaced are in Node's v2 list alone.
+    assert {module_of(path) for path in (*NODE_RECEPTION_V2_WORKFLOW, *NODE_V2_CODE)
+            if path not in gone} - set(v2_files) == {'eeglayoutlab.workers.run_source_reception',
+                                                      'eeglayoutlab.workers.inspect_reception_runtime'}
+    # The atlas files of Node's list: the membership code is a module of v2's closure, the two files are data.
+    assert module_of(NODE_ATLAS_CODE[0]) == 'compact_eeg.workflows.source_roi' in v2_files
+    assert NODE_ATLAS_CODE[1:] == (ATLAS_FILE, ATLAS_DEFINITION_FILE) and REGION_DEFINITION == 'dk40-six-roi-v1'
+
+    # v1: the record's id and layout, the code, the bank pointer and the bank's files, two threads; no interpreter.
+    identity, record = first['v1']['identity'], first['v1']['record']
+    assert list(first['v1']) == ['record', 'identity', 'key']
+    assert list(identity) == ['version', 'record_id', 'layout', 'code', 'digests', 'threads']
+    assert (identity['version'], identity['record_id'], identity['layout'], identity['threads']) == \
+        (V1_CACHE_SCHEMA, record['id'], record['layout'], 2)
+    assert list(identity['code']) == list(v1_files) == sorted(v1_files)
+    assert identity['code'] == {module: sha(path) for module, path in v1_files.items()}
+    assert identity['code']['compact_eeg.workflows.source_reception'] == _hash_text('reception workflow')
+    assert list(identity['digests']) == [BANK_POINTER, BANK, 'data/candidates.npz', 'data/report.json']
+    assert first['v1']['key'] == request_key(requests['v1'], identity)
+
+    # v2: the design identity of {} (with the design worker's closure as its own code), the code, the atlas files
+    # of a region definition, the frozen layout and its provenance, the scope, the inspector's digest, one thread.
+    forward = design_context(root, 'python3', InputIntegrity(root), {}).identity
+    assert list(forward['code']) == list(worker_files.closure_paths('design_evaluation'))
+    for kind in kinds[1:]:
+        identity, record = first[kind]['identity'], first[kind]['record']
+        assert list(identity) == ['version', 'forward', 'code', *(['region_files'] if kind in defined else []),
+                                  'layout', 'record_provenance', 'layout_scope', 'numerical_runtime_sha256',
+                                  'threads'], kind
+        assert (identity['version'], identity['forward'], identity['layout'], identity['record_provenance'],
+                identity['numerical_runtime_sha256'], identity['threads']) == \
+            (V2_CACHE_SCHEMA, forward, record['layout'], record['provenance'], _hash_text(RUNTIME_TEXT), 1), kind
+        assert list(identity['code']) == list(v2_files) == sorted(v2_files), kind
+        assert identity['code'] == {module: sha(path) for module, path in v2_files.items()}, kind
+        assert not {ATLAS_FILE, ATLAS_DEFINITION_FILE} & set(identity['code']), kind
+        if kind in defined:
+            assert identity['region_files'] == {ATLAS_FILE: sha(ATLAS_FILE),
+                                                ATLAS_DEFINITION_FILE: sha(ATLAS_DEFINITION_FILE)}, kind
+            assert list(identity['region_files']) == [ATLAS_FILE, ATLAS_DEFINITION_FILE], kind
+        assert first[kind]['key'] == request_key(requests[kind], identity), kind
+    assert len({context['key'] for context in first.values()}) == len(kinds)
+
+    # One byte of a file, and the keys it reaches.
+    v2_kinds = set(kinds[1:])
+    before = {kind: context['key'] for kind, context in first.items()}
+    for path, reached in (
+            (v1_files['compact_eeg.workflows.source_reception'], set(kinds)),  # of both closures
+            (v1_script, {'v1'}),                                               # v1's entry: its closure alone
+            (v2_files['compact_eeg.workflows.source_reception_v2'], v2_kinds),
+            (v2_script, v2_kinds),
+            (SNAPSHOT_SCRIPT, v2_kinds), (watch, v2_kinds),
+            # The module that reads the atlas is code of every v2 request, with a definition or not.
+            (v2_files['compact_eeg.workflows.source_roi'], v2_kinds),
+            # The forward model's code reaches v2 twice (its closure, and ``forward``), v1 never.
+            (v2_files['compact_eeg.workflows.design_evaluation'], v2_kinds),
+            # The atlas, then its definition: the requests with a region definition alone.
+            (ATLAS_FILE, set(defined)), (ATLAS_DEFINITION_FILE, set(defined)),
+            # In no closure of a reception: the inspector the snapshot replaced, the editor's workflow, a file no
+            # closure names, the Node host's scripts.
+            (LEGACY_SCRIPT, set()), ('src/compact_eeg/workflows/electrode_editor.py', set()),
+            ('src/compact_eeg/workflows/unlisted.py', set()), ('scripts/run_source_reception.py', set()),
+            ('scripts/source_reception_v2.py', set())):
+        target = tree / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, 'ab') as handle:
+            handle.write(b'\n# one more line\n')
+        found = _contexts(root, requests)
+        assert all(isinstance(context, dict) for context in found.values()), (path, found)
+        after = {kind: context['key'] for kind, context in found.items()}
+        assert {kind for kind in kinds if after[kind] != before[kind]} == reached, path
+        before = after
+
+    # A missing file fails the identities that hold it, as a missing input does (ENOENT), and no other.
+    def failing(path: str) -> set:
+        kept = (tree / path).read_bytes()
+        (tree / path).unlink()
+        found = _contexts(root, requests)
+        (tree / path).write_bytes(kept)
+        assert all(isinstance(context, (dict, FileNotFoundError)) for context in found.values()), (path, found)
+        return {kind for kind, context in found.items() if not isinstance(context, dict)}
+
+    assert failing(v1_script) == {'v1'}
+    assert failing(v2_files['compact_eeg.workflows.source_reception_v2']) == v2_kinds
+    assert failing(SNAPSHOT_SCRIPT) == v2_kinds and failing(watch) == v2_kinds
+    assert failing(v1_files['compact_eeg.workflows.source_reception']) == set(kinds)
+    assert failing(ATLAS_DEFINITION_FILE) == set(defined)
+    assert failing(ATLAS_FILE) == set(defined)
+    assert {kind: context['key'] for kind, context in _contexts(root, requests).items()} == before
+
+
+def _hash_text(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
 # --- Parity with Node's run path -------------------------------------------------------------------------------------

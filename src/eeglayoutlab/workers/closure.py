@@ -57,11 +57,23 @@ def _ours(module: str) -> bool:
     return module.split('.')[0] in PACKAGES
 
 
+def _by_name(call: ast.Call) -> bool:
+    """A call of ``importlib.import_module`` or ``__import__``, however it is reached."""
+    function = call.func
+    name = function.id if isinstance(function, ast.Name) else getattr(function, 'attr', None)
+    return name in ('import_module', '__import__')
+
+
 def imported(source: Path, module: str) -> list[str]:
     """The modules of this project that ``module`` imports, anywhere in its file: for ``import a.b`` the module
     ``a.b``; for ``from a import b`` the module ``a`` and, where ``a.b`` is a module, that too; relative imports
-    against the module's package. Names that are not files under ``source`` (attributes, other distributions) are
-    left out."""
+    against the module's package; for ``import_module('a.b')`` or ``__import__('a.b')`` with a literal name, the
+    module ``a.b``. Names that are not files under ``source`` (attributes, other distributions) are left out.
+
+    What the reading cannot follow is refused, so that no module runs outside the recorded closure: a star import
+    of a module of this project (its ``__all__`` may name submodules), an import by a computed or a relative name,
+    and an import of a package of this project that ``source`` does not hold (a reading of the wrong directory would
+    otherwise give a small closure without a word)."""
     path = _file(source, module)
     if path is None:
         raise FileNotFoundError(f'{module} is not a module under {source}')
@@ -76,9 +88,21 @@ def imported(source: Path, module: str) -> list[str]:
                 raise ValueError(f'{path}:{node.lineno}: a relative import beyond the top-level package')
             base = package[:len(package) - node.level + 1] if node.level else []
             origin = '.'.join(base + ([node.module] if node.module else []))
+            if _ours(origin) and any(alias.name == '*' for alias in node.names):
+                raise ValueError(f'{path}:{node.lineno}: a star import of {origin}, which the closure cannot follow')
             names = [origin, *(f'{origin}.{alias.name}' for alias in node.names if alias.name != '*')]
+        elif isinstance(node, ast.Call) and _by_name(node):
+            target = node.args[0] if node.args else None
+            literal = target.value if isinstance(target, ast.Constant) and isinstance(target.value, str) else None
+            if literal is None or literal.startswith('.'):
+                raise ValueError(f'{path}:{node.lineno}: an import by a computed name, which the closure cannot follow')
+            names = [literal]
         for name in names:
-            if name and _ours(name) and _file(source, name) is not None and name not in found:
+            if not name or not _ours(name):
+                continue
+            if _file(source, name.split('.')[0]) is None:
+                raise FileNotFoundError(f'{path}:{node.lineno}: {name.split(".")[0]} is not a package under {source}')
+            if _file(source, name) is not None and name not in found:
                 found.append(name)
     return found
 
@@ -133,11 +157,24 @@ def recorded(source: Path = SOURCE) -> dict:
 
 
 def modules(worker: str, source: Path = SOURCE) -> tuple[str, ...]:
-    """The recorded closure of ``worker``: module names, sorted."""
-    listed = recorded(source)['workers'].get(worker)
-    if not isinstance(listed, list) or not all(isinstance(name, str) for name in listed):
+    """The recorded closure of ``worker``: module names, sorted. A closure holds its worker at least, so an empty
+    one is no closure."""
+    listed = recorded(Path(source))['workers'].get(worker)
+    if not isinstance(listed, list) or not listed or not all(isinstance(name, str) for name in listed):
         raise ValueError(f'the manifest of worker closures has no worker {worker!r}')
     return tuple(listed)
+
+
+def files(worker: str, source: Path = SOURCE) -> dict[str, str]:
+    """``{module name: file relative to source}`` of ``worker``'s recorded closure, in the manifest's order: a
+    package's ``__init__.py`` where that file exists, else the plain module's file, which reading then finds or
+    reports missing."""
+    source = Path(source)
+    out = {}
+    for module in modules(worker, source):
+        package, plain = module_path(module)
+        out[module] = package if (source / package).is_file() else plain
+    return out
 
 
 def digests(worker: str, source: Path = SOURCE) -> dict[str, str]:
@@ -160,7 +197,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     action.add_argument('--check', action='store_true', help='fail when the manifest is not the sources\' closure')
     args = parser.parse_args(argv)
     path = args.source / WORKERS.replace('.', '/') / MANIFEST
-    manifest = compute(args.source)
+    try:
+        manifest = compute(args.source)
+    except (OSError, ValueError, SyntaxError) as error:  # sources the reading refuses: nothing is written
+        print(f'the closures under {args.source} cannot be read: {error}', file=sys.stderr)
+        return 1
     if args.write:
         path.write_text(_serialized(manifest), encoding='utf-8')
         print(f'wrote {path} ({len(manifest["workers"])} workers)')

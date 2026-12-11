@@ -66,7 +66,7 @@ import math
 import re
 import threading
 from itertools import combinations
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Optional
 
 from ..schemas import jsjson
 from ..schemas.layout_key import layout_key as _key_of
@@ -628,8 +628,9 @@ class Library:
         # Only summary metadata remains resident for the cache; full arrays load on demand.
         self._forget('cache', set(keys))
         code = self.radius.get_identity()
+        fixed = self.radius.get_inputs()  # here: a root without them fails the listing, not each record
         for key in keys:
-            self._refresh_radius(directory, key, code)
+            self._refresh_radius(directory, key, code, fixed)
         coordinate_directory = self.store.directory('design')
         coordinate_keys = self.store.keys('design')
         self._forget('design_evaluation', set(coordinate_keys))
@@ -659,13 +660,14 @@ class Library:
         known = set(keys)
         self._forget('cache', known)
         code = self.radius.get_identity()
+        fixed = self.radius.get_inputs()
         coordinate_directory = self.store.directory('design')
         coordinate_keys = self.store.keys('design')
         coordinates = set(coordinate_keys)
         shared = not known.isdisjoint(coordinates) or any(
             not ids.isdisjoint(known) or not ids.isdisjoint(coordinates) for ids in self._offline_ids.values())
         for key in keys if shared else [key for key in keys if key == id or key not in self.records]:
-            self._refresh_radius(directory, key, code)
+            self._refresh_radius(directory, key, code, fixed)
         self._forget('design_evaluation', coordinates)
         for key in coordinate_keys if shared else [key for key in coordinate_keys
                                                    if key == id or key not in self.records]:
@@ -713,7 +715,7 @@ class Library:
             del self._built[name]
             self._index_dirty = True
 
-    def _refresh_radius(self, directory: str, key: str, code: dict) -> None:
+    def _refresh_radius(self, directory: str, key: str, code: dict, fixed: dict) -> None:
         """One radius record: its row, rebuilt when its file changed, and its ``compatible``."""
         path = nodepath.join(directory, key, 'cache.json')
         try:
@@ -739,7 +741,7 @@ class Library:
             # The radius cache owns the key formula (code identity, threads and the runtime, on macOS too since batch 3).
             request = _member(row, 'request')
             try:
-                row['compatible'] = _same(self.radius.identity_for(request, code)[1], key)
+                row['compatible'] = _same(self.radius.identity_for(request, code, fixed)[1], key)
             except IdentityError:
                 # Plan 0005 slice 15: a search on a head this service cannot identify (a personal head of
                 # another workspace, a deleted head or table) stays listed, not compatible, without a warning.

@@ -48,13 +48,13 @@ Request schemas are in [API formats](../contracts/api-formats.md) and coordinate
   "service": "design-evaluation",
   "request": { "action": "evaluate", "design": { "...": "..." }, "radius_mm": 6, "seed": 42 },
   "key": "<request key>",
-  "identity": { "schema": "design-evaluation-cache/1", "digests": { "<path>": "<sha256>" }, "python": "<path>", "threads": 1, "runtime": { "machine": "arm64", "numpy": "2.3.0", "python": "3.11.14", "scipy": "1.17.1", "system": "Darwin" } },
+  "identity": { "schema": "design-evaluation-cache/1", "code": { "<module>": "<sha256>" }, "digests": { "<path>": "<sha256>" }, "python": "<path>", "threads": 1, "runtime": { "machine": "arm64", "numpy": "2.3.0", "python": "3.11.14", "scipy": "1.17.1", "system": "Darwin" } },
   "annotation": { "electrode_names": ["..."] },
   "result": { "schema": "design-evaluation/1", "nominal": { "field_relative": 1.0 } }
 }
 ```
 
-`identity.runtime` records the interpreter fingerprint on every platform; `annotation` preserves electrode names outside the scientific request. `study` writes `eeglayoutlab-cli-study/1` with case requests, keys, summaries, and Type-7 quantiles (per-case identities for `heads`, shared identity otherwise).
+`identity.code` holds the digests of the modules the worker imports (its import closure, by module name) and `identity.digests` those of the data files; `identity.runtime` records the interpreter fingerprint on every platform; `annotation` preserves electrode names outside the scientific request. `study` writes `eeglayoutlab-cli-study/1` with case requests, keys, summaries, and Type-7 quantiles (per-case identities for `heads`, shared identity otherwise).
 
 Because keys hash the interpreter path and fingerprint, compare numerical scores—not keys—across machines (`eeglayoutlab examples run` checks within `1e-6`).
 

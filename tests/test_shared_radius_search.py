@@ -1,8 +1,13 @@
+import types
+
 import numpy as np
 import pytest
 
+from compact_eeg import code_identity
 from compact_eeg.layout_search_metrics import LayoutSearchMetrics
+from compact_eeg.workflows import shared_radius_search
 from compact_eeg.workflows.shared_radius_search import MaximinFieldEngine, split_request
+import worker_files
 
 
 def test_shared_request_keeps_sorted_cohort_and_fractional_spacing():
@@ -36,3 +41,47 @@ def test_maximin_scores_match_direct_head_specific_normalization_for_swaps_and_a
     np.testing.assert_array_equal(swap.candidate_indices, candidates)
     np.testing.assert_allclose(swap.field_relative, per_head.min(axis=0), rtol=1e-10)
     np.testing.assert_allclose(addition.field_relative, per_head.min(axis=0), rtol=1e-10)
+
+
+def test_a_joint_result_names_the_joint_workers_closure_and_fails_when_it_changes(monkeypatch, tmp_path):
+    """The code of a joint search is the import closure of its own worker (phase 4 plan, slice 5), not the radius
+    worker's that the template computer recorded; it is hashed again when the search ends, and a module that changed
+    meanwhile fails the computation. The search itself is not run: no candidate is common to the two heads."""
+    worker_files.code_tree(tmp_path)
+    radius_code = code_identity.digests(tmp_path, "run_local_radius_compute")
+    template = types.SimpleNamespace(root=tmp_path, bank_ids=np.arange(10),
+                                     provenance={"geometry_sha256": "geometry", "code_sha256": radius_code})
+    monkeypatch.setattr(shared_radius_search, "LocalRadiusComputer", lambda root, progress, ernie_fields: template)
+    monkeypatch.setattr(shared_radius_search, "load_admissibility", lambda root, sha: (np.ones(10, bool),))
+    edited = []
+
+    class Package:
+        def provenance(self):  # read after the code was hashed, before the search ends
+            for path in edited:
+                with open(tmp_path / path, "ab") as handle:
+                    handle.write(b"\n# edited while the search ran\n")
+            return {"head_id": "stand-in"}
+
+    def mapped(template, root, head_id):
+        none = np.zeros(10, bool)
+        return Package(), types.SimpleNamespace(table_id="table"), None, None, none, none, none
+
+    monkeypatch.setattr(shared_radius_search.head_search, "map_candidate_bank", mapped)
+    request = {"region_count": 1, "radius_mm": 25, "mode": "whole_surface", "design_head_ids": ["ernie_xh", "ixi002"]}
+    result = shared_radius_search.compute_shared_radius(tmp_path, request, {})
+    assert (result["status"], result["diagnostics"]["infeasibility_certified"]) == ("no_layout", True)
+    assert shared_radius_search.WORKER == "run_shared_radius_compute"
+    code = code_identity.digests(tmp_path, shared_radius_search.WORKER)
+    assert result["provenance"]["code_sha256"] == code != radius_code
+    assert set(radius_code) - set(code) == {"eeglayoutlab.workers.run_local_radius_compute"}
+    assert {"eeglayoutlab.workers.run_shared_radius_compute", "compact_eeg.workflows.shared_radius_search",
+            "compact_eeg.workflows.head_search"} <= set(code) - set(radius_code)
+    files = worker_files.closure_paths(shared_radius_search.WORKER)
+    (tmp_path / "src/compact_eeg/unlisted.py").write_text("", encoding="utf-8")
+    edited[:] = ["src/compact_eeg/unlisted.py"]  # a file outside the closure
+    assert shared_radius_search.compute_shared_radius(tmp_path, request, {})["status"] == "no_layout"
+    for module in ("compact_eeg.workflows.shared_radius_search", "compact_eeg.search.local_radius",
+                   "eeglayoutlab.workers.run_shared_radius_compute"):
+        edited[:] = [files[module]]
+        with pytest.raises(RuntimeError, match="Scientific source code changed during computation"):
+            shared_radius_search.compute_shared_radius(tmp_path, request, {})

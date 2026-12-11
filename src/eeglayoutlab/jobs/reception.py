@@ -551,9 +551,11 @@ class ReceptionJobs:
         rules = identity_rules.CODE_RULES  # read now: the comparisons with the Node host replace it
         names = [*rules.reception_v2, *(rules.atlas if js_truthy(_member(request, 'region_definition')) else ())]
         rows = await call(self.inputs.digest_all, names)
-        # The code: the closures of v2's worker and of the runtime inspector whose digest this identity holds. The
-        # atlas files of a region definition, which the Node host hashed among its code, are their own member.
-        code = await call(rules.closure, self.root, self.inputs, 'run_source_reception_v2', 'inspect_reception_runtime')
+        # The code: the closures of v2's worker and of the runtime inspector the service runs for the digest this
+        # identity holds (``runtime_digest.SNAPSHOT_SCRIPT``; the Node host's list named the inspector it replaced).
+        # The atlas files of a region definition, which the Node host hashed among its code, are their own member.
+        code = await call(rules.closure, self.root, self.inputs, 'run_source_reception_v2',
+                          'inspect_reception_runtime_snapshot')
         # Source-result hits keep the original numerical digest; every call checks the inspector's observations.
         runtime = await self.runtime(self.python, self.root)
         historical = _same(record['dataset_id'], 'cache') and not js_truthy(_member(record, 'compatible'))

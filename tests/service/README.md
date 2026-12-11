@@ -62,13 +62,20 @@ run (CI) covers that branch of the comparison. Since optimization batch 3 Python
 fingerprint on every platform, and Python departs from the frozen Node host in four identity rules
 (`key_parity_support.NODE_DEPARTURES`: `runtime-on-macos`, `radius-code-closure`, `design-worker-code` and
 `editor-parent-digest`) and, since phase 4, in where a worker is (`workers-as-modules`: a module of
-`eeglayoutlab.workers` started with `python -m`, where Node starts and hashes `R/scripts/<name>.py`). Every test
-that compares with Node runs under Node's rules: `tests/conftest.py` gives the tests named in `NODE_COMPARISONS` the
-`node_identity_rules` fixture (`key_parity_support.frozen_node_rules`, which rebinds `runtime_identity`,
-`code_identity`, `RADIUS_PRIOR_CODE`, `DESIGN_WORKFLOW` and `parent_layout_digest` to Node's, `node_runtime_identity`
-and `node_code_identity` among them, and the workers' files, the lists that name them and a bundle's entry points to
-the host's scripts, `NODE_WORKERS`; `jobs.launch` then starts those files as scripts), except the Python-only tests of
-`PYTHON_RULES`; `under_node_rules` wraps a single call. Python's own rules are pinned by
+`eeglayoutlab.workers` started with `python -m`, where Node starts and hashes `R/scripts/<name>.py`) and in how an
+identity names its code (`code-as-closure`: one member `code`, `{module name: sha256}` over the import closure of the
+worker that computes, where Node's identities hold code files from hand-kept lists among their rows). The service
+keeps none of Node's lists: they are the `NODE_*` constants of `key_parity_support.py`, with the frozen lists of the
+fixtures recorded before batch 3 (`RECORDED_*`). Every test that compares with Node runs under Node's rules:
+`tests/conftest.py` gives the tests named in `NODE_COMPARISONS` the `node_identity_rules` fixture
+(`key_parity_support.frozen_node_rules`, which rebinds `runtime_identity`, `code_identity`, `radius_identity` and
+`parent_layout_digest` to Node's, `node_runtime_identity`, `node_code_identity` and `node_radius_identity` among
+them, puts `NodeCodeRules` in place of `jobs.identity.CODE_RULES`, so that Node's files sit among the rows and no
+identity has a `code` member, and rebinds the workers' files and a bundle's entry points to the host's scripts,
+`NODE_WORKERS`; `jobs.launch` then starts those files as scripts), except the Python-only tests of `PYTHON_RULES`;
+`under_node_rules` wraps a single call, and `node_rules_in_force()` tells a support module which tree to build: under
+the service's rules a synthetic root gets the manifest and a stand-in for every module of every closure
+(`worker_files.code_tree`). Python's own rules are pinned by
 `test_python_identities_depart_from_node_in_the_batch_3_rules` and
 `test_code_identity_covers_the_radius_worker_modules_only` (`test_key_parity.py`),
 `test_cache_keys_carry_the_interpreter_identity_on_every_platform` (`test_fingerprint.py`) and the editor tests
@@ -176,9 +183,11 @@ with one thread-pool worker and a queue directory that is only resolved, never c
   the variants reach all 15 messages. Acceptance and canonical bytes through the registry and the
   `/api/normalize/radius-search` route are in the schema parity tests.
 - `test_radius.py`: the worker-result validator (check-local-compute.mjs:61, and 33 cases against Node's
-  `validateWorkerResult` message by message), `code_identity` (since optimization batch 3 `CODE_FILES` then the
-  radius worker's modules, `RADIUS_WORKER_CODE`, raw reads that follow links: B8; Node's every top-level
-  `src/compact_eeg/*.py` is `key_parity_support.node_code_identity`), `radius_identity` and `RadiusCache.read_cache`; its run path is in the next section.
+  `validateWorkerResult` message by message), `code_identity` (since phase 4, slice 5 the radius worker's import
+  closure by module name, raw reads that follow links: B8; a root without a manifest is refused; Node's script,
+  configuration, pointers and every top-level `src/compact_eeg/*.py` is `key_parity_support.node_code_identity`),
+  `radius_identity` (its `inputs` member, the atlas with a data prior) and `RadiusCache.read_cache`; its run path is
+  in the next section.
 - `test_key_parity.py`: the radius identity. `parity/library.mjs` in its `identities` mode builds a fresh
   `LocalComputeQueue` per case and records `identityFor`. The `radius-*` roots of `key_parity_support.py` (managed
   runtimes, a linked root, and one break each: a code file linked out of the root, a directory, a dangling or
@@ -501,8 +510,9 @@ their case roots and scratch directories.
       and its digest `0d2f4138…83c2`; `test_editor_k.py`'s
       `test_a_k_parent_at_10_mm_carries_its_spacing_in_its_parent_digest`; and `test_compute_routes.py`'s
       `test_a_stored_edit_survives_its_parents_status_and_display_changes`), where Node's is the digest of the
-      whole parent record,
-      `editor_sha256` and `editor_implementation_sha256` appended), the key and the worker input
+      whole parent record; since phase 4, slice 5 `code` is the import closure of the editor's worker, where
+      Node's identity appended `editor_sha256` and `editor_implementation_sha256`,
+      `test_one_byte_of_the_editors_closure_is_another_key_and_a_missing_module_fails_like_a_missing_input`), the key and the worker input
       `{request, parent}`;
     - a library given as a factory, or whose `get` answers asynchronously;
     - a report rewritten with the same size and its times given back: the library keeps the layout it read, the
@@ -925,11 +935,13 @@ refuses as an unknown field. The parity tests list the accepted `head-id-*` corp
   roots without the batch-3 worker code), taken before the slice changed `jobs/identity.py` and `jobs/radius.py`,
   of the `Rad` identities and keys of eight Ernie requests and the design identities and keys of an Ernie, an R-head,
   a personal-head and a scenario request (also under the managed runtime); an R head's identity rows (its six package
-  files and its table's manifest, index and rows; the radius worker's code then `HEAD_SEARCH_WORKFLOW` in `code`, and
-  the interpreter's fingerprint on every platform), a personal head's `workspace:` rows and
-  `PERSONAL_HEAD_SEARCH_WORKFLOW`, no absolute path; the refusals (an unknown head, a personal head not ready or of no workspace, a
-  manifest of another table, no native interpreter, a data prior, a removed table); the worker's code list read from
-  `compact_eeg.workflows.head_search` without importing it; `jobs/head_search.py` imports no `compact_eeg` and no
+  files and its table's manifest, index and rows; since phase 4, slice 5 `code` is the radius code joined with the
+  head worker's import closure by module name, `inputs` the search configuration and the two pointers, and
+  the interpreter's fingerprint on every platform), a personal head's `workspace:` rows with the same `code`, no
+  absolute path; one byte of a module or of an input is another key, a missing module fails as a missing input; the
+  refusals (an unknown head, a personal head not ready or of no workspace, a
+  manifest of another table, no native interpreter, a data prior, a removed table); the science names its worker
+  and keeps no code list (read from `compact_eeg.workflows.head_search` without importing it); `jobs/head_search.py` imports no `compact_eeg` and no
   `json`; the three refusal messages and the events they refuse to format; `eeglayoutlab search --head` forms the
   service's key, runs the head worker under the native interpreter and refuses a personal head, a data prior and a
   blank id.
@@ -1097,9 +1109,9 @@ neighbour lists equal to the full distance test), `tests/test_seed_index.py` (`s
 `diagnostics`, and `compute` records the run's limit) and `tests/test_head_search.py` (the head worker and computer
 hand the limit to the search, and a head search reads none of Ernie's fields). The other changes of the batch:
 
-- `tests/test_code_closure.py`: each worker (radius with and without a prior, head, personal head, three design
-  configurations and the editor) reaches exactly the code its identity hashes, read statically and by importing it
-  in a subprocess; the workers' own code lists are the service's. The reception workers are not covered yet.
+- `tests/test_code_closure.py` (until phase 4, slice 5): each worker reached exactly the code its identity's
+  hand-kept list hashed. The lists are gone; `tests/test_worker_closure.py` keeps the manifest of the workers'
+  import closures equal to the sources instead (see *Guards*).
 - `tests/test_jsjson_numpy.py`: `jsjson` writes a `numpy.float64` as its double and other numpy scalars still raise.
 - `tests/test_design_evaluation.py`: the hoisted robustness baseline equals the inline one; the bank sidecar
   (`results/v2/bank_mmap/`) is published once and then read, a corrupt row or a failing check falls back to the bank
@@ -1217,14 +1229,14 @@ sites in 97 files: P 196, C 16, N 566, D 80, E 4).
 ## Guards
 
 `test_guards.py` keeps Python's `json` out of `eeglayoutlab.jobs` and `eeglayoutlab.server` (except the
-OpenAPI writer), keeps `os.path` out of the identity module, and compares `identity_inputs.json` with every file
-in git whose bytes the service hashes into a request key: since optimization batch 3 its own lists (`CODE_FILES`,
-`RADIUS_WORKER_CODE`, `RADIUS_PRIOR_CODE`, `DESIGN_CODE_FILES`, `DESIGN_WORKFLOW`, `EDITOR_WORKFLOW`, the reception
-lists, `DATA_PRIOR_FILES`, `HEAD_SEARCH_WORKFLOW`, `PERSONAL_HEAD_WORKFLOW`, `PERSONAL_HEAD_SEARCH_WORKFLOW` and the
-configurations), which `tests/test_code_closure.py` checks against the workers' imports, so
-`src/compact_eeg/prototype_metrics.py` is no longer an input. After a deliberate change to one of them, update the manifest
-in the same commit:
+OpenAPI writer) and keeps `os.path` out of the identity module. Until phase 4 it also compared
+`identity_inputs.json` with every file the service's hand-kept lists hashed into a request key; the lists and that
+file left in slice 5. What a key hashes of the code is now the import closure of its worker:
+`tests/test_worker_closure.py` compares the manifest `src/eeglayoutlab/workers/closures.json` with the closure
+computed from the sources (a stale manifest fails), checks that no closure holds a module of the service and that
+the science package and the service give the same digests for every worker. After a change of imports that a
+worker reaches, update the manifest in the same commit:
 
 ```sh
-python tests/service/test_guards.py --write
+PYTHONPATH=src python -m eeglayoutlab.workers.closure --write
 ```

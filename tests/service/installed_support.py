@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import contextlib
+import fnmatch
 import json
 import os
 from pathlib import Path
@@ -151,6 +152,21 @@ def _copy_file(source: Path, target: Path) -> None:
     shutil.copyfile(source, target)
 
 
+def _copy_package(source: Path, target: Path, name: str) -> None:
+    """The package ``name`` as a wheel holds it: its Python files and the files ``pyproject.toml`` names as package
+    data. setuptools leaves every other file of a package out, so a data file the package needs and the build would
+    drop is missing here too."""
+    data = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['tool']['setuptools'].get(
+        'package-data', {})
+    for path in sorted(source.rglob('*')):
+        relative = path.relative_to(source)
+        if not path.is_file() or '__pycache__' in relative.parts:
+            continue
+        patterns = [*data.get('.'.join((name, *relative.parts[:-1])), ()), *data.get('*', ())]
+        if path.suffix == '.py' or any(fnmatch.fnmatch(path.name, pattern) for pattern in patterns):
+            _copy_file(path, target / relative)
+
+
 def _stand_in_interface(target: Path) -> None:
     """A built interface as ``npm run build`` lays it out, small: the home page, one page and a script."""
     for name, text in (('index.html', '<!doctype html><title>EEG Layout Lab</title>'),
@@ -221,7 +237,7 @@ def fake_prefix(path: Path, *, version: str = VERSION, public: Union[bool, Seque
     prefix = FakePrefix(path, version)
     site = prefix.site
     # The package, without compact_eeg, and its distribution's metadata.
-    _copy_tree(ROOT / 'src/eeglayoutlab', site / 'eeglayoutlab')
+    _copy_package(ROOT / 'src/eeglayoutlab', site / 'eeglayoutlab', 'eeglayoutlab')
     dist_info = site / f'compact_eeg-{version}.dist-info'
     dist_info.mkdir()
     (dist_info / 'METADATA').write_text(_metadata(DISTRIBUTION, version), encoding='utf-8')
