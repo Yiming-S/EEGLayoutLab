@@ -58,6 +58,12 @@ def main():
             if set(request) != {'action', 'files'} or not isinstance(files, list) or not files or len(files) > 2000:
                 raise ValueError('prior needs 1 to 2000 summary files')
             summaries = [json.loads(Path(path).read_text()) for path in files]
+            # One thread for whatever the fit loads from here on, whatever this process was started with (the
+            # command line starts a fit with four). Until phase 4 the fit got this from the evaluation module, which
+            # set the four variables when it was imported: in ``data_prior.channel_fields``, after numpy and SciPy
+            # were loaded and before the table projection. The worker sets them itself now, at that point.
+            for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
+                os.environ[key] = '1'
             result = data_prior.fit(summaries, ROOT, progress)
         else:
             raise ValueError('action must be summary or prior')

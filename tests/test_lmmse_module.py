@@ -3,7 +3,7 @@
 ``compact_eeg.workflows.design_evaluation`` held them before and still gives them under its own names: the same
 function objects, so every caller of the workflow module runs the module's code. The module is numerical only:
 importing it sets no thread limit and no interpreter flag, and loads neither the workflow nor the service (the
-workflow module, the design worker's, sets both on import).
+workflow module set both on import until phase 4; no science module does now, tests/test_science_import.py).
 """
 from pathlib import Path
 import json

@@ -271,6 +271,34 @@ Left as they are, and known: a bundle's `reproduction.entrypoint` names the work
 - From slice 3: where a worker gets its variables from that import after numpy is loaded (a radius search with a data prior, a personal head), the worker's entry sets them at the equivalent point, and the result names the comparison that shows it.
 - A test imports every science module in a fresh process and compares the environment and `sys` flags before and after.
 
+**What slice 4 did (2026-12-11).**
+
+*Before the change* (commit 5d82225): the suite of slice 0 gained a data-prior fit, the one path the next paragraph changes that it did not have. It fits a prior from three covariance summaries kept as files (`tests/regression/prior-summaries/`: the cortical model's own covariance on the scratch root's forward fields, which a fit accepts and which makes its held-out check run) and compares the whole file the fit writes. That file rounds its numbers to four to six digits, so this comparison is of those digits, not of the last bit.
+
+*The change.* Three settings left `compact_eeg`: the four thread variables and `sys.dont_write_bytecode` that `workflows/design_evaluation.py` set when it was imported, and the thread variables it set in `native_field` and that `reception_forward_provider._run_native` set. The scoped `threadpool_limits` blocks stay. Who relied on them, and what each has now:
+
+| Process | Before | Now |
+| --- | --- | --- |
+| The workers of an evaluation, an edit, a personal-head evaluation and reception v2 | One thread from the environment the service gives, and again from the import and the two functions | The worker's entry sets one thread on its first lines (slice 3); the same values at every point |
+| The radius and head-search workers, reception v1 | Two threads; none of them imports the evaluation module (the code closure test, `ALLOWED`) | Unchanged |
+| A data-prior fit (`eeg_data`, action `prior`) | Whatever it was started with (the command line gives four) until `data_prior.channel_fields` imported the evaluation module, then one. The plan called this "a data prior inside a radius search"; it is the fit, not a search | The worker sets the four variables to one after the fit's module is imported and before it calls the fit. Between that point and the old one the fit imports `scalp_node_table`, `artifacts`, `forward_pilot`, `metrics` and `uuid`, which load no numerical library that was not loaded already. The libraries loaded before (numpy's and SciPy's) keep the threads the process started with, then as now; the variables govern what the fit loads afterwards |
+| `scripts/build_head_package.py`, `scripts/build_scalp_node_table.py` | One thread and no bytecode from the import of the evaluation module on | They set the same themselves, a few imports earlier (no library is loaded in between; five to seven fewer bytecode files are written). The head builder's previous digest is in its `SAME_STAGE_CODE`, so the stages it finished are reused |
+| `scripts/build_ernie_mni_mapping.py` | One thread and no bytecode from its import of the evaluation module on, after numpy, nibabel and SimNIBS were loaded | Not edited: the mapping it built records its digest, and the mapping is hashed into keys. It sets neither now. Its output does not depend on it: rebuilt on the scratch root with no thread variable and with all four at one, the mapping and its buffer are the committed files byte for byte |
+| A process that imports the science to call it (a test, the Python interface of slice 15) | One thread for everything loaded afterwards, and no bytecode | Nothing is set |
+
+A personal head is not a case of the second bullet above: its worker imports the evaluation module before numpy, so the entry's first lines are the same point.
+
+*The test* (`tests/test_science_import.py`). A fresh process imports the 92 modules of `compact_eeg` and of the packages of `eeglayoutlab` the science moves into (`core`, `workflows`, `adapters`, `forward`), one by one; its environment, `sys.dont_write_bytecode`, import path, working directory and thread-pool limits are compared with a control process that imports the same third-party libraries and nothing of this project (`threadpoolctl` sets a variable of its own when it is imported). A second test reads the same modules for anything that changes the environment, the bytecode flag or the working directory, at import or in a function, under any name (a store or a mutating call on something named `environ`, a mention of `dont_write_bytecode` outside a read, an alias of either), and for an import of a worker. A setting put back at import fails both; one put back in a function fails the second.
+
+**The review of slice 4** (one independent reading; each finding reproduced before it was fixed). No worker and no service process has another thread configuration than before, and the table above misses no process. Corrected:
+
+- `scripts/build_head_package.py` was edited without its previous digest entering `SAME_STAGE_CODE`, the script's own rule for a change that leaves every stage's computation alone: a head build finished or interrupted under the previous builder would have recomputed two stages. The digest is added, with a test.
+- The reading of the science modules saw only the literal spellings `os.environ[...]` and `sys.dont_write_bytecode`, and only absolute imports of a worker, though the four packages of `eeglayoutlab` import relatively. It now follows aliases and relative imports.
+- The import test compiled what it imported into the checkout's `src/`; its child writes bytecode into the test's own directory.
+- What the README said of the Ernie mapping builder was a recipe that is not the old configuration. It is replaced by what was measured (the row above).
+
+**Result of slice 4: done on macOS arm64, 2026-12-11.** A process that imports the science gets nothing set; each worker and builder that needs one thread sets it. Checked on the final state: the request suite with the examples and the data-prior fit, on the scratch root synchronized with this tree, 118 of 118 cases and 4 of 4 examples the recorded numbers bit for bit and the fit's file the recorded one; the whole Python suite, 52,024 passed and none failed (136 skipped, 1 expected failure) before the review's corrections, which changed tests, two scripts and texts and were checked by the push gate on a clean checkout of the final state, passed. Not compared: an evaluation on a personal head and a head or table build (none in the suite; the builders' change is the same values set a few imports earlier). Not checked: nothing since c701ebf has run in CI or on Linux.
+
 ### Slice 5 — code identity from the import closure
 
 - 0003 section 1: per worker, `{module name: sha256}` of the modules of this project that its entry imports, computed at build time into a manifest shipped with the package; a test compares the manifest with the computed closure.

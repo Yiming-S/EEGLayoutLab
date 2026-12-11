@@ -193,11 +193,9 @@ def test_importing_a_worker_in_a_fresh_process_sets_what_the_script_set(name, tm
     wanted['OMP_NUM_THREADS'] = '7'
     for variable in names:
         wanted[variable] = '7' if keeps and variable == 'OMP_NUM_THREADS' else value
-    if name in ('inspect_reception_runtime', 'inspect_reception_runtime_snapshot'):
-        del seen['threads'], wanted  # the provider they import is not a worker; slice 4 takes its settings away
-    else:
-        assert seen.pop('threads') == wanted
-        assert seen['bytecode'] is True
+    # The two inspectors set no thread variable themselves, and since slice 4 nothing they import does.
+    assert seen.pop('threads') == wanted
+    assert seen['bytecode'] is True  # from the start's environment for every worker, and from the workers' own line
     # The worker ran from this checkout's source, loaded nothing of the service, and its root is the tree of the
     # compact_eeg it imported, whatever the working directory.
     assert seen['package'] == str(ROOT / 'src/eeglayoutlab/__init__.py')
@@ -355,3 +353,40 @@ def test_the_history_export_runs_the_roots_module_from_the_services_directory(tm
     assert argv == ['--repository-root', str(root), '--bank-sha256', 'b' * 64, '--indices', jsjson.stringify([[1, 2], [3, 4]])]
     assert env == {'PYTHONPATH': str(root / 'src'), 'PYTHONSAFEPATH': '1', **bundle.HISTORY_ENV}
     assert not list(root.rglob('__pycache__'))
+
+
+FIT_STAND_IN = (
+    'import os\n'
+    'NAMES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")\n'
+    'AT_IMPORT = {name: os.environ.get(name) for name in NAMES}\n'
+    'def fit(summaries, root, progress):\n'
+    '    return {"at_import": AT_IMPORT, "at_fit": {name: os.environ.get(name) for name in NAMES}, '
+    '"summaries": summaries, "root": str(root)}\n')
+
+
+def test_a_prior_fit_has_the_thread_variables_at_one_from_where_the_evaluation_module_set_them(tmp_path):
+    """Until slice 4 a fit ran under whatever the process was started with (the command line gives four threads)
+    until ``data_prior.channel_fields`` imported the evaluation module, which set the four variables to one. That
+    module sets nothing now: the worker does, after the fit's module is imported and before the fit is called. The
+    libraries loaded by then (numpy's and SciPy's) keep the threads they started with; the variables govern what
+    the fit loads afterwards."""
+    import worker_files
+
+    root = tmp_path / 'root'
+    script = cli_run.EEG_DATA_WORKER_SCRIPT
+    worker_files.plant(root, script, (ROOT / script).read_bytes())  # the real worker, on a stand-in for the science
+    for name, text in (('__init__.py', ''), ('workflows/__init__.py', ''), ('workflows/data_prior.py', FIT_STAND_IN)):
+        (root / 'src/compact_eeg' / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / 'src/compact_eeg' / name).write_text(text, encoding='utf-8')
+    summary = tmp_path / 'one.summary.json'
+    summary.write_text('{"label": "one"}', encoding='utf-8')
+    started = {'OMP_NUM_THREADS': '4', 'OPENBLAS_NUM_THREADS': '4', 'MKL_NUM_THREADS': '4', 'VECLIB_MAXIMUM_THREADS': '4'}
+    environment = {key: value for key, value in os.environ.items() if key not in RADIUS_THREADS}
+    done = subprocess.run([sys.executable, '-u', *launch.target(str(root), script)],
+                          input=json.dumps({'action': 'prior', 'files': [str(summary)]}), capture_output=True, text=True,
+                          timeout=60, cwd=root, env=launch.environment(str(root), script, {**environment, **started}))
+    assert done.returncode == 0, done.stdout + done.stderr
+    result = json.loads(done.stdout.splitlines()[-1])['result']
+    assert result['summaries'] == [{'label': 'one'}] and result['root'] == os.path.realpath(root)
+    assert result['at_import'] == {**started, 'NUMEXPR_NUM_THREADS': None}
+    assert result['at_fit'] == {**{name: '1' for name in started}, 'NUMEXPR_NUM_THREADS': None}

@@ -47,6 +47,10 @@ sys.path.insert(0, str(SOURCE_ROOT / "src"))
 
 import numpy as np  # noqa: E402
 
+# No bytecode from here on: the evaluation module set this when it was imported, a few imports further down, until
+# phase 4 took every such setting out of the science code (the thread variables are set above).
+sys.dont_write_bytecode = True
+
 from compact_eeg.artifacts import sha256_file  # noqa: E402
 from compact_eeg.workflows import design_evaluation as de  # noqa: E402
 from compact_eeg.workflows import head_package as hp  # noqa: E402

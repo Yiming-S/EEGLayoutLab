@@ -318,6 +318,24 @@ def test_batch_3_edits_keep_every_stage_of_a_package_built_before(builder, tmp_p
         assert builder.reusable(tmp_path, "mapping.npz", inputs, json.loads(json.dumps(stages))) is reused
 
 
+def test_the_phase_4_edit_keeps_the_stages_the_builder_of_before_finished(builder, tmp_path):
+    # Phase 4, slice 4: the builder sets one thread and no bytecode itself, where the evaluation module's import set
+    # them; no stage computes anything else, so the stages the builder of before (and of batch 3) finished are reused.
+    script = "scripts/build_head_package.py"
+    before = ("02f5afdafb541b01d455dc7ece986b0a990e53826492a6c046b1aaaacf0bf102",
+              "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d")
+    assert set(before) <= builder.SAME_STAGE_CODE[script]
+    for stage in ("sources.npz", "mapping.npz"):
+        current = builder.stage_code(stage)
+        assert script in current and current[script] not in before
+        inputs = {"bank_sha256": "b", "code_sha256": current}
+        for digest, reused in ((before[0], True), (before[1], True), ("0" * 64, False)):
+            stages = {}
+            builder.write_stage(tmp_path, stage, {"x": np.arange(3)}, {"bank_sha256": "b", "code_sha256": {**current, script: digest}},
+                                stages)
+            assert builder.reusable(tmp_path, stage, inputs, json.loads(json.dumps(stages))) is reused, (stage, digest)
+
+
 def test_package_names_inputs_by_their_path_in_the_root(builder, tmp_path, monkeypatch):
     root, elsewhere = tmp_path / "root", tmp_path / "elsewhere/m2m_ernie"
     elsewhere.mkdir(parents=True)

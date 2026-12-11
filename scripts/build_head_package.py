@@ -56,6 +56,12 @@ sys.path.insert(0, str(SOURCE_ROOT / "src"))
 
 import numpy as np  # noqa: E402
 
+# One thread and no bytecode from here on, whatever the environment gave above: the evaluation module set both
+# when it was imported, a few imports further down, until phase 4 took every such setting out of the science code.
+for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+    os.environ[_key] = "1"
+sys.dont_write_bytecode = True
+
 from compact_eeg.artifacts import sha256_file  # noqa: E402
 from compact_eeg.forward_pilot import deterministic_npz_bytes  # noqa: E402
 from compact_eeg.workflows import design_evaluation as de  # noqa: E402
@@ -79,6 +85,7 @@ SAME_STAGE_CODE = {"scripts/build_head_package.py": frozenset({
     "959eb642cf62907ef9315dc6820917ace9656bde5d83de5bdb12234f40fcc01c",  # input aliases and preflight only; same stage arrays
     "4be1d2920c0c2e8ab4aa72921671e08dbb6b3e7a1b9960e957a337e7cd3a62d0",  # --package-root and the scans preview only; same stage arrays
     "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",  # batch 3: docstring (table method) and this list only
+    "02f5afdafb541b01d455dc7ece986b0a990e53826492a6c046b1aaaacf0bf102",  # phase 4: one thread and no bytecode set here, not by an import
 }), "src/compact_eeg/workflows/scalp_node_table.py": frozenset({
     # Batch 3: project() delegates to SurfaceProjector (the same bits), and the table builder gained source reciprocity;
     # the mapping stage's projection (head_package.map_points) is unchanged.

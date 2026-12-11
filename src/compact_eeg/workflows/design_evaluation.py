@@ -30,9 +30,6 @@ import sys
 import time
 import uuid
 
-for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
-    os.environ[key] = '1'
-sys.dont_write_bytecode = True
 from .paths import PROJECT_ROOT as ROOT
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -632,8 +629,6 @@ def native_field(root, points, data, pointer, bank_report, progress, *, receptio
     """Direct FEM for all requested points, no montage interpolation."""
     # This loader enforces the frozen head mesh, mapping and conductivity hashes.
     from .head_model import load_head
-    for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
-        os.environ[key] = '1'
     progress(.12, '读取Ernie体积网格，检查坐标到表面的投影')
     mesh, cond, vertices, faces, mapping, head_hashes = load_head(root)
     if not np.array_equal(faces, data['_surface_faces']) or not np.allclose(vertices, data['_surface_vertices_mm'], rtol=0, atol=1e-9):

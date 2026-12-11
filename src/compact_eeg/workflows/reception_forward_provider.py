@@ -446,8 +446,6 @@ def _read_cache(root, entry, identity, bundle, xyz):
 def _run_native(root, xyz, progress):
     """Lazy native import: normal catalog/bank reads do not load SimNIBS."""
     from . import design_evaluation
-    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
-        os.environ[name] = "1"
     data, pointer, report = design_evaluation.load_bank(root, candidate_fields=False)
     with threadpool_limits(limits=1):
         return design_evaluation.native_field(root, xyz, data, pointer, report, progress)
