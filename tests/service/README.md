@@ -1123,16 +1123,13 @@ The radius search tries an exact construction before it answers "no layout" (`st
 final deadline check `strict-radius-local/10-...`), which changes the search module and so every radius key, but no
 layout the search already built.
 
-- `test_radius_previous_version.py`: `jobs.radius.PREVIOUS_SEARCH` names the search modules of commits 2152d0c (9) and
-  32203ad (8) and the one in this tree; a valid, uncut, successful record of either previous version is read under
-  its own key, bytes and finish time by a lookup, a submission (no worker), the queue's adapter, a sweep's expansion
-  and the library (`compatible`), while no valid record of the current key exists, 9's before 8's; a previous record
-  without a layout (a 9 proof whose deadline went unflagged included), cut, damaged, unparsable, of another version
-  or digest, or of one version under the other's key never answers, and the request is computed and published under
-  the current key with the old file unchanged; another request, code file or search module never reads one, and
-  other forward inputs fail the hit's input check. A surface mask rewritten in place behind an unchanged pointer
-  refuses the hits of an 8, a 9 and a current record and makes the library list them as incompatible, until its
-  bytes are restored; the input check reads the mask for 3, 8, 9 and 10, not for 7. A result without a layout says in
+- `test_radius_fallback.py`: a record of an earlier search version is not read (phase 4, slice 5; until then a
+  lookup also read a valid success of versions 8 to 11 under the key that version gave the request): a lookup
+  of the request misses, a submission computes and publishes under the current key, the queue's adapter and a
+  sweep's expansion name the current key, and the library lists the earlier record as not compatible, its file
+  unchanged. A surface mask rewritten in place behind an unchanged pointer
+  refuses the hits of the records and makes the library list them as incompatible, until its
+  bytes are restored; the input check reads the mask for 3 and for every version since 8, not for 7. A result without a layout says in
   the job's message whether the search proved that none exists. With the scientific data bundle (`data_bundle`), a
   real Ernie request the fallback rescues runs in the one-request worker and in the serving worker under a clock that
   passes the deadline at the fallback's first spacing-table block or once it has built a layout: both cut results

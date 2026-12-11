@@ -5,7 +5,7 @@ A record's row is kept by its ``cache.json``'s full stamp (``reception_records._
 owner, size, modification and change times), the stamp the library's own memos use, so a write, a replacement, a
 ``chmod`` or a copy that keeps the modification time all move it; the change time is set by the kernel. The whole file
 counts only for the same index schema, root, code (every file of the ``eeglayoutlab`` package, by content), Python and
-pydantic versions and supported previous search versions (``RadiusCache.previous_search``): anything else, a file that
+pydantic versions: anything else, a file that
 does not parse or does not have the expected shape, and the index is read as empty. A coordinate evaluation whose row
 read the strict-area reference report is kept with the report's SHA-256, and counts only while the report the pointer
 names has it. What is not kept is computed on each refresh as before: a radius record's ``compatible`` (the code,
@@ -33,7 +33,7 @@ from .records import atomic_bytes
 __all__ = ['INDEX_FILE', 'INDEX_SCHEMA', 'DATASETS', 'context', 'load', 'save', 'plain']
 
 INDEX_FILE = 'library-index.json'
-INDEX_SCHEMA = 'eeglayoutlab-library-index/1'
+INDEX_SCHEMA = 'eeglayoutlab-library-index/2'  # /2: no previous-search member (phase 4, slice 5)
 DATASETS = ('cache', 'design_evaluation')
 _STAMP_FIELDS = 8
 _code: Optional[str] = None
@@ -55,14 +55,13 @@ def _code_digest() -> str:
     return _code
 
 
-def context(root: str, previous_search: Any) -> dict:
+def context(root: str) -> dict:
     """What the whole index is kept by."""
     import pydantic
     import pydantic_core
 
     return {'schema': INDEX_SCHEMA, 'root': root, 'code': _code_digest(), 'python': sys.version,
-            'pydantic': [pydantic.VERSION, pydantic_core.__version__],
-            'previous_search': jsjson.sha256_hex(previous_search)}
+            'pydantic': [pydantic.VERSION, pydantic_core.__version__]}
 
 
 def plain(value: Any) -> bool:
@@ -99,8 +98,6 @@ def _radius_entry(entry: Any) -> Optional[dict]:
         return None
     layout = entry.get('layout')
     if 'layout' in entry and not (isinstance(layout, list) and len(layout) == 2 and isinstance(layout[0], bool)):
-        return None
-    if 'previous' in entry and not (entry['previous'] is None or isinstance(entry['previous'], str)):
         return None
     return {**entry, 'stamp': _stamp(entry['stamp'])}
 

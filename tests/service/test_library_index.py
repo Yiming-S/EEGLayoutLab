@@ -8,7 +8,7 @@ its rows from the index answers as one that reads and checks every record, byte 
   is read again, and a removed one leaves the index, within a process and across processes. A coordinate
   evaluation whose row read the strict-area reference report is read again when the report changes or no longer
   checks; one without a row did not read it and is still taken.
-- The whole index counts only in its context (schema, root, code, Python and pydantic, previous search versions);
+- The whole index counts only in its context (schema, root, code, Python and pydantic);
   a file that does not parse or has another shape is read as empty, and an entry of another shape is skipped alone.
 - A write that fails is ignored and not tried again before the next change; the temporaries of an interrupted write
   are removed; ``plain`` admits only what ``json`` gives back unchanged.
@@ -40,7 +40,7 @@ from eeglayoutlab.schemas import jsjson  # noqa: E402
 
 from .library_support import CURRENT_POINTER, area_report, library_root, offline_datasets, write  # noqa: E402
 from .test_library_memo import bump, design_file, rewrite_in_place  # noqa: E402
-from .test_radius_previous_version import DIGESTS, V9, compat_jobs, write_old  # noqa: E402
+from .test_radius_fallback import V9, compat_jobs, write_earlier  # noqa: E402
 
 # The records of library_root that the index keeps, and those it cannot (they fail; ``missing`` has no file). As
 # root, the record without read permission is read.
@@ -271,7 +271,7 @@ def test_a_changed_reference_report_reads_the_evaluations_that_read_it_again(ind
 
 # --- What the index counts in -------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize('member', ['schema', 'root', 'code', 'python', 'pydantic', 'previous_search'])
+@pytest.mark.parametrize('member', ['schema', 'root', 'code', 'python', 'pydantic'])
 def test_an_index_of_another_context_is_read_as_empty(indexed, monkeypatch, member):
     root, keys, expected, index = indexed
     value = stored(index)
@@ -284,7 +284,7 @@ def test_an_index_of_another_context_is_read_as_empty(indexed, monkeypatch, memb
     assert stored(index) == value
 
 
-def test_the_context_follows_the_code_and_the_previous_search_versions(tmp_path, monkeypatch):
+def test_the_context_follows_the_code(tmp_path, monkeypatch):
     package = tmp_path / 'package'
     (package / 'jobs').mkdir(parents=True)
     (package / 'jobs' / 'library_index.py').write_text('index')
@@ -310,10 +310,9 @@ def test_the_context_follows_the_code_and_the_previous_search_versions(tmp_path,
     # Once per process.
     (package / 'c.py').rename(package / 'a.py')
     assert library_index._code_digest() != first
-    context = library_index.context('/root', {'versions': []})
+    context = library_index.context('/root')
     assert context['code'] == library_index._code and context['root'] == '/root'
-    assert context['previous_search'] == jsjson.sha256_hex({'versions': []})
-    assert library_index.context('/root', None)['previous_search'] != context['previous_search']
+    assert list(context) == ['schema', 'root', 'code', 'python', 'pydantic']  # no table of previous search versions
 
 
 def _shaped(change: Callable[[dict], Any]) -> Callable[[dict], bytes]:
@@ -389,14 +388,12 @@ def test_an_entry_of_another_shape_is_skipped_alone(indexed, monkeypatch, entry)
     assert state(lib) == expected
 
 
-@pytest.mark.parametrize('previous', ['kept', 'a number'])
-def test_a_previous_versions_success_keeps_its_version_check(tmp_path, monkeypatch, previous):
-    """0.3.0: the library's ``compatible`` of a previous search version's success reads which version's success the
-    record is (``previous_version``); the index keeps it with the row, and an entry whose value is not a digest or
-    ``None`` is not taken."""
+def test_a_record_of_an_earlier_search_version_is_listed_from_the_index_as_not_compatible(tmp_path, monkeypatch):
+    """A record of an earlier search version is no longer read by a lookup (phase 4 plan, slice 5), so its row is
+    not compatible; the index keeps the row, without the member that said which version's success it was."""
     jobs, provenance = compat_jobs(tmp_path)
     try:
-        key, _, _ = write_old(tmp_path, jobs, provenance, version=V9)
+        key, _ = write_earlier(tmp_path, jobs, provenance, version=V9)
         index = tmp_path / 'library-index.json'
 
         def listed() -> Library:
@@ -407,15 +404,12 @@ def test_a_previous_versions_success_keeps_its_version_check(tmp_path, monkeypat
         expected = jsjson.stringify(Library(str(tmp_path), runtime_config(str(tmp_path)), radius=jobs).list())
         assert jsjson.stringify(listed().list()) == expected
         value = stored(index)
-        assert value['cache'][key]['previous'] == DIGESTS[V9] and value['cache'][key]['row']['compatible'] is True
-        if previous == 'a number':
-            value['cache'][key]['previous'] = 1
-            index.write_text(json.dumps(value))
+        assert 'previous' not in value['cache'][key] and value['cache'][key]['row']['compatible'] is False
         reads = Reads(monkeypatch)
         lib = listed()
-        assert (key in reads.radius) == (previous == 'a number')
+        assert key not in reads.radius
         assert jsjson.stringify(lib.list()) == expected
-        assert {row['id']: row['compatible'] for row in lib.list()['records']}[key] is True
+        assert {row['id']: row['compatible'] for row in lib.list()['records']}[key] is False
     finally:
         jobs.dispose()
 

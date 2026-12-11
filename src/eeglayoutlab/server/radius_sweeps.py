@@ -16,7 +16,7 @@ run, the same message); one that fails is listed as ``{id, status: 'unreadable'}
 deleted. Every write increments ``revision``; the serialized runs are kept per run, so a write of a 500-run sweep
 stringifies only what changed.
 
-Creation. The keys are computed once per expansion as a lookup reads them (``stored_identity_for``) and
+Creation. The keys are computed once per expansion as a lookup reads them (``identity_for``) and
 the capacity table is read once (only for a non-default spacing) and asked per run (``radius_capacity.assess``; its
 ``unavailable`` answer is kept as it is). A refused verdict makes the run ``refused`` with the answer's message, a
 combination the radius search refuses ``invalid``; neither is submitted. A sweep starts at once (``running``); the
@@ -525,8 +525,7 @@ class SweepService:
         """The run records of a canonical input and whether each key's ``cache.json`` exists."""
         radius = self.radius
         code = radius.get_identity()
-        # 0.3.0: the key a lookup reads (the previous search version's success, when current), as the queue's.
-        identity_for = getattr(radius, 'stored_identity_for', None) or radius.identity_for
+        identity_for = radius.identity_for  # the key a lookup reads, as the queue's
         table = read_table(radius.root) if 'min_spacing_mm' in canonical else None
         out = []
         for run in expand(canonical):

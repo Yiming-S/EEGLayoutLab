@@ -21,7 +21,7 @@ ENVIRONMENT_PREFIX = 'environment:'
 WORKSPACE_PREFIX = 'workspace:'
 _SHA256 = re.compile('[a-f0-9]{64}')
 # Radius versions whose results the input check also checks the surface mask of, besides every ``strict-radius-local/3``
-# result (Node's check): the versions a lookup reads (``jobs.radius.PREVIOUS_SEARCH`` and this tree's). Their keys hold
+# result (Node's check): the search versions since the work budget, this tree's among them. Their keys hold
 # the admission pointer's bytes, not the mask's, so a mask rewritten in place behind an unchanged pointer is caught only
 # here. Python only: the frozen Node host keeps its ``strict-radius-local/3`` rule.
 MASK_CHECKED_VERSIONS = ('strict-radius-local/8-work-budget', 'strict-radius-local/9-exact-construction-fallback',

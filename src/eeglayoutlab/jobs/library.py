@@ -11,9 +11,7 @@ Record bytes enter keys built on them (the editor's parent digest, the reception
 record is built member by member in Node's order, with Node's labels (numbers written by
 ``jsjson.number_to_string``, the Chinese text verbatim) and ``provenance.file`` as the literal
 ``results/v2/local_app_jobs/<key>/cache.json`` (B20). A radius record is ``compatible`` when the current radius
-identity (code, threads, runtime) gives its key again, or, since 0.3.0, when it is a previous search version's
-success that a lookup of its request reads (``RadiusCache.record_is_current``), and its forward inputs still have
-the recorded digests.
+identity (code, threads, runtime) gives its key again and its forward inputs still have the recorded digests.
 
 Known differences from Node, none of which reaches a key:
 
@@ -78,7 +76,7 @@ from .annotations import ElectrodeAnnotations
 from .design_result import _distinct
 from .head_search import is_head_search, is_shared_search, uses_head_models
 from .identity import UNDEFINED, IdentityError, JSTypeError, _js_string, _member, _same, js_truthy
-from .radius import RadiusCache, previous_version
+from .radius import RadiusCache
 from .reception_records import (
     _design_record, _read_stamp, _reference, _spread, design_reception_record, received, reference_digest, summary,
 )
@@ -584,9 +582,6 @@ class Library:
         # What ``editor_records.parents`` reads of each resident radius record's layout, by id: (the ``_read_stamp``
         # of the file its row was built from, ``_layout_shape``).
         self._layouts: dict[str, tuple] = {}
-        # Which supported previous search version each resident radius record is a successful search of
-        # (``previous_version``: its search-module digest, or None), by id: (its file's ``_read_stamp``, the answer).
-        self._previous: dict[str, tuple] = {}
         # The ids of each loaded offline dataset (``_refresh_for`` looks for an id in two datasets).
         self._offline_ids: dict[str, frozenset] = {}
         # The persistent index: its path, what it is kept by (``library_index.context``, once it was read), its
@@ -709,7 +704,7 @@ class Library:
         for id, row in list(self.records.items()):
             if row.get('dataset_id') == dataset_id and id not in known:
                 del self.records[id]
-        for memo in (self._inputs, self._layouts, self._previous) if dataset_id == 'cache' else (self._no_rows,):
+        for memo in (self._inputs, self._layouts) if dataset_id == 'cache' else (self._no_rows,):
             for id in [id for id in memo if id not in known]:
                 del memo[id]
         prefix = '' if dataset_id == 'cache' else 'coordinates:'
@@ -738,25 +733,13 @@ class Library:
                 self.loaded[key] = stamp
                 self._inputs[key] = (_read_stamp(info), _inputs_of(cache))
                 self._layouts[key] = (_read_stamp(info), _layout_shape(row.get('layout')))
-                self._previous[key] = (_read_stamp(info), previous_version(cache['result'], self.radius.previous_search))
                 self._built[key] = _read_stamp(info)
                 self._index_dirty = True
             row = self.records[key]
             # The radius cache owns the key formula (code identity, threads and the runtime, on macOS too since batch 3).
             request = _member(row, 'request')
-
-            def previous_ok(_key: str, version: Mapping) -> bool:
-                # 0.3.0: a record of a previous search version stays current while a lookup reads it (a success of
-                # that version: the memo keeps which version's, by its search-module digest, or None).
-                kept = self._previous.get(key)
-                if kept is None or kept[0] != _read_stamp(info):
-                    cache = self.radius.read_cache(key)
-                    digest = previous_version(cache['result'], self.radius.previous_search) if cache else None
-                    kept = self._previous[key] = (_read_stamp(info), digest)
-                    self._index_dirty = True
-                return kept[1] is not None and kept[1] == version['sha256']
             try:
-                row['compatible'] = self.radius.record_is_current(key, request, code, previous_ok)
+                row['compatible'] = _same(self.radius.identity_for(request, code)[1], key)
             except IdentityError:
                 # Plan 0005 slice 15: a search on a head this service cannot identify (a personal head of
                 # another workspace, a deleted head or table) stays listed, not compatible, without a warning.
@@ -784,7 +767,6 @@ class Library:
             self.loaded.pop(key, None)
             self._inputs.pop(key, None)
             self._layouts.pop(key, None)
-            self._previous.pop(key, None)
             if self._built.pop(key, None) is not None:
                 self._index_dirty = True
             if error_code(error) != 'ENOENT':
@@ -835,7 +817,7 @@ class Library:
         self._reference_now = UNDEFINED
         if self.index is None or self._index_context is not None:
             return
-        self._index_context = library_index.context(self.root, self.radius.previous_search)
+        self._index_context = library_index.context(self.root)
         self._persisted = library_index.load(self.index, self._index_context)
 
     def _close_index(self, full: bool) -> None:
@@ -871,7 +853,7 @@ class Library:
         stamp = _read_stamp(info)
         if entry is None or entry['stamp'] != stamp or not self._contained('radius', key):
             return False
-        for memo in (self._inputs, self._layouts, self._previous):
+        for memo in (self._inputs, self._layouts):
             memo.pop(key, None)
         self.records[key] = entry['row']
         self.loaded[key] = (info.st_mtime_ns, info.st_size)
@@ -879,8 +861,6 @@ class Library:
             self._inputs[key] = (stamp, entry['inputs'])
         if 'layout' in entry:
             self._layouts[key] = (stamp, tuple(entry['layout']))
-        if 'previous' in entry:
-            self._previous[key] = (stamp, entry['previous'])
         self._built[key] = stamp
         return True
 
@@ -919,7 +899,7 @@ class Library:
                 if stamp is None or not library_index.plain(row):
                     continue
                 entry: dict[str, Any] = {'stamp': stamp, 'row': row}
-                for name, memo in (('inputs', self._inputs), ('layout', self._layouts), ('previous', self._previous)):
+                for name, memo in (('inputs', self._inputs), ('layout', self._layouts)):
                     kept = memo.get(key)
                     value = list(kept[1]) if kept is not None and name == 'layout' else kept and kept[1]
                     if kept is not None and kept[0] == stamp and library_index.plain(value):

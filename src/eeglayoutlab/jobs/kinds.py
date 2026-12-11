@@ -263,10 +263,7 @@ def local_compute_adapter(service: Any) -> ServiceAdapter:
     # Imported here: the radius-search format needs Pydantic, which the native runtime does not have.
     from ..schemas.radius_search import submitted_request
     capacity = getattr(service, 'capacity', None)
-    # 0.3.0: the key of the record a lookup reads (``RadiusCache.stored_identity_for``), the previous search version's
-    # success included; a service without it keys by ``identity_for``.
-    context = getattr(service, 'stored_identity_for', None) or service.identity_for
-    return RadiusAdapter(service, submitted_request, context,
+    return RadiusAdapter(service, submitted_request, service.identity_for,
                          capacity=capacity.check if capacity is not None else None)
 
 
