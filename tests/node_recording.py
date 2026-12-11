@@ -16,14 +16,20 @@ directly beside them, its output and its exit status are kept with the same toke
 
     EEG_NODE_RECORDINGS=record   run the host and keep what it answered (the first answer stays; a second answer
                                  that differs marks the recording as not repeatable);
-    EEG_NODE_RECORDINGS=verify   run the host and require the recorded answer of every recording that is repeatable;
+    EEG_NODE_RECORDINGS=verify   run the host and require the recorded answer: exit status, output and what was
+                                 removed of every recording, what was written of every repeatable one;
     EEG_NODE_RECORDINGS=replay   answer from the recordings and run no host driver;
     unset                        run the host, as before.
 
-The recordings were made on one platform (``tests/service/recorded/PLATFORM``). The host's answers hold messages of
-the operating system and identity members that differ between platforms, so on another platform ``verify`` checks
-nothing and a test that needs a recording on ``replay`` is skipped, until the recordings are also made there
-(phase 4 plan, decision F6).
+The recordings were made on one platform and under one Node (``tests/service/recorded/PLATFORM`` and ``NODE``). The
+host's answers hold messages of the operating system and identity members that differ between platforms, so on
+another platform ``verify`` checks nothing, ``record`` refuses, and a test that needs a recording on ``replay`` is
+skipped, until the recordings are also made there (phase 4 plan, decision F6). Messages and the sort differ between
+Node versions too: ``verify`` checks nothing under another Node, and on a replay the tests that ask which Node runs
+(``node_generation``) are told the one that recorded.
+
+A recording holds the digests of what the run could see, not the contents: a run that is not found is told which
+of the recorded names differ in the nearest recording of the same command, and no more.
 
 A run that does not load the host (the reference corpora of V8, ``fs``, the static server of the interface) is never
 recorded and always runs. The command line of the host has its own recorder (``tests/cli/cli_support.py``).
@@ -411,7 +417,7 @@ def run(argv: Any, *args: Any, **kwargs: Any) -> Any:
                                                     if os.environ.get(key) != value}
     places = _Places(argv, cwd, tuple(([] if asked is None else [asked]) + list((environment or {}).values())))
     before = places.tree()
-    beside = places.beside() if MODE == 'record' else {}
+    beside = places.beside() if MODE in ('record', 'verify') else {}
     request = {
         'argv': [places.neutral(arg) for arg in argv[1:]],
         'cwd': None if cwd is None else places.neutral(cwd),
@@ -441,7 +447,7 @@ def run(argv: Any, *args: Any, **kwargs: Any) -> Any:
                 raise AssertionError(
                     f'no recording of this run of the Node host ({" ".join(request["argv"][:2])}): it was not recorded, '
                     'or it sees something that changes from one session to the next'
-                    + (f'; {len(found)} recordings have its shape' if found else ''))
+                    + (f'; {len(found)} recordings have its shape' if found else f'; {_nearest(request)}'))
             path = found[0]
         recorded = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))
         if path.name != f'{address}.json.gz':
@@ -463,9 +469,12 @@ def run(argv: Any, *args: Any, **kwargs: Any) -> Any:
         return subprocess.CompletedProcess(argv, recorded['returncode'],
                                            (out.encode('utf-8') if binary else out) if captured else None,
                                            (err.encode('utf-8') if binary else err) if captured else None)
-    if MODE == 'verify' and (recorded_platform() != PLATFORM or not path.exists()):
+    if MODE == 'verify' and (recorded_platform() != PLATFORM or not path.exists() or not _same_node()):
         _log('unchecked', address, argv)
         return _run(argv, **kwargs)
+    if MODE == 'record' and recorded_platform() not in (None, PLATFORM):
+        raise RuntimeError(f'the recordings were made on {recorded_platform()}, not on {PLATFORM}: recording here would '
+                           'mix the answers of two platforms')
     try:
         done = _run(argv, **kwargs)
     except subprocess.CalledProcessError as error:  # a failing run is an answer too
@@ -489,11 +498,12 @@ def run(argv: Any, *args: Any, **kwargs: Any) -> Any:
         recorded = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))
         same = all(recorded[key] == answer[key] for key in ('returncode', 'stdout', 'stderr', 'written', 'removed'))
         if MODE == 'verify':
-            _log('same' if same else ('differs' if recorded['repeatable'] else 'varies'), address, argv)
-            assert same or not recorded['repeatable'], (
-                f'the Node host no longer answers as recorded ({" ".join(request["argv"][:2])}): '
-                + ', '.join(key for key in ('returncode', 'stdout', 'stderr', 'written', 'removed')
-                            if recorded[key] != answer[key]))
+            # What the host writes may hold the time and the ids of its session; the rest never varied.
+            held = ('returncode', 'stdout', 'stderr', 'removed') + (('written',) if recorded['repeatable'] else ())
+            other = [key for key in held if recorded[key] != answer[key]]
+            _log('same' if same else 'differs' if other else 'varies', address, argv)
+            assert not other, (f'the Node host no longer answers as recorded ({" ".join(request["argv"][:2])}): '
+                               + ', '.join(other))
             if raised is not None:
                 raise raised
             return done
@@ -537,6 +547,61 @@ _HEX_BYTES = re.compile(rb'(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])')
 def recorded_platform() -> Optional[str]:
     marker = RECORDED / 'PLATFORM'
     return marker.read_text(encoding='utf-8').strip() if marker.exists() else None
+
+
+def recorded_node() -> Optional[dict[str, Any]]:
+    """What the Node that made the recordings answered to the tests' probe of it (its version among it)."""
+    marker = RECORDED / 'NODE'
+    return json.loads(marker.read_text(encoding='utf-8')) if marker.exists() else None
+
+
+def node_generation(probe: Any) -> dict[str, Any]:
+    """The answer of ``probe()``, which asks the running Node what it is. On a replay it is the answer the
+    recording Node gave: the recorded messages and orders are that Node's, whichever Node is installed now. While
+    recording, the answer is kept beside the recordings; another Node may not add to them."""
+    if MODE == 'replay' and recorded_node() is not None:
+        return recorded_node()  # type: ignore[return-value]
+    answer = probe()
+    if MODE == 'record':
+        known = recorded_node()
+        if known is not None and known != answer and any(RECORDED.rglob('*.json.gz')):
+            raise RuntimeError(f'the recordings were made under Node {known.get("node")}, not {answer.get("node")}: '
+                               'record under that Node, or remove tests/service/recorded and record everything again')
+        RECORDED.mkdir(parents=True, exist_ok=True)
+        (RECORDED / 'NODE').write_text(json.dumps(answer, sort_keys=True) + '\n', encoding='utf-8')
+    return answer
+
+
+_live_node: Optional[str] = None
+
+
+def _same_node() -> bool:
+    """Whether the installed Node is the version that made the recordings (unknown counts as the same)."""
+    global _live_node
+    known = recorded_node()
+    if known is None or 'node' not in known:
+        return True
+    if _live_node is None:
+        _live_node = _run(['node', '--version'], capture_output=True, text=True).stdout.strip().lstrip('v')
+    return _live_node == known['node']
+
+
+def _nearest(request: dict[str, Any]) -> str:
+    """For a run that has no recording: the recording of the same command that differs in the fewest names, and
+    those names. The recordings hold digests only, so this is all that can be said."""
+    best: Optional[tuple[int, str, list[str]]] = None
+    for path in sorted(RECORDED.rglob('*.json.gz')):
+        other = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))['request']
+        if other['argv'] != request['argv']:
+            continue
+        names = sorted(name for name in set(other['files']) | set(request['files'])
+                       if other['files'].get(name) != request['files'].get(name))
+        names += [member for member in ('cwd', 'input', 'env') if other[member] != request[member]]
+        if best is None or len(names) < best[0]:
+            best = (len(names), path.name[:12], names)
+    if best is None:
+        return 'no recording has its command'
+    return f'the nearest recording ({best[1]}) differs in {best[0]}: ' + ', '.join(best[2][:6]) + (', ...' if best[0] > 6 else '')
 
 
 def _write(path: Path, document: dict[str, Any]) -> None:

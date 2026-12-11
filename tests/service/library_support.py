@@ -25,6 +25,8 @@ from pathlib import Path
 import subprocess
 from typing import Any, Callable, Iterator, Optional
 
+import node_recording
+
 from eeglayoutlab.jobs.identity import RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE, request_key
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER
 from eeglayoutlab.schemas import jsjson
@@ -599,9 +601,13 @@ def node_generation() -> dict:
     the service's; 2, no such path, on Node 24 and older), and ``receivedHardened``, whether its
     ``ERR_INVALID_ARG_TYPE`` names an object only by a non-empty string ``constructor.name`` (nodejs/node#65607,
     the service's; Node 26.5 and 24.21 do not)."""
-    done = subprocess.run(['node', '-e', GENERATION_PROBE], check=True, capture_output=True, text=True, cwd=ROOT,
-                          env=NODE_ENV)
-    return json.loads(done.stdout)
+    def probe() -> dict:
+        done = subprocess.run(['node', '-e', GENERATION_PROBE], check=True, capture_output=True, text=True, cwd=ROOT,
+                              env=NODE_ENV)
+        return json.loads(done.stdout)
+
+    # On a replay of the host's recorded answers: the Node that recorded them (tests/node_recording.py).
+    return node_recording.node_generation(probe)
 
 
 @contextlib.contextmanager

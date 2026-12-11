@@ -16,6 +16,7 @@ import node_recording
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = 'const host = await import(`${spec.webapp}/server/records.mjs`)'  # read as a run of the host
 MACHINE = re.compile(r'/Users/|/home/|/var/folders/|pytest-of-|/private/tmp/')
+PLATFORM = node_recording.PLATFORM  # this machine's, before any test names another
 
 
 def forbidden(argv, **kwargs):
@@ -28,6 +29,7 @@ def session(monkeypatch, base: Path, mode: str, recorded: Path, host=forbidden, 
     monkeypatch.setattr(node_recording, 'RECORDED', recorded)
     monkeypatch.setattr(node_recording, 'LOG', None)
     monkeypatch.setattr(node_recording, '_run', host)
+    monkeypatch.setattr(node_recording, '_live_node', '26.5.0')  # the installed Node is not asked
     if platform is not None:
         monkeypatch.setattr(node_recording, 'PLATFORM', platform)
 
@@ -163,7 +165,7 @@ def test_a_run_that_sees_something_else_has_no_recording(tmp_path, monkeypatch, 
     assert not (root / 'made').exists()
 
 
-def test_a_second_answer_that_differs_marks_the_recording_and_verify_holds_only_what_repeats(tmp_path, monkeypatch):
+def test_a_second_answer_that_differs_marks_the_recording_and_the_first_answer_stays(tmp_path, monkeypatch):
     recorded = tmp_path / 'recorded'
 
     def once(name, mode, host):
@@ -181,7 +183,6 @@ def test_a_second_answer_that_differs_marks_the_recording_and_verify_holds_only_
     once('five', 'record', a_host(said='second'))
     (document,) = recordings(recorded)
     assert document['repeatable'] is False and document['stdout'] == 'first in <tmp0>/root\n'  # the first answer stays
-    assert once('six', 'verify', a_host(said='third')).stdout.startswith('third in ')
 
 
 def test_a_failing_run_is_an_answer_too(tmp_path, monkeypatch):
@@ -236,10 +237,10 @@ def test_places_named_on_standard_input_or_in_the_environment_are_the_runs_too(t
         (other / 'seen').write_text('1')
         return subprocess.CompletedProcess(argv, 0, f'{root} and {other}; also {root.parents[1]}/unnamed/x\n', '')
 
-    def call(base: Path):
+    def call(base: Path, queue: str = '{}'):
         root, other = base / 'test_a0/science', base / 'test_a0/other'
         root.mkdir(parents=True); other.mkdir()
-        (root / 'queue.json').write_text('{}')
+        (root / 'queue.json').write_text(queue)
         asked = json.dumps({'queue_json': json.dumps({'root': str(root)})})
         return root, other, node_recording.run(
             ['node', '--input-type=module', '-e', SCRIPT], input=asked, capture_output=True, text=True,
@@ -260,10 +261,128 @@ def test_places_named_on_standard_input_or_in_the_environment_are_the_runs_too(t
     root, other, again = call(tmp_path / 'two')
     assert again.stdout == f'{root} and {other}; also {tmp_path}/two/unnamed/x\n'
     assert json.loads((root / 'state.json').read_text()) == {'root': str(root)} and (other / 'seen').read_text() == '1'
-    (root / 'queue.json').write_text('{"changed": 1}')
-    (root / 'state.json').unlink()
-    with pytest.raises(AssertionError, match='no recording of this run of the Node host'):
-        call(tmp_path / 'three')
+    # The same call in a third session is answered; with another file under the root named on standard input, not.
+    session(monkeypatch, tmp_path / 'three', 'replay', recorded)
+    assert call(tmp_path / 'three')[2].returncode == 0
+    session(monkeypatch, tmp_path / 'four', 'replay', recorded)
+    with pytest.raises(AssertionError, match='no recording of this run of the Node host') as missed:
+        call(tmp_path / 'four', queue='{"changed": 1}')
+    assert 'differs in 1: <tmp0>/science/queue.json' in str(missed.value)
+    assert not (tmp_path / 'four/test_a0/science/state.json').exists()
+
+
+def test_verify_holds_the_host_to_what_it_answered_with_files_beside_the_named_paths(tmp_path, monkeypatch):
+    """A file beside a named path that the run does not touch is no part of its answer, when recording and when
+    verifying; one the run changes is."""
+    def beside_host(extra: str = ''):
+        def run(argv, **kwargs):
+            root = Path(json.loads(Path(argv[-1]).read_text())['root'])
+            (root / 'made.json').write_text('1')
+            if extra:
+                (root.parent / 'untouched.py').write_text(extra)
+            return subprocess.CompletedProcess(argv, 0, 'ok', '')
+        return run
+
+    def once(name: str, mode: str, host):
+        argv, root = prepare(tmp_path / name, 'test_a0')
+        (root.parent / 'untouched.py').write_text('print(1)\n')
+        session(monkeypatch, tmp_path / name, mode, recorded, host)
+        return node_recording.run(argv, capture_output=True, text=True)
+
+    recorded = tmp_path / 'recorded'
+    once('one', 'record', beside_host())
+    (document,) = recordings(recorded)
+    assert sorted(document['written']) == ['<tmp0>/root/made.json']
+    assert once('two', 'verify', beside_host()).stdout == 'ok'
+    with pytest.raises(AssertionError, match='no longer answers as recorded .*: written'):
+        once('three', 'verify', beside_host(extra='changed'))
+
+
+def test_verify_holds_a_recording_that_is_not_repeatable_to_its_status_and_output(tmp_path, monkeypatch):
+    recorded = tmp_path / 'recorded'
+
+    def timed(stamp: str, said: str = 'done', status: int = 0):
+        def run(argv, **kwargs):
+            root = Path(json.loads(Path(argv[-1]).read_text())['root'])
+            (root / 'job.json').write_text(json.dumps({'at': stamp}))
+            return subprocess.CompletedProcess(argv, status, said, '')
+        return run
+
+    def once(name: str, mode: str, host):
+        argv, _ = prepare(tmp_path / name, 'test_a0')
+        session(monkeypatch, tmp_path / name, mode, recorded, host)
+        return node_recording.run(argv, capture_output=True, text=True)
+
+    once('one', 'record', timed('10:00'))
+    once('two', 'record', timed('10:01'))
+    assert recordings(recorded)[0]['repeatable'] is False
+    assert once('three', 'verify', timed('10:02')).stdout == 'done'
+    with pytest.raises(AssertionError, match='no longer answers as recorded .*: stdout'):
+        once('four', 'verify', timed('10:03', said='other'))
+    with pytest.raises(AssertionError, match='no longer answers as recorded .*: returncode'):
+        once('five', 'verify', timed('10:04', status=2))
+
+
+def test_the_recordings_are_one_platforms_and_one_nodes(tmp_path, monkeypatch):
+    recorded = tmp_path / 'recorded'
+    argv, _ = prepare(tmp_path / 'one', 'test_a0')
+    session(monkeypatch, tmp_path / 'one', 'record', recorded, a_host())
+    here = {'node': '26.5.0', 'insertionLimit': 7}
+    assert node_recording.node_generation(lambda: here) == here and node_recording.recorded_node() == here
+    node_recording.run(argv, capture_output=True, text=True)
+
+    # Another Node, or another platform, may not add to them.
+    with pytest.raises(RuntimeError, match='made under Node 26.5.0, not 24.22.3'):
+        node_recording.node_generation(lambda: {'node': '24.22.3', 'insertionLimit': 2})
+    argv, root = prepare(tmp_path / 'two', 'test_a0')
+    session(monkeypatch, tmp_path / 'two', 'record', recorded, a_host(), platform='Plan9 mips')
+    with pytest.raises(RuntimeError, match='made on .*, not on Plan9 mips'):
+        node_recording.run(argv, capture_output=True, text=True)
+    assert not (root / 'made').exists() and len(recordings(recorded)) == 1
+
+    # A replay tells the tests the Node that recorded, and asks no Node. On the platform of the recordings, verify
+    # holds the host to them under the Node that recorded and checks nothing under another.
+    session(monkeypatch, tmp_path / 'two', 'replay', recorded, platform=PLATFORM)
+    assert node_recording.node_generation(forbidden) == here
+    session(monkeypatch, tmp_path / 'two', 'verify', recorded, a_host(said='other'), platform=PLATFORM)
+    with pytest.raises(AssertionError, match='no longer answers as recorded'):
+        node_recording.run(argv, capture_output=True, text=True)
+    argv, _ = prepare(tmp_path / 'three', 'test_a0')
+    session(monkeypatch, tmp_path / 'three', 'verify', recorded, a_host(said='other'), platform=PLATFORM)
+    monkeypatch.setattr(node_recording, '_live_node', '24.22.3')
+    assert node_recording.run(argv, capture_output=True, text=True).stdout.startswith('other in ')
+    for mode in ('', 'verify'):
+        monkeypatch.setattr(node_recording, 'MODE', mode)
+        assert node_recording.node_generation(lambda: {'node': '24.22.3'}) == {'node': '24.22.3'}
+    assert node_recording.recorded_node() == here
+
+
+def test_the_directory_a_run_works_in_is_part_of_what_it_sees(tmp_path, monkeypatch):
+    """A run given no path but its working directory: the directory is neutral in the recording, what the run
+    writes there is kept, and another content there is another run."""
+    def cwd_host(argv, **kwargs):
+        here = Path(kwargs['cwd'])
+        (here / 'out.json').write_text((here / 'in.json').read_text().upper())
+        return subprocess.CompletedProcess(argv, 0, f'in {here}', '')
+
+    def call(base: Path, content: str = 'abc'):
+        work = base / 'test_a0' / 'work'
+        work.mkdir(parents=True)
+        (work / 'in.json').write_text(content)
+        return work, node_recording.run(['node', '--input-type=module', '-e', SCRIPT], cwd=work, capture_output=True,
+                                        text=True)
+
+    recorded = tmp_path / 'recorded'
+    session(monkeypatch, tmp_path / 'one', 'record', recorded, cwd_host)
+    call(tmp_path / 'one')
+    (document,) = recordings(recorded)
+    assert document['request']['cwd'] == '<tmp0>/work' and sorted(document['written']) == ['<tmp0>/work/out.json']
+    session(monkeypatch, tmp_path / 'two', 'replay', recorded)
+    work, again = call(tmp_path / 'two')
+    assert again.stdout == f'in {work}' and (work / 'out.json').read_text() == 'ABC'
+    session(monkeypatch, tmp_path / 'three', 'replay', recorded)
+    with pytest.raises(AssertionError, match='differs in 1: <tmp0>/work/in.json'):
+        call(tmp_path / 'three', content='abd')
 
 
 def key(n: int) -> str:
@@ -441,6 +560,7 @@ def test_the_recordings_of_the_repository_are_whole_and_name_no_machine():
     paths = sorted(node_recording.RECORDED.rglob('*.json.gz'))
     assert paths, 'no recording of the Node host'
     assert node_recording.recorded_platform() == 'Darwin arm64'
+    assert sorted(node_recording.recorded_node()) == ['insertionLimit', 'node', 'receivedHardened']
     for path in paths:
         text = gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass')
         document = json.loads(text)
@@ -448,6 +568,26 @@ def test_the_recordings_of_the_repository_are_whole_and_name_no_machine():
                                     'written']
         assert path.name == node_recording._digest(document['request']) + '.json.gz' and path.parent.name == path.name[:2]
         assert not MACHINE.search(text), path.name
+
+
+def test_no_recording_of_the_host_names_a_machine_or_this_one():
+    """The three sets of recordings: the service's, the command line's and the request normalizers'. None holds a
+    home or temporary directory of any machine, nor the home directory, user name or host name of this one."""
+    import getpass
+    import socket
+
+    own = {str(Path.home()), getpass.getuser(), socket.gethostname(), socket.gethostname().partition('.')[0]}
+    own = {name for name in own if len(name) >= 5}  # a short name would be found in any text
+    texts = {path: gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass')
+             for path in sorted(node_recording.RECORDED.rglob('*.json.gz'))}
+    texts.update({path: path.read_text(encoding='utf-8') for path in sorted((ROOT / 'tests/cli/recorded').rglob('*.json'))})
+    formats = ROOT / 'tests/schema_parity/formats.json.gz'
+    texts[formats] = gzip.decompress(formats.read_bytes()).decode('utf-8', 'surrogatepass')
+    assert len(texts) > 70
+    for path, text in texts.items():
+        assert not MACHINE.search(text), path.name
+        for name in own:
+            assert name not in text, (path.name, name)
 
 
 def test_the_tests_that_cannot_be_replayed_are_tests_that_exist():

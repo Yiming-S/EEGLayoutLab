@@ -1140,20 +1140,21 @@ languages), `check-design-state.mjs` (a cut search links no library page, editor
 
 The comparisons above run a driver of `tests/service/parity` under `node`. The host leaves the repository in
 slice 2 of [the phase 4 plan](../../docs/design/0001-phase-4-plan.md); what it answers is kept in
-`tests/service/recorded/` (64 runs of 22 drivers, 5.8 MB), one file per run, written and read by
+`tests/service/recorded/` (64 runs of 23 driver files and 2 inline scripts, 5.8 MB), one file per run, written and read by
 `tests/node_recording.py` at the one place every such run passes through, `subprocess.run(['node', ...])`.
 `tests/conftest.py` installs it for the session:
 
 ```sh
 EEG_NODE_RECORDINGS=record python -m pytest tests/service tests/test_service_reconciliation.py   # needs the host
-EEG_NODE_RECORDINGS=verify python -m pytest tests/service   # the host must answer as recorded
+EEG_NODE_RECORDINGS=verify python -m pytest tests/service tests/cli   # the host must answer as recorded
 EEG_NODE_RECORDINGS=replay python -m pytest tests/service   # no host: answered from the recordings
 ```
 
-- A recording holds the run's command, standard input and environment, the paths under pytest's directory that
-  these or the files given to the command name, each with all that is under it (files with their modes, links,
-  directories), and what the run answered: exit status, output, what it wrote and removed there and the files it
-  wrote directly beside. Places are written `<tmp0>`, `<tmp1>`, ... (a test's directories, in the order they are
+- A recording holds the run's command, standard input and environment, a digest of each path under pytest's
+  directory that these or the files given to the command name and of all that is under it (files with their modes,
+  links, directories), and what the run answered in full: exit status, output, what it wrote and removed there and
+  the files it wrote directly beside. The inputs are digests, not contents: a run that is not found is told which
+  names differ in the nearest recording of the same command, and no more. Places are written `<tmp0>`, `<tmp1>`, ... (a test's directories, in the order they are
   named), `<base>`, `<repo>` and `<python>`, so a recording names no machine
   (`test_the_recordings_of_the_repository_are_whole_and_name_no_machine`).
 - A run is found by the digest of what it could see. A run whose keys are those of another session (a key of 0.x
@@ -1167,9 +1168,15 @@ EEG_NODE_RECORDINGS=replay python -m pytest tests/service   # no host: answered 
   Of the 64 recordings 49 are repeatable. Run twice, the others gave the same exit status and output and differed
   only in what the host wrote: times, random ids (also as the names of job directories), durations, and in the
   queue's operations log the order and the states that timing gives, all of which the tests mask. `verify` holds
-  the host to the repeatable ones.
-- The recordings were made on macOS arm64 (`recorded/PLATFORM`). On another platform `verify` checks nothing and
-  a test that needs a recording on `replay` is skipped (decision F6 of the plan).
+  the host to the exit status, the output and what was removed of every recording, and to what was written of the
+  repeatable ones. No test or workflow runs it: it is run by hand, and passed over everything on 2026-12-10.
+- The recordings were made on macOS arm64 under Node 26.5.0 (`recorded/PLATFORM`, `recorded/NODE`). On another
+  platform `verify` checks nothing, `record` refuses, and a test that needs a recording on `replay` is skipped
+  (decision F6 of the plan). Under another Node `verify` checks nothing, and on a replay the tests that ask which
+  Node runs (`node_generation`: the sort's insertion limit, the wording of one error) are told the Node that
+  recorded, since the recorded answers are that Node's.
+- A replay does not depend on the length of pytest's directory, with four exceptions that are listed as not
+  replayable: Node cuts an inspected path at 128 characters.
 - `HOST_SESSION_TESTS` of `tests/conftest.py` lists the tests that cannot pass on a recording; `replay` skips
   them (`EEG_NODE_RECORDINGS_ALL=1` runs them all the same). They leave with the host.
 - `EEG_NODE_RECORDINGS_LOG=<file>` writes a line per run of `node` (recorded, same, differs, replayed, replayed by

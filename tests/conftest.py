@@ -127,7 +127,24 @@ def pytest_runtest_setup(item):
 # (``EEG_NODE_RECORDINGS_ALL=1`` runs them all the same, to see what they do). They leave with the host (phase 4
 # plan, slice 2, which says what each one guarded).
 HOST_SESSION_TESTS = {
-    "service/test_key_parity.py": None,
+    # Keys, identity texts and admission texts against the host's: comparisons of keys alone. A name without
+    # brackets is every case of the test. The five tests of the file that run no host are not listed.
+    "service/test_key_parity.py": (
+        "test_key_parity", "test_node_constants_match", "test_variants_reach_their_branches",
+        "test_radius_key_parity", "test_radius_variants_reach_their_branches",
+        "test_real_root_key_parity", "test_real_root_radius_key_parity",
+        "test_envelope_prepare_parity", "test_envelope_names_never_enter_the_request_worker_input_or_key",
+        "test_source_metadata_cannot_change_normalization_context_or_annotation_ids",
+        "test_editor_context_parity", "test_editor_variants_reach_their_branches",
+        "test_real_root_editor_context_parity",
+        "test_reception_context_parity", "test_reception_variants_reach_their_branches",
+        "test_all_new_ui_modes_use_the_atlas_version_scientific_context_hashes_both_membership_and_definition",
+        "test_real_root_reception_caches_rederive_their_keys", "test_real_runtime_reception_v2_context_parity",
+    ),
+    # Node cuts an inspected path at 128 characters, so what it answers for these four roots depends on the length
+    # of pytest's directory, and so does the service's own message.
+    "service/test_library_messages.py": tuple(
+        f"test_library_messages_parity[pointer-nul-{name}]" for name in ("quote", "quotes", "backtick", "long")),
     "service/test_design.py": ("test_run_path_writes_the_bytes_and_reports_the_states_of_node[managed]",),
     "service/test_studies.py": ("test_identity_equals_node",),
     # The routes that submit jobs and read their records back: every answer and every record holds the key the host
@@ -148,7 +165,7 @@ HOST_SESSION_TESTS = {
 
 def _host_session_test(item) -> bool:
     names = HOST_SESSION_TESTS.get(item.path.relative_to(ROOT / "tests").as_posix(), ())
-    return names is None or item.name in names
+    return item.name in names or item.name.partition("[")[0] in names
 
 
 def pytest_collection_modifyitems(items):
