@@ -6,12 +6,12 @@ A rattler-build recipe (format v1) for building EEGLayoutLab in a local Conda ch
 $PREFIX/lib/python3.11/site-packages/eeglayoutlab/   the service, all 9 scientific CLI commands, examples & data CLI
 $PREFIX/bin/eeglayoutlab                             the entry point
 $PREFIX/share/eeglayoutlab/root/                     the scientific root R
-  src/compact_eeg/  scripts/  configs/  examples/
+  src/compact_eeg/  src/eeglayoutlab/{__init__.py,workers/}  scripts/  configs/  examples/
   data/{manifest.json,packages.json,SOURCES.md,README.md}
   webapp/public/  webapp/dist/client/                the interface, exported as static pages at build time
 ```
 
-`compact_eeg` is installed under R. The build uses Node to export the static interface and generate `THIRD_PARTY_WEB_LICENSES.txt`. Install model files from a separate mirror with `eeglayoutlab data install --from`. It verifies the packages against `data/packages.json` and places them in R using hard links where possible and verified copies otherwise.
+`compact_eeg` is installed under R, and so is a copy of the worker modules (`eeglayoutlab/__init__.py` and `eeglayoutlab/workers/`): the service starts a worker as `python -m eeglayoutlab.workers.<name>` with `R/src` first on its import path, so the worker that runs is the file under R that its cache key hashes. The build uses Node to export the static interface and generate `THIRD_PARTY_WEB_LICENSES.txt`. Install model files from a separate mirror with `eeglayoutlab data install --from`. It verifies the packages against `data/packages.json` and places them in R using hard links where possible and verified copies otherwise.
 
 The recipe is not submitted yet. It builds the checkout it sits in (`source: path`); a submitted recipe takes the public release tarball and its SHA-256 after `cortech` is on conda-forge.
 

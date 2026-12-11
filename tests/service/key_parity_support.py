@@ -10,7 +10,8 @@ Like tests/schema_parity_support.py: without Node, or without Pydantic (the serv
 suite runs unchanged), the parity tests are skipped; with ``EEG_REQUIRE_SCHEMA_PARITY=1`` (set in CI) a missing
 dependency is an error instead.
 
-Optimization batch 3 departs from the frozen Node host's identities in four rules (``NODE_DEPARTURES``).
+Optimization batch 3 departs from the frozen Node host's identities in four rules, and phase 4 in where a worker is
+(``NODE_DEPARTURES``).
 ``frozen_node_rules`` (the ``node_identity_rules`` fixture of tests/conftest.py, the ``under_node_rules`` decorator)
 puts Node's rules back in this process, so every comparison with Node still checks everything else byte for byte;
 Python's own rules are pinned by Python-only tests.
@@ -34,12 +35,14 @@ import unicodedata
 
 import pytest
 
+from eeglayoutlab.jobs import identity as identity_module, radius as radius_module
 from eeglayoutlab.jobs.identity import (DESIGN_WORKFLOW, RADIUS_WORKER_CODE, IdentityError, JSTypeError,
                                         design_context)
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 from schema_parity_support import CORPUS, REQUIRED, is_divergent, require  # noqa: F401 - re-exported
+import worker_files
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -119,6 +122,7 @@ def _write(root: Path, path: str, body: str) -> None:
     target = root / path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(body, encoding='utf-8')
+    worker_files.packages(root, path)  # a worker module is found by ``python -m``
 
 
 def _runtime_tree(root: Path, runtime: str, dist_info: tuple[str, ...], simnibs: bool, link: bool) -> None:
@@ -219,9 +223,7 @@ def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, .
     for name in ('__init__', 'paths', 'design_evaluation', 'head_model', 'reception_forward_provider', 'shared_native_forward',
                  'scalp_node_table', 'head_package', 'design_robustness', 'data_prior', 'eeg_recording'):
         files[f'src/compact_eeg/workflows/{name}.py'] = 'code'
-    for path in ('scripts/design_evaluation.py', 'scripts/inspect_ernie_cortical_forward.py', 'src/compact_eeg/cortical_fem.py',
-                 'src/compact_eeg/surface_admissibility.py', 'src/compact_eeg/layout_search_metrics.py', 'src/compact_eeg/noise_models.py',
-                 'src/compact_eeg/metrics.py', 'src/compact_eeg/prototype_localization.py', 'src/compact_eeg/inverse_pilot.py'):
+    for path in identity_module.DESIGN_CODE_FILES:  # read now: the design worker is a script under Node's rules
         files[path] = 'code'
     if worker_code:
         for path in (*RADIUS_WORKER_CODE, *DESIGN_WORKFLOW):
@@ -539,7 +541,38 @@ NODE_DEPARTURES = {
     'editor-parent-digest': 'the electrode editor\'s parent_digest is the digest of the parent\'s layout-defining '
                             'members (jobs.editor_records.parent_layout_digest); Node\'s is '
                             'sha256(JSON.stringify(parent)) of the whole library record',
+    'workers-as-modules': 'a worker is a module of eeglayoutlab.workers, started as python -u -m with R/src on the '
+                          'import path and hashed as src/eeglayoutlab/workers/<name>.py (phase 4, slice 3); Node '
+                          'starts and hashes R/scripts/<name>.py, and hashes three more scripts that only passed an '
+                          'import on (source_reception.py, source_reception_v2.py, reception_forward_provider.py)',
 }
+# Where the Node host has each worker, and its lists that name them (``NODE_WORKERS`` values are root-relative).
+NODE_WORKERS = {name: f'scripts/{name}.py' for name in (
+    'design_evaluation', 'electrode_editor', 'run_local_radius_compute', 'run_source_reception',
+    'run_source_reception_v2', 'inspect_reception_runtime', 'inspect_reception_runtime_snapshot',
+    'export_history_coordinates',
+    # Python's alone, and a script too when the snapshots of a personal head's identity were taken.
+    'personal_head_evaluation')}
+# webapp/runtime/scientific-context.mjs: the design worker's other code.
+NODE_DESIGN_CODE_FILES = (
+    'src/compact_eeg/surface_admissibility.py',
+    'scripts/design_evaluation.py',
+    'scripts/inspect_ernie_cortical_forward.py',
+    'src/compact_eeg/cortical_fem.py',
+    'src/compact_eeg/layout_search_metrics.py',
+    'src/compact_eeg/noise_models.py',
+    'src/compact_eeg/metrics.py',
+    'src/compact_eeg/prototype_localization.py',
+    'src/compact_eeg/inverse_pilot.py',
+)
+# source-reception-server.mjs:66 and reception-v2-support.mjs:155.
+NODE_V1_CODE = ('scripts/source_reception.py', 'scripts/run_source_reception.py')
+NODE_V2_CODE = ('scripts/source_reception.py', 'scripts/run_source_reception.py', 'scripts/source_reception_v2.py',
+                'scripts/run_source_reception_v2.py', 'scripts/reception_forward_provider.py',
+                'scripts/inspect_reception_runtime.py')
+# experiment-bundle.mjs: the entry point a bundle names for each dataset.
+NODE_ENTRYPOINTS = {'cache': 'scripts/run_local_radius_compute.py', 'strict_area': 'scripts/run_area_budget_study.py',
+                    'design_evaluation': 'scripts/design_evaluation.py'}
 # webapp/server/project-paths.mjs: Node's design workflow list (DESIGN_WORKFLOW before batch 3).
 NODE_DESIGN_WORKFLOW = (
     'src/compact_eeg/workflows/__init__.py',
@@ -577,10 +610,12 @@ def frozen_node_rules():
     """The frozen Node host's identity rules (``NODE_DEPARTURES``) in this process, for comparisons with Node: every
     module that binds a departing name gets Node's (``runtime_identity`` in ``jobs.identity``, ``jobs.radius`` and
     ``cli.run``; ``code_identity`` in ``jobs.radius`` and ``cli.run``; ``jobs.radius.RADIUS_PRIOR_CODE``;
-    ``jobs.identity.DESIGN_WORKFLOW``; ``jobs.editor.parent_layout_digest``). These are read when an identity is
-    formed, so a context, library record or key computed inside is Node's; values computed before are not changed."""
+    ``jobs.identity.DESIGN_WORKFLOW``; ``jobs.editor.parent_layout_digest``; the workers' files, which
+    ``jobs.launch`` then starts as the scripts they name, and the lists that name them). These are read when an
+    identity is formed or a worker is started, so a context, library record or key computed inside is Node's and a
+    worker started inside is ``R/scripts/<name>.py``; values computed before are not changed."""
     from eeglayoutlab.cli import run as cli_run
-    from eeglayoutlab.jobs import editor, identity, radius
+    from eeglayoutlab.jobs import bundle, design, editor, identity, radius, reception, runtime_digest
     from eeglayoutlab.jobs.identity import DATA_PRIOR_FILES
 
     patches = ((identity, 'runtime_identity', node_runtime_identity),
@@ -590,7 +625,26 @@ def frozen_node_rules():
                (cli_run, 'code_identity', node_code_identity),
                (radius, 'RADIUS_PRIOR_CODE', DATA_PRIOR_FILES),
                (identity, 'DESIGN_WORKFLOW', NODE_DESIGN_WORKFLOW),
-               (editor, 'parent_layout_digest', jsjson.sha256_hex))
+               (editor, 'parent_layout_digest', jsjson.sha256_hex),
+               # Workers as the Node host's scripts.
+               (design, 'WORKER_SCRIPT', NODE_WORKERS['design_evaluation']),
+               (design.DesignJobs, 'script_name', NODE_WORKERS['design_evaluation']),
+               (editor, 'WORKER_SCRIPT', NODE_WORKERS['electrode_editor']),
+               (editor.EditorJobs, 'script_name', NODE_WORKERS['electrode_editor']),
+               (radius, 'WORKER_SCRIPT', NODE_WORKERS['run_local_radius_compute']),
+               (radius, 'CODE_FILES', (NODE_WORKERS['run_local_radius_compute'], *radius.CODE_FILES[1:])),
+               (reception, 'V1_SCRIPT', NODE_WORKERS['run_source_reception']),
+               (reception, 'V2_SCRIPT', NODE_WORKERS['run_source_reception_v2']),
+               (reception, 'V1_CODE', NODE_V1_CODE),
+               (reception, 'V2_CODE', NODE_V2_CODE),
+               (identity, 'DESIGN_CODE_FILES', NODE_DESIGN_CODE_FILES),
+               (design, 'PERSONAL_WORKER_SCRIPT', NODE_WORKERS['personal_head_evaluation']),
+               (identity, 'PERSONAL_HEAD_WORKFLOW', (identity.PERSONAL_HEAD_WORKFLOW[0],
+                                                     NODE_WORKERS['personal_head_evaluation'])),
+               (runtime_digest, 'SNAPSHOT_SCRIPT', NODE_WORKERS['inspect_reception_runtime_snapshot']),
+               (runtime_digest, 'LEGACY_SCRIPT', NODE_WORKERS['inspect_reception_runtime']),
+               (bundle, 'HISTORY_SCRIPT', NODE_WORKERS['export_history_coordinates']),
+               (bundle, 'ENTRYPOINTS', NODE_ENTRYPOINTS))
     with contextlib.ExitStack() as stack:
         for module, name, value in patches:
             assert hasattr(module, name), (module.__name__, name)
@@ -706,7 +760,7 @@ def radius_root(directory: Path, *, radius: Optional[str] = None, **options: Any
     assert radius in (None, *RADIUS_BREAKS)
     root = design_root(directory, **options)
     tree = Path(os.path.realpath(root))
-    _write(tree, 'scripts/run_local_radius_compute.py', 'radius worker')
+    _write(tree, radius_module.WORKER_SCRIPT, 'radius worker')
     _write(tree, 'configs/single_head_optimization.json', '{"restarts":2}')
     for name in RADIUS_CODE_NAMES:
         _write(tree, f'src/compact_eeg/{name}', f'code {name}')
@@ -724,7 +778,7 @@ def radius_root(directory: Path, *, radius: Optional[str] = None, **options: Any
     elif radius == 'no_src':
         shutil.rmtree(code)
     elif radius == 'no_worker':
-        (tree / 'scripts/run_local_radius_compute.py').unlink()
+        (tree / radius_module.WORKER_SCRIPT).unlink()
     elif radius == 'no_prior':
         (tree / 'src/compact_eeg/workflows/eeg_recording.py').unlink()
     return root

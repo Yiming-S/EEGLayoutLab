@@ -5,8 +5,7 @@ from pathlib import Path
 import numpy as np
 from numpy.testing import assert_allclose
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-import electrode_editor as ee
+from compact_eeg.workflows import electrode_editor as ee
 from compact_eeg.layout_search_metrics import LayoutSearchMetrics
 from compact_eeg.prototype_localization import evaluate_grid_localization
 

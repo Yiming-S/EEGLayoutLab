@@ -14,8 +14,12 @@ import sys
 for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
     os.environ.setdefault(key, '1')
 sys.dont_write_bytecode = True
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'src'))
+
+import compact_eeg  # noqa: E402 - after the thread variables
+
+# The scientific root R is the tree that holds ``src/compact_eeg``: two levels above the package as the import
+# path names it (a root whose ``src`` is a link is still that root), and then its real path.
+ROOT = Path(compact_eeg.__file__).parents[2].resolve()
 
 
 def main():

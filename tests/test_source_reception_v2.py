@@ -15,9 +15,9 @@ from unittest.mock import patch
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
+from compact_eeg.workflows import source_reception_v2 as sr
+
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-import source_reception_v2 as sr
 
 
 def request(**changes):
@@ -305,7 +305,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
         provider = types.ModuleType("reception_forward_provider")
         provider.load_reception_forward = lambda *a, **k: self.fail("rejected records must not compute a forward model")
         multi = {key: val for key, val in request(mode="multi_source", brain_region="frontal").items() if key != "source_index"}
-        with patch.dict(sys.modules, {"reception_forward_provider": provider}):
+        with patch.dict(sys.modules, {"compact_eeg.workflows.reception_forward_provider": provider}):
             for req, record in ((request(), {"id": "2" * 64, "status": "pending", "layout": {}}),
                                 (multi, {"id": "2" * 64, "status": "completed", "dataset_id": "cache", "layout": {}})):
                 with self.subTest(request=req), self.assertRaises(ValueError):
@@ -346,7 +346,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("SOURCE_RECEPTION_V2_REAL_BANK") == "1", "opt-in read-only existing bank plus bounded no-FEM job")
     def test_real_catalog_and_existing_bank_cli(self):
-        from reception_forward_provider import load_frozen_source_catalog
+        from compact_eeg.workflows.reception_forward_provider import load_frozen_source_catalog
         catalog, _ = load_frozen_source_catalog(ROOT)
         result = sr.get_source_catalog(ROOT)
         assert_array_equal([s["xyz_mm"] for s in result["sources"]], catalog["generation_xyz_mm"])
@@ -358,18 +358,18 @@ class SourceReceptionV2Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="source-reception-v2-") as folder:
             payload, output = Path(folder) / "request.json", Path(folder) / "result.json"
             payload.write_text(json.dumps({"request": request(), "record": record}))
-            command = [sys.executable, str(ROOT / "scripts/run_source_reception_v2.py"), "--repository-root", str(ROOT), "--request", str(payload), "--output", str(output)]
-            run = subprocess.run(command, capture_output=True, text=True, timeout=30)
+            command = [sys.executable, "-m", "eeglayoutlab.workers.run_source_reception_v2", "--repository-root", str(ROOT), "--request", str(payload), "--output", str(output)]
+            run = subprocess.run(command, capture_output=True, text=True, timeout=30, env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, cwd=ROOT)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             saved = json.loads(output.read_text())
             self.assertEqual(saved["schema_version"], "source-reception/2")
             self.assertEqual(saved["layout"], record["layout"])
             self.assertEqual(saved["source"]["generation_source_indices"], [17])
             before = output.read_bytes()
-            repeated = subprocess.run(command, capture_output=True, text=True, timeout=30)
+            repeated = subprocess.run(command, capture_output=True, text=True, timeout=30, env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, cwd=ROOT)
             self.assertNotEqual(repeated.returncode, 0)
             self.assertEqual(output.read_bytes(), before)
-            catalog_run = subprocess.run([sys.executable, str(ROOT / "scripts/run_source_reception_v2.py"), "--repository-root", str(ROOT), "--catalog"], capture_output=True, text=True, timeout=20)
+            catalog_run = subprocess.run([sys.executable, "-m", "eeglayoutlab.workers.run_source_reception_v2", "--repository-root", str(ROOT), "--catalog"], capture_output=True, text=True, timeout=20, env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, cwd=ROOT)
             self.assertEqual(catalog_run.returncode, 0, catalog_run.stdout + catalog_run.stderr)
             self.assertEqual(json.loads(catalog_run.stdout)["sources"], result["sources"])
 

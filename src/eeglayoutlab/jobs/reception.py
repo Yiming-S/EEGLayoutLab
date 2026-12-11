@@ -7,14 +7,14 @@ One request format in two versions (``schemas.source_reception``): a request wit
 
 - v1: ``{version: 'source-reception-cache/1', record_id, layout, digests, threads: 2}``, the digests of the reception
   workflow, the bank pointer and its bank, candidates and report, and the two v1 scripts. The worker is
-  ``scripts/run_source_reception.py`` under the radius search's interpreter (``RuntimeConfig.python``, Node's
+  ``eeglayoutlab.workers.run_source_reception`` under the radius search's interpreter (``RuntimeConfig.python``, Node's
   ``queue.python``) with two threads and the service's timeout (120 s). Records: ``R/results/v2/
   source_reception_jobs/<key>/``, ``cache.json`` ``{key, result, result_sha256, finished_at}``.
 - v2: ``{version: 'source-reception-cache/2', forward, code, layout, record_provenance, layout_scope,
   numerical_runtime_sha256, threads: 1}``: ``forward`` is the design-evaluation identity of ``{}`` (slice 1),
   ``code`` the digests of the v2 workflow and scripts (with the atlas files for a ``region_definition``), and
   ``numerical_runtime_sha256`` the inspector's digest (``jobs.runtime_digest``, one memo per service). The worker is
-  ``scripts/run_source_reception_v2.py`` under the native interpreter with one thread and at least 600 s. Records:
+  ``eeglayoutlab.workers.run_source_reception_v2`` under the native interpreter with one thread and at least 600 s. Records:
   ``R/results/v2/source_reception_v2_jobs/<key>/``, ``cache.json`` ``{key, identity, result, result_sha256,
   finished_at}``.
 
@@ -58,7 +58,7 @@ import uuid
 
 from ..schemas import jsjson
 from ..schemas.source_reception import normalize_reception_request, normalize_source_request
-from . import nodefs, nodepath
+from . import launch, nodefs, nodepath
 from .design import DesignJobError, _defined, _get, _get_member, _now_ms, _unreadable
 from .design_result import _set_size, same
 from .editor_records import _finite, _length, _method, _nullish, _opt, _required_length
@@ -78,15 +78,16 @@ __all__ = ['ReceptionJobs', 'ReceptionJob', 'ReceptionError', 'ReceptionResultEr
            'V2_TIMEOUT_MS', 'MAX_OUTPUT_BYTES', 'RESULT_LIMIT', 'CACHE_LIMIT', 'JOB_LIMIT', 'RUNNING',
            'V1_CACHE_SCHEMA', 'V2_CACHE_SCHEMA', 'V1_CODE', 'V2_CODE', 'ATLAS_CODE']
 
-V1_SCRIPT = 'scripts/run_source_reception.py'
-V2_SCRIPT = 'scripts/run_source_reception_v2.py'
+V1_SCRIPT = launch.worker('run_source_reception')
+V2_SCRIPT = launch.worker('run_source_reception_v2')
 V1_CACHE_SCHEMA = 'source-reception-cache/1'
 V2_CACHE_SCHEMA = 'source-reception-cache/2'
-# The files of each identity beside the workflow lists (source-reception-server.mjs:66, reception-v2-support.mjs:155).
-V1_CODE = ('scripts/source_reception.py', 'scripts/run_source_reception.py')
-V2_CODE = ('scripts/source_reception.py', 'scripts/run_source_reception.py', 'scripts/source_reception_v2.py',
-           'scripts/run_source_reception_v2.py', 'scripts/reception_forward_provider.py',
-           'scripts/inspect_reception_runtime.py')
+# The files of each identity beside the workflow lists (source-reception-server.mjs:66, reception-v2-support.mjs:155):
+# the worker entries, in Node's order. The three scripts that only passed an import on to ``compact_eeg`` (the
+# two ``source_reception*`` and ``reception_forward_provider``) left with the scripts and have no successor here;
+# the modules they named are in the workflow lists.
+V1_CODE = (V1_SCRIPT,)
+V2_CODE = (V1_SCRIPT, V2_SCRIPT, launch.worker('inspect_reception_runtime'))
 ATLAS_CODE = ('src/compact_eeg/workflows/source_roi.py', 'webapp/public/models/ernie/source-roi.json',
               'webapp/public/models/ernie/source-roi-definition.json')
 TIMEOUT_MS = 120000
@@ -795,8 +796,10 @@ class ReceptionJobs:
         v2 = _v2(job.request)
         threads = '1' if v2 else '2'
         # Node's {...process.env}: bytes that are not UTF-8 reach the worker as U+FFFD, as the inspector gets them.
-        env = {**process_env(), **{name: threads for name in _THREAD_NAMES}, 'PYTHONDONTWRITEBYTECODE': '1'}
-        args = ['-u', nodepath.join(self.root, V2_SCRIPT if v2 else V1_SCRIPT), '--repository-root', self.root,
+        script = V2_SCRIPT if v2 else V1_SCRIPT
+        env = launch.environment(self.root, script, {**process_env(), **{name: threads for name in _THREAD_NAMES},
+                                                     'PYTHONDONTWRITEBYTECODE': '1'})
+        args = ['-u', *launch.target(self.root, script), '--repository-root', self.root,
                 '--request', nodepath.join(job.batch, 'request.json'),
                 '--output', nodepath.join(job.batch, 'result.json')]
         timeout = max(self.timeout_ms, V2_TIMEOUT_MS) if v2 else self.timeout_ms
@@ -958,10 +961,11 @@ class ReceptionJobs:
 
     def _source_catalog(self) -> Any:
         """``sourceCatalog(service)``: the v2 worker's ``--catalog`` under the native interpreter (30 s, 1 MiB)."""
-        stdout = exec_file(self.python, ['-u', nodepath.join(self.root, V2_SCRIPT), '--repository-root', self.root,
+        stdout = exec_file(self.python, ['-u', *launch.target(self.root, V2_SCRIPT), '--repository-root', self.root,
                                          '--catalog'],
-                           cwd=self.root, env={**process_env(), 'PYTHONDONTWRITEBYTECODE': '1',
-                                               **{name: '1' for name in _THREAD_NAMES}},
+                           cwd=self.root,
+                           env=launch.environment(self.root, V2_SCRIPT, {**process_env(), 'PYTHONDONTWRITEBYTECODE': '1',
+                                                                        **{name: '1' for name in _THREAD_NAMES}}),
                            timeout=CATALOG_TIMEOUT_SECONDS, max_buffer=CATALOG_MAX_BUFFER, processes=self._processes)
         catalog = jsjson.parse(stdout)
         if (not _same(_member(catalog, 'schema_version'), CATALOG_SCHEMA)

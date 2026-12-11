@@ -88,13 +88,13 @@ from eeglayoutlab.jobs.radius import WORKER_SCRIPT  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 
 from .compute_support import (
-    CHANGED_INPUT, DESIGN_JOBS, DESIGN_REQUESTS, DESIGN_STEPS, NODE_ANNOTATIONS, RECEPTION_CHANGED, REQUESTS,
+    CHANGED_INPUT, DESIGN_JOBS, DESIGN_REQUESTS, DESIGN_STEPS, NODE_ANNOTATIONS, REQUESTS,
     SOURCE, STORED_AT, TERMINAL, WORKSPACE_ANNOTATIONS, annotation_tree, cache_digests, chunked, compute_root,
     design_compute_root, design_key, design_tree, design_view, editor_compute_root, editor_context, editor_key,
     editor_steps, editor_tree, envelope, json_body, jobs_tree, key_of, masked, masked_tree, names,
     null_measured_geometry, padded, poll, post, queue_file, reception_compute_root, reception_context,
     reception_key, reception_masked, reception_steps, reception_tree, run_node, run_python, serving, stored_edit,
-    stored_reception, wait_for, write_queue, expected_steps, steps_reached,
+    stored_reception, wait_for, write_queue, expected_steps, steps_reached, reception_changed,
 )
 from .editor_support import EDITOR_CODE, EDITOR_JOBS, REPORT, STALE, evaluate, prepare, tampered_report  # noqa: E402
 from .key_parity_support import EDITOR_ACCEPTED  # noqa: E402
@@ -1743,7 +1743,7 @@ def test_a_reception_whose_identity_changed_is_not_served_but_its_original_downl
         cached = submit_reception(client, r['stored'])['job']
         changed = poll_reception(client, submit_reception(client, r['change'])['job']['id'])
         assert (changed['status'], changed['message'], changed['result']) == ('failed', CHANGED_DURING_RUN, None)
-        assert (root / RECEPTION_CHANGED).read_text(encoding='utf-8').endswith('# changed during the run\n')
+        assert (root / reception_changed()).read_text(encoding='utf-8').endswith('# changed during the run\n')
         assert not (root / SOURCE_JOBS / changed['key'] / 'cache.json').exists()
         # The service still holds the computed job: its view is the result it holds.
         assert json_body(client.get(f'{RECEPTION_JOBS}/{computed["id"]}'))['job']['result'] == computed['result']

@@ -33,9 +33,9 @@ import { IDENTITY_DEPARTURES, coverage, coverageKind, departureOutcome, identity
 // coordinate evaluation, electrode editor, signal reception v1 and v2) must have at least one key compared, or the
 // run fails as incomplete; compute one request of a missing kind on R, or pass --allow-incomplete to accept a
 // partial comparison.
-// Optimization batch 3 (decision 5): the keys of a radius search, a coordinate evaluation, an electrode edit and a
-// signal-reception v2 request depart from Node's on purpose (IDENTITY_DEPARTURES; tests/service/key_parity_support.py
-// NODE_DEPARTURES), so the two hosts never share such a key. Such a lookup still compares statuses and refusals, and
+// Optimization batch 3 (decision 5) and phase 4: the keys of a radius search, a coordinate evaluation, an electrode
+// edit and a signal-reception request of either version depart from Node's on purpose (IDENTITY_DEPARTURES;
+// tests/service/key_parity_support.py NODE_DEPARTURES), so the two hosts never share such a key. Such a lookup still compares statuses and refusals, and
 // Python's hit must be the stored record's; answers that differ only as the departure makes them (one host hits, or
 // they hit under different keys) are reported as a "batch-3 identity departure", not a mismatch, and so are library
 // rows of those kinds whose `compatible` alone differs. A kind whose identity departs counts as checked when Python

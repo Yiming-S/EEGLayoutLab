@@ -242,7 +242,7 @@ def test_code_identity_hashes_the_worker_modules_after_the_code_files(tmp_path):
     assert list(identity) == [*CODE_FILES, *RADIUS_WORKER_CODE]
     assert list(RADIUS_WORKER_CODE) == sorted(RADIUS_WORKER_CODE, key=lambda path: path.encode('utf-16-be'))
     assert identity['src/compact_eeg/local_radius_compute.py'] == sha('local_radius_compute.py')
-    assert identity['scripts/run_local_radius_compute.py'] == sha('worker')
+    assert identity[WORKER_SCRIPT] == sha('worker') and WORKER_SCRIPT == CODE_FILES[0]
     names = ['Z.py', 'a.py', 'b.py', 'ä.py', '\U0001F600.py', 'ｚ.py']
     assert not any(f'src/compact_eeg/{name}' in identity for name in names)
     node = [path.rsplit('/', 1)[1] for path in node_code_identity(str(root)) if path.startswith('src/compact_eeg/')]
@@ -337,7 +337,8 @@ def test_queue_has_one_child_deduplicates_identical_in_flight_requests_and_recor
         assert child.options['shell'] is False
         assert child.options['env']['OPENBLAS_NUM_THREADS'] == '2'
         assert {name: child.options['env'][name] for name in WORKER_ENV} == WORKER_ENV
-        assert child.executable == 'python3' and child.args == ['-u', str(tmp_path / WORKER_SCRIPT)]
+        assert child.executable == 'python3' and child.args == ['-u', '-m', 'eeglayoutlab.workers.run_local_radius_compute']
+        assert child.options['env']['PYTHONPATH'].split(os.pathsep)[0] == str(tmp_path / 'src')
         assert child.options['cwd'] == str(tmp_path) and child.inputs == [jsjson.stringify(REQUEST).encode()]
         child.stdout(jsjson.stringify({'type': 'progress', 'progress': .5, 'stage': 'geometry',
                                        'message': '真实检查'}) + '\n')
@@ -676,8 +677,8 @@ print(json.dumps({'type': 'result', 'result': %(result)s}))
 
 
 def test_a_real_worker_process_completes_through_the_transport(tmp_path):
-    """The worker as Node runs it: ``python -u R/scripts/run_local_radius_compute.py`` in R, the request on
-    stdin, ``WORKER_ENV`` added to the service's environment; the records written and the group gone."""
+    """The worker as the service runs it: ``python -u -m eeglayoutlab.workers.run_local_radius_compute`` in R with
+    ``R/src`` first on the import path (a stand-in module of the root here), the request on stdin, ``WORKER_ENV`` added to the service's environment; the records written and the group gone."""
     root = tmp_path / 'root'
     result = run_result()
     write(root, WORKER_SCRIPT, WORKER % {'names': list(WORKER_ENV), 'result': jsjson.stringify(result)})
@@ -691,7 +692,7 @@ def test_a_real_worker_process_completes_through_the_transport(tmp_path):
         job = jobs.jobs[first['job']['id']]
         assert (job.status, job.message, job.stderr) == ('completed', '当前配置已计算', 'worker stderr\n')
         report = json.loads(job.events[0]['message'])
-        assert report == {'cwd': os.path.realpath(root), 'argv': ['-u', str(root / WORKER_SCRIPT)],
+        assert report == {'cwd': os.path.realpath(root), 'argv': ['-u', '-m', 'eeglayoutlab.workers.run_local_radius_compute'],
                           'request': jsjson.stringify(REQUEST), 'env': WORKER_ENV}
         with pytest.raises(ProcessLookupError):
             os.killpg(pid, 0)

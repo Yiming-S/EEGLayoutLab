@@ -1,6 +1,6 @@
 """The radius jobs of a search on another head (plan 0005 slice 15, spec D1c), with a stub worker process.
 
-A head request spawns the native interpreter with scripts/run_head_radius_compute.py (``--head-root P`` for a personal
+A head request spawns the native interpreter with the head worker's module (``--head-root P`` for a personal
 head) and never the warm worker; a refusal line fails the job with the service's message; a personal job's texts name
 the workspace ``workspace:``; the provenance code check covers the head-search code. The library lists a head search
 it cannot identify as not compatible, without a warning; the electrode editor, signal simulation (also a project
@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import worker_files
 
 from eeglayoutlab.core.pareto import comparison_group
 from eeglayoutlab.jobs import editor_records, reception_records
@@ -83,7 +84,7 @@ async def test_an_r_head_job_runs_the_head_worker_under_the_native_interpreter(t
     jobs, spawner, root, _workspace = jobs_for(tmp_path)
     job = await submitted(jobs, HEAD)
     (child,) = spawner.children
-    assert child.executable == NATIVE and child.args == ['-u', os.path.join(root, HEAD_WORKER_SCRIPT)]
+    assert child.executable == NATIVE and child.args == worker_files.command(root, HEAD_WORKER_SCRIPT)
     assert jsjson.parse(child.inputs[0].decode()) == HEAD
     assert job.identity['head']['schema'] == 'head-radius-search/1'
     child.complete(radius_result(HEAD, {'code_sha256': head_code(root)}))
@@ -106,7 +107,7 @@ async def test_a_joint_radius_job_keys_every_head_and_rejects_a_subthreshold_spa
     folder = os.path.realpath(workspace / 'heads' / PERSONAL)
     child = spawner.children[-1]
     assert child.executable == NATIVE and joint.serve is False
-    assert child.args == ['-u', os.path.join(root, SHARED_WORKER_SCRIPT), '--head-root', f'{PERSONAL}={folder}']
+    assert child.args == worker_files.command(root, SHARED_WORKER_SCRIPT, '--head-root', f'{PERSONAL}={folder}')
     assert jsjson.parse(child.inputs[0].decode()) == request
     digests = joint.identity['shared_heads']['digests']
     assert any(key.startswith('results/v2/heads/ixi002/') for key in digests)
@@ -142,7 +143,7 @@ async def test_a_personal_job_adds_its_folder_resolved_at_the_spawn(tmp_path):
     job = await submitted(jobs, OWN)
     (child,) = spawner.children
     folder = os.path.realpath(workspace / 'heads' / PERSONAL)
-    assert child.args == ['-u', os.path.join(root, HEAD_WORKER_SCRIPT), '--head-root', folder]
+    assert child.args == worker_files.command(root, HEAD_WORKER_SCRIPT, '--head-root', folder)
     child.complete(radius_result(OWN, {'code_sha256': head_code(root, personal=True)}))
     await finished(job)
     assert job.status == 'completed'
@@ -181,14 +182,14 @@ async def test_a_head_job_never_takes_the_warm_worker_and_retires_it(tmp_path):
     job = await submitted(jobs, HEAD)
     assert job.serve is False and warm.retired == 1 and jobs._serve is None
     (child,) = spawner.children
-    assert '--serve' not in child.args and child.args[1].endswith(HEAD_WORKER_SCRIPT)
+    assert '--serve' not in child.args and child.args[:3] == worker_files.command(root, HEAD_WORKER_SCRIPT)
     child.complete(radius_result(HEAD, {'code_sha256': head_code(root)}))
     await finished(job)
     assert job.status == 'completed'
     # An Ernie job of the same root spawns the warm radius worker under the compute interpreter.
     job = await submitted(jobs, K64)
     assert job.serve is True and spawner.children[-1].executable == 'python3'
-    assert spawner.children[-1].args == ['-u', os.path.join(root, WORKER_SCRIPT), '--serve']
+    assert spawner.children[-1].args == worker_files.command(root, WORKER_SCRIPT, '--serve')
     jobs.dispose()
 
 

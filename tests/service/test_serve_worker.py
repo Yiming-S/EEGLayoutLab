@@ -29,8 +29,9 @@ import sys
 from typing import Any, Optional
 
 import pytest
+import worker_files
 
-from eeglayoutlab.jobs import radius as radius_module
+from eeglayoutlab.jobs import launch, radius as radius_module
 from eeglayoutlab.jobs.radius import LOADING, REUSED, SERVE_RSS_LIMIT, WORKER_SCRIPT, RadiusJobs
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.schemas.radius_search import submitted_request
@@ -126,7 +127,7 @@ def test_consecutive_serve_jobs_share_one_process_and_say_so(tmp_path):
         serve(jobs, REQUEST, OTHER)
         first = (await jobs.submit(REQUEST))['job']
         child = spawner.children[0]
-        assert child.args == ['-u', str(tmp_path / WORKER_SCRIPT), '--serve'] and child.options['shell'] is False
+        assert child.args == worker_files.command(tmp_path, WORKER_SCRIPT, '--serve') and child.options['shell'] is False
         assert child.writes == [(jsjson.stringify(REQUEST) + '\n').encode()] and child.inputs == []
         assert first['message'] == LOADING and jobs.active_pid() == 4000
         child.stdout({'type': 'progress', 'progress': 0.05, 'stage': 'loading', 'message': 'l'})
@@ -279,7 +280,7 @@ def test_a_one_shot_job_retires_the_warm_process_and_keeps_its_bytes(tmp_path):
         jobs.clock, jobs.random_uuid = PinnedClock(1795420800000, 1500), PinnedIds()
         job = (await jobs.submit(REQUEST))['job']
         child = spawner.children[-1]
-        assert child.args == ['-u', str(root / WORKER_SCRIPT)] and child.writes == []
+        assert child.args == worker_files.command(root, WORKER_SCRIPT) and child.writes == []
         assert child.inputs == [jsjson.stringify(REQUEST).encode()] and job['message'] == LOADING
         if warm:
             assert spawner.children[0].input_closed
@@ -340,7 +341,7 @@ def test_an_ordinary_search_is_served_and_the_next_one_reuses_its_process(tmp_pa
         assert jobs.serve_searches is True and not jobs.serve_keys
         first = (await jobs.submit(REQUEST))['job']
         child = spawner.children[0]
-        assert child.args == ['-u', str(tmp_path / WORKER_SCRIPT), '--serve'] and first['message'] == LOADING
+        assert child.args == worker_files.command(tmp_path, WORKER_SCRIPT, '--serve') and first['message'] == LOADING
         assert child.writes == [(jsjson.stringify(REQUEST) + '\n').encode()] and child.inputs == []
         child.ready(0)
         child.answer(REQUEST, 1)
@@ -741,8 +742,7 @@ def threadpool_limits(limits=None):
 
 def stub_root(tmp_path: Path) -> Path:
     root = tmp_path / 'root'
-    (root / 'scripts').mkdir(parents=True)
-    shutil.copy(ROOT / WORKER_SCRIPT, root / WORKER_SCRIPT)
+    worker_files.plant(root, WORKER_SCRIPT, (ROOT / WORKER_SCRIPT).read_bytes())  # the real worker, as a module of the root
     (root / 'src/compact_eeg').mkdir(parents=True)
     (root / 'src/compact_eeg/__init__.py').write_text('', encoding='utf-8')
     (root / 'src/compact_eeg/local_radius_compute.py').write_text(STUB, encoding='utf-8')
@@ -751,8 +751,9 @@ def stub_root(tmp_path: Path) -> Path:
 
 
 def worker(root: Path, text: str, *args: str, **env: str) -> tuple[int, list[dict], str]:
-    done = subprocess.run([sys.executable, '-u', str(root / WORKER_SCRIPT), *args], input=text.encode(),
-                          capture_output=True, timeout=60, env={**os.environ, **env})
+    done = subprocess.run([sys.executable, *worker_files.command(root, WORKER_SCRIPT, *args)], input=text.encode(),
+                          capture_output=True, timeout=60, cwd=root,
+                          env=launch.environment(str(root), WORKER_SCRIPT, {**os.environ, **env}))
     lines = [json.loads(line) for line in done.stdout.decode().splitlines() if line.strip()]
     return done.returncode, lines, done.stderr.decode()
 
@@ -812,8 +813,9 @@ def test_serve_mode_ends_on_a_bad_line_a_failure_or_a_failed_load(tmp_path):
 
 def test_serve_mode_exits_when_its_reader_is_gone(tmp_path):
     root = stub_root(tmp_path)
-    process = subprocess.Popen([sys.executable, '-u', str(root / WORKER_SCRIPT), '--serve'], stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    process = subprocess.Popen([sys.executable, *worker_files.command(root, WORKER_SCRIPT, '--serve')],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=root,
+                               env=launch.environment(str(root), WORKER_SCRIPT, os.environ))
     assert json.loads(process.stdout.readline())['type'] == 'progress'
     assert json.loads(process.stdout.readline())['type'] == 'ready'
     process.stdout.close()
@@ -826,11 +828,12 @@ def test_both_modes_run_where_python_has_no_resource_module(tmp_path):
     """Windows has no ``resource``: the one-request mode never imports it, and the serve mode reports no peak."""
     root = stub_root(tmp_path)
     blocked = ("import runpy, sys; sys.modules['resource'] = None; sys.argv = sys.argv[1:]; "
-               "runpy.run_path(sys.argv[0], run_name='__main__')")
+               "runpy.run_module(sys.argv[0], run_name='__main__', alter_sys=True)")
 
     def without_resource(text: str, *args: str) -> tuple[int, list[dict], str]:
-        done = subprocess.run([sys.executable, '-u', '-c', blocked, str(root / WORKER_SCRIPT), *args],
-                              input=text.encode(), capture_output=True, timeout=60, cwd=tmp_path)
+        done = subprocess.run([sys.executable, '-u', '-c', blocked, launch.module(WORKER_SCRIPT), *args],
+                              input=text.encode(), capture_output=True, timeout=60, cwd=root,
+                              env=launch.environment(str(root), WORKER_SCRIPT, os.environ))
         lines = [json.loads(line) for line in done.stdout.decode().splitlines() if line.strip()]
         return done.returncode, lines, done.stderr.decode()
 

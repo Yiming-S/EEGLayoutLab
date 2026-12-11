@@ -21,6 +21,15 @@ def write(root, name, content):
     return path
 
 
+def inspector(root, text):
+    """The runtime inspector of a fixture checkout: a module of its own source tree, as the release manifest and
+    the service start it (``python -m eeglayoutlab.workers.inspect_reception_runtime`` with ``root/src`` first)."""
+    for package in ('src/eeglayoutlab/__init__.py', 'src/eeglayoutlab/workers/__init__.py'):
+        if not (root / package).exists():
+            write(root, package, '')
+    return write(root, 'src/eeglayoutlab/workers/inspect_reception_runtime.py', text)
+
+
 @pytest.fixture
 def checkout(tmp_path):
     root = tmp_path.resolve() / 'checkout'
@@ -33,8 +42,7 @@ def checkout(tmp_path):
     write(root, 'webapp/package-lock.json', '{"lockfileVersion":3}')
     write(root, 'configs/runtime/manifest.json', json.dumps({
         'schema': 'eeglayoutlab-runtime-lock/1', 'platform': 'fixture-only', 'python': 'fixture'}))
-    write(root, 'scripts/inspect_reception_runtime.py',
-          'import json\nprint(json.dumps({"schema":"reception-runtime-digest/1","sha256":"' + 'a' * 64 + '"}))\n')
+    inspector(root, 'import json\nprint(json.dumps({"schema":"reception-runtime-digest/1","sha256":"' + 'a' * 64 + '"}))\n')
     frozen = write(root, 'data/external/model.bin', b'frozen model\x00')
     pointer = write(root, 'results/v2/current_inputs.json', '{"frozen":true}')
     rows = [{'path': str(path.relative_to(root)), 'size_bytes': path.stat().st_size,
@@ -314,9 +322,8 @@ def test_release_preserves_invoked_python_symlink_in_runtime_identity(checkout):
     python = checkout / '.runtime/bin/python'
     python.parent.mkdir(parents=True)
     python.symlink_to(Path(sys.executable).resolve())
-    write(checkout, 'scripts/inspect_reception_runtime.py',
-          'import hashlib,json,sys\nprint(json.dumps({"schema":"reception-runtime-digest/1",'
-          '"sha256":hashlib.sha256(sys.executable.encode()).hexdigest()}))\n')
+    inspector(checkout, 'import hashlib,json,sys\nprint(json.dumps({"schema":"reception-runtime-digest/1",'
+              '"sha256":hashlib.sha256(sys.executable.encode()).hexdigest()}))\n')
     value = release.release_manifest(checkout, python=python)
     assert value['runtime']['observed']['python'] == str(python)
     assert value['runtime']['observed']['native_identity']['sha256'] == release.hashlib.sha256(str(python).encode()).hexdigest()
@@ -390,23 +397,29 @@ def test_native_writer_lock_blocks_backup_and_is_held_during_copy(checkout, monk
     assert service.NATIVE_LOCK not in {row['path'] for row in report['manifest']['files']}
 
 
-@pytest.mark.parametrize('shim', ['source_reception.py', 'source_reception_v2.py', 'inspect_ernie_cortical_forward.py', 'export_history_coordinates.py'])
-def test_scientific_checkout_shims_must_match_the_selected_host_version(checkout, shim):
-    write(checkout, 'scripts/' + shim, 'ORIGINAL = True\n')
+@pytest.mark.parametrize('path', ['src/eeglayoutlab/workers/run_source_reception.py',
+                                  'src/eeglayoutlab/workers/export_history_coordinates.py',
+                                  'scripts/inspect_ernie_cortical_forward.py', 'scripts/run_area_budget_study.py'])
+def test_scientific_checkout_workers_and_scripts_must_match_the_selected_host_version(checkout, path):
+    write(checkout, path, 'ORIGINAL = True\n')
     science = output(checkout, 'science')
     shutil.copytree(checkout, science, ignore=shutil.ignore_patterns('.git', 'artifacts'))
-    write(science, 'scripts/' + shim, 'CHANGED = True\n')
+    write(science, path, 'CHANGED = True\n')
     with pytest.raises(ValueError, match='mismatch'):
         release.release_manifest(checkout, repository_root=science)
 
 
 def test_release_scientific_inventory_covers_current_server_python_dependencies():
-    # The scripts the Node host's sources named when it left (node-host-freeze); the Python service starts the same.
-    paths = {
-        'scripts/design_evaluation.py', 'scripts/electrode_editor.py', 'scripts/export_history_coordinates.py',
-        'scripts/inspect_ernie_cortical_forward.py', 'scripts/inspect_reception_runtime.py',
-        'scripts/inspect_reception_runtime_snapshot.py', 'scripts/reception_forward_provider.py',
-        'scripts/run_area_budget_study.py', 'scripts/run_local_radius_compute.py', 'scripts/run_source_reception.py',
-        'scripts/run_source_reception_v2.py', 'scripts/source_reception.py', 'scripts/source_reception_v2.py',
-    }
-    assert paths <= release.SCIENTIFIC_SCRIPTS
+    # Everything under src/ is scientific, which holds the workers (modules of eeglayoutlab.workers) and what they
+    # import; of the scripts, the two the service's lists and bundles still name.
+    from eeglayoutlab.jobs import bundle, design, editor, head_search, identity, radius, reception, runtime_digest
+
+    named = {design.WORKER_SCRIPT, design.PERSONAL_WORKER_SCRIPT, editor.WORKER_SCRIPT, radius.WORKER_SCRIPT,
+             radius.HEAD_WORKER_SCRIPT, head_search.SHARED_WORKER_SCRIPT, reception.V1_SCRIPT, reception.V2_SCRIPT,
+             runtime_digest.SNAPSHOT_SCRIPT, runtime_digest.LEGACY_SCRIPT, bundle.HISTORY_SCRIPT,
+             *bundle.ENTRYPOINTS.values(), *identity.DESIGN_CODE_FILES, *reception.V2_CODE}
+    scripts = {path for path in named if not path.startswith('src/')}
+    assert scripts == {'scripts/inspect_ernie_cortical_forward.py', 'scripts/run_area_budget_study.py'}
+    assert scripts == release.SCIENTIFIC_SCRIPTS
+    assert release.RUNTIME_INSPECTOR == 'eeglayoutlab.workers.inspect_reception_runtime'
+    assert runtime_digest.LEGACY_SCRIPT == 'src/' + release.RUNTIME_INSPECTOR.replace('.', '/') + '.py'

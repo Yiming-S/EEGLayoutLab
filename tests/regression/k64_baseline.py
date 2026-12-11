@@ -391,7 +391,6 @@ def scores(case: Case, run: dict[str, Any]) -> dict[str, Any]:
 # --- The electrode editor (slice 7) ---------------------------------------------------------------------------
 
 EDITOR_SEED = 2026  # the editor's protocol seed (schemas.electrode_editor.SEED)
-EDITOR_WORKER = 'scripts/electrode_editor.py'  # jobs.editor.WORKER_SCRIPT
 EDITOR_TIMEOUT_MS = 600000  # jobs.design.TIMEOUT_MS
 EDITOR_SPACING_MM = 4.0  # a moved electrode keeps this from every other enabled one (the worker allows 4 - 1e-7)
 
@@ -497,14 +496,14 @@ def editor_spacing_mm(parent: dict[str, Any]) -> float:
 
 def run_editor(root: Path, raw: dict[str, Any], parent: dict[str, Any]) -> dict[str, Any]:
     """One editor job as ``jobs.editor.EditorJobs`` runs it: the request normalized, the parent's checks and digest
-    (``_parent_digest``), then ``<native interpreter> -u R/scripts/electrode_editor.py`` with ``{request, parent}`` on
+    (``_parent_digest``), then the editor's worker (``jobs.editor.WORKER_SCRIPT``) with ``{request, parent}`` on
     stdin and one thread (``build_environment`` of ``evaluate`` and ``run_worker_sync``, the command line's
     runner), the result checked by ``validate_editor_result`` at the parent's spacing (``EditorJobs.check_result``)
     and read back as the command line's result files are (integral numbers as ``int``). The parent's region geometry
     is checked by the worker (``parent_domain``)."""
     _service()
     from eeglayoutlab.cli.run import build_environment, run_worker_sync
-    from eeglayoutlab.jobs.editor import EditorJobs
+    from eeglayoutlab.jobs.editor import WORKER_SCRIPT, EditorJobs
     from eeglayoutlab.jobs.editor_records import parent_spacing_mm, validate_editor_result
     from eeglayoutlab.schemas import jsjson
     from eeglayoutlab.schemas.electrode_editor import normalize_editor_request
@@ -512,7 +511,7 @@ def run_editor(root: Path, raw: dict[str, Any], parent: dict[str, Any]) -> dict[
     request = normalize_editor_request(raw)
     EditorJobs._parent_digest(request, parent)
     environment = build_environment('evaluate', {'root': str(root)})
-    result = run_worker_sync(environment, EDITOR_WORKER, {'request': request, 'parent': parent}, threads=1,
+    result = run_worker_sync(environment, WORKER_SCRIPT, {'request': request, 'parent': parent}, threads=1,
                              timeout_ms=EDITOR_TIMEOUT_MS, label='editor')
     validate_editor_result(result, request, parent_spacing_mm(parent))
     return json.loads(jsjson.stringify(result))
@@ -626,16 +625,16 @@ def run_reception(root: Path, request: dict[str, Any], records: dict[str, dict[s
                   batch: Path) -> dict[str, Any]:
     """One reception job as ``jobs.reception.ReceptionJobs`` runs it: the context's checks and record (its library
     is ``records``, by id; a saved coordinate evaluation comes from the root's records, as in the service), then
-    ``<interpreter> -u R/scripts/run_source_reception_v2.py --repository-root R --request B/request.json --output
-    B/result.json`` with ``{request, record}`` in ``request.json`` (v2: the native interpreter and one thread; v1:
-    ``run_source_reception.py`` under the search's interpreter and two threads), the result checked by
+    the reception worker (``jobs.reception.V2_SCRIPT``, started by ``jobs.launch``) with ``--repository-root R
+    --request B/request.json --output B/result.json`` and ``{request, record}`` in ``request.json`` (v2: the native
+    interpreter and one thread; v1: ``V1_SCRIPT`` under the search's interpreter and two threads), the result checked by
     ``validate_reception_result`` and read back as the command line's result files are (integral numbers as
     ``int``). The identity is not computed (cache keys are not compared): the forward identity and the runtime
     digest are left out."""
     import asyncio
 
     _service()
-    from eeglayoutlab.jobs import nodefs
+    from eeglayoutlab.jobs import launch, nodefs
     from eeglayoutlab.jobs.reception import (_THREAD_NAMES, TIMEOUT_MS, V1_SCRIPT, V2_SCRIPT, V2_TIMEOUT_MS,
                                              ReceptionJobs, validate_reception_result)
     from eeglayoutlab.jobs.records import atomic_json, read_file
@@ -660,9 +659,11 @@ def run_reception(root: Path, request: dict[str, Any], records: dict[str, dict[s
         (batch / stale).unlink(missing_ok=True)
     atomic_json(str(batch / 'request.json'), {'request': request, 'record': record})
     threads = '1' if v2 else '2'
-    env = {**process_env(), **{name: threads for name in _THREAD_NAMES}, 'PYTHONDONTWRITEBYTECODE': '1'}
+    script = V2_SCRIPT if v2 else V1_SCRIPT
+    env = launch.environment(config.repository_root, script,
+                             {**process_env(), **{name: threads for name in _THREAD_NAMES}, 'PYTHONDONTWRITEBYTECODE': '1'})
     done = subprocess.run(
-        [config.native_python if v2 else config.python, '-u', str(root / (V2_SCRIPT if v2 else V1_SCRIPT)),
+        [config.native_python if v2 else config.python, '-u', *launch.target(config.repository_root, script),
          '--repository-root', config.repository_root, '--request', str(batch / 'request.json'),
          '--output', str(batch / 'result.json')],
         cwd=config.repository_root, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,

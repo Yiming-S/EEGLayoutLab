@@ -1,31 +1,29 @@
 # Repository scripts (`scripts/`)
 
-This directory holds **36 operational, build, and worker entry-point scripts** grouped into four distinct roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)); the scripts below either serve as internal subprocess entry points spawned by the service/CLI or support source-checkout setup, offline model-package building, and release verification.
+This directory holds **16 setup, build and release scripts** in four roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
 
-## 1. Identity-locked worker & runtime entry points (13 files — do not edit or move)
+The worker entry points are no longer here. Since phase 4 they are modules of [`src/eeglayoutlab/workers/`](../src/eeglayoutlab/workers/__init__.py), and the service and the command line start them as `python -u -m eeglayoutlab.workers.<name>` with the scientific root's `src` first on the import path ([`jobs/launch.py`](../src/eeglayoutlab/jobs/launch.py)):
 
-The SHA-256 digests and exact relative paths (`scripts/<name>.py`) of these **13 files** are pinned in [`tests/service/identity_inputs.json`](../tests/service/identity_inputs.json) and participate directly in scientific cache keys (`D`, `Rad`, `E`, `V1`, `V2`, `St`). **Do not rename, move, or reformat them** outside an explicit protocol/identity decision ([design 0003](../docs/design/0003-identity-at-1.0.md)):
-
-| Script | Invoked by | Role |
+| Worker module | Started by | Role |
 | --- | --- | --- |
-| [`design_evaluation.py`](design_evaluation.py) | `evaluate`, `study`, `/api/design-evaluation` | Compatibility worker entry point delegating to `compact_eeg.workflows.design_evaluation` |
-| [`electrode_editor.py`](electrode_editor.py) | `/api/electrode-editor` | Compatibility worker entry point delegating to `compact_eeg.workflows.electrode_editor` |
-| [`run_local_radius_compute.py`](run_local_radius_compute.py) | `search`, `/api/local-compute`, sweeps (`/api/radius-sweeps`) | Reads one regional radius-search request from `stdin` and streams NDJSON progress/results; with `--serve` (plan 0005 slice 11) it loads the forward bank once and answers one request per `stdin` line, each followed by a `ready` line, for the runs of a sweep. A request may end with `seed_index` 1–9 (plan 0005 slice 12; omitted for index 0, which the worker refuses), which enters the search seed and localizes the layout and the standard64 reference with noise stream 2026090901 + index; the warm worker keeps one reference per stream. Since optimization batch 3 the search stops at a fixed work budget, and an input object (one-shot, or each `--serve` line) may carry the run's time limit as a top-level `time_limit_seconds` (an integer from 30 to 900, 135 when absent), which the worker takes off before it checks the request; an invalid one is an `invalid_request` error with status 2 |
-| [`run_head_radius_compute.py`](run_head_radius_compute.py) | `search --head`, `/api/local-compute` with `head_id` | Radius search on another head (plan 0005 slice 15): one request on `stdin`, NDJSON out, one request per process (never the warm worker); `--head-root P` reads a personal head's folder. Delegates to `compact_eeg.workflows.head_search`. Takes a top-level `time_limit_seconds` as `run_local_radius_compute.py` does (optimization batch 3) |
-| [`personal_head_evaluation.py`](personal_head_evaluation.py) | `/api/design-evaluation` with a personal `head_id` | Design evaluation on a personal head built from MRI (plan 0005 slice 14): `--head-root P`, the request on `stdin`. Delegates to `compact_eeg.workflows.personal_head` |
-| [`run_source_reception.py`](run_source_reception.py) | `/api/source-reception` (v1) | Bounded multi-source regional signal-reception worker |
-| [`run_source_reception_v2.py`](run_source_reception_v2.py) | `/api/source-reception` (v2) | Bounded single-dipole cortical signal-reception worker and frozen source catalog reader |
-| [`source_reception.py`](source_reception.py) | Legacy / compatibility imports | Compatibility entry point delegating to `compact_eeg.workflows.source_reception` |
-| [`source_reception_v2.py`](source_reception_v2.py) | Legacy / compatibility imports | Compatibility entry point delegating to `compact_eeg.workflows.source_reception_v2` |
-| [`reception_forward_provider.py`](reception_forward_provider.py) | Native evaluation & v2 reception | Compatibility entry point delegating to `compact_eeg.workflows.reception_forward_provider` |
-| [`inspect_ernie_cortical_forward.py`](inspect_ernie_cortical_forward.py) | Forward QA checks | Read-only cortical source interpolation and template scalp-projection QA inspector |
-| [`inspect_reception_runtime.py`](inspect_reception_runtime.py) | v2 reception identity | Read-only numerical-runtime digest shared with native forward cache identities |
-| [`inspect_reception_runtime_snapshot.py`](inspect_reception_runtime_snapshot.py) | `jobs.runtime_digest` | Read-only filesystem snapshot wrapper accelerating runtime digest reuse |
+| `design_evaluation` | `evaluate`, `study`, `/api/design-evaluation` | Coordinate evaluation; the request on `stdin`, one thread. Implementation: `compact_eeg.workflows.design_evaluation` |
+| `personal_head_evaluation` | `/api/design-evaluation` with a personal `head_id` | Evaluation on a personal head built from MRI: `--head-root P`. Implementation: `compact_eeg.workflows.personal_head` |
+| `electrode_editor` | `/api/electrode-editor` | The electrode editor; `{request, parent}` on `stdin`, one thread. Implementation: `compact_eeg.workflows.electrode_editor` |
+| `run_local_radius_compute` | `search`, `/api/local-compute`, sweeps | One radius-search request on `stdin`, NDJSON out, two threads; with `--serve` it loads the forward bank once and answers one request per line. An input object may carry the run's time limit as a top-level `time_limit_seconds` (30 to 900, 135 when absent) |
+| `run_head_radius_compute` | `search --head`, `/api/local-compute` with `head_id` | Radius search on another head, one request per process; `--head-root P` reads a personal head's folder |
+| `run_shared_radius_compute` | `/api/local-compute` and `search` with `design_head_ids` | One layout searched on several heads; `--head-root ID=PATH` for each personal head |
+| `run_source_reception`, `run_source_reception_v2` | `/api/source-reception` (v1, v2) | The signal-reception workers; v2 also reads the frozen source catalog (`--catalog`) |
+| `inspect_reception_runtime`, `inspect_reception_runtime_snapshot` | `jobs.runtime_digest` | The numerical-runtime digest of v2's identity, and the same with what it observed (`runtime_identity_watch`) |
+| `export_history_coordinates` | Experiment bundles | Exact frozen-bank coordinates of a search's first and last snapshot |
+| `eeg_data` | `eeg-summary`, `prior` | Covariance summaries of recordings and data-prior fits |
 
-Two additional non-locked helpers run alongside the workers:
+All but the last two rows enter scientific cache keys (`D`, `Rad`, `E`, `V1`, `V2`, `St`) under their paths `src/eeglayoutlab/workers/<name>.py`, pinned in [`tests/service/identity_inputs.json`](../tests/service/identity_inputs.json); `export_history_coordinates` and `eeg_data` enter none, and neither does `runtime_identity_watch`. The two builders the service starts for a personal head (`build_head_package.py`, `build_scalp_node_table.py`) are still scripts, listed below.
 
-- [`eeg_data.py`](eeg_data.py): Subprocess worker invoked by `eeglayoutlab eeg-summary` and `eeglayoutlab prior` (summaries carry their own input recording digests rather than a code cache key).
-- [`runtime_identity_watch.py`](runtime_identity_watch.py): Filesystem stat/inode watcher helper for invalidating memoized runtime digests when an environment changes.
+## 1. Identity-locked script (1 file — do not edit or move)
+
+| Script | Role |
+| --- | --- |
+| [`inspect_ernie_cortical_forward.py`](inspect_ernie_cortical_forward.py) | Read-only cortical source interpolation and template scalp-projection QA inspector. Its digest and exact path are in the design identity (`D`) and pinned in `tests/service/identity_inputs.json`; do not rename, move or reformat it outside an identity decision ([design 0003](../docs/design/0003-identity-at-1.0.md)) |
 
 ## 2. Source-checkout setup & local data management (4 files)
 
@@ -38,7 +36,7 @@ Used when setting up or verifying a development source checkout ([source install
 | [`check_environment.py`](check_environment.py) | Verifies Python, numerical package versions, and surface projection (`--native`) without mutating data or cache manifests |
 | [`data_bundle.py`](data_bundle.py) | Stdlib-only installer, exporter, and SHA-256 verifier for the 21-file base data archive (`data/manifest.json`) |
 
-## 3. Author-side model builders, study runners & release QA (11 files)
+## 3. Author-side model builders, study runners & release QA (10 files)
 
 Used by maintainers on a qualified SimNIBS host or during release qualification:
 
@@ -49,7 +47,6 @@ Used by maintainers on a qualified SimNIBS host or during release qualification:
 | [`build_head_package.py`](build_head_package.py) | Builds a portable cross-head evaluation package (`results/v2/heads/<id>/`) from a SimNIBS `charm` segmentation |
 | [`build_ernie_mni_mapping.py`](build_ernie_mni_mapping.py) | Builds and verifies `ernie-scalp-mni.bin` and `ernie-mni-mapping.json` from the SimNIBS Ernie dataset |
 | [`export_source_roi.py`](export_source_roi.py) | Exports DK40-merged cortical ROI display buffers (`source-roi-cortex.bin`, `source-roi.json`) |
-| [`export_history_coordinates.py`](export_history_coordinates.py) | Extracts exact frozen-bank coordinates for historical study snapshots |
 | [`run_area_budget_study.py`](run_area_budget_study.py) | Executes and verifies the 30-condition fixed-union-area (`strict_area`) campaign |
 | [`prepare_verification_workspace.py`](prepare_verification_workspace.py) | Builds an isolated QA checkout under `artifacts/` (preview by default; `--execute` to write) |
 | [`verify_native_release.py`](verify_native_release.py) | Runs the fresh native FEM release gate against an immutable reference bundle ([native release gate](../docs/native-release-gate.md)) |

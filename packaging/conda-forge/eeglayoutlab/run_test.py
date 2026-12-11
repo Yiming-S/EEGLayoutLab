@@ -15,8 +15,11 @@ root_real = pathlib.Path(os.path.realpath(root))
 for relative in (
     'src/compact_eeg/metrics.py',
     'src/compact_eeg/workflows/paths.py',
-    'scripts/design_evaluation.py',
-    'scripts/run_local_radius_compute.py',
+    'src/eeglayoutlab/__init__.py',
+    'src/eeglayoutlab/workers/__init__.py',
+    'src/eeglayoutlab/workers/design_evaluation.py',
+    'src/eeglayoutlab/workers/run_local_radius_compute.py',
+    'scripts/build_head_package.py',
     'configs/ernie_fem_point_pilot.json',
     'data/manifest.json',
     'data/packages.json',
@@ -66,13 +69,28 @@ from eeglayoutlab.jobs.fingerprint import runtime_identity  # noqa: E402
 fp = runtime_identity(expected_py)
 assert isinstance(fp, dict) and fp.get('python') and fp.get('numpy') and fp.get('scipy'), fp
 
-# The workers put R/src first on sys.path and find R from their own location.
+# The service starts a worker as a module with R/src first on the import path (jobs.launch): the worker that runs
+# is R's copy, which is the installed package's file byte for byte, and it finds R from compact_eeg's place.
+from eeglayoutlab.jobs import launch  # noqa: E402
+import eeglayoutlab  # noqa: E402
+
+installed = pathlib.Path(eeglayoutlab.__file__).resolve().parent
+copies = [root / 'src/eeglayoutlab/__init__.py', *sorted((root / 'src/eeglayoutlab/workers').glob('*.py'))]
+assert len(copies) > 10, copies
+for copy in copies:
+    original = installed / copy.relative_to(root / 'src/eeglayoutlab')
+    assert copy.read_bytes() == original.read_bytes(), f'{copy} differs from {original}'
+assert sorted(p.name for p in (root / 'src/eeglayoutlab').iterdir()) == ['__init__.py', 'workers'], 'more than the workers in R'
+script = launch.worker('eeg_data')
 probe = (
-    'import sys, pathlib; sys.path.insert(0, sys.argv[1]); '
-    'import compact_eeg.metrics, compact_eeg.workflows.paths as p; '
-    'assert p.PROJECT_ROOT == pathlib.Path(sys.argv[2]).resolve(), p.PROJECT_ROOT'
+    'import sys, pathlib, eeglayoutlab, eeglayoutlab.workers.eeg_data as worker, compact_eeg.workflows.paths as p; '
+    'root = pathlib.Path(sys.argv[1]).resolve(); '
+    'assert pathlib.Path(eeglayoutlab.__file__).resolve() == root / "src/eeglayoutlab/__init__.py", eeglayoutlab.__file__; '
+    'assert worker.ROOT == root == p.PROJECT_ROOT, (worker.ROOT, p.PROJECT_ROOT)'
 )
-subprocess.run([sys.executable, '-c', probe, str(root / 'src'), str(root)], check=True)
+assert launch.target(str(root_real), script) == ['-m', 'eeglayoutlab.workers.eeg_data']
+subprocess.run([sys.executable, '-c', probe, str(root)], check=True, cwd=str(root_real),
+               env=launch.environment(str(root_real), script, clean_env))
 
 eeg_bin = str(pathlib.Path(sys.prefix) / 'bin/eeglayoutlab')
 if not os.path.isfile(eeg_bin):

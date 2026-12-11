@@ -53,7 +53,7 @@ CODE_PATHS = ("src/compact_eeg/workflows/__init__.py", "src/compact_eeg/workflow
               "src/compact_eeg/workflows/reception_forward_provider.py",
               "src/compact_eeg/workflows/design_evaluation.py", "src/compact_eeg/workflows/head_model.py",
               "src/compact_eeg/workflows/shared_native_forward.py",
-              "scripts/reception_forward_provider.py", "scripts/design_evaluation.py",
+              "src/eeglayoutlab/workers/design_evaluation.py",
               "scripts/inspect_ernie_cortical_forward.py", "src/compact_eeg/cortical_fem.py",
               "src/compact_eeg/surface_admissibility.py", "src/compact_eeg/artifacts.py",
               "src/compact_eeg/forward_pilot.py")

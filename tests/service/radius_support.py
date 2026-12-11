@@ -26,7 +26,7 @@ from typing import Any, Callable, Optional
 
 from eeglayoutlab.jobs.integrity import BANK_POINTER
 from eeglayoutlab.jobs import radius as radius_module
-from eeglayoutlab.jobs.radius import MAX_OUTPUT_BYTES, WORKER_ENV, WORKER_SCRIPT, RadiusJobs
+from eeglayoutlab.jobs.radius import MAX_OUTPUT_BYTES, WORKER_ENV, RadiusJobs
 from eeglayoutlab.jobs.worker import WorkerError
 from eeglayoutlab.schemas import jsjson
 
@@ -170,7 +170,7 @@ def result_for(config: dict = REQUEST, **members: Any) -> dict:
 
 def bare_root(root: Path) -> None:
     """A root with the radius worker and the bank pointer (health ``available``); the code identity is fixed."""
-    write(root, WORKER_SCRIPT, 'worker')
+    write(root, radius_module.WORKER_SCRIPT, 'worker')  # read now: a script under Node's rules
     write(root, BANK_POINTER, '{}')
 
 
@@ -185,7 +185,10 @@ def code_root(root: Path) -> dict:
 
 
 BUILDERS: dict[str, Callable[[Path], Any]] = {'bare': bare_root, 'code': code_root}
-CODE = {WORKER_SCRIPT: sha('worker'), 'src/compact_eeg/a.py': sha('a.py')}
+# The code identity the cases inject (``identity``): whatever it names its files, the service compares a result's
+# ``code_sha256`` with it. It names the worker as the Node host did, in every run.
+CODE_WORKER = 'scripts/run_local_radius_compute.py'
+CODE = {CODE_WORKER: sha('worker'), 'src/compact_eeg/a.py': sha('a.py')}
 
 
 def _progress_lines() -> list[str]:
@@ -230,7 +233,7 @@ def parity_cases(base: Path) -> list[dict]:
     def result_line(result: Any) -> list:
         return ['stdout', b64(line({'type': 'result', 'result': result}))]
 
-    worker_code = {'code_sha256': {WORKER_SCRIPT: sha('worker')}}
+    worker_code = {'code_sha256': {CODE_WORKER: sha('worker')}}
     case('completed', [
         ['health'], ['submit', REQUEST], ['submit', REQUEST], ['submit', OTHER], ['health'], ['pid'],
         # A view after every chunk: progress, stage and message as each event leaves them.
@@ -267,13 +270,13 @@ def parity_cases(base: Path) -> list[dict]:
         ['view'],
         ['submit', REQUEST], result_line({**result_for(), 'request': {'command': 'bad'}}), ['close', 0, None],
         ['settle'], ['view'],
-        ['submit', REQUEST], result_line(result_for(provenance={'code_sha256': {WORKER_SCRIPT: sha('old')}})),
+        ['submit', REQUEST], result_line(result_for(provenance={'code_sha256': {CODE_WORKER: sha('old')}})),
         ['close', 0, None], ['settle'], ['view'],
         ['submit', REQUEST], result_line(result_for(provenance={'code_sha256': {'__proto__': 'x'}})),
         ['close', 0, None], ['settle'], ['view'],
         ['submit', REQUEST], result_line(result_for(provenance={'code_sha256': 'ab'})), ['close', 0, None],
         ['settle'], ['view'],
-        ['submit', REQUEST], result_line(result_for(provenance={'code_sha256': [CODE[WORKER_SCRIPT]]})),
+        ['submit', REQUEST], result_line(result_for(provenance={'code_sha256': [CODE[CODE_WORKER]]})),
         ['close', 0, None], ['settle'], ['view'],
         ['submit', REQUEST], result_line(result_for(provenance={'code_sha256': 7})), ['close', 0, None],
         ['settle'], ['view'],

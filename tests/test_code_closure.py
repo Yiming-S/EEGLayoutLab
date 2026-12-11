@@ -5,8 +5,8 @@ A cache key hashes the code its worker runs: a radius search ``RADIUS_WORKER_COD
 ``PERSONAL_HEAD_SEARCH_WORKFLOW``), and a coordinate evaluation ``DESIGN_WORKFLOW`` and ``DESIGN_CODE_FILES`` (with a
 data prior ``DATA_PRIOR_FILES``, with a robustness protocol ``design_robustness.py``, on a personal head
 ``PERSONAL_HEAD_WORKFLOW``; an edit also ``EDITOR_WORKFLOW`` and its script). Read statically (``ast``; nothing is
-imported), the ``compact_eeg`` modules each worker's entry script reaches through its imports, at module level or in a
-function, must be the hashed ones:
+imported), the modules of this project each worker's entry (a module of ``eeglayoutlab.workers``) reaches through its
+imports, at module level or in a function, must be the hashed ones:
 
 - every module a worker reaches is hashed, so a change to it gives new keys. An import in a function the worker never
   runs is listed in ``ALLOWED`` with the reason, one that runs only for a request option that adds its files to the
@@ -33,18 +33,23 @@ from typing import Optional
 
 import pytest
 
+from eeglayoutlab.jobs.design import PERSONAL_WORKER_SCRIPT, WORKER_SCRIPT as DESIGN_WORKER_SCRIPT
+from eeglayoutlab.jobs.editor import WORKER_SCRIPT as EDITOR_WORKER_SCRIPT
 from eeglayoutlab.jobs.head_search import SHARED_WORKER_SCRIPT, SHARED_WORKFLOW
 from eeglayoutlab.jobs.identity import (DATA_PRIOR_FILES, DESIGN_CODE_FILES, DESIGN_WORKFLOW, EDITOR_WORKFLOW,
                                         HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW,
                                         RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE)
+from eeglayoutlab.jobs.radius import CODE_FILES as RADIUS_CODE_FILES, HEAD_WORKER_SCRIPT
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
 _C = 'src/compact_eeg/'
 _W = _C + 'workflows/'
-RADIUS_SCRIPT = 'scripts/run_local_radius_compute.py'  # jobs.radius.CODE_FILES[0]
-HEAD_SCRIPT = 'scripts/run_head_radius_compute.py'
-EDITOR_SCRIPT = 'scripts/electrode_editor.py'  # jobs.editor.WORKER_SCRIPT
+# The entries are the worker modules (src/eeglayoutlab/workers/<name>.py; phase 4 plan, slice 3).
+RADIUS_SCRIPT = RADIUS_CODE_FILES[0]
+HEAD_SCRIPT = HEAD_WORKER_SCRIPT
+EDITOR_SCRIPT = EDITOR_WORKER_SCRIPT
+DESIGN_SCRIPT = DESIGN_WORKER_SCRIPT
 ROBUSTNESS = _W + 'design_robustness.py'
 DESIGN = (*DESIGN_WORKFLOW, *DESIGN_CODE_FILES)
 RADIUS = (RADIUS_SCRIPT, *RADIUS_WORKER_CODE)
@@ -60,10 +65,10 @@ CONFIGURATIONS = {
     'shared head': ('head', SHARED_WORKER_SCRIPT, (), (*RADIUS, *HEAD_SEARCH_WORKFLOW, *SHARED_WORKFLOW)),
     'shared and personal head': ('head', SHARED_WORKER_SCRIPT, ('personal_head',),
                                  (*RADIUS, *HEAD_SEARCH_WORKFLOW, *SHARED_WORKFLOW, *PERSONAL_HEAD_SEARCH_WORKFLOW)),
-    'design': ('design', 'scripts/design_evaluation.py', (), DESIGN),
-    'design, robustness and data prior': ('design', 'scripts/design_evaluation.py', ('robustness', 'data_prior'),
+    'design': ('design', DESIGN_SCRIPT, (), DESIGN),
+    'design, robustness and data prior': ('design', DESIGN_SCRIPT, ('robustness', 'data_prior'),
                                           (*DESIGN, ROBUSTNESS, *DATA_PRIOR_FILES)),
-    'personal design': ('design', 'scripts/personal_head_evaluation.py', (), (*DESIGN, *PERSONAL_HEAD_WORKFLOW)),
+    'personal design': ('design', PERSONAL_WORKER_SCRIPT, (), (*DESIGN, *PERSONAL_HEAD_WORKFLOW)),
     'edit': ('design', EDITOR_SCRIPT, (), (*DESIGN, EDITOR_SCRIPT, *EDITOR_WORKFLOW)),
 }
 
@@ -110,9 +115,8 @@ NOT_IMPORTED = {
     ('design, robustness and data prior', 'scripts/inspect_ernie_cortical_forward.py'): _INSPECTOR,
     ('personal design', 'scripts/inspect_ernie_cortical_forward.py'): _INSPECTOR,
     ('edit', 'scripts/inspect_ernie_cortical_forward.py'): _INSPECTOR,
-    ('personal design', 'scripts/design_evaluation.py'):
-        'the design identity\'s worker script; a personal head has its own',
-    ('edit', 'scripts/design_evaluation.py'): 'the design identity\'s worker script; an edit runs the editor\'s',
+    ('personal design', DESIGN_SCRIPT): 'the design identity\'s worker; a personal head has its own',
+    ('edit', DESIGN_SCRIPT): 'the design identity\'s worker; an edit runs the editor\'s',
 }
 
 
@@ -133,7 +137,7 @@ def _package(path: str) -> list[str]:
 
 
 def imports(path: str) -> list[tuple[str, str, tuple[str, ...]]]:
-    """The ``compact_eeg`` imports of a file: ``(scope, module, chain)`` per imported name, where ``scope`` is the
+    """The imports of this project's two packages in a file: ``(scope, module, chain)`` per imported name, where ``scope`` is the
     qualified name of the function or class around it (``<module>`` at module level), ``module`` the deepest module
     the name resolves to and ``chain`` the modules importing it runs, packages first."""
     source = (ROOT / path).read_text(encoding='utf-8')
@@ -155,7 +159,7 @@ def imports(path: str) -> list[tuple[str, str, tuple[str, ...]]]:
                 inner = child.name if scope == '<module>' else f'{scope}.{child.name}'
             if isinstance(child, (ast.Import, ast.ImportFrom)):
                 for name in names(child):
-                    if name.split('.')[0] != 'compact_eeg':
+                    if name.split('.')[0] not in ('compact_eeg', 'eeglayoutlab'):
                         continue
                     bits = name.split('.')
                     chain = tuple(dict.fromkeys(file for file in (_module_file('.'.join(bits[:i]))
@@ -193,7 +197,8 @@ def closure(family: str, entry: str, gates: tuple[str, ...]) -> tuple[set[str], 
 
 
 def _code(files) -> set[str]:
-    return {path for path in files if path.endswith('.py') and path.startswith(('src/compact_eeg/', 'scripts/'))}
+    return {path for path in files if path.endswith('.py')
+            and path.startswith(('src/compact_eeg/', 'src/eeglayoutlab/', 'scripts/'))}
 
 
 @pytest.mark.parametrize('name', list(CONFIGURATIONS))
@@ -282,8 +287,8 @@ WORKER_MODULES = {
     'compact_eeg.workflows.radius_search': RADIUS_SCRIPT,
     'compact_eeg.workflows.head_search': HEAD_SCRIPT,
     'compact_eeg.workflows.shared_radius_search': SHARED_WORKER_SCRIPT,
-    'compact_eeg.workflows.design_evaluation': 'scripts/design_evaluation.py',
-    'compact_eeg.workflows.personal_head': 'scripts/personal_head_evaluation.py',
+    'compact_eeg.workflows.design_evaluation': DESIGN_SCRIPT,
+    'compact_eeg.workflows.personal_head': PERSONAL_WORKER_SCRIPT,
     'compact_eeg.workflows.electrode_editor': EDITOR_SCRIPT,
 }
 

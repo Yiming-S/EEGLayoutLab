@@ -4,7 +4,7 @@ A personal head lives in the workspace, outside the scientific root R: its folde
 head package and its scalp-node table under ``P/results/v2/heads/<id>/``, as R holds the published heads. The
 evaluation is ``design_evaluation``'s, unchanged: ``bind`` rebinds ``design_evaluation.head_space`` in this process
 so that the head package and the table load from P, while the forward bank, the reference and every other input
-stay in R. ``main`` is the worker (``scripts/personal_head_evaluation.py --head-root P``): the request on stdin, JSON
+stay in R. ``main`` is the worker (``eeglayoutlab.workers.personal_head_evaluation --head-root P``): the request on stdin, JSON
 lines of progress, then the result or an error, as ``design_evaluation.main``.
 
 This module is not imported by ``compact_eeg.workflows``; its bytes enter only the identities of a personal-head

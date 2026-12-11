@@ -65,7 +65,7 @@ Personal MRI heads (`personal-<12 hex>`) live strictly inside the workspace `W/h
 
 ## Searches on another head
 
-A radius search with `head_id` derives the target head's candidate bank, spacing cover, and lead-field rows in ~3 s on startup (`scripts/run_head_radius_compute.py`) and saves the layout in Ernie coordinates under `results/v2/local_app_jobs/<key>/`.
+A radius search with `head_id` derives the target head's candidate bank, spacing cover, and lead-field rows in ~3 s on startup (the worker module `eeglayoutlab.workers.run_head_radius_compute`) and saves the layout in Ernie coordinates under `results/v2/local_app_jobs/<key>/`.
 
 - **Keys:** Combines radius code + head-search worker imports + the head package's six files, table manifest/index/rows, and native interpreter fingerprint (`eeglayoutlab search --head <id>` produces the same key as the web service).
 - **Personal heads:** Uses `workspace:heads/<id>/…` and `personal_head.py`, stripping paths to `workspace:` in logs; CLI refuses personal heads.

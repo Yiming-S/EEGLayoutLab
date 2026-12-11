@@ -5,7 +5,7 @@ statement by statement.
 ``ElectrodeEditorService`` extends ``DesignEvaluationService`` the same way, slice 6). Its overridable members are
 Node's: ``normalize(raw)``, ``validate(result, request, admission)``, ``worker_input(job)``, ``await context(request)``
 and ``view(job)``, with the class attributes ``record_kind`` (``'design'``: ``R/results/v2/design_evaluation_jobs``)
-and ``script_name`` (``scripts/design_evaluation.py``). An override keeps the signature: ``validate`` takes
+and ``script_name`` (the worker module ``design_evaluation``). An override keeps the signature: ``validate`` takes
 ``admission`` even where it ignores it (JavaScript drops the extra argument, Python does not), and ``context``
 returns a dict with ``key`` and ``identity`` (``super().context`` first, as the editor's does).
 ``heads()`` is ``jobs.design_heads`` (slice 3) and
@@ -17,7 +17,7 @@ spawn), ``<uuid>/job.json`` (the view with ``stderr``, at the end) and, for a co
 
 Personal heads (plan 0005 slice 14, Python only): given the workspace's ``PersonalHeadDirectory``
 (``personal_heads``), the identity resolves a personal ``head_id`` through it (``identity.design_context``), and the
-worker of such a request is ``scripts/personal_head_evaluation.py --head-root <P>`` (``PERSONAL_WORKER_SCRIPT``), P
+worker of such a request is the module ``personal_head_evaluation --head-root <P>`` (``PERSONAL_WORKER_SCRIPT``), P
 being resolved again when the worker starts: a head deleted or no longer ready meanwhile fails the job with
 ``该个人头模不在此工作区或尚未构建完成``. Every other request spawns as before. A personal job's texts (its messages, the
 worker's error and stderr) name the workspace W only as ``workspace:`` (``private_text``), as its identity rows do: a
@@ -35,7 +35,7 @@ from typing import Any, Awaitable, Callable, Optional
 import uuid
 
 from ..schemas import jsjson
-from . import nodepath
+from . import launch, nodepath
 from .design_result import _points, normalize_design_request, same, validate_design_result
 from .identity import UNDEFINED, IdentityError, _js_string, _same, design_context, js_truthy, to_number
 from .integrity import InputIntegrity
@@ -49,9 +49,9 @@ from .worker import WorkerError, start_worker
 __all__ = ['DesignJobs', 'DesignJob', 'DesignJobError', 'WORKER_SCRIPT', 'PERSONAL_WORKER_SCRIPT', 'WORKER_ENV',
            'TIMEOUT_MS', 'MAX_OUTPUT_BYTES', 'JOB_LIMIT', 'RUNNING']
 
-WORKER_SCRIPT = 'scripts/design_evaluation.py'
+WORKER_SCRIPT = launch.worker('design_evaluation')
 # Plan 0005 slice 14: the worker of an evaluation on a personal head of the workspace.
-PERSONAL_WORKER_SCRIPT = 'scripts/personal_head_evaluation.py'
+PERSONAL_WORKER_SCRIPT = launch.worker('personal_head_evaluation')
 # The worker's threads: one, as the identity says (``threads: 1``), added to the service's own environment.
 WORKER_ENV = {'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1', 'MKL_NUM_THREADS': '1',
               'VECLIB_MAXIMUM_THREADS': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
@@ -151,7 +151,8 @@ class DesignJobs:
     ``active_pid()``). ``context_override`` is Node's ``contextOverride`` (the ``context`` option): a function of the
     request, plain or a coroutine function, whose value replaces the scientific context.
 
-    The worker is ``python -u R/<script_name>`` with ``worker_input(job)`` (the canonical request) as
+    The worker is ``script_name`` started by ``jobs.launch`` (``python -u -m eeglayoutlab.workers.design_evaluation``
+    with ``R/src`` on the import path; a file outside ``R/src`` as a script) with ``worker_input(job)`` as
     ``JSON.stringify`` on stdin, ``cwd`` R, the shell off, the service's environment plus ``WORKER_ENV`` (one
     thread), a 600 s timeout and 4 MiB of output. Its close decides: a stop (``timeout``; ``failed`` after an input
     error; else ``cancelled``), a non-zero exit (``failed`` with the worker's error), then ``validate`` of the last
@@ -453,7 +454,8 @@ class DesignJobs:
         def on_stop(reason: str) -> None:
             job.cancel_reason, job.status, job.message = reason, 'cancelling', '正在停止计算'
 
-        args = ['-u', nodepath.join(self.root, self.script_name or WORKER_SCRIPT)]
+        script = self.script_name or WORKER_SCRIPT
+        args = ['-u', *launch.target(self.root, script)]
         if is_personal(head_id):
             # The head's folder, resolved again: it may have been deleted since the context was computed.
             try:
@@ -463,11 +465,13 @@ class DesignJobs:
             except Exception as error:  # noqa: BLE001 - the job fails with the resolver's message
                 self.finish(job, 'failed', node_message(error))
                 return
-            args = ['-u', nodepath.join(self.root, PERSONAL_WORKER_SCRIPT), '--head-root', folder]
+            script = PERSONAL_WORKER_SCRIPT
+            args = ['-u', *launch.target(self.root, script), '--head-root', folder]
         try:
             worker = await start_worker(
                 self.python, args, cwd=self.root,
-                env={**os.environ, **WORKER_ENV}, input=self.worker_input(job), timeout=self.timeout_ms / 1000,
+                env=launch.environment(self.root, script, {**os.environ, **WORKER_ENV}),
+                input=self.worker_input(job), timeout=self.timeout_ms / 1000,
                 max_output_bytes=MAX_OUTPUT_BYTES, on_event=on_event, on_stderr=on_stderr, on_error=on_error,
                 on_stop=on_stop, on_close=lambda code, signal: self.close(job, code), spawn=self.spawn)
         except Exception as error:  # noqa: BLE001 - Node's catch: any spawn failure fails the job

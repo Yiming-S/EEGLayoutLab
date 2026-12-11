@@ -22,12 +22,16 @@ import time
 for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS"):
     os.environ[name] = "2"
 sys.dont_write_bytecode = True
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
 
 from threadpoolctl import threadpool_limits
+import compact_eeg
 from compact_eeg.local_radius_compute import split_time_limit, validate_request
 from compact_eeg.workflows.head_search import HeadRadiusComputer, HeadSearchRefusal, split_request
+
+# The scientific root R is the tree that holds ``src/compact_eeg``, the code this worker runs and its key hashes:
+# two levels above the package as the import path names it, so that a root whose ``src`` is a link is still that
+# root (the script took R from its own place in ``R/scripts``), and then its real path.
+ROOT = Path(compact_eeg.__file__).parents[2].resolve()
 
 
 def emit(value):

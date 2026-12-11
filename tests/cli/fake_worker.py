@@ -1,6 +1,7 @@
 """Deterministic fake worker for CLI parity tests (phase 3 slices 6 & 7).
 
-Run as ``<python> -u <root>/scripts/<worker_script>`` via a tiny ``#!/bin/sh`` wrapper passed to ``--python``.
+Run as ``<python> -u -m eeglayoutlab.workers.<name>`` (or, under the Node host's rules, ``<python> -u
+<root>/scripts/<name>.py``) via a tiny ``#!/bin/sh`` wrapper passed to ``--python``, in the root.
 Reads the canonical JSON request from stdin and emits NDJSON events matching ``design_evaluation.py`` and
 ``run_local_radius_compute.py``, with failure and example-score modes controlled by ``EEG_FAKE_WORKER_MODE``.
 
@@ -244,11 +245,8 @@ def _radius_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
     admission_path = root / 'results/v2/current_surface_admissibility.json'
     admission = json.loads(admission_path.read_text(encoding='utf-8'))
 
-    code_sha = {
-        'scripts/run_local_radius_compute.py': (
-            '0' * 64 if mode == 'bad_code_digest' else _sha_file(root / 'scripts/run_local_radius_compute.py')
-        )
-    }
+    worker = worker_file(root)
+    code_sha = {worker: '0' * 64 if mode == 'bad_code_digest' else _sha_file(root / worker)}
     provenance = {
         'algorithm_version': 'strict-radius-local/3-external-exposure',
         'pointer_sha256': _sha_file(pointer_path),
@@ -313,9 +311,18 @@ def _radius_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, 
     }
 
 
+def worker_file(root: Path) -> str:
+    """The worker this process stands in for, as a file relative to the root: ``-m <module>`` names a module of the
+    root's ``src`` (how the command line starts a worker), anything else is a script's path under the root (how the
+    Node host started one, which the comparisons with its recordings still do)."""
+    if sys.argv[1] == '-m':
+        return 'src/' + sys.argv[2].replace('.', '/') + '.py'
+    return os.path.relpath(os.path.realpath(sys.argv[1]), os.path.realpath(root))
+
+
 def main() -> int:
-    script = sys.argv[1]
     root = Path.cwd()
+    script = worker_file(root)
     raw_stdin = sys.stdin.read()
     request = json.loads(raw_stdin)
     mode = os.environ.get('EEG_FAKE_WORKER_MODE', 'ok')

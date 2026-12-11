@@ -633,13 +633,14 @@ def test_the_search_with_neighbour_lists_equals_the_full_distance_test(monkeypat
 
 
 def _radius_worker(monkeypatch, root):
-    """scripts/run_local_radius_compute.py as a module whose ROOT is ``root``; its thread settings are undone."""
+    """The radius worker (``eeglayoutlab.workers.run_local_radius_compute``) loaded afresh, with ``root`` as its ROOT;
+    its thread settings are undone."""
     import importlib.util
     for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
                  "NUMEXPR_NUM_THREADS"):
         monkeypatch.setenv(name, os.environ.get(name, "")) if name in os.environ else monkeypatch.delenv(name, raising=False)
     spec = importlib.util.spec_from_file_location("run_local_radius_compute",
-                                                  Path(__file__).resolve().parents[1] / "scripts/run_local_radius_compute.py")
+                                                  Path(__file__).resolve().parents[1] / "src/eeglayoutlab/workers/run_local_radius_compute.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.ROOT = Path(root)

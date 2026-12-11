@@ -61,10 +61,13 @@ Node's identities have no `runtime` member on macOS and carry the interpreter fi
 run (CI) covers that branch of the comparison. Since optimization batch 3 Python's identities carry the
 fingerprint on every platform, and Python departs from the frozen Node host in four identity rules
 (`key_parity_support.NODE_DEPARTURES`: `runtime-on-macos`, `radius-code-closure`, `design-worker-code` and
-`editor-parent-digest`). Every test that compares with Node runs under Node's rules: `tests/conftest.py` gives the
-tests named in `NODE_COMPARISONS` the `node_identity_rules` fixture (`key_parity_support.frozen_node_rules`, which
-rebinds `runtime_identity`, `code_identity`, `RADIUS_PRIOR_CODE`, `DESIGN_WORKFLOW` and `parent_layout_digest` to
-Node's, `node_runtime_identity` and `node_code_identity` among them), except the Python-only tests of
+`editor-parent-digest`) and, since phase 4, in where a worker is (`workers-as-modules`: a module of
+`eeglayoutlab.workers` started with `python -m`, where Node starts and hashes `R/scripts/<name>.py`). Every test
+that compares with Node runs under Node's rules: `tests/conftest.py` gives the tests named in `NODE_COMPARISONS` the
+`node_identity_rules` fixture (`key_parity_support.frozen_node_rules`, which rebinds `runtime_identity`,
+`code_identity`, `RADIUS_PRIOR_CODE`, `DESIGN_WORKFLOW` and `parent_layout_digest` to Node's, `node_runtime_identity`
+and `node_code_identity` among them, and the workers' files, the lists that name them and a bundle's entry points to
+the host's scripts, `NODE_WORKERS`; `jobs.launch` then starts those files as scripts), except the Python-only tests of
 `PYTHON_RULES`; `under_node_rules` wraps a single call. Python's own rules are pinned by
 `test_python_identities_depart_from_node_in_the_batch_3_rules` and
 `test_code_identity_covers_the_radius_worker_modules_only` (`test_key_parity.py`),
@@ -323,7 +326,7 @@ workers; the Node references write only under their case roots and scratch direc
   Usage: `node tests/service/parity/queue_views.mjs <spec.json> <out.json>`.
 - `test_compute_routes.py` (`server/routes/compute.py`, `community.py`, the lifespan): the application with its
   lifespan over HTTP on a root whose worker is `compute_support.FAKE_WORKER`, a stand-in for
-  `scripts/run_local_radius_compute.py` that plays the plan step of each request (`compute_support.serving` starts
+  the radius worker (`jobs.radius.WORKER_SCRIPT`) that plays the plan step of each request (`compute_support.serving` starts
   it on a workspace). Submit and poll, the stored receipt, joins and cancels, failure messages, the lookup endpoint
   (check-local-data-library.mjs:121), the services sharing one store and one slot (check-service-storage.mjs:12),
   two workspaces of one root computing one at a time (the waiting one writes nothing), `ComputeHost.stop_soon`
@@ -366,7 +369,7 @@ and scratch directories.
     - the queue's prepared submit and the job map's bound;
     - a subclass that overrides every member slice 6's editor overrides;
     - a real worker process on a design root. `design_support.FAKE_WORKER` stands in for
-      `scripts/design_evaluation.py`.
+      the design worker (`jobs.design.WORKER_SCRIPT`).
   - `parity/design_run.mjs` runs Node's `DesignEvaluationService` over a `LocalComputeQueue` of the design roots of
     `key_parity_support.design_root`, so the scientific context is real on both sides. Spawn is injected, and
     `Date` and the service's `randomUUID` are pinned. It runs the cases of `design_support.parity_cases`: 20 on
@@ -482,7 +485,7 @@ their case roots and scratch directories.
   identity names its region geometry, a historical strict-area layout, an early radius experiment, a saved
   coordinate evaluation, and radius caches with or without region patches (an empty list, no layout), under a noise
   model or a data prior, with another region geometry or surface admission, or under another code identity.
-  `FAKE_WORKER` stands in for `scripts/electrode_editor.py`; `R/editor-mode.txt` makes it fail, hold or answer for
+  `FAKE_WORKER` stands in for the editor's worker (`jobs.editor.WORKER_SCRIPT`); `R/editor-mode.txt` makes it fail, hold or answer for
   another request. It prepares one slot per parent point, and echoes a parent of 8 to 63 points whole (plan 0005
   slice 7; a 64-point parent's echo is unchanged).
 - `test_editor.py` (`EditorJobs`):

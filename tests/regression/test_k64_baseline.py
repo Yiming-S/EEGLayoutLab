@@ -53,6 +53,7 @@ import sys
 import pytest
 
 from compact_eeg.workflows.design_robustness import dropout_levels
+from eeglayoutlab.jobs import launch, radius as radius_jobs
 
 from .k64_baseline import (BASELINE, CASES, CONSISTENCY, CONSISTENCY_TOLERANCE, EDITOR_CASES, EDITOR_SEED,
                            EDITOR_SPACING_MM, EDITS, K_EDITOR_CASES, K64_CASES, K64_OFFSET_CASES, K_ROBUSTNESS_CASES,
@@ -606,13 +607,23 @@ def test_differences_compare_numbers_within_tolerance_and_the_rest_exactly():
     assert differences(None, {'a': 1}, 'x') == ["x: None != {'a': 1}"]
 
 
+def radius_worker(root):
+    """What follows the interpreter to start the radius worker of ``root``, as the service starts it."""
+    return launch.target(str(root), radius_jobs.WORKER_SCRIPT)
+
+
+def radius_environment(root, env):
+    return launch.environment(str(root), radius_jobs.WORKER_SCRIPT, env)
+
+
 def test_code_mismatch_names_files_that_differ(tmp_path):
     for tree in ('src', 'scripts', 'configs', 'contracts', 'examples/outputs'):
         (tmp_path / tree).mkdir(parents=True)
     (tmp_path / 'src/extra.py').write_text('x = 1\n', encoding='utf-8')
     (tmp_path / 'examples/outputs/run.json').write_text('{}\n', encoding='utf-8')
     mismatch = code_mismatch(tmp_path)
-    assert 'src/extra.py' in mismatch and 'scripts/design_evaluation.py' in mismatch
+    assert 'src/extra.py' in mismatch and 'scripts/build_head_package.py' in mismatch
+    assert 'src/eeglayoutlab/workers/design_evaluation.py' in mismatch
     # Slice 16: a root without this checkout's examples differs; run outputs are never compared.
     assert 'examples/expected.json' in mismatch and 'examples/outputs/run.json' not in mismatch
     assert 'rsync -a --delete' in sync_hint(tmp_path)
@@ -704,8 +715,8 @@ def test_a_request_every_region_holds_alone_can_still_find_no_layout(codes, radi
     answer = radius_capacity.assess(request, radius_capacity.read_table(str(root)))
     assert answer['verdict'] == 'regions_fit'
     assert all(r['required'] == 32 <= r['lower'] for r in answer['regions'])
-    done = subprocess.run([sys.executable, str(root / 'scripts/run_local_radius_compute.py')], input=json.dumps(request),
-                          cwd=root, capture_output=True, text=True, timeout=300)
+    done = subprocess.run([sys.executable, *radius_worker(root)], input=json.dumps(request),
+                          cwd=root, env=radius_environment(root, os.environ), capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-4000:]
     result = json.loads(done.stdout.strip().splitlines()[-1])['result']
     assert result['status'] == 'no_layout'
@@ -765,8 +776,8 @@ def test_a_warm_worker_gives_the_one_shot_results():
     assert root != REPO.resolve(), 'run the regression on a scratch root, not on this checkout'
     mismatch = code_mismatch(root)
     assert not mismatch, f'{len(mismatch)} code files differ from this checkout; update the root:\n{sync_hint(root)}'
-    script = str(root / 'scripts/run_local_radius_compute.py')
-    env = {**os.environ, **WORKER_ENV}
+    script = radius_worker(root)
+    env = radius_environment(root, {**os.environ, **WORKER_ENV})
     requests = [search_request(case) for case in CASES if case.command == 'search']
 
     def last_result(text):
@@ -775,12 +786,12 @@ def test_a_warm_worker_gives_the_one_shot_results():
 
     fresh = []
     for request in requests:
-        done = subprocess.run([sys.executable, '-u', script], input=jsjson.stringify(request), cwd=root, env=env,
+        done = subprocess.run([sys.executable, '-u', *script], input=jsjson.stringify(request), cwd=root, env=env,
                               capture_output=True, text=True, timeout=600)
         assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-4000:]
         fresh.append(last_result(done.stdout)[0][-1])
     lines = ''.join(jsjson.stringify(request) + '\n' for request in requests)
-    done = subprocess.run([sys.executable, '-u', script, '--serve'], input=lines, cwd=root, env=env,
+    done = subprocess.run([sys.executable, '-u', *script, '--serve'], input=lines, cwd=root, env=env,
                           capture_output=True, text=True, timeout=1800)
     assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-4000:]
     warm, events = last_result(done.stdout)
@@ -810,8 +821,9 @@ def test_a_warm_worker_gives_the_seed_0_scores_after_another_seed_index():
              for name in ('search-k8-seed2', 'search-k8', 'search-balanced-iid')]
     requests = [search_request(case) for case in cases]
     lines = ''.join(jsjson.stringify(request) + '\n' for request in requests)
-    done = subprocess.run([sys.executable, '-u', str(root / 'scripts/run_local_radius_compute.py'), '--serve'],
-                          input=lines, cwd=root, env={**os.environ, **WORKER_ENV}, capture_output=True, text=True,
+    done = subprocess.run([sys.executable, '-u', *radius_worker(root), '--serve'],
+                          input=lines, cwd=root, env=radius_environment(root, {**os.environ, **WORKER_ENV}),
+                          capture_output=True, text=True,
                           timeout=1200)
     assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-4000:]
     events = [json.loads(line) for line in done.stdout.splitlines() if line.strip()]

@@ -24,7 +24,7 @@ import pytest
 
 from eeglayoutlab.cli import run as cli_run
 from eeglayoutlab.cli.science import parse_science_args
-from eeglayoutlab.jobs import head_search
+from eeglayoutlab.jobs import head_search, identity as identity_module
 from eeglayoutlab.jobs.head_search import (HEAD_DATA_PRIOR, NOT_PRECOMPUTED, TABLE_MISMATCH, head_search_identity,
                                            refusal_message)
 from eeglayoutlab.jobs.fingerprint import runtime_identity
@@ -74,7 +74,7 @@ def snapshot_root(base: Path, runtime: Any = None, worker_code: bool = False) ->
     snapshot's root is the one of before batch 3)."""
     root = radius_root(base / 'r', table=True, heads=('ixi002',), scenarios=('skull_x2',), runtime=runtime,
                        worker_code=worker_code)
-    for path in PERSONAL_HEAD_WORKFLOW:
+    for path in identity_module.PERSONAL_HEAD_WORKFLOW:  # read now: the worker is a script under the frozen rules
         (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
         (Path(root) / path).write_text('code', encoding='utf-8')
     workspace = base / 'w'
@@ -329,7 +329,7 @@ def test_the_command_line_head_search_has_the_service_s_key(monkeypatch, tmp_pat
     seen = _cli_search(monkeypatch, root, raw)
     request = {**K8, 'head_id': 'ixi002'}
     assert seen['request'] == request and list(seen['request'])[-1] == 'head_id'
-    assert seen['python'] == NATIVE and seen['script'] == 'scripts/run_head_radius_compute.py'
+    assert seen['python'] == NATIVE and seen['script'] == 'src/eeglayoutlab/workers/run_head_radius_compute.py'
     assert request_key(request, seen['identity']) == head_cache(root, workspace).identity_for(request)[1]
     event = {'type': 'error', 'code': 'head_reference_screen'}
     assert seen['refusal'](event) == refusal_message('ixi002', event)

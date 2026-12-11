@@ -82,7 +82,7 @@ class LocalRadiusComputer:
             "geometry/__init__.py", "geometry/radius_domain.py", "scoring.py", "search/__init__.py",
             "search/local_radius.py", "workflows/__init__.py", "workflows/radius_search.py"]
         dependencies = [self.root / "src/compact_eeg" / name for name in dependency_names]
-        dependencies.append(self.root / "scripts/run_local_radius_compute.py")
+        dependencies.append(self.root / "src/eeglayoutlab/workers/run_local_radius_compute.py")
         self.provenance = {**admission, "algorithm_version": ALGORITHM_VERSION, "head_model": "Ernie single template",
             "bank_path": pointer["path"], "bank_sha256": bank_sha, "geometry_path": pointer["candidates"],
             "geometry_sha256": geometry_sha, "pointer_sha256": sha256_file(pointer_path),

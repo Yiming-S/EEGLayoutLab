@@ -99,7 +99,10 @@ def identity_inputs() -> list[str]:
         PERSONAL_HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_WORKFLOW, RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE,
         RECEPTION_V2_WORKFLOW, RECEPTION_WORKFLOW,
     )
+    from eeglayoutlab.jobs.editor import WORKER_SCRIPT as EDITOR_SCRIPT
     from eeglayoutlab.jobs.radius import CODE_FILES
+    from eeglayoutlab.jobs.reception import ATLAS_CODE, V1_CODE, V2_CODE
+    from eeglayoutlab.jobs.runtime_digest import SNAPSHOT_SCRIPT
     # jobs.radius.CODE_FILES also names the bank and admission pointers under results/, which are not in git.
     paths = {path for path in CODE_FILES if not path.startswith('results/')}
     paths |= {*RADIUS_WORKER_CODE, *RADIUS_PRIOR_CODE}
@@ -109,14 +112,11 @@ def identity_inputs() -> list[str]:
     # jobs.identity.design_context (webapp/server/runtime/scientific-context.mjs)
     paths |= {*DESIGN_CODE_FILES, 'configs/ernie_fem_point_pilot.json', 'configs/conductivity_scenarios.json',
               'src/compact_eeg/workflows/design_robustness.py'}
-    # webapp/server/electrode-editor-server.mjs, source-reception-server.mjs, reception-v2-support.mjs
-    paths |= {'scripts/electrode_editor.py', 'scripts/source_reception.py', 'scripts/run_source_reception.py',
-              'scripts/source_reception_v2.py', 'scripts/run_source_reception_v2.py', 'scripts/reception_forward_provider.py',
-              'scripts/inspect_reception_runtime.py', 'src/compact_eeg/workflows/source_roi.py',
-              'webapp/public/models/ernie/source-roi.json', 'webapp/public/models/ernie/source-roi-definition.json'}
-    # runtime/identity-cache.mjs runs the snapshot inspector when it is readable (else inspect_reception_runtime.py):
-    # its output, not its bytes, is numerical_runtime_sha256 in every reception v2 key (B15).
-    paths |= {'scripts/inspect_reception_runtime_snapshot.py'}
+    # The editor's worker and the reception workers and inspector (jobs.editor, jobs.reception), with the atlas files.
+    paths |= {EDITOR_SCRIPT, *V1_CODE, *V2_CODE, *ATLAS_CODE}
+    # The snapshot inspector runs when it is readable (else the other one): its output, not its bytes, is
+    # numerical_runtime_sha256 in every reception v2 key (B15).
+    paths |= {SNAPSHOT_SCRIPT}
     for directory in ('webapp/public/models', 'webapp/public/data'):
         paths |= {path.relative_to(ROOT).as_posix() for path in (ROOT / directory).rglob('*')
                   if path.is_file() and not path.name.startswith('.')}

@@ -110,10 +110,11 @@ def test_main_binds_the_folder_for_the_evaluation_only(monkeypatch, tmp_path):
     assert de.head_space is original
 
 
-def test_the_worker_script_reports_a_missing_folder_as_one_line(tmp_path):
-    process = subprocess.run([sys.executable, str(ROOT / "scripts/personal_head_evaluation.py"),
+def test_the_worker_reports_a_missing_folder_as_one_line(tmp_path):
+    process = subprocess.run([sys.executable, "-m", "eeglayoutlab.workers.personal_head_evaluation",
                               "--head-root", str(tmp_path / PERSONAL)], input="", capture_output=True, text=True,
-                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, timeout=120)
+                             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(ROOT / "src")},
+                             cwd=ROOT, timeout=120)
     assert process.returncode == 1
     assert [json.loads(line) for line in process.stdout.splitlines()] == [{"type": "error", "message": ph.NOT_READY}]
 

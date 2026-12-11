@@ -1,4 +1,4 @@
-"""A warm radius worker (plan 0005 slice 11): one ``scripts/run_local_radius_compute.py --serve`` process answers
+"""A warm radius worker (plan 0005 slice 11): one ``eeglayoutlab.workers.run_local_radius_compute --serve`` process answers
 the runs of a sweep (since batch 2 any Ernie searches) one after another, so the forward bank is loaded once. A service
 module: no part of an identity.
 

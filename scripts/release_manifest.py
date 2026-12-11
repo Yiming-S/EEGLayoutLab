@@ -19,12 +19,11 @@ from prepare_verification_workspace import current_sources, output_path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "eeglayoutlab-release/1"
+# The scripts that are scientific code beside everything under src/ (where the workers are modules of
+# eeglayoutlab.workers since 1.0).
 SCIENTIFIC_SCRIPTS = frozenset("scripts/" + name for name in (
-    "run_local_radius_compute.py", "design_evaluation.py", "electrode_editor.py",
-    "run_source_reception.py", "run_source_reception_v2.py", "reception_forward_provider.py",
-    "source_reception.py", "source_reception_v2.py", "inspect_ernie_cortical_forward.py",
-    "export_history_coordinates.py", "run_area_budget_study.py", "inspect_reception_runtime.py",
-    "inspect_reception_runtime_snapshot.py", "runtime_identity_watch.py"))
+    "inspect_ernie_cortical_forward.py", "run_area_budget_study.py"))
+RUNTIME_INSPECTOR = "eeglayoutlab.workers.inspect_reception_runtime"
 
 
 def encoded(value):
@@ -47,8 +46,12 @@ def observed_runtime(root, python):
     environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
         environment[name] = "1"
+    # The inspector is a module of the root's own source tree, as the service starts it.
+    inspector = safe_path(root, "src/" + RUNTIME_INSPECTOR.replace(".", "/") + ".py")
+    source = str(inspector.parents[2])
+    environment["PYTHONPATH"] = os.pathsep.join(filter(None, [source, environment.get("PYTHONPATH")]))
     # Keep the invoked interpreter path: it participates in the native digest.
-    command = [str(invoked), "-B", str(safe_path(root, "scripts/inspect_reception_runtime.py"))]
+    command = [str(invoked), "-B", "-m", RUNTIME_INSPECTOR]
     result = subprocess.run(command, cwd=root, env=environment, capture_output=True, text=True, timeout=120, check=True)
     value = json.loads(result.stdout)
     if value.get("schema") != "reception-runtime-digest/1" or not valid_sha(value.get("sha256")):

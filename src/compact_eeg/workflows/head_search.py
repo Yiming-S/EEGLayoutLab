@@ -57,7 +57,7 @@ LIMITATION = ("Scores use the cross-head protocol on head {0} (package sources, 
 # The code of a head search beside the radius search's own (eeglayoutlab.jobs.identity.HEAD_SEARCH_WORKFLOW).
 CODE_FILES = ("src/compact_eeg/workflows/__init__.py",
               "src/compact_eeg/workflows/head_package.py", "src/compact_eeg/workflows/scalp_node_table.py",
-              "src/compact_eeg/workflows/head_search.py", "scripts/run_head_radius_compute.py",
+              "src/compact_eeg/workflows/head_search.py", "src/eeglayoutlab/workers/run_head_radius_compute.py",
               "src/compact_eeg/forward_pilot.py")  # scalp_node_table imports forward_pilot.deterministic_npz_bytes
 # A head read from a personal head's folder: the worker resolves it with personal_head.head_root.
 PERSONAL_CODE_FILES = ("src/compact_eeg/workflows/personal_head.py",)

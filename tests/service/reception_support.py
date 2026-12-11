@@ -35,6 +35,7 @@ import subprocess
 import sys
 from typing import Any, Callable, Optional
 
+from eeglayoutlab.jobs import launch, reception as reception_jobs, runtime_digest
 from eeglayoutlab.jobs.identity import UNDEFINED
 from eeglayoutlab.jobs.library import Library
 from eeglayoutlab.jobs.radius import RadiusJobs
@@ -235,33 +236,60 @@ CATALOG = {'schema_version': 'source-catalog/1',
 RUNTIME_TEXT = 'numerical runtime 1'
 
 # The files a reception context reads beyond the design root's (the inspectors also enter v2's code digests).
-RECEPTION_FILES = {
+_RECEPTION_FIXED = {
     'src/compact_eeg/workflows/source_reception.py': 'reception workflow',
     'src/compact_eeg/workflows/source_reception_v2.py': 'reception v2 workflow',
     'src/compact_eeg/workflows/source_roi.py': 'atlas code',
     'webapp/public/models/ernie/source-roi-definition.json': '{"definition":"dk40-six-roi-v1"}',
-    'scripts/source_reception.py': 'reception script',
-    'scripts/source_reception_v2.py': 'reception v2 script',
-    'scripts/reception_forward_provider.py': 'forward provider script',
-    'scripts/run_source_reception.py': FAKE_WORKER,
-    'scripts/run_source_reception_v2.py': FAKE_WORKER,
-    'scripts/inspect_reception_runtime.py': LEGACY_INSPECTOR,
-    'scripts/inspect_reception_runtime_snapshot.py': SNAPSHOT_INSPECTOR,
     'stub/numerical-runtime.txt': RUNTIME_TEXT,
     'stub/catalog.txt': jsjson.stringify(CATALOG),
 }
+# The three scripts of the Node host that only passed an import on: files of its identities, not of Python's.
+_NODE_ONLY = {
+    'scripts/source_reception.py': 'reception script',
+    'scripts/source_reception_v2.py': 'reception v2 script',
+    'scripts/reception_forward_provider.py': 'forward provider script',
+}
+
+
+def reception_file_texts() -> dict[str, str]:
+    """The files a reception root holds beyond the design root's, for the rules in force: the two workers and the
+    two inspectors where the service has them now (the Node host's scripts under its rules, with its three other
+    scripts; else the worker modules)."""
+    files = dict(_RECEPTION_FIXED)
+    files.update({path: text for path, text in _NODE_ONLY.items() if path in reception_jobs.V2_CODE})
+    files[reception_jobs.V1_SCRIPT] = FAKE_WORKER
+    files[reception_jobs.V2_SCRIPT] = FAKE_WORKER
+    files[runtime_digest.LEGACY_SCRIPT] = _placed(LEGACY_INSPECTOR)
+    files[runtime_digest.SNAPSHOT_SCRIPT] = _placed(SNAPSHOT_INSPECTOR)
+    return files
+
+
+_ROOT_FROM_SCRIPT = "root = os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[0])))\n"
+assert _INSPECTOR.count(_ROOT_FROM_SCRIPT) == 1
+
+
+def _placed(inspector: str) -> str:
+    """A stand-in inspector for where the rules in force have it: as a script of ``R/scripts`` it finds R from its
+    own place (the text of the recorded comparisons, whose digests are in their identities); as a module it takes
+    the working directory, which is R."""
+    if launch.module(runtime_digest.SNAPSHOT_SCRIPT) is None:
+        return inspector
+    return inspector.replace(_ROOT_FROM_SCRIPT, "root = os.getcwd()\n")
+
+
 # reception_root's variants: what each removes or changes.
 RECEPTION_VARIANTS = (None, 'no_v1_script', 'no_v2_code', 'no_atlas', 'no_workflow', 'legacy_inspector', 'bad_digest',
                       'inspector_fails')
 
 
 def reception_files(tree: Path) -> None:
-    for path, body in RECEPTION_FILES.items():
+    for path, body in reception_file_texts().items():
         write(tree, path, body)
 
 
 def reception_root(directory: Path, *, reception: Optional[str] = None, **options: Any) -> dict:
-    """A reception root under ``directory``: ``editor_root(directory, **options)`` plus ``RECEPTION_FILES``.
+    """A reception root under ``directory``: ``editor_root(directory, **options)`` plus ``reception_file_texts()``.
     ``reception`` changes one thing: ``no_v1_script`` (v1's worker is gone), ``no_v2_code`` (a v2 script is gone),
     ``no_atlas`` (the atlas definition is gone), ``no_workflow`` (both versions' workflow file is gone),
     ``legacy_inspector`` (only the inspector without observations), ``bad_digest`` (the inspector prints another
@@ -271,15 +299,15 @@ def reception_root(directory: Path, *, reception: Optional[str] = None, **option
     tree = Path(built['tree'])
     reception_files(tree)
     if reception == 'no_v1_script':
-        (tree / 'scripts/run_source_reception.py').unlink()
+        (tree / reception_jobs.V1_SCRIPT).unlink()
     elif reception == 'no_v2_code':
-        (tree / 'scripts/source_reception_v2.py').unlink()
+        (tree / reception_jobs.V2_CODE[2]).unlink()
     elif reception == 'no_atlas':
         (tree / 'webapp/public/models/ernie/source-roi-definition.json').unlink()
     elif reception == 'no_workflow':
         (tree / 'src/compact_eeg/workflows/source_reception.py').unlink()
     elif reception == 'legacy_inspector':
-        (tree / 'scripts/inspect_reception_runtime_snapshot.py').unlink()
+        (tree / runtime_digest.SNAPSHOT_SCRIPT).unlink()
     elif reception == 'bad_digest':
         write(tree, 'stub/inspector-mode.txt', 'bad')
     elif reception == 'inspector_fails':
@@ -290,8 +318,9 @@ def reception_root(directory: Path, *, reception: Optional[str] = None, **option
 def worker_root(directory: Path) -> Path:
     """A root with the stand-in workers and the stub catalog only (for a context stub)."""
     directory.mkdir(parents=True, exist_ok=True)
-    for path in ('scripts/run_source_reception.py', 'scripts/run_source_reception_v2.py', 'stub/catalog.txt'):
-        write(directory, path, RECEPTION_FILES[path])
+    files = reception_file_texts()
+    for path in (reception_jobs.V1_SCRIPT, reception_jobs.V2_SCRIPT, 'stub/catalog.txt'):
+        write(directory, path, files[path])
     return directory
 
 
@@ -666,14 +695,14 @@ def parity_cases(base: Path, parents: dict) -> list[dict]:
         *_round(b, files.text(bad_bytes)), ['lookup', b], ['saved', None, b],
     ])
     case('identity-changed', [
-        ['submit', a], ['change', 'scripts/run_source_reception.py', 'changed worker'], ['result', files.result(a)],
+        ['submit', a], ['change', reception_jobs.V1_SCRIPT, 'changed worker'], ['result', files.result(a)],
         ['close', 0, None], ['view'], ['settle'], ['view'], ['lookup', a],
         # A result the validator refuses fails as such, before the context is computed again.
         ['submit', a], ['change', 'src/compact_eeg/workflows/source_reception.py', 'changed'],
         ['result', files.result(b)], ['close', 0, None], ['settle'], ['view'],
         ['submit', s], ['change', 'stub/numerical-runtime.txt', 'numerical runtime 2'], ['result', files.result(s)],
         ['close', 0, None], ['settle'], ['view'],
-        ['submit', s], ['change', 'scripts/source_reception_v2.py', 'changed v2'], ['result', files.result(s)],
+        ['submit', s], ['change', reception_jobs.V2_CODE[2], 'changed v2'], ['result', files.result(s)],
         ['close', 0, None], ['settle'], ['view'],
         ['submit', m], ['change', 'webapp/public/models/ernie/source-roi-definition.json', '{}'],
         ['result', files.result(m)], ['close', 0, None], ['settle'], ['view'],

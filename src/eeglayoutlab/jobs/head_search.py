@@ -1,6 +1,6 @@
 """A radius search on another head (plan 0005 slice 15): its identity and its refusal messages, for the radius jobs
 (``jobs.radius``), the library and the command line. JSON only: the search itself is
-``compact_eeg.workflows.head_search`` (``scripts/run_head_radius_compute.py``), run by the native interpreter.
+``compact_eeg.workflows.head_search`` (``eeglayoutlab.workers.run_head_radius_compute``), run by the native interpreter.
 
 A request with ``head_id`` (``schemas.radius_search``) searches the Ernie bank's candidates mapped onto that head and
 scores them there; its record keeps Ernie coordinates. Its identity is the radius identity of the request's code plus
@@ -33,7 +33,7 @@ from typing import Any, Optional
 
 from ..schemas import jsjson
 from ..schemas.radius_search import HEAD_DATA_PRIOR, MASK_CODES, MODES
-from . import nodepath
+from . import launch, nodepath
 from .identity import (HEAD_SEARCH_WORKFLOW, PERSONAL_HEAD_SEARCH_WORKFLOW, IdentityError, _member, _path, _same,
                        head_rows, head_table_row, interpreter_rows, js_truthy)
 from .records import read_file
@@ -44,7 +44,7 @@ __all__ = ['SCHEMA', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'SITES', 'REFUSAL_CODES',
 
 SCHEMA = 'head-radius-search/1'
 SHARED_SCHEMA = 'shared-radius-search/1'
-SHARED_WORKER_SCRIPT = 'scripts/run_shared_radius_compute.py'
+SHARED_WORKER_SCRIPT = launch.worker('run_shared_radius_compute')
 SHARED_WORKFLOW = ('src/compact_eeg/workflows/shared_radius_search.py', SHARED_WORKER_SCRIPT)
 # The quota's share floor (compact_eeg.workflows.head_search.SHARE_FLOOR), for the message.
 SHARE_FLOOR = 0.8

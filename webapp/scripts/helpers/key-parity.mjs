@@ -167,14 +167,16 @@ export function libraryDepartures(difference, pythonRows) {
  * Optimization batch 3 (decision 5): the Python service's identities depart from the frozen Node host's in four rules
  * on purpose (tests/service/key_parity_support.py, NODE_DEPARTURES): the runtime fingerprint enters on macOS too, the
  * radius code identity hashes the radius worker's modules, the design identity hashes four more modules its worker
- * imports, and an electrode edit's parent digest is that of the parent's layout. So the keys of a radius search, a
- * coordinate evaluation, an electrode edit and a signal-reception v2 request differ on the two hosts, on every platform;
- * a signal-reception v1 key does not. The Python tests compare such keys under Node's rules (the node_identity_rules
+ * imports, and an electrode edit's parent digest is that of the parent's layout. Since phase 4 a fifth: every worker
+ * is a module of eeglayoutlab.workers, hashed under that path where Node hashes its script. So the keys of a radius
+ * search, a coordinate evaluation, an electrode edit and a signal-reception request of either version differ on the
+ * two hosts, on every platform. The Python tests compare such keys under Node's rules (the node_identity_rules
  * seam); live, a lookup of such a kind is checked by `identityOutcome`.
  */
-export const IDENTITY_DEPARTURES = ['runtime-on-macos', 'radius-code-closure', 'design-worker-code', 'editor-parent-digest'];
-export const identityDeparts = (kind, body) => kind === 'local-compute' || kind === 'design-evaluation' || kind === 'electrode-editor'
-  || (kind === 'source-reception' && body?.mode !== undefined);
+export const IDENTITY_DEPARTURES = ['runtime-on-macos', 'radius-code-closure', 'design-worker-code', 'editor-parent-digest',
+  'workers-as-modules'];
+export const identityDeparts = kind => kind === 'local-compute' || kind === 'design-evaluation' || kind === 'electrode-editor'
+  || kind === 'source-reception';
 
 /**
  * The outcome of a lookup whose key departs (`identityDeparts`): what still holds is compared. `mismatch` (the statuses

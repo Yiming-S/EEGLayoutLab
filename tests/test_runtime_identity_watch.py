@@ -4,9 +4,7 @@ import sys
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-import runtime_identity_watch as watch
+from eeglayoutlab.workers import runtime_identity_watch as watch
 
 
 @pytest.fixture
@@ -92,12 +90,13 @@ def test_existing_metadata_discovery_files_and_module_code_are_observed(runtime)
     assert watch.observe_filesystem(runtime, search_paths=[directory], module_paths=[custom]) != before
 
 
-def test_executed_compatibility_shim_is_observed_even_after_it_replaces_sys_modules(runtime, tmp_path, monkeypatch):
-    scripts = tmp_path / "scripts"; scripts.mkdir()
-    helper = scripts / "runtime_identity_watch.py"; helper.write_text("helper fixture")
-    shim = scripts / "reception_forward_provider.py"; shim.write_text("old shim")
-    monkeypatch.setattr(watch, "__file__", str(helper))
-    before = observe(runtime)
-    assert str(shim) in {path for path, _full, _stamp in before["entries"]}
-    shim.write_text("new shim")
-    assert observe(runtime) != before
+def test_both_inspectors_beside_the_module_are_observed_whichever_runs(runtime, tmp_path, monkeypatch):
+    workers = tmp_path / "workers"; workers.mkdir()
+    helper = workers / "runtime_identity_watch.py"; helper.write_text("helper fixture")
+    for name in ("inspect_reception_runtime.py", "inspect_reception_runtime_snapshot.py"):
+        inspector = workers / name; inspector.write_text("old inspector")
+        monkeypatch.setattr(watch, "__file__", str(helper))
+        before = observe(runtime)
+        assert str(inspector) in {path for path, _full, _stamp in before["entries"]}
+        inspector.write_text("new inspector")
+        assert observe(runtime) != before

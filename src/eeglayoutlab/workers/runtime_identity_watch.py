@@ -10,7 +10,7 @@ from pathlib import Path
 import stat
 import sys
 
-from reception_forward_provider import (
+from compact_eeg.workflows.reception_forward_provider import (
     NATIVE_LIBRARY_PATTERNS, NATIVE_PACKAGES, SIMNIBS_SOURCE_FILES,
     _json_sha, _native_runtime_identity, _native_runtime_locations,
 )
@@ -121,10 +121,9 @@ def observe_filesystem(locations, *, search_paths=None, module_paths=None):
     for path in module_paths:
         add(path)
     add(__file__)
-    # The compatibility shim replaces its sys.modules entry with the real
-    # implementation, so module.__file__ cannot reveal the executed shim.
-    for name in ("reception_forward_provider.py", "inspect_reception_runtime.py",
-                 "inspect_reception_runtime_snapshot.py"):
+    # The two inspectors: the one that runs is ``__main__``, whose file is among the modules, and the other
+    # is watched as it was when both were scripts beside this module.
+    for name in ("inspect_reception_runtime.py", "inspect_reception_runtime_snapshot.py"):
         add(Path(__file__).with_name(name))
     return {"schema": SCHEMA, "entries": [
         [path, full, _stamp(_lstat(Path(path)), full)]

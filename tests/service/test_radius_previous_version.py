@@ -36,7 +36,7 @@ from schema_parity_support import require
 
 require('pydantic')
 
-from eeglayoutlab.jobs.identity import IdentityError  # noqa: E402
+from eeglayoutlab.jobs.identity import IdentityError, request_key  # noqa: E402
 from eeglayoutlab.jobs.integrity import MASK_CHECKED_VERSIONS, InputIntegrity  # noqa: E402
 from eeglayoutlab.jobs.kinds import DEADLINE_MESSAGE, deadline_flagged, local_compute_adapter  # noqa: E402
 from eeglayoutlab.jobs.library import Library  # noqa: E402
@@ -173,12 +173,34 @@ THEN_WORKER_CODE = tuple('src/compact_eeg/' + name for name in (
     'surface.py', 'surface_admissibility.py'))
 
 
+def test_the_identities_built_for_versions_8_to_11_name_the_worker_as_it_is_now_not_as_it_was(tmp_path):
+    """Phase 4, slice 3: the radius worker is a module of ``eeglayoutlab.workers``; versions 8 to 11 hashed it as
+    ``scripts/run_local_radius_compute.py``, the first file of their identity. A renamed file cannot be put back
+    (the rule written at ``PREVIOUS_SEARCH``), so the identity this tree builds for a previous version has the
+    module's name there and is not the identity that version had: on a real root its records are no longer found
+    and are computed again. The reuse stays exact between trees that name their files alike, which the other tests
+    of this file build."""
+    from eeglayoutlab.jobs.radius import CODE_FILES
+
+    then, now = 'scripts/run_local_radius_compute.py', 'src/eeglayoutlab/workers/run_local_radius_compute.py'
+    assert CODE_FILES[0] == now
+    jobs, _ = compat_jobs(tmp_path)
+    previous = jobs.previous_identities_for(submitted_request(REQUEST))
+    assert [entry['algorithm_version'] for entry, _ in previous] == list(DIGESTS)
+    for _, (identity, key) in previous:
+        assert list(identity['code'])[0] == now and then not in identity['code']
+        # With the name of then in its place, and nothing else changed, the key is another one.
+        as_then = {**identity, 'code': {then if path == now else path: digest for path, digest in identity['code'].items()}}
+        assert list(as_then['code'])[0] == then and request_key(submitted_request(REQUEST), as_then) != key
+
+
 def test_a_previous_identity_leaves_out_the_modules_no_previous_version_had(tmp_path):
     """The domain, the scoring rules, the search and the request-to-result workflow were one module in every
-    previous version (``PREVIOUS_SEARCH['added_code']``). A previous version's identity lists the code of then, file
-    for file and in its order; a data prior adds the workflow package where it added it then, after the worker's
+    previous version (``PREVIOUS_SEARCH['added_code']``). A previous version's identity lists the modules of then,
+    file for file and in its order; a data prior adds the workflow package where it added it then, after the worker's
     code; an old record under that key is read; and an edit to a module that left the search module ends the reuse,
-    as an edit to the search module does."""
+    as an edit to the search module does. The first files are the service's ``CODE_FILES`` of now, whose worker is
+    not the file of then (the next test)."""
     from eeglayoutlab.jobs.identity import DATA_PRIOR_FILES, RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE
     from eeglayoutlab.jobs.radius import CODE_FILES
 
@@ -199,7 +221,7 @@ def test_a_previous_identity_leaves_out_the_modules_no_previous_version_had(tmp_
             previous = jobs.previous_identities_for(request)
             assert [entry['algorithm_version'] for entry, _ in previous] == list(DIGESTS)
             for entry, (identity, key) in previous:
-                # The code of then: the worker's sixteen modules and, with a data prior, the workflow package after.
+                # The modules of then: the worker's sixteen and, with a data prior, the workflow package after.
                 assert list(identity['code']) == [*CODE_FILES, *THEN_WORKER_CODE, *prior]
                 assert identity['code'][SEARCH_CODE] == entry['sha256']
                 assert all(identity['code'][path] == code[path] for path in identity['code'] if path != SEARCH_CODE

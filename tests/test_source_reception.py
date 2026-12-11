@@ -232,9 +232,9 @@ class SourceReceptionTests(unittest.TestCase):
             request_file = Path(folder) / "request.json"
             output_file = Path(folder) / "result.json"
             request_file.write_text(json.dumps(payload))
-            command = [sys.executable, str(ROOT / "scripts/run_source_reception.py"), "--repository-root", str(ROOT),
+            command = [sys.executable, "-m", "eeglayoutlab.workers.run_source_reception", "--repository-root", str(ROOT),
                        "--request", str(request_file), "--output", str(output_file)]
-            completed = subprocess.run(command, capture_output=True, text=True, timeout=30)
+            completed = subprocess.run(command, capture_output=True, text=True, timeout=30, env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, cwd=ROOT)
             self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
             events = [json.loads(line) for line in completed.stdout.splitlines()]
             self.assertEqual(events[-1]["type"], "result")

@@ -12,7 +12,8 @@ node scripts/third-party-licenses.mjs --out "${SRC_DIR}/THIRD_PARTY_WEB_LICENSES
 popd
 
 # 2. The eeglayoutlab package only. compact_eeg is installed once, in the root tree below, because the workers
-#    find the scientific root from their own location and identities hash the files at root-relative paths.
+#    take the scientific root from where the compact_eeg they import is and identities hash the files at
+#    root-relative paths.
 "${PYTHON}" - <<'EOF'
 import pathlib
 pyproject = pathlib.Path('pyproject.toml')
@@ -30,6 +31,12 @@ test ! -e "${SP_DIR}/compact_eeg"
 root="${PREFIX}/share/eeglayoutlab/root"
 mkdir -p "${root}/src" "${root}/data" "${root}/webapp/dist"
 cp -R src/compact_eeg "${root}/src/"
+# The workers are modules of eeglayoutlab (phase 4 plan, slice 3). They run from R/src, which the service puts first
+# on their import path, and their keys hash them there: R holds that package's own file and its workers, nothing
+# else of it. The service itself runs from site-packages.
+mkdir -p "${root}/src/eeglayoutlab"
+cp src/eeglayoutlab/__init__.py "${root}/src/eeglayoutlab/"
+cp -R src/eeglayoutlab/workers "${root}/src/eeglayoutlab/"
 cp -R scripts configs examples "${root}/"
 cp data/manifest.json data/packages.json data/SOURCES.md data/README.md "${root}/data/"
 cp -R webapp/public "${root}/webapp/"

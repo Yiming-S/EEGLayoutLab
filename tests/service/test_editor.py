@@ -418,7 +418,8 @@ def test_records_and_parents_are_the_catalogs_of_slice_3(base, tmp_path):
 # --- A real worker process --------------------------------------------------------------------------------------------
 
 def test_a_real_worker_process_prepares_evaluates_fails_and_stops_through_the_transport(tmp_path):
-    """The worker as Node runs it, ``python -u R/scripts/electrode_editor.py`` in R with ``{request, parent}`` on
+    """The worker as the service runs it, ``python -u -m eeglayoutlab.workers.electrode_editor`` in R (a stand-in
+    module of the root here) with ``{request, parent}`` on
     stdin, on an editor root with the real library and context: a preparation and an evaluation with their records,
     a worker error, a stale result and a cancelled worker; no process group outlives its job."""
     built = worker_root(tmp_path)

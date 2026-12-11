@@ -1,6 +1,6 @@
 """The radius sweeps under test (plan 0005 slice 11; test_radius_sweeps.py, test_serve_worker.py).
 
-``SWEEP_WORKER`` replaces ``scripts/run_local_radius_compute.py`` with a stand-in that speaks both of the real worker's
+``SWEEP_WORKER`` replaces the radius worker with a stand-in that speaks both of the real worker's
 modes: one request on stdin (one-shot), or ``--serve``, a ``ready`` line and then one request per line, each answered
 with its result and another ``ready``. It builds a result ``validate_worker_result`` accepts for any request (K points
 13 mm apart or the spacing plus 1, balanced regions, the provenance of ``R/sweep-worker.json``) and plays the behaviour
@@ -31,7 +31,6 @@ from typing import Any, Iterator, Optional
 
 from eeglayoutlab.jobs import radius_capacity as capacity
 from eeglayoutlab.jobs import radius as radius_module
-from eeglayoutlab.jobs.radius import WORKER_SCRIPT
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.app import Service, create_app
@@ -150,7 +149,7 @@ else:
 def sweep_root(root: Path, plan: Optional[dict] = None, **config: Any) -> dict:
     """The root: the radius code, the stand-in worker and the forward inputs; returns the results' provenance."""
     code_tree(root)
-    write(root, WORKER_SCRIPT, SWEEP_WORKER)
+    write(root, radius_module.WORKER_SCRIPT, SWEEP_WORKER)
     # The code identity in force when the root is built: Node's under the frozen Node rules (jobs.radius).
     provenance = {**forward_inputs(root), 'code_sha256': radius_module.code_identity(str(root))}
     write(root, CONFIG, {'provenance': provenance, 'plan': plan or {}, **config})

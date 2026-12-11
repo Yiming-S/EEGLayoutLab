@@ -26,6 +26,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from compact_eeg.workflows import head_package as hp  # noqa: E402
+from eeglayoutlab.jobs import launch  # noqa: E402
 from compact_eeg.workflows import head_search as hs  # noqa: E402
 from compact_eeg.workflows import personal_head as ph  # noqa: E402
 
@@ -39,9 +40,9 @@ NATIVE = pytest.mark.skipif(
 
 
 def worker_module(root):
-    """scripts/run_head_radius_compute.py as a module whose ROOT is ``root``."""
+    """The head worker (``eeglayoutlab.workers.run_head_radius_compute``) loaded afresh, with ``root`` as its ROOT."""
     spec = importlib.util.spec_from_file_location("run_head_radius_compute",
-                                                  ROOT / "scripts/run_head_radius_compute.py")
+                                                  ROOT / "src/eeglayoutlab/workers/run_head_radius_compute.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.ROOT = Path(root)
@@ -408,9 +409,10 @@ def test_a_head_read_from_a_personal_folder_has_the_same_fields(tmp_path):
 @NATIVE
 def test_the_worker_process_gives_the_same_result_below_4_gib(ixi002_k8, tmp_path):
     # A root R' of this checkout's code and the scratch root's data (links, read only): the worker reads its code
-    # identity from R', so the scratch root needs no copy of the slice's code. Code files are hashed only as regular
-    # files (compact_eeg.artifacts.sha256_file), so the scripts are copies; a head package must lie inside the root,
-    # so ixi002 is a clone.
+    # identity from R', so the scratch root needs no copy of the slice's code. Its source tree is a link to this
+    # checkout's: the worker, a module of it, still takes R' as its root (two levels above ``compact_eeg`` as the
+    # import path names it), where a script took the place of its own copy in R'/scripts. A head package must lie
+    # inside the root, so ixi002 is a clone.
     root = tmp_path / "root"
     (root / "scripts").mkdir(parents=True)
     for script in (ROOT / "scripts").iterdir():
@@ -430,10 +432,10 @@ def test_the_worker_process_gives_the_same_result_below_4_gib(ixi002_k8, tmp_pat
             else:
                 (root / parent / entry.name).symlink_to(entry)
     clone_head("ixi002", root)
-    environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-    done = subprocess.run([sys.executable, "-u", str(root / "scripts/run_head_radius_compute.py")],
+    worker = "src/eeglayoutlab/workers/run_head_radius_compute.py"
+    done = subprocess.run([sys.executable, "-u", *launch.target(str(root), worker)],
                           input=json.dumps({**K8, "head_id": "ixi002"}), capture_output=True, text=True,
-                          env=environment, timeout=600, check=False)
+                          env=launch.environment(str(root), worker, os.environ), cwd=root, timeout=600, check=False)
     peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
     assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
     lines = [json.loads(line) for line in done.stdout.splitlines() if line]

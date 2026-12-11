@@ -25,7 +25,9 @@ import subprocess
 from typing import Any, Callable, Iterator, Optional
 
 import node_recording
+import worker_files
 
+from eeglayoutlab.jobs import radius as radius_module
 from eeglayoutlab.jobs.identity import RADIUS_PRIOR_CODE, RADIUS_WORKER_CODE, request_key
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER
 from eeglayoutlab.schemas import jsjson
@@ -51,6 +53,7 @@ def write(root: Path, relative: str, body: Any) -> bytes:
     target = root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
+    worker_files.packages(root, relative)  # a worker module is found by ``python -m``
     return data
 
 
@@ -72,7 +75,7 @@ def code_tree(root: Path, linked: Optional[Path] = None) -> None:
     """The radius code files (``codeIdentity``: the worker's modules, ``RADIUS_WORKER_CODE``, which Python hashes
     since batch 3, and other top-level names, which Node's hashes too) and the data-prior code (``RADIUS_PRIOR_CODE``);
     ``linked`` adds a code file that is a link to a file outside the root, which Node follows."""
-    write(root, 'scripts/run_local_radius_compute.py', 'worker')
+    write(root, radius_module.WORKER_SCRIPT, 'worker')  # read now: a script under Node's rules
     write(root, 'configs/single_head_optimization.json', '{}')
     for path in RADIUS_WORKER_CODE:
         write(root, path, path.rsplit('/', 1)[1])

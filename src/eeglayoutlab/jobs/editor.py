@@ -6,13 +6,13 @@ An editor request (``schemas.electrode_editor.normalize_editor_request``) names 
 (``prepare``), or also carries the parent's digest and its stable slots, one per parent electrode (``evaluate``).
 Its context starts from the parent's full library record (``jobs.library.Library.get``, Node's record bytes: B13)
 and from the design context of the same request (slice 1), and its identity is the design identity with ``schema``
-overwritten in its first position, then ``parent_digest``, ``editor_sha256`` (``scripts/electrode_editor.py``) and
+overwritten in its first position, then ``parent_digest``, ``editor_sha256`` (``eeglayoutlab.workers.electrode_editor``) and
 ``editor_implementation_sha256`` (``EDITOR_WORKFLOW``) appended (B17). The key is
 ``sha256(JSON.stringify({request, identity}))``. Records go to ``R/results/v2/electrode_editor_jobs/<key>/``, as the
 coordinate evaluation's do: ``<uuid>/request.json``, ``<uuid>/job.json`` (the view, with ``parent_digest``, and
 ``stderr``) and ``cache.json`` for a completed result, published once (B16).
 
-The worker is ``<native interpreter> -u R/scripts/electrode_editor.py`` with ``{request, parent}`` on stdin, one
+The worker is ``<native interpreter> -u -m eeglayoutlab.workers.electrode_editor`` with ``{request, parent}`` on stdin, one
 thread (B10), 600 s and 4 MiB of output, as ``DesignJobs`` runs its script; every other member (lookup, submit,
 close, finish, cancel, dispose and the Python additions) is ``DesignJobs``'s. ``records()`` and ``parents()`` are
 slice 3's ``editor_records``; ``handle()`` is HTTP (the routes).
@@ -47,7 +47,7 @@ from typing import Any, Optional
 
 from ..schemas import jsjson
 from ..schemas.electrode_editor import normalize_editor_request
-from . import nodefs, nodepath
+from . import launch, nodefs, nodepath
 from .design import DesignJob, DesignJobError, DesignJobs
 from .editor_records import _length, parent_layout_digest, parent_spacing_mm, parents, records, validate_editor_result
 from .identity import EDITOR_WORKFLOW, UNDEFINED, _member, _path, _same, js_truthy, request_key
@@ -57,7 +57,7 @@ __all__ = ['EditorJobs', 'EditorContextError', 'editor_jobs', 'WORKER_SCRIPT', '
            'NOT_INDEPENDENT', 'PARENT_CHANGED', 'REPORT_MISMATCH', 'GEOMETRY_DIFFERS', 'SLOT_COUNT_DIFFERS',
            'DATA_PRIOR_PARENT', 'MIN_PARENT_ELECTRODES', 'parent_electrode_count']
 
-WORKER_SCRIPT = 'scripts/electrode_editor.py'
+WORKER_SCRIPT = launch.worker('electrode_editor')
 EDITOR_CACHE_SCHEMA = 'electrode-editor-cache/1'
 # Node's messages, verbatim, in the order its context checks them.
 NOT_A_PARENT = 'Choose a completed layout with saved region boundaries'

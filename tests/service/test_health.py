@@ -15,6 +15,7 @@ from .key_parity_support import needs_node, require
 require('fastapi')
 require('httpx')
 
+from eeglayoutlab.jobs import radius  # noqa: E402
 from eeglayoutlab.server.routes.health import KINDS, MASK_CODES  # noqa: E402
 
 from .service_support import TOKENS, loopback_client, make_app, synthetic_root  # noqa: E402
@@ -79,8 +80,9 @@ def test_availability_is_read_per_request(tmp_path):
     root = synthetic_root(tmp_path / 'root', available=False)
     client = loopback_client(make_app(root))
     assert client.get('/api/local-compute/health').json()['available'] is False
-    (root / 'scripts').mkdir()
-    (root / 'scripts/run_local_radius_compute.py').write_text('', encoding='utf-8')
+    worker = root / radius.WORKER_SCRIPT
+    worker.parent.mkdir(parents=True)
+    worker.write_text('', encoding='utf-8')
     assert client.get('/api/local-compute/health').json()['available'] is False
     (root / 'results/v2').mkdir(parents=True)
     # existsSync follows links: a dangling link is absent, a link to a file present.

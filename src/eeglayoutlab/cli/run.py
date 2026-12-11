@@ -7,7 +7,7 @@ service interpreter rule (U8): ``search`` runs and fingerprints ``config.python`
 imports Python's stdlib ``json`` (B21).
 
 Plan 0005 slice 15: ``search --head HEAD_ID`` (or a request with ``head_id``) searches on a published head of the root
-with ``config.native_python`` and ``scripts/run_head_radius_compute.py``; its identity is the service's
+with ``config.native_python`` and the worker module ``run_head_radius_compute``; its identity is the service's
 (``jobs.head_search.head_search_identity``, no personal heads: a personal id fails with the service's message), so its
 key equals the service's, and a refusal of the worker fails with the service's message.
 """
@@ -22,7 +22,7 @@ import sys
 from typing import Any, Optional, Sequence
 
 from ..core import jsmath
-from ..jobs import nodepath
+from ..jobs import design as design_jobs, launch, nodepath, radius as radius_jobs
 from ..jobs.annotations import design_submission
 from ..jobs.design_result import normalize_design_request, validate_design_result
 from ..jobs.fingerprint import runtime_identity
@@ -48,6 +48,8 @@ __all__ = [
 ]
 
 STUDY_SCHEMA = 'eeglayoutlab-cli-study/1'
+# The worker of recorded EEG (covariance summaries and data-prior fits); only the command line starts it.
+EEG_DATA_WORKER_SCRIPT = launch.worker('eeg_data')
 MAX_CLI_OUTPUT_BYTES = 8 * 1024 * 1024
 
 _NOISE_PRESETS: dict[str, Optional[dict[str, Any]]] = {
@@ -144,9 +146,9 @@ async def _run_worker_async(
 
     worker = await start_worker(
         env.python,
-        ['-u', nodepath.join(env.root, script)],
+        ['-u', *launch.target(env.root, script)],
         cwd=env.root,
-        env=worker_env,
+        env=launch.environment(env.root, script, worker_env),
         input=request,
         timeout=timeout_ms / 1000.0,
         max_output_bytes=MAX_CLI_OUTPUT_BYTES,
@@ -310,7 +312,7 @@ def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
     request = normalize_design_request(body)
     context = design_context(env.root, env.python, env.inputs, request)
     result = run_worker_sync(
-        env, 'scripts/design_evaluation.py', request, threads=1, timeout_ms=600000, label=request['action']
+        env, design_jobs.WORKER_SCRIPT, request, threads=1, timeout_ms=600000, label=request['action']
     )
     validate_design_result(result, request, context.admission)
     after = design_context(env.root, env.python, env.inputs, request)
@@ -359,7 +361,7 @@ def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> di
         identity = build_identity(env.root, request, code_identity(env.root), env.inputs, env.python,
                                   None, runtime_identity(env.python))
         result = run_worker_sync(
-            env, SHARED_WORKER_SCRIPT if shared else 'scripts/run_head_radius_compute.py', stdin,
+            env, SHARED_WORKER_SCRIPT if shared else radius_jobs.HEAD_WORKER_SCRIPT, stdin,
             threads=2, timeout_ms=timeout_ms, label='search',
             refusal=lambda event: (refusal_message(request.get('head_id'), event) if event.get('code', UNDEFINED) in REFUSAL_CODES
                                    else None))
@@ -367,7 +369,7 @@ def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> di
         runtime = runtime_identity(env.python)
         identity = radius_identity(env.root, request, code_identity(env.root), runtime)
         result = run_worker_sync(
-            env, 'scripts/run_local_radius_compute.py', stdin, threads=2, timeout_ms=timeout_ms, label='search'
+            env, radius_jobs.WORKER_SCRIPT, stdin, threads=2, timeout_ms=timeout_ms, label='search'
         )
     validate_worker_result(result, request)
     provenance = _member(result, 'provenance')
@@ -411,7 +413,7 @@ def run_study(env: CliEnvironment, raw_input: Any) -> dict[str, Any]:
             raise RuntimeError('scientific identity changed between cases')
         try:
             result = run_worker_sync(
-                env, 'scripts/design_evaluation.py', request, threads=1, timeout_ms=600000, label=label
+                env, design_jobs.WORKER_SCRIPT, request, threads=1, timeout_ms=600000, label=label
             )
             validate_design_result(result, request, context.admission)
             cases.append({
@@ -483,7 +485,7 @@ def execute(
         sys.stderr.write(f'scientific root {env.root}\npython {env.python}\n{len(inputs)} summaries\n')
         sys.stderr.flush()
         prior_res = run_worker_sync(
-            env, 'scripts/eeg_data.py', {'action': 'prior', 'files': inputs},
+            env, EEG_DATA_WORKER_SCRIPT, {'action': 'prior', 'files': inputs},
             threads=4, timeout_ms=3600000, label='prior',
         )
         data_prior_from_file(prior_res)
@@ -539,7 +541,7 @@ def execute(
             try:
                 summary = run_worker_sync(
                     env,
-                    'scripts/eeg_data.py',
+                    EEG_DATA_WORKER_SCRIPT,
                     {
                         'action': 'summary',
                         'path': nodepath.resolve(file_path),

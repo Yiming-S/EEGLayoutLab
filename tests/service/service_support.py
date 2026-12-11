@@ -15,6 +15,7 @@ from urllib.parse import unquote
 
 from fastapi.testclient import TestClient
 
+from eeglayoutlab.jobs import radius as radius_jobs
 from eeglayoutlab.server.access import Tokens, cookie_name
 from eeglayoutlab.server.app import Service, ServiceConfig, create_app
 from eeglayoutlab.server.workspace import UserContext
@@ -32,7 +33,7 @@ def synthetic_root(path: Path, available: bool = True) -> Path:
     """A scientific root with (or without) the radius worker and its bank, which health reports as available."""
     path.mkdir(parents=True, exist_ok=True)
     if available:
-        for name in ('scripts/run_local_radius_compute.py', 'results/v2/current_multiregion_bank.json'):
+        for name in (radius_jobs.WORKER_SCRIPT, 'results/v2/current_multiregion_bank.json'):
             (path / name).parent.mkdir(parents=True, exist_ok=True)
             (path / name).write_text('{}\n', encoding='utf-8')
     return path

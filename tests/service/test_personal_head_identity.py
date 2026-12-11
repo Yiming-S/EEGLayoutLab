@@ -14,7 +14,7 @@
   followed by ``PERSONAL_HEAD_WORKFLOW``; a head that is missing, a draft, failed, damaged, a link, or asked for
   without the workspace's resolver is refused with ``NOT_READY``, and a changed table manifest with the R heads'
   message.
-- ``DesignJobs`` spawns ``scripts/personal_head_evaluation.py --head-root <real P>`` for a personal head and the usual
+- ``DesignJobs`` spawns the module ``personal_head_evaluation --head-root <real P>`` for a personal head and the usual
   worker otherwise; a head deleted between the submission and the start fails the job with ``NOT_READY``.
 - A personal job's worker error, progress message and stderr reach the job view and R's ``job.json`` with the workspace
   path, as configured and real, written ``workspace:`` (review fix: a head folder gone while its worker ran put
@@ -257,9 +257,9 @@ def test_design_jobs_spawn_the_personal_worker_with_the_head_root(tmp_path):
     base = nodepath.resolve(root)
     for name in ('ernie', 'r-head'):
         args, _ = asyncio.run(spawned(requests[name]))
-        assert args == ['-u', f'{base}/scripts/design_evaluation.py']
+        assert args == ['-u', '-m', 'eeglayoutlab.workers.design_evaluation']
     args, _ = asyncio.run(spawned(requests['personal']))
-    assert args == ['-u', f'{base}/scripts/personal_head_evaluation.py', '--head-root', os.path.realpath(folder)]
+    assert args == ['-u', '-m', 'eeglayoutlab.workers.personal_head_evaluation', '--head-root', os.path.realpath(folder)]
     # A head deleted between the submission and the start fails the job with the resolver's message.
     context = {'identity': {'x': 1}, 'admission': None, 'key': 'e' * 64}
     shutil.rmtree(folder)

@@ -4,7 +4,7 @@ All notable user-visible, packaging and scientific-identity changes to EEGLayout
 
 ## Unreleased
 
-Work towards 1.0.0 ([phase 4 plan](docs/design/0001-phase-4-plan.md)). No request or cache key changes so far.
+Work towards 1.0.0 ([phase 4 plan](docs/design/0001-phase-4-plan.md)). Every cache key changes on the way (see *Identity changes* below); the identity schemas keep their names until they all move to `/2` together.
 
 ### Removed
 
@@ -13,6 +13,11 @@ Work towards 1.0.0 ([phase 4 plan](docs/design/0001-phase-4-plan.md)). No reques
 ### Changed
 
 - **The service's tests compare with recordings of what the Node host answered** (`tests/service/recorded`, `tests/cli/recorded`, `tests/schema_parity/formats.json.gz`), made on macOS arm64 under Node 26.5.0 before the host left; the interface's tests of the request it builds read the same recording of the host's normalizers. The case-by-case comparisons of cache keys with the host are removed; the keys of 1.0 get their own tests.
+
+### Identity changes
+
+- **The workers are modules (phase 4, slice 3; key changes `D`, `E`, `Rad`, `V1`, `V2` and `St`, and the native forward cache).** The service and the command line start a worker as `python -u -m eeglayoutlab.workers.<name>`, with the scientific root's `src` first on its import path, where they started `python -u scripts/<name>.py`. A key hashes the worker under its new path, `src/eeglayoutlab/workers/<name>.py`; the three scripts that only passed an import on (`source_reception.py`, `source_reception_v2.py`, `reception_forward_provider.py`) are gone from the reception identities and from the forward cache's code list. Every stored result is therefore computed again once, and the native forward of a layout is solved again once. Numbers do not change: the 118 requests of the phase 4 baseline and the four examples, with the eleven-head study, give the recorded values bit for bit. A radius search no longer reads the records of search versions 8 to 11: their identities named the worker script, and a renamed file cannot be put back. The thread settings are those of the scripts (one thread for evaluation, the editor and reception v2; two for the searches and reception v1).
+- **To run a worker by hand**, use `PYTHONPATH=src python -m eeglayoutlab.workers.<name>` from the scientific root. `scripts/` keeps the setup, build and release tools, and the two head builders the service starts for a personal head.
 
 ## 0.3.0 — 2026-11
 

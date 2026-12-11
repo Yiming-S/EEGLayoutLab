@@ -52,7 +52,7 @@ from typing import Any, NamedTuple, Optional
 
 from ..compat.jsvalues import UNDEFINED, js_truthy
 from ..schemas import jsjson
-from . import nodefs, nodepath
+from . import launch, nodefs, nodepath
 from .fingerprint import runtime_identity
 from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_environment
 
@@ -90,7 +90,7 @@ DESIGN_WORKFLOW = (
 # (``design_context``; webapp/runtime/scientific-context.mjs).
 DESIGN_CODE_FILES = (
     _CORE + 'surface_admissibility.py',
-    'scripts/design_evaluation.py',
+    launch.worker('design_evaluation'),
     'scripts/inspect_ernie_cortical_forward.py',
     _CORE + 'cortical_fem.py',
     _CORE + 'layout_search_metrics.py',
@@ -109,7 +109,7 @@ RECEPTION_V2_WORKFLOW = (
 )
 EDITOR_WORKFLOW = (_WORKFLOWS + 'electrode_editor.py',)
 # Plan 0005 slice 14: the worker of an evaluation on a personal head (Python only).
-PERSONAL_HEAD_WORKFLOW = (_WORKFLOWS + 'personal_head.py', 'scripts/personal_head_evaluation.py')
+PERSONAL_HEAD_WORKFLOW = (_WORKFLOWS + 'personal_head.py', launch.worker('personal_head_evaluation'))
 # Plan 0005 slice 15: the code of a radius search on another head beside the radius code identity (Python only;
 # compact_eeg.workflows.head_search.CODE_FILES). Batch 3: the modules it imports (no workflows/paths.py, which it
 # never imports; forward_pilot.py, whose deterministic_npz_bytes scalp_node_table imports).
@@ -118,13 +118,13 @@ HEAD_SEARCH_WORKFLOW = (
     _WORKFLOWS + 'head_package.py',
     _WORKFLOWS + 'scalp_node_table.py',
     _WORKFLOWS + 'head_search.py',
-    'scripts/run_head_radius_compute.py',
+    launch.worker('run_head_radius_compute'),
     _CORE + 'forward_pilot.py',
 )
 # Batch 3: a head search on a personal head adds only the module its worker imports for --head-root
 # (compact_eeg.workflows.head_search.PERSONAL_CODE_FILES); PERSONAL_HEAD_WORKFLOW is the design worker's.
 PERSONAL_HEAD_SEARCH_WORKFLOW = (_WORKFLOWS + 'personal_head.py',)
-# Batch 3 (decision 4): the radius worker's code (scripts/run_local_radius_compute.py and the modules it imports;
+# Batch 3 (decision 4): the radius worker's code (eeglayoutlab.workers.run_local_radius_compute and the modules it imports;
 # LocalRadiusComputer's dependency_names in compact_eeg.workflows.radius_search), sorted by UTF-16 code units as Node
 # sorted the top-level files it hashed. The radius code identity hashes it after ``jobs.radius.CODE_FILES``. The
 # search's domain (geometry/), its scoring-capability rules (scoring.py), the search itself (search/) and its

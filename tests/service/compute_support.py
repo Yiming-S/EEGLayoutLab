@@ -1,7 +1,7 @@
 """The job routes under test (test_compute_routes.py, tests/service/README.md): a synthetic root whose radius worker
 is a fake, the service started with its lifespan, and Node's composed service over the same root.
 
-``FAKE_WORKER`` replaces ``scripts/run_local_radius_compute.py``. It reads the request on stdin, as the real worker
+``FAKE_WORKER`` replaces the radius worker (``jobs.radius.WORKER_SCRIPT``). It reads the request on stdin, as the real worker
 does, and plays the step of ``R/fake-radius-plan.json`` for it (keyed ``<region_count>/<radius_mm>/<mode>``):
 stdout lines, a stderr text, a wait (``hold`` seconds, until it is stopped), then a result line and an exit status.
 A result echoes the request it was given unless the step is ``stale``. Batch 3: like the real worker it takes a
@@ -22,7 +22,7 @@ running worker and writes the queue once more).
 same steps through the Python application; ``masked`` puts both answers in the compared form.
 
 The coordinate evaluation (slice 5): ``design_compute_root`` builds a design root (``key_parity_support.design_root``,
-so the scientific context is the real one on both hosts) whose ``scripts/design_evaluation.py`` is ``DESIGN_WORKER``,
+so the scientific context is the real one on both hosts) whose design worker is ``DESIGN_WORKER``,
 design_support's stand-in with one more behaviour, picked by the design's ``name``: ``change`` alters a code file of
 the identity before it answers, so the context computed again after the close has another key. The root also holds a
 stored evaluation of ``DESIGN_REQUESTS['cached']`` that neither host computed, whose hits are cached receipts, and
@@ -32,8 +32,8 @@ bundles. ``cache_digests`` names each ``cache.json`` digest in an answer by its 
 hosts run, and ``design_tree`` / ``annotation_tree`` read what they wrote.
 
 The electrode editor (slice 6): ``editor_compute_root`` builds an editor root (``editor_support.editor_root``: parents
-of every kind on a design root) whose ``scripts/electrode_editor.py`` is ``EDITOR_WORKER`` and whose
-``scripts/design_evaluation.py`` is ``DESIGN_WORKER``, so that both kinds share one queue and one slot.
+of every kind on a design root) whose editor worker is ``EDITOR_WORKER`` and whose
+design worker is ``DESIGN_WORKER``, so that both kinds share one queue and one slot.
 ``EDITOR_WORKER`` is editor_support's stand-in, which plays the behaviour ``R/editor-plan.json`` names for a request
 (keyed ``<action>/<parent_id>/<disabled slots>``, ``editor_plan_key``): ``hold``, ``fail``, ``stale``, ``change`` (it
 alters the editor's workflow file, an input of every editor identity, before it answers) or ``reparent`` (it rewrites
@@ -43,10 +43,10 @@ hosts run on it, and ``editor_tree`` reads the records they wrote.
 
 Signal reception (slice 7): ``reception_compute_root`` builds a reception root (``reception_support.reception_root``:
 an editor root with the reception workflow files and stub runtime inspectors) whose two reception workers are
-``RECEPTION_WORKER`` and whose ``scripts/design_evaluation.py`` is ``DESIGN_WORKER``, so that the kinds share one
-queue and one slot. ``RECEPTION_WORKER`` is reception_support's stand-in, which plays the behaviour
+``reception_worker()`` and whose design worker is ``DESIGN_WORKER``, so that the kinds share one
+queue and one slot. ``reception_worker()`` is reception_support's stand-in, which plays the behaviour
 ``R/reception-plan.json`` names for a request's seed (``RECEPTION_MODES``): ``hold``, ``fail``, ``stale`` (it writes
-the result of the next seed) or ``change`` (it alters ``scripts/source_reception.py``, an input of every reception
+the result of the next seed) or ``change`` (it alters ``reception_changed()``, an input of every reception
 identity, before it answers). The root also holds a stored v1 result neither host computed (``stored_reception``),
 whose hit is a cached receipt. ``reception_steps`` gives the HTTP steps both hosts run on it (a ``FILE`` step writes
 or removes a file of the root between two requests), ``reception_tree`` reads the records they wrote, and
@@ -90,8 +90,8 @@ import time
 from typing import Any, Callable, Iterator, Optional
 
 from eeglayoutlab.jobs.identity import UNDEFINED
-from eeglayoutlab.jobs import radius as radius_module
-from eeglayoutlab.jobs.radius import WORKER_SCRIPT, RadiusCache
+from eeglayoutlab.jobs import design as design_jobs, editor as editor_jobs, radius as radius_module, reception as reception_jobs
+from eeglayoutlab.jobs.radius import RadiusCache
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.app import Service, create_app
@@ -195,7 +195,7 @@ def progress(value: float, stage: str, message: str) -> str:
 def compute_root(root: Path) -> dict:
     """Builds the root; returns the provenance of its planned results."""
     code_tree(root)
-    write(root, WORKER_SCRIPT, FAKE_WORKER)
+    write(root, radius_module.WORKER_SCRIPT, FAKE_WORKER)
     # The code identity in force when the root is built: Node's under the frozen Node rules (jobs.radius).
     provenance = {**forward_inputs(root), 'code_sha256': radius_module.code_identity(str(root))}
     hold = {'stdout': [progress(0.25, 'geometry', '构建候选区域')], 'hold': HOLD}
@@ -363,7 +363,7 @@ def design_compute_root(directory: Path, heads: tuple[str, ...] = ()) -> Path:
     offline_datasets(root)
     for path, data in kept.items():  # code_tree writes them too; the design root's bytes stay
         write(root, path, data)
-    write(root, 'scripts/design_evaluation.py', DESIGN_WORKER)
+    write(root, design_jobs.WORKER_SCRIPT, DESIGN_WORKER)
     stored_design(root, DESIGN_REQUESTS['cached'])
     assert (root / ADMISSION_POINTER).is_file()
     return root
@@ -505,12 +505,10 @@ def editor_compute_root(directory: Path) -> dict:
     ``editor_requests`` and the two stored edits. Returns ``{root, ids, digests, requests, stored}``: the root string
     (its real path), the parents' ids and digests (as the service's library gives them to ``sys.executable``), the
     requests by name and the stored edits' keys by name."""
-    from eeglayoutlab.jobs.editor import WORKER_SCRIPT as EDITOR_SCRIPT
-
     built = editor_root(directory)
     root, ids = built['tree'], built['ids']
-    write(Path(root), EDITOR_SCRIPT, EDITOR_WORKER)
-    write(Path(root), 'scripts/design_evaluation.py', DESIGN_WORKER)
+    write(Path(root), editor_jobs.WORKER_SCRIPT, EDITOR_WORKER)
+    write(Path(root), design_jobs.WORKER_SCRIPT, DESIGN_WORKER)
     digests = parent_digests(root, ids, sys.executable, {})
     requests = editor_requests(ids, digests)
     plan = {editor_plan_key(requests[mode]): mode for mode in EDITOR_MODES}
@@ -533,22 +531,31 @@ def editor_tree(root: Path) -> dict[str, str]:
 # --- Signal reception -------------------------------------------------------------------------------------------------
 
 RECEPTION_PLAN = 'reception-plan.json'
-# A code file of every reception identity (v1's and v2's), which the ``change`` worker alters.
-RECEPTION_CHANGED = 'scripts/source_reception.py'
-RECEPTION_WORKERS = ('scripts/run_source_reception.py', 'scripts/run_source_reception_v2.py')
+
+
+def reception_changed() -> str:
+    """A code file of every reception identity (v1's and v2's), which the ``change`` worker alters: the first of
+    v1's, read now (under Node's rules the script ``source_reception.py``, else v1's worker)."""
+    return reception_jobs.V1_CODE[0]
+
+
 # The seed of a v1 request of the ``cache`` parent that picks a behaviour of the plan.
 RECEPTION_MODES = {'hold': 1, 'fail': 2, 'stale': 3, 'change': 4}
 _REQUEST = "    data = json.load(handle)\n"
 assert RECEPTION_FAKE_WORKER.count(_REQUEST) == 1
-RECEPTION_WORKER = RECEPTION_FAKE_WORKER.replace(_REQUEST, _REQUEST + (
-    f"if os.path.exists(os.path.join(root, {RECEPTION_PLAN!r})):\n"
-    f"    with open(os.path.join(root, {RECEPTION_PLAN!r}), encoding='utf-8') as handle:\n"
-    "        mode = json.load(handle).get(str(data['request']['seed']), mode)\n"
-    "if mode == 'change':\n"
-    f"    with open(os.path.join(root, {RECEPTION_CHANGED!r}), 'a', encoding='utf-8') as handle:\n"
-    "        handle.write('# changed during the run\\n')\n"
-    "if mode == 'stale':\n"
-    "    data['request'] = dict(data['request'], seed=data['request']['seed'] + 1)\n"))
+
+
+def reception_worker() -> str:
+    """``RECEPTION_WORKER``: reception_support's stand-in with the plan's behaviours, for the rules in force."""
+    return RECEPTION_FAKE_WORKER.replace(_REQUEST, _REQUEST + (
+        f"if os.path.exists(os.path.join(root, {RECEPTION_PLAN!r})):\n"
+        f"    with open(os.path.join(root, {RECEPTION_PLAN!r}), encoding='utf-8') as handle:\n"
+        "        mode = json.load(handle).get(str(data['request']['seed']), mode)\n"
+        "if mode == 'change':\n"
+        f"    with open(os.path.join(root, {reception_changed()!r}), 'a', encoding='utf-8') as handle:\n"
+        "        handle.write('# changed during the run\\n')\n"
+        "if mode == 'stale':\n"
+        "    data['request'] = dict(data['request'], seed=data['request']['seed'] + 1)\n"))
 
 
 def reception_requests(ids: dict[str, str]) -> dict[str, dict]:
@@ -608,14 +615,14 @@ def stored_reception(root: Any, request: dict, identity: Optional[dict] = None, 
 
 
 def reception_compute_root(directory: Path) -> dict:
-    """A reception root (``reception_support.reception_root``) with ``RECEPTION_WORKER`` as both workers,
+    """A reception root (``reception_support.reception_root``) with ``reception_worker()`` as both workers,
     ``DESIGN_WORKER``, the plan and the stored result of ``requests['stored']``. Returns ``{root, ids, requests,
     stored}``: the root string (its real path), the parents' ids, the requests by name and the stored result's key."""
     built = reception_root(directory)
     root, ids = built['tree'], built['ids']
-    for script in RECEPTION_WORKERS:
-        write(Path(root), script, RECEPTION_WORKER)
-    write(Path(root), 'scripts/design_evaluation.py', DESIGN_WORKER)
+    for script in (reception_jobs.V1_SCRIPT, reception_jobs.V2_SCRIPT):
+        write(Path(root), script, reception_worker())
+    write(Path(root), design_jobs.WORKER_SCRIPT, DESIGN_WORKER)
     write(Path(root), RECEPTION_PLAN, {str(seed): mode for mode, seed in RECEPTION_MODES.items()})
     requests = reception_requests(ids)
     return {'root': root, 'ids': ids, 'requests': requests, 'stored': stored_reception(root, requests['stored'])}

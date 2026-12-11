@@ -38,7 +38,7 @@ Searches on another head (plan 0005 slice 15, Python only). A request with ``hea
 ``jobs.head_search.head_search_identity``: the code identity plus the head-search code, and the head's package and
 table rows and the native interpreter's rows (``head``), with the native interpreter's runtime; ``identity_for``
 raises ``IdentityError`` without a native interpreter. ``lookup`` and ``submit`` compute it in a worker thread. Such
-a job runs ``native_python -u R/scripts/run_head_radius_compute.py`` (with ``--head-root <W/heads/id>`` for a personal
+a job runs ``native_python -u -m eeglayoutlab.workers.run_head_radius_compute`` (with ``--head-root <W/heads/id>`` for a personal
 head, resolved again at the spawn), never the warm worker; a refusal line of the worker (``REFUSAL_CODES``) fails the
 job with ``refusal_message``, built here from its validated numbers, and for a personal head every text the job
 stores or shows names the workspace ``workspace:`` (``personal_heads.private_text``). Requests without ``head_id``
@@ -82,7 +82,7 @@ import uuid
 from ..schemas import jsjson
 from ..schemas.radius_search import (MASK_CODES, TIME_LIMIT_MEMBER, TIME_LIMIT_SECONDS, normalize_request,
                                      split_submission, submitted_request, time_limit_or_none)
-from . import nodepath
+from . import launch, nodepath
 from .bundle import to_number as js_number
 from .fingerprint import runtime_identity
 from .head_search import (REFUSAL_CODES, SHARED_SCHEMA, SHARED_WORKER_SCRIPT, head_search_identity, is_head_search,
@@ -111,7 +111,7 @@ __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusRes
 RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
 RADIUS_THREADS = 2
 MIN_ADAPTIVE_REGION_ELECTRODES = 4
-CODE_FILES = ('scripts/run_local_radius_compute.py', 'configs/single_head_optimization.json', BANK_POINTER,
+CODE_FILES = (launch.worker('run_local_radius_compute'), 'configs/single_head_optimization.json', BANK_POINTER,
               ADMISSION_POINTER)
 _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
 # The file whose digest names a search version of 8 to 11 in a record's provenance and in its code identity: it held
@@ -157,6 +157,13 @@ SEARCH_MODULE = 'src/compact_eeg/search/local_radius.py'
 #    changed since; add the new version to ``integrity.MASK_CHECKED_VERSIONS``.
 # 4. Compare the keys on a real root: the keys this tree gives the previous versions must be the keys those versions
 #    gave (tests/service/test_radius_previous_version.py rebuilds them on a small root for each kind of request).
+#
+# Phase 4, slice 3: the radius worker and the head worker became modules of eeglayoutlab.workers, so the first file
+# of every radius identity has another name than in versions 8 to 11 (scripts/run_local_radius_compute.py then). By
+# the rule of step 2 a renamed file cannot be put back: the identities built here for those versions are no longer
+# the ones they had, and their records on a real root are computed again. The pins below are kept at this tree's
+# digests, and the rule itself still holds between trees that name the files alike; it leaves with the hand-kept
+# lists when the code identity becomes the import closure (phase 4 plan, slice 5; design 0003, decision 4).
 PREVIOUS_SEARCH = {
     'added_code': {
         'src/compact_eeg/geometry/__init__.py':
@@ -172,7 +179,7 @@ PREVIOUS_SEARCH = {
         'src/compact_eeg/workflows/__init__.py':
             '4b65646e2029e39ed139b1f68bffc114e8eb73bccf967d0fc67d1e3bc33d3d71',
         'src/compact_eeg/workflows/radius_search.py':
-            'fc1bd5d891ee07776ed757da6397530bfc57c77c148f79ce13ea05cfc8d67119',
+            '617fcebbc21d5356a4af621a8d47402e4a3f180fb71352cd2532d01e97e0abcf',
     },
     'current_sha256': '86ceaf4f58f6b3b31c534133c135d71215e7f3ad9b75e52d262509ef45135adb',
     'base_code': {
@@ -182,7 +189,7 @@ PREVIOUS_SEARCH = {
     },
     'head_code': {
         'src/compact_eeg/workflows/head_search.py': (
-            '54e4fa633179e4a9ee660df66495fda692c80f027bd03c83840c94fad6577a8b',
+            'da0b7d9e454dd41077dce237eb5e7335651bdff3312bf35ee903431424a8f027',
             '6fd65dc42ad90ce150138c7c05d674558da94254b1d8b44acb0114ed8cf6ca51'),
     },
     'versions': (
@@ -596,9 +603,9 @@ class RadiusCache:
 
 # --- The run path ------------------------------------------------------------------------------------------------
 
-WORKER_SCRIPT = 'scripts/run_local_radius_compute.py'
+WORKER_SCRIPT = launch.worker('run_local_radius_compute')
 # Plan 0005 slice 15: the worker of a search on another head, run by the native interpreter.
-HEAD_WORKER_SCRIPT = 'scripts/run_head_radius_compute.py'
+HEAD_WORKER_SCRIPT = launch.worker('run_head_radius_compute')
 # The worker's threads (B10): Node's environment overrides, added to the service's own environment.
 WORKER_ENV = {'OMP_NUM_THREADS': '2', 'OPENBLAS_NUM_THREADS': '2', 'MKL_NUM_THREADS': '2',
               'VECLIB_MAXIMUM_THREADS': '2', 'PYTHONUNBUFFERED': '1'}
@@ -746,7 +753,7 @@ class RadiusJobs(RadiusCache):
     message)``, ``cancel(id, reason)`` and ``dispose()``, with the state the queue's adapter reads (``jobs``, an
     insertion-ordered map of at most 100 jobs, ``active``, ``submitting`` and ``active_pid()``).
 
-    The worker is ``python -u R/scripts/run_local_radius_compute.py`` (``python`` is ``RuntimeConfig.python``,
+    The worker is ``python -u -m eeglayoutlab.workers.run_local_radius_compute`` (``python`` is ``RuntimeConfig.python``,
     Node's ``computePython``) with the request as ``JSON.stringify`` on stdin, ``cwd`` R, the shell off, the
     service's environment plus ``WORKER_ENV`` (two threads, B10), a 180 s timeout and 8 MiB of output. A batch is
     ``local_app_jobs/<key>/<uuid>/`` with ``request.json`` (``{request, identity, key}``, written before the
@@ -775,7 +782,7 @@ class RadiusJobs(RadiusCache):
 
     The warm worker (plan 0005 slice 11, no Node counterpart). A job whose key is in ``serve_keys`` when it is
     submitted (the sweep service adds the key of the run it submits) and, since batch 2, every Ernie search when
-    ``serve_searches`` is on (the default) is computed by one ``python -u R/scripts/run_local_radius_compute.py
+    ``serve_searches`` is on (the default) is computed by one ``python -u -m eeglayoutlab.workers.run_local_radius_compute
     --serve`` process (``jobs.serve_worker``), which answers the next such job too: the 174 MB bank is loaded once.
     A search on another head, and with ``serve_searches=False`` every job whose key is not in ``serve_keys``, runs its
     own worker as above, byte for byte as before. Per job nothing else changes: the permit, the timeout and the output
@@ -1024,7 +1031,7 @@ class RadiusJobs(RadiusCache):
         """The worker's arguments of a search on another head: its script, and ``--head-root P`` for a personal
         head, P resolved again now (``IdentityError(NOT_READY)`` when it is no longer a ready head)."""
         shared = is_shared_search(job.request)
-        arguments = ['-u', nodepath.join(self.root, SHARED_WORKER_SCRIPT if shared else HEAD_WORKER_SCRIPT)]
+        arguments = ['-u', *launch.target(self.root, SHARED_WORKER_SCRIPT if shared else HEAD_WORKER_SCRIPT)]
         if self._personal(job):
             heads = job.request['design_head_ids'] if shared else [job.request['head_id']]
             for head in filter(is_personal, heads):
@@ -1060,9 +1067,11 @@ class RadiusJobs(RadiusCache):
         def on_log(text: str) -> None:
             job.events.append({'type': 'log', 'text': self._private(job, text)})
 
-        python, arguments = self.python, ['-u', nodepath.join(self.root, WORKER_SCRIPT)]
+        script = WORKER_SCRIPT
+        python, arguments = self.python, ['-u', *launch.target(self.root, script)]
         if uses_head_models(job.request):
             # Plan 0005 slice 15: the native interpreter runs a search on another head.
+            script = SHARED_WORKER_SCRIPT if is_shared_search(job.request) else HEAD_WORKER_SCRIPT
             try:
                 python, arguments = self.native_python, await self._head_arguments(job)
             except IdentityError as error:
@@ -1076,7 +1085,8 @@ class RadiusJobs(RadiusCache):
                     on_close=lambda code, signal: self._closed(job, code, terminal[0]))
             else:
                 worker = await start_worker(
-                    python, arguments, cwd=self.root, env={**os.environ, **WORKER_ENV},
+                    python, arguments, cwd=self.root,
+                    env=launch.environment(self.root, script, {**os.environ, **WORKER_ENV}),
                     input=worker_input(job.request, job.time_limit), timeout=job_timeout(self.timeout_ms, job.time_limit),
                     max_output_bytes=MAX_OUTPUT_BYTES, on_event=on_event,
                     on_log=on_log, on_stderr=on_stderr,
@@ -1304,8 +1314,9 @@ class RadiusJobs(RadiusCache):
             self._retire_serve()
             fingerprint = self.serve_fingerprint()
             worker = await start_serve(
-                self.python, ['-u', nodepath.join(self.root, WORKER_SCRIPT), SERVE_ARGUMENT], cwd=self.root,
-                env={**os.environ, **WORKER_ENV}, kill_after=self.kill_after, spawn=self.spawn,
+                self.python, ['-u', *launch.target(self.root, WORKER_SCRIPT), SERVE_ARGUMENT], cwd=self.root,
+                env=launch.environment(self.root, WORKER_SCRIPT, {**os.environ, **WORKER_ENV}),
+                kill_after=self.kill_after, spawn=self.spawn,
                 on_exit=self._serve_exited)
             worker.fingerprint = fingerprint
             self._serve_workers.add(worker)

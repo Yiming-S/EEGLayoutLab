@@ -42,10 +42,7 @@ DEPENDENCY_PATHS = (
     "src/compact_eeg/workflows/source_reception_v2.py",
     "src/compact_eeg/workflows/source_roi.py",
     "src/compact_eeg/workflows/reception_forward_provider.py",
-    "scripts/source_reception.py",
-    "scripts/source_reception_v2.py",
-    "scripts/run_source_reception_v2.py",
-    "scripts/reception_forward_provider.py",
+    "src/eeglayoutlab/workers/run_source_reception_v2.py",
 )
 
 

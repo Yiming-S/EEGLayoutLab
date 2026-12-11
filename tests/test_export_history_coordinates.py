@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,10 +11,9 @@ import sys
 import numpy as np
 import pytest
 
+from eeglayoutlab.workers import export_history_coordinates as exporter
+
 ROOT = Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location("export_history_coordinates", ROOT / "scripts/export_history_coordinates.py")
-exporter = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(exporter)
 
 
 @pytest.fixture
@@ -75,9 +74,9 @@ def test_corrupt_bank_and_duplicate_coordinate_rows_rejected(bank):
 
 def test_cli_stdout_contract_and_empty_batch(bank):
     root, digest, xyz, _, _ = bank
-    process = subprocess.run([sys.executable, str(ROOT / "scripts/export_history_coordinates.py"),
+    process = subprocess.run([sys.executable, "-m", "eeglayoutlab.workers.export_history_coordinates",
         "--repository-root", str(root), "--bank-sha256", digest, "--indices", json.dumps([list(range(64))])],
-        capture_output=True, text=True, check=False)
+        capture_output=True, text=True, check=False, env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
     assert process.returncode == 0 and process.stderr == ""
     result = json.loads(process.stdout)
     assert set(result) == {"xyz_mm", "bank_sha256"}

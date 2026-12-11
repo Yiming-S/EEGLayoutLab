@@ -28,14 +28,14 @@ import time
 
 import pytest
 
-from eeglayoutlab.jobs import queue, runtime_digest
+from eeglayoutlab.jobs import launch, queue, runtime_digest
 from eeglayoutlab.jobs.runtime import native_python_path
 from eeglayoutlab.jobs.runtime_digest import (DIGEST_SCHEMA, InspectorError, MaxBufferError, RuntimeDigestError,
                                               RuntimeIdentityCache, _valid_watch)
 from eeglayoutlab.jobs.worker import WorkerError
 from eeglayoutlab.schemas import jsjson
 
-from .key_parity_support import needs_node
+from .key_parity_support import NODE_WORKERS, needs_node
 from .runtime_digest_support import (
     Fixture, apply, build, environment, hash_text, mode, observation, parity_cases, python_case, run, run_driver,
     stub_root
@@ -284,8 +284,11 @@ def test_constants_are_nodes():
     (node-host-freeze): schemas, the two inspector scripts, the inspector's environment, its limits and messages."""
     assert runtime_digest.DIGEST_SCHEMA == 'reception-runtime-digest/1'
     assert runtime_digest.WATCH_SCHEMA == 'reception-runtime-watch/1'
-    assert runtime_digest.SNAPSHOT_SCRIPT == 'scripts/inspect_reception_runtime_snapshot.py'
-    assert runtime_digest.LEGACY_SCRIPT == 'scripts/inspect_reception_runtime.py'
+    # The two inspectors are worker modules where the host had scripts (``NODE_WORKERS`` keeps its names).
+    assert runtime_digest.SNAPSHOT_SCRIPT == 'src/eeglayoutlab/workers/inspect_reception_runtime_snapshot.py'
+    assert runtime_digest.LEGACY_SCRIPT == 'src/eeglayoutlab/workers/inspect_reception_runtime.py'
+    assert NODE_WORKERS['inspect_reception_runtime_snapshot'] == 'scripts/inspect_reception_runtime_snapshot.py'
+    assert NODE_WORKERS['inspect_reception_runtime'] == 'scripts/inspect_reception_runtime.py'
     settings = {'PYTHONDONTWRITEBYTECODE': '1', 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1',
                 'MKL_NUM_THREADS': '1', 'VECLIB_MAXIMUM_THREADS': '1'}
     assert settings == runtime_digest.INSPECT_ENV and list(settings) == list(runtime_digest.INSPECT_ENV)
@@ -506,7 +509,8 @@ def test_an_inspector_that_closes_its_outputs_and_runs_on_fails_at_the_timeout(t
             run(asyncio.wait_for(cache(sys.executable, str(tmp_path / 'case/R')), 15))
     finally:
         cache.close()
-    script = f'{tmp_path}/case/R/{runtime_digest.SNAPSHOT_SCRIPT}'
+    script = ' '.join(launch.target(f'{tmp_path}/case/R', runtime_digest.SNAPSHOT_SCRIPT))  # -m <module>
+    assert script == '-m eeglayoutlab.workers.inspect_reception_runtime_snapshot'
     assert (caught.value.message, caught.value.signal, caught.value.killed, caught.value.code) == \
         (f'Command failed: {sys.executable} {script}\nstarted\n', 'SIGTERM', True, None)
     assert time.monotonic() - started < 10

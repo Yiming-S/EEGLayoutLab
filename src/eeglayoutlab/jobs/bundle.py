@@ -9,7 +9,7 @@ record, and a coordinate evaluation is checked again in full (key, result checks
 evaluated coordinates and metrics the record shows). ``describe_search`` reads the saved search history.
 
 For a radius cache whose snapshots lack coordinates, the frozen-bank coordinates come from
-``scripts/export_history_coordinates.py``, run with the compute interpreter (``RuntimeConfig.python``, which the
+``eeglayoutlab.workers.export_history_coordinates``, run with the compute interpreter (``RuntimeConfig.python``, which the
 route passes as Node passes ``queue.python``) as Node's ``execFile`` runs it: arguments converted with ``String``,
 the service's environment plus three thread and bytecode settings, the service's working directory, 10 s and 1 MiB
 of output per stream (counted after UTF-8 decoding, as Node counts). Any failure there only sets the coordinate
@@ -40,7 +40,7 @@ import time
 from typing import Any, Callable, Mapping, Optional, Sequence
 
 from ..schemas import jsjson
-from . import nodefs, nodepath
+from . import launch, nodefs, nodepath
 from .design_result import normalize_design_request, validate_design_result
 from .fingerprint import _EXECVP_SKIP
 from .identity import UNDEFINED, JSTypeError, _js_string, _same, js_truthy, request_key, to_number
@@ -52,7 +52,7 @@ __all__ = ['BUNDLE_SCHEMA', 'HISTORY_SCRIPT', 'HISTORY_TIMEOUT_SECONDS', 'HISTOR
            'deep_strict_equal', 'to_number']
 
 BUNDLE_SCHEMA = 'eeg-reproducibility-bundle/1'
-HISTORY_SCRIPT = 'scripts/export_history_coordinates.py'
+HISTORY_SCRIPT = launch.worker('export_history_coordinates')
 RADIUS_POINTER = 'results/v2/current_single_head_optimization.json'
 HISTORY_TIMEOUT_SECONDS = 10.0
 HISTORY_MAX_BUFFER = 1024 * 1024
@@ -80,8 +80,8 @@ HISTORY_NOTE = '原前向库坐标未载入；原始点位索引仍保留在实�
 COORDINATE_REPRODUCTION = '固定坐标评价的原始输入、实际评价坐标与保存指标归档；不包含布局搜索历史。运行需要对应代码版本、头模和前向矩阵。'
 REPRODUCTION = '原始输入与轨迹归档；运行需要对应代码版本、头模和前向矩阵。'
 SNAPSHOT_LABELS = ('初始化', '优化后')
-ENTRYPOINTS = {'cache': 'scripts/run_local_radius_compute.py', 'strict_area': 'scripts/run_area_budget_study.py',
-               'design_evaluation': 'scripts/design_evaluation.py'}
+ENTRYPOINTS = {'cache': launch.worker('run_local_radius_compute'), 'strict_area': 'scripts/run_area_budget_study.py',
+               'design_evaluation': launch.worker('design_evaluation')}
 OTHER_ENTRYPOINT = 'see original_record provenance and run manifest'
 
 
@@ -378,14 +378,15 @@ def _history_coordinates(root: Any, record: Any, search: dict, snapshots: list, 
     """The ``try`` block of ``experimentBundle``: frozen-bank coordinates of the two snapshots."""
     indices = [_get(s, 'candidate_bank_indices') for s in (search['initial'], search['final'])]
     stdout = execute(python, [
-        nodepath.resolve(root, HISTORY_SCRIPT),
+        *launch.target(root, HISTORY_SCRIPT, nodepath.resolve),
         '--repository-root',
         root,
         '--bank-sha256',
         _get(_get(record, 'provenance'), 'bank_sha256'),
         '--indices',
         jsjson.stringify(_items(indices)),
-    ], timeout=HISTORY_TIMEOUT_SECONDS, max_buffer=HISTORY_MAX_BUFFER, env={**os.environ, **HISTORY_ENV})
+    ], timeout=HISTORY_TIMEOUT_SECONDS, max_buffer=HISTORY_MAX_BUFFER,
+        env=launch.environment(root, HISTORY_SCRIPT, {**os.environ, **HISTORY_ENV}))
     coordinates = jsjson.parse(stdout)
     for i, s in enumerate(snapshots):
         if s is not None:

@@ -21,7 +21,9 @@ import subprocess
 import sys
 from typing import Any, Callable, Optional
 
-from eeglayoutlab.jobs import records
+import worker_files
+
+from eeglayoutlab.jobs import launch, records, runtime_digest
 from eeglayoutlab.jobs.runtime_digest import DIGEST_SCHEMA, INSPECT_ENV, RuntimeIdentityCache
 from eeglayoutlab.schemas import jsjson
 
@@ -167,8 +169,11 @@ sys.exit(mode.get('exit', 0))
 
 MODE = {'hash': ['stub/numerical.txt'], 'env': ['CHOICE', 'PYTHONPATH'],
         'watch': [['stub/numerical.txt', True], ['stub', True]]}
+# The two inspectors where the Node host has them: the paths of the parity cases, which run under its rules.
 SNAPSHOT = 'R/scripts/inspect_reception_runtime_snapshot.py'
 LEGACY = 'R/scripts/inspect_reception_runtime.py'
+_ROOT_FROM_SCRIPT = "root = os.path.dirname(os.path.dirname(sys.argv[0]))\n"
+assert STUB.count(_ROOT_FROM_SCRIPT) == 1
 
 
 def mode(**changes: Any) -> list:
@@ -178,10 +183,12 @@ def mode(**changes: Any) -> list:
 
 
 def stub_root(case: Path) -> None:
-    """``<case>/R``: both inspector scripts (the stub), ``stub/mode.json`` (``MODE``) and ``stub/numerical.txt``."""
-    for name in (SNAPSHOT, LEGACY):
-        (case / name).parent.mkdir(parents=True, exist_ok=True)
-        (case / name).write_text(STUB, encoding='utf-8')
+    """``<case>/R``: both inspectors (the stub) where the rules in force have them, ``stub/mode.json`` (``MODE``)
+    and ``stub/numerical.txt``. Under the Node host's rules they are the scripts ``SNAPSHOT`` and ``LEGACY``, which
+    find R from their own place; as worker modules they take the working directory, which is R."""
+    for script in (runtime_digest.SNAPSHOT_SCRIPT, runtime_digest.LEGACY_SCRIPT):
+        module = launch.module(script) is not None
+        worker_files.plant(case / 'R', script, STUB.replace(_ROOT_FROM_SCRIPT, "root = os.getcwd()\n") if module else STUB)
     (case / 'R/stub').mkdir()
     (case / 'R/stub/numerical.txt').write_text('version1', encoding='utf-8')
     apply(case, mode(), sys.executable)

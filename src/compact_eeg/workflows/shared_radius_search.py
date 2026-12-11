@@ -21,7 +21,7 @@ from .radius_search import LocalRadiusComputer
 
 
 SCHEMA = "shared-radius-search/1"
-SHARED_CODE_FILES = ("src/compact_eeg/workflows/shared_radius_search.py", "scripts/run_shared_radius_compute.py")
+SHARED_CODE_FILES = ("src/compact_eeg/workflows/shared_radius_search.py", "src/eeglayoutlab/workers/run_shared_radius_compute.py")
 
 
 def split_request(raw):

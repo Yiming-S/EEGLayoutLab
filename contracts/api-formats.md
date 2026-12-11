@@ -119,7 +119,7 @@ Builds a head package and scalp-node table from user T1 (optional T2) MRI inside
 
 **Upload rules:** `application/octet-stream` with `Content-Length <= 1 GiB` (≤ 2 GiB decompressed), 3D NIfTI-1/2 (`.nii` / `.nii.gz`), 64–1024 voxels/axis, `0.3–2.0 mm` voxels, ≥ 100 mm span, mm units.
 **Build:** One build at a time per computer (lock in user data dir). Stages: `check`, `charm`, `package`, `table` (`--jobs 3 --block-size 16 --method source-reciprocity`, `step: "source_solves"` over 4,352 sources), `verify` (weights `.01, .82, .07, .09, .01`). Max 20 heads per workspace.
-**Evaluation:** Standard `evaluate` with `head_id: "personal-…"`, executed via `scripts/personal_head_evaluation.py --head-root P`; workspace paths in logs/stderr are rewritten to `workspace:`.
+**Evaluation:** Standard `evaluate` with `head_id: "personal-…"`, executed via the worker module `eeglayoutlab.workers.personal_head_evaluation --head-root P`; workspace paths in logs/stderr are rewritten to `workspace:`.
 
 ## Shared library visibility (legacy Node host)
 

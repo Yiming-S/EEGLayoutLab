@@ -45,8 +45,6 @@ def _make_fake_python(tmp_path: Path) -> Path:
 def _synthetic_cli_root(root: Path) -> Path:
     (root / 'configs').mkdir(parents=True, exist_ok=True)
     (root / 'src/compact_eeg').mkdir(parents=True, exist_ok=True)
-    (root / 'scripts').mkdir(parents=True, exist_ok=True)
-    (root / 'scripts/eeg_data.py').write_text('# stub worker path\n', encoding='utf-8')
     return root
 
 
@@ -654,7 +652,7 @@ def test_eeg_summary_and_prior_commands_match_node_on_fake_worker_and_real_edf(t
         assert p_p.stdout == n_p.stdout
         assert p_prior_out.read_bytes() == n_prior_out.read_bytes()
 
-    # 4. Real scripts/eeg_data.py run on a synthetic 30-second EDF file (byte-equal summary JSON!)
+    # 4. The real eeg_data worker run on a synthetic 30-second EDF file (byte-equal summary JSON!)
     from tests.test_eeg_recording import LABELS, signals, write_edf
     real_edf = tmp_path / 'real_synth.edf'
     write_edf(real_edf, LABELS, signals(seconds=30, seed=11))

@@ -37,7 +37,9 @@ NODE_COMPARISONS = {
     "service/test_catalogs.py": ("test_catalog_parity", "test_validate_editor_result_parity",
                                  "test_catalog_parity_covers_each_outcome"),
     "service/test_bundle.py": ("test_library_bundle_parity", "test_record_bundle_parity", "test_describe_search_parity",
-                               "test_parity_covers_each_source_and_export_outcome"),
+                               "test_parity_covers_each_source_and_export_outcome",
+                               "test_negative_zero_sources_bundle_as_in_node"),
+    "service/test_health.py": ("test_health_matches_node_byte_for_byte_except_the_token",),
     "service/test_design.py": ("test_run_path_writes_the_bytes_and_reports_the_states_of_node",
                                "test_the_parity_cases_reach_every_outcome_of_the_run_path"),
     "service/test_source.py": ("test_run_path_writes_the_bytes_and_reports_the_states_of_node",
@@ -58,6 +60,8 @@ NODE_COMPARISONS = {
         "test_the_editor_steps_reach_every_outcome_of_an_edit",
         "test_the_reception_steps_reach_every_outcome_of_a_reception",
     ),
+    # The recorded cases have the two inspectors as scripts of a root's ``scripts``.
+    "service/test_runtime_digest.py": ("test_stub_inspectors_match_node", "test_parity_cases_reach_their_branches"),
     "service/test_project_routes.py": ("test_the_project_steps_run_on_the_service",),
     "service/test_study_routes.py": ("test_the_study_steps_run_on_the_service",),
     # The identities of before plan 0005 slices 14 and 15, on trees of before batch 3.

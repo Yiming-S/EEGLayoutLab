@@ -11,9 +11,9 @@ from unittest.mock import patch
 import numpy as np
 from numpy.testing import assert_array_equal, assert_allclose
 
+from compact_eeg.workflows import source_reception_v2 as sr
+
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "scripts"))
-import source_reception_v2 as sr
 
 roi = sr.source_roi
 

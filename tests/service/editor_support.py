@@ -13,7 +13,7 @@ carries (``parent_digests``: the editor's own digest, ``jobs.editor.parent_layou
 ``key_parity_support.frozen_node_rules``).
 
 The requests and results are check-electrode-editor.mjs's (``prepare``, ``evaluate``, ``prepare_result``,
-``evaluate_result``). ``FAKE_WORKER`` stands in for ``scripts/electrode_editor.py``: it reads ``{request, parent}``
+``evaluate_result``). ``FAKE_WORKER`` stands in for the editor's worker: it reads ``{request, parent}``
 and answers with a result the validator accepts, or, as ``R/editor-mode.txt`` says, fails, holds or echoes another
 request. A parent of 8 to 63 points (plan 0005 slice 7, ``k_parents``) prepares with one original index per point
 and its whole record as the echo, as the worker gives it.
@@ -36,13 +36,15 @@ from typing import Any, Callable, Optional
 
 from eeglayoutlab.jobs import editor as editor_module
 from eeglayoutlab.jobs.design import MAX_OUTPUT_BYTES, WORKER_ENV
-from eeglayoutlab.jobs.editor import WORKER_SCRIPT, EditorJobs
+from eeglayoutlab.jobs import editor as editor_jobs, radius as radius_jobs
+from eeglayoutlab.jobs.editor import EditorJobs
 from eeglayoutlab.jobs.identity import EDITOR_WORKFLOW
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER
 from eeglayoutlab.jobs.library import Library, _id_for
 from eeglayoutlab.jobs.radius import RadiusCache
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
+from worker_files import plant
 
 from .design_support import (
     CLOCK, SETTLE, TIMEOUT_CASE_MS, _message, _progress_lines, _round, _stderr_chunks, odd_result_line, result_line,
@@ -60,7 +62,6 @@ ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/editor_run.mjs'
 EDITOR_JOBS = 'results/v2/electrode_editor_jobs'
 EDITOR_CODE = EDITOR_WORKFLOW[0]
-RADIUS_WORKER = 'scripts/run_local_radius_compute.py'
 REPORT = 'results/v2/campaigns/area/current.json'
 # The current report's times, a whole second: Node gives a file's times back in milliseconds (the tamper step), so
 # both hosts restore them exactly and the library's memo keeps the report.
@@ -169,9 +170,9 @@ def editor_root(directory: Path, *, editor: Optional[str] = None, **options: Any
     assert editor in (None, 'no_geometry', 'other_admission', 'no_script', 'no_code', 'code_dir', 'no_library')
     root = design_root(directory, **options)
     tree = Path(os.path.realpath(root))
-    write(tree, RADIUS_WORKER, 'radius worker')
+    write(tree, radius_jobs.WORKER_SCRIPT, 'radius worker')
     write(tree, 'configs/single_head_optimization.json', '{"restarts":2}')
-    write(tree, WORKER_SCRIPT, 'editor worker')
+    write(tree, editor_jobs.WORKER_SCRIPT, 'editor worker')
     write(tree, EDITOR_CODE, 'editor code')
     ids = {**_parents(tree, geometry=editor != 'no_geometry'), 'missing': MISSING}
     assert set(ids) == set(EDITOR_PARENTS)
@@ -181,7 +182,7 @@ def editor_root(directory: Path, *, editor: Optional[str] = None, **options: Any
         write(tree, ADMISSION_POINTER, admission)
         write(tree, admission['path'], 'another mask')
     elif editor == 'no_script':
-        (tree / WORKER_SCRIPT).unlink()
+        (tree / editor_jobs.WORKER_SCRIPT).unlink()
     elif editor == 'no_code':
         (tree / EDITOR_CODE).unlink()
     elif editor == 'code_dir':
@@ -309,9 +310,9 @@ print(json.dumps({'type': 'result', 'result': result}, ensure_ascii=False), flus
 
 
 def worker_root(directory: Path, **options: Any) -> dict:
-    """An editor root whose ``scripts/electrode_editor.py`` is ``FAKE_WORKER``."""
+    """An editor root whose worker (``jobs.editor.WORKER_SCRIPT``) is ``FAKE_WORKER``."""
     built = editor_root(directory, **options)
-    Path(built['tree'], WORKER_SCRIPT).write_text(FAKE_WORKER, encoding='utf-8')
+    plant(built['tree'], editor_jobs.WORKER_SCRIPT, FAKE_WORKER)
     return built
 
 
@@ -416,7 +417,7 @@ def parity_cases(base: Path, parents: dict) -> list[dict]:
         ['submit', p], ['view'], ['jobs'], ['lookup', p], ['lookup', strict], ['lookup', e], ['lookup', {}],
         ['lookup', {**p, 'seed': 2026}], ['submit', {**p, 'parent_id': 'C' * 64}], ['jobs'],
         ['restart', {}], ['lookup', p], ['submit', p], ['jobs'],
-        ['restart', {'throw': 'expected new calculation'}], ['change', WORKER_SCRIPT, 'changed editor'],
+        ['restart', {'throw': 'expected new calculation'}], ['change', editor_jobs.WORKER_SCRIPT, 'changed editor'],
         ['lookup', p], ['submit', p], ['settle'], ['view'],
     ])
     # The canonical request: slot members in another order and numbers written as floats give the same key.
@@ -471,7 +472,7 @@ def parity_cases(base: Path, parents: dict) -> list[dict]:
                                        '"finished_at":"2026-11-01T08:00:00.000Z"')
     assert rewritten != texts['cache']
     case('identity-changed', [
-        ['submit', p], ['change', WORKER_SCRIPT, 'changed editor'], result_line(done), ['close', 0, None],
+        ['submit', p], ['change', editor_jobs.WORKER_SCRIPT, 'changed editor'], result_line(done), ['close', 0, None],
         ['view'], ['settle'], ['view'],
         ['submit', p], ['change', EDITOR_CODE, 'changed code'], result_line(done), ['close', 0, None], ['settle'],
         ['view'],

@@ -74,8 +74,8 @@ Four complete examples with expected scores live in [`examples/`](../examples/RE
 Workers can also be invoked directly on stdin JSON (emitting JSON-line progress, result, or error events):
 
 ```bash
-.runtime/simnibs-4.6.0/bin/python scripts/design_evaluation.py < request.json
-.runtime/simnibs-4.6.0/bin/python scripts/run_local_radius_compute.py < search.json
+PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.design_evaluation < request.json
+PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.run_local_radius_compute < search.json
 ```
 
-Direct invocation bypasses HTTP normalization, result validation, and identity recording. Both radius workers (`run_local_radius_compute.py` and `run_head_radius_compute.py`) strip an optional top-level `time_limit_seconds` (`30–900`, default `135`) before validating the request. Use `eeglayoutlab` whenever results must match the web service.
+The workers are modules of `eeglayoutlab.workers`; run them from the scientific root with its `src` on the import path, as the service does. Direct invocation bypasses HTTP normalization, result validation, and identity recording. Both radius workers (`run_local_radius_compute` and `run_head_radius_compute`) strip an optional top-level `time_limit_seconds` (`30–900`, default `135`) before validating the request. Use `eeglayoutlab` whenever results must match the web service.

@@ -596,8 +596,8 @@ def test_a_subclass_overrides_the_request_result_context_input_view_and_records(
 
 
 def test_a_real_worker_process_completes_fails_and_stops_through_the_transport(tmp_path):
-    """The worker as Node runs it, ``python -u R/scripts/design_evaluation.py`` in R with the canonical request on
-    stdin, on a design root with the real scientific context: a completed evaluation and a perturbation with their
+    """The worker as the service runs it, ``python -u -m eeglayoutlab.workers.design_evaluation`` in R (a stand-in
+    module of the root here) with the canonical request on stdin, on a design root with the real scientific context: a completed evaluation and a perturbation with their
     records, a worker error, a stale result and a cancelled worker; no process group outlives its job."""
     root = worker_root(tmp_path)
 

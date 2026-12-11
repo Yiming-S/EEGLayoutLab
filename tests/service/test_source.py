@@ -30,7 +30,7 @@ from eeglayoutlab.jobs.design import DesignJobError  # noqa: E402
 from eeglayoutlab.jobs.identity import JSTypeError  # noqa: E402
 from eeglayoutlab.jobs.radius import RadiusJobError  # noqa: E402
 from eeglayoutlab.jobs.reception import (  # noqa: E402
-    ATLAS_CODE, JOB_LIMIT, V1_CODE, V2_CODE, ReceptionError, ReceptionJobs, ReceptionResultError, _hash,
+    ATLAS_CODE, JOB_LIMIT, V1_CODE, V1_SCRIPT, V2_CODE, V2_SCRIPT, ReceptionError, ReceptionJobs, ReceptionResultError, _hash,
     validate_reception_result, validate_source_result,
 )
 from eeglayoutlab.jobs.runtime_digest import InspectorError  # noqa: E402
@@ -632,7 +632,8 @@ def test_the_v2_worker_runs_under_the_native_interpreter_with_one_thread_and_at_
             await source.submit(REQ)
             v1 = f.children[0]
             assert (v1.executable, v1.options['env']['VECLIB_MAXIMUM_THREADS']) == ('/compute/python', '2')
-            assert v1.args[:2] == ['-u', f'{tmp_path}/scripts/run_source_reception.py']
+            assert v1.args[:3] == ['-u', '-m', 'eeglayoutlab.workers.run_source_reception']
+            assert v1.options['env']['PYTHONPATH'].split(os.pathsep)[0] == f'{tmp_path}/src'
             assert source.active.worker._timer.when() <= loop.time() + 3.0
             source.cancel(source.active.id)
             v1.close(None, 'SIGTERM')
@@ -641,7 +642,7 @@ def test_the_v2_worker_runs_under_the_native_interpreter_with_one_thread_and_at_
             await source.submit(V2)
             v2 = f.children[1]
             assert (v2.executable, v2.options['env']['OMP_NUM_THREADS']) == ('python3', '1')
-            assert v2.args == ['-u', f'{tmp_path}/scripts/run_source_reception_v2.py', '--repository-root',
+            assert v2.args == ['-u', '-m', 'eeglayoutlab.workers.run_source_reception_v2', '--repository-root',
                                str(tmp_path), '--request', f'{source.active.batch}/request.json', '--output',
                                f'{source.active.batch}/result.json']
             assert v2.options['stdio'] == ['ignore', 'pipe', 'pipe']
@@ -767,9 +768,9 @@ def test_the_workers_get_a_variable_that_is_not_utf8_as_node_and_the_inspector_p
     (test_runtime_digest.py); ``os.environ`` would pass the raw byte on. Real children print what they got."""
     monkeypatch.setitem(os.environb, b'EEG_RAW', b'a\xffb')
     root = worker_root(tmp_path / 'root')
-    for name in ('run_source_reception.py', 'run_source_reception_v2.py'):
-        (root / 'scripts' / name).write_text("import os, sys\nsys.stderr.write(os.environb[b'EEG_RAW'].hex())\n"
-                                             "sys.exit(1)\n", encoding='utf-8')
+    for script in (V1_SCRIPT, V2_SCRIPT):
+        (root / script).write_text("import os, sys\nsys.stderr.write(os.environb[b'EEG_RAW'].hex())\n"
+                                   "sys.exit(1)\n", encoding='utf-8')
 
     async def scenario():
         f = Fixture(root, spawn=None, timeout_ms=60000)
@@ -822,16 +823,23 @@ def test_a_step_that_fails_while_a_fake_job_runs_fails_the_test_instead_of_hangi
     assert 'the radius run did not settle' in fails(run_case({**item, 'steps': [['submit', a], ['settle']]}))
 
 
-def test_the_code_identity_files_are_nodes():
-    """The files Node names beside the workflow lists (source-reception-server.mjs:66, reception-v2-support.mjs:155):
-    the atlas files enter v2's code identity of a ``region_definition`` request only, the inspector every v2 one
+def test_the_code_identity_files_are_the_worker_modules_in_nodes_order():
+    """The files beside the workflow lists (Node's: source-reception-server.mjs:66, reception-v2-support.mjs:155):
+    the worker modules where Node named the worker scripts, in its order, without the three scripts that only
+    passed an import on (``key_parity_support.NODE_V1_CODE`` and ``NODE_V2_CODE`` are Node's own lists). The atlas
+    files enter v2's code identity of a ``region_definition`` request only, the inspector every v2 one
     (test_key_parity.py checks both on Node's contexts)."""
-    assert V1_CODE == ('scripts/source_reception.py', 'scripts/run_source_reception.py')
-    assert V2_CODE == (*V1_CODE, 'scripts/source_reception_v2.py', 'scripts/run_source_reception_v2.py',
-                       'scripts/reception_forward_provider.py', 'scripts/inspect_reception_runtime.py')
+    from .key_parity_support import NODE_V1_CODE, NODE_V2_CODE
+
+    workers = 'src/eeglayoutlab/workers/'
+    assert V1_CODE == (workers + 'run_source_reception.py',) == (V1_SCRIPT,)
+    assert V2_CODE == (*V1_CODE, workers + 'run_source_reception_v2.py', workers + 'inspect_reception_runtime.py')
+    gone = {'scripts/source_reception.py', 'scripts/source_reception_v2.py', 'scripts/reception_forward_provider.py'}
+    for ours, nodes in ((V1_CODE, NODE_V1_CODE), (V2_CODE, NODE_V2_CODE)):
+        assert [path.rsplit('/', 1)[1] for path in ours] == [path.rsplit('/', 1)[1] for path in nodes if path not in gone]
     assert ATLAS_CODE == ('src/compact_eeg/workflows/source_roi.py', 'webapp/public/models/ernie/source-roi.json',
                           'webapp/public/models/ernie/source-roi-definition.json')
-    assert 'scripts/inspect_reception_runtime.py' in V2_CODE and REGION_DEFINITION == 'dk40-six-roi-v1'
+    assert workers + 'inspect_reception_runtime.py' in V2_CODE and REGION_DEFINITION == 'dk40-six-roi-v1'
 
 
 # --- Parity with Node's run path -------------------------------------------------------------------------------------

@@ -1,0 +1,357 @@
+"""The workers are modules of ``eeglayoutlab.workers`` and are started as such (phase 4 plan, slice 3).
+
+- ``jobs.launch`` turns a worker's root-relative file into ``-m <module>`` with ``R/src`` first on the import path,
+  and any other file into a script path with the environment unchanged.
+- Each worker sets its thread variables, with the values the scripts had, and ``sys.dont_write_bytecode`` before it
+  imports anything that is not the standard library.
+- A worker imports nothing of ``eeglayoutlab`` but its own package: the compute interpreter has neither the service
+  nor its dependencies.
+- Started as the service starts it, a worker module answers on its protocol, and its scientific root is the tree
+  that holds the ``compact_eeg`` it imported, also when that root's ``src`` is a link.
+- The start does not depend on the working directory, which is off the import path, and writes no bytecode.
+- The scripts are gone; the names the service starts and hashes are the modules' files.
+"""
+from __future__ import annotations
+
+import ast
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from eeglayoutlab.jobs import bundle, design, editor, head_search, identity, launch, radius, reception, runtime_digest
+from eeglayoutlab.cli import run as cli_run
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKERS = ROOT / 'src/eeglayoutlab/workers'
+THREADS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS')
+RADIUS_THREADS = (*THREADS, 'NUMEXPR_NUM_THREADS')
+# worker: (the variables it sets, their value, whether a value already there stays). The values of the scripts
+# they were; the two inspectors and the history export set none (the service's environment gives theirs).
+SETTINGS = {
+    'design_evaluation': (THREADS, '1', False),
+    'personal_head_evaluation': (THREADS, '1', False),
+    'electrode_editor': (THREADS, '1', False),
+    'run_local_radius_compute': (RADIUS_THREADS, '2', False),
+    'run_head_radius_compute': (RADIUS_THREADS, '2', False),
+    'run_shared_radius_compute': (RADIUS_THREADS, '2', False),
+    'run_source_reception': (RADIUS_THREADS, '2', False),
+    'run_source_reception_v2': (RADIUS_THREADS, '1', False),
+    'eeg_data': (THREADS, '1', True),
+    'export_history_coordinates': ((), None, False),
+    'inspect_reception_runtime': ((), None, False),
+    'inspect_reception_runtime_snapshot': ((), None, False),
+}
+# Not started: the snapshot inspector's observations.
+HELPERS = {'runtime_identity_watch'}
+NUMERICAL = pytest.mark.skipif(any(importlib.util.find_spec(name) is None for name in ('numpy', 'scipy', 'threadpoolctl')),
+                               reason='the workers import numpy, SciPy and threadpoolctl')
+
+
+def test_the_package_holds_the_workers_and_the_scripts_are_gone():
+    modules = {path.stem for path in WORKERS.glob('*.py')} - {'__init__'}
+    assert modules == set(SETTINGS) | HELPERS
+    for name in (*modules, 'reception_forward_provider', 'source_reception', 'source_reception_v2'):
+        assert not (ROOT / 'scripts' / f'{name}.py').exists(), name
+
+
+def test_a_file_under_src_is_started_as_its_module_and_any_other_as_a_script():
+    script = launch.worker('design_evaluation')
+    assert script == 'src/eeglayoutlab/workers/design_evaluation.py' and (ROOT / script).is_file()
+    assert launch.module(script) == 'eeglayoutlab.workers.design_evaluation'
+    assert launch.target('/r', script) == ['-m', 'eeglayoutlab.workers.design_evaluation']
+    assert launch.MODULE_ENV == {'PYTHONSAFEPATH': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
+    assert launch.environment('/r', script, {'A': 'b'}) == {'A': 'b', 'PYTHONPATH': '/r/src', **launch.MODULE_ENV}
+    # R/src comes first: the worker that runs is the root's, before anything an inherited path names.
+    assert launch.environment('/r', script, {'PYTHONPATH': '/x'})['PYTHONPATH'] == os.pathsep.join(['/r/src', '/x'])
+    assert launch.environment('/r/sub/..', script, {})['PYTHONPATH'] == '/r/src'
+    # The two settings hold whatever the service's own environment says.
+    assert launch.environment('/r', script, {'PYTHONSAFEPATH': '', 'PYTHONDONTWRITEBYTECODE': ''})['PYTHONSAFEPATH'] == '1'
+    given = {'A': 'b'}
+    assert launch.environment('/r', script, given) is not given and given == {'A': 'b'}
+    # A script: its path under the root, by the caller's own join, and the environment as it is.
+    for other in ('scripts/design_evaluation.py', 'tools/worker.py', 'src/notes.txt', 'srcs/a.py'):
+        assert launch.module(other) is None
+        assert launch.target('/r', other) == [f'/r/{other}']
+        assert launch.environment('/r', other, {'A': 'b', 'PYTHONPATH': '/x'}) == {'A': 'b', 'PYTHONPATH': '/x'}
+    assert launch.target('/r/./', 'scripts/a.py', lambda root, script: f'<{root}|{script}>') == ['</r/./|scripts/a.py>']
+
+
+def test_the_service_names_the_modules_files_where_it_starts_and_hashes_a_worker():
+    named = {
+        'design_evaluation': [design.WORKER_SCRIPT, design.DesignJobs.script_name, bundle.ENTRYPOINTS['design_evaluation']],
+        'personal_head_evaluation': [design.PERSONAL_WORKER_SCRIPT, identity.PERSONAL_HEAD_WORKFLOW[-1]],
+        'electrode_editor': [editor.WORKER_SCRIPT, editor.EditorJobs.script_name],
+        'run_local_radius_compute': [radius.WORKER_SCRIPT, radius.CODE_FILES[0], bundle.ENTRYPOINTS['cache']],
+        'run_head_radius_compute': [radius.HEAD_WORKER_SCRIPT],
+        'run_shared_radius_compute': [head_search.SHARED_WORKER_SCRIPT, head_search.SHARED_WORKFLOW[-1]],
+        'run_source_reception': [reception.V1_SCRIPT, reception.V1_CODE[0], reception.V2_CODE[0]],
+        'run_source_reception_v2': [reception.V2_SCRIPT, reception.V2_CODE[1]],
+        'inspect_reception_runtime': [runtime_digest.LEGACY_SCRIPT, reception.V2_CODE[2]],
+        'inspect_reception_runtime_snapshot': [runtime_digest.SNAPSHOT_SCRIPT],
+        'export_history_coordinates': [bundle.HISTORY_SCRIPT],
+        'eeg_data': [cli_run.EEG_DATA_WORKER_SCRIPT],
+    }
+    assert set(named) == set(SETTINGS)
+    for name, values in named.items():
+        assert set(values) == {f'src/eeglayoutlab/workers/{name}.py'}, name
+    assert launch.worker('design_evaluation') in identity.DESIGN_CODE_FILES
+    assert launch.worker('run_head_radius_compute') in identity.HEAD_SEARCH_WORKFLOW
+    # No list of hashed files names a script that left; the one script still hashed is a file of scripts/.
+    lists = (identity.DESIGN_WORKFLOW, identity.DESIGN_CODE_FILES, identity.RECEPTION_WORKFLOW,
+             identity.RECEPTION_V2_WORKFLOW, identity.EDITOR_WORKFLOW, identity.PERSONAL_HEAD_WORKFLOW,
+             identity.HEAD_SEARCH_WORKFLOW, identity.PERSONAL_HEAD_SEARCH_WORKFLOW, identity.RADIUS_WORKER_CODE,
+             identity.RADIUS_PRIOR_CODE, radius.CODE_FILES, reception.V1_CODE, reception.V2_CODE,
+             head_search.SHARED_WORKFLOW)
+    scripts = {path for files in lists for path in files if path.startswith('scripts/')}
+    assert scripts == {'scripts/inspect_ernie_cortical_forward.py'}
+    for path in {path for files in lists for path in files if path.endswith('.py')}:
+        assert (ROOT / path).is_file(), path
+
+
+def _statements(name: str) -> list[ast.stmt]:
+    return ast.parse((WORKERS / f'{name}.py').read_text(encoding='utf-8')).body
+
+
+def _imported(node: ast.stmt) -> list[str]:
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    if isinstance(node, ast.ImportFrom):
+        return [node.module or '']
+    return []
+
+
+@pytest.mark.parametrize('name', sorted(SETTINGS))
+def test_a_worker_sets_its_threads_before_it_imports_anything_numerical(name):
+    names, value, keeps = SETTINGS[name]
+    body = _statements(name)
+    foreign = [index for index, node in enumerate(body)
+               if any(module.split('.')[0] not in sys.stdlib_module_names for module in _imported(node))]
+    loops = [(index, node) for index, node in enumerate(body) if isinstance(node, ast.For)
+             and isinstance(node.iter, ast.Tuple) and all(isinstance(item, ast.Constant) for item in node.iter.elts)]
+    flags = [index for index, node in enumerate(body) if isinstance(node, ast.Assign)
+             and ast.unparse(node.targets[0]) == 'sys.dont_write_bytecode' and ast.unparse(node.value) == 'True']
+    if not names:
+        assert not loops
+        return
+    assert len(loops) == 1 and len(flags) == 1, name
+    index, loop = loops[0]
+    assert tuple(item.value for item in loop.iter.elts) == names
+    variable = loop.target.id
+    wanted = (f"os.environ.setdefault({variable}, '{value}')" if keeps else f"os.environ[{variable}] = '{value}'")
+    assert [ast.unparse(node) for node in loop.body] == [wanted]
+    assert foreign and index < flags[0] < min(foreign), name
+
+
+@pytest.mark.parametrize('name', sorted(SETTINGS) + sorted(HELPERS))
+def test_a_worker_imports_nothing_of_the_service(name):
+    for node in ast.walk(ast.parse((WORKERS / f'{name}.py').read_text(encoding='utf-8'))):
+        for module in _imported(node):
+            assert not (isinstance(node, ast.ImportFrom) and node.level), f'{name}: a relative import'
+            if module.split('.')[0] == 'eeglayoutlab':
+                assert module.startswith('eeglayoutlab.workers'), f'{name} imports {module}'
+    package = ast.parse((WORKERS / '__init__.py').read_text(encoding='utf-8'))
+    assert [type(node) for node in package.body] == [ast.Expr], 'the package itself runs nothing'
+    assert ast.parse((ROOT / 'src/eeglayoutlab/__init__.py').read_text(encoding='utf-8')).body \
+        and not any(_imported(node) for node in ast.parse((ROOT / 'src/eeglayoutlab/__init__.py').read_text()).body)
+
+
+def _start(script: str, *arguments: str, stdin: str = '', cwd: Path = ROOT, **env: str) -> subprocess.CompletedProcess:
+    """The worker ``script`` as the service starts it on this checkout, with this interpreter."""
+    environment = {key: value for key, value in os.environ.items()
+                   if key not in (*RADIUS_THREADS, 'PYTHONPATH', 'PYTHONDONTWRITEBYTECODE')}
+    return subprocess.run([sys.executable, '-u', *launch.target(str(ROOT), script), *arguments], input=stdin,
+                          capture_output=True, text=True, timeout=120, cwd=cwd,
+                          env=launch.environment(str(ROOT), script, {**environment, **env}))
+
+
+PROBE = ('import json, os, sys, importlib; module = importlib.import_module(sys.argv[1]); '
+         'import eeglayoutlab, compact_eeg; '
+         'print(json.dumps({"threads": {name: os.environ.get(name) for name in sys.argv[2:]}, '
+         '"bytecode": sys.dont_write_bytecode, "root": str(getattr(module, "ROOT", "")), '
+         '"service": sorted(name for name in sys.modules if name.split(".")[0] == "eeglayoutlab"), '
+         '"package": eeglayoutlab.__file__, "science": compact_eeg.__file__}))')
+
+
+@NUMERICAL
+@pytest.mark.parametrize('name', sorted(set(SETTINGS) - {'export_history_coordinates'}))
+def test_importing_a_worker_in_a_fresh_process_sets_what_the_script_set(name, tmp_path):
+    names, value, keeps = SETTINGS[name]
+    module = f'eeglayoutlab.workers.{name}'
+    environment = {key: item for key, item in os.environ.items()
+                   if key not in (*RADIUS_THREADS, 'PYTHONPATH', 'PYTHONDONTWRITEBYTECODE')}
+    environment = launch.environment(str(ROOT), launch.worker(name), {**environment, 'OMP_NUM_THREADS': '7'})
+    done = subprocess.run([sys.executable, '-c', PROBE, module, *RADIUS_THREADS], capture_output=True, text=True,
+                          timeout=120, cwd=tmp_path, env=environment)
+    assert done.returncode == 0, done.stderr[-2000:]
+    seen = json.loads(done.stdout)
+    wanted = {variable: None for variable in RADIUS_THREADS}
+    wanted['OMP_NUM_THREADS'] = '7'
+    for variable in names:
+        wanted[variable] = '7' if keeps and variable == 'OMP_NUM_THREADS' else value
+    if name in ('inspect_reception_runtime', 'inspect_reception_runtime_snapshot'):
+        del seen['threads'], wanted  # the provider they import is not a worker; slice 4 takes its settings away
+    else:
+        assert seen.pop('threads') == wanted
+        assert seen['bytecode'] is True
+    # The worker ran from this checkout's source, loaded nothing of the service, and its root is the tree of the
+    # compact_eeg it imported, whatever the working directory.
+    assert seen['package'] == str(ROOT / 'src/eeglayoutlab/__init__.py')
+    assert seen['science'] == str(ROOT / 'src/compact_eeg/__init__.py')
+    assert set(seen['service']) <= {'eeglayoutlab', 'eeglayoutlab.workers', module,
+                                    'eeglayoutlab.workers.runtime_identity_watch'}
+    if name in ('run_local_radius_compute', 'run_head_radius_compute', 'run_shared_radius_compute', 'eeg_data'):
+        assert seen['root'] == str(ROOT)
+    else:
+        assert seen['root'] == ''
+
+
+@NUMERICAL
+@pytest.mark.parametrize('name,arguments,status,code', [
+    ('run_local_radius_compute', (), 2, 'invalid_request'),
+    ('run_head_radius_compute', (), 2, 'invalid_request'),
+    ('run_head_radius_compute', ('--no-such-option',), 2, 'invalid_request'),
+    ('run_shared_radius_compute', (), 2, 'invalid_request'),
+])
+def test_a_radius_worker_started_as_a_module_refuses_a_bad_request_on_its_protocol(name, arguments, status, code):
+    done = _start(launch.worker(name), *arguments, stdin='{"mode": "no such mode"}')
+    lines = [json.loads(line) for line in done.stdout.splitlines()]
+    assert done.returncode == status and lines[-1]['type'] == 'error' and lines[-1]['code'] == code, done.stderr[-2000:]
+    assert 'Traceback' not in done.stderr
+
+
+@NUMERICAL
+def test_the_other_workers_started_as_modules_answer_on_their_protocols(tmp_path):
+    # Recorded EEG: an error event and status 1.
+    done = _start(cli_run.EEG_DATA_WORKER_SCRIPT, stdin='{"action": "no such action"}')
+    assert done.returncode == 1 and json.loads(done.stdout.splitlines()[-1]) == {
+        'type': 'error', 'message': 'action must be summary or prior'}
+    # Reception: argparse names the module's file as the script was named, and a missing request is an error event.
+    for script, code in ((reception.V1_SCRIPT, 'source_reception_error'), (reception.V2_SCRIPT, 'source_reception_v2_error')):
+        usage = _start(script)
+        assert usage.returncode == 2 and f'usage: {Path(script).name}' in usage.stderr
+        done = _start(script, '--repository-root', str(tmp_path), '--request', str(tmp_path / 'none.json'),
+                      '--output', str(tmp_path / 'out.json'))
+        event = json.loads(done.stdout.splitlines()[-1])
+        assert done.returncode == 1 and event['type'] == 'error' and event['code'] == code
+    # The history export: its message on stderr and status 2.
+    done = _start(bundle.HISTORY_SCRIPT, '--repository-root', str(tmp_path), '--bank-sha256', 'no', '--indices', '[]')
+    assert done.returncode == 2 and done.stdout == '' and 'bank_sha256 must be' in done.stderr
+    # A personal-head evaluation without its head: an error event, as the design worker reports one.
+    done = _start(design.PERSONAL_WORKER_SCRIPT, '--head-root', str(tmp_path / 'personal-none'), stdin='{}')
+    assert done.returncode == 1 and '"type": "error"' in done.stdout and 'Traceback' not in done.stderr
+
+
+def test_a_stand_in_under_the_roots_source_is_what_python_m_finds(tmp_path):
+    """The root's ``src`` is first on the import path: a root's own worker runs, not this checkout's, even when
+    the inherited path names this checkout."""
+    import worker_files
+
+    script = launch.worker('design_evaluation')
+    worker_files.plant(tmp_path, script, 'import os, sys\nprint(os.getcwd(), __name__, sys.argv[1:])\n')
+    assert (tmp_path / 'src/eeglayoutlab/__init__.py').read_text() == ''
+    assert (tmp_path / 'src/eeglayoutlab/workers/__init__.py').read_text() == ''
+    inherited = {**os.environ, 'PYTHONPATH': str(ROOT / 'src')}
+    done = subprocess.run([sys.executable, *worker_files.command(tmp_path, script, 'x')], capture_output=True, text=True,
+                          timeout=60, cwd=tmp_path, env=launch.environment(str(tmp_path), script, inherited))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.split() == [os.path.realpath(tmp_path), '__main__', "['x']"]
+    # The Node host's place is a script and gets no package beside it.
+    worker_files.plant(tmp_path, 'scripts/design_evaluation.py', 'print(1)\n')
+    assert sorted(path.name for path in (tmp_path / 'scripts').iterdir()) == ['design_evaluation.py']
+    assert worker_files.command(tmp_path, 'scripts/design_evaluation.py') == ['-u', f'{tmp_path}/scripts/design_evaluation.py']
+
+
+STAND_IN = ('import json, os, sys\n'
+            'import hashlib  # a module the directory it is started in also offers\n'
+            'print(json.dumps({"cwd": os.getcwd(), "first": sys.path[0], "hashlib": hashlib.__file__, '
+            '"package": sys.modules["eeglayoutlab"].__file__, "flag": sys.flags.dont_write_bytecode, '
+            '"safe": sys.flags.safe_path}))\n')
+
+
+def test_a_start_does_not_depend_on_the_working_directory_and_writes_no_bytecode(tmp_path):
+    """``python -m`` alone would put the working directory before ``R/src``, and would compile the package and the
+    worker into R before the worker's first line runs. A start is not always made in R (the history export runs
+    where the service was started), so neither may hold: from a directory that offers its own ``hashlib`` and its
+    own ``eeglayoutlab``, with the service's environment, the root's worker runs, imports the real modules and
+    leaves no file behind."""
+    import worker_files
+
+    root, elsewhere = tmp_path / 'root', tmp_path / 'elsewhere'
+    script = launch.worker('export_history_coordinates')
+    worker_files.plant(root, script, STAND_IN)
+    (elsewhere / 'eeglayoutlab/workers').mkdir(parents=True)
+    for name in ('hashlib.py', 'eeglayoutlab/__init__.py', 'eeglayoutlab/workers/__init__.py',
+                 'eeglayoutlab/workers/export_history_coordinates.py'):
+        (elsewhere / name).write_text('raise SystemExit("the working directory was imported from")\n')
+    before = sorted(path.relative_to(root).as_posix() for path in root.rglob('*'))
+    service = {key: value for key, value in os.environ.items()
+               if key not in ('PYTHONPATH', 'PYTHONDONTWRITEBYTECODE', 'PYTHONSAFEPATH')}
+    for cwd in (elsewhere, root):
+        done = subprocess.run([sys.executable, *launch.target(str(root), script)], capture_output=True, text=True,
+                              timeout=60, cwd=cwd, env=launch.environment(str(root), script, service))
+        assert done.returncode == 0, done.stderr
+        seen = json.loads(done.stdout)
+        assert seen['cwd'] == os.path.realpath(cwd) and seen['first'] == str(root / 'src')
+        assert seen['package'] == str(root / 'src/eeglayoutlab/__init__.py')
+        assert Path(seen['hashlib']).parent != elsewhere and seen['flag'] == 1 and seen['safe'] is True
+    assert sorted(path.relative_to(root).as_posix() for path in root.rglob('*')) == before  # no __pycache__
+    # Without the two settings the same start, as ``python -m`` makes it, would do both.
+    plain = subprocess.run([sys.executable, *launch.target(str(root), script)], capture_output=True, text=True,
+                           timeout=60, cwd=elsewhere, env={**service, 'PYTHONPATH': str(root / 'src')})
+    assert plain.returncode != 0 and 'the working directory was imported from' in plain.stderr
+
+
+@NUMERICAL
+@pytest.mark.parametrize('name', ['run_local_radius_compute', 'run_head_radius_compute', 'run_shared_radius_compute',
+                                  'eeg_data'])
+def test_a_root_whose_source_tree_is_a_link_is_still_the_workers_root(name, tmp_path):
+    """The script took R from its own place in ``R/scripts``; the module takes it from two levels above
+    ``compact_eeg`` as the import path names it. A root with ``src`` linked to another tree's is therefore still
+    that root (its real path), not the tree the link points into, whose data the worker would otherwise read."""
+    real = tmp_path / 'real'
+    real.mkdir()
+    (real / 'src').symlink_to(ROOT / 'src')
+    linked = tmp_path / 'linked'
+    linked.symlink_to(real)  # the root itself named through a link, as a script's own path could be
+    probe = (f'import json, importlib; module = importlib.import_module("eeglayoutlab.workers.{name}"); '
+             'import compact_eeg; print(json.dumps([str(module.ROOT), compact_eeg.__file__]))')
+    script = launch.worker(name)
+    for root in (real, linked):
+        done = subprocess.run([sys.executable, '-c', probe], capture_output=True, text=True, timeout=120, cwd=tmp_path,
+                              env=launch.environment(str(root), script, os.environ))
+        assert done.returncode == 0, done.stderr[-2000:]
+        found, science = json.loads(done.stdout)
+        assert found == os.path.realpath(real) != str(ROOT)
+        assert science == str(root / 'src/compact_eeg/__init__.py')
+
+
+def test_the_history_export_runs_the_roots_module_from_the_services_directory(tmp_path, monkeypatch):
+    """``jobs.bundle`` starts the export where the service runs, not in R (as the Node host did): the start is the
+    module of the root, with the root's source first on the import path and the working directory off it."""
+    import worker_files
+    from eeglayoutlab.schemas import jsjson
+
+    root, elsewhere = tmp_path / 'root', tmp_path / 'service'
+    elsewhere.mkdir()
+    (elsewhere / 'hashlib.py').write_text('raise SystemExit("the working directory was imported from")\n')
+    worker_files.plant(root, bundle.HISTORY_SCRIPT, (
+        'import hashlib, json, os, sys\n'
+        'print(json.dumps({"xyz_mm": {"0": [os.getcwd(), sys.argv[1:], sys.path[0], hashlib.__name__, '
+        '{name: os.environ.get(name) for name in ("PYTHONPATH", "PYTHONSAFEPATH", "PYTHONDONTWRITEBYTECODE", '
+        '"OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS")}], "1": None}}))\n'))
+    monkeypatch.chdir(elsewhere)
+    monkeypatch.delenv('PYTHONPATH', raising=False)
+    record = {'provenance': {'bank_sha256': 'b' * 64}}
+    search = {'initial': {'candidate_bank_indices': [1, 2]}, 'final': {'candidate_bank_indices': [3, 4]}}
+    snapshots = [{}, {}]
+    bundle._history_coordinates(str(root), record, search, snapshots, sys.executable, bundle.exec_file)
+    cwd, argv, first, name, env = snapshots[0]['xyzMm']
+    assert cwd == os.path.realpath(elsewhere) and first == str(root / 'src') and name == 'hashlib'
+    assert argv == ['--repository-root', str(root), '--bank-sha256', 'b' * 64, '--indices', jsjson.stringify([[1, 2], [3, 4]])]
+    assert env == {'PYTHONPATH': str(root / 'src'), 'PYTHONSAFEPATH': '1', **bundle.HISTORY_ENV}
+    assert not list(root.rglob('__pycache__'))

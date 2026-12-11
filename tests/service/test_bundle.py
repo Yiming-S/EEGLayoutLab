@@ -49,7 +49,7 @@ from .bundle_support import (  # noqa: E402
     DESCRIBE, HISTORY_REQUESTS, MARKER, PARITY_MODES, ROOT, bundle_root, cases_root, coordinate_cases,
     coordinate_fixture, fake_interpreters, python_side, record_cases, run_node,
 )
-from .key_parity_support import NODE_ENV, SPATIAL, needs_node  # noqa: E402
+from .key_parity_support import NODE_ENTRYPOINTS, NODE_ENV, NODE_WORKERS, SPATIAL, needs_node  # noqa: E402
 from .library_support import (  # noqa: E402
     GRID, code_tree, design_record, design_request, forward_inputs, node_failure, offline_datasets, sha,
 )
@@ -84,7 +84,7 @@ def test_coordinate_bundle_preserves_input_and_evaluated_coordinates_separately(
     assert bundle['record']['metrics'] == {**cache['result']['nominal'], 'conditional_global': 0.4}
     assert bundle['reproduction']['request'] == cache['result']['request']
     assert bundle['reproduction']['identity'] == cache['identity']
-    assert bundle['reproduction']['entrypoint'] == 'scripts/design_evaluation.py'
+    assert bundle['reproduction']['entrypoint'] == bundle_module.ENTRYPOINTS['design_evaluation']
     assert bundle['reproduction']['metrics_recomputed'] is False
     search = bundle['search']
     assert search['history_status'] == 'not_applicable_coordinate_evaluation'
@@ -277,11 +277,18 @@ def test_messages_are_nodes_verbatim():
     texts = {name: value for name, value in vars(bundle_module).items() if isinstance(value, str) and not value.isascii()}
     assert texts == NODE_TEXTS
     assert bundle_module.SNAPSHOT_LABELS == ('初始化', '优化后')
-    assert bundle_module.ENTRYPOINTS == {'cache': 'scripts/run_local_radius_compute.py',
+    # The entry points and the history export are the worker modules where the host named its scripts
+    # (``key_parity_support.NODE_ENTRYPOINTS`` and ``NODE_WORKERS`` keep the host's own names for the comparisons).
+    workers = 'src/eeglayoutlab/workers/'
+    assert bundle_module.ENTRYPOINTS == {'cache': workers + 'run_local_radius_compute.py',
                                          'strict_area': 'scripts/run_area_budget_study.py',
-                                         'design_evaluation': 'scripts/design_evaluation.py'}
+                                         'design_evaluation': workers + 'design_evaluation.py'}
+    assert NODE_ENTRYPOINTS == {'cache': 'scripts/run_local_radius_compute.py',
+                                'strict_area': 'scripts/run_area_budget_study.py',
+                                'design_evaluation': 'scripts/design_evaluation.py'}
+    assert NODE_WORKERS['export_history_coordinates'] == 'scripts/export_history_coordinates.py'
     assert bundle_module.OTHER_ENTRYPOINT == 'see original_record provenance and run manifest'
-    assert bundle_module.HISTORY_SCRIPT == 'scripts/export_history_coordinates.py'
+    assert bundle_module.HISTORY_SCRIPT == workers + 'export_history_coordinates.py'
     assert bundle_module.RADIUS_POINTER == 'results/v2/current_single_head_optimization.json'
     assert bundle_module.BUNDLE_SCHEMA == 'eeg-reproducibility-bundle/1'
     assert bundle_module.HISTORY_ENV == {'PYTHONDONTWRITEBYTECODE': '1', 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}

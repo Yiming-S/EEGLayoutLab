@@ -1,6 +1,6 @@
 """The numerical runtime digest of signal reception v2: Node's ``runtime/identity-cache.mjs``, statement by statement.
 
-``numerical_runtime_sha256`` comes from the inspector ``R/scripts/inspect_reception_runtime_snapshot.py``, or the
+``numerical_runtime_sha256`` comes from the inspector ``eeglayoutlab.workers.inspect_reception_runtime_snapshot``, or the
 legacy ``inspect_reception_runtime.py`` when the first does not exist (``ENOENT`` of ``access(R_OK)``; any other
 failure is raised). It runs as a subprocess of the native interpreter (``RuntimeConfig.native_python``, Node's
 ``nativePython``) as Node's ``execFile`` runs it: no ``-I``, working directory R, the environment given (default
@@ -63,7 +63,7 @@ import time
 from typing import Any, Callable, Mapping, Optional, Sequence
 
 from ..schemas import jsjson
-from . import nodefs, nodepath
+from . import launch, nodefs, nodepath
 from .fingerprint import _EXECVP_SKIP
 from .identity import UNDEFINED, _js_string
 from .worker import _REPORTED, SpawnError, WorkerError, _code, _status, _StringDecoder, _utf8
@@ -75,8 +75,8 @@ __all__ = ['DIGEST_SCHEMA', 'WATCH_SCHEMA', 'SNAPSHOT_SCRIPT', 'LEGACY_SCRIPT', 
 
 DIGEST_SCHEMA = 'reception-runtime-digest/1'
 WATCH_SCHEMA = 'reception-runtime-watch/1'
-SNAPSHOT_SCRIPT = 'scripts/inspect_reception_runtime_snapshot.py'
-LEGACY_SCRIPT = 'scripts/inspect_reception_runtime.py'
+SNAPSHOT_SCRIPT = launch.worker('inspect_reception_runtime_snapshot')
+LEGACY_SCRIPT = launch.worker('inspect_reception_runtime')
 INSPECT_ENV = {'PYTHONDONTWRITEBYTECODE': '1', 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1',
                'MKL_NUM_THREADS': '1', 'VECLIB_MAXIMUM_THREADS': '1'}
 INSPECT_TIMEOUT_SECONDS = 15.0
@@ -489,14 +489,15 @@ def _access(path: str) -> None:
 def run_inspector(python: str, root: str, env: Mapping[str, Any], *,
                   processes: Optional[ProcessRegistry] = None) -> Any:
     """``runInspector({python, root, env})``: ``JSON.parse`` of the inspector's output."""
-    script = nodepath.join(root, SNAPSHOT_SCRIPT)
+    script = SNAPSHOT_SCRIPT
     try:
-        _access(script)
+        _access(nodepath.join(root, script))
     except OSError as error:
         if getattr(error, 'code', None) != 'ENOENT':
             raise
-        script = nodepath.join(root, LEGACY_SCRIPT)
-    stdout = exec_file(python, [script], cwd=root, env=env, timeout=INSPECT_TIMEOUT_SECONDS,
+        script = LEGACY_SCRIPT
+    stdout = exec_file(python, launch.target(root, script), cwd=root, env=launch.environment(root, script, env),
+                       timeout=INSPECT_TIMEOUT_SECONDS,
                        max_buffer=INSPECT_MAX_BUFFER, processes=processes)
     return jsjson.parse(stdout)
 

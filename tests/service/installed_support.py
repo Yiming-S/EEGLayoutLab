@@ -13,7 +13,7 @@
     P/share/eeglayoutlab/root/                          R: real copies (never links) of the files build.sh copies
 
 X.Y is the running interpreter's version, as slice 3 reads the site-packages path from it (3.11 in both tiers). R
-holds ``src/compact_eeg``, ``scripts``, ``configs``, ``examples`` (without ``outputs``), the three ``data`` files, the
+holds ``src/compact_eeg``, the workers of ``src/eeglayoutlab``, ``scripts``, ``configs``, ``examples`` (without ``outputs``), the three ``data`` files, the
 worker inputs of ``webapp/public`` (all of it with ``public=True``) and a built interface at ``webapp/dist/client``:
 a small stand-in, or a copy of ``interface``. Model data is not there; ``data compose`` places it.
 
@@ -52,7 +52,9 @@ VERSION = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['
 DISTRIBUTION = 'compact-eeg'
 
 # build.sh, step 3: the checkout's files at their relative paths.
-ROOT_TREES = ('src/compact_eeg', 'scripts', 'configs', 'examples')
+ROOT_TREES = ('src/compact_eeg', 'src/eeglayoutlab/workers', 'scripts', 'configs', 'examples')
+# With the workers, the file of their package (build.sh): R/src/eeglayoutlab is importable and holds nothing else.
+ROOT_FILES = ('src/eeglayoutlab/__init__.py',)
 DATA_FILES = ('data/manifest.json', 'data/packages.json', 'data/SOURCES.md', 'data/README.md')
 # The worker inputs in the interface tree (0002, "What R holds today").
 WORKER_INPUTS = ('webapp/public/models/ernie/source-roi.json', 'webapp/public/models/ernie/source-roi-definition.json',
@@ -250,6 +252,8 @@ def fake_prefix(path: Path, *, version: str = VERSION, public: Union[bool, Seque
     root = prefix.root
     for tree in ROOT_TREES:
         _copy_tree(ROOT / tree, root / tree)
+    for name in ROOT_FILES:
+        _copy_file(ROOT / name, root / name)
     shutil.rmtree(root / 'examples/outputs', ignore_errors=True)
     for name in DATA_FILES:
         _copy_file(ROOT / name, root / name)

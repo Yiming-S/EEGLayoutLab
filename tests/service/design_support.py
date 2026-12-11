@@ -3,7 +3,7 @@
 ``REQUEST``, ``baseline_result`` and ``perturbation`` are check-design-decision.mjs's fixtures, ``robust_result``
 check-design-robustness.mjs's; ``Fixture`` is check-design-decision.mjs's ``fixture()``: a service whose context is
 the stub ``{identity: {version}, key}`` and whose children are ``radius_support.FakeChild``. ``FAKE_WORKER`` is a
-stand-in for ``scripts/design_evaluation.py`` that answers any canonical request with a result its validator accepts
+stand-in for the design worker that answers any canonical request with a result its validator accepts
 (the design's ``name`` picks another behaviour: ``fail``, ``hold``, ``stale``).
 
 The parity of the run path: ``parity_cases`` builds the case roots (``key_parity_support.design_root``, so the
@@ -23,10 +23,13 @@ import subprocess
 import sys
 from typing import Any, Callable, Optional
 
-from eeglayoutlab.jobs.design import MAX_OUTPUT_BYTES, WORKER_ENV, WORKER_SCRIPT, DesignJobs
+from eeglayoutlab.jobs import design as design_jobs
+from eeglayoutlab.jobs.design import MAX_OUTPUT_BYTES, WORKER_ENV, DesignJobs
 from eeglayoutlab.jobs.records import node_message
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
+
+from worker_files import plant
 
 from .key_parity_support import NODE_ENV, PRIOR, SPATIAL, design_root, digest
 from .library_support import robustness_block
@@ -212,9 +215,9 @@ print(json.dumps({'type': 'result', 'result': result}, ensure_ascii=False), flus
 
 
 def worker_root(directory: Path) -> Path:
-    """A design root whose ``scripts/design_evaluation.py`` is ``FAKE_WORKER``."""
+    """A design root whose worker (``jobs.design.WORKER_SCRIPT``) is ``FAKE_WORKER``."""
     root = Path(design_root(directory))
-    (root / WORKER_SCRIPT).write_text(FAKE_WORKER, encoding='utf-8')
+    plant(root, design_jobs.WORKER_SCRIPT, FAKE_WORKER)
     return root
 
 
@@ -352,7 +355,7 @@ def parity_cases(base: Path) -> list[dict]:
         ['submit', REQUEST], ['view'], ['jobs'], ['lookup', REQUEST], ['lookup', OTHER], ['lookup', {}],
         ['lookup', {**REQUEST, 'seed': -1}], ['submit', {**REQUEST, 'design': {**DESIGN, 'unit': 'm'}}], ['jobs'],
         ['restart', {}], ['lookup', REQUEST], ['submit', REQUEST], ['jobs'],
-        ['restart', {'throw': 'expected new calculation'}], ['change', WORKER_SCRIPT, 'changed code'],
+        ['restart', {'throw': 'expected new calculation'}], ['change', design_jobs.WORKER_SCRIPT, 'changed code'],
         ['lookup', REQUEST], ['submit', REQUEST], ['settle'], ['view'],
     ])
     # Other options and the canonical request: an odd spelling is normalized before the key, the stdin and the
@@ -391,10 +394,10 @@ def parity_cases(base: Path) -> list[dict]:
                                   'geometry_sha256': digest('candidates'),
                                   'schema_version': 'native-external-exposure/1'}) + '\n'
     case('identity-changed', [
-        ['submit', REQUEST], ['change', WORKER_SCRIPT, 'changed code'], result_line(done), ['close', 0, None],
+        ['submit', REQUEST], ['change', design_jobs.WORKER_SCRIPT, 'changed code'], result_line(done), ['close', 0, None],
         ['view'], ['settle'], ['view'],
         # A result the validator refuses fails as such, before the context is computed again.
-        ['submit', REQUEST], ['change', WORKER_SCRIPT, 'changed again'],
+        ['submit', REQUEST], ['change', design_jobs.WORKER_SCRIPT, 'changed again'],
         result_line({**done, 'request': canonical(OTHER)}), ['close', 0, None], ['view'], ['settle'],
         ['submit', REQUEST], result_line(done), ['close', 0, None], ['settle'], ['view'], ['lookup', REQUEST],
         # The context cannot be formed any more: its own message.

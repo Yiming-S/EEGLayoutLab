@@ -251,12 +251,12 @@ void test('a radius search on another head is checked on Python alone, and so ar
 });
 
 void test('a key whose identity departs in batch 3 is checked on what still holds and reported as a batch-3 identity departure', async () => {
-  // Decision 5: the four rules of tests/service/key_parity_support.py NODE_DEPARTURES, in the same order.
+  // Decision 5 and phase 4: the five rules of tests/service/key_parity_support.py NODE_DEPARTURES, in the same order.
   const support = readFileSync(new URL('../../tests/service/key_parity_support.py', import.meta.url), 'utf8');
   assert.deepEqual([...support.matchAll(/^    '([a-z-]+)': /gm)].map(match => match[1]).filter(name => IDENTITY_DEPARTURES.includes(name)), IDENTITY_DEPARTURES);
   for (const [kind, body, departs] of [['local-compute', request, true], ['design-evaluation', { action: 'evaluate' }, true],
     ['electrode-editor', { action: 'prepare', parent_id: key }, true], ['source-reception', { record_id: key, mode: 'single_source' }, true],
-    ['source-reception', { record_id: key, brain_region: 'frontal' }, false]]) assert.equal(identityDeparts(kind, body), departs, kind);
+    ['source-reception', { record_id: key, brain_region: 'frontal' }, true], ['library', {}, false]]) assert.equal(identityDeparts(kind, body), departs, kind);
   const stored = { key, request };
   // What the departure makes differ: one host hits (a record of the other host's identity), or both hit other keys.
   assert.deepEqual(identityOutcome(hit(), miss, stored), { outcome: 'identity_departure', differences: [], checked: true });
