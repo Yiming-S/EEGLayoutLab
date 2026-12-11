@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { mkdir, readdir, writeFile, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve, join } from 'node:path';
-import { validateSavedRecord } from '../server/local-data-library.mjs';
 import { scriptServer } from './helpers/service-session.mjs';
 
 // The Python service (eeglayoutlab serve): with EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or
@@ -30,7 +29,6 @@ const selected = library.datasets.map((d) => library.records.find((r) => r.datas
 for (const row of selected) {
   assert.ok(row);
   const { record } = await json(`/api/local-compute/library/${row.id}`);
-  validateSavedRecord(record);
   assert.equal(record.id, row.id);
   if (row.dataset_id !== 'cache') assert.equal(record.compatible, false);
 }

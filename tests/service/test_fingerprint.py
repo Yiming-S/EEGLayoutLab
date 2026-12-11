@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import platform
-import re
 import subprocess
 import sys
 import time
@@ -38,14 +37,18 @@ def fresh_memo():
 
 
 def test_probe_is_nodes():
-    block = re.search(r"const PROBE = \[\n(.*?)\n\]\.join\('\\n'\);", NODE_SOURCE.read_text(encoding='utf-8'), re.S)
-    assert block, 'the PROBE array moved in python-fingerprint.mjs'
-    lines = []
-    for line in block.group(1).split('\n'):
-        literal = line.strip().removesuffix(',')
-        assert literal[0] == literal[-1] == "'" and '\\' not in literal and "'" not in literal[1:-1]
-        lines.append(literal[1:-1])
-    assert '\n'.join(lines) == PROBE
+    # The lines of ``PROBE`` in the Node host's runtime/python-fingerprint.mjs, as they were when the host left
+    # (node-host-freeze).
+    assert PROBE == '\n'.join([
+        'import json, platform, sys',
+        'versions = {}',
+        'for name in ("numpy", "scipy"):',
+        '    try:',
+        '        versions[name] = __import__(name).__version__',
+        '    except Exception:',
+        '        versions[name] = None',
+        'print(json.dumps({"python": sys.version.split()[0], "system": platform.system(), "machine": platform.machine(), **versions}, sort_keys=True))',
+    ])
 
 
 def test_cache_keys_carry_the_interpreter_identity_on_every_platform(fresh_memo, monkeypatch):

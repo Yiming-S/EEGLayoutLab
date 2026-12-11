@@ -35,6 +35,6 @@ In the App, open **Documentation → User Guide** for instructions. Use the uppe
 
 ## 开发 / Development
 
-`npm run dev` 用 Vite 提供界面，并把 `/api` 和 `/open` 转发给正在运行的服务（`EEG_WORKSPACE=<工作区>` 或 `EEG_API_TARGET=http://127.0.0.1:<端口>`）；`EEG_NODE_API=1` 改为挂载旧版 Node 接口。`npm start` 运行旧版 Node 服务，冻结在标签 `node-host-freeze`，服务器部署见[部署说明](../docs/server-deployment.md)。
+`npm run dev` 用 Vite 提供界面，并把 `/api` 和 `/open` 转发给正在运行的服务（`EEG_WORKSPACE=<工作区>` 或 `EEG_API_TARGET=http://127.0.0.1:<端口>`）。旧版 Node 服务已在第四阶段移出仓库，保留在标签 `node-host-freeze` 中；服务器部署见[部署说明](../docs/server-deployment.md)。
 
-`npm run dev` serves the interface with Vite and forwards `/api` and `/open` to a running service (`EEG_WORKSPACE=<workspace>` or `EEG_API_TARGET=http://127.0.0.1:<port>`); `EEG_NODE_API=1` mounts the legacy Node API instead. `npm start` runs the legacy Node host, frozen for hosted deployments at the tag `node-host-freeze`; see [server deployment](../docs/server-deployment.md). See [CONTRIBUTING](../CONTRIBUTING.md#interface-development).
+`npm run dev` serves the interface with Vite and forwards `/api` and `/open` to a running service (`EEG_WORKSPACE=<workspace>` or `EEG_API_TARGET=http://127.0.0.1:<port>`). The legacy Node host left the repository in phase 4; the tag `node-host-freeze` keeps it for hosted deployments, see [server deployment](../docs/server-deployment.md). See [CONTRIBUTING](../CONTRIBUTING.md#interface-development).

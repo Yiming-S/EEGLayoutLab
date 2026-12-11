@@ -30,4 +30,4 @@ On Apple Silicon macOS, `base` alone suffices via SimNIBS; Linux x86_64 also nee
 
 Compare numerical scores across machines (all 39 checked within `1e-6`), not raw cache keys (which include the Python path). For Example 3, install all 11 head packages via the [SoftwareX reproduction guide](../docs/reproduce-softwarex.md).
 
-Run `.venv/bin/eeglayoutlab examples run --update-expected` in a source checkout only after an intentional model/method change. Legacy `node examples/run-examples.mjs` covers Examples 1–3 only (Node refuses 8-channel Example 4).
+Run `.venv/bin/eeglayoutlab examples run --update-expected` in a source checkout only after an intentional model/method change.

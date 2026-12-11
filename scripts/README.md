@@ -56,15 +56,10 @@ Used by maintainers on a qualified SimNIBS host or during release qualification:
 | [`release_manifest.py`](release_manifest.py) | Records current Git commit, data manifest digest, and selected runtime identity |
 | [`prepare_release.py`](prepare_release.py) | Read-only pre-release readiness checker for the version in `pyproject.toml`: seven version fields, data packages and the CHANGELOG heading (`--check`, `--verify-archives DIR`; never pushes or tags) |
 
-## 4. Legacy Node-host operations & cache warming (6 files — retained until Phase 4)
+## 4. Legacy Node-host operations (1 file)
 
-Operational utilities for the frozen legacy Node host (`node-host-freeze`, documented in [web operations](../docs/web-operations.md) and [task reconciliation](../docs/task-reconciliation.md)):
+The legacy Node host left the repository in phase 4, and the tools that load it or drive its queue went with it: `reconcile_service.py` with its Node inspector, and the atlas cache-warming scripts. They are at the tag `node-host-freeze`, where [web operations](../docs/web-operations.md), [task reconciliation](../docs/task-reconciliation.md) and the [atlas source cache](../docs/CACHE_PRECOMPUTE.md) campaign apply. One tool, which needs nothing of the host, stays:
 
 | Script | Role |
 | --- | --- |
 | [`backup_service.py`](backup_service.py) | Previews, creates, and restores offline snapshots of a legacy Node host's queue and records |
-| [`reconcile_service.py`](reconcile_service.py) | Previews or applies offline queue-receipt reconciliation against verified caches |
-| [`inspect_service_reconciliation.mjs`](inspect_service_reconciliation.mjs) | Read-only Node cache inspector invoked under `reconcile_service.py`'s offline locks |
-| [`preflight_source_cache.py`](preflight_source_cache.py) | Read-only coordinate qualification check prior to batch atlas cache warming |
-| [`precompute_source_cache.mjs`](precompute_source_cache.mjs) | Low-priority resumable atlas source-cache warmer ([atlas source cache](../docs/CACHE_PRECOMPUTE.md)) |
-| [`test-precompute.mjs`](test-precompute.mjs) | Unit smoke test for the legacy cache precomputation helper |

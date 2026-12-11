@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
-import { validateWorkerResult } from '../server/local-compute-server.mjs';
 import { scriptServer } from './helpers/service-session.mjs';
 
 // The Python service (eeglayoutlab serve): with EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or
@@ -45,7 +44,6 @@ while (['queued', 'running', 'cancelling'].includes(job.status)) {
   ({ job } = await response.json());
 }
 assert.equal(job.status, 'completed', JSON.stringify({ status: job.status, message: job.message }));
-validateWorkerResult(job.result, request);
 assert.ok(job.result.provenance.algorithm_version.startsWith('strict-radius-local/'));
 assert.equal(job.result.geometry.union_connected_component_count, 2);
 assert.deepEqual(job.result.geometry.actual_region_counts, [32, 32]);

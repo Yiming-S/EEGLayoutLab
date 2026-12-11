@@ -1,7 +1,6 @@
 /** Explicit local integration experiment. Writes only through the app job cache. */
 import assert from 'node:assert/strict';
 import { exportDesign } from '../lib/design-decision.ts';
-import { validateDesignResult } from './design-evaluation-server.mjs';
 import { scriptServer } from './helpers/service-session.mjs';
 
 // The Python service (eeglayoutlab serve): with EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or
@@ -59,7 +58,6 @@ async function run(request) {
     ({ job } = await json('/api/design-evaluation/jobs/' + job.id));
   }
   assert.equal(job.status, 'completed', job.message);
-  validateDesignResult(job.result, request);
   console.log(
     JSON.stringify({
       key: job.key,

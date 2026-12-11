@@ -62,8 +62,11 @@ ROOT = Path(__file__).resolve().parents[1]
 RECORDED = ROOT / 'tests/service/recorded'
 PLATFORM = f'{platform.system()} {platform.machine()}'
 LOG = os.environ.get('EEG_NODE_RECORDINGS_LOG')  # a file that gets one line per run of node: which recordings are used
-# The host by its path, or loaded from the checkout a specification names (``${spec.webapp}/server/x.mjs``).
-HOST = re.compile(r'webapp/server/|webapp/scripts/|schema_parity/formats/|server/[\w./-]+\.mjs')
+# How a script loads the host: by its path in the checkout (``.../webapp/server/x.mjs``), from the checkout a
+# specification names (``${spec.webapp}/server/x.mjs``), or through a loader of its own (``load('server/x.mjs')``).
+# Nothing else is the host: not the interface's scripts and helpers under ``webapp/scripts``, and not a checkout
+# whose own path happens to hold ``server``.
+HOST = re.compile(r'''webapp/server/|\}/server/[\w./-]+\.mjs|['"`]server/[\w./-]+\.mjs''')
 HEX = re.compile(r'(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])')
 _run = subprocess.run
 _base: Optional[str] = None

@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { validateWorkerResult } from '../server/local-compute-server.mjs';
 import { scriptServer } from './helpers/service-session.mjs';
 
 // The Python service (eeglayoutlab serve): with EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or
@@ -49,7 +48,6 @@ for (const request of [
   assert.ok(['completed', 'no_layout'].includes(job.status), JSON.stringify(job));
   if (request.region_count === 1 && request.radius_mm === 15) assert.equal(job.status, 'no_layout');
   if ([2, 4].includes(request.region_count)) assert.equal(job.status, 'completed');
-  validateWorkerResult(job.result, request);
   // Wait for the durable completion record before asserting cache behavior.
   await delay(100);
   const cache = await submit(request);

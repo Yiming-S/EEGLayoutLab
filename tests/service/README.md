@@ -1154,8 +1154,8 @@ languages), `check-design-state.mjs` (a cut search links no library page, editor
 
 ## Recordings of the Node host
 
-What the host answered to the drivers is kept in `tests/service/recorded/` (64 runs of 23 driver files and 2 inline
-scripts, 5.8 MB, made on macOS arm64 under Node 26.5.0 in slice 1 of the phase 4 plan), one file per run. It is
+What the host answered to the drivers is kept in `tests/service/recorded/` (63 runs of 23 driver files and one inline
+script, 5.8 MB, made on macOS arm64 under Node 26.5.0 in slice 1 of the phase 4 plan), one file per run. It is
 read by `tests/node_recording.py` at the one place every such run passes through, `subprocess.run(['node', ...])`;
 `tests/conftest.py` installs it for every session. There is no switch, nothing runs the host, and nothing can
 record: the last commit that holds the host and a recorder is the one titled "Correct what the review of slice 1
@@ -1177,7 +1177,7 @@ found in the recordings of the Node host".
   by the values of now wherever the answer holds them. Two recordings of one shape answer nothing.
 - A key the host computed itself stays the key of the session that recorded it. Where a test compares answers that
   hold one, it compares `keyless(...)` of both sides, which leaves the 64-digit values out.
-- 49 of the 64 recordings gave the same answer in two recording runs. The other 15 gave the same exit status and
+- 48 of the 63 recordings gave the same answer in two recording runs. The other 15 gave the same exit status and
   output and differed only in what the host wrote: times, random ids (also as the names of job directories),
   durations, and in the queue's operations log the order and the states that timing gives, all of which the tests
   mask. The last run that held the host to every recording passed on 2026-12-10.

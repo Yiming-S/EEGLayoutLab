@@ -8,7 +8,7 @@ If startup reports an unresolved worker launch, confirm no worker from the earli
 
 ## Legacy Node host
 
-If a stopped legacy Node host left receipts marked running or interrupted even though their caches finished saving, `reconcile_service.py` reconciles them without launching workers or altering scientific results, projects, or credentials.
+If a stopped legacy Node host left receipts marked running or interrupted even though their caches finished saving, `reconcile_service.py` reconciles them without launching workers or altering scientific results, projects, or credentials. The tool reads the queue through the host's own code, so it left the repository with the host in phase 4: run it in a checkout of the tag `node-host-freeze`.
 
 Pause, drain, and stop the Node host first (so maintenance state is persisted), then preview a plan under `artifacts/`:
 

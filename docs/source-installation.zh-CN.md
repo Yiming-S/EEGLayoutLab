@@ -127,7 +127,7 @@ cd EEGLayoutLab
 
 拉取前端更新后运行 `cd webapp && npm run build` 重新构建。每次重启都会生成新端口和令牌，请用新打开的标签页；服务已运行时重跑命令会直接切回现有实例。其他选项见 `.venv/bin/eeglayoutlab serve --help`，开发界面可在 `webapp/` 运行 `npm run dev`。
 
-旧版 Node 服务（`webapp/` 下的 `npm start`）冻结在 `node-host-freeze`。操作流程见[安装与使用](getting-started.zh-CN.md#使用顺序)。
+旧版 Node 服务已在第四阶段移出仓库，保留在标签 `node-host-freeze` 中；托管部署从该标签的检出运行。操作流程见[安装与使用](getting-started.zh-CN.md#使用顺序)。
 
 ## Linux x86_64
 

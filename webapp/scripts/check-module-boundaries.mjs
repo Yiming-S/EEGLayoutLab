@@ -42,12 +42,6 @@ void test('browser modules cannot import server or Node implementations', async 
   }
 });
 
-void test('framework hosting stays outside the scientific service modules', async () => {
-  for (const path of await files(resolve('server'), ['.mjs'])) {
-    if (path.startsWith(resolve('server/host') + '/')) continue;
-    for (const name of await imports(path)) assert.ok(!/^(vinext|vite)(\/|$)/.test(name), `${path} imports framework ${name}`);
-  }
-});
 
 void test('shared contracts have no rendering, service, or framework dependencies', async () => {
   const root = resolve('../contracts');
@@ -58,17 +52,3 @@ void test('shared contracts have no rendering, service, or framework dependencie
   }
 });
 
-void test('server modules have no circular runtime imports', async () => {
-  const modules = await files(resolve('server'), ['.mjs']);
-  const known = new Set(modules), graph = new Map();
-  for (const path of modules) graph.set(path, (await imports(path))
-    .filter(name => name.startsWith('.')).map(name => resolve(dirname(path), name)).filter(name => known.has(name)));
-  const done = new Set();
-  function visit(path, stack = []) {
-    assert.ok(!stack.includes(path), `Circular import: ${[...stack, path].join(' -> ')}`);
-    if (done.has(path)) return;
-    for (const child of graph.get(path)) visit(child, [...stack, path]);
-    done.add(path);
-  }
-  for (const path of modules) visit(path);
-});

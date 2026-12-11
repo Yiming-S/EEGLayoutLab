@@ -4,10 +4,12 @@ Checks that every request format in `eeglayoutlab.schemas.registry` gives exactl
 normalizer it replaces ([design 0001](../../docs/design/0001-local-first-architecture.md), decision 4):
 the same parse result, the same acceptance and the same canonical bytes.
 
-- `formats.json.gz` records what the Node host's normalizers answer: `generate.mjs --formats` imports one module
-  per format from `formats/` and runs Node's own normalizer over that module's variants;
-  `python tests/schema_parity/record_formats.py` writes the file, and the tests read it, so they do not run the
-  host. While the host is in the repository a test generates the corpus again and compares (phase 4 plan, slice 1).
+- `formats.json.gz` holds what the Node host's normalizers answered: 10,342 variants of 11 request formats, each
+  with the text or bytes of the request, whether Node parsed and accepted it, the canonical text or the message of
+  the refusal, and Node's lists of allowed values. It was recorded in slice 1 of
+  [the phase 4 plan](../../docs/design/0001-phase-4-plan.md) from one module per format (`formats/<name>.mjs`, each
+  with Node's own normalizer and the variants), which left the repository with the host in slice 2; the tag
+  `node-host-freeze` has the host. The file cannot be made again here, and the tests read it.
 - `generate.mjs --reference` writes the reference corpora of `reference.mjs`, generated at each test session; they
   need Node and nothing of the host:
   - `numbers`, `hypot`, `precision` and `round2`: JavaScript number spelling, `Math.hypot`, `toPrecision(4)` and
@@ -29,17 +31,16 @@ the same parse result, the same acceptance and the same canonical bytes.
 
 ## Adding a format
 
+A request format that the Node host never had has no recorded outcome to compare with: its schema is tested by
+Python tests of its own. The recorded corpus stays as it is.
+
 1. Define the schema in `src/eeglayoutlab/schemas/` with the JavaScript rules of `jsjson` and `types`, and an
-   explicit canonical form in Node's key order.
+   explicit canonical form.
 2. Add it to `REQUEST_FORMATS` in `registry.py`.
-3. Add `formats/<name>.mjs` exporting `name`, `normalize` (the Node functions, unchanged) and `variants`, and
-   name it in `FORMAT_MODULES` of `generate.mjs`; then record the corpus again (`python tests/schema_parity/record_formats.py`). Cover each rule at and around its bounds, number spellings, UTF-16 strings,
-   missing and extra keys, and random combinations. The shared fixtures alone miss most rule errors. Build the
-   variants for a list of allowed values from Node's list, and export the lists as `options` so that
-   `test_option_lists_match_node` compares them with the Python schema. A normalizer that throws a
-   `TypeError`, `RangeError` or `ReferenceError` (a 500 in the host) stops generation. `normalize` may return a
-   promise, which `generate.mjs` awaits (the project formats run Node's asynchronous store checks).
-4. Regenerate the OpenAPI document and the TypeScript types (see [contracts](../../contracts/README.md)).
+3. Test each rule at and around its bounds, number spellings, UTF-16 strings, missing and extra keys.
+
+A change to one of the 11 recorded formats that makes the service answer a recorded variant differently is a
+departure from Node: it is listed in `divergences.json` with the slice and the reason, as before.
 
 ## Deliberate departures from Node
 
@@ -55,8 +56,8 @@ accepted, SHA-256 of the canonical text) and Python's (parsed, accepted, canonic
 - the Node-driven comparisons (`tests/service/key_parity_support.py`, `tests/service/test_annotations.py`) skip
   listed variants, which have no Node answer to match.
 
-The Node code itself is not extended. New variants for new behaviour go into `formats/*.mjs` together with their
-entry in the list.
+The recorded corpus is not extended: the host that would answer a new variant is gone. New behaviour is tested
+by the schema's own Python tests, and a recorded variant whose outcome it changes gets its entry in the list.
 
 Optimization batch 3 also departs from Node in four cache identity rules, not in any request format
 (`NODE_DEPARTURES` in `tests/service/key_parity_support.py`): the interpreter fingerprint enters keys on macOS too,

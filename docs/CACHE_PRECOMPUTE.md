@@ -29,7 +29,8 @@ smaller cross-region combinations. Previously completed exact matches are reused
 Use the legacy Node host to replay or resume this campaign. Its runner obtains a
 session from the health endpoint and uses the legacy community queue status. The
 current Python service opens a workspace session through its own launch flow.
-From the root of the legacy checkout:
+From the root of a checkout of the tag `node-host-freeze` (the
+host and these two scripts left the repository in phase 4):
 
 ```sh
 .runtime/simnibs-4.6.0/bin/python scripts/preflight_source_cache.py

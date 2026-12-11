@@ -1,11 +1,6 @@
 /** Opt-in HTTP -> Python checks. Run only against an idle local checkout. */
 import assert from 'node:assert/strict';
 import { exportDesign } from '../lib/design-decision.ts';
-import { validateWorkerResult } from '../server/local-compute-server.mjs';
-import { validateEditorResult } from '../server/electrode-editor-server.mjs';
-import { validateDesignResult } from '../server/design-evaluation-server.mjs';
-import { validateSourceResult } from '../server/source-reception-server.mjs';
-import { validateReceptionResult } from '../server/reception-v2-support.mjs';
 import { scriptServer } from './helpers/service-session.mjs';
 
 // Opt-in. The Python service (eeglayoutlab serve) admits only requests with its session cookie: with
@@ -46,7 +41,9 @@ assert.equal(health.active_job, null, 'Do not interrupt an existing job.');
 assert.equal((await json('/api/source-reception/health')).active_job, null);
 const headers = { 'Content-Type': 'application/json', 'X-EEG-Compute-Token': health.token, Origin: base };
 const running = new Set(['running', 'queued', 'cancelling']);
-async function run(endpoint, request, validate) {
+// Until the Node host left the repository (phase 4), its validator of each kind of result was also run here on
+// what the service answered. The service checks a result itself before it stores and answers it.
+async function run(endpoint, request) {
   const submit = () => json(endpoint + '/jobs', { method: 'POST', headers, body: JSON.stringify(request) });
   let { job } = await submit();
   const started = Date.now(); // after admission: a rate-limit wait is not job time
@@ -56,7 +53,6 @@ async function run(endpoint, request, validate) {
     ({ job } = await json(endpoint + '/jobs/' + job.id));
   }
   assert.equal(job.status, 'completed', job.message);
-  validate(job.result, request);
   // Completion can precede the atomic cache write by one event-loop turn.
   await new Promise(resolve => setTimeout(resolve, 100));
   const replay = (await submit()).job;
@@ -80,42 +76,39 @@ assert.equal(library.records.filter(r => r.dataset_id === 'historical_area').len
 assert.equal(library.records.filter(r => r.dataset_id === 'offline_radius').length, 342);
 console.log(JSON.stringify({ check: 'routes-and-library', status: 'passed', pages: routes.length, supplied_records: 402 }));
 
-const layout = await run('/api/local-compute', { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'] }, validateWorkerResult);
+const layout = await run('/api/local-compute', { region_count: 2, radius_mm: 35, mode: 'preset', mask_codes: ['AL', 'AR'] });
 const { record } = await json('/api/local-compute/library/' + layout.key);
 assert.equal(record.layout.xyzMm.length, 64);
 assert.deepEqual(record.metrics, layout.result.metrics);
 const bundle = await json('/api/local-compute/library/' + layout.key + '/bundle');
 assert.ok(bundle);
 
-const prepare = await run('/api/electrode-editor', { action: 'prepare', parent_id: record.id }, validateEditorResult);
+const prepare = await run('/api/electrode-editor', { action: 'prepare', parent_id: record.id });
 const edit = { action: 'evaluate', parent_id: record.id, parent_digest: prepare.parent_digest, seed: 2026,
   slots: prepare.result.original_indices.map(bank_index => ({ bank_index, enabled: true })) };
 edit.slots[0].enabled = false;
-const edited = await run('/api/electrode-editor', edit, validateEditorResult);
+const edited = await run('/api/electrode-editor', edit);
 assert.equal(edited.result.electrode_count, 63);
 assert.ok(edited.result.edited_metrics.field_relative <= edited.result.parent_metrics.field_relative + 1e-10);
 
 const design = { action: 'evaluate', design: exportDesign(record), radius_mm: 6, seed: 42 };
-const evaluated = await run('/api/design-evaluation', design, validateDesignResult);
+const evaluated = await run('/api/design-evaluation', design);
 assert.deepEqual(evaluated.result.evaluated_xyz_mm, record.layout.xyzMm);
 
-await run('/api/source-reception', { record_id: record.id, brain_region: 'frontal', waveform: 'burst', artifact_scale: 1, seed: 2026 }, (result, request) => validateSourceResult(result, request, record));
+await run('/api/source-reception', { record_id: record.id, brain_region: 'frontal', waveform: 'burst', artifact_scale: 1, seed: 2026 });
 let nativeMode = null;
 const optional = [];
 if (process.argv.includes('--native')) {
   const nativeRequest = { ...design, design: { ...design.design, name: 'Native FEM integration fixture',
     xyz_mm: record.layout.referenceXyzMm.map((p, i) => [p[0] + (i === 0 ? .2 : 0), p[1], p[2]]) } };
-  const native = await run('/api/design-evaluation', nativeRequest, validateDesignResult);
+  const native = await run('/api/design-evaluation', nativeRequest);
   // A published scalp-node table replaces the per-request solve; otherwise native FEM runs.
   assert.ok(['direct_fem', 'scalp_node_table'].includes(native.result.forward_mode));
   if (native.result.forward_mode === 'scalp_node_table') assert.match(native.result.native_qa.scalp_node_table.table_id, /^[a-f0-9]{64}$/);
   assert.ok(native.result.native_qa.reference_relative_difference <= 1e-8);
   nativeMode = native.result.forward_mode;
-  const nativeRecord = { layout: { xyzMm: native.result.evaluated_xyz_mm,
-    referenceXyzMm: record.layout.referenceXyzMm, regionIndices: nativeRequest.design.region_indices } };
   for (const scenario of [{ mode: 'single_source', source_index: 2 }, { mode: 'multi_source', brain_region: 'frontal' }]) {
-    await run('/api/source-reception', { record_id: native.key, waveform: 'burst', artifact_scale: 1, seed: 2026, ...scenario },
-      (result, request) => validateReceptionResult(result, request, nativeRecord));
+    await run('/api/source-reception', { record_id: native.key, waveform: 'burst', artifact_scale: 1, seed: 2026, ...scenario });
   }
   // Optional protocols are separate cached requests whose provenance names the model; none reaches reception.
   const optionArg = (name) => { const index = process.argv.indexOf(name); return index > 0 ? process.argv[index + 1] : undefined; };
@@ -126,14 +119,14 @@ if (process.argv.includes('--native')) {
     assert.ok(response.status >= 400 && response.status < 500 && response.status !== 429, 'reception must refuse ' + key + ': ' + response.status);
     await response.arrayBuffer();
   };
-  const spatial = await run('/api/design-evaluation', { ...nativeRequest, noise_model: { kind: 'spatial', rho: 0.5, length_mm: 20 } }, validateDesignResult);
+  const spatial = await run('/api/design-evaluation', { ...nativeRequest, noise_model: { kind: 'spatial', rho: 0.5, length_mm: 20 } });
   assert.equal(spatial.result.provenance.noise_model.kind, 'spatial_gaussian_correlation');
   assert.notEqual(spatial.key, native.key);
   await notReceivable(spatial.key);
   optional.push('spatial_noise');
   const scenario = optionArg('--scenario');
   if (scenario) {
-    const mismatched = await run('/api/design-evaluation', { ...nativeRequest, conductivity_scenario: scenario }, validateDesignResult);
+    const mismatched = await run('/api/design-evaluation', { ...nativeRequest, conductivity_scenario: scenario });
     assert.equal(mismatched.result.provenance.model_mismatch.scenario.name, scenario);
     assert.ok(mismatched.result.provenance.model_mismatch.matched_model.field_relative > 0);
     await notReceivable(mismatched.key);
@@ -143,7 +136,7 @@ if (process.argv.includes('--native')) {
   if (head) {
     const { heads } = await json('/api/design-evaluation/heads');
     assert.ok(heads.some((entry) => entry.head_id === head), 'head package not listed: ' + head);
-    const other = await run('/api/design-evaluation', { ...nativeRequest, head_id: head }, validateDesignResult);
+    const other = await run('/api/design-evaluation', { ...nativeRequest, head_id: head });
     assert.equal(other.result.provenance.head.head_id, head);
     assert.ok(other.result.nominal.field_relative > 0 && other.result.nominal.localization_relative > 0);
     await notReceivable(other.key);

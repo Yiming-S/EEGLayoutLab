@@ -9,10 +9,9 @@ import { checkedRuntime, serviceOrigin } from './scripts/helpers/service-session
 // 127.0.0.1 only (not localhost or [::1]). EEG_API_TARGET names its origin; otherwise EEG_WORKSPACE names the
 // workspace it serves, whose .eeglayoutlab/runtime.json gives its port. That file is read again for each request,
 // so a restarted service (a new port) is followed; its new launch token still has to be opened once at
-// /open?token=... on this server. EEG_NODE_API=1 mounts the legacy Node API instead (kept until phase 4).
-const NODE_API = process.env.EEG_NODE_API === '1';
+// /open?token=... on this server.
 const HINT = 'Start the service with `eeglayoutlab serve <workspace> --no-browser` and set EEG_WORKSPACE=<workspace> '
-  + '(or EEG_API_TARGET=http://127.0.0.1:<port>); EEG_NODE_API=1 mounts the legacy Node API instead.';
+  + '(or EEG_API_TARGET=http://127.0.0.1:<port>).';
 
 function serviceTarget(): string {
   if (process.env.EEG_API_TARGET) return serviceOrigin(process.env.EEG_API_TARGET, { exact: true, name: 'EEG_API_TARGET' });
@@ -58,15 +57,13 @@ function serviceNotice(): Plugin {
     } };
 }
 
-export default defineConfig(async ({ command }) => {
+export default defineConfig(({ command }) => {
   const serving = command === 'serve';
-  if (serving && !NODE_API && !process.env.EEG_API_TARGET && !process.env.EEG_WORKSPACE) {
+  if (serving && !process.env.EEG_API_TARGET && !process.env.EEG_WORKSPACE) {
     throw new Error(`The development server needs the Python service for /api and /open. ${HINT}`);
   }
   // A malformed EEG_API_TARGET is refused at start; a workspace whose service is not running yet only warns.
-  if (serving && !NODE_API && process.env.EEG_API_TARGET) serviceTarget();
-  // The Node host's modules load only when its API is mounted.
-  const nodePlugins = serving && NODE_API ? [(await import('./server/host/development.mjs')).localComputePlugin()] : [];
+  if (serving && process.env.EEG_API_TARGET) serviceTarget();
   return {
     css: { postcss: { plugins: [tailwindcss()] } },
     build: {
@@ -87,8 +84,8 @@ export default defineConfig(async ({ command }) => {
       watch: process.env.EEG_WATCH_POLLING === '1'
         ? { useFsEvents: false, usePolling: true }
         : undefined,
-      proxy: NODE_API ? undefined : { '^/api(?:[/?]|$)': serviceProxy(), '^/open(?:[/?]|$)': serviceProxy() },
+      proxy: { '^/api(?:[/?]|$)': serviceProxy(), '^/open(?:[/?]|$)': serviceProxy() },
     },
-    plugins: [...nodePlugins, ...(NODE_API ? [] : [serviceNotice()]), vinext()],
+    plugins: [serviceNotice(), vinext()],
   };
 });

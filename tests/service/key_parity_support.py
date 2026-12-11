@@ -42,7 +42,6 @@ from eeglayoutlab.schemas import jsjson
 from schema_parity_support import CORPUS, REQUIRED, is_divergent, require  # noqa: F401 - re-exported
 
 ROOT = Path(__file__).resolve().parents[2]
-DRIVER = ROOT / 'tests/service/parity/identity.mjs'
 
 
 def _node_available() -> bool:
@@ -507,18 +506,6 @@ def spec_case(case: Case, root: str, real: str, requests: dict[str, Any]) -> dic
 NODE_ENV = {**os.environ, 'UV_THREADPOOL_SIZE': '1'}
 
 
-def run_node(cases: list[dict], scratch: Path, reuse: bool = False) -> dict:
-    """Runs the Node driver once over every case; returns its output with the cases by id."""
-    queue = scratch / 'node-queue'  # resolved by the constructors, never created
-    spec_path, out_path = scratch / 'spec.json', scratch / 'node.json'
-    spec_path.write_text(jsjson.stringify({'queueDirectory': str(queue), 'reuse': reuse, 'cases': cases}), encoding='utf-8')
-    subprocess.run(['node', str(DRIVER), str(spec_path), str(out_path)], check=True, cwd=ROOT, env=NODE_ENV)
-    output = json.loads(out_path.read_text(encoding='utf-8'))
-    assert not queue.exists()
-    output['by_id'] = {case['id']: case for case in output['cases']}
-    return output
-
-
 def _error(error: BaseException) -> dict:
     """A Python failure in the compared form: by Node's code, by ``SyntaxError`` for text that is not JSON (V8's
     messages are not reproduced), or by Node's message (``IdentityError``, ``JSTypeError``)."""
@@ -532,23 +519,6 @@ def _error(error: BaseException) -> dict:
     if isinstance(error, (IdentityError, JSTypeError)):
         return {'message': str(error)}
     return {'unexpected': f'{type(error).__name__}: {error}'}
-
-
-def node_outcome(result: dict) -> dict:
-    """A driver result in the compared form: errors with a code by code (system errors carry absolute paths),
-    a ``SyntaxError`` by name, the others by message."""
-    if result['ok']:
-        return result
-    outcome = {'id': result['id'], 'ok': False}
-    if 'config' in result:
-        outcome['config'] = result['config']
-    if result['code']:
-        outcome['code'] = result['code']
-    elif result.get('name') == 'SyntaxError':
-        outcome['name'] = 'SyntaxError'
-    else:
-        outcome['message'] = result['message']
-    return outcome
 
 
 # --- Departures from the frozen Node host's identities (optimization batch 3) ----------------------------------------
@@ -901,14 +871,8 @@ class EnvelopeCases:
                 'worker_input': jsjson.stringify(service.worker_input(job))}
 
 
-def envelope_outcome(result: dict) -> dict:
-    """A driver prepare in the compared form."""
-    return result if result['ok'] else node_failure(result)
-
-
 # --- The electrode editor's context (phase 2 slice 6) ------------------------------------------------------------
 
-EDITOR_DRIVER = ROOT / 'tests/service/parity/editor_run.mjs'
 # The parents of an editor root (tests/service/editor_support.py ``editor_root``) by name: strict-area conditions of
 # the current report (n of ``area_report``), the other library records, the radius caches, and an id of no record.
 EDITOR_STRICT = {'strict': 0, 'strict-2': 1, 'strict-null-localization': 3, 'strict-no-layout': 29}
@@ -939,18 +903,6 @@ EDITOR_ROOT_CONFIGS: dict[str, tuple[str, ...]] = {
 EDITOR_SOME = ('strict', 'strict-2', 'cache', 'cache-other-code', 'cache-spatial', 'design', 'missing')
 # Values the routes never pass (the context takes the request as it is): its members are read as in V8.
 EDITOR_ODD_REQUESTS = ('null', 'empty', 'no-action', 'no-digest', 'index-keys')
-
-
-def editor_case_ids() -> list[str]:
-    """The ids of ``editor_context_cases``, without building a root: ``<root>/<config>/<request>-<parent>``."""
-    ids = []
-    for root in EDITOR_ROOTS:
-        for config in EDITOR_ROOT_CONFIGS.get(root, ('default',)):
-            for parent in (EDITOR_PARENTS if root == 'editor-base' else EDITOR_SOME):
-                ids += [f'{root}/{config}/prepare-{parent}', f'{root}/{config}/evaluate-{parent}']
-            ids.append(f'{root}/{config}/stale-cache')
-    ids += [f'editor-base/default/odd-{name}' for name in EDITOR_ODD_REQUESTS]
-    return ids
 
 
 def _editor_request(kind: str, parent_id: str, parent_digest: Optional[str]) -> dict:
@@ -989,21 +941,6 @@ def editor_context_cases(roots: dict[str, dict]) -> list[dict]:
     cases += [{'id': f'editor-base/default/odd-{name}', 'root': base, 'request': request}
               for name, request in odd.items()]
     return cases
-
-
-def run_editor_node(cases: list[dict], scratch: Path, reuse: bool = False) -> dict:
-    """Runs ``parity/editor_run.mjs`` in mode ``contexts`` once over ``cases``; returns the results by id. The queue
-    directory is only resolved, never created."""
-    queue = scratch / 'node-queue'
-    spec_path, out_path = scratch / 'editor-contexts-spec.json', scratch / 'editor-contexts-node.json'
-    spec_path.write_text(jsjson.stringify({'mode': 'contexts', 'queueDirectory': str(queue), 'reuse': reuse,
-                                           'cases': cases}), encoding='utf-8')
-    subprocess.run(['node', str(EDITOR_DRIVER), str(spec_path), str(out_path)], check=True, cwd=ROOT, env=NODE_ENV,
-                   timeout=1200)
-    assert not queue.exists()
-    output = json.loads(out_path.read_text(encoding='utf-8'))
-    output['by_id'] = {case['id']: case for case in output['cases']}
-    return output
 
 
 class EditorCases:
@@ -1088,16 +1025,6 @@ RECEPTION_REQUESTS = ('v1', 'single', 'single-atlas', 'multi', 'multi-legacy', '
 RECEPTION_ODD_REQUESTS = ('null', 'empty', 'unnormalized', 'mode-only')
 
 
-def reception_case_ids() -> list[str]:
-    """The ids of ``reception_context_cases``, without building a root: ``<root>/<config>/<request>-<parent>``."""
-    ids = []
-    for root in RECEPTION_ROOTS:
-        for config in RECEPTION_ROOT_CONFIGS.get(root, ('default',)):
-            for parent in (EDITOR_PARENTS if root == 'reception-base' else RECEPTION_SOME):
-                ids += [f'{root}/{config}/{request}-{parent}' for request in RECEPTION_REQUESTS]
-    return ids + [f'reception-base/default/odd-{name}' for name in RECEPTION_ODD_REQUESTS]
-
-
 def reception_request(kind: str, record_id: str) -> dict:
     """The canonical request of ``kind`` (``RECEPTION_REQUESTS``) for a parent."""
     from eeglayoutlab.schemas.source_reception import REGION_DEFINITION, normalize_reception_request
@@ -1138,8 +1065,3 @@ def reception_context_cases(roots: dict[str, dict]) -> list[dict]:
     return cases
 
 
-def run_reception_node(cases: list[dict], scratch: Path, reuse: bool = False) -> dict:
-    """Runs ``parity/reception_run.mjs`` in mode ``contexts`` once over ``cases``; returns the results by id."""
-    from .reception_support import run_node as run_reception_driver
-
-    return run_reception_driver({'mode': 'contexts', 'reuse': reuse, 'cases': cases}, scratch, 'reception-contexts')

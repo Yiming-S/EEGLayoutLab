@@ -65,9 +65,9 @@ directory's rows in id order).
 Research projects (slice 9): ``project_compute_root`` is a reception root (as above) that also holds a stored
 coordinate evaluation of ``DESIGN_REQUESTS['cached']`` (a named evaluation's record), a stored electrode edit
 (``stored-evaluate`` of ``editor_requests``) and the data manifest and runtime lock a delivery names. ``project_steps``
-are the HTTP steps both hosts run on it (``capture`` keeps a project's and its entries' ids, and Node's project key is
-sent and ignored); a step marked ``differs`` is a deliberate difference (the list, sharing), which
-``project_differences`` checks apart. ``project_masked`` puts the answers in the compared form (``masked``, a
+are the HTTP steps both hosts ran on it (``capture`` keeps a project's and its entries' ids, and Node's project key is
+sent and ignored); a step marked ``differs`` was a deliberate difference from the Node host (the list, sharing),
+checked apart while the host was here. ``project_masked`` puts the answers in the compared form (``masked``, a
 create's ``access_key`` and a delivery's Node or Python ``source_files`` and ``manifest_sha256`` masked once each
 side's delivery passed its host's checks) and ``project_tree_masked`` the project trees (Node's ``Q/projects``, ours
 ``W/projects``: ids numbered, times, the ``owner_key_hash`` of a key nobody holds and Node's ``creator_network``
@@ -627,11 +627,6 @@ def reception_tree(root: Path) -> dict[str, str]:
             **{f'source_reception_v2_jobs/{path}': text for path, text in tree(Path(root) / SOURCE_V2_JOBS).items()}}
 
 
-def briefed_tree(records: dict[str, str]) -> dict[str, str]:
-    """``masked_tree`` of a reception tree, each text longer than ``BRIEF`` bytes by its SHA-256."""
-    return {path: brief(text) for path, text in masked_tree(records).items()}
-
-
 _SR = '/api/source-reception'
 _CR = '/api/community/records'
 # The text of a cache.json whose checksum fails: ``{k0}`` is the key of the first receipt.
@@ -1108,6 +1103,40 @@ def reception_masked(answers: list[dict], token: str, node: bool = False) -> lis
             body = body.replace('"scope":"current_browser"', '"scope":"workspace"', 1)
         out.append({**answer, 'body': _briefed(body)})
     return masked(out, token)
+
+
+STEPS_REACHED = Path(__file__).with_name('steps_reached.json')
+
+
+def steps_reached(answers: list[dict]) -> list[str]:
+    """What each step reached, one line a step: the status, and the refusal's message, or the job's kind, state and
+    message, or the kind of the body. These lines are what ``steps_reached.json`` holds for the step lists that were
+    compared with the Node host itself until it left (phase 4 plan, slice 2): every status and message of theirs
+    equalled the host's on that day. Keys and digests are left out of a message (``keyless``)."""
+    from node_recording import keyless
+
+    lines = []
+    for answer in answers:
+        body = answer['body']
+        try:
+            value = jsjson.parse(body) if isinstance(body, str) else None
+        except ValueError:
+            value = None
+        job = value.get('job') if isinstance(value, dict) else None
+        if isinstance(value, dict) and isinstance(value.get('error'), str):
+            what = f"refused: {value['error']}"
+        elif isinstance(job, dict):
+            what = f"job {job.get('kind')} {job.get('status')}: {job.get('message')}"
+        elif isinstance(value, dict):
+            what = 'object: ' + ' '.join(sorted(value)[:6])
+        else:
+            what = 'no JSON object' if value is None else type(value).__name__
+        lines.append(keyless(f"{answer['method']} {answer['status']} {what}"))
+    return lines
+
+
+def expected_steps(name: str) -> list[str]:
+    return json.loads(STEPS_REACHED.read_text(encoding='utf-8'))[name]
 
 
 def masked_tree(tree: dict[str, str]) -> dict[str, str]:
@@ -1634,25 +1663,6 @@ def project_steps(built: dict) -> list[dict]:
         {'method': 'DELETE', 'path': P + '/entries/{$reference}', 'body': _entry(11), 'token': False},
         {'method': 'GET', 'path': P},
     ]
-
-
-def project_differences(steps: list[dict], node: list[dict], python: list[dict]) -> None:
-    """The deliberate differences of the ``differs`` steps: Node's ``GET /api/projects`` is 405 and the service lists
-    the workspace's projects; Node's ``share`` and ``revoke-share`` refuse a stale revision (409) and are not the
-    service's endpoints (404)."""
-    for step, theirs, ours in zip(steps, node, python):
-        if not step.get('differs'):
-            continue
-        if step['path'] == _P:
-            assert (theirs['status'], jsjson.parse(theirs['body'])['error']) == (
-                405, 'Projects are opened with their identifier and credential.'), theirs
-            listed = jsjson.parse(ours['body'])
-            assert ours['status'] == 200 and list(listed) == ['projects'], ours
-        else:
-            assert (theirs['status'], jsjson.parse(theirs['body'])['error']) == (
-                409, 'Project changed. Reload it before saving.'), theirs
-            assert (ours['status'], jsjson.parse(ours['body'])) == (
-                404, {'error': 'Project endpoint not found.', 'code': 'not_found'}), ours
 
 
 _ACCESS_KEY = re.compile(r'"access_key":"[a-f0-9]{64}"')

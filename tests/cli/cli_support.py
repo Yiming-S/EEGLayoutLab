@@ -1,4 +1,5 @@
-"""Shared helpers for CLI parity tests against Node (``webapp/scripts/eeglayoutlab.mjs``)."""
+"""Shared helpers for the CLI parity tests: against the interface's own code, run under Node, and against what the
+Node host's command line (``webapp/scripts/eeglayoutlab.mjs``, gone with the host) answered, read from recordings."""
 from __future__ import annotations
 
 import json

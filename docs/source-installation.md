@@ -127,7 +127,7 @@ cd EEGLayoutLab
 
 Rebuild the frontend (`cd webapp && npm run build`) whenever you pull frontend changes. Each restart uses a new port and token, so open the fresh tab instead of reusing an old one; running `serve` while the service is already active focuses the running instance. See [CONTRIBUTING](../CONTRIBUTING.md#the-local-service) for CLI flags and `npm run dev` ([interface development](../CONTRIBUTING.md#interface-development)).
 
-The legacy Node host (`npm start` in `webapp/`) stays frozen at `node-host-freeze` for hosted deployments. For app workflows, see [How to use](../README.md#how-to-use).
+The legacy Node host left the repository in phase 4; hosted deployments run it from a checkout of the tag `node-host-freeze`. For app workflows, see [How to use](../README.md#how-to-use).
 
 ## Linux x86_64
 
@@ -243,7 +243,7 @@ The Linux steps were checked in a `linux/amd64` Ubuntu 24.04 container ([above](
 Native Windows is not supported yet; use WSL2 (Ubuntu 24.04) with the [Linux](#linux-x86_64) steps. Native support still needs:
 
 - **A `win-64` lock:** `cortech 0.1`, `numba 0.64.0`, and `llvmlite 0.46.0` publish cp311 Windows wheels, but the conda-forge lock and Windows prefix paths (`python.exe`, `Lib/site-packages`) are not wired up yet.
-- **Runtime lookup:** `webapp/server/project-paths.mjs` and `webapp/server/runtime/scientific-context.mjs` assume POSIX paths (workaround: `EEG_COMPUTE_PYTHON=C:\path\to\python.exe`).
+- **Runtime lookup (legacy Node host, at the tag `node-host-freeze`):** its `webapp/server/project-paths.mjs` and `webapp/server/runtime/scientific-context.mjs` assume POSIX paths (workaround: `EEG_COMPUTE_PYTHON=C:\path\to\python.exe`).
 - **File locking:** `src/compact_eeg/workflows/reception_forward_provider.py` imports `fcntl` at top level, which breaks signal reception on Windows (moving it would change design-evaluation cache keys across all platforms).
 - **Line endings:** `.gitattributes` disables CRLF conversion so `data/manifest.json` stays byte-identical on Windows checkouts.
-- **Worker stop:** `webapp/server/jobs/python-worker.mjs` terminates only the Python process on Windows (sufficient for table-path workers, which spawn no children).
+- **Worker stop (legacy Node host, at the tag):** its `webapp/server/jobs/python-worker.mjs` terminates only the Python process on Windows (sufficient for table-path workers, which spawn no children).

@@ -1,18 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { DATA_PRIOR_FILES, dataPriorFromFile, dataPriorLabel, normalizeDataPrior } from '../contracts/scientific-options.mjs';
-import { DesignEvaluationService, normalizeDesignRequest } from '../server/design-evaluation-server.mjs';
-import { LocalComputeQueue, normalizeRequest } from '../server/local-compute-server.mjs';
-import { assertIndependentNoiseParent } from '../server/reception-v2-support.mjs';
+import { dataPriorFromFile, dataPriorLabel, normalizeDataPrior } from '../contracts/scientific-options.mjs';
 import { designSubmission, restoreDesignEvaluation } from '../lib/design-decision.ts';
 import { dataPriorParam, parseDataPriorParam, readDataPriorFile } from '../lib/data-prior.ts';
 import { canSimulateRecord } from '../lib/local-library.ts';
 import { requestKey } from '../lib/local-compute.ts';
 import { comparisonGroup } from '../lib/pareto.ts';
 import { localizedRecordTitle } from '../lib/i18n/records.ts';
-import { designContextRoot } from './helpers/robustness-fixture.mjs';
 
 const prior = { region_gain: [1.037, 2.829, 0.09946, 1.344, 0.4122, 1.072, 0.09946], rho: 0.2, length_mm: 20 };
 const independent = { ...prior, rho: 0, length_mm: null };
@@ -60,15 +54,11 @@ void test('prior files are read with their fit, and a prior survives the draft U
   assert.throws(() => parseDataPriorParam(dataPriorParam(prior).replace(',20', ',25')), /长度/);
 });
 
-void test('the services accept a prior only without a noise model, and default requests are unchanged', () => {
-  assert.deepEqual(normalizeDesignRequest({ ...request, data_prior: prior }).data_prior, prior);
-  assert.equal('data_prior' in normalizeDesignRequest(request), false);
-  assert.throws(() => normalizeDesignRequest({ ...request, data_prior: prior, noise_model: spatial }), /噪声模型/);
-  assert.throws(() => normalizeDesignRequest({ ...request, data_prior: prior, head_id: 'ixi002' }), /Ernie/);
+
+// The interface's half of a test that also asked the Node host's normalizers, which accept a prior only without a
+// noise model (the service's normalizers are held to the same answers by tests/test_schema_parity.py).
+void test('the decision page sends a prior instead of its noise choice, and a search with a prior has another key', () => {
   const search = { region_count: 2, radius_mm: 30, mode: 'whole_surface' };
-  assert.deepEqual(normalizeRequest({ ...search, data_prior: prior }), { ...search, data_prior: prior });
-  assert.deepEqual(normalizeRequest(search), search);
-  assert.throws(() => normalizeRequest({ ...search, data_prior: prior, noise_model: spatial }), /噪声模型/);
   assert.notEqual(requestKey({ ...search, data_prior: prior }), requestKey(search));
   // The decision page sends the prior instead of its noise choice.
   const submitted = designSubmission(design, 'evaluate', 6, 42, spatial, undefined, false, prior);
@@ -90,29 +80,10 @@ void test('saved prior evaluations restore their prior and stay out of signal si
   const saved = { status: 'completed', dataset_id: 'cache', compatible: true, layout: { xyzMm: design.xyz_mm }, request: { region_count: 2, radius_mm: 30, mode: 'whole_surface' } };
   assert.equal(canSimulateRecord(saved), true);
   assert.equal(canSimulateRecord({ ...saved, request: { ...saved.request, data_prior: prior } }), false);
-  assert.throws(() => assertIndependentNoiseParent({ request: { data_prior: prior } }), /独立噪声/);
   assert.notEqual(comparisonGroup({ ...saved, request: { ...saved.request, data_prior: prior } }), comparisonGroup(saved));
   assert.notEqual(comparisonGroup({ ...saved, request: { ...saved.request, data_prior: prior } }), comparisonGroup({ ...saved, request: { ...saved.request, data_prior: independent } }));
 });
 
-void test('the prior modules and atlas enter the computation identity only for requests with a prior', async () => {
-  const root = await designContextRoot('eeg-data-prior-identity-');
-  const service = new DesignEvaluationService({ root, python: 'python3' });
-  const plain = await service.context(request), withPrior = await service.context({ ...request, data_prior: prior });
-  for (const path of DATA_PRIOR_FILES) {
-    assert.equal(path in plain.identity.digests, false);
-    assert.equal(path in withPrior.identity.digests, true);
-  }
-  await writeFile(join(root, 'src/compact_eeg/workflows/data_prior.py'), 'changed');
-  assert.equal((await service.context(request)).key, plain.key);
-  assert.notEqual((await service.context({ ...request, data_prior: prior })).key, withPrior.key);
-  // The search queue adds the same files to its code identity.
-  const queue = { root, getRuntime: () => null, getIdentity: () => ({ 'src/compact_eeg/metrics.py': 'm' }) };
-  const search = { region_count: 2, radius_mm: 30, mode: 'whole_surface' };
-  const code = (value) => Object.keys(LocalComputeQueue.prototype.identityFor.call(queue, value).identity.code);
-  assert.deepEqual(code(search), ['src/compact_eeg/metrics.py']);
-  assert.deepEqual(code({ ...search, data_prior: prior }), ['src/compact_eeg/metrics.py', ...DATA_PRIOR_FILES]);
-});
 
 void test('record titles name the data prior in both languages', () => {
   const search = { id: 's'.repeat(64), dataset_id: 'cache', status: 'completed', compatible: true, region_count: 2, mode: 'whole_surface', radius_cap_mm: 30,

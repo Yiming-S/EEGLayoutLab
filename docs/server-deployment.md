@@ -1,6 +1,6 @@
 # Server deployment preparation
 
-This guide describes deployment of the legacy Node host (`npm start`) at the tag `node-host-freeze`, as set out in phase 4 of [design 0001](design/0001-local-first-architecture.md). The current application runs locally with `eeglayoutlab serve` and uses workspace projects. The public [showcase](showcase.md) is a separate static build. To host the computing service, first qualify the target platform, runtime and access policy. [Source installation](source-installation.md)
+This guide describes deployment of the legacy Node host (`npm start`) at the tag `node-host-freeze`, as set out in phase 4 of [design 0001](design/0001-local-first-architecture.md). The host left the repository in that phase: check out the tag to deploy it, and run the commands of this guide there. The current application runs locally with `eeglayoutlab serve` and uses workspace projects. The public [showcase](showcase.md) is a separate static build. To host the computing service, first qualify the target platform, runtime and access policy. [Source installation](source-installation.md)
 
 The full application supports browsing, new layout calculations, editing/import, comparisons, reception simulations and downloads. This guide covers server installation, domains, HTTPS, process supervision and backups. Local browser development uses the macOS scientific runtime. The [Linux x86_64 runtime](source-installation.md#linux-x86_64) uses precomputed scalp-node tables supplied through a model-data mirror for coordinate evaluation.
 

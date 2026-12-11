@@ -5,7 +5,7 @@ name: Data tier
 # keyed by the exact manifest SHA-256 digests in data/packages.json, composes it into the checkout, and runs:
 #   1. eeglayoutlab data verify
 #   2. pytest -m 'data_bundle and not native_runtime' (real-data forward/search/reception + stored record checks)
-#   3. the real-root key parity suite (EEG_KEY_PARITY_ROOT on the composed root)
+#   3. the stored records of the composed root re-derive their keys and read back (EEG_KEY_PARITY_ROOT)
 #   4. eeglayoutlab examples run --skip-cross-head against examples/expected.json (within 1e-6)
 #
 # Until the Zenodo data release is published (U18, U28), run workflow_dispatch with seed_cache=true and
@@ -220,7 +220,7 @@ jobs:
           export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
           eeglayoutlab data verify base scalp-node-table
           eeglayoutlab data compose base scalp-node-table --root "$GITHUB_WORKSPACE"
-      - name: Run data_bundle tests and real-root key parity
+      - name: Run data_bundle tests and the stored-record checks on the real root
         env:
           EEG_REQUIRE_SCHEMA_PARITY: '1'
           EEG_KEY_PARITY_ROOT: ${{ github.workspace }}

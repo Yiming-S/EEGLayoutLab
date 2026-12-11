@@ -1,33 +1,20 @@
 /* oxlint-disable typescript/no-implied-eval -- compile a trusted repository component for static rendering */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { coordinateReview } from '../features/decision/coordinate-review.ts';
 import { exportBIDSElectrodes, parseBIDSElectrodes } from '../lib/bids-electrodes.ts';
 import { designSubmission, exportDesign, scientificDesign, validateDesign } from '../lib/design-decision.ts';
-import { normalizeDesignRequest } from '../server/design-evaluation-server.mjs';
-import { communityAdapters } from '../server/community-adapters.mjs';
-import { ElectrodeAnnotations, validateElectrodeAnnotation } from '../server/annotations/electrode-names.mjs';
-import { ProjectService } from '../server/projects/service.mjs';
-import { ProjectStore } from '../server/projects/store.mjs';
-import { buildResearchDelivery, validateResearchDelivery } from '../server/delivery/research-bundle.mjs';
 import { validateCoordinateSource } from '../contracts/coordinate-source.mjs';
 import { evaluationPresentation } from '../features/decision/evaluation-presentation.ts';
 import ts from 'typescript';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const design = { schema: 'eeg-electrode-design/1', coordinate_system: 'ernie_native_mm', unit: 'mm', name: 'Original scientific design name',
   xyz_mm: Array.from({ length: 64 }, (_, index) => [(index % 8) * 6 + 1.42e-14, Math.floor(index / 8) * 6, -112.31415926535898]),
   region_indices: Array.from({ length: 64 }, (_, index) => index % 2),
   electrode_names: Array.from({ length: 64 }, (_, index) => index === 0 ? ' Fp1, "left" ' : `电极${index + 1}`) };
-// The canonical evaluation request of `design` (names are presentation metadata and stay out of it).
-const request = { action: 'evaluate', design: { schema: design.schema, coordinate_system: design.coordinate_system, unit: design.unit,
-  name: design.name, xyz_mm: design.xyz_mm, region_indices: design.region_indices }, radius_mm: 6, seed: 42 };
 const fixtureFiles = () => exportBIDSElectrodes(design);
 
 void test('reading a cached native-FEM result is labelled as a read while preserving the original scientific origin', () => {
@@ -147,66 +134,31 @@ void test('BIDS coordinate subsets of 8, 16 and 63 electrodes round-trip; 7, 65 
     { message: 'BIDS坐标文件需要64个命名电极和完整数值；不接受n/a坐标。' });
 });
 
-void test('source metadata remains bounded and cannot change scientific normalization, context identity or legacy annotation IDs', async t => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'eeg-coordinate-source-'))); t.after(() => rm(root, { recursive: true, force: true }));
-  const parsed = parseBIDSElectrodes(fixtureFiles()), identity = { fixed_model: 'test' };
-  const adapter = communityAdapters({ designTests: { normalize: normalizeDesignRequest, context: async request => ({ identity, key: hash({ request, identity }) }) } })['design-evaluation'];
-  assert.equal(JSON.stringify(normalizeDesignRequest(request)), JSON.stringify(request));
-  const bare = await adapter.prepare(request), named = await adapter.prepare(designSubmission(design, 'evaluate', 6, 42)), sourced = await adapter.prepare(designSubmission(parsed, 'evaluate', 6, 42));
-  assert.deepEqual(bare.request, named.request); assert.deepEqual(bare.request, sourced.request); assert.equal(bare.key, sourced.key);
+// The interface's halves of two tests that also ran the Node host's adapter, annotations and project store on the
+// same inputs (the service's own tests hold those: tests/service/test_key_parity.py and test_annotations.py).
+void test('names and source declarations stay out of the scientific request, and a source declaration is bounded', () => {
+  const parsed = parseBIDSElectrodes(fixtureFiles());
+  // The canonical evaluation request of `design`: names and source declarations are presentation metadata.
+  const request = { action: 'evaluate', design: scientificDesign(design), radius_mm: 6, seed: 42 };
+  const named = designSubmission(design, 'evaluate', 6, 42), sourced = designSubmission(parsed, 'evaluate', 6, 42);
+  assert.deepEqual(named.request, request); assert.deepEqual(sourced.request, request);
   assert.equal(JSON.stringify(sourced.request).includes('source_metadata'), false);
-  const annotations = new ElectrodeAnnotations(root), owner = 'a'.repeat(64), old = annotations.create(named, owner), current = annotations.create(sourced, owner);
-  assert.equal(old.source_metadata, undefined); assert.deepEqual(current.source_metadata, parsed.source_metadata); assert.notEqual(old.id, current.id);
-  assert.equal(annotations.create(named, owner).id, old.id);
-  assert.equal(validateElectrodeAnnotation(old, bare.key), old); assert.equal(validateElectrodeAnnotation(current, bare.key), current);
-  assert.deepEqual(new ElectrodeAnnotations(root).read(current.id, owner, bare.key).source_metadata, parsed.source_metadata);
+  assert.equal(named.source_metadata, undefined); assert.deepEqual(sourced.source_metadata, parsed.source_metadata);
+  assert.deepEqual(sourced.electrode_names, named.electrode_names);
   assert.throws(() => validateDesign({ ...parsed, source_metadata: { ...parsed.source_metadata, coordinate_system: 'head' } }));
   assert.throws(() => validateCoordinateSource({ ...parsed.source_metadata, electrodes_file: '/private/input.tsv' }));
   assert.throws(() => validateCoordinateSource({ ...parsed.source_metadata, coordinate_system_description: 'x'.repeat(2049) }));
 });
 
-void test('source declarations survive trusted project snapshots and deliveries without entering or changing scientific payload', async t => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'eeg-coordinate-project-'))); t.after(() => rm(root, { recursive: true, force: true }));
-  const parsed = parseBIDSElectrodes(fixtureFiles()), identity = { fixed: true }, key = hash({ request, identity }), owner = 'a'.repeat(64);
-  const annotations = new ElectrodeAnnotations(root), annotation = annotations.create({ request, key, electrode_names: parsed.electrode_names, source_metadata: parsed.source_metadata }, owner);
+void test('a source declaration stored with a record is exported with its design', () => {
+  const parsed = parseBIDSElectrodes(fixtureFiles()), key = 'c'.repeat(64);
+  // A record as a project snapshot holds it, with the annotation the service stores for the sourced submission.
+  const annotation = { schema: 'eeg-electrode-annotation/1', id: 'd'.repeat(64), record_id: key, request_sha256: 'e'.repeat(64),
+    electrode_names: parsed.electrode_names, source_metadata: parsed.source_metadata };
   const record = { id: key, dataset_id: 'design_evaluation', label: design.name, status: 'completed', region_count: 2,
     layout: { xyzMm: design.xyz_mm, regionIndices: design.region_indices }, provenance: {} };
-  const scientific = { schema: 'eeg-reproducibility-bundle/1', record, original_record: { request, values: [1 / 3, -1e-18, 1.0000000000000002] } }, before = JSON.stringify(scientific);
-  const originalFile = join(root, 'original-scientific.json'); await writeFile(originalFile, before);
-  const service = new ProjectService({ queue: { root, runtime: { queueDirectory: root }, library: { get: async () => record } }, scheduler: { annotations }, bundle: async () => scientific });
-  const input = { revision: 1, kind: 'layout', record_id: key, annotation_id: annotation.id }, resolved = await service.resolveSnapshot(input, { id: owner });
-  assert.strictEqual(resolved.snapshot.payload, scientific); assert.deepEqual(resolved.snapshot.electrode_annotation.source_metadata, parsed.source_metadata);
-  const created = await service.store.create({ title: 'Source declarations', owner_name: 'Researcher' });
-  await service.store.attach(created.project.id, created.access_key, input, resolved.snapshot, resolved.summary);
-  const restored = new ProjectStore(service.store.directory), copies = await restored.readSnapshots(created.project.id, created.access_key), delivery = buildResearchDelivery(copies);
-  assert.equal(validateResearchDelivery(delivery), true);
-  const snapshot = JSON.parse(delivery.files[1].content);
-  assert.deepEqual(snapshot.electrode_annotation.source_metadata, parsed.source_metadata); assert.equal(JSON.stringify(snapshot.payload), before);
-  assert.deepEqual(exportDesign({ ...record, electrode_annotation: snapshot.electrode_annotation }).source_metadata, parsed.source_metadata);
-  assert.equal(await readFile(originalFile, 'utf8'), before);
-  service.close(); await service.flush();
-});
-
-void test('signal project summaries copy only verified original request fields, leave omissions absent and clone arrays', async t => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'eeg-source-summary-'))); t.after(() => rm(root, { recursive: true, force: true }));
-  const receipt_id = randomUUID(), record_id = 'a'.repeat(64), key = 'b'.repeat(64);
-  const requests = [
-    { record_id, mode: 'single_source', source_index: 0, seed: 0 },
-    { record_id, mode: 'multi_source', brain_region: 'frontal', seed: 2026 },
-    { record_id, mode: 'cross_region', brain_regions: ['frontal', 'parietal'], seed: 14 },
-    { record_id },
-  ];
-  for (const request of requests) {
-    const payload = { schema_version: 'source-reception/2', request, layout: { xyzMm: design.xyz_mm }, source: { generation_source_indices: [7, 8], source_regions: ['occipital', null] } }, before = JSON.stringify(payload);
-    const service = new ProjectService({ queue: { root, runtime: { queueDirectory: root } }, scheduler: { own: () => ({ key, request, status: 'completed' }), adapters: { 'source-reception': { savedResult: async () => payload } } } });
-    const resolved = await service.resolveSnapshot({ kind: 'source', receipt_id }, { id: 'owner' });
-    assert.strictEqual(resolved.snapshot.payload, payload); assert.equal(resolved.summary.parent_id, record_id);
-    for (const field of ['brain_region', 'brain_regions', 'source_index', 'seed']) {
-      assert.equal(Object.hasOwn(resolved.summary, field), Object.hasOwn(request, field));
-      if (Object.hasOwn(request, field)) assert.deepEqual(resolved.summary[field], request[field]);
-    }
-    assert.equal(Object.hasOwn(resolved.summary, 'source_indices'), false); assert.equal(Object.hasOwn(resolved.summary, 'source_regions'), false);
-    if (request.brain_regions) { assert.notStrictEqual(resolved.summary.brain_regions, request.brain_regions); resolved.summary.brain_regions.push('changed UI metadata'); }
-    assert.equal(JSON.stringify(payload), before); service.close(); await service.flush();
-  }
+  const exported = exportDesign({ ...record, electrode_annotation: annotation });
+  assert.deepEqual(exported.source_metadata, parsed.source_metadata);
+  assert.deepEqual(exported.electrode_names, parsed.electrode_names);
+  assert.equal(exportDesign(record).source_metadata, undefined);
 });

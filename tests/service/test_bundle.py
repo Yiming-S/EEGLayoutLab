@@ -285,6 +285,8 @@ def test_messages_are_nodes_verbatim():
     assert bundle_module.RADIUS_POINTER == 'results/v2/current_single_head_optimization.json'
     assert bundle_module.BUNDLE_SCHEMA == 'eeg-reproducibility-bundle/1'
     assert bundle_module.HISTORY_ENV == {'PYTHONDONTWRITEBYTECODE': '1', 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
+    # The host ran the script with ``timeout: 10000`` (milliseconds) and ``maxBuffer: 1024 * 1024``.
+    assert bundle_module.HISTORY_TIMEOUT_SECONDS == 10.0 and bundle_module.HISTORY_MAX_BUFFER == 1024 * 1024
 
 
 NODE_TEXTS = \

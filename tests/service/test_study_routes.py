@@ -55,7 +55,7 @@ from eeglayoutlab.server.app import ERROR_CODES, Service  # noqa: E402
 from .compute_support import (
     DESIGN_JOBS, SETTLE, STUDY_DONE, STUDY_STEPS, design_compute_root, design_tree, json_body, padded, post,
     queue_file, run_python, serving, study_body, study_compute_root, study_digests, study_ids, study_masked,
-    study_tree_masked, wait_for
+    study_tree_masked, wait_for, expected_steps, steps_reached,
 )
 from .service_support import TOKENS  # noqa: E402
 
@@ -546,14 +546,16 @@ def test_the_study_steps_run_on_the_service(tmp_path):
 
     Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
     with what its composed service gave for the same steps; a key the host computed is in all of them, so no
-    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    recording could stand in for it. What each step reaches (its status, and the refusal's message or the job's
+    state and message) is held to ``steps_reached.json``, written on the day those answers still equalled the
+    host's; the bodies beyond that are not compared any more."""
     root = study_compute_root(tmp_path / 'design')
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
     ours = run_python(root, workspace, STUDY_STEPS)
     our_digests = study_digests(ours['design_tree'], ours['studies'])
     actual = study_masked(ours['answers'], ours['token'], our_digests, STUDY_STEPS)
-    assert len(actual) == len(STUDY_STEPS)
+    assert steps_reached(actual) == expected_steps('study')
     our_masked = study_tree_masked(ours['studies'], our_digests, study_ids(ours['answers'], STUDY_STEPS))
     assert sum(path.endswith('/study.json') for path in our_masked) == 9  # the studies the steps create
     assert not (root / 'results/web-service').exists()

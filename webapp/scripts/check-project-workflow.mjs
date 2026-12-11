@@ -8,7 +8,6 @@ import { recordedForwardOrigin } from '../features/reception/result-provenance.t
 import { safeReturnHref } from '../lib/ui-language.ts';
 import { workspaceLinks } from '../lib/workspace-navigation.ts';
 import { documentationHref } from '../lib/documentation.ts';
-import { ProjectService } from '../server/projects/service.mjs';
 
 const active = { project_id: '00000000-0000-4000-8000-000000000001', title: 'Study A' };
 // A project credential of the legacy Node host, which no link may carry.
@@ -98,16 +97,6 @@ void test('field provenance distinguishes an archived shared field, ordinary FEM
   assert.match(recordedForwardOrigin({}), /原始记录/);
 });
 
-void test('project layout summaries mark whether signal simulation accepts the layout', async () => {
-  const xyzMm = Array.from({ length: 64 }, () => [0, 0, 80]), spatial = { kind: 'spatial', rho: 0.5, length_mm: 20 };
-  const record = (id, extra) => ({ id, status: 'completed', dataset_id: 'cache', layout: { xyzMm }, region_count: 4, request: { region_count: 4 }, ...extra });
-  const records = { ['f'.repeat(64)]: record('f'.repeat(64)), ['9'.repeat(64)]: record('9'.repeat(64), { request: { region_count: 4, noise_model: spatial } }), ['8'.repeat(64)]: record('8'.repeat(64), { layout: { xyzMm: xyzMm.slice(1) } }) };
-  const service = new ProjectService({ queue: { root: '/unused', python: 'unused', library: { get: async id => records[id] } }, store: {}, delivery: {}, bundle: async (_root, value) => ({ record: value }) });
-  const simulation = async record_id => (await service.resolveSnapshot({ kind: 'layout', record_id }, { id: 'browser' })).summary.simulation;
-  assert.equal(await simulation('f'.repeat(64)), true);
-  assert.equal(await simulation('9'.repeat(64)), false);
-  assert.equal(await simulation('8'.repeat(64)), false);
-});
 
 void test('a saved layout of fewer electrodes opens with one name per point, and 64 points keep 64 names', () => {
   const layoutEntry = { ...entries[0], annotation_id: 'a'.repeat(64) };

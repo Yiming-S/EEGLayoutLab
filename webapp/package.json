@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "license": "GPL-3.0-only",
   "private": true,
-  "//": "npm start runs the legacy Node host, kept until phase 4 (frozen at tag node-host-freeze). The application is `eeglayoutlab serve`; `npm run dev` forwards /api and /open to it (EEG_WORKSPACE or EEG_API_TARGET), or mounts the legacy Node API with EEG_NODE_API=1.",
+  "//": "The application is `eeglayoutlab serve`; `npm run dev` forwards /api and /open to it (EEG_WORKSPACE or EEG_API_TARGET). The legacy Node host left the repository in phase 4; the tag node-host-freeze keeps it.",
   "engines": {
     "node": ">=22.18.0"
   },
@@ -12,7 +12,6 @@
     "build": "vinext build && node scripts/precompress-models.mjs",
     "build:showcase": "node scripts/build-showcase.mjs",
     "showcase:data": "node scripts/build-showcase-data.mjs",
-    "start": "node server/start.mjs",
     "lint": "oxlint",
     "format": "oxfmt",
     "typecheck": "tsc --noEmit",
@@ -24,9 +23,8 @@
     "test:results": "node --test scripts/check-fixed64-results.mjs scripts/check-single-head-results.mjs",
     "test:upgrade": "node --test scripts/check-source-upgrade.mjs",
     "test:i18n": "node --test scripts/check-i18n.mjs",
-    "library:moderate": "node scripts/library-moderation.mjs",
     "test:editor": "node --test scripts/check-electrode-editor.mjs",
-    "test:compute": "node --test scripts/check-local-compute.mjs scripts/check-local-data-library.mjs scripts/check-lab-workflow.mjs scripts/check-source-reception.mjs scripts/check-design-decision.mjs scripts/check-surface-patches.mjs"
+    "test:compute": "node --test scripts/check-local-compute.mjs scripts/check-lab-workflow.mjs scripts/check-source-reception.mjs scripts/check-design-decision.mjs scripts/check-surface-patches.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.7.0",

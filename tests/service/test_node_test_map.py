@@ -15,12 +15,17 @@ Dispositions (tests.md section 0):
 - ``pending``: to be ported in ``slice`` (2-10) into ``module``, ``"tests/service/test_<name>.py"``.
 - ``C``: mirrored by format parity; ``mirror`` names the Python test (``"tests/<path>/test_<name>.py::test_x"``,
   as for ``P`` but anywhere under ``tests/``), ``formats`` the request formats it needs,
-  and ``slice`` the slice that adds the formats that have no Node generator in ``tests/schema_parity/formats/``.
+  and ``slice`` the slice that adds the formats that are not in the recorded corpus
+  (``tests/schema_parity/formats.json.gz``; a generator in ``tests/schema_parity/formats/`` while the host was here).
 - ``NA``: stays in Node, adapted in ``slice``. ``D``: dropped, for ``reason`` R1-R7 (plan section 5.1).
   ``N``: stays in Node. ``E``: Node-host structure, retired with Node. ``CLI``: follows the Node command line.
 
 Phase 2 is done (``SLICES_DONE = 10``, its last slice): no entry may be ``pending`` or ``NA`` any more. Any entry
 may carry a ``note``. ``python tests/service/test_node_test_map.py`` prints the counts.
+
+The Node host left the repository in phase 4 (plan slice 2), and its tests with it: the 294 sites that tested it
+(196 ported to Python tests, 14 mirrored, 80 dropped, 4 of the host's structure) left the map with their scripts,
+as a test removed in slice 10 did. What is mapped now is the interface's own tests, which stay in Node.
 """
 from __future__ import annotations
 
@@ -37,7 +42,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / 'webapp/scripts'
 MAP = Path(__file__).with_name('node_tests.toml')
-FORMATS = ROOT / 'tests/schema_parity/formats'
+FORMATS = ROOT / 'tests/schema_parity/formats.json.gz'  # what the host's normalizers answered, recorded
 UNIT_TEST_IMPORT = re.compile(r'''from ['"]node:test['"]''')  # as run-unit-tests.mjs selects files
 
 # Slices whose ports are done: a pending (or NA) entry for one of them fails, unless PENDING_ALLOWED lists it.
@@ -354,15 +359,19 @@ def test_only_methods_of_test_classes_are_tests(tmp_path):
 
 
 def test_mirrored_formats_exist_or_belong_to_an_open_slice():
+    import gzip
+    import json
+
+    recorded = set(json.loads(gzip.decompress(FORMATS.read_bytes()))['formats'])
     problems = []
     for key, entry in entries().items():
         if entry.get('disposition') != 'C':
             continue
-        missing = [name for name in entry.get('formats', []) if not (FORMATS / f'{name}.mjs').is_file()]
+        missing = [name for name in entry.get('formats', []) if name not in recorded]
         if missing and entry.get('slice', 0) <= SLICES_DONE:
-            problems.append(f'{key}: {missing} have no Node generator, and slice {entry.get("slice")} is done')
+            problems.append(f'{key}: {missing} are not in the recorded corpus, and slice {entry.get("slice")} is done')
         elif not missing and 'slice' in entry:
-            problems.append(f'{key}: every format has its generator; drop slice')
+            problems.append(f'{key}: every format is recorded; drop slice')
     assert problems == [], '\n'.join(sorted(problems))
 
 

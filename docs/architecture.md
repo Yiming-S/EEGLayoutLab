@@ -1,6 +1,6 @@
 # Architecture
 
-EEGLayoutLab is a browser application served locally by `eeglayoutlab serve` (Python/FastAPI), which manages bounded Python/SimNIBS workers for one workspace. The legacy Node host remains in `webapp/server/` at `node-host-freeze` for hosted deployments and parity tests ([design 0001](design/0001-local-first-architecture.md), [phase 2 results](design/0001-phase-2-plan.md#phase-2-results)).
+EEGLayoutLab is a browser application served locally by `eeglayoutlab serve` (Python/FastAPI), which manages bounded Python/SimNIBS workers for one workspace. The legacy Node host left the repository in phase 4; the tag `node-host-freeze` keeps it for hosted deployments, and its recorded answers are what the service's tests compare with ([design 0001](design/0001-local-first-architecture.md), [phase 2 results](design/0001-phase-2-plan.md#phase-2-results), [phase 4 plan](design/0001-phase-4-plan.md)).
 
 ## Module boundaries
 
@@ -21,7 +21,6 @@ app route -> feature workspace/controller -> client/task-client
 | [`webapp/viewer/`](../webapp/viewer/) | Three.js head assets, resource lifetime, contact/source layers, and camera |
 | [`webapp/components/`](../webapp/components/) | Shared UI and React viewer wrapper |
 | [`webapp/lib/`](../webapp/lib/) | Client-side math (priors, head fit, sizing, Pareto), i18n, URL state, and exports |
-| [`webapp/server/`](../webapp/server/) | Frozen legacy Node host (`node-host-freeze`), kept as parity reference |
 | [`src/compact_eeg/`](../src/compact_eeg/) | Core FEM forward modeling, reconstruction, localization, the radius search (`search/`) with its domain (`geometry/`), scoring-capability rules (`scoring.py`) and request rules (`local_radius_compute.py`), fixed-layout evaluation kernels (`evaluation/`), and `workflows/` (a request's inputs, engines and result) |
 | [`src/eeglayoutlab/`](../src/eeglayoutlab/) | Request schemas (`schemas/`), pure-Python algorithms (`core/`, with the ranking and comparison rules of results in `core/decision/` and the cortical priors in `core/models/`), the file formats they read and write (`adapters/formats/`: NIfTI, peak tables, prior files, BIDS electrode pairs, `.elc` and `.sfp` montages, design files, personalized montages, hardware CAD files) and the model data of a root (`adapters/model_data.py`), use cases on it (`workflows/`), the sort and the values that must behave as JavaScript's (`compat/`), SVG figures (`figures/`), data-package tools (`data/`), CLI (`cli/`), and local service (`server/`, `jobs/`) |
 | [`scripts/`](../scripts/) | Worker entry points, setup, offline builders, and release checks |

@@ -7,7 +7,7 @@ Start with [source installation](docs/source-installation.md), [architecture](do
 - **Frontend (`webapp/`):** Routes in `app/`, feature UIs in `features/`, shared task transport in `client/`, 3D rendering in `viewer/`, display utilities in `lib/`. Browser modules must never import server code (enforced by tests).
 - **Local Python service (`src/eeglayoutlab/`):** HTTP host, access guards, static files, and workspace stores in `server/`; queue, worker lifecycle, and record storage in `jobs/`; request schemas in `schemas/`. Any new compute workflow must share the execution slot and installation lock.
 - **Scientific core (`src/compact_eeg/`):** Forward modeling, optimization, metrics, and workflows. Changes to numerical assumptions require an explicit protocol/identity update—remember that file bytes and runtime paths enter cache keys, so moving code can change cache keys without changing scores.
-- **Legacy Node host (`webapp/server/`):** Frozen at `node-host-freeze` and used by `tests/service` as the parity reference; only touch it alongside its Python port.
+- **Legacy Node host:** No longer in the repository (phase 4); the tag `node-host-freeze` keeps it. What it answered is recorded under `tests/service/recorded`, `tests/cli/recorded` and `tests/schema_parity/formats.json.gz`, and the tests compare the Python service with those recordings. A test or fixture changed so that a recorded run no longer matches loses that comparison for good.
 - **Shared contracts (`contracts/`):** Layout types, wire docs, and cross-language fixtures.
 
 Keep scientific dependency upgrades separate from UI changes and refactors. Large model payloads, installed runtimes, generated records, and captures stay out of Git (put local QA outputs under `artifacts/`). Update the root `.gitignore` allowlist if you add a new top-level directory.
@@ -112,7 +112,7 @@ EEG_SERVICE_RUNTIME="$PWD/../artifacts/qa-live-workspace/.eeglayoutlab/runtime.j
 Key scripts:
 - `npm run test:integration` (`check-app-live.mjs`, optional `--native`): full API, library, radius search, edit, coordinate evaluation, and signal simulation suite.
 - `check-local-compute-live.mjs`, `check-local-library-live.mjs`, `check-design-evaluation-live.mjs`, `check-electrode-editor-live.mjs`, `check-source-reception-live.mjs`: targeted live compute checks (`check-radius-recovery-live.mjs` awaits a refreshed fixture).
-- `check-compression-live.mjs` & `check-key-parity-live.mjs --node http://127.0.0.1:<port>`: read-only HTTP/compression and Python-vs-Node key-parity checks (known 0.3.0 identity departures are tracked in `IDENTITY_DEPARTURES`).
+- `check-compression-live.mjs` & `check-key-parity-live.mjs --node http://127.0.0.1:<port>`: read-only HTTP/compression checks, and key-parity checks against a legacy Node host run from a checkout of `node-host-freeze` (known 0.3.0 identity departures are tracked in `IDENTITY_DEPARTURES`).
 - `build-browser-fixtures.mjs`: populates the cached records needed by all `--cache-only` Playwright scripts and writes `fixtures.env`.
 - `npm run test:viewer` (`check-head-viewer.mjs`), `check-model-loading-browser.mjs`, `check-workflows-browser.mjs --cache-only`, `check-coordinate-names-browser.mjs`, `check-coordinate-review-browser.mjs`, `check-project-workflow-browser.mjs`, `check-research-workflow-browser.mjs`, `check-robustness-browser.mjs`, `check-workspace-projects-browser.mjs`: Playwright browser workflows (`npm exec playwright install chromium` first; set `EEG_BROWSER_EXECUTABLE` / `EEG_QA_OUTPUT` as needed).
 

@@ -490,8 +490,6 @@ def test_which_runs_of_node_are_the_hosts(tmp_path, monkeypatch):
     assert not named.exists() and node_recording.is_host_run(['node', str(named), 'spec.json'])
     assert node_recording.is_host_run(['/usr/local/bin/node', '--stack-size=4000', str(named)])
     assert not node_recording.is_host_run(['node', str(ROOT / 'tests/service/parity/another_driver.mjs')])
-    for stays in ('tests/schema_parity/generate.mjs', 'tests/cli/parity/coordinates.mjs', 'tests/schema_parity/reference.mjs'):
-        assert (ROOT / stays).exists() and not node_recording.is_host_run(['node', str(ROOT / stays), '--reference'])
 
     driver, plain = base / 'test_a0/driver.mjs', base / 'test_a0/plain.mjs'
     driver.write_text("import { x } from '/checkout/webapp/server/x.mjs'\n")
@@ -517,6 +515,36 @@ def test_which_runs_of_node_are_the_hosts(tmp_path, monkeypatch):
     argv, root = prepare(tmp_path / 'again', 'test_a0')
     session(monkeypatch, tmp_path / 'again', recorded)
     assert node_recording.run(['node', str(named), argv[-1]], capture_output=True, text=True).stdout == f'done in {root}\n'
+
+
+def test_the_scripts_that_still_run_are_not_the_hosts_and_the_recorded_drivers_are_gone():
+    """On the recordings of the repository: every driver of the checkout that a recording names left with the host,
+    so its run can only be replayed; the scripts the tests still run under Node are not taken for the host's; and
+    every inline script a recording holds is one that loads the host."""
+    named, inline = set(), []
+    for path in sorted(node_recording.RECORDED.rglob('*.json.gz')):
+        argv = json.loads(gzip.decompress(path.read_bytes()).decode('utf-8', 'surrogatepass'))['request']['argv']
+        named.update(arg for arg in argv if arg.startswith('<repo>/') and arg.endswith('.mjs'))
+        if '-e' in argv:
+            inline.append(argv[argv.index('-e') + 1])
+    assert len(named) == 17 and all(name.startswith('<repo>/tests/service/parity/') for name in named)
+    assert [name for name in named if (ROOT / name.removeprefix('<repo>/')).exists()] == []
+    assert inline and all(node_recording.HOST.search(script) for script in inline)
+    live = sorted(ROOT.glob('tests/service/parity/*.mjs')) + sorted(ROOT.glob('tests/cli/parity/*.mjs')) + [
+        ROOT / 'tests/schema_parity/generate.mjs', ROOT / 'webapp/scripts/third-party-licenses.mjs']
+    assert len(live) >= 9 and {path.name for path in live} >= {'fs.mjs', 'static_requests.mjs', 'coordinates.mjs'}
+    for path in live:
+        assert path.exists() and not node_recording.is_host_run(['node', str(path), 'spec.json']), path
+    # An interface helper under webapp/scripts, by its path in an inline script, and a checkout whose own path holds
+    # "server": neither is the host.
+    helper = ROOT / 'webapp/scripts/helpers/service-session.mjs'
+    assert helper.exists()
+    assert not node_recording.is_host_run(['node', '--input-type=module', '-e', f'import {{ x }} from {json.dumps(helper.as_uri())};'])
+    assert not node_recording.is_host_run(['node', '-e', "import('/home/ubuntu/eeg-server/EEGLayoutLab/webapp/contracts/layout-key.mjs')"])
+    for loads in ("await import(pathToFileURL(`${spec.webapp}/server/local-compute-server.mjs`).href)",
+                  "await load('server/annotations/electrode-names.mjs')",
+                  'import { x } from "file:///checkout/webapp/server/runtime/python-fingerprint.mjs";'):
+        assert node_recording.is_host_run(['node', '--input-type=module', '-e', loads]), loads
 
 
 def test_the_recordings_of_the_repository_are_whole_and_name_no_machine():

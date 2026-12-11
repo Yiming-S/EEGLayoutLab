@@ -167,7 +167,7 @@ export async function scriptServer({ node = true, computes = false } = {}) {
   }
   if (!node) throw new Error(`This check runs against the Python service only. ${SERVER_HINT}`);
   if (!process.env.EEG_TEST_URL) {
-    throw new Error(`No server to check. ${SERVER_HINT} A legacy Node host (npm start) is checked at EEG_TEST_URL alone.`);
+    throw new Error(`No server to check. ${SERVER_HINT} A legacy Node host, run from a checkout of the tag node-host-freeze, is checked at EEG_TEST_URL alone.`);
   }
   let url;
   try { url = new URL(process.env.EEG_TEST_URL); } catch { url = undefined; }

@@ -1,6 +1,6 @@
 # Anonymous visitors and the computation queue
 
-This page documents the queue of the frozen legacy Node host (`npm start`, tag `node-host-freeze`). The local Python service (`eeglayoutlab serve`) uses a single-user workspace queue (`<workspace>/.eeglayoutlab/queue.json`) with a [local session cookie](security.md) and no visitor tracking or moderation.
+This page documents the queue of the frozen legacy Node host (`npm start`, tag `node-host-freeze`). The host left the repository in phase 4: its commands on this page run in a checkout of that tag. The local Python service (`eeglayoutlab serve`) uses a single-user workspace queue (`<workspace>/.eeglayoutlab/queue.json`) with a [local session cookie](security.md) and no visitor tracking or moderation.
 
 ## In the interface
 

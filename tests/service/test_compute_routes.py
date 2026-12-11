@@ -94,7 +94,7 @@ from .compute_support import (
     editor_steps, editor_tree, envelope, json_body, jobs_tree, key_of, masked, masked_tree, names,
     null_measured_geometry, padded, poll, post, queue_file, reception_compute_root, reception_context,
     reception_key, reception_masked, reception_steps, reception_tree, run_node, run_python, serving, stored_edit,
-    stored_reception, wait_for, write_queue
+    stored_reception, wait_for, write_queue, expected_steps, steps_reached,
 )
 from .editor_support import EDITOR_CODE, EDITOR_JOBS, REPORT, STALE, evaluate, prepare, tampered_report  # noqa: E402
 from .key_parity_support import EDITOR_ACCEPTED  # noqa: E402
@@ -1005,7 +1005,9 @@ def test_the_design_steps_run_on_the_service(tmp_path, monkeypatch):
 
     Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
     with what its composed service gave for the same steps; a key the host computed is in all of them, so no
-    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    recording could stand in for it. What each step reaches (its status, and the refusal's message or the job's
+    state and message) is held to ``steps_reached.json``, written on the day those answers still equalled the
+    host's; the bodies beyond that are not compared any more."""
     root = design_compute_root(tmp_path / 'design')
     workspace = tmp_path / 'workspace'
     workspace.mkdir()
@@ -1013,7 +1015,7 @@ def test_the_design_steps_run_on_the_service(tmp_path, monkeypatch):
     ours = run_python(root, workspace, DESIGN_STEPS)
     assert measured, 'the library route reads no measured geometry'
     actual = masked(cache_digests(ours['answers'], ours['design_tree']), ours['token'])
-    assert len(actual) == len(DESIGN_STEPS)
+    assert steps_reached(actual) == expected_steps('design')
     assert len(ours['annotations']) == 6
     assert not (root / NODE_ANNOTATIONS).exists()
 
@@ -2111,7 +2113,9 @@ def test_the_editor_steps_reach_every_outcome_of_an_edit(tmp_path):
 
     Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
     with what its composed service gave for the same steps; a key the host computed is in all of them, so no
-    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    recording could stand in for it. What each step reaches (its status, and the refusal's message or the job's
+    state and message) is held to ``steps_reached.json``, written on the day those answers still equalled the
+    host's; the bodies beyond that are not compared any more."""
     built = editor_compute_root(tmp_path / 'editor')
     root = Path(built['root'])
     steps = editor_steps(built)
@@ -2119,7 +2123,7 @@ def test_the_editor_steps_reach_every_outcome_of_an_edit(tmp_path):
     workspace.mkdir()
     ours = run_python(root, workspace, steps)
     actual = masked(cache_digests(ours['answers'], ours['design_tree']), ours['token'])
-    assert len(actual) == len(steps)
+    assert steps_reached(actual) == expected_steps('editor')
     # What the steps reached: every outcome of an edit, the refusals, and the records of both kinds.
     outcomes = {}
     for answer in actual:
@@ -2143,7 +2147,9 @@ def test_the_reception_steps_reach_every_outcome_of_a_reception(tmp_path):
 
     Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
     with what its composed service gave for the same steps; a key the host computed is in all of them, so no
-    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    recording could stand in for it. What each step reaches (its status, and the refusal's message or the job's
+    state and message) is held to ``steps_reached.json``, written on the day those answers still equalled the
+    host's; the bodies beyond that are not compared any more."""
     built = reception_compute_root(tmp_path / 'reception')
     root = Path(built['root'])
     steps = reception_steps(built)
@@ -2151,7 +2157,7 @@ def test_the_reception_steps_reach_every_outcome_of_a_reception(tmp_path):
     workspace.mkdir()
     ours = run_python(root, workspace, steps)
     actual = reception_masked(cache_digests(ours['answers'], ours['design_tree']), ours['token'])
-    assert len(actual) == len(steps)
+    assert steps_reached(actual) == expected_steps('reception')
     # What the steps reached: every outcome of a reception, the refusals, the records and the saved results.
     outcomes: dict[str, set] = {}
     refusals = set()

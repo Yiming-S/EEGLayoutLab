@@ -23,11 +23,11 @@ stand-ins), over HTTP.
   per point); its snapshot and the delivery keep them, and the interface's delivery reader
   (webapp/features/projects/research-delivery-format.mjs) opens that delivery. Python alone (decision K2): Node's
   library never lists such a record and Node's annotation check takes 64 names.
-- Parity: ``project_steps`` against Node's composed service (``createLocalComputeService``) and the Python
-  application on the same root give the same statuses, content types, ``Content-Disposition`` and bodies (ids,
+- The steps: ``project_steps`` on the Python application reach what ``steps_reached.json`` holds, step by step.
+  Until the Node host left the repository (phase 4) its composed service (``createLocalComputeService``) ran the
+  same steps on the same root and gave the same statuses, content types, ``Content-Disposition`` and bodies (ids,
   times, the token, access keys, the host's source files and the delivery manifest masked), the deliberate
-  differences (``project_differences``) apart, the same job records and the same project trees (Node's
-  ``Q/projects``, ours ``W/projects``; key hashes masked).
+  differences apart, the same job records and the same project trees (Node's ``Q/projects``, ours ``W/projects``).
 """
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ from eeglayoutlab.server.workspace_files import ProjectError  # noqa: E402
 from .compute_support import (
     DESIGN_JOBS, DESIGN_REQUESTS, SETTLE, SOURCE, TERMINAL, envelope, json_body, names, null_measured_geometry,
     poll, post, project_compute_root, project_ids, project_masked, project_steps, project_tree_masked,
-    reception_compute_root, run_python, serving, wait_for
+    reception_compute_root, run_python, serving, wait_for, expected_steps, steps_reached,
 )
 from .projects_support import NOT_OWNED  # noqa: E402
 from .service_support import HOST, PORT, TOKENS, session_cookie  # noqa: E402
@@ -650,7 +650,9 @@ def test_the_project_steps_run_on_the_service(tmp_path, monkeypatch):
 
     Until the Node host left the repository (phase 4 plan, slice 2) every answer and every record was also compared
     with what its composed service gave for the same steps; a key the host computed is in all of them, so no
-    recording could stand in for it. What the steps reach is asserted on the service's own answers."""
+    recording could stand in for it. What each step reaches (its status, and the refusal's message or the job's
+    state and message) is held to ``steps_reached.json``, written on the day those answers still equalled the
+    host's; the bodies beyond that are not compared any more."""
     site = project_compute_root(tmp_path / 'root')
     steps = project_steps(site)
     workspace = tmp_path / 'workspace'
@@ -658,8 +660,8 @@ def test_the_project_steps_run_on_the_service(tmp_path, monkeypatch):
     measured = null_measured_geometry(monkeypatch)
     ours = run_python(Path(site['root']), workspace, steps)
     assert measured, 'no layout snapshot reads measured geometry'
-    assert len(ours['answers']) == len(steps)
     actual = project_masked(ours['answers'], ours['token'], steps, node=False)
+    assert steps_reached(actual) == expected_steps('project')
     assert sum(answer['disposition'] is not None for answer in actual) == 2
     our_masked = project_tree_masked(ours['projects'], project_ids(ours['answers'], steps))
     assert sum(path.endswith('/project.json') for path in our_masked) == 4  # the projects the steps create

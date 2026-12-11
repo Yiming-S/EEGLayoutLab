@@ -1,9 +1,8 @@
 import test from 'node:test';
-import { dataTest } from './test-tiers.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { LocalComputeQueue, MASK_CODES, normalizeRequest } from './local-compute-server.mjs';
-import { parseAR, areaRows, areaConclusion, minimumTestedArea, assessment, comparisonLink, radiusDesignLink, recordLink, methodLink, AREA_CAPS, REGION_COUNTS, MANUAL_COMPUTE_DEFAULT } from '../lib/lab-workflow.ts';
+import { parseAR, areaRows, areaConclusion, minimumTestedArea, assessment, radiusDesignLink, recordLink,
+  methodLink, AREA_CAPS, MANUAL_COMPUTE_DEFAULT } from '../lib/lab-workflow.ts';
 import { designLink } from '../lib/local-library.ts';
 import { displayJob, matchingResult } from '../lib/local-compute.ts';
 import { PAGES, MASK_NAMES, recordTitle, protocolName, metricPercent, metricDistance, safeReturnHref, parseLibraryView, libraryViewLink } from '../lib/ui-language.ts';
@@ -12,6 +11,11 @@ import { METRICS } from '../lib/lab-workflow.ts';
 import { METHOD_GROUPS } from '../lib/method-index.ts';
 import { CRITERIA } from '../lib/single-head-results.ts';
 import { placementChoices, choiceFromSlots, placementDesignLink } from '../lib/placement-options.ts';
+import { REGION_COUNTS } from '../lib/lab-workflow.ts';
+import { recordedOptions } from './helpers/recorded-normalizers.mjs';
+
+// The placement codes the service takes: the list of the Node host's normalizer, from the recording of it.
+const MASK_CODES = recordedOptions('radius-search').mask_codes;
 
 const EXAMPLE_RECORD = 'd474e3b2006437767104367a8860d792e0b942963d08594ced8c82d96a2d722d';
 const percent = (value) => (value * 100).toFixed(2) + '%';
@@ -25,27 +29,6 @@ void test('AR query parsing is bounded, includes equality, and does not turn mis
   assert.equal(assessment({ ...m, sensitivity_tail: null }, 50).state, 'undefined');
 });
 
-void dataTest('all 30 actual strict-area records have exactly one entry per domain-area-R and preserved metrics', async () => {
-  const queue = new LocalComputeQueue({ repositoryRoot: '..', spawnProcess: () => assert.fail('comparison cannot compute') });
-  const data = await queue.library.list();
-  const ids = new Set();
-  for (const domain of ['whole_scalp_free', 'low_hair_free']) for (const area of AREA_CAPS) {
-    const rows = areaRows(data.records, domain, area);
-    assert.deepEqual(rows.map((r) => r.region_count), REGION_COUNTS);
-    for (const row of rows) {
-      ids.add(row.id); assert.equal(row.dataset_id, 'strict_area'); assert.equal(row.area_cap_cm2, area);
-      assert.equal(row.geometry.union_connected_component_count, row.region_count);
-      assert.equal(row.metrics.conditional_global, Math.min(row.metrics.field_relative, row.metrics.sensitivity_tail, row.metrics.localization_relative));
-      const href = comparisonLink(row, 50), url = new URL(href, 'http://localhost');
-      assert.equal(Number(url.searchParams.get('ar')), 50);
-      assert.equal(Number(url.searchParams.get('r')), row.region_count);
-      assert.equal(Number(url.searchParams.get('area')), row.area_cap_cm2);
-      assert.equal(radiusDesignLink(row, 50), `/design?from=${row.id}&ar=50`);
-      assert.equal(row.request, null); // Never silently translate area into a radius request.
-    }
-  }
-  assert.equal(ids.size, 30); assert.equal(queue.jobs.size, 0); queue.dispose();
-});
 
 void test('other protocols, missing rows and unmeasured sizes cannot fill strict-area gaps', () => {
   const historical = { dataset_id: 'offline_radius', region_count: 2, area_cap_cm2: 120, mode: 'whole_scalp_free', metrics: { field_relative: 1 } };
@@ -254,37 +237,6 @@ void test('the documentation separates current calculation, historical experimen
   assert.ok(metrics.includes('`R_loc = U_X / U_64`'));
 });
 
-void test('all supported preset shortcuts are exposed without inventing subdivided masks or scores', async () => {
-  const protocol = JSON.parse(await readFile('public/data/experiment_protocol_v2.json', 'utf8'));
-  const counts = REGION_COUNTS.map((r) => placementChoices(protocol, r, MASK_NAMES).filter((c) => c.mode === 'preset').length);
-  assert.deepEqual(counts, [5, 6, 3, 3, 2]);
-  for (const r of REGION_COUNTS) for (const c of placementChoices(protocol, r, MASK_NAMES).filter((x) => x.mode === 'preset')) {
-    assert.equal(c.maskCodes.length, r);
-    assert.ok(c.maskCodes.every((code) => MASK_CODES.includes(code)));
-    const url = new URL(placementDesignLink(c, r, 46), 'http://localhost');
-    assert.equal(url.pathname, '/design'); assert.equal(url.searchParams.get('ar'), '46');
-    assert.equal(url.searchParams.get('draft'), '1'); assert.equal(url.searchParams.get('radius'), '35');
-    assert.equal(url.searchParams.get('area'), null); assert.equal(url.searchParams.get('saved'), null);
-    assert.deepEqual(url.searchParams.get('masks').split(','), c.maskCodes);
-    assert.ok(!('metrics' in c));
-  }
-});
-
-void test('free placement offers all nine backend-supported sites, including non-preset and repeated choices', () => {
-  assert.deepEqual(Object.keys(MASK_NAMES).sort(), [...MASK_CODES].sort());
-  for (const mask of MASK_CODES) {
-    const c = choiceFromSlots([mask], 1, MASK_NAMES);
-    assert.ok(c);
-    assert.deepEqual(normalizeRequest({ region_count: 1, radius_mm: 35, mode: c.mode, mask_codes: c.maskCodes }).mask_codes, [mask]);
-  }
-  for (const masks of [['FR', 'OL'], ['PL', 'PL'], ['FR', 'PL', 'FM'], ['OR', 'PL', 'FR', 'AL', 'FM', 'PR']]) {
-    const c = choiceFromSlots(masks, masks.length, MASK_NAMES);
-    assert.deepEqual(c.maskCodes, masks);
-    assert.deepEqual(normalizeRequest({ region_count: masks.length, radius_mm: 35, mode: c.mode, mask_codes: c.maskCodes }).mask_codes, masks);
-    assert.deepEqual(new URL(placementDesignLink(c, masks.length, 50), 'http://localhost').searchParams.get('masks').split(','), masks);
-  }
-  for (const [masks, r] of [[['PL', ''], 2], [['PL'], 2], [['PL_superior'], 1], [[], 0], [Array(5).fill('PL'), 5]]) assert.equal(choiceFromSlots(masks, r, MASK_NAMES), null);
-});
 
 void test('placement choices remain direct controls; incomplete regional choices cannot display another result', async () => {
   const home = await readFile('features/overview/overview-workspace.tsx', 'utf8');
@@ -336,4 +288,37 @@ void test('public copy uses factual scope and correct AR, metric and reference t
   assert.ok(reception.includes('假设性空间场'));
   assert.equal(MASK_NAMES.OL, '左眶周上外侧');
   assert.equal(MASK_NAMES.AL, '左耳周扩展区');
+});
+
+void test('all supported preset shortcuts are exposed without inventing subdivided masks or scores', async () => {
+  const protocol = JSON.parse(await readFile('public/data/experiment_protocol_v2.json', 'utf8'));
+  const counts = REGION_COUNTS.map((r) => placementChoices(protocol, r, MASK_NAMES).filter((c) => c.mode === 'preset').length);
+  assert.deepEqual(counts, [5, 6, 3, 3, 2]);
+  for (const r of REGION_COUNTS) for (const c of placementChoices(protocol, r, MASK_NAMES).filter((x) => x.mode === 'preset')) {
+    assert.equal(c.maskCodes.length, r);
+    assert.ok(c.maskCodes.every((code) => MASK_CODES.includes(code)));
+    const url = new URL(placementDesignLink(c, r, 46), 'http://localhost');
+    assert.equal(url.pathname, '/design'); assert.equal(url.searchParams.get('ar'), '46');
+    assert.equal(url.searchParams.get('draft'), '1'); assert.equal(url.searchParams.get('radius'), '35');
+    assert.equal(url.searchParams.get('area'), null); assert.equal(url.searchParams.get('saved'), null);
+    assert.deepEqual(url.searchParams.get('masks').split(','), c.maskCodes);
+    assert.ok(!('metrics' in c));
+  }
+});
+
+// The Node host's normalizer also took each of these choices as a request and kept its codes; that half left with it.
+void test('free placement offers all nine backend-supported sites, including non-preset and repeated choices', () => {
+  assert.equal(MASK_CODES.length, 9);
+  assert.deepEqual(new Set(Object.keys(MASK_NAMES)), new Set(MASK_CODES));
+  for (const mask of MASK_CODES) {
+    const c = choiceFromSlots([mask], 1, MASK_NAMES);
+    assert.ok(c);
+    assert.deepEqual(c.maskCodes, [mask]);
+  }
+  for (const masks of [['FR', 'OL'], ['PL', 'PL'], ['FR', 'PL', 'FM'], ['OR', 'PL', 'FR', 'AL', 'FM', 'PR']]) {
+    const c = choiceFromSlots(masks, masks.length, MASK_NAMES);
+    assert.deepEqual(c.maskCodes, masks);
+    assert.deepEqual(new URL(placementDesignLink(c, masks.length, 50), 'http://localhost').searchParams.get('masks').split(','), masks);
+  }
+  for (const [masks, r] of [[['PL', ''], 2], [['PL'], 2], [['PL_superior'], 1], [[], 0], [Array(5).fill('PL'), 5]]) assert.equal(choiceFromSlots(masks, r, MASK_NAMES), null);
 });

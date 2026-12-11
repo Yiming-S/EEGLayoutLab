@@ -898,32 +898,37 @@ def test_reception_variants_reach_their_branches(reception_synthetic):
                                      jsjson.parse(odd['identity']))
 
 
-def test_all_new_ui_modes_use_the_atlas_version_scientific_context_hashes_both_membership_and_definition(tmp_path):
+@needs_node
+def test_all_new_ui_modes_use_the_atlas_version_scientific_context_hashes_both_membership_and_definition(
+        reception_synthetic, tmp_path):
     """check-atlas-roi-contract.mjs:26 of the host's tests, the server half: the ROI membership code, the atlas and
     its definition enter the v2 code identity of every request with ``region_definition`` and of no other, so a
     change of either file changes those keys alone."""
-    require('pydantic')
     from eeglayoutlab.jobs.reception import ATLAS_CODE
 
     from .reception_support import ReceptionCases, reception_root
 
+    # Every reception case the service accepts with a mode: over 50 of them, on every root and configuration.
+    _, cases, outcomes, _ = reception_synthetic
+    checked = 0
+    for case_id, case in cases.items():
+        outcome = outcomes['by_id'][case_id]
+        if not outcome['ok'] or not isinstance(case['request'], dict) or 'mode' not in case['request']:
+            continue
+        code = jsjson.parse(outcome['identity'])['code']
+        assert [name for name in ATLAS_CODE if name in code] == \
+            (list(ATLAS_CODE) if 'region_definition' in case['request'] else []), case_id
+        checked += 1
+    assert checked > 50
     built = reception_root(tmp_path / 'atlas')
     kinds = ('single', 'single-atlas', 'multi', 'cross', 'cross-legacy')
     requests = {kind: reception_request(kind, built['ids']['strict']) for kind in kinds}
 
-    def contexts() -> dict:
+    def keys() -> dict:
         python = ReceptionCases()
-        return {kind: python.run({'id': kind, 'root': built['root'], 'request': request})
+        return {kind: python.run({'id': kind, 'root': built['root'], 'request': request})['key']
                 for kind, request in requests.items()}
 
-    def keys() -> dict:
-        return {kind: outcome['key'] for kind, outcome in contexts().items()}
-
-    for kind, outcome in contexts().items():
-        code = jsjson.parse(outcome['identity']).get('code', {})
-        assert [name for name in ATLAS_CODE if name in code] == \
-            (list(ATLAS_CODE) if 'region_definition' in requests[kind] else []), kind
-    assert sum('region_definition' in request for request in requests.values()) == 3
     before = keys()
     for name in ATLAS_CODE[1:]:  # the atlas, then its definition
         path = Path(built['tree']) / name

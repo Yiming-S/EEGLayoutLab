@@ -1,10 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { PARETO_OBJECTIVES, PARETO_REFERENCE, aggregateSeeds, comparisonGroup, dominates, isStandard64Reference, paretoAnalysis, paretoRanks, seedGroup,
   seedIndexOf, summaryObjectives } from '../lib/pareto.ts';
 import { robustnessSummary } from '../contracts/scientific-options.mjs';
@@ -104,30 +99,3 @@ void test('standard64 is the reference and searches of several seeds merge into 
   assert.deepEqual(analysis.rows.map(row => [row.item.items, row.values[0]]), [[['c'], .25], [['a', 'b'], .2]]);
 });
 
-void test('the pareto command ranks result files of one condition', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'eeg-pareto-'));
-  try {
-    const cli = fileURLToPath(new URL('./eeglayoutlab.mjs', import.meta.url));
-    const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
-    const design = name => ({ schema: 'eeg-electrode-design/1', coordinate_system: 'ernie_native_mm', unit: 'mm', name, xyz_mm: [], region_indices: [] });
-    const evaluation = (name, field, localization, extra = {}) => ({ schema: 'eeglayoutlab-cli-run/1', service: 'design-evaluation',
-      request: { action: 'evaluate', design: design(name), radius_mm: 6, seed: 42, ...extra },
-      result: { nominal: { field_relative: field, sensitivity_tail: .8, localization_relative: localization, p90_mm: 10 } } });
-    const files = Object.entries({ a: evaluation('a', .9, .5), b: evaluation('b', .8, .7), c: evaluation('c', .7, .4),
-      search: { schema: 'eeglayoutlab-cli-run/1', service: 'radius-search', request: { region_count: 2, radius_mm: 30, mode: 'whole_surface' },
-        result: { status: 'completed', metrics: { field_relative: .95, sensitivity_tail: .5, localization_relative: .6, p90_mm: 9 }, geometry: { union_area_cm2: 40 } } },
-      spatial: evaluation('s', .99, .99, { noise_model: { kind: 'spatial', rho: .5, length_mm: 20 } }) })
-      .map(([name, value]) => { const path = join(directory, name + '.json'); writeFileSync(path, JSON.stringify(value)); return path; });
-    const out = join(directory, 'pareto.json');
-    const ranked = run('pareto', ...files.slice(0, 4), '--objectives', 'field,localization', '--out', out);
-    assert.equal(ranked.status, 0, ranked.stderr);
-    const report = JSON.parse(readFileSync(out, 'utf8'));
-    assert.equal(report.schema, 'eeglayoutlab-cli-pareto/1');
-    assert.deepEqual(report.rows.map(row => [row.name, row.rank]), [['search 2 regions, 30 mm, whole_surface', 1], ['b', 1], ['a', 2], ['c', 3]]);
-    assert.equal(run('pareto', ...files.slice(0, 4), '--objectives', 'field,area', '--out', out).status, 0);
-    assert.deepEqual(JSON.parse(readFileSync(out, 'utf8')).excluded.map(item => item.missing), [['area'], ['area'], ['area']]);
-    assert.match(run('pareto', files[0], files[4], '--out', out).stderr, /one condition/);
-    assert.match(run('pareto', files[0], files[1], '--objectives', 'speed', '--out', out).stderr, /unknown objective/);
-    assert.match(run('pareto', files[0], '--out', out).stderr, /at least two/);
-  } finally { rmSync(directory, { recursive: true, force: true }); }
-});

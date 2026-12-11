@@ -2,6 +2,18 @@
 
 All notable user-visible, packaging and scientific-identity changes to EEGLayoutLab are recorded in this file. Changes that alter request or cache keys are marked explicitly ([design 0001](docs/design/0001-local-first-architecture.md), decision 8; [0003](docs/design/0003-identity-at-1.0.md)).
 
+## Unreleased
+
+Work towards 1.0.0 ([phase 4 plan](docs/design/0001-phase-4-plan.md)). No request or cache key changes so far.
+
+### Removed
+
+- **The legacy Node host (`webapp/server`), its command line and its tests (phase 4, slices 1 and 2).** The tag `node-host-freeze` keeps them, and hosted deployments run from a checkout of that tag. Gone with it: `npm start`, `npm run library:moderate`, the development server's `EEG_NODE_API=1`, `examples/run-examples.mjs`, and the tools that load the host or drive its queue (`scripts/reconcile_service.py` with its Node inspector, and the atlas cache-warming scripts). The application was already `eeglayoutlab serve`; nothing it does changes.
+
+### Changed
+
+- **The service's tests compare with recordings of what the Node host answered** (`tests/service/recorded`, `tests/cli/recorded`, `tests/schema_parity/formats.json.gz`), made on macOS arm64 under Node 26.5.0 before the host left; the interface's tests of the request it builds read the same recording of the host's normalizers. The case-by-case comparisons of cache keys with the host are removed; the keys of 1.0 get their own tests.
+
 ## 0.3.0 — 2026-11
 
 0.3.0 is the first release since 0.2.0. It holds the local Python service and the command line (design 0001, phases 2 and 3) and the 8–64 channel workflow of [plan 0005](docs/design/0005-k-channel-workflow-plan.md). Evaluations take layouts of any 8 to 64 electrodes and searches 8, 12, 16, 24, 32, 48 or 64; both take a minimum electrode spacing of 4 mm (the default) to 12 mm, searches add seeds and layout sweeps, and layouts of fewer than 64 electrodes get the session-robustness protocol `standard/2`. A layout can be scored on the three heads nearest to a subject's circumference and cephalic index and on a personal head built from the user's own MRI scan, and it can be searched on such a head. Example 4 searches, exports and scores an 8-electrode layout. Some request keys changed on purpose; each change is listed under "Scientific and identity changes", and old records stay readable. The data packages are unchanged: they are installed from the v0.2.0 release assets, and every package accepts code `>=0.2.0,<1.0.0`. Its last part, optimization batch 3, stops the radius search at a fixed amount of work instead of after 135 s, so a search ends the same way on any machine, makes it faster to evaluate, edit and build personal heads, and changes the radius, design-evaluation, electrode-editor and signal-simulation v2 keys once more; old records stay readable.

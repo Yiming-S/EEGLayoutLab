@@ -331,10 +331,17 @@ def test_every_write_needs_the_csrf_token_with_the_route_message(app, path, mess
 
 
 def test_write_messages_are_node_messages():
-    # The refusals of a write, letter for letter as the Node host's sources had them when it left
-    # (community-queue.mjs, local-compute-server.mjs, projects/service.mjs, studies/service.mjs at node-host-freeze).
-    assert COMPUTE_REFUSED == '会话已更新，请刷新页面后重新计算'
-    assert FORBIDDEN == 'Request rejected by access policy.'
+    """The service's refusals of a write, letter for letter as the Node host's sources had them when it left
+    (community-queue.mjs, local-compute-server.mjs, projects/service.mjs, studies/service.mjs at node-host-freeze)."""
+    from eeglayoutlab.server import access
+
+    assert access.FORBIDDEN == FORBIDDEN == 'Request rejected by access policy.'
+    assert access._WRITE_REFUSED == COMPUTE_REFUSED == '会话已更新，请刷新页面后重新计算'
+    assert access._COMMUNITY_REFUSED == '刷新页面后重试'
+    refusals = dict(access._WRITE_REFUSALS)  # the record labels are the service's own, and no part of this
+    assert {path: refusals[path] for path in ('/api/projects', '/api/robustness-studies')} == {
+        '/api/projects': 'Refresh the page before saving the project.',
+        '/api/robustness-studies': 'Refresh the page before changing a study.'}
 
 
 def test_reads_never_need_the_csrf_token(client):

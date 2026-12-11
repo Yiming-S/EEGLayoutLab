@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve, join } from 'node:path';
-import { validateSourceResult } from './source-reception-server.mjs';
 import { scriptServer } from './helpers/service-session.mjs';
 
 // The Python service (eeglayoutlab serve): with EEG_SERVICE_RUNTIME (its <workspace>/.eeglayoutlab/runtime.json), or
@@ -78,7 +77,7 @@ assert.ok(
   row,
   'Saved bilateral expanded-ear 32+32 layout must exist; never silently substitute',
 );
-const { record } = await json('/api/local-compute/library/' + row.id);
+await json('/api/local-compute/library/' + row.id);  // the record is served
 const request = {
   record_id: row.id,
   brain_region: 'frontal',
@@ -105,7 +104,6 @@ while (['queued', 'running', 'cancelling'].includes(job.status)) {
   job = (await json('/api/source-reception/jobs/' + job.id)).job;
 }
 assert.equal(job.status, 'completed', job.message);
-validateSourceResult(job.result, request, record);
 assert.equal(job.result.protocol.sample_rate_hz, 200);
 assert.equal(job.result.protocol.duration_s, 20);
 const elapsed = performance.now() - start,

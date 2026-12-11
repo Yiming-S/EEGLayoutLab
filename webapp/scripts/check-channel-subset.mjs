@@ -1,10 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { TEN_TWENTY, channelSubsets, covarianceMatrix, generator, greedyOrder, parseSubsetCounts, reconstructionError } from '../lib/channel-subset.ts';
 
 const NAMES = ['Fp1', 'Fp2', 'F3', 'F4', 'FC1', 'FC2', 'C3', 'Cz', 'C4', 'CP1', 'P3', 'Pz'];
@@ -131,33 +127,6 @@ void test('channels in 90% of the training summaries form the universe, and defa
   assert.throws(() => channelSubsets({ training: gapped, draws: 20 }), /没有一份训练摘要包含全部12个共同通道/);
 });
 
-void test('the channels command writes the report from summary files and directories', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'eeg-channels-'));
-  try {
-    const cli = fileURLToPath(new URL('./eeglayoutlab.mjs', import.meta.url));
-    mkdirSync(join(directory, 'held'));
-    writeFileSync(join(directory, 'a.json'), JSON.stringify(summary('a', covariance(11))));
-    writeFileSync(join(directory, 'held', 'b.json'), JSON.stringify(summary('b', covariance(12))));
-    writeFileSync(join(directory, 'held', 'notes.json'), JSON.stringify({ schema: 'other' }));
-    const out = join(directory, 'subset.json');
-    const figure = join(directory, 'figures', 'subset.svg');
-    const run = spawnSync(process.execPath, [cli, 'channels', join(directory, 'a.json'), '--test', join(directory, 'held'), '--counts', '3,5', '--draws', '20', '--figure', figure, '--out', out], { encoding: 'utf8' });
-    assert.equal(run.status, 0, run.stderr);
-    const report = JSON.parse(readFileSync(out, 'utf8'));
-    assert.match(readFileSync(figure, 'utf8'), /^<svg[^]*>Mean held-out error · 12 shared channels · 1–40 Hz<[^]*>Greedy on the data</);
-    assert.deepEqual([report.counts, report.test.map((s) => s.label), report.random.draws], [[3, 5], ['b'], 20]);
-    assert.match(run.stdout, /^count\tdata\trandom median/);
-    assert.match(spawnSync(process.execPath, [cli, 'channels', join(directory, 'a.json'), '--counts', '40', '--out', out], { encoding: 'utf8' }).stderr, /通道数/);
-    const repeated = spawnSync(process.execPath, [cli, 'channels', join(directory, 'a.json'), '--test', join(directory, 'a.json'), '--out', out], { encoding: 'utf8' });
-    assert.notEqual(repeated.status, 0);
-    assert.match(repeated.stderr, /训练和检验摘要包含同一份录制/);
-    assert.deepEqual(JSON.parse(readFileSync(out, 'utf8')), report, 'invalid input does not replace an existing report');
-    // Recordings with one name in different folders are refused before any is read.
-    const clash = spawnSync(process.execPath, [cli, 'eeg-summary', join(directory, 'a', 'Rec.edf'), join(directory, 'b', 'rec.EDF'), '--out-dir', directory], { encoding: 'utf8' });
-    assert.notEqual(clash.status, 0);
-    assert.match(clash.stderr, /both write rec\.summary\.json/i);
-  } finally { rmSync(directory, { recursive: true, force: true }); }
-});
 
 void test('built-in synthetic demo summaries evaluate cleanly across 8/16/24 and 19-channel 10-20 subsets', async () => {
   const { buildDemoChannelSubsetInput } = await import('../lib/channel-subset-demo.ts');

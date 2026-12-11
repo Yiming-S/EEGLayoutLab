@@ -10,7 +10,7 @@ Projects (`projects/`) and robustness studies (`studies/`) live in the workspace
 
 ## The legacy Node host
 
-The legacy Node host (`npm start`, frozen at `node-host-freeze`) also binds to `127.0.0.1` and supports hosted HTTPS reverse-proxy setups with Secure cookies, anonymous per-browser/per-network rate limits, and hashed project owner/viewer credentials. Use `eeglayoutlab workspace import-legacy` to copy its projects into a local workspace. Block its `/api/operations/status` endpoint at the public proxy ([server deployment](server-deployment.md)).
+The legacy Node host (`npm start` at the tag `node-host-freeze`; not in the repository since phase 4) also binds to `127.0.0.1` and supports hosted HTTPS reverse-proxy setups with Secure cookies, anonymous per-browser/per-network rate limits, and hashed project owner/viewer credentials. Use `eeglayoutlab workspace import-legacy` to copy its projects into a local workspace. Block its `/api/operations/status` endpoint at the public proxy ([server deployment](server-deployment.md)).
 
 ## Operational data
 
