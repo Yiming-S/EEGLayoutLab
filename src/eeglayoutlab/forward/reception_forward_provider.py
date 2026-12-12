@@ -444,17 +444,17 @@ def _read_cache(root, entry, identity, bundle, xyz):
 
 def _run_native(root, xyz, progress):
     """Lazy native import: normal catalog/bank reads do not load SimNIBS."""
-    from ..workflows import design_evaluation
-    data, pointer, report = design_evaluation.load_bank(root, candidate_fields=False)
+    from . import bank, layout_fields
+    data, pointer, report = bank.load_bank(root, candidate_fields=False)
     with threadpool_limits(limits=1):
-        return design_evaluation.native_field(root, xyz, data, pointer, report, progress)
+        return layout_fields.native_field(root, xyz, data, pointer, report, progress)
 
 
 def _run_table(root, xyz, progress):
     """Same projection path as the design's table evaluation; no native import."""
-    from ..workflows import design_evaluation
-    data, pointer, report = design_evaluation.load_bank(root, candidate_fields=False)
-    return design_evaluation.table_field(root, xyz, data, pointer, report, progress)
+    from . import bank, layout_fields
+    data, pointer, report = bank.load_bank(root, candidate_fields=False)
+    return layout_fields.table_field(root, xyz, data, pointer, report, progress)
 
 
 def _table_forward(root, bundle, xyz, record_provenance, base, progress):

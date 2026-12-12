@@ -27,6 +27,9 @@ PACKAGE = ROOT / 'src/eeglayoutlab'
 # core/models/data_prior.py: the calculation of the data prior, split from workflows/data_prior.py in slice 7: the
 # identifier of a prior is a digest of its canonical form as the science's own JSON (``prior_id``), as it was in
 # the module it left.
+# forward/bank.py, forward/layout_fields.py: the bank and the forward fields of a layout, split from
+# workflows/design_evaluation.py in slice 7: they read the science's own files (the bank's pointer and report, the
+# sidecar's manifest, the run manifest of the bank), as they did in the module they left.
 # The modules that came whole from compact_eeg in slice 7: the workers' readers and writers of the science's own files
 # (manifests, stage records, worker messages, results), which this guard never read before the move and whose bodies
 # the move left alone (phase 4 plan, slice 7, decision 8).
@@ -39,7 +42,8 @@ SCIENCE_JSON = {
     'workflows/radius_capacity.py', 'workflows/radius_search.py', 'workflows/source_reception.py',
 }
 JSON_ALLOWED = {'server/openapi.py', 'jobs/library_index.py', 'core/metrics/prototype_localization.py',
-                'core/metrics/layout_search_metrics.py', 'core/models/data_prior.py', *SCIENCE_JSON}
+                'core/metrics/layout_search_metrics.py', 'core/models/data_prior.py', 'forward/bank.py',
+                'forward/layout_fields.py', *SCIENCE_JSON}
 
 
 def _imports_json(tree: ast.AST) -> list[int]:

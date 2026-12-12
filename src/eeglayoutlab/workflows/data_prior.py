@@ -57,7 +57,8 @@ def apply(root, data, value, weights=None, generation_weights=None):
 def channel_fields(root, xyz_mm):
     """Dictionary-source fields at cap positions; channels off the scalp-node table are reported, not used."""
     from ..forward import scalp_node_table
-    from .design_evaluation import ernie_scalp, load_bank
+    from ..forward.bank import load_bank
+    from ..forward.layout_fields import ernie_scalp
     from ..forward.head_package import supporting_rows
     if not scalp_node_table.available(root):
         raise ValueError('拟合数据先验需要预计算头皮节点表，本安装没有。')

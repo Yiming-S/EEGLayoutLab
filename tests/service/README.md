@@ -1116,7 +1116,7 @@ hand the limit to the search, and a head search reads none of Ernie's fields). T
   import closures equal to the sources instead (see *Guards*).
 - `tests/test_jsjson_numpy.py`: `jsjson` writes a `numpy.float64` as its double and other numpy scalars still raise.
 - `tests/test_design_evaluation.py`: the hoisted robustness baseline equals the inline one; the bank sidecar
-  (`results/v2/bank_mmap/`) is published once and then read, a corrupt row or a failing check falls back to the bank
+  (`results/v2/bank_mmap/`; `forward/bank.py` since phase 4) is published once and then read, a corrupt row or a failing check falls back to the bank
   and replaces it, an unwritable root or a held lock keeps the bank path, a publisher removes other bank versions,
   old leftovers and a killed publisher's temporary, and the real bank without its candidate fields gives the same
   rows.

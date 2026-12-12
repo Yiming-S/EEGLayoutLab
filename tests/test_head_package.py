@@ -285,8 +285,9 @@ def test_stage_inputs_survive_the_stages_json_round_trip(builder, tmp_path):
 
 @pytest.mark.parametrize("stage", ["sources.npz", "mapping.npz"])
 def test_stages_finished_by_an_equivalent_builder_version_are_reused(builder, tmp_path, stage):
-    # Every listed version was the script: a stage it finished names it by that path (MOVED_STAGE_CODE). A later
-    # version that is listed will be named by the path of now, which is read the same way.
+    # Every listed version but the last was the script: a stage it finished names it by that path (MOVED_STAGE_CODE).
+    # The last is the first worker, which a stage names by the path of now; that is read the same way, and each
+    # listed digest is tried under both paths here.
     path, then, other = BUILDER, BUILDER_THEN, "src/compact_eeg/workflows/head_package.py"
     current = builder.stage_code(stage)
     rest = {name: digest for name, digest in current.items() if name != path}
@@ -371,6 +372,10 @@ SCRIPT_VERSIONS = ("f19914806fb2c40a5885838834ddd4e5b15afa5ccc26bbae16436a4a862e
                    "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",
                    "02f5afdafb541b01d455dc7ece986b0a990e53826492a6c046b1aaaacf0bf102",
                    "4e1aefaa8863f7683596344de1f1b189ebf8082436b4fa4985358dd873dd5b97", LAST_SCRIPT)
+# The builder as the first worker (dfebada, b1f1686): it took the bank and the source model through the evaluation
+# module. The split of that module (the same slice) changed the builder's import, three spellings and ``CODE``, and
+# no stage's computation, so its digest is listed too.
+FIRST_WORKER = "3a1c98be16a86176b2e1a700a9297b9e5aec2ecb9e366a9a6d46786a84cff1f5"
 
 
 def test_the_builders_own_move_keeps_the_stages_the_script_finished(builder, tmp_path):
@@ -379,13 +384,14 @@ def test_the_builders_own_move_keeps_the_stages_the_script_finished(builder, tmp
     # of the script finished, recorded under the script's path, is reused; an unknown version's is not.
     assert builder.MOVED_STAGE_CODE[BUILDER_THEN] == BUILDER
     assert BUILDER_THEN not in builder.SAME_STAGE_CODE and BUILDER_THEN not in builder.CODE
-    assert builder.SAME_STAGE_CODE[BUILDER] == frozenset(SCRIPT_VERSIONS)  # every earlier digest stays
+    assert builder.SAME_STAGE_CODE[BUILDER] == frozenset((*SCRIPT_VERSIONS, FIRST_WORKER))  # every earlier digest stays
     assert builder.CODE[0] == BUILDER and all((ROOT / name).is_file() for name in builder.CODE)
     assert {name for name, files in builder.STAGE_CODE.items() if BUILDER in files} == {"sources.npz", "mapping.npz"}
     assert not [name for files in builder.STAGE_CODE.values() for name in files if name.startswith("scripts/")]
     for stage in ("sources.npz", "mapping.npz"):
         current = builder.stage_code(stage)
-        assert current[BUILDER] == table.sha256_file(ROOT / BUILDER) and current[BUILDER] not in SCRIPT_VERSIONS
+        assert current[BUILDER] == table.sha256_file(ROOT / BUILDER)
+        assert current[BUILDER] not in (*SCRIPT_VERSIONS, FIRST_WORKER)
         rest = {name: digest for name, digest in current.items() if name != BUILDER}
         inputs = {"bank_sha256": "b", "code_sha256": current}
         unknown = "0" * 64
@@ -393,6 +399,8 @@ def test_the_builders_own_move_keeps_the_stages_the_script_finished(builder, tmp
                 *(({**rest, BUILDER_THEN: digest}, True) for digest in SCRIPT_VERSIONS),
                 ({**rest, BUILDER_THEN: unknown}, False),
                 ({**rest, BUILDER: unknown}, False),
+                # A stage the first worker finished names it by the path of now, with its digest of then.
+                ({**rest, BUILDER: FIRST_WORKER}, True),
                 # A record cannot say less than the stage's files: without the builder it is another stage's.
                 (rest, False),
                 # The script's path with the worker's digest of now reads as the worker (no stage was recorded so).
@@ -541,10 +549,10 @@ def test_build_reads_target_mesh_keeps_alias_paths_and_reuses_stage_bytes(builde
         return mesh
     monkeypatch.setattr(mesh_io, "read_msh", read_mesh)
     monkeypatch.setattr(hp, "deep_gauge", lambda *args: 1)
-    monkeypatch.setattr(builder.de, "checked_native_model", lambda *args, **kwargs: (None, {
+    monkeypatch.setattr(builder.layout_fields, "checked_native_model", lambda *args, **kwargs: (None, {
         "fallback_distance_mm": {"maximum": 0.}, "interpolation_row_sum_max_error": 0.}))
-    monkeypatch.setattr(builder.de, "source_exceptions", lambda model: [])
-    monkeypatch.setattr(builder.de, "load_bank", lambda root: ({}, {"sha256": "b"}, {"candidate_sha256": "c"}))
+    monkeypatch.setattr(builder.layout_fields, "source_exceptions", lambda model: [])
+    monkeypatch.setattr(builder.forward_bank, "load_bank", lambda root: ({}, {"sha256": "b"}, {"candidate_sha256": "c"}))
     monkeypatch.setattr(builder, "reference_screen", lambda *args: (True, 5., 0.))
     def unexpected_recompute(*args, **kwargs):
         pytest.fail("input path fixes must reuse the completed scientific stages")
@@ -616,10 +624,10 @@ def test_package_root_receives_the_package_and_names_its_inputs_under_it(builder
     reads = []
     monkeypatch.setattr(mesh_io, "read_msh", lambda path: reads.append(path) or mesh)
     monkeypatch.setattr(hp, "deep_gauge", lambda *args: 1)
-    monkeypatch.setattr(builder.de, "checked_native_model", lambda *args, **kwargs: (None, {
+    monkeypatch.setattr(builder.layout_fields, "checked_native_model", lambda *args, **kwargs: (None, {
         "fallback_distance_mm": {"maximum": 0.}, "interpolation_row_sum_max_error": 0.}))
-    monkeypatch.setattr(builder.de, "source_exceptions", lambda model: [])
-    monkeypatch.setattr(builder.de, "load_bank", lambda root: ({}, {"sha256": "b"}, {"candidate_sha256": "c"}))
+    monkeypatch.setattr(builder.layout_fields, "source_exceptions", lambda model: [])
+    monkeypatch.setattr(builder.forward_bank, "load_bank", lambda root: ({}, {"sha256": "b"}, {"candidate_sha256": "c"}))
     monkeypatch.setattr(builder, "reference_screen", lambda *args: (True, 5., 0.))
     loads = []
     load = hp.load

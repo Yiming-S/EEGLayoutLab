@@ -910,6 +910,7 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
         set(v2_files) - set(v1_files)
     assert not any('reception_v2' in module or 'design_evaluation' in module or 'source_roi' in module
                    for module in v1_files)
+    assert 'eeglayoutlab.workflows.design_evaluation' not in v2_files  # since the evaluation was split (slice 7)
     # What Node's lists named, by module: every file but the three scripts that only passed an import on.
     gone = {'scripts/source_reception.py', 'scripts/source_reception_v2.py', 'scripts/reception_forward_provider.py'}
     scripts = {script: f'eeglayoutlab.workers.{name}' for name, script in NODE_WORKERS.items()}
@@ -982,8 +983,12 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
             (SNAPSHOT_SCRIPT, v2_kinds), (watch, v2_kinds),
             # The module that reads the atlas is code of every v2 request, with a definition or not.
             (v2_files['eeglayoutlab.adapters.source_roi'], v2_kinds),
-            # The forward model's code reaches v2 twice (its closure, and ``forward``), v1 never.
-            (v2_files['eeglayoutlab.workflows.design_evaluation'], v2_kinds),
+            # The forward model's code reaches v2 twice (its closure, and ``forward``), v1 never: the forward fields
+            # of a layout, which the provider computes. The evaluation's workflow module took them along until it
+            # was split (phase 4, slice 7); it is in no closure of a reception now and reaches v2 once, in
+            # ``forward``, which holds the design worker's closure.
+            (v2_files['eeglayoutlab.forward.layout_fields'], v2_kinds),
+            (worker_files.closure_paths('design_evaluation')['eeglayoutlab.workflows.design_evaluation'], v2_kinds),
             # The atlas, then its definition: the requests with a region definition alone.
             (ATLAS_FILE, set(defined)), (ATLAS_DEFINITION_FILE, set(defined)),
             # In no closure of a reception: the inspector the snapshot replaced, the editor's workflow, a file no

@@ -169,10 +169,16 @@ NATIVE = 'native-python'  # neither a managed runtime nor an installed environme
 
 # The workers of a radius search, of a search on another head and of a joint search, and what the head worker's
 # closure holds beside the radius worker's (``personal_head`` for every head: its import is inside a function, and
-# the closure is the static one).
+# the closure is the static one). ``personal_head`` imports the coordinate evaluation, so that module is of the
+# closure with what it imports: its robustness protocol, the LMMSE kernels and the reception forward provider.
+# Until the evaluation was split (phase 4, slice 7) the radius worker's closure held those too, through the bank
+# that a data prior's channel fields read; they read it in ``forward.bank`` now.
 RADIUS_WORKER, HEAD_WORKER = 'run_local_radius_compute', head_search.HEAD_WORKER
 HEAD_ONLY = {'eeglayoutlab.workflows.head_search', 'eeglayoutlab.workflows.personal_head',
-             'eeglayoutlab.workers.run_head_radius_compute'}
+             'eeglayoutlab.workers.run_head_radius_compute',
+             'eeglayoutlab.workflows.design_evaluation', 'eeglayoutlab.workflows.design_robustness',
+             'eeglayoutlab.core.evaluation', 'eeglayoutlab.core.evaluation.lmmse',
+             'eeglayoutlab.forward.reception_forward_provider'}
 
 
 def head_search_root(base: Path) -> tuple[str, Path]:
@@ -214,7 +220,8 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     code = code_identity(root)
     radius_files, head_files = worker_files.closure_paths(RADIUS_WORKER), worker_files.closure_paths(HEAD_WORKER)
     assert list(code) == list(radius_files)
-    assert list(identity['code']) == sorted({*radius_files, *head_files}) and len(identity['code']) == len(code) + 3
+    assert list(identity['code']) == sorted({*radius_files, *head_files})
+    assert len(identity['code']) == len(code) + len(HEAD_ONLY) == len(code) + 8
     assert set(identity['code']) - set(code) == HEAD_ONLY and set(head_files) - set(radius_files) == HEAD_ONLY
     assert set(identity['code']) - set(head_files) == {'eeglayoutlab.workers.run_local_radius_compute'}
     # The workflow package and the modules a head search shares with a radius search are in both, once.

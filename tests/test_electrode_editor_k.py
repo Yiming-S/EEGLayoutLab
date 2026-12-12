@@ -1,8 +1,8 @@
 """The electrode editor on parents of 8 to 64 electrodes (plan 0005 slice 7).
 
 A synthetic forward bank (dipole fields on a hemisphere, the frozen 4096/256 source protocol) stands in for the
-verified bank, so no data bundle or native runtime is needed: ``design.load_bank`` is replaced and the root holds only
-the candidate geometry the worker reads. A 64-electrode parent runs the operations of before: its preparation and
+verified bank, so no data bundle or native runtime is needed: ``forward_bank.load_bank`` is replaced and the root holds
+only the candidate geometry the worker reads. A 64-electrode parent runs the operations of before: its preparation and
 evaluations equal those of the slice 6 worker bit for bit, which is copied below verbatim (``ORIGINAL``, from
 ``parent_domain`` to ``evaluate``). A K-electrode parent has K stable slots in its order: it prepares with K original
 indices and its regions, keeping every slot scores exactly as the parent, slots move within their region, are
@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import sys
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -26,7 +27,9 @@ from eeglayoutlab.core.metrics import inverse_pilot
 from eeglayoutlab.core.metrics.inverse_pilot import error_summary, fixed_normal_scan
 from eeglayoutlab.core.metrics.metrics import helmert_contrast, weighted_lower_cvar
 from eeglayoutlab.core.metrics.prototype_localization import _layout_noise_generator
-from eeglayoutlab.workflows import design_evaluation as design
+from eeglayoutlab.adapters.artifacts import sha256_file
+from eeglayoutlab.adapters.paths import PROJECT_ROOT
+from eeglayoutlab.forward import bank as forward_bank
 from eeglayoutlab.workflows import electrode_editor as ee
 
 SEED = 2026
@@ -181,7 +184,12 @@ def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
                 'region_area_changed': False, 'forward_mode': 'exact_bank_rows', 'optimized': False},
             'elapsed_seconds': time.perf_counter() - start}
 '''
-original = {'design': design, 'np': np, 'cho_factor': cho_factor, 'cho_solve': cho_solve, 'cKDTree': cKDTree,
+# The slice 6 worker read three names through the evaluation module, which it called ``design``: the root, the
+# digest of a file and the bank. Its text is kept; ``design`` there is these three names, each from the module
+# that defines it now, and the bank through its module, where the worker of now reads it and ``loaded`` replaces it.
+then_design = SimpleNamespace(ROOT=PROJECT_ROOT, sha256_file=sha256_file,
+                              load_bank=lambda root: forward_bank.load_bank(root))
+original = {'design': then_design, 'np': np, 'cho_factor': cho_factor, 'cho_solve': cho_solve, 'cKDTree': cKDTree,
             'pdist': pdist, 'helmert_contrast': helmert_contrast, 'weighted_lower_cvar': weighted_lower_cvar,
             'fixed_normal_scan': fixed_normal_scan, 'error_summary': error_summary,
             '_layout_noise_generator': _layout_noise_generator, 'json': json, 'time': time,
@@ -277,7 +285,7 @@ def bank(tmp_path_factory):
 
 @pytest.fixture
 def loaded(bank, monkeypatch):
-    monkeypatch.setattr(design, 'load_bank', lambda root, **_: (bank.data, bank.pointer, bank.report))
+    monkeypatch.setattr(forward_bank, 'load_bank', lambda root, **_: (bank.data, bank.pointer, bank.report))
     return bank
 
 

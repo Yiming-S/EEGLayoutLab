@@ -68,13 +68,14 @@ sys.dont_write_bytecode = True
 
 from eeglayoutlab.adapters.artifacts import sha256_file  # noqa: E402
 from eeglayoutlab.forward.forward_pilot import deterministic_npz_bytes  # noqa: E402
-from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
+from eeglayoutlab.forward import bank as forward_bank, layout_fields  # noqa: E402
 from eeglayoutlab.forward import head_package as hp  # noqa: E402
 
 ERNIE_M2M = Path("data/external/simnibs4_examples/m2m_ernie")
 CODE = ("src/eeglayoutlab/workers/build_head_package.py", "src/eeglayoutlab/forward/head_package.py",
         "src/eeglayoutlab/forward/surface_admissibility.py", "src/eeglayoutlab/forward/cortical_fem.py",
-        "src/eeglayoutlab/forward/scalp_node_table.py", "src/eeglayoutlab/workflows/design_evaluation.py")
+        "src/eeglayoutlab/forward/scalp_node_table.py", "src/eeglayoutlab/forward/bank.py",
+        "src/eeglayoutlab/forward/layout_fields.py")
 # Source files each stage executes; a change re-runs the stage.
 STAGE_CODE = {"scalp.npz": ("src/eeglayoutlab/forward/head_package.py",),
               "admissibility.npz": ("src/eeglayoutlab/forward/head_package.py", "src/eeglayoutlab/forward/surface_admissibility.py"),
@@ -98,13 +99,16 @@ SAME_STAGE_CODE = {"src/eeglayoutlab/workers/build_head_package.py": frozenset({
     "02f5afdafb541b01d455dc7ece986b0a990e53826492a6c046b1aaaacf0bf102",  # phase 4: one thread and no bytecode set here, not by an import
     "4e1aefaa8863f7683596344de1f1b189ebf8082436b4fa4985358dd873dd5b97",  # phase 4, slice 7: the modules' new places (imports, the lists above)
     "e71833623014ebfb6a56ba2f69f5ac3ad97bd0c6cba5b74289c48ab987d569e8",  # phase 4, slice 7: the last script; its own new place (the root, the lists above)
+    "3a1c98be16a86176b2e1a700a9297b9e5aec2ecb9e366a9a6d46786a84cff1f5",  # phase 4, slice 7: the first worker; the bank and the source model are forward modules (an import, CODE)
 }), "src/eeglayoutlab/forward/scalp_node_table.py": frozenset({
     # Batch 3: project() delegates to SurfaceProjector (the same bits), and the table builder gained source reciprocity;
     # the mapping stage's projection (head_package.map_points) is unchanged.
     "e6a44b44ab137ed1c35f95f8e451a8a5087974c1b2f6e08d914ebe1c8532da37",
     "fafb514e2f1df1de89b8d259e44ae2f6ede352602b25e3b3ce4db97911ad30b6",  # phase 4, slice 7: the file as it was in compact_eeg; imports only
+    "2ca914e725847a4a88cdc90768b2023e752f4949eb115ca3b263ab92b9216c9a",  # phase 4, slice 7: one docstring (whose thresholds check_node_qa has)
 }), "src/eeglayoutlab/forward/head_package.py": frozenset({
     "168d4ea7ccface949042b24e6b75eec651f9224eba50fe9e5004099ca813c4c9",  # phase 4, slice 7: the file as it was in compact_eeg; imports only
+    "d6c9d2eecadaf8c4aed4a60bf9b552665b687e36c8083480b0299645d64fa9bd",  # phase 4, slice 7: the docstring's name of the builder
 }), "src/eeglayoutlab/forward/surface_admissibility.py": frozenset({
     "9cb70c883de3cf0ec380736e040246a35ea6c5ab63d882a15a93f0243d11c24d",  # phase 4, slice 7: the file as it was in compact_eeg; imports only
 })}
@@ -428,16 +432,16 @@ def build(args, root):
     with np.load(directory / "sources.npz") as archive:
         sources = {k: archive[k] for k in archive.files}
     emit(stage="source_qa_start")
-    model, source_qa = de.checked_native_model(
+    model, source_qa = layout_fields.checked_native_model(
         mesh, cond, scalp["vertices_mm"], scalp["triangles"], scalp["node_rows"],
         np.vstack([sources["source_xyz_mm"], sources["generation_xyz_mm"]]),
         np.vstack([sources["source_normals"], sources["generation_normals"]]),
         lambda stage, **values: None, gauge_node=gauge, exceptions=None)
-    exceptions = de.source_exceptions(model)
+    exceptions = layout_fields.source_exceptions(model)
     del model
     emit(stage="source_qa", fallback_max_mm=source_qa["fallback_distance_mm"]["maximum"], exceptions=len(exceptions))
 
-    data, pointer, report = de.load_bank(root)
+    data, pointer, report = forward_bank.load_bank(root)
     if sha256_file(ernie_m2m / "ernie.msh") != json.loads((root / "configs/ernie_fem_point_pilot.json").read_text())["mesh_sha256"]:
         raise SystemExit("The Ernie m2m folder is not the frozen Ernie head")
     same_subject = inputs["mesh_sha256"] == sha256_file(ernie_m2m / "ernie.msh")

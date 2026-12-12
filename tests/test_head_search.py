@@ -38,9 +38,15 @@ GIB = 1 << 30
 # The code of a head search (phase 4 plan, slice 5): the import closure of its worker, by module name. Beside the
 # radius worker's modules it holds what only a head search imports, ``personal_head`` among it for every head (its
 # import is inside a function: the closure follows it whether the head is read from a personal folder or not).
+# ``personal_head`` imports the coordinate evaluation, so the evaluation is of this closure with what it imports
+# (its robustness protocol, the LMMSE kernels, the reception forward provider). The radius worker's closure held
+# those too until the evaluation was split (phase 4, slice 7): a data prior read the bank through that module.
 HEAD_WORKER = "run_head_radius_compute"
 HEAD_ONLY = {"eeglayoutlab.workflows.head_search", "eeglayoutlab.workflows.personal_head",
-             "eeglayoutlab.workers.run_head_radius_compute"}
+             "eeglayoutlab.workers.run_head_radius_compute",
+             "eeglayoutlab.workflows.design_evaluation", "eeglayoutlab.workflows.design_robustness",
+             "eeglayoutlab.core.evaluation", "eeglayoutlab.core.evaluation.lmmse",
+             "eeglayoutlab.forward.reception_forward_provider"}
 NATIVE = pytest.mark.skipif(
     not all((SCRATCH / "results/v2/heads" / head / "table.json").is_file() for head in ("ixi002", "ixi035")),
     reason="needs the QA scratch root's bank and the ixi002 and ixi035 packages and tables")
@@ -321,6 +327,7 @@ def test_diagnostics_hold_ernie_bank_indices_and_the_provenance_names_the_head(i
 @NATIVE
 def test_reevaluation_on_ixi002_gives_the_search_fields(ixi002_k8):
     from threadpoolctl import threadpool_limits
+    from eeglayoutlab.forward import bank as forward_bank
     from eeglayoutlab.workflows import design_evaluation as de
     result = ixi002_k8["result"]
     layout = result["layout"]
@@ -329,7 +336,7 @@ def test_reevaluation_on_ixi002_gives_the_search_fields(ixi002_k8):
     with threadpool_limits(limits=1):
         evaluation = de.evaluate({"action": "evaluate", "design": design, "radius_mm": 6, "seed": 42,
                                   "head_id": "ixi002"}, root=SCRATCH)
-        loaded = de.load_bank(SCRATCH)[0]
+        loaded = forward_bank.load_bank(SCRATCH)[0]
         space = de.head_space(SCRATCH, "ixi002", np.asarray(layout["xyzMm"]), loaded, lambda *a: None, 4)
     nominal, metrics = evaluation["nominal"], result["metrics"]
     assert nominal["reference_field_absolute"] == metrics["reference_field_absolute"]

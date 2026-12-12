@@ -124,10 +124,10 @@ def main() -> None:
     import simnibs
     from simnibs import mni2subject_coords, subject2mni_coords
 
-    from eeglayoutlab.workflows import design_evaluation as de
+    from eeglayoutlab.forward import bank
 
     root = Path(args.repository_root).resolve()
-    data, pointer, report = de.load_bank(root)
+    data, pointer, report = bank.load_bank(root)
     vertices, faces = np.asarray(data["_surface_vertices_mm"], float), np.asarray(data["_surface_faces"], np.int64)
     display_vertices, display_faces, display = scalp_buffer()
     if display_vertices.shape != vertices.shape or not np.array_equal(display_faces, faces):

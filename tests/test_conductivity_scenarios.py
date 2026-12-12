@@ -15,6 +15,7 @@ from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.core.metrics.metrics import helmert_contrast
 from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.workflows import design_evaluation
+from eeglayoutlab.forward import layout_fields  # the scenario fields of a layout
 from eeglayoutlab.forward import scalp_node_table as table
 from eeglayoutlab.forward.head_model import conductivity_scenario
 
@@ -88,7 +89,7 @@ def screened_bank(repository, monkeypatch):
     eligible[neighbours] = False
     clear = [v for v in range(len(vertices)) if np.all(eligible[faces[np.any(faces == v, axis=1)]])]
     reference_vertices, bank_vertices = np.array(clear[:64]), np.r_[lonely, clear[64:127]]
-    monkeypatch.setattr(design_evaluation, "ernie_scalp", lambda root, data: (vertices, faces, {"mesh": "m" * 64}))
+    monkeypatch.setattr(layout_fields, "ernie_scalp", lambda root, data: (vertices, faces, {"mesh": "m" * 64}))
     data = {"reference_xyz_mm": vertices[reference_vertices], "_surface_vertices_mm": vertices, "_surface_faces": faces}
     return {"root": repository, "vertices": vertices, "faces": faces, "eligible": eligible, "data": data,
             "reference_vertices": reference_vertices, "bank_vertices": bank_vertices, "lonely": lonely}
@@ -109,8 +110,8 @@ def test_scenario_fields_cover_admitted_bank_vertices_on_partly_screened_triangl
     assert s["lonely"] in covered and s["lonely"] not in table.admissible_vertices(s["eligible"], s["faces"])
     nominal, scenario = (publish_rows(s["root"], name, covered, seed) for name, seed in ((None, 1), ("skull_x2", 2)))
     row = lambda rows, ids: rows[np.searchsorted(covered, ids)]  # noqa: E731
-    true_h, true_hb, qa = design_evaluation.scenario_fields(
-        s["root"], design_evaluation.scenario_tables(s["root"], "skull_x2"), s["vertices"][s["bank_vertices"]], s["data"],
+    true_h, true_hb, qa = layout_fields.scenario_fields(
+        s["root"], layout_fields.scenario_tables(s["root"], "skull_x2"), s["vertices"][s["bank_vertices"]], s["data"],
         row(nominal, s["bank_vertices"]), row(nominal, s["reference_vertices"]), candidate_ids=np.arange(64) + 4900)
     np.testing.assert_allclose(true_h, row(scenario, s["bank_vertices"]), rtol=0, atol=1e-12)
     np.testing.assert_allclose(true_hb, row(scenario, s["reference_vertices"]), rtol=0, atol=1e-12)
@@ -120,7 +121,7 @@ def test_scenario_fields_cover_admitted_bank_vertices_on_partly_screened_triangl
     for name, seed in ((None, 1), ("skull_x2", 2)):
         publish_rows(s["root"], name, old, seed)
     with pytest.raises(table.TableIdentityError, match=f"第1个电极（候选库编号 4900）所在面片的顶点 {s['lonely']} "):
-        design_evaluation.scenario_fields(s["root"], design_evaluation.scenario_tables(s["root"], "skull_x2"),
+        layout_fields.scenario_fields(s["root"], layout_fields.scenario_tables(s["root"], "skull_x2"),
                                           s["vertices"][s["bank_vertices"]], s["data"], None, None, candidate_ids=np.arange(64) + 4900)
 
 

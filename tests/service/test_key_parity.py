@@ -375,17 +375,20 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     files = py_identity.closure_files(str(checkout), worker)
     assert files == worker_files.closure_paths(worker)
     modules = list(files)
-    assert modules == sorted(modules) and len(set(modules)) == len(modules) == 47
+    assert modules == sorted(modules) and len(set(modules)) == len(modules) == 44
     assert all((checkout / path).is_file() for path in files.values())
     entry = [module for module in modules if module.split('.')[:2] in (['eeglayoutlab'], ['eeglayoutlab', 'workers'])]
     assert entry == ['eeglayoutlab', 'eeglayoutlab.workers', f'eeglayoutlab.workers.{worker}']
     core = [module for module in modules if module.split('.')[:2] == ['eeglayoutlab', 'core']]
     parts = {part: len([module for module in modules if module.split('.')[1:2] == [part]])
              for part in ('core', 'adapters', 'forward', 'workflows')}
-    assert parts == {'core': 23, 'adapters': 6, 'forward': 9, 'workflows': 6}
+    assert parts == {'core': 21, 'adapters': 6, 'forward': 10, 'workflows': 4}
     assert len(entry) + sum(parts.values()) == len(modules)
     # The modules that moved (slices 6 and 7) are under their new names, the old ones are gone with the package.
-    assert {new for new in MOVED_TO_CORE.values() if new.startswith('eeglayoutlab.core.')} <= set(core)
+    # Of the core's, one is not of this closure: the LMMSE kernels, which the evaluation and its robustness protocol
+    # call and a radius search does not (they came with the evaluation module until that was split).
+    moved_core = {new for new in MOVED_TO_CORE.values() if new.startswith('eeglayoutlab.core.')}
+    assert moved_core - set(core) == {'eeglayoutlab.core.evaluation.lmmse'}
     assert not set(MOVED_TO_CORE) & set(modules) and not (checkout / 'src/compact_eeg').exists()
     assert files[entry[-1]] == WORKER_SCRIPT == f'src/eeglayoutlab/workers/{worker}.py'
     assert files['eeglayoutlab'] == 'src/eeglayoutlab/__init__.py'  # a package is its __init__.py
@@ -395,15 +398,20 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
             'eeglayoutlab.core.search', 'eeglayoutlab.adapters.artifacts', 'eeglayoutlab.workflows.local_radius_compute',
             'eeglayoutlab.core.search.local_radius', 'eeglayoutlab.workflows', 'eeglayoutlab.workflows.radius_search',
             # Reached by an import inside a function, or only when a request has a data prior: in the closure all
-            # the same (the plan's decision 1).
+            # the same (the plan's decision 1). The prior's channel fields read the bank and the scalp where they
+            # are since the coordinate evaluation was split (slice 7): the two forward modules.
             'eeglayoutlab.workflows.data_prior', 'eeglayoutlab.core.models.data_prior',
             'eeglayoutlab.adapters.formats.eeg_recording',
-            'eeglayoutlab.workflows.design_evaluation', 'eeglayoutlab.core.evaluation.lmmse'} <= set(below)
-    # What other workers import and the radius worker does not.
+            'eeglayoutlab.forward.bank', 'eeglayoutlab.forward.layout_fields'} <= set(below)
+    # What other workers import and the radius worker does not. Until that split the prior reached the bank through
+    # the evaluation module, which brought the evaluation, its robustness protocol, the LMMSE kernels and the
+    # reception forward provider into this closure; a radius search runs none of them.
     others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
     assert {'eeglayoutlab.workflows.electrode_editor', 'eeglayoutlab.workflows.source_reception',
             'eeglayoutlab.workflows.head_search', 'eeglayoutlab.workflows.personal_head',
-            'eeglayoutlab.workers.design_evaluation'} <= set(others)
+            'eeglayoutlab.workers.design_evaluation', 'eeglayoutlab.workflows.design_evaluation',
+            'eeglayoutlab.workflows.design_robustness', 'eeglayoutlab.core.evaluation.lmmse',
+            'eeglayoutlab.forward.reception_forward_provider'} <= set(others)
 
     # A root with this checkout's manifest, a stand-in for every module of every closure, the files of Node's
     # code identity that are no module, and two files no closure names.
@@ -595,7 +603,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     # are Node's alone.
     assert _top_level(radius_files) == {}
     below = {module: path for module, path in radius_files.items() if module != entry}
-    assert len(below) == 46 and not set(below.values()) & set(node_code)
+    assert len(below) == 43 and not set(below.values()) & set(node_code)
     # A module that moved: Node's listing has it at its old place at the top of the package, the closure under its
     # new name, with one digest (the thirteen of slice 6 and six of slice 7 at the top, all the radius worker's).
     assert len(old_top) == 19 and old_top < set(node_code)

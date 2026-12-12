@@ -55,12 +55,13 @@ import numpy as np  # noqa: E402
 sys.dont_write_bytecode = True
 
 from eeglayoutlab.adapters.artifacts import sha256_file  # noqa: E402
-from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
+from eeglayoutlab.forward import bank as forward_bank, layout_fields  # noqa: E402
 from eeglayoutlab.forward import head_package as hp  # noqa: E402
 from eeglayoutlab.forward import scalp_node_table as snt  # noqa: E402
 
 BUILDER_CODE = ("src/eeglayoutlab/workers/build_scalp_node_table.py", "src/eeglayoutlab/forward/scalp_node_table.py",
-                "src/eeglayoutlab/workflows/design_evaluation.py", "src/eeglayoutlab/forward/head_model.py",
+                "src/eeglayoutlab/forward/bank.py", "src/eeglayoutlab/forward/layout_fields.py",
+                "src/eeglayoutlab/forward/head_model.py",
                 "src/eeglayoutlab/forward/cortical_fem.py", "src/eeglayoutlab/forward/head_package.py",
                 "src/eeglayoutlab/forward/surface_admissibility.py", "src/eeglayoutlab/forward/forward_pilot.py",
                 "src/eeglayoutlab/forward/reception_forward_provider.py")
@@ -84,7 +85,7 @@ def emit(**values):
 def plan(root, head=None):
     if head is not None:
         return None, hp.table_vertices(hp.load(root, head))
-    data, _pointer, _report = de.load_bank(root)
+    data, _pointer, _report = forward_bank.load_bank(root)
     vertices = snt.table_vertices(data["_eligible_surface"], data["_surface_faces"],
                                   data["_candidate_vertex_indices"], data["_allowed_bank"])
     return data, vertices
@@ -112,7 +113,7 @@ def head_model(root, head, progress):
     for tag, value in m["conductivity_by_tetrahedron_tag"].items():
         cond[mesh.elm.get_tetrahedra(int(tag))] = value
     s = package.sources
-    model, source_qa = de.checked_native_model(
+    model, source_qa = layout_fields.checked_native_model(
         mesh, cond, package.scalp["vertices_mm"], package.scalp["triangles"], package.scalp["node_rows"],
         np.vstack([s["source_xyz_mm"], s["generation_xyz_mm"]]), np.vstack([s["source_normals"], s["generation_normals"]]),
         progress, gauge_node=package.gauge_node, exceptions=m["source_qa"]["exceptions"])
@@ -156,12 +157,12 @@ def run_shard(root, staging, index, count, block_size, scenario=None, head=None,
         model, source_qa, faces, reference_points, head_hashes = head_model(root, head, progress)
         mapping = hp.load(root, head).scalp["node_rows"]
     else:
-        data, pointer, report = de.load_bank(root)
+        data, pointer, report = forward_bank.load_bank(root)
         mesh, cond, surface, faces, mapping, head_hashes = load_head(root, scenario)
         if not np.array_equal(faces, data["_surface_faces"]) or not np.allclose(surface, data["_surface_vertices_mm"], rtol=0, atol=1e-9):
             raise ValueError("Native and screened surface indexing differ")
-        sources, normals = de.frozen_sources(root, pointer, report, data, head_hashes)
-        model, source_qa = de.checked_native_model(mesh, cond, surface, faces, mapping, sources, normals, progress)
+        sources, normals = layout_fields.frozen_sources(root, pointer, report, data, head_hashes)
+        model, source_qa = layout_fields.checked_native_model(mesh, cond, surface, faces, mapping, sources, normals, progress)
         if model.gauge_node != snt.GAUGE_NODE_ONE_BASED:
             raise ValueError("Native gauge differs from the table definition")
         reference_points = {"points": data["reference_xyz_mm"]}
@@ -318,7 +319,7 @@ def build(root, jobs, block_size, scenario=None, head=None, method=snt.METHOD_NO
         "standard64_superposition_vs_direct_fem_relative_frobenius": float(np.linalg.norm(superposed - direct) / np.linalg.norm(direct)),
         "tolerance_superposition_vs_direct": SUPERPOSITION_TOLERANCE}
     if head is None:
-        bank = de.load_bank(root)[0]["reference_leadfield_v_per_am"]
+        bank = forward_bank.load_bank(root)[0]["reference_leadfield_v_per_am"]
         verification.update({
             "standard64_superposition_vs_bank_relative_frobenius": float(np.linalg.norm(superposed - bank) / np.linalg.norm(bank)),
             "standard64_direct_fem_vs_bank_relative_frobenius": float(np.linalg.norm(direct - bank) / np.linalg.norm(bank)),

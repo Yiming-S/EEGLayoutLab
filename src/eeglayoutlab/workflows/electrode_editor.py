@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 from . import design_evaluation as design
+from ..forward import bank
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 from scipy.spatial import cKDTree
@@ -155,7 +156,7 @@ def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
     if request['parent_id'] != parent['id']:
         raise ValueError('Parent identity mismatch')
     progress(.05, 'Loading verified forward bank')
-    data, pointer, report = design.load_bank(root, candidate_fields=False)
+    data, pointer, report = bank.load_bank(root, candidate_fields=False)
     original, labels, allowed = parent_domain(parent, data, pointer, root, report['candidate_sha256'])
     if request['action'] == 'prepare':
         return {'schema': SCHEMA, 'status': 'completed', 'request': request,
@@ -168,7 +169,7 @@ def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
         raise ValueError('Editor requires the frozen 4096/256 source protocol')
     if np.min(cKDTree(data['source_xyz_mm']).query(data['generation_xyz_mm'])[0]) <= 1e-6:
         raise ValueError('Generation sources must be off the inverse dictionary')
-    hb = data['reference_leadfield_v_per_am']; hp = design.candidate_rows(data, original); hx = design.candidate_rows(data, chosen)
+    hb = data['reference_leadfield_v_per_am']; hp = bank.candidate_rows(data, original); hx = bank.candidate_rows(data, chosen)
     progress(.25, 'Re-evaluating the reference and parent under one protocol')
     parent_metrics, sigma = field_metrics(hp[:, :dictionary_count], hb[:, :dictionary_count], data['source_area_weights'])
     ref_loc, _ = localize(hb, data, sigma, np.arange(64), request['seed'])

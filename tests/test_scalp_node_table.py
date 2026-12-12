@@ -91,8 +91,8 @@ def test_real_bank_candidates_and_reference_stay_inside_the_table_vertices():
     if not (ROOT / "results/v2/current_multiregion_bank.json").is_file():
         pytest.skip("real bank not restored; tests/test_conductivity_scenarios.py covers the rule synthetically")
     pytest.importorskip("cortech")
-    from eeglayoutlab.workflows import design_evaluation as de
-    data, _pointer, _report = de.load_bank(ROOT)
+    from eeglayoutlab.forward import bank as forward_bank
+    data, _pointer, _report = forward_bank.load_bank(ROOT)
     vertices, faces = data["_surface_vertices_mm"], data["_surface_faces"]
     covered = table.table_vertices(data["_eligible_surface"], faces, data["_candidate_vertex_indices"], data["_allowed_bank"])
     allowed = np.flatnonzero(data["_allowed_bank"])

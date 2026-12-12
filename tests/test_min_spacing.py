@@ -30,6 +30,7 @@ from eeglayoutlab.core.geometry.radius_domain import RadiusDomain  # noqa: E402
 from eeglayoutlab.core.search.local_radius import bounded_radius_search, select_radius_center_combinations  # noqa: E402
 from eeglayoutlab.workflows.local_radius_compute import search_seed, validate_request  # noqa: E402
 from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
+from eeglayoutlab.forward import layout_fields  # noqa: E402
 from eeglayoutlab.workflows import electrode_editor as ee  # noqa: E402
 from eeglayoutlab.forward import head_package as hp  # noqa: E402
 from eeglayoutlab.workflows import radius_capacity as rc  # noqa: E402
@@ -162,13 +163,13 @@ def test_the_surface_projection_keeps_the_spacing(monkeypatch):
     data = {"_eligible_surface": np.ones(3, bool)}
     faces = np.array([[0, 1, 2]])
     points = np.array([[0., 0, 0], [9., 0, 0], [30., 0, 0]])
-    assert np.array_equal(de.candidate_projector(None, faces, data)(points), points)
-    assert np.array_equal(de.candidate_projector(None, faces, data, 8)(points), points)
+    assert np.array_equal(layout_fields.candidate_projector(None, faces, data)(points), points)
+    assert np.array_equal(layout_fields.candidate_projector(None, faces, data, 8)(points), points)
     with pytest.raises(ValueError) as caught:
-        de.candidate_projector(None, faces, data, 10)(points)
+        layout_fields.candidate_projector(None, faces, data, 10)(points)
     assert str(caught.value) == "表面投影后的电极点距小于10 mm。"
     with pytest.raises(ValueError) as caught:
-        de.candidate_projector(None, faces, data)(points * [.4, 1, 1])
+        layout_fields.candidate_projector(None, faces, data)(points * [.4, 1, 1])
     assert str(caught.value) == "表面投影后的电极点距小于4 mm。"
 
 

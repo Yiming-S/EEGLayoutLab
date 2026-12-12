@@ -98,17 +98,36 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
     assert 'eeglayoutlab.workers.runtime_identity_watch' in recorded['inspect_reception_runtime_snapshot']
     assert recorded['export_history_coordinates'] == ['eeglayoutlab', 'eeglayoutlab.workers',
                                                       'eeglayoutlab.workers.export_history_coordinates']
-    # The two head builders (phase 4 plan, slice 7, decision 5): each runs the head package's and the table's
-    # modules through the evaluation module, so its closure is the design evaluation's with its own module in the
-    # place of that worker's. Neither holds the other builder: the table builder is started as a process.
+    # The evaluation is split (slice 7): the bank and the forward fields of a layout are modules of ``forward``,
+    # which the workflow module imports by name. A closure that holds the workflow module holds both; the workers
+    # that only read the bank or compute a field hold them without the evaluation (signal simulation's forward
+    # provider, the fit of a data prior, the radius search through the prior's channel fields).
+    split = {'eeglayoutlab.forward.bank', 'eeglayoutlab.forward.layout_fields'}
+    evaluation = 'eeglayoutlab.workflows.design_evaluation'
+    assert split <= set(recorded['design_evaluation'])
+    assert all(split <= set(modules) for modules in recorded.values() if evaluation in modules)
+    assert {worker for worker, modules in recorded.items() if split <= set(modules) and evaluation not in modules} == {
+        'build_head_package', 'build_scalp_node_table', 'eeg_data', 'inspect_reception_runtime',
+        'inspect_reception_runtime_snapshot', 'run_local_radius_compute', 'run_source_reception_v2'}
+    assert not [worker for worker in recorded if split & set(recorded[worker]) not in (set(), split)]
+    # The two head builders (phase 4 plan, slice 7, decision 5). Until the evaluation was split each took the bank
+    # and the source model through the evaluation module, so its closure was the design evaluation's. Now it is
+    # forward-field code on the file primitives, with the one numeric module the solver imports and no use case.
+    # Neither holds the other builder: the table builder is started as a process.
+    below = {'eeglayoutlab', 'eeglayoutlab.workers', 'eeglayoutlab.adapters', 'eeglayoutlab.adapters.artifacts',
+             'eeglayoutlab.adapters.paths', 'eeglayoutlab.core', 'eeglayoutlab.core.metrics',
+             'eeglayoutlab.core.metrics.metrics', 'eeglayoutlab.forward',
+             *(f'eeglayoutlab.forward.{name}' for name in (
+                 'bank', 'cortical_fem', 'forward_pilot', 'head_model', 'head_package', 'layout_fields',
+                 'scalp_node_table', 'shared_native_forward', 'surface_admissibility'))}
+    assert set(recorded['build_head_package']) == below | {'eeglayoutlab.workers.build_head_package'}
+    # The table builder also names the code of a native field as the forward provider does.
+    assert set(recorded['build_scalp_node_table']) == below | {
+        'eeglayoutlab.workers.build_scalp_node_table', 'eeglayoutlab.forward.reception_forward_provider',
+        'eeglayoutlab.adapters.code_identity'}
     for builder in ('build_head_package', 'build_scalp_node_table'):
-        assert {'eeglayoutlab.forward.head_package', 'eeglayoutlab.forward.scalp_node_table',
-                'eeglayoutlab.forward.surface_admissibility', 'eeglayoutlab.forward.cortical_fem',
-                'eeglayoutlab.workflows.design_evaluation', 'eeglayoutlab.adapters.artifacts'} <= set(recorded[builder])
-        assert set(recorded[builder]) - {f'eeglayoutlab.workers.{builder}'} \
-            == set(recorded['design_evaluation']) - {'eeglayoutlab.workers.design_evaluation'}
-    assert {'eeglayoutlab.forward.head_model',
-            'eeglayoutlab.forward.reception_forward_provider'} <= set(recorded['build_scalp_node_table'])
+        assert set(recorded[builder]) - {f'eeglayoutlab.workers.{builder}'} < set(recorded['design_evaluation'])
+        assert not [name for name in recorded[builder] if name.startswith('eeglayoutlab.workflows')]
 
 
 def test_the_builders_lists_of_code_files_are_modules_of_their_closures():

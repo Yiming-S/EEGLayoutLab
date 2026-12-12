@@ -272,7 +272,7 @@ def qa_summary(qa):
 
 
 def check_node_qa(qa):
-    """The thresholds design_evaluation applies to every direct electrode solve."""
+    """The thresholds ``layout_fields.native_field`` applies to every direct electrode solve."""
     summary = qa_summary(qa)
     if any(not np.isfinite(v) or v > 1e-7 for v in summary.values()):
         raise ValueError(f"Scalp-node FEM residual/current QA failed: {summary}")

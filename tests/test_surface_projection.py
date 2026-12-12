@@ -232,7 +232,7 @@ def ernie():
     if sha256_file(ROOT / pointer["candidates"]) != report["candidate_sha256"]:
         raise ValueError("candidate geometry does not match the bank report")
     with np.load(ROOT / pointer["candidates"], allow_pickle=False) as geometry:
-        vertices = geometry["surface_vertices_m"] * 1000  # exactly design_evaluation.load_bank
+        vertices = geometry["surface_vertices_m"] * 1000  # exactly forward.bank.load_bank
         faces = geometry["surface_triangles"]
     with np.load(ROOT / pointer["path"], allow_pickle=False) as bank:
         candidates, standard64 = bank["candidate_xyz_mm"], bank["reference_xyz_mm"]

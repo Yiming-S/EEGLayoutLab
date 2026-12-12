@@ -446,7 +446,8 @@ def test_the_code_of_a_native_field_is_the_design_workers_closure(frozen):
     assert code == code_identity.digests(root, DESIGN_WORKER) and list(code) == list(files) == sorted(files)
     assert all(code[module] == provider.sha256_file(root / path) for module, path in files.items())
     assert {"eeglayoutlab.workflows", "eeglayoutlab.adapters.paths", "eeglayoutlab.forward.reception_forward_provider",
-            "eeglayoutlab.workflows.design_evaluation", "eeglayoutlab.forward.head_model",
+            "eeglayoutlab.workflows.design_evaluation", "eeglayoutlab.forward.bank",
+            "eeglayoutlab.forward.layout_fields", "eeglayoutlab.forward.head_model",
             "eeglayoutlab.forward.shared_native_forward", "eeglayoutlab.workers.design_evaluation",
             "eeglayoutlab.forward.cortical_fem", "eeglayoutlab.forward.surface_admissibility", "eeglayoutlab.adapters.artifacts",
             "eeglayoutlab.forward.forward_pilot"} <= set(code)
@@ -547,7 +548,7 @@ def test_design_preparation_retains_both_original_projection_paths(frozen, monke
     """Two fresh legacy calls must equal one prepared design call, including ULP shifts."""
     from types import SimpleNamespace
     from eeglayoutlab.forward import cortical_fem
-    from eeglayoutlab.workflows import design_evaluation
+    from eeglayoutlab.forward import layout_fields
     from eeglayoutlab.forward import head_model
     data = {"reference_xyz_mm": frozen["ref"], "reference_leadfield_v_per_am": frozen["hb"],
         "_surface_faces": np.array([[0, 1, 2]]), "_surface_vertices_mm": frozen["xyz"],
@@ -566,7 +567,7 @@ def test_design_preparation_retains_both_original_projection_paths(frozen, monke
     models = []
     class Model:
         def __init__(self, *args, gauge_node, progress):
-            assert gauge_node == 122743  # the Ernie gauge, now always named by design_evaluation (batch 3)
+            assert gauge_node == 122743  # the Ernie gauge, now always named by checked_native_model (batch 3)
             self.progress = progress
             self.timings = {"source_operator_seconds": 1., "factorization_seconds": 1.}
             self.source_qa = {"fallback_distance_mm": {"maximum": 0.},
@@ -604,8 +605,8 @@ def test_design_preparation_retains_both_original_projection_paths(frozen, monke
     pointer = json.loads(frozen["pointer_path"].read_text())
     report = json.loads(frozen["report_path"].read_text())
     xyz = frozen["xyz"][:64]
-    legacy_design = design_evaluation.native_field(frozen["root"], xyz, data, pointer, report, lambda *a: None)
-    legacy_signal = design_evaluation.native_field(frozen["root"], legacy_design[1], data, pointer, report, lambda *a: None)
+    legacy_design = layout_fields.native_field(frozen["root"], xyz, data, pointer, report, lambda *a: None)
+    legacy_signal = layout_fields.native_field(frozen["root"], legacy_design[1], data, pointer, report, lambda *a: None)
     assert legacy_design[0].tobytes() != legacy_signal[0].tobytes()
     stored, progress = [], []
     def publish(*args):
@@ -617,7 +618,7 @@ def test_design_preparation_retains_both_original_projection_paths(frozen, monke
             raise provider.shared_native_forward.IntegrityError("Synthetic corrupt shared artifact")
         stored.append(args)
     def compute():
-        return design_evaluation.native_field(frozen["root"], xyz, data, pointer, report,
+        return layout_fields.native_field(frozen["root"], xyz, data, pointer, report,
             lambda value, _: progress.append(value), reception_publisher=publish)
     if preparation_failure in ("identity", "corruption", "cancel"):
         error_type = {"identity": provider.shared_native_forward.IdentityChanged,

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Local fixed-coordinate evaluation and finite-bank displacement diagnostics.
 
-No optimization or anatomy registration is performed. New surface coordinates
-use native FEM; candidate bank perturbations use exact cached FEM rows. The
-unchanged reference defines the target and the physical noise scale throughout.
+No optimization or anatomy registration is performed. The unchanged reference defines the target and the physical
+noise scale throughout. The fields are those of ``eeglayoutlab.forward``: the rows of the verified candidate bank
+(``forward.bank``) for coordinates that are bank candidates, and for new surface coordinates the fields of
+``forward.layout_fields``; on another head, the head package's.
 
 A layout has 8 to 64 electrodes. Layouts of K < 64 electrodes are scored with
 the radius search's definitions (``LayoutSearchMetrics`` with ``count=K`` and
@@ -18,36 +19,39 @@ A request may name the layout's minimum electrode spacing (``min_spacing_mm`` fr
 0.01 to 12 mm in hundredths; 4 mm when it is left out). The coordinates,
 their surface projections and the offset trials keep at least that spacing, and
 the cross-head screen requires 0.75 of it.
+
+This module holds the rules of a request (``validate_request`` and what it checks with) and the evaluation itself
+(``evaluate`` and ``main``, with ``layout_engine``, ``head_space``, ``MappedLayoutRefusal`` and
+``displaced_indices``). Until phase 4, slice 7 it also held the bank with its memory-mapped sidecar and the forward
+fields of a layout on the frozen head; they are ``forward/bank.py`` and ``forward/layout_fields.py`` now, and this
+module imports by name what its own code calls and passes nothing on.
 """
 from __future__ import annotations
-from contextlib import contextmanager
-import hashlib
 import json
-import os
 from pathlib import Path
-import shutil
 import sys
 import time
-import uuid
 
 from ..adapters.paths import PROJECT_ROOT as ROOT
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist, pdist
-from threadpoolctl import threadpool_limits, threadpool_info
+from threadpoolctl import threadpool_limits
 from ..adapters.artifacts import sha256_file
 # The fixed-estimator and mismatch evaluations, under the names this module has always given them.
 from ..core.evaluation.lmmse import fixed_estimator_retention, mismatch_field_retention
 from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
 from ..core.metrics import noise_models
 from ..core.metrics.prototype_localization import evaluate_grid_localization
-from ..forward.surface_admissibility import load_admissibility
+# The bank and the forward fields of a layout, by name from the modules that define them: what the code below calls.
+from ..forward.bank import candidate_rows, load_bank
 from ..forward.head_package import DICTIONARY_COUNT, GENERATION_COUNT
+from ..forward.layout_fields import (DEFAULT_SPACING_MM, ernie_projection, ernie_scalp, native_field, scenario_fields,
+                                     scenario_tables, table_field)
 
 
 REQUIRED_FIELDS = {'action', 'design', 'radius_mm', 'seed'}
 OPTIONAL_FIELDS = {'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior', 'min_spacing_mm'}
-DEFAULT_SPACING_MM = 4
 MINIMUM_ELECTRODES = 8
 
 
@@ -148,64 +152,6 @@ def layout_engine(field, xyz, reference, reference_xyz, weights, kernel=None):
     return LayoutSearchMetrics(field, reference, weights, noise_kernel=None if kernel is None else (xyz, reference_xyz, *kernel))
 
 
-def ernie_scalp(root, data):
-    """Frozen Ernie exterior surface, which must index exactly like the screened bank surface."""
-    from ..forward.head_model import load_scalp
-    vertices, faces, _mapping, head_hashes = load_scalp(root)
-    if not np.array_equal(faces, data['_surface_faces']) or not np.allclose(vertices, data['_surface_vertices_mm'], rtol=0, atol=1e-9):
-        raise ValueError('Native and screened surface indexing differ')
-    return vertices, faces, head_hashes
-
-
-def scenario_tables(root, scenario):
-    """Scenario and nominal tables, opened and identity-checked before any forward computation."""
-    from ..forward import scalp_node_table
-    if not scalp_node_table.available(root, scenario):
-        raise ValueError(f'电导率情景 {scenario} 的头皮节点表尚未预计算。')
-    if not scalp_node_table.available(root):
-        raise ValueError('电导率情景评价需要名义头皮节点表，用于核对同一电极采样。')
-    return scalp_node_table.load(root, scenario), scalp_node_table.load(root)
-
-
-def scenario_fields(root, tables, points, data, h, hb, candidate_ids=None):
-    """Data-generating fields of the reference and evaluated points from a scenario table.
-
-    ``tables`` is ``scenario_tables`` output. Both tables are superposed along
-    the same projection, and the nominal table must reproduce the nominal fields
-    used by the inversion, so the scenario changes conductivities only, never
-    electrode sampling. ``candidate_ids`` names bank candidates in errors.
-    """
-    from ..forward import scalp_node_table
-    table, nominal_table = tables
-    vertices, faces, head_hashes = ernie_scalp(root, data)
-    projection = scalp_node_table.project(vertices, faces, np.vstack([data['reference_xyz_mm'], points]))
-    if projection['distances_mm'].max() > 1e-5:
-        raise ValueError('情景前向场的表面重投影移动了评价坐标')
-    from ..forward.head_package import supporting_rows
-    weights = projection['barycentric_weights']
-    # Zero-weight corners contribute nothing; point them at the dominant vertex so
-    # bank vertices on partly screened triangles stay inside the table.
-    rows = supporting_rows(projection['vertex_rows'], weights)
-    outside = ~(np.isin(rows, table.vertex_indices) & np.isin(rows, nominal_table.vertex_indices))
-    if outside.any():
-        k, corner = (int(v) for v in np.argwhere(outside)[0])
-        who = (f'标准64参照第{k + 1}点' if k < 64 else f'第{k - 63}个电极'
-               + ('' if candidate_ids is None else f'（候选库编号 {int(candidate_ids[k - 64])}）'))
-        raise scalp_node_table.TableIdentityError(
-            f'{who}所在面片的顶点 {int(rows[k, corner])} 不在电导率情景所用的预计算头皮节点表中；需按当前顶点规则重新预计算头皮节点表。')
-    true = table.superpose(rows, weights)
-    nominal = nominal_table.superpose(rows, weights)
-    expected = np.vstack([hb, h])
-    sampling_difference = float(np.linalg.norm(nominal - expected) / np.linalg.norm(expected))
-    if not np.all(np.isfinite(true)) or sampling_difference > 1e-8:
-        raise ValueError('情景前向场与名义前向场的电极采样不一致，需统一计算版本。')
-    qa = {'scenario_table': table.provenance(), 'nominal_table_id': nominal_table.table_id, 'head_hashes': head_hashes,
-          'nominal_sampling_relative_difference': sampling_difference,
-          'reference_true_vs_nominal_relative_frobenius': float(np.linalg.norm(true[:64] - hb) / np.linalg.norm(hb)),
-          'candidate_true_vs_nominal_relative_frobenius': float(np.linalg.norm(true[64:] - h) / np.linalg.norm(h))}
-    return true[64:], true[:64], qa
-
-
 class MappedLayoutRefusal(ValueError):
     """A score was refused after the layout's electrode positions were mapped."""
 
@@ -300,409 +246,6 @@ def displaced_indices(xyz, labels, bank_xyz, radius, rng, allowed=None):
         'xyz_mm': moved.tolist(), 'requested_xyz_mm': target.tolist(),
         'candidate_bank_indices': chosen.tolist(), 'region_indices': labels.tolist(),
     }
-
-
-CANDIDATE_FIELDS = 'candidate_leadfield_v_per_am'
-# Batch 3 (C4): the candidate lead fields as a plain array that workers map instead of inflating the bank member,
-# <root>/results/v2/bank_mmap/<the pointer's bank sha256>/. Every row read from it is checked against the per-row
-# SHA-256 written from the verified bank's own member; it is never part of an identity, a record or a package.
-BANK_MMAP_RELATIVE_ROOT = Path('results/v2/bank_mmap')
-BANK_MMAP_SCHEMA = 'bank-member-mmap/1'
-BANK_MMAP_STALE_SECONDS = 3600
-BANK_MMAP_FREE_MARGIN_BYTES = 256 << 20
-
-
-def load_bank(root, *, candidate_fields=True):
-    """The verified bank. ``candidate_fields=False`` leaves out its candidate lead fields (188 MB, 0.65 s to
-    inflate); ``candidate_rows`` then reads the rows a caller needs."""
-    pp = root / 'results/v2/current_multiregion_bank.json'
-    p = json.loads(pp.read_text())
-    report = json.loads((root / p['report']).read_text())
-    if sha256_file(root / p['path']) != p['sha256'] or sha256_file(root / p['candidates']) != report['candidate_sha256']:
-        raise ValueError('Forward bank integrity mismatch')
-    with np.load(root / p['path'], allow_pickle=False) as bank:
-        data = {k: bank[k] for k in bank.files if candidate_fields or k != CANDIDATE_FIELDS}
-    data['_root'], data['_bank_path'], data['_bank_sha256'] = Path(root), root / p['path'], p['sha256']
-    eligible, admission = load_admissibility(root, report['candidate_sha256'])
-    with np.load(root / p['candidates'], allow_pickle=False) as g:
-        if len(eligible) != len(g['surface_vertices_m']):
-            raise ValueError('Exposure mask vertex indexing mismatch')
-        data['_surface_vertices_mm'] = g['surface_vertices_m'] * 1000
-        data['_surface_faces'] = g['surface_triangles']
-        data['_allowed_bank'] = eligible[g['candidate_vertex_indices']]
-        data['_candidate_vertex_indices'] = g['candidate_vertex_indices']
-    data['_eligible_surface'] = eligible
-    data['_admission'] = admission
-    data['_candidate_sha256'] = report['candidate_sha256']
-    return data, p, report
-
-
-def candidate_rows(data, rows):
-    """Rows ``rows`` (integer indices) of the candidate lead fields, a new C-ordered array of the bank's own bytes:
-    from ``data`` when it holds the member, else from the digest-checked sidecar (``bank_mmap_directory``), else from
-    the bank file that ``load_bank`` verified, inflated once (which then publishes the sidecar, best effort)."""
-    if CANDIDATE_FIELDS not in data:
-        if '_bank_mmap' not in data:
-            data['_bank_mmap'] = _open_bank_mmap(bank_mmap_directory(data), data['_bank_sha256'])
-            if data['_bank_mmap'] is False:  # present but failing a check: replaced below
-                _discard_bank_mmap(bank_mmap_directory(data))
-                data['_bank_mmap'] = None
-        if data['_bank_mmap'] is not None:
-            checked = _mapped_rows(data['_bank_mmap'], rows)
-            if checked is not None:
-                return checked
-            data['_bank_mmap'] = None
-            _discard_bank_mmap(bank_mmap_directory(data))
-        with np.load(data['_bank_path'], allow_pickle=False) as bank:
-            data[CANDIDATE_FIELDS] = bank[CANDIDATE_FIELDS]
-        publish_bank_mmap(data)
-    return data[CANDIDATE_FIELDS][rows]
-
-
-def bank_mmap_directory(data):
-    """The sidecar of the bank ``load_bank`` verified: ``<root>/results/v2/bank_mmap/<bank sha256>``."""
-    return Path(data['_root']) / BANK_MMAP_RELATIVE_ROOT / data['_bank_sha256']
-
-
-def _open_bank_mmap(directory, bank_sha256):
-    """``(rows mapped read-only, per-row SHA-256)`` of a complete sidecar; ``None`` when there is none, ``False`` when
-    one is there but its manifest, digest file or array header fails a check."""
-    if not directory.exists():
-        return None
-    try:
-        manifest = json.loads((directory / 'manifest.json').read_text())
-        if (not isinstance(manifest, dict) or manifest.get('schema') != BANK_MMAP_SCHEMA
-                or manifest.get('bank_sha256') != bank_sha256 or manifest.get('member') != CANDIDATE_FIELDS
-                or manifest.get('dtype') != '<f8'
-                or sha256_file(directory / 'row_sha256.npy') != manifest.get('row_sha256_sha256')):
-            return False
-        digests = np.load(directory / 'row_sha256.npy', allow_pickle=False)
-        rows = np.load(directory / 'rows.npy', mmap_mode='r', allow_pickle=False)
-    except (OSError, ValueError, TypeError):
-        return False
-    if (rows.dtype != np.dtype('<f8') or rows.ndim != 2 or list(rows.shape) != manifest.get('shape')
-            or not rows.flags.c_contiguous or digests.dtype != np.uint8 or digests.shape != (rows.shape[0], 32)):
-        return False
-    return rows, digests
-
-
-def _mapped_rows(mapped, rows):
-    """The rows read from the sidecar, each checked against its SHA-256; ``None`` if any differs."""
-    fields, digests = mapped
-    index = np.asarray(rows)
-    if index.dtype.kind not in 'iu':
-        return None
-    try:
-        out = np.array(fields[index])
-    except (OSError, ValueError):
-        return None
-    for row, position in zip(out.reshape(-1, fields.shape[1]), index.reshape(-1)):
-        if hashlib.sha256(row.tobytes()).digest() != digests[position].tobytes():
-            return None
-    return out
-
-
-def _discard_bank_mmap(directory):
-    """Move a failing sidecar out of the way (a reader that still maps it keeps its pages) and remove it."""
-    trash = directory.with_name(f'.{directory.name}.{uuid.uuid4().hex}.discard')
-    try:
-        os.rename(directory, trash)
-    except OSError:
-        return
-    shutil.rmtree(trash, ignore_errors=True)
-
-
-@contextmanager
-def _bank_mmap_lock(base):
-    """True while this process holds the publish lock, False when another worker is publishing."""
-    try:
-        import fcntl
-    except ImportError:  # no flock (Windows): the atomic rename alone keeps the sidecar whole
-        yield True
-        return
-    with (base / '.lock').open('a+b') as stream:
-        try:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            held = True
-        except BlockingIOError:
-            held = False
-        try:
-            yield held
-        finally:
-            if held:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-
-
-def publish_bank_mmap(data):
-    """Best effort: write the sidecar from the inflated member under the publish lock, through a temporary directory
-    renamed into place, then remove other bank versions' sidecars and discarded sidecars older than an hour. Only the
-    holder of the lock makes a temporary directory, so one found while holding it was left by a publisher that died:
-    it is removed first, whatever its age. False (and no sidecar) when another worker holds the lock, one is there
-    already, the disk is short or anything fails."""
-    fields = data.get(CANDIDATE_FIELDS)
-    if not isinstance(fields, np.ndarray) or fields.dtype != np.dtype('<f8') or fields.ndim != 2:
-        return False
-    directory = bank_mmap_directory(data)
-    base = directory.parent
-    try:
-        base.mkdir(parents=True, exist_ok=True)
-        with _bank_mmap_lock(base) as held:
-            if not held:
-                return False
-            _remove_dead_temporaries(base)
-            if directory.exists():
-                return False
-            if shutil.disk_usage(base).free < 2 * fields.nbytes + BANK_MMAP_FREE_MARGIN_BYTES:
-                return False
-            temporary = base / f'.{directory.name}.{uuid.uuid4().hex}.tmp'
-            try:
-                temporary.mkdir()
-                np.save(temporary / 'rows.npy', np.ascontiguousarray(fields), allow_pickle=False)
-                digests = np.frombuffer(b''.join(hashlib.sha256(row.tobytes()).digest() for row in fields),
-                                        dtype=np.uint8).reshape(-1, 32)
-                np.save(temporary / 'row_sha256.npy', digests, allow_pickle=False)
-                manifest = {'schema': BANK_MMAP_SCHEMA, 'bank_sha256': data['_bank_sha256'], 'member': CANDIDATE_FIELDS,
-                            'shape': list(fields.shape), 'dtype': '<f8',
-                            'row_sha256_sha256': sha256_file(temporary / 'row_sha256.npy'),
-                            'rows_sha256': sha256_file(temporary / 'rows.npy')}
-                (temporary / 'manifest.json').write_text(json.dumps(manifest, sort_keys=True))
-                for name in ('rows.npy', 'row_sha256.npy', 'manifest.json'):
-                    with open(temporary / name, 'rb') as stream:
-                        os.fsync(stream.fileno())
-                os.rename(temporary, directory)
-            finally:
-                shutil.rmtree(temporary, ignore_errors=True)
-            _remove_stale_bank_mmaps(base, directory.name)
-        return True
-    except OSError:
-        return False
-
-
-def _remove_dead_temporaries(base):
-    """Under the publish lock: the temporary directories of publishers that died (only a holder of the exclusive lock
-    makes one). Without flock (Windows) a lock is not exclusive, so ``_remove_stale_bank_mmaps``'s age rule applies."""
-    try:
-        import fcntl  # noqa: F401 - the lock is exclusive only with flock
-    except ImportError:
-        return
-    for entry in base.iterdir():
-        try:
-            if entry.name.startswith('.') and entry.name.endswith('.tmp') and entry.is_dir() and not entry.is_symlink():
-                shutil.rmtree(entry, ignore_errors=True)
-        except OSError:
-            continue
-
-
-def _remove_stale_bank_mmaps(base, keep):
-    """Other bank versions' sidecars, and temporary or discarded directories older than BANK_MMAP_STALE_SECONDS."""
-    now = time.time()
-    for entry in base.iterdir():
-        name = entry.name
-        try:
-            if entry.is_symlink() or not entry.is_dir() or name == keep:
-                continue
-            if name.startswith('.') and name.endswith(('.tmp', '.discard')):
-                if now - entry.stat().st_mtime < BANK_MMAP_STALE_SECONDS:
-                    continue
-            elif len(name) != 64 or name.strip('0123456789abcdef'):
-                continue
-            shutil.rmtree(entry, ignore_errors=True)
-        except OSError:
-            continue
-
-
-def candidate_projector(vertices, faces, data, spacing_mm=DEFAULT_SPACING_MM):
-    """Admission, registration-distance and spacing checks for requested surface points."""
-    import cortech
-    def project_candidate(requested):
-        projection_surface = cortech.Surface(vertices, faces)
-        triangles, weights, projected, _ = projection_surface.project_points(requested, pttris=20)
-        if not np.all(data['_eligible_surface'][faces[triangles]]):
-            raise ValueError('坐标投影位于外部曝光筛选未通过的面片；请修改该电极位置后重新评价。')
-        distances = np.linalg.norm(requested - projected, axis=1)
-        if distances.max() > 2:
-            raise ValueError(f'坐标距Ernie表面最大{distances.max():.2f} mm，超过2 mm。请先完成配准。')
-        if pdist(projected).min() < spacing_mm - 1e-7:
-            raise ValueError(f'表面投影后的电极点距小于{spacing_mm} mm。')
-        return projected
-    return project_candidate
-
-
-def frozen_sources(root, pointer, bank_report, data, head_hashes):
-    """Bank-identical source positions and normals for a native model of the frozen head."""
-    manifest = json.loads((root / pointer['path']).parents[2].joinpath('run_manifest.json').read_text())
-    if head_hashes != manifest['identity']['head_hashes']:
-        raise ValueError('新位置FEM头模与参照前向库不一致；需先统一头模和参照库。')
-    source_path = root / manifest['source_inputs']
-    if sha256_file(source_path) != bank_report['source_input_sha256']:
-        raise ValueError('Native source input identity mismatch')
-    with np.load(source_path, allow_pickle=False) as s:
-        sources = np.vstack([s['source_xyz_mm'], s['generation_xyz_mm']])
-        normals = np.vstack([s['source_normals'], s['generation_normals']])
-    if not np.array_equal(sources, np.vstack([data['source_xyz_mm'], data['generation_xyz_mm']])):
-        raise ValueError('Native sources and existing bank differ')
-    return sources, normals
-
-
-ERNIE_SOURCE_EXCEPTIONS = [698, 957, 1559, 3408]
-
-
-def checked_native_model(mesh, cond, vertices, faces, mapping, sources, normals, advance, *, gauge_node=None, exceptions=ERNIE_SOURCE_EXCEPTIONS):
-    """FixedMeshLeadfield with the qualified source-interpolation QA enforced.
-
-    ``exceptions`` is the recorded list of sources outside every tissue element
-    (Ernie's frozen list by default; a head package records its own).
-    """
-    from ..forward.cortical_fem import FixedMeshLeadfield
-    from ..forward.scalp_node_table import GAUGE_NODE_ONE_BASED
-    model = FixedMeshLeadfield(mesh, cond, vertices, faces, mapping, sources, normals, progress=advance,
-                               gauge_node=GAUGE_NODE_ONE_BASED if gauge_node is None else gauge_node)
-    q = model.source_qa
-    if q['fallback_distance_mm']['maximum'] > 3 or q['interpolation_row_sum_max_error'] > 1e-7 or q['normal_operator_constant_field_max_abs'] > 1e-7 or q['official_operator_sample_check']['relative_frobenius_difference'] > 1e-10:
-        raise ValueError('Native source interpolation QA failed')
-    if exceptions is not None and source_exceptions(model) != list(exceptions):
-        raise ValueError('Native source exception list changed')
-    return model, q
-
-
-def source_exceptions(model):
-    return np.flatnonzero(model.source_qa_arrays['containing_tissue_tag_or_minus_one'] == -1).tolist()
-
-
-def ernie_projection(root, points, data, progress, spacing_mm=DEFAULT_SPACING_MM):
-    """New coordinates of a head request: table_field's Ernie gate and projections, no Ernie field.
-
-    The head package supplies every field, so no Ernie table or FEM is read;
-    the evaluated coordinates are the ones the Ernie path would produce.
-    """
-    from ..forward import scalp_node_table
-    progress(.12, '读取Ernie头皮表面，检查坐标到表面的投影')
-    vertices, faces, head_hashes = ernie_scalp(root, data)
-    projected = candidate_projector(vertices, faces, data, spacing_mm)(points)
-    projection = scalp_node_table.project(vertices, faces, np.vstack([data['reference_xyz_mm'], projected]))
-    if projection['distances_mm'].max() > 1e-5:
-        raise ValueError('Native surface re-projection moved fixed reference coordinates')
-    actual = projection['projected_mm'][64:]
-    qa = {'head_hashes': head_hashes, 'projection_distance_mm': {'maximum': float(projection['distances_mm'].max()),
-                                                                 'median': float(np.median(projection['distances_mm']))}}
-    return actual, float(np.linalg.norm(points - actual, axis=1).max()), qa
-
-
-def table_field(root, points, data, pointer, bank_report, progress, table=None, spacing_mm=DEFAULT_SPACING_MM):
-    """Superpose verified scalp-node rows along native_field's projection path and QA.
-
-    No volume mesh or FEM solve is loaded. Each electrode's row is the
-    barycentric sum of three precomputed unit-node rows of the same operator.
-    ``table`` is the already opened current nominal table, if any.
-    """
-    from ..forward import scalp_node_table
-    started = time.perf_counter()
-    progress(.12, '读取Ernie头皮表面，检查坐标到表面的投影')
-    vertices, faces, head_hashes = ernie_scalp(root, data)
-    projected = candidate_projector(vertices, faces, data, spacing_mm)(points)
-    manifest = json.loads((root / pointer['path']).parents[2].joinpath('run_manifest.json').read_text())
-    if head_hashes != manifest['identity']['head_hashes']:
-        raise ValueError('新位置FEM头模与参照前向库不一致；需先统一头模和参照库。')
-    progress(.3, '读取预计算头皮节点FEM前向场')
-    table = scalp_node_table.load(root) if table is None else table
-    projection = scalp_node_table.project(vertices, faces, np.vstack([data['reference_xyz_mm'], projected]))
-    if projection['distances_mm'].max() > 1e-5:
-        raise ValueError('Native surface re-projection moved fixed reference coordinates')
-    field = table.superpose(projection['vertex_rows'], projection['barycentric_weights'])
-    if not np.all(np.isfinite(field)):
-        raise ValueError('预计算头皮节点前向场含非有限值')
-    reference_difference = float(np.linalg.norm(field[:64] - data['reference_leadfield_v_per_am']) / np.linalg.norm(data['reference_leadfield_v_per_am']))
-    if reference_difference > 1e-8:
-        raise ValueError('新FEM参照场与前向库不一致，需统一计算版本。')
-    qa = {'head_hashes': head_hashes, 'reference_relative_difference': reference_difference,
-          'scalp_node_table': table.provenance(), 'electrode_count': int(len(field)),
-          'projection_distance_mm': {'maximum': float(projection['distances_mm'].max()),
-                                     'median': float(np.median(projection['distances_mm']))},
-          'superposition': 'barycentric sum of three unit-node rows per electrode (cortical_fem.balanced_sampling_rhs linearity)',
-          'timings_seconds': {'table_superposition': time.perf_counter() - started}}
-    actual = projection['projected_mm'][64:]
-    return field[64:], actual, float(np.linalg.norm(points - actual, axis=1).max()), qa
-
-
-def native_field(root, points, data, pointer, bank_report, progress, *, reception_publisher=None,
-                 spacing_mm=DEFAULT_SPACING_MM):
-    """Direct FEM for all requested points, no montage interpolation."""
-    # This loader enforces the frozen head mesh, mapping and conductivity hashes.
-    from ..forward.head_model import load_head
-    progress(.12, '读取Ernie体积网格，检查坐标到表面的投影')
-    mesh, cond, vertices, faces, mapping, head_hashes = load_head(root)
-    if not np.array_equal(faces, data['_surface_faces']) or not np.allclose(vertices, data['_surface_vertices_mm'], rtol=0, atol=1e-9):
-        raise ValueError('Native and screened surface indexing differ')
-    project_candidate = candidate_projector(vertices, faces, data, spacing_mm)
-    projected = project_candidate(points)
-    sources, normals = frozen_sources(root, pointer, bank_report, data, head_hashes)
-    preparing_reception = False
-    def advance(stage, **values):
-        if stage == 'cortical_fem_electrode_block_complete':
-            start, span = (.81, .02) if preparing_reception else (.35, .45)
-            progress(start + span * values['completed_electrodes'] / values['total_electrodes'], f"新位置FEM：{values['completed_electrodes']}/{values['total_electrodes']}点")
-        elif stage == 'cortical_fem_factorization_start':
-            progress(.3, '分解头模矩阵；本机单任务、单线程')
-    model, q = checked_native_model(mesh, cond, vertices, faces, mapping, sources, normals, advance)
-    # Recompute the reference with the same new native solve, and require it to
-    # reproduce the saved reference before using any cross-layout ratio.
-    projection = model.project(np.vstack([data['reference_xyz_mm'], projected]))
-    if projection.distances_mm.max() > 1e-5:
-        raise ValueError('Native surface re-projection moved fixed reference coordinates')
-    # Apply again after SimNIBS/MUMPS imports: native libraries load lazily.
-    # Nested MUMPS OpenMP + OpenBLAS OpenMP stalled with two threads on this host.
-    with threadpool_limits(limits=1):
-        native_threads = threadpool_info()
-        if any(p['num_threads'] != 1 for p in native_threads):
-            raise ValueError('Native FEM thread limit could not be enforced')
-        h, qa = model.evaluate(projection, block_size=4)
-    def checked_qa(field, solve_qa):
-        if solve_qa['max_relative_full_system_residual'] > 1e-7 or solve_qa['max_relative_free_dof_residual'] > 1e-7 or solve_qa['point_transfer_reciprocity_relative_frobenius'] > 1e-8 or not np.all(np.isfinite(field)):
-            raise ValueError('Native FEM residual/reciprocity QA failed')
-        for key in ('net_prescribed_current_A_per_electrode', 'net_assembled_current_A_per_electrode', 'reaction_current_relative_error_per_electrode'):
-            if np.max(np.abs(solve_qa[key])) > 1e-7:
-                raise ValueError('Native FEM current conservation QA failed')
-        reference_difference = float(np.linalg.norm(field[:64] - data['reference_leadfield_v_per_am']) / np.linalg.norm(data['reference_leadfield_v_per_am']))
-        if reference_difference > 1e-8:
-            raise ValueError('新FEM参照场与前向库不一致，需统一计算版本。')
-        return {'head_hashes': head_hashes, 'reference_relative_difference': reference_difference,
-                'source_qa': q, 'fem_qa': solve_qa, 'timings_seconds': dict(model.timings),
-                'threadpools': native_threads}
-    design_qa = checked_qa(h, qa)
-    actual = projection.projected_mm[64:]
-    if reception_publisher is not None:
-        from ..forward.shared_native_forward import IdentityChanged, IntegrityError
-        try:
-            # Reception historically calls native_field(actual), performing both
-            # projections again. Repeat that exact path: even sub-ULP coordinate
-            # changes must not silently substitute the design's numerical field.
-            progress(.81, '复用已分解的头模，准备信号实验的精确前向场')
-            reception_projection = model.project(np.vstack([data['reference_xyz_mm'], project_candidate(actual)]))
-            if reception_projection.distances_mm.max() > 1e-5:
-                raise ValueError('Native surface re-projection moved fixed reference coordinates')
-            same_sampling = all(
-                getattr(reception_projection, name).dtype == getattr(projection, name).dtype
-                and getattr(reception_projection, name).shape == getattr(projection, name).shape
-                and getattr(reception_projection, name).tobytes() == getattr(projection, name).tobytes()
-                for name in ('requested_mm', 'projected_mm', 'triangle_ids', 'barycentric_weights',
-                             'node_rows', 'distances_mm'))
-            if same_sampling:
-                reception_h, reception_qa = h, design_qa
-            else:
-                preparing_reception = True
-                with threadpool_limits(limits=1):
-                    reception_h, reception_solve_qa = model.evaluate(reception_projection, block_size=4)
-                reception_qa = checked_qa(reception_h, reception_solve_qa)
-            reception_publisher(actual, reception_h[64:], reception_projection.projected_mm[64:], reception_qa)
-        except (IdentityChanged, IntegrityError):
-            raise
-        except Exception as error:
-            # Reception is optional: a second-path numerical or cache-write
-            # failure cannot invalidate the already qualified design field.
-            # Cancellation is a BaseException and still propagates unchanged.
-            design_qa['reception_preparation'] = {'status': 'unavailable',
-                'error_type': type(error).__name__, 'message': str(error)}
-    return h[64:], actual, float(np.linalg.norm(points - actual, axis=1).max()), design_qa
 
 
 def evaluate(raw, root=ROOT, progress=lambda *args: None):

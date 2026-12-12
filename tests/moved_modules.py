@@ -5,7 +5,9 @@ had them (``tests/service/key_parity_support.py``); a test that reads one root u
 moved file under both names (``node_copies`` there). The reception simulation was split at its functions: the
 module named here holds the reading and the run, ``eeglayoutlab.core.simulation`` the calculation. So was the data
 prior: the module named here holds the reading of a root and the fit over summaries,
-``eeglayoutlab.core.models.data_prior`` the calculation.
+``eeglayoutlab.core.models.data_prior`` the calculation. And so was the coordinate evaluation: the module named here
+holds the rules of a request and the evaluation itself, ``eeglayoutlab.forward.bank`` its bank and
+``eeglayoutlab.forward.layout_fields`` the forward fields of a layout.
 """
 from __future__ import annotations
 

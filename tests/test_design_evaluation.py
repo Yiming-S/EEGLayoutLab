@@ -10,6 +10,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from eeglayoutlab.core.evaluation import lmmse
+from eeglayoutlab.forward import bank as forward_bank  # the verified bank and its sidecar
 from eeglayoutlab.workflows import design_evaluation as de
 
 
@@ -149,7 +150,7 @@ def _sidecar_data(root, fields, sha='ab' * 32):
     digest and the root, without the member."""
     path = root / 'bank.npz'
     if not path.exists():
-        np.savez(path, **{de.CANDIDATE_FIELDS: fields, 'other': np.zeros(3)})
+        np.savez(path, **{forward_bank.CANDIDATE_FIELDS: fields, 'other': np.zeros(3)})
     return {'_root': root, '_bank_path': path, '_bank_sha256': sha}
 
 
@@ -161,10 +162,10 @@ def bank_fields():
 def test_candidate_rows_publish_the_sidecar_then_read_it(tmp_path, bank_fields):
     rows = np.array([5, 0, 59, 5, 17])
     data = _sidecar_data(tmp_path, bank_fields)
-    first = de.candidate_rows(data, rows)
+    first = forward_bank.candidate_rows(data, rows)
     assert np.array_equal(first, bank_fields[rows]) and first.flags.c_contiguous
-    assert de.CANDIDATE_FIELDS in data  # inflated once from the npz, which also published the sidecar
-    directory = de.bank_mmap_directory(data)
+    assert forward_bank.CANDIDATE_FIELDS in data  # inflated once from the npz, which also published the sidecar
+    directory = forward_bank.bank_mmap_directory(data)
     assert directory == tmp_path / 'results/v2/bank_mmap' / ('ab' * 32)
     manifest = json.loads((directory / 'manifest.json').read_text())
     assert manifest['schema'] == 'bank-member-mmap/1' and manifest['shape'] == [60, 73] and manifest['dtype'] == '<f8'
@@ -173,13 +174,13 @@ def test_candidate_rows_publish_the_sidecar_then_read_it(tmp_path, bank_fields):
     (tmp_path / 'bank.npz').rename(tmp_path / 'moved.npz')  # a fresh job now reads only the sidecar
     fresh = _sidecar_data(tmp_path, None)
     for index in (rows, rows[:1], np.arange(60), np.array([[1, 2], [3, 4]])):
-        got = de.candidate_rows(fresh, index)
+        got = forward_bank.candidate_rows(fresh, index)
         expected = bank_fields[index]
         assert got.dtype == expected.dtype and got.shape == expected.shape and got.flags.c_contiguous
         assert got.tobytes() == expected.tobytes() and type(got) is np.ndarray
-    assert de.CANDIDATE_FIELDS not in fresh
+    assert forward_bank.CANDIDATE_FIELDS not in fresh
     # The perturbation trials take the first n columns as one C-ordered block, as hc[chosen, :n] was.
-    block = np.ascontiguousarray(de.candidate_rows(fresh, rows)[:, :40])
+    block = np.ascontiguousarray(forward_bank.candidate_rows(fresh, rows)[:, :40])
     assert block.tobytes() == np.ascontiguousarray(bank_fields[rows, :40]).tobytes()
 
 
@@ -192,14 +193,14 @@ def _corrupt_row(directory, row, columns):
 
 def test_a_corrupt_sidecar_row_falls_back_to_the_bank_and_is_replaced(tmp_path, bank_fields):
     data = _sidecar_data(tmp_path, bank_fields)
-    de.candidate_rows(data, [1])
-    directory = de.bank_mmap_directory(data)
+    forward_bank.candidate_rows(data, [1])
+    directory = forward_bank.bank_mmap_directory(data)
     _corrupt_row(directory, 9, 73)
     fresh = _sidecar_data(tmp_path, bank_fields)
-    assert np.array_equal(de.candidate_rows(fresh, [3, 4]), bank_fields[[3, 4]])  # an intact row is still served
-    assert de.CANDIDATE_FIELDS not in fresh
-    got = de.candidate_rows(fresh, [9, 2])
-    assert got.tobytes() == bank_fields[[9, 2]].tobytes() and de.CANDIDATE_FIELDS in fresh
+    assert np.array_equal(forward_bank.candidate_rows(fresh, [3, 4]), bank_fields[[3, 4]])  # an intact row is still served
+    assert forward_bank.CANDIDATE_FIELDS not in fresh
+    got = forward_bank.candidate_rows(fresh, [9, 2])
+    assert got.tobytes() == bank_fields[[9, 2]].tobytes() and forward_bank.CANDIDATE_FIELDS in fresh
     # Discarded and published again from the bank: the rows on disk are the bank's again, and no leftovers remain.
     rows = np.load(directory / 'rows.npy')
     assert rows.tobytes() == bank_fields.tobytes()
@@ -209,8 +210,8 @@ def test_a_corrupt_sidecar_row_falls_back_to_the_bank_and_is_replaced(tmp_path, 
 @pytest.mark.parametrize('damage', ['manifest', 'digests', 'schema', 'bank', 'shape', 'truncated'])
 def test_a_sidecar_failing_a_check_is_not_read(tmp_path, bank_fields, damage):
     data = _sidecar_data(tmp_path, bank_fields)
-    de.candidate_rows(data, [1])
-    directory = de.bank_mmap_directory(data)
+    forward_bank.candidate_rows(data, [1])
+    directory = forward_bank.bank_mmap_directory(data)
     manifest = json.loads((directory / 'manifest.json').read_text())
     if damage == 'manifest':
         (directory / 'manifest.json').write_text('{')
@@ -225,11 +226,11 @@ def test_a_sidecar_failing_a_check_is_not_read(tmp_path, bank_fields, damage):
         manifest.update({'schema': {'schema': 'bank-member-mmap/2'}, 'bank': {'bank_sha256': 'cd' * 32},
                          'shape': {'shape': [61, 73]}}[damage])
         (directory / 'manifest.json').write_text(json.dumps(manifest))
-    assert de._open_bank_mmap(directory, 'ab' * 32) is False
+    assert forward_bank._open_bank_mmap(directory, 'ab' * 32) is False
     fresh = _sidecar_data(tmp_path, bank_fields)
-    assert de.candidate_rows(fresh, [0, 30]).tobytes() == bank_fields[[0, 30]].tobytes()
-    assert de.CANDIDATE_FIELDS in fresh  # read from the bank, then published again
-    assert isinstance(de._open_bank_mmap(directory, 'ab' * 32), tuple)
+    assert forward_bank.candidate_rows(fresh, [0, 30]).tobytes() == bank_fields[[0, 30]].tobytes()
+    assert forward_bank.CANDIDATE_FIELDS in fresh  # read from the bank, then published again
+    assert isinstance(forward_bank._open_bank_mmap(directory, 'ab' * 32), tuple)
 
 
 def test_an_unwritable_root_or_a_held_lock_leaves_the_bank_path(tmp_path, bank_fields):
@@ -239,17 +240,17 @@ def test_an_unwritable_root_or_a_held_lock_leaves_the_bank_path(tmp_path, bank_f
     base.mkdir(parents=True)
     with (base / '.lock').open('a+b') as stream:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX)  # another worker is publishing
-        assert de.candidate_rows(data, [4]).tobytes() == bank_fields[[4]].tobytes()
-        assert not de.bank_mmap_directory(data).exists()
-    assert de.publish_bank_mmap(data) is True  # once the lock is free
+        assert forward_bank.candidate_rows(data, [4]).tobytes() == bank_fields[[4]].tobytes()
+        assert not forward_bank.bank_mmap_directory(data).exists()
+    assert forward_bank.publish_bank_mmap(data) is True  # once the lock is free
     other = _sidecar_data(tmp_path, bank_fields, sha='cd' * 32)
     base.chmod(0o500)
     try:
-        assert de.candidate_rows(other, [4, 5]).tobytes() == bank_fields[[4, 5]].tobytes()
-        assert de.publish_bank_mmap(other) is False
+        assert forward_bank.candidate_rows(other, [4, 5]).tobytes() == bank_fields[[4, 5]].tobytes()
+        assert forward_bank.publish_bank_mmap(other) is False
     finally:
         base.chmod(0o700)
-    assert not de.bank_mmap_directory(other).exists()
+    assert not forward_bank.bank_mmap_directory(other).exists()
 
 
 def test_publishing_removes_other_bank_versions_and_old_leftovers(tmp_path, bank_fields):
@@ -264,11 +265,11 @@ def test_publishing_removes_other_bank_versions_and_old_leftovers(tmp_path, bank
     for directory in stale + keep:
         directory.mkdir(parents=True)
         (directory / 'file').write_text('x')
-    old = time.time() - 2 * de.BANK_MMAP_STALE_SECONDS
+    old = time.time() - 2 * forward_bank.BANK_MMAP_STALE_SECONDS
     for directory in stale[1:3]:
         os.utime(directory, (old, old))
     data = _sidecar_data(tmp_path, bank_fields)
-    de.candidate_rows(data, [0])
+    forward_bank.candidate_rows(data, [0])
     assert sorted(p.name for p in base.iterdir()) == sorted(['.lock', 'ab' * 32, recent.name, 'notes'])
 
 
@@ -280,7 +281,7 @@ def test_a_publisher_removes_the_temporary_a_killed_publisher_left(tmp_path, ban
     leftover.mkdir(parents=True)
     np.save(leftover / 'rows.npy', bank_fields)
     data = _sidecar_data(tmp_path, bank_fields)
-    assert np.array_equal(de.candidate_rows(data, [3]), bank_fields[[3]])
+    assert np.array_equal(forward_bank.candidate_rows(data, [3]), bank_fields[[3]])
     assert sorted(p.name for p in base.iterdir()) == ['.lock', 'ab' * 32]
     # A worker that finds the lock held publishes nothing and removes nothing.
     other = base / ('.' + 'ab' * 32 + '.' + 'f' * 32 + '.tmp')
@@ -289,25 +290,25 @@ def test_a_publisher_removes_the_temporary_a_killed_publisher_left(tmp_path, ban
     with (base / '.lock').open('a+b') as stream:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
         fresh = _sidecar_data(tmp_path, bank_fields, sha='cd' * 32)
-        assert np.array_equal(de.candidate_rows(fresh, [4]), bank_fields[[4]])
+        assert np.array_equal(forward_bank.candidate_rows(fresh, [4]), bank_fields[[4]])
         assert other.is_dir() and not (base / ('cd' * 32)).exists()
 
 
 @pytest.mark.native_runtime
 @pytest.mark.skipif(not (SCRATCH / 'results/v2/current_multiregion_bank.json').is_file(), reason='needs the QA scratch root')
 def test_the_real_bank_without_its_candidate_fields_gives_the_same_rows(tmp_path):
-    full, pointer, _ = de.load_bank(SCRATCH)
-    lazy, lazy_pointer, _ = de.load_bank(SCRATCH, candidate_fields=False)
-    assert de.CANDIDATE_FIELDS in full and de.CANDIDATE_FIELDS not in lazy and pointer == lazy_pointer
-    assert set(full) == set(lazy) | {de.CANDIDATE_FIELDS}
+    full, pointer, _ = forward_bank.load_bank(SCRATCH)
+    lazy, lazy_pointer, _ = forward_bank.load_bank(SCRATCH, candidate_fields=False)
+    assert forward_bank.CANDIDATE_FIELDS in full and forward_bank.CANDIDATE_FIELDS not in lazy and pointer == lazy_pointer
+    assert set(full) == set(lazy) | {forward_bank.CANDIDATE_FIELDS}
     lazy['_root'] = tmp_path  # the sidecar goes to the scratch folder, never into the QA root
     rows = np.array([0, 17, 1033, 17, len(full['candidate_xyz_mm']) - 1])
-    expected = full[de.CANDIDATE_FIELDS][rows]
-    assert de.candidate_rows(lazy, rows).tobytes() == expected.tobytes()
+    expected = full[forward_bank.CANDIDATE_FIELDS][rows]
+    assert forward_bank.candidate_rows(lazy, rows).tobytes() == expected.tobytes()
     fresh = {**lazy}
-    fresh.pop(de.CANDIDATE_FIELDS)
+    fresh.pop(forward_bank.CANDIDATE_FIELDS)
     fresh.pop('_bank_mmap', None)
-    assert de.candidate_rows(fresh, rows).tobytes() == expected.tobytes() and de.CANDIDATE_FIELDS not in fresh
+    assert forward_bank.candidate_rows(fresh, rows).tobytes() == expected.tobytes() and forward_bank.CANDIDATE_FIELDS not in fresh
 
 
 if __name__ == '__main__': unittest.main()

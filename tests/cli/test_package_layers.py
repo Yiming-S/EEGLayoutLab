@@ -7,9 +7,12 @@ What still looks the other way is named here, module by module, so that a new ex
 removed one is taken off the list:
 
 - ``adapters/model_data.py`` knows the rule of the scientific root (``jobs.runtime``, ``jobs.nodepath``), the one
-  place on this side;
-- ``forward/reception_forward_provider.py`` computes a field with the coordinate evaluation of
-  ``workflows/design_evaluation.py`` until that module is split (phase 4 plan, slice 7, decision 2).
+  place on this side.
+
+``forward/reception_forward_provider.py`` computed a field with the coordinate evaluation of
+``workflows/design_evaluation.py`` until that module was split (phase 4 plan, slice 7, decision 2): the bank and the
+forward fields of a layout are ``forward/bank.py`` and ``forward/layout_fields.py`` now, the provider takes them
+there, and no module of ``forward`` imports a use case (tests/test_design_evaluation_split.py).
 
 Two modules that slice 7 moved whole are named until they are split: ``forward/reception_forward_provider.py`` reads
 the metadata of the installed distributions (``importlib.metadata``, ``importlib.util.find_spec``), importing nothing
@@ -270,8 +273,6 @@ def test_the_direction_of_the_imports():
     looks_the_other_way = {
         # The rule of the scientific root, and Node's path rules for it.
         'adapters/model_data.py': {'eeglayoutlab.jobs.nodepath', 'eeglayoutlab.jobs.runtime'},
-        # A field computed with the coordinate evaluation, until the evaluation is split (slice 7, decision 2).
-        'forward/reception_forward_provider.py': {'eeglayoutlab.workflows.design_evaluation'},
     }
     reads_metadata = {'forward/reception_forward_provider.py'}
     found = {}
@@ -305,10 +306,11 @@ def test_the_science_that_came_from_compact_eeg_imports_the_core_alone():
     of the reception simulation (``core/simulation``: what the three workflow modules of the same names computed;
     the reading of a root's inputs is in ``workflows`` and ``adapters``, tests/test_reception_split.py). Slice 7
     split the data prior the same way: its calculation is ``core/models/data_prior.py``, the reading of a root and
-    the fit over summaries stay in the workflow module of that name (tests/test_data_prior_split.py). A worker
-    imports them from the scientific root, which holds of this package only its workers and the science, so
-    they name nothing outside ``eeglayoutlab.core``: not the package they left, no reader, no task system, not even
-    ``compat``."""
+    the fit over summaries stay in the workflow module of that name (tests/test_data_prior_split.py). The split of
+    the coordinate evaluation is not of this list: its bank and its layout fields read a root's files and are
+    modules of ``forward`` (tests/test_design_evaluation_split.py). A worker imports the modules listed here from
+    the scientific root, which holds of this package only its workers and the science, so they name nothing outside
+    ``eeglayoutlab.core``: not the package they left, no reader, no task system, not even ``compat``."""
     core = PACKAGE / 'core'
     simulation = sorted((core / 'simulation').glob('*.py'))
     assert [path.name for path in simulation] == ['__init__.py', 'source_reception.py', 'source_reception_v2.py',

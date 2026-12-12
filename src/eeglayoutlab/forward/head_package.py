@@ -1,7 +1,7 @@
 """Additional head models for cross-head evaluation. Ernie production paths are unchanged.
 
 A head package holds everything evaluation needs for one subject, built by
-``scripts/build_head_package.py`` with one protocol for every head:
+``eeglayoutlab.workers.build_head_package`` with one protocol for every head:
 
 * exterior scalp: the largest connected tag-1005 triangle component of the
   SimNIBS mesh, vertices in ascending volume-node order (reproduces Ernie's

@@ -22,6 +22,8 @@ def sha256(path):
 # --output-dir <a scratch folder>, then the two files compared); any other change of the builder needs a new mapping.
 SAME_MAPPING_BUILDERS = {
     "d9a59e4c677f196247c93aaf574867abb0677795c958f46c453ed3c2f6c4c6d5",  # phase 4, slice 7: three import lines
+    # Phase 4, slice 7: the bank is read from eeglayoutlab.forward.bank (one import line, one spelling of a call).
+    "0d74342ec3dc558560a3404a3abf34621291f25570bd88ffeadf7a6c19da4660",
 }
 
 
