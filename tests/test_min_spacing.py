@@ -150,6 +150,7 @@ def test_offset_trials_below_the_spacing_are_geometry_rejected(dense):
                 rejected += 1
                 assert after["status"] == "geometry_rejected" and after["message"] == "偏移后点距小于10 mm"
                 assert after["field_relative"] is None and after["fixed_estimator_field_relative"] is None
+                assert "sensitivity_tail" not in after  # a rejected trial is not scored: the member is not there
             else:
                 assert after == before
     assert rejected > 0

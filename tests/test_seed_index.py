@@ -250,3 +250,39 @@ def test_search_stop_is_the_last_diagnostics_member_of_a_result(monkeypatch, tmp
         assert {"evaluated", "center_combinations", "center_selection"} <= set(diagnostics)
         assert ("final" in diagnostics) is (found is not None)
         assert diagnostics["search_stop"] == {**stop, "time_limit_seconds": 135}
+        # A search without a layout has none of the three members a layout gives, and says why in its message.
+        absent = [result[member] is None for member in ("layout", "metrics", "geometry")]
+        assert absent == [found is None] * 3 and ("message" in result) is (found is None)
+
+
+def test_a_score_that_cannot_be_formed_is_none_and_so_is_the_rule_over_the_three(monkeypatch, tmp_path):
+    """The numbers of a search result that can be absent, each with its condition (phase 4 plan, slice 8): the
+    relative localization when the reference's utility is not positive, the tail when the engine has none, and
+    the conditional rule when one of its three numbers is absent or not finite."""
+    computer = _computer(monkeypatch, tmp_path)
+    winner = {"candidate_bank_indices": list(range(8)), "region_indices": [i % 2 for i in range(8)], "centers": [0, 1],
+              "sensitivity_tail": .4}
+    k8 = {**AL_AR, "electrode_count": 8}
+    metrics = computer.compute(k8)["metrics"]
+    assert metrics["localization_relative"] == .5 and metrics["sensitivity_tail"] == .4
+    assert metrics["conditional_global"] == min(.6, .4, .5)
+    # The engine has no tail for this source set: the search scored the field alone.
+    monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, **options: _outcome(
+        {**winner, "sensitivity_tail": None}, {"evaluated": 1}))
+    metrics = computer.compute(k8)["metrics"]
+    assert metrics["sensitivity_tail"] is None and metrics["conditional_global"] is None
+    assert metrics["field_relative"] == .6 and metrics["localization_relative"] == .5
+    # The reference localizes nothing: there is no ratio to it.
+    monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, **options: _outcome(dict(winner), {"evaluated": 1}))
+    real = computer._localize
+
+    def no_reference_utility(field, layout_id, *args, **options):
+        found = real(field, layout_id, *args, **options)
+        if layout_id == "local_radius_reference64":
+            found.report["source_lower10_utility_dmax50mm"] = 0.0
+        return found
+    computer._localize = no_reference_utility
+    computer._baselines = {}
+    metrics = computer.compute(k8)["metrics"]
+    assert metrics["localization_relative"] is None and metrics["conditional_global"] is None
+    assert metrics["sensitivity_tail"] == .4 and metrics["reference_localization_utility"] == 0.0

@@ -282,6 +282,18 @@ def test_standard2_dropout_draws_the_layout_subsets_then_the_reference_subsets(c
     assert levels[0]['candidate']['median'] == .5 + (count - levels[0]['removed']) / 1000
 
 
+def test_a_level_without_a_completed_trial_has_no_statistics_and_a_root_without_a_table_no_replacement():
+    """The two members of a robustness block that can be absent (phase 4 plan, slice 8): the statistics of a level
+    whose every trial was rejected are ``None`` beside the count of the rejected, and the re-placement trials of a
+    root without a scalp-node table are ``unavailable`` with the reason."""
+    assert robust.stats([]) is None and robust.stats([None, None]) is None
+    assert robust.stats([.5, None]) == {'median': .5, 'p10': .5, 'minimum': .5, 'count': 1}
+    with patch.object(scalp_node_table, 'available', return_value=False) as available:
+        block = robust.replacement({'root': ROOT, 'data': None, 'kernel': None}, 1)
+    assert block == {'status': 'unavailable', 'reason': '重新佩戴试验需要预计算头皮节点表，本安装没有。'}
+    available.assert_called_once_with(ROOT)
+
+
 @pytest.mark.parametrize('count', [8, 16, 40, 63])
 @pytest.mark.parametrize('kernel', [None, SPATIAL_KERNEL])
 def test_subset_relative_on_a_k_engine_is_make_state_on_the_full_and_reduced_sets(head, count, kernel):

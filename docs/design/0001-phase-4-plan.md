@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 7 done on macOS arm64 (2026-12-12; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 is local commits), slice 8 next
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 8 done on macOS arm64 (2026-12-12; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slice 8 are local commits), slice 9 next
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -500,6 +500,39 @@ Decisions:
 Order, each step with the comparison of decision 7: the comparison itself; the search outcome; the retention; the forward input of the coordinate evaluation; the forward input of the radius computers, after a test that a head search binds every member again; the test of the rules.
 
 Found by the reading and not changed here: in the composite mode a snapshot made from an accepted exchange keeps `margin20` and `stage_merit` of the layout before it (`score({**current, ...})`, and `eval_stage_merit` returns a value that is already there). Finalists are then ranked, and the winner reported, by a merit that may not be the layout's own. A change of a search is not in this plan; the snapshot is left as it is and the finding goes to the user.
+
+**Result of slice 8: done on macOS arm64, 2026-12-12.** Seven classes in `core/types.py` carry the outcome of a search, the three numbers of the mismatch evaluation and the forward input of the coordinate evaluation; the radius computers' fields are not one value yet (below). Checked on the final state: every result file of the request suite and of the examples, 198 files and 195,448 members, the same text before the slice and after each step but for the times, the code digests and what is derived from them (keys, record identifiers, digests of records, the paths a key names); the suite's own comparison, 118 of 118 cases and 4 of 4 examples the recorded numbers bit for bit and the fit's file the recorded one; the winner and the whole diagnostics of 20 synthetic searches that end freely, at the budget, at the clock, without a start, in the exact fallback and with the proof that no layout exists, the same text; the 18 reception runs, every number the same; the whole Python suite, 52,067 passed and none failed (136 skipped, 1 expected failure), with all 63 recordings of the Node host replayed (one test of the robustness block was added after that run; the gate ran it); the Fast checks of the push gate passed in 121 s. Not checked: a conda build, Linux, CI, `mkdocs build --strict`.
+
+| Class | What it holds | Made by | Received by |
+| --- | --- | --- | --- |
+| `BankLayout` | the rows of the bank a search ran on, in the layout's order, the region of each, the centre of each region | the search | the radius computer, the joint search |
+| `SearchStop` | the work done, the budget, whether the budget and whether the clock ended the search; `json()` writes `search_stop` | the search; the joint search when its heads share too few candidates and no search runs | the computers, which add the run's time limit |
+| `SearchOutcome` | the layout or none, the final snapshot, its tail, the stop, the proof that there is no layout, the diagnostics | `bounded_radius_search` | `LocalRadiusComputer.compute`, the joint search |
+| `FieldRetention` | relative, candidate, reference (a named tuple) | `mismatch_field_retention` | the coordinate evaluation |
+| `SourceSet`, `ElectrodeFields`, `ForwardInput` | the sources of one head; the raw potentials and the coordinates of a layout's electrodes, with where the dictionary ends; both with the reference | the coordinate evaluation for the template head, `head_space` for another head | `layout_engine`, the robustness protocol |
+
+- **Keys.** `eeglayoutlab.core.types` is in the closure of the six workers that run a search or an evaluation, each one module larger: the coordinate evaluation 37, the editor and the personal-head evaluation 38, the three radius workers 45, 52 and 53. Reception, the prior fit, the inspectors and the builders hold none of the edited modules, and no file that keys a stage of a head package was edited. The installed root holds 75 files of the package.
+- **Where the work departs from what was written before it.**
+  - The forward input of the radius computers is not one value. The computer is three things at once: the template's geometry, which a joint search loads without any field; the fields of the head it searches on; and the object a head search binds twelve members of again. One `ForwardInput` there means taking the class apart, which is more than this slice. What the slice does instead: a test lists every member the search reads of the computer as the head's (twelve, each bound again by a head search) or the template's (ten), so a member added later joins one side knowingly and a head search cannot run on Ernie's array of the same shape. The radius computers still slice the dictionary and write their noise kernel themselves.
+  - Decision 2. `ForwardInput` also has `with_electrodes` (the same sources and reference with other rows: a displaced or re-placed layout) and `noise_kernel` (the order of a kernel's members, written once). The classes check shapes and that potentials are floating-point; they do not demand 64 reference rows, which the kernels check where they need them.
+  - Decision 7. The comparison is kept as a tool, `tests/regression/whole_outputs.py`, with the masks it needed. The refusal of a head search was not added to it: a refusal is raised before the search, which this slice does not touch, and the native tests hold it. The synthetic searches were compared as text and are not kept with pinned numbers, since their last bits follow the machine's BLAS.
+  - Decision 8. `tests/test_internal_types.py` holds what each class checks and four rules, each seen to fail on a text that breaks it: no module of the science unpacks, indexes or loops over the return of a typed function; `search_stop` has one writer; the evaluation takes its forward input as one value (`head_space` returns it, `layout_engine` takes it, the robustness protocol's context names it); the module of the types imports numpy only and each class is defined once.
+- **The members of a result that can be absent** (decision 4), each with its condition and the test that holds it:
+
+  | Member | Absent as | When | Held by |
+  | --- | --- | --- | --- |
+  | `layout`, `metrics`, `geometry` of a search | `None`, with `status: no_layout` and a `message` | the search found no layout, or proved there is none | `tests/test_seed_index.py` |
+  | `sensitivity_tail` of a search or an evaluation | `None` (NaN in the engine's batch arrays) | the engine has no tail for the source set | `tests/test_seed_index.py` |
+  | `localization_relative` | `None` | the reference's utility is not above 1e-12 | `tests/test_seed_index.py` |
+  | `conditional_global` | `None` | one of its three numbers is absent (in the radius search also: not finite) | `tests/test_seed_index.py`, `tests/test_electrode_editor_k.py` |
+  | `field_relative`, `fixed_estimator_field_relative` of an offset trial | `None`, with `status: geometry_rejected`; the trial has no `sensitivity_tail` member | the displaced points are closer than the spacing | `tests/test_min_spacing.py` |
+  | `replacement` of the robustness block | `{status: unavailable, reason}` | the root has no scalp-node table | `tests/test_design_robustness_k.py` |
+  | the statistics of a robustness level | `None`, beside the count of rejected trials | every trial of the level was rejected | `tests/test_design_robustness_k.py` |
+  | the localization numbers of the editor | `None`, with `localization_unavailable` | fewer than three electrodes, a dictionary column of zeros, no reference utility | `tests/test_electrode_editor.py`, `tests/test_electrode_editor_k.py` |
+  | the margin of the engine | `None` | the engine was given no dictionary coordinates | `tests/test_layout_search_metrics.py` |
+  | the ratios of a reception result | `None` | a power of zero, or a condition the ratio does not apply to | `core/simulation/source_reception.py`; no test of its own |
+
+- **Found and left.** The carried-over merit of the composite search, described above. `conditional_global` has two rules: the radius search gives `None` for a number that is not finite, the joint search and the editor only for one that is absent. `LocalRadiusComputer.compute` reads a member `median_mm` of the localization report that only a test's stand-in writes; the report has `median_error_mm`, which it then takes. The request suite itself still compares its chosen part; the whole outputs are compared by the tool, by hand.
 
 ### Slices 9 to 14 — the identity of 1.0
 
