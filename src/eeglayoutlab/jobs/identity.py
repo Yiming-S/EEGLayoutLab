@@ -40,6 +40,17 @@ files among its rows instead, and the comparisons with its recorded answers put 
 (``tests/service/key_parity_support.frozen_node_rules``). ``runtime`` (``fingerprint.runtime_identity``) enters on
 macOS too, which Node's did not. Identity schemas and version strings keep their names until they all change
 together (the plan's rule 5).
+
+The data (phase 4 plan, slice 9; design 0003, section 2). An identity names its data in one member, ``data``:
+``{package name: content_sha256}``, sorted by name, over the data packages its rows are files of
+(``jobs.data_packages``: ``base``, the nominal scalp-node table when the root has one, the table of a request's
+conductivity scenario, the head a request names; a personal head is ``head-personal-<id>``, read from its folder).
+A row that is a file of a package leaves ``digests``, which keeps what is not package data: the configurations, the
+atlas of a data prior and the rows of the runtime. The pointers are read as before and every check of a pointer
+against the file it names is made as before, with the digest the package gives for that file; a pointer that names
+a file its package does not hold is refused (``data_packages.OUTSIDE``), since the key would not name those bytes.
+``DATA_RULES`` says how data enters, as ``CODE_RULES`` does for the code: the Node host hashed each file as a row,
+and the comparisons with its recorded answers put that rule there (``key_parity_support.frozen_node_rules``).
 """
 from __future__ import annotations
 
@@ -57,6 +68,7 @@ from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_
 
 __all__ = [
     'ATLAS_FILE', 'ATLAS_DEFINITION_FILE', 'RADIUS_INPUTS', 'MANIFEST_ERROR', 'CodeRules', 'CODE_RULES', 'closure_files',
+    'Rows', 'DataRules', 'DATA_RULES',
     'code_digests', 'fixed_radius_inputs', 'radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
     'IdentityError', 'JSTypeError', 'DesignContext',
     'js_truthy', 'to_number', 'request_key', '_environment_rows', 'design_context', 'head_rows', 'head_table_row',
@@ -164,6 +176,66 @@ class CodeRules:
 
 
 CODE_RULES = CodeRules()
+
+
+class Rows:
+    """The rows of an identity in their order. Each is a digest key; a row that is a file of a data package also has
+    the package's name and the file's path in the directory that holds the package (the root, or ``where[name]``
+    for a personal head, whose keys carry a prefix that is no part of the path)."""
+
+    def __init__(self) -> None:
+        self.items: list[tuple[Optional[str], Any, Any]] = []  # (package or None, path in its directory, key)
+        self.where: dict[str, str] = {}
+
+    def plain(self, *keys: Any) -> None:
+        """Rows that are not package data."""
+        self.items += [(None, key, key) for key in keys]
+
+    def package(self, name: str, *keys: Any, prefix: str = '', directory: Optional[str] = None) -> None:
+        """Rows that are files of package ``name``."""
+        self.items += [(name, key[len(prefix):] if prefix and isinstance(key, str) else key, key) for key in keys]
+        if directory is not None:
+            self.where[name] = directory
+
+    def keys(self) -> list[Any]:
+        return [key for _, _, key in self.items]
+
+
+class DataRules:
+    """How data enters an identity under the service's own rules: the packages its rows are files of, in the member
+    ``data``, and among the rows only what is not package data.
+
+    ``frozen_node_rules`` replaces this object with the host's rule (every row hashed as a file, no ``data``
+    member), for the comparisons with its recorded answers."""
+
+    def digests(self, root: str, inputs: Any, rows: Rows) -> tuple[dict[str, str], Optional[dict[str, str]], dict]:
+        """``(digests, data, found)`` of ``rows``: the digests of the rows that are not package data, as ``inputs``
+        (an ``InputIntegrity``) hashes them, in their order; ``{package name: content_sha256}`` sorted by name; and
+        the digest of every row by its key, for the checks of a pointer against the file it names. A package is
+        identified where it is (``data_packages.from_root``), and a row that names no file of its package is
+        refused. Raises ``DataPackageError`` (an ``IdentityError``) and what ``inputs`` raises."""
+        from . import data_packages  # here: data_packages imports this module
+
+        packages: dict[str, dict[str, str]] = {}
+        data: dict[str, str] = {}
+        found: dict[Any, str] = {}
+        for name, path, key in rows.items:
+            if name is None:
+                continue
+            if name not in packages:
+                package = data_packages.from_root(rows.where.get(name, root), name)
+                if package is None:  # the nominal table's pointer was there when its rows were read
+                    raise data_packages.DataPackageError(data_packages.NOT_THERE.format(name), name)
+                packages[name], data[name] = package.digests(), package.content_sha256
+            if not isinstance(path, str) or path not in packages[name]:
+                raise data_packages.DataPackageError(data_packages.OUTSIDE.format(name, _js_string(path)), name)
+            found[key] = packages[name][path]
+        digests = inputs.digest_all([_path(key) for name, _, key in rows.items if name is None])
+        found.update(digests)
+        return digests, {name: data[name] for name in sorted(data)}, found
+
+
+DATA_RULES = DataRules()
 
 DESIGN_CACHE_SCHEMA = 'design-evaluation-cache/1'
 _BANK_POINTER = 'results/v2/current_multiregion_bank.json'
@@ -483,34 +555,28 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
     form (U17), adds ``_environment_rows`` when ``python`` is the environment's own interpreter. ``personal`` is the
     workspace's ``PersonalHeadDirectory`` (plan 0005 slice 14; ``inputs`` then resolves its ``workspace:`` rows).
     """
+    from ..data import catalog  # the names of the packages (the standard library only)
+
     p = _read_json(root, _BANK_POINTER)
     admission = _read_json(root, _ADMISSION_POINTER)
     config = _read_json(root, 'configs/ernie_fem_point_pilot.json')
     rules = CODE_RULES  # read now: the comparisons with the Node host replace it
-    files: list[Any] = [
-        *rules.design_workflow,
-        _BANK_POINTER,
-        _member(p, 'path'),
-        _member(p, 'candidates'),
-        _member(p, 'report'),
-        _ADMISSION_POINTER, _member(admission, 'path'),
-        *rules.design_code,
-        'configs/ernie_fem_point_pilot.json',
-        _member(config, 'mesh_path'),
-        _member(config, 'external_node_mapping_path'),
-    ]
+    data_rules = DATA_RULES
+    files = Rows()
+    files.plain(*rules.design_workflow)
+    files.package(catalog.BASE, _BANK_POINTER, _member(p, 'path'), _member(p, 'candidates'), _member(p, 'report'),
+                  _ADMISSION_POINTER, _member(admission, 'path'))
+    files.plain(*rules.design_code, 'configs/ernie_fem_point_pilot.json')
+    files.package(catalog.BASE, _member(config, 'mesh_path'), _member(config, 'external_node_mapping_path'))
     manifest_path = nodepath.join(
         nodepath.dirname(nodepath.dirname(nodepath.dirname(_path(_member(p, 'path'))))),
         'run_manifest.json',
     )
     manifest = _read_json(root, manifest_path)
     scalp = nodepath.dirname(_path(_member(config, 'external_node_mapping_path')))
-    files += [
-        manifest_path,
-        _member(manifest, 'source_inputs'),
-        nodepath.join(scalp, 'external_scalp_vertices_m.npy'),
-        nodepath.join(scalp, 'external_scalp_triangles.npy'),
-    ]
+    files.package(catalog.BASE, manifest_path, _member(manifest, 'source_inputs'),
+                  nodepath.join(scalp, 'external_scalp_vertices_m.npy'),
+                  nodepath.join(scalp, 'external_scalp_triangles.npy'))
     # A published scalp-node table replaces per-request FEM for new coordinates;
     # its pointer, manifest, index and full row bytes enter the identity.
     table: Any = None
@@ -520,8 +586,8 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
         pass
     if js_truthy(table):
         directory = nodepath.dirname(_path(_member(table, 'manifest_path')))
-        files += [_TABLE_POINTER, _member(table, 'manifest_path'),
-                  nodepath.join(directory, 'index.npz'), nodepath.join(directory, 'rows.npy')]
+        files.package(catalog.NOMINAL, _TABLE_POINTER, _member(table, 'manifest_path'),
+                      nodepath.join(directory, 'index.npz'), nodepath.join(directory, 'rows.npy'))
     # A conductivity scenario adds its definition and its own published table.
     scenario_table: Any = None
     scenario = _option(request, 'conductivity_scenario')
@@ -538,40 +604,45 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
         except FileNotFoundError:
             raise IdentityError('该电导率情景的头皮节点表尚未预计算') from None
         directory = nodepath.dirname(_path(_member(scenario_table, 'manifest_path')))
-        files += ['configs/conductivity_scenarios.json', scenario_pointer, _member(scenario_table, 'manifest_path'),
-                  nodepath.join(directory, 'index.npz'), nodepath.join(directory, 'rows.npy')]
+        files.plain('configs/conductivity_scenarios.json')
+        files.package(catalog.scenario_name(_js_string(scenario)), scenario_pointer,
+                      _member(scenario_table, 'manifest_path'),
+                      nodepath.join(directory, 'index.npz'), nodepath.join(directory, 'rows.npy'))
     # An additional head adds its package files and its own table only when requested.
     head_table: Any = None
     head_id = _option(request, 'head_id')
     head_prefix = ''
     if js_truthy(head_id):
         rows, head_table, head_prefix = head_rows(root, head_id, personal)
-        files += rows
+        # A personal head is a package of its own folder, which holds it at the paths a root does.
+        files.package(catalog.head_name(_js_string(head_id)), *rows, prefix=head_prefix,
+                      directory=personal.directory(head_id) if head_prefix else None)
         if head_prefix:
-            files += rules.personal_head
+            files.plain(*rules.personal_head)
     # What a robustness protocol and a data prior add to the rows: under the service's rules, the prior's atlas.
     if js_truthy(_option(request, 'robustness')):
-        files += rules.robustness
+        files.plain(*rules.robustness)
     if js_truthy(_option(request, 'data_prior')):
-        files += rules.data_prior
-    files += interpreter_rows(root, python, prefix, package_file)
-    # Object.fromEntries(await Promise.all(...)): a repeated path keeps its first position.
-    digests = inputs.digest_all([_path(path) for path in files])
-    if not _same(digests[_member(p, 'path')], _member(p, 'sha256')):
+        files.plain(*rules.data_prior)
+    files.plain(*interpreter_rows(root, python, prefix, package_file))
+    # The rows that are not package data, hashed as Object.fromEntries(await Promise.all(...)) did (a repeated path
+    # keeps its first position); the packages; and the digest of every row, for the checks below.
+    digests, data, found = data_rules.digests(root, inputs, files)
+    if not _same(found[_member(p, 'path')], _member(p, 'sha256')):
         raise IdentityError('前向库身份不匹配')
     report = _read_json(root, _member(p, 'report'))
-    if not _same(digests[_member(p, 'candidates')], _member(report, 'candidate_sha256')):
+    if not _same(found[_member(p, 'candidates')], _member(report, 'candidate_sha256')):
         raise IdentityError('候选坐标身份不匹配')
-    if (not _same(digests[_member(admission, 'path')], _member(admission, 'sha256'))
+    if (not _same(found[_member(admission, 'path')], _member(admission, 'sha256'))
             or not _same(_member(admission, 'geometry_sha256'), _member(report, 'candidate_sha256'))):
         raise IdentityError('外部表面筛选文件身份不匹配')
-    if js_truthy(table) and not _same(digests[_member(table, 'manifest_path')], _member(table, 'manifest_sha256')):
+    if js_truthy(table) and not _same(found[_member(table, 'manifest_path')], _member(table, 'manifest_sha256')):
         raise IdentityError('预计算头皮节点表身份不匹配')
     if (js_truthy(scenario_table)
-            and not _same(digests[_member(scenario_table, 'manifest_path')], _member(scenario_table, 'manifest_sha256'))):
+            and not _same(found[_member(scenario_table, 'manifest_path')], _member(scenario_table, 'manifest_sha256'))):
         raise IdentityError('电导率情景头皮节点表身份不匹配')
     if (js_truthy(head_table)
-            and not _same(digests[head_table_row(head_table, head_prefix)], _member(head_table, 'manifest_sha256'))):
+            and not _same(found[head_table_row(head_table, head_prefix)], _member(head_table, 'manifest_sha256'))):
         raise IdentityError('头模头皮节点表身份不匹配')
     runtime = runtime_identity(python)
     # The code: the closure of the worker that evaluates, which for a personal head is its own.
@@ -579,6 +650,8 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
     identity: dict[str, Any] = {'schema': DESIGN_CACHE_SCHEMA}
     if code is not None:
         identity['code'] = code
+    if data is not None:
+        identity['data'] = data
     identity.update({'digests': digests, 'python': python, 'threads': 1})
     if js_truthy(runtime):
         identity['runtime'] = runtime

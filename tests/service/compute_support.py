@@ -1570,6 +1570,14 @@ NODE_HOST_FILES = ('webapp/package.json', 'webapp/package-lock.json', 'webapp/se
                    'webapp/server/delivery/project-delivery.mjs')
 
 
+def data_manifest(root: Path) -> dict:
+    """``DATA_MANIFEST`` for ``root``: with the files the root's own list of its base package names, when it has
+    one (the service's rules: an identity reads the list), so that the root stays one that holds the package."""
+    listed = root / 'data/manifest.json'
+    files = jsjson.parse(listed.read_text(encoding='utf-8')).get('files') if listed.is_file() else None
+    return DATA_MANIFEST if files is None else {**DATA_MANIFEST, 'files': files}
+
+
 def project_compute_root(directory: Path) -> dict:
     """``reception_compute_root`` plus a stored coordinate evaluation of ``DESIGN_REQUESTS['cached']``, a stored
     electrode edit and the data manifest and runtime lock a delivery reads. Returns ``reception_compute_root``'s
@@ -1579,7 +1587,7 @@ def project_compute_root(directory: Path) -> dict:
     design = stored_design(root, DESIGN_REQUESTS['cached'])
     request = editor_requests(ids, parent_digests(str(root), ids, sys.executable, {}))['stored-evaluate']
     edit = stored_edit(str(root), request, evaluate_result(request))
-    write(root, 'data/manifest.json', DATA_MANIFEST)
+    write(root, 'data/manifest.json', data_manifest(root))
     write(root, 'configs/runtime/manifest.json', RUNTIME_LOCK)
     return {**built, 'design': design, 'edit': edit}
 

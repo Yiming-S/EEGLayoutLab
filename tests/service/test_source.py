@@ -943,7 +943,7 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     assert list(identity['code']) == list(v1_files) == sorted(v1_files)
     assert identity['code'] == {module: sha(path) for module, path in v1_files.items()}
     assert identity['code']['eeglayoutlab.workflows.source_reception'] == _hash_text('reception workflow')
-    assert list(identity['digests']) == [BANK_POINTER, BANK, 'data/candidates.npz', 'data/report.json']
+    assert list(identity['digests']) == [BANK_POINTER, BANK, 'data/external/candidates.npz', 'data/external/report.json']
     assert first['v1']['key'] == request_key(requests['v1'], identity)
 
     # v2: the design identity of {} (with the design worker's closure as its own code), the code, the atlas files

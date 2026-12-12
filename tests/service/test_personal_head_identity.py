@@ -10,8 +10,9 @@
   (``tests/conftest.py``) on roots without the batch-3 worker code (``worker_code=False``).
 - ``workspace:`` rows resolve inside the workspace W only (not ``..``, not an absolute path, not a link out of W, not
   without a workspace), and rows without the prefix never resolve against W.
-- A ready personal head adds its package and table as ``workspace:heads/<id>/...`` rows where an R head adds its rows,
-  and its ``code`` is the import closure of its own worker, ``personal_head_evaluation`` (phase 4 plan, slice 5; the
+- A ready personal head is the package ``head-personal-<id>`` of its ``data``, identified from its folder by the
+  rule of an R head's package (phase 4 plan, slice 9: before, its files were ``workspace:heads/<id>/...`` rows where
+  an R head had its rows), and its ``code`` is the import closure of its own worker, ``personal_head_evaluation`` (phase 4 plan, slice 5; the
   two files that followed the head rows before are modules of that closure); a head that is missing, a draft,
   failed, damaged, a link, or asked for without the workspace's resolver is refused with ``NOT_READY``, and a
   changed table manifest with the R heads' message.
@@ -172,28 +173,43 @@ def test_workspace_rows_resolve_inside_the_workspace_only(tmp_path):
     assert folder.is_dir()
 
 
-def test_a_ready_personal_head_adds_workspace_rows_where_an_r_head_adds_its_rows(tmp_path):
+def test_a_ready_personal_head_is_a_package_of_its_folder_where_an_r_head_is_one_of_the_root(tmp_path):
     root, workspace = personal_root(tmp_path)
-    personal_head(workspace)
+    folder = personal_head(workspace)
     config = runtime_config(root, 'python3', env={})
     inputs = InputIntegrity(config.repository_root, workspace=str(workspace))
     directory = PersonalHeadDirectory(str(workspace))
     r_head = design_context(config.repository_root, config.native_python, inputs, {**REQUEST, 'head_id': 'ixi002'})
     mine = design_context(config.repository_root, config.native_python, inputs, {**REQUEST, 'head_id': PERSONAL},
                           personal=directory)
-    expected = []
-    for row in r_head.identity['digests']:
-        if row.startswith('results/v2/heads/ixi002/'):
-            row = row.replace('results/v2/heads/ixi002/', f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/')
-            row = row.replace('h' * 64, TABLE_ID)
-        expected.append(row)
-    # The head's rows and nothing after them: its code is not among the rows.
-    assert list(mine.identity['digests']) == expected
-    assert sum(row.startswith('workspace:') for row in expected) == 9
-    assert mine.identity['digests'][f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/table/{TABLE_ID}/'
-                                    'manifest.json'] == _sha('personal manifest.json')
-    assert not any(str(tmp_path) in row or os.path.realpath(tmp_path) in row for row in mine.identity['digests'])
+    # The head is a package of ``data`` under its own name, with the content digest of its nine files at the paths
+    # a root has a head at; the other packages and the rows are the R head's, and no row or name tells where the
+    # workspace is.
+    head = f'results/v2/heads/{PERSONAL}'
+    files = [*(f'{head}/{name}' for name in ('package.json', 'scalp.npz', 'admissibility.npz', 'sources.npz',
+                                             'mapping.npz', 'table.json')),
+             *(f'{head}/table/{TABLE_ID}/{part}' for part in ('manifest.json', 'index.npz', 'rows.npy'))]
+    lines = sorted(f'{hashlib.sha256((folder / path).read_bytes()).hexdigest()} {(folder / path).stat().st_size} '
+                   f'{path}\n' for path in files)
+    content = hashlib.sha256(''.join(lines).encode('utf-8')).hexdigest()
+    assert list(r_head.identity['data']) == ['base', 'head-ixi002', 'scalp-node-table']
+    assert list(mine.identity['data']) == ['base', f'head-{PERSONAL}', 'scalp-node-table']
+    assert f'head-{PERSONAL}' == 'head-personal-0123456789ab' and mine.identity['data'][f'head-{PERSONAL}'] == content
+    assert {name: digest for name, digest in mine.identity['data'].items() if name != f'head-{PERSONAL}'} == \
+        {name: digest for name, digest in r_head.identity['data'].items() if name != 'head-ixi002'}
+    assert mine.identity['digests'] == r_head.identity['digests'] and len(mine.identity['digests']) == 1
+    text = jsjson.stringify(mine.identity)
+    assert 'workspace:' not in text and str(tmp_path) not in text and os.path.realpath(tmp_path) not in text
     assert mine.key != r_head.key
+    # One byte of a file of the head is another key of the request on it, and of no other.
+    scalp = folder / head / 'scalp.npz'
+    scalp.write_text(f'{PERSONAL} scalp.npz changed', encoding='utf-8')
+    changed = design_context(config.repository_root, config.native_python, inputs, {**REQUEST, 'head_id': PERSONAL},
+                             personal=directory)
+    assert changed.key != mine.key and changed.identity['data'][f'head-{PERSONAL}'] != content
+    assert design_context(config.repository_root, config.native_python, inputs,
+                          {**REQUEST, 'head_id': 'ixi002'}).key == r_head.key
+    scalp.write_text(f'{PERSONAL} scalp.npz', encoding='utf-8')
     # The code: the closure of the personal-head worker, by module name, where an R head has the design worker's.
     # It holds the design worker's modules but the entry, and two of its own.
     design_files = worker_files.closure_paths('design_evaluation')
@@ -210,7 +226,8 @@ def test_a_ready_personal_head_adds_workspace_rows_where_an_r_head_adds_its_rows
                for module, path in personal_files.items())
     assert {module: r_head.identity['code'][module] for module in design_files if module in personal_files} == \
         {module: mine.identity['code'][module] for module in personal_files if module in design_files}
-    assert list(mine.identity) == list(r_head.identity) and list(mine.identity)[:3] == ['schema', 'code', 'digests']
+    assert list(mine.identity) == list(r_head.identity)
+    assert list(mine.identity)[:4] == ['schema', 'code', 'data', 'digests']
     # The same request with a robustness option has the same rows and code: the protocol's module is in the closure.
     robust = design_context(config.repository_root, config.native_python, inputs,
                             {**REQUEST, 'head_id': PERSONAL, 'robustness': 'standard/1'}, personal=directory)

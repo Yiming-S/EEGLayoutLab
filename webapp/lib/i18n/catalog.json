@@ -8347,6 +8347,46 @@
     "source": "构建进程被系统终止（信号 {{0}}），可能是内存不足；请关闭其他程序后继续构建",
     "en": "The build process was terminated by the system (signal {{0}}), possibly for lack of memory; close other programs and resume the build"
   },
+  "server.d7c505a57cfd": {
+    "source": "数据包名称无效：{{0}}",
+    "en": "Invalid data package name: {{0}}"
+  },
+  "server.d4f558bcec36": {
+    "source": "数据包 {{0}} 不完整：缺少 {{1}}",
+    "en": "Data package {{0}} is incomplete: {{1}} is missing"
+  },
+  "server.0f804eb2ab3a": {
+    "source": "数据包 {{0}} 无法识别：{{1}}",
+    "en": "Data package {{0}} cannot be identified: {{1}}"
+  },
+  "server.b855b9daa9b3": {
+    "source": "数据包 {{0}} 无法读取：{{1}}",
+    "en": "Data package {{0}} cannot be read: {{1}}"
+  },
+  "server.24d21bafd904": {
+    "source": "数据包 {{0}} 的文件正在变化：{{1}}",
+    "en": "A file of data package {{0}} is changing: {{1}}"
+  },
+  "server.79a20632d2ca": {
+    "source": "数据包 {{0}} 尚未安装",
+    "en": "Data package {{0}} is not installed"
+  },
+  "server.a364ecf699c1": {
+    "source": "数据包 {{0}} 安装了多个版本（{{1}}），只能保留一个",
+    "en": "Data package {{0}} is installed in several versions ({{1}}); keep one"
+  },
+  "server.7d5889210cd5": {
+    "source": "数据包 {{0}} 的已安装文件与其清单不符：{{1}}；可运行 eeglayoutlab data verify {{2}} 查看",
+    "en": "The installed files of data package {{0}} differ from its manifest: {{1}}; run eeglayoutlab data verify {{2}} to see"
+  },
+  "server.88f3a457f697": {
+    "source": "数据包 {{0}} 不含其指针所指的文件：{{1}}",
+    "en": "Data package {{0}} does not hold the file its pointer names: {{1}}"
+  },
+  "server.450bb8129144": {
+    "source": "数据包 {{0}} 已不在原处",
+    "en": "Data package {{0}} is no longer where it was"
+  },
   "server.395fe2177961": {
     "source": "该个人头模不在此工作区或尚未构建完成",
     "en": "This personal head is not in this workspace or is not built yet"

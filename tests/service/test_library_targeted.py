@@ -285,7 +285,7 @@ def test_a_get_follows_every_change_as_a_full_refresh(tmp_path):
     same_answers(root, libraries, [compatible, keys['design']['default']], listing=False)
 
     # A forward input changes (each compatible record fails its input check), then a code file (no key is current).
-    report = root / 'data/report.json'
+    report = root / 'data/external/report.json'
     original = report.read_bytes()
     report.write_bytes(original + b' ')
     assert INPUT_WARNING in jsjson.parse(outcome(libraries[1].list)[1])['warnings']

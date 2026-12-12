@@ -535,7 +535,8 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     from eeglayoutlab.jobs.radius import RadiusCache
 
     assert list(NODE_DEPARTURES) == ['runtime-on-macos', 'radius-code-closure', 'design-worker-code',
-                                     'editor-parent-digest', 'workers-as-modules', 'code-as-closure']
+                                     'editor-parent-digest', 'workers-as-modules', 'code-as-closure',
+                                     'data-as-packages']
     root = radius_root(tmp_path / 'r')
     (Path(root) / 'src/compact_eeg/unlisted.py').write_text('unlisted', encoding='utf-8')
     radius_files = worker_files.closure_paths('run_local_radius_compute')
@@ -625,21 +626,25 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     for path in NODE_DATA_PRIOR_FILES[:2]:
         assert path not in node_code and node_prior['code'][path] == identity['code'][_module_of(path)]
 
-    # --- The design identity. Python's rows are Node's without its code rows, in its order, with its digests.
+    # --- The design identity. Python's rows are Node's without its code rows and without the files of a data
+    # package, which ``data`` names: of this root's rows the configuration alone, with Node's digest.
     design, node_design = python['design'].identity, node['design'].identity
-    assert list(design) == ['schema', 'code', 'digests', 'python', 'threads', 'runtime']
+    assert list(design) == ['schema', 'code', 'data', 'digests', 'python', 'threads', 'runtime']
     assert [member for member in node_design if member != 'runtime'] == ['schema', 'digests', 'python', 'threads']
     rows, node_rows = list(design['digests']), list(node_design['digests'])
     code_rows = [*NODE_DESIGN_WORKFLOW, *NODE_DESIGN_CODE_FILES]
-    assert rows == [row for row in node_rows if row not in code_rows] and len(rows) == len(node_rows) - len(code_rows)
+    assert rows == ['configs/ernie_fem_point_pilot.json'] and list(design['data']) == ['base']
     assert all(design['digests'][row] == node_design['digests'][row] for row in rows)
     assert not any(str(row).endswith('.py') for row in rows)
+    # Node's rows that are neither code nor the configuration are the twelve files of the base package, each
+    # under its path (the root is built under the service's rules and read under both, so it has them in ``data/external``).
+    data_rows = [row for row in node_rows if row not in code_rows and row not in rows]
+    assert len(data_rows) == 12 and data_rows[0] == BANK_POINTER and 'data/external/admission.npz' in data_rows
     # Where Node's code sat: its workflow list before the bank pointer, the rest after the surface-admission rows.
     assert node_rows[:len(NODE_DESIGN_WORKFLOW) + 1] == [*NODE_DESIGN_WORKFLOW, BANK_POINTER]
-    assert rows[0] == BANK_POINTER
-    admission = node_rows.index('data/admission.npz')
+    admission = node_rows.index('data/external/admission.npz')
     assert node_rows[admission + 1:][:len(NODE_DESIGN_CODE_FILES)] == list(NODE_DESIGN_CODE_FILES)
-    assert rows[rows.index('data/admission.npz') + 1] == 'configs/ernie_fem_point_pilot.json'
+    assert node_rows[admission + 1 + len(NODE_DESIGN_CODE_FILES)] == 'configs/ernie_fem_point_pilot.json'
     # The code: the design worker's closure. Each code row of Node's is a module of it with the same digest (the
     # worker as a module), but the script no worker imports, which is in no identity of the service.
     assert list(design['code']) == list(design_files) == sorted(design_files)
@@ -690,7 +695,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     for kind in ('design', 'design-robust', 'design-prior'):
         assert python[kind].key != node[kind].key, kind
     assert python['design'].key == request_key(DESIGN_REQUEST, design)
-    rest = {key: value for key, value in design.items() if key not in ('code', 'digests', 'runtime')}
+    rest = {key: value for key, value in design.items() if key not in ('code', 'data', 'digests', 'runtime')}
     assert rest == {key: value for key, value in node_design.items() if key not in ('digests', 'runtime')}
     assert list(rest) == ['schema', 'python', 'threads']
 

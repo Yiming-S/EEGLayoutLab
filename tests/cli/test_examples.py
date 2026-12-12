@@ -131,8 +131,7 @@ def test_examples_run_in_installed_form_uses_cwd_default_and_refuses_root_or_upd
     # Lay synthetic data pointers/tables into P/share/eeglayoutlab/root so examples 1, 2 and 4 run end-to-end!
     synth = _examples_root(tmp_path / 'synth', with_heads=False)
     for rel in ('results', 'configs/ernie_fem_point_pilot.json', 'configs/single_head_optimization.json',
-                'data/admission.npz', 'data/candidates.npz', 'data/report.json',
-                'data/head.msh', 'data/scalp', 'data/sources.npz'):
+                'data/external', 'data/manifest.json'):
         src, dst = synth / rel, prefix.root / rel
         if src.is_dir():
             shutil.copytree(src, dst, dirs_exist_ok=True)

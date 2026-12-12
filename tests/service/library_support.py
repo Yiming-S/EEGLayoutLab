@@ -32,7 +32,7 @@ from eeglayoutlab.jobs.identity import ATLAS_FILE, request_key
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER
 from eeglayoutlab.schemas import jsjson
 
-from .key_parity_support import (NODE_ENV, PRIOR, RECORDED_RADIUS_PRIOR_CODE, RECORDED_RADIUS_WORKER_CODE, SPATIAL,
+from .key_parity_support import (NODE_ENV, data_dir, list_base, PRIOR, RECORDED_RADIUS_PRIOR_CODE, RECORDED_RADIUS_WORKER_CODE, SPATIAL,
                                  node_rules_in_force)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -96,17 +96,21 @@ def code_tree(root: Path, linked: Optional[Path] = None) -> None:
 
 def forward_inputs(root: Path) -> dict:
     """The bank pointer, the surface-admission pointer and their files; returns a radius provenance that
-    ``InputIntegrity.verify`` accepts."""
-    pointer = {'path': 'results/v2/bank/runs/r/batches/b/bank.npz', 'candidates': 'data/candidates.npz',
-               'report': 'data/report.json', 'sha256': sha('bank')}
+    ``InputIntegrity.verify`` accepts. Under the service's own rules the files are those of the root's base package
+    (``key_parity_support.data_dir`` and ``list_base``: in ``data/external``, and on the package's list)."""
+    D = data_dir()
+    pointer = {'path': 'results/v2/bank/runs/r/batches/b/bank.npz', 'candidates': f'{D}/candidates.npz',
+               'report': f'{D}/report.json', 'sha256': sha('bank')}
     write(root, pointer['path'], 'bank')
     write(root, pointer['candidates'], 'candidates')
     report = write(root, pointer['report'], {'candidate_sha256': sha('candidates')})
     pointer_bytes = write(root, BANK_POINTER, pointer)
-    admission = {'path': 'data/admission.npz', 'sha256': sha('mask'), 'geometry_sha256': sha('candidates'),
+    admission = {'path': f'{D}/admission.npz', 'sha256': sha('mask'), 'geometry_sha256': sha('candidates'),
                  'schema_version': 'native-external-exposure/1'}
     write(root, ADMISSION_POINTER, admission)
     write(root, admission['path'], 'mask')
+    list_base(root, [BANK_POINTER, pointer['path'], pointer['candidates'], pointer['report'], ADMISSION_POINTER,
+                     admission['path']])
     return {'algorithm_version': PROVENANCE_VERSION, 'bank_path': pointer['path'],
             'geometry_path': pointer['candidates'], 'bank_sha256': pointer['sha256'],
             'pointer_sha256': sha(pointer_bytes), 'geometry_sha256': sha('candidates'),

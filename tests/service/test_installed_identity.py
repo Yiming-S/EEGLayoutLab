@@ -59,12 +59,8 @@ def _seed_scientific_pointers(target_root: Path, scratch: Path) -> None:
         'results/v2/current_scalp_node_table.json',
         'results/v2/bank',
         'results/v2/scalp_node_table',
-        'data/admission.npz',
-        'data/candidates.npz',
-        'data/report.json',
-        'data/head.msh',
-        'data/sources.npz',
-        'data/scalp',
+        'data/external',
+        'data/manifest.json',
         'configs/ernie_fem_point_pilot.json',
     ):
         src = synthetic / rel

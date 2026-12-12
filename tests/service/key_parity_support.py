@@ -143,6 +143,28 @@ def _runtime_tree(root: Path, runtime: str, dist_info: tuple[str, ...], simnibs:
         _write(root, f'{runtime}/{SITE}/simnibs/mesh_tools/mesh_io.py', 'mesh io')
 
 
+BUNDLE_LIST = 'data/manifest.json'
+
+
+def data_dir() -> str:
+    """Where a synthetic root keeps its base files: ``data`` under the Node host's rules, as its recorded answers
+    have them, and ``data/external`` under the service's own, a namespace of the data packages."""
+    return 'data' if node_rules_in_force() else 'data/external'
+
+
+def list_base(root: Any, paths: Any) -> None:
+    """Adds ``paths`` to the list of the base package of ``root`` (``data/manifest.json``, made when it is not
+    there); a path already listed stays where it is. Under the Node host's rules nothing is written."""
+    if node_rules_in_force():
+        return
+    target = Path(root) / BUNDLE_LIST
+    listed = ([record['path'] for record in jsjson.parse(target.read_text(encoding='utf-8'))['files']]
+              if target.is_file() else [])
+    listed += [path for path in paths if path not in listed]
+    _write(Path(root), BUNDLE_LIST, jsjson.stringify({'schema_version': 'eeglayoutlab-data-bundle/1',
+                                                      'files': [{'path': path} for path in listed]}))
+
+
 def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, ...] = (), heads: tuple[str, ...] = (),
                 runtime: Optional[str] = None, odd_pointers: bool = False, symlinked: bool = False,
                 broken: Optional[str] = None, spelling: Optional[str] = None, lexical: bool = False,
@@ -168,29 +190,35 @@ def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, .
     ``worker_code`` adds the code the service's identities hash beyond Node's lists: under the service's own rules
     the workers' closures (``worker_files.code_tree``), under Node's the modules batch 3 listed; without it the tree is the
     one of before batch 3. Returns the root string to configure.
+
+    Since phase 4, slice 9 an identity names data packages. Under the service's own rules the tree is a root that
+    holds them: the base files are under ``data/external`` (``data_dir()``; a package has no file elsewhere in
+    ``data``) and ``data/manifest.json`` lists them. Under the Node host's the tree is the one its recorded answers
+    were made on, with those files in ``data`` and no list.
     """
     names = set(broken.split('+')) if broken else set()
     assert names <= set(BREAKS)
     assert spelling in (None, 'upper-root', 'nfd-root', 'upper-link', 'nfd-link')
+    D = data_dir()
     directory.mkdir(parents=True, exist_ok=True)
     root = directory / ('tr\u00e9e' if spelling in ('nfd-root', 'nfd-link') else 'tree')
     root.mkdir()
-    pointer = {'path': BANK, 'candidates': 'data/candidates.npz', 'report': 'data/report.json', 'sha256': digest('bank')}
-    config = {'mesh_path': 'data/head.msh', 'external_node_mapping_path': 'data/scalp/mapping.npy'}
-    manifest = {'source_inputs': 'data/sources.npz'}
-    admission = {'path': 'data/admission.npz', 'sha256': digest('mask'), 'geometry_sha256': digest('candidates'),
+    pointer = {'path': BANK, 'candidates': f'{D}/candidates.npz', 'report': f'{D}/report.json', 'sha256': digest('bank')}
+    config = {'mesh_path': f'{D}/head.msh', 'external_node_mapping_path': f'{D}/scalp/mapping.npy'}
+    manifest = {'source_inputs': f'{D}/sources.npz'}
+    admission = {'path': f'{D}/admission.npz', 'sha256': digest('mask'), 'geometry_sha256': digest('candidates'),
                  'schema_version': 'native-external-exposure/1'}
     report = {'candidate_sha256': digest('candidates')}
     if odd_pointers:
         # Raw strings are digest keys verbatim; join and dirname normalize only the paths Node builds from them.
         pointer['path'] = './results//v2/bank/runs/r/batches/b/bank.npz'
-        pointer['candidates'] = str(root / 'data/candidates.npz')  # absolute: InputIntegrity resolves it as is
-        manifest['source_inputs'] = 'data/x/../sources.npz'
-        config['mesh_path'] = 'data/head.msh/'
-        config['external_node_mapping_path'] = 'data//scalp/./mapping.npy'
+        pointer['candidates'] = str(root / f'{D}/candidates.npz')  # absolute: InputIntegrity resolves it as is
+        manifest['source_inputs'] = f'{D}/x/../sources.npz'
+        config['mesh_path'] = f'{D}/head.msh/'
+        config['external_node_mapping_path'] = f'{D}//scalp/./mapping.npy'
     if 'report_absolute' in names:
         # Digested through resolve (absolute wins), but read through join(root, ...): the read fails.
-        pointer['report'] = str(root / 'data/report.json')
+        pointer['report'] = str(root / f'{D}/report.json')
     if 'bank_sha' in names:
         pointer['sha256'] = digest('another bank')
     if 'candidate_sha' in names:
@@ -203,23 +231,23 @@ def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, .
     if 'mesh_null' in names:
         config['mesh_path'] = None
     if 'mesh_nul' in names:
-        config['mesh_path'] = 'data/head.msh\0'
+        config['mesh_path'] = f'{D}/head.msh\0'
     if 'no_mesh_path' in names:
         del config['mesh_path']
     if 'no_source_inputs' in names:
         del manifest['source_inputs']
     if odd_bytes:
         admission['note'] = 'NOT-UTF-8'
-        manifest['source_inputs'] = 'data/\ud800.npz'
+        manifest['source_inputs'] = f'{D}/\ud800.npz'
     files = {
         'results/v2/current_multiregion_bank.json': jsjson.stringify(pointer),
         'results/v2/current_surface_admissibility.json': jsjson.stringify(admission),
-        'data/admission.npz': 'mask', BANK: 'bank', 'data/candidates.npz': 'candidates',
-        'data/report.json': jsjson.stringify(report),
+        f'{D}/admission.npz': 'mask', BANK: 'bank', f'{D}/candidates.npz': 'candidates',
+        f'{D}/report.json': jsjson.stringify(report),
         'results/v2/bank/runs/r/run_manifest.json': jsjson.stringify(manifest),
         'configs/ernie_fem_point_pilot.json': jsjson.stringify(config),
-        'data/head.msh': 'mesh', 'data/scalp/mapping.npy': 'mapping', 'data/scalp/external_scalp_vertices_m.npy': 'vertices',
-        'data/scalp/external_scalp_triangles.npy': 'triangles', 'data/sources.npz': 'sources',
+        f'{D}/head.msh': 'mesh', f'{D}/scalp/mapping.npy': 'mapping', f'{D}/scalp/external_scalp_vertices_m.npy': 'vertices',
+        f'{D}/scalp/external_scalp_triangles.npy': 'triangles', f'{D}/sources.npz': 'sources',
         'webapp/public/models/ernie/source-roi.json': 'atlas',
     }
     for path in BASE_WORKFLOW_FILES:
@@ -280,15 +308,21 @@ def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, .
             files[path] = body
     for path, body in files.items():
         _write(root, path, body)
+    # The list of the base package (``eeglayoutlab.data.catalog``): the files the bank, the admission and the
+    # configuration name, at the paths the tree holds them.
+    list_base(root, ['results/v2/current_multiregion_bank.json', BANK, f'{D}/candidates.npz', f'{D}/report.json',
+                     'results/v2/current_surface_admissibility.json', f'{D}/admission.npz', f'{D}/head.msh',
+                     f'{D}/scalp/mapping.npy', 'results/v2/bank/runs/r/run_manifest.json', f'{D}/sources.npz',
+                     f'{D}/scalp/external_scalp_vertices_m.npy', f'{D}/scalp/external_scalp_triangles.npy'])
     if code_modules:
         worker_files.code_tree(root)
     if odd_bytes:
         text = (root / admission_pointer).read_bytes()
         (root / admission_pointer).write_bytes(text.replace(b'NOT-UTF-8', b'a\xffb\xed\xa0\x80c\xc3'))
-        _write(root, 'data/\ufffd.npz', 'sources')
-        (root / 'data/sources.npz').unlink()
+        _write(root, f'{D}/\ufffd.npz', 'sources')
+        (root / f'{D}/sources.npz').unlink()
     if 'unreadable_sources' in names:
-        (root / 'data/sources.npz').chmod(0)
+        (root / f'{D}/sources.npz').chmod(0)
     for name, path in (('table_dir', table_pointer), ('scenario_dir', scenario_pointer), ('head_dir', head_pointer),
                        ('dir_init', 'src/compact_eeg/workflows/__init__.py')):
         if name in names:
@@ -297,7 +331,7 @@ def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, .
     if 'no_pointer' in names:
         (root / 'results/v2/current_multiregion_bank.json').unlink()
     if 'no_source' in names:
-        (root / 'data/sources.npz').unlink()
+        (root / f'{D}/sources.npz').unlink()
     if 'no_init' in names:
         (root / 'src/compact_eeg/workflows/__init__.py').unlink()
     # A link out of the project; for escape_prefix its target shares the root's string prefix (tree-outside).
@@ -306,14 +340,14 @@ def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, .
         if name in names:
             outside.parent.mkdir(exist_ok=True)
             outside.write_text('sources', encoding='utf-8')
-            (root / 'data/sources.npz').unlink()
-            (root / 'data/sources.npz').symlink_to(outside)
+            (root / f'{D}/sources.npz').unlink()
+            (root / f'{D}/sources.npz').symlink_to(outside)
     if spelling in ('upper-link', 'nfd-link'):
         # An absolute link inside the project whose target spells the root differently.
-        (root / 'data/real-sources.npz').write_text('sources', encoding='utf-8')
-        (root / 'data/sources.npz').unlink()
+        (root / f'{D}/real-sources.npz').write_text('sources', encoding='utf-8')
+        (root / f'{D}/sources.npz').unlink()
         spelled = str(directory / root.name.upper()) if spelling == 'upper-link' else unicodedata.normalize('NFD', str(root))
-        (root / 'data/sources.npz').symlink_to(spelled + '/data/real-sources.npz')
+        (root / f'{D}/sources.npz').symlink_to(spelled + f'/{D}/real-sources.npz')
     if runtime in ('simnibs', 'both'):
         _runtime_tree(root, NATIVE, NATIVE_DIST_INFO, simnibs=True, link=True)
     if runtime in ('compute-linux-64', 'both'):
@@ -568,6 +602,11 @@ NODE_DEPARTURES = {
                        'lists, some only for a request with a robustness protocol, a data prior or a region '
                        'definition, a script no worker imports (inspect_ernie_cortical_forward.py) and, for an edit, '
                        'two more members (editor_sha256, editor_implementation_sha256)',
+    'data-as-packages': 'an identity names its data in one member, data: {package name: content_sha256} over the '
+                        'data packages its rows are files of (jobs.identity.DataRules, jobs.data_packages; phase 4, '
+                        'slice 9), and its rows keep what is not package data; a pointer that names a file its '
+                        'package does not hold is refused. Node\'s identities hash each data file as a row under '
+                        'its path, the raw strings of the pointers among them',
 }
 # Where the Node host has each worker, and its lists that name them (``NODE_WORKERS`` values are root-relative).
 NODE_WORKERS = {name: f'scripts/{name}.py' for name in (
@@ -689,6 +728,15 @@ class NodeCodeRules(identity_module.CodeRules):
         identity['editor_implementation_sha256'] = inputs.digest_all(NODE_EDITOR_WORKFLOW)
 
 
+class NodeDataRules(identity_module.DataRules):
+    """How the Node host's identities hold data: every row a file of the root, hashed among the rows, and no
+    ``data`` member (``jobs.identity.DataRules`` is the service's own rule)."""
+
+    def digests(self, root: str, inputs: Any, rows: Any) -> tuple:
+        digests = inputs.digest_all([identity_module._path(key) for key in rows.keys()])
+        return digests, None, digests
+
+
 def node_rules_in_force() -> bool:
     """Whether ``frozen_node_rules`` is in force now (a root is then built as the recorded comparisons have it)."""
     return isinstance(identity_module.CODE_RULES, NodeCodeRules)
@@ -751,6 +799,7 @@ def frozen_node_rules():
                (radius, 'radius_identity', node_radius_identity),
                (cli_run, 'radius_identity', node_radius_identity),
                (identity, 'CODE_RULES', NodeCodeRules()),
+               (identity, 'DATA_RULES', NodeDataRules()),
                (editor, 'parent_layout_digest', jsjson.sha256_hex),
                # Workers as the Node host's scripts.
                (design, 'WORKER_SCRIPT', NODE_WORKERS['design_evaluation']),

@@ -13,6 +13,10 @@ whole static one, so the modules of a data prior and of a robustness protocol ar
 prior still adds to the rows is its atlas, and a protocol adds nothing. The Node host's rule (code files among the
 rows, the prior's and the protocol's only for requests that use them) is ``key_parity_support.NodeCodeRules``, which
 the comparisons with its recorded answers run under.
+
+The data is the service's own rule since slice 9: the member ``data`` names the packages by their content, and the
+rows keep what is not package data (``tests/service/test_data_identity.py``). The base files of the synthetic root
+are in ``data/external`` (``D``), where a package has them.
 """
 from __future__ import annotations
 
@@ -22,7 +26,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from eeglayoutlab.jobs import nodefs
+from eeglayoutlab.jobs import data_packages, nodefs
 from eeglayoutlab.jobs.identity import ATLAS_FILE, MANIFEST_ERROR, IdentityError, closure_files, design_context
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.runtime import runtime_config
@@ -31,6 +35,8 @@ from eeglayoutlab.schemas import jsjson
 import worker_files
 
 from .key_parity_support import design_root, digest
+
+D = 'data/external'  # key_parity_support.data_dir() under the service's rules
 
 WORKER = 'design_evaluation'
 
@@ -69,17 +75,17 @@ def test_source_scalp_and_manifest_bytes_all_invalidate_the_context_identity(tmp
     for path in ('src/eeglayoutlab/workflows/design_evaluation.py', 'src/eeglayoutlab/forward/head_model.py',
                  'src/eeglayoutlab/forward/reception_forward_provider.py', 'src/eeglayoutlab/forward/shared_native_forward.py',
                  'src/eeglayoutlab/forward/scalp_node_table.py', 'src/eeglayoutlab/core/metrics/noise_models.py',
-                 'src/eeglayoutlab/forward/head_package.py', 'data/sources.npz', 'data/scalp/external_scalp_vertices_m.npy',
-                 'data/scalp/external_scalp_triangles.npy'):
+                 'src/eeglayoutlab/forward/head_package.py', f'{D}/sources.npz', f'{D}/scalp/external_scalp_vertices_m.npy',
+                 f'{D}/scalp/external_scalp_triangles.npy'):
         _write(root, path, 'changed')
         current = service.context(REQUEST).key
         assert current != previous
         previous = current
-    _write(root, 'data/admission.npz', 'changed mask')
+    _write(root, f'{D}/admission.npz', 'changed mask')
     with pytest.raises(IdentityError, match='筛选'):
         service.context(REQUEST)
     _write(root, 'results/v2/current_surface_admissibility.json', jsjson.stringify({
-        'path': 'data/admission.npz', 'sha256': digest('changed mask'), 'geometry_sha256': digest('candidates'),
+        'path': f'{D}/admission.npz', 'sha256': digest('changed mask'), 'geometry_sha256': digest('candidates'),
         'schema_version': 'native-external-exposure/2'}))
     previous = service.context(REQUEST).key
     # A published scalp-node table enters the identity: pointer, manifest, index and row bytes.
@@ -174,16 +180,12 @@ def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
     assert files['eeglayoutlab.workers.design_evaluation'] == 'src/eeglayoutlab/workers/design_evaluation.py'
     assert files['eeglayoutlab'] == 'src/eeglayoutlab/__init__.py'  # a package is its __init__.py
     assert code['eeglayoutlab.core.metrics.metrics'] == digest('# eeglayoutlab.core.metrics.metrics\n')
-    # The rows are data: no file of the code tree, and none of the closure's.
+    # The rows are what is neither code nor package data: no file of the code tree, none of the closure's, and of
+    # this root's files the configuration alone (the twelve others are files of ``base``, named in ``data``).
     rows = list(first.identity['digests'])
     assert not any(str(row).startswith(('src/', 'scripts/')) or str(row).endswith('.py') for row in rows)
     assert not set(rows) & set(files.values())
-    assert rows == [
-        'results/v2/current_multiregion_bank.json', 'results/v2/bank/runs/r/batches/b/bank.npz', 'data/candidates.npz',
-        'data/report.json', 'results/v2/current_surface_admissibility.json', 'data/admission.npz',
-        'configs/ernie_fem_point_pilot.json', 'data/head.msh', 'data/scalp/mapping.npy',
-        'results/v2/bank/runs/r/run_manifest.json', 'data/sources.npz', 'data/scalp/external_scalp_vertices_m.npy',
-        'data/scalp/external_scalp_triangles.npy']
+    assert rows == ['configs/ernie_fem_point_pilot.json'] and list(first.identity['data']) == ['base']
     # Every module of the closure, whatever a request uses of it.
     previous = first.key
     for module, path in files.items():
@@ -192,6 +194,7 @@ def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
         assert current.key != previous, module
         assert current.identity['code'][module] == digest(f'changed {module}')
         assert current.identity['digests'] == first.identity['digests']
+        assert current.identity['data'] == first.identity['data']
         previous = current.key
     # What only other workers import, and what no worker does, is not this calculation's code.
     others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
@@ -302,8 +305,8 @@ def test_the_robustness_module_is_code_of_every_request_and_a_protocol_adds_no_r
 def test_identity_members_and_key_formula(tmp_path):
     service = Service(design_root(tmp_path))
     context = service.context(REQUEST)
-    assert list(context.identity)[:5] == ['schema', 'code', 'digests', 'python', 'threads']
-    assert list(context.identity)[5:] in ([], ['runtime'])
+    assert list(context.identity)[:6] == ['schema', 'code', 'data', 'digests', 'python', 'threads']
+    assert list(context.identity)[6:] in ([], ['runtime'])
     assert context.identity['schema'] == 'design-evaluation-cache/1' and context.identity['python'] == 'python3'
     assert context.identity['threads'] == 1
     assert context.key == jsjson.sha256_hex({'request': REQUEST, 'identity': context.identity})
@@ -311,16 +314,35 @@ def test_identity_members_and_key_formula(tmp_path):
 
 
 def test_symlink_leaving_the_root_is_refused(tmp_path):
-    root = Path(design_root(tmp_path, broken='escape'))
+    """A row that is not package data (the configuration) is refused as every input was; a file of a package that
+    is a link is no file of the package, wherever it leads."""
+    root = Path(design_root(tmp_path / 'row'))
+    outside = tmp_path / 'outside.json'
+    outside.write_bytes((root / 'configs/ernie_fem_point_pilot.json').read_bytes())
+    (root / 'configs/ernie_fem_point_pilot.json').unlink()
+    (root / 'configs/ernie_fem_point_pilot.json').symlink_to(outside)
     with pytest.raises(IdentityError, match='^输入文件超出本项目$'):
         Service(str(root)).context(REQUEST)
+    root = Path(design_root(tmp_path / 'package', broken='escape'))
+    with pytest.raises(data_packages.DataPackageError) as refused:
+        Service(str(root)).context(REQUEST)
+    assert refused.value.package == 'base' and f'{D}/sources.npz' in str(refused.value)
 
 
 def test_missing_inputs_raise_file_not_found(tmp_path):
-    for broken in ('no_pointer', 'no_source'):
+    """A pointer or a configuration that is not there fails as a missing file; a file of a package that is not
+    there is a package that is not whole, refused by name with the file."""
+    for broken in ('no_pointer',):
         root = design_root(tmp_path / broken, broken=broken)
         with pytest.raises(FileNotFoundError):
             Service(root).context(REQUEST)
+    root = Path(design_root(tmp_path / 'no_config'))
+    (root / 'configs/ernie_fem_point_pilot.json').unlink()
+    with pytest.raises(FileNotFoundError):
+        Service(str(root)).context(REQUEST)
+    with pytest.raises(data_packages.DataPackageError) as refused:
+        Service(design_root(tmp_path / 'no_source', broken='no_source')).context(REQUEST)
+    assert (refused.value.package, refused.value.missing) == ('base', (f'{D}/sources.npz',))
 
 
 def test_a_file_that_changes_while_it_is_hashed_is_refused(tmp_path, monkeypatch):
@@ -328,7 +350,7 @@ def test_a_file_that_changes_while_it_is_hashed_is_refused(tmp_path, monkeypatch
     # the read (a concurrent publish) never enter a key or the memo.
     root = design_root(tmp_path)
     inputs = InputIntegrity(root)
-    target = nodefs.realpath(f'{root}/data/sources.npz')
+    target = nodefs.realpath(f'{root}/{D}/sources.npz')
     real_stat, calls = nodefs.stat, []
 
     def stat(path):
@@ -343,9 +365,9 @@ def test_a_file_that_changes_while_it_is_hashed_is_refused(tmp_path, monkeypatch
 
     monkeypatch.setattr(nodefs, 'stat', stat)
     with pytest.raises(IdentityError, match='^输入文件正在变化$'):
-        inputs.digest('data/sources.npz')
+        inputs.digest(f'{D}/sources.npz')
     assert len(calls) == 2 and inputs._memo == {}
-    assert inputs.digest('data/sources.npz') == digest('sources')
+    assert inputs.digest(f'{D}/sources.npz') == digest('sources')
     assert list(inputs._memo) == [target]
 
 

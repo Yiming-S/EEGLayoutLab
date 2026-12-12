@@ -51,7 +51,7 @@ V10 = 'strict-radius-local/10-final-deadline-check'
 V11 = 'strict-radius-local/11-field-objective'
 CURRENT_VERSION = 'strict-radius-local/12-shared-spacing'
 FINISHED = '2026-11-30T12:00:00Z'
-MASK = 'data/admission.npz'  # library_support.forward_inputs' surface mask
+MASK = 'data/external/admission.npz'  # library_support.forward_inputs' surface mask
 
 
 def run(coroutine):

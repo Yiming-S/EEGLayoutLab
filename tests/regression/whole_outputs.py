@@ -17,6 +17,26 @@ identifiers, the digests of records and results, and the paths that a key names.
 only when its value is one of those keys: the identifier of a layout or of a prior is the science's and is
 compared. A path under the work directory is written as ``<WORK>``. A file that is not JSON (an exported montage,
 a figure) is one line with its size and digest. Used first in phase 4, slice 8 (docs/design/0001-phase-4-plan.md).
+
+Identities (slice 9). A slice that changes how an identity names its data changes every identity and no result, so
+the two are compared apart:
+
+    python tests/regression/whole_outputs.py text BEFORE before.txt --without-identities
+    python tests/regression/whole_outputs.py identities SCRATCH before-identities.json
+    (change the code; the same two commands give the texts and identities after)
+    python tests/regression/whole_outputs.py compare-identities BEFORE AFTER --root SCRATCH
+    python tests/regression/whole_outputs.py compare-identities before-identities.json after-identities.json --root SCRATCH
+
+``--without-identities`` writes every member named ``identity`` as one masked line. ``identities`` writes the
+identities the service forms on a root for a fixed list of requests, by its own functions and without a worker: the
+coordinate evaluation's (plain, each conductivity scenario, two heads, a data prior, a robustness protocol), the
+editor's, signal simulation's of both versions and the radius searches' (plain, a data prior, a head, a joint
+search); the suite's result files hold the identities of what it ran, which are the evaluation's and the searches'.
+``compare-identities`` pairs the identities of two captures or two such files by their place and checks the rule
+of the slice (``compare_identity``): the one after has ``data``, the packages by name with the content digests the
+root's index publishes; every row that left a member of rows is a file of one of those packages, with the digest
+the file has; the rows that stay have their values and their order, and no row is new; every other member is equal.
+``--ignore-code`` leaves the member ``code`` out, for two captures made on trees whose code differs elsewhere.
 """
 from __future__ import annotations
 
@@ -50,7 +70,15 @@ def keys_of(value, found: set) -> None:
             keys_of(item, found)
 
 
+WITHOUT_IDENTITIES = False  # ``text --without-identities``: an identity is one masked line
+ROWS = ('digests', 'inputs')  # the members of an identity that hold rows of files, at any depth
+IGNORE_CODE = False  # ``compare-identities --ignore-code``: the captures are of two trees of code
+REPO = HERE.parents[1]
+
+
 def masked(name: str, path: str, item=None, keys: frozenset = frozenset()) -> bool:
+    if WITHOUT_IDENTITIES and name == 'identity':
+        return True
     if name in CODE or name in KEYS or (TIMES.search(name) and name not in KEEP_SECONDS):
         return True
     if name == 'id':
@@ -131,12 +159,240 @@ def capture(root: Path, work: Path) -> int:
     return pb.main(['--root', str(root), '--work', str(work)])
 
 
+def identities(root: Path) -> dict:
+    """``{name: {'identity': ...}}``: the identities the service forms on ``root`` for a fixed list of requests (the
+    module's text). An identity reads of a request only whether it has a scenario, a head, a prior or a protocol, so
+    the requests are those members alone; the editor's parent and signal simulation's record are made here with what
+    their checks read, and the runtime digest of version 2, which a subprocess gives, is left out."""
+    import asyncio
+
+    sys.path.insert(0, str(REPO / 'src'))
+    from eeglayoutlab.jobs.editor import EditorJobs
+    from eeglayoutlab.jobs.identity import design_context
+    from eeglayoutlab.jobs.integrity import InputIntegrity
+    from eeglayoutlab.jobs.radius import RadiusCache
+    from eeglayoutlab.jobs.reception import ReceptionJobs
+    from eeglayoutlab.jobs.runtime import installed_environment, runtime_config
+
+    config = runtime_config(str(root))
+    real = config.repository_root
+    inputs = InputIntegrity(real, installed_environment(real))
+
+    def names(directory: str, pointer: str) -> list[str]:
+        base = root / directory
+        return sorted(item.name for item in base.iterdir() if (item / pointer).is_file()) if base.is_dir() else []
+
+    scenarios = names('results/v2/scalp_node_table_scenarios', 'current.json')
+    heads = names('results/v2/heads', 'table.json')
+    prior, protocol = {'data_prior': {'rho': 0.2}}, {'robustness': {'protocol': 'standard/1'}}
+    requests = {'design/empty': {}, 'design/prior': prior, 'design/robustness': protocol,
+                **{f'design/scenario/{name}': {'conductivity_scenario': name} for name in scenarios},
+                **{f'design/head/{name}': {'head_id': name} for name in heads[:2]}}
+    if scenarios and heads:
+        requests['design/all'] = {'conductivity_scenario': scenarios[0], 'head_id': heads[0], **prior, **protocol}
+    out: dict = {}
+    for name, request in requests.items():
+        out[name] = design_context(real, config.native_python, inputs, request).identity
+    # The editor's: the design identity of its request with its own schema, code and parent.
+    base = design_context(real, config.native_python, inputs, {})
+    parent = {'dataset_id': 'cache', 'provenance': {'geometry_sha256': base.admission['geometry_sha256'],
+                                                    'surface_admissibility_sha256': base.admission['sha256']}}
+    editor = EditorJobs(real, config.native_python, None, inputs=inputs)
+    out['editor'] = editor._editor_context({'action': 'prepare'}, base._asdict(), parent, 'p' * 64)['identity']
+    # Signal simulation's, of a layout that is here only what the checks read.
+    record = {'id': 'r' * 64, 'status': 'completed', 'dataset_id': 'cache', 'compatible': True, 'request': {},
+              'layout': {'xyzMm': [[float(index), 0.0, 0.0] for index in range(64)]}, 'provenance': {}}
+
+    class Records:
+        def get(self, id):
+            return record
+
+    async def no_runtime(python: str, repository_root: str) -> dict:
+        return {'sha256': None}
+
+    reception = ReceptionJobs(real, config.native_python, Records(), compute_python=config.python, inputs=inputs,
+                              runtime=no_runtime)
+    out['reception/v1'] = reception._v1_identity({'record_id': record['id']}, record)['identity']
+    for name, request in (('reception/v2', {'mode': 'single_source', 'record_id': record['id']}),
+                          ('reception/v2/regions', {'mode': 'single_source', 'record_id': record['id'],
+                                                    'region_definition': {'schema': 'x'}})):
+        out[name] = asyncio.run(reception._v2_context(request))['identity']
+    radius = RadiusCache(real, config.python, native_python=config.native_python)
+    searches = {'radius/plain': {}, 'radius/prior': prior,
+                **{f'radius/head/{name}': {'head_id': name} for name in heads[:2]}}
+    if len(heads) > 1:
+        searches['radius/joint'] = {'design_head_ids': heads[:2]}
+    for name, request in searches.items():
+        out[name] = radius.identity_for(request)[0]
+    return {name: {'identity': identity} for name, identity in out.items()}
+
+
+def identities_in(source: Path) -> dict[str, Pairs]:
+    """Every member named ``identity`` that is an object, in the JSON file ``source`` or in every JSON file under
+    the directory ``source``, by its place: the file and the path of the member."""
+    found: dict[str, Pairs] = {}
+
+    def walk(value, place: str) -> None:
+        if isinstance(value, Pairs):
+            for name, item in value:
+                if name == 'identity' and isinstance(item, Pairs):
+                    found[f'{place}.identity'] = item
+                walk(item, f'{place}.{name}')
+        elif isinstance(value, list):
+            for index, item in enumerate(value):
+                walk(item, f'{place}[{index}]')
+
+    files = [source] if source.is_file() else sorted(path for path in source.rglob('*.json'))
+    for path in files:
+        walk(json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=Pairs),
+             '' if source.is_file() else path.relative_to(source).as_posix())
+    return found
+
+
+class Root:
+    """What the comparison reads of the root: the published content digest of each package (``data/packages.json``),
+    the files of a package by the catalog's rule, and the digest a file has, read once."""
+
+    def __init__(self, root: Path):
+        sys.path.insert(0, str(REPO / 'src'))
+        from eeglayoutlab.data import catalog
+
+        self.root, self.catalog = root, catalog
+        index = json.loads((root / 'data/packages.json').read_text(encoding='utf-8'))
+        self.published = {item['name']: item['content_sha256'] for item in index['packages']}
+        self._files: dict[str, frozenset] = {}
+        self._digests: dict[str, str] = {}
+
+    def files(self, package: str) -> frozenset:
+        if package not in self._files:
+            self._files[package] = frozenset(self.catalog.package_files(self.root, package))
+        return self._files[package]
+
+    def digest(self, path: str) -> str:
+        if path not in self._digests:
+            sha = hashlib.sha256()
+            with open(self.root / path, 'rb') as stream:
+                for chunk in iter(lambda: stream.read(1 << 22), b''):
+                    sha.update(chunk)
+            self._digests[path] = sha.hexdigest()
+        return self._digests[path]
+
+
+def compare_identity(before: Pairs, after: Pairs, root: Root, counts: dict[str, int]) -> list[str]:
+    """What breaks the rule of the slice between an identity before and the same identity after (the module's
+    text); empty when nothing does."""
+    problems: list[str] = []
+    data: dict[str, str] = {}
+
+    def named(value, place: str) -> None:
+        # Every ``data`` member of the identity after: its own, or that of the identity it holds (signal
+        # simulation's version 2 names its data through the evaluation's identity, its ``forward``).
+        if isinstance(value, Pairs):
+            for name, item in value:
+                if name == 'data' and isinstance(item, Pairs):
+                    if [key for key, _ in item] != sorted(key for key, _ in item):
+                        problems.append(f'{place}.data is not sorted by name')
+                    for package, digest in item:
+                        if root.published.get(package) != digest:
+                            problems.append(f'{place}.data.{package} is {digest}, the index publishes '
+                                            f'{root.published.get(package)}')
+                    data.update(item)
+                    counts['packages'] = counts.get('packages', 0) + len(item)
+                else:
+                    named(item, f'{place}.{name}')
+
+    named(after, '')
+    if not data:
+        return ['no data member']
+
+    def rows(then: Pairs, now, place: str) -> None:
+        if not isinstance(now, Pairs):
+            problems.append(f'{place} is no longer an object')
+            return
+        then_rows, now_rows = dict(then), dict(now)
+        for path in now_rows:
+            if path not in then_rows:
+                problems.append(f'{place}: a new row {path}')
+        stay = [path for path in then_rows if path in now_rows]
+        if [path for path in now_rows if path in then_rows] != stay:
+            problems.append(f'{place}: the rows that stay are in another order')
+        for path in stay:
+            if then_rows[path] != now_rows[path]:
+                problems.append(f'{place}: {path} has another digest')
+        counts['stayed'] = counts.get('stayed', 0) + len(stay)
+        for path in then_rows:
+            if path in now_rows:
+                continue
+            counts['left'] = counts.get('left', 0) + 1
+            owners = [name for name in data if path in root.files(name)]
+            if not owners:
+                problems.append(f'{place}: {path} left and is a file of no package of data ({list(data)})')
+            elif root.digest(path) != then_rows[path]:
+                problems.append(f'{place}: {path} left with a digest that is not its file\'s')
+
+    def walk(then, now, place: str) -> None:
+        if isinstance(then, Pairs) and isinstance(now, Pairs):
+            before_names = [name for name, _ in then]
+            now_names = [name for name, _ in now if name != 'data' or 'data' in before_names]
+            if before_names != now_names:
+                problems.append(f'{place}: members {[name for name, _ in then]} became {now_names}')
+                return
+            later = dict(now)
+            for name, item in then:
+                if IGNORE_CODE and name == 'code':
+                    continue
+                if name in ROWS and isinstance(item, Pairs) and all(isinstance(value, str) for _, value in item):
+                    rows(item, later[name], f'{place}.{name}')
+                else:
+                    walk(item, later[name], f'{place}.{name}')
+        elif isinstance(then, list) and isinstance(now, list) and len(then) == len(now):
+            for index, (a, b) in enumerate(zip(then, now)):
+                walk(a, b, f'{place}[{index}]')
+        elif then != now or type(then) is not type(now):
+            problems.append(f'{place}: {then!r} became {now!r}')
+
+    walk(before, after, '')
+    return problems
+
+
+def compare_identities(before: Path, after: Path, root: Path) -> int:
+    then, now = identities_in(before), identities_in(after)
+    reader, counts, failed = Root(root), {}, 0
+    for place in sorted(set(then) | set(now)):
+        if place not in then or place not in now:
+            print(f'{place}: only {"before" if place in then else "after"}')
+            failed += 1
+            continue
+        problems = compare_identity(then[place], now[place], reader, counts)
+        if problems:
+            failed += 1
+            print(f'{place}:')
+            for problem in problems[:12]:
+                print(f'  {problem}')
+    print(f'{len(then)} identities before, {len(now)} after, {failed} that break the rule; over all of them '
+          f'{counts.get("left", 0)} rows left, {counts.get("stayed", 0)} stayed, {counts.get("packages", 0)} packages '
+          f'named')
+    return 1 if failed or not then else 0
+
+
 def main(argv: list[str]) -> int:
+    global WITHOUT_IDENTITIES
     if len(argv) == 5 and argv[0] == 'capture' and argv[1] == '--root' and argv[3] == '--work':
         return capture(Path(argv[2]), Path(argv[4]))
-    if len(argv) == 3 and argv[0] == 'text':
+    if len(argv) in (3, 4) and argv[0] == 'text' and argv[3:] in ([], ['--without-identities']):
+        WITHOUT_IDENTITIES = len(argv) == 4
         print(write_text(Path(argv[1]), Path(argv[2])))
         return 0
+    if len(argv) == 3 and argv[0] == 'identities':
+        found = identities(Path(argv[1]).resolve())
+        Path(argv[2]).write_text(json.dumps(found, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+        print(f'{len(found)} identities: {" ".join(found)}')
+        return 0
+    if len(argv) in (5, 6) and argv[0] == 'compare-identities' and argv[3] == '--root' and argv[5:] in (
+            [], ['--ignore-code']):
+        global IGNORE_CODE
+        IGNORE_CODE = len(argv) == 6
+        return compare_identities(Path(argv[1]), Path(argv[2]), Path(argv[4]).resolve())
     print(__doc__, file=sys.stderr)
     return 2
 

@@ -1157,7 +1157,7 @@ def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_reco
         stored = jsjson.parse((root / EDITOR_JOBS / key / 'cache.json').read_text(encoding='utf-8'))
         assert list(stored) == ['key', 'identity', 'result', 'result_sha256', 'finished_at']
         identity = stored['identity']
-        assert list(identity)[:3] == ['schema', 'code', 'digests'] and list(identity)[-1] == 'parent_digest'
+        assert list(identity)[:4] == ['schema', 'code', 'data', 'digests'] and list(identity)[-1] == 'parent_digest'
         assert not {'editor_sha256', 'editor_implementation_sha256'} & set(identity)
         assert (identity['schema'], identity['parent_digest']) == (EDITOR_CACHE_SCHEMA, digests['cache'])
         # The stored code: the editor worker's closure by module name, each the digest of the root's file.

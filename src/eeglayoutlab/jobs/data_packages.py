@@ -86,6 +86,10 @@ NOT_INSTALLED = '数据包 {0} 尚未安装'
 SEVERAL = '数据包 {0} 安装了多个版本（{1}），只能保留一个'
 DAMAGED = '数据包 {0} 的已安装文件与其清单不符：{1}；可运行 eeglayoutlab data verify {0} 查看'
 MORE = '（共 {0} 项）'
+# For the identities (``jobs.identity.DataRules``): a pointer of the package, or a file that names another, names a
+# file the package does not hold; and a package whose rows were read is no longer there.
+OUTSIDE = '数据包 {0} 不含其指针所指的文件：{1}'
+NOT_THERE = '数据包 {0} 已不在原处'
 
 PathLike = Union[str, 'os.PathLike[str]']
 # What ``_seen`` gives for one path: a file's stamp, or ``None`` where nothing is.

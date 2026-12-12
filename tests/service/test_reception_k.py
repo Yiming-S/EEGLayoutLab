@@ -379,13 +379,13 @@ def test_the_routes_list_run_download_and_save_a_k_simulation(tmp_path):
     require('httpx')
     from eeglayoutlab.server.delivery import validate_research_delivery
 
-    from .compute_support import DATA_MANIFEST, RUNTIME_LOCK, json_body, poll, post, serving
+    from .compute_support import RUNTIME_LOCK, data_manifest, json_body, poll, post, serving
     from .library_support import write
 
     built = reception_root(tmp_path / 'root')
     root = Path(built['tree'])
     ids = {**built['ids'], **k_parents(str(root)), **k_designs(root)}
-    write(root, 'data/manifest.json', DATA_MANIFEST)  # what a delivery reads (compute_support.project_compute_root)
+    write(root, 'data/manifest.json', data_manifest(root))  # what a delivery reads (compute_support.project_compute_root)
     write(root, 'configs/runtime/manifest.json', RUNTIME_LOCK)
     records = parent_records(str(root), ids)
     workspace = tmp_path / 'workspace'

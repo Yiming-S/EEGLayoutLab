@@ -370,7 +370,10 @@ def main() -> int:
 
     if script.endswith('design_evaluation.py'):
         if mode == 'mutate_input_during_run':
-            target = root / 'data/sources.npz'
+            # The source inputs of the synthetic root: in ``data/external`` under the service's rules, in ``data``
+            # under the Node host's (``key_parity_support.data_dir``).
+            target = next(path for path in (root / 'data/external/sources.npz', root / 'data/sources.npz')
+                          if path.is_file())
             target.write_text('mutated during worker execution', encoding='utf-8')
         _emit({'type': 'result', 'result': _design_result(root, request, mode)})
         return 0
