@@ -97,7 +97,7 @@ from .compute_support import (
     reception_key, reception_masked, reception_steps, reception_tree, run_node, run_python, serving, stored_edit,
     stored_reception, wait_for, write_queue, expected_steps, steps_reached, reception_changed,
 )
-from .editor_support import EDITOR_CODE, EDITOR_JOBS, REPORT, STALE, evaluate, prepare, tampered_report  # noqa: E402
+from .editor_support import EDITOR_MODULE_FILE, EDITOR_JOBS, REPORT, STALE, evaluate, prepare, tampered_report  # noqa: E402
 from .key_parity_support import EDITOR_ACCEPTED  # noqa: E402
 from .library_support import radius_result, write, write_cache  # noqa: E402
 from .reception_support import SOURCE_JOBS, SOURCE_V2_JOBS  # noqa: E402
@@ -1165,7 +1165,7 @@ def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_reco
         assert list(identity['code']) == list(editor_files)
         assert identity['code'] == {module: hashlib.sha256((root / path).read_bytes()).hexdigest()
                                     for module, path in editor_files.items()}
-        assert editor_files['eeglayoutlab.workflows.electrode_editor'] == EDITOR_CODE
+        assert editor_files['eeglayoutlab.workflows.electrode_editor'] == EDITOR_MODULE_FILE
         assert not set(editor_files.values()) & set(identity['digests'])
         listed = records()
         assert set(listed) == {key, stored_keys['stored-evaluate']}
@@ -1406,7 +1406,7 @@ def test_a_stored_edit_whose_code_or_parent_changed_after_close_is_not_served(ed
         # Read again from its record: the lookup's view, so cached.
         view = json_body(client.get(f'{EDITOR_JOBS_PATH}/{prepared["id"]}'))['job']
         assert (view['status'], view['cached'], view['result']) == ('completed', True, prepared['result'])
-    with open(root / EDITOR_CODE, 'a', encoding='utf-8') as handle:
+    with open(root / EDITOR_MODULE_FILE, 'a', encoding='utf-8') as handle:
         handle.write('# changed after the run\n')
     with serving(root, workspace) as (app, client):
         view = json_body(client.get(f'{EDITOR_JOBS_PATH}/{prepared["id"]}'))['job']

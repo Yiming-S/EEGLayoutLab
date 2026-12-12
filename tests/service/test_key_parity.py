@@ -45,6 +45,7 @@ from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.workspace import LOCAL_OWNER
 
+from moved_modules import MOVED_PACKAGES
 import worker_files
 
 from .key_parity_support import (
@@ -335,7 +336,14 @@ def _module_of(path: str) -> str:
         return _SCRIPT_MODULES[path]
     assert path.startswith('src/') and path.endswith('.py'), path
     module = path[len('src/'):-len('.py')].removesuffix('/__init__').replace('/', '.')
-    return MOVED_TO_CORE.get(module, module)  # where the module is since the science core took it (slice 6)
+    # Where the module is since phase 4 moved it (slices 6 and 7); ``compact_eeg`` itself has no counterpart.
+    return MOVED_TO_CORE.get(module) or MOVED_PACKAGES.get(module) or module
+
+
+def _file_now(path: str) -> str:
+    """The file of this checkout that holds the module a code file of one of Node's lists names under ``src``."""
+    module = _module_of(path).replace('.', '/')
+    return f'src/{module}/__init__.py' if path.endswith('/__init__.py') else f'src/{module}.py'
 
 
 def _top_level(files: dict[str, str]) -> dict[str, str]:
@@ -351,10 +359,11 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     files of this checkout. The code identity is the service's own (``NODE_DEPARTURES['radius-code-closure']`` and
     ``['code-as-closure']``): ``{module name: sha256}`` over the import closure the manifest records for the radius
     worker, sorted by name (the worker's entry with its two packages, the modules of the science core in
-    ``eeglayoutlab.core`` since phase 4, slice 6, and those still in ``compact_eeg``, among them what only a data
-    prior or the forward model runs, since the closure is the whole static one), no other file, and a listed module
-    that is missing fails the read with ``ENOENT``; Node's (``node_code_identity``)
-    hashes its script, the search configuration, the two pointers and every top-level ``.py``, and nothing below.
+    ``eeglayoutlab.core`` since phase 4, slice 6, and since slice 7 those of ``adapters``, ``forward`` and
+    ``workflows``, among them what only a data prior or the forward model runs, since the closure is the whole
+    static one), no other file, and a listed module that is missing fails the read with ``ENOENT``; Node's
+    (``node_code_identity``) hashes its script, the search configuration, the two pointers and every top-level
+    ``.py`` of ``src/compact_eeg``, and nothing below: since slice 7 no module of the closure is there.
     The lists of Node's other identities are each within the closure of the worker that replaced them."""
     require('pydantic')  # jobs.radius imports the radius-search schema; the native runtime suite has no Pydantic
     from eeglayoutlab.jobs.radius import WORKER_SCRIPT, code_identity
@@ -366,23 +375,25 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     files = py_identity.closure_files(str(checkout), worker)
     assert files == worker_files.closure_paths(worker)
     modules = list(files)
-    assert modules == sorted(modules) and len(set(modules)) == len(modules) == 44
+    assert modules == sorted(modules) and len(set(modules)) == len(modules) == 45
     assert all((checkout / path).is_file() for path in files.values())
     entry = [module for module in modules if module.split('.')[:2] in (['eeglayoutlab'], ['eeglayoutlab', 'workers'])]
     assert entry == ['eeglayoutlab', 'eeglayoutlab.workers', f'eeglayoutlab.workers.{worker}']
     core = [module for module in modules if module.split('.')[:2] == ['eeglayoutlab', 'core']]
-    assert len(entry) + len(core) + len([module for module in modules if module.startswith('compact_eeg')]) == len(modules)
-    assert set(MOVED_TO_CORE.values()) <= set(core) and not set(MOVED_TO_CORE) & set(modules)
-    assert not [old for old in MOVED_TO_CORE if (checkout / f'src/{old.replace(".", "/")}.py').exists()]
+    parts = {part: len([module for module in modules if module.split('.')[1:2] == [part]])
+             for part in ('core', 'adapters', 'forward', 'workflows')}
+    assert parts == {'core': 21, 'adapters': 6, 'forward': 9, 'workflows': 6}
+    assert len(entry) + sum(parts.values()) == len(modules)
+    # The modules that moved (slices 6 and 7) are under their new names, the old ones are gone with the package.
+    assert {new for new in MOVED_TO_CORE.values() if new.startswith('eeglayoutlab.core.')} <= set(core)
+    assert not set(MOVED_TO_CORE) & set(modules) and not (checkout / 'src/compact_eeg').exists()
     assert files[entry[-1]] == WORKER_SCRIPT == f'src/eeglayoutlab/workers/{worker}.py'
     assert files['eeglayoutlab'] == 'src/eeglayoutlab/__init__.py'  # a package is its __init__.py
-    top = _top_level(files)
-    below = {module: path for module, path in files.items() if module not in top and module not in entry}
-    assert {'compact_eeg', 'eeglayoutlab.workflows.local_radius_compute', 'eeglayoutlab.adapters.artifacts'} <= set(top) and len(top) == 8
-    assert len(core) == 21 and len(below) == 33
+    assert _top_level(files) == {}  # where Node's listing looks
+    below = {module: path for module, path in files.items() if module not in entry}
     assert {'eeglayoutlab.core.metrics.scoring', 'eeglayoutlab.core.geometry', 'eeglayoutlab.core.geometry.radius_domain',
-            'eeglayoutlab.core.search',
-            'eeglayoutlab.core.search.local_radius', 'compact_eeg.workflows', 'eeglayoutlab.workflows.radius_search',
+            'eeglayoutlab.core.search', 'eeglayoutlab.adapters.artifacts', 'eeglayoutlab.workflows.local_radius_compute',
+            'eeglayoutlab.core.search.local_radius', 'eeglayoutlab.workflows', 'eeglayoutlab.workflows.radius_search',
             # Reached by an import inside a function, or only when a request has a data prior: in the closure all
             # the same (the plan's decision 1).
             'eeglayoutlab.workflows.data_prior', 'eeglayoutlab.adapters.formats.eeg_recording',
@@ -396,7 +407,7 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     # A root with this checkout's manifest, a stand-in for every module of every closure, the files of Node's
     # code identity that are no module, and two files no closure names.
     worker_files.code_tree(tmp_path)
-    unlisted = ('src/compact_eeg/unlisted.py', 'src/compact_eeg/workflows/other.py')
+    unlisted = ('src/compact_eeg/unlisted.py', 'src/compact_eeg/workflows/other.py', 'src/eeglayoutlab/unlisted.py')
     for path in (*NODE_RADIUS_CODE_FILES, *unlisted):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text(path, encoding='utf-8')
@@ -405,7 +416,7 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     assert identity == {module: digest((tmp_path / path).read_text(encoding='utf-8')) for module, path in files.items()}
     assert identity['eeglayoutlab.workflows.local_radius_compute'] == digest('# eeglayoutlab.workflows.local_radius_compute\n')
     assert not any('/' in name or name.endswith(('.py', '.json')) for name in identity)  # module names, no path
-    assert not {'compact_eeg.unlisted', 'compact_eeg.workflows.other', *others} & set(identity)
+    assert not {'compact_eeg.unlisted', 'compact_eeg.workflows.other', 'eeglayoutlab.unlisted', *others} & set(identity)
     # One byte of a file that is not of the closure (Node's script, the configuration and the pointers, which are
     # the radius identity's inputs, another worker's module, a file no closure names) is the same code identity;
     # one byte of any module of the closure is another.
@@ -421,16 +432,15 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
         assert {name for name in current if current[name] != previous[name]} == {module}
         previous = current
     identity = previous
-    # Node's: its four files, then every top-level .py in code-unit order, imported by the radius worker or not
-    # (the root holds those of every closure), and nothing in a package; a file both hash has one digest.
+    # Node's: its four files, then every top-level .py of ``src/compact_eeg`` in code-unit order, imported by the
+    # radius worker or not, and nothing in a package. No closure has a module there since slice 7 (the root holds
+    # those of every closure), so the two hash no file in common.
     node = node_code_identity(str(tmp_path))
-    every_top = _top_level(worker_files.closure_paths())
-    assert set(top.values()) <= set(every_top.values())
-    assert list(node) == [*NODE_RADIUS_CODE_FILES, *nodepath.js_sort([*every_top.values(), unlisted[0]])]
+    assert _top_level(worker_files.closure_paths()) == {}
+    assert list(node) == [*NODE_RADIUS_CODE_FILES, unlisted[0]]
     assert NODE_RADIUS_CODE_FILES[0] == NODE_WORKERS[worker] and _module_of(NODE_RADIUS_CODE_FILES[0]) == entry[-1]
     assert NODE_RADIUS_CODE_FILES[1:] == py_identity.RADIUS_INPUTS
-    assert {path: node[path] for path in top.values()} == {path: identity[module] for module, path in top.items()}
-    assert not {*below.values(), *(files[module] for module in entry), unlisted[1]} & set(node)
+    assert not {*files.values(), *unlisted[1:]} & set(node)
     (tmp_path / files['eeglayoutlab.core.geometry.surface']).unlink()
     with pytest.raises(OSError) as missing:
         code_identity(str(tmp_path))
@@ -470,20 +480,18 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
         named = {_module_of(path) for path in listed if path not in gone}
         assert named - set(closure) == {_module_of(path) for path in foreign}, workers
         assert set(foreign) <= set(listed)
-        # A file of ``src`` that Node's list named is the very file of its module in the closure, or, for a module
-        # the science core took, the file of the module that holds its code now.
+        # A file of ``src`` that Node's list named is gone with ``compact_eeg``: the closure has the file of the
+        # module that holds its code now (phase 4, slices 6 and 7).
         in_src = [path for path in listed if path.startswith('src/') and path not in foreign]
-        kept = [path for path in in_src if not _module_of(path).startswith('eeglayoutlab.core.')]
-        assert [closure[_module_of(path)] for path in kept] == kept, workers
-        for path in set(in_src) - set(kept):
-            assert closure[_module_of(path)] == f'src/{_module_of(path).replace(".", "/")}.py', path
+        for path in in_src:
+            assert closure[_module_of(path)] == _file_now(path), path
             assert not (checkout / path).exists(), path
         workflows |= {path for path in in_src if path.startswith('src/compact_eeg/workflows/')}
     assert gone <= {*NODE_DESIGN_CODE_FILES, *NODE_V1_CODE, *NODE_V2_CODE}
     assert {*NODE_DESIGN_WORKFLOW, *NODE_RECEPTION_WORKFLOW, *NODE_RECEPTION_V2_WORKFLOW,
             *NODE_EDITOR_WORKFLOW} <= workflows
     for path in workflows:
-        assert (checkout / path).read_text(encoding='utf-8')
+        assert (checkout / _file_now(path)).read_text(encoding='utf-8')
     design, editor = (py_identity.closure_files(str(checkout), name)
                       for name in ('design_evaluation', 'electrode_editor'))
     reception = py_identity.closure_files(str(checkout), 'run_source_reception')
@@ -533,9 +541,16 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
         (Path(root) / script).parent.mkdir(exist_ok=True)
         (Path(root) / script).write_bytes((Path(root) / module).read_bytes())
     (Path(root) / orphan).write_text('no worker imports this', encoding='utf-8')
-    # And the modules that the science core took, at the paths Node's lists name them by.
+    # And the modules that moved (phase 4, slices 6 and 7), at the paths Node's lists name them by: those a worker
+    # imports, which the root holds. Two are in no closure: ``protocol``, which only ``compact_eeg``'s own
+    # ``__init__.py`` imported, and ``radius_capacity``, a maintainer tool's.
     copies = node_copies(root)
-    assert len(copies) == len(MOVED_TO_CORE) and {_module_of(path) for path in copies} == set(MOVED_TO_CORE.values())
+    every = worker_files.closure_paths()
+    assert set(MOVED_TO_CORE.values()) - set(every) == {'eeglayoutlab.adapters.protocol',
+                                                         'eeglayoutlab.workflows.radius_capacity'}
+    assert {_module_of(path) for path in copies} == {*(set(MOVED_TO_CORE.values()) & set(every)),
+                                                    *filter(None, MOVED_PACKAGES.values())}
+    assert all(copies[path] == _file_now(path) for path in copies)
     old_top = {path for path in copies if path.count('/') == 2}  # at the top of src/compact_eeg: in Node's listing
     k8 = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR'], 'electrode_count': 8}
     found = {}
@@ -574,24 +589,21 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
         'src/eeglayoutlab/workers/run_local_radius_compute.py'
     assert identity['code'][entry] == node_code['scripts/run_local_radius_compute.py'] == digest('radius worker')
     assert radius_files[entry] not in node_code and NODE_RADIUS_CODE_FILES[0] not in identity['code']
-    # Node hashes the top-level files only, whoever imports them: the closure's modules there have one digest under
-    # both rules, its modules in a package are Python's alone, and the files no worker imports are Node's alone.
-    top = _top_level(radius_files)
-    below = {module: path for module, path in radius_files.items() if module not in top and module != entry}
-    assert len(top) == 8 and len(below) == 35
-    assert {path: node_code[path] for path in top.values()} == {path: identity['code'][module]
-                                                                for module, path in top.items()}
-    assert not set(below.values()) & set(node_code)
-    # A module the science core took: Node's listing has it at its old place at the top of the package, the
-    # closure under its new name, with one digest.
-    assert len(old_top) == 13 and old_top < set(node_code)
+    # Node hashes the top-level files of ``src/compact_eeg`` only, whoever imports them; no module of the closure
+    # has its file there since slice 7, so the closure's files are Python's alone, and the files no worker imports
+    # are Node's alone.
+    assert _top_level(radius_files) == {}
+    below = {module: path for module, path in radius_files.items() if module != entry}
+    assert len(below) == 44 and not set(below.values()) & set(node_code)
+    # A module that moved: Node's listing has it at its old place at the top of the package, the closure under its
+    # new name, with one digest (the thirteen of slice 6 and six of slice 7 at the top, all the radius worker's).
+    assert len(old_top) == 19 and old_top < set(node_code)
     shared = [path for path in old_top if _module_of(path) in identity['code']]
-    assert len(shared) == 13 and all(node_code[path] == identity['code'][_module_of(path)] for path in shared)
+    assert len(shared) == 19 and all(node_code[path] == identity['code'][_module_of(path)] for path in shared)
     decoys = {'src/compact_eeg/unlisted.py', *(f'src/compact_eeg/{name}' for name in RADIUS_CODE_NAMES
                                                if name.endswith('.py'))}
-    every_top = _top_level(worker_files.closure_paths())  # the root holds the modules of every closure
-    assert decoys < set(node_code) and set(node_code) == {*NODE_RADIUS_CODE_FILES, *every_top.values(), *decoys,
-                                                          *old_top}
+    assert _top_level(every) == {}  # the root holds the modules of every closure, none at Node's place
+    assert decoys < set(node_code) and set(node_code) == {*NODE_RADIUS_CODE_FILES, *decoys, *old_top}
     assert not {_module_of(path) for path in decoys if '/.' not in path} & set(identity['code'])
     # A data prior: the same code (its modules are in the closure of every request) and the atlas among the
     # inputs; Node adds its two modules and the atlas to the code, for such a request only.
@@ -629,10 +641,11 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     assert node_design['digests'][orphan] == digest('no worker imports this')
     assert digest('no worker imports this') not in {*design['code'].values(), *design['digests'].values(),
                                                     *identity['code'].values()}
-    # The closure holds more than Node's list: the six core modules of batch 3 and everything else the worker
-    # imports, the modules of a protocol and of a prior among it.
+    # The closure holds more than Node's list: the core modules of batch 3 and everything else the worker imports,
+    # the modules of a protocol and of a prior among it. Of batch 3's six, ``compact_eeg`` and ``protocol`` left it
+    # in slice 7 (the package whose ``__init__.py`` imported ``protocol`` is gone), and ``eeglayoutlab`` is in it.
     beyond = set(design_files) - {_module_of(row) for row in code_rows if row != orphan}
-    added = ['compact_eeg', 'eeglayoutlab.adapters.protocol', 'eeglayoutlab.adapters.artifacts', 'eeglayoutlab.forward.forward_pilot',
+    added = ['eeglayoutlab', 'eeglayoutlab.adapters.artifacts', 'eeglayoutlab.forward.forward_pilot',
              'eeglayoutlab.core.evaluation', 'eeglayoutlab.core.evaluation.lmmse']
     assert set(added) < beyond and not {design_files[module] for module in beyond} & set(node_rows)
     optional = {_module_of(path) for path in (*NODE_ROBUSTNESS, *NODE_DATA_PRIOR_FILES[:2])}

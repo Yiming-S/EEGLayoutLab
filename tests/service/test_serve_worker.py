@@ -6,7 +6,7 @@ to it, the end of its input and the signals, and the test writes its outputs. A 
 computed by the warm worker: one process for consecutive jobs (the first message of a reused job is ``REUSED``), a
 fresh one when the fingerprint changed, and none kept after a failure, a cancellation, a timeout, a peak resident
 memory over the limit, the 100th job, 60 s idle (shortened here), a one-shot job or ``dispose``. A one-shot job keeps
-its records byte for byte. The protocol tests run the real script on a temporary root whose ``compact_eeg`` and
+its records byte for byte. The protocol tests run the real script on a temporary root whose ``eeglayoutlab.workflows`` and
 ``threadpoolctl`` are stubs.
 
 Batch 2: the service computes every Ernie search in the warm worker (``serve_searches``, on by default), not only a
@@ -195,7 +195,7 @@ def test_a_fingerprint_change_spawns_a_fresh_process(tmp_path, changed):
         await until(lambda: jobs.active is None)
         # Files the radius worker does not import changed: another worker's module, a module beside the closure's.
         fingerprint = jobs.serve_fingerprint()
-        for other in (worker_files.closure_paths()['eeglayoutlab.workflows.source_reception'], 'src/compact_eeg/b.py'):
+        for other in (worker_files.closure_paths()['eeglayoutlab.workflows.source_reception'], 'src/eeglayoutlab/workflows/b.py'):
             assert other not in files.values()
             (tmp_path / other).write_text('changed', encoding='utf-8')
         assert jobs.serve_fingerprint() == fingerprint
@@ -764,9 +764,9 @@ def threadpool_limits(limits=None):
 def stub_root(tmp_path: Path) -> Path:
     root = tmp_path / 'root'
     worker_files.plant(root, WORKER_SCRIPT, (ROOT / WORKER_SCRIPT).read_bytes())  # the real worker, as a module of the root
-    (root / 'src/compact_eeg').mkdir(parents=True)
-    (root / 'src/compact_eeg/__init__.py').write_text('', encoding='utf-8')
-    (root / 'src/compact_eeg/local_radius_compute.py').write_text(STUB, encoding='utf-8')
+    (root / 'src/eeglayoutlab/workflows').mkdir(parents=True)
+    (root / 'src/eeglayoutlab/workflows/__init__.py').write_text('', encoding='utf-8')
+    (root / 'src/eeglayoutlab/workflows/local_radius_compute.py').write_text(STUB, encoding='utf-8')
     (root / 'src/threadpoolctl.py').write_text(THREADPOOLCTL, encoding='utf-8')
     return root
 

@@ -4,10 +4,11 @@
   and any other file into a script path with the environment unchanged.
 - Each worker sets its thread variables, with the values the scripts had, and ``sys.dont_write_bytecode`` before it
   imports anything that is not the standard library.
-- A worker imports nothing of ``eeglayoutlab`` but its own package: the compute interpreter has neither the service
-  nor its dependencies.
+- A worker imports nothing of ``eeglayoutlab`` but its own package and the science (``core``, ``forward``,
+  ``adapters``, ``workflows``; phase 4, slices 6 and 7): the compute interpreter has neither the service nor its
+  dependencies.
 - Started as the service starts it, a worker module answers on its protocol, and its scientific root is the tree
-  that holds the ``compact_eeg`` it imported, also when that root's ``src`` is a link.
+  that holds the ``eeglayoutlab`` it imported, also when that root's ``src`` is a link.
 - The start does not depend on the working directory, which is off the import path, and writes no bytecode.
 - The scripts are gone; the names the service starts are the modules' files, every worker has a closure in the
   manifest, and neither the service nor the science package keeps a list of code files (phase 4 plan, slice 5).
@@ -50,6 +51,8 @@ SETTINGS = {
 }
 # Not workers: the snapshot inspector's observations, and the reader of the workers' import closures.
 HELPERS = {'runtime_identity_watch', 'closure'}
+# The sub-packages of eeglayoutlab that a worker may import: its own and the science.
+SCIENCE = ('workers', 'core', 'forward', 'adapters', 'workflows')
 NUMERICAL = pytest.mark.skipif(any(importlib.util.find_spec(name) is None for name in ('numpy', 'scipy', 'threadpoolctl')),
                                reason='the workers import numpy, SciPy and threadpoolctl')
 
@@ -84,7 +87,7 @@ def test_a_file_under_src_is_started_as_its_module_and_any_other_as_a_script():
 
 
 # The hand-kept lists of code files, which left with the import closures (phase 4 plan, slice 5): by module, the
-# names that are gone. The science package's own lists are named with the file that held them.
+# names that are gone. The science's own lists are named with the file that holds the module now.
 REMOVED_LISTS = {
     identity: ('WORKFLOW_BASE', 'DESIGN_WORKFLOW', 'DESIGN_CODE_FILES', 'RECEPTION_WORKFLOW', 'RECEPTION_V2_WORKFLOW',
                'EDITOR_WORKFLOW', 'PERSONAL_HEAD_WORKFLOW', 'HEAD_SEARCH_WORKFLOW', 'PERSONAL_HEAD_SEARCH_WORKFLOW',
@@ -103,7 +106,7 @@ REMOVED_SCIENCE_LISTS = {
     'workflows/radius_search.py': ('dependency_names', 'prior_files'),
     'workflows/source_reception.py': ('DEPENDENCY_PATHS',),
     'workflows/source_reception_v2.py': ('DEPENDENCY_PATHS',),
-    'workflows/reception_forward_provider.py': ('CODE_PATHS',),
+    'forward/reception_forward_provider.py': ('CODE_PATHS',),
 }
 
 
@@ -143,7 +146,7 @@ def test_the_service_names_the_modules_files_where_it_starts_a_worker_and_keeps_
     assert len(hashed) > 50 and all(path.startswith('src/') and path.endswith('.py') for path in hashed.values())
     for path in hashed.values():
         assert (ROOT / path).is_file(), path
-    assert hashed['compact_eeg'] == 'src/compact_eeg/__init__.py'  # a package is its __init__.py
+    assert hashed['eeglayoutlab.workflows'] == 'src/eeglayoutlab/workflows/__init__.py'  # a package is its __init__.py
     # The service keeps no list of code files: the names of the lists are gone, and what its rules still name
     # beside the closures are data files (the region atlas and its definition, the radius search's configuration
     # and pointers).
@@ -164,13 +167,13 @@ def test_the_service_names_the_modules_files_where_it_starts_a_worker_and_keeps_
         'results/v2/current_surface_admissibility.json')
     # Nor does the science package: its workers read the same manifest (``eeglayoutlab.adapters.code_identity``).
     for relative, names in REMOVED_SCIENCE_LISTS.items():
-        tree = ast.parse((ROOT / 'src/compact_eeg' / relative).read_text(encoding='utf-8'))
+        tree = ast.parse((ROOT / 'src/eeglayoutlab' / relative).read_text(encoding='utf-8'))
         used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
         used |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
         assert not used & set(names), relative
         # The head search names its worker and inherits the reading from the radius computer.
         assert 'code_identity' in used or relative == 'workflows/head_search.py', relative
-    head = ast.parse((ROOT / 'src/compact_eeg/workflows/head_search.py').read_text(encoding='utf-8'))
+    head = ast.parse((ROOT / 'src/eeglayoutlab/workflows/head_search.py').read_text(encoding='utf-8'))
     assert [node.value.value for node in ast.walk(head) if isinstance(node, ast.Assign)
             and [getattr(target, 'id', None) for target in node.targets] == ['worker']] == ['run_head_radius_compute']
 
@@ -215,7 +218,7 @@ def test_a_worker_imports_nothing_of_the_service(name):
         for module in _imported(node):
             assert not (isinstance(node, ast.ImportFrom) and node.level), f'{name}: a relative import'
             if module.split('.')[0] == 'eeglayoutlab':
-                assert module.startswith('eeglayoutlab.workers'), f'{name} imports {module}'
+                assert module == 'eeglayoutlab' or module.split('.')[1] in SCIENCE, f'{name} imports {module}'
     package = ast.parse((WORKERS / '__init__.py').read_text(encoding='utf-8'))
     assert [type(node) for node in package.body] == [ast.Expr], 'the package itself runs nothing'
     assert ast.parse((ROOT / 'src/eeglayoutlab/__init__.py').read_text(encoding='utf-8')).body \
@@ -232,11 +235,11 @@ def _start(script: str, *arguments: str, stdin: str = '', cwd: Path = ROOT, **en
 
 
 PROBE = ('import json, os, sys, importlib; module = importlib.import_module(sys.argv[1]); '
-         'import eeglayoutlab, compact_eeg; '
+         'import eeglayoutlab; '
          'print(json.dumps({"threads": {name: os.environ.get(name) for name in sys.argv[2:]}, '
          '"bytecode": sys.dont_write_bytecode, "root": str(getattr(module, "ROOT", "")), '
          '"service": sorted(name for name in sys.modules if name.split(".")[0] == "eeglayoutlab"), '
-         '"package": eeglayoutlab.__file__, "science": compact_eeg.__file__}))')
+         '"package": eeglayoutlab.__file__}))')
 
 
 @NUMERICAL
@@ -259,13 +262,12 @@ def test_importing_a_worker_in_a_fresh_process_sets_what_the_script_set(name, tm
     assert seen.pop('threads') == wanted
     assert seen['bytecode'] is True  # from the start's environment for every worker, and from the workers' own line
     # The worker ran from this checkout's source, loaded nothing of the service, and its root is the tree of the
-    # compact_eeg it imported, whatever the working directory.
+    # eeglayoutlab it imported, whatever the working directory.
     assert seen['package'] == str(ROOT / 'src/eeglayoutlab/__init__.py')
-    assert seen['science'] == str(ROOT / 'src/compact_eeg/__init__.py')
-    # Of eeglayoutlab it loaded its own package and the science core (phase 4, slice 6), all of it named by the
+    # Of eeglayoutlab it loaded its own package and the science (phase 4, slices 6 and 7), all of it named by the
     # manifest of its import closure.
     assert set(seen['service']) <= set(closure.modules(name))
-    assert not [loaded for loaded in seen['service'] if loaded.split('.')[1:2] not in ([], ['workers'], ['core'])]
+    assert not [loaded for loaded in seen['service'] if loaded.split('.')[1:2] not in ([], *([part] for part in SCIENCE))]
     if name in ('run_local_radius_compute', 'run_head_radius_compute', 'run_shared_radius_compute', 'eeg_data'):
         assert seen['root'] == str(ROOT)
     else:
@@ -373,7 +375,7 @@ def test_a_start_does_not_depend_on_the_working_directory_and_writes_no_bytecode
                                   'eeg_data'])
 def test_a_root_whose_source_tree_is_a_link_is_still_the_workers_root(name, tmp_path):
     """The script took R from its own place in ``R/scripts``; the module takes it from two levels above
-    ``compact_eeg`` as the import path names it. A root with ``src`` linked to another tree's is therefore still
+    ``eeglayoutlab`` as the import path names it. A root with ``src`` linked to another tree's is therefore still
     that root (its real path), not the tree the link points into, whose data the worker would otherwise read."""
     real = tmp_path / 'real'
     real.mkdir()
@@ -381,7 +383,7 @@ def test_a_root_whose_source_tree_is_a_link_is_still_the_workers_root(name, tmp_
     linked = tmp_path / 'linked'
     linked.symlink_to(real)  # the root itself named through a link, as a script's own path could be
     probe = (f'import json, importlib; module = importlib.import_module("eeglayoutlab.workers.{name}"); '
-             'import compact_eeg; print(json.dumps([str(module.ROOT), compact_eeg.__file__]))')
+             'import eeglayoutlab; print(json.dumps([str(module.ROOT), eeglayoutlab.__file__]))')
     script = launch.worker(name)
     for root in (real, linked):
         done = subprocess.run([sys.executable, '-c', probe], capture_output=True, text=True, timeout=120, cwd=tmp_path,
@@ -389,7 +391,7 @@ def test_a_root_whose_source_tree_is_a_link_is_still_the_workers_root(name, tmp_
         assert done.returncode == 0, done.stderr[-2000:]
         found, science = json.loads(done.stdout)
         assert found == os.path.realpath(real) != str(ROOT)
-        assert science == str(root / 'src/compact_eeg/__init__.py')
+        assert science == str(root / 'src/eeglayoutlab/__init__.py')
 
 
 def test_the_history_export_runs_the_roots_module_from_the_services_directory(tmp_path, monkeypatch):
@@ -440,8 +442,8 @@ def test_a_prior_fit_has_the_thread_variables_at_one_from_where_the_evaluation_m
     script = cli_run.EEG_DATA_WORKER_SCRIPT
     worker_files.plant(root, script, (ROOT / script).read_bytes())  # the real worker, on a stand-in for the science
     for name, text in (('__init__.py', ''), ('workflows/__init__.py', ''), ('workflows/data_prior.py', FIT_STAND_IN)):
-        (root / 'src/compact_eeg' / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / 'src/compact_eeg' / name).write_text(text, encoding='utf-8')
+        (root / 'src/eeglayoutlab' / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / 'src/eeglayoutlab' / name).write_text(text, encoding='utf-8')
     summary = tmp_path / 'one.summary.json'
     summary.write_text('{"label": "one"}', encoding='utf-8')
     started = {'OMP_NUM_THREADS': '4', 'OPENBLAS_NUM_THREADS': '4', 'MKL_NUM_THREADS': '4', 'VECLIB_MAXIMUM_THREADS': '4'}

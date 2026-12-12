@@ -24,8 +24,19 @@ PACKAGE = ROOT / 'src/eeglayoutlab'
 # core/metrics/prototype_localization.py, core/metrics/layout_search_metrics.py: science that came from compact_eeg
 # (phase 4, slice 6), whose JSON is its own (the text a localization noise stream's seed is derived from, the output
 # of a benchmark command), in the science's own spelling and never compared with Node.
+# The modules that came whole from compact_eeg in slice 7: the workers' readers and writers of the science's own files
+# (manifests, stage records, worker messages, results), which this guard never read before the move and whose bodies
+# the move left alone (phase 4 plan, slice 7, decision 8).
+SCIENCE_JSON = {
+    'adapters/artifacts.py', 'adapters/code_identity.py', 'adapters/formats/eeg_recording.py', 'adapters/protocol.py',
+    'adapters/source_roi.py', 'forward/head_model.py', 'forward/head_package.py',
+    'forward/reception_forward_provider.py', 'forward/scalp_node_table.py', 'forward/shared_native_forward.py',
+    'forward/surface_admissibility.py', 'workflows/data_prior.py', 'workflows/design_evaluation.py',
+    'workflows/electrode_editor.py', 'workflows/local_radius_compute.py', 'workflows/personal_head.py',
+    'workflows/radius_capacity.py', 'workflows/radius_search.py', 'workflows/source_reception.py',
+}
 JSON_ALLOWED = {'server/openapi.py', 'jobs/library_index.py', 'core/metrics/prototype_localization.py',
-                'core/metrics/layout_search_metrics.py'}
+                'core/metrics/layout_search_metrics.py', *SCIENCE_JSON}
 
 
 def _imports_json(tree: ast.AST) -> list[int]:
@@ -44,13 +55,14 @@ def _imports_json(tree: ast.AST) -> list[int]:
 
 def test_service_code_does_not_import_python_json():
     offenders = {}
-    for directory in ('jobs', 'server', 'core', 'figures', 'cli', 'adapters', 'workflows', 'compat'):
+    for directory in ('jobs', 'server', 'core', 'figures', 'cli', 'adapters', 'workflows', 'compat', 'forward'):
         for path in sorted((PACKAGE / directory).rglob('*.py')):
             relative = path.relative_to(PACKAGE).as_posix()
             lines = _imports_json(ast.parse(path.read_text(encoding='utf-8'), str(path)))
             if lines and relative not in JSON_ALLOWED:
                 offenders[relative] = lines
     assert offenders == {}, 'use eeglayoutlab.schemas.jsjson for hashed or stored JSON'
+    assert all((PACKAGE / path).is_file() for path in JSON_ALLOWED)  # an allowance whose module is gone is taken off
     assert (PACKAGE / 'jobs/identity.py').is_file()
 
 

@@ -50,7 +50,7 @@ import worker_files  # noqa: E402
 
 from .design_support import REQUEST as DESIGN_REQUEST, Fixture, baseline_result, done, record_tree  # noqa: E402
 from .editor_support import (  # noqa: E402
-    CASE_IDS, EDITOR_CODE, EDITOR_JOBS, METRICS, REPORT, STALE, build, catalog, editor_root, evaluate, parent_records,
+    CASE_IDS, EDITOR_MODULE_FILE, EDITOR_JOBS, METRICS, REPORT, STALE, build, catalog, editor_root, evaluate, parent_records,
     parity_cases, prepare, prepare_result, run_node_cases, run_python, tampered_report, worker_root,
 )
 from .key_parity_support import EDITOR_ACCEPTED, digest, needs_node  # noqa: E402
@@ -230,7 +230,7 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
     # worker, where the service has it, and the workflow file) and the design worker's modules but its entry.
     assert list(context['identity']['code']) == list(files) == sorted(files)
     assert files['eeglayoutlab.workers.electrode_editor'] == editor_module.WORKER_SCRIPT == service.script_name
-    assert files['eeglayoutlab.workflows.electrode_editor'] == EDITOR_CODE
+    assert files['eeglayoutlab.workflows.electrode_editor'] == EDITOR_MODULE_FILE
     assert context['identity']['code']['eeglayoutlab.workers.electrode_editor'] == digest('editor worker')
     assert context['identity']['code']['eeglayoutlab.workflows.electrode_editor'] == digest('editor code')
     assert list(design.identity['code']) == list(design_files)
@@ -275,12 +275,14 @@ def test_one_byte_of_the_editors_closure_is_another_key_and_a_missing_module_fai
 
     before = keys()
     for path, edit, evaluation in (
-            (worker, True, False), (EDITOR_CODE, True, False),
+            (worker, True, False), (EDITOR_MODULE_FILE, True, False),
             (files['eeglayoutlab.workflows.design_evaluation'], True, True), (files['eeglayoutlab.core.metrics.metrics'], True, True),
-            (files['compact_eeg'], True, True),
+            (files['eeglayoutlab'], True, True),
             (worker_files.closure_paths('design_evaluation')['eeglayoutlab.workers.design_evaluation'], False, True),
-            ('src/compact_eeg/workflows/source_reception.py', False, False),
-            ('src/compact_eeg/workflows/unlisted.py', False, False), ('scripts/electrode_editor.py', False, False)):
+            (worker_files.closure_paths()['eeglayoutlab.workflows.source_reception'], False, False),
+            ('src/eeglayoutlab/workflows/unlisted.py', False, False),
+            ('src/compact_eeg/workflows/electrode_editor.py', False, False),  # where Node's list had it
+            ('scripts/electrode_editor.py', False, False)):
         (tree / path).parent.mkdir(parents=True, exist_ok=True)
         with open(tree / path, 'a', encoding='utf-8') as handle:
             handle.write('# one more line\n')
@@ -294,7 +296,7 @@ def test_one_byte_of_the_editors_closure_is_another_key_and_a_missing_module_fai
         assert after[0] != before[0], module
         before = after
     # A missing module, or a directory in its place (Node's roots: no script, no code, the code a directory).
-    for path in (worker, EDITOR_CODE):
+    for path in (worker, EDITOR_MODULE_FILE):
         kept = (tree / path).read_bytes()
         (tree / path).unlink()
         with pytest.raises(FileNotFoundError):

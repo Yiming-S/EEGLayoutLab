@@ -102,7 +102,7 @@ def test_spacing_cover_drops_the_most_conflicted_candidate_first():
 
 
 def test_rebound_members_are_set_by_the_radius_computer():
-    source = (ROOT / "src/compact_eeg/workflows/radius_search.py").read_text()
+    source = (ROOT / "src/eeglayoutlab/workflows/radius_search.py").read_text()
     computer = next(node for node in ast.parse(source).body
                     if isinstance(node, ast.ClassDef) and node.name == "LocalRadiusComputer")
     assigned = {target.attr for node in ast.walk(computer) if isinstance(node, (ast.Assign, ast.AnnAssign))
@@ -276,7 +276,7 @@ def test_k8_search_on_ixi002_keeps_ernie_coordinates_and_the_prototype_scores(ix
     radius = set(code_identity.modules(ROOT, "run_local_radius_compute"))
     assert set(code) - radius == HEAD_ONLY and radius - set(code) == {"eeglayoutlab.workers.run_local_radius_compute"}
     assert {"eeglayoutlab.forward.head_package", "eeglayoutlab.forward.scalp_node_table",
-            "eeglayoutlab.forward.forward_pilot", "compact_eeg.workflows"} <= set(code)
+            "eeglayoutlab.forward.forward_pilot", "eeglayoutlab.workflows"} <= set(code)
     assert not any("/" in name or name.endswith(".py") for name in code)
     text = json.dumps(head)
     assert str(SCRATCH) not in text and str(ROOT) not in text and '"/' not in text
@@ -429,7 +429,7 @@ def test_a_head_read_from_a_personal_folder_has_the_same_fields(tmp_path):
 def test_the_worker_process_gives_the_same_result_below_4_gib(ixi002_k8, tmp_path):
     # A root R' of this checkout's code and the scratch root's data (links, read only): the worker reads its code
     # identity from R', so the scratch root needs no copy of the slice's code. Its source tree is a link to this
-    # checkout's: the worker, a module of it, still takes R' as its root (two levels above ``compact_eeg`` as the
+    # checkout's: the worker, a module of it, still takes R' as its root (two levels above ``eeglayoutlab`` as the
     # import path names it), where a script took the place of its own copy in R'/scripts. A head package must lie
     # inside the root, so ixi002 is a clone.
     root = tmp_path / "root"

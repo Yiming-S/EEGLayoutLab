@@ -281,7 +281,7 @@ CHANGED = '计算结果校验失败：任务排队后科学代码已变化'
     'eeglayoutlab.workflows.head_search', 'eeglayoutlab.workflows.personal_head',  # what only a head search imports
     'eeglayoutlab.workers.run_head_radius_compute',                              # the worker's entry
     'eeglayoutlab.workflows.radius_search', 'eeglayoutlab.forward.forward_pilot',          # shared with the radius search
-    'compact_eeg', 'compact_eeg.workflows',                                      # the packages above them
+    'eeglayoutlab', 'eeglayoutlab.workflows',                                    # the packages above them
 ])
 async def test_the_provenance_code_check_covers_the_head_search_code(tmp_path, module):
     """One byte of any module of the head worker's closure, changed after the job was queued, fails the check: the
@@ -305,7 +305,7 @@ async def test_the_provenance_code_check_reads_module_names_of_the_identity_only
     job = await submitted(jobs, HEAD)
     others = worker_files.closure_paths()
     assert 'eeglayoutlab.workflows.source_reception' not in job.identity['code']
-    for relative in (others['eeglayoutlab.workflows.source_reception'], 'src/compact_eeg/unlisted.py',
+    for relative in (others['eeglayoutlab.workflows.source_reception'], 'src/eeglayoutlab/unlisted.py',
                      'scripts/run_head_radius_compute.py'):
         (Path(root) / relative).parent.mkdir(parents=True, exist_ok=True)
         (Path(root) / relative).write_text('changed', encoding='utf-8')
@@ -314,7 +314,7 @@ async def test_the_provenance_code_check_reads_module_names_of_the_identity_only
     assert job.status == 'completed' and jobs.read_cache(job.key, HEAD) is not None
     # A worker that names its code another way fails the check, the digests being right: a file path (the workers'
     # lists of before the slice), and a module the identity does not hold.
-    path = 'src/compact_eeg/workflows/head_search.py'
+    path = 'src/eeglayoutlab/workflows/head_search.py'
     for name, extra in (('path', {path: sha((Path(root) / path).read_bytes())}),
                         ('module', {'eeglayoutlab.workflows.source_reception': sha('changed')})):
         jobs, spawner, root, _workspace = jobs_for(tmp_path / name)

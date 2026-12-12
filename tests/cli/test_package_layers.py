@@ -2,14 +2,21 @@
 
 ``compat`` (V8's sort, JavaScript's absent and truthy values) stands on the standard library alone; ``core``
 computes on ``compat`` and ``schemas`` and imports no task system; ``adapters`` read and write for ``core``;
-``workflows`` put the two together. What still looks the other way is named here, module by module, so that a new
-exception fails this file and a removed one is taken off the list:
+``forward`` (since phase 4, slice 7) computes and caches forward fields on both; ``workflows`` put them together.
+What still looks the other way is named here, module by module, so that a new exception fails this file and a
+removed one is taken off the list:
 
 - nine modules of ``core`` are old homes that give the public names they had and define nothing (``fmri_prior``,
   ``ernie_mni``, ``bids``, ``montage``, ``design_file``, ``head_registration``, ``head_personalization``,
   ``hardware_sizing``, ``geometry_ranking``); the modules that still import them are listed too, and there are none;
 - ``adapters/model_data.py`` knows the rule of the scientific root (``jobs.runtime``, ``jobs.nodepath``), the one
-  place on this side.
+  place on this side;
+- ``forward/reception_forward_provider.py`` computes a field with the coordinate evaluation of
+  ``workflows/design_evaluation.py`` until that module is split (phase 4 plan, slice 7, decision 2).
+
+Two modules that slice 7 moved whole are named until they are split: ``forward/reception_forward_provider.py`` reads
+the metadata of the installed distributions (``importlib.metadata``, ``importlib.util.find_spec``), importing nothing
+by a string, and ``adapters/formats/eeg_recording.py`` still takes the scientific root where it finds a cap's file.
 
 The sort has one module and one ``INSERTION_LIMIT`` (the parity tests set it), and the task system's ``UNDEFINED``
 is the object the file formats read with.
@@ -101,7 +108,8 @@ def test_the_direction_of_the_imports():
         'compat': {'compat'},
         'core': {'core', 'compat', 'schemas'},
         'adapters': {'adapters', 'core', 'compat', 'schemas'},
-        'workflows': {'workflows', 'adapters', 'core', 'compat', 'schemas'},
+        'forward': {'forward', 'adapters', 'core', 'compat', 'schemas'},
+        'workflows': {'workflows', 'forward', 'adapters', 'core', 'compat', 'schemas'},
     }
     looks_the_other_way = {
         # Nine old homes: the public names of before, nothing defined.
@@ -118,7 +126,10 @@ def test_the_direction_of_the_imports():
         'core/ernie_mni.py': {'eeglayoutlab.adapters.model_data'},
         # The rule of the scientific root, and Node's path rules for it.
         'adapters/model_data.py': {'eeglayoutlab.jobs.nodepath', 'eeglayoutlab.jobs.runtime'},
+        # A field computed with the coordinate evaluation, until the evaluation is split (slice 7, decision 2).
+        'forward/reception_forward_provider.py': {'eeglayoutlab.workflows.design_evaluation'},
     }
+    reads_metadata = {'forward/reception_forward_provider.py'}
     found = {}
     read = dict.fromkeys(may_import, 0)
     for layer, allowed in may_import.items():
@@ -129,7 +140,12 @@ def test_the_direction_of_the_imports():
                 found[str(path.relative_to(PACKAGE))] = beyond
             # No import by a string either, which this reading would not see.
             tree = ast.parse(path.read_text(encoding='utf-8'))
-            assert 'importlib' not in _outside(path), path
+            if str(path.relative_to(PACKAGE)) in reads_metadata:
+                used = {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)
+                        and ast.unparse(node.func).startswith('importlib.')}
+                assert used == {'importlib.metadata.distribution', 'importlib.util.find_spec'}, used
+            else:
+                assert 'importlib' not in _outside(path), path
             assert not [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == '__import__'], path
     assert found == looks_the_other_way
     assert all(count >= 2 for count in read.values()), read  # each directory was read
@@ -209,6 +225,8 @@ def test_the_sorted_parts_take_no_root():
     """Where a module has been sorted, no function takes a scientific root and no format finds the model data: the
     root belongs to the use cases and to ``adapters/model_data.py``."""
     sorted_parts = ('compat', 'core/decision', 'core/geometry', 'core/models', 'core/recordings', 'adapters/formats')
+    # Moved whole in phase 4, slice 7, and not split yet: the functions that still take the root.
+    not_split = {'adapters/formats/eeg_recording.py': ['cap_lookup', 'summarize', 'check_summary']}
     read = dict.fromkeys(sorted_parts, 0)
     for part in sorted_parts:
         for path in sorted((PACKAGE / part).rglob('*.py')):
@@ -216,7 +234,7 @@ def test_the_sorted_parts_take_no_root():
             tree = ast.parse(path.read_text(encoding='utf-8'))
             takes_root = [node.name for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                           and 'root' in [arg.arg for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)]]
-            assert not takes_root, (str(path.relative_to(PACKAGE)), takes_root)
+            assert takes_root == not_split.get(str(path.relative_to(PACKAGE)), []), (str(path.relative_to(PACKAGE)), takes_root)
             assert 'eeglayoutlab.adapters.model_data' not in _targets(path), str(path.relative_to(PACKAGE))
     assert all(count >= 2 for count in read.values()), read  # each directory was read
 

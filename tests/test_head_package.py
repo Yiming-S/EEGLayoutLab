@@ -304,15 +304,23 @@ def test_stages_finished_by_an_equivalent_builder_version_are_reused(builder, tm
 def test_batch_3_edits_keep_every_stage_of_a_package_built_before(builder, tmp_path):
     # Batch 3 (decision 9): the builder's docstring and scalp_node_table's SurfaceProjector and reciprocity build left
     # every stage's computation alone, so the stages a 28d84bc build finished are reused; any other version is not.
+    # Such a build named the table module where it was then (phase 4, slice 7 moved it: MOVED_STAGE_CODE).
+    table_then = "src/compact_eeg/workflows/scalp_node_table.py"
     before = {"scripts/build_head_package.py": "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",
-              "src/compact_eeg/workflows/scalp_node_table.py": "e6a44b44ab137ed1c35f95f8e451a8a5087974c1b2f6e08d914ebe1c8532da37"}
+              table_then: "e6a44b44ab137ed1c35f95f8e451a8a5087974c1b2f6e08d914ebe1c8532da37"}
     for path, digest in before.items():
-        assert digest in builder.SAME_STAGE_CODE[path]
+        assert digest in builder.SAME_STAGE_CODE[builder.MOVED_STAGE_CODE.get(path, path)]
     current = builder.stage_code("mapping.npz")
-    assert set(before) < set(current) and not set(before.values()) & set(current.values())
+    assert {builder.MOVED_STAGE_CODE.get(path, path) for path in before} < set(current)
+    assert not set(before.values()) & set(current.values())
+    # The stage code of now, under the paths of then.
+    paths_then = {now: then for then, now in builder.MOVED_STAGE_CODE.items()}
+    then = {paths_then.get(path, path): digest for path, digest in current.items()}
+    assert table_then in then and set(then) != set(current)
     inputs = {"bank_sha256": "b", "code_sha256": current}
-    for recorded, reused in (({**current, **before}, True), ({**current, **{next(iter(before)): before[next(iter(before))]}}, True),
-                             ({**current, "src/compact_eeg/workflows/scalp_node_table.py": "0" * 64}, False)):
+    script = "scripts/build_head_package.py"
+    for recorded, reused in (({**then, **before}, True), ({**then, script: before[script]}, True), (then, True),
+                             ({**then, table_then: "0" * 64}, False), ({**current, **before}, True)):
         stages = {}
         builder.write_stage(tmp_path, "mapping.npz", {"x": np.arange(3)}, {"bank_sha256": "b", "code_sha256": recorded}, stages)
         assert builder.reusable(tmp_path, "mapping.npz", inputs, json.loads(json.dumps(stages))) is reused
@@ -631,10 +639,14 @@ def test_scan_preview_reports_each_header_as_charm_judges_it(builder, monkeypatc
 def test_every_stage_is_keyed_by_the_code_it_runs(builder):
     assert set(builder.STAGE_CODE) == set(hp.FILES)
     for name, files in builder.STAGE_CODE.items():
-        assert "src/compact_eeg/workflows/head_package.py" in files
+        assert "src/eeglayoutlab/forward/head_package.py" in files
         assert builder.stage_code(name) == {path: table.sha256_file(ROOT / path) for path in files}
-    assert "src/compact_eeg/surface_admissibility.py" in builder.STAGE_CODE["admissibility.npz"]
-    assert "src/compact_eeg/workflows/scalp_node_table.py" in builder.STAGE_CODE["mapping.npz"]
+    assert "src/eeglayoutlab/forward/surface_admissibility.py" in builder.STAGE_CODE["admissibility.npz"]
+    assert "src/eeglayoutlab/forward/scalp_node_table.py" in builder.STAGE_CODE["mapping.npz"]
+    # Each stage code file that moved in phase 4, slice 7 is read under its old path in a stage finished before.
+    assert set(builder.MOVED_STAGE_CODE.values()) == {path for files in builder.STAGE_CODE.values() for path in files
+                                                      if path.startswith("src/")}
+    assert all(path.startswith("src/compact_eeg/") for path in builder.MOVED_STAGE_CODE)
 
 
 SCANS = {"t1_sha256": "1" * 64, "t2_sha256": None, "simnibs": "4.6.0"}

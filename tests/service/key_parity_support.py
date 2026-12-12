@@ -36,7 +36,7 @@ import unicodedata
 
 import pytest
 
-from moved_modules import MOVED
+from moved_modules import MOVED, MOVED_PACKAGES
 
 from eeglayoutlab.jobs import identity as identity_module, radius as radius_module
 from eeglayoutlab.jobs.identity import IdentityError, JSTypeError, design_context
@@ -222,9 +222,8 @@ def design_root(directory: Path, *, table: bool = False, scenarios: tuple[str, .
         'data/scalp/external_scalp_triangles.npy': 'triangles', 'data/sources.npz': 'sources',
         'webapp/public/models/ernie/source-roi.json': 'atlas',
     }
-    for name in ('__init__', 'paths', 'design_evaluation', 'head_model', 'reception_forward_provider', 'shared_native_forward',
-                 'scalp_node_table', 'head_package', 'design_robustness', 'data_prior', 'eeg_recording'):
-        files[f'src/compact_eeg/workflows/{name}.py'] = 'code'
+    for path in BASE_WORKFLOW_FILES:
+        files[path] = 'code'
     # The code, by the rules in force. Under the Node host's (the roots of the recorded comparisons): the files of
     # its lists and, with ``worker_code``, the modules the service hashed beyond them when the recordings were made.
     # Under the service's own: the closures of the workers (``worker_files.code_tree``).
@@ -598,6 +597,10 @@ NODE_V2_CODE = ('scripts/source_reception.py', 'scripts/run_source_reception.py'
 NODE_ENTRYPOINTS = {'cache': 'scripts/run_local_radius_compute.py', 'strict_area': 'scripts/run_area_budget_study.py',
                     'design_evaluation': 'scripts/design_evaluation.py'}
 _W = 'src/compact_eeg/workflows/'
+# The workflow files of ``designContextRoot``'s base tree, under the names of Node's lists, under either rule set.
+BASE_WORKFLOW_FILES = tuple(_W + f'{name}.py' for name in (
+    '__init__', 'paths', 'design_evaluation', 'head_model', 'reception_forward_provider', 'shared_native_forward',
+    'scalp_node_table', 'head_package', 'design_robustness', 'data_prior', 'eeg_recording'))
 # webapp/server/project-paths.mjs: Node's design workflow list.
 NODE_DESIGN_WORKFLOW = (
     _W + '__init__.py', _W + 'paths.py', _W + 'design_evaluation.py', _W + 'head_model.py',
@@ -641,13 +644,20 @@ MOVED_TO_CORE = MOVED  # the name the tests of slice 6 use
 
 
 def node_copies(root: str) -> dict[str, str]:
-    """Writes, for every moved module whose file ``root`` holds, the same bytes at the path the Node host read it
-    at, so that both rule sets find it there; returns ``{the host's path: the module's file now}``."""
+    """Writes, for every moved module whose file ``root`` holds (a package with a counterpart among them, by its
+    ``__init__.py``), the same bytes at the path the Node host read it at, so that both rule sets find it there;
+    returns ``{the host's path: the module's file now}``. The only file already there may be the base tree's
+    placeholder of a workflow module (``BASE_WORKFLOW_FILES``), which no rule of the service reads since phase 4,
+    slice 7 moved the module."""
+    def file(module: str, package: bool) -> str:
+        return f'src/{module.replace(".", "/")}' + ('/__init__.py' if package else '.py')
+
+    moved = {**{file(old, False): file(new, False) for old, new in MOVED.items()},
+             **{file(old, True): file(new, True) for old, new in MOVED_PACKAGES.items() if new}}
     copies = {}
-    for old, new in MOVED.items():
-        then, now = (f'src/{name.replace(".", "/")}.py' for name in (old, new))
+    for then, now in moved.items():
         if (Path(root) / now).is_file():
-            assert not (Path(root) / then).exists(), then
+            assert not (Path(root) / then).exists() or then in BASE_WORKFLOW_FILES, then
             (Path(root) / then).parent.mkdir(parents=True, exist_ok=True)
             (Path(root) / then).write_bytes((Path(root) / now).read_bytes())
             copies[then] = now

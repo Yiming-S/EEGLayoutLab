@@ -425,6 +425,17 @@ Decisions:
 
 Order: the whole modules, with the names passed on and the root (one commit); the builders; the old homes; the splits; the review is of the whole slice.
 
+**Progress of slice 7 (2026-12-11; not done).** The whole modules are a21ea91, pushed with tests that still named `compact_eeg`: CI's Fast checks failed (85 tests on Linux, 87 on macOS). The commit after it corrects the tests and what they found:
+
+- The installed root no longer holds `scripts/build_radius_capacity.py`: its module, `workflows/radius_capacity`, is in no closure, so the copy could not run there.
+- `adapters/protocol` is in no closure: only `compact_eeg/__init__.py` imported it.
+- The test of the import direction has `forward` between `adapters` and `workflows`. It names `forward/reception_forward_provider` (its upward import, decision 2, and its reading of the installed distributions' metadata) and the three functions of `adapters/formats/eeg_recording` that still take the root, until those modules are split.
+- The moved modules that read and write the science's own JSON may import `json`, as the core's did in slice 6.
+- The comparisons with the host write each moved module and each moved package's `__init__.py` under both names.
+- Two replayed comparisons ran in CI on macOS for the first time since slice 2, and both depended on the recording session. One gives its processes this session's `PATH`; it is skipped under another `PATH`. In the other, the python.org framework build names its bundle's executable in its own messages.
+
+Open: the builders (decision 5), the old homes (decision 6), the splits, the review and the result.
+
 ### Slice 8 — the internal types
 
 - Only where a value crosses from a use case into the core or back and its meaning is carried by position or by a dictionary key today: the layout with its electrode identity and frame, the forward input with its row and column order and reference, the search outcome with its stop reason, the evaluation result with the status of each number. Small dataclasses or protocols in `core/types.py`; no request model is copied.

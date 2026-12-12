@@ -386,7 +386,7 @@ def test_delivery_names_the_lock_of_the_managed_runtime_in_use(tmp_path):
 def test_the_installed_form_names_the_linux_lock_unless_a_managed_runtime_says_otherwise(tmp_path):
     prefix = tmp_path / 'P'
     root = prefix / 'share/eeglayoutlab/root'
-    (root / 'src/compact_eeg').mkdir(parents=True)
+    (root / 'src/eeglayoutlab/workers').mkdir(parents=True)  # what marks a scientific root (phase 4, slice 7)
     package = prefix / 'lib/python3.11/site-packages/eeglayoutlab/jobs/runtime.py'
     package.parent.mkdir(parents=True)
     package.write_text('')

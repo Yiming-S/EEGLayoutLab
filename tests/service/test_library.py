@@ -271,15 +271,15 @@ def test_a_root_without_the_radius_code_fails_the_listing(tmp_path):
     assert str(refused.value) == MANIFEST_ERROR
     code_tree(root)
     files = worker_files.closure_paths('run_local_radius_compute')
-    for module in ('eeglayoutlab.workers.run_local_radius_compute', 'eeglayoutlab.workflows.local_radius_compute', 'compact_eeg',
-                   'eeglayoutlab.workflows.data_prior'):
+    for module in ('eeglayoutlab.workers.run_local_radius_compute', 'eeglayoutlab.workflows.local_radius_compute',
+                   'eeglayoutlab.workflows', 'eeglayoutlab.workflows.data_prior'):
         kept = (root / files[module]).read_bytes()
         (root / files[module]).unlink()
         with pytest.raises(FileNotFoundError) as missing:
             library.list()
         # A package without its __init__.py is looked for as a plain module.
         assert os.fsdecode(missing.value.filename).endswith(
-            '/src/compact_eeg.py' if module == 'compact_eeg' else '/' + files[module]), module
+            '/src/eeglayoutlab/workflows.py' if module == 'eeglayoutlab.workflows' else '/' + files[module]), module
         (root / files[module]).write_bytes(kept)
     others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
     assert 'eeglayoutlab.workflows.electrode_editor' in others

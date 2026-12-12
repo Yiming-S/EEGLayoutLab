@@ -203,7 +203,7 @@ def test_a_ready_personal_head_adds_workspace_rows_where_an_r_head_adds_its_rows
     assert set(personal_files) - set(design_files) == {'eeglayoutlab.workflows.personal_head',
                                                        'eeglayoutlab.workers.personal_head_evaluation'}
     assert set(design_files) - set(personal_files) == {'eeglayoutlab.workers.design_evaluation'}
-    assert personal_files['eeglayoutlab.workflows.personal_head'] == 'src/compact_eeg/workflows/personal_head.py'
+    assert personal_files['eeglayoutlab.workflows.personal_head'] == 'src/eeglayoutlab/workflows/personal_head.py'
     assert personal_files['eeglayoutlab.workers.personal_head_evaluation'] == \
         'src/eeglayoutlab/workers/personal_head_evaluation.py'
     assert all(mine.identity['code'][module] == _sha((Path(root) / path).read_text(encoding='utf-8'))

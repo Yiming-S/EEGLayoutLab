@@ -191,7 +191,7 @@ def test_builder_hashes_the_code_that_runs_and_the_data_it_reads(tmp_path):
     import build_scalp_node_table as builder
     code = builder.code_identity(tmp_path)  # code comes from the script's tree, whatever --repository-root is
     assert set(code) == set(builder.BUILDER_CODE)
-    assert code["src/compact_eeg/workflows/scalp_node_table.py"] == table.sha256_file(ROOT / "src/compact_eeg/workflows/scalp_node_table.py")
+    assert code["src/eeglayoutlab/forward/scalp_node_table.py"] == table.sha256_file(ROOT / "src/eeglayoutlab/forward/scalp_node_table.py")
     with pytest.raises(SystemExit, match="conductivity_scenarios.json"):
         builder.code_identity(tmp_path, "skull_x2")  # a scenario build reads the repository's scenario file
     assert "configs/conductivity_scenarios.json" in builder.code_identity(ROOT, "skull_x2")

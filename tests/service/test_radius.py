@@ -238,8 +238,8 @@ def _code_root(tmp_path: Path) -> Path:
 
 def test_the_code_identity_is_the_radius_workers_closure_by_module_name(tmp_path):
     """Phase 4, slice 5: ``{module name: sha256}`` over the import closure the root's manifest records for the
-    radius worker, sorted by name; the search configuration and the pointers are not code, and other top-level names
-    of ``src/compact_eeg`` are not hashed. Node's rule (its script, the configuration, the pointers, then every
+    radius worker, sorted by name; the search configuration and the pointers are not code, and the top-level names
+    of ``src/compact_eeg`` (Node's code files, which the module no longer has since phase 4, slice 7) are not hashed. Node's rule (its script, the configuration, the pointers, then every
     top-level ``.py`` in code-unit order) is ``node_code_identity``, which the comparisons with Node use."""
     root = _code_root(tmp_path)
     identity = code_identity(str(root))
@@ -248,7 +248,7 @@ def test_the_code_identity_is_the_radius_workers_closure_by_module_name(tmp_path
     assert WORKER_SCRIPT == files['eeglayoutlab.workers.run_local_radius_compute']
     assert identity['eeglayoutlab.workers.run_local_radius_compute'] == sha('worker')
     assert identity['eeglayoutlab.workflows.local_radius_compute'] == sha('# eeglayoutlab.workflows.local_radius_compute\n')
-    assert identity['compact_eeg'] == sha('# compact_eeg\n')  # a package is its __init__.py
+    assert identity['eeglayoutlab.forward'] == sha('# eeglayoutlab.forward\n')  # a package is its __init__.py
     assert all(identity[module] == hashlib.sha256((root / path).read_bytes()).hexdigest() for module, path in files.items())
     assert not any('/' in name or name.endswith('.json') for name in identity)
     names = ['Z.py', 'a.py', 'b.py', 'ä.py', '\U0001F600.py', 'ｚ.py']
@@ -267,12 +267,13 @@ def test_code_identity_follows_links_and_fails_like_a_missing_input(tmp_path):
     (root / 'src/eeglayoutlab/core/metrics/metrics.py').unlink()
     (root / 'src/eeglayoutlab/core/metrics/metrics.py').symlink_to(outside)
     assert code_identity(str(root))['eeglayoutlab.core.metrics.metrics'] == sha('outside')
-    (root / 'src/compact_eeg/protocol.py').unlink()
-    (root / 'src/compact_eeg/protocol.py').mkdir()
+    module = root / worker_files.closure_paths('run_local_radius_compute')['eeglayoutlab.adapters.artifacts']
+    module.unlink()
+    module.mkdir()
     with pytest.raises(OSError) as caught:
         code_identity(str(root))
     assert error_code(caught.value) == 'EISDIR'
-    (root / 'src/compact_eeg/protocol.py').rmdir()
+    module.rmdir()
     with pytest.raises(OSError) as caught:
         code_identity(str(root))
     assert error_code(caught.value) == 'ENOENT'
@@ -287,7 +288,7 @@ def test_code_identity_follows_links_and_fails_like_a_missing_input(tmp_path):
 
 def test_radius_identity_has_the_inputs_and_adds_the_atlas_and_the_runtime_only_when_present(tmp_path):
     root = _code_root(tmp_path)
-    code = {'compact_eeg.a': sha('a.py')}
+    code = {'eeglayoutlab.a': sha('a.py')}
     inputs = {'configs/single_head_optimization.json': sha('{}'),
               BANK_POINTER: hashlib.sha256((root / BANK_POINTER).read_bytes()).hexdigest(),
               ADMISSION_POINTER: hashlib.sha256((root / ADMISSION_POINTER).read_bytes()).hexdigest()}
@@ -334,8 +335,8 @@ def test_a_result_names_the_code_and_the_atlas_of_its_key_or_is_refused(tmp_path
         check_provenance(identity, provenance)
     for identity, provenance in (
             (plain, {'code_sha256': {**code, module: sha('edited')}}),
-            (plain, {'code_sha256': {'compact_eeg.unlisted': sha('x')}}),
-            (plain, {'code_sha256': {'src/compact_eeg/local_radius_compute.py': code[module]}}),  # a path: no module
+            (plain, {'code_sha256': {'eeglayoutlab.unlisted': sha('x')}}),
+            (plain, {'code_sha256': {'src/eeglayoutlab/workflows/local_radius_compute.py': code[module]}}),  # a path: no module
             (prior, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: sha('another atlas')}}),
             (prior, {'code_sha256': code, 'input_sha256': {'webapp/public/models/ernie/other.json': atlas}}),
             (plain, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}}),  # a prior's atlas without a prior

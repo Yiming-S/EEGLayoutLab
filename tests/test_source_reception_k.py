@@ -1150,7 +1150,7 @@ def test_a_k_search_runs_end_to_end_through_the_v2_worker(frozen):
             'eeglayoutlab.workers.run_source_reception_v2'} <= set(code)
     # One byte of a module of the closure is another code identity; without the manifest the worker cannot name its
     # code and the experiment fails before it simulates.
-    module = frozen['root'] / 'src/compact_eeg/workflows/source_roi.py'
+    module = frozen['root'] / 'src/eeglayoutlab/adapters/source_roi.py'
     module.write_bytes(module.read_bytes() + b'#')
     changed = workflow_v2.run_experiment(frozen['root'], {'request': request, 'record': record})
     changed = changed['provenance']['code_sha256']

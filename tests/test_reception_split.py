@@ -1,8 +1,9 @@
 """The reception simulation is split at its functions (phase 4 plan, slice 6, decision 3).
 
 ``eeglayoutlab.core.simulation`` holds what computes from values and arrays (``source_reception``,
-``source_reception_v2``, ``source_roi``). The modules of the same names in ``compact_eeg.workflows`` keep what reads
-the inputs of a scientific root, names the code of a result and runs a request, and import the calculation.
+``source_reception_v2``, ``source_roi``). The modules of the same names that read (``eeglayoutlab.workflows``, and
+``eeglayoutlab.adapters`` for ``source_roi``, since slice 7; ``compact_eeg.workflows`` before) keep what reads the
+inputs of a scientific root, names the code of a result and runs a request, and import the calculation.
 
 - A name is defined on one side: the workflow modules define what stays (``STAYS``) and nothing of the core.
 - The calculation imports the standard library, numpy, SciPy and ``eeglayoutlab.core``, and no function of it takes
@@ -24,9 +25,13 @@ from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
-PACKAGES = ('compact_eeg', 'eeglayoutlab')
+PACKAGES = ('eeglayoutlab',)
 MODULES = ('source_reception', 'source_reception_v2', 'source_roi')
-WORKFLOWS = 'compact_eeg.workflows'
+# The module that reads, of each (phase 4, slice 7): called the workflow module below.
+READING = {'source_reception': 'eeglayoutlab.workflows.source_reception',
+           'source_reception_v2': 'eeglayoutlab.workflows.source_reception_v2',
+           'source_roi': 'eeglayoutlab.adapters.source_roi'}
+OF_READING = {module: name for name, module in READING.items()}
 CORE = 'eeglayoutlab.core.simulation'
 # What a workflow module keeps: what reads or hashes a file, takes a root, names the code of a result or runs a
 # request from a root, and the constants that only those use.
@@ -142,7 +147,7 @@ def _taken(text: str, package: Optional[list[str]] = None) -> list[tuple[int, st
               and isinstance(node.args[1].value, str) and module_of(node.args[0])):
             taken.append((node.lineno, module_of(node.args[0]), node.args[1].value))
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            for match in re.finditer(r'\b(?:compact_eeg|eeglayoutlab)(?:\.\w+)+', node.value):
+            for match in re.finditer(r'\beeglayoutlab(?:\.\w+)+', node.value):
                 parts = match.group(0).split('.')
                 for count in range(1, len(parts)):
                     module = '.'.join(parts[:count])
@@ -153,7 +158,7 @@ def _taken(text: str, package: Optional[list[str]] = None) -> list[tuple[int, st
 
 def test_a_name_is_defined_on_one_side():
     for module in MODULES:
-        workflow, core = _defined(f'{WORKFLOWS}.{module}'), _defined(f'{CORE}.{module}')
+        workflow, core = _defined(READING[module]), _defined(f'{CORE}.{module}')
         assert workflow == STAYS[module], module
         assert core and not workflow & core, (module, sorted(workflow & core))
     # The calculation of each module is there: the entry of a request, and what the other modules call.
@@ -189,7 +194,7 @@ def test_the_calculation_imports_the_core_alone_and_takes_no_root():
 
 
 def test_no_file_takes_a_moved_name_from_a_workflow_module():
-    moved = {f'{WORKFLOWS}.{module}': _defined(f'{CORE}.{module}') for module in MODULES}
+    moved = {READING[module]: _defined(f'{CORE}.{module}') for module in MODULES}
     found, through, read = [], {}, 0
     for directory in ('src', 'scripts', 'tests', 'packaging', 'examples'):
         for path in sorted((ROOT / directory).rglob('*.py')):
@@ -215,10 +220,11 @@ FORMS = '''
 import importlib
 import eeglayoutlab.workflows.source_reception
 import eeglayoutlab.workflows.source_reception as a
-from compact_eeg.workflows import source_reception_v2 as b, source_roi
+from eeglayoutlab.workflows import source_reception_v2 as b
+from eeglayoutlab.adapters import source_roi
 from eeglayoutlab.workflows.source_reception import simulate, load_inputs as read
 from . import source_reception as c
-from .source_roi import REGIONS, load_atlas
+from ..adapters.source_roi import REGIONS, load_atlas
 from eeglayoutlab.core.simulation import source_reception as calculation
 d = b
 e = d.source_roi
@@ -241,14 +247,14 @@ eeglayoutlab.core.simulation.source_reception.helmert where it is."""
 
 
 def later():
-    from compact_eeg.workflows import source_reception as g
+    from eeglayoutlab.workflows import source_reception as g
     return g.select_patch
 '''
 
 
 def test_the_reading_sees_each_form():
-    taken = _taken(FORMS, ['compact_eeg', 'workflows'])
-    moved = {module: {name for _, origin, name in taken if origin == f'{WORKFLOWS}.{module}'}
+    taken = _taken(FORMS, ['eeglayoutlab', 'workflows'])
+    moved = {module: {name for _, origin, name in taken if origin == READING[module]}
              & _defined(f'{CORE}.{module}') for module in MODULES}
     assert moved == {
         'source_reception': {'simulate', 'helmert', 'fit_decoders', 'preview', 'metrics_for', 'average_reference',
@@ -260,15 +266,15 @@ def test_the_reading_sees_each_form():
     # core's ``source_roi``, so what is read through it is the core's and no moved name of a workflow module.
     assert {name for _, origin, name in taken if origin == f'{CORE}.source_roi'} == {'region_indices', 'representatives'}
     # What stays is read as taken too, and is no moved name; a name taken from the core module is the core's.
-    stays = {(origin.rsplit('.', 1)[1], name) for _, origin, name in taken if origin.startswith(WORKFLOWS + '.')
-             and name in STAYS.get(origin.rsplit('.', 1)[1], ())}
+    stays = {(OF_READING[origin], name) for _, origin, name in taken if origin in OF_READING
+             and name in STAYS[OF_READING[origin]]}
     assert stays == {('source_reception', 'load_inputs'), ('source_reception', 'run_experiment'),
                      ('source_reception_v2', 'run_experiment'), ('source_roi', 'ATLAS_PATH'),
                      ('source_roi', 'load_atlas')}
     assert {name for _, origin, name in taken if origin == f'{CORE}.source_reception'} == {'simulate', 'helmert'}
     # A relative import is read against the package of the file; where that is not known it names no module.
-    assert not [name for _, origin, name in _taken('from .source_roi import REGIONS\n') if origin.startswith(WORKFLOWS)]
+    assert not [name for _, origin, name in _taken('from .source_reception import simulate\n') if origin in OF_READING]
     # A module that is an attribute of a module is followed on each side.
-    assert _top_level(f'{WORKFLOWS}.source_reception_v2')['source_roi'] == f'{CORE}.source_roi'  # the calculation
+    assert _top_level(READING['source_reception_v2'])['source_roi'] == f'{CORE}.source_roi'  # the calculation
     assert _top_level(f'{CORE}.source_reception_v2')['legacy'] == f'{CORE}.source_reception'
     assert _top_level(f'{CORE}.source_reception_v2')['source_roi'] == f'{CORE}.source_roi'

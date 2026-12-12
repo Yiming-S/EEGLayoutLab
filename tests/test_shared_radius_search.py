@@ -77,8 +77,8 @@ def test_a_joint_result_names_the_joint_workers_closure_and_fails_when_it_change
     assert {"eeglayoutlab.workers.run_shared_radius_compute", "eeglayoutlab.workflows.shared_radius_search",
             "eeglayoutlab.workflows.head_search"} <= set(code) - set(radius_code)
     files = worker_files.closure_paths(shared_radius_search.WORKER)
-    (tmp_path / "src/compact_eeg/unlisted.py").write_text("", encoding="utf-8")
-    edited[:] = ["src/compact_eeg/unlisted.py"]  # a file outside the closure
+    (tmp_path / "src/eeglayoutlab/unlisted.py").write_text("", encoding="utf-8")
+    edited[:] = ["src/eeglayoutlab/unlisted.py"]  # a file outside the closure
     assert shared_radius_search.compute_shared_radius(tmp_path, request, {})["status"] == "no_layout"
     for module in ("eeglayoutlab.workflows.shared_radius_search", "eeglayoutlab.core.search.local_radius",
                    "eeglayoutlab.workers.run_shared_radius_compute"):

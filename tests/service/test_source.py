@@ -863,6 +863,7 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     module keeps the v1 reading of a root, which v2 never runs (phase 4 plan, slice 6)."""
     import hashlib
 
+    from moved_modules import MOVED, MOVED_PACKAGES
     import worker_files
     from eeglayoutlab.jobs import reception as reception_jobs  # the workers' files are read when they are used
     from eeglayoutlab.jobs.identity import ATLAS_DEFINITION_FILE, ATLAS_FILE, design_context, request_key
@@ -917,7 +918,8 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
         if path in scripts:
             return scripts[path]
         assert path.startswith('src/') and path.endswith('.py'), path
-        return path[4:-3].removesuffix('/__init__').replace('/', '.')
+        module = path[4:-3].removesuffix('/__init__').replace('/', '.')
+        return MOVED.get(module) or MOVED_PACKAGES.get(module) or module  # where it is since phase 4, slice 7
 
     assert {module_of(path) for path in (*NODE_RECEPTION_WORKFLOW, *NODE_V1_CODE) if path not in gone} <= set(v1_files)
     assert gone < {*NODE_V1_CODE, *NODE_V2_CODE} and len(gone - set(NODE_V1_CODE)) == 2
@@ -986,8 +988,8 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
             (ATLAS_FILE, set(defined)), (ATLAS_DEFINITION_FILE, set(defined)),
             # In no closure of a reception: the inspector the snapshot replaced, the editor's workflow, a file no
             # closure names, the Node host's scripts.
-            (LEGACY_SCRIPT, set()), ('src/compact_eeg/workflows/electrode_editor.py', set()),
-            ('src/compact_eeg/workflows/unlisted.py', set()), ('scripts/run_source_reception.py', set()),
+            (LEGACY_SCRIPT, set()), ('src/eeglayoutlab/workflows/electrode_editor.py', set()),
+            ('src/eeglayoutlab/workflows/unlisted.py', set()), ('scripts/run_source_reception.py', set()),
             ('scripts/source_reception_v2.py', set())):
         target = tree / path
         target.parent.mkdir(parents=True, exist_ok=True)

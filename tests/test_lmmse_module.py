@@ -29,7 +29,7 @@ def test_the_workflow_module_gives_the_module_functions_under_its_own_names():
     for name in PUBLIC:
         assert getattr(design_evaluation, name) is getattr(lmmse, name), name
     # One definition only: the workflow module no longer defines the kernels the three functions share.
-    source = (ROOT / "src/compact_eeg/workflows/design_evaluation.py").read_text(encoding="utf-8")
+    source = (ROOT / "src/eeglayoutlab/workflows/design_evaluation.py").read_text(encoding="utf-8")
     for name in (*PUBLIC, "_lmmse_transform", "_explained"):
         assert f"def {name}(" not in source, name
         assert callable(getattr(lmmse, name)), name

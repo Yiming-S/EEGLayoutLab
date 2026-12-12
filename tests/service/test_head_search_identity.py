@@ -218,7 +218,7 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     assert set(identity['code']) - set(code) == HEAD_ONLY and set(head_files) - set(radius_files) == HEAD_ONLY
     assert set(identity['code']) - set(head_files) == {'eeglayoutlab.workers.run_local_radius_compute'}
     # The workflow package and the modules a head search shares with a radius search are in both, once.
-    assert {'compact_eeg.workflows', 'eeglayoutlab.forward.head_package', 'eeglayoutlab.forward.scalp_node_table',
+    assert {'eeglayoutlab.workflows', 'eeglayoutlab.forward.head_package', 'eeglayoutlab.forward.scalp_node_table',
             'eeglayoutlab.forward.forward_pilot', 'eeglayoutlab.adapters.paths'} <= set(code)
     assert {module: identity['code'][module] for module in code} == code
     assert all(identity['code'][module] == _sha(Path(root) / path) for module, path in head_files.items())
@@ -275,7 +275,7 @@ def test_one_byte_of_the_head_workers_closure_or_of_an_input_is_another_key(tmp_
     # in the package, a script.
     others = worker_files.closure_paths()
     unrelated = [others['eeglayoutlab.workflows.source_reception'], others['eeglayoutlab.workers.design_evaluation'],
-                 'src/compact_eeg/b.py', 'src/compact_eeg/workflows/unlisted.py', 'scripts/run_head_radius_compute.py']
+                 'src/eeglayoutlab/b.py', 'src/eeglayoutlab/workflows/unlisted.py', 'scripts/run_head_radius_compute.py']
     assert not {'eeglayoutlab.workflows.source_reception',
                 'eeglayoutlab.workers.design_evaluation'} & set(identity['code'])
     for path in unrelated:
@@ -347,7 +347,7 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     assert identity['code'] == head_cache(root, workspace).identity_for({**K8, 'head_id': 'ixi002'})[0]['code']
     assert list(identity['code']) == sorted({*code_identity(root), *worker_files.closure_paths(HEAD_WORKER)})
     assert identity['code']['eeglayoutlab.workflows.personal_head'] == _sha(
-        Path(root) / 'src/compact_eeg/workflows/personal_head.py')
+        Path(root) / 'src/eeglayoutlab/workflows/personal_head.py')
     assert 'eeglayoutlab.workers.personal_head_evaluation' not in identity['code']
     assert list(identity) == ['version', 'code', 'inputs', 'threads', 'head', 'runtime']
     assert identity['runtime'] == runtime_identity(NATIVE)
@@ -403,7 +403,7 @@ def test_the_head_search_code_is_the_closure_of_the_worker_the_science_names():
     """The science keeps no list of its code files (phase 4 plan, slice 5): each computer names its worker, whose
     closure it records as ``provenance.code_sha256``; the service hashes the closure of the same worker, so the two
     agree module for module (``RadiusJobs._closed`` and ``cli.run.search_one`` compare them)."""
-    science = 'src/compact_eeg/workflows/'
+    science = 'src/eeglayoutlab/workflows/'
     removed = ('CODE_FILES', 'PERSONAL_CODE_FILES', 'SHARED_CODE_FILES')
     values = _assigned(science + 'head_search.py', (*removed, 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'HEAD_REFUSAL_CODES',
                                                      'SCHEMA'))
@@ -432,11 +432,15 @@ def test_the_head_search_code_is_the_closure_of_the_worker_the_science_names():
                                      'eeglayoutlab.workers.run_shared_radius_compute'}
 
 
-def test_the_service_module_imports_no_compact_eeg_and_no_json():
+def test_the_service_module_imports_no_science_and_no_json():
+    # The service names the science by worker and module name only (since phase 4, slice 7 the science is in this
+    # package: ``workflows``, ``forward``, ``adapters``, ``core``); it imports none of it.
     tree = ast.parse((REPOSITORY / 'src/eeglayoutlab/jobs/head_search.py').read_text(encoding='utf-8'))
     names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     names |= {node.module or '' for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    assert not any(name == 'json' or 'compact_eeg' in name for name in names)
+    science = ('workflows', 'forward', 'adapters', 'core', 'workers')
+    assert not any(name == 'json' or 'compact_eeg' in name or name.split('.')[0] in science
+                   or name.split('.')[:2] in (['eeglayoutlab', part] for part in science) for name in names), names
 
 
 def test_refusal_messages_are_built_from_validated_numbers():

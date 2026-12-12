@@ -50,6 +50,7 @@ from .design_support import (
 )
 from .key_parity_support import (
     EDITOR_CACHES, EDITOR_PARENTS, EDITOR_ROOTS, EDITOR_STRICT, NODE_ENV, PRIOR, SPATIAL, design_root, digest,
+    node_rules_in_force,
 )
 from .library_support import (
     GRID, PROVENANCE_VERSION, area_report, cache_path, design_record, design_request, offline_datasets,
@@ -60,8 +61,15 @@ from .radius_support import FakeChild, PinnedClock, PinnedIds, Spawner, b64, lin
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/editor_run.mjs'
 EDITOR_JOBS = 'results/v2/electrode_editor_jobs'
-# The editor's workflow module: a file of every edit's identity (of Node's list; of the editor worker's closure).
+# The editor's workflow module: a file of every edit's identity. Node's list named it here, and the recorded steps
+# change it by this name; the editor worker's closure has it under ``eeglayoutlab.workflows`` since phase 4, slice 7.
 EDITOR_CODE = 'src/compact_eeg/workflows/electrode_editor.py'
+EDITOR_MODULE_FILE = 'src/eeglayoutlab/workflows/electrode_editor.py'
+
+
+def editor_code() -> str:
+    """The editor's workflow file under the identity rules in force."""
+    return EDITOR_CODE if node_rules_in_force() else EDITOR_MODULE_FILE
 REPORT = 'results/v2/campaigns/area/current.json'
 # The current report's times, a whole second: Node gives a file's times back in milliseconds (the tamper step), so
 # both hosts restore them exactly and the library's memo keeps the report.
@@ -173,7 +181,7 @@ def editor_root(directory: Path, *, editor: Optional[str] = None, **options: Any
     write(tree, radius_jobs.WORKER_SCRIPT, 'radius worker')
     write(tree, 'configs/single_head_optimization.json', '{"restarts":2}')
     write(tree, editor_jobs.WORKER_SCRIPT, 'editor worker')
-    write(tree, EDITOR_CODE, 'editor code')
+    write(tree, editor_code(), 'editor code')
     ids = {**_parents(tree, geometry=editor != 'no_geometry'), 'missing': MISSING}
     assert set(ids) == set(EDITOR_PARENTS)
     if editor == 'other_admission':
@@ -184,10 +192,10 @@ def editor_root(directory: Path, *, editor: Optional[str] = None, **options: Any
     elif editor == 'no_script':
         (tree / editor_jobs.WORKER_SCRIPT).unlink()
     elif editor == 'no_code':
-        (tree / EDITOR_CODE).unlink()
+        (tree / editor_code()).unlink()
     elif editor == 'code_dir':
-        (tree / EDITOR_CODE).unlink()
-        (tree / EDITOR_CODE).mkdir()
+        (tree / editor_code()).unlink()
+        (tree / editor_code()).mkdir()
     elif editor == 'no_library':
         for path in ('results/v2/local_app_jobs', 'results/v2/design_evaluation_jobs', 'results/v2/campaigns',
                      'webapp/public/data'):

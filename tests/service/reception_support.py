@@ -236,12 +236,24 @@ CATALOG = {'schema_version': 'source-catalog/1',
            'sources': [{'index': i, 'region': SOURCE_REGIONS[i % 6], 'xyz_mm': [i, 0, 0]} for i in range(256)]}
 RUNTIME_TEXT = 'numerical runtime 1'
 
-# The files a reception context reads beyond the design root's (the inspectors also enter v2's code digests). The
-# three modules are of the reception workers' closures, and files of the Node host's lists.
+# The three modules of the reception workers' closures that a reception root holds, with the file the Node host's
+# lists named each by (phase 4, slice 7 moved them out of ``compact_eeg``) and the text the root holds.
+_RECEPTION_MODULES = {
+    'eeglayoutlab.workflows.source_reception': ('src/compact_eeg/workflows/source_reception.py', 'reception workflow'),
+    'eeglayoutlab.workflows.source_reception_v2': ('src/compact_eeg/workflows/source_reception_v2.py',
+                                                   'reception v2 workflow'),
+    'eeglayoutlab.adapters.source_roi': ('src/compact_eeg/workflows/source_roi.py', 'atlas code'),
+}
+
+
+def reception_module_file(module: str) -> str:
+    """The file of one of ``_RECEPTION_MODULES`` for the rules in force: Node's list's under the Node host's, else
+    the file of the module in the workers' closures."""
+    return _RECEPTION_MODULES[module][0] if node_rules_in_force() else worker_files.closure_paths()[module]
+
+
+# The files a reception context reads beyond the design root's (the inspectors also enter v2's code digests).
 _RECEPTION_FIXED = {
-    'src/compact_eeg/workflows/source_reception.py': 'reception workflow',
-    'src/compact_eeg/workflows/source_reception_v2.py': 'reception v2 workflow',
-    'src/compact_eeg/workflows/source_roi.py': 'atlas code',
     'webapp/public/models/ernie/source-roi-definition.json': '{"definition":"dk40-six-roi-v1"}',
     'stub/numerical-runtime.txt': RUNTIME_TEXT,
     'stub/catalog.txt': jsjson.stringify(CATALOG),
@@ -258,7 +270,8 @@ def reception_file_texts() -> dict[str, str]:
     """The files a reception root holds beyond the design root's, for the rules in force: the two workers and the
     two inspectors where the service has them now (the Node host's scripts under its rules, with its three other
     scripts; else the worker modules)."""
-    files = dict(_RECEPTION_FIXED)
+    files = {reception_module_file(module): text for module, (_, text) in _RECEPTION_MODULES.items()}
+    files.update(_RECEPTION_FIXED)
     if node_rules_in_force():
         assert set(_NODE_ONLY) < set(NODE_V2_CODE)
         files.update(_NODE_ONLY)
@@ -322,7 +335,7 @@ def reception_root(directory: Path, *, reception: Optional[str] = None, **option
     elif reception == 'no_atlas':
         (tree / 'webapp/public/models/ernie/source-roi-definition.json').unlink()
     elif reception == 'no_workflow':
-        (tree / 'src/compact_eeg/workflows/source_reception.py').unlink()
+        (tree / reception_module_file('eeglayoutlab.workflows.source_reception')).unlink()
     elif reception == 'legacy_inspector':
         (tree / runtime_digest.SNAPSHOT_SCRIPT).unlink()
     elif reception == 'bad_digest':

@@ -66,10 +66,10 @@ def test_source_scalp_and_manifest_bytes_all_invalidate_the_context_identity(tmp
     root = Path(design_root(tmp_path))
     service = Service(str(root))
     previous = service.context(REQUEST).key
-    for path in ('src/compact_eeg/workflows/design_evaluation.py', 'src/compact_eeg/workflows/head_model.py',
-                 'src/compact_eeg/workflows/reception_forward_provider.py', 'src/compact_eeg/workflows/shared_native_forward.py',
-                 'src/compact_eeg/workflows/scalp_node_table.py', 'src/eeglayoutlab/core/metrics/noise_models.py',
-                 'src/compact_eeg/workflows/head_package.py', 'data/sources.npz', 'data/scalp/external_scalp_vertices_m.npy',
+    for path in ('src/eeglayoutlab/workflows/design_evaluation.py', 'src/eeglayoutlab/forward/head_model.py',
+                 'src/eeglayoutlab/forward/reception_forward_provider.py', 'src/eeglayoutlab/forward/shared_native_forward.py',
+                 'src/eeglayoutlab/forward/scalp_node_table.py', 'src/eeglayoutlab/core/metrics/noise_models.py',
+                 'src/eeglayoutlab/forward/head_package.py', 'data/sources.npz', 'data/scalp/external_scalp_vertices_m.npy',
                  'data/scalp/external_scalp_triangles.npy'):
         _write(root, path, 'changed')
         current = service.context(REQUEST).key
@@ -172,7 +172,7 @@ def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
     assert list(code) == list(files) == sorted(files) and len(files) > 20
     assert all(code[module] == digest((root / path).read_text(encoding='utf-8')) for module, path in files.items())
     assert files['eeglayoutlab.workers.design_evaluation'] == 'src/eeglayoutlab/workers/design_evaluation.py'
-    assert files['compact_eeg'] == 'src/compact_eeg/__init__.py'  # a package is its __init__.py
+    assert files['eeglayoutlab'] == 'src/eeglayoutlab/__init__.py'  # a package is its __init__.py
     assert code['eeglayoutlab.core.metrics.metrics'] == digest('# eeglayoutlab.core.metrics.metrics\n')
     # The rows are data: no file of the code tree, and none of the closure's.
     rows = list(first.identity['digests'])
@@ -197,7 +197,7 @@ def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
     others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
     assert {'eeglayoutlab.workflows.electrode_editor', 'eeglayoutlab.workflows.source_reception',
             'eeglayoutlab.workflows.personal_head', 'eeglayoutlab.workflows.local_radius_compute'} <= set(others)
-    for path in (*others.values(), 'src/compact_eeg/unlisted.py', 'src/compact_eeg/workflows/unlisted.py',
+    for path in (*others.values(), 'src/eeglayoutlab/unlisted.py', 'src/eeglayoutlab/workflows/unlisted.py',
                  'scripts/design_evaluation.py', 'scripts/inspect_ernie_cortical_forward.py'):
         _write(root, path, 'changed')
         assert service.context(REQUEST).key == previous, path
@@ -289,7 +289,7 @@ def test_the_robustness_module_is_code_of_every_request_and_a_protocol_adds_no_r
     plain, robust = service.context(REQUEST), service.context(ROBUST_REQUEST)
     module = 'eeglayoutlab.workflows.design_robustness'
     path = worker_files.closure_paths(WORKER)[module]
-    assert path == 'src/compact_eeg/workflows/design_robustness.py'
+    assert path == 'src/eeglayoutlab/workflows/design_robustness.py'
     assert path not in plain.identity['digests'] and path not in robust.identity['digests']
     assert module in plain.identity['code']
     assert jsjson.stringify(robust.identity) == jsjson.stringify(plain.identity) and robust.key != plain.key

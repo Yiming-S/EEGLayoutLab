@@ -425,7 +425,7 @@ def test_shared_artifact_is_invalidated_by_current_identity(frozen, change):
         path = frozen["runtime_files"]["solver"]
         path.write_bytes(path.read_bytes() + b"updated solver")
     elif change == "code":
-        path = frozen["root"] / "src/compact_eeg/workflows/shared_native_forward.py"
+        path = frozen["root"] / "src/eeglayoutlab/forward/shared_native_forward.py"
         path.write_bytes(path.read_bytes() + b"\n# updated implementation")
     else:
         pointer = json.loads(frozen["admission_pointer"].read_text())
@@ -445,7 +445,7 @@ def test_the_code_of_a_native_field_is_the_design_workers_closure(frozen):
     code = provider._code_identities(root)
     assert code == code_identity.digests(root, DESIGN_WORKER) and list(code) == list(files) == sorted(files)
     assert all(code[module] == provider.sha256_file(root / path) for module, path in files.items())
-    assert {"compact_eeg.workflows", "eeglayoutlab.adapters.paths", "eeglayoutlab.forward.reception_forward_provider",
+    assert {"eeglayoutlab.workflows", "eeglayoutlab.adapters.paths", "eeglayoutlab.forward.reception_forward_provider",
             "eeglayoutlab.workflows.design_evaluation", "eeglayoutlab.forward.head_model",
             "eeglayoutlab.forward.shared_native_forward", "eeglayoutlab.workers.design_evaluation",
             "eeglayoutlab.forward.cortical_fem", "eeglayoutlab.forward.surface_admissibility", "eeglayoutlab.adapters.artifacts",

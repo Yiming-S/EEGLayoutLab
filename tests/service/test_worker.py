@@ -15,6 +15,7 @@ import asyncio
 import base64
 import errno
 import fcntl
+import hashlib
 import os
 from pathlib import Path
 import random
@@ -1083,8 +1084,16 @@ def test_fake_children_match_node(tmp_path):
     assert {key: (ours[key], node[key]) for key in node if ours[key] != node[key]} == {}
 
 
+# The cases give the processes this session's PATH, so the specification the host was recorded with holds the PATH of
+# the session that recorded it (tests/node_recording.py): a recording holds digests, so it is named by its digest. In
+# another session (CI) the recording cannot be found, and the comparison is not made.
+RECORDED_PATH_SHA256 = '34cf2a5d275a7a7691b5ee45b54fb53076f47a06eed92745ebf1d11d176aed44'
+
+
 @needs_node
 def test_real_processes_match_node(tmp_path):
+    if hashlib.sha256(os.environ.get('PATH', os.defpath).encode('utf-8')).hexdigest() != RECORDED_PATH_SHA256:
+        pytest.skip('the host was recorded under another PATH, which these cases pass on to the processes')
     cases = real_cases(tmp_path)
     node = run_driver(cases, tmp_path)
 

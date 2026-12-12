@@ -22,6 +22,7 @@ import copy
 import errno
 import os
 from pathlib import Path
+import subprocess
 import sys
 import threading
 import time
@@ -547,7 +548,23 @@ def parity(tmp_path_factory):
         patch.setenv('PYTHONPATH', 'src')
         patch.delenv('CHOICE', raising=False)
         ours = {case['id']: run(python_case(case, python)) for case in build(scratch / 'p', cases, python)}
+    # An interpreter's own messages name it as it names itself, which is not ``sys.executable`` for every build (the
+    # framework build of python.org on macOS names the executable of its application bundle). The host was recorded
+    # with one that names itself by the path it was started as, the replay puts this session's ``sys.executable``
+    # in its place, and so ours are read with that name.
+    named = _self_name(python)
+    if named != python:
+        ours = jsjson.parse(jsjson.stringify(ours).replace(f"{named}: can't open file", f"{python}: can't open file"))
     return cases, node, ours
+
+
+def _self_name(python: str) -> str:
+    """The name ``python`` gives itself in its own error messages."""
+    missing = '/nonexistent/eeglayoutlab-self-name.py'
+    done = subprocess.run([python, missing], capture_output=True, text=True, check=False)
+    named, separator, _ = done.stderr.partition(f": can't open file '{missing}'")
+    assert done.returncode == 2 and separator, done.stderr
+    return named
 
 
 @needs_node

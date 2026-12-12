@@ -17,9 +17,13 @@ sys.path.insert(0, str(ROOT / 'src'))
 ])
 def test_a_workflow_has_one_import_path(name):
     """The five scripts that replaced themselves with a ``compact_eeg`` module left with the worker scripts
-    (phase 4 plan, slice 3): the module is ``compact_eeg.workflows.<name>`` and nothing else."""
-    package = importlib.import_module('compact_eeg.workflows.' + name)
-    assert Path(package.__file__).parent == ROOT / 'src/compact_eeg/workflows'
+    (phase 4 plan, slice 3), and the modules moved into ``eeglayoutlab`` (slice 7): the module is
+    ``eeglayoutlab.workflows.<name>``, or ``eeglayoutlab.forward.<name>`` for the forward provider, and nothing else."""
+    place = 'forward' if name == 'reception_forward_provider' else 'workflows'
+    package = importlib.import_module(f'eeglayoutlab.{place}.{name}')
+    assert Path(package.__file__).parent == ROOT / 'src/eeglayoutlab' / place
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module('compact_eeg.workflows.' + name)
     assert not (ROOT / 'scripts' / (name + '.py')).exists()
     with pytest.raises(ModuleNotFoundError):
         importlib.import_module(name)
@@ -46,7 +50,9 @@ def test_workflows_do_not_import_legacy_script_modules():
     import ast
     names = {'source_reception', 'source_reception_v2', 'reception_forward_provider',
              'design_evaluation', 'electrode_editor', 'inspect_ernie_cortical_forward'}
-    for path in (ROOT / 'src/compact_eeg/workflows').glob('*.py'):
+    paths = [*(ROOT / 'src/eeglayoutlab/workflows').glob('*.py'), *(ROOT / 'src/eeglayoutlab/forward').glob('*.py')]
+    assert len(paths) > 20
+    for path in paths:
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.Import):
                 assert not names.intersection(alias.name for alias in node.names), path

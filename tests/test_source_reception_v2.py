@@ -335,7 +335,7 @@ class SourceReceptionV2Tests(unittest.TestCase):
         self.assertEqual(list(provenance["code_sha256"]), list(code_identity.modules(ROOT, "run_source_reception_v2")))
         self.assertLessEqual({"eeglayoutlab.workflows.source_reception_v2",
                               "eeglayoutlab.adapters.source_roi", "eeglayoutlab.forward.reception_forward_provider",
-                              "eeglayoutlab.adapters.paths", "compact_eeg.workflows",
+                              "eeglayoutlab.adapters.paths", "eeglayoutlab.workflows",
                               "eeglayoutlab.core.simulation.source_reception",
                               "eeglayoutlab.core.simulation.source_reception_v2",
                               "eeglayoutlab.core.simulation.source_roi",

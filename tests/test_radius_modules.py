@@ -70,10 +70,10 @@ def test_the_old_home_gives_the_public_names_as_the_same_objects_and_no_private_
 
 
 def test_each_name_has_one_definition():
-    rules = _definitions(SRC / "compact_eeg/local_radius_compute.py")
+    rules = _definitions(SRC / "eeglayoutlab/workflows/local_radius_compute.py")
     search = _definitions(SRC / "eeglayoutlab/core/search/local_radius.py")
     domain = _definitions(SRC / "eeglayoutlab/core/geometry/radius_domain.py")
-    workflow = _definitions(SRC / "compact_eeg/workflows/radius_search.py")
+    workflow = _definitions(SRC / "eeglayoutlab/workflows/radius_search.py")
     assert domain == {*DOMAIN_PUBLIC, *DOMAIN_PRIVATE, "__all__"}
     assert search == {*SEARCH_PUBLIC, *SEARCH_PRIVATE, "__all__"}
     assert rules == {*REQUEST_RULES, "__getattr__", "__all__"}
@@ -86,7 +86,7 @@ def test_each_name_has_one_definition():
 
 def test_the_domain_is_geometry_only_and_the_search_does_not_import_the_workflow():
     # Since phase 4, slice 6 the domain and the search are modules of the science core (``eeglayoutlab.core``) and
-    # import nothing outside it; the request rules and the workflow, still in ``compact_eeg``, import them.
+    # import nothing outside it; the request rules and the workflow (``eeglayoutlab.workflows`` since slice 7) import them.
     domain = _top_level_imports(SRC / "eeglayoutlab/core/geometry/radius_domain.py")
     assert domain == {"__future__", "numpy", "scipy.sparse", "scipy.sparse.csgraph", "..search.area_budget_study",
                       ".multiregion_geometry"}
@@ -96,14 +96,14 @@ def test_the_domain_is_geometry_only_and_the_search_does_not_import_the_workflow
                       "..geometry.radius_domain", "..metrics.layout_search_metrics", "..geometry.multiregion_geometry",
                       ".multiregion_search", "..metrics.scoring"}
     # The request rules search nothing; they import the search only to give its public names.
-    rules = _top_level_imports(SRC / "compact_eeg/local_radius_compute.py")
-    assert rules == {"__future__", "hashlib", "json", "math", "numpy", "eeglayoutlab.core.geometry.radius_domain",
-                     "eeglayoutlab.core.metrics", "eeglayoutlab.core.search.local_radius"}
+    rules = _top_level_imports(SRC / "eeglayoutlab/workflows/local_radius_compute.py")
+    assert rules == {"__future__", "hashlib", "json", "math", "numpy", "..core.geometry.radius_domain",
+                     "..core.metrics", "..core.search.local_radius"}
     # The workflow imports them, never the reverse; the core names nothing of the package it left.
     assert not any("workflows" in name or "compact_eeg" in name for name in (*search, *rules, *domain))
-    workflow = _top_level_imports(SRC / "compact_eeg/workflows/radius_search.py")
-    assert {"..local_radius_compute", "eeglayoutlab.core.search.local_radius", "eeglayoutlab.core.geometry.radius_domain",
-            "eeglayoutlab.core.metrics.layout_search_metrics"} <= workflow
+    workflow = _top_level_imports(SRC / "eeglayoutlab/workflows/radius_search.py")
+    assert {".local_radius_compute", "..core.search.local_radius", "..core.geometry.radius_domain",
+            "..core.metrics.layout_search_metrics"} <= workflow
 
 
 @pytest.mark.parametrize("first,second", [("eeglayoutlab.workflows.radius_search", "eeglayoutlab.workflows.local_radius_compute"),

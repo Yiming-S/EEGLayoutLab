@@ -42,4 +42,7 @@ if command -v mkdocs >/dev/null 2>&1; then
   mkdocs build --strict --site-dir "${root}/site"
 fi
 rm -rf "${root}/examples/outputs"
+# A maintainer tool that builds configs/radius_capacity.json in a checkout: the module it runs is in no worker's
+# closure, so the root does not hold it (phase 4, slice 7), and the copy could not run there.
+rm -f "${root}/scripts/build_radius_capacity.py"
 find "${root}" \( -name __pycache__ -o -name '*.pyc' -o -name .DS_Store \) -prune -exec rm -rf {} +
