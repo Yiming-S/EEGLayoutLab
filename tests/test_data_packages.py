@@ -97,6 +97,86 @@ def test_catalog_refuses_files_that_differ_from_what_their_package_records(scien
     assert 'does not match the SHA-256' in found['scalp-node-table'].problems[0]
 
 
+def test_the_files_of_a_package_are_one_rule(science: Path) -> None:
+    """``package_files`` and ``hash_files`` are what the builders of ``discover`` list and hash (phase 4 plan, slice 9:
+    the service identifies a root's packages with them), and a package name is read back to its kind."""
+    found = _by_name(science)
+    complete = {name: candidate.manifest for name, candidate in found.items() if candidate.manifest is not None}
+    assert sorted(complete) == ['base', 'head-ernie_xh', 'head-ixi002', 'scalp-node-table', 'scalp-node-table-skull_x2']
+    for name, manifest in complete.items():
+        paths = catalog.package_files(science, name)
+        assert paths == [entry.path for entry in manifest.files]
+        assert catalog.hash_files(science, paths) == manifest.files
+        assert catalog.parse_name(name)[0] == manifest.kind
+    assert catalog.package_files(science, 'head-ixi002') == [
+        *(f'results/v2/heads/ixi002/{name}' for name in (*catalog.HEAD_FILES, 'stages.json')),
+        *(f'results/v2/heads/ixi002/scalp_node_table/t/{name}' for name in ('manifest.json', 'index.npz', 'rows.npy'))]
+    assert catalog.package_files(science, 'scalp-node-table') == [
+        'results/v2/current_scalp_node_table.json',
+        *(f'results/v2/scalp_node_table/nominal/{name}' for name in ('manifest.json', 'index.npz', 'rows.npy'))]
+    assert catalog.package_files(science, 'base')[1] == 'data/SOURCES.md' and len(catalog.package_files(science, 'base')) == 3
+
+    # The names, and the files that decide which files a package has.
+    assert (catalog.scenario_name('skull_x2'), catalog.head_name('ixi002')) == ('scalp-node-table-skull_x2', 'head-ixi002')
+    assert catalog.parse_name('base') == ('base', None) and catalog.parse_name('scalp-node-table') == ('scalp-node-table', None)
+    assert catalog.parse_name('scalp-node-table-skull_x0.5') == ('conductivity-scenario-table', 'skull_x0.5')
+    assert catalog.parse_name('head-ernie_xh') == ('head', 'ernie_xh')
+    for bad in ('', 'Base', 'base\n', 'head-', 'head-IXI002', 'head-ixi002\n', 'head-ixi.002', 'scalp-node-table-',
+                'scalp-node-table-a-b', 'scalp-node-tables', 'other', None, 3):
+        with pytest.raises(PackageError, match='is not the name of a data package'):
+            catalog.parse_name(bad)
+    assert catalog.defining_files('base') == ['data/manifest.json']
+    assert catalog.defining_files('scalp-node-table') == ['results/v2/current_scalp_node_table.json']
+    assert catalog.defining_files('scalp-node-table-skull_x2') == [
+        'results/v2/scalp_node_table_scenarios/skull_x2/current.json']
+    assert catalog.defining_files('head-ixi002') == ['results/v2/heads/ixi002/table.json',
+                                                     'results/v2/heads/ixi002/stages.json']
+    # While those files are what they were, the set is: a head without its stages.json is nine files.
+    (science / 'results/v2/heads/ixi002/stages.json').unlink()
+    assert len(catalog.package_files(science, 'head-ixi002')) == 9
+
+    # hash_files takes the function that hashes, and gives each file to it once.
+    asked = []
+    entries = catalog.hash_files(science, catalog.package_files(science, 'scalp-node-table'),
+                                 digest=lambda path: (asked.append(path.name), ('0' * 64, 7))[1])
+    assert asked == ['current_scalp_node_table.json', 'manifest.json', 'index.npz', 'rows.npy']
+    assert {(entry.sha256, entry.size) for entry in entries} == {('0' * 64, 7)}
+
+
+def test_a_file_that_is_not_there_is_named_and_the_messages_are_what_they_were(science: Path) -> None:
+    """``MissingFile`` is a ``PackageError`` with the paths; ``discover`` reports each with the text it always had."""
+    assert _by_name(science)['head-ixi014'].problems == [
+        'incomplete head package: no package.json, scalp.npz, admissibility.npz, sources.npz, mapping.npz, table.json']
+    with pytest.raises(catalog.MissingFile) as caught:
+        catalog.package_files(science, 'head-ixi014')
+    assert caught.value.paths == tuple(f'results/v2/heads/ixi014/{name}' for name in catalog.HEAD_FILES)
+    assert isinstance(caught.value, PackageError)
+
+    pointer = 'results/v2/scalp_node_table_scenarios/skull_x2/current.json'
+    (science / pointer).unlink()
+    rows = 'results/v2/scalp_node_table/nominal/rows.npy'
+    (science / rows).unlink()
+    index = science / 'results/v2/heads/ixi002/scalp_node_table/t/index.npz'
+    index.unlink()
+    index.symlink_to(science / 'results/v2/heads/ixi002/mapping.npz')
+    found = _by_name(science, only={'scalp-node-table-skull_x2', 'scalp-node-table', 'head-ixi002'})
+    assert found['scalp-node-table-skull_x2'].problems == [
+        f"{pointer}: [Errno 2] No such file or directory: '{science / pointer}'"]
+    assert found['scalp-node-table'].problems == [f'{rows} is missing or not a regular file']
+    assert found['head-ixi002'].problems == [
+        'results/v2/heads/ixi002/scalp_node_table/t/index.npz is missing or not a regular file']
+    with pytest.raises(catalog.MissingFile) as caught:
+        catalog.package_files(science, 'scalp-node-table-skull_x2')
+    assert caught.value.paths == (pointer,)
+    with pytest.raises(catalog.MissingFile) as caught:
+        catalog.hash_files(science, catalog.package_files(science, 'scalp-node-table'))
+    assert caught.value.paths == (rows,)
+    # A link is there, and is refused: not a missing file.
+    with pytest.raises(PackageError) as caught:
+        catalog.hash_files(science, catalog.package_files(science, 'head-ixi002'))
+    assert not isinstance(caught.value, catalog.MissingFile)
+
+
 def test_manifest_round_trip_and_validation(science: Path) -> None:
     manifest = _by_name(science, only={'head-ixi002'})['head-ixi002'].manifest
     assert loads(manifest.dumps()) == manifest

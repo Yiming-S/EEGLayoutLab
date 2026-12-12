@@ -281,6 +281,10 @@ class Store:
                 if version.is_dir():
                     yield version
 
+    def directories(self, name: str) -> list[pathlib.Path]:
+        """The version directories under ``packages/<name>``, whatever they hold; no file is read."""
+        return [directory for directory in self._package_dirs() if directory.parent.name == name]
+
     def find(self, name: str) -> Optional[Installed]:
         return next((item for item in self.installed() if item.manifest.name == name), None)
 
