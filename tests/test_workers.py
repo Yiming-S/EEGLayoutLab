@@ -154,7 +154,9 @@ def test_the_service_names_the_modules_files_where_it_starts_a_worker_and_keeps_
         assert not [name for name in names if hasattr(module, name)], module.__name__
     rules = identity.CODE_RULES
     assert type(rules) is identity.CodeRules
-    places = {name: value for name, value in vars(identity.CodeRules).items() if isinstance(value, tuple)}
+    # (Python 3.13 gives a class ``__static_attributes__``, a tuple too: the places are the class's own names.)
+    places = {name: value for name, value in vars(identity.CodeRules).items()
+              if isinstance(value, tuple) and not name.startswith('__')}
     assert set(places) == {'design_workflow', 'design_code', 'personal_head', 'robustness', 'data_prior',
                            'radius_fixed', 'reception_workflow', 'reception_code', 'reception_v2', 'atlas'}
     assert {name: value for name, value in places.items() if value} == {

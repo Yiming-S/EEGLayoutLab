@@ -641,6 +641,7 @@ def test_tight_memory_shortens_warm_worker_idle_and_retires_heavy_worker_under_l
     from eeglayoutlab.jobs.slot import ExecutionSlot
 
     monkeypatch.setattr(radius_module, 'SERVE_WATCH_SECONDS', 0.01)
+    FULL_IDLE = 300.0
     prior = {'region_gain': [0.645, 0.6881, 1.227, 2.626, 0.645, 0.645, 0.5804], 'rho': 0.25, 'length_mm': 20}
 
     async def scenario():
@@ -652,13 +653,16 @@ def test_tight_memory_shortens_warm_worker_idle_and_retires_heavy_worker_under_l
             tmp_path,
             spawner,
             execution_slot=slot,
-            search_idle_seconds=5.0,
-            serve_idle_seconds=5.0,
+            # The full idle, far above what the test takes even on a stalled machine: a run that took five seconds
+            # (a CI runner, 2026-12-12) let a five-second idle expire and failed step 3.
+            search_idle_seconds=FULL_IDLE,
+            serve_idle_seconds=FULL_IDLE,
             high_water_idle_seconds=0.08,
         )
 
         # 1. A light worker (< 850 MiB) whose job ends while free RAM is tight (5 GiB < 6 GiB) caps idle to
-        #    high_water_idle_seconds (0.08 s) instead of 5.0 s; _watch leaves light workers alone, so the timer retires it.
+        #    high_water_idle_seconds (0.08 s) instead of the full idle; _watch leaves light workers alone, so the timer
+        #    retires it.
         await jobs.submit(REQUEST)
         first = spawner.children[0]
         first.ready(0)
@@ -671,7 +675,7 @@ def test_tight_memory_shortens_warm_worker_idle_and_retires_heavy_worker_under_l
         await until(lambda: jobs._serve is None and not jobs._serve_workers, 2)
         memory[0] = 12 << 30
 
-        # 2. Light worker (< 850 MiB, no data_prior) with ample free RAM (12 GiB) keeps full search_idle_seconds (5.0 s)
+        # 2. Light worker (< 850 MiB, no data_prior) with ample free RAM (12 GiB) keeps the full search_idle_seconds
         #    and is NOT evicted even when free RAM drops to 5 GiB (< 6 GiB).
         await jobs.submit(OTHER)
         second = spawner.children[1]
@@ -683,7 +687,7 @@ def test_tight_memory_shortens_warm_worker_idle_and_retires_heavy_worker_under_l
         assert not second.input_closed and jobs._serve is not None
 
         # 3. A data_prior job reuses the light worker, turning it into a heavy worker (data-prior engine, RSS above
-        #    SERVE_HIGH_RSS_BYTES); with 7 GiB free (>= 6 GiB) it keeps the full 5.0 s idle, not 0.08 s.
+        #    SERVE_HIGH_RSS_BYTES); with 7 GiB free (>= 6 GiB) it keeps the full idle, not 0.08 s.
         memory[0] = SERVE_PRESSURE_MEMORY_BYTES + (1 << 30)
         prior_req = submitted_request({**THIRD, 'data_prior': prior})
         third_job = jobs.jobs[(await jobs.submit(prior_req))['job']['id']]
