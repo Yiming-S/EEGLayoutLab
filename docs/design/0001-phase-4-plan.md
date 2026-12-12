@@ -543,6 +543,48 @@ Found by the reading and not changed here: in the composite mode a snapshot made
 - 0003 sections 2 to 5 and 7, one section a slice, in the order of the table. Slice 9 reads the data from the installed packages themselves, without a composed root (0003 section 5), since a key then names packages. Slice 12 is the read-only reader of 0.x records and their place in the library. Slice 13 gives the configurations and the model inputs of `webapp/public` that workers read a place in the package (a gap 0003 leaves, decision F13); they enter a worker's code identity as its declared data files, by the rule 0003 section 1 gives for an extension's.
 - Slice 14: every identity schema to `/2`, and the result and record formats that hold an identity or a reference to a record to their next version. The key matrix of 0003 section 7 as tests. Equal keys when only the install path, the checkout or installed form, an unrelated package or a data version label varies; other keys for one byte of a module in the closure, one byte of a data file, a numerical distribution's version or build, the thread count, the platform.
 
+**How slice 9 is done** (written before the work, 2026-12-12, from a reading of every identity and every reader of data; three consequences are put to the user before a key changes, below).
+
+What exists:
+
+- **Data enters each identity as 0.x had it.** A coordinate evaluation's identity has 217 rows on the scratch root: 16 files of data packages, one configuration and 200 rows of the runtime. The rows are named by fixed paths and by strings read out of pointer files. A radius search names two pointer files and one configuration and no bank: the bank, the candidates, the report and the mask are tied to it by the worker's checks and by the check made when a result is published or reused. Reception version 1 names the bank pointer, the bank, the candidates and the report; version 2 takes its data through the evaluation's identity of an empty request and two files of the atlas. A head adds nine rows, a personal head the same nine under `workspace:heads/<id>/`.
+- **The packages.** `base` (21 files, 406 MB: the files `data/manifest.json` lists, among them three result reports and `data/SOURCES.md`), `scalp-node-table` (4 files, 1.4 GB), `scalp-node-table-<scenario>` (4) and `head-<id>` (10). A package's `content_sha256` is the digest of the sorted lines `<sha256> <size> <path>` of its files. On the scratch root the catalog's rules give exactly the published digests, in 0.2 to 0.6 s a package with the files in the system's cache.
+- **Not package data today:** the atlas and the Ernie–MNI mapping, which are files of the code tree under `webapp/public`, and the configurations under `configs/` (slice 13); the records a record refers to (slice 11); the bank's memory-mapped sidecar and the forward cache (slices 10 and 11); a personal head in its folder.
+- **The data-prior fit and a study have no key of their own.** The fit writes one file; a study's identity is the digest of its evaluations' identities.
+- **Workers read all data under one root**, except a personal head, which comes from its folder, and the code, which comes from `code_root`.
+
+Decisions:
+
+1. **One member, `data: {package name: content_sha256}`, sorted by name, in each identity.** The schema names stay `/1` until slice 14. The members that held data rows keep what is not package data: a configuration, the atlas, the runtime rows.
+2. **Which packages a key names is what today's rows select.** A coordinate evaluation and the editor: `base`, the nominal table when there is one, the scenario's table and the head that a request names. A radius search: `base`, and the head or heads of a head or joint search. Reception version 1: `base`; version 2 through its forward identity.
+3. **A package is identified where it is read, by one formula.** From the store: the installed manifest, with every file checked against it and a file the manifest does not list refused. From a root: the catalog's set of files for that package, hashed as found. Both are remembered in the process by real path and file stamp. A checkout root that holds the published bytes therefore gives the published digest, and a bank or a head built locally gets the digest of what it is.
+4. **A personal head is `head-personal-<id>`**, identified by the head's rule on its folder. The `workspace:` rows leave.
+5. **On the science side, one module of the standard library, `adapters/data_files.py`:** a value that holds the root and one directory for each package in use. Every reader takes a plain root, as now, or this value; a reader of one package keeps its `root` parameter and is handed that package's directory. `forward/head_package.py` and `forward/surface_admissibility.py` are not edited; `forward/scalp_node_table.py` is, and its outgoing digest is listed for the stages of the head builder.
+6. **The service tells the worker where each package is.** A worker does not look for the store itself.
+7. **Where a package comes from.** A checkout takes it from its root when the root holds it, else from the store. The installed form takes the store only, and `install` stops composing a root; `compose` stays as a command.
+8. **The comparisons with the Node host** get a seventh departure, `data-as-packages`. The host's building of data rows moves to the test support, and the frozen rules install it, as slice 5 did for the code.
+9. **Left to later slices:** the runtime rows and `python` (10); the key of the forward cache, which still holds the admission pointer's path (10); the configuration and atlas rows, and the configuration that a radius identity names and nothing reads (13); the members this slice empties, and `/2` (14).
+
+Order:
+
+| # | Step | Files a worker runs | Keys |
+| --- | --- | --- | --- |
+| 0 | The whole-output tool also compares identities; the outputs before the slice are kept | none | the same |
+| 1 | The service can identify a package, from a root and from the store; nothing uses it yet | none | the same |
+| 2 | The evaluation, the editor, reception version 2 and the studies name packages | none | change |
+| 3 | The radius searches and reception version 1 name packages; the check at publication reads the package's digest | none | change |
+| 4 | The readers take the data value and the workers its argument; the service passes none yet | edited | change, with the code |
+| 5 | The service passes the directories; the store as a source; the installed form without a composed root | none | the same as step 4 |
+| 6 | Documents, dead code, the review, the result | none | the same |
+
+What each comparison shows. Steps 2 and 3 edit no file a worker runs, so every result file is the same text, and in each identity the rows that left are exactly the files of the packages now in `data`, each with the digest its package's manifest gives, while the rows that stay are unchanged and in their order. Step 4 is under the replay of the request suite, with whole outputs compared. Step 5 gives step 4's keys in a checkout; in the store form it is checked on a second scratch root that has the code and no data, with the packages installed from the first: the same numbers bit for bit and the same `data`. Whole keys cannot be equal across two roots before slice 10, because `python` is still an absolute path.
+
+Put to the user before step 2 (a key changes there):
+
+- **Every file of `base` enters every key.** 0003 chose the package's content digest, and `base` holds three result reports and `data/SOURCES.md` beside the bank. Today's rows name 16 files and none of these four. With the rule as written, an edit of `data/SOURCES.md` changes every key. The alternative is to take the documents out of `base` first, which is a change of the packages.
+- **Every key changes three more times** (steps 2, 3 and 4), so cached results are computed again each time; decision F4 accepts this for the phase. Old records stay on disk and readable, snapshots stay valid, and a draft of a study reports that its identity changed.
+- **The check of the store form copies about 18 GB** of packages into a scratch directory, which is removed afterwards.
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.
