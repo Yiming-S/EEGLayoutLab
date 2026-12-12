@@ -937,13 +937,14 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     # v1: the record's id and layout, the code, the bank pointer and the bank's files, two threads; no interpreter.
     identity, record = first['v1']['identity'], first['v1']['record']
     assert list(first['v1']) == ['record', 'identity', 'key']
-    assert list(identity) == ['version', 'record_id', 'layout', 'code', 'digests', 'threads']
+    assert list(identity) == ['version', 'record_id', 'layout', 'code', 'data', 'digests', 'threads']
     assert (identity['version'], identity['record_id'], identity['layout'], identity['threads']) == \
         (V1_CACHE_SCHEMA, record['id'], record['layout'], 2)
     assert list(identity['code']) == list(v1_files) == sorted(v1_files)
     assert identity['code'] == {module: sha(path) for module, path in v1_files.items()}
     assert identity['code']['eeglayoutlab.workflows.source_reception'] == _hash_text('reception workflow')
-    assert list(identity['digests']) == [BANK_POINTER, BANK, 'data/external/candidates.npz', 'data/external/report.json']
+    # The bank pointer and the three files it names are files of the base package; no row is left.
+    assert list(identity['data']) == ['base'] and identity['digests'] == {}
     assert first['v1']['key'] == request_key(requests['v1'], identity)
 
     # v2: the design identity of {} (with the design worker's closure as its own code), the code, the atlas files

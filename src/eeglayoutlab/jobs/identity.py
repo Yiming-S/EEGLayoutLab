@@ -69,7 +69,7 @@ from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_
 __all__ = [
     'ATLAS_FILE', 'ATLAS_DEFINITION_FILE', 'RADIUS_INPUTS', 'MANIFEST_ERROR', 'CodeRules', 'CODE_RULES', 'closure_files',
     'Rows', 'DataRules', 'DATA_RULES',
-    'code_digests', 'fixed_radius_inputs', 'radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
+    'code_digests', 'RadiusInputs', 'fixed_radius_inputs', 'radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
     'IdentityError', 'JSTypeError', 'DesignContext',
     'js_truthy', 'to_number', 'request_key', '_environment_rows', 'design_context', 'head_rows', 'head_table_row',
     'interpreter_rows',
@@ -79,9 +79,9 @@ __all__ = [
 # definition read, and the definition's own file.
 ATLAS_FILE = 'webapp/public/models/ernie/source-roi.json'
 ATLAS_DEFINITION_FILE = 'webapp/public/models/ernie/source-roi-definition.json'
-# The files of a radius identity that are not code: the search configuration and the two pointers.
-RADIUS_INPUTS = ('configs/single_head_optimization.json', 'results/v2/current_multiregion_bank.json',
-                 'results/v2/current_surface_admissibility.json')
+# The file of a radius identity that is neither code nor package data: the search configuration. (The two pointers
+# that sat beside it until phase 4, slice 9 are files of the base package, which the identity's ``data`` names.)
+RADIUS_INPUTS = ('configs/single_head_optimization.json',)
 # The second half is for a checkout: there the command reads and writes the checkout's own ``src``. An installed root
 # is repaired by installing again (its package directory holds no science, so the command would refuse to read it).
 MANIFEST_ERROR = ('科学代码清单缺失或无效，请重新安装；源码检出可在其根目录运行 '
@@ -125,12 +125,34 @@ def _raw_digests(root: str, paths: Any) -> dict[str, str]:
     return {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in paths}
 
 
-def fixed_radius_inputs(root: str) -> dict[str, str]:
+class RadiusInputs(dict):
+    """What every radius identity of a root has, whatever the request: the digests of its fixed input files, and
+    as ``data`` the data packages every search reads (``{'base': content_sha256}``; ``None`` under a rule that
+    names none)."""
+
+    data: Optional[dict[str, str]] = None
+
+
+def fixed_radius_inputs(root: str) -> RadiusInputs:
     """The digests of the files every radius identity of the root has among its ``inputs`` (``RADIUS_INPUTS``: the
-    search configuration and the two pointers; raw bytes, links followed, a missing file fails as in Node, which
-    hashed them among the code). They are the same for every request, so a listing reads them once for all its
-    records, as it reads the code."""
-    return _raw_digests(root, CODE_RULES.radius_fixed)
+    search configuration; raw bytes, links followed, a missing file fails as in Node, which hashed it among the
+    code), with the data packages every search reads as ``.data`` (``DataRules.radius``: the base package, whose
+    files the bank and admission pointers are and name). They are the same for every request, so a listing reads
+    them once for all its records, as it reads the code."""
+    fixed = RadiusInputs(_raw_digests(root, CODE_RULES.radius_fixed))
+    fixed.data = DATA_RULES.radius(root)
+    return fixed
+
+
+def radius_data(fixed: Any, *more: Optional[dict[str, str]]) -> Optional[dict[str, str]]:
+    """The ``data`` member of a radius identity: the packages of ``fixed`` (a ``RadiusInputs``; a plain dict, which
+    a caller with its own code identity gives, names none) and of ``more`` (the heads of a head or joint search),
+    sorted by name; ``None`` when no rule in force names a package."""
+    named = [data for data in (getattr(fixed, 'data', None), *more) if data is not None]
+    if not named:
+        return None
+    merged = {name: digest for data in named for name, digest in data.items()}
+    return {name: merged[name] for name in sorted(merged)}
 
 
 def radius_inputs(root: str, request: Any, fixed: Optional[dict[str, str]] = None) -> dict[str, str]:
@@ -233,6 +255,33 @@ class DataRules:
         digests = inputs.digest_all([_path(key) for name, _, key in rows.items if name is None])
         found.update(digests)
         return digests, {name: data[name] for name in sorted(data)}, found
+
+    def radius(self, root: str) -> Optional[dict[str, str]]:
+        """The data packages every radius search of ``root`` reads: ``{'base': content_sha256}``. The bank and
+        admission pointers are read, and each must be, and name, files of the package (``OUTSIDE`` otherwise): the
+        worker reads the bank, the candidates, the report and the mask through them. A pointer that is not there
+        fails as a missing file, as it did when it was hashed as an input."""
+        from ..data import catalog
+        from . import data_packages  # here: data_packages imports this module
+
+        pointer, admission = _read_json(root, _BANK_POINTER), _read_json(root, _ADMISSION_POINTER)
+        package = data_packages.from_root(root, catalog.BASE)
+        files = package.digests()
+        for path in (_BANK_POINTER, _member(pointer, 'path'), _member(pointer, 'candidates'),
+                     _member(pointer, 'report'), _ADMISSION_POINTER, _member(admission, 'path')):
+            if not isinstance(path, str) or path not in files:
+                raise data_packages.DataPackageError(data_packages.OUTSIDE.format(catalog.BASE, _js_string(path)),
+                                                     catalog.BASE)
+        return {catalog.BASE: package.content_sha256}
+
+    def file_digest(self, inputs: Any, path: Any) -> Any:
+        """The digest of the file ``path`` of the base package of ``inputs.root``, for the check of a radius
+        result's recorded inputs (``InputIntegrity.verify``): what the package has for it, or ``None`` when the
+        package holds no such file (the check then fails, as it does for other bytes)."""
+        from ..data import catalog
+        from . import data_packages  # here: data_packages imports this module
+
+        return data_packages.from_root(inputs.root, catalog.BASE).digests().get(path) if isinstance(path, str) else None
 
 
 DATA_RULES = DataRules()

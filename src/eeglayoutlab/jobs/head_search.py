@@ -32,8 +32,9 @@ from typing import Any, Optional
 from ..schemas import jsjson
 from ..schemas.radius_search import HEAD_DATA_PRIOR, MASK_CODES, MODES
 from . import launch
-from .identity import (IdentityError, _member, _path, _same, code_digests, head_rows, head_table_row,
-                       interpreter_rows, js_truthy, radius_inputs)
+from . import identity as identity_rules
+from .identity import (IdentityError, Rows, _js_string, _member, _same, code_digests, fixed_radius_inputs, head_rows,
+                       head_table_row, interpreter_rows, js_truthy, radius_data, radius_inputs)
 
 __all__ = ['SCHEMA', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'SITES', 'REFUSAL_CODES', 'NOT_PRECOMPUTED',
            'TABLE_MISMATCH', 'head_search_identity', 'shared_search_identity', 'refusal_message', 'is_head_search',
@@ -76,6 +77,31 @@ def _with_worker(root: str, code: dict, worker: str, inputs: Any) -> dict[str, s
     return dict(sorted({**code, **code_digests(root, worker, inputs=inputs)}.items()))
 
 
+def _head_digests(root: str, inputs: Any, head_id: Any, rows: list, prefix: str, personal: Any,
+                  more: Any) -> tuple[dict[str, str], Optional[dict[str, str]], dict]:
+    """``(digests, data, found)`` of a head's rows (``identity.head_rows``) and the rows ``more`` that are not
+    package data, by the data rule in force (``identity.DATA_RULES.digests``): under the service's own the head is
+    the package ``head-<id>`` of ``data``, a personal head read from its folder, and ``digests`` holds ``more``
+    alone. A head whose files are not all there is refused with the messages of before: ``NOT_READY`` for a
+    personal head, ``NOT_PRECOMPUTED`` for a head of the root."""
+    from ..data import catalog
+    from .data_packages import DataPackageError
+    from .personal_heads import NOT_READY
+
+    table = Rows()
+    table.package(catalog.head_name(_js_string(head_id)), *rows, prefix=prefix,
+                  directory=personal.directory(head_id) if prefix else None)
+    table.plain(*more)
+    try:
+        return identity_rules.DATA_RULES.digests(root, inputs, table)
+    except FileNotFoundError:
+        raise IdentityError(NOT_READY if prefix else NOT_PRECOMPUTED) from None
+    except DataPackageError as error:
+        if error.missing:
+            raise IdentityError(NOT_READY if prefix else NOT_PRECOMPUTED) from None
+        raise
+
+
 def head_search_identity(root: str, request: Any, code: dict, inputs: Any, native_python: Optional[str],
                          personal: Any = None, runtime: Any = None, *,
                          fixed: Optional[dict[str, str]] = None) -> dict:
@@ -89,19 +115,18 @@ def head_search_identity(root: str, request: Any, code: dict, inputs: Any, nativ
         raise IdentityError(NOT_PRECOMPUTED)
     if js_truthy(_member(request, 'data_prior')):
         raise IdentityError(HEAD_DATA_PRIOR)
-    rows, head_table, prefix = head_rows(root, _member(request, 'head_id'), personal)
-    rows += interpreter_rows(root, native_python)
-    try:
-        digests = inputs.digest_all([_path(path) for path in rows])
-    except FileNotFoundError:
-        if prefix:
-            from .personal_heads import NOT_READY
-            raise IdentityError(NOT_READY) from None
-        raise IdentityError(NOT_PRECOMPUTED) from None
-    if not _same(digests[head_table_row(head_table, prefix)], _member(head_table, 'manifest_sha256')):
+    head_id = _member(request, 'head_id')
+    rows, head_table, prefix = head_rows(root, head_id, personal)
+    digests, data, found = _head_digests(root, inputs, head_id, rows, prefix, personal,
+                                         interpreter_rows(root, native_python))
+    if not _same(found[head_table_row(head_table, prefix)], _member(head_table, 'manifest_sha256')):
         raise IdentityError(TABLE_MISMATCH)
+    if fixed is None:
+        fixed = fixed_radius_inputs(root)
     fixed_inputs = radius_inputs(root, request, fixed)
+    data = radius_data(fixed, data)
     identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, HEAD_WORKER, inputs),
+                                **({'data': data} if data is not None else {}),
                                 **({'inputs': fixed_inputs} if fixed_inputs else {}), 'threads': _RADIUS_THREADS,
                                 'head': {'schema': SCHEMA, 'digests': digests}}
     if js_truthy(runtime):
@@ -116,19 +141,20 @@ def shared_search_identity(root: str, request: dict, code: dict, inputs: Any, na
     from .personal_heads import NOT_READY
 
     digests = inputs.digest_all(interpreter_rows(root, native_python))
-    personal_input = False
+    heads: list[Optional[dict[str, str]]] = []
     for head_id in request['design_head_ids']:
         rows, table, prefix = head_rows(root, head_id, personal)
-        try:
-            head_digests = inputs.digest_all(rows)
-        except FileNotFoundError:
-            raise IdentityError(NOT_READY if prefix else NOT_PRECOMPUTED) from None
-        if not _same(head_digests[head_table_row(table, prefix)], _member(table, 'manifest_sha256')):
+        head_digests, data, found = _head_digests(root, inputs, head_id, rows, prefix, personal, ())
+        if not _same(found[head_table_row(table, prefix)], _member(table, 'manifest_sha256')):
             raise IdentityError(TABLE_MISMATCH)
         digests.update(head_digests)
-        personal_input = personal_input or bool(prefix)
+        heads.append(data)
+    if fixed is None:
+        fixed = fixed_radius_inputs(root)
     fixed_inputs = radius_inputs(root, request, fixed)
+    data = radius_data(fixed, *heads)
     identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, SHARED_WORKER, inputs),
+                                **({'data': data} if data is not None else {}),
                                 **({'inputs': fixed_inputs} if fixed_inputs else {}), 'threads': _RADIUS_THREADS,
                                 'shared_heads': {'schema': SHARED_SCHEMA, 'digests': digests}}
     if js_truthy(runtime):

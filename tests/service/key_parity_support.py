@@ -736,6 +736,12 @@ class NodeDataRules(identity_module.DataRules):
         digests = inputs.digest_all([identity_module._path(key) for key in rows.keys()])
         return digests, None, digests
 
+    def radius(self, root: str) -> None:
+        return None
+
+    def file_digest(self, inputs: Any, path: Any) -> Any:
+        return inputs.digest(path)
+
 
 def node_rules_in_force() -> bool:
     """Whether ``frozen_node_rules`` is in force now (a root is then built as the recorded comparisons have it)."""

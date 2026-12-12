@@ -284,11 +284,14 @@ def test_a_get_follows_every_change_as_a_full_refresh(tmp_path):
             target.chmod(0o644)
     same_answers(root, libraries, [compatible, keys['design']['default']], listing=False)
 
-    # A forward input changes (each compatible record fails its input check), then a code file (no key is current).
+    # A forward input changes: it is a file of the base package, which every key names since phase 4, slice 9, so
+    # no key is current (before, the keys stood and each compatible record failed its input check; that check is
+    # test_radius_fallback.py's). Then a code file (no key is current).
     report = root / 'data/external/report.json'
     original = report.read_bytes()
     report.write_bytes(original + b' ')
-    assert INPUT_WARNING in jsjson.parse(outcome(libraries[1].list)[1])['warnings']
+    assert INPUT_WARNING not in jsjson.parse(outcome(libraries[1].list)[1])['warnings']
+    assert radius.identity_for(NEW_REQUEST)[1] != new
     same_answers(root, libraries, ids, listing=False)
     report.write_bytes(original)
     write(root, 'src/compact_eeg/added.py', 'added')

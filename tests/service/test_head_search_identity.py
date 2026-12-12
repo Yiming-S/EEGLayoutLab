@@ -208,13 +208,19 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     identity, key = head_cache(root, workspace).identity_for(request)
     head = 'results/v2/heads/ixi002'
     table = f'{head}/table/' + 'h' * 64
-    assert list(identity) == ['version', 'code', 'inputs', 'threads', 'head', 'runtime']
+    assert list(identity) == ['version', 'code', 'data', 'inputs', 'threads', 'head', 'runtime']
     assert identity['version'] == 'local-radius-queue/1' and identity['threads'] == 2
     # The head worker's interpreter, on every platform (batch 3): NATIVE cannot run, so {'python': None}.
     assert identity['runtime'] == runtime_identity(NATIVE) == {'python': None}
     assert identity['head']['schema'] == 'head-radius-search/1'
-    assert list(identity['head']['digests']) == [*(f'{head}/{name}' for name in HEAD_FILES), f'{table}/manifest.json',
-                                                 f'{table}/index.npz', f'{table}/rows.npy']
+    # The head is a package of ``data`` beside the base package (phase 4, slice 9): the content digest of its nine
+    # files, which were the rows of ``head.digests`` before; NATIVE has no runtime rows, so no row is left there.
+    files = [*(f'{head}/{name}' for name in HEAD_FILES), f'{table}/manifest.json', f'{table}/index.npz',
+             f'{table}/rows.npy']
+    lines = sorted(f'{_sha(Path(root) / path)} {(Path(root) / path).stat().st_size} {path}\n' for path in files)
+    assert list(identity['data']) == ['base', 'head-ixi002'] and identity['head']['digests'] == {}
+    assert identity['data']['head-ixi002'] == hashlib.sha256(''.join(lines).encode('utf-8')).hexdigest()
+    assert identity['data']['base'] == head_cache(root, workspace).identity_for(K8)[0]['data']['base']
     # The code: the radius code identity (the radius worker's closure) merged with the head worker's closure, by
     # module name and sorted by it. A head search keeps the radius code whole, the radius worker's entry too.
     code = code_identity(root)
@@ -232,7 +238,7 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     # The worker of an evaluation on a personal head is in no search's closure; no file path is a name.
     assert 'eeglayoutlab.workers.personal_head_evaluation' not in identity['code']
     assert not any('/' in name or name.endswith('.py') for name in identity['code'])
-    # The inputs are the radius identity's: the search configuration and the two pointers, which are not code.
+    # The inputs are the radius identity's: the search configuration, which is neither code nor package data.
     assert list(identity['inputs']) == list(RADIUS_INPUTS)
     assert identity['inputs'] == {path: _sha(Path(root) / path) for path in RADIUS_INPUTS}
     assert identity['inputs'] == RadiusCache(root, 'python3').identity_for(K8)[0]['inputs']
@@ -346,8 +352,13 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     root, workspace = head_search_root(tmp_path)
     request = {**K8, 'head_id': PERSONAL}
     identity, key = head_cache(root, workspace).identity_for(request)
-    prefix = f'workspace:heads/{PERSONAL}/results/v2/heads/{PERSONAL}/'
-    assert identity['head']['digests'] and all(row.startswith(prefix) for row in identity['head']['digests'])
+    # The head is the package ``head-personal-<id>`` of ``data``, read from its folder; no row and no name tells
+    # where the workspace is (before slice 9 its files were ``workspace:heads/<id>/...`` rows).
+    assert list(identity['data']) == ['base', f'head-{PERSONAL}'] and identity['head']['digests'] == {}
+    r_head = head_cache(root, workspace).identity_for({**K8, 'head_id': 'ixi002'})[0]
+    assert identity['data'][f'head-{PERSONAL}'] != r_head['data']['head-ixi002']
+    assert identity['data']['base'] == r_head['data']['base']
+    assert 'workspace:' not in jsjson.stringify(identity)
     # The code is the one of a search on an R head: the head worker's closure holds ``personal_head`` (which resolves
     # the head's folder) for every head, and no file is added for a personal one. The design worker of a personal
     # head is not hashed.
@@ -356,7 +367,7 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     assert identity['code']['eeglayoutlab.workflows.personal_head'] == _sha(
         Path(root) / 'src/eeglayoutlab/workflows/personal_head.py')
     assert 'eeglayoutlab.workers.personal_head_evaluation' not in identity['code']
-    assert list(identity) == ['version', 'code', 'inputs', 'threads', 'head', 'runtime']
+    assert list(identity) == ['version', 'code', 'data', 'inputs', 'threads', 'head', 'runtime']
     assert identity['runtime'] == runtime_identity(NATIVE)
     text = jsjson.stringify(identity)
     assert not any(path in text for path in _absolute_paths(root, workspace))

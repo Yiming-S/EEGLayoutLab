@@ -302,7 +302,7 @@ def test_a_search_names_its_code_by_module_under_the_services_own_rules(
     record = jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))
     identity = record['identity']
     files = worker_files.closure_paths('run_local_radius_compute')
-    assert list(identity)[:4] == ['version', 'code', 'inputs', 'threads']
+    assert list(identity)[:5] == ['version', 'code', 'data', 'inputs', 'threads'] and list(identity['data']) == ['base']
     assert list(identity['code']) == list(files) and len(files) > 30
     assert identity['code'] == {module: digest(path) for module, path in files.items()}
     assert identity['inputs'] == {path: digest(path) for path in RADIUS_INPUTS}

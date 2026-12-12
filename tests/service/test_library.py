@@ -285,7 +285,7 @@ def test_a_root_without_the_radius_code_fails_the_listing(tmp_path):
     assert 'eeglayoutlab.workflows.electrode_editor' in others
     for path in others.values():
         (root / path).unlink()
-    assert RADIUS_INPUTS == ('configs/single_head_optimization.json', BANK_POINTER, ADMISSION_POINTER)
+    assert RADIUS_INPUTS == ('configs/single_head_optimization.json',)  # the pointers are files of ``base``
     assert (root / RADIUS_INPUTS[0]).is_file() and not (root / BANK_POINTER).exists()
     # No pointer yet: the code identity does not read them, the listing and an identity do.
     assert list(library.radius.get_identity()) == list(files)

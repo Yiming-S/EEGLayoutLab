@@ -123,9 +123,10 @@ async def test_a_joint_radius_job_keys_every_head_and_rejects_a_subthreshold_spa
     assert child.executable == NATIVE and joint.serve is False
     assert child.args == worker_files.command(root, SHARED_WORKER_SCRIPT, '--head-root', f'{PERSONAL}={folder}')
     assert jsjson.parse(child.inputs[0].decode()) == request
-    digests = joint.identity['shared_heads']['digests']
-    assert any(key.startswith('results/v2/heads/ixi002/') for key in digests)
-    assert any(key.startswith(f'workspace:heads/{PERSONAL}/') for key in digests)
+    # Every head of the cohort is a package of ``data``, the personal one from its folder; no row is left. (These
+    # jobs are given their code identity, which stands for the fixed inputs and the base package: no ``base``.)
+    assert list(joint.identity['data']) == ['head-ixi002', f'head-{PERSONAL}']
+    assert joint.identity['shared_heads']['digests'] == {}
     assert joint.key != jobs.identity_for({**request, 'min_spacing_mm': 3.86})[1]
     # The code of a joint search is the joint worker's closure: the head search's modules without the head worker's
     # entry, with the joint search's module and entry.
@@ -270,7 +271,7 @@ async def test_a_personal_job_names_the_workspace_only_as_workspace(tmp_path):
     assert job.status == 'failed' and 'workspace:heads' in text
     assert not any(base in text for base in bases)
     request = (Path(job.batch) / 'request.json').read_text(encoding='utf-8')
-    assert not any(base in request for base in bases) and f'workspace:heads/{PERSONAL}/' in request
+    assert not any(base in request for base in bases) and f'"head-{PERSONAL}"' in request
 
 
 CHANGED = '计算结果校验失败：任务排队后科学代码已变化'

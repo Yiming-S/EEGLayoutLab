@@ -184,9 +184,8 @@ def test_the_service_names_the_modules_files_where_it_starts_a_worker_and_keeps_
         'atlas': (identity.ATLAS_FILE, identity.ATLAS_DEFINITION_FILE)}
     named_files = {*identity.RADIUS_INPUTS, identity.ATLAS_FILE, identity.ATLAS_DEFINITION_FILE}
     assert all(path.endswith('.json') and not path.startswith(('src/', 'scripts/')) for path in named_files)
-    assert identity.RADIUS_INPUTS == (
-        'configs/single_head_optimization.json', 'results/v2/current_multiregion_bank.json',
-        'results/v2/current_surface_admissibility.json')
+    # The search configuration alone: the two pointers beside it are files of the base package since slice 9.
+    assert identity.RADIUS_INPUTS == ('configs/single_head_optimization.json',)
     # Nor does the science package: its workers read the same manifest (``eeglayoutlab.adapters.code_identity``).
     for relative, names in REMOVED_SCIENCE_LISTS.items():
         tree = ast.parse((ROOT / 'src/eeglayoutlab' / relative).read_text(encoding='utf-8'))

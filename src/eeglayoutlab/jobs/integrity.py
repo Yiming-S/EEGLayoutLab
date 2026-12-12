@@ -10,6 +10,7 @@ from typing import Any, Iterable, Optional
 
 from ..schemas import jsjson
 from . import nodefs, nodepath
+from . import identity as identity_rules
 from .identity import UNDEFINED, IdentityError, JSTypeError, _js_string, _member, _path, _same, js_truthy
 
 __all__ = ['InputIntegrity', 'BANK_POINTER', 'ADMISSION_POINTER', 'ENVIRONMENT_PREFIX', 'WORKSPACE_PREFIX',
@@ -159,7 +160,10 @@ class InputIntegrity:
         (the bank pointer, bank, candidates, report and, for ``strict-radius-local/3`` results and the versions in
         ``MASK_CHECKED_VERSIONS``, the surface mask the admission pointer names) still have the digests the result
         recorded. Raises ``IdentityError`` with Node's message; the checks and digests run one after another in Node's
-        order, so the first failure is Node's."""
+        order, so the first failure is Node's. Since phase 4, slice 9 the digests are those of the base package's
+        files (``identity.DATA_RULES.file_digest``), which the key of a search names; a recorded path that is no
+        file of the package fails the check, and a package that cannot be identified is refused as such."""
+        rules = identity_rules.DATA_RULES  # read now: the comparisons with the Node host replace it
         pointer = self._read_json(BANK_POINTER)
         if (not js_truthy(provenance)
                 or not _same(_member(provenance, 'bank_path'), _member(pointer, 'path'))
@@ -186,5 +190,5 @@ class InputIntegrity:
             entries.append((_member(admission, 'path'), _member(admission, 'sha256')))
         for path, expected in entries:
             # RegExp.prototype.test converts its argument to a string; the comparison with the digest is strict.
-            if not _SHA256.fullmatch(_js_string(expected)) or not _same(self.digest(_path(path)), expected):
+            if not _SHA256.fullmatch(_js_string(expected)) or not _same(rules.file_digest(self, _path(path)), expected):
                 raise IdentityError('本地前向数据发生变化，不能使用旧缓存；请核对模型文件')

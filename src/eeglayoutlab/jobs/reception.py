@@ -509,18 +509,25 @@ class ReceptionJobs:
     def _v1_identity(self, request: Any, record: Any) -> dict:
         pointer = _read_json(self.root, BANK_POINTER)
         rules = identity_rules.CODE_RULES  # read now: the comparisons with the Node host replace it
-        paths = [*rules.reception_workflow, BANK_POINTER, _member(pointer, 'path'), _member(pointer, 'candidates'),
-                 _member(pointer, 'report'), *rules.reception_code]
-        digests = self.inputs.digest_all([_path(path) for path in paths])
-        if not _same(digests[_member(pointer, 'path')], _member(pointer, 'sha256')):
+        # The bank pointer and the three files it names are files of the base package, which ``data`` names (the
+        # Node host hashed them as rows); what stays in ``digests`` is what is not package data, which is nothing.
+        from ..data import catalog
+        paths = identity_rules.Rows()
+        paths.plain(*rules.reception_workflow)
+        paths.package(catalog.BASE, BANK_POINTER, _member(pointer, 'path'), _member(pointer, 'candidates'),
+                      _member(pointer, 'report'))
+        paths.plain(*rules.reception_code)
+        digests, data, found = identity_rules.DATA_RULES.digests(self.root, self.inputs, paths)
+        if not _same(found[_member(pointer, 'path')], _member(pointer, 'sha256')):
             raise ReceptionError(BANK_MISMATCH)
         report = _read_json(self.root, _member(pointer, 'report'))
-        if not _same(_member(report, 'candidate_sha256'), digests[_member(pointer, 'candidates')]):
+        if not _same(_member(report, 'candidate_sha256'), found[_member(pointer, 'candidates')]):
             raise ReceptionError(CANDIDATE_MISMATCH)
         # The code: the closure of v1's worker (the Node host named its files among the digests instead).
         code = rules.closure(self.root, self.inputs, 'run_source_reception')
         identity = _defined(('version', V1_CACHE_SCHEMA), ('record_id', _member(record, 'id')),
                             ('layout', _member(record, 'layout')), *([('code', code)] if code is not None else []),
+                            *([('data', data)] if data is not None else []),
                             ('digests', digests), ('threads', 2))
         return {'record': record, 'identity': identity, 'key': request_key(request, identity)}
 

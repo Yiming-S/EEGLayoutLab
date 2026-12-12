@@ -276,3 +276,94 @@ def test_under_the_node_hosts_rule_every_file_is_a_row_and_no_identity_has_data(
     rows = list(identity['digests'])
     assert {BANK_POINTER, BANK, 'data/candidates.npz', ADMISSION_POINTER, TABLE_POINTER, f'{TABLE_DIR}/rows.npy'} <= set(rows)
     assert rows.index(BANK_POINTER) < rows.index(CONFIG) < rows.index('data/head.msh')
+
+
+# --- The radius searches and signal simulation's version 1 (step 3) -----------------------------------------------
+
+def radius_root(tmp_path: Path) -> tuple[Path, dict]:
+    """A root with the code of a radius search and its forward inputs (``library_support``); the provenance a
+    result of that root records."""
+    from .library_support import code_tree, forward_inputs
+
+    root = tmp_path / 'root'
+    root.mkdir(parents=True)
+    code_tree(root)
+    return root, forward_inputs(root)
+
+
+RADIUS_BASE = [BANK_POINTER, BANK, f'{D}/candidates.npz', f'{D}/report.json', ADMISSION_POINTER, f'{D}/admission.npz']
+RADIUS_REQUEST = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR']}
+
+
+def test_a_radius_search_names_the_base_package_and_its_pointers_are_no_rows(tmp_path):
+    from eeglayoutlab.jobs.identity import RADIUS_INPUTS, fixed_radius_inputs
+    from eeglayoutlab.jobs.radius import RadiusCache
+
+    root, _ = radius_root(tmp_path)
+    cache = RadiusCache(str(root), 'python3', get_runtime=lambda: None)
+    identity, key = cache.identity_for(RADIUS_REQUEST)
+    assert list(identity) == ['version', 'code', 'data', 'inputs', 'threads']
+    assert identity['data'] == {'base': content(root, RADIUS_BASE)}
+    assert list(identity['inputs']) == list(RADIUS_INPUTS) == ['configs/single_head_optimization.json']
+    # What a listing reads once for all its records carries the package with the fixed input.
+    fixed = fixed_radius_inputs(str(root))
+    assert dict(fixed) == identity['inputs'] and fixed.data == identity['data']
+    assert cache.identity_for(RADIUS_REQUEST, fixed=fixed) == (identity, key)
+    # One byte of any file of the package is another key: the pointers, the files they name, and a file no
+    # pointer names once the list has it. (The bank and the mask have no check here: the worker makes it.)
+    for path in RADIUS_BASE:
+        original = (root / path).read_bytes()
+        (root / path).write_bytes(original + b' ')
+        assert cache.identity_for(RADIUS_REQUEST)[1] != key, path
+        (root / path).write_bytes(original)
+        assert cache.identity_for(RADIUS_REQUEST)[1] == key, path
+    write(root, f'{D}/notes.txt', 'notes')
+    assert cache.identity_for(RADIUS_REQUEST)[1] == key
+    list_base(root, [*RADIUS_BASE, f'{D}/notes.txt'])
+    assert cache.identity_for(RADIUS_REQUEST)[1] != key
+    list_base(root, RADIUS_BASE)
+    # A pointer that names a file the package does not hold is refused, for the bank and for the mask.
+    for pointer_path, member in ((BANK_POINTER, 'candidates'), (ADMISSION_POINTER, 'path')):
+        original = (root / pointer_path).read_text(encoding='utf-8')
+        write(root, f'{D}/elsewhere.npz', 'elsewhere')
+        write(root, pointer_path, jsjson.stringify({**jsjson.parse(original), member: f'{D}/elsewhere.npz'}))
+        with pytest.raises(dp.DataPackageError) as refused:
+            cache.identity_for(RADIUS_REQUEST)
+        assert str(refused.value) == dp.OUTSIDE.format('base', f'{D}/elsewhere.npz')
+        write(root, pointer_path, original)
+    assert cache.identity_for(RADIUS_REQUEST) == (identity, key)
+    # A pointer that is not there fails as a missing file, as it did when it was an input.
+    (root / ADMISSION_POINTER).rename(root / 'moved.json')
+    with pytest.raises(FileNotFoundError):
+        cache.identity_for(RADIUS_REQUEST)
+
+
+def test_the_check_of_a_results_inputs_reads_the_digests_of_the_package(tmp_path):
+    from eeglayoutlab.jobs import nodefs
+
+    root, provenance = radius_root(tmp_path)
+    inputs = InputIntegrity(str(root))
+    inputs.verify(provenance)
+    # No file is hashed by the check itself: the digests are the package's.
+    assert inputs._memo == {}
+    # A recorded digest that is not the package's, and a recorded path that is no file of the package.
+    with pytest.raises(IdentityError, match='^本地前向数据发生变化'):
+        inputs.verify({**provenance, 'bank_report_sha256': '0' * 64})
+    report = root / f'{D}/report.json'
+    original = report.read_bytes()
+    report.write_bytes(original + b' ')
+    with pytest.raises(IdentityError, match='^本地前向数据发生变化'):
+        inputs.verify(provenance)
+    report.write_bytes(original)
+    inputs.verify(provenance)
+    # A package without the report on its list.
+    write(root, BUNDLE_LIST, jsjson.stringify({'schema_version': 'eeglayoutlab-data-bundle/1', 'files': [
+        {'path': path} for path in RADIUS_BASE if path != f'{D}/report.json']}))
+    with pytest.raises(IdentityError, match='^本地前向数据发生变化'):
+        inputs.verify(provenance)
+    # Under the Node host's rule the check hashes each file, as before.
+    with frozen_node_rules():
+        other, node_provenance = radius_root(tmp_path / 'node')
+        node_inputs = InputIntegrity(str(other))
+        node_inputs.verify(node_provenance)
+        assert len(node_inputs._memo) >= 4 and nodefs.realpath(str(other / 'data/report.json')) in node_inputs._memo

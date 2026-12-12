@@ -289,12 +289,15 @@ def test_code_identity_follows_links_and_fails_like_a_missing_input(tmp_path):
 def test_radius_identity_has_the_inputs_and_adds_the_atlas_and_the_runtime_only_when_present(tmp_path):
     root = _code_root(tmp_path)
     code = {'eeglayoutlab.a': sha('a.py')}
-    inputs = {'configs/single_head_optimization.json': sha('{}'),
-              BANK_POINTER: hashlib.sha256((root / BANK_POINTER).read_bytes()).hexdigest(),
-              ADMISSION_POINTER: hashlib.sha256((root / ADMISSION_POINTER).read_bytes()).hexdigest()}
+    # The search configuration is the one fixed input; the two pointers are files of the base package, which
+    # ``data`` names by its content (phase 4, slice 9).
+    from eeglayoutlab.jobs import data_packages
+    inputs = {'configs/single_head_optimization.json': sha('{}')}
+    data = {'base': data_packages.from_root(root, 'base').content_sha256}
+    assert {BANK_POINTER, ADMISSION_POINTER} <= set(data_packages.from_root(root, 'base').digests())
     plain = radius_identity(str(root), REQUEST, code, None)
     assert jsjson.stringify(plain) == jsjson.stringify(
-        {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'inputs': inputs, 'threads': 2})
+        {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'data': data, 'inputs': inputs, 'threads': 2})
     prior = radius_identity(str(root), {**REQUEST, 'data_prior': PRIOR}, code, {'python': 'x'})
     # A data prior adds the atlas it weighs regions by to the inputs; its code is in the worker's closure already.
     assert prior['code'] == code and list(prior['inputs']) == [*inputs, ATLAS_FILE]
@@ -308,7 +311,8 @@ def test_radius_identity_has_the_inputs_and_adds_the_atlas_and_the_runtime_only_
     # With the root's own code identity the inputs are in the key: one byte of one is another key.
     own = RadiusCache(str(root), 'python3', get_runtime=lambda: None)
     first = own.identity_for(REQUEST)
-    assert list(first[0]) == ['version', 'code', 'inputs', 'threads'] and first[0]['inputs'] == inputs
+    assert list(first[0]) == ['version', 'code', 'data', 'inputs', 'threads'] and first[0]['inputs'] == inputs
+    assert first[0]['data'] == data
     (root / 'configs/single_head_optimization.json').write_text('{ }', encoding='utf-8')
     assert own.identity_for(REQUEST)[1] != first[1]
 

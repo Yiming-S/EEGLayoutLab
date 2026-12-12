@@ -449,7 +449,7 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     assert _top_level(worker_files.closure_paths()) == {}
     assert list(node) == [*NODE_RADIUS_CODE_FILES, unlisted[0]]
     assert NODE_RADIUS_CODE_FILES[0] == NODE_WORKERS[worker] and _module_of(NODE_RADIUS_CODE_FILES[0]) == entry[-1]
-    assert NODE_RADIUS_CODE_FILES[1:] == py_identity.RADIUS_INPUTS
+    assert NODE_RADIUS_CODE_FILES[1:2] == py_identity.RADIUS_INPUTS  # the two pointers after it: files of ``base``
     assert not {*files.values(), *unlisted[1:]} & set(node)
     (tmp_path / files['eeglayoutlab.core.geometry.surface']).unlink()
     with pytest.raises(OSError) as missing:
@@ -581,12 +581,13 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
 
     # --- The radius identity. Python's: the closure as ``code``, the three files that are no code as ``inputs``.
     identity, node_identity = python['radius'][0], node['radius'][0]
-    assert list(identity) == ['version', 'code', 'inputs', 'threads', 'runtime']
+    assert list(identity) == ['version', 'code', 'data', 'inputs', 'threads', 'runtime']
+    assert list(identity['data']) == ['base']  # the two pointers of Node's list are files of it
     assert [member for member in node_identity if member != 'runtime'] == ['version', 'code', 'threads']
     assert list(identity['code']) == list(radius_files) == sorted(radius_files)
     assert identity['code'] == {module: digest((Path(root) / path).read_text(encoding='utf-8'))
                                 for module, path in radius_files.items()}
-    assert list(identity['inputs']) == list(RADIUS_INPUTS) == list(NODE_RADIUS_CODE_FILES[1:])
+    assert list(identity['inputs']) == list(RADIUS_INPUTS) == list(NODE_RADIUS_CODE_FILES[1:2])
     with frozen_node_rules():  # Node's own list of code files, the worker a script
         node_code = node_code_identity(root)
     # Node's: its script, the three files, then every top-level .py, decoys included.

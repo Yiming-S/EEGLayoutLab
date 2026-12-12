@@ -233,8 +233,12 @@ def radius_identity(root: str, request: Any, code: dict, runtime: Any,
     the prior's atlas (``identity.radius_inputs``), so the keys of other requests do not depend on it; ``runtime``
     only when it is truthy. ``inputs`` is left out when it is empty, which it is only for a caller that gives its
     own code identity and no fixed files (``RadiusCache`` with ``get_identity``)."""
+    if fixed is None:
+        fixed = identity_rules.fixed_radius_inputs(root)
     inputs = identity_rules.radius_inputs(root, request, fixed)
+    data = identity_rules.radius_data(fixed)
     identity: dict[str, Any] = {'version': RADIUS_IDENTITY_VERSION, 'code': code,
+                                **({'data': data} if data is not None else {}),
                                 **({'inputs': inputs} if inputs else {}), 'threads': RADIUS_THREADS}
     if js_truthy(runtime):
         identity['runtime'] = runtime
