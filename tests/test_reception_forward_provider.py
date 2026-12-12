@@ -100,6 +100,11 @@ def frozen(tmp_path, monkeypatch):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(("runtime fixture " + name).encode())
     monkeypatch.setattr(provider, "_native_runtime_locations", lambda: locations)
+    # The runtime a native field's key names (phase 4, slice 10): the platform and the distributions by version and
+    # build. A test changes ``frozen["runtime"]`` where it changed a file of the fixture's prefix before.
+    runtime = {"platform": "fixture-64", "distributions": {name: "1.0 fixture_0" for name in (
+        "python", "numpy", "scipy", "simnibs", "cortech", "mumps-seq", "libopenblas", "llvm-openmp")}}
+    monkeypatch.setattr(provider, "_runtime_member", lambda: json.loads(json.dumps(runtime)))
     record = {"id": "a" * 64, "status": "completed", "dataset_id": "cache",
         "layout": {"xyzMm": xyz[:64].tolist(), "referenceXyzMm": ref.tolist(), "regionIndices": [0] * 32 + [1] * 32}}
     return {"root": tmp_path, "record": record, "xyz": xyz, "ref": ref, "hc": hc, "hb": hb,
@@ -108,7 +113,7 @@ def frozen(tmp_path, monkeypatch):
         "manifest_path": manifest_path, "bank_sha": bank_sha,
         "head_paths": head_paths, "geometry_path": geometry_path,
         "admission_path": admission_path, "admission_pointer": admission_pointer,
-        "runtime_files": runtime_files, "runtime_locations": locations}
+        "runtime_files": runtime_files, "runtime_locations": locations, "runtime": runtime}
 
 
 def completed_design(frozen):
@@ -273,17 +278,28 @@ def test_global_native_lock_does_not_start_competing_solve(frozen, monkeypatch):
             provider.load_reception_forward(frozen["root"], record, allow_native=True)
 
 
-@pytest.mark.parametrize("dependency", ["python", "conda", "numpy_metadata", "scipy_metadata",
-    "simnibs_metadata", "cortech_metadata", "simulation/fem.py", "mesh_tools/mesh_io.py", "compiled", "solver"])
-def test_runtime_byte_changes_cannot_hit_old_native_cache(frozen, monkeypatch, dependency):
+@pytest.mark.parametrize("dependency", ["python", "numpy", "scipy", "simnibs", "cortech", "mumps-seq", "libopenblas",
+    "llvm-openmp", "platform", "removed", "added"])
+def test_a_changed_runtime_cannot_hit_old_native_cache(frozen, monkeypatch, dependency):
+    """Another version or build of a named distribution, another platform, a distribution gone or new: another key
+    (design 0003, option 3b). The bytes of a file under an unchanged version and build are not in the key."""
     record = completed_design(frozen)
     calls, native = fake_native(frozen)
     monkeypatch.setattr(provider, "_run_native", native)
     _, first = provider.load_reception_forward(frozen["root"], record, allow_native=True)
     index = frozen["root"] / first["forward_cache_path"]
     old_index = index.read_bytes()
-    path = frozen["runtime_files"][dependency]
-    path.write_bytes(path.read_bytes() + b"changed numerical dependency")
+    for path in frozen["runtime_files"].values():  # bytes alone: the same runtime, the cache is read
+        path.write_bytes(path.read_bytes() + b"changed bytes under the same version and build")
+    provider.load_reception_forward(frozen["root"], record)
+    if dependency == "platform":
+        frozen["runtime"]["platform"] = "other-64"
+    elif dependency == "removed":
+        del frozen["runtime"]["distributions"]["simnibs"]
+    elif dependency == "added":
+        frozen["runtime"]["distributions"]["mkl"] = "2025.0 h1_0"
+    else:
+        frozen["runtime"]["distributions"][dependency] = "1.0 fixture_1"  # another build of the same version
     with pytest.raises(provider.ForwardComputationRequired):
         provider.load_reception_forward(frozen["root"], record)
     assert len(calls) == 1
@@ -344,7 +360,7 @@ def test_dependency_change_during_solve_cannot_create_qualified_cache(frozen, mo
     def changing_native(*args):
         result = native(*args)
         if change == "runtime":
-            frozen["runtime_files"]["conda"].write_bytes(b"changed runtime during solve")
+            frozen["runtime"]["distributions"]["numpy"] = "2.0 changed_during_solve"
         else:
             pointer = json.loads(frozen["admission_pointer"].read_text())
             pointer["schema_version"] += "/changed"
@@ -361,7 +377,7 @@ def test_dependency_change_during_solve_cannot_create_qualified_cache(frozen, mo
 def test_historical_exact_bank_and_catalog_do_not_requalify_current_admission(frozen, monkeypatch):
     frozen["admission_pointer"].write_bytes(b"no current admission")
     frozen["head_paths"]["mesh"].write_bytes(b"different current head")
-    monkeypatch.setattr(provider, "_native_runtime_locations", lambda: pytest.fail("historical path inspected native runtime"))
+    monkeypatch.setattr(provider, "_runtime_member", lambda: pytest.fail("historical path inspected native runtime"))
     catalog, _ = provider.load_frozen_source_catalog(frozen["root"])
     data, provenance = provider.load_reception_forward(frozen["root"], frozen["record"], allow_native=True)
     assert provenance["forward_mode"] == "exact_bank"
@@ -371,9 +387,11 @@ def test_historical_exact_bank_and_catalog_do_not_requalify_current_admission(fr
 
 @pytest.mark.parametrize("part,match", [("simnibs_metadata", "dependency is missing"), ("solver", "MUMPS solver")])
 def test_native_runtime_missing_dependencies_fail_closed(frozen, part, match):
+    # The reading of the native prefix file by file, which the table builder records in a table's manifest (a key
+    # names the runtime by distribution since phase 4, slice 10, and no longer runs this reading).
     frozen["runtime_files"][part].unlink()
     with pytest.raises(ValueError, match=match):
-        provider.load_reception_forward(frozen["root"], completed_design(frozen))
+        provider._native_runtime_identity()
 
 
 def shared_fields(frozen):
@@ -422,8 +440,7 @@ def test_shared_corruption_never_triggers_silent_recalculation(frozen, monkeypat
 def test_shared_artifact_is_invalidated_by_current_identity(frozen, change):
     record, _, _ = shared_fields(frozen)
     if change == "runtime":
-        path = frozen["runtime_files"]["solver"]
-        path.write_bytes(path.read_bytes() + b"updated solver")
+        frozen["runtime"]["distributions"]["mumps-seq"] = "5.9.0 updated_0"
     elif change == "code":
         path = frozen["root"] / "src/eeglayoutlab/forward/shared_native_forward.py"
         path.write_bytes(path.read_bytes() + b"\n# updated implementation")
@@ -506,8 +523,7 @@ def test_changes_during_design_cannot_publish_shared_fields(frozen):
     h, evaluated, _, qa = native(frozen["root"], xyz, None)
     with pytest.raises(provider.shared_native_forward.IdentityChanged):
         with provider.design_forward_session(frozen["root"], xyz) as publish:
-            path = frozen["runtime_files"]["solver"]
-            path.write_bytes(path.read_bytes() + b"updated during solve")
+            frozen["runtime"]["distributions"]["mumps-seq"] = "5.9.0 updated_during_solve"
             with pytest.raises(provider.shared_native_forward.IdentityChanged, match="changed during shared"):
                 publish(xyz, h, evaluated, qa)
     assert not (frozen["root"] / provider.shared_native_forward.RELATIVE_ROOT).exists()
@@ -649,8 +665,7 @@ def test_design_session_always_rechecks_identity_when_no_artifact_was_prepared(f
     record = completed_design(frozen)
     with pytest.raises(provider.shared_native_forward.IdentityChanged):
         with provider.design_forward_session(frozen["root"], record["layout"]["xyzMm"]):
-            path = frozen["runtime_files"]["solver"]
-            path.write_bytes(path.read_bytes() + b"changed during optional preparation failure")
+            frozen["runtime"]["distributions"]["mumps-seq"] = "5.9.0 changed_during_preparation"
 
 
 def test_table_design_reuses_its_table_without_native_identity_or_cache(frozen, monkeypatch):

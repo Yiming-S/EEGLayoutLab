@@ -145,9 +145,12 @@ def test_installed_integrity_containment_and_override_precedence(tmp_path):
     inputs = InputIntegrity(cfg.repository_root, env_base)
     ctx = design_context(cfg.repository_root, cfg.native_python, inputs, REQUEST, **where)
 
-    env_rows = [k for k in ctx.identity['digests'] if k.startswith('environment:')]
-    assert env_rows == _expected_environment_rows()
-    assert ctx.identity['runtime'] == runtime_identity(cfg.native_python)  # on every platform (batch 3)
+    # Phase 4, slice 10: the environment is in a key as ``runtime`` alone (its platform and distributions): no
+    # ``environment:`` row, no interpreter path. (The rows of 0002 are the Node-era rule; ``_environment_rows`` has
+    # its own test above.)
+    assert not [k for k in ctx.identity['digests'] if k.startswith('environment:')] and 'python' not in ctx.identity
+    assert ctx.identity['runtime'] == runtime_identity(cfg.native_python, cfg.repository_root, True)
+    assert str(tmp_path) not in jsjson.stringify(ctx.identity)
 
     # Through a linked prefix spelling, keys and rows match the real prefix identically.
     (tmp_path / 'linked-P').symlink_to(prefix.path)
@@ -186,170 +189,50 @@ def test_installed_integrity_containment_and_override_precedence(tmp_path):
     with pytest.raises(IdentityError, match='^输入文件超出本项目$'):
         inputs.digest('environment:../outside')
 
-    outside = tmp_path / 'outside-metadata'
-    outside.write_text('outside\n', encoding='utf-8')
-    numpy_meta = prefix.site / 'numpy-2.3.0.dist-info/METADATA'
-    backup = numpy_meta.read_text(encoding='utf-8')
-    numpy_meta.unlink()
-    numpy_meta.symlink_to(outside)
-    try:
-        fresh_inputs = InputIntegrity(cfg.repository_root, env_base)
-        with pytest.raises(IdentityError, match='^输入文件超出本项目$'):
-            design_context(cfg.repository_root, cfg.native_python, fresh_inputs, REQUEST, **where)
-    finally:
-        numpy_meta.unlink()
-        numpy_meta.write_text(backup, encoding='utf-8')
 
+def test_installed_keys_follow_the_runtime_member_and_nothing_of_the_prefix(tmp_path, monkeypatch):
+    """Phase 4, slice 10. In the installed form the keys of an evaluation and of a search hold the member
+    ``runtime`` that the interpreter gives of itself, and nothing else of the prefix: a record that is not of the
+    listed distributions, the prefix's place and the interpreter's path change no key; another version or build of
+    a listed distribution changes them. (How the member is read from a prefix is tests/test_runtime_identity.py's;
+    an edit, version 2 of signal simulation and a study are built on the evaluation's identity.)"""
+    from eeglayoutlab.jobs import identity as identity_module
+    from eeglayoutlab.jobs import radius as radius_module
 
-SUBPROCESS_KEYS_PROBE = """
-import asyncio, os, sys
-from pathlib import Path
-from eeglayoutlab.jobs import runtime
-from eeglayoutlab.jobs.design import DesignJobs
-from eeglayoutlab.jobs.editor import EditorJobs
-from eeglayoutlab.jobs.reception import ReceptionJobs
-from eeglayoutlab.jobs.kinds import community_adapters
-from eeglayoutlab.jobs.library import Library
-from eeglayoutlab.jobs.queue import WorkspaceQueue
-from eeglayoutlab.jobs.radius import RadiusJobs
-from eeglayoutlab.jobs.slot import ExecutionSlot, InstallationLock
-from eeglayoutlab.server.workspace_studies import RobustnessStudyService, StudyStore
-from eeglayoutlab.schemas import jsjson
-
-workspace = Path(sys.argv[1])
-workspace.mkdir(parents=True, exist_ok=True)
-root = runtime.repository_root()
-cfg = runtime.runtime_config(root)
-
-design_req = {
-    'action': 'evaluate',
-    'design': {
-        'schema': 'eeg-electrode-design/1',
-        'coordinate_system': 'ernie_native_mm',
-        'unit': 'mm',
-        'name': 'probe',
-        'xyz_mm': [[(i % 8) * 6, (i // 8) * 6, 0] for i in range(64)],
-        'region_indices': [int(i >= 32) for i in range(64)],
-    },
-    'radius_mm': 6,
-    'seed': 42,
-}
-
-parent_id = 'b' * 64
-parent_record = {
-    'id': parent_id,
-    'dataset_id': 'cache',
-    'compatible': True,
-    'status': 'completed',
-    'request': {'region_count': 2, 'radius_mm': 35, 'mode': 'whole_surface'},
-    'layout': {
-        'xyzMm': [[(i % 8) * 6.0, (i // 8) * 6.0, 0.0] for i in range(64)],
-        'regionIndices': [int(i >= 32) for i in range(64)],
-        'referenceXyzMm': [[(i % 8) * 7.0, (i // 8) * 7.0, 1.0] for i in range(64)],
-        'regionPatchVertexIndices': [[0, 1], [2, 3]],
-    },
-    'provenance': {
-        'geometry_sha256': sys.argv[2],
-        'surface_admissibility_sha256': sys.argv[3],
-    },
-}
-
-class FakeLib:
-    def get(self, rec_id):
-        return parent_record if rec_id == parent_id else None
-
-async def run():
-    slot = ExecutionSlot(InstallationLock(root, str(workspace / 'exec.lock')))
-    radius = RadiusJobs(root, cfg.python, execution_slot=slot)
-    design = DesignJobs(root, cfg.native_python, execution_slot=slot, store=radius.store)
-    editor = EditorJobs(root, cfg.native_python, FakeLib(), execution_slot=slot, store=radius.store)
-    async def fake_runtime(_py, _rt):
-        return {'schema': 'reception-runtime-digest/1', 'sha256': 'c' * 64}
-    reception = ReceptionJobs(root, cfg.native_python, FakeLib(), compute_python=cfg.python,
-                              execution_slot=slot, store=radius.store, runtime=fake_runtime)
-
-    d_ctx = await design.context(design_req)
-    e_ctx = await editor.context({'action': 'prepare', 'parent_id': parent_id})
-    v2_ctx = await reception.context({
-        'record_id': parent_id, 'mode': 'single_source', 'source_index': 0,
-        'waveform': 'burst', 'artifact_scale': 1, 'seed': 7,
-    })
-
-    queue = WorkspaceQueue(str(workspace / '.eeglayoutlab'),
-                           community_adapters(radius, design, editor, reception),
-                           slot=slot, cache_only=True)
-    await queue.start()
-    study_service = RobustnessStudyService(queue, root, store=StudyStore(str(workspace / 'studies')))
-    created = await study_service.create({
-        'protocol': 'noise_seeds',
-        'title': 'Installed identity check',
-        'design': design_req['design'],
-        'cases': [{'seed': 42, 'radius_mm': 6}],
-    })
-    # Bind case identity via design adapter prepare (as study start binds identities).
-    st_prepared = await queue.adapters['design-evaluation'].prepare(created['study']['cases'][0]['request'])
-    await study_service.aclose()
-    await reception.aclose()
-    await queue.close()
-
-    rad_identity, rad_key = radius.identity_for({'region_count': 2, 'radius_mm': 35, 'mode': 'whole_surface'})
-    return {
-        'd_key': d_ctx['key'],
-        'e_key': e_ctx['key'],
-        'v2_key': v2_ctx['key'],
-        'st_key': st_prepared['key'],
-        'rad_key': rad_key,
-        'env_rows': [k for k in d_ctx['identity']['digests'] if k.startswith('environment:')],
-        'e_has_env': any(k.startswith('environment:') for k in e_ctx['identity']['digests']),
-        'v2_has_env': any(k.startswith('environment:') for k in v2_ctx['identity']['forward']['digests']),
-    }
-
-print(jsjson.stringify(asyncio.run(run())))
-"""
-
-
-def test_installed_d_e_v2_and_st_keys_track_numerical_closure_only(tmp_path):
-    pytest.importorskip('pydantic')
     prefix = fake_prefix(tmp_path / 'P')
     _seed_scientific_pointers(prefix.root, tmp_path)
-    geom_sha = digest('candidates')
-    adm_sha = digest('mask')
+    pkg = str(prefix.site / 'eeglayoutlab/jobs/runtime.py')
+    where = {'prefix': str(prefix.path), 'package_file': pkg}
+    cfg = runtime_config(str(prefix.root), env={}, **where)
+    runtime = {'platform': 'linux-64', 'distributions': {'numpy': '2.3.0 py311_0', 'python': '3.11.14 h_0'}}
+    asked = []
 
-    def probe(tag: str) -> dict:
-        res = prefix.run(SUBPROCESS_KEYS_PROBE, str(tmp_path / f'ws-{tag}'), geom_sha, adm_sha)
-        assert res.returncode == 0, res.stderr
-        return jsjson.parse(res.stdout)
+    def given(python, root=None, fem=False, run=None):
+        asked.append((python, root, fem))
+        return jsjson.parse(jsjson.stringify(runtime))
 
-    base = probe('base')
-    assert base['env_rows'] == _expected_environment_rows()
-    assert base['e_has_env'] is True and base['v2_has_env'] is True
+    monkeypatch.setattr(identity_module, 'runtime_identity', given)
+    monkeypatch.setattr(radius_module, 'runtime_identity', given)
 
-    # 1. Changing eeglayoutlab's own conda-meta record or adding an unrelated package does NOT change any key.
-    own_rec = prefix.conda_meta / record_name('eeglayoutlab', VERSION, 'pyh4616a5c_0')
-    own_rec.write_text(own_rec.read_text(encoding='utf-8').replace('"build_number": 0', '"build_number": 9'),
-                       encoding='utf-8')
+    def keys():
+        inputs = InputIntegrity(cfg.repository_root, installed_environment(cfg.repository_root, **where))
+        design = design_context(cfg.repository_root, cfg.native_python, inputs, REQUEST, **where)
+        search = radius_module.RadiusCache(cfg.repository_root, cfg.python).identity_for({'region_count': 2})
+        assert design.identity['runtime'] == runtime == search[0]['runtime']
+        assert str(tmp_path) not in jsjson.stringify([design.identity, search[0]])
+        return design.key, search[1]
+
+    (Path(cfg.repository_root) / 'configs/single_head_optimization.json').write_text('{}', encoding='utf-8')
+    base = keys()
+    assert (cfg.native_python, cfg.repository_root, True) in asked and (cfg.python, cfg.repository_root, False) in asked
+    # A record of the prefix that the member does not name: no key changes.
     (prefix.conda_meta / 'rich-13.9.0-pyhd8ed1ab_0.json').write_text(
-        '{"name": "rich", "version": "13.9.0", "build": "pyhd8ed1ab_0", "depends": ["python >=3.11"]}\n',
-        encoding='utf-8',
-    )
-    after_unrelated = probe('unrelated')
-    for k in ('d_key', 'e_key', 'v2_key', 'st_key', 'rad_key'):
-        assert after_unrelated[k] == base[k], k
-
-    # 2. Changing numpy METADATA changes D, E, V2 and St keys, while Rad stays unchanged.
-    numpy_meta = prefix.site / 'numpy-2.3.0.dist-info/METADATA'
-    numpy_meta.write_text(numpy_meta.read_text(encoding='utf-8') + 'X-Test: modified\n', encoding='utf-8')
-    after_numpy = probe('numpy')
-    for k in ('d_key', 'e_key', 'v2_key', 'st_key'):
-        assert after_numpy[k] != base[k], k
-    assert after_numpy['rad_key'] == base['rad_key']
-
-    # 3. Changing a closure conda-meta record (libopenblas, reached transitively through numpy -> libblas) also
-    # changes D, E, V2 and St keys.
-    openblas_rec = prefix.conda_meta / record_name('libopenblas', '0.3.34', 'openmp_h5e6e99c_1')
-    openblas_rec.write_text(openblas_rec.read_text(encoding='utf-8').replace('"build_number": 1', '"build_number": 2'),
-                            encoding='utf-8')
-    after_closure = probe('closure')
-    for k in ('d_key', 'e_key', 'v2_key', 'st_key'):
-        assert after_closure[k] != after_numpy[k], k
-    assert after_closure['rad_key'] == base['rad_key']
+        '{"name": "rich", "version": "13.9.0", "build": "pyhd8ed1ab_0", "depends": []}\n', encoding='utf-8')
+    assert keys() == base
+    # Another build of a listed distribution, and another platform: every key changes.
+    runtime['distributions']['numpy'] = '2.3.0 py311_1'
+    rebuilt = keys()
+    assert rebuilt[0] != base[0] and rebuilt[1] != base[1]
+    runtime['platform'] = 'osx-arm64'
+    moved = keys()
+    assert moved[0] != rebuilt[0] and moved[1] != rebuilt[1]

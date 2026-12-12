@@ -536,7 +536,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
 
     assert list(NODE_DEPARTURES) == ['runtime-on-macos', 'radius-code-closure', 'design-worker-code',
                                      'editor-parent-digest', 'workers-as-modules', 'code-as-closure',
-                                     'data-as-packages']
+                                     'data-as-packages', 'runtime-by-distribution']
     root = radius_root(tmp_path / 'r')
     (Path(root) / 'src/compact_eeg/unlisted.py').write_text('unlisted', encoding='utf-8')
     radius_files = worker_files.closure_paths('run_local_radius_compute')
@@ -630,7 +630,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     # --- The design identity. Python's rows are Node's without its code rows and without the files of a data
     # package, which ``data`` names: of this root's rows the configuration alone, with Node's digest.
     design, node_design = python['design'].identity, node['design'].identity
-    assert list(design) == ['schema', 'code', 'data', 'digests', 'python', 'threads', 'runtime']
+    assert list(design) == ['schema', 'code', 'data', 'digests', 'threads', 'runtime']  # no ``python``: slice 10
     assert [member for member in node_design if member != 'runtime'] == ['schema', 'digests', 'python', 'threads']
     rows, node_rows = list(design['digests']), list(node_design['digests'])
     code_rows = [*NODE_DESIGN_WORKFLOW, *NODE_DESIGN_CODE_FILES]
@@ -679,10 +679,10 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
                     else design['code'][_module_of(path)])
             assert node[kind].identity['digests'][path] == mine, (kind, path)
     # --- The runtime member: on every platform under Python's rules, none on macOS under Node's.
-    for kind, python_value in (('radius', runtime_identity('python3')), ('prior', runtime_identity('python3'))):
+    for kind, python_value in (('radius', runtime_identity('python3', root)), ('prior', runtime_identity('python3', root))):
         assert python[kind][0]['runtime'] == python_value
         assert node[kind][0].get('runtime') == node_runtime_identity('python3')
-    assert python['design'].identity.get('runtime') == (runtime_identity(python['native']) or None)
+    assert python['design'].identity.get('runtime') == (runtime_identity(python['native'], root, True) or None)
     assert node['design'].identity.get('runtime') == (node_runtime_identity(node['native']) or None)
     assert 'runtime' in python['design'].identity
     if sys.platform == 'darwin':
@@ -697,8 +697,8 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
         assert python[kind].key != node[kind].key, kind
     assert python['design'].key == request_key(DESIGN_REQUEST, design)
     rest = {key: value for key, value in design.items() if key not in ('code', 'data', 'digests', 'runtime')}
-    assert rest == {key: value for key, value in node_design.items() if key not in ('digests', 'runtime')}
-    assert list(rest) == ['schema', 'python', 'threads']
+    assert rest == {key: value for key, value in node_design.items() if key not in ('digests', 'python', 'runtime')}
+    assert list(rest) == ['schema', 'threads'] and node_design['python'] == 'python3'
 
 
 def test_the_node_comparison_lists_name_existing_tests():

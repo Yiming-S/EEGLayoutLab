@@ -34,7 +34,7 @@ PACKAGE = ROOT / 'src/eeglayoutlab'
 # (manifests, stage records, worker messages, results), which this guard never read before the move and whose bodies
 # the move left alone (phase 4 plan, slice 7, decision 8).
 SCIENCE_JSON = {
-    'adapters/artifacts.py', 'adapters/code_identity.py', 'adapters/formats/eeg_recording.py', 'adapters/protocol.py',
+    'adapters/artifacts.py', 'adapters/code_identity.py', 'adapters/runtime_identity.py', 'adapters/formats/eeg_recording.py', 'adapters/protocol.py',
     'adapters/source_roi.py', 'forward/head_model.py', 'forward/head_package.py',
     'forward/reception_forward_provider.py', 'forward/scalp_node_table.py', 'forward/shared_native_forward.py',
     'forward/surface_admissibility.py', 'workflows/data_prior.py', 'workflows/design_evaluation.py',

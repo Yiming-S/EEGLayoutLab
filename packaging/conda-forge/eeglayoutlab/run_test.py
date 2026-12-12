@@ -67,10 +67,13 @@ for required_pkg in ('cortech', 'nibabel', 'numba', 'numpy', 'scipy', 'llvmlite'
         f'missing metadata row for {required_pkg} in {rows}'
     )
 
-# runtime_identity gives the interpreter fingerprint on every platform (macOS too since optimization batch 3).
+# The runtime of a key (phase 4, slice 10): the platform and the numerical distributions of the environment's
+# interpreter by version and build, read by the root's own file, and no path.
 from eeglayoutlab.jobs.fingerprint import runtime_identity  # noqa: E402
-fp = runtime_identity(expected_py)
-assert isinstance(fp, dict) and fp.get('python') and fp.get('numpy') and fp.get('scipy'), fp
+fp = runtime_identity(expected_py, str(root_real), True)
+assert isinstance(fp, dict) and fp.get('platform') and isinstance(fp.get('distributions'), dict), fp
+assert {'python', 'numpy', 'scipy'} <= set(fp['distributions']), fp
+assert str(prefix_real) not in repr(fp), fp
 
 # The service starts a worker as a module with R/src first on the import path (jobs.launch): the worker that runs
 # is R's copy, which is the installed package's file byte for byte, and it finds R from that package's place.

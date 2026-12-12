@@ -70,7 +70,7 @@ from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_
 
 __all__ = [
     'ATLAS_FILE', 'ATLAS_DEFINITION_FILE', 'RADIUS_INPUTS', 'MANIFEST_ERROR', 'CodeRules', 'CODE_RULES', 'closure_files',
-    'Rows', 'DataRules', 'DATA_RULES',
+    'Rows', 'DataRules', 'DATA_RULES', 'RuntimeRules', 'RUNTIME_RULES',
     'code_digests', 'RadiusInputs', 'fixed_radius_inputs', 'radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
     'IdentityError', 'JSTypeError', 'DesignContext',
     'js_truthy', 'to_number', 'request_key', '_environment_rows', 'design_context', 'head_rows', 'head_table_row',
@@ -200,6 +200,30 @@ class CodeRules:
 
 
 CODE_RULES = CodeRules()
+
+
+class RuntimeRules:
+    """How the runtime enters an identity under the service's own rules (phase 4, slice 10; design 0003, sections
+    3 and 4): as the member ``runtime``, ``{platform, distributions}`` of the interpreter that computes
+    (``fingerprint.runtime_identity``), and in no other way: no row of the interpreter's prefix, and no member
+    ``python``, so that no absolute path is in a key.
+
+    ``frozen_node_rules`` replaces this object with the host's rule (the interpreter string as ``python``, the rows
+    of a managed or installed interpreter, the fingerprint), for the comparisons with its recorded answers."""
+
+    python_member = False   # whether an evaluation's identity has the interpreter string as ``python``
+    inspector = False       # whether version 2 of signal simulation runs the inspector for its runtime digest
+
+    def rows(self, root: str, python: str, prefix: Optional[str] = None,
+             package_file: Optional[str] = None) -> list[str]:
+        """The rows of ``digests`` that identify the interpreter: none."""
+        return []
+
+    def runtime(self, python: str, root: str, fem: bool) -> Any:
+        return runtime_identity(python, root, fem)
+
+
+RUNTIME_RULES = RuntimeRules()
 
 
 class Rows:
@@ -680,7 +704,8 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
         files.plain(*rules.robustness)
     if js_truthy(_option(request, 'data_prior')):
         files.plain(*rules.data_prior)
-    files.plain(*interpreter_rows(root, python, prefix, package_file))
+    runtime_rules = RUNTIME_RULES  # read now: the comparisons with the Node host replace it
+    files.plain(*runtime_rules.rows(root, python, prefix, package_file))
     # The rows that are not package data, hashed as Object.fromEntries(await Promise.all(...)) did (a repeated path
     # keeps its first position); the packages; and the digest of every row, for the checks below.
     digests, data, found = data_rules.digests(root, inputs, files)
@@ -700,7 +725,9 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
     if (js_truthy(head_table)
             and not _same(found[head_table_row(head_table, head_prefix)], _member(head_table, 'manifest_sha256'))):
         raise IdentityError('头模头皮节点表身份不匹配')
-    runtime = runtime_identity(python)
+    # The runtime: the platform and the numerical distributions of the interpreter, those of FEM among them (an
+    # evaluation solves FEM where there is no table).
+    runtime = runtime_rules.runtime(python, root, True)
     # The code: the closure of the worker that evaluates, which for a personal head is its own.
     code = rules.closure(root, inputs, 'personal_head_evaluation' if head_prefix else 'design_evaluation')
     identity: dict[str, Any] = {'schema': DESIGN_CACHE_SCHEMA}
@@ -708,7 +735,10 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
         identity['code'] = code
     if data is not None:
         identity['data'] = data
-    identity.update({'digests': digests, 'python': python, 'threads': 1})
+    identity['digests'] = digests
+    if runtime_rules.python_member:
+        identity['python'] = python
+    identity['threads'] = 1
     if js_truthy(runtime):
         identity['runtime'] = runtime
     return DesignContext(identity=identity, admission=admission, key=request_key(request, identity))

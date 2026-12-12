@@ -958,7 +958,7 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
                                   'threads'], kind
         assert (identity['version'], identity['forward'], identity['layout'], identity['record_provenance'],
                 identity['numerical_runtime_sha256'], identity['threads']) == \
-            (V2_CACHE_SCHEMA, forward, record['layout'], record['provenance'], _hash_text(RUNTIME_TEXT), 1), kind
+            (V2_CACHE_SCHEMA, forward, record['layout'], record['provenance'], jsjson.sha256_hex(forward['runtime']), 1), kind
         assert list(identity['code']) == list(v2_files) == sorted(v2_files), kind
         assert identity['code'] == {module: sha(path) for module, path in v2_files.items()}, kind
         assert not {ATLAS_FILE, ATLAS_DEFINITION_FILE} & set(identity['code']), kind

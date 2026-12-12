@@ -126,7 +126,7 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
     # The table builder also names the code of a native field as the forward provider does.
     assert set(recorded['build_scalp_node_table']) == below | {
         'eeglayoutlab.workers.build_scalp_node_table', 'eeglayoutlab.forward.reception_forward_provider',
-        'eeglayoutlab.adapters.code_identity'}
+        'eeglayoutlab.adapters.code_identity', 'eeglayoutlab.adapters.runtime_identity'}
     for builder in ('build_head_package', 'build_scalp_node_table'):
         assert set(recorded[builder]) - {f'eeglayoutlab.workers.{builder}'} < set(recorded['design_evaluation'])
         assert not [name for name in recorded[builder] if name.startswith('eeglayoutlab.workflows')]
@@ -205,7 +205,9 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
     science = {_module(path) for part in SCIENCE[1:] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
     assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 31
     assert sorted(science - union) == sorted(NO_WORKER_RUNS)
-    assert len(science) == 90 and len(union) == 76  # slice 9: ``adapters.data_files``, in every closure that reads data
+    # Slice 9: ``adapters.data_files``, in every closure that reads data; slice 10: ``adapters.runtime_identity``,
+    # in every closure that holds the forward provider.
+    assert len(science) == 91 and len(union) == 77
     # The types of the core (slice 8) are in the closure of every worker that runs a search or an evaluation.
     holders = {worker for worker, modules in closure.recorded(SRC)['workers'].items()
                if 'eeglayoutlab.core.types' in modules}

@@ -8,6 +8,8 @@ macOS) is ``key_parity_support.node_runtime_identity``, which the comparisons wi
 from __future__ import annotations
 
 import json
+import os
+import re
 from pathlib import Path
 import platform
 import subprocess
@@ -68,11 +70,8 @@ def test_cache_keys_carry_the_interpreter_identity_on_every_platform(fresh_memo,
         raise OSError('missing')
 
     assert python_fingerprint('/opt/fake/python-b', fail) == {'python': None}
-    # Batch 3: the fingerprint on every platform, an interpreter that cannot run included.
-    for system in ('darwin', 'linux'):
-        monkeypatch.setattr(sys, 'platform', system)
-        assert runtime_identity('/opt/fake/python-a') == value
-        assert runtime_identity('/opt/fake/python-b') == {'python': None}
+    # Phase 4, slice 10: the fingerprint is the Node host's rule alone (``node_runtime_identity`` below); the
+    # ``runtime`` of a key is ``runtime_identity``, read by the root's own file (the tests after this one).
     # Node's rule, restored for the comparisons with Node: none on macOS.
     monkeypatch.setattr(sys, 'platform', 'darwin')
     assert node_runtime_identity('/opt/fake/python-a') is None
@@ -223,3 +222,76 @@ def test_fake_interpreters_match_node(tmp_path):
     node = dict(zip(fakes, json.loads(output)))
     assert node == {name: expected for name, (_, expected) in fakes.items()}
     assert {name: python_fingerprint(python) for name, (python, _) in fakes.items()} == node
+
+
+# --- The runtime of a key (phase 4, slice 10) ---------------------------------------------------------------------
+
+def test_the_runtime_of_a_key_is_read_by_the_roots_file_and_remembered_while_its_directories_stand(tmp_path):
+    from eeglayoutlab.jobs import fingerprint
+
+    root = tmp_path / 'root'
+    script = root / fingerprint.RUNTIME_SCRIPT
+    script.parent.mkdir(parents=True)
+    script.write_text('# the file', encoding='utf-8')
+    conda, site = tmp_path / 'P/conda-meta', tmp_path / 'P/lib/site-packages'
+    conda.mkdir(parents=True)
+    site.mkdir(parents=True)
+    answers = [{'platform': 'linux-64', 'distributions': {'numpy': '2.3.0 py311_0', 'python': '3.11.14 h_0'}}]
+    calls = []
+
+    def run(python, args):
+        calls.append((python, args))
+        return 'noise\n' + json.dumps({'runtime': answers[-1], 'watch': [str(conda), str(site)]}) + '\n'
+
+    python = '/opt/fake/bin/python'
+    first = fingerprint.runtime_identity(python, str(root), False, run)
+    assert first == answers[0] and calls == [(python, ['-I', str(script)])]
+    # Remembered: the same interpreter, root and kind, while the file and the directories keep their stamps.
+    assert fingerprint.runtime_identity(python, str(root), False, run) == first and len(calls) == 1
+    # The distributions of FEM are another reading, and so is another root's file.
+    answers.append({'platform': 'linux-64', 'distributions': {**answers[0]['distributions'], 'simnibs': '4.6.0 cp311'}})
+    assert fingerprint.runtime_identity(python, str(root), True, run) == answers[1]
+    assert calls[-1] == (python, ['-I', str(script), '--fem']) and len(calls) == 2
+    assert fingerprint.runtime_identity(python, str(root), False, run) == first and len(calls) == 2
+    # A distribution added or removed (the directory's stamp moves), or another file of the root: read again.
+    answers.append({'platform': 'linux-64', 'distributions': {'numpy': '2.4.0 py311_0', 'python': '3.11.14 h_0'}})
+    (conda / 'numpy-2.4.0-py311_0.json').write_text('{}', encoding='utf-8')
+    assert fingerprint.runtime_identity(python, str(root), False, run) == answers[2] and len(calls) == 3
+    assert fingerprint.runtime_identity(python, str(root), False, run) == answers[2] and len(calls) == 3
+    script.write_text('# the file, changed', encoding='utf-8')
+    assert fingerprint.runtime_identity(python, str(root), False, run) == answers[2] and len(calls) == 4
+    # No path of the answer is in what a key gets.
+    assert str(tmp_path) not in json.dumps(fingerprint.runtime_identity(python, str(root), False, run))
+
+
+def test_an_interpreter_that_cannot_give_its_runtime_has_none(tmp_path):
+    from eeglayoutlab.jobs import fingerprint
+
+    root = tmp_path / 'root'
+    (root / fingerprint.RUNTIME_SCRIPT).parent.mkdir(parents=True)
+    (root / fingerprint.RUNTIME_SCRIPT).write_text('', encoding='utf-8')
+
+    def fail(python, args):
+        raise OSError('missing')
+
+    for index, run in enumerate((fail, lambda python, args: '', lambda python, args: 'not json\n',
+                                 lambda python, args: '{"runtime": {"platform": "x"}, "watch": []}\n',
+                                 lambda python, args: '{"runtime": 3, "watch": []}\n')):
+        assert fingerprint.runtime_identity(f'/opt/fake/python-{index}', str(root), False, run) == {'python': None}
+
+
+def test_the_real_interpreter_names_its_platform_and_distributions_without_a_path():
+    from eeglayoutlab.jobs import fingerprint
+
+    root = str(Path(__file__).resolve().parents[2])
+    plain = fingerprint.runtime_identity(sys.executable, root)
+    fem = fingerprint.runtime_identity(sys.executable, root, True)
+    assert list(plain) == ['distributions', 'platform'] and re.fullmatch(r'[a-z]+-[a-z0-9]+', plain['platform'])
+    assert list(plain['distributions']) == sorted(plain['distributions'])
+    assert {'python', 'numpy', 'scipy'} <= set(plain['distributions'])
+    assert all(re.fullmatch(r'\S+ \S+', value) for value in fem['distributions'].values())
+    assert {name: fem['distributions'][name] for name in plain['distributions']} == plain['distributions']
+    assert set(fem['distributions']) - set(plain['distributions']) <= {'simnibs', 'mumps-seq', 'mumps-mpi',
+                                                                        'python-mumps', 'libscotch'}
+    text = json.dumps(fem)
+    assert '/' not in text.replace('macosx', '') and os.path.expanduser('~') not in text

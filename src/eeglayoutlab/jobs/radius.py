@@ -273,9 +273,9 @@ class RadiusCache:
                                                else (lambda: identity_rules.fixed_radius_inputs(self.root)))
         if get_head_runtime is None:
             get_head_runtime = ((lambda: None) if get_identity or not native_python
-                                else (lambda: runtime_identity(native_python)))
+                                else (lambda: runtime_identity(native_python, self.root)))
         if get_runtime is None:
-            get_runtime = (lambda: None) if get_identity else (lambda: runtime_identity(self.python))
+            get_runtime = (lambda: None) if get_identity else (lambda: runtime_identity(self.python, self.root))
         self.get_runtime = get_runtime
         self.native_python = native_python
         self.personal_heads = personal_heads

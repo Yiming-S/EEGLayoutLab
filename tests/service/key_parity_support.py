@@ -607,6 +607,14 @@ NODE_DEPARTURES = {
                         'slice 9), and its rows keep what is not package data; a pointer that names a file its '
                         'package does not hold is refused. Node\'s identities hash each data file as a row under '
                         'its path, the raw strings of the pointers among them',
+    'runtime-by-distribution': 'an identity names its runtime in one member, runtime: {platform, distributions} of '
+                               'the interpreter that computes: the conda name of the platform and the numerical '
+                               'distributions by version and build (jobs.fingerprint.runtime_identity, read by '
+                               'adapters/runtime_identity.py; phase 4, slice 10), and no absolute path: no member '
+                               'python, no row of the interpreter\'s prefix, and for reception v2 the digest of '
+                               'that member where the inspector\'s reading was. Node\'s identities hold the '
+                               'interpreter string, the rows of a managed interpreter and a fingerprint {machine, '
+                               'numpy, python, scipy, system} (none on macOS)',
 }
 # Where the Node host has each worker, and its lists that name them (``NODE_WORKERS`` values are root-relative).
 NODE_WORKERS = {name: f'scripts/{name}.py' for name in (
@@ -748,7 +756,22 @@ def node_rules_in_force() -> bool:
     return isinstance(identity_module.CODE_RULES, NodeCodeRules)
 
 
-def node_runtime_identity(python: str) -> Any:
+class NodeRuntimeRules(identity_module.RuntimeRules):
+    """How the Node host's identities hold the runtime: the interpreter string as ``python``, the rows of a managed
+    or installed interpreter among ``digests``, the fingerprint as ``runtime`` (none on macOS), and for version 2
+    the inspector's digest (``jobs.identity.RuntimeRules`` is the service's own rule)."""
+
+    python_member = True
+    inspector = True
+
+    def rows(self, root: str, python: str, prefix: Any = None, package_file: Any = None) -> list:
+        return identity_module.interpreter_rows(root, python, prefix, package_file)
+
+    def runtime(self, python: str, root: str, fem: bool) -> Any:
+        return node_runtime_identity(python)
+
+
+def node_runtime_identity(python: str, *rest: Any, **options: Any) -> Any:
     """Node's ``runtimeIdentity``: no runtime member on macOS, the interpreter fingerprint elsewhere."""
     from eeglayoutlab.jobs import fingerprint
 
@@ -806,6 +829,7 @@ def frozen_node_rules():
                (cli_run, 'radius_identity', node_radius_identity),
                (identity, 'CODE_RULES', NodeCodeRules()),
                (identity, 'DATA_RULES', NodeDataRules()),
+               (identity, 'RUNTIME_RULES', NodeRuntimeRules()),
                (editor, 'parent_layout_digest', jsjson.sha256_hex),
                # Workers as the Node host's scripts.
                (design, 'WORKER_SCRIPT', NODE_WORKERS['design_evaluation']),

@@ -178,7 +178,7 @@ HEAD_ONLY = {'eeglayoutlab.workflows.head_search', 'eeglayoutlab.workflows.perso
              'eeglayoutlab.workers.run_head_radius_compute',
              'eeglayoutlab.workflows.design_evaluation', 'eeglayoutlab.workflows.design_robustness',
              'eeglayoutlab.core.evaluation', 'eeglayoutlab.core.evaluation.lmmse',
-             'eeglayoutlab.forward.reception_forward_provider'}
+             'eeglayoutlab.forward.reception_forward_provider', 'eeglayoutlab.adapters.runtime_identity'}
 
 
 def head_search_root(base: Path) -> tuple[str, Path]:
@@ -227,7 +227,7 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     radius_files, head_files = worker_files.closure_paths(RADIUS_WORKER), worker_files.closure_paths(HEAD_WORKER)
     assert list(code) == list(radius_files)
     assert list(identity['code']) == sorted({*radius_files, *head_files})
-    assert len(identity['code']) == len(code) + len(HEAD_ONLY) == len(code) + 8
+    assert len(identity['code']) == len(code) + len(HEAD_ONLY) == len(code) + 9
     assert set(identity['code']) - set(code) == HEAD_ONLY and set(head_files) - set(radius_files) == HEAD_ONLY
     assert set(identity['code']) - set(head_files) == {'eeglayoutlab.workers.run_local_radius_compute'}
     # The workflow package and the modules a head search shares with a radius search are in both, once.

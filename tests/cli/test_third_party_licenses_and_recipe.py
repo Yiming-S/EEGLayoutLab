@@ -116,7 +116,7 @@ def test_conda_recipe_yaml_and_run_test_pass_in_installed_prefix(tmp_path: Path)
 
 
 def test_conda_run_test_asserts_runtime_fingerprint_off_darwin(tmp_path: Path) -> None:
-    """Slice 18: off macOS (e.g. Linux), installed D identities carry both identity['runtime'] and environment: rows."""
+    """Slice 18, as phase 4 slice 10 left it: an installed D identity carries ``runtime`` and no row of the prefix."""
     from unittest.mock import patch
 
     from eeglayoutlab.jobs.identity import design_context
@@ -137,21 +137,16 @@ def test_conda_run_test_asserts_runtime_fingerprint_off_darwin(tmp_path: Path) -
     env_base = installed_environment(str(prefix.root), **where)
     assert env_base is not None
     cfg = runtime_config(str(prefix.root), env={}, **where)
-    fake_linux_fp = {
-        'machine': 'x86_64',
-        'numpy': '2.3.0',
-        'python': '3.11.14',
-        'scipy': '1.17.1',
-        'system': 'Linux',
-    }
-    with patch('eeglayoutlab.jobs.identity.runtime_identity', return_value=fake_linux_fp):
+    # Phase 4, slice 10: on every platform an installed evaluation's identity holds ``runtime`` (the platform and
+    # the distributions), and nothing else of the environment: no ``environment:`` row and no interpreter path.
+    linux = {'platform': 'linux-64', 'distributions': {'numpy': '2.3.0 py311_0', 'python': '3.11.14 h_0',
+                                                       'scipy': '1.17.1 py311_1'}}
+    with patch('eeglayoutlab.jobs.identity.runtime_identity', return_value=linux):
         ctx = design_context(cfg.repository_root, cfg.native_python, InputIntegrity(cfg.repository_root, env_base),
                              REQUEST, **where)
-    assert ctx.identity.get('runtime') == fake_linux_fp
-    env_rows = [key for key in ctx.identity['digests'] if key.startswith('environment:')]
-    assert 'environment:bin/python' in env_rows
-    for required_pkg in ('cortech', 'nibabel', 'numba', 'numpy', 'scipy', 'llvmlite'):
-        assert any(required_pkg in row for row in env_rows), required_pkg
+    assert ctx.identity.get('runtime') == linux and 'python' not in ctx.identity
+    assert not [key for key in ctx.identity['digests'] if key.startswith('environment:')]
+    assert str(tmp_path) not in repr(ctx.identity)
 
 
 def test_github_workflows_and_release_readiness_parse_cleanly() -> None:

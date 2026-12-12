@@ -38,7 +38,7 @@ import numpy as np
 import scipy
 from threadpoolctl import threadpool_info, threadpool_limits
 
-from ..adapters import data_files
+from ..adapters import data_files, runtime_identity
 from ..adapters.paths import PROJECT_ROOT as ROOT
 from . import shared_native_forward
 from ..adapters import code_identity
@@ -317,6 +317,14 @@ def _native_runtime_identity():
         "native_libraries": {p.name: identify(p) for p in libraries}, "thread_limit": 1}
 
 
+def _runtime_member():
+    """The runtime of a native field, as a key names it (phase 4, slice 10): the platform and the numerical
+    distributions of this interpreter by version and build, those of FEM among them, and no path. (Before, the
+    key held ``_native_runtime_identity``: the prefix, the interpreter and every source and library file by its
+    absolute path and digest. The table builder still records the digest of that reading in a table's manifest.)"""
+    return runtime_identity.identity(fem=True)
+
+
 def _current_head_identity(root, bundle):
     """Rehash the current physical inputs even when a native cache exists."""
     expected = bundle["provenance"]["head_hashes"]
@@ -377,7 +385,7 @@ def _native_identity(root, bundle, xyz):
         "numpy": np.__version__, "scipy": scipy.__version__, "thread_limit": 1,
         "current_head": _current_head_identity(root, bundle),
         "current_admission": _current_admission_identity(root, bundle),
-        "native_runtime": _native_runtime_identity(),
+        "native_runtime": _runtime_member(),
         "reprojection_tolerance_mm": PROJECTION_TOLERANCE_MM}
 
 

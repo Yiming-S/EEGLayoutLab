@@ -359,14 +359,14 @@ def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> di
         shared = is_shared_search(request)
         build_identity = shared_search_identity if shared else head_search_identity
         identity = build_identity(env.root, request, code_identity(env.root), env.inputs, env.python,
-                                  None, runtime_identity(env.python))
+                                  None, runtime_identity(env.python, env.root))
         result = run_worker_sync(
             env, SHARED_WORKER_SCRIPT if shared else radius_jobs.HEAD_WORKER_SCRIPT, stdin,
             threads=2, timeout_ms=timeout_ms, label='search',
             refusal=lambda event: (refusal_message(request.get('head_id'), event) if event.get('code', UNDEFINED) in REFUSAL_CODES
                                    else None))
     else:
-        runtime = runtime_identity(env.python)
+        runtime = runtime_identity(env.python, env.root)
         identity = radius_identity(env.root, request, code_identity(env.root), runtime)
         result = run_worker_sync(
             env, radius_jobs.WORKER_SCRIPT, stdin, threads=2, timeout_ms=timeout_ms, label='search'

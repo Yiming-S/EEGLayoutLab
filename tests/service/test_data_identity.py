@@ -123,14 +123,14 @@ def test_data_names_the_packages_of_the_request_by_their_content(tmp_path):
     for identity in (plain, with_scenario, with_head, everything):
         assert not any(row.startswith(('results/', 'data/')) for row in identity['digests'])
         assert identity['data'] == {name: dp.from_root(root, name).content_sha256 for name in identity['data']}
-    # A root without a nominal table names none; the rows of a runtime stay rows, after the configuration.
+    # A root without a nominal table names none; a managed interpreter adds no row (its distributions are the
+    # member ``runtime``, phase 4, slice 10).
     bare = Path(design_root(tmp_path / 'bare', runtime='simnibs'))
     config = runtime_config(str(bare), None, env={})
     identity = design_context(config.repository_root, f'{config.repository_root}/.runtime/simnibs-4.6.0/bin/python',
                               InputIntegrity(config.repository_root), REQUEST).identity
     assert identity['data'] == {'base': content(bare, BASE)}
-    rows = list(identity['digests'])
-    assert rows[0] == CONFIG and len(rows) > 5 and all(row.startswith('.runtime/') for row in rows[1:])
+    assert list(identity['digests']) == [CONFIG] and 'python' not in identity
 
 
 def test_one_byte_of_a_file_of_a_named_package_is_another_key(tmp_path):

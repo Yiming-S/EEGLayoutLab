@@ -564,7 +564,14 @@ class ReceptionJobs:
         code = await call(rules.closure, self.root, self.inputs, 'run_source_reception_v2',
                           'inspect_reception_runtime_snapshot')
         # Source-result hits keep the original numerical digest; every call checks the inspector's observations.
-        runtime = await self.runtime(self.python, self.root)
+        # The digest of the numerical runtime: of the member ``runtime`` of the interpreter (the platform and the
+        # distributions, those of FEM among them; phase 4, slice 10). The Node host's rule, and a caller that gives
+        # its own reader, run the inspector, whose reading held absolute paths.
+        if identity_rules.RUNTIME_RULES.inspector or not self._own_runtime:
+            runtime = await self.runtime(self.python, self.root)
+        else:
+            runtime = {'sha256': jsjson.sha256_hex(
+                await call(identity_rules.RUNTIME_RULES.runtime, self.python, self.root, True))}
         historical = _same(record['dataset_id'], 'cache') and not js_truthy(_member(record, 'compatible'))
         identity = _defined(
             ('version', V2_CACHE_SCHEMA), ('forward', _get(forward, 'identity')),

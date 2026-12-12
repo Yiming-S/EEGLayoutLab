@@ -34,7 +34,7 @@ from eeglayoutlab.schemas import jsjson
 
 import worker_files
 
-from .key_parity_support import design_root, digest
+from .key_parity_support import design_root, digest, under_node_rules
 
 D = 'data/external'  # key_parity_support.data_dir() under the service's rules
 
@@ -305,9 +305,10 @@ def test_the_robustness_module_is_code_of_every_request_and_a_protocol_adds_no_r
 def test_identity_members_and_key_formula(tmp_path):
     service = Service(design_root(tmp_path))
     context = service.context(REQUEST)
-    assert list(context.identity)[:6] == ['schema', 'code', 'data', 'digests', 'python', 'threads']
-    assert list(context.identity)[6:] in ([], ['runtime'])
-    assert context.identity['schema'] == 'design-evaluation-cache/1' and context.identity['python'] == 'python3'
+    # No member ``python`` since phase 4, slice 10: the interpreter is in a key as ``runtime`` alone, by its
+    # platform and distributions, and no path is in a key.
+    assert list(context.identity) == ['schema', 'code', 'data', 'digests', 'threads', 'runtime']
+    assert context.identity['schema'] == 'design-evaluation-cache/1'
     assert context.identity['threads'] == 1
     assert context.key == jsjson.sha256_hex({'request': REQUEST, 'identity': context.identity})
     assert jsjson.parse(jsjson.stringify(context.admission))['schema_version'] == 'native-external-exposure/1'
@@ -371,10 +372,13 @@ def test_a_file_that_changes_while_it_is_hashed_is_refused(tmp_path, monkeypatch
     assert list(inputs._memo) == [target]
 
 
+@under_node_rules
 def test_runtime_rows_name_files_as_node_lists_them(tmp_path, monkeypatch):
     # Node's readdir decodes a name that is not UTF-8 with U+FFFD (that row then fails with ENOENT); os.listdir
     # of a str would keep it as a surrogate escape that opens the file. macOS cannot create such a name, so the
     # listing is replaced; tests/service/test_key_parity.py runs the real file on Linux (the bad-utf8 root).
+    # The rows of a managed interpreter are the Node host's rule (the service names a runtime by its distributions
+    # since phase 4, slice 10), so this runs under its frozen rules.
     root = design_root(tmp_path, runtime='simnibs')
     conda = f'{root}/.runtime/simnibs-4.6.0/conda-meta'
     real_listdir = os.listdir

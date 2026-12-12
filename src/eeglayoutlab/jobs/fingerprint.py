@@ -19,7 +19,11 @@ from typing import Any, Callable, Optional
 
 from ..schemas import jsjson
 
-__all__ = ['PROBE', 'python_fingerprint', 'runtime_identity']
+__all__ = ['PROBE', 'RUNTIME_SCRIPT', 'python_fingerprint', 'runtime_identity']
+
+# The file that reads the runtime of a key in the interpreter that computes (phase 4, slice 10): code of the
+# scientific root, which the service runs and does not import (``eeglayoutlab.adapters.runtime_identity``).
+RUNTIME_SCRIPT = 'src/eeglayoutlab/adapters/runtime_identity.py'
 
 PROBE = '\n'.join([
     'import json, platform, sys',
@@ -135,7 +139,45 @@ def python_fingerprint(python: str, run: Optional[Callable[[str, list[str]], str
     return _memo[python]
 
 
-def runtime_identity(python: str) -> Any:
-    """The ``runtime`` member of a cache identity: the interpreter's fingerprint, on every platform (batch 3; Node's
-    ``runtimeIdentity`` gives none on macOS)."""
-    return python_fingerprint(python)
+_runtime_memo: dict[tuple, tuple] = {}
+
+
+def _stamps(paths: Any) -> tuple:
+    """What ``os.stat`` says of each path now: device, inode, size and the two times; ``None`` where nothing is."""
+    found = []
+    for path in paths:
+        try:
+            info = os.stat(path)
+            found.append((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+        except OSError:
+            found.append(None)
+    return tuple(found)
+
+
+def runtime_identity(python: str, root: Optional[str] = None, fem: bool = False,
+                     run: Optional[Callable[[str, list[str]], str]] = None) -> Any:
+    """The ``runtime`` member of an identity (phase 4, slice 10; design 0003, sections 3 and 4): ``{platform,
+    distributions}`` of the interpreter ``python``, read in that interpreter by the root's own file
+    (``RUNTIME_SCRIPT``, run as ``python -I <file> [--fem]``): the conda name of the platform, and the numerical
+    distributions by version and build, with those of FEM for ``fem``. No path is in it. An interpreter that cannot
+    be run, or that prints anything else, gives ``{'python': None}``.
+
+    The answer is remembered for ``(python, root, fem)`` while the file, and the directories the file says it read
+    (the conda records, the site directories), keep their stamps: an upgrade in place is seen at the next call."""
+    from . import nodepath
+
+    script = nodepath.join(nodepath.resolve(root if root is not None else '.'), RUNTIME_SCRIPT)
+    key = (python, script, bool(fem))
+    known = _runtime_memo.get(key)
+    if known is not None and known[0] == _stamps(known[1]):
+        return known[2]
+    try:
+        output = (run or _run)(python, ['-I', script, *(['--fem'] if fem else [])])
+        answer = jsjson.parse(jsjson.js_trim(str(output)).split('\n')[-1])
+        value, watch = answer['runtime'], [script, *answer['watch']]
+        if not isinstance(value, dict) or not isinstance(value.get('distributions'), dict):
+            raise ValueError('not a runtime')
+    except Exception:
+        value, watch = {'python': None}, [script]
+    _runtime_memo[key] = (_stamps(watch), watch, value)
+    return value

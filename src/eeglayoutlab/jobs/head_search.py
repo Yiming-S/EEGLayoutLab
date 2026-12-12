@@ -118,7 +118,7 @@ def head_search_identity(root: str, request: Any, code: dict, inputs: Any, nativ
     head_id = _member(request, 'head_id')
     rows, head_table, prefix = head_rows(root, head_id, personal)
     digests, data, found = _head_digests(root, inputs, head_id, rows, prefix, personal,
-                                         interpreter_rows(root, native_python))
+                                         identity_rules.RUNTIME_RULES.rows(root, native_python))
     if not _same(found[head_table_row(head_table, prefix)], _member(head_table, 'manifest_sha256')):
         raise IdentityError(TABLE_MISMATCH)
     if fixed is None:
@@ -140,7 +140,7 @@ def shared_search_identity(root: str, request: dict, code: dict, inputs: Any, na
     """Identify all the forward models and mappings used by a joint search, in canonical cohort order."""
     from .personal_heads import NOT_READY
 
-    digests = inputs.digest_all(interpreter_rows(root, native_python))
+    digests = inputs.digest_all(identity_rules.RUNTIME_RULES.rows(root, native_python))
     heads: list[Optional[dict[str, str]]] = []
     for head_id in request['design_head_ids']:
         rows, table, prefix = head_rows(root, head_id, personal)
