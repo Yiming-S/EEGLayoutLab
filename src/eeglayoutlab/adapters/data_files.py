@@ -13,9 +13,10 @@ Which package a relative path belongs to is read from the path, by the rule the 
 - ``results/v2/heads/<id>/...`` is of ``head-<id>``;
 - ``results/v2/current_scalp_node_table.json`` and ``results/v2/scalp_node_table/...`` are of ``scalp-node-table``;
 - ``results/v2/scalp_node_table_scenarios/<scenario>/...`` is of ``scalp-node-table-<scenario>``;
-- any other path is of ``base`` when the directory given for ``base`` holds it, and of the root when it does not:
-  the configurations, the model inputs of the interface, and everything a worker writes (the records, the forward
-  caches, the bank's mapped copy) are under the root, where no package has a file.
+- any other path is of ``base`` when the directory given for ``base`` has a file there, and of the root when it
+  has none or has a directory: the configurations, the model inputs of the interface, and everything a worker
+  writes (the records, the forward caches, the bank's mapped copy) are under the root. A directory is never taken
+  from ``base``, so nothing is written into the package.
 
 A package whose directory was not given is read under the root, so a ``DataFiles`` without directories reads what
 the plain root reads. A worker never looks for a package: the service says where each one is
@@ -62,6 +63,11 @@ def package_of(relative_path: Any) -> str:
     return BASE
 
 
+def _is_file(path: Path) -> bool:
+    """Whether something that is not a directory is at ``path`` (a link counts, whatever it leads to)."""
+    return os.path.lexists(path) and (os.path.islink(path) or not os.path.isdir(path))
+
+
 class DataFiles:
     """A root and the directory of each data package that is not read under it (the module's text). ``root`` and
     the directories are absolute, resolved paths."""
@@ -80,11 +86,13 @@ class DataFiles:
         relative_path = Path(relative_path)
         if relative_path.is_absolute():
             return relative_path
-        package = package_of(relative_path.as_posix())
+        # The package is read off the path as it is after ``.`` and ``..`` are taken out, as the service reads it.
+        normal = os.path.normpath(relative_path.as_posix())
+        package = BASE if normal == '.' else package_of(normal)
         directory = self.packages.get(package)
         if directory is None:
             return self.root / relative_path
-        if package != BASE or os.path.lexists(directory / relative_path):
+        if package != BASE or _is_file(directory / relative_path):
             return directory / relative_path
         return self.root / relative_path
 

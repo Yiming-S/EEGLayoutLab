@@ -66,6 +66,7 @@ for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECL
     os.environ[_key] = "1"
 sys.dont_write_bytecode = True
 
+from eeglayoutlab.adapters import data_files  # noqa: E402
 from eeglayoutlab.adapters.artifacts import sha256_file  # noqa: E402
 from eeglayoutlab.forward.forward_pilot import deterministic_npz_bytes  # noqa: E402
 from eeglayoutlab.forward import bank as forward_bank, layout_fields  # noqa: E402
@@ -101,6 +102,7 @@ SAME_STAGE_CODE = {"src/eeglayoutlab/workers/build_head_package.py": frozenset({
     "e71833623014ebfb6a56ba2f69f5ac3ad97bd0c6cba5b74289c48ab987d569e8",  # phase 4, slice 7: the last script; its own new place (the root, the lists above)
     "3a1c98be16a86176b2e1a700a9297b9e5aec2ecb9e366a9a6d46786a84cff1f5",  # phase 4, slice 7: the first worker; the bank and the source model are forward modules (an import, CODE)
     "592a9f3d2a04a1d8ffc58aa59c2e87a75b67c40cccadc50c4cec6421bc84fd83",  # phase 4, slice 9: this list only
+    "797f66cd6e143341add5b4a47cd6d3e9477a32a9e91413cccc4a2b662acbb03a",  # phase 4, slice 9: the bank is read where the base package is; the same file for a root that holds it
 }), "src/eeglayoutlab/forward/scalp_node_table.py": frozenset({
     # Batch 3: project() delegates to SurfaceProjector (the same bits), and the table builder gained source reciprocity;
     # the mapping stage's projection (head_package.map_points) is unchanged.
@@ -443,7 +445,8 @@ def build(args, root):
     del model
     emit(stage="source_qa", fallback_max_mm=source_qa["fallback_distance_mm"]["maximum"], exceptions=len(exceptions))
 
-    data, pointer, report = forward_bank.load_bank(root)
+    # The bank is a file of the base package: under the root, or where the service says the package is.
+    data, pointer, report = forward_bank.load_bank(data_files.from_environment(root))
     if sha256_file(ernie_m2m / "ernie.msh") != json.loads((root / "configs/ernie_fem_point_pilot.json").read_text())["mesh_sha256"]:
         raise SystemExit("The Ernie m2m folder is not the frozen Ernie head")
     same_subject = inputs["mesh_sha256"] == sha256_file(ernie_m2m / "ernie.msh")

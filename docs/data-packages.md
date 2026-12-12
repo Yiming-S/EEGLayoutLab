@@ -48,7 +48,7 @@ eeglayoutlab data compose [NAME ...] [--root R] [--copy] [--dry-run]
 eeglayoutlab data remove head-ixi002
 ```
 
-- **Data directory:** `$EEGLAYOUTLAB_DATA_DIR` or `--data-dir`; defaults to `~/Library/Application Support/EEGLayoutLab` (macOS) or `~/.local/share/eeglayoutlab` (Linux). Packages install read-only under `packages/<name>/<version>/`.
+- **Data directory:** `$EEGLAYOUTLAB_DATA_DIR` or `--data-dir` (the `data` commands, `quickstart` and `doctor` take the option; `serve` and the calculation commands read the variable, so set it when the packages are not in the default directory); defaults to `~/Library/Application Support/EEGLayoutLab` (macOS) or `~/.local/share/eeglayoutlab` (Linux). Packages install read-only under `packages/<name>/<version>/`.
 - **install:** Resolves dependencies from `data/packages.json`, verifies every manifest, archive, and member SHA-256 (supporting HTTP `Range` resume on HTTPS mirrors), and leaves the package in the data directory, where the application reads it (`--compose` also places its files in the scientific root, which is not needed to run). `--from-root` copies from an existing scientific root.
 - **verify:** Re-hashes every installed file and exits `1` on any mismatch or unexpected file.
 - **compose:** Hard-links (same filesystem) or copies verified files into a scientific root, for tools that read data at root-relative paths.

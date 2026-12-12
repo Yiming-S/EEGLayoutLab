@@ -66,6 +66,17 @@ def test_files_come_from_the_directory_of_their_package_and_the_rest_from_the_ro
     for path in ('configs/c.json', 'results/v2/bank_mmap/abc/rows.npy', 'results/v2/design_evaluation_jobs/k/cache.json',
                  'webapp/public/models/ernie/source-roi.json'):
         assert data / path == real(root) / path
+    # A directory is never the package's (a worker makes its caches and records under the root), an empty path is
+    # the root, and the package is read off the path as it is without ``.`` and ``..``.
+    for path in ('results/v2', 'data/external', 'data', '.', ''):
+        assert data / path == real(root) / path, path
+    # (Its package is ``base``, and it is the package's only when the path leads to a file there as it is written.)
+    assert data / 'results/v2/heads/a/../../current_multiregion_bank.json' == \
+        real(root) / 'results/v2/heads/a/../../current_multiregion_bank.json'
+    assert data / 'data/external/../../results/v2/current_multiregion_bank.json' == \
+        real(base) / 'data/external/../../results/v2/current_multiregion_bank.json'
+    assert data / './results/v2/heads/a/./scalp.npz' == real(head) / 'results/v2/heads/a/scalp.npz'
+    assert data / 'results/v2/current_multiregion_bank.json/' == real(base) / 'results/v2/current_multiregion_bank.json'
     # A package whose directory was not given is read under the root; an absolute path is itself.
     assert data / 'results/v2/heads/b/scalp.npz' == real(root) / 'results/v2/heads/b/scalp.npz'
     assert data / str(tmp_path / 'elsewhere') == tmp_path / 'elsewhere'

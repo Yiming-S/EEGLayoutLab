@@ -356,10 +356,13 @@ class Locations:
                                                                    else data_dir()))))
 
     def _installed(self, name: str) -> Optional[str]:
-        """The one installed directory of ``name``, the first when there are several (identifying it refuses
-        them), ``None`` when there is none."""
-        found = self.store.directories(name)
-        return os.path.realpath(found[0]) if found else None
+        """The installed directory of ``name`` when there is exactly one; ``None`` when there is none, and when
+        there are several: no version is chosen, a read then fails under the root, and ``identify`` refuses."""
+        try:
+            found = self.store.directories(name)
+        except OSError:  # a store that cannot be listed has no package to read; ``identify`` says why
+            return None
+        return os.path.realpath(found[0]) if len(found) == 1 else None
 
     def in_root(self, name: str) -> bool:
         return not self.installed and os.path.lexists(nodepath.join(self.root, marker(name)))
@@ -377,13 +380,18 @@ class Locations:
         if not isinstance(relative, str) or not relative or nodepath.is_absolute(relative):
             return self.root
         try:
-            name = package_of(nodepath.normalize(relative))
+            normal = os.path.normpath(relative)
+            name = BASE if normal == '.' else package_of(normal)
             catalog.parse_name(name)
         except (PackageError, ValueError):
             return self.root
         directory = self.directory(name)
-        if directory != self.root and name == BASE and not os.path.lexists(os.path.join(directory, relative)):
-            return self.root
+        if directory != self.root and name == BASE:
+            # A path of base is the package's only where the package has a file: never a directory (a worker
+            # writes its caches and records under the root), and not what the package does not hold.
+            there = os.path.join(directory, relative)
+            if not os.path.lexists(there) or (os.path.isdir(there) and not os.path.islink(there)):
+                return self.root
         return directory
 
     def path(self, relative: Any) -> str:
@@ -392,7 +400,14 @@ class Locations:
 
     def identify(self, name: str) -> Optional[PackageIdentity]:
         """Package ``name`` where it is: ``from_root`` or ``from_store``."""
-        if self.in_root(name) or self._installed(name) is None:
+        if self.in_root(name):
+            return IDENTITIES.from_root(self.root, name)
+        try:
+            installed = self.store.directories(name)
+        except OSError as error:
+            raise DataPackageError(UNREADABLE.format(name, f'{error.filename or self.store.packages}: '
+                                                           f'{error.strerror}'), name) from None
+        if not installed:
             return IDENTITIES.from_root(self.root, name)
         return IDENTITIES.from_store(self.store.root, name)
 

@@ -49,6 +49,8 @@ A row that is a file of a package leaves ``digests``, which keeps what is not pa
 atlas of a data prior and the rows of the runtime. The pointers are read as before and every check of a pointer
 against the file it names is made as before, with the digest the package gives for that file; a pointer that names
 a file its package does not hold is refused (``data_packages.OUTSIDE``), since the key would not name those bytes.
+(In a root that can only happen for ``base``, whose files are a list: a table or a head there is whatever its
+pointer names. In the store every package is a list.)
 ``DATA_RULES`` says how data enters, as ``CODE_RULES`` does for the code: the Node host hashed each file as a row,
 and the comparisons with its recorded answers put that rule there (``key_parity_support.frozen_node_rules``).
 """

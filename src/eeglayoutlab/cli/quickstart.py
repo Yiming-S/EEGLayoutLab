@@ -420,7 +420,7 @@ def run_doctor(args: argparse.Namespace) -> int:
             )
             emit(f'[ OK ] Compute Python: {cfg.python} (Python {py_info}; {fem_note})')
 
-    data = inspect_data_readiness(root)
+    data = inspect_data_readiness(root, getattr(args, 'data_dir', None))
     if data.base_ready:
         count_note = f' ({data.base_present}/{data.base_total} files)' if data.base_total else ''
         emit(f'[ OK ] Base model data: ready{count_note}')

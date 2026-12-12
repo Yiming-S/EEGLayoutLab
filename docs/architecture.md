@@ -61,6 +61,8 @@ Generated records keep fixed root-relative paths:
 - `results/v2/reception_forward/`
 - `results/web-service/` (legacy Node host only; untouched by Python)
 
+**Model data** is in data packages (`base`, `scalp-node-table`, a table for each conductivity scenario, `head-<id>`; [data packages](data-packages.md)). Each package holds its files at root-relative paths, either under a scientific root that holds the data or in its own directory under the data directory. The service finds each package (`jobs/data_packages.py`: the root when it holds the package, else the data directory; the installed environment reads the data directory only), names it in every request key by the SHA-256 of its content, and tells each worker where the packages are; a worker reads a file through `adapters/data_files.py`, which resolves a root-relative path to the package that holds it. Nothing is written into a package: records and caches stay under the scientific root.
+
 `EEG_COMPUTE_PYTHON` overrides the compute interpreter; native services prefer `.runtime/simnibs-4.6.0/bin/python` when present.
 
 ## Compatibility and hosting

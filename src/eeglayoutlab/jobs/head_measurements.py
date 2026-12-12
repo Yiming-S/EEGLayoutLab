@@ -141,7 +141,8 @@ def _measured(inputs: InputIntegrity, relative: str, expected: Any) -> Optional[
         if expected in _BY_DIGEST:
             cached = _BY_DIGEST[expected]
             return dict(cached) if cached is not None else None
-    value = equator_measurements(_reference_xyz(nodepath.resolve(inputs.root, relative)))
+    # The file is read where it was hashed: under the root, or in its package's installed directory.
+    value = equator_measurements(_reference_xyz(data_packages.path(inputs.root, relative)))
     if inputs.digest(relative) != expected:
         return None
     with _LOCK:
@@ -162,7 +163,7 @@ def head_listing(root: str, inputs: InputIntegrity) -> list[dict]:
         head = f'{design_heads.HEADS_DIRECTORY}/{head_id}'
         same, measurements = None, None
         try:
-            manifest = _read_json(nodepath.join(root, head, 'package.json'))
+            manifest = _read_json(data_packages.path(root, f'{head}/package.json'))
         except Exception:  # noqa: BLE001 - the head stays listed without its measurements
             LOG.debug('head %s: package.json unreadable', head_id, exc_info=True)
             manifest = None

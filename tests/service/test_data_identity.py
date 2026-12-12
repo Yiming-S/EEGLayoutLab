@@ -428,6 +428,20 @@ def test_a_root_without_its_data_takes_the_packages_from_the_store_with_the_same
     report = held / f'{D}/report.json'
     report.write_bytes(report.read_bytes() + b' ')
     assert Service(str(held)).context().key != Service(str(bare)).context().key
+    # Two installed versions of one package: no version is chosen for any read, and an identity refuses them.
+    second = Path(directories['scalp-node-table']).parent / '2.0.0'
+    shutil.copytree(directories['scalp-node-table'], second)
+    where = dp.locations(str(bare))
+    assert 'scalp-node-table' not in where.worker_packages() and where.path(TABLE_POINTER) == f'{bare}/{TABLE_POINTER}'
+    assert 'scalp-node-table' not in Service(str(bare)).context().identity['data']  # no pointer is read: no table
+    shutil.copytree(directories['base'], Path(directories['base']).parent / '2.0.0')
+    assert 'base' not in dp.locations(str(bare)).worker_packages()
+    with pytest.raises(FileNotFoundError):
+        Service(str(bare)).context()
+    with pytest.raises(dp.DataPackageError, match='安装了多个版本'):
+        dp.locations(str(bare)).identify('base')
+    shutil.rmtree(Path(directories['base']).parent / '2.0.0')
+    shutil.rmtree(second)
     # A package that is in neither is refused by name, where a root alone failed on its first file.
     where = dp.locations(str(bare))
     shutil.rmtree(Path(directories[f'head-{HEADS[0]}']).parent)
@@ -454,6 +468,29 @@ def test_the_service_reads_a_package_where_it_is_and_tells_its_workers(forms):
         assert dp.locations(str(held)).path(path) == f'{held}/{path}'
     for path in (CONFIG, 'results/v2/design_evaluation_jobs/k/cache.json', 'results/v2/heads/other/table.json', ATLAS_FILE):
         assert where.path(path) == f'{bare}/{path}' and where.base_of(path) == str(bare)
+    # Strings that are not written as a package writes its paths: the service and a worker find the same file.
+    data = data_files.DataFiles(bare, directories)
+    head, table = f'results/v2/heads/{HEADS[0]}', 'results/v2/current_scalp_node_table.json'
+    for odd in (f'{head}/../../current_multiregion_bank.json', f'{table}/../current_multiregion_bank.json',
+                f'./{BANK_POINTER}', f'{head}/./scalp.npz', 'results//v2/current_multiregion_bank.json',
+                'results/v2', 'data/external', 'data', '.', f'{D}/../../{CONFIG}', 'results/v2/bank_mmap/x/rows.npy'):
+        assert os.path.realpath(where.path(odd)) == os.path.realpath(data / odd), odd
+    assert where.base_of('') == str(bare) and str(data / '') == os.path.realpath(bare)
+    # A directory is never taken from the base package: a cache a worker makes there is under the root.
+    assert where.path('results/v2') == f'{bare}/results/v2' and where.base_of('results/v2/reception_forward') == str(bare)
+    # The check of a radius result's recorded inputs reads the package where it is.
+    provenance = {'algorithm_version': 'strict-radius-local/3', 'bank_path': BANK,
+                  'geometry_path': f'{D}/candidates.npz', 'bank_sha256': hashlib.sha256(b'bank').hexdigest(),
+                  'pointer_sha256': hashlib.sha256((held / BANK_POINTER).read_bytes()).hexdigest(),
+                  'geometry_sha256': hashlib.sha256(b'candidates').hexdigest(),
+                  'bank_report_sha256': hashlib.sha256((held / f'{D}/report.json').read_bytes()).hexdigest(),
+                  'surface_admissibility_path': f'{D}/admission.npz',
+                  'surface_admissibility_sha256': hashlib.sha256(b'mask').hexdigest(),
+                  'surface_admissibility_version': 'native-external-exposure/1'}
+    InputIntegrity(str(held)).verify(provenance)
+    InputIntegrity(str(bare)).verify(provenance)
+    with pytest.raises(IdentityError, match='^本地前向数据发生变化'):
+        InputIntegrity(str(bare)).verify({**provenance, 'bank_report_sha256': '0' * 64})
     # The input digests: a package's file is hashed in its directory and must stay inside it.
     inputs = InputIntegrity(str(bare))
     assert inputs.digest(BANK) == InputIntegrity(str(held)).digest(BANK)
@@ -478,7 +515,7 @@ def test_the_service_reads_a_package_where_it_is_and_tells_its_workers(forms):
         assert str(data / path) == os.path.realpath(where.path(path)) and (data / path).is_file(), path
 
 
-def test_the_service_and_the_workers_read_a_path_by_one_rule():
+def test_the_service_and_the_workers_name_the_package_of_a_path_and_the_variable_alike():
     """The task system does not import a module a worker runs, so the rule and the variable are written twice
     (``jobs.data_packages`` and ``adapters.data_files``): the same name, the same value, the same package a path."""
     from eeglayoutlab.adapters import data_files

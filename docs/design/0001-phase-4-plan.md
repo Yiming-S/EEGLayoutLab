@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 8 done on macOS arm64 (2026-12-12; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slice 8 are local commits), slice 9 next
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 9 done on macOS arm64 (2026-12-12; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 and 9 are local commits), slice 10 next
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -586,6 +586,44 @@ Put to the user before step 2 (a key changes there):
 - **Every file of a package enters every key that names it.** 0003 chose the package's content digest. Of the 21 files of `base`, today's rows of an evaluation name 12; the other nine are `data/SOURCES.md`, the candidate report, three result reports and four pointers. A head's rows are nine of its ten files; the tenth, `stages.json`, enters with the package. With the rule as written, an edit of `data/SOURCES.md` changes every key. The alternative is to take the documents out of `base` first, which is a change of the packages.
 - **Every key changes three more times** (steps 2, 3 and 4), so cached results are computed again each time; decision F4 accepts this for the phase. Old records stay on disk and readable, snapshots stay valid, and a draft of a study reports that its identity changed.
 - **The check of the store form copies about 18 GB** of packages into a scratch directory, which is removed afterwards.
+
+**Result of slice 9: done on macOS arm64, 2026-12-12** (the maintainer accepted the three consequences above: every file of a package is in every key that names it, the keys change three more times, the scratch copy). Six local commits, one a step.
+
+What is in place:
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| The member `data` | `jobs/identity.py` (`Rows`, `DataRules`), `jobs/head_search.py`, `jobs/reception.py`, `jobs/radius.py` | `{package name: content_sha256}`, sorted by name, in the identity of an evaluation, an edit, a simulation of either version, a radius, head or joint search; the rows that were files of a package are gone from `digests`, `inputs`, `head.digests` and `shared_heads.digests` |
+| The packages of a request | `jobs/data_packages.py` (`PackageIdentities`, `Locations`) | identified from a root or from the store by one formula, remembered by file stamps; found in the root when the root holds them, else in the store; in the installed form in the store alone |
+| The readers | `adapters/data_files.py` and the readers of `forward` and `workflows` | a `DataFiles` is a root with the directory of each package; `root / relative` is the file in the package that holds it; caches and records are written under the root |
+| The workers | `jobs/launch.py`, the workers' entries | the service gives the directories of the packages its root does not hold in `EEGLAYOUTLAB_DATA_PACKAGES`; a root that holds its data gives none |
+| Installing | `data/cli.py`, `cli/quickstart.py`, the interface's hints | no root is composed; `--compose` and `eeglayoutlab data compose` stay |
+| The Node comparisons | `tests/service/key_parity_support.py` | a seventh departure, `data-as-packages`; the host's rule (each data file a row) is installed with the frozen rules |
+
+What was checked, on the scratch root of plan 0005 and its copy without data:
+
+- **The identities follow the rule of the slice.** `tests/regression/whole_outputs.py compare-identities` pairs every identity before and after: 69 identities of the request suite and 17 formed directly (the evaluation with each scenario, two heads, a prior and a protocol; the editor's; signal simulation's of both versions; the radius, head and joint searches). In all of them every row that left is a file of a package of `data`, with the digest the file has; the rows that stay have their values and their order; no row is new; every other member is equal; and each content digest is the one `data/packages.json` publishes.
+- **No result changed.** After each of steps 2 to 5 the request suite gives the recorded numbers bit for bit (118 cases, 4 examples, the prior fit), and the text of its 198 result files and 7 exported files, without the identities, is the text of before the slice, line for line.
+- **The store form.** A root with the code and no data, and the fifteen packages installed in a scratch store (17 GB, copied from the scratch root): the same recorded numbers bit for bit, the same result text line for line (the provenance paths among it), and the same `data` in all 69 identities and in the 17 formed directly.
+- The whole Python suite after step 5: 52,146 passed, none failed; the 82 recorded comparisons with the Node host replayed. The push gate after every step.
+
+Departures from the way of doing set out above:
+
+- **A worker is told its packages in an environment variable**, `EEGLAYOUTLAB_DATA_PACKAGES`, not by an argument: the workers take their input in four different ways (standard input alone, `--repository-root`, `--head-root`, a served loop), and one variable reaches all of them through the one function that builds a worker's environment.
+- **The rule that says which package a path belongs to is written twice**, in `adapters/data_files.py` for the workers and in `jobs/data_packages.py` for the service, because the task system imports no module a worker runs (slice 7). A test holds the two together, on the variable, on the package of a path and on where both find a list of paths that are not written as a package writes them.
+- **A package the root lacks is taken from the store also when the root holds others** (decision 7 as written). A checkout with its own bank and no table therefore uses an installed table; when that table was built for another bank, the evaluation is refused by the table's own check, where it solved by FEM before. The tests start with an empty store; a tool run by hand reads the store of the machine.
+- **`RADIUS_INPUTS` is the search configuration alone.** The two pointers it held are files of `base`.
+- **The base files of the synthetic test roots are under `data/external`**, where a package can hold them, with the list `data/manifest.json`; under the Node host's rules the roots are the ones its recorded answers were made on.
+
+Review: one independent round. It found no case where a key names other bytes than a worker reads. It found, and the fix follows each: the head and Ernie measurements were read under the root in the store form (read where the package is); the service and the workers chose a package differently for a path with `..` in it, an empty path and a directory (one rule: the package is read off the normalized path, an empty path is the root's, and a path of `base` is the package's only where the package has a file, never a directory, so nothing a worker writes can land in a package); with two installed versions of a package a read took the first while the identity refused (no version is chosen, the read fails under the root, the identity refuses by name); `doctor --data-dir` did not look in that directory (it does; `serve` and the calculation commands read `EEGLAYOUTLAB_DATA_DIR`, which the documents now say); the head builder read the bank under the root alone (it reads where the base package is; its outgoing digests are in `SAME_STAGE_CODE`); a warm radius worker's fingerprint did not hold the data packages (it does). Tests were added for the store form of the input check, for two installed versions and for the paths above.
+
+Found and left:
+
+- **The table builder and `radius_capacity` read a plain root.** They are maintainer tools that write into a root; building a table for a head of the store, or measuring capacity without a root that holds the bank, is not possible. A personal head is built in its own folder and is not affected.
+- **The Ernie m2m folder a personal-head build needs** (`data/external/simnibs4_examples/m2m_ernie`) is in no package, so that build needs a root that holds it, as before.
+- **`serve` has no `--data-dir`.** It reads the variable; `quickstart --data-dir` sets it for the service it starts.
+- **`InputIntegrity`'s `workspace:` rows** are read by no identity any more (a personal head is a package of its folder); the code stays until slice 14 empties the members.
+- **Not checked:** a conda build of the installed form with the store as its only source (the synthetic installed prefix of the tests is), Linux, CI for the local commits, a real build of a head or a table, a real FEM solve without a table.
 
 ### Slice 15 — the public Python API
 

@@ -59,7 +59,9 @@ def parent_domain(parent, data, pointer, root, current_geometry_sha):
     geometry_sha = provenance.get('geometry_sha256')
     if parent.get('dataset_id') == 'strict_area':
         path = (root / provenance['file']).resolve()
-        if not path.is_relative_to((root / 'results/v2').resolve()) or sha256_file(path) != provenance.get('sha256'):
+        if (not data_files.inside(data_files.resolved(root), path)
+                or data_files.relative(data_files.resolved(root), path).parts[:2] != ('results', 'v2')
+                or sha256_file(path) != provenance.get('sha256')):
             raise ValueError('Parent report identity mismatch')
         identity = json.loads(path.read_text())['identity']
         geometry_sha = identity.get('geometry_sha256')

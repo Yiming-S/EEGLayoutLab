@@ -1023,10 +1023,19 @@ class RadiusJobs(RadiusCache):
                     return None
                 raise
 
+        def packages() -> Optional[dict]:
+            # The data packages a search reads (phase 4, slice 9); a root without them is ``None``, as a missing
+            # pointer is: the worker that loads then reports it.
+            try:
+                return identity_rules.DATA_RULES.radius(self.root)
+            except (OSError, IdentityError):
+                return None
+
         try:
             return jsjson.sha256_hex({'code': self.get_identity(), 'runtime': self.get_runtime(),
                                       'priors': {path: digest(path) for path in identity_rules.CODE_RULES.data_prior},
-                                      'pointers': {path: digest(path) for path in (BANK_POINTER, ADMISSION_POINTER)}})
+                                      'pointers': {path: digest(path) for path in (BANK_POINTER, ADMISSION_POINTER)},
+                                      'data': packages()})
         except Exception:  # noqa: BLE001 - an input that cannot be read: a fresh worker reports it
             return None
 
