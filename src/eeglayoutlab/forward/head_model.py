@@ -3,6 +3,7 @@ import json
 import re
 from pathlib import Path
 import numpy as np
+from ..adapters import data_files
 from ..adapters.artifacts import sha256_file
 from ..adapters.paths import PROJECT_ROOT
 
@@ -16,7 +17,7 @@ def conductivity_scenario(root, name):
     The identity is the scenario's own content (name, scale factors and the
     resulting conductivities), so unrelated edits to the file do not change it.
     """
-    root = Path(root).resolve()
+    root = data_files.plain(root)  # the configurations are files of the code tree
     if not isinstance(name, str) or len(name) > 40 or not SCENARIO_NAME.fullmatch(name):
         raise ValueError("conductivity scenario name must be a short lowercase identifier")
     scenarios = json.loads((root / SCENARIO_CONFIG).read_text())
@@ -37,13 +38,13 @@ def load_head(root=PROJECT_ROOT, scenario=None):
     Without a scenario every tissue keeps the official SimNIBS default. A
     scenario scales the verified defaults by its declared factors only.
     """
-    root = Path(root).resolve()
+    data, root = data_files.resolved(root), data_files.plain(root)  # the data it names, and the configuration
     scaled = conductivity_scenario(root, scenario) if scenario is not None else None
     from simnibs.mesh_tools import mesh_io
     from simnibs.utils import mesh_element_properties
     config = json.loads((root / "configs/ernie_fem_point_pilot.json").read_text())
-    mesh_path = root / config["mesh_path"]
-    mapping_path = root / config["external_node_mapping_path"]
+    mesh_path = data / config["mesh_path"]
+    mapping_path = data / config["external_node_mapping_path"]
     if sha256_file(mesh_path) != config["mesh_sha256"] or sha256_file(mapping_path) != config["external_node_mapping_sha256"]:
         raise ValueError("head input checksum mismatch")
     mesh = mesh_io.read_msh(str(mesh_path))
@@ -69,10 +70,10 @@ def load_scalp(root=PROJECT_ROOT):
     The mesh entry is the configuration's declared SHA256 (the configuration
     itself is hashed); callers compare all five values with the frozen head.
     """
-    root = Path(root).resolve()
+    data, root = data_files.resolved(root), data_files.plain(root)  # the data it names, and the configuration
     config_path = root / "configs/ernie_fem_point_pilot.json"
     config = json.loads(config_path.read_text())
-    mapping_path = root / config["external_node_mapping_path"]
+    mapping_path = data / config["external_node_mapping_path"]
     if sha256_file(mapping_path) != config["external_node_mapping_sha256"]:
         raise ValueError("head input checksum mismatch")
     scalp = mapping_path.parent

@@ -384,7 +384,9 @@ def test_the_builders_own_move_keeps_the_stages_the_script_finished(builder, tmp
     # of the script finished, recorded under the script's path, is reused; an unknown version's is not.
     assert builder.MOVED_STAGE_CODE[BUILDER_THEN] == BUILDER
     assert BUILDER_THEN not in builder.SAME_STAGE_CODE and BUILDER_THEN not in builder.CODE
-    assert builder.SAME_STAGE_CODE[BUILDER] == frozenset((*SCRIPT_VERSIONS, FIRST_WORKER))  # every earlier digest stays
+    # Every earlier digest stays; the last is the worker of before slice 9 added a digest to the table module's list.
+    assert builder.SAME_STAGE_CODE[BUILDER] == frozenset((
+        *SCRIPT_VERSIONS, FIRST_WORKER, "592a9f3d2a04a1d8ffc58aa59c2e87a75b67c40cccadc50c4cec6421bc84fd83"))
     assert builder.CODE[0] == BUILDER and all((ROOT / name).is_file() for name in builder.CODE)
     assert {name for name, files in builder.STAGE_CODE.items() if BUILDER in files} == {"sources.npz", "mapping.npz"}
     assert not [name for files in builder.STAGE_CODE.values() for name in files if name.startswith("scripts/")]

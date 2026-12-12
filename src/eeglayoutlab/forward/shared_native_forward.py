@@ -14,6 +14,7 @@ import uuid
 
 import numpy as np
 
+from ..adapters import data_files
 from ..adapters.artifacts import sha256_file
 from .forward_pilot import deterministic_npz_bytes
 
@@ -41,10 +42,10 @@ def _array(value):
 
 
 def _entry(root, identity):
-    root = Path(root).resolve()
+    root = data_files.resolved(root)
     key = hashlib.sha256(_bytes(identity)).hexdigest()
     entry = root / RELATIVE_ROOT / key
-    if not entry.resolve().is_relative_to(root):
+    if not data_files.inside(root, entry.resolve()):
         raise ValueError("Shared forward directory leaves the repository")
     return root, key, entry
 
@@ -82,8 +83,8 @@ def _read(root, identity, expected):
             or arrays["evaluated_candidate_xyz_mm"].shape != (64, 3)
             or not np.isfinite(arrays["evaluated_candidate_xyz_mm"]).all()):
         raise ValueError("Shared forward arrays have invalid shape, type or values")
-    return arrays, manifest, {"cache_path": str(index_path.relative_to(root)), "cache_sha256": sha256_file(index_path),
-        "manifest_path": str(manifest_path.relative_to(root)),
+    return arrays, manifest, {"cache_path": str(data_files.relative(root, index_path)), "cache_sha256": sha256_file(index_path),
+        "manifest_path": str(data_files.relative(root, manifest_path)),
         "manifest_sha256": sha256_file(manifest_path), "payload_sha256": manifest["payload_sha256"]}
 
 
@@ -114,7 +115,7 @@ def publish(root, identity, arrays, metadata):
     manifest_bytes = _bytes(manifest)
     index_bytes = _bytes({"schema": SCHEMA, "key": key, "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest()})
     entry.parent.mkdir(parents=True, exist_ok=True)
-    if not entry.parent.resolve().is_relative_to(root):
+    if not data_files.inside(root, entry.parent.resolve()):
         raise ValueError("Shared forward parent leaves the repository")
     attempt = entry.parent / (".attempt-" + uuid.uuid4().hex)
     attempt.mkdir()

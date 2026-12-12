@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 from . import design_evaluation as design
+from ..adapters import data_files
 from ..adapters.artifacts import sha256_file
 from ..adapters.paths import PROJECT_ROOT as ROOT
 from ..forward import bank
@@ -214,7 +215,8 @@ def main():
         body = sys.stdin.read(2_000_001)
         if len(body) > 2_000_000: raise ValueError('Worker input too large')
         with threadpool_limits(limits=1):
-            result = evaluate(json.loads(body), progress=lambda p, m: emit({'type': 'progress', 'progress': p, 'message': m}))
+            result = evaluate(json.loads(body), data_files.from_environment(ROOT),
+                              progress=lambda p, m: emit({'type': 'progress', 'progress': p, 'message': m}))
         emit({'type': 'result', 'result': result}); return 0
     except Exception as e:
         emit({'type': 'error', 'message': str(e)}); return 1

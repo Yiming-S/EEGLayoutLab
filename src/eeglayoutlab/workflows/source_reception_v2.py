@@ -18,6 +18,7 @@ from typing import Callable
 import numpy as np
 import scipy
 
+from ..adapters import data_files
 from ..adapters import code_identity
 from ..adapters.source_roi import load_atlas
 from ..core.simulation import source_roi
@@ -32,9 +33,9 @@ def get_source_catalog(root: Path) -> dict:
     """Read-only catalog for the UI; no FEM, noise generation, or simulation."""
     from ..forward.reception_forward_provider import load_frozen_source_catalog
 
-    catalog, provenance = load_frozen_source_catalog(Path(root).resolve())
+    catalog, provenance = load_frozen_source_catalog(data_files.resolved(root))
     xyz, normals = _generation_geometry(catalog)
-    atlas = load_atlas(Path(root).resolve(), catalog, provenance["source_inputs_sha256"])
+    atlas = load_atlas(data_files.resolved(root), catalog, provenance["source_inputs_sha256"])
     if int(catalog["dictionary_count"]) != 4096:
         raise ValueError("The catalog must share the frozen 4096-source reconstruction prior")
     return {
@@ -65,7 +66,7 @@ def get_source_catalog(root: Path) -> dict:
 def load_inputs(root: Path, payload: object, progress: Callable[..., None] | None = None) -> tuple[dict, dict, dict, dict]:
     from ..forward.reception_forward_provider import load_reception_forward
 
-    root = Path(root).resolve()
+    root = data_files.resolved(root)
     if not isinstance(payload, dict) or set(payload) != {"request", "record"}:
         raise ValueError("Input must contain exactly request and the resolved saved record")
     request = validate_request(payload["request"])
@@ -91,7 +92,7 @@ def load_inputs(root: Path, payload: object, progress: Callable[..., None] | Non
         "algorithm_version": ALGORITHM_VERSION, "schema_version": SCHEMA_VERSION,
         "record_id": request["record_id"], "record_dataset_id": record["dataset_id"],
         "record_label": record.get("label"),
-        "code_sha256": {**provenance.get("code_sha256", {}), **code_identity.digests(root, "run_source_reception_v2")},
+        "code_sha256": {**provenance.get("code_sha256", {}), **code_identity.digests(data_files.plain(root), "run_source_reception_v2")},
         "python": sys.version, "numpy": np.__version__, "scipy": scipy.__version__,
         "thread_limit": 1, "layout_optimized": False,
         "orientation_mode": "fixed_cortical_normal", "free_orientation_computed": False,

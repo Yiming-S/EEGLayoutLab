@@ -14,6 +14,7 @@ for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECL
 sys.dont_write_bytecode = True
 
 from threadpoolctl import threadpool_limits
+from eeglayoutlab.adapters import data_files
 from eeglayoutlab.workflows.source_reception_v2 import get_source_catalog, run_experiment
 
 
@@ -34,7 +35,7 @@ def main() -> int:
             if args.request is not None or args.output is not None:
                 raise ValueError("--catalog is read-only and cannot be combined with --request or --output")
             with threadpool_limits(limits=1):
-                catalog = get_source_catalog(args.repository_root)
+                catalog = get_source_catalog(data_files.from_environment(args.repository_root))
             encoded = json.dumps(catalog, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
             if len(encoded.encode()) > 1024 * 1024:
                 raise ValueError("Catalog exceeds the 1 MiB response bound")
@@ -48,7 +49,7 @@ def main() -> int:
             raise ValueError("Output already exists; completed experiment results are never overwritten")
         payload = json.loads(args.request.read_text())
         with threadpool_limits(limits=1):
-            result = run_experiment(args.repository_root, payload, lambda **value: emit(type="progress", **value))
+            result = run_experiment(data_files.from_environment(args.repository_root), payload, lambda **value: emit(type="progress", **value))
         result["elapsed_seconds"] = time.perf_counter() - started
         encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
         if len(encoded) > 16 * 1024 * 1024:

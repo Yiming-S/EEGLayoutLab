@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..adapters import data_files
 from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
 from ..core.geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES
 from .local_radius_compute import FREE_ROIS, MASK_ROIS, validate_request
@@ -140,7 +141,7 @@ def _sha256_rows(values):
 
 def map_candidate_bank(template, head_root, head_id):
     """Map every Ernie bank row and screen individual points, before any pairwise spacing rule."""
-    package = head_package.load(head_root, head_id)
+    package = head_package.load(data_files.directory(head_root, f"head-{head_id}"), head_id)
     if not scalp_node_table.available(head_root, head=head_id):
         raise ValueError(f"头模 {head_id} 的头皮节点表尚未预计算。")
     table = scalp_node_table.load(head_root, head=head_id)
@@ -204,7 +205,8 @@ class HeadRadiusComputer(LocalRadiusComputer):
         from ..forward.surface_admissibility import load_admissibility
         package, table, mapped, rows, near, screened, in_table = map_candidate_bank(self, head_root, self.head_id)
         mapping = package.mapping
-        allowed = np.asarray(load_admissibility(self.root, self.provenance["geometry_sha256"])[0][self.bank_ids], bool)
+        allowed = np.asarray(load_admissibility(data_files.directory(self.root, data_files.BASE),
+                                                self.provenance["geometry_sha256"])[0][self.bank_ids], bool)
         kept0 = allowed & near & screened & in_table
         drop, conflict_pairs = spacing_cover(self.candidate_xyz_mm, mapped["projected_mm"],
                                              mapped["mapping_projection_mm"], kept0, self.spacing_mm)

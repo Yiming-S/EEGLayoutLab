@@ -20,6 +20,7 @@ import time
 import numpy as np
 import scipy
 
+from ..adapters import data_files
 from ..adapters import code_identity
 from ..adapters.artifacts import sha256_file
 from ..core.geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES, RadiusDomain
@@ -43,9 +44,9 @@ class LocalRadiusComputer:
     worker = "run_local_radius_compute"
 
     def __init__(self, root, progress=lambda **kwargs: None, *, ernie_fields=True, code_root=None):
-        self.root = Path(root).resolve()
+        self.root = data_files.resolved(root)
         # Where the code that runs is, when it is not in the root the data is in.
-        self.code_root = Path(code_root).resolve() if code_root is not None else self.root
+        self.code_root = Path(code_root).resolve() if code_root is not None else data_files.plain(self.root)
         progress(stage="loading", message="加载并校验本地前向模型", progress=.03)
         pointer_path = self.root / "results/v2/current_multiregion_bank.json"
         pointer = json.loads(pointer_path.read_text())
@@ -56,7 +57,7 @@ class LocalRadiusComputer:
         if bank_sha != pointer["sha256"] or geometry_sha != bank_report["candidate_sha256"]:
             raise ValueError("Forward bank or geometry SHA256 mismatch")
         from ..forward.surface_admissibility import load_admissibility
-        eligible, admission = load_admissibility(self.root, geometry_sha)
+        eligible, admission = load_admissibility(data_files.directory(self.root, data_files.BASE), geometry_sha)
         with np.load(geometry_path, allow_pickle=False) as g, np.load(bank_path, allow_pickle=False) as h:
             self.vertices, self.faces, self.bank_ids = g["surface_vertices_m"], g["surface_triangles"], g["candidate_vertex_indices"]
             if not np.array_equal(self.bank_ids, h["candidate_vertex_indices"]):

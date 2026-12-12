@@ -40,6 +40,7 @@ import uuid
 
 import numpy as np
 
+from ..adapters import data_files
 from ..adapters.artifacts import sha256_file
 from .forward_pilot import deterministic_npz_bytes
 
@@ -87,14 +88,14 @@ def _json_sha(value):
 
 def _inside(root, relative):
     path = (root / relative).resolve()
-    if not path.is_relative_to(root):
+    if not data_files.inside(root, path):
         raise TableIntegrityError("Scalp-node table path leaves the repository")
     return path
 
 
 def frozen_identity(root):
     """Declared identities the table must match; files are byte-checked by their own loaders."""
-    root = Path(root).resolve()
+    root = data_files.resolved(root)
     pointer = json.loads(_inside(root, "results/v2/current_multiregion_bank.json").read_text())
     report = json.loads(_inside(root, pointer["report"]).read_text())
     manifest = json.loads((_inside(root, pointer["path"]).parents[2] / "run_manifest.json").read_text())
@@ -145,7 +146,7 @@ def expected_identity(root, scenario=None, head=None, frozen=None):
         if scenario is not None:
             raise ValueError("conductivity scenarios are defined for Ernie only")
         from . import head_package
-        return head_package.table_identity(head_package.load(root, head))
+        return head_package.table_identity(head_package.load(data_files.directory(root, f"head-{head}"), head))
     return table_identity(frozen_identity(root) if frozen is None else frozen, scenario_identity(root, scenario))
 
 
@@ -408,7 +409,7 @@ def _write_bytes(path, data):
 def create_staging(root, scenario=None, head=None):
     """New private staging directory; the caller writes rows.npy there before finalize()."""
     scenario_identity(root, scenario)
-    base = Path(root).resolve() / table_root(scenario, head)
+    base = data_files.resolved(root) / table_root(scenario, head)
     base.mkdir(parents=True, exist_ok=True)
     staging = base / f".staging-{uuid.uuid4().hex}"
     staging.mkdir()
@@ -454,7 +455,7 @@ def finalize(root, staging, vertex_indices, qa, frozen, build, verification, sce
     ``method`` METHOD_NODE_LOADS: ``qa`` holds QA_ARRAYS per row (the manifest and index are
     exactly those of earlier builds). METHOD_RECIPROCITY: see ``_reciprocity_qa``.
     """
-    root = Path(root).resolve()
+    root = data_files.resolved(root)
     staging = Path(staging).resolve()
     if staging.parent != (root / table_root(scenario, head)).resolve() or not staging.name.startswith(".staging-"):
         raise ValueError("Staging directory must come from create_staging()")
@@ -486,9 +487,9 @@ def finalize(root, staging, vertex_indices, qa, frozen, build, verification, sce
                           "index_sha256": hashlib.sha256(index_bytes).hexdigest()})
     final = (root / table_root(scenario, head) / table_id).resolve()
     manifest = {"schema": SCHEMA, "table_id": table_id, "identity": identity,
-                "rows": {"path": str((final / ROWS_NAME).relative_to(root)), "sha256": rows_sha,
+                "rows": {"path": str(data_files.relative(root, (final / ROWS_NAME))), "sha256": rows_sha,
                          "shape": list(rows.shape), "dtype": "<f8"},
-                "index": {"path": str((final / INDEX_NAME).relative_to(root)),
+                "index": {"path": str(data_files.relative(root, (final / INDEX_NAME))),
                           "sha256": hashlib.sha256(index_bytes).hexdigest()},
                 **members, "verification": verification, "build": build}
     _write_bytes(staging / MANIFEST_NAME, _json_bytes(manifest))
@@ -504,7 +505,7 @@ def finalize(root, staging, vertex_indices, qa, frozen, build, verification, sce
         _fsync_directory(final.parent)
     manifest_path = final / MANIFEST_NAME
     pointer = {"schema": SCHEMA, "table_id": table_id,
-               "manifest_path": str(manifest_path.relative_to(root)), "manifest_sha256": sha256_file(manifest_path)}
+               "manifest_path": str(data_files.relative(root, manifest_path)), "manifest_sha256": sha256_file(manifest_path)}
     pointer_path = root / pointer_relative(scenario, head)
     temporary = pointer_path.with_name(f".{pointer_path.name}.{uuid.uuid4().hex}")
     _write_bytes(temporary, _json_bytes(pointer))
@@ -529,7 +530,7 @@ class ScalpNodeTable:
         head = self.manifest["identity"].get("head_package")
         return {"schema": SCHEMA, "table_id": self.table_id, **({"conductivity_scenario": scenario} if scenario else {}),
                 **({"head_package": head} if head else {}),
-                "manifest_path": str(self.manifest_path.relative_to(self.root)),
+                "manifest_path": str(data_files.relative(self.root, self.manifest_path)),
                 "manifest_sha256": self.manifest_sha256, "rows_sha256": self.manifest["rows"]["sha256"],
                 "vertex_count": int(len(self.vertex_indices)), "node_qa": self.manifest["node_qa"],
                 **{key: self.manifest[key] for key in ("method", "source_qa", "reciprocity_check") if key in self.manifest},
@@ -564,12 +565,12 @@ class ScalpNodeTable:
 
 def available(root, scenario=None, head=None):
     scenario_identity(root, scenario)
-    return (Path(root).resolve() / pointer_relative(scenario, head)).is_file()
+    return (data_files.resolved(root) / pointer_relative(scenario, head)).is_file()
 
 
 def load(root, scenario=None, head=None):
     """Open the current (scenario or head) table read-only; raises unless it matches its current inputs."""
-    root = Path(root).resolve()
+    root = data_files.resolved(root)
     expected = expected_identity(root, scenario, head)
     pointer = json.loads(_inside(root, pointer_relative(scenario, head)).read_text())
     if pointer.get("schema") != SCHEMA:

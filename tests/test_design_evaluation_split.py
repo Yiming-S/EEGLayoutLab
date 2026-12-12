@@ -116,7 +116,9 @@ def test_the_forward_modules_import_no_use_case_and_nothing_of_the_task_system()
         origins = {_origin(node, module.split('.')[:-1]) for node in ast.walk(_tree(module))
                    if isinstance(node, ast.ImportFrom)}
         imported[module] = {origin for origin in origins if origin.startswith('eeglayoutlab')}
-    assert imported[BANK_MODULE] == {'eeglayoutlab.adapters.artifacts', 'eeglayoutlab.forward.surface_admissibility'}
+    # (``eeglayoutlab.adapters`` is ``from ..adapters import data_files``: where a file of a data package is, slice 9.)
+    assert imported[BANK_MODULE] == {'eeglayoutlab.adapters', 'eeglayoutlab.adapters.artifacts',
+                                     'eeglayoutlab.forward.surface_admissibility'}
     assert imported[FIELDS_MODULE] == {
         'eeglayoutlab.adapters.artifacts', 'eeglayoutlab.forward', 'eeglayoutlab.forward.head_model',
         'eeglayoutlab.forward.head_package', 'eeglayoutlab.forward.cortical_fem',

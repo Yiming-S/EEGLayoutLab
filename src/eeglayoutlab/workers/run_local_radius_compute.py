@@ -26,6 +26,7 @@ sys.dont_write_bytecode = True
 
 from threadpoolctl import threadpool_limits
 import eeglayoutlab
+from eeglayoutlab.adapters import data_files
 from eeglayoutlab.workflows.local_radius_compute import split_time_limit, validate_request
 from eeglayoutlab.workflows.radius_search import LocalRadiusComputer
 
@@ -54,7 +55,7 @@ def main():
         emit({"type": "progress", **values})
     try:
         with threadpool_limits(limits=2):
-            computer = LocalRadiusComputer(ROOT, progress)
+            computer = LocalRadiusComputer(data_files.from_environment(ROOT), progress)
             result = computer.compute(request, progress, time_limit_seconds=limit)
         result["total_elapsed_seconds"] = time.perf_counter() - started
         progress(stage="completed", message="本地计算完成" if result["status"] == "completed" else "本次预算未构造出完整布局", progress=1.)
@@ -90,7 +91,7 @@ def serve():
     with threadpool_limits(limits=2):
         loading = time.perf_counter()
         try:
-            computer = LocalRadiusComputer(ROOT, progress)
+            computer = LocalRadiusComputer(data_files.from_environment(ROOT), progress)
         except Exception as error:
             send({"type": "error", "code": "compute_error", "message": str(error)})
             return 1

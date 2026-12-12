@@ -38,6 +38,7 @@ import numpy as np
 import scipy
 from threadpoolctl import threadpool_info, threadpool_limits
 
+from ..adapters import data_files
 from ..adapters.paths import PROJECT_ROOT as ROOT
 from . import shared_native_forward
 from ..adapters import code_identity
@@ -80,7 +81,7 @@ def _existing(root, relative):
     if not isinstance(relative, str):
         raise ValueError("Artifact path must be a string")
     path = (root / relative).resolve()
-    if not path.is_relative_to(root) or not path.is_file():
+    if not data_files.inside(root, path) or not path.is_file():
         raise ValueError("Artifact must be an existing file inside the repository")
     return path
 
@@ -107,7 +108,7 @@ def _candidate_matrix(value, name):
 
 def _load_bundle(root):
     """One shared source-order/normal validator used by the catalog and provider."""
-    root = Path(root).resolve()
+    root = data_files.resolved(root)
     pointer_path = _existing(root, "results/v2/current_multiregion_bank.json")
     pointer = json.loads(pointer_path.read_text())
     bank_path, report_path = _existing(root, pointer["path"]), _existing(root, pointer["report"])
@@ -116,7 +117,7 @@ def _load_bundle(root):
     if bank_sha != pointer.get("sha256") or bank_sha != report.get("array_sha256"):
         raise ValueError("Frozen bank SHA256 differs from pointer or report")
     manifest_path = bank_path.parents[2] / "run_manifest.json"
-    if not manifest_path.is_relative_to(root) or not manifest_path.is_file():
+    if not data_files.inside(root, manifest_path) or not manifest_path.is_file():
         raise ValueError("Frozen bank manifest missing")
     manifest = json.loads(manifest_path.read_text())
     source_path = _existing(root, manifest["source_inputs"])
@@ -147,11 +148,11 @@ def _load_bundle(root):
             raise ValueError("Invalid frozen candidate coordinates")
     catalog["dictionary_count"] = n
     source_identity = {k: _array_identity(v) for k, v in catalog.items() if k != "dictionary_count"}
-    provenance = {"provider_version": PROVIDER_VERSION, "bank_path": str(bank_path.relative_to(root)),
+    provenance = {"provider_version": PROVIDER_VERSION, "bank_path": str(data_files.relative(root, bank_path)),
         "bank_sha256": bank_sha, "pointer_sha256": sha256_file(pointer_path),
-        "bank_report_path": str(report_path.relative_to(root)), "bank_report_sha256": sha256_file(report_path),
-        "source_manifest_path": str(manifest_path.relative_to(root)), "source_manifest_sha256": sha256_file(manifest_path),
-        "source_inputs_path": str(source_path.relative_to(root)), "source_inputs_sha256": source_sha,
+        "bank_report_path": str(data_files.relative(root, report_path)), "bank_report_sha256": sha256_file(report_path),
+        "source_manifest_path": str(data_files.relative(root, manifest_path)), "source_manifest_sha256": sha256_file(manifest_path),
+        "source_inputs_path": str(data_files.relative(root, source_path)), "source_inputs_sha256": source_sha,
         "head_hashes": manifest["identity"]["head_hashes"], "source_array_identities": source_identity,
         "catalog_identity_sha256": _json_sha({"bank": bank_sha, "source_inputs": source_sha, "arrays": source_identity}),
         "dictionary_count": n, "generation_count": 256,
@@ -206,7 +207,7 @@ def _validate_record(root, record, bundle):
             raise ValueError("Design region labels differ from the frozen evaluation")
         if result.get("provenance", {}).get("bank_sha256") != bundle["provenance"]["bank_sha256"]:
             raise ValueError("Completed design and current reference bank differ")
-        proof = {"path": str(path.relative_to(root)), "sha256": link["sha256"],
+        proof = {"path": str(data_files.relative(root, path)), "sha256": link["sha256"],
                  "forward_mode": result.get("forward_mode"), "frozen_coordinate_identity": _array_identity(actual)}
         if result.get("forward_mode") == "scalp_node_table":
             proof["scalp_node_table_id"] = (result.get("native_qa") or {}).get("scalp_node_table", {}).get("table_id")
@@ -241,7 +242,7 @@ def _code_identities(root):
     (an evaluation publishes fields that signal simulation and the editor read). A root that does not hold that
     code is refused as any other missing input of a field is."""
     try:
-        return code_identity.digests(root, "design_evaluation")
+        return code_identity.digests(data_files.plain(root), "design_evaluation")
     except OSError as error:
         raise ValueError("Native forward code must be existing files inside the repository") from error
 
@@ -328,14 +329,14 @@ def _current_head_identity(root, bundle):
     config = json.loads(config_path.read_text())
     mesh = _existing(root, config["mesh_path"])
     mapping = _existing(root, config["external_node_mapping_path"])
-    vertices = _existing(root, str((mapping.parent / "external_scalp_vertices_m.npy").relative_to(root)))
-    triangles = _existing(root, str((mapping.parent / "external_scalp_triangles.npy").relative_to(root)))
+    vertices = _existing(root, str(data_files.relative(root, (mapping.parent / "external_scalp_vertices_m.npy"))))
+    triangles = _existing(root, str(data_files.relative(root, (mapping.parent / "external_scalp_triangles.npy"))))
     paths = {"fem_config": config_path, "mesh": mesh, "scalp_mapping": mapping,
              "scalp_vertices": vertices, "scalp_triangles": triangles}
     actual = {name: sha256_file(path) for name, path in paths.items()}
     if actual != expected or actual["mesh"] != config.get("mesh_sha256") or actual["scalp_mapping"] != config.get("external_node_mapping_sha256"):
         raise ValueError("Current head files differ from frozen mesh/mapping/surface hashes")
-    return {"hashes": actual, "paths": {name: str(path.relative_to(root)) for name, path in paths.items()}}
+    return {"hashes": actual, "paths": {name: str(data_files.relative(root, path)) for name, path in paths.items()}}
 
 
 def _current_admission_identity(root, bundle):
@@ -359,9 +360,9 @@ def _current_admission_identity(root, bundle):
                 or faces.ndim != 2 or faces.shape[1] != 3 or faces.dtype.kind not in "iu"
                 or not len(faces) or np.any(faces < 0) or np.any(faces >= len(vertices))):
             raise ValueError("Current admission geometry has invalid surface arrays")
-    return {"pointer_path": str(pointer_path.relative_to(root)), "pointer_sha256": sha256_file(pointer_path),
-            "payload_path": str(payload_path.relative_to(root)), "payload_sha256": payload_sha,
-            "schema_version": pointer.get("schema_version"), "geometry_path": str(geometry_path.relative_to(root)),
+    return {"pointer_path": str(data_files.relative(root, pointer_path)), "pointer_sha256": sha256_file(pointer_path),
+            "payload_path": str(data_files.relative(root, payload_path)), "payload_sha256": payload_sha,
+            "schema_version": pointer.get("schema_version"), "geometry_path": str(data_files.relative(root, geometry_path)),
             "geometry_sha256": geometry_sha, "eligible_mask": _array_identity(mask)}
 
 
@@ -433,8 +434,8 @@ def _read_cache(root, entry, identity, bundle, xyz):
         raise ValueError("Cached native projection moved the frozen design coordinates")
     inputs = _inputs(bundle, xyz, arrays["candidate_h"])
     return inputs, {"forward_mode": "native_fem_cache", "fem_recomputed": False,
-        "provider_id": entry.name, "forward_cache_path": str(index_path.relative_to(root)),
-        "forward_cache_sha256": sha256_file(index_path), "forward_manifest_path": str(manifest_path.relative_to(root)),
+        "provider_id": entry.name, "forward_cache_path": str(data_files.relative(root, index_path)),
+        "forward_cache_sha256": sha256_file(index_path), "forward_manifest_path": str(data_files.relative(root, manifest_path)),
         "forward_manifest_sha256": index["manifest_sha256"], "forward_payload_sha256": manifest["payload_sha256"],
         "native_qa": manifest["native_qa"], "native_runtime": manifest["runtime"],
         "candidate_coordinate_identity": identity["candidate_coordinates"],
@@ -538,7 +539,7 @@ def design_forward_session(root, requested_xyz):
     Only a 64-point design publishes here; a K-point one solves under the lock
     alone, and its reception computes its own native fields.
     """
-    root = Path(root).resolve()
+    root = data_files.resolved(root)
     requested_xyz = _matrix(requested_xyz, 64, "design requested coordinates").copy()
     with _native_lock(root / CACHE_RELATIVE_ROOT):
         bundle = _load_bundle(root)
@@ -597,7 +598,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
     The record has 64 points or K = 8 to 63, and the candidate field one row
     per point in its order.
     """
-    root = Path(root).resolve()
+    root = data_files.resolved(root)
     if type(allow_native) is not bool:
         raise ValueError("allow_native must be a boolean")
     progress = progress or (lambda *args: None)
@@ -627,7 +628,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
     provider_id = _json_sha(identity)
     cache_root = root / CACHE_RELATIVE_ROOT
     entry = cache_root / provider_id
-    if not entry.resolve().is_relative_to(root):
+    if not data_files.inside(root, entry.resolve()):
         raise ValueError("Native cache directory leaves the repository")
     cached = _read_cache(root, entry, identity, bundle, xyz)
     if cached is not None:
@@ -688,7 +689,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
             _write_once(payload_path, payload)
             manifest = {"schema": PROVIDER_VERSION, "status": "completed", "provider_id": provider_id,
                 "identity": identity, "origin_record": record_provenance,
-                "payload_path": str(payload_path.relative_to(root)), "payload_sha256": hashlib.sha256(payload).hexdigest(),
+                "payload_path": str(data_files.relative(root, payload_path)), "payload_sha256": hashlib.sha256(payload).hexdigest(),
                 "array_identities": {name: _array_identity(a) for name, a in arrays.items()},
                 "native_qa": qa, "runtime": runtime, "projection_max_mm": observed_movement,
                 "reference_field_origin": "original SHA256-validated standard64 bank; native_field recomputed reference and passed relative difference <=1e-8, but that newly solved reference matrix is not exposed or archived",
@@ -696,7 +697,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
             manifest_path = attempt / "manifest.json"
             _write_once(manifest_path, _json_bytes(manifest))
             _write_once(entry / "cache.json", _json_bytes({"schema": PROVIDER_VERSION, "provider_id": provider_id,
-                "manifest_path": str(manifest_path.relative_to(root)), "manifest_sha256": sha256_file(manifest_path)}))
+                "manifest_path": str(data_files.relative(root, manifest_path)), "manifest_sha256": sha256_file(manifest_path)}))
             # Reopen and independently check the immutable archive before returning.
             checked_inputs, cache_provenance = _read_cache(root, entry, identity, bundle, xyz)
             return checked_inputs, {**base, **cache_provenance, "forward_mode": "native_fem_new", "fem_recomputed": True}

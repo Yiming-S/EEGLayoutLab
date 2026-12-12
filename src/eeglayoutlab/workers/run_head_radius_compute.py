@@ -25,6 +25,7 @@ sys.dont_write_bytecode = True
 
 from threadpoolctl import threadpool_limits
 import eeglayoutlab
+from eeglayoutlab.adapters import data_files
 from eeglayoutlab.workflows.local_radius_compute import split_time_limit, validate_request
 from eeglayoutlab.workflows.head_search import HeadRadiusComputer, HeadSearchRefusal, split_request
 
@@ -64,7 +65,7 @@ def main(argv=None):
         emit({"type": "progress", **values})
     try:
         with threadpool_limits(limits=2):
-            computer = HeadRadiusComputer(ROOT, head_id, request.get("min_spacing_mm", 4), head_root, progress)
+            computer = HeadRadiusComputer(data_files.from_environment(ROOT), head_id, request.get("min_spacing_mm", 4), head_root, progress)
             refused = computer.refusal(request)
             if refused is not None:
                 raise HeadSearchRefusal(refused)

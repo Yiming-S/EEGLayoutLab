@@ -14,6 +14,7 @@ for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECL
 sys.dont_write_bytecode = True
 
 from threadpoolctl import threadpool_limits
+from eeglayoutlab.adapters import data_files
 from eeglayoutlab.workflows.source_reception import run_experiment
 
 
@@ -35,7 +36,7 @@ def main() -> int:
             raise ValueError("Output already exists; existing experiment results are not overwritten")
         payload = json.loads(args.request.read_text())
         with threadpool_limits(limits=2):
-            result = run_experiment(args.repository_root, payload, lambda **v: emit(type="progress", **v))
+            result = run_experiment(data_files.from_environment(args.repository_root), payload, lambda **v: emit(type="progress", **v))
         result["elapsed_seconds"] = time.perf_counter() - started
         encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
         if len(encoded) > 16 * 1024 * 1024:

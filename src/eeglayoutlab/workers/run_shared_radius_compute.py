@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 from threadpoolctl import threadpool_limits
 
 import eeglayoutlab
+from eeglayoutlab.adapters import data_files
 from eeglayoutlab.workflows.local_radius_compute import split_time_limit
 from eeglayoutlab.workflows.head_search import HeadSearchRefusal
 from eeglayoutlab.workflows.shared_radius_search import compute_shared_radius, split_request
@@ -67,7 +68,7 @@ def main(argv=None):
 
     try:
         with threadpool_limits(limits=2):
-            result = compute_shared_radius(ROOT, raw, head_roots, progress, time_limit_seconds=limit)
+            result = compute_shared_radius(data_files.from_environment(ROOT), raw, head_roots, progress, time_limit_seconds=limit)
         result["total_elapsed_seconds"] = time.perf_counter() - started
         message = "本地计算完成" if result["status"] == "completed" else result["message"]
         progress(stage="completed", message=message, progress=1.0)

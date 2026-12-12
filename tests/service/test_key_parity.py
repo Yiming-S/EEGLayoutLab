@@ -375,14 +375,14 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     files = py_identity.closure_files(str(checkout), worker)
     assert files == worker_files.closure_paths(worker)
     modules = list(files)
-    assert modules == sorted(modules) and len(set(modules)) == len(modules) == 45
+    assert modules == sorted(modules) and len(set(modules)) == len(modules) == 46
     assert all((checkout / path).is_file() for path in files.values())
     entry = [module for module in modules if module.split('.')[:2] in (['eeglayoutlab'], ['eeglayoutlab', 'workers'])]
     assert entry == ['eeglayoutlab', 'eeglayoutlab.workers', f'eeglayoutlab.workers.{worker}']
     core = [module for module in modules if module.split('.')[:2] == ['eeglayoutlab', 'core']]
     parts = {part: len([module for module in modules if module.split('.')[1:2] == [part]])
              for part in ('core', 'adapters', 'forward', 'workflows')}
-    assert parts == {'core': 22, 'adapters': 6, 'forward': 10, 'workflows': 4}
+    assert parts == {'core': 22, 'adapters': 7, 'forward': 10, 'workflows': 4}
     assert 'eeglayoutlab.core.types' in core  # slice 8: the search returns one of the core's types
     assert len(entry) + sum(parts.values()) == len(modules)
     # The modules that moved (slices 6 and 7) are under their new names, the old ones are gone with the package.
@@ -606,7 +606,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     # are Node's alone.
     assert _top_level(radius_files) == {}
     below = {module: path for module, path in radius_files.items() if module != entry}
-    assert len(below) == 44 and not set(below.values()) & set(node_code)
+    assert len(below) == 45 and not set(below.values()) & set(node_code)
     # A module that moved: Node's listing has it at its old place at the top of the package, the closure under its
     # new name, with one digest (the thirteen of slice 6 and six of slice 7 at the top, all the radius worker's).
     assert len(old_top) == 19 and old_top < set(node_code)

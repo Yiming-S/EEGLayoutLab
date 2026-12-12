@@ -100,12 +100,14 @@ SAME_STAGE_CODE = {"src/eeglayoutlab/workers/build_head_package.py": frozenset({
     "4e1aefaa8863f7683596344de1f1b189ebf8082436b4fa4985358dd873dd5b97",  # phase 4, slice 7: the modules' new places (imports, the lists above)
     "e71833623014ebfb6a56ba2f69f5ac3ad97bd0c6cba5b74289c48ab987d569e8",  # phase 4, slice 7: the last script; its own new place (the root, the lists above)
     "3a1c98be16a86176b2e1a700a9297b9e5aec2ecb9e366a9a6d46786a84cff1f5",  # phase 4, slice 7: the first worker; the bank and the source model are forward modules (an import, CODE)
+    "592a9f3d2a04a1d8ffc58aa59c2e87a75b67c40cccadc50c4cec6421bc84fd83",  # phase 4, slice 9: this list only
 }), "src/eeglayoutlab/forward/scalp_node_table.py": frozenset({
     # Batch 3: project() delegates to SurfaceProjector (the same bits), and the table builder gained source reciprocity;
     # the mapping stage's projection (head_package.map_points) is unchanged.
     "e6a44b44ab137ed1c35f95f8e451a8a5087974c1b2f6e08d914ebe1c8532da37",
     "fafb514e2f1df1de89b8d259e44ae2f6ede352602b25e3b3ce4db97911ad30b6",  # phase 4, slice 7: the file as it was in compact_eeg; imports only
     "2ca914e725847a4a88cdc90768b2023e752f4949eb115ca3b263ab92b9216c9a",  # phase 4, slice 7: one docstring (whose thresholds check_node_qa has)
+    "c82d49f0fcd3e365be28779194b81064c078b11e9ca2eba8b7374ad3c07aae56",  # phase 4, slice 9: where a file is found (a root or a data package's directory); the same paths for a plain root
 }), "src/eeglayoutlab/forward/head_package.py": frozenset({
     "168d4ea7ccface949042b24e6b75eec651f9224eba50fe9e5004099ca813c4c9",  # phase 4, slice 7: the file as it was in compact_eeg; imports only
     "d6c9d2eecadaf8c4aed4a60bf9b552665b687e36c8083480b0299645d64fa9bd",  # phase 4, slice 7: the docstring's name of the builder

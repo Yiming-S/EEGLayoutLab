@@ -115,7 +115,7 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
     # forward-field code on the file primitives, with the one numeric module the solver imports and no use case.
     # Neither holds the other builder: the table builder is started as a process.
     below = {'eeglayoutlab', 'eeglayoutlab.workers', 'eeglayoutlab.adapters', 'eeglayoutlab.adapters.artifacts',
-             'eeglayoutlab.adapters.paths', 'eeglayoutlab.core', 'eeglayoutlab.core.metrics',
+             'eeglayoutlab.adapters.data_files', 'eeglayoutlab.adapters.paths', 'eeglayoutlab.core', 'eeglayoutlab.core.metrics',
              'eeglayoutlab.core.metrics.metrics', 'eeglayoutlab.forward',
              *(f'eeglayoutlab.forward.{name}' for name in (
                  'bank', 'cortical_fem', 'forward_pilot', 'head_model', 'head_package', 'layout_fields',
@@ -203,7 +203,7 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
     science = {_module(path) for part in SCIENCE[1:] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
     assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 31
     assert sorted(science - union) == sorted(NO_WORKER_RUNS)
-    assert len(science) == 89 and len(union) == 75
+    assert len(science) == 90 and len(union) == 76  # slice 9: ``adapters.data_files``, in every closure that reads data
     # The types of the core (slice 8) are in the closure of every worker that runs a search or an evaluation.
     holders = {worker for worker, modules in closure.recorded(SRC)['workers'].items()
                if 'eeglayoutlab.core.types' in modules}

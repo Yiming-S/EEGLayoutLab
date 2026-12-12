@@ -32,6 +32,7 @@ from pathlib import Path
 import sys
 import time
 
+from ..adapters import data_files
 from ..adapters.paths import PROJECT_ROOT as ROOT
 import numpy as np
 from scipy.optimize import linear_sum_assignment
@@ -181,7 +182,7 @@ def head_space(root, head_id, ernie_points, data, progress, spacing_mm=DEFAULT_S
     """
     from ..forward import head_package, scalp_node_table
     progress(.8, f'映射到头模 {head_id} 并读取其预计算前向场')
-    package = head_package.load(root, head_id)
+    package = head_package.load(data_files.directory(root, f'head-{head_id}'), head_id)
     if not scalp_node_table.available(root, head=head_id):
         raise ValueError(f'头模 {head_id} 的头皮节点表尚未预计算。')
     table = scalp_node_table.load(root, head=head_id)
@@ -311,7 +312,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
             # Signal simulation takes 64 candidate channels, so nothing is published for it; the
             # design solve still holds the native lock that serializes direct FEM.
             from ..forward.reception_forward_provider import CACHE_RELATIVE_ROOT, _native_lock
-            with _native_lock(Path(root).resolve() / CACHE_RELATIVE_ROOT):
+            with _native_lock(data_files.resolved(root) / CACHE_RELATIVE_ROOT):
                 h, projected, projection_max, qa = native_field(root, xyz, data, pointer, bank_report, progress,
                                                                spacing_mm=spacing)
             mode = 'direct_fem'
@@ -439,7 +440,8 @@ def main():
         body = sys.stdin.read(65537)
         if len(body) > 65536: raise ValueError('Request too large')
         with threadpool_limits(limits=1):
-            result = evaluate(json.loads(body), progress=lambda p, message: emit({'type': 'progress', 'progress': p, 'message': message}))
+            result = evaluate(json.loads(body), data_files.from_environment(ROOT),
+                              progress=lambda p, message: emit({'type': 'progress', 'progress': p, 'message': message}))
         emit({'type': 'result', 'result': result})
         return 0
     except MappedLayoutRefusal as e:

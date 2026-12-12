@@ -23,6 +23,7 @@ import uuid
 
 import numpy as np
 
+from ..adapters import data_files
 from ..adapters.artifacts import sha256_file
 from .surface_admissibility import load_admissibility
 
@@ -47,8 +48,9 @@ def load_bank(root, *, candidate_fields=True):
         raise ValueError('Forward bank integrity mismatch')
     with np.load(root / p['path'], allow_pickle=False) as bank:
         data = {k: bank[k] for k in bank.files if candidate_fields or k != CANDIDATE_FIELDS}
-    data['_root'], data['_bank_path'], data['_bank_sha256'] = Path(root), root / p['path'], p['sha256']
-    eligible, admission = load_admissibility(root, report['candidate_sha256'])
+    # The mapped copy of the candidate fields is written under the root itself, never in a data package.
+    data['_root'], data['_bank_path'], data['_bank_sha256'] = data_files.plain(root), root / p['path'], p['sha256']
+    eligible, admission = load_admissibility(data_files.directory(root, data_files.BASE), report['candidate_sha256'])
     with np.load(root / p['candidates'], allow_pickle=False) as g:
         if len(eligible) != len(g['surface_vertices_m']):
             raise ValueError('Exposure mask vertex indexing mismatch')

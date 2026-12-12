@@ -16,6 +16,7 @@ from typing import Callable
 import numpy as np
 import scipy
 
+from ..adapters import data_files
 from ..adapters import code_identity
 from ..core.simulation.source_reception import (ALGORITHM_VERSION, _finite_matrix, exact_layout_rows,
                                                            simulate, validate_request)
@@ -33,13 +34,13 @@ def _contained(root: Path, value: object) -> Path:
     if not isinstance(value, str):
         raise ValueError("Bank pointer path must be a string")
     path = (root / value).resolve()
-    if not path.is_relative_to(root) or not path.is_file():
+    if not data_files.inside(root, path) or not path.is_file():
         raise ValueError("Bank pointer must resolve to an existing file inside the repository")
     return path
 
 
 def load_inputs(root: Path, payload: object) -> tuple[dict, dict, dict, dict]:
-    root = Path(root).resolve()
+    root = data_files.resolved(root)
     if not isinstance(payload, dict) or set(payload) != {"request", "record"}:
         raise ValueError("Input must contain exactly request and resolved record")
     request = validate_request(payload["request"])
@@ -83,13 +84,13 @@ def load_inputs(root: Path, payload: object) -> tuple[dict, dict, dict, dict]:
     if n != 4096 or reference_h.shape != (64, n + len(inputs["generation_xyz_mm"])):
         raise ValueError("This protocol requires the frozen 4096-source dictionary and its generation bank")
     provenance = {
-        "algorithm_version": ALGORITHM_VERSION, "bank_path": str(bank_path.relative_to(root)),
+        "algorithm_version": ALGORITHM_VERSION, "bank_path": str(data_files.relative(root, bank_path)),
         "bank_sha256": digest, "pointer_sha256": sha256_file(pointer_path),
         "bank_report_sha256": sha256_file(report_path), "record_id": request["record_id"],
         "record_dataset_id": record.get("dataset_id"), "record_label": record.get("label"),
         "resolved_record_sha256": hashlib.sha256(json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest(),
         "candidate_bank_indices": None if indices is None else indices.tolist(),
-        "code_sha256": code_identity.digests(root, "run_source_reception"),
+        "code_sha256": code_identity.digests(data_files.plain(root), "run_source_reception"),
         "head_model": "Ernie single-template FEM", "fem_recomputed": False,
         "layout_optimized": False, "independent_head_validation": False,
         "anatomical_atlas_used": False, "physiological_artifact_forward_model": False,

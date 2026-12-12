@@ -6,6 +6,7 @@ import time
 
 import numpy as np
 
+from ..adapters import data_files
 from ..adapters import code_identity
 from ..core.metrics import noise_models
 from ..core.metrics.layout_search_metrics import ExchangeScores, LayoutSearchMetrics
@@ -190,7 +191,8 @@ def compute_shared_radius(root, raw, head_roots, progress=lambda **kwargs: None,
     rois, seed = request_rois(request), search_seed(request)
     noise_seed = SEED + request.get("seed_index", 0)
     geometry_sha = template.provenance["geometry_sha256"]
-    allowed = load_admissibility(template.root, geometry_sha)[0][template.bank_ids].astype(bool, copy=True)
+    allowed = load_admissibility(data_files.directory(template.root, data_files.BASE),
+                                 geometry_sha)[0][template.bank_ids].astype(bool, copy=True)
     heads = []
     for i, head_id in enumerate(design_head_ids):
         progress(stage="head", message=f"映射候选电极位置到头模 {head_id}", progress=.13 + .04 * i / len(design_head_ids))
@@ -200,7 +202,7 @@ def compute_shared_radius(root, raw, head_roots, progress=lambda **kwargs: None,
         heads.append(DesignHead(package, table, mapped, rows))
 
     ernie_indices = np.flatnonzero(allowed)
-    code = code_identity.digests(template.root, WORKER)
+    code = code_identity.digests(data_files.plain(template.root), WORKER)
     shared = {"schema": SCHEMA, "design_head_ids": design_head_ids, "spacing_mm": spacing,
               "joint_candidate_count": len(ernie_indices), "joint_candidate_sha256": head_search._sha256_rows(ernie_indices),
               "objective": "maximum_worst_head_field_relative", "template_minimum_spacing_mm": None,
@@ -229,7 +231,7 @@ def compute_shared_radius(root, raw, head_roots, progress=lambda **kwargs: None,
         _search(result, template, heads, ernie_indices, request, rois, seed, count, spacing, adaptive, model,
                 noise_seed, started, limit, progress)
     result["elapsed_seconds"] = time.perf_counter() - started
-    if code_identity.digests(template.root, WORKER) != code:
+    if code_identity.digests(data_files.plain(template.root), WORKER) != code:
         raise RuntimeError("Scientific source code changed during computation")
     stop_last(result["diagnostics"])
     return result
