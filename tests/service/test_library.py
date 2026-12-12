@@ -46,6 +46,7 @@ from .library_support import (  # noqa: E402
     forward_inputs, library_root, node_failure, python_entry, records_by_text, run_node, sha, write_annotation,
     write_cache,
 )
+from .key_parity_support import DESIGN_JOBS, RADIUS_JOBS  # the record trees, by the layout in force
 
 REQUEST = {'region_count': 1, 'radius_mm': 15, 'mode': 'whole_surface'}
 NO_LAYOUT = {'status': 'no_layout', 'request': REQUEST, 'layout': None, 'metrics': None}
@@ -127,7 +128,7 @@ def test_historical_algorithm_data_stays_readable_but_cannot_resume(tmp_path):
     radius.get_identity = lambda: {'changed': True}
     record = library.get(key)
     assert record['compatible'] is False and record['request'] == REQUEST
-    assert record['provenance']['file'] == f'results/v2/local_app_jobs/{key}/cache.json'
+    assert record['provenance']['file'] == f'{RADIUS_JOBS}/{key}/cache.json'
     assert radius.identity_for(REQUEST)[1] != key  # so a lookup misses
 
 
@@ -367,7 +368,7 @@ def test_workspace_annotations_come_first_and_ignore_the_owner(tmp_path):
 def test_a_linked_annotation_directory_is_unavailable(tmp_path):
     root, target = tmp_path / 'root', tmp_path / 'elsewhere'
     target.mkdir()
-    (root / 'results/v2/design_evaluation_jobs').mkdir(parents=True)
+    (root / DESIGN_JOBS).mkdir(parents=True)
     (root / NODE_ANNOTATIONS).symlink_to(target)
     store = ElectrodeAnnotations.local(None, str(root))
     with pytest.raises(AnnotationError) as caught:
@@ -571,7 +572,7 @@ def test_coordinate_evaluations_reopen_their_original_evaluated_coordinates(real
     assert next(d for d in library['datasets'] if d['id'] == 'design_evaluation')['count'] == len(summaries)
     for summary in summaries:
         record = real_library.get(summary['id'])
-        cache = _read_json(Path(REAL_ROOT) / 'results/v2/design_evaluation_jobs' / summary['id'] / 'cache.json')
+        cache = _read_json(Path(REAL_ROOT) / DESIGN_JOBS / summary['id'] / 'cache.json')
         assert cache['result']['request']['action'] == 'evaluate'
         assert record['label'] == cache['result']['request']['design']['name']
         assert record['layout']['xyzMm'] == cache['result']['evaluated_xyz_mm']

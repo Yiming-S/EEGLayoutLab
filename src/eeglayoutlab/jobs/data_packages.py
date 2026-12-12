@@ -304,6 +304,8 @@ def from_store(data_dir: PathLike, name: str) -> Optional[PackageIdentity]:
 # ``eeglayoutlab.adapters.data_files``, which the task system does not import (a worker's module is code of keys):
 # the variable's name and form and the rule are written here again, and a test holds the two together.
 WORKER_ENVIRONMENT = 'EEGLAYOUTLAB_DATA_PACKAGES'
+RESULTS_ENVIRONMENT = 'EEGLAYOUTLAB_RESULTS'  # the records' directory (``adapters.data_files.RESULTS``)
+CACHE_ENVIRONMENT = 'EEGLAYOUTLAB_CACHE'      # the worker caches' directory (``adapters.data_files.CACHE``)
 
 
 def package_of(relative: str) -> str:

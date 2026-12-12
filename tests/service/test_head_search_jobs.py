@@ -35,6 +35,7 @@ from .library_support import radius_result, sha, spacing_row, write_cache
 from .radius_support import Spawner, line, until
 from .test_head_search_identity import NATIVE, head_search_root
 from .test_personal_head_identity import PERSONAL
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 # A 64-electrode request, so that library_support's results fit it.
 K64 = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR']}
@@ -103,7 +104,7 @@ async def test_an_r_head_job_runs_the_head_worker_under_the_native_interpreter(t
     child.complete(radius_result(HEAD, {'code_sha256': code}))
     await finished(job)
     assert job.status == 'completed' and job.message == '当前配置已计算'
-    cache = jsjson.parse((Path(root) / 'results/v2/local_app_jobs' / job.key / 'cache.json').read_text())
+    cache = jsjson.parse((Path(root) / RADIUS_JOBS / job.key / 'cache.json').read_text())
     assert cache['request'] == HEAD and jobs.read_cache(job.key, HEAD) is not None
 
 

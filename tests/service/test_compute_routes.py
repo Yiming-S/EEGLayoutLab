@@ -101,6 +101,7 @@ from .editor_support import EDITOR_MODULE_FILE, EDITOR_JOBS, REPORT, STALE, eval
 from .key_parity_support import EDITOR_ACCEPTED  # noqa: E402
 from .library_support import radius_result, write, write_cache  # noqa: E402
 from .reception_support import SOURCE_JOBS, SOURCE_V2_JOBS  # noqa: E402
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 LOOKUP = '/api/local-compute/lookup'
 JOBS = '/api/local-compute/jobs'
@@ -498,7 +499,7 @@ def test_an_unconfirmed_spawn_blocks_dispatch_until_clear_interrupted(site, capl
             task.pop('finished_at', None)
             task.pop('message', None)
     write_queue(workspace, state)
-    shutil.rmtree(root / 'results/v2/local_app_jobs' / key_of(root, REQUESTS['done']))
+    shutil.rmtree(root / RADIUS_JOBS / key_of(root, REQUESTS['done']))
 
     with serving(root, workspace) as (app, client):
         status = json_body(client.get('/api/community/status'))
@@ -1097,7 +1098,7 @@ def rewrite_parent(root: Path, parent_id: str, layout: bool = True) -> None:
     """Changes a radius parent's record: with ``layout``, a vertex of its first region patch (its result digest
     written again), so its layout and its parent digest change; otherwise only its finish time, outside the result,
     so its library record changes and (since batch 3) its parent digest does not."""
-    path = root / 'results/v2/local_app_jobs' / parent_id / 'cache.json'
+    path = root / RADIUS_JOBS / parent_id / 'cache.json'
     text = path.read_text(encoding='utf-8')
     if not layout:
         assert text.count('T08:00:00Z"') == 1

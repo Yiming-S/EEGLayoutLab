@@ -20,6 +20,7 @@ if str(ROOT / 'tests/service') not in sys.path:
     sys.path.insert(0, str(ROOT / 'tests/service'))
 from installed_support import MAIN, fake_prefix, needs_non_root, read_only  # noqa: E402
 from service_support import static_export  # noqa: E402
+from service.key_parity_support import DESIGN_JOBS, RADIUS_JOBS  # the record trees, by the layout in force
 
 
 def _write_synthetic_packages_mirror(root: Path, mirror: Path) -> None:
@@ -313,7 +314,7 @@ def test_doctor_workspace_and_storage_readonly_inspection_redacts_token(
     # Seed two shared computation records under R/results/v2/*_jobs.
     k1 = 'a' * 64
     k2 = 'b' * 64
-    for rel, key in (('results/v2/local_app_jobs', k1), ('results/v2/design_evaluation_jobs', k2)):
+    for rel, key in ((RADIUS_JOBS, k1), (DESIGN_JOBS, k2)):
         rec_dir = root / rel / key
         rec_dir.mkdir(parents=True)
         (rec_dir / 'cache.json').write_text('{"ok":true}\n', encoding='utf-8')

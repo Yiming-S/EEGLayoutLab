@@ -32,6 +32,7 @@ from eeglayoutlab.schemas import jsjson
 
 from .key_parity_support import NODE_ENV
 from .library_support import RADIUS_REQUESTS, code_tree, forward_inputs, radius_result, sha, write
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/radius_run.mjs'
@@ -456,7 +457,7 @@ def run_node(cases: list[dict], scratch: Path) -> dict:
 
 def record_tree(root: Path) -> dict[str, Any]:
     """Every directory (``None``) and file (its bytes) under ``results/v2/local_app_jobs``, by relative path."""
-    base = root / 'results/v2/local_app_jobs'
+    base = root / RADIUS_JOBS
     tree: dict[str, Any] = {}
     for directory, names, files in os.walk(base):
         for name in names:

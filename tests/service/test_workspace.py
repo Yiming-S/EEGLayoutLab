@@ -30,6 +30,7 @@ from eeglayoutlab.server.workspace import (
 
 from .installed_support import MAIN, fake_prefix, needs_non_root, read_only, tree_state
 from .key_parity_support import REQUIRED
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 ISO = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z')
@@ -779,7 +780,7 @@ def test_a_stop_before_the_compute_services_exist_dispatches_nothing(tmp_path, w
     assert result.returncode == 0, (result.returncode, result.stderr)
     assert 'EEG Layout Lab:' in result.stdout and 'Traceback' not in result.stderr, result.stderr
     assert jsjson.parse(queue.read_text(encoding='utf-8'))['tasks'] == [task]
-    assert not (root / 'results/v2/local_app_jobs').exists()
+    assert not (root / RADIUS_JOBS).exists()
     assert not (root / 'results/v2/.eeglayoutlab-execution.lock').exists()
     assert not (workspace / STATE / 'runtime.json').exists()
 
@@ -970,7 +971,7 @@ def test_ctrl_c_twice_still_stops_the_running_worker_and_writes_its_records(tmp_
         assert process.returncode == 0, err
         assert 'Traceback' not in err and 'CancelledError' not in err, err
         assert not group_alive(pid)
-        [record] = (root / 'results/v2/local_app_jobs').glob('*/*/job.json')
+        [record] = (root / RADIUS_JOBS).glob('*/*/job.json')
         stored = jsjson.parse(record.read_text(encoding='utf-8'))
         assert (stored['id'], stored['status'], stored['message']) == (task['backend_id'], 'cancelled', '任务已停止')
     finally:

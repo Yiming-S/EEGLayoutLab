@@ -22,6 +22,7 @@ from ..schemas.layout_key import layout_key
 from . import nodefs, nodepath
 from .design_result import normalize_design_request, validate_design_result
 from .identity import UNDEFINED, _js_string, _member, _same, js_truthy, request_key
+from . import records as records_module
 from .records import KEY, RecordStore, node_message, read_file, stat
 
 __all__ = ['DESIGN_RECORD_LIMIT', 'DesignRecordError', 'HashArgumentError', 'design_reception_record',
@@ -344,7 +345,11 @@ def _design_record(root: str, id: Any, store: Optional[RecordStore], conditions:
         provenance['forward_mode'] = forward_mode
     elif 'forward_mode' in provenance:
         del provenance['forward_mode']
-    provenance['design_result'] = {'path': path, 'sha256': _sha256(data)}
+    # The record the layout was taken from, by kind, key and the digest of its bytes (phase 4, slice 11); the Node
+    # host named it by its path under the root.
+    layout = records_module.LAYOUT  # read now: the comparisons with the Node host replace it
+    reference = layout.design_reference(id, _sha256(data))
+    provenance['design_result'] = {'path': path, 'sha256': reference['sha256']} if layout.in_root else reference
     record['provenance'] = provenance
     if with_layout_key:
         # Listing only: the key of the submitted design, not of the projected points.

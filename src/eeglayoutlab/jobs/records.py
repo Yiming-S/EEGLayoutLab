@@ -37,16 +37,65 @@ try:
 except ImportError:  # not POSIX
     fcntl = None  # type: ignore[assignment]
 
-__all__ = ['RECORD_DIRECTORIES', 'KEY', 'BATCH', 'RecordError', 'RecordStore', 'read_file', 'stat', 'realpath',
+__all__ = ['RECORD_DIRECTORIES', 'LEGACY_RECORD_DIRECTORIES', 'RecordLayout', 'LAYOUT', 'KEY', 'BATCH', 'RecordError',
+           'RecordStore', 'read_file', 'stat', 'realpath',
            'scandir', 'error_code', 'node_message', 'json_bytes', 'atomic_json', 'atomic_bytes', 'fsync']
 
+# Where the records of each kind are, below the results directory (phase 4, slice 11; design 0003, section 5):
+# ``<data dir>/results/<kind>/<key>/``.
 RECORD_DIRECTORIES = {
+    'radius': 'radius-search',
+    'design': 'design-evaluation',
+    'editor': 'electrode-editor',
+    'source': 'source-reception',
+    'sourceV2': 'source-reception-v2',
+}
+# Where they were until 1.0, below a scientific root: read by the import of a legacy workspace and by the reader of
+# 0.x records, written by nothing.
+LEGACY_RECORD_DIRECTORIES = {
     'radius': 'results/v2/local_app_jobs',
     'design': 'results/v2/design_evaluation_jobs',
     'editor': 'results/v2/electrode_editor_jobs',
     'source': 'results/v2/source_reception_jobs',
     'sourceV2': 'results/v2/source_reception_v2_jobs',
 }
+
+
+class RecordLayout:
+    """Where records are and how one names another, under the service's own rules: in the data directory
+    (``eeglayoutlab.data.store.data_dir()``, which ``EEGLAYOUTLAB_DATA_DIR`` moves), whatever the scientific root
+    is, and by ``{kind, key, sha256}``. The same code, data and runtime give the same key anywhere (slices 9 and
+    10), so a record is the same record for every installation that reads the directory.
+
+    ``frozen_node_rules`` replaces this object with the host's layout (the trees of ``LEGACY_RECORD_DIRECTORIES``
+    under the root, references by root-relative path), for the comparisons with its recorded answers."""
+
+    directories = RECORD_DIRECTORIES
+    in_root = False
+
+    def base(self, root: str) -> str:
+        """The directory that holds the record trees."""
+        from ..data.store import data_dir
+
+        return nodepath.join(nodepath.resolve(str(data_dir())), 'results')
+
+    def lock_directory(self, root: str) -> str:
+        """The directory of the execution locks: the records', so that every installation that publishes into it
+        does so under one lock."""
+        return self.base(root)
+
+    def design_reference(self, key: str, sha256: str) -> dict:
+        """How a layout taken from a saved coordinate evaluation names that record (``provenance.design_result``):
+        its kind, its key and the SHA-256 of its ``cache.json``."""
+        return {'kind': self.directories['design'], 'key': key, 'sha256': sha256}
+
+    def radius_reference(self, key: str) -> dict:
+        """What a library row of a radius search adds to its provenance to name its record (beside
+        ``result_sha256``)."""
+        return {'record': {'kind': self.directories['radius'], 'key': key}}
+
+
+LAYOUT = RecordLayout()
 KEY = re.compile('[a-f0-9]{64}')
 BATCH = re.compile('[a-f0-9-]{36}')
 
@@ -332,10 +381,14 @@ class RecordStore:
     """``new RecordStore(repositoryRoot)``: the root is ``path.resolve``-d, never resolved through links."""
 
     def __init__(self, root: str):
-        self.root = nodepath.resolve(root)
+        # ``root`` is the scientific root the store was asked for; the records are where the layout says (the data
+        # directory, read now), and every check of containment is against that directory.
+        self.scientific_root = nodepath.resolve(root)
+        self.layout = LAYOUT
+        self.root = nodepath.resolve(self.layout.base(self.scientific_root))
 
     def directory(self, kind: str) -> str:
-        path = RECORD_DIRECTORIES.get(kind)
+        path = self.layout.directories.get(kind)
         if not path:
             raise RecordError(f'Unknown record kind: {kind}')
         return nodepath.join(self.root, path)

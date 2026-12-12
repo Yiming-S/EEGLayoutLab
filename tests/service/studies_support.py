@@ -40,6 +40,7 @@ from eeglayoutlab.server.workspace import LOCAL_OWNER
 from eeglayoutlab.server.workspace_studies import ResourceError, RobustnessStudyService, StudyStore
 
 from .key_parity_support import NODE_ENV
+from .key_parity_support import DESIGN_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/studies.mjs'
@@ -245,7 +246,6 @@ STUDY_DESIGN = {'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_
                 'region_indices': [i % 2 for i in range(64)]}
 FIXTURE_PROTOCOL = 'unchanged-design-evaluation/1'
 INTERRUPTED = '服务重启中断了计算，可重新提交'
-DESIGN_JOBS = 'results/v2/design_evaluation_jobs'
 
 
 def study_input(seeds: tuple = (42, 43), **extra: Any) -> dict:

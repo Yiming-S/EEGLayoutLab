@@ -46,6 +46,7 @@ from .library_support import (  # noqa: E402
 )
 from .test_editor_k import k_parents  # noqa: E402
 from .test_library_memo import bump, rewrite_in_place  # noqa: E402
+from .key_parity_support import DESIGN_JOBS, RADIUS_JOBS  # the record trees, by the layout in force
 
 UNREADABLE_OK = not hasattr(os, 'geteuid') or os.geteuid() == 0
 EXTRA_IDS = ['0' * 64, 'A' * 64, '../cache.json', 7, None]
@@ -97,9 +98,9 @@ def colliding(root: Path) -> list[Path]:
     design = next(row['id'] for row in listed if row['dataset_id'] == 'design_evaluation')
     cache = jsjson.parse((root / cache_path(radius)).read_text(encoding='utf-8'))
     write(root, cache_path(offline), {**cache, 'key': offline})
-    evaluation = jsjson.parse((root / f'results/v2/design_evaluation_jobs/{design}/cache.json').read_text('utf-8'))
-    write(root, f'results/v2/design_evaluation_jobs/{radius}/cache.json', {**evaluation, 'key': radius})
-    return [root / f'results/v2/local_app_jobs/{offline}', root / f'results/v2/design_evaluation_jobs/{radius}']
+    evaluation = jsjson.parse((root / f'{DESIGN_JOBS}/{design}/cache.json').read_text('utf-8'))
+    write(root, f'{DESIGN_JOBS}/{radius}/cache.json', {**evaluation, 'key': radius})
+    return [root / f'{RADIUS_JOBS}/{offline}', root / f'{DESIGN_JOBS}/{radius}']
 
 
 @pytest.fixture(scope='module')
@@ -259,7 +260,7 @@ def test_a_get_follows_every_change_as_a_full_refresh(tmp_path):
     radius = libraries[0].radius
     compatible = keys['radius']['preset']
     file = root / cache_path(compatible)
-    evaluation = root / f"results/v2/design_evaluation_jobs/{keys['design']['default']}/cache.json"
+    evaluation = root / f"{DESIGN_JOBS}/{keys['design']['default']}/cache.json"
 
     # A new radius record, and one rewritten under the same modification time and size.
     new = radius.identity_for(NEW_REQUEST)[1]
@@ -302,7 +303,7 @@ def test_a_get_follows_every_change_as_a_full_refresh(tmp_path):
     shutil.rmtree(file.parent)
     shutil.rmtree(evaluation.parent)
     added = design_record(root, design_request('后来的评价'))
-    bump(root / f"results/v2/design_evaluation_jobs/{keys['design']['perturb']}/cache.json")
+    bump(root / f"{DESIGN_JOBS}/{keys['design']['perturb']}/cache.json")
     same_answers(root, libraries, [compatible, keys['design']['default'], added, keys['design']['perturb']])
     old = ids_of(root, 10)
     current = area_report(run_id='another-run')
@@ -362,7 +363,7 @@ def evaluation_root(root: Path) -> dict:
 
 
 def evaluation_file(root: Path, key: str) -> Path:
-    return root / f'results/v2/design_evaluation_jobs/{key}/cache.json'
+    return root / f'{DESIGN_JOBS}/{key}/cache.json'
 
 
 def labels(layouts: dict) -> list:

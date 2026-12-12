@@ -34,6 +34,7 @@ from worker_files import plant
 from .key_parity_support import NODE_ENV, PRIOR, SPATIAL, design_root, digest
 from .library_support import robustness_block
 from .radius_support import FakeChild, PinnedClock, PinnedIds, Spawner, b64, line, until
+from .key_parity_support import DESIGN_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/design_run.mjs'
@@ -669,7 +670,7 @@ def run_node(cases: list[dict], scratch: Path) -> dict:
     return json.loads(out_path.read_text(encoding='utf-8'))
 
 
-def record_tree(root: Path, kind: str = 'results/v2/design_evaluation_jobs') -> dict[str, Any]:
+def record_tree(root: Path, kind: str = DESIGN_JOBS) -> dict[str, Any]:
     """Every directory (``None``) and file (its bytes) under the record tree, by relative path."""
     base = root / kind
     tree: dict[str, Any] = {}

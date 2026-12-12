@@ -34,6 +34,7 @@ from eeglayoutlab.schemas import jsjson
 
 from .key_parity_support import (NODE_ENV, data_dir, list_base, PRIOR, RECORDED_RADIUS_PRIOR_CODE, RECORDED_RADIUS_WORKER_CODE, SPATIAL,
                                  node_rules_in_force)
+from .key_parity_support import DESIGN_JOBS, RADIUS_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 WEBAPP = ROOT / 'webapp'
@@ -141,7 +142,7 @@ def radius_result(request: dict, provenance: Optional[dict] = None, *, status: s
 
 
 def cache_path(key: str) -> str:
-    return f'results/v2/local_app_jobs/{key}/cache.json'
+    return f'{RADIUS_JOBS}/{key}/cache.json'
 
 
 def write_cache(root: Path, key: str, request: dict, result: Any, finished_at: Optional[str] = None, *,
@@ -209,7 +210,7 @@ def radius_caches(root: Path, provenance: dict, python: str) -> dict[str, str]:
     else:
         unreadable.unlink()
     (root / cache_path(keys['missing'])).parent.mkdir(parents=True)
-    (root / 'results/v2/local_app_jobs/not-a-key').mkdir()
+    (root / f'{RADIUS_JOBS}/not-a-key').mkdir()
     return keys
 
 
@@ -392,7 +393,7 @@ def design_record(root: Path, request: dict, *, finished_at: Optional[str] = '20
         cache['finished_at'] = finished_at
     if change is not None:
         change(cache)
-    write(root, f'results/v2/design_evaluation_jobs/{key}/cache.json', cache)
+    write(root, f'{DESIGN_JOBS}/{key}/cache.json', cache)
     return key
 
 
@@ -423,7 +424,7 @@ def design_records(root: Path) -> dict[str, str]:
     keys['identity'] = design_record(root, design_request('identity'), change=identity)
     keys['metrics'] = design_record(root, design_request('metrics'), change=metrics)
     keys['missing'] = sha('missing design record')
-    (root / f'results/v2/design_evaluation_jobs/{keys["missing"]}').mkdir(parents=True)
+    (root / f'{DESIGN_JOBS}/{keys["missing"]}').mkdir(parents=True)
     return keys
 
 

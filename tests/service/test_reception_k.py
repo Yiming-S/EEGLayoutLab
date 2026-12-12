@@ -43,6 +43,7 @@ from .reception_support import (  # noqa: E402
     cross, fixture, multi, parent_records, reception_root, single, v1,
 )
 from .test_editor_k import K_REQUESTS, k_parents  # noqa: E402
+from .key_parity_support import SOURCE_V2_JOBS  # the record trees, by the layout in force
 
 # The K-point coordinate evaluations by name: the point count and the request's other members.
 K_DESIGNS: dict[str, tuple[int, dict]] = {
@@ -351,7 +352,7 @@ def test_a_k_job_runs_on_the_stand_in_worker_and_its_saved_result_reads_back(tmp
                 assert job.result == fixture(normalized, records[name]['layout'])
                 count = len(records[name]['layout']['xyzMm'])
                 assert len(job.result['waveforms']['candidate']['brain_uv']) == count < 64
-                cache = Path(built['tree']) / 'results/v2/source_reception_v2_jobs' / job.key / 'cache.json'
+                cache = Path(built['tree']) / SOURCE_V2_JOBS / job.key / 'cache.json'
                 assert cache.is_file()
                 assert await service.saved_result(job.key, request) == job.result
                 hit = await service.lookup(request)

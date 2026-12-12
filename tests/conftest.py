@@ -1,7 +1,36 @@
 """Explicit data and native-runtime tiers; original scientific tests stay intact."""
+import atexit
+import os
 from pathlib import Path
+import shutil
+import tempfile
 
 import pytest
+
+# No test reads or writes the data directory of the machine it runs on (the data packages since phase 4, slice 9;
+# the records and caches since slice 11). The variable is set here, before any test module is imported and before a
+# fixture of any scope runs; each test then gets a directory of its own (``_no_installed_data_packages``).
+_SESSION_DATA_DIR = tempfile.mkdtemp(prefix='eeglayoutlab-tests-data-')
+os.environ['EEGLAYOUTLAB_DATA_DIR'] = _SESSION_DATA_DIR
+atexit.register(shutil.rmtree, _SESSION_DATA_DIR, True)
+
+
+def _records_beside_their_root() -> None:
+    """In the tests the records of a scientific root are in ``<root>/data-dir/results``: every test builds its own
+    root (a temporary tree), often once for a module, and keys are the same in every root since slices 9 and 10,
+    so one records directory for a session, or even for a test, would mix the records of roots that the tests
+    keep apart. The service's own layout differs in this one answer (``jobs.records.RecordLayout.base``: the data
+    directory of ``EEGLAYOUTLAB_DATA_DIR``), which ``tests/service/test_storage.py`` checks on its own."""
+    from eeglayoutlab.jobs import nodepath, records
+
+    class RootedLayout(records.RecordLayout):
+        def base(self, root: str) -> str:
+            return nodepath.join(root, 'data-dir/results')
+
+    records.LAYOUT = RootedLayout()
+
+
+_records_beside_their_root()
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_TESTS = {
@@ -109,10 +138,11 @@ def node_identity_rules():
 
 @pytest.fixture(autouse=True)
 def _no_installed_data_packages(tmp_path_factory, monkeypatch):
-    """Every test starts with an empty package store: the service takes a data package its root does not hold
-    from the store (phase 4, slice 9), and the store of the machine the tests run on is none of their business. A
-    test that needs installed packages sets ``EEGLAYOUTLAB_DATA_DIR`` or passes a store itself."""
-    monkeypatch.setenv("EEGLAYOUTLAB_DATA_DIR", str(tmp_path_factory.getbasetemp() / "no-data-packages"))
+    """Every test has an empty data directory of its own: the service takes a data package its root does not hold
+    from the store there (phase 4, slice 9) and keeps its records and caches there (slice 11), and the directory of
+    the machine the tests run on is none of their business. A test that needs installed packages sets
+    ``EEGLAYOUTLAB_DATA_DIR`` or passes a store itself."""
+    monkeypatch.setenv("EEGLAYOUTLAB_DATA_DIR", str(tmp_path_factory.mktemp("data-dir")))
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -33,6 +33,7 @@ from .library_support import (
     DESIGN_IDENTITY, GRID, attempt, balanced, grid, library_root, offline_datasets, offline_radius,
     area_report, radius_result, sha, write, write_cache,
 )
+from .key_parity_support import DESIGN_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 WEBAPP = ROOT / 'webapp'
@@ -538,7 +539,7 @@ def coordinate_fixture(directory: Path, **extra: Any) -> dict:
         'projection_max_mm': 1, 'evaluated_xyz_mm': [[x, y, 1] for x, y, _ in GRID],
         'provenance': {'candidate_count': 64}, 'trials': [],
     }
-    relative = f'results/v2/design_evaluation_jobs/{id}/cache.json'
+    relative = f'{DESIGN_JOBS}/{id}/cache.json'
     cache = jsjson.parse(jsjson.stringify({'key': id, 'identity': DESIGN_IDENTITY, 'result': result,
                                            'result_sha256': jsjson.sha256_hex(result),
                                            'finished_at': '2026-10-14T00:00:00Z'}))

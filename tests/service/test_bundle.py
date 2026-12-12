@@ -53,6 +53,7 @@ from .key_parity_support import NODE_ENTRYPOINTS, NODE_ENV, NODE_WORKERS, SPATIA
 from .library_support import (  # noqa: E402
     GRID, code_tree, design_record, design_request, forward_inputs, node_failure, offline_datasets, sha,
 )
+from .key_parity_support import DESIGN_JOBS  # the record trees, by the layout in force
 
 NAN = float('nan')
 
@@ -244,7 +245,7 @@ def test_synthetic_completed_native_record_resolves_evaluated_coordinates_not_un
         'projection_max_mm': 1, 'evaluated_xyz_mm': [[x, y, 1] for x, y, _ in GRID],
         'provenance': {'candidate_count': 64}, 'trials': [],
     }
-    jobs = root / 'results/v2/design_evaluation_jobs' / id
+    jobs = root / DESIGN_JOBS / id
     jobs.mkdir(parents=True)
     report = jsjson.stringify({'baseline': {'reference_xyz_mm': GRID}})
     (root / 'results/v2/reference.json').write_text(report, encoding='utf-8')
@@ -258,7 +259,7 @@ def test_synthetic_completed_native_record_resolves_evaluated_coordinates_not_un
     assert r['layout']['xyzMm'] != GRID
     assert len(r['layout']['xyzMm']) == 64
     assert r['provenance']['forward_mode'] == 'direct_fem'
-    assert r['provenance']['design_result'] == {'path': f'results/v2/design_evaluation_jobs/{id}/cache.json',
+    assert r['provenance']['design_result'] == {'path': f'{DESIGN_JOBS}/{id}/cache.json',
                                                 'sha256': sha(saved)}
     invalid = copy.deepcopy(cache['result'])
     invalid['request']['design']['region_indices'] = [99] * 64
@@ -533,7 +534,7 @@ def _negative_zero(root: Path, name: str, old: str, new: str, change=None) -> st
     """A saved evaluation whose file spells a zero as ``-0`` (``old`` replaced by ``new`` in its text); the
     checksum, over ``JSON.stringify`` of the parsed result, stays the same."""
     key = design_record(root, design_request(name), change=change)
-    path = root / f'results/v2/design_evaluation_jobs/{key}/cache.json'
+    path = root / f'{DESIGN_JOBS}/{key}/cache.json'
     text = path.read_text(encoding='utf-8')
     assert text.count(old) == 1
     path.write_text(text.replace(old, new), encoding='utf-8')

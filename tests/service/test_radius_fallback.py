@@ -43,6 +43,7 @@ from eeglayoutlab.server.radius_sweeps import SweepService  # noqa: E402
 
 from .library_support import radius_result, write, write_cache  # noqa: E402
 from .radius_support import OTHER, REQUEST, Spawner, code_root, make_jobs, result_for, until  # noqa: E402
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 V8 = 'strict-radius-local/8-work-budget'
@@ -59,7 +60,7 @@ def run(coroutine):
 
 
 def cache_file(root: Path, key: str) -> Path:
-    return root / 'results/v2/local_app_jobs' / key / 'cache.json'
+    return root / RADIUS_JOBS / key / 'cache.json'
 
 
 def compat_jobs(root: Path, spawner=None, **options):
@@ -214,7 +215,7 @@ def test_a_proven_no_layout_says_so_and_an_unproven_one_does_not(tmp_path):
         for diagnostics, message in (({'infeasibility_certified': True}, '已证明当前候选网格上不存在64点布局'),
                                      ({'infeasibility_certified': False}, '本次搜索预算内未构造出64点布局'),
                                      (None, '本次搜索预算内未构造出64点布局')):
-            for path in (tmp_path / 'results/v2/local_app_jobs').glob('*/cache.json'):
+            for path in (tmp_path / RADIUS_JOBS).glob('*/cache.json'):
                 path.unlink()
             submitted = await jobs.submit(REQUEST)
             result = {**no_layout, **({'diagnostics': diagnostics} if diagnostics is not None else {})}

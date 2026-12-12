@@ -189,9 +189,8 @@ def _validate_record(root, record, bundle):
         link = record.get("provenance", {}).get("design_result")
         if not isinstance(link, dict) or not isinstance(link.get("sha256"), str):
             raise ValueError("Design record requires provenance.design_result path and byte SHA256")
-        path = _existing(root, link.get("path"))
-        expected_parent = root / "results/v2/design_evaluation_jobs" / record["id"]
-        if path != expected_parent / "cache.json" or sha256_file(path) != link["sha256"]:
+        path = _design_record_file(root, link, record["id"])
+        if sha256_file(path) != link["sha256"]:
             raise ValueError("Design result path, cache key or byte SHA256 mismatch")
         wrapper = json.loads(path.read_text())
         result = wrapper.get("result")
@@ -207,12 +206,33 @@ def _validate_record(root, record, bundle):
             raise ValueError("Design region labels differ from the frozen evaluation")
         if result.get("provenance", {}).get("bank_sha256") != bundle["provenance"]["bank_sha256"]:
             raise ValueError("Completed design and current reference bank differ")
-        proof = {"path": str(data_files.relative(root, path)), "sha256": link["sha256"],
+        proof = {**{name: link[name] for name in ("kind", "key", "path") if name in link}, "sha256": link["sha256"],
                  "forward_mode": result.get("forward_mode"), "frozen_coordinate_identity": _array_identity(actual)}
         if result.get("forward_mode") == "scalp_node_table":
             proof["scalp_node_table_id"] = (result.get("native_qa") or {}).get("scalp_node_table", {}).get("table_id")
     return xyz, {"record_id": record["id"], "record_dataset_id": record.get("dataset_id"),
         "resolved_record_sha256": _json_sha(record), "design_result": proof}
+
+
+def _design_record_file(root, link, record_id):
+    """The ``cache.json`` of the saved coordinate evaluation that ``link`` (a record's ``provenance.design_result``)
+    names, which must be the record ``record_id``: by kind and key (phase 4, slice 11: ``{kind, key, sha256}``,
+    read in the records' directory the service gave, or under the root for a worker that was told none), or, as
+    until 1.0, by its path under the root (``{path, sha256}``)."""
+    if "kind" in link or "key" in link:
+        if link.get("kind") != "design-evaluation" or link.get("key") != record_id or "path" in link:
+            raise ValueError("Design result path, cache key or byte SHA256 mismatch")
+        try:
+            path = data_files.record_file(root, link["kind"], link["key"]).resolve()
+        except ValueError:
+            raise ValueError("Design result path, cache key or byte SHA256 mismatch") from None
+        if not path.is_file():
+            raise ValueError("Artifact must be an existing file inside the repository")
+        return path
+    path = _existing(root, link.get("path"))
+    if path != root / "results/v2/design_evaluation_jobs" / record_id / "cache.json":
+        raise ValueError("Design result path, cache key or byte SHA256 mismatch")
+    return path
 
 
 def _exact_rows(xyz, bank_xyz):
@@ -686,7 +706,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
                 if sha256_file(root / bundle["provenance"][path_key]) != bundle["provenance"][sha_key]:
                     raise ValueError("Frozen manifest/report changed during computation")
             proof = record_provenance["design_result"]
-            if sha256_file(root / proof["path"]) != proof["sha256"]:
+            if sha256_file(_design_record_file(root, proof, record_provenance["record_id"])) != proof["sha256"]:
                 raise ValueError("Completed design result changed during native computation")
             arrays = {**bundle["catalog"], "baseline_h": inputs["baseline_h"], "candidate_h": inputs["candidate_h"],
                 "baseline_xyz_mm": inputs["baseline_xyz_mm"], "candidate_xyz_mm": xyz,

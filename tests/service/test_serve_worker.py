@@ -39,6 +39,7 @@ from eeglayoutlab.schemas.radius_search import submitted_request
 
 from .library_support import code_tree, forward_inputs
 from .radius_support import OTHER, REQUEST, PinnedClock, PinnedIds, result_for, until
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 THIRD = {**REQUEST, 'radius_mm': 45}
@@ -352,7 +353,7 @@ async def answered(jobs: RadiusJobs, child: FakeServeChild, request: dict, serve
 
 
 def cache_bytes(root: Path, key: str) -> bytes:
-    return (root / 'results/v2/local_app_jobs' / key / 'cache.json').read_bytes()
+    return (root / RADIUS_JOBS / key / 'cache.json').read_bytes()
 
 
 def test_an_ordinary_search_is_served_and_the_next_one_reuses_its_process(tmp_path):
@@ -586,7 +587,7 @@ def test_cancelling_a_served_search_ends_its_process_and_the_next_search_still_r
         cancelled = jobs.jobs[second['id']]
         assert (cancelled.status, cancelled.message) == ('cancelled', '任务已停止')
         assert record(tmp_path, cancelled)['worker'] == {'mode': 'serve', 'reused': True, 'served': 2}
-        assert not (tmp_path / 'results/v2/local_app_jobs' / cancelled.key / 'cache.json').exists()
+        assert not (tmp_path / RADIUS_JOBS / cancelled.key / 'cache.json').exists()
         await until(lambda: jobs._serve is None and not jobs._serve_workers, 2)
         third = (await jobs.submit(OTHER))['job']
         fresh = spawner.children[1]

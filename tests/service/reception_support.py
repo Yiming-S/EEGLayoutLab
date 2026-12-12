@@ -57,11 +57,10 @@ from .editor_support import editor_root
 from .key_parity_support import NODE_ENV, NODE_V2_CODE, node_rules_in_force, under_node_rules
 from .library_support import write
 from .radius_support import FakeChild, PinnedClock, PinnedIds, Spawner, b64, line, until
+from .key_parity_support import SOURCE_JOBS, SOURCE_V2_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/reception_run.mjs'
-SOURCE_JOBS = 'results/v2/source_reception_jobs'
-SOURCE_V2_JOBS = 'results/v2/source_reception_v2_jobs'
 HOLD = 120  # seconds a held fake worker waits; it is always stopped before that
 BRIEF = 65536  # a record text longer than this (UTF-8 bytes) is recorded by its SHA-256
 WORKER_ENV = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',

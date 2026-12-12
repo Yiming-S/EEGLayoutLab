@@ -109,6 +109,7 @@ from .reception_support import (
     multi, reception_root, single, v1,
 )
 from .service_support import TOKENS, loopback_client, service_config
+from .key_parity_support import DESIGN_JOBS, RADIUS_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/compute_routes.mjs'
@@ -288,7 +289,7 @@ def write_queue(workspace: Path, state: dict) -> None:
 
 def jobs_tree(root: Path) -> dict[str, str]:
     """``R/results/v2/local_app_jobs`` as ``{relative path: text}``."""
-    base = root / 'results/v2/local_app_jobs'
+    base = root / RADIUS_JOBS
     if not base.exists():
         return {}
     return {str(path.relative_to(base)): path.read_text(encoding='utf-8')
@@ -297,7 +298,6 @@ def jobs_tree(root: Path) -> dict[str, str]:
 
 # --- The coordinate evaluation ---------------------------------------------------------------------------------------
 
-DESIGN_JOBS = 'results/v2/design_evaluation_jobs'
 NODE_ANNOTATIONS = DESIGN_JOBS + '/electrode_annotations'
 WORKSPACE_ANNOTATIONS = 'annotations/electrode-names'
 # A code file of the design identity, which the ``change`` worker alters: the Node host's list names the first, the

@@ -42,6 +42,7 @@ from .sweep_support import (  # noqa: E402
     SWEEPS, alive, body, capacity_table, post, release, set_plan, sweep_body, sweep_root, sweep_serving,
     wait_sweep, wait_until, worker_log,
 )
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 USER_REQUEST = {'region_count': 1, 'radius_mm': 50, 'mode': 'whole_surface'}
 
@@ -62,7 +63,7 @@ def record_file(workspace: Path, id: str) -> dict:
 def job_records(root: Path) -> dict[str, dict]:
     """Each ``job.json`` by its job id."""
     out = {}
-    for path in (root / 'results/v2/local_app_jobs').rglob('job.json'):
+    for path in (root / RADIUS_JOBS).rglob('job.json'):
         value = json.loads(path.read_text(encoding='utf-8'))
         out[value['id']] = value
     return out
@@ -176,7 +177,7 @@ def test_capacity_and_invalid_runs_are_not_submitted_and_the_preview_writes_noth
         assert runs[8]['capacity'] == capacity.unavailable(radius_search.submitted_request(runs[8]['request']))
         key = app.compute.radius.identity_for(radius_search.submitted_request(runs[0]['request']))[1]
         assert runs[0]['key'] == key and runs[0]['stored'] is False
-        assert not (workspace / 'sweeps').exists() and not (root / 'results/v2/local_app_jobs').exists()
+        assert not (workspace / 'sweeps').exists() and not (root / RADIUS_JOBS).exists()
         done = wait_sweep(client, create(client, value)['id'])
         assert done['counts']['completed'] == 8 and done['counts']['refused'] == 2 and done['counts']['invalid'] == 2
         assert sum(1 for entry in worker_log(root) if entry['event'] == 'request') == 8
@@ -392,7 +393,7 @@ def test_submitted_runs_without_a_receipt_are_looked_up_by_key(site):
                         'submitted_at': run['submitted_at'] if run['index'] < 2 else None}
                        for run in crafted['runs']]
     # Run 1's result is gone: its lookup misses and it is computed again.
-    shutil.rmtree(root / 'results/v2/local_app_jobs' / crafted['runs'][1]['key'])
+    shutil.rmtree(root / RADIUS_JOBS / crafted['runs'][1]['key'])
     write(workspace, f'sweeps/{crafted["id"]}/sweep.json', crafted)
     requests = sum(1 for entry in worker_log(root) if entry['event'] == 'request')
     with sweep_serving(root, workspace) as (app, client):

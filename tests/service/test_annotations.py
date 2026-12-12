@@ -52,6 +52,7 @@ from eeglayoutlab.schemas import jsjson  # noqa: E402
 from .key_parity_support import (  # noqa: E402
     browser_submission, coordinate_sources, failure, needs_node, node_failure, run_annotations_node,
 )
+from .key_parity_support import DESIGN_JOBS  # the record trees, by the layout in force
 
 KIND = 'design-evaluation'
 IDENTITY = {'test_identity': 'frozen'}
@@ -100,7 +101,7 @@ class DesignAdapter:
         return prepared
 
     async def lookup(self, prepared: dict) -> dict:
-        path = self.root / 'results/v2/design_evaluation_jobs' / prepared['key'] / 'cache.json'
+        path = self.root / DESIGN_JOBS / prepared['key'] / 'cache.json'
         try:
             cache = jsjson.parse(path.read_bytes().decode('utf-8'))
         except FileNotFoundError:
@@ -157,7 +158,7 @@ def fixture(tmp_path: Path, cached: bool = True) -> Fixture:
     when ``cached``; the workspace W beside the root R."""
     base = Path(os.path.realpath(tmp_path))
     root, workspace = base / 'R', base / 'W'
-    cache_path = root / 'results/v2/design_evaluation_jobs' / KEY / 'cache.json'
+    cache_path = root / DESIGN_JOBS / KEY / 'cache.json'
     cache_path.parent.mkdir(parents=True)
     workspace.mkdir()
     adapter = DesignAdapter(root)

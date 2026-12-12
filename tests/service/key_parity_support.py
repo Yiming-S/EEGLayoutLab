@@ -615,6 +615,11 @@ NODE_DEPARTURES = {
                                'that member where the inspector\'s reading was. Node\'s identities hold the '
                                'interpreter string, the rows of a managed interpreter and a fingerprint {machine, '
                                'numpy, python, scipy, system} (none on macOS)',
+    'records-in-the-data-directory': 'records are in <data dir>/results/<kind>/<key>/ (jobs.records.RecordLayout; '
+                                     'phase 4, slice 11), with the execution locks, and one record names another by '
+                                     '{kind, key, sha256}: provenance.design_result, and provenance.record of a '
+                                     'library row of a radius search. Node keeps them in R/results/v2/<kind>_jobs and '
+                                     'names them by root-relative path (design_result.path, provenance.file)',
 }
 # Where the Node host has each worker, and its lists that name them (``NODE_WORKERS`` values are root-relative).
 NODE_WORKERS = {name: f'scripts/{name}.py' for name in (
@@ -756,6 +761,67 @@ def node_rules_in_force() -> bool:
     return isinstance(identity_module.CODE_RULES, NodeCodeRules)
 
 
+class RecordsPath(os.PathLike):
+    """The tree of one kind of record as a test names it, by the layout in force when it is used: under the
+    service's own layout the absolute directory in the data directory of the test (``root / RADIUS_JOBS`` is then
+    that directory, whatever ``root`` is, as ``pathlib`` joins an absolute path); under the Node host's the
+    root-relative tree ``results/v2/<kind>_jobs``."""
+
+    def __init__(self, kind: str):
+        self.kind = kind
+
+    def __fspath__(self) -> str:
+        from eeglayoutlab.jobs import records
+
+        layout = records.LAYOUT
+        return layout.directories[self.kind] if layout.in_root else f"{layout.base('')}/{layout.directories[self.kind]}"
+
+    __str__ = __fspath__
+
+    def __format__(self, spec: str) -> str:
+        return format(self.__fspath__(), spec)
+
+    def __truediv__(self, other: Any) -> Path:
+        return Path(self.__fspath__()) / other
+
+    def __add__(self, other: str) -> str:
+        return self.__fspath__() + other
+
+    def __radd__(self, other: str) -> str:
+        return other + self.__fspath__()
+
+
+RADIUS_JOBS, DESIGN_JOBS, EDITOR_JOBS = RecordsPath('radius'), RecordsPath('design'), RecordsPath('editor')
+SOURCE_JOBS, SOURCE_V2_JOBS = RecordsPath('source'), RecordsPath('sourceV2')
+
+
+class NodeRecordLayout:
+    """Where the Node host kept records and how one named another: the five trees ``results/v2/<kind>_jobs`` under
+    the scientific root, the execution locks in ``results/v2``, and references by root-relative path
+    (``jobs.records.RecordLayout`` is the service's own layout: the data directory, ``{kind, key, sha256}``)."""
+
+    in_root = True
+
+    def __init__(self) -> None:
+        from eeglayoutlab.jobs import records
+
+        self.directories = records.LEGACY_RECORD_DIRECTORIES
+
+    def base(self, root: str) -> str:
+        return root
+
+    def lock_directory(self, root: str) -> str:
+        from eeglayoutlab.jobs import nodepath
+
+        return nodepath.join(root, 'results/v2')
+
+    def design_reference(self, key: str, sha256: str) -> dict:
+        return {'path': f'results/v2/design_evaluation_jobs/{key}/cache.json', 'sha256': sha256}
+
+    def radius_reference(self, key: str) -> dict:
+        return {'file': f'results/v2/local_app_jobs/{key}/cache.json'}
+
+
 class NodeRuntimeRules(identity_module.RuntimeRules):
     """How the Node host's identities hold the runtime: the interpreter string as ``python``, the rows of a managed
     or installed interpreter among ``digests``, the fingerprint as ``runtime`` (none on macOS), and for version 2
@@ -818,7 +884,7 @@ def frozen_node_rules():
     identity is formed or a worker is started, so a context, library record or key computed inside is Node's and a
     worker started inside is ``R/scripts/<name>.py``; values computed before are not changed."""
     from eeglayoutlab.cli import run as cli_run
-    from eeglayoutlab.jobs import bundle, design, editor, identity, radius, reception, runtime_digest
+    from eeglayoutlab.jobs import bundle, design, editor, identity, radius, reception, records, runtime_digest
 
     patches = ((identity, 'runtime_identity', node_runtime_identity),
                (radius, 'runtime_identity', node_runtime_identity),
@@ -830,6 +896,7 @@ def frozen_node_rules():
                (identity, 'CODE_RULES', NodeCodeRules()),
                (identity, 'DATA_RULES', NodeDataRules()),
                (identity, 'RUNTIME_RULES', NodeRuntimeRules()),
+               (records, 'LAYOUT', NodeRecordLayout()),
                (editor, 'parent_layout_digest', jsjson.sha256_hex),
                # Workers as the Node host's scripts.
                (design, 'WORKER_SCRIPT', NODE_WORKERS['design_evaluation']),

@@ -47,6 +47,7 @@ import worker_files
 from .key_parity_support import design_root
 from .radius_support import Spawner, until
 from .test_design_identity import PRIOR, REQUEST
+from .key_parity_support import DESIGN_JOBS  # the record trees, by the layout in force
 
 SNAPSHOT_CASES = {
     'ernie': REQUEST,
@@ -365,7 +366,7 @@ def test_a_personal_job_never_carries_the_workspace_path_into_its_texts_or_r(tmp
         jobs.dispose()
         await jobs.aclose()
         stored = [jsjson.parse(path.read_text(encoding='utf-8'))
-                  for path in Path(root).glob('results/v2/design_evaluation_jobs/*/*/job.json')]
+                  for path in Path(root).glob(f'{DESIGN_JOBS}/*/*/job.json')]
         return {'running': running, **view}, stored
 
     view, stored = asyncio.run(failed({**REQUEST, 'head_id': PERSONAL}))
@@ -381,7 +382,7 @@ def test_a_personal_job_never_carries_the_workspace_path_into_its_texts_or_r(tmp
             assert configured not in text and real not in text, path
     assert folder.exists()
     # A job on an R head keeps the worker's texts as they are.
-    shutil.rmtree(Path(root) / 'results/v2/design_evaluation_jobs')
+    shutil.rmtree(Path(root) / DESIGN_JOBS)
     view, stored = asyncio.run(failed({**REQUEST, 'head_id': 'ixi002'}))
     assert view['running'] == f'reading {real}/{missing}'
     assert view['message'] == f"[Errno 2] No such file or directory: '{real}/{missing}'"

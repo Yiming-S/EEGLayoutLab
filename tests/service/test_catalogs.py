@@ -59,9 +59,9 @@ from .library_support import (  # noqa: E402
 )
 from .test_editor_k import k_parents  # noqa: E402
 from .test_reception_k import k_designs  # noqa: E402
+from .key_parity_support import EDITOR_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
-EDITOR_JOBS = 'results/v2/electrode_editor_jobs'
 
 # --- Editor records ----------------------------------------------------------------------------------------------
 

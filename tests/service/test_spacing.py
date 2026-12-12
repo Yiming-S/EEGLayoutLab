@@ -57,6 +57,7 @@ from .key_parity_support import PRIOR  # noqa: E402
 from .editor_support import evaluate as editor_request, evaluate_result  # noqa: E402
 from .library_support import SPACING_GRID, forward_inputs, library_root, radius_result, spacing_layouts  # noqa: E402
 from .studies_support import STUDY_DESIGN, study_input  # noqa: E402
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 REAL_TABLE = Path(__file__).resolve().parents[2] / capacity.TABLE
 CAPACITY = '/api/local-compute/capacity'
@@ -452,7 +453,7 @@ def test_the_capacity_endpoint_answers_and_a_refused_search_queues_nothing(site)
         assert json_body(post(client, LOOKUP, spaced('done'))) == {'hit': False}
         status = json_body(client.get('/api/community/status'))
         assert (status['queued_tasks'], status['running_tasks']) == (0, 0)
-        assert not (root / 'results/v2/local_app_jobs' / key_of(root, spaced('done'))).exists()
+        assert not (root / RADIUS_JOBS / key_of(root, spaced('done'))).exists()
         # 4 mm is never judged: the same regions run, and the null and 4 spellings are that request.
         for body in (REQUESTS['none'], {**REQUESTS['none'], 'min_spacing_mm': 4}):
             job = json_body(post(client, JOBS, body))['job']

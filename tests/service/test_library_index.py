@@ -41,6 +41,7 @@ from eeglayoutlab.schemas import jsjson  # noqa: E402
 from .library_support import CURRENT_POINTER, area_report, library_root, offline_datasets, write  # noqa: E402
 from .test_library_memo import bump, design_file, rewrite_in_place  # noqa: E402
 from .test_radius_fallback import V9, compat_jobs, write_earlier  # noqa: E402
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 # The records of library_root that the index keeps, and those it cannot (they fail; ``missing`` has no file). As
 # root, the record without read permission is read.
@@ -185,7 +186,7 @@ CHANGES: dict[str, Callable[[Path], None]] = {
 def test_a_record_whose_file_moved_is_read_again(indexed, monkeypatch, kind, name, change):
     root, keys, expected, index = indexed
     key = keys[kind][name]
-    file = root / f'results/v2/local_app_jobs/{key}/cache.json' if kind == 'radius' else design_file(root, key)
+    file = root / f'{RADIUS_JOBS}/{key}/cache.json' if kind == 'radius' else design_file(root, key)
     CHANGES[change](file)
     now = state(library(root))
     if change.startswith('rewritten'):
@@ -451,7 +452,7 @@ def test_an_index_that_cannot_be_written_is_ignored_until_the_next_change(tmp_pa
         assert [path.name for path in index.parent.iterdir()] == ['library-index.json']
     lib.list()
     assert saves == [False]
-    bump(root / f'results/v2/local_app_jobs/{keys["radius"]["preset"]}/cache.json')
+    bump(root / f'{RADIUS_JOBS}/{keys["radius"]["preset"]}/cache.json')
     lib.list()
     assert saves == [False, False]
 

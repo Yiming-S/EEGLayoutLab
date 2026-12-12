@@ -139,8 +139,12 @@ class LockError(OSError):
 
 
 def execution_lock_path(root: str, name: str = LOCK_NAME) -> str:
-    """``R/results/v2/.eeglayoutlab-execution.lock`` (``name`` another lock of that directory)."""
-    return nodepath.join(nodepath.resolve(root), LOCK_DIRECTORY, name)
+    """The execution lock ``name`` of the installation whose scientific root is ``root``: a file of the records'
+    directory (``records.LAYOUT.lock_directory``; ``<data dir>/results`` since phase 4, slice 11, where it was
+    ``R/results/v2``), so that every installation that shares the records shares the lock."""
+    from .records import LAYOUT
+
+    return nodepath.join(LAYOUT.lock_directory(nodepath.resolve(root)), name)
 
 
 class InstallationLock:
@@ -154,6 +158,8 @@ class InstallationLock:
     def __init__(self, root: str, path: Optional[str] = None):
         self.root = nodepath.resolve(root)
         self.path = nodepath.resolve(path) if path is not None else execution_lock_path(self.root)
+        # Whether the lock is one of the installation's own, in the records' directory.
+        self._default = nodepath.dirname(self.path) == nodepath.dirname(execution_lock_path(self.root))
         self._fd: Optional[int] = None
 
     @property
@@ -164,7 +170,11 @@ class InstallationLock:
         parent = nodepath.dirname(self.path)
         relative = nodepath.relative(self.root, parent)
         if not relative or relative == '..' or relative.startswith('../'):
-            return  # outside the root (a path given for tests): the directory must exist
+            # Outside the root. The installation's own lock is in the records' directory (the data directory since
+            # phase 4, slice 11), which is made when it is not there; a path given by a caller must exist.
+            if self._default:
+                os.makedirs(parent, exist_ok=True)
+            return
         root = realpath(self.root)
         cursor = self.root
         for part in relative.split('/'):

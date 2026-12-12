@@ -34,12 +34,22 @@ import os
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Optional, Union
 
-__all__ = ['ENVIRONMENT', 'BASE', 'NOMINAL', 'DataFiles', 'package_of', 'from_environment', 'environment_value',
-           'resolved', 'plain',
+__all__ = ['ENVIRONMENT', 'RESULTS', 'CACHE', 'RECORD_KINDS', 'BASE', 'NOMINAL', 'DataFiles', 'package_of',
+           'from_environment', 'environment_value', 'record_file', 'cache_directory', 'resolved', 'plain',
            'relative', 'inside', 'directory']
 
 # The environment variable the service gives a worker: one line ``<package name>=<absolute directory>`` a package.
 ENVIRONMENT = 'EEGLAYOUTLAB_DATA_PACKAGES'
+# Where the records and the worker caches are (phase 4, slice 11; design 0003, section 5): two more variables the
+# service gives, each an absolute directory.
+RESULTS = 'EEGLAYOUTLAB_RESULTS'
+CACHE = 'EEGLAYOUTLAB_CACHE'
+# The kinds of records a worker reads, by the name of their directory under the results directory, and where a
+# root held them until 1.0 (a worker that is told no results directory reads a record there, under its root).
+RECORD_KINDS = {'radius-search': 'results/v2/local_app_jobs', 'design-evaluation': 'results/v2/design_evaluation_jobs',
+                'electrode-editor': 'results/v2/electrode_editor_jobs',
+                'source-reception': 'results/v2/source_reception_jobs',
+                'source-reception-v2': 'results/v2/source_reception_v2_jobs'}
 BASE = 'base'
 NOMINAL = 'scalp-node-table'
 _HEADS = ('results', 'v2', 'heads')
@@ -72,9 +82,13 @@ class DataFiles:
     """A root and the directory of each data package that is not read under it (the module's text). ``root`` and
     the directories are absolute, resolved paths."""
 
-    def __init__(self, root: Union[str, 'os.PathLike[str]'], packages: Optional[Mapping[str, Any]] = None):
+    def __init__(self, root: Union[str, 'os.PathLike[str]'], packages: Optional[Mapping[str, Any]] = None,
+                 results: Any = None, cache: Any = None):
         self.root = Path(root).resolve()
         self.packages = {str(name): Path(path).resolve() for name, path in (packages or {}).items()}
+        # The records' directory and the caches' directory, when the service said where they are.
+        self.results = Path(results).resolve() if results else None
+        self.cache = Path(cache).resolve() if cache else None
 
     def directory(self, package: str) -> Path:
         """The directory that holds package ``package`` at its root-relative paths: the one given, else the root."""
@@ -104,8 +118,8 @@ class DataFiles:
     def directories(self) -> list[Path]:
         """The root, then the directories of the packages, each once."""
         found = [self.root]
-        for path in self.packages.values():
-            if path not in found:
+        for path in (*self.packages.values(), self.results, self.cache):
+            if path is not None and path not in found:
                 found.append(path)
         return found
 
@@ -131,21 +145,44 @@ def from_environment(root: Root, environ: Optional[Mapping[str, str]] = None) ->
     ``<package name>=<absolute directory>`` a package (a name has no ``=``); anything else is a ``ValueError``."""
     if isinstance(root, DataFiles):
         return root
-    text = (os.environ if environ is None else environ).get(ENVIRONMENT, '')
-    if not text:
+    environ = os.environ if environ is None else environ
+    text, results, cache = environ.get(ENVIRONMENT, ''), environ.get(RESULTS, ''), environ.get(CACHE, '')
+    if not text and not results and not cache:
         return root
     packages: dict[str, str] = {}
-    for line in text.split('\n'):
+    for line in text.split('\n') if text else ():
         name, separator, path = line.partition('=')
         if not name or not separator or not os.path.isabs(path) or name in packages:
             raise ValueError(f'{ENVIRONMENT} must hold one line <package name>=<absolute directory> a package')
         packages[name] = path
-    return DataFiles(root, packages)
+    for variable, value in ((RESULTS, results), (CACHE, cache)):
+        if value and not os.path.isabs(value):
+            raise ValueError(f'{variable} must be an absolute directory')
+    return DataFiles(root, packages, results or None, cache or None)
 
 
 def environment_value(packages: Mapping[str, Any]) -> str:
     """The value of ``ENVIRONMENT`` for ``{package name: directory}``, by name."""
     return '\n'.join(f'{name}={os.fspath(packages[name])}' for name in sorted(packages))
+
+
+def record_file(root: Root, kind: Any, key: Any) -> Path:
+    """``cache.json`` of the record ``key`` of ``kind`` (a name of ``RECORD_KINDS``): in the results directory the
+    service gave, ``<results>/<kind>/<key>/cache.json``; for a root that was told none, where a root held its
+    records until 1.0. An unknown kind or a key that is not 64 hexadecimal digits is a ``ValueError``."""
+    if kind not in RECORD_KINDS or not isinstance(key, str) or len(key) != 64 or set(key) - set('0123456789abcdef'):
+        raise ValueError('A record is named by its kind and its key')
+    if isinstance(root, DataFiles) and root.results is not None:
+        return root.results / kind / key / 'cache.json'
+    return plain(root) / RECORD_KINDS[kind] / key / 'cache.json'
+
+
+def cache_directory(root: Root) -> Path:
+    """Where a worker keeps its caches: the directory the service gave, else ``results/v2`` of the root, where they
+    were until 1.0."""
+    if isinstance(root, DataFiles) and root.cache is not None:
+        return root.cache
+    return plain(root) / 'results/v2'
 
 
 def resolved(root: Root) -> Any:

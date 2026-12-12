@@ -42,6 +42,7 @@ from .design_support import (  # noqa: E402
 from .key_parity_support import needs_node  # noqa: E402
 from .library_support import k_robustness_block, robustness_block  # noqa: E402
 from .radius_support import SETTLE, Spawner, until  # noqa: E402
+from .key_parity_support import DESIGN_JOBS, EDITOR_JOBS  # the record trees, by the layout in force
 
 
 def run(coroutine):
@@ -260,7 +261,7 @@ def test_another_workspace_computing_makes_a_submit_busy_without_writing(tmp_pat
         service, children = fixture.service, fixture.children
         assert await service.submit(REQUEST) == {'busy': True, 'maintenance': False}
         assert service.execution_slot.contended and not service.submitting and not children
-        assert not (tmp_path / 'results/v2/design_evaluation_jobs').exists()
+        assert not (tmp_path / DESIGN_JOBS).exists()
         assert await service.lookup(REQUEST) == {'hit': False}
         holder.release()
         assert (await service.submit(REQUEST))['job']['status'] == 'running'
@@ -284,7 +285,7 @@ def test_a_paused_slot_a_broken_lock_and_a_failed_context_refuse_before_any_writ
         with pytest.raises(OSError):
             await service.submit(REQUEST)
         assert not service.submitting and service.active is None and not service.execution_slot.busy
-        assert not (tmp_path / 'results/v2/design_evaluation_jobs').exists() and not (tmp_path / 'elsewhere').exists()
+        assert not (tmp_path / DESIGN_JOBS).exists() and not (tmp_path / 'elsewhere').exists()
 
         def failing(request):
             raise ValueError('外部表面筛选文件身份不匹配')
@@ -579,7 +580,7 @@ def test_a_subclass_overrides_the_request_result_context_input_view_and_records(
         assert children[0].args == ['-u', str(tmp_path / 'scripts/electrode_editor.py')]
         assert jsjson.parse(children[0].inputs[0].decode('utf-8')) == {
             'request': service.normalize(request), 'parent': {'id': 'layout-1'}}
-        assert Path(job.batch).parent == tmp_path / 'results/v2/electrode_editor_jobs' / job.key
+        assert Path(job.batch).parent == tmp_path / EDITOR_JOBS / job.key
         children[0].complete({'request': {'action': 'evaluate'}})
         await done(service)
         assert (job.status, job.message) == ('failed', '编辑结果身份错误')
@@ -591,7 +592,7 @@ def test_a_subclass_overrides_the_request_result_context_input_view_and_records(
         assert (record['result'], record['identity']['schema']) == (result, 'electrode-editor-cache/1')
         hit = await service.submit(request)  # a cached job has no context: the view falls back to the result
         assert (hit['job']['cached'], hit['job']['parent_digest']) == (True, 'p' * 64)
-        assert not (tmp_path / 'results/v2/design_evaluation_jobs').exists()
+        assert not (tmp_path / DESIGN_JOBS).exists()
     run(scenario())
 
 

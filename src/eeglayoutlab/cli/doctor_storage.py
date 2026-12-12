@@ -170,7 +170,10 @@ def inspect_package_store(data_dir: Optional[str] = None) -> dict[str, Any]:
 
 
 def inspect_record_cache(root: str) -> dict[str, Any]:
-    """Read-only count and byte summary of the five shared ``results/v2/*_jobs`` cache trees under ``root``."""
+    """Read-only count and byte summary of the five record trees of the installation whose scientific root is
+    ``root``: those of the data directory (``<data dir>/results/<kind>``; phase 4, slice 11)."""
+    from ..jobs.records import RecordStore
+    root = RecordStore(root).root
     kinds: dict[str, dict[str, Any]] = {}
     total_records = 0
     total_bytes = 0

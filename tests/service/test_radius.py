@@ -53,6 +53,7 @@ from .radius_support import (  # noqa: E402
     OTHER, TIMEOUT_CASE_MS, FakeChild, Spawner, build, make_jobs, parity_cases, record_tree, result_for as run_result,
     run_node, run_python, until,
 )
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 REQUEST = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['PL', 'PR']}
 
@@ -369,7 +370,7 @@ def test_an_atlas_rewritten_after_the_search_was_queued_fails_the_job(tmp_path):
                                                         'data_prior': {'kind': 'data_prior'}})
             spawner.children[-1].complete(result)
             await until(lambda: jobs.active is None)
-            published = (root / 'results/v2/local_app_jobs' / job.key / 'cache.json').exists()
+            published = (root / RADIUS_JOBS / job.key / 'cache.json').exists()
             outcomes.append((job.status, job.message, published))
             jobs.jobs.clear()
         jobs.dispose()
@@ -394,14 +395,14 @@ def test_read_cache_returns_the_canonical_request_or_a_miss(tmp_path):
     assert cache.read_cache(key, {**canonical, 'radius_mm': 20}) is None
     write_cache(root, key, raw, {**result, 'metrics': {}}, None)
     assert cache.read_cache(key) is None  # no_layout with scores
-    write(root, f'results/v2/local_app_jobs/{key}/cache.json', {'key': key, 'request': raw, 'result_sha256': sha('x')})
+    write(root, f'{RADIUS_JOBS}/{key}/cache.json', {'key': key, 'request': raw, 'result_sha256': sha('x')})
     assert cache.read_cache(key) is None  # no result
     write_cache(root, sha('other'), raw, result)
-    other = root / f'results/v2/local_app_jobs/{sha("other")}'
-    other.rename(root / f'results/v2/local_app_jobs/{sha("moved")}')
+    other = root / f'{RADIUS_JOBS}/{sha("other")}'
+    other.rename(root / f'{RADIUS_JOBS}/{sha("moved")}')
     assert cache.read_cache(sha('moved')) is None  # key mismatch
     if os.geteuid() != 0:
-        path = root / f'results/v2/local_app_jobs/{key}/cache.json'
+        path = root / f'{RADIUS_JOBS}/{key}/cache.json'
         path.chmod(0)
         with pytest.raises(PermissionError):
             cache.read_cache(key)
@@ -414,7 +415,7 @@ def run(coroutine):
 
 
 def _cache_file(root: Path, key: str) -> Path:
-    return root / f'results/v2/local_app_jobs/{key}/cache.json'
+    return root / f'{RADIUS_JOBS}/{key}/cache.json'
 
 
 def test_queue_has_one_child_deduplicates_identical_in_flight_requests_and_records_progress(tmp_path):
@@ -569,7 +570,7 @@ def test_the_permit_and_the_installation_lock_are_held_until_the_records_are_wri
         assert seen == [(first['job']['id'], 'completed', None, False, False, True, True)]
         assert other.try_acquire() is True
         other.release()
-        assert not any((tmp_path / 'results/v2/local_app_jobs').glob('*/.eeglayoutlab-execution.lock'))
+        assert not any((tmp_path / RADIUS_JOBS).glob('*/.eeglayoutlab-execution.lock'))
         assert Path(execution_lock_path(str(tmp_path))).is_file()
         assert jobs.store.keys('radius') == [first['job']['key']]
         jobs.dispose()
@@ -586,7 +587,7 @@ def test_another_workspace_computing_makes_a_submit_busy_without_writing(tmp_pat
         jobs = make_jobs(tmp_path, spawner)
         assert await jobs.submit(REQUEST) == {'busy': True, 'maintenance': False}
         assert jobs.execution_slot.contended and not jobs.submitting and not spawner.children
-        assert not (tmp_path / 'results/v2/local_app_jobs').exists()
+        assert not (tmp_path / RADIUS_JOBS).exists()
         assert await jobs.lookup(REQUEST) == {'hit': False}
         holder.release()
         assert (await jobs.submit(REQUEST))['job']['status'] == 'running'
@@ -609,7 +610,7 @@ def test_a_paused_slot_and_a_broken_lock_refuse_before_any_write(tmp_path):
         with pytest.raises(OSError):
             await jobs.submit(REQUEST)
         assert not jobs.submitting and jobs.active is None and not jobs.execution_slot.busy
-        assert not (tmp_path / 'results/v2/local_app_jobs').exists() and not (tmp_path / 'elsewhere').exists()
+        assert not (tmp_path / RADIUS_JOBS).exists() and not (tmp_path / 'elsewhere').exists()
     run(scenario())
 
 

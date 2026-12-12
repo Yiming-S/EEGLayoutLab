@@ -39,10 +39,11 @@ from eeglayoutlab.schemas import jsjson
 from schema_parity_support import require
 
 from .key_parity_support import NODE_ENV, ROOT, needs_node
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 DRIVER = ROOT / 'tests/service/parity/records.mjs'
 K, K2, B = 'a' * 64, 'c' * 64, 'b' * 36
-RADIUS = 'results/v2/local_app_jobs'
+RADIUS = RADIUS_JOBS
 BATCH = f'{RADIUS}/{K}/{B}'
 UUID = re.compile('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}')
 SUPERUSER = os.geteuid() == 0  # permission bits do not stop the superuser
@@ -842,3 +843,35 @@ def test_the_library_ignores_temporaries(tmp_path):
         Path(store.path(kind, k, B, f'job.json.{TEMPORARY}.tmp')).write_bytes(b'{}')
     assert leftovers > 5
     assert listing() == before
+
+
+def test_the_services_own_layout_keeps_records_in_the_data_directory_whatever_the_root(tmp_path, monkeypatch):
+    """Phase 4, slice 11 (design 0003, section 5). The tests keep the records of a root beside it
+    (``tests/conftest.py``); the service keeps them in ``<data dir>/results/<kind>/<key>/``, with the execution
+    locks, for every root, and names a record by kind and key."""
+    from eeglayoutlab.jobs import records, slot
+
+    layout = records.RecordLayout()
+    monkeypatch.setattr(records, 'LAYOUT', layout)
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(tmp_path / 'data'))
+    key = 'a' * 64
+    for root in (tmp_path / 'one', tmp_path / 'two/deeper'):
+        store = RecordStore(str(root))
+        assert store.root == str(tmp_path / 'data/results') and store.scientific_root == str(root)
+        assert store.path('radius', key, 'cache.json') == str(tmp_path / f'data/results/radius-search/{key}/cache.json')
+        assert [store.directory(kind).rsplit('/', 1)[1] for kind in ('radius', 'design', 'editor', 'source', 'sourceV2')] == [
+            'radius-search', 'design-evaluation', 'electrode-editor', 'source-reception', 'source-reception-v2']
+        assert slot.execution_lock_path(str(root)) == str(tmp_path / 'data/results/.eeglayoutlab-execution.lock')
+        assert slot.execution_lock_path(str(root), slot.EVALUATE_LOCK_NAME) == \
+            str(tmp_path / 'data/results/.eeglayoutlab-execution-evaluate.lock')
+    assert not (tmp_path / 'one').exists()  # nothing is made under a root
+    # The lock makes the records' directory when it is not there, and two roots share the one lock.
+    first, second = slot.InstallationLock(str(tmp_path / 'one')), slot.InstallationLock(str(tmp_path / 'two/deeper'))
+    assert first.path == second.path and first.try_acquire() and not second.try_acquire()
+    first.release()
+    assert second.try_acquire()
+    second.release()
+    assert layout.design_reference(key, 'b' * 64) == {'kind': 'design-evaluation', 'key': key, 'sha256': 'b' * 64}
+    assert layout.radius_reference(key) == {'record': {'kind': 'radius-search', 'key': key}}
+    assert set(records.LEGACY_RECORD_DIRECTORIES) == set(records.RECORD_DIRECTORIES)
+    assert all(path.startswith('results/v2/') and path.endswith('_jobs') for path in records.LEGACY_RECORD_DIRECTORIES.values())

@@ -45,6 +45,7 @@ from eeglayoutlab.schemas.radius_search import (  # noqa: E402
 
 from .library_support import radius_result, write, write_cache  # noqa: E402
 from .radius_support import REQUEST, Spawner, make_jobs, result_for, until  # noqa: E402
+from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 LIMIT = 300
 STOP = {'work_units': 1000, 'work_budget_units': 12000000, 'budget_reached': False, 'deadline_reached': True,
@@ -61,7 +62,7 @@ def flagged(config: dict = REQUEST) -> dict:
 
 
 def cache_file(root: Path, key: str) -> Path:
-    return root / f'results/v2/local_app_jobs/{key}/cache.json'
+    return root / f'{RADIUS_JOBS}/{key}/cache.json'
 
 
 # --- The option and the submission format ---------------------------------------------------------------------------

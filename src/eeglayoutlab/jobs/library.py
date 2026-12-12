@@ -964,8 +964,9 @@ class Library:
         for name in ('metrics', 'geometry', 'layout'):
             value = r.get(name)
             record[name] = None if value is None else value
+        # The row names its record by kind and key (phase 4, slice 11; the Node host by its path under the root).
         record['provenance'] = {**_spread(r.get('provenance')), 'result_sha256': cache['result_sha256'],
-                                'file': f"results/v2/local_app_jobs/{cache['key']}/cache.json"}
+                                **(self.radius.store.layout.radius_reference(cache['key']))}
         return validate_saved_record(record)
 
     def _listed(self, row: dict) -> dict:

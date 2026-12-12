@@ -57,10 +57,10 @@ from .library_support import (
     radius_result, sha, write, write_cache,
 )
 from .radius_support import FakeChild, PinnedClock, PinnedIds, Spawner, b64, line, until
+from .key_parity_support import DESIGN_JOBS, EDITOR_JOBS, RADIUS_JOBS  # the record trees, by the layout in force
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/editor_run.mjs'
-EDITOR_JOBS = 'results/v2/electrode_editor_jobs'
 # The editor's workflow module: a file of every edit's identity. Node's list named it here, and the recorded steps
 # change it by this name; the editor worker's closure has it under ``eeglayoutlab.workflows`` since phase 4, slice 7.
 EDITOR_CODE = 'src/compact_eeg/workflows/electrode_editor.py'
@@ -197,7 +197,7 @@ def editor_root(directory: Path, *, editor: Optional[str] = None, **options: Any
         (tree / editor_code()).unlink()
         (tree / editor_code()).mkdir()
     elif editor == 'no_library':
-        for path in ('results/v2/local_app_jobs', 'results/v2/design_evaluation_jobs', 'results/v2/campaigns',
+        for path in (RADIUS_JOBS, DESIGN_JOBS, 'results/v2/campaigns',
                      'webapp/public/data'):
             shutil.rmtree(tree / path)
         for path in ('results/v2/current_strict_area_budget_study.json',
@@ -475,7 +475,7 @@ def parity_cases(base: Path, parents: dict) -> list[dict]:
     case('spawn-throws', [['submit', p], ['view'], ['settle'], ['view'], ['submit', e], ['jobs']],
          throw='spawn EINVAL')
     case('invalid-result', _invalid_results(ids, digests))
-    moved = f'results/v2/local_app_jobs/{ids["cache-prior"]}'
+    moved = f'{RADIUS_JOBS}/{ids["cache-prior"]}'
     rewritten = texts['cache'].replace('"finished_at":"2026-11-01T08:00:00Z"',
                                        '"finished_at":"2026-11-01T08:00:00.000Z"')
     assert rewritten != texts['cache']

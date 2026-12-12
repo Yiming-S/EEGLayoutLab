@@ -37,6 +37,7 @@ from .library_support import (  # noqa: E402
     CURRENT_POINTER, area_report, design_record, design_request, grid, offline_datasets, radius_result, sha, write,
     write_cache,
 )
+from .key_parity_support import DESIGN_JOBS  # the record trees, by the layout in force
 
 REQUEST = {'region_count': 1, 'radius_mm': 15, 'mode': 'whole_surface'}
 PROVENANCE = {'algorithm_version': 'strict-radius-local/7', 'bank_sha256': sha('bank')}
@@ -76,7 +77,7 @@ def rewrite_in_place(file: Path, data: bytes) -> None:
 
 
 def design_file(root: Path, key: str) -> Path:
-    return root / f'results/v2/design_evaluation_jobs/{key}/cache.json'
+    return root / f'{DESIGN_JOBS}/{key}/cache.json'
 
 
 def report_text(root: Path) -> str:
@@ -264,7 +265,7 @@ def test_an_evaluation_without_a_row_is_rebuilt_only_when_its_file_changes(tmp_p
     # The same key now holding an evaluation (without an identity to check) lists its row.
     captured: dict = {}
     design_record(tmp_path / 'other', design_request('后来的评价'), change=captured.update)
-    write(root, f'results/v2/design_evaluation_jobs/{keys["perturb"]}/cache.json',
+    write(root, f'{DESIGN_JOBS}/{keys["perturb"]}/cache.json',
           {key: value for key, value in {**captured, 'key': keys['perturb']}.items() if key != 'identity'})
     bump(perturb)
     built.clear()

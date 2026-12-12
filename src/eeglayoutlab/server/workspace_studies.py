@@ -1148,8 +1148,12 @@ class RobustnessStudyService:
         """``cache(entry)``: the exact bytes of the case's ``cache.json`` under the real root, every directory on the
         way a plain one, the file checked as a snapshot is (B16's temporaries of it allowed as further links,
         ``_publish_links``), and bound to the case (``validate_study_cache``)."""
-        root = nodefs.realpath(self.root)
-        path = nodepath.join(root, DESIGN_RECORDS, entry['key'], 'cache.json')
+        # The records' directory (phase 4, slice 11): the data directory's, or under the root by the Node host's
+        # layout.
+        from ..jobs.records import RecordStore
+        store = RecordStore(self.root)
+        root = nodefs.realpath(store.root)
+        path = nodepath.join(root, store.layout.directories['design'], entry['key'], 'cache.json')
         cursor = root
         for part in _PATH_PARTS.split(nodepath.relative(root, nodepath.join(path, '..'))):
             cursor = nodepath.join(cursor, part)

@@ -75,4 +75,12 @@ def environment(root: str, script: str, env: Mapping[str, str]) -> dict[str, str
         out[data_packages.WORKER_ENVIRONMENT] = data_packages.worker_environment(packages)
     else:
         out.pop(data_packages.WORKER_ENVIRONMENT, None)
+    # Where the records are (phase 4, slice 11): a worker that reads one (signal simulation, a saved coordinate
+    # evaluation) finds it by kind and key there. Under the Node host's layout the records are under the root, and
+    # a worker is told nothing.
+    from .records import LAYOUT, RecordStore
+    if LAYOUT.in_root:
+        out.pop(data_packages.RESULTS_ENVIRONMENT, None)
+    else:
+        out[data_packages.RESULTS_ENVIRONMENT] = RecordStore(root).root
     return out

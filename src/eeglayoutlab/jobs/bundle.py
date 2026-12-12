@@ -406,18 +406,37 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
     with Node's messages, Node's system errors (``records.node_message`` writes them) for a missing or unreadable
     source, and the errors of the design result checks; never writes.
     """
+    from .records import LAYOUT, RecordStore
+
     provenance = _get(record, 'provenance')
     relative = _opt(provenance, 'file')
     expected = _opt(provenance, 'sha256')
     dataset = _get(record, 'dataset_id')
     design = _same(dataset, 'design_evaluation')
+    # A source that is a record (phase 4, slice 11): named by kind and key, read in the records' directory.
+    record_file: Any = None
     if design:
-        relative = _opt(_opt(_get(record, 'provenance'), 'design_result'), 'path')
-        expected = _opt(_opt(_get(record, 'provenance'), 'design_result'), 'sha256')
-        if (not _HEX64.fullmatch(_js_string(_get(record, 'id')))
-                or not _same(relative, f"results/v2/design_evaluation_jobs/{_js_string(_get(record, 'id'))}/cache.json")
+        link = _opt(_get(record, 'provenance'), 'design_result')
+        expected = _opt(link, 'sha256')
+        if LAYOUT.in_root:
+            relative = _opt(link, 'path')
+            named = _same(relative, f"results/v2/design_evaluation_jobs/{_js_string(_get(record, 'id'))}/cache.json")
+        else:
+            named = (_same(_opt(link, 'kind'), LAYOUT.directories['design'])
+                     and _same(_opt(link, 'key'), _get(record, 'id')))
+            relative = f"{LAYOUT.directories['design']}/{_js_string(_get(record, 'id'))}/cache.json"
+        if (not _HEX64.fullmatch(_js_string(_get(record, 'id'))) or not named
                 or not _HEX64.fullmatch(_js_string(_coalesce(expected, lambda: '')))):
             raise BundleError(COORDINATE_SOURCE)
+        if not LAYOUT.in_root:
+            record_file = RecordStore(root).path('design', _get(record, 'id'), 'cache.json')
+    elif _same(dataset, 'cache') and not LAYOUT.in_root:
+        link = _opt(provenance, 'record')
+        if (not _same(_opt(link, 'kind'), LAYOUT.directories['radius']) or not _same(_opt(link, 'key'), _get(record, 'id'))
+                or not _HEX64.fullmatch(_js_string(_get(record, 'id')))):
+            raise BundleError(NO_SOURCE)
+        relative = f"{LAYOUT.directories['radius']}/{_get(record, 'id')}/cache.json"
+        record_file = RecordStore(root).path('radius', _get(record, 'id'), 'cache.json')
     if _same(dataset, 'offline_radius'):
         from . import data_packages  # the pointer is a file of the base package
         pointer = jsjson.parse(nodefs.decode(read_file(data_packages.path(nodepath.resolve(root), RADIUS_POINTER))))
@@ -430,11 +449,14 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
     # A record's source is a record under the root, an offline dataset of the interface, or a file of the base
     # package, which is under the root or in the package's installed directory (phase 4, slice 9).
     from . import data_packages
-    base = data_packages.locations(nodepath.resolve(root)).base_of(relative)
-    path = realpath(nodepath.resolve(base, relative))
-    if (not path.startswith(nodepath.resolve(base, 'results/v2') + '/')
-            and not path.startswith(nodepath.resolve(root, 'webapp/public/data') + '/')):
-        raise BundleError(OUTSIDE)
+    if record_file is not None:
+        path = RecordStore(root).contained(record_file)
+    else:
+        base = data_packages.locations(nodepath.resolve(root)).base_of(relative)
+        path = realpath(nodepath.resolve(base, relative))
+        if (not path.startswith(nodepath.resolve(base, 'results/v2') + '/')
+                and not path.startswith(nodepath.resolve(root, 'webapp/public/data') + '/')):
+            raise BundleError(OUTSIDE)
     data = read_file(path)
     digest = hashlib.sha256(data).hexdigest()
     if js_truthy(expected) and not _same(digest, expected):
