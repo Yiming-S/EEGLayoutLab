@@ -625,6 +625,27 @@ Found and left:
 - **`InputIntegrity`'s `workspace:` rows** are read by no identity any more (a personal head is a package of its folder); the code stays until slice 14 empties the members.
 - **Not checked:** a conda build of the installed form with the store as its only source (the synthetic installed prefix of the tests is), Linux, CI for the local commits, a real build of a head or a table, a real FEM solve without a table.
 
+**How slice 10 is done** (written before the work, 2026-12-12, from a reading of every place where an interpreter, a platform or an absolute path enters a key).
+
+What exists:
+
+- **The interpreter is in a key four ways.** As the member `python` of an evaluation's identity, which is the interpreter string itself (an absolute path, or `python3`), and through it in an edit, in signal simulation's version 2 (`forward`) and in a study. As rows of `digests` (`.runtime/...` or `environment:...`: the interpreter, every conda record of the managed runtime or the closure of the environment's, the metadata of a few distributions, two files of SimNIBS), only when the string is exactly the managed or the installed interpreter. As the member `runtime`, a fingerprint `{machine, numpy, python, scipy, system}` that a subprocess gives. And in version 2 as `numerical_runtime_sha256`, the digest of an inspector's reading of the native prefix: absolute paths, every conda record, every source and library file of four distributions.
+- **The forward cache's key** (formed in the worker) holds that same reading, `native_runtime`, with its absolute paths.
+- **No key names the platform** but through `system` and `machine` of the fingerprint.
+- **The managed runtime is a conda prefix with pip distributions in it:** numpy, SciPy, the BLAS and the OpenMP library have conda records (version and build); SimNIBS, cortech, numba, llvmlite, nibabel and threadpoolctl have distribution metadata alone (version and wheel tag). A checkout's `.venv` is a virtual environment of that prefix.
+
+Decisions (0003 sections 3 and 4, and what they leave open):
+
+1. **One member, `runtime: {platform, distributions}`.** `platform` is the conda name of the machine (`osx-arm64`, `linux-64`, ...). `distributions` is `{name: "version build"}`, sorted by name, for those of a fixed list that the interpreter's prefix has: `python`, `numpy`, `scipy`, `numba`, `llvmlite`, `nibabel`, `cortech`, `matplotlib` (the conda record `matplotlib-base` is it), `threadpoolctl`, `libblas`, `libcblas`, `liblapack`, `libopenblas`, `mkl`, `blis`, `llvm-openmp`, `libgomp`; and, for the calculations that can solve FEM (the evaluation, the edit, version 2 and the forward cache), `simnibs`, `mumps-seq`, `mumps-mpi`, `python-mumps` and `libscotch`. A distribution that is not there is not named.
+2. **Where a version and a build come from.** The conda record of the prefix when there is one (`version` and `build`); else the distribution's metadata, `version` and the tag of its `WHEEL`. A virtual environment is read with the prefix it stands on. A distribution installed from a directory (`direct_url.json` with `dir_info`, editable or not) has instead of a build the digest of the files its `RECORD` lists: 0003's rule for a modified distribution. A distribution installed from a wheel file (`archive_info`, which conda's own numpy and the pinned SimNIBS wheel have) is not a modified one.
+3. **Read in the interpreter that computes, by one file.** `adapters/runtime_identity.py` (the standard library alone) gives the member; a worker calls it, and the service runs it as a script under the interpreter (`python -I <root>/src/eeglayoutlab/adapters/runtime_identity.py`), as it ran its fingerprint probe. The answer is remembered for the interpreter while the prefix's `conda-meta` and `site-packages` directories keep their stamps, so an upgrade in place is seen. An interpreter that cannot be run gives `{'python': None}`, as now.
+4. **What leaves.** The member `python`; the runtime and environment rows of `digests`, `head.digests` and `shared_heads.digests`; the fingerprint. `numerical_runtime_sha256` stays as a member until slice 14 and holds the digest of `runtime`; the inspector that gave it is no longer run for a key. The forward cache's `native_runtime` becomes the same member.
+5. **The table builder keeps the old reading** for `native_runtime_sha256` of a table's manifest, which is package data and is not rebuilt here.
+6. **The comparisons with the Node host** get an eighth departure, `runtime-by-distribution`; the host's rule is installed with the frozen rules.
+7. **Left to later slices:** the root-relative paths of the head and admission files in the forward cache's key, which the content of the packages now covers (11, with the cache's move); the members this slice empties (14).
+
+What shows it: the identities of the two roots of slice 9's check (the scratch root, and the root without data at another path with the packages in the store) are equal byte for byte, and so are their keys, where they differed in `python` and nothing else that mattered; the request suite gives the recorded numbers and the same result text; the identity of the scratch root changes in the members above alone.
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.
