@@ -198,7 +198,8 @@ def replacement(context, seed):
     with the first K jitter rows of each trial and its redigitized estimator is a K-row engine."""
     from ..forward import scalp_node_table
     from ..forward.head_package import supporting_rows
-    from .design_evaluation import fixed_estimator_baseline, fixed_estimator_retention, layout_engine
+    from ..core.evaluation.lmmse import fixed_estimator_baseline, fixed_estimator_retention
+    from .design_evaluation import layout_engine
     from ..core.metrics import noise_models
     from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
     root, data, kernel = context['root'], context['data'], context['kernel']

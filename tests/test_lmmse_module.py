@@ -24,18 +24,22 @@ THREAD_VARIABLES = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"
 PUBLIC = ("fixed_estimator_retention", "fixed_estimator_baseline", "mismatch_field_retention")
 
 
-def test_the_workflow_module_gives_the_module_functions_under_its_own_names():
+def test_the_workflow_module_uses_the_module_functions_and_gives_none_under_its_own_name():
     assert lmmse.__all__ == list(PUBLIC)
-    for name in PUBLIC:
+    # The evaluation calls two of them and imports those; it does not pass the third on (phase 4, slice 7: a name
+    # is taken where it is defined).
+    for name in ("fixed_estimator_retention", "mismatch_field_retention"):
         assert getattr(design_evaluation, name) is getattr(lmmse, name), name
+    assert not hasattr(design_evaluation, "fixed_estimator_baseline")
     # One definition only: the workflow module no longer defines the kernels the three functions share.
     source = (ROOT / "src/eeglayoutlab/workflows/design_evaluation.py").read_text(encoding="utf-8")
     for name in (*PUBLIC, "_lmmse_transform", "_explained"):
         assert f"def {name}(" not in source, name
         assert callable(getattr(lmmse, name)), name
-    # The robustness protocol reaches them through the workflow module, inside the function that needs them.
+    # The robustness protocol takes them from their module, inside the function that needs them.
     robustness = Path(design_robustness.__file__).read_text(encoding="utf-8")
-    assert "from .design_evaluation import fixed_estimator_baseline, fixed_estimator_retention, layout_engine" in robustness
+    assert "    from ..core.evaluation.lmmse import fixed_estimator_baseline, fixed_estimator_retention\n" in robustness
+    assert "    from .design_evaluation import layout_engine\n" in robustness
 
 
 def test_importing_the_module_sets_no_thread_limit_and_loads_no_workflow_or_service():

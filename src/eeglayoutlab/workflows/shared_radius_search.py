@@ -9,10 +9,9 @@ import numpy as np
 from ..adapters import code_identity
 from ..core.metrics import noise_models
 from ..core.metrics.layout_search_metrics import ExchangeScores, LayoutSearchMetrics
-from .local_radius_compute import (
-    SEARCH_BUDGET, SEED, JointSpacing, RadiusDomain, bounded_radius_search,
-    check_time_limit, request_rois, search_seed, select_radius_center_combinations, stop_last, validate_request,
-)
+from ..core.geometry.radius_domain import JointSpacing, RadiusDomain
+from ..core.search.local_radius import SEARCH_BUDGET, bounded_radius_search, select_radius_center_combinations
+from .local_radius_compute import SEED, check_time_limit, request_rois, search_seed, stop_last, validate_request
 from ..core.metrics.prototype_localization import evaluate_grid_localization
 from ..core.metrics.scoring import ScoringCapabilities
 from ..forward.surface_admissibility import load_admissibility

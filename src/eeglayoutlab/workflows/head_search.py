@@ -35,7 +35,8 @@ from pathlib import Path
 import numpy as np
 
 from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
-from .local_radius_compute import FREE_ROIS, MASK_ROIS, MIN_ADAPTIVE_REGION_ELECTRODES, validate_request
+from ..core.geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES
+from .local_radius_compute import FREE_ROIS, MASK_ROIS, validate_request
 from ..forward import head_package, scalp_node_table
 from .radius_search import LocalRadiusComputer
 

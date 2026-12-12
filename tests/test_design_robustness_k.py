@@ -21,6 +21,7 @@ from eeglayoutlab.core.metrics import noise_models
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.workflows import data_prior
 from eeglayoutlab.forward import scalp_node_table
+from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.workflows import design_evaluation as de
 from eeglayoutlab.workflows import design_robustness as robust
 
@@ -191,7 +192,7 @@ def original_replacement(context, seed):
                 changed, actual = observed
                 noise = None if kernel is None else {'nominal': correlation(points), 'observed': correlation(actual),
                                                      'reference': correlation(context['reference_xyz'])}
-                outcome[name]['fixed'].append(de.fixed_estimator_retention(field, changed, hb, weights, snr_db=20, noise=noise))
+                outcome[name]['fixed'].append(lmmse.fixed_estimator_retention(field, changed, hb, weights, snr_db=20, noise=noise))
                 engine = LayoutSearchMetrics(changed, hb, weights, noise_kernel=None if kernel is None
                                              else (actual, context['reference_xyz'], *kernel))
                 outcome[name]['redigitized'].append(engine.make_state(np.arange(64), snr_db=20).field_relative)
@@ -352,7 +353,7 @@ def test_standard2_moves_the_layout_with_the_first_k_jitter_rows(head, count, ke
             noise = None if kernel is None else {'nominal': noise_models.spatial_correlation(ctx['xyz'], *kernel),
                                                  'observed': noise_models.spatial_correlation(actual, *kernel),
                                                  'reference': noise_models.spatial_correlation(head['reference_xyz'], *kernel)}
-            fixed.append(de.fixed_estimator_retention(ctx['h'], changed, head['hb'], head['weights'], noise=noise))
+            fixed.append(lmmse.fixed_estimator_retention(ctx['h'], changed, head['hb'], head['weights'], noise=noise))
             engine = de.layout_engine(changed, actual, head['hb'], head['reference_xyz'], head['weights'], kernel)
             redigitized.append(engine.make_state(np.arange(count), count=count).field_relative)
         assert (level['candidate']['completed'], level['candidate']['rejected']) == (16 - rejected, rejected)
@@ -489,14 +490,14 @@ def test_replacement_projects_through_one_surface_projector_and_one_baseline(hea
     def refused(*args, **kwargs):
         raise AssertionError('the re-placement loop calls scalp_node_table.project')
 
-    original = de.fixed_estimator_baseline
+    original = lmmse.fixed_estimator_baseline
 
     def counting_baseline(*args, **kwargs):
         baselines.append(kwargs.get('snr_db'))
         return original(*args, **kwargs)
 
     with with_table(head), patch.multiple(scalp_node_table, project=refused, SurfaceProjector=counting_projector), \
-            patch.object(de, 'fixed_estimator_baseline', counting_baseline):
+            patch.object(lmmse, 'fixed_estimator_baseline', counting_baseline):
         assert robust.replacement(ctx, 42) == expected
     assert len(built) == 1 and built[0][0] is head['vertices']
     assert baselines == [robust.SNR_DB]

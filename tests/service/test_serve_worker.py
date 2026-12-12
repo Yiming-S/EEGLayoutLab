@@ -720,13 +720,7 @@ def test_tight_memory_shortens_warm_worker_idle_and_retires_heavy_worker_under_l
 
 # --- The worker script's serve mode --------------------------------------------------------------------------------
 
-STUB = r'''import os
-import time
-
-COUNTER = {'loads': 0}
-
-
-def validate_request(value):
+STUB = r'''def validate_request(value):
     if not isinstance(value, dict) or 'radius_mm' not in value:
         raise ValueError('bad request')
     return value
@@ -740,6 +734,11 @@ def split_time_limit(raw):
     if isinstance(limit, bool) or not isinstance(limit, int) or not 30 <= limit <= 900:
         raise ValueError('bad time limit')
     return {key: value for key, value in raw.items() if key != 'time_limit_seconds'}, limit
+'''
+# The computer is the workflow module's, where the worker takes it since phase 4, slice 7.
+STUB_COMPUTER = r'''import os
+
+COUNTER = {'loads': 0}
 
 
 class LocalRadiusComputer:
@@ -771,6 +770,7 @@ def stub_root(tmp_path: Path) -> Path:
     (root / 'src/eeglayoutlab/workflows').mkdir(parents=True)
     (root / 'src/eeglayoutlab/workflows/__init__.py').write_text('', encoding='utf-8')
     (root / 'src/eeglayoutlab/workflows/local_radius_compute.py').write_text(STUB, encoding='utf-8')
+    (root / 'src/eeglayoutlab/workflows/radius_search.py').write_text(STUB_COMPUTER, encoding='utf-8')
     (root / 'src/threadpoolctl.py').write_text(THREADPOOLCTL, encoding='utf-8')
     return root
 

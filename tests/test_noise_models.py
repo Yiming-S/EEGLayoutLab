@@ -15,6 +15,7 @@ from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.workflows.local_radius_compute import search_seed, validate_request as radius_request
 from eeglayoutlab.core.metrics.metrics import helmert_contrast
 from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
+from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.workflows import design_evaluation
 
 SPATIAL = {"kind": "spatial", "rho": 0.5, "length_mm": 20}
@@ -152,8 +153,8 @@ def test_effective_rank_is_whitened_by_correlated_noise(bank):
 def test_frozen_estimator_noise_argument_is_neutral_for_iid(bank):
     nominal, observed, reference = bank["fields"][:64], bank["fields"][1:65], bank["fields"][:64]
     identity = {key: np.eye(64) for key in ("nominal", "observed", "reference")}
-    plain = design_evaluation.fixed_estimator_retention(nominal, observed, reference, bank["weights"])
-    assert design_evaluation.fixed_estimator_retention(nominal, observed, reference, bank["weights"], noise=identity) == pytest.approx(plain, rel=1e-12)
+    plain = lmmse.fixed_estimator_retention(nominal, observed, reference, bank["weights"])
+    assert lmmse.fixed_estimator_retention(nominal, observed, reference, bank["weights"], noise=identity) == pytest.approx(plain, rel=1e-12)
 
 
 def localization_inputs(bank):

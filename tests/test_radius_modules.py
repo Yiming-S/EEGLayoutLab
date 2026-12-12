@@ -52,19 +52,19 @@ def _definitions(path: Path) -> set[str]:
                for target in node.targets if isinstance(target, ast.Name)})
 
 
-def test_the_old_home_gives_the_public_names_as_the_same_objects_and_no_private_helper():
-    for name in DOMAIN_PUBLIC:
-        assert getattr(lrc, name) is getattr(radius_domain, name), name
-    for name in SEARCH_PUBLIC:
-        assert getattr(lrc, name) is getattr(local_radius, name), name
-    assert lrc.LocalRadiusComputer is radius_search.LocalRadiusComputer
-    for name in (*DOMAIN_PRIVATE, *SEARCH_PRIVATE):  # a replacement of one of these here would replace nothing
-        assert not hasattr(lrc, name), name
+def test_the_request_rules_give_their_own_names_and_none_of_the_search():
+    """Until phase 4, slice 7 the module of the request rules also gave the public names of the search, of its
+    domain and the computer under its own name. A name is taken where it is defined now, so a replacement of one
+    here would replace nothing: there is none to replace."""
+    used = {"MIN_ADAPTIVE_REGION_ELECTRODES"}  # the one name of the domain the rules use themselves
+    for name in (*DOMAIN_PUBLIC, *DOMAIN_PRIVATE, *SEARCH_PUBLIC, *SEARCH_PRIVATE, "LocalRadiusComputer"):
+        assert hasattr(lrc, name) == (name in used), name
+    assert getattr(lrc, "MIN_ADAPTIVE_REGION_ELECTRODES") is radius_domain.MIN_ADAPTIVE_REGION_ELECTRODES
+    assert all(hasattr(radius_domain, name) for name in DOMAIN_PUBLIC)
+    assert all(hasattr(local_radius, name) for name in SEARCH_PUBLIC)
     with pytest.MonkeyPatch.context() as patch, pytest.raises(AttributeError):
         patch.setattr(lrc, "_exact_construction", None)
-    from eeglayoutlab.workflows.local_radius_compute import LocalRadiusComputer, RadiusDomain  # the old imports
-    assert LocalRadiusComputer is radius_search.LocalRadiusComputer and RadiusDomain is radius_domain.RadiusDomain
-    assert set(lrc.__all__) <= set(dir(lrc)) | {"LocalRadiusComputer"}
+    assert set(lrc.__all__) <= set(REQUEST_RULES) and not hasattr(lrc, "__getattr__")
     with pytest.raises(AttributeError, match="has no attribute 'no_such_name'"):
         lrc.no_such_name
 
@@ -76,7 +76,7 @@ def test_each_name_has_one_definition():
     workflow = _definitions(SRC / "eeglayoutlab/workflows/radius_search.py")
     assert domain == {*DOMAIN_PUBLIC, *DOMAIN_PRIVATE, "__all__"}
     assert search == {*SEARCH_PUBLIC, *SEARCH_PRIVATE, "__all__"}
-    assert rules == {*REQUEST_RULES, "__getattr__", "__all__"}
+    assert rules == {*REQUEST_RULES, "__all__"}
     assert workflow == {"LocalRadiusComputer", "__all__"}
     modules = (rules, search, domain, workflow)
     for i, one in enumerate(modules):
@@ -95,10 +95,10 @@ def test_the_domain_is_geometry_only_and_the_search_does_not_import_the_workflow
     assert search == {"__future__", "itertools", "math", "time", "numpy", ".area_budget_study",
                       "..geometry.radius_domain", "..metrics.layout_search_metrics", "..geometry.multiregion_geometry",
                       ".multiregion_search", "..metrics.scoring"}
-    # The request rules search nothing; they import the search only to give its public names.
+    # The request rules search nothing and import nothing of the search; of the domain, the one constant they use.
     rules = _top_level_imports(SRC / "eeglayoutlab/workflows/local_radius_compute.py")
     assert rules == {"__future__", "hashlib", "json", "math", "numpy", "..core.geometry.radius_domain",
-                     "..core.metrics", "..core.search.local_radius"}
+                     "..core.metrics"}
     # The workflow imports them, never the reverse; the core names nothing of the package it left.
     assert not any("workflows" in name or "compact_eeg" in name for name in (*search, *rules, *domain))
     workflow = _top_level_imports(SRC / "eeglayoutlab/workflows/radius_search.py")
@@ -113,8 +113,8 @@ def test_the_domain_is_geometry_only_and_the_search_does_not_import_the_workflow
 def test_the_modules_import_in_either_order(first, second):
     program = (f"import {first}, {second}\n"
                "import eeglayoutlab.workflows.local_radius_compute as lrc, eeglayoutlab.workflows.radius_search as rs\n"
-               "assert lrc.LocalRadiusComputer is rs.LocalRadiusComputer\n"
-               "from eeglayoutlab.workflows.local_radius_compute import LocalRadiusComputer\n"
+               "assert rs.LocalRadiusComputer.__module__ == rs.__name__ and not hasattr(lrc, 'LocalRadiusComputer')\n"
+               "from eeglayoutlab.workflows.radius_search import LocalRadiusComputer\n"
                "print('ok')\n")
     done = subprocess.run([sys.executable, "-c", program], env={"PYTHONPATH": str(SRC), "PATH": ""}, capture_output=True,
                           text=True)

@@ -24,7 +24,7 @@ from eeglayoutlab.core.metrics import prototype_localization
 from eeglayoutlab.core.metrics.inverse_pilot import fixed_normal_scan
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.core.metrics.metrics import helmert_contrast, participation_effective_rank
-from eeglayoutlab.workflows.design_evaluation import fixed_estimator_retention
+from eeglayoutlab.core.evaluation.lmmse import fixed_estimator_retention
 
 
 @pytest.fixture(scope="module")

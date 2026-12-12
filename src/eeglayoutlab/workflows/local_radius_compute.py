@@ -1,21 +1,14 @@
-"""The rules of a radius-search request, and the names of the search under their old home.
+"""The rules of a radius-search request.
 
 A request is validated here (``validate_request``), split from its run option (``split_time_limit``,
 ``check_time_limit``: the wall-clock limit is a safety net, never part of the request or its key), given its search
 seed (``search_seed``) and its region ROIs (``request_rois``). Nothing here searches, scores or reads a file.
 
-The parts of a search live in their own modules, and their public names are still given here:
-
-- the search, its version, budget, centre selection and constructions: ``eeglayoutlab.core.search.local_radius``
-  (``ALGORITHM_VERSION``, ``SEARCH_BUDGET``, ``select_radius_center_combinations``, ``bounded_radius_search``);
-- the domain and the spacing rules: ``eeglayoutlab.core.geometry.radius_domain`` (``RadiusDomain``, ``JointSpacing``,
-  ``spacing_neighbours``, ``MIN_ADAPTIVE_REGION_ELECTRODES``);
-- a request's inputs, scoring engines and result: ``eeglayoutlab.workflows.radius_search``
-  (``LocalRadiusComputer``, given on first use because that module imports this one).
-
-What those modules keep to themselves is not given here (their underscore-prefixed helpers, the search's two
-``EXACT_CONSTRUCTION_*`` tuning constants and the names they import): code and tests that replace one must name the
-module that runs it.
+The parts of a search are modules of their own, and each name is taken where it is: the search, its version, budget,
+centre selection and constructions in ``eeglayoutlab.core.search.local_radius``; the domain and the spacing rules in
+``eeglayoutlab.core.geometry.radius_domain``; a request's inputs, scoring engines and result
+(``LocalRadiusComputer``) in ``eeglayoutlab.workflows.radius_search``. Until phase 4, slice 7 this module also gave
+their public names under its own.
 """
 from __future__ import annotations
 
@@ -25,11 +18,8 @@ import math
 
 import numpy as np
 
-from ..core.geometry.radius_domain import (MIN_ADAPTIVE_REGION_ELECTRODES, JointSpacing, RadiusDomain,  # noqa: F401
-                                                      spacing_neighbours)
+from ..core.geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES
 from ..core.metrics import noise_models
-from ..core.search.local_radius import (ALGORITHM_VERSION, SEARCH_BUDGET, bounded_radius_search,  # noqa: F401
-                                                   select_radius_center_combinations)
 
 ELECTRODE_COUNTS = (8, 12, 16, 24, 32, 48, 64)
 MASK_ROIS = {
@@ -175,15 +165,5 @@ def request_rois(request):
     return tuple(MASK_ROIS[c] for c in request["mask_codes"]) if request["mode"] == "preset" else (FREE_ROIS[request["mode"]],) * request["region_count"]
 
 
-def __getattr__(name):
-    """``LocalRadiusComputer`` lives in ``eeglayoutlab.workflows.radius_search``, which imports this module: it is
-    given here on first use, under the name it has always had."""
-    if name == "LocalRadiusComputer":
-        from .radius_search import LocalRadiusComputer
-        return LocalRadiusComputer
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-__all__ = ["LocalRadiusComputer", "RadiusDomain", "MIN_ADAPTIVE_REGION_ELECTRODES", "ELECTRODE_COUNTS", "validate_request", "search_seed",
-           "request_rois", "bounded_radius_search", "select_radius_center_combinations", "spacing_neighbours",
+__all__ = ["ELECTRODE_COUNTS", "validate_request", "search_seed", "request_rois",
            "TIME_LIMIT_SECONDS", "TIME_LIMIT_RANGE_SECONDS", "check_time_limit", "split_time_limit"]

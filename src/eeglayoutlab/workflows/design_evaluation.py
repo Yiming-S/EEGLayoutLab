@@ -37,7 +37,7 @@ from scipy.spatial.distance import cdist, pdist
 from threadpoolctl import threadpool_limits, threadpool_info
 from ..adapters.artifacts import sha256_file
 # The fixed-estimator and mismatch evaluations, under the names this module has always given them.
-from ..core.evaluation.lmmse import fixed_estimator_baseline, fixed_estimator_retention, mismatch_field_retention  # noqa: F401
+from ..core.evaluation.lmmse import fixed_estimator_retention, mismatch_field_retention
 from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
 from ..core.metrics import noise_models
 from ..core.metrics.prototype_localization import evaluate_grid_localization

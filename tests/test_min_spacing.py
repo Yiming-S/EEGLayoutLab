@@ -26,8 +26,9 @@ from scipy.spatial.distance import pdist
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-import eeglayoutlab.workflows.local_radius_compute as lrc  # noqa: E402
-from eeglayoutlab.workflows.local_radius_compute import RadiusDomain, bounded_radius_search, search_seed, validate_request  # noqa: E402
+from eeglayoutlab.core.geometry.radius_domain import RadiusDomain  # noqa: E402
+from eeglayoutlab.core.search.local_radius import bounded_radius_search, select_radius_center_combinations  # noqa: E402
+from eeglayoutlab.workflows.local_radius_compute import search_seed, validate_request  # noqa: E402
 from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
 from eeglayoutlab.workflows import electrode_editor as ee  # noqa: E402
 from eeglayoutlab.forward import head_package as hp  # noqa: E402
@@ -91,7 +92,7 @@ def test_the_4_mm_search_is_the_default_and_its_operations_are_the_literals():
     assert .004 * 2.125 == .0085 and (.004 * 5) ** 2 == .020 ** 2
     from eeglayoutlab.core.geometry.radius_domain import _eligible_pool_by_spacing
     from eeglayoutlab.core.search.local_radius import _signal_aware_center_shortlist
-    for function in (_signal_aware_center_shortlist, lrc.select_radius_center_combinations, bounded_radius_search,
+    for function in (_signal_aware_center_shortlist, select_radius_center_combinations, bounded_radius_search,
                      RadiusDomain.validate, _eligible_pool_by_spacing):
         assert inspect.signature(function).parameters["spacing_m"].default == .004
     for total, adaptive in ((8, False), (16, True)):

@@ -166,7 +166,7 @@ def test_worker_hands_the_time_limit_to_the_search_and_not_to_the_request(monkey
 
 @pytest.mark.parametrize("limit", [None, 30, 900])
 def test_the_head_computer_hands_the_time_limit_to_the_radius_search(monkeypatch, limit):
-    from eeglayoutlab.workflows import local_radius_compute as lrc
+    from eeglayoutlab.workflows import radius_search
     seen = {}
 
     class Stop(Exception):
@@ -175,7 +175,7 @@ def test_the_head_computer_hands_the_time_limit_to_the_radius_search(monkeypatch
     def recording(self, raw, progress, **kwargs):
         seen.update(raw=raw, **kwargs)
         raise Stop
-    monkeypatch.setattr(lrc.LocalRadiusComputer, "compute", recording)
+    monkeypatch.setattr(radius_search.LocalRadiusComputer, "compute", recording)
     monkeypatch.setattr(hs.HeadRadiusComputer, "refusal", lambda self, request: None)
     machine = object.__new__(hs.HeadRadiusComputer)
     machine.head_id, machine.spacing_mm = "ixi002", 4

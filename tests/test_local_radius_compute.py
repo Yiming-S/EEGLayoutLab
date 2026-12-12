@@ -7,10 +7,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
-from eeglayoutlab.workflows.local_radius_compute import (
-    JointSpacing, RadiusDomain, validate_request, request_rois, bounded_radius_search,
-    select_radius_center_combinations,
-)
+from eeglayoutlab.core.geometry.radius_domain import JointSpacing, RadiusDomain
+from eeglayoutlab.core.search.local_radius import bounded_radius_search, select_radius_center_combinations
+from eeglayoutlab.workflows.local_radius_compute import validate_request, request_rois
 
 
 @pytest.mark.parametrize("value", [
@@ -504,7 +503,7 @@ def _grid_search(**options):
 
 
 def test_the_work_units_are_the_three_counters_with_their_weights():
-    from eeglayoutlab.workflows.local_radius_compute import SEARCH_BUDGET
+    from eeglayoutlab.core.search.local_radius import SEARCH_BUDGET
     _, diagnostics = _grid_search()
     stop, pruning = diagnostics["search_stop"], diagnostics["pruning"]
     assert list(diagnostics)[-1] == "search_stop"

@@ -20,8 +20,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-import eeglayoutlab.workflows.local_radius_compute as lrc  # noqa: E402
 from eeglayoutlab.adapters import code_identity  # noqa: E402
+from eeglayoutlab.core.search.local_radius import SEARCH_BUDGET  # noqa: E402
 from eeglayoutlab.workflows import radius_search as rs  # noqa: E402
 import worker_files  # noqa: E402
 from eeglayoutlab.workflows.local_radius_compute import SEED, search_seed, validate_request  # noqa: E402
@@ -79,7 +79,7 @@ def _computer(monkeypatch, root: Path):
     winner = {"candidate_bank_indices": list(range(8)), "region_indices": [i % 2 for i in range(8)], "centers": [0, 1],
               "sensitivity_tail": .4}
     monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, **options: (dict(winner), {"evaluated": 1}))
-    computer = object.__new__(lrc.LocalRadiusComputer)
+    computer = object.__new__(rs.LocalRadiusComputer)
     computer.root = computer.code_root = root
     computer.vertices = np.arange(30.).reshape(10, 3)
     computer.adjacency = computer.areas = computer.masks = computer.centers = None
@@ -214,7 +214,7 @@ def test_compute_records_the_run_limit_and_passes_the_work_budget(monkeypatch, t
         started = time.perf_counter()
         result = computer.compute(k8, time_limit_seconds=limit)
         called, options = seen[-1]
-        assert options["work_budget"] == lrc.SEARCH_BUDGET["work_budget_units"] == 12_000_000
+        assert options["work_budget"] == SEARCH_BUDGET["work_budget_units"] == 12_000_000
         assert started + expected <= options["deadline_monotonic"] <= called + expected
         assert result["diagnostics"]["search_stop"] == {"work_units": 5, "work_budget_units": 12_000_000,
                                                         "budget_reached": False, "deadline_reached": False,

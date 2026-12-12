@@ -9,6 +9,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.workflows import design_evaluation as de
 
 
@@ -81,20 +82,20 @@ class DesignEvaluationTests(unittest.TestCase):
         h, b = rng.normal(size=(2, 64, 100)); w = rng.uniform(.1, 1, 100)
         engine = de.LayoutSearchMetrics(h, b, w)
         expected = engine.make_state(np.arange(64)).field_relative
-        self.assertAlmostEqual(de.fixed_estimator_retention(h, h, b, w), expected, places=11)
-        self.assertAlmostEqual(de.fixed_estimator_retention(b, b, b, w), 1, places=11)
+        self.assertAlmostEqual(lmmse.fixed_estimator_retention(h, h, b, w), expected, places=11)
+        self.assertAlmostEqual(lmmse.fixed_estimator_retention(b, b, b, w), 1, places=11)
 
     def test_known_displaced_estimator_bounds_frozen_estimator(self):
         rng = np.random.default_rng(3); h, moved, b = rng.normal(size=(3, 64, 90)); w = np.ones(90)
         oracle = de.LayoutSearchMetrics(moved, b, w).make_state(np.arange(64)).field_relative
-        frozen = de.fixed_estimator_retention(h, moved, b, w)
+        frozen = lmmse.fixed_estimator_retention(h, moved, b, w)
         self.assertLessEqual(frozen, oracle + 1e-11)
         self.assertLess(frozen, 0)  # Negative explanation is preserved, never clipped.
 
     def test_gauge_invariance(self):
         rng = np.random.default_rng(20); h, moved, b = rng.normal(size=(3, 64, 70)); w = np.ones(70)
-        original = de.fixed_estimator_retention(h, moved, b, w)
-        result = de.fixed_estimator_retention(h + 10, moved - 4, b + 12, w)
+        original = lmmse.fixed_estimator_retention(h, moved, b, w)
+        result = lmmse.fixed_estimator_retention(h + 10, moved - 4, b + 12, w)
         self.assertAlmostEqual(result, original, places=11)
 
     def test_zero_offset_preserves_exact_layout(self):
@@ -134,11 +135,11 @@ def test_the_hoisted_baseline_is_the_inline_one(spatial):
     if spatial:
         correlation = lambda points: noise_models.spatial_correlation(points, .5, 20)
         noise = {'nominal': correlation(xyz[:16]), 'observed': correlation(xyz[:16] + 1), 'reference': correlation(xyz)}
-    baseline = de.fixed_estimator_baseline(reference, weights, reference_noise=None if noise is None else noise['reference'])
-    inline = de.fixed_estimator_retention(nominal, observed, reference, weights, noise=noise)
-    assert de.fixed_estimator_retention(nominal, observed, reference, weights, noise=noise, baseline=baseline) == inline
+    baseline = lmmse.fixed_estimator_baseline(reference, weights, reference_noise=None if noise is None else noise['reference'])
+    inline = lmmse.fixed_estimator_retention(nominal, observed, reference, weights, noise=noise)
+    assert lmmse.fixed_estimator_retention(nominal, observed, reference, weights, noise=noise, baseline=baseline) == inline
     # The baseline is the reference's own retention before the division: the same value, bit for bit.
-    assert baseline == de.fixed_estimator_retention(reference, reference, reference, weights, noise=None if noise is None else
+    assert baseline == lmmse.fixed_estimator_retention(reference, reference, reference, weights, noise=None if noise is None else
                                                     dict.fromkeys(('nominal', 'observed', 'reference'), noise['reference']),
                                                     baseline=1.)
 

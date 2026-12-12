@@ -22,6 +22,7 @@ from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.core.metrics.metrics import helmert_contrast
 from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
 from eeglayoutlab.workflows import data_prior
+from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.workflows import design_evaluation as de
 
 N, G = 4096, 256
@@ -224,7 +225,7 @@ def test_k64_mismatch_follows_the_original_arithmetic_bit_for_bit(bank, correlat
     noise = None if not correlated else {"candidate": noise_models.spatial_correlation(d["candidate_xyz_mm"][rows], .5, 20),
                                          "reference": noise_models.spatial_correlation(d["reference_xyz_mm"], .5, 20)}
     for snr in (10, 20):
-        assert de.mismatch_field_retention(h, true, hb, true_reference, d["source_area_weights"], snr, noise) == \
+        assert lmmse.mismatch_field_retention(h, true, hb, true_reference, d["source_area_weights"], snr, noise) == \
             original_mismatch(h, true, hb, true_reference, d["source_area_weights"], snr, noise)
 
 
@@ -269,13 +270,13 @@ def test_matched_mismatch_metric_is_the_search_lmmse_for_k(bank, count, model):
     kernel = noise_models.field_kernel(model)
     noise = None if kernel is None else {"candidate": noise_models.spatial_correlation(d["candidate_xyz_mm"][rows], *kernel),
                                          "reference": noise_models.spatial_correlation(d["reference_xyz_mm"], *kernel)}
-    relative, candidate, reference = de.mismatch_field_retention(h, h, hb, hb, weights, noise=noise)
+    relative, candidate, reference = lmmse.mismatch_field_retention(h, h, hb, hb, weights, noise=noise)
     own = search_engine(bank, model).evaluate(rows, snr_db=(20,), count=count)["conditions"][0]
     assert relative == pytest.approx(own["field_retention_unclipped"], rel=1e-10)
     assert candidate == pytest.approx(own["candidate_field_explained_energy"], rel=1e-10)
     assert reference == pytest.approx(own["reference_field_explained_energy"], rel=1e-10)
     with pytest.raises(ValueError, match="K candidate rows"):
-        de.mismatch_field_retention(h, h[:-1], hb, hb, weights)
+        lmmse.mismatch_field_retention(h, h[:-1], hb, hb, weights)
 
 
 def test_conductivity_scenario_scores_k_layouts_against_the_scenario_head(bank):
@@ -295,7 +296,7 @@ def test_conductivity_scenario_scores_k_layouts_against_the_scenario_head(bank):
     assert matched == plain["nominal"]
     noise = {"candidate": noise_models.spatial_correlation(d["candidate_xyz_mm"][rows], .5, 20),
              "reference": noise_models.spatial_correlation(d["reference_xyz_mm"], .5, 20)}
-    expected = de.mismatch_field_retention(d["candidate_leadfield_v_per_am"][rows, :N], true_h[:, :N],
+    expected = lmmse.mismatch_field_retention(d["candidate_leadfield_v_per_am"][rows, :N], true_h[:, :N],
                                            d["reference_leadfield_v_per_am"][:, :N], true_hb[:, :N], d["source_area_weights"], noise=noise)
     assert (nominal["field_relative"], nominal["field_absolute"], nominal["reference_field_absolute"]) == expected
     true_engine = LayoutSearchMetrics(np.vstack([true_h[:, :N], true_hb[:, :N]]), true_hb[:, :N], d["source_area_weights"])
@@ -498,7 +499,7 @@ def test_k64_fixed_estimator_follows_the_original_arithmetic_bit_for_bit(bank, s
         (("nominal", d["candidate_xyz_mm"][rows]), ("observed", d["candidate_xyz_mm"][moved]), ("reference", d["reference_xyz_mm"]))}
     for nominal, observed, reference, weights in ((*fields, d["source_area_weights"]),
                                                   (*rng.normal(size=(3, 64, 300)), rng.uniform(.1, 1, 300))):
-        assert de.fixed_estimator_retention(nominal, observed, reference, weights, snr, noise) == \
+        assert lmmse.fixed_estimator_retention(nominal, observed, reference, weights, snr, noise) == \
             original_fixed_estimator(nominal, observed, reference, weights, snr, noise)
 
 
@@ -513,17 +514,17 @@ def test_fixed_estimator_for_k_electrodes_is_the_frozen_lmmse(bank, count, corre
         (("nominal", d["candidate_xyz_mm"][rows]), ("observed", d["candidate_xyz_mm"][moved]), ("reference", d["reference_xyz_mm"]))}
     weights = d["source_area_weights"]
     for snr in (10, 20):
-        assert de.fixed_estimator_retention(h, changed, hb, weights, snr, noise) == pytest.approx(
+        assert lmmse.fixed_estimator_retention(h, changed, hb, weights, snr, noise) == pytest.approx(
             direct_fixed_estimator(h, changed, hb, weights, snr, noise), rel=1e-9, abs=1e-12)
     # Unmoved electrodes: the frozen estimator is the matched one, i.e. the search's field retention with count=K.
     model = None if not correlated else SPATIAL
     own = search_engine(bank, model).make_state(rows, count=count).field_relative
-    assert de.fixed_estimator_retention(h, h, hb, weights, noise=None if noise is None else {**noise, "observed": noise["nominal"]}) \
+    assert lmmse.fixed_estimator_retention(h, h, hb, weights, noise=None if noise is None else {**noise, "observed": noise["nominal"]}) \
         == pytest.approx(own, rel=1e-10)
     with pytest.raises(ValueError, match="K nominal and observed rows and 64 reference rows"):
-        de.fixed_estimator_retention(h, changed[:-1], hb, weights)
+        lmmse.fixed_estimator_retention(h, changed[:-1], hb, weights)
     with pytest.raises(ValueError, match="K nominal and observed rows and 64 reference rows"):
-        de.fixed_estimator_retention(h, changed, hb[:-1], weights)
+        lmmse.fixed_estimator_retention(h, changed, hb[:-1], weights)
 
 
 def spread_rows(xyz, count, gap, seed=1):
@@ -608,7 +609,7 @@ def test_k_layout_offsets_score_each_trial_with_the_search_definitions(dense, co
         assert trial["sensitivity_tail"] == pytest.approx(engine.sensitivity_tail(chosen, count=count), rel=1e-9)
         noise = None if kernel is None else {name: noise_models.spatial_correlation(points, *kernel) for name, points in
             (("nominal", d["candidate_xyz_mm"][rows]), ("observed", d["candidate_xyz_mm"][chosen]), ("reference", d["reference_xyz_mm"]))}
-        assert trial["fixed_estimator_field_relative"] == de.fixed_estimator_retention(hc[rows], hc[chosen], hb, weights, noise=noise)
+        assert trial["fixed_estimator_field_relative"] == lmmse.fixed_estimator_retention(hc[rows], hc[chosen], hb, weights, noise=noise)
         assert trial["fixed_estimator_field_relative"] == pytest.approx(
             direct_fixed_estimator(hc[rows], hc[chosen], hb, weights, noise=noise), rel=1e-9)
     assert list(result) == list(evaluate(dense, {**raw, "action": "evaluate"}))

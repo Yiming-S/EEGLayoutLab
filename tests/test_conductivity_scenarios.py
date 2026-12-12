@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from eeglayoutlab.core.metrics import noise_models
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.core.metrics.metrics import helmert_contrast
+from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.workflows import design_evaluation
 from eeglayoutlab.forward import scalp_node_table as table
 from eeglayoutlab.forward.head_model import conductivity_scenario
@@ -159,7 +160,7 @@ def fields():
 
 
 def test_matched_mismatch_metric_is_the_production_lmmse(fields):
-    relative, candidate, reference = design_evaluation.mismatch_field_retention(
+    relative, candidate, reference = lmmse.mismatch_field_retention(
         fields["nominal"], fields["nominal"], fields["reference"], fields["reference"], fields["weights"])
     own = LayoutSearchMetrics(fields["nominal"], fields["reference"], fields["weights"]).evaluate(np.arange(64), snr_db=(20,))["conditions"][0]
     assert relative == pytest.approx(own["field_retention_unclipped"], rel=1e-10)
@@ -170,7 +171,7 @@ def test_matched_mismatch_metric_is_the_production_lmmse(fields):
              "reference": noise_models.spatial_correlation(fields["reference_xyz"], *kernel)}
     correlated = LayoutSearchMetrics(fields["nominal"], fields["reference"], fields["weights"],
                                      noise_kernel=(fields["xyz"], fields["reference_xyz"], *kernel)).make_state(np.arange(64))
-    matched = design_evaluation.mismatch_field_retention(fields["nominal"], fields["nominal"], fields["reference"], fields["reference"],
+    matched = lmmse.mismatch_field_retention(fields["nominal"], fields["nominal"], fields["reference"], fields["reference"],
                                                          fields["weights"], noise=noise)[0]
     assert matched == pytest.approx(correlated.field_relative, rel=1e-10)
 
@@ -179,11 +180,11 @@ def test_mismatch_never_beats_the_estimator_trained_on_the_truth(fields):
     rng = fields["rng"]
     true = fields["nominal"] * (1 + .3 * rng.normal(size=(64, 1)))
     true_reference = fields["reference"] * (1 + .3 * rng.normal(size=(64, 1)))
-    _, candidate, _ = design_evaluation.mismatch_field_retention(fields["nominal"], true, fields["reference"], true_reference, fields["weights"])
+    _, candidate, _ = lmmse.mismatch_field_retention(fields["nominal"], true, fields["reference"], true_reference, fields["weights"])
     scale = (np.sum((helmert_contrast(64) @ fields["reference"]) ** 2 * fields["weights"])
              / np.sum((helmert_contrast(64) @ true_reference) ** 2 * fields["weights"]))
     # Same physical noise in volts: the oracle LMMSE on the true head is the optimum.
-    _, oracle_same_noise, _ = design_evaluation.mismatch_field_retention(true, true, true_reference, true_reference, fields["weights"],
+    _, oracle_same_noise, _ = lmmse.mismatch_field_retention(true, true, true_reference, true_reference, fields["weights"],
                                                                          snr_db=20 + 10 * np.log10(1 / scale))
     assert candidate < oracle_same_noise
 
