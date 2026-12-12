@@ -472,6 +472,35 @@ Order: the whole modules, with the names passed on and the root (one commit); th
 
 - Only where a value crosses from a use case into the core or back and its meaning is carried by position or by a dictionary key today: the layout with its electrode identity and frame, the forward input with its row and column order and reference, the search outcome with its stop reason, the evaluation result with the status of each number. Small dataclasses or protocols in `core/types.py`; no request model is copied.
 
+**How slice 8 is done** (written before the work, 2026-12-12; the result follows it).
+
+What exists, from a reading of every place where one of the four values passes between a use case and the core:
+
+- **A layout** goes into the engine as an index vector with a count (`make_state(indices, count=K)`), and into the domain and back out of a search as a dictionary (`candidate_bank_indices`, `region_indices`, `centers`). Five kinds of integer have one dtype: a row of the bank, a row of the smaller bank a head search derives, a scalp vertex, a row of the engine (the bank's row in a search, the position 0..K-1 in an evaluation, whose engine holds the reference after the layout), a slot of the editor. No value says which frame or unit its coordinates are in: Ernie's space in mm, the scalp in metres inside a search, a head's own space.
+- **A forward input** is arrays by position. Rows are electrodes in the layout's order, columns are sources, the dictionary first and the generation sources after it; the split is taken by slicing at 47 places in 9 files. What is handed over is always the raw potential: each kernel applies its own reference. `head_space` returns seven values in a tuple, the radius computer keeps nine members that a head search binds again, and the robustness protocol takes a dictionary.
+- **A search outcome** is `(snapshot or None, diagnostics)`. Why it stopped is two flags in `diagnostics["search_stop"]`, which three places write: the search, the joint search when its heads share too few candidates, and the computers, which add the time limit. The service keeps a result out of the library when `deadline_reached` is true, so a writer that leaves the member out publishes a result that the clock cut.
+- **An evaluation result** is put together in the use cases and never passes into the core. What comes back from the core is the engine's report, the three numbers of `mismatch_field_retention` in a tuple, and a tail that is a number or `None`. "No value" is `None`, NaN or a missing member, by place.
+- **The request suite compares a chosen part of each result**: the scores, the geometry, the bank rows, the regions and the seed, as dictionaries without their order. It reads no `diagnostics`, no `provenance`, no order of members, and has no search that ends without a layout. This slice edits what puts those members together.
+
+Decisions:
+
+1. **The types are where a use case puts a value together or receives one; the kernels keep arrays.** The engine, the LMMSE kernels, the localization and the noise models are hot or pinned bit for bit, and tests call them about a hundred times; they take arrays as now. A use case builds one typed value and passes its named members.
+2. **Seven classes in `core/types.py`**, which imports numpy and nothing of the project. They are frozen, check shape and dtype when made, and hold arrays as given: no copy, no conversion, no scan of values.
+   - `BankLayout`: the rows of the bank a search ran on, in layout order, the region of each and the centre of each region.
+   - `SearchStop`: the work done, the budget, and the two flags; its `json` is the only writer of `search_stop`. `SearchOutcome`: the layout or none, the final snapshot, the stop, whether no layout was proven, and the diagnostics as written.
+   - `SourceSet`: the columns of every field of one head (the head, or none for the template; the coordinates and weights of the dictionary and of the generation sources). `ElectrodeFields`: the rows (raw potentials, coordinates in mm, where the dictionary ends). `ForwardInput`: a source set, the 64 reference rows and a layout's or a bank's rows.
+   - `FieldRetention`: the three numbers of the mismatch evaluation, as a named tuple.
+3. **The search's working snapshot stays a dictionary.** It is the bytes of `diagnostics.initial` and `.final`, the domain reads it for every scored layout, and what an exchange carries over in it is behaviour (below).
+4. **The evaluation result gets no class**, because it does not cross. The result of this slice lists each member that can be absent with its condition, and a test holds the list.
+5. **The inputs of the reception simulation stay a dictionary.** Its keys are the names of the provider's stored arrays; a type would change reception's keys and remove no ambiguity.
+6. **Nothing under `forward/` is edited.** Three of its files and the head builder key the stages of a head package. The tuples that `forward` returns are given their names where a use case receives them.
+7. **Whole outputs are compared.** Before the first edit every result file of the request suite and of the examples is kept; after each step the files are compared as text, in order, with only the times and the code digests masked. Added: a search that ends without a layout, a refusal of a head search, and the diagnostics of synthetic searches that end freely, at the budget, at the clock, without a layout and with the proof that there is none.
+8. **A test holds "one meaning each"** (`tests/test_internal_types.py`): each typed function returns its class; no use case unpacks or indexes such a return; `search_stop` has one writer; no tuple is written where a noise kernel is given; the module of the types imports nothing of the project.
+
+Order, each step with the comparison of decision 7: the comparison itself; the search outcome; the retention; the forward input of the coordinate evaluation; the forward input of the radius computers, after a test that a head search binds every member again; the test of the rules.
+
+Found by the reading and not changed here: in the composite mode a snapshot made from an accepted exchange keeps `margin20` and `stage_merit` of the layout before it (`score({**current, ...})`, and `eval_stage_merit` returns a value that is already there). Finalists are then ranked, and the winner reported, by a merit that may not be the layout's own. A change of a search is not in this plan; the snapshot is left as it is and the finding goes to the user.
+
 ### Slices 9 to 14 — the identity of 1.0
 
 - 0003 sections 2 to 5 and 7, one section a slice, in the order of the table. Slice 9 reads the data from the installed packages themselves, without a composed root (0003 section 5), since a key then names packages. Slice 12 is the read-only reader of 0.x records and their place in the library. Slice 13 gives the configurations and the model inputs of `webapp/public` that workers read a place in the package (a gap 0003 leaves, decision F13); they enter a worker's code identity as its declared data files, by the rule 0003 section 1 gives for an extension's.
