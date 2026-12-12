@@ -11,11 +11,14 @@ build (phase 4 plan, slice 10; design 0003, sections 3 and 4). The standard libr
 
   - from the conda record of the prefix (``conda-meta/<name>-<version>-<build>.json``: its ``version`` and
     ``build``), when there is one; a virtual environment is read with the prefix it stands on (``sys.base_prefix``);
-  - else from the distribution's metadata: its version and the tag of its ``WHEEL`` (``Tag:`` lines, joined by
-    ``.``), or ``pip`` where there is no ``WHEEL``;
+  - from the distribution's metadata in the site directories instead, when there is no record or the metadata
+    has another version than the record (the site directory is what is imported: pip installed over conda, or a
+    virtual environment has its own): its version and the tag of its ``WHEEL`` (``Tag:`` lines, joined by ``.``),
+    ``egg`` for an egg, or ``pip`` where there is neither;
   - a distribution installed from a directory (``direct_url.json`` with ``dir_info``, editable or not) has the
-    digest of the files its ``RECORD`` lists in place of a build: ``"<version> files:<sha256>"``. One installed
-    from a wheel file (``archive_info``) is an ordinary distribution.
+    digest of its files in place of a build, ``"<version> files:<sha256>"``, and one installed from a repository
+    its commit, ``"<version> vcs:<commit>"``. One installed from a wheel file (``archive_info``) is an ordinary
+    distribution. Only the listed distributions are read this far.
 
   ``python`` is the interpreter: its conda record, else ``"<version> <implementation>"``.
 
@@ -23,17 +26,21 @@ No path is in the answer: the same distributions under another prefix are the sa
 but the standard library, so reading the runtime loads no numerical library and starts no thread.
 
 A worker calls ``identity``. The service does not import this module (it is code of the keys): it runs the file
-under the interpreter that computes, ``python -I runtime_identity.py [--fem]``, and reads one JSON line
+under the interpreter that computes, with the import path a worker has, ``python -P runtime_identity.py [--fem]``,
+and reads one JSON line
 ``{"runtime": ..., "watch": [...]}``; ``watch`` are the directories whose change means the answer may have
 changed (the conda records and the site directories), which the service stats before it reuses an answer.
 """
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import os
 import platform
 import sys
+import urllib.parse
+import urllib.request
 
 __all__ = ['DISTRIBUTIONS', 'FEM_DISTRIBUTIONS', 'CONDA_NAMES', 'conda_platform', 'identity', 'watched', 'main']
 
@@ -41,7 +48,7 @@ __all__ = ['DISTRIBUTIONS', 'FEM_DISTRIBUTIONS', 'CONDA_NAMES', 'conda_platform'
 # OpenMP runtime, and the interpreter.
 DISTRIBUTIONS = ('python', 'numpy', 'scipy', 'numba', 'llvmlite', 'nibabel', 'cortech', 'matplotlib',
                  'threadpoolctl', 'libblas', 'libcblas', 'liblapack', 'libopenblas', 'mkl', 'blis', 'llvm-openmp',
-                 'libgomp')
+                 'libgomp', 'intel-openmp', 'tbb')
 # Added for the calculations that can solve FEM.
 FEM_DISTRIBUTIONS = ('simnibs', 'mumps-seq', 'mumps-mpi', 'python-mumps', 'libscotch')
 # A distribution whose conda record has another name.
@@ -111,24 +118,29 @@ def _normalized(name: str) -> str:
     return name.lower().replace('_', '-').replace('.', '-')
 
 
-def _metadata(sites: list[str]) -> dict[str, str]:
-    """``{normalized name: "version build"}`` of every distribution with a ``*.dist-info`` in ``sites``; the first
-    found stands, as the import system finds it."""
-    found: dict[str, str] = {}
+def _installed(sites: list[str]) -> dict[str, tuple[str, str, str]]:
+    """``{normalized name: (version, site, metadata directory or file)}`` of every distribution with a
+    ``*.dist-info`` or ``*.egg-info`` in ``sites``; the first found stands, as the import system finds it. Nothing
+    but the header of each metadata file is read."""
+    found: dict[str, tuple[str, str, str]] = {}
     for site in sites:
         try:
             entries = sorted(os.listdir(site))
         except OSError:
             continue
         for entry in entries:
-            if not entry.endswith('.dist-info'):
+            if entry.endswith('.dist-info'):
+                header = os.path.join(site, entry, 'METADATA')
+            elif entry.endswith('.egg-info'):
+                header = os.path.join(site, entry)
+                if os.path.isdir(header):
+                    header = os.path.join(header, 'PKG-INFO')
+            else:
                 continue
-            directory = os.path.join(site, entry)
-            fields = _fields(os.path.join(directory, 'METADATA'))
+            fields = _fields(header)
             name, version = fields.get('Name'), fields.get('Version')
-            if not name or not version:
-                continue
-            found.setdefault(_normalized(name[0]), f'{version[0]} {_build(site, directory)}')
+            if name and version:
+                found.setdefault(_normalized(name[0]), (version[0], site, os.path.join(site, entry)))
     return found
 
 
@@ -150,7 +162,10 @@ def _fields(path: str) -> dict[str, list[str]]:
 
 def _build(site: str, directory: str) -> str:
     """What stands for a build of a distribution without a conda record: the digest of its files when it was
-    installed from a directory, else its wheel tag, else ``pip``."""
+    installed from a directory, the commit when it was installed from a repository, else its wheel tag, ``egg``
+    for an egg, else ``pip``."""
+    if directory.endswith('.egg-info'):
+        return 'egg'
     try:
         with open(os.path.join(directory, 'direct_url.json'), encoding='utf-8') as stream:
             direct = json.load(stream)
@@ -158,37 +173,44 @@ def _build(site: str, directory: str) -> str:
         direct = None
     if isinstance(direct, dict) and 'dir_info' in direct:
         return 'files:' + _files_digest(site, directory, direct)
+    if isinstance(direct, dict) and isinstance(direct.get('vcs_info'), dict) and direct['vcs_info'].get('commit_id'):
+        return f"vcs:{direct['vcs_info']['commit_id']}"
     tags = _fields(os.path.join(directory, 'WHEEL')).get('Tag')
     return '.'.join(tags) if tags else 'pip'
 
 
+_SKIPPED = ('__pycache__', 'node_modules', 'build', 'dist')
+
+
 def _files_digest(site: str, directory: str, direct: dict) -> str:
-    """The SHA-256 of the lines ``<sha256> <path>`` of the files a distribution's ``RECORD`` lists, as they are
-    now; an editable distribution, whose files are where it was installed from, has those of that directory."""
-    lines = []
-    paths: list[tuple[str, str]] = []
+    """The SHA-256 of the lines ``<sha256> <path>`` of the files of a distribution installed from a directory, as
+    they are now: those its ``RECORD`` lists, without the metadata directory and the path files (which hold where
+    it was installed from, not what it is); an editable distribution, whose files are where it was installed from,
+    has the Python files of that directory as well. No path of the machine is in the digest."""
+    paths: dict[str, str] = {}
+    metadata = os.path.basename(directory) + '/'
     try:
-        with open(os.path.join(directory, 'RECORD'), encoding='utf-8', errors='replace') as stream:
-            for line in stream:
-                relative = line.rsplit(',', 2)[0].strip()
-                if relative and not relative.endswith(('.pyc', 'RECORD')):
-                    paths.append((relative, os.path.join(site, relative)))
-    except OSError:
+        with open(os.path.join(directory, 'RECORD'), encoding='utf-8', errors='replace', newline='') as stream:
+            for row in csv.reader(stream):
+                relative = row[0].strip() if row else ''
+                if (relative and not relative.startswith(metadata) and not relative.endswith(('.pyc', '.pth'))
+                        and not os.path.isabs(relative) and '..' not in relative.split('/')):
+                    paths[relative] = os.path.join(site, relative)
+    except (OSError, csv.Error):
         pass
     url = direct.get('url') if isinstance(direct.get('url'), str) else ''
     if isinstance(direct.get('dir_info'), dict) and direct['dir_info'].get('editable') and url.startswith('file://'):
-        source = url[len('file://'):]
-        for base, _directories, names in sorted(os.walk(source)):
-            if any(part.startswith('.') or part in ('__pycache__', 'node_modules') for part in
-                   os.path.relpath(base, source).split(os.sep) if part != '.'):
-                continue
+        source = urllib.request.url2pathname(urllib.parse.urlsplit(url).path)
+        for base, directories, names in os.walk(source):
+            directories[:] = sorted(name for name in directories if not name.startswith('.') and name not in _SKIPPED)
             for name in sorted(names):
                 if name.endswith('.py'):
                     full = os.path.join(base, name)
-                    paths.append((os.path.relpath(full, source).replace(os.sep, '/'), full))
-    for relative, full in sorted(set(paths)):
+                    paths[os.path.relpath(full, source).replace(os.sep, '/')] = full
+    lines = []
+    for relative in sorted(paths):
         try:
-            with open(full, 'rb') as stream:
+            with open(paths[relative], 'rb') as stream:
                 lines.append(f'{hashlib.sha256(stream.read()).hexdigest()} {relative}\n')
         except OSError:
             lines.append(f'missing {relative}\n')
@@ -198,12 +220,15 @@ def _files_digest(site: str, directory: str, direct: dict) -> str:
 def identity(fem: bool = False) -> dict:
     """The member ``runtime`` of an identity for the running interpreter (the module's text)."""
     prefixes, sites = _prefixes(), _site_directories()
-    records, metadata = _conda_records(prefixes), _metadata(sites)
+    records, installed = _conda_records(prefixes), _installed(sites)
     distributions: dict[str, str] = {}
     for name in (*DISTRIBUTIONS, *(FEM_DISTRIBUTIONS if fem else ())):
         value = next((records[conda] for conda in CONDA_NAMES.get(name, (name,)) if conda in records), None)
-        if value is None:
-            value = metadata.get(_normalized(name))
+        there = installed.get(_normalized(name))
+        # The distribution in the site directory is the one that is imported: when its version is not the conda
+        # record's (pip installed another over it, or a virtual environment has its own), it names itself.
+        if there is not None and (value is None or value.split(' ')[0] != there[0]):
+            value = f'{there[0]} {_build(there[1], there[2])}'
         if value is None and name == 'python':
             value = f'{platform.python_version()} {platform.python_implementation().lower()}'
         if value is not None:

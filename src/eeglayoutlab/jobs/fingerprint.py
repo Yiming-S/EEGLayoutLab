@@ -1,11 +1,12 @@
 """Interpreter identity for cache keys: Node's ``runtime/python-fingerprint.mjs``.
 
-The fingerprint (``{machine, numpy, python, scipy, system}`` of the interpreter) is the ``runtime`` member of the
-design, editor, signal-reception v2, radius and head-search identities, so a result computed on one machine is never
-reused on another, and a Python, numpy or SciPy upgrade yields new keys. Node leaves it out on macOS, where its keys
-predate the fingerprint; since optimization batch 3 Python adds it on every platform (a departure from the frozen
-Node host, whose rule the parity tests restore). The value is memoized per interpreter string for the life of the
-process, as in Node, so an upgrade in place is seen only after a restart.
+``runtime_identity`` is the ``runtime`` member of the design, editor, signal-reception v2, radius and head-search
+identities since phase 4, slice 10: the platform and the numerical distributions of the interpreter by version and
+build, read by a file of the scientific root that the service runs under that interpreter.
+
+``python_fingerprint`` is the Node host's rule, kept for the comparisons with its recorded answers (which install
+it in place of ``runtime_identity``): ``{machine, numpy, python, scipy, system}`` of the interpreter, memoized per
+interpreter string for the life of the process.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import os
 import selectors
 import subprocess
 import sys
+import threading
 import time
 from typing import Any, Callable, Optional
 
@@ -140,6 +142,9 @@ def python_fingerprint(python: str, run: Optional[Callable[[str, list[str]], str
 
 
 _runtime_memo: dict[tuple, tuple] = {}
+_runtime_lock = threading.Lock()
+# How long an interpreter that could not give its runtime is not asked again.
+_FAILURE_SECONDS = 60.0
 
 
 def _stamps(paths: Any) -> tuple:
@@ -159,25 +164,37 @@ def runtime_identity(python: str, root: Optional[str] = None, fem: bool = False,
     """The ``runtime`` member of an identity (phase 4, slice 10; design 0003, sections 3 and 4): ``{platform,
     distributions}`` of the interpreter ``python``, read in that interpreter by the root's own file
     (``RUNTIME_SCRIPT``, run as ``python -I <file> [--fem]``): the conda name of the platform, and the numerical
-    distributions by version and build, with those of FEM for ``fem``. No path is in it. An interpreter that cannot
-    be run, or that prints anything else, gives ``{'python': None}``.
+    distributions by version and build, with those of FEM for ``fem``. No path is in it. The file is run with the
+    import path a worker has (``-P``: the file's own directory is not on it; the environment is the service's, as a
+    worker's is), so it reads the distributions a worker imports. An interpreter that cannot be run, or that prints
+    anything else, gives ``{'python': None}``.
 
-    The answer is remembered for ``(python, root, fem)`` while the file, and the directories the file says it read
-    (the conda records, the site directories), keep their stamps: an upgrade in place is seen at the next call."""
+    The answer is remembered for ``(python, root, fem)`` while the file, the interpreter (when it is given by an
+    absolute path) and the directories the file says it read (the conda records, the site directories) keep their
+    stamps: an upgrade in place is seen at the next call. An answer that names a distribution by the digest of
+    its files (one installed from a directory) is not remembered, since no stamp tells that one of those files
+    changed; a failure is remembered for a minute, then the interpreter is asked again. One thread asks at a time."""
     from . import nodepath
 
     script = nodepath.join(nodepath.resolve(root if root is not None else '.'), RUNTIME_SCRIPT)
     key = (python, script, bool(fem))
-    known = _runtime_memo.get(key)
-    if known is not None and known[0] == _stamps(known[1]):
-        return known[2]
-    try:
-        output = (run or _run)(python, ['-I', script, *(['--fem'] if fem else [])])
-        answer = jsjson.parse(jsjson.js_trim(str(output)).split('\n')[-1])
-        value, watch = answer['runtime'], [script, *answer['watch']]
-        if not isinstance(value, dict) or not isinstance(value.get('distributions'), dict):
-            raise ValueError('not a runtime')
-    except Exception:
-        value, watch = {'python': None}, [script]
-    _runtime_memo[key] = (_stamps(watch), watch, value)
-    return value
+    with _runtime_lock:
+        known = _runtime_memo.get(key)
+        if known is not None and known[0] == _stamps(known[1]) and (known[3] is None or time.monotonic() < known[3]):
+            return known[2]
+        fixed = [script, *([python] if os.path.isabs(python) else [])]
+        try:
+            output = (run or _run)(python, ['-P', script, *(['--fem'] if fem else [])])
+            answer = jsjson.parse(jsjson.js_trim(str(output)).split('\n')[-1])
+            value, watch = answer['runtime'], [*fixed, *answer['watch']]
+            if (not isinstance(value, dict) or not isinstance(value.get('distributions'), dict)
+                    or not isinstance(value.get('platform'), str)):
+                raise ValueError('not a runtime')
+            expires = None
+        except Exception:
+            value, watch, expires = {'python': None}, fixed, time.monotonic() + _FAILURE_SECONDS
+        if expires is None and any(' files:' in str(text) for text in value['distributions'].values()):
+            _runtime_memo.pop(key, None)
+        else:
+            _runtime_memo[key] = (_stamps(watch), watch, value, expires)
+        return value

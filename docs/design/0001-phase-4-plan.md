@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 9 done on macOS arm64 (2026-12-12; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 and 9 are local commits), slice 10 next
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 10 done on macOS arm64 (2026-12-12; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 to 10 are local commits), slice 11 next
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -645,6 +645,42 @@ Decisions (0003 sections 3 and 4, and what they leave open):
 7. **Left to later slices:** the root-relative paths of the head and admission files in the forward cache's key, which the content of the packages now covers (11, with the cache's move); the members this slice empties (14).
 
 What shows it: the identities of the two roots of slice 9's check (the scratch root, and the root without data at another path with the packages in the store) are equal byte for byte, and so are their keys, where they differed in `python` and nothing else that mattered; the request suite gives the recorded numbers and the same result text; the identity of the scratch root changes in the members above alone.
+
+**Result of slice 10: done on macOS arm64, 2026-12-12.** Two local commits and this one.
+
+What is in place:
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| The member `runtime` | `adapters/runtime_identity.py` | `{platform, distributions}` of the running interpreter: the conda name of the platform; of a fixed list, each distribution it has as `"version build"` |
+| The service's reading | `jobs/fingerprint.py` (`runtime_identity`) | runs that file under the interpreter that computes, with a worker's import path; remembers the answer while the file, the interpreter and the directories it read keep their stamps |
+| The identities | `jobs/identity.py` (`RuntimeRules`), `jobs/radius.py`, `jobs/head_search.py`, `jobs/reception.py`, `cli/run.py` | no member `python`, no row of a prefix; `numerical_runtime_sha256` is the digest of `runtime` |
+| The forward cache | `forward/reception_forward_provider.py` (`_runtime_member`) | its key holds the same member |
+| The Node comparisons | `tests/service/key_parity_support.py` | an eighth departure, `runtime-by-distribution` |
+
+What was checked:
+
+- **The same key at another path, in another form.** On the scratch root, which holds its data, and on the root without data at another path with the fifteen packages in a store: the 69 identities of the request suite are equal byte for byte and so are the 69 keys; the 17 identities formed directly are one file byte for byte. No identity holds an absolute path.
+- **No result changed.** The recorded numbers bit for bit in both forms (118 cases, 4 examples, the prior fit), and the result text of before slice 9, line for line.
+- The reading against the real environments by hand (the managed runtime, the checkout's virtual environment of it, the system's Python): each named distribution has the version and build of its conda record or the version and tag of its metadata. One reading takes 0.1 s.
+- The push gate after each change.
+
+How 0003's rule was filled in (decisions of this slice):
+
+- **A distribution in the site directory with another version than the conda record names itself** (pip installed over conda; a virtual environment's own copy): the site directory is what is imported.
+- **A wheel file is not a modification.** `direct_url.json` with `archive_info` (conda's own builds, the pinned SimNIBS wheel) is an ordinary distribution; `dir_info` is named by the digest of its files, without the files that hold where it was installed from; `vcs_info` by its commit; an egg by its version.
+- **The FEM distributions** (SimNIBS, MUMPS, SCOTCH) are named for the evaluation, the edit, version 2 and the forward cache; the radius, head and joint searches superpose tables and name none.
+- **A reading that failed is `{'python': None}`,** as the fingerprint was, and is asked again after a minute.
+
+Review: one independent round. It confirmed that no path is left in a key or in the forward cache's key, that the reading agrees with the environments, and that the FEM flag is right for each kind. It found, and each is fixed with a test: the reading hashed every distribution installed from a directory, listed or not, and walked the whole checkout for the editable project (3.5 to 6.7 s a reading; now only a listed distribution without a matching record is read that far, and hidden and build directories are not walked); a conda record won over a newer pip distribution of the same name; the digest of a directory-installed distribution held the place it was installed from; a failed reading was remembered until the service restarted; the memo did not see an edit of a directory-installed distribution (such an answer is no longer remembered); the reading ran with `-I`, which hides an import path a worker has (it runs with `-P`); eggs and repository installs were not told apart; and a library record's `provenance.file` of an offline report was cut by the root's length when the report is in the store (slice 9's code; it is the path below the package's directory now).
+
+Found and left:
+
+- **The inspector of version 2** (`jobs/runtime_digest.py`, the two inspector workers, the watch module) is run for no key under the service's rules; it is still built, still in the code of a version 2 identity, and still what the Node comparisons and a caller with its own reader use. It leaves with the members this slice emptied (slice 14).
+- **The forward cache's key** still holds `python` (`sys.version`), `numpy` and `scipy` beside the member that names them, and the root-relative paths of the head and admission files (slice 11).
+- **A distribution on `PYTHONPATH` without metadata, and two metadata directories of one name in one site directory,** are not told apart from what the first metadata found says.
+- **The table builder** records the old file-by-file reading in a table's manifest, which is package data.
+- **Not checked:** Linux and its `libgomp` record, an MKL environment, a conda build, CI for the local commits.
 
 ### Slice 15 — the public Python API
 

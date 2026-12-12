@@ -17,6 +17,7 @@ import ast
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -49,8 +50,12 @@ def distribution(site: Path, name: str, version: str, tags: tuple = (), direct: 
     for relative, body in files.items():
         (site / relative).parent.mkdir(parents=True, exist_ok=True)
         (site / relative).write_text(body, encoding='utf-8')
-        lines.append(f'{relative},sha256=x,1\n')
-    (directory / 'RECORD').write_text(''.join(lines) + f'{directory.name}/RECORD,,\n', encoding='utf-8')
+        lines.append(f'"{relative}",sha256=x,1\n' if ',' in relative else f'{relative},sha256=x,1\n')
+    # As pip writes it: the metadata files, ``direct_url.json`` among them, are listed too.
+    listed = [f'{directory.name}/{name},sha256=x,1\n' for name in ('METADATA', 'WHEEL', 'direct_url.json')
+              if (directory / name).is_file()]
+    (directory / 'RECORD').write_text(''.join(lines) + ''.join(listed) + f'{directory.name}/RECORD,,\n',
+                                      encoding='utf-8')
     return directory
 
 
@@ -112,6 +117,16 @@ def test_a_distribution_is_named_by_its_record_else_by_its_metadata(prefix):
     (root / 'conda-meta/numpy-2.3.0-py311h4379d9d_0.json').unlink()
     record(root, 'numpy', '2.3.0', 'py311h4379d9d_1')
     assert ri.identity()['distributions']['numpy'] == '2.3.0 py311h4379d9d_1'
+    # The site directory is what is imported: a distribution there with another version than the record (pip
+    # installed over conda) names itself.
+    distribution(site, 'scipy', '1.18.0', ('cp311-cp311-linux_x86_64',))
+    record(root, 'scipy', '1.17.1', 'py311_1')
+    assert ri.identity()['distributions']['scipy'] == '1.18.0 cp311-cp311-linux_x86_64'
+    (root / 'conda-meta/scipy-1.17.1-py311_1.json').unlink()
+    record(root, 'scipy', '1.18.0', 'py311_0')
+    assert ri.identity()['distributions']['scipy'] == '1.18.0 py311_0'
+    shutil.rmtree(site / 'scipy-1.18.0.dist-info')
+    (root / 'conda-meta/scipy-1.18.0-py311_0.json').unlink()
     # Without its record the metadata names it; without either it is not named; Python is always named.
     (root / 'conda-meta/numpy-2.3.0-py311h4379d9d_1.json').unlink()
     assert ri.identity()['distributions']['numpy'] == '2.3.0 pip'
@@ -133,15 +148,43 @@ def test_a_distribution_installed_from_a_directory_is_named_by_its_files(prefix,
     assert second != first and second.startswith('0.1 files:')
     (site / 'cortech/core.so').write_text('two', encoding='utf-8')
     assert ri.identity()['distributions']['cortech'] == first
-    # An editable one, whose files are where it was installed from.
-    source = tmp_path / 'checkout'
+    # Where it was installed from is not in the digest: the same files from another directory are the same.
+    (site / 'cortech-0.1.dist-info/direct_url.json').write_text(
+        json.dumps({'url': 'file:///srv/build/cortech', 'dir_info': {}}), encoding='utf-8')
+    assert ri.identity()['distributions']['cortech'] == first
+    # A file whose name has a comma is read, not taken for missing.
+    distribution(site, 'numba', '0.64.0', direct={'url': 'file:///x', 'dir_info': {}}, files={'numba/a,b.py': 'one'})
+    comma = ri.identity()['distributions']['numba']
+    (site / 'numba/a,b.py').write_text('other', encoding='utf-8')
+    assert ri.identity()['distributions']['numba'] != comma
+    # A distribution that is not of the list is not read at all, whatever its directory holds.
+    distribution(site, 'project', '1.0', direct={'url': f'file://{tmp_path}', 'dir_info': {'editable': True}})
+    listed_only = ri.identity()
+    (tmp_path / 'new_module.py').write_text('x', encoding='utf-8')
+    assert ri.identity() == listed_only
+    # One installed from a repository is named by its commit; an egg by its version.
+    distribution(site, 'llvmlite', '0.47.0.dev0', ('cp311-cp311-linux_x86_64',),
+                 direct={'url': 'https://github.com/numba/llvmlite', 'vcs_info': {'vcs': 'git', 'commit_id': 'abc123'}})
+    assert ri.identity()['distributions']['llvmlite'] == '0.47.0.dev0 vcs:abc123'
+    egg = site / 'threadpoolctl-3.5.0-py3.11.egg-info'
+    egg.mkdir()
+    (egg / 'PKG-INFO').write_text('Metadata-Version: 1.2\nName: threadpoolctl\nVersion: 3.5.0\n', encoding='utf-8')
+    assert ri.identity()['distributions']['threadpoolctl'] == '3.5.0 egg'
+    # An editable one, whose files are where it was installed from (a place with a space in its name too).
+    source = tmp_path / 'check out'
     (source / 'nibabel').mkdir(parents=True)
     (source / 'nibabel/__init__.py').write_text('a', encoding='utf-8')
     distribution(site, 'nibabel', '5.3.3', ('py3-none-any',),
-                 direct={'url': f'file://{source}', 'dir_info': {'editable': True}})
+                 direct={'url': 'file://' + str(source).replace(' ', '%20'), 'dir_info': {'editable': True}})
     editable = ri.identity()['distributions']['nibabel']
     (source / 'nibabel/__init__.py').write_text('b', encoding='utf-8')
     assert ri.identity()['distributions']['nibabel'] != editable and editable.startswith('5.3.3 files:')
+    # Hidden directories and build directories of the source are not walked.
+    changed = ri.identity()['distributions']['nibabel']
+    for skipped in ('.git/hooks', 'node_modules/x', 'build/lib'):
+        (source / skipped).mkdir(parents=True)
+        (source / skipped / 'm.py').write_text('x', encoding='utf-8')
+    assert ri.identity()['distributions']['nibabel'] == changed
 
 
 def test_a_virtual_environment_is_read_with_the_prefix_it_stands_on(prefix, tmp_path, monkeypatch):
@@ -172,8 +215,8 @@ def test_the_module_is_the_standard_librarys_and_its_script_prints_one_line():
     tree = ast.parse(SOURCE.read_text(encoding='utf-8'))
     imported = {node.module if isinstance(node, ast.ImportFrom) else alias.name
                 for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom)) for alias in node.names}
-    assert imported == {'__future__', 'hashlib', 'json', 'os', 'platform', 'sys'}
-    done = subprocess.run([sys.executable, '-I', str(SOURCE), '--fem'], capture_output=True, text=True, timeout=60)
+    assert imported == {'__future__', 'csv', 'hashlib', 'json', 'os', 'platform', 'sys', 'urllib.parse', 'urllib.request'}
+    done = subprocess.run([sys.executable, '-P', str(SOURCE), '--fem'], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and done.stderr == '' and done.stdout.count('\n') == 1
     answer = json.loads(done.stdout)
     assert list(answer) == ['runtime', 'watch'] and list(answer['runtime']) == ['distributions', 'platform']

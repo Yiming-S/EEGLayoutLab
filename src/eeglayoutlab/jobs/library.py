@@ -599,7 +599,10 @@ class Library:
         self._reference_now: Any = UNDEFINED
 
     # Node: offline(datasetId, file, convert, digest)
-    def _offline(self, dataset_id: str, file: str, convert: Callable[[Any, dict], list], digest: Any = None) -> None:
+    def _offline(self, dataset_id: str, file: str, convert: Callable[[Any, dict], list], digest: Any = None,
+                 base: Optional[str] = None) -> None:
+        """``base`` is the directory ``file`` is under when that is not the root (the base package's installed
+        directory): the record's ``provenance.file`` is the path below it, the same wherever the package is."""
         info = stat(file)
         fingerprint = (info.st_mtime_ns, info.st_size, digest or '')
         if self.loaded.get(dataset_id) == fingerprint:
@@ -609,7 +612,8 @@ class Library:
         if digest and sha256 != digest:
             raise LibraryError('报告SHA256校验失败')
         rows = convert(jsjson.parse(nodefs.decode(data)),
-                       {'file': _slice_units(file, len(_units(self.root)) // 2 + 1), 'sha256': sha256})
+                       {'file': _slice_units(file, len(_units(base if base is not None else self.root)) // 2 + 1),
+                        'sha256': sha256})
         for id, row in list(self.records.items()):
             if row.get('dataset_id') == dataset_id:
                 del self.records[id]
@@ -695,7 +699,7 @@ class Library:
                         raise LibraryError('报告路径或身份无效')
                     historical = dataset == 'historical_area'
                     self._offline(dataset, file, lambda data, source: area_records(data, source, historical),
-                                  pointer['sha256'])
+                                  pointer['sha256'], base=realpath(where.base_of(report)))
             except Exception as error:  # noqa: BLE001 - every failure is a warning in Node
                 for id, row in list(self.records.items()):
                     if row.get('dataset_id') == dataset:

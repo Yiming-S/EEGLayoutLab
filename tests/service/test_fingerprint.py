@@ -245,13 +245,13 @@ def test_the_runtime_of_a_key_is_read_by_the_roots_file_and_remembered_while_its
 
     python = '/opt/fake/bin/python'
     first = fingerprint.runtime_identity(python, str(root), False, run)
-    assert first == answers[0] and calls == [(python, ['-I', str(script)])]
+    assert first == answers[0] and calls == [(python, ['-P', str(script)])]
     # Remembered: the same interpreter, root and kind, while the file and the directories keep their stamps.
     assert fingerprint.runtime_identity(python, str(root), False, run) == first and len(calls) == 1
     # The distributions of FEM are another reading, and so is another root's file.
     answers.append({'platform': 'linux-64', 'distributions': {**answers[0]['distributions'], 'simnibs': '4.6.0 cp311'}})
     assert fingerprint.runtime_identity(python, str(root), True, run) == answers[1]
-    assert calls[-1] == (python, ['-I', str(script), '--fem']) and len(calls) == 2
+    assert calls[-1] == (python, ['-P', str(script), '--fem']) and len(calls) == 2
     assert fingerprint.runtime_identity(python, str(root), False, run) == first and len(calls) == 2
     # A distribution added or removed (the directory's stamp moves), or another file of the root: read again.
     answers.append({'platform': 'linux-64', 'distributions': {'numpy': '2.4.0 py311_0', 'python': '3.11.14 h_0'}})
@@ -262,9 +262,17 @@ def test_the_runtime_of_a_key_is_read_by_the_roots_file_and_remembered_while_its
     assert fingerprint.runtime_identity(python, str(root), False, run) == answers[2] and len(calls) == 4
     # No path of the answer is in what a key gets.
     assert str(tmp_path) not in json.dumps(fingerprint.runtime_identity(python, str(root), False, run))
+    # A distribution named by the digest of its files (installed from a directory): no stamp tells that one of
+    # its files changed, so the answer is not remembered and the interpreter is asked every time.
+    answers.append({'platform': 'linux-64', 'distributions': {'nibabel': '5.3.3 files:' + 'a' * 64}})
+    script.write_text('# the file, changed again', encoding='utf-8')
+    before = len(calls)
+    assert fingerprint.runtime_identity(python, str(root), False, run) == answers[3]
+    answers.append({'platform': 'linux-64', 'distributions': {'nibabel': '5.3.3 files:' + 'b' * 64}})
+    assert fingerprint.runtime_identity(python, str(root), False, run) == answers[4] and len(calls) == before + 2
 
 
-def test_an_interpreter_that_cannot_give_its_runtime_has_none(tmp_path):
+def test_an_interpreter_that_cannot_give_its_runtime_has_none(tmp_path, monkeypatch):
     from eeglayoutlab.jobs import fingerprint
 
     root = tmp_path / 'root'
@@ -276,8 +284,26 @@ def test_an_interpreter_that_cannot_give_its_runtime_has_none(tmp_path):
 
     for index, run in enumerate((fail, lambda python, args: '', lambda python, args: 'not json\n',
                                  lambda python, args: '{"runtime": {"platform": "x"}, "watch": []}\n',
+                                 lambda python, args: '{"runtime": {"distributions": {}}, "watch": []}\n',
                                  lambda python, args: '{"runtime": 3, "watch": []}\n')):
         assert fingerprint.runtime_identity(f'/opt/fake/python-{index}', str(root), False, run) == {'python': None}
+    # A failure is remembered for a minute, not for the life of the process: then the interpreter is asked again.
+    calls = []
+
+    def flaky(python, args):
+        calls.append(python)
+        if len(calls) == 1:
+            raise OSError('busy')
+        return '{"runtime": {"platform": "linux-64", "distributions": {"python": "3.11.14 h_0"}}, "watch": []}\n'
+
+    python = '/opt/fake/python-flaky'
+    assert fingerprint.runtime_identity(python, str(root), False, flaky) == {'python': None}
+    assert fingerprint.runtime_identity(python, str(root), False, flaky) == {'python': None} and len(calls) == 1
+    monkeypatch.setattr(fingerprint, '_FAILURE_SECONDS', 0.0)
+    fingerprint._runtime_memo.clear()
+    calls.clear()
+    assert fingerprint.runtime_identity(python, str(root), False, flaky) == {'python': None}
+    assert fingerprint.runtime_identity(python, str(root), False, flaky)['platform'] == 'linux-64' and len(calls) == 2
 
 
 def test_the_real_interpreter_names_its_platform_and_distributions_without_a_path():
@@ -294,4 +320,4 @@ def test_the_real_interpreter_names_its_platform_and_distributions_without_a_pat
     assert set(fem['distributions']) - set(plain['distributions']) <= {'simnibs', 'mumps-seq', 'mumps-mpi',
                                                                         'python-mumps', 'libscotch'}
     text = json.dumps(fem)
-    assert '/' not in text.replace('macosx', '') and os.path.expanduser('~') not in text
+    assert '/' not in text and os.path.expanduser('~') not in text
