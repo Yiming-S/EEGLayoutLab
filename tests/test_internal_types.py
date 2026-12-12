@@ -217,60 +217,124 @@ def _name(call: ast.Call):
     return call.func.id if isinstance(call.func, ast.Name) else getattr(call.func, 'attr', None)
 
 
+def _own(scope):
+    """The nodes of a module or a function without those of the functions defined in it."""
+    stack = list(ast.iter_child_nodes(scope))
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            stack.extend(ast.iter_child_nodes(node))
+
+
 def taken_by_position(text: str, path: str = 'sample.py') -> list[str]:
-    """The places where ``text`` takes the return of a typed function apart by position: unpacked into several
-    names, indexed, starred or looped over."""
+    """The places where ``text`` takes the return of a typed function apart by position: the call, or a name bound
+    to it in the same function, unpacked into several names, indexed, starred, looped over or made a tuple or a
+    list. The function may be called under another name it was given, and stand in a conditional expression."""
     found = []
-    for node in ast.walk(ast.parse(text, path)):
-        for child in ast.iter_child_nodes(node):
-            if not (isinstance(child, ast.Call) and _name(child) in TYPED):
-                continue
-            how = None
-            if isinstance(node, ast.Assign) and node.value is child \
-                    and any(isinstance(target, (ast.Tuple, ast.List)) for target in node.targets):
-                how = 'unpacked'
-            elif isinstance(node, ast.Subscript) and node.value is child:
-                how = 'indexed'
+    tree = ast.parse(text, path)
+    scopes = [tree, *(node for node in ast.walk(tree)
+                      if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)))]
+    renamed = {target.id: getattr(node.value, 'attr', getattr(node.value, 'id', None))
+               for node in ast.walk(tree) if isinstance(node, ast.Assign) and isinstance(node.value, (ast.Name, ast.Attribute))
+               and getattr(node.value, 'attr', getattr(node.value, 'id', None)) in TYPED
+               for target in node.targets if isinstance(target, ast.Name)}  # a typed function under another name
+
+    def typed(node):
+        name = _name(node) if isinstance(node, ast.Call) else None
+        name = renamed.get(name, name)
+        return name if name in TYPED else None
+
+    for scope in scopes:
+        nodes = list(_own(scope))
+        bound = {}
+        for node in nodes:
+            value = node.value if isinstance(node, (ast.Assign, ast.NamedExpr)) else None
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.NamedExpr) else []
+            if value is not None and typed(value):
+                bound.update({target.id: typed(value) for target in targets if isinstance(target, ast.Name)})
+
+        def source(node):
+            if isinstance(node, ast.NamedExpr):
+                node = node.value
+            if isinstance(node, ast.IfExp):
+                return source(node.body) or source(node.orelse)
+            return typed(node) or (bound.get(node.id) if isinstance(node, ast.Name) else None)
+
+        for node in nodes:
+            how = what = None
+            if isinstance(node, ast.Assign) and any(isinstance(target, (ast.Tuple, ast.List)) for target in node.targets):
+                how, what = 'unpacked', source(node.value)
+            elif isinstance(node, ast.Subscript):
+                how, what = 'indexed', source(node.value)
             elif isinstance(node, ast.Starred):
-                how = 'starred'
-            elif isinstance(node, (ast.For, ast.comprehension)) and node.iter is child:
-                how = 'looped over'
-            if how:
-                found.append((child.lineno, f'{_name(child)} {how}'))
-    return [f'{path}:{line}: {what}' for line, what in sorted(found)]
+                how, what = 'starred', source(node.value)
+            elif isinstance(node, (ast.For, ast.comprehension)):
+                how, what = 'looped over', source(node.iter)
+            elif isinstance(node, ast.Call) and _name(node) in ('tuple', 'list', 'astuple') and node.args:
+                how, what = 'made a sequence', source(node.args[0])
+            if what:
+                line = node.iter.lineno if isinstance(node, ast.comprehension) else node.lineno
+                found.append((line, f'{what} {how}'))
+    return [f'{path}:{line}: {what}' for line, what in sorted(set(found))]
 
 
 def stops_written(text: str, path: str = 'sample.py') -> list[str]:
-    """The places where ``text`` writes a ``search_stop`` otherwise than as ``SearchStop.json()``: a dictionary
-    written out with the stop's members, a member set in a stop, or ``search_stop`` given another value. Moving the
-    member (``d["search_stop"] = d.pop("search_stop")``) writes nothing."""
+    """The places where ``text`` writes a ``search_stop`` otherwise than as the ``json()`` of a ``SearchStop``: a
+    dictionary written out with the stop's members; a member set, removed or updated in a stop, also through a name
+    the stop was given; ``search_stop`` given another value, as a member, in a dictionary or as a keyword. Moving
+    the member (``d["search_stop"] = d.pop("search_stop")``) and reading it write nothing."""
+    tree = ast.parse(text, path)
+
     def member(node):
         return isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and node.slice.value == 'search_stop'
 
-    def stop_json(value):
-        if isinstance(value, ast.Call) and _name(value) == 'json':
-            return True
-        return isinstance(value, ast.Call) and _name(value) == 'pop' and value.args \
-            and isinstance(value.args[0], ast.Constant) and value.args[0].value == 'search_stop'
+    def taken(node, names=('get', 'pop', 'setdefault')):
+        return isinstance(node, ast.Call) and _name(node) in names and bool(node.args) \
+            and isinstance(node.args[0], ast.Constant) and node.args[0].value == 'search_stop'
+
+    def bound_from(test):
+        return {target.id for node in ast.walk(tree) if isinstance(node, (ast.Assign, ast.NamedExpr)) and test(node.value)
+                for target in (node.targets if isinstance(node, ast.Assign) else [node.target]) if isinstance(target, ast.Name)}
+
+    held = bound_from(lambda value: member(value) or taken(value))  # names a stop's dictionary was given
+    made = bound_from(lambda value: isinstance(value, ast.Call) and _name(value) in ('SearchStop', 'search_stop'))
+
+    def stop(node):
+        return member(node) or taken(node) or (isinstance(node, ast.Name) and node.id in held)
+
+    def written(value):  # the one way: <a SearchStop>.json(...)
+        if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr == 'json'):
+            return False
+        receiver = value.func.value.value if isinstance(value.func.value, ast.NamedExpr) else value.func.value
+        return (isinstance(receiver, ast.Attribute) and receiver.attr == 'stop') \
+            or (isinstance(receiver, ast.Call) and _name(receiver) in ('SearchStop', 'search_stop')) \
+            or (isinstance(receiver, ast.Name) and receiver.id in made)
 
     found = []
-    for node in ast.walk(ast.parse(text, path)):
+    for node in ast.walk(tree):
         if isinstance(node, ast.Dict):
             keys = [key.value for key in node.keys if isinstance(key, ast.Constant)]
             if 'work_units' in keys:  # the budget's constants have 'work_budget_units'; only a stop has the work done
                 found.append((node.lineno, 'a stop written out'))
             found += [(value.lineno, 'search_stop given a value') for key, value in zip(node.keys, node.values)
-                      if isinstance(key, ast.Constant) and key.value == 'search_stop' and not stop_json(value)]
+                      if isinstance(key, ast.Constant) and key.value == 'search_stop' and not written(value)]
         elif isinstance(node, (ast.Assign, ast.AugAssign)):
             for target in (node.targets if isinstance(node, ast.Assign) else [node.target]):
-                if isinstance(target, ast.Subscript) and member(target.value):
+                if isinstance(target, ast.Subscript) and stop(target.value):
                     found.append((node.lineno, 'a member set in a stop'))
-                elif member(target) and not stop_json(node.value):
+                elif member(target) and not (written(node.value) or taken(node.value, ('pop',))):
                     found.append((node.lineno, 'search_stop given a value'))
-        elif isinstance(node, ast.Call) and _name(node) in ('update', 'setdefault') and any(
-                keyword.arg == 'search_stop' for keyword in node.keywords):
-            found.append((node.lineno, 'search_stop given a value'))
-    return [f'{path}:{line}: {what}' for line, what in sorted(found)]
+        elif isinstance(node, ast.Delete):
+            found += [(node.lineno, 'a member set in a stop') for target in node.targets
+                      if isinstance(target, ast.Subscript) and stop(target.value)]
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Attribute) and node.func.attr in ('update', 'pop', 'popitem', 'setdefault', 'clear') \
+                    and stop(node.func.value):
+                found.append((node.lineno, 'a member set in a stop'))
+            found += [(node.lineno, 'search_stop given a value') for keyword in node.keywords
+                      if keyword.arg == 'search_stop' and not written(keyword.value)]
+    return [f'{path}:{line}: {what}' for line, what in sorted(set(found))]
 
 
 def _science():
@@ -342,10 +406,26 @@ def test_the_readings_see_each_form():
         'values = [value for value in rs.bounded_radius_search(domain, engine, combinations, seed)]\n'
         'outcome = bounded_radius_search(domain, engine, combinations, seed)\n'
         'retention = mismatch_field_retention(a, b, c, d, w)\n'
-        'tail = bounded_radius_search(domain, engine, combinations, seed).sensitivity_tail\n')
+        'tail = bounded_radius_search(domain, engine, combinations, seed).sensitivity_tail\n'
+        'def later():\n'
+        '    kept = mismatch_field_retention(a, b, c, d, w)\n'
+        '    relative, candidate, reference = kept\n'
+        '    first = kept[0]\n'
+        '    return tuple(kept), kept.relative\n'
+        'both = astuple(bounded_radius_search(domain, engine, combinations, seed))\n'
+        'winner, diagnostics = bounded_radius_search(d, e, c, s) if fast else slow\n'
+        'search = bounded_radius_search\n'
+        'winner, diagnostics = search(domain, engine, combinations, seed)\n'
+        'if (found := bounded_radius_search(domain, engine, combinations, seed))[0] is None:\n    pass\n'
+        'def other():\n'
+        '    kept = unrelated()\n'  # the same name in another function is another value
+        '    return kept[0]\n')
     assert [entry.split(': ', 1)[1] for entry in taken_by_position(apart)] == [
         'bounded_radius_search unpacked', 'mismatch_field_retention unpacked', 'bounded_radius_search indexed',
-        'mismatch_field_retention starred', 'mismatch_field_retention looped over', 'bounded_radius_search looped over']
+        'mismatch_field_retention starred', 'mismatch_field_retention looped over', 'bounded_radius_search looped over',
+        'mismatch_field_retention unpacked', 'mismatch_field_retention indexed', 'mismatch_field_retention made a sequence',
+        'bounded_radius_search made a sequence', 'bounded_radius_search unpacked', 'bounded_radius_search unpacked',
+        'bounded_radius_search indexed']
     written = (
         'stop = {"work_units": 0, "work_budget_units": budget, "budget_reached": False, "deadline_reached": False}\n'
         'diagnostics["search_stop"]["time_limit_seconds"] = limit\n'
@@ -357,7 +437,20 @@ def test_the_readings_see_each_form():
         'diagnostics = {"search_stop": (ended := search_stop()).json()}\n'
         'diagnostics["search_stop"] = diagnostics.pop("search_stop")\n'
         'flags = {"budget_reached": False, "deadline_reached": False}\n'
-        'cut = result["diagnostics"]["search_stop"]["deadline_reached"] is True\n')
+        'cut = result["diagnostics"]["search_stop"]["deadline_reached"] is True\n'
+        # the form the radius computer had before the slice: the stop under a name, then a member set in it
+        'kept = diagnostics.get("search_stop")\n'
+        'if isinstance(kept, dict):\n'
+        '    kept["time_limit_seconds"] = limit\n'
+        'diagnostics["search_stop"].update(time_limit_seconds=limit)\n'
+        'diagnostics = dict(search_stop=stop)\n'
+        'diagnostics.setdefault("search_stop", {})["deadline_reached"] = True\n'
+        'del diagnostics["search_stop"]["budget_reached"]\n'
+        'diagnostics["search_stop"] = response.json()\n'       # another thing called json
+        'ended = search_stop()\n'
+        'diagnostics = {"search_stop": ended.json()}\n'        # the search's own second return
+        'limit = diagnostics.get("search_stop", {}).get("time_limit_seconds")\n')
     assert [entry.split(': ', 1)[1] for entry in stops_written(written)] == [
         'a stop written out', 'a member set in a stop', 'search_stop given a value', 'search_stop given a value',
-        'search_stop given a value']
+        'search_stop given a value', 'a member set in a stop', 'a member set in a stop', 'search_stop given a value',
+        'a member set in a stop', 'a member set in a stop', 'search_stop given a value']

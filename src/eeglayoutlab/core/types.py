@@ -1,7 +1,8 @@
 """The values that pass between a use case and the core, each with one meaning (phase 4 plan, slice 8).
 
 A use case puts one of these together or receives one; the kernels keep taking arrays. The classes are frozen,
-check shape and dtype when they are made and hold arrays as given: nothing is copied, converted or scanned.
+check shape and dtype when they are made and hold arrays as given: no array is copied or converted, and no field
+is scanned (the K rows of a layout are checked to be distinct rows and its regions to have a centre each).
 This module imports numpy and nothing of the project.
 """
 from __future__ import annotations
@@ -78,8 +79,9 @@ class SearchOutcome:
     ``layout`` is the layout found, or ``None``; ``winner`` the search's final snapshot of it (the dictionary the
     domain validates and a result keeps as ``diagnostics.final``) and ``sensitivity_tail`` its tail as the search
     scored it (``None`` where the engine has none). ``infeasibility_certified`` says that the search proved there
-    is no layout, which it can only without one. ``diagnostics`` is the record a result keeps; its ``search_stop``
-    is ``stop.json()`` and its ``infeasibility_certified`` this value.
+    is no layout, which it can only without one. ``diagnostics`` is the record a result keeps; when the outcome is
+    made its ``search_stop`` is ``stop.json()`` and its ``infeasibility_certified`` this value. The use case that
+    ran the search then writes ``search_stop`` again with the run's time limit.
     """
     layout: Optional[BankLayout]
     winner: Optional[dict]

@@ -13,11 +13,14 @@ them: each leaf on a line under its path, in the file's own order of members, nu
 
 What must differ between two trees of code is masked (the member and its place stay, its value becomes
 ``<masked>``): the times; the digests of the code; and what is derived from them, which are the keys, the record
-identifiers, the digests of records and results, and the paths that a key names. A path under the work directory
-is written as ``<WORK>``. Used first in phase 4, slice 8 (docs/design/0001-phase-4-plan.md).
+identifiers, the digests of records and results, and the paths that a key names. A member named ``id`` is masked
+only when its value is one of those keys: the identifier of a layout or of a prior is the science's and is
+compared. A path under the work directory is written as ``<WORK>``. A file that is not JSON (an exported montage,
+a figure) is one line with its size and digest. Used first in phase 4, slice 8 (docs/design/0001-phase-4-plan.md).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -28,16 +31,30 @@ KEEP_SECONDS = {'time_limit_seconds', 'duration_seconds', 'window_seconds', 'epo
 TIMES = re.compile(r'(_seconds|_ms|_at)$')
 CODE = {'code_sha256', 'provider_code_sha256', 'key', 'parent_digest', 'record_sha256', 'resolved_record_sha256',
         'result_sha256', 'identity_sha256'}
-IDS = {'id', 'record_id', 'parent_id', 'job_id', 'result_id', 'request_id'}
+KEYS = {'key', 'record_id', 'parent_id', 'job_id', 'result_id', 'request_id'}  # always a key or made from one
 
 
 class Pairs(list):
     """The members of a JSON object, in the file's order."""
 
 
-def masked(name: str, path: str) -> bool:
-    if name in CODE or name in IDS or (TIMES.search(name) and name not in KEEP_SECONDS):
+def keys_of(value, found: set) -> None:
+    """Every value of a member that is always a key, anywhere in a document."""
+    if isinstance(value, Pairs):
+        for name, item in value:
+            if name in KEYS and isinstance(item, str):
+                found.add(item)
+            keys_of(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            keys_of(item, found)
+
+
+def masked(name: str, path: str, item=None, keys: frozenset = frozenset()) -> bool:
+    if name in CODE or name in KEYS or (TIMES.search(name) and name not in KEEP_SECONDS):
         return True
+    if name == 'id':
+        return isinstance(item, str) and item in keys
     if name in ('sha256', 'path') and path.endswith('.design_result'):
         return True
     if name == 'file' and path.endswith('.provenance'):
@@ -45,7 +62,7 @@ def masked(name: str, path: str) -> bool:
     return name == 'code' and '.identity' in path
 
 
-def lines_of(value, path: str, work: Path, out: list[str], counts: dict[str, int]) -> None:
+def lines_of(value, path: str, work: Path, out: list[str], counts: dict[str, int], keys: frozenset = frozenset()) -> None:
     def text(item) -> str:
         return json.dumps(item.replace(str(work), '<WORK>'), ensure_ascii=False) if isinstance(item, str) else repr(item)
 
@@ -53,11 +70,11 @@ def lines_of(value, path: str, work: Path, out: list[str], counts: dict[str, int
         if not value:
             out.append(f'{path} = {{}}')
         for name, item in value:
-            if masked(name, path):
+            if masked(name, path, item, keys):
                 counts[name] = counts.get(name, 0) + 1
                 out.append(f'{path}.{name} = <masked>')
             else:
-                lines_of(item, f'{path}.{name}', work, out, counts)
+                lines_of(item, f'{path}.{name}', work, out, counts, keys)
     elif isinstance(value, list):
         if not value:
             out.append(f'{path} = []')
@@ -65,22 +82,32 @@ def lines_of(value, path: str, work: Path, out: list[str], counts: dict[str, int
             out.append(f'{path} = [{len(value)}] ' + ' '.join(text(item) for item in value))  # a long row on one line
         else:
             for index, item in enumerate(value):
-                lines_of(item, f'{path}[{index}]', work, out, counts)
+                lines_of(item, f'{path}[{index}]', work, out, counts, keys)
     else:
         out.append(f'{path} = {text(value)}')
 
 
 def write_text(work: Path, target: Path) -> str:
-    """Writes the text of every JSON file under ``work`` to ``target``; returns a line that says what was read."""
+    """Writes the text of every file under ``work`` to ``target``; returns a line that says what was read."""
     work = work.resolve()
     out: list[str] = []
     counts: dict[str, int] = {}
-    files = sorted(work.rglob('*.json'))
+    files = sorted(path for path in work.rglob('*') if path.is_file())
+    documents = [path for path in files if path.suffix == '.json']
+    found: set = set()
+    for path in documents:  # first every key of the tree, so that an identifier that is one is known wherever it is
+        keys_of(json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=Pairs), found)
+    keys = frozenset(found)
     for path in files:
         out.append(f'=== {path.relative_to(work).as_posix()}')
-        lines_of(json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=Pairs), '', work, out, counts)
+        if path.suffix == '.json':
+            lines_of(json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=Pairs), '', work, out, counts, keys)
+        else:
+            data = path.read_bytes()
+            out.append(f'{len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}')
     target.write_text('\n'.join(out) + '\n', encoding='utf-8')
-    return f'{len(files)} files, {len(out)} lines, masked {dict(sorted(counts.items()))}'
+    return (f'{len(documents)} JSON files and {len(files) - len(documents)} others, {len(out)} lines, '
+            f'masked {dict(sorted(counts.items()))}')
 
 
 def capture(root: Path, work: Path) -> int:

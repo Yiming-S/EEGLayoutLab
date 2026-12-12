@@ -1,3 +1,4 @@
+import time
 import types
 
 import numpy as np
@@ -5,6 +6,7 @@ import pytest
 
 from eeglayoutlab.adapters import code_identity
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
+from eeglayoutlab.core.types import BankLayout, SearchOutcome, SearchStop
 from eeglayoutlab.workflows import shared_radius_search
 from eeglayoutlab.workflows.shared_radius_search import MaximinFieldEngine, split_request
 import worker_files
@@ -85,3 +87,85 @@ def test_a_joint_result_names_the_joint_workers_closure_and_fails_when_it_change
         edited[:] = [files[module]]
         with pytest.raises(RuntimeError, match="Scientific source code changed during computation"):
             shared_radius_search.compute_shared_radius(tmp_path, request, {})
+
+
+class _Domain:
+    def __init__(self, *args, **options):
+        pass
+
+    def validate(self, winner, **options):
+        return {"region_areas_cm2": [1.5, 1.5], "minimum_chord_distance_mm": 5.5}
+
+    def patches(self, centers):
+        return {"patches": [np.array([0]), np.array([1])]}
+
+
+def _joint(monkeypatch, outcome):
+    """``_search`` of a joint search on a joint bank of five of the template's ten candidates (rows 1, 3, 5, 7, 9),
+    with stand-ins for the domain, the engine, the centre selection and the search, which returns ``outcome``."""
+    module = shared_radius_search
+    monkeypatch.setattr(module, "RadiusDomain", _Domain)
+    monkeypatch.setattr(module, "JointSpacing", lambda *args: None)
+    monkeypatch.setattr(module, "MaximinFieldEngine", lambda engines: types.SimpleNamespace(diagonal_signal_power=lambda: None))
+    monkeypatch.setattr(module, "select_radius_center_combinations",
+                        lambda *args, **options: ([(0, 1)], {"method": "stub", "finite_center_tuples_exhausted": True}))
+    seen = {}
+
+    def search(*args, **options):
+        seen.update(options)
+        return outcome
+    monkeypatch.setattr(module, "bounded_radius_search", search)
+    template = types.SimpleNamespace(candidate_xyz_mm=np.arange(30.).reshape(10, 3), bank_ids=np.arange(100, 110),
+                                     vertices=np.arange(60.).reshape(20, 3) / 1000, adjacency=None, areas=None,
+                                     masks=None, centers=None, n=2, reference_xyz_mm=np.zeros((64, 3)))
+    metrics = {"field_relative": .7, "field_absolute": 1., "reference_field_absolute": 2., "sensitivity_tail": .6,
+               "localization_relative": .5, "conditional_global": .5, "median_mm": 20., "p90_mm": 30., "p95_mm": 35.}
+    heads = [types.SimpleNamespace(
+        mapped={"projected_mm": np.arange(30.).reshape(10, 3) + shift}, package=types.SimpleNamespace(head_id=name),
+        fields=lambda *args: (None, None),
+        report=lambda *args, name=name: {"head_id": name, "metrics": dict(metrics)}) for name, shift in (("a", 1.), ("b", 2.))]
+    result = {"status": "no_layout", "layout": None, "metrics": None, "geometry": None,
+              "provenance": {"shared_search": {}}}
+    module._search(result, template, heads, np.array([1, 3, 5, 7, 9]), {"radius_mm": 25}, ["a", "b"], 7, 4, 4, False,
+                   None, 11, time.perf_counter(), 135, lambda **kwargs: None)
+    return result, seen
+
+
+def _joint_outcome(winner, certified=False, stop=SearchStop(5, 12_000_000, False, False)):
+    layout = None if winner is None else BankLayout(np.asarray(winner["candidate_bank_indices"], dtype=np.int64),
+                                                    np.asarray(winner["region_indices"], dtype=np.int64), (0, 1))
+    return SearchOutcome(layout, winner, None, stop, certified,
+                         {"evaluated": 1, "infeasibility_certified": certified, "search_stop": stop.json()})
+
+
+def test_a_joint_search_gives_its_layout_in_the_templates_rows(monkeypatch):
+    """The search runs on the joint bank; the result names the template's rows, vertices and coordinates (phase 4
+    plan, slice 8: ``BankLayout.rows`` are rows of the bank the search ran on, and the joint search maps them back)."""
+    winner = {"candidate_bank_indices": [0, 2, 4, 1], "region_indices": [0, 0, 1, 1], "centers": [0, 1],
+              "sensitivity_tail": None}
+    result, seen = _joint(monkeypatch, _joint_outcome(winner))
+    layout = result["layout"]
+    assert result["status"] == "completed" and "message" not in result
+    assert layout["candidateBankIndices"] == [1, 5, 9, 3]            # rows of the template's bank
+    assert layout["electrodeVertexIndices"] == [101, 105, 109, 103]
+    assert layout["xyzMm"] == np.arange(30.).reshape(10, 3)[[1, 5, 9, 3]].tolist()
+    assert layout["regionIndices"] == [0, 0, 1, 1] and layout["centerVertexIndices"] == [0, 1]
+    assert result["diagnostics"]["search_stop"] == {"work_units": 5, "work_budget_units": 12_000_000,
+                                                    "budget_reached": False, "deadline_reached": False,
+                                                    "time_limit_seconds": 135}
+    assert result["diagnostics"]["center_combinations"] == [[0, 1]]
+    assert result["metrics"]["field_relative"] == .7 and result["geometry"]["minimum_chord_distance_mm"] == 5.5
+    assert result["provenance"]["shared_search"]["template_minimum_spacing_mm"] == 5.5
+    assert seen["center_tuples_exhaustive"] is True and seen["objective_mode"] == "field"
+
+
+@pytest.mark.parametrize("certified, message", [(False, "本次搜索预算内未找到每个设计头模均满足4毫米间距的4点布局。"),
+                                                (True, "已穷举当前候选网格，未找到每个设计头模均满足4毫米间距的4点布局。")])
+def test_a_joint_search_without_a_layout_says_whether_it_proved_there_is_none(monkeypatch, certified, message):
+    result, _ = _joint(monkeypatch, _joint_outcome(None, certified))
+    assert (result["status"], result["layout"], result["metrics"], result["geometry"]) == ("no_layout", None, None, None)
+    assert result["message"] == message
+    selection = result["diagnostics"]["center_selection"]
+    assert result["provenance"]["center_selection"] is selection
+    assert ("infeasibility_certified" in selection, "point_packings_exhausted" in selection) == (certified, certified)
+    assert result["diagnostics"]["search_stop"]["time_limit_seconds"] == 135

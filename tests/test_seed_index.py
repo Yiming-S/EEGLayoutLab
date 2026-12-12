@@ -68,13 +68,13 @@ class _Domain:
         return {"patches": [np.array([0]), np.array([1])]}
 
 
-def _outcome(winner, diagnostics, stop=SearchStop(5, 12_000_000, False, False)):
+def _outcome(winner, diagnostics, stop=SearchStop(5, 12_000_000, False, False), certified=False):
     """What the search returns for the final snapshot ``winner`` (or none) and these diagnostics."""
     layout = None if winner is None else BankLayout(
         np.asarray(winner["candidate_bank_indices"], dtype=np.int64),
         np.asarray(winner["region_indices"], dtype=np.int64), tuple(winner["centers"]))
-    return SearchOutcome(layout, winner, None if winner is None else winner["sensitivity_tail"], stop, False,
-                         {**diagnostics, "search_stop": stop.json()})
+    return SearchOutcome(layout, winner, None if winner is None else winner["sensitivity_tail"], stop, certified,
+                         {**diagnostics, "infeasibility_certified": certified, "search_stop": stop.json()})
 
 
 def _computer(monkeypatch, root: Path):
@@ -272,6 +272,11 @@ def test_a_score_that_cannot_be_formed_is_none_and_so_is_the_rule_over_the_three
     metrics = computer.compute(k8)["metrics"]
     assert metrics["sensitivity_tail"] is None and metrics["conditional_global"] is None
     assert metrics["field_relative"] == .6 and metrics["localization_relative"] == .5
+    # A tail that is not a finite number: it is reported as it is, and the rule over the three has no value.
+    monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, **options: _outcome(
+        {**winner, "sensitivity_tail": float("nan")}, {"evaluated": 1}))
+    metrics = computer.compute(k8)["metrics"]
+    assert np.isnan(metrics["sensitivity_tail"]) and metrics["conditional_global"] is None
     # The reference localizes nothing: there is no ratio to it.
     monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, **options: _outcome(dict(winner), {"evaluated": 1}))
     real = computer._localize
@@ -286,3 +291,18 @@ def test_a_score_that_cannot_be_formed_is_none_and_so_is_the_rule_over_the_three
     metrics = computer.compute(k8)["metrics"]
     assert metrics["localization_relative"] is None and metrics["conditional_global"] is None
     assert metrics["sensitivity_tail"] == .4 and metrics["reference_localization_utility"] == 0.0
+
+
+def test_a_search_that_proved_there_is_no_layout_says_so_in_its_selection_and_its_message(monkeypatch, tmp_path):
+    computer = _computer(monkeypatch, tmp_path)
+    k8 = {**AL_AR, "electrode_count": 8}
+    for certified in (False, True):
+        monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, certified=certified, **options: _outcome(
+            None, {"evaluated": 1}, certified=certified))
+        result = computer.compute(k8)
+        selection = result["diagnostics"]["center_selection"]
+        assert result["status"] == "no_layout" and result["provenance"]["center_selection"] is selection
+        assert (selection.get("infeasibility_certified"), selection.get("point_packings_exhausted")) == (
+            (True, True) if certified else (None, None))
+        assert result["message"].startswith("已穷举全部候选中心组合与点位") is certified
+        assert result["diagnostics"]["infeasibility_certified"] is certified
