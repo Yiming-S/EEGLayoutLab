@@ -682,6 +682,30 @@ Found and left:
 - **The table builder** records the old file-by-file reading in a table's manifest, which is package data.
 - **Not checked:** Linux and its `libgomp` record, an MKL environment, a conda build, CI for the local commits.
 
+**How slice 11 is done** (written before the work, 2026-12-12, from a reading of every path under `results/v2` that is not package data).
+
+What exists:
+
+- **Records** of five kinds are under the scientific root, `R/results/v2/<kind>_jobs/<key>/` (`cache.json`, and `request.json` and `job.json` under each job id), all through one class, `jobs/records.RecordStore(root)`, whose checks keep every path inside the root. The library, the editor's and signal simulation's listings, a study's and a project's snapshots, the sweep preview, `doctor` and the backup script walk those trees.
+- **The execution locks** are files of `R/results/v2`.
+- **A worker writes three caches under the root:** the native forward cache and the fields a design shares with it (`results/v2/reception_forward`), and the bank's mapped copy (`results/v2/bank_mmap`). It is told no place for them.
+- **Two references name a record by its path:** `provenance.design_result` of a saved coordinate evaluation used as a layout (`{path, sha256}`; the version 2 worker opens that path under the root and checks its bytes), and `provenance.file` of a library row of a radius search. Both are in the key of a version 2 simulation, through `record_provenance`. `provenance.file` of an offline row names a file of the base package, not a record.
+- **`serve` refuses a root it cannot write to**, because records were kept there.
+
+Decisions:
+
+1. **Records are in `<data dir>/results/<kind>/<key>/`,** with the files they had; the kinds are `radius-search`, `design-evaluation`, `electrode-editor`, `source-reception` and `source-reception-v2`. `RecordStore` is given that directory; the old trees keep their names in one table for the import of a legacy workspace and for slice 12's reader, and nothing writes them.
+2. **A reference to a record is `{kind, key, sha256}`** (the digest of the record's `cache.json`): `provenance.design_result`, and a library radius row's `provenance.record` in place of `provenance.file`. A reference to a file of a package keeps its root-relative path and digest.
+3. **A worker is told the two places,** as it is told its packages: `EEGLAYOUTLAB_RESULTS` and `EEGLAYOUTLAB_CACHE`. `adapters/data_files.py` gives `record_file(root, kind, key)` and `cache_directory(root)`. A worker started by hand without them keeps its caches under the root it was given, as before.
+4. **Caches are in `<data dir>/cache/`:** `reception-forward/` (the native fields and the shared fields) and `bank-mmap/`. A cache entry names its own files relative to the cache directory. The bank's mapped copy no longer removes the copies of other banks, since two roots can share the directory.
+5. **The execution locks are in `<data dir>/results/`:** two installations that share a data directory share its slot and publish under one lock.
+6. **Nothing is written under the scientific root any more.** The refusal of an unwritable root becomes the refusal of an unwritable data directory.
+7. **One data directory:** `data.store.data_dir()` (which honours `EEGLAYOUTLAB_DATA_DIR`) for the packages, the records and the caches; the workspace's own state stays in the workspace.
+8. **The tests** get an empty data directory each, not one a session.
+9. **Left to slice 12:** reading the records of 0.x under `R/results/v2`. Until then a root's old records are not listed.
+
+Order: (1) the records, their references and the locks; (2) the caches; (3) the refusal, `doctor`, the backup script, the documents, the review, the result. After (1) and after (2): the request suite in both forms, the recorded numbers bit for bit; the result text differs from before in the references and cache paths above and in nothing else.
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.
