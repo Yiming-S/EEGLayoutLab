@@ -303,8 +303,10 @@ def test_the_science_that_came_from_compact_eeg_imports_the_core_alone():
     """Phase 4 plan, slice 6: the numeric modules of ``compact_eeg`` are modules of ``core`` now (metrics, noise and
     scoring, the LMMSE kernels, the surface, packing and region geometry, the searches), and so is the calculation
     of the reception simulation (``core/simulation``: what the three workflow modules of the same names computed;
-    the reading of a root's inputs is in ``workflows`` and ``adapters``, tests/test_reception_split.py). A worker
-    imports them from the scientific root, which holds of this package only its workers and the science core, so
+    the reading of a root's inputs is in ``workflows`` and ``adapters``, tests/test_reception_split.py). Slice 7
+    split the data prior the same way: its calculation is ``core/models/data_prior.py``, the reading of a root and
+    the fit over summaries stay in the workflow module of that name (tests/test_data_prior_split.py). A worker
+    imports them from the scientific root, which holds of this package only its workers and the science, so
     they name nothing outside ``eeglayoutlab.core``: not the package they left, no reader, no task system, not even
     ``compat``."""
     core = PACKAGE / 'core'
@@ -315,8 +317,8 @@ def test_the_science_that_came_from_compact_eeg_imports_the_core_alone():
              *sorted((core / 'search').glob('*.py')),
              *(core / 'geometry' / name for name in ('surface.py', 'packing_pilot.py', 'fixed64_geometry.py',
                                                      'multiregion_geometry.py', 'radius_domain.py')),
-             *simulation]
-    assert len([path for path in moved if path.name != '__init__.py']) == 19 and all(path.is_file() for path in moved)
+             *simulation, core / 'models' / 'data_prior.py']
+    assert len([path for path in moved if path.name != '__init__.py']) == 20 and all(path.is_file() for path in moved)
     for path in moved:
         assert [target for target in _targets(path) if not target.startswith('eeglayoutlab.core.')] == [], path
         assert [name for name in _outside(path) if name.split('.')[0] in ('compact_eeg', 'eeglayoutlab')] == [], path

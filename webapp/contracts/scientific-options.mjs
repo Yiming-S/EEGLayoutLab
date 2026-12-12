@@ -129,7 +129,7 @@ export function robustnessSummary(block) {
   };
 }
 
-/** Data-derived source prior (src/eeglayoutlab/workflows/data_prior.py): region gains and fitted noise. */
+/** Data-derived source prior (src/eeglayoutlab/core/models/data_prior.py, `canonical`): region gains and fitted noise. */
 export const DATA_PRIOR_SCHEMA = 'eeg-data-prior/1';
 export const DATA_PRIOR_REGIONS = ['frontal', 'central', 'parietal', 'occipital', 'temporal_left', 'temporal_right', 'other'];
 export const DATA_PRIOR_REGION_LABELS = ['额叶', '中央感觉运动区', '顶叶', '枕叶', '左颞叶', '右颞叶', '其他（未归入）'];

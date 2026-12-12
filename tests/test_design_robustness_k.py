@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from eeglayoutlab.core.metrics import noise_models
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
-from eeglayoutlab.workflows import data_prior
+from eeglayoutlab.workflows import data_prior  # the prior's weights on a root
+from eeglayoutlab.core.models import data_prior as prior_model  # the calculation
 from eeglayoutlab.forward import scalp_node_table
 from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.workflows import design_evaluation as de
@@ -439,7 +440,7 @@ def test_the_worker_scores_a_k_layout_under_standard2_with_its_k_row_engine(bank
     block = result['robustness']
     prior = extra.get('data_prior')
     weights = bank['prior_weights'][0] if prior else d['source_area_weights']
-    kernel = data_prior.kernel(prior) if prior else noise_models.field_kernel(extra.get('noise_model'))
+    kernel = prior_model.kernel(prior) if prior else noise_models.field_kernel(extra.get('noise_model'))
     hb = d['reference_leadfield_v_per_am'][:, :N]
     h = d['candidate_leadfield_v_per_am'][rows, :N]
     expected = {'root': ROOT, 'data': d, 'kernel': kernel, 'scalp': (bank['vertices'], None), 'n': N, 'weights': weights,

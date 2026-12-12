@@ -15,6 +15,7 @@ import json, sys
 from pathlib import Path
 import numpy as np
 from eeglayoutlab.workflows import data_prior as dp
+from eeglayoutlab.core.models import data_prior as prior_model
 from eeglayoutlab.adapters.formats import eeg_recording as er
 
 root, out = Path(sys.argv[1]), Path(sys.argv[2])
@@ -24,7 +25,7 @@ xyz = np.array([p[1:] for p in positions[:85:3]], dtype=float)
 data, pointer, table, field, inside, distances = dp.channel_fields(root, xyz)
 names = [n for n, keep in zip(names, inside) if keep]
 groups, _ = dp.atlas_groups(root, data)
-model = dp.Model(field, xyz[inside], data['source_area_weights'], groups)
+model = prior_model.Model(field, xyz[inside], data['source_area_weights'], groups)
 rng = np.random.default_rng(20261211)
 for i, gains in enumerate(([2., 1., .5, 1.5, .8, .8, .3], [1.6, 1.2, .6, 1.8, .7, .9, .4], [2.4, .9, .5, 1.3, .9, .7, .35])):
     channel = rng.uniform(.01, .06, model.size)

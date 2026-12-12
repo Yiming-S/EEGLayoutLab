@@ -114,9 +114,10 @@ class LocalRadiusComputer:
             key = ("data_prior", json.dumps(prior, sort_keys=True))
             if key not in self._engines:
                 from . import data_prior
+                from ..core.models import data_prior as prior_model
                 data = {"source_xyz_mm": self.source_xyz_mm, "generation_xyz_mm": self.generation_xyz_mm}
                 weights, generation = data_prior.apply(self.root, data, prior, self.weights, self.generation_weights)
-                kernel = data_prior.kernel(prior)
+                kernel = prior_model.kernel(prior)
                 engine = LayoutSearchMetrics(
                     self.hc[:, :self.n], self.hb[:, :self.n], weights,
                     noise_kernel=None if kernel is None else (self.candidate_xyz_mm, self.reference_xyz_mm, *kernel),
@@ -160,7 +161,8 @@ class LocalRadiusComputer:
         prior = request.get("data_prior")
         if prior is not None:
             from . import data_prior
-            model = data_prior.noise_model(prior)
+            from ..core.models import data_prior as prior_model
+            model = prior_model.noise_model(prior)
         else:
             model = request.get("noise_model")
         engine = self.engine_for(model, prior)[0]
@@ -205,7 +207,7 @@ class LocalRadiusComputer:
         if prior is not None:
             # The data file a prior reads beside the bank: its digest goes with the result, so that the service can
             # tell a search that read another atlas than the one its key names (the code is in ``code_sha256``).
-            provenance.update(data_prior=data_prior.describe(prior), search_seed_excludes_data_prior=True,
+            provenance.update(data_prior=prior_model.describe(prior), search_seed_excludes_data_prior=True,
                               source_prior="data_prior region gains on the frozen 4096 cortical area quadrature",
                               input_sha256={data_prior.ATLAS_PATH: sha256_file(self.root / data_prior.ATLAS_PATH)})
         result = {"status": "no_layout" if winner is None else "completed", "request": request,

@@ -229,7 +229,7 @@ class SourceReceptionTests(unittest.TestCase):
         # The code of a result (phase 4 plan, slice 5): the import closure of the v1 worker, by module name.
         code = result["provenance"]["code_sha256"]
         self.assertEqual(code, code_identity.digests(ROOT, "run_source_reception"))
-        self.assertLessEqual({"eeglayoutlab.workers.run_source_reception", "compact_eeg.workflows",
+        self.assertLessEqual({"eeglayoutlab.workers.run_source_reception", "eeglayoutlab.workflows",
                               "eeglayoutlab.workflows.source_reception",
                               "eeglayoutlab.core.simulation.source_reception"}, set(code))
         for condition in result["conditions"]:

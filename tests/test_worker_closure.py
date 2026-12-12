@@ -78,6 +78,11 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
     assert 'eeglayoutlab.workflows.electrode_editor' in recorded['electrode_editor']
     assert {'eeglayoutlab.core.search.local_radius', 'eeglayoutlab.workflows.radius_search',
             'eeglayoutlab.workflows.data_prior'} <= set(recorded['run_local_radius_compute'])
+    # The data prior is split (slice 7): the fit's worker holds its reading and its calculation, and so does every
+    # closure that holds one of the two (the request rules of a search check a prior with the calculation).
+    prior = {'eeglayoutlab.workflows.data_prior', 'eeglayoutlab.core.models.data_prior'}
+    assert prior <= set(recorded['eeg_data']) and prior <= set(recorded['run_local_radius_compute'])
+    assert not [worker for worker in recorded if prior & set(recorded[worker]) not in (set(), prior)]
     assert 'eeglayoutlab.workflows.head_search' in recorded['run_head_radius_compute']
     assert 'eeglayoutlab.workflows.shared_radius_search' in recorded['run_shared_radius_compute']
     assert {'eeglayoutlab.workflows.source_reception',

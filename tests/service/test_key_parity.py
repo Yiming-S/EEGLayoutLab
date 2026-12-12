@@ -375,14 +375,14 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     files = py_identity.closure_files(str(checkout), worker)
     assert files == worker_files.closure_paths(worker)
     modules = list(files)
-    assert modules == sorted(modules) and len(set(modules)) == len(modules) == 45
+    assert modules == sorted(modules) and len(set(modules)) == len(modules) == 47
     assert all((checkout / path).is_file() for path in files.values())
     entry = [module for module in modules if module.split('.')[:2] in (['eeglayoutlab'], ['eeglayoutlab', 'workers'])]
     assert entry == ['eeglayoutlab', 'eeglayoutlab.workers', f'eeglayoutlab.workers.{worker}']
     core = [module for module in modules if module.split('.')[:2] == ['eeglayoutlab', 'core']]
     parts = {part: len([module for module in modules if module.split('.')[1:2] == [part]])
              for part in ('core', 'adapters', 'forward', 'workflows')}
-    assert parts == {'core': 21, 'adapters': 6, 'forward': 9, 'workflows': 6}
+    assert parts == {'core': 23, 'adapters': 6, 'forward': 9, 'workflows': 6}
     assert len(entry) + sum(parts.values()) == len(modules)
     # The modules that moved (slices 6 and 7) are under their new names, the old ones are gone with the package.
     assert {new for new in MOVED_TO_CORE.values() if new.startswith('eeglayoutlab.core.')} <= set(core)
@@ -396,7 +396,8 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
             'eeglayoutlab.core.search.local_radius', 'eeglayoutlab.workflows', 'eeglayoutlab.workflows.radius_search',
             # Reached by an import inside a function, or only when a request has a data prior: in the closure all
             # the same (the plan's decision 1).
-            'eeglayoutlab.workflows.data_prior', 'eeglayoutlab.adapters.formats.eeg_recording',
+            'eeglayoutlab.workflows.data_prior', 'eeglayoutlab.core.models.data_prior',
+            'eeglayoutlab.adapters.formats.eeg_recording',
             'eeglayoutlab.workflows.design_evaluation', 'eeglayoutlab.core.evaluation.lmmse'} <= set(below)
     # What other workers import and the radius worker does not.
     others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
@@ -594,7 +595,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     # are Node's alone.
     assert _top_level(radius_files) == {}
     below = {module: path for module, path in radius_files.items() if module != entry}
-    assert len(below) == 44 and not set(below.values()) & set(node_code)
+    assert len(below) == 46 and not set(below.values()) & set(node_code)
     # A module that moved: Node's listing has it at its old place at the top of the package, the closure under its
     # new name, with one digest (the thirteen of slice 6 and six of slice 7 at the top, all the radius worker's).
     assert len(old_top) == 19 and old_top < set(node_code)

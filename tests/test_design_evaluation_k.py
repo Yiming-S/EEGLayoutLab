@@ -21,7 +21,8 @@ from eeglayoutlab.core.metrics import noise_models
 from eeglayoutlab.core.metrics.layout_search_metrics import LayoutSearchMetrics
 from eeglayoutlab.core.metrics.metrics import helmert_contrast
 from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_localization
-from eeglayoutlab.workflows import data_prior
+from eeglayoutlab.workflows import data_prior  # the prior's weights on a root
+from eeglayoutlab.core.models import data_prior as prior_model  # the calculation
 from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.workflows import design_evaluation as de
 
@@ -94,7 +95,7 @@ def search_engine(bank, model=None, prior=None):
     d = bank["data"]
     hc, hb = d["candidate_leadfield_v_per_am"][:, :N], d["reference_leadfield_v_per_am"][:, :N]
     if prior is not None:
-        kernel = data_prior.kernel(prior)
+        kernel = prior_model.kernel(prior)
         return LayoutSearchMetrics(hc, hb, bank["prior_weights"][0], dictionary_xyz_mm=d["source_xyz_mm"],
             noise_kernel=None if kernel is None else (d["candidate_xyz_mm"], d["reference_xyz_mm"], *kernel))
     engine = LayoutSearchMetrics(hc, hb, d["source_area_weights"], dictionary_xyz_mm=d["source_xyz_mm"])
@@ -119,7 +120,7 @@ def test_k_layout_reproduces_the_search_field_and_sensitivity(bank, count, optio
     assert nominal["sensitivity_tail"] == pytest.approx(engine.sensitivity_tail(rows, count=count), rel=1e-9, abs=0)
     # Localization: evaluation's own paired stream (same layout id and seed rule as at 64), K channels.
     weights, generation = (bank["prior_weights"] if option == "prior" else (d["source_area_weights"], d["generation_area_weights"]))
-    model = data_prior.noise_model(PRIOR) if option == "prior" else extra.get("noise_model")
+    model = prior_model.noise_model(PRIOR) if option == "prior" else extra.get("noise_model")
     sigma = np.sqrt(engine.reference_mean_contrast_signal_power_v2 * .01)
     def localize(field, xyz):
         return evaluate_grid_localization(field[:, :N], field[:, N:], d["source_xyz_mm"], d["generation_xyz_mm"], source_moment_am=1e-8,
@@ -578,7 +579,7 @@ def dense(bank):
 def dense_engine(dense, model=None, prior=False):
     d = dense["data"]
     weights = dense["prior_weights"][0] if prior else d["source_area_weights"]
-    kernel = data_prior.kernel(PRIOR) if prior else noise_models.field_kernel(model)
+    kernel = prior_model.kernel(PRIOR) if prior else noise_models.field_kernel(model)
     return LayoutSearchMetrics(d["candidate_leadfield_v_per_am"][:, :N], d["reference_leadfield_v_per_am"][:, :N], weights,
         noise_kernel=None if kernel is None else (d["candidate_xyz_mm"], d["reference_xyz_mm"], *kernel)), weights, kernel
 

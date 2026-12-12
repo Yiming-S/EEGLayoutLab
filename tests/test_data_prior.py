@@ -8,7 +8,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from eeglayoutlab.workflows import data_prior as dp
+from eeglayoutlab.workflows import data_prior as dp  # the atlas, the weights and the fit on a root
+from eeglayoutlab.core.models import data_prior as prior_model  # the calculation
 from eeglayoutlab.adapters.formats import eeg_recording as er
 
 POSITIONS = json.loads((ROOT / er.MAPPING_PATH).read_text())['labels']['positions_mm']
@@ -19,7 +20,7 @@ XYZ = np.array([p[1:] for p in POSITIONS[:85:3]], dtype=float)
 def synthetic(seed=0, sources=700):
     rng = np.random.default_rng(seed)
     field = rng.normal(size=(len(NAMES), sources))
-    groups = np.arange(sources) % len(dp.REGIONS)
+    groups = np.arange(sources) % len(prior_model.REGIONS)
     weights = rng.uniform(.5, 1.5, sources)
     return field, groups, weights
 
@@ -32,7 +33,7 @@ def covariance(model, gains, correlated=.2, length=20, channel=None, scale=1.):
 
 def test_an_exact_model_covariance_is_recovered():
     field, groups, weights = synthetic()
-    model = dp.Model(field, XYZ, weights, groups)
+    model = prior_model.Model(field, XYZ, weights, groups)
     true = np.array([2., 1., .5, 1.5, .8, .8, .3])
     channel = np.random.default_rng(1).uniform(.01, .05, model.size)
     fit = model.fit(covariance(model, true, channel=channel))
@@ -46,10 +47,10 @@ def test_an_exact_model_covariance_is_recovered():
 
 def test_gains_are_bounded_relative_to_the_area_prior_scale():
     field, groups, weights = synthetic(seed=2)
-    model = dp.Model(field, XYZ, weights, groups)
+    model = prior_model.Model(field, XYZ, weights, groups)
     fit = model.fit(covariance(model, [50., 1, 1, 1, 1, 1, .001], correlated=0))
     ratio = fit['coefficients'] / fit['uniform']['scale']
-    assert ratio.max() <= dp.GAIN_BOUNDS[1] + 1e-9 and ratio.min() >= dp.GAIN_BOUNDS[0] - 1e-9
+    assert ratio.max() <= prior_model.GAIN_BOUNDS[1] + 1e-9 and ratio.min() >= prior_model.GAIN_BOUNDS[0] - 1e-9
 
 
 def summaries_from(model, gains_list, rng):
@@ -70,7 +71,7 @@ def fake_fields(monkeypatch):
     table = type('Table', (), {'table_id': 'synthetic'})()
     monkeypatch.setattr(dp, 'channel_fields', lambda root, xyz: (data, {'sha256': 'b' * 64}, table, field, np.ones(len(xyz), bool), np.zeros(len(xyz))))
     monkeypatch.setattr(dp, 'atlas_groups', lambda root, data: (groups, None))
-    return dp.Model(field, XYZ, weights, groups)
+    return prior_model.Model(field, XYZ, weights, groups)
 
 
 def test_shared_regional_structure_survives_cross_validation(fake_fields):
@@ -83,7 +84,7 @@ def test_shared_regional_structure_survives_cross_validation(fake_fields):
     assert prior['fit']['cross_validated'] and held['selected_shrinkage'] == 1. and held['prior_better_count'] == 5
     expected = true / (true @ fake_fields.area / fake_fields.area.sum())
     assert np.allclose(prior['request']['region_gain'], expected, rtol=.1)
-    assert prior['request']['length_mm'] == 20 and prior['id'] == dp.prior_id(prior['request'])
+    assert prior['request']['length_mm'] == 20 and prior['id'] == prior_model.prior_id(prior['request'])
     assert np.isclose(np.trace(np.array(prior['channel_model']['data_prior'])), 1, atol=1e-5)
     assert len(prior['fit']['per_summary']) == 5
     assert prior['inputs'][0]['recording_sha256'] == 'a' * 64
@@ -123,16 +124,16 @@ def test_fit_rejects_mixed_bands_and_too_few_channels(fake_fields):
 
 def test_request_form():
     value = {'region_gain': [1.5, 1., .75, 2., 1., 1., .3], 'rho': .25, 'length_mm': 20}
-    assert dp.canonical(value) == value
-    assert dp.kernel(value) == (.25, 20) and dp.noise_model(value)['rho'] == .25
-    assert dp.kernel({**value, 'rho': 0., 'length_mm': None}) is None
+    assert prior_model.canonical(value) == value
+    assert prior_model.kernel(value) == (.25, 20) and prior_model.noise_model(value)['rho'] == .25
+    assert prior_model.kernel({**value, 'rho': 0., 'length_mm': None}) is None
     for change in ({'region_gain': [1.] * 6}, {'region_gain': [1.23456] + [1.] * 6}, {'region_gain': [0.] + [1.] * 6},
                    {'rho': .255}, {'rho': .99}, {'rho': 0., 'length_mm': 20}, {'length_mm': 25}, {'length_mm': None}):
         with pytest.raises(ValueError):
-            dp.canonical({**value, **change})
+            prior_model.canonical({**value, **change})
     with pytest.raises(ValueError):
-        dp.canonical({**value, 'extra': 1})
-    assert dp.prior_id(value) != dp.prior_id({**value, 'rho': .3})
+        prior_model.canonical({**value, 'extra': 1})
+    assert prior_model.prior_id(value) != prior_model.prior_id({**value, 'rho': .3})
 
 
 def test_prior_weights_follow_the_atlas_regions():

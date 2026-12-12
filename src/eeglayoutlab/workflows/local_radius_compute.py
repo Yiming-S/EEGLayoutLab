@@ -86,7 +86,7 @@ def validate_request(raw):
         raise ValueError("noise_model must be a non-default spatial preset in canonical form")
     prior = None
     if "data_prior" in raw:
-        from .data_prior import canonical
+        from ..core.models.data_prior import canonical
         prior = canonical(raw["data_prior"])
         if prior != raw["data_prior"] or noise:
             raise ValueError("data_prior must be canonical and replaces noise_model")

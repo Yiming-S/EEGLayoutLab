@@ -79,7 +79,7 @@ def validate_request(raw):
         from .design_robustness import validate
         validate(raw['robustness'], raw)
     if 'data_prior' in raw:
-        from .data_prior import canonical
+        from ..core.models.data_prior import canonical
         if canonical(raw['data_prior']) != raw['data_prior'] or 'noise_model' in raw or 'head_id' in raw:
             raise ValueError('data_prior must be canonical; it replaces noise_model and applies to the Ernie head only')
     spacing = request_spacing_mm(raw)
@@ -765,9 +765,10 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
     prior = request.get('data_prior')
     if prior is not None:
         from . import data_prior
+        from ..core.models import data_prior as prior_model
         # Region gains reweight both source sets; the fitted noise enters like a spatial preset.
         weights, generation_weights = data_prior.apply(root, data, prior)
-        model = data_prior.noise_model(prior)
+        model = prior_model.noise_model(prior)
     else:
         model, generation_weights = noise_models.normalize(request.get('noise_model')), data['generation_area_weights']
     kernel = noise_models.field_kernel(model)
@@ -863,7 +864,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
             'noise_model': noise_models.describe(model), 'nominal_reference_snr_db': noise_models.REFERENCE_SNR_DB,
             **({'model_mismatch': mismatch} if mismatch else {}),
             'source_prior': 'frozen_area_weights' if prior is None else 'data_prior_region_gains_on_area_weights',
-            **({'data_prior': data_prior.describe(prior)} if prior is not None else {}), 'estimator_training': 'known_prior_LMMSE',
+            **({'data_prior': prior_model.describe(prior)} if prior is not None else {}), 'estimator_training': 'known_prior_LMMSE',
             'reference_perturbed': False, 'regional_boundary_requalified': False,
             # Recorded by the package builder from the mesh bytes; a package without it is not claimed independent.
             'independent_head_validation': bool(head_id) and qa['head']['head_package']['mapping']['same_subject_as_ernie'] is False,
