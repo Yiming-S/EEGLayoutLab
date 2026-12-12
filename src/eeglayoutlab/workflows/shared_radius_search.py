@@ -11,6 +11,7 @@ from ..core.metrics import noise_models
 from ..core.metrics.layout_search_metrics import ExchangeScores, LayoutSearchMetrics
 from ..core.geometry.radius_domain import JointSpacing, RadiusDomain
 from ..core.search.local_radius import SEARCH_BUDGET, bounded_radius_search, select_radius_center_combinations
+from ..core.types import SearchStop
 from .local_radius_compute import SEED, check_time_limit, request_rois, search_seed, stop_last, validate_request
 from ..core.metrics.prototype_localization import evaluate_grid_localization
 from ..core.metrics.scoring import ScoringCapabilities
@@ -220,9 +221,9 @@ def compute_shared_radius(root, raw, head_roots, progress=lambda **kwargs: None,
               "metrics": None, "geometry": None, "provenance": provenance}
     if len(ernie_indices) < count:
         result.update(diagnostics={"infeasibility_certified": True, "global_optimum_certified": False,
-                                   "search_stop": {"work_units": 0, "work_budget_units": SEARCH_BUDGET["work_budget_units"],
-                                                   "budget_reached": False, "deadline_reached": False,
-                                                   "time_limit_seconds": limit}},
+                                   # No search ran: the stop of a search that did no work, in the search's form.
+                                   "search_stop": SearchStop(0, SEARCH_BUDGET["work_budget_units"], False, False).json(
+                                       time_limit_seconds=limit)},
                       message=f"当前候选网格上全部设计头模共同可用的候选点少于{count}个。")
     else:
         _search(result, template, heads, ernie_indices, request, rois, seed, count, spacing, adaptive, model,
@@ -248,29 +249,31 @@ def _search(result, template, heads, ernie_indices, request, rois, seed, count, 
         template.vertices, template.centers, rois, seed, domain=domain,
         maximum_combinations=SEARCH_BUDGET["initial_center_combinations"], signal_power=engine.diagonal_signal_power(),
         adaptive_allocation=adaptive, total_electrodes=count, spacing_m=spacing_m)
-    winner, diagnostics = bounded_radius_search(
+    outcome = bounded_radius_search(
         domain, engine, combinations, seed, progress, deadline_monotonic=started + limit,
         work_budget=SEARCH_BUDGET["work_budget_units"], adaptive_allocation=adaptive, objective_mode="field",
         total_electrodes=count, spacing_m=spacing_m, enable_localization_proxy=False,
         center_tuples_exhaustive=bool(center_selection.get("finite_center_tuples_exhausted")))
-    if diagnostics.get("infeasibility_certified"):
+    winner, diagnostics = outcome.winner, outcome.diagnostics
+    if outcome.infeasibility_certified:
         center_selection.update(point_packings_exhausted=True, infeasibility_certified=True)
-    diagnostics["search_stop"]["time_limit_seconds"] = limit
+    diagnostics["search_stop"] = outcome.stop.json(time_limit_seconds=limit)
     diagnostics.update(center_combinations=[list(c) for c in combinations], center_selection=center_selection)
     result["diagnostics"] = diagnostics
     provenance = result["provenance"]
     provenance["center_selection"] = center_selection
-    if winner is None:
+    if outcome.layout is None:
         result["message"] = (f"已穷举当前候选网格，未找到每个设计头模均满足{spacing}毫米间距的{count}点布局。"
-                             if diagnostics.get("infeasibility_certified") else
+                             if outcome.infeasibility_certified else
                              f"本次搜索预算内未找到每个设计头模均满足{spacing}毫米间距的{count}点布局。")
         return
 
-    selected = np.asarray(winner["candidate_bank_indices"], int)
+    layout = outcome.layout
+    selected = layout.rows  # rows of the joint bank; ``ernie_indices`` maps them to the template's
     original_rows = ernie_indices[selected]
     layout_id = hashlib.sha256(bank_ids[selected].astype("<i8").tobytes()).hexdigest()[:24]
     geometry = domain.validate(winner, spacing_m=spacing_m, adaptive_allocation=adaptive, total_electrodes=count)
-    centers = winner["centers"]
+    centers = list(layout.centers)
     measurements = []
     for i, (head, (field_engine, reference)) in enumerate(zip(heads, models)):
         progress(stage="metrics", message=f"评价冻结布局在头模 {head.package.head_id} 上的指标",
@@ -282,7 +285,7 @@ def _search(result, template, heads, ernie_indices, request, rois, seed, count, 
                                        worst_field_relative=metrics["field_relative"],
                                        template_minimum_spacing_mm=geometry["minimum_chord_distance_mm"])
     result.update(status="completed", metrics=metrics, geometry=geometry, layout={
-        "id": layout_id, "xyzMm": template.candidate_xyz_mm[original_rows].tolist(), "regionIndices": winner["region_indices"],
+        "id": layout_id, "xyzMm": template.candidate_xyz_mm[original_rows].tolist(), "regionIndices": layout.regions.tolist(),
         "referenceXyzMm": template.reference_xyz_mm.tolist(), "regionAreasCm2": geometry["region_areas_cm2"],
         "regionPatchVertexIndices": [patch.tolist() for patch in domain.patches(centers)["patches"]],
         "candidateBankIndices": original_rows.tolist(), "electrodeVertexIndices": bank_ids[selected].tolist(),

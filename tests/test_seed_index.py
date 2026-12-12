@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from eeglayoutlab.adapters import code_identity  # noqa: E402
 from eeglayoutlab.core.search.local_radius import SEARCH_BUDGET  # noqa: E402
+from eeglayoutlab.core.types import BankLayout, SearchOutcome, SearchStop  # noqa: E402
 from eeglayoutlab.workflows import radius_search as rs  # noqa: E402
 import worker_files  # noqa: E402
 from eeglayoutlab.workflows.local_radius_compute import SEED, search_seed, validate_request  # noqa: E402
@@ -67,6 +68,15 @@ class _Domain:
         return {"patches": [np.array([0]), np.array([1])]}
 
 
+def _outcome(winner, diagnostics, stop=SearchStop(5, 12_000_000, False, False)):
+    """What the search returns for the final snapshot ``winner`` (or none) and these diagnostics."""
+    layout = None if winner is None else BankLayout(
+        np.asarray(winner["candidate_bank_indices"], dtype=np.int64),
+        np.asarray(winner["region_indices"], dtype=np.int64), tuple(winner["centers"]))
+    return SearchOutcome(layout, winner, None if winner is None else winner["sensitivity_tail"], stop, False,
+                         {**diagnostics, "search_stop": stop.json()})
+
+
 def _computer(monkeypatch, root: Path):
     """A ``LocalRadiusComputer`` without its bank: the search picks bank points 0 to 7 and the localization of a
     layout depends on its noise stream (the reference's utility is 1 + (stream - SEED) / 10). ``calls`` lists each
@@ -78,7 +88,7 @@ def _computer(monkeypatch, root: Path):
     monkeypatch.setattr(rs, "select_radius_center_combinations", lambda *args, **options: ([(0, 1)], {"method": "stub"}))
     winner = {"candidate_bank_indices": list(range(8)), "region_indices": [i % 2 for i in range(8)], "centers": [0, 1],
               "sensitivity_tail": .4}
-    monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, **options: (dict(winner), {"evaluated": 1}))
+    monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, **options: _outcome(dict(winner), {"evaluated": 1}))
     computer = object.__new__(rs.LocalRadiusComputer)
     computer.root = computer.code_root = root
     computer.vertices = np.arange(30.).reshape(10, 3)
@@ -206,8 +216,7 @@ def test_compute_records_the_run_limit_and_passes_the_work_budget(monkeypatch, t
 
     def search(*args, **options):
         seen.append((time.perf_counter(), options))
-        return dict(winner), {"evaluated": 1, "search_stop": {"work_units": 5, "work_budget_units": options["work_budget"],
-                                                              "budget_reached": False, "deadline_reached": False}}
+        return _outcome(dict(winner), {"evaluated": 1}, SearchStop(5, options["work_budget"], False, False))
     monkeypatch.setattr(rs, "bounded_radius_search", search)
     k8 = {**AL_AR, "electrode_count": 8}
     for limit, expected in ((None, 135), (300, 300), (30.0, 30)):
@@ -232,8 +241,8 @@ def test_search_stop_is_the_last_diagnostics_member_of_a_result(monkeypatch, tmp
     winner = {"candidate_bank_indices": list(range(8)), "region_indices": [i % 2 for i in range(8)], "centers": [0, 1],
               "sensitivity_tail": .4}
     for found, status in ((winner, "completed"), (None, "no_layout")):
-        monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, found=found, **options: (
-            None if found is None else dict(found), {"evaluated": 1, "search_stop": dict(stop)}))
+        monkeypatch.setattr(rs, "bounded_radius_search", lambda *args, found=found, **options: _outcome(
+            None if found is None else dict(found), {"evaluated": 1}, SearchStop(**stop)))
         result = computer.compute({**AL_AR, "electrode_count": 8})
         diagnostics = result["diagnostics"]
         assert result["status"] == status

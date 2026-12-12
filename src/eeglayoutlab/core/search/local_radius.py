@@ -24,7 +24,8 @@ one stopped the search, and a result the clock stopped depends on the machine.
 What is here: the search's version and budget (``ALGORITHM_VERSION``, ``SEARCH_BUDGET``), the selection of region
 centre combinations, the bounded and the exact constructions of a first layout, and ``bounded_radius_search``. A
 search takes a domain, a scoring engine (``eeglayoutlab.core.metrics.scoring`` says what it must offer), centre combinations, a
-seed and its bounds, and returns the winner and its diagnostics. It reads no file and no request: the request rules
+seed and its bounds, and returns a ``SearchOutcome`` (``eeglayoutlab.core.types``): the layout or none, why the search
+stopped, and its diagnostics. It reads no file and no request: the request rules
 are ``eeglayoutlab.workflows.local_radius_compute``'s, and a request's inputs and result ``eeglayoutlab.workflows.radius_search``'s.
 """
 from __future__ import annotations
@@ -43,6 +44,7 @@ from ..metrics.layout_search_metrics import (COMPOSITE_WEIGHTS, STAGE_MARGIN_WEI
 from ..geometry.multiregion_geometry import balanced_region_point_counts, bounded_center_combinations
 from .multiregion_search import _mixed_proposals
 from ..metrics.scoring import require_scoring
+from ..types import BankLayout, SearchOutcome, SearchStop
 
 __all__ = ["ALGORITHM_VERSION", "SEARCH_BUDGET", "select_radius_center_combinations", "bounded_radius_search"]
 
@@ -565,8 +567,8 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
     """Convergent Fedorov coordinate ascent + joint center shift + Stage 1/3 margin screening.
 
     ``work_budget`` (work units, ``None`` for none) and ``deadline_monotonic`` (``time.perf_counter()``, ``None`` for
-    none) bound the search; the budget is tested first. ``diagnostics.search_stop`` records the work done and which
-    bound stopped the search (``budget_reached``: W reached the budget at a check). The exact-construction fallback
+    none) bound the search; the budget is tested first. The outcome's ``stop`` (``diagnostics.search_stop``) records
+    the work done and which bound stopped the search (``budget_reached``: W reached the budget at a check). The exact-construction fallback
     runs under the same two bounds. ``center_tuples_exhaustive`` (``combinations`` is every admissible centre tuple)
     lets a fallback that proves every combination empty certify that no layout exists."""
     if objective_mode not in ("min", "composite", "field"):
@@ -616,7 +618,7 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         return False
 
     def search_stop():
-        return {"work_units": work_units(), "work_budget_units": work_budget, **stop}
+        return SearchStop(work_units(), work_budget, stop["budget_reached"], stop["deadline_reached"])
 
     def best_exchange(state, position, pool, objective_floor, dual_hint):
         if field_only:
@@ -835,12 +837,15 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
                                     if exact_fallback["infeasibility_certified"] else "not_found")
 
     if not starts:
-        return None, {"attempts": attempts, "trace": trace, "scored_layouts": scored_count,
+        certified = bool(exact_fallback and exact_fallback["infeasibility_certified"])
+        ended = search_stop()
+        return SearchOutcome(None, None, None, ended, certified, {
+            "attempts": attempts, "trace": trace, "scored_layouts": scored_count,
             "coordinate_proposals": proposal_count, "allocation_mode": "adaptive" if adaptive else "balanced",
             "objective_mode": objective_mode, "physical_electrode_count": total_electrodes,
-            "infeasibility_certified": bool(exact_fallback and exact_fallback["infeasibility_certified"]),
+            "infeasibility_certified": certified,
             **({"exact_fallback": exact_fallback} if exact_fallback is not None else {}),
-            "search_stop": search_stop()}
+            "search_stop": ended.json()})
 
     def fedorov_ascent(current, state, patch, rng, *, active_positions=None, max_sweeps=8, phase="fedorov"):
         nonlocal proposal_count
@@ -1456,6 +1461,9 @@ def bounded_radius_search(domain, engine, combinations, seed, progress=lambda **
         "infeasibility_certified": False,
         "localization_optimized": False,
         **({"exact_fallback": exact_fallback} if exact_fallback is not None else {}),
-        "search_stop": search_stop(),
+        "search_stop": (ended := search_stop()).json(),
     }
-    return winner_snap, diagnostics
+    layout = BankLayout(np.asarray(winner_snap["candidate_bank_indices"], dtype=np.int64),
+                        np.asarray(winner_snap["region_indices"], dtype=np.int64),
+                        tuple(int(center) for center in winner_snap["centers"]))
+    return SearchOutcome(layout, winner_snap, winner_snap["sensitivity_tail"], ended, False, diagnostics)

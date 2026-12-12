@@ -358,7 +358,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         # The reported scores use the scenario head as truth; the matched scores stay in provenance.
         correlations = None if kernel is None else {'candidate': noise_models.spatial_correlation(projected, *kernel),
                                                     'reference': noise_models.spatial_correlation(reference_xyz, *kernel)}
-        relative, candidate, reference = mismatch_field_retention(h[:, :n], true_h[:, :n], hb[:, :n], true_hb[:, :n], weights, noise=correlations)
+        retention = mismatch_field_retention(h[:, :n], true_h[:, :n], hb[:, :n], true_hb[:, :n], weights, noise=correlations)
         true_engine = layout_engine(true_h[:, :n], projected, true_hb[:, :n], reference_xyz, weights)
         true_ref_loc = localize(hb, reference_xyz, true_hb)
         true_loc = true_ref_loc if exact_reference else localize(h, projected, true_h)
@@ -368,7 +368,8 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
                     'field': 'nominal LMMSE applied to scenario observations, scenario reference target; noise variance fixed in volts',
                     'sensitivity': 'scenario fields for candidate and reference',
                     'localization': 'nominal dictionary, scenario generation fields; noise covariance from the scenario head'}
-        nominal = summary({'field_relative': relative, 'field_absolute': candidate, 'reference_field_absolute': reference},
+        nominal = summary({'field_relative': retention.relative, 'field_absolute': retention.candidate,
+                           'reference_field_absolute': retention.reference},
                           true_engine.sensitivity_tail(np.arange(k), count=k), true_loc, true_ref_loc)
         qa = {**qa, 'conductivity_scenario': scenario_qa}
     trials = []

@@ -9,7 +9,17 @@ import pytest
 from scipy.sparse import csr_matrix
 from eeglayoutlab.core.geometry.radius_domain import JointSpacing, RadiusDomain
 from eeglayoutlab.core.search.local_radius import bounded_radius_search, select_radius_center_combinations
+from eeglayoutlab.core.types import SearchOutcome
 from eeglayoutlab.workflows.local_radius_compute import validate_request, request_rois
+
+
+
+def searched(*args, **options):
+    """The final snapshot and the diagnostics of a search: what the tests below read of its outcome
+    (``eeglayoutlab.core.types.SearchOutcome``; tests/test_internal_types.py reads its other members)."""
+    outcome = bounded_radius_search(*args, **options)
+    assert isinstance(outcome, SearchOutcome)
+    return outcome.winner, outcome.diagnostics
 
 
 @pytest.mark.parametrize("value", [
@@ -180,7 +190,7 @@ def test_bank_count_screen_preserves_no_layout_without_false_global_proof():
     domain = RadiusDomain(vertices, graph, np.arange(8), np.ones(8), {"a": np.ones(8, bool)},
         {"a": [0]}, ["a"], .02)
     # No scoring engine is needed: the finite disk has fewer than64 candidates.
-    winner, diagnostics = bounded_radius_search(domain, None, ((0,),), 1)
+    winner, diagnostics = searched(domain, None, ((0,),), 1)
     assert winner is None
     assert diagnostics["attempts"][0]["status"] == "insufficient_bank_candidates"
     assert diagnostics["attempts"][0]["required_region_counts"] == [64]
@@ -233,7 +243,7 @@ def test_convergent_fedorov_and_center_shift_with_out_of_disk_repair():
     domain, engine, idx_grid = _grid_patch_fixture()
     # Start solely from outer low-SNR centers (ix=3 and ix=22) so center shifts with out-of-disk repair are exercised.
     start_combos = ((int(idx_grid[3, 4]), int(idx_grid[22, 4])),)
-    winner, diag = bounded_radius_search(domain, engine, start_combos, seed=202611)
+    winner, diag = searched(domain, engine, start_combos, seed=202611)
     assert winner is not None
     checked = domain.validate(winner)
     assert checked["actual_region_counts"] == [32, 32]
@@ -246,7 +256,7 @@ def test_convergent_fedorov_and_center_shift_with_out_of_disk_repair():
     assert any(m.get("kind") == "center_shift_with_repair" for m in diag["trace"])
     assert diag["one_opt_converged"]
     # Verify deterministic bitwise reproducibility for the same seed.
-    winner2, diag2 = bounded_radius_search(domain, engine, start_combos, seed=202611)
+    winner2, diag2 = searched(domain, engine, start_combos, seed=202611)
     assert winner2["candidate_bank_indices"] == winner["candidate_bank_indices"]
     assert winner2["centers"] == winner["centers"]
     assert winner2["objective"] == winner["objective"]
@@ -283,9 +293,9 @@ def test_allocation_mode_request_validation_and_seed_sharing():
 def test_composite_objective_mode_optimizes_field_and_subspace_information():
     domain, engine, idx_grid = _grid_patch_fixture()
     start_combos = ((int(idx_grid[5, 4]), int(idx_grid[20, 4])),)
-    win_min, diag_min = bounded_radius_search(
+    win_min, diag_min = searched(
         domain, engine, start_combos, seed=202612, adaptive_allocation=True, objective_mode="min")
-    win_comp, diag_comp = bounded_radius_search(
+    win_comp, diag_comp = searched(
         domain, engine, start_combos, seed=202612, adaptive_allocation=True, objective_mode="composite")
     assert win_min is not None and win_comp is not None
     assert diag_min["objective_mode"] == "min"
@@ -305,7 +315,7 @@ def test_field_objective_uses_reconstruction_for_moves_but_reports_amplitude(mon
     monkeypatch.setattr(engine, "tail_dual_certificate", uses_tail_to_rank_candidates)
     monkeypatch.setattr(engine, "best_pruned_exchange", uses_tail_to_rank_candidates)
     monkeypatch.setattr(engine, "best_pruned_addition", uses_tail_to_rank_candidates)
-    winner, diagnostics = bounded_radius_search(domain, engine, start_combos, seed=202612,
+    winner, diagnostics = searched(domain, engine, start_combos, seed=202612,
                                                 total_electrodes=count, adaptive_allocation=adaptive,
                                                 objective_mode="field")
     assert diagnostics["objective_mode"] == "field" and not diagnostics["dictionary_margin_proxy"]["enabled"]
@@ -352,11 +362,11 @@ def test_adaptive_quota_unlocks_asymmetric_apertures_and_improves_objective():
         ["tiny", "wide"], .045,
     )
     combo = ((int(idx_grid[1, 1]), int(idx_grid[18, 5])),)
-    bal_none, bal_diag = bounded_radius_search(tight_domain, engine, combo, seed=42, adaptive_allocation=False)
+    bal_none, bal_diag = searched(tight_domain, engine, combo, seed=42, adaptive_allocation=False)
     assert bal_none is None
     assert bal_diag["attempts"][0]["status"] == "insufficient_bank_candidates"
 
-    adap_win, adap_diag = bounded_radius_search(tight_domain, engine, combo, seed=42, adaptive_allocation=True)
+    adap_win, adap_diag = searched(tight_domain, engine, combo, seed=42, adaptive_allocation=True)
     assert adap_win is not None
     geom = tight_domain.validate(adap_win, adaptive_allocation=True)
     assert sum(geom["actual_region_counts"]) == 64
@@ -383,8 +393,8 @@ def test_adaptive_quota_unlocks_asymmetric_apertures_and_improves_objective():
         ["left", "right"], .045,
     )
     pair = ((int(idx_grid[4, 4]), int(idx_grid[18, 4])),)
-    w_bal, _ = bounded_radius_search(asym_domain, asym_engine, pair, seed=77, adaptive_allocation=False)
-    w_adap, d_adap = bounded_radius_search(asym_domain, asym_engine, pair, seed=77, adaptive_allocation=True)
+    w_bal, _ = searched(asym_domain, asym_engine, pair, seed=77, adaptive_allocation=False)
+    w_adap, d_adap = searched(asym_domain, asym_engine, pair, seed=77, adaptive_allocation=True)
     assert w_bal["geometry"]["actual_region_counts"] == [32, 32]
     assert w_adap["geometry"]["actual_region_counts"][1] > 32
     assert w_adap["geometry"]["actual_region_counts"][0] >= 4
@@ -411,14 +421,14 @@ def test_variable_electrode_count_request_and_bounded_search():
 
     domain, engine, idx_grid = _grid_patch_fixture()
     start_combos = ((int(idx_grid[3, 4]), int(idx_grid[22, 4])),)
-    win8_bal, diag8_bal = bounded_radius_search(
+    win8_bal, diag8_bal = searched(
         domain, engine, start_combos, seed=202615, adaptive_allocation=False,
         objective_mode="composite", total_electrodes=8)
     assert win8_bal is not None
     assert diag8_bal["physical_electrode_count"] == 8
     assert domain.validate(win8_bal, total_electrodes=8)["actual_region_counts"] == [4, 4]
 
-    win16_adap, diag16_adap = bounded_radius_search(
+    win16_adap, diag16_adap = searched(
         domain, engine, start_combos, seed=202615, adaptive_allocation=True,
         objective_mode="composite", total_electrodes=16)
     assert win16_adap is not None
@@ -443,7 +453,7 @@ def test_stage1_stage3_nonlocal_margin_proxy_screening_and_reranking():
         (int(idx_grid[5, 4]), int(idx_grid[20, 4])),
         (int(idx_grid[7, 4]), int(idx_grid[18, 4])),
     )
-    win, diag = bounded_radius_search(
+    win, diag = searched(
         domain, engine, combos, seed=202620, adaptive_allocation=True,
         objective_mode="composite", total_electrodes=24, enable_localization_proxy=True,
     )
@@ -499,7 +509,7 @@ def _untimed(diagnostics):
 
 def _grid_search(**options):
     domain, engine, idx_grid = _grid_patch_fixture()
-    return bounded_radius_search(domain, engine, ((int(idx_grid[3, 4]), int(idx_grid[22, 4])),), seed=202611, **options)
+    return searched(domain, engine, ((int(idx_grid[3, 4]), int(idx_grid[22, 4])),), seed=202611, **options)
 
 
 def test_the_work_units_are_the_three_counters_with_their_weights():
@@ -547,7 +557,7 @@ def test_the_wall_clock_only_flags_a_search_it_stops():
 def test_a_search_without_a_start_reports_its_stop():
     vertices, graph = chain(8)
     domain = RadiusDomain(vertices, graph, np.arange(8), np.ones(8), {"a": np.ones(8, bool)}, {"a": [0]}, ["a"], .02)
-    _, diagnostics = bounded_radius_search(domain, None, ((0,),), 1, work_budget=5)
+    _, diagnostics = searched(domain, None, ((0,),), 1, work_budget=5)
     assert list(diagnostics)[-1] == "search_stop"
     assert diagnostics["search_stop"] == {"work_units": 0, "work_budget_units": 5, "budget_reached": False,
                                           "deadline_reached": False}
@@ -736,7 +746,7 @@ def _fallback_search(monkeypatch, clock=None, **options):
         monkeypatch.setattr(lrc, "time", clock)
         options.setdefault("deadline_monotonic", 1.0)
     domain, engine, idx_grid = _grid_patch_fixture()
-    return lrc, domain, bounded_radius_search(domain, engine, ((int(idx_grid[3, 4]), int(idx_grid[22, 4])),),
+    return lrc, domain, searched(domain, engine, ((int(idx_grid[3, 4]), int(idx_grid[22, 4])),),
                                               seed=202611, **options)
 
 
@@ -857,7 +867,7 @@ def test_a_fallback_that_proves_every_centre_tuple_empty_certifies_only_an_exhau
     # Eight collinear points 5 mm apart in one region: no eight of them are 12 mm apart.
     domain = _chain_domain(8, {"a": np.ones(8, bool)}, {"a": [0, 3]}, ["a"], .05)
     for exhaustive in (True, False):
-        winner, diagnostics = bounded_radius_search(domain, None, ((0,), (3,)), 1, total_electrodes=8, spacing_m=.012,
+        winner, diagnostics = searched(domain, None, ((0,), (3,)), 1, total_electrodes=8, spacing_m=.012,
                                                     center_tuples_exhaustive=exhaustive)
         assert winner is None
         summary = diagnostics["exact_fallback"]
@@ -886,7 +896,7 @@ def test_shared_search_starts_and_keeps_head_specific_spacing(adaptive, force_ex
     if force_exact:
         _no_bounded_construction(monkeypatch)
 
-    winner, diagnostics = bounded_radius_search(
+    winner, diagnostics = searched(
         domain, engine, ((int(points[3, 4]), int(points[22, 4])),), seed=421, objective_mode="field",
         adaptive_allocation=adaptive, total_electrodes=12, spacing_m=spacing, work_budget=20_000)
     assert ("exact_fallback" in diagnostics) is force_exact
@@ -906,7 +916,7 @@ def test_shared_exact_fallback_cannot_certify_pairs_on_the_template_alone(monkey
     xyz = domain.vertices
     domain.joint_spacing = JointSpacing([xyz, xyz * .8], .00425)
     assert len(domain.joint_spacing.eligible(np.arange(8), [0])) == 6
-    winner, diagnostics = bounded_radius_search(
+    winner, diagnostics = searched(
         domain, None, ((0,),), 1, total_electrodes=8, spacing_m=.00425, center_tuples_exhaustive=True)
     assert winner is None and diagnostics["infeasibility_certified"]
     assert diagnostics["exact_fallback"]["proven_empty"] == 1
@@ -917,7 +927,7 @@ def test_identical_rois_with_unequal_quotas_are_never_certified(monkeypatch):
     # Three regions of one ROI and four points: quotas 2, 1, 1, so the ascending centre tuple is not every ordering.
     n = 30
     domain = _chain_domain(n, {"a": np.ones(n, bool)}, {"a": [0, 10, 20]}, ["a", "a", "a"], .01)
-    winner, diagnostics = bounded_radius_search(domain, None, ((0, 10, 20),), 1, total_electrodes=4, spacing_m=.04,
+    winner, diagnostics = searched(domain, None, ((0, 10, 20),), 1, total_electrodes=4, spacing_m=.04,
                                                 center_tuples_exhaustive=True)
     assert winner is None
     summary = diagnostics["exact_fallback"]
@@ -957,7 +967,7 @@ def _chain_proof(monkeypatch, clock=None, n=20, spacing_m=.015):
     if clock is not None:
         monkeypatch.setattr(lrc, "time", clock)
     domain = _chain_domain(n, {"a": np.ones(n, bool)}, {"a": [0]}, ["a"], .5)
-    return bounded_radius_search(domain, None, ((0,),), 1, total_electrodes=8, spacing_m=spacing_m,
+    return searched(domain, None, ((0,),), 1, total_electrodes=8, spacing_m=spacing_m,
                                  deadline_monotonic=30.0 if clock is not None else None, center_tuples_exhaustive=True)
 
 

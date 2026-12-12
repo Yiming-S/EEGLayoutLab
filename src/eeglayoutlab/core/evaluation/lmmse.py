@@ -13,6 +13,7 @@ import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
 from ..metrics.metrics import helmert_contrast
+from ..types import FieldRetention
 
 __all__ = ['fixed_estimator_retention', 'fixed_estimator_baseline', 'mismatch_field_retention']
 
@@ -83,7 +84,7 @@ def mismatch_field_retention(nominal, true, nominal_reference, true_reference, w
     SNR may differ. The candidate has K rows (8 <= K <= 64) and observes its
     K-1 reference-free contrasts; the target is always the 64-row reference.
     ``noise`` optionally holds unit-diagonal correlations ``{'candidate'}``
-    (K x K) and ``{'reference'}`` (64 x 64). Returns (relative, candidate,
+    (K x K) and ``{'reference'}`` (64 x 64). Returns a ``FieldRetention``: (relative, candidate,
     reference) explained energies; the reference layout is evaluated under the
     same mismatch. With ``true == nominal`` this is the matched LMMSE explained
     energy, i.e. LayoutSearchMetrics' field retention with ``count=K``.
@@ -104,4 +105,4 @@ def mismatch_field_retention(nominal, true, nominal_reference, true_reference, w
     candidate = _explained(_lmmse_transform(a, n_candidate, target, w, variance), b, n_candidate, true_target, w, variance)
     reference = _explained(_lmmse_transform(target, n_reference, target, w, variance), true_target, n_reference, true_target, w,
                            variance)
-    return candidate / reference, candidate, reference
+    return FieldRetention(candidate / reference, candidate, reference)

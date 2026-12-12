@@ -94,7 +94,7 @@ def test_the_domain_is_geometry_only_and_the_search_does_not_import_the_workflow
     search = _top_level_imports(SRC / "eeglayoutlab/core/search/local_radius.py")
     assert search == {"__future__", "itertools", "math", "time", "numpy", ".area_budget_study",
                       "..geometry.radius_domain", "..metrics.layout_search_metrics", "..geometry.multiregion_geometry",
-                      ".multiregion_search", "..metrics.scoring"}
+                      ".multiregion_search", "..metrics.scoring", "..types"}
     # The request rules search nothing and import nothing of the search; of the domain, the one constant they use.
     rules = _top_level_imports(SRC / "eeglayoutlab/workflows/local_radius_compute.py")
     assert rules == {"__future__", "hashlib", "json", "math", "numpy", "..core.geometry.radius_domain",

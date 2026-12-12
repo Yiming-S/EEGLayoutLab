@@ -173,18 +173,17 @@ class LocalRadiusComputer:
             domain=domain, signal_power=engine.diagonal_signal_power(),
             adaptive_allocation=adaptive, total_electrodes=total_electrodes,
             engine=engine, use_margin_proxy=use_margin_shortlist, spacing_m=spacing_m)
-        winner, diagnostics = bounded_radius_search(
+        outcome = bounded_radius_search(
             domain, engine, combinations, seed, progress,
             deadline_monotonic=deadline, work_budget=int(SEARCH_BUDGET["work_budget_units"]), adaptive_allocation=adaptive,
             objective_mode=objective_mode, total_electrodes=total_electrodes,
             enable_localization_proxy=enable_localization_proxy, spacing_m=spacing_m,
             center_tuples_exhaustive=bool(center_selection.get("finite_center_tuples_exhausted")))
-        if diagnostics.get("infeasibility_certified"):
+        winner, diagnostics = outcome.winner, outcome.diagnostics
+        if outcome.infeasibility_certified:
             # The fallback searched every admissible centre tuple to the end: no layout exists on the candidate grid.
             center_selection.update(point_packings_exhausted=True, infeasibility_certified=True)
-        stop = diagnostics.get("search_stop")
-        if isinstance(stop, dict):
-            stop["time_limit_seconds"] = limit  # a run member, like elapsed_seconds
+        diagnostics["search_stop"] = outcome.stop.json(time_limit_seconds=limit)  # a run member, like elapsed_seconds
         obj_desc = {
             "min": "min(field_relative20,sensitivity_tail)",
             "composite": "0.55*min(field_relative20,sensitivity_tail)+0.30*field_relative20+0.15*information_relative20",
@@ -210,18 +209,19 @@ class LocalRadiusComputer:
             provenance.update(data_prior=prior_model.describe(prior), search_seed_excludes_data_prior=True,
                               source_prior="data_prior region gains on the frozen 4096 cortical area quadrature",
                               input_sha256={data_prior.ATLAS_PATH: sha256_file(self.root / data_prior.ATLAS_PATH)})
-        result = {"status": "no_layout" if winner is None else "completed", "request": request,
+        result = {"status": "no_layout" if outcome.layout is None else "completed", "request": request,
             "layout": None, "metrics": None, "geometry": None, "provenance": provenance,
             "diagnostics": {**diagnostics, "center_combinations": [list(c) for c in combinations],
                 "center_selection": center_selection}}
-        if winner is None:
+        if outcome.layout is None:
             stop_last(result["diagnostics"])
             message = (f"已穷举全部候选中心组合与点位：在当前候选网格和{spacing_mm}mm间距下，不存在满足严格区域约束的{total_electrodes}点布局；该证明仅限候选网格。"
-                       if diagnostics.get("infeasibility_certified") else
+                       if outcome.infeasibility_certified else
                        f"在当前候选网格、{spacing_mm}mm间距和有限搜索预算内，未构造出满足严格区域约束的{total_electrodes}点布局；这不是数学不可行证明。")
             result.update(message=message, elapsed_seconds=time.perf_counter() - started)
             return result
-        selected = np.asarray(winner["candidate_bank_indices"], int)
+        layout = outcome.layout
+        selected = layout.rows
         layout_id = hashlib.sha256(self.bank_ids[selected].astype("<i8").tobytes()).hexdigest()[:24]
         geometry = domain.validate(winner, spacing_m=spacing_m, adaptive_allocation=adaptive, total_electrodes=total_electrodes)
         progress(stage="metrics", message="冻结点位，评价重建、敏感度及源定位", progress=.84)
@@ -235,13 +235,14 @@ class LocalRadiusComputer:
         loc = self._localize(self.hc[selected], "local_radius_" + layout_id, model, self.candidate_xyz_mm[selected], prior, noise_seed)
         reference_utility = baseline.report["source_lower10_utility_dmax50mm"]
         relative_loc = loc.report["source_lower10_utility_dmax50mm"] / reference_utility if reference_utility > 1e-12 else None
-        values = [condition["field_retention_unclipped"], winner["sensitivity_tail"], relative_loc]
+        values = [condition["field_retention_unclipped"], outcome.sensitivity_tail, relative_loc]
+        centers = list(layout.centers)
         result.update(layout={"id": layout_id, "xyzMm": self.candidate_xyz_mm[selected].tolist(),
-                "regionIndices": winner["region_indices"], "referenceXyzMm": self.reference_xyz_mm.tolist(),
-                "regionPatchVertexIndices": [p.tolist() for p in domain.patches(winner["centers"])["patches"]],
+                "regionIndices": layout.regions.tolist(), "referenceXyzMm": self.reference_xyz_mm.tolist(),
+                "regionPatchVertexIndices": [p.tolist() for p in domain.patches(centers)["patches"]],
                 "regionAreasCm2": geometry["region_areas_cm2"],
                 "candidateBankIndices": selected.tolist(), "electrodeVertexIndices": self.bank_ids[selected].tolist(),
-                "centerVertexIndices": winner["centers"], "centerXyzMm": (self.vertices[winner["centers"]] * 1000).tolist()},
+                "centerVertexIndices": centers, "centerXyzMm": (self.vertices[centers] * 1000).tolist()},
             metrics={"field_relative": values[0], "field_absolute": condition["candidate_field_explained_energy"],
                 "reference_field_absolute": condition["reference_field_explained_energy"], "sensitivity_tail": values[1],
                 "localization_relative": relative_loc, "conditional_global": min(values) if all(v is not None and np.isfinite(v) for v in values) else None,

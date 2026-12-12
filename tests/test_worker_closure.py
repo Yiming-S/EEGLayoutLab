@@ -203,7 +203,12 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
     science = {_module(path) for part in SCIENCE[1:] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
     assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 31
     assert sorted(science - union) == sorted(NO_WORKER_RUNS)
-    assert len(science) == 88 and len(union) == 74
+    assert len(science) == 89 and len(union) == 75
+    # The types of the core (slice 8) are in the closure of every worker that runs a search or an evaluation.
+    holders = {worker for worker, modules in closure.recorded(SRC)['workers'].items()
+               if 'eeglayoutlab.core.types' in modules}
+    assert holders == {'design_evaluation', 'electrode_editor', 'personal_head_evaluation', 'run_head_radius_compute',
+                       'run_local_radius_compute', 'run_shared_radius_compute'}
 
 
 def _named(path: Path, module: str) -> set[str]:

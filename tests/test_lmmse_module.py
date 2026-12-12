@@ -58,11 +58,11 @@ def test_importing_the_module_sets_no_thread_limit_and_loads_no_workflow_or_serv
     seen = json.loads(done.stdout)
     assert seen["threads"] == [None] * len(THREAD_VARIABLES)
     assert seen["bytecode"] is False
-    # Since phase 4, slice 6 the kernels are in the science core: the packages above them and the one module they
-    # import, nothing of ``compact_eeg``, no workflow and no module of the service.
+    # Since phase 4, slice 6 the kernels are in the science core: the packages above them and the two modules they
+    # import (the contrast, and since slice 8 the types of the core), no workflow and no module of the service.
     assert seen["loaded"] == ["eeglayoutlab", "eeglayoutlab.core", "eeglayoutlab.core.evaluation",
                               "eeglayoutlab.core.evaluation.lmmse", "eeglayoutlab.core.metrics",
-                              "eeglayoutlab.core.metrics.metrics"]
+                              "eeglayoutlab.core.metrics.metrics", "eeglayoutlab.core.types"]
 
 
 @pytest.mark.parametrize("k", [8, 33, 64])

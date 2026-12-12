@@ -60,9 +60,9 @@ def _search(spacing_m=None, *, total, adaptive):
     domain, engine, idx = _grid_patch_fixture()
     start = ((int(idx[3, 4]), int(idx[22, 4])),)
     extra = {} if spacing_m is None else {"spacing_m": spacing_m}
-    winner, diagnostics = bounded_radius_search(domain, engine, start, seed=202615, adaptive_allocation=adaptive,
-                                                objective_mode="composite", total_electrodes=total, **extra)
-    return domain, winner, diagnostics
+    outcome = bounded_radius_search(domain, engine, start, seed=202615, adaptive_allocation=adaptive,
+                                    objective_mode="composite", total_electrodes=total, **extra)
+    return domain, outcome.winner, outcome.diagnostics
 
 
 def _text(value):
