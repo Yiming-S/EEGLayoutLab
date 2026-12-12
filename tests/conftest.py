@@ -107,6 +107,14 @@ def node_identity_rules():
         yield
 
 
+@pytest.fixture(autouse=True)
+def _no_installed_data_packages(tmp_path_factory, monkeypatch):
+    """Every test starts with an empty package store: the service takes a data package its root does not hold
+    from the store (phase 4, slice 9), and the store of the machine the tests run on is none of their business. A
+    test that needs installed packages sets ``EEGLAYOUTLAB_DATA_DIR`` or passes a store itself."""
+    monkeypatch.setenv("EEGLAYOUTLAB_DATA_DIR", str(tmp_path_factory.getbasetemp() / "no-data-packages"))
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _node_host_recordings(tmp_path_factory):
     """Every run of the Node host that a test starts is answered from its recording: the host left the repository

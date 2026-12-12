@@ -121,6 +121,7 @@ def test_quickstart_installs_composes_and_reuses_store_across_environments(tmp_p
     served_calls: list[argparse.Namespace] = []
     monkeypatch.setattr(cli_main, 'serve', lambda ns: served_calls.append(ns) or 0)
     monkeypatch.setenv('HOME', str(fake_home))
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(tmp_path / 'unused'))  # quickstart sets it; restored after
     monkeypatch.chdir(fake_home)
 
     rc = cli_main.main([
@@ -133,8 +134,11 @@ def test_quickstart_installs_composes_and_reuses_store_across_environments(tmp_p
     assert rc == 0
     assert len(served_calls) == 1
     assert served_calls[0].workspace == str(fake_home / 'eeglayoutlab-workspace')
+    # The packages are installed and read where they are: nothing is placed in the root (phase 4, slice 9).
+    assert os.environ['EEGLAYOUTLAB_DATA_DIR'] == str(data_store)
     readiness = quickstart_cli.inspect_data_readiness(str(env1))
     assert readiness.base_ready and readiness.base_present == 3 and readiness.table_ready
+    assert not (env1 / 'results').exists() and (data_store / 'packages/base').is_dir()
 
     capsys.readouterr()
     rc2 = cli_main.main([
@@ -182,7 +186,7 @@ def test_quickstart_in_source_checkout_proceeds_with_verified_base_before_zenodo
     )
     out = capsys.readouterr().out
     assert rc == 0 and 'Model data ready (base).' in out
-    assert '.venv/bin/eeglayoutlab data install scalp-node-table --from "/path/to/model-mirror" --compose' in out
+    assert '.venv/bin/eeglayoutlab data install scalp-node-table --from "/path/to/model-mirror"' in out
 
 
 @needs_non_root
@@ -236,8 +240,8 @@ def test_install_hints_require_a_mirror_for_unpublished_dependencies(tmp_path: P
     capsys.readouterr()
     assert cli_main.main(['doctor', '--root', str(root), '--static', str(static)]) == 1
     out = capsys.readouterr().out
-    assert '.venv/bin/eeglayoutlab data install base --from "/path/to/model-mirror" --compose' in out
-    assert '.venv/bin/eeglayoutlab data install scalp-node-table --from "/path/to/model-mirror" --compose' in out
+    assert '.venv/bin/eeglayoutlab data install base --from "/path/to/model-mirror"' in out
+    assert '.venv/bin/eeglayoutlab data install scalp-node-table --from "/path/to/model-mirror"' in out
 
     index_file = root / 'data/packages.json'
     index = jsjson.parse(index_file.read_text(encoding='utf-8'))
@@ -250,7 +254,7 @@ def test_install_hints_require_a_mirror_for_unpublished_dependencies(tmp_path: P
     index_file.write_text(jsjson.stringify(index), encoding='utf-8')
     monkeypatch.setattr(quickstart_cli, 'installed_form', lambda _root: True)
     assert quickstart_cli.model_data_install_hint(str(root), 'scalp-node-table') == (
-        'Run this command.\neeglayoutlab data install scalp-node-table --compose'
+        'Run this command.\neeglayoutlab data install scalp-node-table'
     )
 
 

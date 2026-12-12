@@ -605,6 +605,10 @@ def test_a_prior_fit_has_the_thread_variables_at_one_from_where_the_evaluation_m
     for name, text in (('__init__.py', ''), ('workflows/__init__.py', ''), ('workflows/data_prior.py', FIT_STAND_IN)):
         (root / 'src/eeglayoutlab' / name).parent.mkdir(parents=True, exist_ok=True)
         (root / 'src/eeglayoutlab' / name).write_text(text, encoding='utf-8')
+    # The worker asks where its data packages are (slice 9): the real module, the standard library's alone.
+    (root / 'src/eeglayoutlab/adapters').mkdir()
+    (root / 'src/eeglayoutlab/adapters/__init__.py').write_text('', encoding='utf-8')
+    (root / 'src/eeglayoutlab/adapters/data_files.py').write_bytes((ROOT / 'src/eeglayoutlab/adapters/data_files.py').read_bytes())
     summary = tmp_path / 'one.summary.json'
     summary.write_text('{"label": "one"}', encoding='utf-8')
     started = {'OMP_NUM_THREADS': '4', 'OPENBLAS_NUM_THREADS': '4', 'MKL_NUM_THREADS': '4', 'VECLIB_MAXIMUM_THREADS': '4'}

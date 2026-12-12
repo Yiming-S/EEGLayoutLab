@@ -683,9 +683,14 @@ class Library:
                     self._offline(dataset, nodepath.join(self.root, OFFLINE_RADIUS), radius_records)
                 else:
                     pointer_path = HISTORICAL_AREA_POINTER if dataset == 'historical_area' else STRICT_AREA_POINTER
-                    pointer = jsjson.parse(nodefs.decode(read_file(nodepath.join(self.root, pointer_path))))
-                    file = realpath(nodepath.resolve(self.root, _path_argument(_member(pointer, 'report'), 1)))
-                    if (not file.startswith(nodepath.join(self.root, 'results/v2/campaigns') + '/')
+                    # The pointer and the report it names are files of the base package: under the root, or in
+                    # the package's installed directory.
+                    from . import data_packages
+                    where = data_packages.locations(self.root)
+                    pointer = jsjson.parse(nodefs.decode(read_file(where.path(pointer_path))))
+                    report = _path_argument(_member(pointer, 'report'), 1)
+                    file = realpath(nodepath.resolve(where.base_of(report), report))
+                    if (not file.startswith(nodepath.join(where.base_of(report), 'results/v2/campaigns') + '/')
                             or not _SHA256.fullmatch(_js_string(_member(pointer, 'sha256')))):
                         raise LibraryError('报告路径或身份无效')
                     historical = dataset == 'historical_area'

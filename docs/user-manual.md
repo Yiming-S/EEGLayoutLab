@@ -284,7 +284,7 @@ This page gives you two tools:
 2. Choose a protocol:
    - **`noise_seeds`**: Repeat across multiple noise seeds to measure localization spread.
    - **`grid_displacements`**: Shift electrodes tangentially to simulate putting a cap on slightly crooked.
-   - **`heads`**: Evaluate across up to 11 packaged heads (`ernie_xh` + 10 `ixi*`; install with `eeglayoutlab data install --examples --from /path/to/model-mirror --compose`) plus ready personal MRI heads.
+   - **`heads`**: Evaluate across up to 11 packaged heads (`ernie_xh` + 10 `ixi*`; install with `eeglayoutlab data install --examples --from /path/to/model-mirror`) plus ready personal MRI heads.
 3. Click **Save draft** → **Start study**. Finished cases archive snapshots under `<workspace>/studies/<id>/snapshots/`; if you stop the service mid-run, click **Resume study** next time.
 4. Inspect per-case status and Type-7 quantiles (**Median**, **P10**, **P90**).
 
@@ -382,7 +382,7 @@ Every scientific workflow runs headlessly without Node.js or a browser (see [Com
 | `doctor` | Check installation, cache & workspace health (`--workspace`, `--json`, `--smoke`) | `eeglayoutlab doctor --smoke` |
 | `serve` | Launch local web service (`--no-browser`, `--cache-only`) | `eeglayoutlab serve ~/my-workspace --no-browser` |
 | `workspace` | Copy legacy Node-host projects, studies & signal receipts into a workspace | `eeglayoutlab workspace import-legacy ~/my-workspace --dry-run` |
-| `data` | Manage model data packages (`list`, `install`, `verify`, `compose`, `remove`, `build`) | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror --compose` |
+| `data` | Manage model data packages (`list`, `install`, `verify`, `compose`, `remove`, `build`) | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror` |
 | `design` | Convert 10-05, BIDS, `.elc`, `.sfp`, CSV, or a search run (8–63, or 64 balanced) into `DESIGN.json` | `eeglayoutlab design cap64.elc --regions 4 --out cap64.json` |
 | `export` | Export `DESIGN.json` or any `8–64` search `.result.json` to `bids`, `mni`, `mne`, `eeglab`, or `svg` | `eeglayoutlab export search.result.json --format svg --out-dir figs/` |
 | `search` | Run regional radius search from JSON request(s) or inline flags | `eeglayoutlab search --regions 2 --radius 30 --mode preset --masks AL,AR --electrodes 24 --out-dir runs/` |

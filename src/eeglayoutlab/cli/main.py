@@ -287,8 +287,9 @@ def _run(workspace: Workspace, root: str, static: str, port: int, browser: bool,
             bound = sock.getsockname()[1]
             # What is missing from the installation is said before the runtime file announces this instance: a
             # stop from then on (also while starting, which returns without printing) cannot lose it.
-            if not cache_only and (pathlib.Path(root) / 'data/packages.json').is_file() and not (
-                    pathlib.Path(root) / 'results/v2/current_multiregion_bank.json').is_file():
+            from ..jobs import data_packages
+            if not cache_only and (pathlib.Path(root) / 'data/packages.json').is_file() and not os.path.isfile(
+                    data_packages.path(root, 'results/v2/current_multiregion_bank.json')):
                 print('Base model data is required before running calculations.', flush=True)
                 print(model_data_install_hint(root, 'base'), flush=True)
             if export_root(static) is None:

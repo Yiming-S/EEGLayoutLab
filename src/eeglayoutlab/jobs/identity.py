@@ -245,7 +245,9 @@ class DataRules:
             if name is None:
                 continue
             if name not in packages:
-                package = data_packages.from_root(rows.where.get(name, root), name)
+                # A personal head is read from its folder; any other package where it is (the root or the store).
+                package = (data_packages.from_root(rows.where[name], name) if name in rows.where
+                           else data_packages.locations(root).identify(name))
                 if package is None:  # the nominal table's pointer was there when its rows were read
                     raise data_packages.DataPackageError(data_packages.NOT_THERE.format(name), name)
                 packages[name], data[name] = package.digests(), package.content_sha256
@@ -265,7 +267,7 @@ class DataRules:
         from . import data_packages  # here: data_packages imports this module
 
         pointer, admission = _read_json(root, _BANK_POINTER), _read_json(root, _ADMISSION_POINTER)
-        package = data_packages.from_root(root, catalog.BASE)
+        package = data_packages.locations(root).identify(catalog.BASE)
         files = package.digests()
         for path in (_BANK_POINTER, _member(pointer, 'path'), _member(pointer, 'candidates'),
                      _member(pointer, 'report'), _ADMISSION_POINTER, _member(admission, 'path')):
@@ -281,7 +283,8 @@ class DataRules:
         from ..data import catalog
         from . import data_packages  # here: data_packages imports this module
 
-        return data_packages.from_root(inputs.root, catalog.BASE).digests().get(path) if isinstance(path, str) else None
+        package = data_packages.locations(inputs.root).identify(catalog.BASE)
+        return package.digests().get(path) if isinstance(path, str) else None
 
 
 DATA_RULES = DataRules()
@@ -453,7 +456,9 @@ def _path(value: Any) -> Any:
 def _read_json(root: str, relative: Any) -> Any:
     """``JSON.parse(await readFile(join(root, relative), 'utf8'))``: text that is not JSON raises
     ``jsjson.JSONSyntaxError`` where Node throws a ``SyntaxError``."""
-    return jsjson.parse(nodefs.decode(nodefs.read_file(nodepath.join(root, _path(relative)))))
+    from . import data_packages  # here: data_packages imports this module
+
+    return jsjson.parse(nodefs.decode(nodefs.read_file(data_packages.path(root, _path(relative)))))
 
 
 def request_key(request: Any, identity: Any) -> str:

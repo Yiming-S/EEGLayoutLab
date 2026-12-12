@@ -79,6 +79,7 @@ from .head_search import (REFUSAL_CODES, SHARED_SCHEMA, SHARED_WORKER_SCRIPT, he
 from . import identity as identity_rules
 from .identity import (UNDEFINED, IdentityError, _js_string,
                        _member, _same, js_truthy, request_key)
+from . import data_packages
 from .integrity import ADMISSION_POINTER, BANK_POINTER, InputIntegrity
 from .kinds import DEADLINE_MESSAGE, deadline_flagged
 from .personal_heads import is_personal, private_text
@@ -607,7 +608,7 @@ class RadiusJobs(RadiusCache):
     def health(self) -> dict:
         """``health()``: the service part of the four health routes."""
         available = (os.path.exists(nodepath.join(self.root, WORKER_SCRIPT))
-                     and os.path.exists(nodepath.join(self.root, BANK_POINTER)))
+                     and os.path.exists(data_packages.path(self.root, BANK_POINTER)))
         return {'available': available, 'local_only': True if self.local_only is None else self.local_only,
                 'token': self.token, 'max_concurrent_jobs': 1, 'threads': RADIUS_THREADS,
                 'timeout_seconds': self.timeout_ms / 1000, 'supported_masks': list(MASK_CODES),
@@ -1016,7 +1017,7 @@ class RadiusJobs(RadiusCache):
         which never matches."""
         def digest(path: str) -> Optional[str]:
             try:
-                return _sha256(read_file(nodepath.join(self.root, path)))
+                return _sha256(read_file(data_packages.path(self.root, path)))
             except OSError as error:
                 if getattr(error, 'code', None) == 'ENOENT' or error.errno == errno.ENOENT:
                     return None

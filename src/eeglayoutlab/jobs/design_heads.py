@@ -73,19 +73,26 @@ def heads(root: str, inputs: Optional[InputIntegrity] = None) -> list[dict]:
         if error_code(error) != 'ENOENT':
             raise
         entries = []
-    real_root = inputs.root
+    # The heads the root holds, and the installed head packages it does not hold (phase 4, slice 9), each read in
+    # the directory that holds it: the root, or the package's installed directory.
+    from . import data_packages
+    where = data_packages.locations(root)
+    listed = {head_id for head_id, _ in entries}
+    entries = [*entries, *((head_id, True) for head_id in where.heads() if head_id not in listed)]
     found = []
     for head_id, is_directory in sorted(entries, key=lambda entry: _units(entry[0])):
         head = f'{HEADS_DIRECTORY}/{head_id}'
         if not is_directory or len(_units(head_id)) // 2 > _HEAD_ID_LIMIT or not _HEAD_ID.fullmatch(head_id):
             continue
         try:
+            base = where.directory(f'head-{head_id}')
+            real_root = inputs.root if base == root else realpath(base)
             if not realpath(nodepath.resolve(real_root, head)).startswith(real_root + '/'):
                 continue
             for name in HEAD_PACKAGE_FILES:
                 _contained_file(real_root, f'{head}/{name}')
-            manifest = _read_json(nodepath.join(root, head, 'package.json'))
-            table = _read_json(nodepath.join(root, head, 'table.json'))
+            manifest = _read_json(nodepath.join(base, head, 'package.json'))
+            table = _read_json(nodepath.join(base, head, 'table.json'))
             manifest_path = _member(table, 'manifest_path')
             directory = nodepath.dirname(_path(manifest_path))
             for path in (nodepath.join(directory, 'index.npz'), nodepath.join(directory, 'rows.npy')):

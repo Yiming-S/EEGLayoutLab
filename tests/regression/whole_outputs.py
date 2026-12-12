@@ -182,8 +182,13 @@ def identities(root: Path) -> dict:
         base = root / directory
         return sorted(item.name for item in base.iterdir() if (item / pointer).is_file()) if base.is_dir() else []
 
-    scenarios = names('results/v2/scalp_node_table_scenarios', 'current.json')
-    heads = names('results/v2/heads', 'table.json')
+    # The scenarios and heads of the root, and those installed in the store that the root does not hold.
+    from eeglayoutlab.jobs import data_packages
+    installed = data_packages.locations(real).worker_packages()
+    scenarios = sorted({*names('results/v2/scalp_node_table_scenarios', 'current.json'),
+                        *(name[len('scalp-node-table-'):] for name in installed if name.startswith('scalp-node-table-'))})
+    heads = sorted({*names('results/v2/heads', 'table.json'),
+                    *(name[len('head-'):] for name in installed if name.startswith('head-'))})
     prior, protocol = {'data_prior': {'rho': 0.2}}, {'robustness': {'protocol': 'standard/1'}}
     requests = {'design/empty': {}, 'design/prior': prior, 'design/robustness': protocol,
                 **{f'design/scenario/{name}': {'conductivity_scenario': name} for name in scenarios},

@@ -17,6 +17,8 @@ import sys
 sys.dont_write_bytecode = True
 import numpy as np
 
+from eeglayoutlab.adapters import data_files
+
 
 def _sha256_file(path):
     digest = hashlib.sha256()
@@ -28,7 +30,7 @@ def _sha256_file(path):
 
 def export_history_coordinates(repository_root, bank_sha256, indices):
     """Return JSON-safe coordinate batches, preserving group and electrode order."""
-    root = Path(repository_root).resolve()
+    root = data_files.resolved(data_files.from_environment(repository_root))
     if not isinstance(bank_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", bank_sha256):
         raise ValueError("bank_sha256 must be a lowercase 64-character SHA256")
     if not isinstance(indices, list) or len(indices) > 100:
@@ -48,7 +50,7 @@ def export_history_coordinates(repository_root, bank_sha256, indices):
     if not isinstance(relative, str):
         raise ValueError("Current bank pointer has no valid path")
     bank_path = (root / relative).resolve()
-    if not bank_path.is_relative_to(root) or not bank_path.is_file():
+    if not data_files.inside(root, bank_path) or not bank_path.is_file():
         raise ValueError("Current bank must be an existing file inside repository_root")
     if _sha256_file(bank_path) != bank_sha256:
         raise ValueError("Current bank file SHA256 differs from the requested frozen identity")

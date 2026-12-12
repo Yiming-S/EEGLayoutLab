@@ -6,8 +6,8 @@
 - ``install [NAME ...] [--examples] [--from URL|DIR] [--root R] [--no-compose]``: installs packages by name from the
   release index ``R/data/packages.json`` (defaulting to ``base`` and ``scalp-node-table``, with ``--examples`` adding
   the eleven heads of example 3), resolving dependencies, checking manifest SHA-256 digests and ``base`` against
-  ``R/data/manifest.json``, and automatically composing into ``R`` in the installed form unless ``--no-compose`` is
-  passed. Also accepts a single manifest path or ``https://``/``file://`` URL for backwards compatibility.
+  ``R/data/manifest.json``. An installed package is read where it is, by the service and by its workers (phase 4,
+  slice 9), so nothing is placed in ``R`` unless ``--compose`` is passed. Also accepts a single manifest path or ``https://``/``file://`` URL for backwards compatibility.
 - ``compose [NAME ...] [--root R]``: places the files of installed packages in a scientific root (by default the
   checkout that holds this package, else the installed root of the environment, design 0002), as hard links or
   checked copies. A root that is not writable is refused (exit 2), as ``serve`` refuses it.
@@ -60,9 +60,10 @@ def add_commands(commands: Any) -> None:
     install.add_argument('--root', metavar='R', help=ROOT_HELP)
     install.add_argument('--from-root', metavar='R', help='copy package files from this scientific root instead')
     install.add_argument('--compose', action='store_true',
-                         help='compose installed packages into R afterwards (default in an installed environment)')
+                         help='also place the installed packages in R afterwards (not needed to run: installed '
+                              'packages are read where they are)')
     install.add_argument('--no-compose', action='store_true',
-                         help='do not compose into R after installing in an installed environment')
+                         help='do not compose into R (the default; kept for scripts that pass it)')
     install.add_argument('--copy', action='store_true', help='copy files instead of hard-linking when composing')
     install.add_argument('--any-code-version', action='store_true',
                          help='install even when the manifest does not accept this code version')
@@ -192,12 +193,9 @@ def _resolve_root(explicit: Optional[str]) -> pathlib.Path:
 
 
 def _should_auto_compose(root: pathlib.Path, args: argparse.Namespace) -> bool:
-    if args.no_compose:
-        return False
-    if args.compose:
-        return True
-    from ..jobs.runtime import installed_form
-    return installed_form(str(root))
+    # Since phase 4, slice 9 the service and its workers read an installed package in the store, in every form:
+    # a root is composed only when it is asked for.
+    return bool(args.compose) and not args.no_compose
 
 
 def _install_single_manifest(store: Store, manifest_arg: str, args: argparse.Namespace) -> int:

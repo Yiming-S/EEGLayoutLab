@@ -1,7 +1,7 @@
 """First-time onboarding and health commands: ``eeglayoutlab quickstart`` and ``eeglayoutlab doctor``.
 
 - ``quickstart`` turns first-time and repeat Conda launches into a single command:
-  checks root writability, installs & composes the default model data (``base`` + ``scalp-node-table``) when
+  checks root writability, installs the default model data (``base`` + ``scalp-node-table``) when
   missing (reusing any packages already cached in the user data directory without re-downloading), optionally
   runs the reproducible smoke calculation (``--verify``), selects ``~/eeglayoutlab-workspace`` by default when
   not already inside a workspace, and opens the local web application.
@@ -72,8 +72,11 @@ def default_workspace_path(cwd: str, explicit: Optional[str] = None, home: Optio
     return os.path.abspath(os.path.join(base_home, DEFAULT_WORKSPACE_NAME))
 
 
-def inspect_data_readiness(root: str) -> DataReadiness:
-    """Fast filesystem check of composed model payloads under ``root``."""
+def inspect_data_readiness(root: str, data_dir: Optional[str] = None) -> DataReadiness:
+    """Fast filesystem check of the model data of ``root``: each file where its data package is, under the root
+    or in the package's installed directory (``jobs.data_packages.Locations``; phase 4, slice 9)."""
+    from ..jobs import data_packages
+    where = data_packages.locations(root, Path(data_dir).expanduser() if data_dir else None)
     manifest_path = Path(nodepath.join(root, 'data/manifest.json'))
     base_present = 0
     base_total = 0
@@ -92,7 +95,7 @@ def inspect_data_readiness(root: str) -> DataReadiness:
                         and isinstance(size, (int, float))
                         and not isinstance(size, bool)
                     ):
-                        candidate = Path(nodepath.join(root, rel))
+                        candidate = Path(where.path(rel))
                         try:
                             st = candidate.lstat()
                         except OSError:
@@ -103,23 +106,24 @@ def inspect_data_readiness(root: str) -> DataReadiness:
         except Exception:  # noqa: BLE001
             base_ready = False
     else:
-        bank = Path(nodepath.join(root, 'results/v2/current_multiregion_bank.json'))
+        bank = Path(where.path('results/v2/current_multiregion_bank.json'))
         if bank.is_file():
             base_ready = True
             base_present = base_total = 1
 
-    table_ready = Path(nodepath.join(root, 'results/v2/current_scalp_node_table.json')).is_file()
+    table_ready = Path(where.path('results/v2/current_scalp_node_table.json')).is_file()
 
     heads_dir = Path(nodepath.join(root, 'results/v2/heads'))
-    heads = tuple(sorted(
-        entry.name for entry in (heads_dir.iterdir() if heads_dir.is_dir() else ())
-        if entry.is_dir() and (entry / 'table.json').is_file()
-    ))
+    heads = tuple(sorted({
+        *(entry.name for entry in (heads_dir.iterdir() if heads_dir.is_dir() else ())
+          if entry.is_dir() and (entry / 'table.json').is_file()),
+        *(head_id for head_id in where.heads()
+          if os.path.isfile(where.path(f'results/v2/heads/{head_id}/table.json')))}))
     scen_dir = Path(nodepath.join(root, 'results/v2/scalp_node_table_scenarios'))
-    scenarios = tuple(sorted(
-        entry.name for entry in (scen_dir.iterdir() if scen_dir.is_dir() else ())
-        if entry.is_dir() and (entry / 'table.json').is_file()
-    ))
+    scenarios = tuple(sorted({
+        *(entry.name for entry in (scen_dir.iterdir() if scen_dir.is_dir() else ())
+          if entry.is_dir() and (entry / 'table.json').is_file()),
+        *(name[len('scalp-node-table-'):] for name in where.worker_packages() if name.startswith('scalp-node-table-'))}))
     return DataReadiness(
         base_ready=base_ready,
         base_present=base_present,
@@ -144,9 +148,9 @@ def model_data_install_hint(root: str, package: str) -> str:
         prompt, executable = 'Run this command from the source checkout.', '.venv/bin/eeglayoutlab'
     command = f'{executable} data install {package}'
     if downloadable:
-        return f'{prompt}\n{command} --compose'
+        return f'{prompt}\n{command}'
     return (
-        f'{prompt}\n{command} --from "/path/to/model-mirror" --compose\n'
+        f'{prompt}\n{command} --from "/path/to/model-mirror"\n'
         'Replace /path/to/model-mirror with the model mirror directory or URL supplied by the maintainers.'
     )
 
@@ -157,7 +161,7 @@ def add_commands(commands: Any, root_help: str, port_type: Any) -> None:
         'quickstart',
         help='install/link missing model data if needed and open the local web application',
         description=(
-            'One-command launch: checks scientific root writability, installs and composes the default model data '
+            'One-command launch: checks scientific root writability, installs the default model data '
             '(base + scalp-node-table) when missing, creates ~/eeglayoutlab-workspace by default, and opens the '
             'application in your browser.'
         ),
@@ -216,8 +220,8 @@ def ensure_quickstart_data(
     base_only: bool = False,
     examples: bool = False,
 ) -> int:
-    """Installs and composes any missing target packages into ``root``; fast no-op when already present."""
-    status = inspect_data_readiness(root)
+    """Installs any missing target packages (they are read in the store); fast no-op when already present."""
+    status = inspect_data_readiness(root, data_dir)
     needed_heads: list[str] = []
     if examples:
         for pkg_name in data_index.examples_packages(Path(root)):
@@ -285,7 +289,7 @@ def ensure_quickstart_data(
         index=None,
         root=root,
         from_root=from_root,
-        compose=True,
+        compose=False,
         no_compose=False,
         copy=False,
         any_code_version=False,
@@ -636,6 +640,9 @@ def run_quickstart(args: argparse.Namespace) -> int:
         print(f'eeglayoutlab: {problem}', file=sys.stderr, flush=True)
         return 2
 
+    # The store this run installs into is the one the service and its workers read (phase 4, slice 9).
+    if args.data_dir:
+        os.environ['EEGLAYOUTLAB_DATA_DIR'] = os.path.abspath(os.path.expanduser(args.data_dir))
     if not args.cache_only:
         rc = ensure_quickstart_data(
             root,

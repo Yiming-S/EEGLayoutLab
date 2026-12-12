@@ -29,6 +29,7 @@ from typing import Any, Optional
 
 from ..schemas import jsjson
 from . import design_heads, nodefs, nodepath
+from . import data_packages
 from .integrity import BANK_POINTER, InputIntegrity
 from .runtime import installed_environment
 
@@ -182,7 +183,7 @@ def ernie_measurements(root: str, inputs: InputIntegrity) -> Optional[dict]:
     ``results/v2/current_multiregion_bank.json`` names, when the bank still has the pointer's ``sha256``; ``None``
     on any failure (no pointer, a digest mismatch, no such member)."""
     try:
-        pointer = _read_json(nodepath.join(root, BANK_POINTER))
+        pointer = _read_json(data_packages.path(root, BANK_POINTER))
         path = _get(pointer, 'path')
         if not isinstance(path, str) or not path:
             return None

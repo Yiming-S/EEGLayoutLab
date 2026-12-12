@@ -136,8 +136,9 @@ def read_table(root: str) -> Optional[dict]:
         return None
     table = _integers(table)
     bank = table['bank']
-    if (bank.get('pointer_sha256') != _sha256(os.path.join(root, BANK_POINTER))
-            or bank.get('admission_pointer_sha256') != _sha256(os.path.join(root, ADMISSION_POINTER))):
+    from . import data_packages  # the pointers are files of the base package
+    if (bank.get('pointer_sha256') != _sha256(data_packages.path(root, BANK_POINTER))
+            or bank.get('admission_pointer_sha256') != _sha256(data_packages.path(root, ADMISSION_POINTER))):
         return None
     return table
 

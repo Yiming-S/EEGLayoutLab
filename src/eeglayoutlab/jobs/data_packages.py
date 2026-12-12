@@ -60,12 +60,13 @@ from typing import Any, Optional, Union
 
 from ..data import catalog
 from ..data.manifest import FileEntry, PackageError, content_sha256, loads, sha256_file
-from ..data.store import MANIFEST, Store
+from ..data.store import MANIFEST, Store, data_dir
+from . import nodepath
 from .identity import IdentityError
 from .integrity import _stamp
 
 __all__ = ['BASE', 'NOMINAL_TABLE', 'OPTIONAL', 'scenario_table', 'head', 'DataPackageError', 'PackageIdentity',
-           'PackageIdentities', 'IDENTITIES', 'from_root', 'from_store']
+           'PackageIdentities', 'IDENTITIES', 'from_root', 'from_store', 'Locations', 'locations', 'marker', 'path']
 
 BASE = catalog.BASE
 NOMINAL_TABLE = catalog.NOMINAL
@@ -295,3 +296,148 @@ def from_root(root: PathLike, name: str) -> Optional[PackageIdentity]:
 def from_store(data_dir: PathLike, name: str) -> Optional[PackageIdentity]:
     """``IDENTITIES.from_store``."""
     return IDENTITIES.from_store(data_dir, name)
+
+
+# --- Where a package is (step 5) ----------------------------------------------------------------------------------
+
+# What the service tells a worker, and the rule a worker reads a path by, are those of
+# ``eeglayoutlab.adapters.data_files``, which the task system does not import (a worker's module is code of keys):
+# the variable's name and form and the rule are written here again, and a test holds the two together.
+WORKER_ENVIRONMENT = 'EEGLAYOUTLAB_DATA_PACKAGES'
+
+
+def package_of(relative: str) -> str:
+    """The package the root-relative path ``relative`` belongs to: a head's, a table's, a scenario's table by its
+    place, else ``base`` (``adapters.data_files.package_of``)."""
+    parts = pathlib.PurePosixPath(relative).parts
+    if parts[:3] == ('results', 'v2', 'heads') and len(parts) > 3:
+        return catalog.head_name(parts[3])
+    if parts[:3] in (('results', 'v2', 'current_scalp_node_table.json'), ('results', 'v2', 'scalp_node_table')):
+        return NOMINAL_TABLE
+    if parts[:3] == ('results', 'v2', 'scalp_node_table_scenarios') and len(parts) > 3:
+        return catalog.scenario_name(parts[3])
+    return BASE
+
+
+def worker_environment(packages: dict[str, str]) -> str:
+    """The value of ``WORKER_ENVIRONMENT`` for ``{package name: directory}``: one line ``<name>=<directory>`` a
+    package, by name (``adapters.data_files.environment_value``)."""
+    return '\n'.join(f'{name}={packages[name]}' for name in sorted(packages))
+
+
+def marker(name: str) -> str:
+    """The file of package ``name`` whose presence under a root says the root holds the package: the bank pointer
+    for ``base`` (the list ``data/manifest.json`` is a file of the code tree, there without the data), the pointer
+    of a table, a head's ``package.json``."""
+    kind, argument = catalog.parse_name(name)
+    if kind == 'base':
+        return 'results/v2/current_multiregion_bank.json'
+    if kind == 'scalp-node-table':
+        return catalog.NOMINAL_POINTER
+    if kind == 'conductivity-scenario-table':
+        return catalog.scenario_pointer(argument)
+    return f'{catalog.head_directory(argument)}/package.json'
+
+
+class Locations:
+    """Where the data packages of a scientific root are (the plan's decision 7). A checkout, and any root given by
+    hand, takes a package from the root when the root holds it (``marker``), else from the store; the installed
+    form takes the store alone, since its root is the code's. A package that is in neither is looked for under the
+    root, where reading it fails as it always did.
+
+    ``path(relative)`` is where the service reads the file at a root-relative path, by the rule a worker reads it
+    (``adapters.data_files``): in the directory of its package, and for a path of ``base`` that the base directory
+    does not hold (a configuration, a record) under the root. ``worker_packages()`` is what a worker is told."""
+
+    def __init__(self, root: str, store_directory: Optional[PathLike] = None, installed: bool = False):
+        self.root = root
+        self.installed = installed
+        self.store = Store(pathlib.Path(os.path.realpath(os.fspath(store_directory if store_directory is not None
+                                                                   else data_dir()))))
+
+    def _installed(self, name: str) -> Optional[str]:
+        """The one installed directory of ``name``, the first when there are several (identifying it refuses
+        them), ``None`` when there is none."""
+        found = self.store.directories(name)
+        return os.path.realpath(found[0]) if found else None
+
+    def in_root(self, name: str) -> bool:
+        return not self.installed and os.path.lexists(nodepath.join(self.root, marker(name)))
+
+    def directory(self, name: str) -> str:
+        """The directory that holds package ``name`` at its root-relative paths: the root, or its installed
+        directory."""
+        if self.in_root(name):
+            return self.root
+        return self._installed(name) or self.root
+
+    def base_of(self, relative: Any) -> str:
+        """The directory the file at ``relative`` is under: the root, or the installed directory of its package. A
+        value that is not a relative string is of the root, as before."""
+        if not isinstance(relative, str) or not relative or nodepath.is_absolute(relative):
+            return self.root
+        try:
+            name = package_of(nodepath.normalize(relative))
+            catalog.parse_name(name)
+        except (PackageError, ValueError):
+            return self.root
+        directory = self.directory(name)
+        if directory != self.root and name == BASE and not os.path.lexists(os.path.join(directory, relative)):
+            return self.root
+        return directory
+
+    def path(self, relative: Any) -> str:
+        """The absolute path of the file at ``relative``: ``join(base_of(relative), relative)``."""
+        return nodepath.join(self.base_of(relative), relative)
+
+    def identify(self, name: str) -> Optional[PackageIdentity]:
+        """Package ``name`` where it is: ``from_root`` or ``from_store``."""
+        if self.in_root(name) or self._installed(name) is None:
+            return IDENTITIES.from_root(self.root, name)
+        return IDENTITIES.from_store(self.store.root, name)
+
+    def names(self) -> list[str]:
+        """The names of the installed packages, sorted."""
+        packages = self.store.packages
+        try:
+            return sorted(entry.name for entry in os.scandir(packages) if entry.is_dir())
+        except OSError:
+            return []
+
+    def worker_packages(self) -> dict[str, str]:
+        """``{package name: directory}`` of the installed packages a worker reads from the store: every one the
+        root does not hold."""
+        found = {}
+        for name in self.names():
+            try:
+                catalog.parse_name(name)
+            except PackageError:
+                continue
+            directory = self._installed(name)
+            if directory is not None and not self.in_root(name):
+                found[name] = directory
+        return found
+
+    def heads(self) -> list[str]:
+        """The ids of the installed heads the root does not hold."""
+        return [name[len('head-'):] for name in self.worker_packages() if name.startswith('head-')]
+
+
+def path(root: str, relative: Any) -> str:
+    """``locations(root).path(relative)``: where the service reads the file at a root-relative path."""
+    return locations(root).path(relative)
+
+
+_INSTALLED: dict[str, bool] = {}
+
+
+def locations(root: str, store_directory: Optional[PathLike] = None) -> Locations:
+    """The ``Locations`` of ``root`` in this process: the store ``store_directory``, else that of
+    ``EEGLAYOUTLAB_DATA_DIR`` or the platform's data directory, read now, and whether ``root`` is the installed
+    root, decided once a root."""
+    from .runtime import installed_form  # here: runtime is imported by the modules this one serves
+
+    if root not in _INSTALLED:
+        _INSTALLED[root] = installed_form(root)
+    return Locations(root, store_directory, _INSTALLED[root])
+

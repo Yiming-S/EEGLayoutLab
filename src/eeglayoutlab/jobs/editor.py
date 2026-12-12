@@ -48,7 +48,7 @@ from typing import Any, Optional
 
 from ..schemas import jsjson
 from ..schemas.electrode_editor import normalize_editor_request
-from . import launch, nodefs, nodepath
+from . import data_packages, launch, nodefs, nodepath
 from .design import DesignJob, DesignJobError, DesignJobs
 from .editor_records import _length, parent_layout_digest, parent_spacing_mm, parents, records, validate_editor_result
 from . import identity as identity_rules
@@ -229,7 +229,7 @@ class EditorJobs(DesignJobs):
             report = _member(_member(parent, 'provenance'), 'file')
             if not _same(self.inputs.digest(_path(report)), _member(_member(parent, 'provenance'), 'sha256')):
                 raise EditorContextError(REPORT_MISMATCH)
-            data = jsjson.parse(nodefs.decode(nodefs.read_file(nodepath.join(self.root, _path(report)))))
+            data = jsjson.parse(nodefs.decode(nodefs.read_file(data_packages.path(self.root, _path(report)))))
             geometry = _opt(_member(data, 'identity'), 'geometry_sha256')
         admission = _member(base, 'admission')
         if (not _same(geometry, _member(admission, 'geometry_sha256'))

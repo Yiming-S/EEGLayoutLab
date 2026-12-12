@@ -14,7 +14,7 @@ from pathlib import Path
 import sys
 from typing import Any, Optional, Sequence
 
-from ..jobs import nodepath
+from ..jobs import data_packages, nodepath
 from ..jobs.runtime import checkout_root, installed_form, repository_root
 from ..schemas import jsjson
 from . import science as science_cli
@@ -164,7 +164,7 @@ def run_examples(
         missing = [
             entry['head_id']
             for entry in heads['cases']
-            if not os.path.exists(nodepath.join(root, 'results/v2/heads', entry['head_id'], 'table.json'))
+            if not os.path.exists(data_packages.path(root, f"results/v2/heads/{entry['head_id']}/table.json"))
         ]
         not_run: dict[str, str] = {}
         if skip_cross_head:

@@ -16,6 +16,7 @@ for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLI
 sys.dont_write_bytecode = True
 
 import eeglayoutlab  # noqa: E402 - after the thread variables
+from eeglayoutlab.adapters import data_files  # noqa: E402
 
 # The scientific root R is the tree that holds ``src/eeglayoutlab``: two levels above the package as the import
 # path names it (a root whose ``src`` is a link is still that root), and then its real path.
@@ -64,7 +65,7 @@ def main():
             # were loaded and before the table projection. The worker sets them itself now, at that point.
             for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
                 os.environ[key] = '1'
-            result = data_prior.fit(summaries, ROOT, progress)
+            result = data_prior.fit(summaries, data_files.from_environment(ROOT), progress)
         else:
             raise ValueError('action must be summary or prior')
         emit({'type': 'result', 'result': result})

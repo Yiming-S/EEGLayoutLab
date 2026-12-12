@@ -87,7 +87,15 @@ class InputIntegrity:
             sub = path[len(WORKSPACE_PREFIX):]
             base = self.workspace if self.workspace is not None else self.root
             return 'workspace', sub, nodepath.resolve(base, sub)
-        return None, path, nodepath.resolve(self.root, path)
+        # A file of a data package the root does not hold is in the package's installed directory (slice 9).
+        return None, path, nodepath.resolve(self._base(path), path)
+
+    def _base(self, path: Any) -> str:
+        """The directory a row without a prefix is resolved against and must stay inside: the root, or the
+        installed directory of the data package the path is a file of (``data_packages.Locations.base_of``)."""
+        from . import data_packages  # here: data_packages imports this module
+
+        return data_packages.locations(self.root).base_of(path)
 
     def _real_entry(self, kind: Optional[str], sub: Any, resolved: str) -> str:
         if kind is not None:
@@ -99,7 +107,7 @@ class InputIntegrity:
                 raise IdentityError('输入文件超出本项目')
             return path
         path = nodefs.realpath(resolved)
-        if not path.startswith(self.root + '/'):
+        if not path.startswith(self._base(sub) + '/'):
             raise IdentityError('输入文件超出本项目')
         return path
 
@@ -153,7 +161,7 @@ class InputIntegrity:
 
     def _read_json(self, relative_path: str) -> Any:
         """``JSON.parse(await readFile(join(this.root, relativePath), 'utf8'))``: no containment, links followed."""
-        return jsjson.parse(nodefs.decode(nodefs.read_file(nodepath.join(self.root, relative_path))))
+        return jsjson.parse(nodefs.decode(nodefs.read_file(nodepath.join(self._base(relative_path), relative_path))))
 
     def verify(self, provenance: Any) -> None:
         """``await inputs.verify(provenance)`` (local-input-integrity.mjs:20-35): a radius result's forward inputs

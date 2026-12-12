@@ -391,7 +391,7 @@ eeglayoutlab channels ./train-summaries \
 | `doctor` | 检查环境、缓存与工作区健康度（支持 `--workspace`、`--json`、`--smoke`） | `eeglayoutlab doctor --smoke` |
 | `serve` | 启动本地网页服务（`--no-browser`、`--cache-only`） | `eeglayoutlab serve ~/my-workspace --no-browser` |
 | `workspace` | 导入旧版 Node 服务的项目、稳健性研究和信号记录 | `eeglayoutlab workspace import-legacy ~/my-workspace --dry-run` |
-| `data` | 管理模型数据包（`list`、`install`、`verify`、`compose`、`remove`、`build`） | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror --compose` |
+| `data` | 管理模型数据包（`list`、`install`、`verify`、`compose`、`remove`、`build`） | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror` |
 | `design` | 将 10-05、BIDS、`.elc`、`.sfp`、CSV 或搜索结果（8–63 导或 64 导均分）转为 `DESIGN.json` | `eeglayoutlab design cap64.elc --regions 4 --out cap64.json` |
 | `export` | 将 `DESIGN.json` 或 `8–64` 导搜索结果导出为 `bids`、`mni`、`mne`、`eeglab` 或 `svg` | `eeglayoutlab export search.result.json --format svg --out-dir figs/` |
 | `search` | 按请求 JSON 或命令行参数运行区域半径搜索 | `eeglayoutlab search --regions 2 --radius 30 --mode preset --masks AL,AR --electrodes 24 --out-dir runs/` |

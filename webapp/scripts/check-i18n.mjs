@@ -841,7 +841,7 @@ void test('missing data notices show the package and its available install route
     assert.doesNotMatch(missingBaseHome, /eeglayoutlab quickstart/);
 
     const missingBaseCheckout = render(DataReadinessBanner, { status: { ...baseStatus, installed_form: false }, scope: 'design', onRefresh() {} }, locale);
-    assert.match(missingBaseCheckout, /\.venv\/bin\/eeglayoutlab data install base --from &quot;\/path\/to\/model-mirror&quot; --compose/);
+    assert.match(missingBaseCheckout, /\.venv\/bin\/eeglayoutlab data install base --from &quot;\/path\/to\/model-mirror&quot;/);
     assert.match(missingBaseCheckout, locale === 'en' ? /from the repository root/ : /在仓库根目录/);
 
     const missingTableCoords = render(DataReadinessBanner, { status: tableMissingNoFem, scope: 'coordinates', onRefresh() {} }, locale);
@@ -851,7 +851,7 @@ void test('missing data notices show the package and its available install route
     assert.match(missingTableHome, /eeglayoutlab data install scalp-node-table --from/);
 
     const optionalTableCoords = render(DataReadinessBanner, { status: tableMissingWithFem, scope: 'coordinates', onRefresh() {} }, locale);
-    assert.match(optionalTableCoords, /\.venv\/bin\/eeglayoutlab data install scalp-node-table --from &quot;\/path\/to\/model-mirror&quot; --compose/);
+    assert.match(optionalTableCoords, /\.venv\/bin\/eeglayoutlab data install scalp-node-table --from &quot;\/path\/to\/model-mirror&quot;/);
 
     const publicBase = render(DataReadinessBanner, { status: publicSource, scope: 'home' }, locale);
     assert.match(publicBase, /eeglayoutlab data install base<\/code>/);
@@ -860,18 +860,18 @@ void test('missing data notices show the package and its available install route
     const publicTable = render(DataReadinessBanner, {
       status: { ...tableMissingWithFem, downloadable_packages: publicSource.downloadable_packages }, scope: 'coordinates',
     }, locale);
-    assert.match(publicTable, /\.venv\/bin\/eeglayoutlab data install scalp-node-table --compose<\/code>/);
+    assert.match(publicTable, /\.venv\/bin\/eeglayoutlab data install scalp-node-table<\/code>/);
     assert.doesNotMatch(publicTable, /model-mirror/);
 
     const runtimeTableErr = render(RuntimeMessage, { message: '电导率情景评价需要名义头皮节点表，用于核对同一电极采样。', status: 'failed' }, locale);
-    assert.match(runtimeTableErr, /eeglayoutlab data install scalp-node-table --from &quot;\/path\/to\/model-mirror&quot; --compose<\/code>/);
+    assert.match(runtimeTableErr, /eeglayoutlab data install scalp-node-table --from &quot;\/path\/to\/model-mirror&quot;<\/code>/);
 
     const runtimeHeadErr = render(RuntimeMessage, { message: '头模 ixi012 的头皮节点表尚未预计算。', status: 'failed' }, locale);
-    assert.match(runtimeHeadErr, /eeglayoutlab data install head-ixi012 --from &quot;\/path\/to\/model-mirror&quot; --compose<\/code>/);
+    assert.match(runtimeHeadErr, /eeglayoutlab data install head-ixi012 --from &quot;\/path\/to\/model-mirror&quot;<\/code>/);
 
     const runtimeScenarioErr = render(RuntimeMessage, { message: '该电导率情景的头皮节点表尚未预计算', status: 'failed' }, locale);
-    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x0\.5 --from &quot;\/path\/to\/model-mirror&quot; --compose<\/code>/);
-    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x2 --from &quot;\/path\/to\/model-mirror&quot; --compose<\/code>/);
+    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x0\.5 --from &quot;\/path\/to\/model-mirror&quot;<\/code>/);
+    assert.match(runtimeScenarioErr, /eeglayoutlab data install scalp-node-table-skull_x2 --from &quot;\/path\/to\/model-mirror&quot;<\/code>/);
     assert.match(runtimeScenarioErr, locale === 'en' ? /only the command for the conductivity scenario/ : /只运行与你所选电导率情景对应的命令/);
 
     const { ReceptionDirectFemNoticeBanner } = loadUI('components/data-readiness-notice.tsx');

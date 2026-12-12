@@ -231,7 +231,8 @@ class InstallationLock:
 
 def has_scalp_node_table(root: str) -> bool:
     """Whether the installation at ``root`` publishes a nominal Ernie scalp-node superposition table."""
-    return os.path.isfile(nodepath.join(nodepath.resolve(root), SCALP_TABLE_POINTER))
+    from . import data_packages  # the pointer is the nominal table's, under the root or in its installed package
+    return os.path.isfile(data_packages.path(nodepath.resolve(root), SCALP_TABLE_POINTER))
 
 
 def _design_request_peak(root: str, request: Any) -> int:

@@ -34,7 +34,7 @@ conda create -p ENV --override-channels -c file://OUT -c file://CORTECH_CHANNEL 
 Once installed in `ENV`, no `--root` or `EEG_COMPUTE_PYTHON` is needed:
 
 ```bash
-ENV/bin/eeglayoutlab data install --from /path/to/mirror        # installs & auto-composes base + scalp-node-table
+ENV/bin/eeglayoutlab data install --from /path/to/mirror        # installs base + scalp-node-table into the data directory
 ENV/bin/eeglayoutlab examples run --skip-cross-head             # runs examples 1, 2 & 4 into ./eeglayoutlab-examples
 ENV/bin/eeglayoutlab serve                                      # starts local web workspace on 127.0.0.1
 ```
@@ -51,7 +51,7 @@ All code items required by [design 0002](../../../docs/design/0002-installed-sci
 4. **Deliveries (`Slice 2`).** Delivery exports read version metadata from `compact-eeg` and reference `configs/runtime/manifest-linux-64.json` when no managed SimNIBS runtime is present.
 5. **Environment identity rows (`Slice 3`, `U16`, `U17`).** Installed-form D, E, V2 and St identities include `environment:bin/python`, `environment:conda-meta/<name>.json` for the numerical closure only, and `METADATA` / `PKG-INFO` for `cortech`, `nibabel`, `numba`, `numpy`, `scipy` and `llvmlite`, verified against `<realpath(sys.prefix)>`.
 6. **Pure-Python scientific CLI & examples runner (`Slices 4–7 & 11–13`).** `design`, `export`, `evaluate`, `search`, `eeg-summary`, `prior`, `channels`, `pareto`, `study` and `examples run` all run in Python without Node.js; `examples run` writes to `./eeglayoutlab-examples` by default in an installed environment and refuses paths inside R (`U14`).
-7. **Data package index & auto-compose (`Slice 8`).** `R/data/packages.json` lists 15 packages. `eeglayoutlab data install` resolves their dependencies, verifies manifests and `base` bundle digests, and places files in the installed root.
+7. **Data package index (`Slice 8`; phase 4, slice 9).** `R/data/packages.json` lists 15 packages. `eeglayoutlab data install` resolves their dependencies, verifies manifests and `base` bundle digests, and installs them in the data directory, where the service and its workers read them; nothing is placed in the installed root unless `--compose` is passed.
 8. **Bundled web license inventory (`Slice 9`).** `webapp/scripts/third-party-licenses.mjs` generates `THIRD_PARTY_WEB_LICENSES.txt` during `build.sh` for inclusion via `recipe.yaml`'s `license_file`, excluding build-only dependencies.
 
 ## Verification history (macOS arm64)

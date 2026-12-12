@@ -129,8 +129,8 @@ function modelDataInstall(status: DataStatus | null, target: string) {
       ? !EXAMPLE_PACKAGES.every((pkg) => downloadable.includes(pkg))
       : !downloadable.includes(target);
   const mirror = needsMirror ? ' --from "/path/to/model-mirror"' : '';
-  const compose = status?.installed_form ? '' : ' --compose';
-  return { command: `${executable} data install ${target}${mirror}${compose}`, needsMirror };
+  // An installed package is read where it is, in a checkout too: nothing is composed into the root.
+  return { command: `${executable} data install ${target}${mirror}`, needsMirror };
 }
 
 type DataInstallErrorHint = {

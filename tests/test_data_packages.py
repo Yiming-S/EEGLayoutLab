@@ -604,10 +604,11 @@ def test_install_by_name_resolves_dependencies_verifies_index_and_base_and_suppo
     assert Store(store_legacy).find('head-ernie_xh') is not None
 
 
-def test_install_in_installed_form_composes_automatically_unless_no_compose(science: Path, tmp_path: Path) -> None:
+def test_install_in_installed_form_places_nothing_in_the_root_unless_compose_is_asked(science: Path, tmp_path: Path) -> None:
     mirror = _build_mirror(science, tmp_path / 'mirror')
 
-    # Automatic compose into R when running in the installed form (0002; U19).
+    # Phase 4, slice 9: an installed package is read where it is, so installing places nothing in R, also in the
+    # installed form (0002 and U19 composed there by default).
     prefix = fake_prefix(tmp_path / 'P', public=())
     (prefix.root / 'data/manifest.json').write_bytes((science / 'data/manifest.json').read_bytes())
     (prefix.root / 'data/SOURCES.md').write_bytes((science / 'data/SOURCES.md').read_bytes())
@@ -616,25 +617,34 @@ def test_install_in_installed_form_composes_automatically_unless_no_compose(scie
     result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_auto), 'install', '--from', mirror.as_uri())
     assert result.returncode == 0, result.stderr
     real_root = Path(os.path.realpath(prefix.root))
-    assert f'Root: {real_root}\n' in result.stdout
+    assert 'Root: ' not in result.stdout
     for pkg_name in ('base', 'scalp-node-table'):
         installed = Store(store_auto).find(pkg_name)
         assert installed is not None
-        for entry in installed.manifest.files:
-            assert (real_root / entry.path).is_file(), entry.path
-
-    # --no-compose skips composing into R even in the installed form.
-    prefix_skip = fake_prefix(tmp_path / 'P-skip', public=())
-    (prefix_skip.root / 'data/manifest.json').write_bytes((science / 'data/manifest.json').read_bytes())
-    (prefix_skip.root / 'data/SOURCES.md').write_bytes((science / 'data/SOURCES.md').read_bytes())
-    (prefix_skip.root / 'data/packages.json').write_bytes((mirror / 'packages.json').read_bytes())
-    store_skip = tmp_path / 'store-skip'
-    res_skip = prefix_skip.run(
-        COMPOSE, 'data', '--data-dir', str(store_skip), 'install', 'base', '--no-compose', '--from', str(mirror)
+        assert not any((real_root / entry.path).exists() for entry in installed.manifest.files
+                       if entry.path != 'data/SOURCES.md')
+    assert not (real_root / 'results').exists()
+    # --no-compose is accepted and changes nothing.
+    res_skip = prefix.run(
+        COMPOSE, 'data', '--data-dir', str(tmp_path / 'store-skip'), 'install', 'base', '--no-compose', '--from', str(mirror)
     )
     assert res_skip.returncode == 0, res_skip.stderr
-    assert Store(store_skip).find('base') is not None
-    assert not (prefix_skip.root / 'data/external/m2m_ernie/ernie.msh').exists()
+    assert Store(tmp_path / 'store-skip').find('base') is not None and not (real_root / 'results').exists()
+
+    # --compose places the installed files in R, as the command ``compose`` does.
+    prefix_composed = fake_prefix(tmp_path / 'P-composed', public=())
+    (prefix_composed.root / 'data/manifest.json').write_bytes((science / 'data/manifest.json').read_bytes())
+    (prefix_composed.root / 'data/SOURCES.md').write_bytes((science / 'data/SOURCES.md').read_bytes())
+    (prefix_composed.root / 'data/packages.json').write_bytes((mirror / 'packages.json').read_bytes())
+    store_composed = tmp_path / 'store-composed'
+    composed = prefix_composed.run(COMPOSE, 'data', '--data-dir', str(store_composed), 'install', '--compose',
+                                   '--from', mirror.as_uri())
+    assert composed.returncode == 0, composed.stderr
+    composed_root = Path(os.path.realpath(prefix_composed.root))
+    assert f'Root: {composed_root}\n' in composed.stdout
+    for pkg_name in ('base', 'scalp-node-table'):
+        for entry in Store(store_composed).find(pkg_name).manifest.files:
+            assert (composed_root / entry.path).is_file(), entry.path
 
 
 def test_resumable_remote_stream_recovers_after_midstream_drop(monkeypatch: pytest.MonkeyPatch) -> None:

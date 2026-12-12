@@ -20,6 +20,7 @@ built on, on the synthetic roots of ``key_parity_support.design_root``:
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 import shutil
 
@@ -367,3 +368,125 @@ def test_the_check_of_a_results_inputs_reads_the_digests_of_the_package(tmp_path
         node_inputs = InputIntegrity(str(other))
         node_inputs.verify(node_provenance)
         assert len(node_inputs._memo) >= 4 and nodefs.realpath(str(other / 'data/report.json')) in node_inputs._memo
+
+
+# --- The store as a source (step 5) -------------------------------------------------------------------------------
+
+def install(root: Path, store: Path, name: str, paths: list[str]) -> Path:
+    """Installs the files ``paths`` of ``root`` as package ``name`` under ``store``, as the data commands do."""
+    from eeglayoutlab.data import catalog, manifest as manifests, store as stores
+
+    kind = catalog.parse_name(name)[0]
+    made = manifests.Manifest(name, '1.0.0', kind, 'a package of the tests', '>=0.0.0', catalog.hash_files(root, paths),
+                              (), ({'files': 'all', 'source': 'tests', 'license': 'CC0-1.0'},), ())
+    installed, written = stores.Store(store).install(stores.Source(made, ''), from_root=root, check_code=False)
+    assert written
+    return installed.path
+
+
+@pytest.fixture
+def forms(tmp_path, monkeypatch):
+    """One set of data in two forms: ``held`` is a root that holds it; ``bare`` is the same root without one file
+    of a data package, with the four packages installed in a store, which is the process's."""
+    held = Path(design_root(tmp_path / 'held', table=True, scenarios=SCENARIOS[:1], heads=HEADS[:1]))
+    write(held, 'configs/single_head_optimization.json', '{}')
+    write(held, head_files(HEADS[0])[0], jsjson.stringify({'head_id': HEADS[0], 'dataset': {'name': 'IXI', 'subject': '002'}}))
+    packages = {'base': BASE, 'scalp-node-table': TABLE,
+                f'scalp-node-table-{SCENARIOS[0]}': scenario_files(SCENARIOS[0]), f'head-{HEADS[0]}': head_files(HEADS[0])}
+    store = tmp_path / 'store'
+    directories = {name: install(held, store, name, paths) for name, paths in packages.items()}
+    bare = tmp_path / 'bare/tree'
+    shutil.copytree(held, bare, symlinks=True)
+    for paths in packages.values():
+        for path in paths:
+            (bare / path).unlink()
+    assert not (bare / BANK_POINTER).exists() and (bare / BUNDLE_LIST).is_file() and (bare / CONFIG).is_file()
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(store))
+    return held, bare, {name: os.path.realpath(path) for name, path in directories.items()}
+
+
+REQUESTS = (REQUEST, {**REQUEST, 'conductivity_scenario': SCENARIOS[0]}, {**REQUEST, 'head_id': HEADS[0]},
+            {**REQUEST, 'data_prior': {'rho': 0.2}})
+
+
+def test_a_root_without_its_data_takes_the_packages_from_the_store_with_the_same_identity(forms):
+    from eeglayoutlab.jobs.radius import RadiusCache
+
+    held, bare, directories = forms
+    for request in REQUESTS:
+        here, there = Service(str(held)).context(request), Service(str(bare)).context(request)
+        assert jsjson.stringify(here.identity) == jsjson.stringify(there.identity) and here.key == there.key
+        assert jsjson.stringify(here.admission) == jsjson.stringify(there.admission)
+    assert list(Service(str(bare)).context(REQUESTS[2]).identity['data']) == ['base', f'head-{HEADS[0]}', 'scalp-node-table']
+    for request in ({'region_count': 2}, {'region_count': 2, 'data_prior': {'rho': 0.2}},
+                    {'region_count': 2, 'head_id': HEADS[0]}, {'region_count': 2, 'design_head_ids': [HEADS[0]]}):
+        mine = RadiusCache(str(held), 'python3', native_python='python3').identity_for(request)
+        theirs = RadiusCache(str(bare), 'python3', native_python='python3').identity_for(request)
+        assert jsjson.stringify(mine[0]) == jsjson.stringify(theirs[0]) and mine[1] == theirs[1]
+        assert 'base' in mine[0]['data']
+    # A root that holds a package reads its own, whatever the store has: the root's bytes are in its key.
+    report = held / f'{D}/report.json'
+    report.write_bytes(report.read_bytes() + b' ')
+    assert Service(str(held)).context().key != Service(str(bare)).context().key
+    # A package that is in neither is refused by name, where a root alone failed on its first file.
+    where = dp.locations(str(bare))
+    shutil.rmtree(Path(directories[f'head-{HEADS[0]}']).parent)
+    with pytest.raises(IdentityError, match='尚未预计算'):
+        Service(str(bare)).context(REQUESTS[2])
+    assert where.directory(f'head-{HEADS[0]}') == str(bare)
+
+
+def test_the_service_reads_a_package_where_it_is_and_tells_its_workers(forms):
+    from eeglayoutlab.adapters import data_files
+    from eeglayoutlab.jobs import launch
+    from eeglayoutlab.jobs.design import WORKER_SCRIPT
+    from eeglayoutlab.jobs.design_heads import heads
+
+    held, bare, directories = forms
+    where = dp.locations(str(bare))
+    assert not where.installed and where.worker_packages() == directories
+    assert dp.locations(str(held)).worker_packages() == {}
+    # Each path where a worker reads it: a package's file in its directory, anything else under the root.
+    for name, path in (('base', BANK_POINTER), ('base', f'{D}/sources.npz'), ('scalp-node-table', TABLE[3]),
+                       (f'scalp-node-table-{SCENARIOS[0]}', scenario_files(SCENARIOS[0])[0]),
+                       (f'head-{HEADS[0]}', head_files(HEADS[0])[1])):
+        assert where.path(path) == f'{directories[name]}/{path}' and where.base_of(path) == directories[name]
+        assert dp.locations(str(held)).path(path) == f'{held}/{path}'
+    for path in (CONFIG, 'results/v2/design_evaluation_jobs/k/cache.json', 'results/v2/heads/other/table.json', ATLAS_FILE):
+        assert where.path(path) == f'{bare}/{path}' and where.base_of(path) == str(bare)
+    # The input digests: a package's file is hashed in its directory and must stay inside it.
+    inputs = InputIntegrity(str(bare))
+    assert inputs.digest(BANK) == InputIntegrity(str(held)).digest(BANK)
+    assert inputs.digest(CONFIG) == InputIntegrity(str(held)).digest(CONFIG)
+    outside = bare.parent / 'outside.npz'
+    outside.write_text('outside', encoding='utf-8')
+    link = f'results/v2/heads/{HEADS[0]}/link.npz'
+    (Path(directories[f'head-{HEADS[0]}']) / link).symlink_to(outside)
+    with pytest.raises(IdentityError, match='^输入文件超出本项目$'):
+        inputs.digest(link)
+    (Path(directories[f'head-{HEADS[0]}']) / link).unlink()
+    # The heads on offer are those of the root and of the store.
+    assert heads(str(bare)) == heads(str(held)) == [{'head_id': HEADS[0], 'dataset': 'IXI', 'subject': '002'}]
+    # A worker of the bare root is told where each package is, and reads the files the service read; a worker of
+    # the root that holds its data is told nothing.
+    environment = launch.environment(str(bare), WORKER_SCRIPT, {'PATH': '/bin'})
+    assert environment[dp.WORKER_ENVIRONMENT] == dp.worker_environment(directories)
+    assert dp.WORKER_ENVIRONMENT not in launch.environment(str(held), WORKER_SCRIPT, {dp.WORKER_ENVIRONMENT: 'stale=/x'})
+    data = data_files.from_environment(bare, environment)
+    assert {name: str(path) for name, path in data.packages.items()} == directories
+    for path in (*BASE, *TABLE, *scenario_files(SCENARIOS[0]), *head_files(HEADS[0]), CONFIG, ATLAS_FILE):
+        assert str(data / path) == os.path.realpath(where.path(path)) and (data / path).is_file(), path
+
+
+def test_the_service_and_the_workers_read_a_path_by_one_rule():
+    """The task system does not import a module a worker runs, so the rule and the variable are written twice
+    (``jobs.data_packages`` and ``adapters.data_files``): the same name, the same value, the same package a path."""
+    from eeglayoutlab.adapters import data_files
+
+    assert dp.WORKER_ENVIRONMENT == data_files.ENVIRONMENT == 'EEGLAYOUTLAB_DATA_PACKAGES'
+    packages = {'scalp-node-table': '/s/t', 'base': '/s/b = c', 'head-a': '/s/h'}
+    assert dp.worker_environment(packages) == data_files.environment_value(packages)
+    for path in (BANK_POINTER, BANK, *TABLE, *scenario_files('skull_x0.5'), *head_files('a_b-c'), CONFIG, ATLAS_FILE,
+                 'results/v2/heads', 'results/v2/scalp_node_table_scenarios', 'results/v2/bank_mmap/x/rows.npy',
+                 'results/v2/design_evaluation_jobs/k/cache.json', f'{D}/sources.npz', 'data/SOURCES.md'):
+        assert dp.package_of(path) == data_files.package_of(path), path

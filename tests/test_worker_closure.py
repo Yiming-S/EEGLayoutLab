@@ -96,7 +96,9 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
     assert 'eeglayoutlab.workflows.source_reception' not in recorded['run_source_reception_v2']
     assert not [name for name in recorded['run_source_reception'] if name.endswith(simulation[1:])]
     assert 'eeglayoutlab.workers.runtime_identity_watch' in recorded['inspect_reception_runtime_snapshot']
-    assert recorded['export_history_coordinates'] == ['eeglayoutlab', 'eeglayoutlab.workers',
+    # (``adapters.data_files``, slice 9: where the bank is, a root or the base package's directory.)
+    assert recorded['export_history_coordinates'] == ['eeglayoutlab', 'eeglayoutlab.adapters',
+                                                      'eeglayoutlab.adapters.data_files', 'eeglayoutlab.workers',
                                                       'eeglayoutlab.workers.export_history_coordinates']
     # The evaluation is split (slice 7): the bank and the forward fields of a layout are modules of ``forward``,
     # which the workflow module imports by name. A closure that holds the workflow module holds both; the workers

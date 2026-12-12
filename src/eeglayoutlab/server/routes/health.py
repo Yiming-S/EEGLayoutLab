@@ -37,11 +37,11 @@ TIMEOUT_SECONDS = 180
 def available(root: str) -> bool:
     """Whether the radius worker and its bank are present, checked per request as Node does (``existsSync``
     follows links)."""
-    from ...jobs import radius  # here, not at import: building the application loads no job module (and the name
+    from ...jobs import data_packages, radius  # here, not at import: building the application loads no job module (and the name
     # is read per request)
 
     return (os.path.exists(nodepath.join(root, radius.WORKER_SCRIPT))
-            and os.path.exists(nodepath.join(root, 'results/v2/current_multiregion_bank.json')))
+            and os.path.exists(data_packages.path(root, 'results/v2/current_multiregion_bank.json')))
 
 
 def health(config: 'ServiceConfig') -> dict[str, Any]:

@@ -23,7 +23,7 @@ The full mirror is ~15.1 GB (`base`, `scalp-node-table`, `head-ernie_xh`, and 10
 ```sh
 eeglayoutlab_packages=/absolute/path/to/model-mirror
 (cd "$eeglayoutlab_packages" && shasum -a 256 -c SHA256SUMS.txt)
-.venv/bin/eeglayoutlab data install --examples --from "$eeglayoutlab_packages" --compose
+.venv/bin/eeglayoutlab data install --examples --from "$eeglayoutlab_packages"
 .venv/bin/eeglayoutlab data verify
 .venv/bin/eeglayoutlab examples run --out-dir examples/outputs
 ```

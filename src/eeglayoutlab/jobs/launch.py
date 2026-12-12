@@ -66,4 +66,13 @@ def environment(root: str, script: str, env: Mapping[str, str]) -> dict[str, str
         inherited = out.get('PYTHONPATH')
         out['PYTHONPATH'] = f'{source}{os.pathsep}{inherited}' if inherited else source
         out.update(MODULE_ENV)
+    # Where the data packages are that the root does not hold (phase 4, slice 9): the worker reads each in its
+    # installed directory (``eeglayoutlab.adapters.data_files``). A root that holds its data gives none.
+    from . import data_packages  # here: data_packages imports the identity, which imports this module
+
+    packages = data_packages.locations(root).worker_packages()
+    if packages:
+        out[data_packages.WORKER_ENVIRONMENT] = data_packages.worker_environment(packages)
+    else:
+        out.pop(data_packages.WORKER_ENVIRONMENT, None)
     return out

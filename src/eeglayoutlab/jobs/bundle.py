@@ -419,15 +419,20 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
                 or not _HEX64.fullmatch(_js_string(_coalesce(expected, lambda: '')))):
             raise BundleError(COORDINATE_SOURCE)
     if _same(dataset, 'offline_radius'):
-        pointer = jsjson.parse(nodefs.decode(read_file(nodepath.resolve(root, RADIUS_POINTER))))
+        from . import data_packages  # the pointer is a file of the base package
+        pointer = jsjson.parse(nodefs.decode(read_file(data_packages.path(nodepath.resolve(root), RADIUS_POINTER))))
         expected = _opt(_get(_get(record, 'provenance'), 'original'), 'report_sha256')
         if not js_truthy(expected) or not _same(_get(pointer, 'sha256'), expected):
             raise BundleError(RADIUS_REPORT)
         relative = _get(pointer, 'report')
     if not isinstance(relative, str):
         raise BundleError(NO_SOURCE)
-    path = realpath(nodepath.resolve(root, relative))
-    if (not path.startswith(nodepath.resolve(root, 'results/v2') + '/')
+    # A record's source is a record under the root, an offline dataset of the interface, or a file of the base
+    # package, which is under the root or in the package's installed directory (phase 4, slice 9).
+    from . import data_packages
+    base = data_packages.locations(nodepath.resolve(root)).base_of(relative)
+    path = realpath(nodepath.resolve(base, relative))
+    if (not path.startswith(nodepath.resolve(base, 'results/v2') + '/')
             and not path.startswith(nodepath.resolve(root, 'webapp/public/data') + '/')):
         raise BundleError(OUTSIDE)
     data = read_file(path)

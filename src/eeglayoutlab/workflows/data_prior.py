@@ -80,7 +80,7 @@ def fit(summaries, root, progress=lambda *a: None):
     if not summaries:
         raise ValueError('至少需要一个协方差摘要')
     for summary in summaries:
-        check_summary(summary, root)
+        check_summary(summary, data_files.plain(root))  # the cap mapping is a file of the code tree
     bands = {tuple(s['processing']['band_hz']) for s in summaries}
     if len(bands) != 1:
         raise ValueError('所有摘要须使用同一频带')

@@ -90,7 +90,8 @@ def _downloadable_packages(root: str) -> list[str]:
 
 def build_data_status(config: 'ServiceConfig', compute: Optional['ComputeHost'] = None) -> dict[str, Any]:
     readiness = inspect_data_readiness(config.root)
-    bank_exists = os.path.exists(nodepath.join(config.root, 'results/v2/current_multiregion_bank.json'))
+    from ...jobs import data_packages
+    bank_exists = os.path.exists(data_packages.path(config.root, 'results/v2/current_multiregion_bank.json'))
     base_ready = bool(readiness.base_ready and bank_exists)
     rt = config.runtime
     if rt is None and compute is not None and callable(getattr(compute, 'runtime', None)):

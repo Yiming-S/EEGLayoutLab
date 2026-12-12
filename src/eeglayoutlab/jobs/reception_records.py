@@ -132,7 +132,9 @@ def robustness_summary(block: Any) -> dict:
 
 
 def _read_pointer(root: str, relative: str) -> Any:
-    return jsjson.parse(nodefs.decode(read_file(nodepath.join(root, relative))))
+    from . import data_packages  # the pointers are files of the base package
+
+    return jsjson.parse(nodefs.decode(read_file(data_packages.path(root, relative))))
 
 
 # The last strict-area report's ``baseline.reference_xyz_mm`` by the SHA-256 of its bytes: every record still reads
@@ -238,7 +240,8 @@ def _reference(root: str) -> tuple[str, Any]:
     if not isinstance(report_path, str):  # path.join's check
         raise nodepath.InvalidArgTypeError(
             f'The "path" argument must be of type string. Received {received(report_path)}')
-    report = read_file(nodepath.join(root, report_path))
+    from . import data_packages  # the report is a file of the base package
+    report = read_file(data_packages.path(root, report_path))
     digest = _sha256(report)
     if not _same(digest, _member(pointer, 'sha256')):
         raise DesignRecordError('参照坐标报告校验失败')
@@ -254,7 +257,8 @@ def reference_digest(root: str) -> Optional[str]:
         report_path = _member(pointer, 'report')
         if not isinstance(report_path, str):
             return None
-        digest = _sha256(read_file(nodepath.join(root, report_path)))
+        from . import data_packages
+        digest = _sha256(read_file(data_packages.path(root, report_path)))
         return digest if _same(digest, _member(pointer, 'sha256')) else None
     except Exception:  # noqa: BLE001 - any failure: no row is kept by the report
         return None
