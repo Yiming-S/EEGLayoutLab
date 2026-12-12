@@ -6,8 +6,7 @@ of a noise model or data prior (the variants share the signal caches), and for a
 (``eeglayoutlab.core.search.local_radius``), validates the winner, scores it directly from its frozen points and assembles
 the result with its provenance. It reads files and writes none.
 
-The request rules are ``eeglayoutlab.workflows.local_radius_compute``'s, which still gives ``LocalRadiusComputer`` under its
-own name.
+The request rules are ``eeglayoutlab.workflows.local_radius_compute``'s.
 """
 from __future__ import annotations
 

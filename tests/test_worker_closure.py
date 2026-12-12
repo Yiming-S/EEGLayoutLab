@@ -51,7 +51,9 @@ def test_the_manifest_is_the_closure_of_the_sources():
     assert closure.main(['--check']) == 0
     started = {path.stem for path in (SRC / 'eeglayoutlab/workers').glob('*.py')} - {'__init__', 'closure',
                                                                                     'runtime_identity_watch'}
-    assert set(recorded['workers']) == started and len(started) == 12
+    # Fourteen since phase 4, slice 7: the two head builders, scripts until then, are workers.
+    assert set(recorded['workers']) == started and len(started) == 14
+    assert {'build_head_package', 'build_scalp_node_table'} <= started
 
 
 def test_every_closure_holds_its_worker_and_nothing_of_the_service():
@@ -91,6 +93,48 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
     assert 'eeglayoutlab.workers.runtime_identity_watch' in recorded['inspect_reception_runtime_snapshot']
     assert recorded['export_history_coordinates'] == ['eeglayoutlab', 'eeglayoutlab.workers',
                                                       'eeglayoutlab.workers.export_history_coordinates']
+    # The two head builders (phase 4 plan, slice 7, decision 5): each runs the head package's and the table's
+    # modules through the evaluation module, so its closure is the design evaluation's with its own module in the
+    # place of that worker's. Neither holds the other builder: the table builder is started as a process.
+    for builder in ('build_head_package', 'build_scalp_node_table'):
+        assert {'eeglayoutlab.forward.head_package', 'eeglayoutlab.forward.scalp_node_table',
+                'eeglayoutlab.forward.surface_admissibility', 'eeglayoutlab.forward.cortical_fem',
+                'eeglayoutlab.workflows.design_evaluation', 'eeglayoutlab.adapters.artifacts'} <= set(recorded[builder])
+        assert set(recorded[builder]) - {f'eeglayoutlab.workers.{builder}'} \
+            == set(recorded['design_evaluation']) - {'eeglayoutlab.workers.design_evaluation'}
+    assert {'eeglayoutlab.forward.head_model',
+            'eeglayoutlab.forward.reception_forward_provider'} <= set(recorded['build_scalp_node_table'])
+
+
+def test_the_builders_lists_of_code_files_are_modules_of_their_closures():
+    """The head builder records the files it ran in ``package.json`` and keys each stage by the files the stage
+    runs; the table builder records its own in the table's manifest. Each list names the builder at its place among
+    the workers, and every file of it is a module of the builder's recorded closure. (Read from the sources: an
+    import of a builder sets this process's thread variables.)"""
+    def assigned(name: str) -> dict:
+        tree = ast.parse((SRC / f'eeglayoutlab/workers/{name}.py').read_text(encoding='utf-8'))
+        return {node.targets[0].id: node.value for node in tree.body
+                if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)}
+
+    head, table = assigned('build_head_package'), assigned('build_scalp_node_table')
+    stage_code = ast.literal_eval(head['STAGE_CODE'])
+    assert set(stage_code) == {'scalp.npz', 'admissibility.npz', 'sources.npz', 'mapping.npz'}
+    for name, values, lists in (
+            ('build_head_package', head, [ast.literal_eval(head['CODE']), *stage_code.values()]),
+            ('build_scalp_node_table', table, [ast.literal_eval(table['BUILDER_CODE'])])):
+        own = f'src/eeglayoutlab/workers/{name}.py'
+        # The root is the tree that holds ``src``: three levels above the file's directory.
+        assert ast.unparse(values['SOURCE_ROOT']) == 'Path(__file__).resolve().parents[3]'
+        assert (SRC / f'eeglayoutlab/workers/{name}.py').resolve().parents[3] == ROOT
+        files = {f'src/{relative}' for relative in closure.files(name, SRC).values()}
+        assert lists[0][0] == own
+        for listed in lists:
+            assert len(set(listed)) == len(listed) and set(listed) <= files, (name, set(listed) - files)
+            assert all((ROOT / relative).is_file() for relative in listed)
+    assert [own for own in stage_code['sources.npz'] + stage_code['mapping.npz'] if 'workers' in own] \
+        == ['src/eeglayoutlab/workers/build_head_package.py'] * 2
+    assert not (ROOT / 'scripts/build_head_package.py').exists()
+    assert not (ROOT / 'scripts/build_scalp_node_table.py').exists()
 
 
 def test_the_root_holds_of_the_package_what_the_closures_name(tmp_path, capsys):

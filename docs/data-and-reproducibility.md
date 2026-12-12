@@ -47,7 +47,7 @@ Record layout coordinates, source/dictionary protocol, head and bank identities,
 
 ## Optional scenario tables and head packages
 
-Conductivity-scenario tables (`results/v2/scalp_node_table_scenarios/`) and head packages (`results/v2/heads/`) are built by `scripts/build_scalp_node_table.py` and `scripts/build_head_package.py` and installed via [data packages](data-packages.md). Since 0.3.0, `--head` builds tables by source reciprocity (`3.2e-13` relative difference vs. node-loads on `ixi230`, ~6× faster; [build details](server-deployment.md#building-head-packages)). All 11 published head packages record root-relative input paths only (no build-machine home paths).
+Conductivity-scenario tables (`results/v2/scalp_node_table_scenarios/`) and head packages (`results/v2/heads/`) are built by the workers `eeglayoutlab.workers.build_scalp_node_table` and `eeglayoutlab.workers.build_head_package` (`PYTHONPATH=src python -m <module>` from a checkout; scripts until 1.0) and installed via [data packages](data-packages.md). Since 0.3.0, `--head` builds tables by source reciprocity (`3.2e-13` relative difference vs. node-loads on `ixi230`, ~6× faster; [build details](server-deployment.md#building-head-packages)). All 11 published head packages record root-relative input paths only (no build-machine home paths).
 
 - **`ernie_xh`:** Built from SimNIBS example dataset v4.1 (CC BY-NC 4.0).
 - **`ixi*` packages:** Built with SimNIBS `charm` from the [IXI dataset](https://brain-development.org/ixi-dataset/) (CC BY-SA 3.0; archives `IXI-T1.tar` MD5 `34901a0593b41dd19c1a1f746eac2d58`, `IXI-T2.tar` MD5 `e3140d78730ecdd32ba92da48c0a9aaa`).
@@ -60,7 +60,7 @@ Conductivity-scenario tables (`results/v2/scalp_node_table_scenarios/`) and head
 Personal MRI heads (`personal-<12 hex>`) live strictly inside the workspace `W/heads/<id>` (mode `0700`) and never under the shared root `R` ([API formats](../contracts/api-formats.md#personal-heads-python-service-only)):
 
 - **Layout:** `head.json`, uploaded scans in `inputs/`, `charm/` output, `results/v2/heads/<id>/` (package + table), and `logs/`. Deleting the head removes `W/heads/<id>` without touching original scans elsewhere or evaluation scores in `R`.
-- **Build:** `build_head_package.py --package-root P` builds the package; `build_scalp_node_table.py --repository-root P --jobs 3 --block-size 16 --method source-reciprocity` builds the table. Header rounding mismatches (≤ `1e-3`) automatically pass `--charm-forceqform`.
+- **Build:** `eeglayoutlab.workers.build_head_package --package-root P` builds the package; `eeglayoutlab.workers.build_scalp_node_table --repository-root P --jobs 3 --block-size 16 --method source-reciprocity` builds the table. Header rounding mismatches (≤ `1e-3`) automatically pass `--charm-forceqform`.
 - **Privacy & keys:** Scans, `charm` outputs, and scalp meshes stay in `W` and never enter `R`, study exports, or deliveries; worker logs in `R` rewrite workspace paths to `workspace:`. Evaluation keys hash `workspace:heads/<id>/…` plus `personal_head.py`, so personal-head records cannot be recomputed in another workspace.
 
 ## Searches on another head

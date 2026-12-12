@@ -188,9 +188,15 @@ def test_failed_qa_or_values_never_publish(tmp_path, monkeypatch, defect):
 
 
 def test_builder_hashes_the_code_that_runs_and_the_data_it_reads(tmp_path):
-    import build_scalp_node_table as builder
-    code = builder.code_identity(tmp_path)  # code comes from the script's tree, whatever --repository-root is
+    from eeglayoutlab.workers import build_scalp_node_table as builder  # a worker since phase 4, slice 7
+    code = builder.code_identity(tmp_path)  # code comes from the builder's own tree, whatever --repository-root is
     assert set(code) == set(builder.BUILDER_CODE)
+    # The builder names itself at its place among the workers; its tree is the one that holds ``src/``.
+    own = "src/eeglayoutlab/workers/build_scalp_node_table.py"
+    assert builder.BUILDER_CODE[0] == own and Path(builder.__file__).resolve() == ROOT / own
+    assert builder.SOURCE_ROOT == ROOT and code[own] == table.sha256_file(ROOT / own)
+    assert all(name.startswith("src/eeglayoutlab/") for name in builder.BUILDER_CODE)
+    assert not (ROOT / "scripts/build_scalp_node_table.py").exists()
     assert code["src/eeglayoutlab/forward/scalp_node_table.py"] == table.sha256_file(ROOT / "src/eeglayoutlab/forward/scalp_node_table.py")
     with pytest.raises(SystemExit, match="conductivity_scenarios.json"):
         builder.code_identity(tmp_path, "skull_x2")  # a scenario build reads the repository's scenario file
@@ -421,7 +427,7 @@ class FakeNativeModel:
 
 
 def test_reciprocal_builds_do_not_depend_on_jobs_or_block_size(tmp_path, monkeypatch, capsys):
-    import build_scalp_node_table as builder
+    from eeglayoutlab.workers import build_scalp_node_table as builder
     from eeglayoutlab.forward import reception_forward_provider as provider
     rng = np.random.default_rng(17)
     node_rows = np.r_[np.sort(rng.choice(np.r_[0:4, 5:30], 19, replace=False)), 4]  # the gauge node is a table node too

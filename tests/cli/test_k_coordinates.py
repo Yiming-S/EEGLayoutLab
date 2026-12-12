@@ -10,16 +10,14 @@ from typing import Any, Callable
 
 import pytest
 
-from eeglayoutlab.core.bids import (
-    SPARSE_REGION_DESCRIPTION, export_bids_electrodes, export_mni_bids_electrodes, parse_bids_electrodes,
-    parse_electrode_labels,
-)
-from eeglayoutlab.core.design_file import (
-    default_electrode_names, design_csv, nearest_cap_labels, parse_design, validate_design,
-)
-from eeglayoutlab.core.ernie_mni import load_mapping, verified_surface
-from eeglayoutlab.core.head_registration import assign_balanced_regions, region_sizes
-from eeglayoutlab.core.montage import export_eeglab_sfp, export_mne_elc, parse_montage_file
+from eeglayoutlab.adapters.formats.bids_electrodes import SPARSE_REGION_DESCRIPTION, export_mni_bids_electrodes
+from eeglayoutlab.workflows.coordinates import export_bids_electrodes, parse_bids_electrodes, parse_electrode_labels
+from eeglayoutlab.adapters.formats.design_file import design_csv, parse_design
+from eeglayoutlab.core.geometry.electrode_design import validate_design
+from eeglayoutlab.workflows.coordinates import default_electrode_names, nearest_cap_labels
+from eeglayoutlab.adapters.model_data import load_mapping, verified_surface
+from eeglayoutlab.core.geometry.registration import assign_balanced_regions, region_sizes
+from eeglayoutlab.workflows.coordinates import export_eeglab_sfp, export_mne_elc, parse_montage_file
 from eeglayoutlab.schemas import jsjson
 
 from .cli_support import ROOT, needs_node, run_node_driver, run_python_cli_inproc

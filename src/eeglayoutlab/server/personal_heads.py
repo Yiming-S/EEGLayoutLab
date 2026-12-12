@@ -15,6 +15,10 @@ and renames it to the role's file (the other extension is removed first). Scans 
 
 Build. One build per workspace and one per Mac (``fcntl.flock`` on ``user_data_dir()/head-build.lock``, held until
 the build ends; the file names the running step's process, so an orphan of a crashed service refuses a build too).
+The two builders are workers of the scientific root (``eeglayoutlab.workers.build_head_package`` and
+``build_scalp_node_table``; phase 4 plan, slice 7), started as the other workers are (``jobs.launch``): as modules,
+with ``R/src`` first on the import path and the working directory off it. Their import closures are recorded and
+enter no key: a head package and a table are identified by their content.
 The steps run in their own sessions with cwd P: the builder's preview (``check``: charm's qform/sform rule on each
 scan; ``--charm-forceqform`` for rounding differences up to 1e-3, a refusal back to draft otherwise), the builder
 with ``--execute`` (charm, then the package), the scalp-node table (``--method source-reciprocity``: one solve per
@@ -59,7 +63,7 @@ import urllib.parse
 import uuid
 from typing import Any, AsyncIterator, Awaitable, Callable, Mapping, Optional
 
-from ..jobs import nodepath, records
+from ..jobs import launch, nodepath, records
 from ..jobs import personal_heads as ph
 from ..jobs.queue import boot_id as kernel_boot_id, group_alive, iso
 from ..schemas import jsjson
@@ -69,7 +73,8 @@ from .workspace_files import ProjectError, WorkspaceFiles
 
 __all__ = [
     'PersonalHeadService', 'PersonalHeadError', 'PREFIX', 'MAX_HEADS', 'BODY_LIMIT', 'LOCK_FILE', 'WEIGHTS',
-    'CHARM_MARKERS', 'PACKAGE_EMITS', 'STAGE_NAMES', 'charm_marker', 'default_commands', 'group_commands',
+    'CHARM_MARKERS', 'PACKAGE_EMITS', 'STAGE_NAMES', 'charm_marker', 'default_commands', 'step_environment',
+    'group_commands',
 ]
 
 _log = logging.getLogger('eeglayoutlab.server')
@@ -89,7 +94,10 @@ TABLE_JOBS = 3
 TABLE_BLOCK_SIZE = 16
 TABLE_METHOD = 'source-reciprocity'
 DATASET = 'personal MRI'
-SCRIPTS = {'builder': 'scripts/build_head_package.py', 'table': 'scripts/build_scalp_node_table.py'}
+# The two builders by the name of their command: the workers' files, relative to the scientific root.
+SCRIPTS = {'builder': launch.worker('build_head_package'), 'table': launch.worker('build_scalp_node_table')}
+# What every step's process gets beside the service's environment.
+STEP_ENV = {'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUNBUFFERED': '1'}
 _LINE_LIMIT = 1 << 20
 _BUFFER = 4 << 20
 _CHARM_READ = 4 << 20
@@ -191,8 +199,20 @@ def _error_bytes(status: int, message: str) -> bytes:
 
 
 def default_commands(root: str, python: str) -> dict[str, list[str]]:
-    """The argv prefixes of the builder and the table builder under the native interpreter."""
-    return {name: [python, '-u', nodepath.join(nodepath.resolve(root), script)] for name, script in SCRIPTS.items()}
+    """The argv prefixes of the builder and the table builder under the native interpreter: each worker as its
+    module, ``python -u -m eeglayoutlab.workers.<name>`` (``jobs.launch``). The module is the root's with the
+    environment ``step_environment`` gives."""
+    return {name: [python, '-u', *launch.target(nodepath.resolve(root), script)] for name, script in SCRIPTS.items()}
+
+
+def step_environment(root: str, name: str, env: Mapping[str, str], given: bool = False) -> dict[str, str]:
+    """The environment of a step that runs the command ``name`` (``builder`` or ``table``): ``env`` with ``STEP_ENV``
+    and, for the root's own worker, what its start as a module needs (``launch.environment``: ``R/src`` first on
+    ``PYTHONPATH``, the working directory, which is the head's folder P, off the import path). A command that was
+    ``given`` in place of the worker (the ``commands`` option) is not a module of the root: it is started as it is
+    written, with nothing added for the root."""
+    out = {**env, **STEP_ENV}
+    return out if given else launch.environment(root, SCRIPTS[name], out)
 
 
 def charm_marker(line: str) -> Optional[tuple[float, str]]:
@@ -353,7 +373,8 @@ class PersonalHeadService:
     interpreter ``python``. Built on a running event loop; its restart recovery starts at once.
 
     Options for tests: ``probes`` (``jobs.personal_heads.Probes``) or ``requirements`` (any object with
-    ``rows(cache_only)``); ``commands`` replaces the argv prefixes ``builder`` and ``table``; ``lock_path`` the Mac
+    ``rows(cache_only)``); ``commands`` replaces the argv prefixes ``builder`` and ``table``, and a prefix it gives
+    is started without the root's ``src`` on its import path (``step_environment``); ``lock_path`` the Mac
     lock; ``clock`` (milliseconds); ``ids`` (a head id); ``limits`` (``heads``, ``record_bytes``, ``upload_bytes``,
     ``decompressed_bytes``); ``poll_seconds``, ``write_seconds`` and ``grace_seconds``; ``boot_id`` and
     ``group_commands`` (the orphan probes). ``release_memory`` (a coroutine function) and ``held_memory`` (bytes) are
@@ -377,7 +398,10 @@ class PersonalHeadService:
         self.io = WorkspaceFiles(nodepath.join(self.workspace, ph.HEADS))
         self.requirements = requirements if requirements is not None else ph.Requirements(
             root, python, self.workspace, probes)
-        self.commands = {**default_commands(root, python), **{k: list(v) for k, v in (commands or {}).items()}}
+        given = {k: list(v) for k, v in (commands or {}).items()}
+        self.commands = {**default_commands(root, python), **given}
+        # The commands that are not the root's workers: their steps get no module environment.
+        self.given_commands = frozenset(given)
         self.lock_path = lock_path or os.path.join(user_data_dir(), LOCK_FILE)
         self.clock = clock or (lambda: time.time() * 1000)
         self.new_id = ids or (lambda: 'personal-' + secrets.token_hex(6))
@@ -1016,16 +1040,18 @@ class PersonalHeadService:
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | getattr(os, 'O_CLOEXEC', 0)
         return os.open(nodepath.join(logs, f'{step}.log'), flags, 0o600)
 
-    async def _process(self, build: _Build, step: str, argv: list[str],
+    async def _process(self, build: _Build, step: str, command: str, arguments: list[str],
                        on_event: Callable[[_Build, dict], Awaitable[None]],
                        on_tick: Optional[Callable[[_Build, bool], Awaitable[None]]] = None) -> tuple[int, Optional[str]]:
-        """Runs one step's process in its own session with cwd P; returns its exit status (negative: the signal)
-        and the last line it wrote to stderr. stdout and stderr are appended to ``logs/<step>.log``."""
+        """Runs one step's process, the command ``command`` (``builder`` or ``table``) with ``arguments``, in its own
+        session with cwd P and the environment of ``step_environment``; returns its exit status (negative: the
+        signal) and the last line it wrote to stderr. stdout and stderr are appended to ``logs/<step>.log``."""
         self._check_stop(build)
         log = await asyncio.to_thread(self._open_log_sync, build.folder, step)
         try:
             _write_fd(log, f'--- attempt {build.build["attempt"]}: {step} at {self._now()}\n'.encode('utf-8'))
-            env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUNBUFFERED': '1'}
+            argv = self.commands[command] + arguments
+            env = step_environment(self.root, command, os.environ, command in self.given_commands)
             # umask 077: charm's folder, the package and the table (face-identifying) are 0700/0600 like the scans.
             process = await asyncio.create_subprocess_exec(
                 *argv, cwd=build.folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -1260,8 +1286,7 @@ class PersonalHeadService:
         self._enter(build, 'check')
         await self._touch(build, force=True)
         build.scans = None
-        argv = self.commands['builder'] + self._builder_args(build)
-        code, detail = await self._process(build, 'check', argv, self._check_event)
+        code, detail = await self._process(build, 'check', 'builder', self._builder_args(build), self._check_event)
         self._check_stop(build)
         log = 'logs/check.log'
         if code < 0:
@@ -1377,10 +1402,11 @@ class PersonalHeadService:
             build.charm_offset = os.lstat(path).st_size
         except OSError:
             build.charm_offset = 0
-        argv = self.commands['builder'] + self._builder_args(build) + ['--execute']
+        arguments = self._builder_args(build) + ['--execute']
         if build.build['forceqform']:
-            argv.append('--charm-forceqform')
-        code, detail = await self._process(build, 'package', argv, self._package_event, self._charm_tick)
+            arguments.append('--charm-forceqform')
+        code, detail = await self._process(build, 'package', 'builder', arguments, self._package_event,
+                                           self._charm_tick)
         await self._charm_tick(build, True)
         self._check_stop(build)
         if code != 0:
@@ -1439,10 +1465,9 @@ class PersonalHeadService:
             self._finish_stage(build, 'table')
             return
         build.table_total, build.shards = None, {}
-        argv = self.commands['table'] + ['--repository-root', build.folder, '--head', build.id, '--jobs',
-                                         str(TABLE_JOBS), '--block-size', str(TABLE_BLOCK_SIZE),
-                                         '--method', TABLE_METHOD, '--execute']
-        code, detail = await self._process(build, 'table', argv, self._table_event)
+        arguments = ['--repository-root', build.folder, '--head', build.id, '--jobs', str(TABLE_JOBS),
+                     '--block-size', str(TABLE_BLOCK_SIZE), '--method', TABLE_METHOD, '--execute']
+        code, detail = await self._process(build, 'table', 'table', arguments, self._table_event)
         self._check_stop(build)
         detail = self._sanitize(build, detail)
         if code < 0:

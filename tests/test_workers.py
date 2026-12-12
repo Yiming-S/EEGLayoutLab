@@ -8,10 +8,13 @@
   ``adapters``, ``workflows``; phase 4, slices 6 and 7): the compute interpreter has neither the service nor its
   dependencies.
 - Started as the service starts it, a worker module answers on its protocol, and its scientific root is the tree
-  that holds the ``eeglayoutlab`` it imported, also when that root's ``src`` is a link.
+  that holds the ``eeglayoutlab`` it imported, also when that root's ``src`` is a link (the two head builders
+  differ: they read their root from their own file's real place, as the scripts did).
 - The start does not depend on the working directory, which is off the import path, and writes no bytecode.
 - The scripts are gone; the names the service starts are the modules' files, every worker has a closure in the
   manifest, and neither the service nor the science package keeps a list of code files (phase 4 plan, slice 5).
+- The two head builders are workers too (phase 4 plan, slice 7, decision 5): the service starts them for a personal
+  head as modules, and they keep the lines they had as scripts, in the scripts' order (``BUILDERS``).
 """
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ import pytest
 
 from eeglayoutlab.jobs import bundle, design, editor, head_search, identity, launch, radius, reception, runtime_digest
 from eeglayoutlab.cli import run as cli_run
+from eeglayoutlab.server import personal_heads
 from eeglayoutlab.workers import closure
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,8 +38,11 @@ WORKERS = ROOT / 'src/eeglayoutlab/workers'
 THREADS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS')
 RADIUS_THREADS = (*THREADS, 'NUMEXPR_NUM_THREADS')
 # worker: (the variables it sets, their value, whether a value already there stays). The values of the scripts
-# they were; the two inspectors and the history export set none (the service's environment gives theirs).
+# they were; the two inspectors and the history export set none (the service's environment gives theirs). For the
+# two head builders: what holds once the module is imported (``BUILDERS`` has how they get there).
 SETTINGS = {
+    'build_head_package': (THREADS, '1', False),
+    'build_scalp_node_table': (THREADS, '1', False),
     'design_evaluation': (THREADS, '1', False),
     'personal_head_evaluation': (THREADS, '1', False),
     'electrode_editor': (THREADS, '1', False),
@@ -48,6 +55,16 @@ SETTINGS = {
     'export_history_coordinates': ((), None, False),
     'inspect_reception_runtime': ((), None, False),
     'inspect_reception_runtime_snapshot': ((), None, False),
+}
+# The two head builders keep their lines as the scripts had them, which is not the other workers' order: the thread
+# variables, the root's ``src`` put on the import path (a table shard is started by the file's path in isolated
+# mode, and a maintainer may start a builder so), numpy, and only then ``sys.dont_write_bytecode``, where the
+# evaluation module's import set it until slice 4 (the start's environment says it from the first line). builder:
+# its loops over the thread variables in order, each (value, whether a value already there stays); the head builder
+# leaves a value that is there until numpy is loaded and sets one thread after it.
+BUILDERS = {
+    'build_head_package': (('1', True), ('1', False)),
+    'build_scalp_node_table': (('1', False),),
 }
 # Not workers: the snapshot inspector's observations, and the reader of the workers' import closures.
 HELPERS = {'runtime_identity_watch', 'closure'}
@@ -124,7 +141,10 @@ def test_the_service_names_the_modules_files_where_it_starts_a_worker_and_keeps_
         'inspect_reception_runtime_snapshot': [runtime_digest.SNAPSHOT_SCRIPT],
         'export_history_coordinates': [bundle.HISTORY_SCRIPT],
         'eeg_data': [cli_run.EEG_DATA_WORKER_SCRIPT],
+        'build_head_package': [personal_heads.SCRIPTS['builder']],
+        'build_scalp_node_table': [personal_heads.SCRIPTS['table']],
     }
+    assert set(personal_heads.SCRIPTS) == {'builder', 'table'}
     assert set(named) == set(SETTINGS)
     for name, values in named.items():
         assert set(values) == {f'src/eeglayoutlab/workers/{name}.py'}, name
@@ -192,7 +212,7 @@ def _imported(node: ast.stmt) -> list[str]:
     return []
 
 
-@pytest.mark.parametrize('name', sorted(SETTINGS))
+@pytest.mark.parametrize('name', sorted(set(SETTINGS) - set(BUILDERS)))
 def test_a_worker_sets_its_threads_before_it_imports_anything_numerical(name):
     names, value, keeps = SETTINGS[name]
     body = _statements(name)
@@ -212,6 +232,44 @@ def test_a_worker_sets_its_threads_before_it_imports_anything_numerical(name):
     wanted = (f"os.environ.setdefault({variable}, '{value}')" if keeps else f"os.environ[{variable}] = '{value}'")
     assert [ast.unparse(node) for node in loop.body] == [wanted]
     assert foreign and index < flags[0] < min(foreign), name
+
+
+@pytest.mark.parametrize('name', sorted(BUILDERS))
+def test_a_builder_keeps_the_order_of_the_script_it_was(name):
+    """Threads, then the root's ``src`` on the import path, then numpy, then the bytecode flag, then the science:
+    numpy is loaded under the thread variables of the first loop, and nothing of this project is imported before
+    the last loop and the flag."""
+    names, value, keeps = SETTINGS[name]
+    assert (names, keeps) == (THREADS, False) and BUILDERS[name][-1] == (value, False)
+    body = _statements(name)
+    foreign = [index for index, node in enumerate(body)
+               if any(module.split('.')[0] not in sys.stdlib_module_names for module in _imported(node))]
+    loops = [(index, node) for index, node in enumerate(body) if isinstance(node, ast.For)
+             and isinstance(node.iter, ast.Tuple) and all(isinstance(item, ast.Constant) for item in node.iter.elts)]
+    flags = [index for index, node in enumerate(body) if isinstance(node, ast.Assign)
+             and ast.unparse(node.targets[0]) == 'sys.dont_write_bytecode' and ast.unparse(node.value) == 'True']
+    assert len(loops) == len(BUILDERS[name]) and len(flags) == 1, name
+    for (index, loop), (wanted_value, stays) in zip(loops, BUILDERS[name]):
+        assert tuple(item.value for item in loop.iter.elts) == THREADS
+        variable = loop.target.id
+        wanted = (f"os.environ.setdefault({variable}, '{wanted_value}')" if stays
+                  else f"os.environ[{variable}] = '{wanted_value}'")
+        assert [ast.unparse(node) for node in loop.body] == [wanted]
+    # The first import that is not the standard library's is numpy, after the first loop; every other one is of
+    # this project's science, after the last loop and the flag.
+    numpy, science = foreign[0], foreign[1:]
+    assert _imported(body[numpy]) == ['numpy'] and loops[0][0] < numpy < flags[0]
+    assert science and all(module.split('.')[0] == 'eeglayoutlab' for index in science for module in _imported(body[index]))
+    assert max(index for index, _ in loops) < flags[0] < min(science)
+    # The root: the tree that holds ``src/``, three levels above the file's directory (``R/scripts`` was one), put
+    # on the import path before anything is imported from it.
+    lines = [ast.unparse(node) for node in body[:numpy]]
+    root, path = 'SOURCE_ROOT = Path(__file__).resolve().parents[3]', "sys.path.insert(0, str(SOURCE_ROOT / 'src'))"
+    assert root in lines and path in lines and loops[0][0] < lines.index(root) < lines.index(path)
+    # A started builder runs ``main`` and nothing else; an import starts nothing.
+    assert ast.unparse(body[-1]) == "if __name__ == '__main__':\n    raise SystemExit(main())"
+    assert not [node for node in body[:-1] if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+                and ast.unparse(node.value.func) != 'sys.path.insert']
 
 
 @pytest.mark.parametrize('name', sorted(SETTINGS) + sorted(HELPERS))
@@ -240,6 +298,7 @@ PROBE = ('import json, os, sys, importlib; module = importlib.import_module(sys.
          'import eeglayoutlab; '
          'print(json.dumps({"threads": {name: os.environ.get(name) for name in sys.argv[2:]}, '
          '"bytecode": sys.dont_write_bytecode, "root": str(getattr(module, "ROOT", "")), '
+         '"source_root": str(getattr(module, "SOURCE_ROOT", "")), '
          '"service": sorted(name for name in sys.modules if name.split(".")[0] == "eeglayoutlab"), '
          '"package": eeglayoutlab.__file__}))')
 
@@ -274,6 +333,10 @@ def test_importing_a_worker_in_a_fresh_process_sets_what_the_script_set(name, tm
         assert seen['root'] == str(ROOT)
     else:
         assert seen['root'] == ''
+    # The builders name their root themselves, from their file's place; an import of one starts no build (the
+    # probe's line is the only output, and nothing is left in the working directory).
+    assert seen['source_root'] == (str(ROOT) if name in BUILDERS else '')
+    assert not list(tmp_path.iterdir())
 
 
 @NUMERICAL
@@ -310,6 +373,48 @@ def test_the_other_workers_started_as_modules_answer_on_their_protocols(tmp_path
     # A personal-head evaluation without its head: an error event, as the design worker reports one.
     done = _start(design.PERSONAL_WORKER_SCRIPT, '--head-root', str(tmp_path / 'personal-none'), stdin='{}')
     assert done.returncode == 1 and '"type": "error"' in done.stdout and 'Traceback' not in done.stderr
+
+
+@NUMERICAL
+def test_the_builders_started_as_modules_read_their_arguments_and_build_nothing(tmp_path):
+    """The two head builders as the service starts them (``server.personal_heads.default_commands`` and
+    ``step_environment``): argparse names the module's file as the script was named, the options are the scripts',
+    and a start that is refused, or is a preview, writes nothing."""
+    builder, table = personal_heads.SCRIPTS['builder'], personal_heads.SCRIPTS['table']
+    commands = personal_heads.default_commands(str(ROOT), sys.executable)
+    assert commands == {'builder': [sys.executable, '-u', '-m', 'eeglayoutlab.workers.build_head_package'],
+                        'table': [sys.executable, '-u', '-m', 'eeglayoutlab.workers.build_scalp_node_table']}
+    environment = personal_heads.step_environment(str(ROOT), 'builder', {'A': 'b', 'PYTHONPATH': '/x'})
+    assert environment == {'A': 'b', 'PYTHONPATH': os.pathsep.join([str(ROOT / 'src'), '/x']), **launch.MODULE_ENV,
+                           **personal_heads.STEP_ENV}
+    assert environment == launch.environment(str(ROOT), builder, {'A': 'b', 'PYTHONPATH': '/x', **personal_heads.STEP_ENV})
+    for script, options in ((builder, ('--repository-root', '--package-root', '--head-id', '--m2m', '--t1', '--t2',
+                                       '--charm-resume', '--charm-forceqform', '--ernie-m2m', '--dataset', '--subject',
+                                       '--execute')),
+                            (table, ('--repository-root', '--jobs', '--block-size', '--method', '--execute', '--verify',
+                                     '--conductivity-scenario', '--head'))):
+        usage = _start(script, '--help', cwd=tmp_path)
+        assert usage.returncode == 0 and usage.stdout.startswith(f'usage: {Path(script).name}'), usage.stderr[-2000:]
+        assert all(option in usage.stdout for option in options)
+        assert f'-m eeglayoutlab.workers.{Path(script).stem}' in usage.stdout  # the docstring's own commands
+        assert 'scripts/' not in usage.stdout
+    # The head builder without its arguments, and a personal head without its folder: refused before the plan line.
+    done = _start(builder, cwd=tmp_path)
+    assert done.returncode == 2 and done.stdout == '' and f'usage: {Path(builder).name}' in done.stderr
+    done = _start(builder, '--repository-root', str(tmp_path), '--head-id', 'personal-0123456789ab', '--t1', 'none.nii.gz',
+                  '--dataset', 'd', '--subject', 's', '--execute', cwd=tmp_path)
+    assert done.returncode == 1 and done.stdout == '' and '--package-root' in done.stderr
+    # Its preview: the plan line with the place of the package under the root it was given, and no file.
+    done = _start(builder, '--repository-root', str(tmp_path), '--head-id', 'h1', '--m2m', 'm2m_h1', '--dataset', 'd',
+                  '--subject', 's', cwd=tmp_path)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert [json.loads(line) for line in done.stdout.splitlines()] == [{
+        'stage': 'plan', 'head_id': 'h1', 'output': str(Path(os.path.realpath(tmp_path)) / 'results/v2/heads/h1'),
+        'charm': False, 'execute': False}]
+    # The table builder: a number of jobs it refuses, before anything is read.
+    done = _start(table, '--repository-root', str(tmp_path), '--jobs', '0', cwd=tmp_path)
+    assert done.returncode == 2 and done.stdout == '' and '--jobs and --block-size must be between 1 and 16' in done.stderr
+    assert not list(tmp_path.iterdir()) and 'Traceback' not in done.stderr
 
 
 def test_a_stand_in_under_the_roots_source_is_what_python_m_finds(tmp_path):
@@ -394,6 +499,61 @@ def test_a_root_whose_source_tree_is_a_link_is_still_the_workers_root(name, tmp_
         found, science = json.loads(done.stdout)
         assert found == os.path.realpath(real) != str(ROOT)
         assert science == str(root / 'src/eeglayoutlab/__init__.py')
+
+
+@NUMERICAL
+@pytest.mark.parametrize('name', sorted(BUILDERS))
+def test_a_builder_takes_its_root_from_its_own_files_real_place(name, tmp_path):
+    """Not the rule of the workers above: a builder reads its root from its own file with links followed, as the
+    script did from ``R/scripts``, so in a root whose ``src`` is a link it names the tree the link points into. That
+    root is where its code is hashed (the same files) and the default of ``--repository-root``, which the service
+    gives at every step (``tests/service/test_personal_heads.py``)."""
+    real = tmp_path / 'real'
+    real.mkdir()
+    (real / 'src').symlink_to(ROOT / 'src')
+    probe = (f'import json, importlib; module = importlib.import_module("eeglayoutlab.workers.{name}"); '
+             'import eeglayoutlab; print(json.dumps([str(module.SOURCE_ROOT), module.__file__, eeglayoutlab.__file__]))')
+    script = launch.worker(name)
+    done = subprocess.run([sys.executable, '-c', probe], capture_output=True, text=True, timeout=120, cwd=tmp_path,
+                          env=launch.environment(str(real), script, os.environ))
+    assert done.returncode == 0, done.stderr[-2000:]
+    found, file, science = json.loads(done.stdout)
+    assert file == str(real / script) and science == str(real / 'src/eeglayoutlab/__init__.py')
+    assert found == str(ROOT) != os.path.realpath(real)
+
+
+@NUMERICAL
+def test_a_table_shard_is_started_by_the_files_path_and_runs_its_roots_package(tmp_path):
+    """The table builder starts each shard as ``python -I <its own file> --shard ...``. Isolated mode ignores
+    ``PYTHONPATH``, so a shard cannot be a module start: the file puts its root's ``src`` on the import path itself,
+    before it imports anything of this project. In a root that holds what the closures name, a start by the path
+    therefore runs that root's package, whatever else is importable, and leaves no bytecode there."""
+    script = personal_heads.SCRIPTS['table']
+    build = [node for node in _statements('build_scalp_node_table')
+             if isinstance(node, ast.FunctionDef) and node.name == 'build']
+    commands = [ast.unparse(node.value) for node in ast.walk(build[0]) if isinstance(node, ast.Assign)
+                and [getattr(target, 'id', None) for target in node.targets] == ['command']]
+    assert len(build) == 1 and len(commands) == 1
+    assert commands[0].startswith("[sys.executable, '-I', str(Path(__file__).resolve()), '--repository-root', str(root), "
+                                  "'--shard', f'{index}/{jobs}', '--staging', str(staging), ")
+    root = tmp_path / 'root'
+    copied = closure.copy_root_files(ROOT / 'src', root / 'src')
+    assert script[len('src/'):] in copied and not (root / 'scripts').exists()
+    real = Path(os.path.realpath(root))
+    probe = ('import json, runpy, sys; module = runpy.run_path(sys.argv[1], run_name="shard"); import eeglayoutlab; '
+             'print(json.dumps([sys.flags.isolated, sys.path[0], eeglayoutlab.__file__, str(module["SOURCE_ROOT"]), '
+             'sys.dont_write_bytecode]))')
+    environment = {**os.environ, 'PYTHONPATH': str(tmp_path / 'elsewhere')}
+    done = subprocess.run([sys.executable, '-I', '-c', probe, str(root / script)], capture_output=True, text=True,
+                          timeout=120, cwd=tmp_path, env=environment)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert json.loads(done.stdout) == [1, str(real / 'src'), str(real / 'src/eeglayoutlab/__init__.py'), str(real), True]
+    # The start itself, with arguments the builder refuses before it reads anything.
+    done = subprocess.run([sys.executable, '-I', str(root / script), '--repository-root', str(tmp_path / 'none'),
+                           '--jobs', '0'], capture_output=True, text=True, timeout=120, cwd=tmp_path, env=environment)
+    assert done.returncode == 2 and done.stdout == '' and 'Traceback' not in done.stderr
+    assert '--jobs and --block-size must be between 1 and 16' in done.stderr
+    assert not list(root.rglob('__pycache__')) and not (tmp_path / 'none').exists()
 
 
 def test_the_history_export_runs_the_roots_module_from_the_services_directory(tmp_path, monkeypatch):

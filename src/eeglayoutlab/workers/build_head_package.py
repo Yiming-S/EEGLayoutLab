@@ -14,19 +14,20 @@ is recorded by its own path, so the package names no host directory. An input ou
 root is refused; link it under the root instead.
 
     # existing m2m folder (Ernie under the cross-head protocol)
-    .runtime/simnibs-4.6.0/bin/python scripts/build_head_package.py --head-id ernie_xh \\
+    PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_head_package --head-id ernie_xh \\
         --m2m data/external/simnibs4_examples/m2m_ernie --dataset "SimNIBS example dataset v4.1" --subject ernie --execute
     # new subject: charm first (about 35 min, 33-39 measured; peak 34-38 GB RAM; run one at a time)
-    .runtime/simnibs-4.6.0/bin/python scripts/build_head_package.py --head-id ixi002 \\
+    PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_head_package --head-id ixi002 \\
         --t1 IXI002-Guys-0828-T1.nii.gz --t2 IXI002-Guys-0828-T2.nii.gz --dataset IXI --subject IXI002-Guys-0828 --execute
     # personal head (plan 0005 slice 14; the service runs this in the workspace's W/heads/<id> folder P)
-    .runtime/simnibs-4.6.0/bin/python scripts/build_head_package.py --repository-root R --package-root P \\
+    PYTHONPATH=R/src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_head_package \\
+        --repository-root R --package-root P \\
         --head-id personal-0123456789ab --t1 P/inputs/t1.nii.gz --t2 P/inputs/t2.nii.gz \\
         --dataset "personal MRI" --subject personal-0123456789ab --execute
 
 The scalp-node table is built afterwards with
-``scripts/build_scalp_node_table.py --head <head-id> --jobs 3 --execute`` (about 10 GiB per worker, so about
-30 GiB), for a personal head with ``--repository-root P``. A head's table is built by source reciprocity by
+``python -m eeglayoutlab.workers.build_scalp_node_table --head <head-id> --jobs 3 --execute`` (about 10 GiB per
+worker, so about 30 GiB), for a personal head with ``--repository-root P``. A head's table is built by source reciprocity by
 default (one solve per cortical source and ``--block-size 16``; ixi230 took 5 minutes with 1 worker); every head
 table published before that method was built with node loads (``--method node-loads``), 3 workers and
 ``--block-size 8``.
@@ -51,7 +52,10 @@ import time
 
 for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
     os.environ.setdefault(_key, "1")
-SOURCE_ROOT = Path(__file__).resolve().parents[1]
+# The scientific root, the tree that holds ``src/``: this file is ``src/eeglayoutlab/workers/build_head_package.py``
+# there (``scripts/build_head_package.py`` until phase 4, slice 7). Started as a module the root's ``src`` is on the
+# import path already; a start by the file's path needs the line below.
+SOURCE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE_ROOT / "src"))
 
 import numpy as np  # noqa: E402
@@ -68,29 +72,32 @@ from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
 from eeglayoutlab.forward import head_package as hp  # noqa: E402
 
 ERNIE_M2M = Path("data/external/simnibs4_examples/m2m_ernie")
-CODE = ("scripts/build_head_package.py", "src/eeglayoutlab/forward/head_package.py",
+CODE = ("src/eeglayoutlab/workers/build_head_package.py", "src/eeglayoutlab/forward/head_package.py",
         "src/eeglayoutlab/forward/surface_admissibility.py", "src/eeglayoutlab/forward/cortical_fem.py",
         "src/eeglayoutlab/forward/scalp_node_table.py", "src/eeglayoutlab/workflows/design_evaluation.py")
 # Source files each stage executes; a change re-runs the stage.
 STAGE_CODE = {"scalp.npz": ("src/eeglayoutlab/forward/head_package.py",),
               "admissibility.npz": ("src/eeglayoutlab/forward/head_package.py", "src/eeglayoutlab/forward/surface_admissibility.py"),
-              "sources.npz": ("scripts/build_head_package.py", "src/eeglayoutlab/forward/head_package.py"),
-              "mapping.npz": ("scripts/build_head_package.py", "src/eeglayoutlab/forward/head_package.py",
+              "sources.npz": ("src/eeglayoutlab/workers/build_head_package.py", "src/eeglayoutlab/forward/head_package.py"),
+              "mapping.npz": ("src/eeglayoutlab/workers/build_head_package.py", "src/eeglayoutlab/forward/head_package.py",
                               "src/eeglayoutlab/forward/scalp_node_table.py")}
 # Stage code files that moved (phase 4, slice 7): a stage finished before names the file by the path of its time.
+# The builder is one of them: it was the script ``scripts/build_head_package.py`` until it became a worker.
 MOVED_STAGE_CODE = {"src/compact_eeg/workflows/head_package.py": "src/eeglayoutlab/forward/head_package.py",
                     "src/compact_eeg/surface_admissibility.py": "src/eeglayoutlab/forward/surface_admissibility.py",
-                    "src/compact_eeg/workflows/scalp_node_table.py": "src/eeglayoutlab/forward/scalp_node_table.py"}
+                    "src/compact_eeg/workflows/scalp_node_table.py": "src/eeglayoutlab/forward/scalp_node_table.py",
+                    "scripts/build_head_package.py": "src/eeglayoutlab/workers/build_head_package.py"}
 # Earlier versions of a stage code file whose stage code is the same as now: stages they finished are
 # reused. Add the outgoing SHA256 when a change leaves every stage's computation alone; empty the
 # entry when a change touches what a stage computes.
-SAME_STAGE_CODE = {"scripts/build_head_package.py": frozenset({
+SAME_STAGE_CODE = {"src/eeglayoutlab/workers/build_head_package.py": frozenset({
     "f19914806fb2c40a5885838834ddd4e5b15afa5ccc26bbae16436a4a862e611e",  # 0.2.0: recorded input paths with links followed
     "959eb642cf62907ef9315dc6820917ace9656bde5d83de5bdb12234f40fcc01c",  # input aliases and preflight only; same stage arrays
     "4be1d2920c0c2e8ab4aa72921671e08dbb6b3e7a1b9960e957a337e7cd3a62d0",  # --package-root and the scans preview only; same stage arrays
     "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",  # batch 3: docstring (table method) and this list only
     "02f5afdafb541b01d455dc7ece986b0a990e53826492a6c046b1aaaacf0bf102",  # phase 4: one thread and no bytecode set here, not by an import
     "4e1aefaa8863f7683596344de1f1b189ebf8082436b4fa4985358dd873dd5b97",  # phase 4, slice 7: the modules' new places (imports, the lists above)
+    "e71833623014ebfb6a56ba2f69f5ac3ad97bd0c6cba5b74289c48ab987d569e8",  # phase 4, slice 7: the last script; its own new place (the root, the lists above)
 }), "src/eeglayoutlab/forward/scalp_node_table.py": frozenset({
     # Batch 3: project() delegates to SurfaceProjector (the same bits), and the table builder gained source reciprocity;
     # the mapping stage's projection (head_package.map_points) is unchanged.
@@ -250,6 +257,22 @@ def reference_screen(head_id, eligible, rows, xyz, projection):
     return screened, spacing, distance
 
 
+def tool_environment(environment=None):
+    """The environment of an external tool this builder starts (charm): this process's own without what a module
+    start added to it (``eeglayoutlab.jobs.launch``: the root's ``src`` on ``PYTHONPATH`` and ``PYTHONSAFEPATH``), so
+    that the tool runs as it did when the builder was a script. charm is a Python program of the native runtime with
+    subprocesses of its own; none of them is this project's."""
+    env = dict(os.environ if environment is None else environment)
+    env.pop("PYTHONSAFEPATH", None)
+    source = (SOURCE_ROOT / "src").resolve()
+    kept = [entry for entry in env.get("PYTHONPATH", "").split(os.pathsep) if entry and Path(entry).resolve() != source]
+    if kept:
+        env["PYTHONPATH"] = os.pathsep.join(kept)
+    else:
+        env.pop("PYTHONPATH", None)
+    return env
+
+
 def charm_command(charm, head_id, action, t1, t2, force_qform=False):
     """charm reads the scan headers only when it starts from the scans, so a resume never takes --forceqform."""
     scans = [str(Path(t1).resolve()), *([str(Path(t2).resolve())] if t2 else []), *(["--forceqform"] if force_qform else [])]
@@ -297,7 +320,7 @@ def run_charm(head_id, t1, t2, work, stages, save_stages, resume_requested, forc
     save_stages()
     emit(stage="charm_start", action=action, command=command, cwd=str(work))
     with open(work / "charm.log", "w" if action == "run" else "a") as log:
-        code = subprocess.call(command, cwd=work, stdout=log, stderr=subprocess.STDOUT)
+        code = subprocess.call(command, cwd=work, stdout=log, stderr=subprocess.STDOUT, env=tool_environment())
     if code != 0 or not mesh.is_file():
         raise SystemExit(f"charm failed with exit code {code}; see {work / 'charm.log'}")
     stages["charm"] = {"inputs": inputs, "action": action, "exit_code": code, "operator_asserted": asserted,

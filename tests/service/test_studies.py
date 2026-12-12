@@ -480,7 +480,7 @@ def test_a_k_point_study_runs_from_stored_results_and_keeps_one_name_per_point(t
     """Plan 0005 slice 6: a study of a 16-point design in each protocol is created, completes from stored K-point
     results and is exported; its annotation holds one name per point (the nearest 10-05 labels for a coordinate
     source without names), which the store checks on every load and write."""
-    from eeglayoutlab.core.design_file import default_electrode_names
+    from eeglayoutlab.workflows.coordinates import default_electrode_names
     from .compute_support import SOURCE
     from .studies_support import cache_text
 

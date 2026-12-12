@@ -333,7 +333,7 @@ void test('coordinate duplicates keep the first record ID independently of score
   ]);
   assert.equal(repeatedId.rows.length, 0);
   assert.equal(repeatedId.exclusionCounts.duplicate_record_id, 2);
-  // An empty or non-string ID cannot name a row; it is listed under '' (core/geometry_ranking.py does the same).
+  // An empty or non-string ID cannot name a row; it is listed under '' (core/geometry/ranking.py does the same).
   const sixteen = target.filter((_, index) => index % 4 === 0);
   const unusableIds = analyze([
     record(''),

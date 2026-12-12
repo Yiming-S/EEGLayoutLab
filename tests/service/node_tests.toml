@@ -230,7 +230,7 @@ note = "coordinate page (plan 0005, slice 4); the names' Python mirror: tests/cl
 
 [sites."check-coordinate-k-page.mjs::edited names follow the service rules: one per point, distinct, not blank, at most 128 units, no control characters"]
 disposition = "N"
-note = "coordinate page (plan 0005, slice 4); the service's rules: core.design_file.validate_design and jobs.annotations.electrode_names"
+note = "coordinate page (plan 0005, slice 4); the service's rules: core.geometry.electrode_design.validate_design and jobs.annotations.electrode_names"
 
 [sites."check-coordinate-k-page.mjs::session robustness is sent as standard/2 for 8 to 63 points, with the names in design-submission/1, and as standard/1 for 64 points"]
 disposition = "N"

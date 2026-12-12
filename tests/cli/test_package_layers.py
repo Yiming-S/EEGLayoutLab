@@ -6,9 +6,6 @@ computes on ``compat`` and ``schemas`` and imports no task system; ``adapters`` 
 What still looks the other way is named here, module by module, so that a new exception fails this file and a
 removed one is taken off the list:
 
-- nine modules of ``core`` are old homes that give the public names they had and define nothing (``fmri_prior``,
-  ``ernie_mni``, ``bids``, ``montage``, ``design_file``, ``head_registration``, ``head_personalization``,
-  ``hardware_sizing``, ``geometry_ranking``); the modules that still import them are listed too, and there are none;
 - ``adapters/model_data.py`` knows the rule of the scientific root (``jobs.runtime``, ``jobs.nodepath``), the one
   place on this side;
 - ``forward/reception_forward_provider.py`` computes a field with the coordinate evaluation of
@@ -17,6 +14,10 @@ removed one is taken off the list:
 Two modules that slice 7 moved whole are named until they are split: ``forward/reception_forward_provider.py`` reads
 the metadata of the installed distributions (``importlib.metadata``, ``importlib.util.find_spec``), importing nothing
 by a string, and ``adapters/formats/eeg_recording.py`` still takes the scientific root where it finds a cap's file.
+
+Ten modules of ``core`` were old homes: each gave the public names of a module that 0.3.0 split and defined nothing
+(``OLD_HOMES``). They left in slice 7 (decision 6) and nothing forwards them (decision F9): there is no such module,
+no file names one, and every name one gave is defined in the module that the table here names (``GAVE``).
 
 The sort has one module and one ``INSERTION_LIMIT`` (the parity tests set it), and the task system's ``UNDEFINED``
 is the object the file formats read with.
@@ -29,6 +30,7 @@ import importlib.util
 import inspect
 import math
 from pathlib import Path
+import re
 import struct
 import sys
 
@@ -36,11 +38,104 @@ import pytest
 
 from eeglayoutlab.adapters import model_data
 from eeglayoutlab.compat import jssort, jsvalues
-from eeglayoutlab.core import ernie_mni
 from eeglayoutlab.core.geometry import ernie_surface
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / 'src/eeglayoutlab'
+
+# The ten old homes of ``eeglayoutlab.core``, by the name each had there.
+OLD_HOMES = ('bids', 'channel_subset', 'design_file', 'ernie_mni', 'fmri_prior', 'geometry_ranking', 'hardware_sizing',
+             'head_personalization', 'head_registration', 'montage')
+# {old home: {module of ``eeglayoutlab`` that defines them: the names the old home listed in its ``__all__``}}. The
+# public surface of before, name by name: a name leaves this table with a line in the changelog, not silently.
+GAVE = {
+    'bids': {
+        'adapters.formats.bids_electrodes': ('POSITION_PROVENANCE', 'REGION_DESCRIPTION', 'SPARSE_REGION_DESCRIPTION',
+                                             'bids_needs_mni_surface', 'export_mni_bids_electrodes'),
+        'workflows.coordinates': ('parse_bids_electrodes', 'export_bids_electrodes', 'parse_electrode_labels'),
+    },
+    'channel_subset': {
+        'core.recordings.channel_subset': ('SUBSET_SCHEMA', 'SUMMARY_SCHEMA', 'PRIOR_SCHEMA', 'DEFAULT_COUNTS',
+                                           'RANDOM_DRAWS', 'CHANNEL_PRESENCE', 'TEN_TWENTY', 'Matrix', 'stats',
+                                           'covariance_matrix', 'restrict', 'reconstruction_error', 'greedy_order',
+                                           'generator', 'channel_subsets'),
+    },
+    'design_file': {
+        'core.geometry.electrode_design': ('validate_design', 'scientific_design'),
+        'adapters.formats.design_file': ('design_csv', 'parse_design'),
+        'workflows.coordinates': ('nearest_cap_labels', 'default_electrode_names'),
+    },
+    'ernie_mni': {
+        'core.geometry.ernie_surface': ('ErnieMniSurface', 'ernie_to_mni', 'mni_to_ernie', 'project_onto_scalp'),
+        'adapters.model_data': ('load_mapping', 'verified_surface', 'surface_from_buffers'),
+    },
+    'fmri_prior': {
+        'adapters.formats.data_prior_file': ('DATA_PRIOR_SCHEMA', 'normalize_data_prior', 'data_prior_from_file',
+                                             'export_scenario_data_prior_json'),
+        'core.models.cortical_prior': ('DATA_PRIOR_REGIONS', 'DATA_PRIOR_LENGTHS_MM', 'SCENARIO_PRIOR_PRESETS',
+                                       'scenario_preset_for', 'exact_scenario_preset'),
+        'adapters.formats.nifti': ('NIFTI_DECOMPRESSED_MAX_BYTES', 'NIFTI_DECOMPRESSED_TOO_LARGE',
+                                   'NIFTI_GZIP_CORRUPTED', 'decompress_gzip_if_needed', 'parse_nifti_header',
+                                   'build_synthetic_fmri_nifti'),
+        'adapters.model_data': ('load_roi_atlas',),
+        'workflows.fmri_prior': ('dictionary_roi_shares', 'scores_to_region_gains', 'ernie_cortical_to_mni',
+                                 'project_mni_peaks_to_data_prior', 'nifti_volume_to_data_prior'),
+        'adapters.formats.fmri_peaks': ('parse_fmri_peak_table',),
+    },
+    'geometry_ranking': {
+        'workflows.head_fit': ('reference_targets', 'rank_layouts'),
+        'core.geometry.ranking': ('coverage_distance_mm', 'coordinate_key'),
+    },
+    'hardware_sizing': {
+        'core.geometry.sizing': ('HARDWARE_SIZING_SCHEMA', 'DEFAULT_HARDWARE_PARAMETERS',
+                                 'HARDWARE_PARAMETER_SOURCE_LABEL', 'HARDWARE_PARAMETER_FIELDS',
+                                 'HARDWARE_PARAMETER_GROUPS', 'HARDWARE_GEOMETRY_PARAMETER_IDS',
+                                 'HARDWARE_TIER_FACTOR_MESSAGE', 'coerce_hardware_parameters',
+                                 'hardware_parameter_value', 'with_hardware_parameter',
+                                 'is_example_hardware_parameter', 'hardware_parameter_source',
+                                 'hardware_parameter_sources', 'changed_hardware_parameter_keys',
+                                 'validate_hardware_parameters', 'format_percentile_tag', 'format_circumference_cm',
+                                 'format_mount_limit_mm', 'hardware_archetypes', 'size_outline_scale',
+                                 'classify_pod_mount', 'pod_mount_label', 'hardware_parameter_record'),
+        'workflows.head_fit': ('analyze_hardware_sizing', 'electrode_local_frame', 'export_hardware_openscad'),
+        'adapters.formats.hardware_cad': ('export_hardware_cad_csv', 'export_hardware_cad_json',
+                                          'hardware_cad_filename'),
+    },
+    'head_personalization': {
+        'core.geometry.personalization': ('PERSONALIZED_MONTAGE_SCHEMA', 'STANDARD64_EQUATOR',
+                                          'PHOTO_FRONT_CROWN_BELOW_TRAGI', 'PHOTO_SIDE_CROWN_BELOW_TRAGUS',
+                                          'equator_measurements', 'ellipse_circumference_mm',
+                                          'dimensions_from_circumference_and_ci', 'classify_cephalic_index',
+                                          'cephalic_class_label'),
+        'workflows.head_fit': ('ernie_head_measurements', 'ernie_cranial_frame', 'ernie_fit_reference',
+                               'photo_nasion_inion_per_fit_length', 'subject_head_presets',
+                               'calibrate_from_photo_landmarks', 'morph_layout_to_subject'),
+        'adapters.formats.personalized_montage': ('export_personalized_montage_csv',
+                                                  'export_personalized_montage_json'),
+    },
+    'head_registration': {
+        'core.geometry.registration': ('LANDMARK_WEIGHT', 'REGION_ASSIGNMENT_METHOD', 'UNIT_MM',
+                                       'BALANCED_REGION_DESCRIPTION', 'region_sizes', 'assign_balanced_regions',
+                                       'similarity_fit', 'register_head_points', 'imported_regions'),
+        'workflows.coordinates': ('ernie_landmarks', 'landmark_similarity', 'place_on_ernie'),
+    },
+    'montage': {
+        'workflows.coordinates': ('export_mne_elc', 'export_eeglab_sfp', 'parse_montage_file'),
+        'adapters.formats.montage_files': ('read_mne_elc', 'read_eeglab_sfp', 'read_montage_file'),
+    },
+}
+# What came through an old home beside its ``__all__``: constants and a type of the module that was split. Each is
+# still a name of its module, defined there; whether that module lists it is the module's affair.
+BESIDE = {
+    'bids': {'adapters.formats.bids_electrodes': ('COORDINATE_DESCRIPTION', 'HEAD_COLUMNS', 'MNI_DESCRIPTION',
+                                                  'PAIR_ERROR')},
+    'design_file': {'core.geometry.electrode_design': ('ELECTRODES', 'MIN_ELECTRODES', 'MIN_REGION_ELECTRODES')},
+    'ernie_mni': {'adapters.model_data': ('MAPPING_REL',)},
+    'geometry_ranking': {'core.geometry.ranking': ('MAX_ELECTRODES', 'MIN_ELECTRODES')},
+    'hardware_sizing': {'core.geometry.sizing': ('Point3',)},
+    'head_personalization': {'core.geometry.personalization': ('Point3',)},
+    'head_registration': {'core.geometry.registration': ('MAX_ITERATIONS', 'TOLERANCE_MM')},
+}
 
 
 def _statements(path: Path) -> list[ast.AST]:
@@ -51,12 +146,14 @@ def _statements(path: Path) -> list[ast.AST]:
 def _targets(path: Path) -> set[str]:
     """The modules of ``eeglayoutlab`` that the module at ``path`` imports, anywhere in its text, by full name. A name
     taken from the package or from one of its sub-packages counts as a module of it (``from ..jobs import nodepath``
-    is ``eeglayoutlab.jobs.nodepath``)."""
-    package = ['eeglayoutlab', *path.relative_to(PACKAGE).parts[:-1]]
+    is ``eeglayoutlab.jobs.nodepath``). A file outside the package reaches it by a full name alone."""
+    package = ['eeglayoutlab', *path.relative_to(PACKAGE).parts[:-1]] if path.is_relative_to(PACKAGE) else None
     found: set[str] = set()
     for node in _statements(path):
         if isinstance(node, ast.ImportFrom):
             module = node.module.split('.') if node.module else []
+            if node.level and package is None:
+                continue
             target = package[:len(package) - (node.level - 1)] + module if node.level else module
             if target[:1] != ['eeglayoutlab']:
                 continue
@@ -83,17 +180,71 @@ def _outside(path: Path) -> set[str]:
     return found
 
 
-def test_the_reading_of_imports_sees_each_form(tmp_path, monkeypatch):
+_OLD_HOME_IN_TEXT = re.compile(r'(?<![A-Za-z0-9_])core[./](?:%s)(?![A-Za-z0-9_])' % '|'.join(OLD_HOMES))
+
+
+def _old_homes_named(path: Path) -> list[str]:
+    """Where the Python file at ``path`` names an old home: an import of any form, an attribute of ``core`` in its
+    code, and a string that holds the dotted name or the file's path (what ``importlib``, a patch or a file list
+    would be given; a docstring is a string too)."""
+    full = {f'eeglayoutlab.core.{old}' for old in OLD_HOMES}
+    lines = []
+    for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+        if isinstance(node, ast.Attribute) and node.attr in OLD_HOMES:
+            if ast.unparse(node.value).split('.')[-1] == 'core':
+                lines.append((node.lineno, node.col_offset, f'the attribute {ast.unparse(node)}'))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            lines.extend((node.lineno, node.col_offset, f'the string {match.group(0)}')
+                         for match in _OLD_HOME_IN_TEXT.finditer(node.value))
+    return [*(f'imports {target}' for target in sorted(_targets(path) & full)),
+            *(f'line {line}: {what}' for line, _, what in sorted(lines))]
+
+
+def _own_names(text: str) -> set[str]:
+    """The names that the text of a module defines itself: the last statement of its top level that binds the name
+    is a ``def``, a ``class`` or an assignment, not an import, and not an assignment of a name that the module
+    imported from the project (``name = other.name`` passes a name on; ``LIMIT = math.inf`` is the module's own)."""
+    own: set[str] = set()
+    project: set[str] = set()
+    for node in ast.parse(text).body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = {(alias.asname or alias.name).split('.')[0] for alias in node.names}
+            origins = [node.module or ''] if isinstance(node, ast.ImportFrom) else [alias.name for alias in node.names]
+            if getattr(node, 'level', 0) or any(origin.split('.')[0] == 'eeglayoutlab' for origin in origins):
+                project |= names
+            own -= names
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            own.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names = {leaf.id for target in targets for leaf in ast.walk(target)
+                     if isinstance(leaf, ast.Name) and isinstance(leaf.ctx, ast.Store)}
+            value = node.value
+            while isinstance(value, ast.Attribute):
+                value = value.value
+            own = own - names if isinstance(value, ast.Name) and value.id in project else own | names
+    return own
+
+
+def defined_in(module, name: str) -> bool:
+    """Whether ``module`` itself defines ``name``: its text does (``_own_names``), and a function or a class says in
+    ``__module__`` that it is the module's."""
+    value = getattr(module, name, None)
+    says = value.__module__ == module.__name__ if inspect.isfunction(value) or inspect.isclass(value) else True
+    return name in _own_names(Path(module.__file__).read_text(encoding='utf-8')) and says
+
+
+def test_the_reading_of_imports_sees_each_form(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], 'PACKAGE', tmp_path)  # a small package of its own to read
     module = tmp_path / 'core' / 'models' / 'thing.py'
     module.parent.mkdir(parents=True)
     module.write_text('from ...jobs import nodepath, runtime as r\nfrom .. import jsmath\nfrom ... import server\n'
-                      'import eeglayoutlab.cli.run as run\nimport json\nfrom os import path\nfrom ..ernie_mni import load_mapping\n'
+                      'import eeglayoutlab.cli.run as run\nimport json\nfrom os import path\nfrom ..pareto import dominates\n'
                       'if False:\n    from ...schemas.jsjson import parse\n'
                       'def f():\n    from eeglayoutlab.workflows.x import y\n    from . import sibling\n    from .near import z\n')
     assert _targets(module) == {
         'eeglayoutlab.jobs.nodepath', 'eeglayoutlab.jobs.runtime', 'eeglayoutlab.core.jsmath', 'eeglayoutlab.server',
-        'eeglayoutlab.cli.run', 'eeglayoutlab.core.ernie_mni', 'eeglayoutlab.schemas.jsjson', 'eeglayoutlab.workflows.x',
+        'eeglayoutlab.cli.run', 'eeglayoutlab.core.pareto', 'eeglayoutlab.schemas.jsjson', 'eeglayoutlab.workflows.x',
         'eeglayoutlab.core.models', 'eeglayoutlab.core.models.near'}
     assert _reached(module) == {'jobs', 'core', 'server', 'cli', 'schemas', 'workflows'}
     assert _outside(module) == {'json', 'os'}
@@ -101,6 +252,11 @@ def test_the_reading_of_imports_sees_each_form(tmp_path, monkeypatch):
     package.parent.mkdir()
     package.write_text('from . import formats\nfrom .. import compat\nfrom ..core.models import cortical_prior\n')
     assert _targets(package) == {'eeglayoutlab.adapters.formats', 'eeglayoutlab.compat', 'eeglayoutlab.core.models'}
+    # A file outside the package reaches it by a full name alone: its relative imports stay where it is.
+    outside = tmp_path_factory.mktemp('tests') / 'test_thing.py'
+    outside.write_text('from .support import ROOT\nfrom .. import worker_files\n'
+                       'from eeglayoutlab.core import jsmath, pareto\nimport eeglayoutlab.jobs.queue as q\nimport pytest\n')
+    assert _targets(outside) == {'eeglayoutlab.core.jsmath', 'eeglayoutlab.core.pareto', 'eeglayoutlab.jobs.queue'}
 
 
 def test_the_direction_of_the_imports():
@@ -112,18 +268,6 @@ def test_the_direction_of_the_imports():
         'workflows': {'workflows', 'forward', 'adapters', 'core', 'compat', 'schemas'},
     }
     looks_the_other_way = {
-        # Nine old homes: the public names of before, nothing defined.
-        'core/geometry_ranking.py': {'eeglayoutlab.workflows.head_fit'},
-        'core/hardware_sizing.py': {'eeglayoutlab.adapters.formats.hardware_cad', 'eeglayoutlab.workflows.head_fit'},
-        'core/head_personalization.py': {'eeglayoutlab.adapters.formats.personalized_montage', 'eeglayoutlab.workflows.head_fit'},
-        'core/bids.py': {'eeglayoutlab.adapters.formats.bids_electrodes', 'eeglayoutlab.workflows.coordinates'},
-        'core/design_file.py': {'eeglayoutlab.adapters.formats.design_file', 'eeglayoutlab.workflows.coordinates'},
-        'core/head_registration.py': {'eeglayoutlab.workflows.coordinates'},
-        'core/montage.py': {'eeglayoutlab.adapters.formats.montage_files', 'eeglayoutlab.workflows.coordinates'},
-        'core/fmri_prior.py': {'eeglayoutlab.adapters.formats.data_prior_file', 'eeglayoutlab.adapters.formats.fmri_peaks',
-                               'eeglayoutlab.adapters.formats.nifti', 'eeglayoutlab.adapters.model_data',
-                               'eeglayoutlab.workflows.fmri_prior'},
-        'core/ernie_mni.py': {'eeglayoutlab.adapters.model_data'},
         # The rule of the scientific root, and Node's path rules for it.
         'adapters/model_data.py': {'eeglayoutlab.jobs.nodepath', 'eeglayoutlab.jobs.runtime'},
         # A field computed with the coordinate evaluation, until the evaluation is split (slice 7, decision 2).
@@ -159,7 +303,7 @@ def test_the_science_that_came_from_compact_eeg_imports_the_core_alone():
     """Phase 4 plan, slice 6: the numeric modules of ``compact_eeg`` are modules of ``core`` now (metrics, noise and
     scoring, the LMMSE kernels, the surface, packing and region geometry, the searches), and so is the calculation
     of the reception simulation (``core/simulation``: what the three workflow modules of the same names computed;
-    the reading of a root's inputs stays in ``compact_eeg/workflows``, tests/test_reception_split.py). A worker
+    the reading of a root's inputs is in ``workflows`` and ``adapters``, tests/test_reception_split.py). A worker
     imports them from the scientific root, which holds of this package only its workers and the science core, so
     they name nothing outside ``eeglayoutlab.core``: not the package they left, no reader, no task system, not even
     ``compat``."""
@@ -193,17 +337,11 @@ def test_the_science_that_came_from_compact_eeg_imports_the_core_alone():
                 elif names - libraries:
                     nested.setdefault(path.name, set()).update(names - libraries)
     assert nested == {'layout_search_metrics.py': {'argparse', 'pathlib'}}
-    # The package they left holds none of them under its old name, and no module that only passes imports on: each
-    # module of compact_eeg defines something of its own. (Two of them still give names of the core beside their own,
-    # ``local_radius_compute`` the search's and ``workflows.design_evaluation`` the LMMSE kernels', until slice 7.)
-    old = PACKAGE.parent / 'compact_eeg'
-    for path in sorted(old.rglob('*.py')):
-        own = [node for node in ast.parse(path.read_text(encoding='utf-8')).body
-               if isinstance(node, (ast.FunctionDef, ast.ClassDef))
-               or isinstance(node, ast.Assign) and [getattr(target, 'id', None) for target in node.targets] != ['__all__']]
-        assert own or path.name == '__init__.py', f'{path} defines nothing of its own'
-    assert not [path for path in moved if (old / path.name).exists() and path.name != '__init__.py']
-    assert not any((old / name).exists() for name in ('evaluation', 'geometry', 'search'))
+    # The package they left is gone (slice 7): ``src`` holds one package and nothing forwards the old names. That
+    # no module passes on a name of the core it does not use is tests/test_passed_on_names.py.
+    assert sorted(path.name for path in PACKAGE.parent.iterdir()
+                  if path.name != '__pycache__' and not path.name.endswith('.egg-info')) == ['eeglayoutlab']
+    assert importlib.util.find_spec('compact_eeg') is None
 
 
 def test_every_module_gives_the_names_it_lists():
@@ -239,38 +377,112 @@ def test_the_sorted_parts_take_no_root():
     assert all(count >= 2 for count in read.values()), read  # each directory was read
 
 
-def test_an_old_home_only_gives_names_and_is_reached_by_the_modules_named_here():
-    """An old home looks up to the formats and the use cases, so what comes through it is listed: its own text is a
-    docstring, imports and ``__all__``; it gives the public names it had and no other; and the modules that still
-    import it are these. A module of ``core`` that newly reaches a loader through one fails here."""
-    from eeglayoutlab.core import (bids, design_file, fmri_prior, geometry_ranking, hardware_sizing, head_personalization,
-                                   head_registration, montage)
-    from eeglayoutlab.core import channel_subset as old_channel_subset
-    old_homes = {
-        'eeglayoutlab.core.ernie_mni': (ernie_mni, {'MAPPING_REL'}, set()),  # no module loads the mapping through it
-        'eeglayoutlab.core.geometry_ranking': (geometry_ranking, {'MAX_ELECTRODES', 'MIN_ELECTRODES'}, set()),
-        'eeglayoutlab.core.hardware_sizing': (hardware_sizing, {'Point3'}, set()),
-        'eeglayoutlab.core.head_personalization': (head_personalization, {'Point3'}, set()),
-        'eeglayoutlab.core.fmri_prior': (fmri_prior, set(), set()),
-        'eeglayoutlab.core.channel_subset': (old_channel_subset, set(), set()),
-        'eeglayoutlab.core.bids': (bids, {'COORDINATE_DESCRIPTION', 'HEAD_COLUMNS', 'MNI_DESCRIPTION', 'PAIR_ERROR'}, set()),
-        'eeglayoutlab.core.design_file': (design_file, {'ELECTRODES', 'MIN_ELECTRODES', 'MIN_REGION_ELECTRODES'}, set()),
-        'eeglayoutlab.core.head_registration': (head_registration, {'MAX_ITERATIONS', 'TOLERANCE_MM'}, set()),
-        'eeglayoutlab.core.montage': (montage, set(), set()),
-    }
-    importers: dict[str, set[str]] = {name: set() for name in old_homes}
-    for path in sorted(PACKAGE.rglob('*.py')):
-        for target in _targets(path) & set(old_homes):
-            importers[target].add(str(path.relative_to(PACKAGE)))
-    for name, (module, beside_all, expected) in old_homes.items():
-        assert importers[name] == expected, name
-        tree = ast.parse(Path(module.__file__).read_text(encoding='utf-8'))
-        for index, node in enumerate(tree.body):
-            is_docstring = index == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
-            is_all = isinstance(node, ast.Assign) and [getattr(t, 'id', None) for t in node.targets] == ['__all__']
-            assert is_docstring or is_all or isinstance(node, ast.ImportFrom), (name, ast.dump(node)[:80])
-        public = {key for key in vars(module) if not key.startswith('_')} - {'annotations'}
-        assert public == set(module.__all__) | beside_all, name
+def test_there_is_no_old_home_and_no_file_names_one():
+    """Phase 4 plan, slice 7, decision 6, and decision F9: the ten modules are not there, as a file, as a package, as
+    a module that can be found or as a name of ``core`` (which a ``__getattr__`` of the package would be), and no
+    Python file of the project imports one or names one in a string."""
+    core = importlib.import_module('eeglayoutlab.core')
+    assert len(OLD_HOMES) == len(set(OLD_HOMES)) == 10
+    for old in OLD_HOMES:
+        assert not (PACKAGE / 'core' / f'{old}.py').exists() and not (PACKAGE / 'core' / old).exists(), old
+        assert importlib.util.find_spec(f'eeglayoutlab.core.{old}') is None, old
+        assert not hasattr(core, old), old
+    found = []
+    read = dict.fromkeys(('src', 'tests', 'scripts', 'packaging', 'examples'), 0)
+    for directory in read:
+        assert (ROOT / directory).is_dir(), directory
+        for path in sorted((ROOT / directory).rglob('*.py')):
+            read[directory] += 1
+            found += [f'{path.relative_to(ROOT)}: {what}' for what in _old_homes_named(path)]
+    assert found == []
+    # Each directory that holds Python was read (the recipe and the examples hold none today).
+    assert read['src'] > 150 and read['tests'] > 150 and read['scripts'] > 5, read
+
+
+def test_the_reading_of_old_homes_sees_each_form(tmp_path, monkeypatch):
+    """Each way a file could still name an old home is a finding, and the modules that hold the code now are not.
+    The samples are put together here, so that this file holds no such name in a string of its own."""
+    monkeypatch.setattr(sys.modules[__name__], 'PACKAGE', tmp_path / 'eeglayoutlab')
+    old, other = 'montage', 'design_file'
+    outside = tmp_path / 'tests' / 'test_thing.py'
+    outside.parent.mkdir()
+    outside.write_text('\n'.join((
+        f'"""What ``core.{other}`` gave."""',
+        f'from eeglayoutlab.core.{old} import read_mne_elc',
+        f'from eeglayoutlab.core import jsmath, {other} as d',
+        f'import eeglayoutlab.core.{old} as m',
+        f'import eeglayoutlab.core.{old}',
+        'from eeglayoutlab import core',
+        f'core.{other}.parse_design, eeglayoutlab.core.{old}.read_mne_elc',
+        f'patch("eeglayoutlab.core.{old}.read_mne_elc")',
+        f'FILES = ["src/eeglayoutlab/core/{other}.py"]',
+        f'from .{old} import x',  # a module of the tests' own
+        '')))
+    assert _old_homes_named(outside) == [
+        f'imports eeglayoutlab.core.{other}', f'imports eeglayoutlab.core.{old}',
+        f'line 1: the string core.{other}', f'line 7: the attribute core.{other}',
+        f'line 7: the attribute eeglayoutlab.core.{old}', f'line 8: the string core.{old}',
+        f'line 9: the string core/{other}']
+    inside = tmp_path / 'eeglayoutlab' / 'core' / 'geometry' / 'thing.py'
+    inside.parent.mkdir(parents=True)
+    inside.write_text(f'from .. import {old}\n')
+    assert _old_homes_named(inside) == [f'imports eeglayoutlab.core.{old}']
+    inside.write_text(f'def f():\n    from ..{other} import parse_design\n')
+    assert _old_homes_named(inside) == [f'imports eeglayoutlab.core.{other}']
+    use_case = tmp_path / 'eeglayoutlab' / 'workflows' / 'thing.py'
+    use_case.parent.mkdir()
+    use_case.write_text(f'from ..core.{old} import read_mne_elc\nfrom ..core import {other}\n')
+    assert _old_homes_named(use_case) == [f'imports eeglayoutlab.core.{other}', f'imports eeglayoutlab.core.{old}']
+    # The modules that hold the code, and names that only look alike.
+    use_case.write_text('\n'.join((
+        '"""``core.geometry.ranking``, ``core.recordings.channel_subset``, ``adapters.formats.design_file``."""',
+        'from ..core.geometry import ranking, registration',
+        'from ..core.recordings.channel_subset import channel_subsets',
+        'from ..adapters.formats import design_file, montage_files',
+        'from ..adapters.formats.bids_electrodes import export_mni_bids_electrodes',
+        'from . import fmri_prior',
+        f'PATHS = ["adapters/formats/{other}.py", "score.{old}", "core.{old}_files", "encore/{old}.py"]',
+        f'design_file.parse_design, fmri_prior.load_mapping, score.{old}',
+        '')))
+    assert _old_homes_named(use_case) == []
+
+
+def test_each_name_an_old_home_gave_is_defined_in_the_module_named_here():
+    """What an old home gave as the same object is a name of the module that holds the code: an attribute of it,
+    defined there and not passed on from another module, and listed in its ``__all__`` when the old home listed it.
+    A name that moves again fails here until the table names its module."""
+    assert sorted(GAVE) == sorted(OLD_HOMES) and set(BESIDE) <= set(GAVE)
+    assert {old: sum(len(names) for names in homes.values()) for old, homes in GAVE.items()} == {
+        'bids': 8, 'channel_subset': 15, 'design_file': 6, 'ernie_mni': 7, 'fmri_prior': 22, 'geometry_ranking': 4,
+        'hardware_sizing': 29, 'head_personalization': 18, 'head_registration': 12, 'montage': 6}
+    checked = 0
+    for old in OLD_HOMES:
+        given = [name for table in (GAVE, BESIDE) for names in table.get(old, {}).values() for name in names]
+        assert len(set(given)) == len(given), old  # one module for each name
+        for table in (GAVE, BESIDE):
+            for home, names in table.get(old, {}).items():
+                module = importlib.import_module(f'eeglayoutlab.{home}')
+                for name in names:
+                    assert hasattr(module, name), (old, home, name)
+                    assert defined_in(module, name), (old, home, name)
+                    assert table is BESIDE or name in module.__all__, (old, home, name)
+                    checked += 1
+    assert checked == 127 + 14
+    # The reading tells a definition from a name passed on: the use cases import the loaders they call.
+    fmri_prior = importlib.import_module('eeglayoutlab.workflows.fmri_prior')
+    assert fmri_prior.load_mapping is model_data.load_mapping
+    assert defined_in(model_data, 'load_mapping') and not defined_in(fmri_prior, 'load_mapping')
+    assert not defined_in(model_data, 'no_such_name') and not defined_in(model_data, 'Path')
+    sample = ('from ..adapters import model_data\nfrom .ranking import rank_layouts, coordinate_key as key\n'
+              'import math\n'
+              'def reference_targets(root=None):\n    return 1\n'
+              'class Surface:\n    pass\n'
+              'LIMIT = math.inf\nPoint3 = tuple[float, float, float]\nA, B = 1, 2\nC: int = 3\nD: int\n'
+              'load_mapping = model_data.load_mapping\nMAPPING_REL = model_data.MAPPING_REL\nSurface.kind = 2\n'
+              'def rank_layouts():\n    pass\n'            # imported, then defined: the module's own
+              'def coverage():\n    pass\nfrom .ranking import coverage\n'  # defined, then imported: passed on
+              'E = 1\nE = model_data.E\nif C:\n    F = 1\n')
+    assert _own_names(sample) == {'reference_targets', 'Surface', 'LIMIT', 'Point3', 'A', 'B', 'C', 'rank_layouts'}
 
 
 def test_the_sort_has_one_module_and_one_limit(monkeypatch):
@@ -385,7 +597,7 @@ def test_the_adapter_finds_reads_and_checks_the_files_of_a_root(tmp_path, monkey
     root = str(ROOT)
     assert model_data.public_dir(root) == str(ROOT / 'webapp/public')
     mapping = model_data.load_mapping(root)
-    assert model_data.load_mapping(root) is mapping and ernie_mni.load_mapping(root) is mapping  # parsed once
+    assert model_data.load_mapping(root) is mapping  # parsed once
     assert model_data.load_mapping(root + '/') is mapping and model_data.load_mapping(root + '/webapp/..') is mapping
     atlas = model_data.load_roi_atlas(root)
     assert model_data.load_roi_atlas(root) is atlas and len(atlas['dictionary_roi_indices']) > 0
@@ -419,16 +631,3 @@ def test_the_adapter_finds_reads_and_checks_the_files_of_a_root(tmp_path, monkey
     asked = []
     monkeypatch.setattr(model_data, 'load_mapping', lambda root=None: asked.append(root) or tiny)
     assert model_data.surface_from_buffers(scalp, buffer).usable == [1, 0] and asked == [None]
-
-
-def test_the_mapping_module_gives_every_name_it_had():
-    homes = {
-        model_data: ('MAPPING_REL', 'load_mapping', 'surface_from_buffers', 'verified_surface'),
-        ernie_surface: ('ErnieMniSurface', 'ernie_to_mni', 'mni_to_ernie', 'project_onto_scalp'),
-    }
-    for home, names in homes.items():
-        for name in names:
-            assert getattr(ernie_mni, name) is getattr(home, name), name
-    assert ernie_mni.__all__ == ['ErnieMniSurface', 'load_mapping', 'verified_surface', 'surface_from_buffers',
-                                 'ernie_to_mni', 'mni_to_ernie', 'project_onto_scalp']
-    assert sorted(name for names in homes.values() for name in names if name != 'MAPPING_REL') == sorted(ernie_mni.__all__)

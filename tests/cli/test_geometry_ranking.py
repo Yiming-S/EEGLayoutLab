@@ -1,4 +1,5 @@
-"""``core.geometry_ranking`` against ``webapp/lib/layout-geometry-ranking.ts`` and against hand-computed cases."""
+"""The coverage distance and the two rankings (``core.geometry.ranking``, ``workflows.head_fit``) against
+``webapp/lib/layout-geometry-ranking.ts`` and against hand-computed cases."""
 from __future__ import annotations
 
 import copy
@@ -7,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from eeglayoutlab.core.geometry_ranking import coordinate_key, coverage_distance_mm, rank_layouts, reference_targets
+from eeglayoutlab.core.geometry.ranking import coordinate_key, coverage_distance_mm
+from eeglayoutlab.workflows.head_fit import rank_layouts, reference_targets
 from eeglayoutlab.schemas import jsjson
 
 from .cli_support import ROOT, needs_node, run_node_driver

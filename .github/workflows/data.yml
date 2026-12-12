@@ -230,7 +230,7 @@ jobs:
           else
             TEST_PY="$RUNNER_TEMP/compute-macos-arm64/bin/python"
           fi
-          "$TEST_PY" scripts/build_scalp_node_table.py --verify
+          PYTHONPATH=src "$TEST_PY" -m eeglayoutlab.workers.build_scalp_node_table --verify
           "$TEST_PY" -B -m pytest tests -m 'data_bundle and not native_runtime' \
             --ignore=tests/service -q -p no:cacheprovider
           python -m pytest tests/service/test_key_parity.py -m 'data_bundle and not native_runtime' -q

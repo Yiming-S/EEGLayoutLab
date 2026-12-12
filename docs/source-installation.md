@@ -171,7 +171,7 @@ python3 scripts/bootstrap_runtime.py --execute
 Pass `--conda /path/to/micromamba` if needed. The service and CLI pick up `.runtime/compute-linux-64/` automatically when `.runtime/simnibs-4.6.0/` is absent. Verify an installed table with:
 
 ```sh
-.runtime/compute-linux-64/bin/python scripts/build_scalp_node_table.py --verify
+PYTHONPATH=src .runtime/compute-linux-64/bin/python -m eeglayoutlab.workers.build_scalp_node_table --verify
 ```
 
 ### Checked in CI

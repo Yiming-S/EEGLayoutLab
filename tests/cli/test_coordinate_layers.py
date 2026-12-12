@@ -3,11 +3,12 @@
 ``eeglayoutlab.adapters.formats`` reads and writes BIDS pairs, label lists, ``.elc``/``.sfp`` montages and design
 files; ``eeglayoutlab.core.geometry`` holds the rule of a design, the names of the cap and the registration of head
 points; both take the parsed Ernie-MNI mapping as a value. ``eeglayoutlab.workflows.coordinates`` gives them the
-mapping of a root, read when it is first needed. The old modules (``core.bids``, ``core.montage``,
-``core.design_file``, ``core.head_registration``) still give every public name they had.
+mapping of a root, read when it is first needed. The four modules of ``core`` that gave these names before
+(``bids``, ``montage``, ``design_file``, ``head_registration``) left in phase 4 (plan, slice 7, decision 6): every
+name they gave is defined in one of the three parts.
 
-The interface comparisons (``test_design_export.py``, ``test_k_coordinates.py``) go through the old names and are
-unchanged; this file checks the parts by their own definitions, on small mappings written here, without a file.
+The interface comparisons (``test_design_export.py``, ``test_k_coordinates.py``) take each name from the part that
+defines it; this file checks the parts by their own definitions, on small mappings written here, without a file.
 """
 from __future__ import annotations
 
@@ -18,9 +19,10 @@ import pytest
 
 from eeglayoutlab.adapters import model_data
 from eeglayoutlab.adapters.formats import bids_electrodes, design_file as design_format, montage_files
-from eeglayoutlab.core import bids, design_file, head_registration, montage
 from eeglayoutlab.core.geometry import electrode_design, registration
 from eeglayoutlab.workflows import coordinates
+
+from .test_package_layers import defined_in
 
 ROOT = Path(__file__).resolve().parents[2]
 NOWHERE = str(ROOT / 'no-such-root')
@@ -33,44 +35,52 @@ MAPPING = {
 POINTS = [[float(index), 2.0 * index, 50.0 - index] for index in range(8)]
 LOOSE = {'xyz_mm': POINTS, 'electrode_names': [f'A{index}' for index in range(8)]}  # for ``validate=False``
 
-ON_A_ROOT = {  # the functions that took a root: where each lives now, and the old module that still gives it
-    'nearest_cap_labels': (electrode_design, design_file), 'default_electrode_names': (electrode_design, design_file),
-    'export_mne_elc': (montage_files, montage), 'export_eeglab_sfp': (montage_files, montage),
-    'parse_montage_file': (montage_files, montage), 'parse_bids_electrodes': (bids_electrodes, bids),
-    'export_bids_electrodes': (bids_electrodes, bids), 'parse_electrode_labels': (bids_electrodes, bids),
-    'ernie_landmarks': (registration, head_registration), 'landmark_similarity': (registration, head_registration),
-    'place_on_ernie': (registration, head_registration),
+ON_A_ROOT = {  # the functions that took a root: the part where each lives now, on the mapping
+    'nearest_cap_labels': electrode_design, 'default_electrode_names': electrode_design,
+    'export_mne_elc': montage_files, 'export_eeglab_sfp': montage_files,
+    'parse_montage_file': montage_files, 'parse_bids_electrodes': bids_electrodes,
+    'export_bids_electrodes': bids_electrodes, 'parse_electrode_labels': bids_electrodes,
+    'ernie_landmarks': registration, 'landmark_similarity': registration,
+    'place_on_ernie': registration,
 }
 
 MODULE = coordinates
 SPECIAL = frozenset({'export_bids_electrodes'})  # it checks the design and reads the mapping itself
-INNER = {name: getattr(home, name) for name, (home, _) in ON_A_ROOT.items()}  # before any test replaces one
+INNER = {name: getattr(home, name) for name, home in ON_A_ROOT.items()}  # before any test replaces one
 
 
 def test_a_function_that_took_a_root_takes_the_mapping_and_the_use_case_takes_the_root():
     assert sorted(ON_A_ROOT) == sorted(coordinates.__all__)
-    for name, (home, old) in ON_A_ROOT.items():
+    for name, home in ON_A_ROOT.items():
         inner = inspect.signature(getattr(home, name)).parameters
         outer = inspect.signature(getattr(coordinates, name)).parameters
         assert 'mapping' in inner and 'root' not in inner, name
         assert 'root' in outer and 'mapping' not in outer, name
         assert [key for key in outer if key != 'root'] == [key for key in inner if key != 'mapping'], name
-        assert getattr(old, name) is getattr(coordinates, name), name  # the old name is the use case
-    # What needed no root is the same object under the old name.
-    for old, home, names in (
-        (design_file, electrode_design, ('validate_design', 'scientific_design', 'ELECTRODES', 'MIN_ELECTRODES', 'MIN_REGION_ELECTRODES')),
-        (design_file, design_format, ('design_csv', 'parse_design')),
-        (montage, montage_files, ('read_mne_elc', 'read_eeglab_sfp', 'read_montage_file')),
-        (bids, bids_electrodes, ('POSITION_PROVENANCE', 'REGION_DESCRIPTION', 'SPARSE_REGION_DESCRIPTION', 'bids_needs_mni_surface',
-                                 'export_mni_bids_electrodes', 'COORDINATE_DESCRIPTION', 'HEAD_COLUMNS', 'MNI_DESCRIPTION', 'PAIR_ERROR')),
-        (head_registration, registration, ('LANDMARK_WEIGHT', 'REGION_ASSIGNMENT_METHOD', 'UNIT_MM', 'BALANCED_REGION_DESCRIPTION',
-                                           'region_sizes', 'assign_balanced_regions', 'similarity_fit', 'register_head_points',
-                                           'imported_regions', 'MAX_ITERATIONS', 'TOLERANCE_MM')),
-    ):
-        for name in names:
-            assert getattr(old, name) is getattr(home, name), name
-    for old in (design_file, montage, bids, head_registration):
-        assert all(hasattr(old, name) for name in old.__all__)
+        # The name the old module gave is the use case: the module's own function, not the part's passed on.
+        assert defined_in(coordinates, name) and defined_in(home, name), name
+        assert getattr(coordinates, name) is not getattr(home, name), name
+    # What needed no root is defined in its part, which lists what the old module listed; the constants that came
+    # through an old module beside its ``__all__`` are the last entry of a row.
+    without_a_root = (
+        (electrode_design, ('validate_design', 'scientific_design'),
+         ('ELECTRODES', 'MIN_ELECTRODES', 'MIN_REGION_ELECTRODES')),
+        (design_format, ('design_csv', 'parse_design'), ()),
+        (montage_files, ('read_mne_elc', 'read_eeglab_sfp', 'read_montage_file'), ()),
+        (bids_electrodes, ('POSITION_PROVENANCE', 'REGION_DESCRIPTION', 'SPARSE_REGION_DESCRIPTION',
+                           'bids_needs_mni_surface', 'export_mni_bids_electrodes'),
+         ('COORDINATE_DESCRIPTION', 'HEAD_COLUMNS', 'MNI_DESCRIPTION', 'PAIR_ERROR')),
+        (registration, ('LANDMARK_WEIGHT', 'REGION_ASSIGNMENT_METHOD', 'UNIT_MM', 'BALANCED_REGION_DESCRIPTION',
+                        'region_sizes', 'assign_balanced_regions', 'similarity_fit', 'register_head_points',
+                        'imported_regions'),
+         ('MAX_ITERATIONS', 'TOLERANCE_MM')),
+    )
+    for home, listed, beside in without_a_root:
+        for name in (*listed, *beside):
+            assert hasattr(home, name) and defined_in(home, name), name
+        assert set(listed) <= set(home.__all__), home.__name__
+    # All of them: the four old modules listed 6, 6, 8 and 12 names.
+    assert len(ON_A_ROOT) + sum(len(listed) for _, listed, _ in without_a_root) == 6 + 6 + 8 + 12
 
 
 def test_the_mapping_of_a_root_is_read_when_it_is_first_used(monkeypatch):
@@ -178,7 +188,7 @@ def test_the_registration_takes_the_landmarks_of_the_mapping_or_of_the_surface()
 def test_each_use_case_hands_on_what_it_was_given_and_the_mapping_of_its_root(monkeypatch):
     """Every argument reaches the function of the same name unchanged, with the mapping of the root that was named,
     and what that function returns is returned."""
-    for name, (home, _) in ON_A_ROOT.items():
+    for name, home in ON_A_ROOT.items():
         if name in SPECIAL:
             continue
         outer = inspect.signature(getattr(MODULE, name)).parameters

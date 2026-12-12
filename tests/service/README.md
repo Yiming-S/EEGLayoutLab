@@ -894,9 +894,11 @@ Plan 0005 slice 14 adds the personal-head build service (`server.personal_heads`
 `jobs.personal_heads`) and the evaluation of a design on a personal head. Node has none of it, so the tests are Python
 only; a personal-head evaluation is a K2 departure in the key-parity helper.
 
-- `test_personal_heads.py`, with stubbed steps: a stub script stands in for the package builder and the table builder
-  (its scenario chooses charm's log markers, emits, holds that ignore `SIGTERM`, a grandchild in the process group
-  and the real scripts' failure lines) and writes a synthetic package and table into P; its waits and holds end
+- `test_personal_heads.py`, with stubbed steps: a stub planted as the root's two builder workers
+  (`worker_files.plant`), which the service starts as modules as it starts every worker since phase 4, stands in for
+  the package builder and the table builder (its scenario chooses charm's log markers, emits, holds that ignore
+  `SIGTERM`, a grandchild in the process group and the real builders' failure lines; one test gives a script through
+  `commands`) and writes a synthetic package and table into P; its waits and holds end
   after 300 s, so a failed test leaves no stub running. The upload check accepts
   NIfTI-1 and NIfTI-2, gzipped or not, and refuses each rule with its message; records, modes, labels and limits;
   unreadable heads are listed, refused and deletable, and temporaries go at start; the upload transport (media type,

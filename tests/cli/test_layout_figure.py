@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import random
 
-from eeglayoutlab.core.ernie_mni import load_mapping
+from eeglayoutlab.adapters.model_data import load_mapping
 from eeglayoutlab.figures.layout import figure_spacing, layout_figure_svg
 
 from .cli_support import (

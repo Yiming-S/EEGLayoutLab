@@ -622,7 +622,10 @@ def test_code_mismatch_names_files_that_differ(tmp_path):
     (tmp_path / 'src/extra.py').write_text('x = 1\n', encoding='utf-8')
     (tmp_path / 'examples/outputs/run.json').write_text('{}\n', encoding='utf-8')
     mismatch = code_mismatch(tmp_path)
-    assert 'src/extra.py' in mismatch and 'scripts/build_head_package.py' in mismatch
+    # A script of this checkout that the root lacks, and the head builder where it is since phase 4, slice 7.
+    assert 'src/extra.py' in mismatch and 'scripts/run_area_budget_study.py' in mismatch
+    assert 'src/eeglayoutlab/workers/build_head_package.py' in mismatch
+    assert 'scripts/build_head_package.py' not in mismatch  # in neither tree: the script is gone
     assert 'src/eeglayoutlab/workers/design_evaluation.py' in mismatch
     # Slice 16: a root without this checkout's examples differs; run outputs are never compared.
     assert 'examples/expected.json' in mismatch and 'examples/outputs/run.json' not in mismatch

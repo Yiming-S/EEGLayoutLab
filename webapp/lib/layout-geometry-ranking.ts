@@ -171,7 +171,7 @@ export function rankLayoutGeometry(
   for (const record of records)
     if (validId(record.id)) ids.set(record.id, (ids.get(record.id) ?? 0) + 1);
   for (const record of records) {
-    // An empty or non-string ID is reported as '', as src/eeglayoutlab/core/geometry_ranking.py does.
+    // An empty or non-string ID is reported as '', as src/eeglayoutlab/core/geometry/ranking.py does.
     const id = validId(record.id) ? record.id : '';
     const exclude = (reason: GeometryExclusionReason) =>
       excluded.push({ id, reason });

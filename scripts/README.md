@@ -1,6 +1,6 @@
 # Repository scripts (`scripts/`)
 
-This directory holds **16 setup, build and release scripts** in four roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
+This directory holds **14 setup, build and release scripts** in four roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
 
 The worker entry points are no longer here. Since phase 4 they are modules of [`src/eeglayoutlab/workers/`](../src/eeglayoutlab/workers/__init__.py), and the service and the command line start them as `python -u -m eeglayoutlab.workers.<name>` with the scientific root's `src` first on the import path ([`jobs/launch.py`](../src/eeglayoutlab/jobs/launch.py)):
 
@@ -16,8 +16,21 @@ The worker entry points are no longer here. Since phase 4 they are modules of [`
 | `inspect_reception_runtime_snapshot`, `inspect_reception_runtime` | `jobs.runtime_digest` | The numerical-runtime digest of v2's identity with what the inspector observed (`runtime_identity_watch`), which the service runs; and the inspector it replaced, which `scripts/release_manifest.py` still runs |
 | `export_history_coordinates` | Experiment bundles | Exact frozen-bank coordinates of a search's first and last snapshot |
 | `eeg_data` | `eeg-summary`, `prior` | Covariance summaries of recordings and data-prior fits |
+| `build_head_package` | `/api/personal-heads` (a personal head's build: the preview of the scans, then `--execute`); maintainers on a qualified SimNIBS host | Builds a portable cross-head evaluation package (`results/v2/heads/<id>/`) from a SimNIBS `charm` segmentation; preview by default, `--execute` to write. With `--package-root P` the package and charm's folder go to a personal head's folder P |
+| `build_scalp_node_table` | `/api/personal-heads` (the table of a personal head: `--repository-root P --head <id>`); maintainers on a qualified SimNIBS host; the data workflow (`--verify`) | Solves or `--verify`-checks precomputed scalp-node FEM superposition tables (nominal, conductivity scenarios, or `--head <id>`), by node loads (`--method node-loads`, the default for the nominal and scenario tables) or, since optimization batch 3, by source reciprocity (`--method source-reciprocity`, the default for `--head`: one solve per cortical source, with a seeded sample of rows checked against node loads). Its shards are the same file started by its path in isolated mode (`python -I`), which ignores `PYTHONPATH`, so they are not module starts |
 
-The workers of the first rows enter scientific cache keys (`D`, `Rad`, `E`, `V1`, `V2`, `St`) with everything of this project they import: the `code` member of an identity is `{module name: sha256}` over the worker's import closure, recorded in [`src/eeglayoutlab/workers/closures.json`](../src/eeglayoutlab/workers/closures.json) (after a change of imports: `PYTHONPATH=src python -m eeglayoutlab.workers.closure --write`). The code of a `V2` key is the closure of its worker joined with the snapshot inspector's, `runtime_identity_watch` included. `export_history_coordinates`, `eeg_data` and the older `inspect_reception_runtime` enter no key. The two builders the service starts for a personal head (`build_head_package.py`, `build_scalp_node_table.py`) are still scripts, listed below.
+The workers of the first rows enter scientific cache keys (`D`, `Rad`, `E`, `V1`, `V2`, `St`) with everything of this project they import: the `code` member of an identity is `{module name: sha256}` over the worker's import closure, recorded in [`src/eeglayoutlab/workers/closures.json`](../src/eeglayoutlab/workers/closures.json) (after a change of imports: `PYTHONPATH=src python -m eeglayoutlab.workers.closure --write`). The code of a `V2` key is the closure of its worker joined with the snapshot inspector's, `runtime_identity_watch` included. `export_history_coordinates`, `eeg_data` and the older `inspect_reception_runtime` enter no key. Nor do the two head builders, `build_head_package` and `build_scalp_node_table`, which were scripts here until phase 4, slice 7: their closures are recorded like the others, and a head package and a table are identified by their content.
+
+A maintainer starts a builder as the service does, as a module, from the checkout with its `src` on the import path and the native interpreter (`.runtime/simnibs-4.6.0/bin/python` on the Mac, `.runtime/compute-linux-64/bin/python` on Linux, which has no SimNIBS and can only `--verify`):
+
+```sh
+PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_scalp_node_table --verify
+PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_scalp_node_table --jobs 4
+PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_head_package --head-id <id> \
+  --t1 <T1.nii.gz> --t2 <T2.nii.gz> --dataset IXI --subject <subject>
+```
+
+Both preview by default and write only with `--execute`; `--help` lists the options, which are the scripts'. Add `PYTHONDONTWRITEBYTECODE=1` to keep `src/` free of bytecode (the service's start sets it).
 
 ## 1. Cortical forward inspector (1 file)
 
@@ -36,15 +49,13 @@ Used when setting up or verifying a development source checkout ([source install
 | [`check_environment.py`](check_environment.py) | Verifies Python, numerical package versions, and surface projection (`--native`) without mutating data or cache manifests |
 | [`data_bundle.py`](data_bundle.py) | Stdlib-only installer, exporter, and SHA-256 verifier for the 21-file base data archive (`data/manifest.json`) |
 
-## 3. Author-side model builders, study runners & release QA (10 files)
+## 3. Author-side model builders, study runners & release QA (8 files)
 
 Used by maintainers on a qualified SimNIBS host or during release qualification:
 
 | Script | Role |
 | --- | --- |
-| [`build_scalp_node_table.py`](build_scalp_node_table.py) | Solves or `--verify`-checks precomputed scalp-node FEM superposition tables (nominal, conductivity scenarios, or `--head <id>`), by node loads (`--method node-loads`, the default for the nominal and scenario tables) or, since optimization batch 3, by source reciprocity (`--method source-reciprocity`, the default for `--head`: one solve per cortical source, with a seeded sample of rows checked against node loads) |
 | [`build_radius_capacity.py`](build_radius_capacity.py) | Builds or `--check`s `configs/radius_capacity.json`, the radius search's region capacity bounds at 6 to 12 mm spacing (plan 0005 slice 9) |
-| [`build_head_package.py`](build_head_package.py) | Builds a portable cross-head evaluation package (`results/v2/heads/<id>/`) from a SimNIBS `charm` segmentation |
 | [`build_ernie_mni_mapping.py`](build_ernie_mni_mapping.py) | Builds and verifies `ernie-scalp-mni.bin` and `ernie-mni-mapping.json` from the SimNIBS Ernie dataset. The mapping records this script's digest, so the script is not edited without rebuilding the mapping, or without checking that a rebuild gives the committed files but for that digest and listing the new version in `tests/test_ernie_mni_mapping.py` (`SAME_MAPPING_BUILDERS`; done for the three import lines of phase 4, slice 7, so the mapping's identifier stays). Until phase 4 it got one thread and no bytecode from importing the evaluation module, after numpy, nibabel and SimNIBS were loaded; it sets neither now. Its output does not depend on that: rebuilt on 2026-12-11 with no thread variable set and with all four at 1, the mapping and its buffer are the committed files byte for byte. Pass `PYTHONDONTWRITEBYTECODE=1` to keep the source tree free of bytecode |
 | [`export_source_roi.py`](export_source_roi.py) | Exports DK40-merged cortical ROI display buffers (`source-roi-cortex.bin`, `source-roi.json`) |
 | [`run_area_budget_study.py`](run_area_budget_study.py) | Executes and verifies the 30-condition fixed-union-area (`strict_area`) campaign |

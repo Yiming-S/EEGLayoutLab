@@ -2,11 +2,12 @@
 
 ``eeglayoutlab.core.geometry`` (``personalization``, ``sizing``, ``ranking``) computes on the parsed Ernie-MNI
 mapping; ``eeglayoutlab.adapters.formats`` (``personalized_montage``, ``hardware_cad``) writes the results;
-``eeglayoutlab.workflows.head_fit`` gives the functions that took a root the mapping of that root. The old modules
-(``core.head_personalization``, ``core.hardware_sizing``, ``core.geometry_ranking``) still give every public name.
+``eeglayoutlab.workflows.head_fit`` gives the functions that took a root the mapping of that root. The three modules
+of ``core`` that gave these names before (``head_personalization``, ``hardware_sizing``, ``geometry_ranking``) left
+in phase 4 (plan, slice 7, decision 6): every name they gave is defined in one of the three parts.
 
-The interface comparisons (``test_personalization_and_sizing_parity.py``, ``test_geometry_ranking.py``) go through
-the old names and are unchanged; this file checks the parts and that the mapping given is the mapping used.
+The interface comparisons (``test_personalization_and_sizing_parity.py``, ``test_geometry_ranking.py``) take each
+name from the part that defines it; this file checks the parts and that the mapping given is the mapping used.
 """
 from __future__ import annotations
 
@@ -18,9 +19,10 @@ import pytest
 
 from eeglayoutlab.adapters import model_data
 from eeglayoutlab.adapters.formats import hardware_cad, personalized_montage
-from eeglayoutlab.core import geometry_ranking, hardware_sizing, head_personalization
 from eeglayoutlab.core.geometry import personalization, ranking, sizing
 from eeglayoutlab.workflows import head_fit
+
+from .test_package_layers import defined_in
 
 ROOT = Path(__file__).resolve().parents[2]
 NOWHERE = str(ROOT / 'no-such-root')
@@ -28,26 +30,42 @@ MAPPING = model_data.load_mapping(str(ROOT))
 XYZ = [list(point) for point in MAPPING['golden']['standard64']['xyz_mm']]
 EIGHT = [XYZ[index] for index in range(0, 64, 8)]
 
-ON_A_ROOT = {
-    'ernie_head_measurements': (personalization, head_personalization), 'ernie_cranial_frame': (personalization, head_personalization),
-    'ernie_fit_reference': (personalization, head_personalization),
-    'photo_nasion_inion_per_fit_length': (personalization, head_personalization),
-    'subject_head_presets': (personalization, head_personalization),
-    'calibrate_from_photo_landmarks': (personalization, head_personalization),
-    'morph_layout_to_subject': (personalization, head_personalization),
-    'analyze_hardware_sizing': (sizing, hardware_sizing), 'electrode_local_frame': (sizing, hardware_sizing),
-    'export_hardware_openscad': (hardware_cad, hardware_sizing),
-    'reference_targets': (ranking, geometry_ranking), 'rank_layouts': (ranking, geometry_ranking),
+ON_A_ROOT = {  # the functions that took a root: the part where each lives now, on the mapping
+    'ernie_head_measurements': personalization, 'ernie_cranial_frame': personalization,
+    'ernie_fit_reference': personalization,
+    'photo_nasion_inion_per_fit_length': personalization,
+    'subject_head_presets': personalization,
+    'calibrate_from_photo_landmarks': personalization,
+    'morph_layout_to_subject': personalization,
+    'analyze_hardware_sizing': sizing, 'electrode_local_frame': sizing,
+    'export_hardware_openscad': hardware_cad,
+    'reference_targets': ranking, 'rank_layouts': ranking,
 }
+# Every other public name the three old modules gave, by the part that defines it.
+WITHOUT_A_ROOT = (
+    (personalization, ('PERSONALIZED_MONTAGE_SCHEMA', 'STANDARD64_EQUATOR', 'PHOTO_FRONT_CROWN_BELOW_TRAGI',
+                       'PHOTO_SIDE_CROWN_BELOW_TRAGUS', 'equator_measurements', 'ellipse_circumference_mm',
+                       'dimensions_from_circumference_and_ci', 'classify_cephalic_index', 'cephalic_class_label')),
+    (personalized_montage, ('export_personalized_montage_csv', 'export_personalized_montage_json')),
+    (sizing, ('HARDWARE_SIZING_SCHEMA', 'DEFAULT_HARDWARE_PARAMETERS', 'HARDWARE_PARAMETER_SOURCE_LABEL',
+              'HARDWARE_PARAMETER_FIELDS', 'HARDWARE_PARAMETER_GROUPS', 'HARDWARE_GEOMETRY_PARAMETER_IDS',
+              'HARDWARE_TIER_FACTOR_MESSAGE', 'coerce_hardware_parameters', 'hardware_parameter_value',
+              'with_hardware_parameter', 'is_example_hardware_parameter', 'hardware_parameter_source',
+              'hardware_parameter_sources', 'changed_hardware_parameter_keys', 'validate_hardware_parameters',
+              'format_percentile_tag', 'format_circumference_cm', 'format_mount_limit_mm', 'hardware_archetypes',
+              'size_outline_scale', 'classify_pod_mount', 'pod_mount_label', 'hardware_parameter_record')),
+    (hardware_cad, ('export_hardware_cad_csv', 'export_hardware_cad_json', 'hardware_cad_filename')),
+    (ranking, ('coverage_distance_mm', 'coordinate_key')),
+)
 
 MODULE = head_fit
 SPECIAL = frozenset()
-INNER = {name: getattr(home, name) for name, (home, _) in ON_A_ROOT.items()}  # before any test replaces one
+INNER = {name: getattr(home, name) for name, home in ON_A_ROOT.items()}  # before any test replaces one
 
 
 def test_a_function_that_took_a_root_takes_the_mapping_and_the_use_case_takes_the_root():
     assert sorted(ON_A_ROOT) == sorted(head_fit.__all__)
-    for name, (home, old) in ON_A_ROOT.items():
+    for name, home in ON_A_ROOT.items():
         inner = inspect.signature(getattr(home, name)).parameters
         outer = inspect.signature(getattr(head_fit, name)).parameters
         assert 'mapping' in inner and 'root' not in inner, name
@@ -55,13 +73,15 @@ def test_a_function_that_took_a_root_takes_the_mapping_and_the_use_case_takes_th
         assert [key for key in outer if key != 'root'] == [key for key in inner if key != 'mapping'], name
         assert [(p.kind, p.default) for key, p in outer.items() if key != 'root'] == [
             (p.kind, p.default) for key, p in inner.items() if key != 'mapping'], name
-        assert getattr(old, name) is getattr(head_fit, name), name
-    # Every other public name of an old module is the object of its new home.
-    for old, homes in ((head_personalization, (personalization, personalized_montage)),
-                       (hardware_sizing, (sizing, hardware_cad)), (geometry_ranking, (ranking,))):
-        for name in old.__all__:
-            if name not in ON_A_ROOT:
-                assert any(getattr(home, name, None) is getattr(old, name) for home in homes), name
+        # The name the old module gave is the use case: the module's own function, not the part's passed on.
+        assert defined_in(head_fit, name) and defined_in(home, name), name
+        assert getattr(head_fit, name) is not getattr(home, name), name
+    # Every other public name of an old module is a name of the part named here: listed by it and defined in it.
+    for home, names in WITHOUT_A_ROOT:
+        for name in names:
+            assert name in home.__all__ and defined_in(home, name), (home.__name__, name)
+    # All of them: the three old modules listed 18, 29 and 4 names.
+    assert len(ON_A_ROOT) + sum(len(names) for _, names in WITHOUT_A_ROOT) == 18 + 29 + 4
     assert 'export_personalized_montage_csv' in personalized_montage.__all__ and 'export_hardware_cad_csv' in hardware_cad.__all__
     assert not hasattr(personalization, 'export_personalized_montage_csv') and not hasattr(sizing, 'export_hardware_cad_csv')
     assert 'export_personalized_montage_csv' not in personalization.__all__ and 'export_hardware_cad_csv' not in sizing.__all__
@@ -153,7 +173,7 @@ def test_the_report_is_computed_in_core_and_written_by_the_format():
 def test_each_use_case_hands_on_what_it_was_given_and_the_mapping_of_its_root(monkeypatch):
     """Every argument reaches the function of the same name unchanged, with the mapping of the root that was named,
     and what that function returns is returned."""
-    for name, (home, _) in ON_A_ROOT.items():
+    for name, home in ON_A_ROOT.items():
         if name in SPECIAL:
             continue
         outer = inspect.signature(getattr(MODULE, name)).parameters

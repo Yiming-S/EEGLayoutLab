@@ -479,7 +479,7 @@ def test_study_runs_a_k_point_design_in_every_protocol(
     """Plan 0005 slice 6: ``study`` takes a design of 8 to 63 points in each protocol, with one electrode name per
     point or, for a coordinate source without names, the nearest 10-05 labels. Node refuses these designs, so the
     outcome is checked on its own: every case is the K-point request, and grid displacements move K points."""
-    from eeglayoutlab.core.design_file import default_electrode_names
+    from eeglayoutlab.workflows.coordinates import default_electrode_names
 
     root = design_root(tmp_path / 'root', table=True, heads=HEADS)
     fake_py = _make_fake_python(tmp_path)

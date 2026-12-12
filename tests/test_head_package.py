@@ -1,8 +1,9 @@
 """Head-package geometry rules on small synthetic meshes (no native runtime)."""
 from __future__ import annotations
 import argparse
-import importlib.util
+import importlib
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -15,6 +16,10 @@ sys.path.insert(0, str(ROOT / "src"))
 from eeglayoutlab.forward.forward_pilot import deterministic_npz_bytes
 from eeglayoutlab.forward import head_package as hp
 from eeglayoutlab.forward import scalp_node_table as table
+
+# The builder is a worker since phase 4, slice 7; it was a script, and a stage finished then names it so.
+BUILDER = "src/eeglayoutlab/workers/build_head_package.py"
+BUILDER_THEN = "scripts/build_head_package.py"
 
 
 def sphere(count, radius, seed=0):
@@ -262,9 +267,9 @@ def test_provenance_reports_the_mapping_qa(package):
 
 @pytest.fixture(scope="module")
 def builder():
-    spec = importlib.util.spec_from_file_location("build_head_package", ROOT / "scripts/build_head_package.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = importlib.import_module("eeglayoutlab.workers.build_head_package")
+    assert Path(module.__file__).resolve() == ROOT / BUILDER and module.SOURCE_ROOT == ROOT
+    assert not (ROOT / BUILDER_THEN).exists()
     return module
 
 
@@ -280,14 +285,22 @@ def test_stage_inputs_survive_the_stages_json_round_trip(builder, tmp_path):
 
 @pytest.mark.parametrize("stage", ["sources.npz", "mapping.npz"])
 def test_stages_finished_by_an_equivalent_builder_version_are_reused(builder, tmp_path, stage):
-    path, other = "scripts/build_head_package.py", "src/compact_eeg/workflows/head_package.py"
+    # Every listed version was the script: a stage it finished names it by that path (MOVED_STAGE_CODE). A later
+    # version that is listed will be named by the path of now, which is read the same way.
+    path, then, other = BUILDER, BUILDER_THEN, "src/compact_eeg/workflows/head_package.py"
     current = builder.stage_code(stage)
+    rest = {name: digest for name, digest in current.items() if name != path}
+    assert path in current and then not in current and builder.MOVED_STAGE_CODE[then] == path
+    assert then not in builder.SAME_STAGE_CODE
     inputs = {"bank_sha256": "b", "code_sha256": current}
     assert "959eb642cf62907ef9315dc6820917ace9656bde5d83de5bdb12234f40fcc01c" in builder.SAME_STAGE_CODE[path]
     assert "4be1d2920c0c2e8ab4aa72921671e08dbb6b3e7a1b9960e957a337e7cd3a62d0" in builder.SAME_STAGE_CODE[path]
     for earlier in builder.SAME_STAGE_CODE[path]:
         assert earlier not in current.values()
-        for recorded, bank, reused in (({**current, path: earlier}, "b", True), ({**current, path: earlier}, "c", False),
+        for recorded, bank, reused in (({**rest, then: earlier}, "b", True), ({**rest, then: earlier}, "c", False),
+                                       ({**rest, then: "0" * 64}, "b", False),
+                                       ({**rest, then: earlier, other: earlier}, "b", False),
+                                       ({**current, path: earlier}, "b", True), ({**current, path: earlier}, "c", False),
                                        ({**current, path: "0" * 64}, "b", False),
                                        ({**current, path: earlier, other: earlier}, "b", False)):
             stages = {}
@@ -306,7 +319,8 @@ def test_batch_3_edits_keep_every_stage_of_a_package_built_before(builder, tmp_p
     # every stage's computation alone, so the stages a 28d84bc build finished are reused; any other version is not.
     # Such a build named the table module where it was then (phase 4, slice 7 moved it: MOVED_STAGE_CODE).
     table_then = "src/compact_eeg/workflows/scalp_node_table.py"
-    before = {"scripts/build_head_package.py": "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",
+    # It named the builder where it was then too, as a script (the builder's own move, later in the same slice).
+    before = {BUILDER_THEN: "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",
               table_then: "e6a44b44ab137ed1c35f95f8e451a8a5087974c1b2f6e08d914ebe1c8532da37"}
     for path, digest in before.items():
         assert digest in builder.SAME_STAGE_CODE[builder.MOVED_STAGE_CODE.get(path, path)]
@@ -317,10 +331,12 @@ def test_batch_3_edits_keep_every_stage_of_a_package_built_before(builder, tmp_p
     paths_then = {now: then for then, now in builder.MOVED_STAGE_CODE.items()}
     then = {paths_then.get(path, path): digest for path, digest in current.items()}
     assert table_then in then and set(then) != set(current)
+    assert BUILDER_THEN in then and BUILDER in current and not set(then) & set(current)  # every file of the stage moved
     inputs = {"bank_sha256": "b", "code_sha256": current}
-    script = "scripts/build_head_package.py"
+    script = BUILDER_THEN
     for recorded, reused in (({**then, **before}, True), ({**then, script: before[script]}, True), (then, True),
-                             ({**then, table_then: "0" * 64}, False), ({**current, **before}, True)):
+                             ({**then, table_then: "0" * 64}, False), ({**then, **before, script: "0" * 64}, False),
+                             ({**current, **before}, True)):
         stages = {}
         builder.write_stage(tmp_path, "mapping.npz", {"x": np.arange(3)}, {"bank_sha256": "b", "code_sha256": recorded}, stages)
         assert builder.reusable(tmp_path, "mapping.npz", inputs, json.loads(json.dumps(stages))) is reused
@@ -329,19 +345,68 @@ def test_batch_3_edits_keep_every_stage_of_a_package_built_before(builder, tmp_p
 def test_the_phase_4_edit_keeps_the_stages_the_builder_of_before_finished(builder, tmp_path):
     # Phase 4, slice 4: the builder sets one thread and no bytecode itself, where the evaluation module's import set
     # them; no stage computes anything else, so the stages the builder of before (and of batch 3) finished are reused.
-    script = "scripts/build_head_package.py"
+    # The builder of before was the script: a stage it finished names it by that path.
+    script = BUILDER_THEN
     before = ("02f5afdafb541b01d455dc7ece986b0a990e53826492a6c046b1aaaacf0bf102",
               "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d")
-    assert set(before) <= builder.SAME_STAGE_CODE[script]
+    assert set(before) <= builder.SAME_STAGE_CODE[BUILDER]
     for stage in ("sources.npz", "mapping.npz"):
         current = builder.stage_code(stage)
-        assert script in current and current[script] not in before
+        assert BUILDER in current and script not in current and current[BUILDER] not in before
+        rest = {name: digest for name, digest in current.items() if name != BUILDER}
         inputs = {"bank_sha256": "b", "code_sha256": current}
         for digest, reused in ((before[0], True), (before[1], True), ("0" * 64, False)):
             stages = {}
-            builder.write_stage(tmp_path, stage, {"x": np.arange(3)}, {"bank_sha256": "b", "code_sha256": {**current, script: digest}},
+            builder.write_stage(tmp_path, stage, {"x": np.arange(3)}, {"bank_sha256": "b", "code_sha256": {**rest, script: digest}},
                                 stages)
             assert builder.reusable(tmp_path, stage, inputs, json.loads(json.dumps(stages))) is reused, (stage, digest)
+
+
+# The builder as the last script (``scripts/build_head_package.py`` at de20846, the commit before it became a worker).
+LAST_SCRIPT = "e71833623014ebfb6a56ba2f69f5ac3ad97bd0c6cba5b74289c48ab987d569e8"
+# Every version of the script, oldest first (b5242fe, 0d2e6e1, 7c33756, 856b59e, 32203ad, a683e3d, a21ea91).
+SCRIPT_VERSIONS = ("f19914806fb2c40a5885838834ddd4e5b15afa5ccc26bbae16436a4a862e611e",
+                   "959eb642cf62907ef9315dc6820917ace9656bde5d83de5bdb12234f40fcc01c",
+                   "4be1d2920c0c2e8ab4aa72921671e08dbb6b3e7a1b9960e957a337e7cd3a62d0",
+                   "0057abd5622e6bab911205fbc8dd7ae864b621f8d31222d4dba9c19aed7ef08d",
+                   "02f5afdafb541b01d455dc7ece986b0a990e53826492a6c046b1aaaacf0bf102",
+                   "4e1aefaa8863f7683596344de1f1b189ebf8082436b4fa4985358dd873dd5b97", LAST_SCRIPT)
+
+
+def test_the_builders_own_move_keeps_the_stages_the_script_finished(builder, tmp_path):
+    # Phase 4, slice 7, decision 5: the builder became the worker eeglayoutlab.workers.build_head_package. The move
+    # changed where its root is and the paths in its lists, and no stage's computation, so a stage that any version
+    # of the script finished, recorded under the script's path, is reused; an unknown version's is not.
+    assert builder.MOVED_STAGE_CODE[BUILDER_THEN] == BUILDER
+    assert BUILDER_THEN not in builder.SAME_STAGE_CODE and BUILDER_THEN not in builder.CODE
+    assert builder.SAME_STAGE_CODE[BUILDER] == frozenset(SCRIPT_VERSIONS)  # every earlier digest stays
+    assert builder.CODE[0] == BUILDER and all((ROOT / name).is_file() for name in builder.CODE)
+    assert {name for name, files in builder.STAGE_CODE.items() if BUILDER in files} == {"sources.npz", "mapping.npz"}
+    assert not [name for files in builder.STAGE_CODE.values() for name in files if name.startswith("scripts/")]
+    for stage in ("sources.npz", "mapping.npz"):
+        current = builder.stage_code(stage)
+        assert current[BUILDER] == table.sha256_file(ROOT / BUILDER) and current[BUILDER] not in SCRIPT_VERSIONS
+        rest = {name: digest for name, digest in current.items() if name != BUILDER}
+        inputs = {"bank_sha256": "b", "code_sha256": current}
+        unknown = "0" * 64
+        for recorded, reused in (
+                *(({**rest, BUILDER_THEN: digest}, True) for digest in SCRIPT_VERSIONS),
+                ({**rest, BUILDER_THEN: unknown}, False),
+                ({**rest, BUILDER: unknown}, False),
+                # A record cannot say less than the stage's files: without the builder it is another stage's.
+                (rest, False),
+                # The script's path with the worker's digest of now reads as the worker (no stage was recorded so).
+                ({**rest, BUILDER_THEN: current[BUILDER]}, True),
+                # Another file's listed digest under the builder's name is no version of the builder.
+                ({**rest, BUILDER_THEN: "168d4ea7ccface949042b24e6b75eec651f9224eba50fe9e5004099ca813c4c9"}, False)):
+            stages = {}
+            builder.write_stage(tmp_path, stage, {"x": np.arange(3)}, {"bank_sha256": "b", "code_sha256": recorded}, stages)
+            stages = json.loads(json.dumps(stages, indent=1))
+            assert builder.reusable(tmp_path, stage, inputs, stages) is reused, (stage, recorded)
+            assert not builder.reusable(tmp_path, stage, {**inputs, "bank_sha256": "c"}, stages)
+    # The stages that do not run the builder never named it, and still do not.
+    for stage in ("scalp.npz", "admissibility.npz"):
+        assert BUILDER not in builder.stage_code(stage)
 
 
 def test_package_names_inputs_by_their_path_in_the_root(builder, tmp_path, monkeypatch):
@@ -456,8 +521,12 @@ def test_build_reads_target_mesh_keeps_alias_paths_and_reuses_stage_bytes(builde
     stages = {}
     for name in hp.FILES:
         code = builder.stage_code(name)
-        if "scripts/build_head_package.py" in code:
-            code["scripts/build_head_package.py"] = "959eb642cf62907ef9315dc6820917ace9656bde5d83de5bdb12234f40fcc01c"
+        if BUILDER in code:
+            # As an earlier version of the builder recorded it: under the script's path, in the script's place.
+            code = {(BUILDER_THEN if path == BUILDER else path):
+                    ("959eb642cf62907ef9315dc6820917ace9656bde5d83de5bdb12234f40fcc01c" if path == BUILDER else digest)
+                    for path, digest in code.items()}
+            assert BUILDER_THEN in code and BUILDER not in code
         stages[name] = {"inputs": {**inputs[name], "code_sha256": code}, "sha256": digests[name]}
     (directory / "stages.json").write_text(json.dumps(stages))
     original_stages = (directory / "stages.json").read_bytes()
@@ -643,10 +712,16 @@ def test_every_stage_is_keyed_by_the_code_it_runs(builder):
         assert builder.stage_code(name) == {path: table.sha256_file(ROOT / path) for path in files}
     assert "src/eeglayoutlab/forward/surface_admissibility.py" in builder.STAGE_CODE["admissibility.npz"]
     assert "src/eeglayoutlab/forward/scalp_node_table.py" in builder.STAGE_CODE["mapping.npz"]
-    # Each stage code file that moved in phase 4, slice 7 is read under its old path in a stage finished before.
-    assert set(builder.MOVED_STAGE_CODE.values()) == {path for files in builder.STAGE_CODE.values() for path in files
-                                                      if path.startswith("src/")}
-    assert all(path.startswith("src/compact_eeg/") for path in builder.MOVED_STAGE_CODE)
+    assert BUILDER in builder.STAGE_CODE["sources.npz"] and BUILDER in builder.STAGE_CODE["mapping.npz"]
+    # Each stage code file moved in phase 4, slice 7, the builder itself too, and is read under its old path in a
+    # stage finished before. Every file a stage runs is a module under src/ now.
+    assert set(builder.MOVED_STAGE_CODE.values()) == {path for files in builder.STAGE_CODE.values() for path in files}
+    assert all(path.startswith("src/eeglayoutlab/") for path in builder.MOVED_STAGE_CODE.values())
+    assert {path for path in builder.MOVED_STAGE_CODE if not path.startswith("src/compact_eeg/")} == {BUILDER_THEN}
+    assert builder.MOVED_STAGE_CODE[BUILDER_THEN] == BUILDER
+    assert not [path for path in builder.MOVED_STAGE_CODE if (ROOT / path).exists()]
+    # A listed earlier version is listed under the path the file has now.
+    assert set(builder.SAME_STAGE_CODE) <= set(builder.MOVED_STAGE_CODE.values())
 
 
 SCANS = {"t1_sha256": "1" * 64, "t2_sha256": None, "simnibs": "4.6.0"}
@@ -682,6 +757,32 @@ def test_charm_folder_is_reused_or_resumed_only_for_the_same_scans(builder, case
 def test_unrecorded_or_contradicted_charm_folder_is_refused(builder, stages, resume, match):
     with pytest.raises(SystemExit, match=match):
         builder.charm_plan(stages, SCANS, True, "m", True, False, resume)
+
+
+def test_charm_runs_without_what_a_module_start_added_to_the_environment(builder, monkeypatch):
+    """The service starts the builder as a module (``jobs.launch``: the root's ``src`` first on ``PYTHONPATH``, and
+    ``PYTHONSAFEPATH``). charm, a program of the native runtime, gets the environment it had when the builder was a
+    script: this process's without those two."""
+    from eeglayoutlab.jobs import launch
+
+    source = str(ROOT / "src")
+    given = {"PATH": "/bin", "PYTHONSAFEPATH": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
+             "PYTHONPATH": os.pathsep.join([source, "/elsewhere/lib"])}
+    assert builder.tool_environment(given) == {"PATH": "/bin", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
+                                               "PYTHONPATH": "/elsewhere/lib"}
+    assert given["PYTHONSAFEPATH"] == "1" and given["PYTHONPATH"].startswith(source)  # the given mapping is not changed
+    assert builder.tool_environment({"PATH": "/bin", "PYTHONPATH": source + os.sep}) == {"PATH": "/bin"}
+    assert builder.tool_environment({"PATH": "/bin"}) == {"PATH": "/bin"}
+    # What the service's start adds is what is taken off (the bytecode flag stays: the service set it before too).
+    started = launch.environment(str(ROOT), launch.worker("build_head_package"), {"PATH": "/bin"})
+    assert started["PYTHONSAFEPATH"] == "1" and started["PYTHONPATH"] == source
+    assert builder.tool_environment(started) == {"PATH": "/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+    monkeypatch.setenv("PYTHONSAFEPATH", "1")
+    monkeypatch.setenv("PYTHONPATH", source)
+    own = builder.tool_environment()
+    assert "PYTHONSAFEPATH" not in own and "PYTHONPATH" not in own and own["PATH"] == os.environ["PATH"]
+    text = Path(builder.__file__).read_text(encoding="utf-8")
+    assert text.count("subprocess.call(") == 1 and "stderr=subprocess.STDOUT, env=tool_environment())" in text
 
 
 def test_charm_commands(builder, tmp_path):
@@ -729,6 +830,7 @@ def test_run_charm_records_and_passes_forceqform(builder, monkeypatch, tmp_path,
     calls = []
     def fake_charm(command, cwd, **kwargs):
         calls.append(command)
+        assert kwargs["env"] == builder.tool_environment()  # charm's environment, not the module start's
         (Path(cwd) / "m2m_h1").mkdir(exist_ok=True)
         (Path(cwd) / "m2m_h1" / "h1.msh").write_bytes(b"mesh")
         return 0

@@ -1,11 +1,16 @@
 """Personal heads (plan 0005 slice 14): the build service ``server.personal_heads`` with stubbed steps, the upload
 check and the requirements of ``jobs.personal_heads``.
 
-``STUB`` replaces the builder and the table builder (``personal_head_options['commands']``): it reads the scenario in
-``scenario.json`` next to it, appends each call (mode, argv, pid) to ``calls.jsonl``, emits the JSON lines of the real
-scripts (the table's shard lines with their ``[worker N] `` prefix), writes charm's log markers, and on request waits
-for a file, holds (sleeping, with a sleeping grandchild in its process group, optionally ignoring ``SIGTERM``) or
-fails with the real scripts' last stderr line. At the package and table steps it writes a synthetic package and
+``STUB`` stands in for the builder and the table builder. The two are workers of the scientific root since phase 4,
+slice 7 (``eeglayoutlab.workers.build_head_package`` and ``build_scalp_node_table``), so the bench plants the stub
+as those two modules of its root (``worker_files.plant``) and the service starts them with its own commands, as
+modules with the root's ``src`` first on the import path (``jobs.launch``); a test of the ``commands`` option gives
+one of them as a script instead. The stub reads the scenario in ``scenario.json`` (the folder is written into it
+when it is planted), appends each call (mode, argv, pid, working folder, and how it was started: its module, its
+file, the head of the import path and the start's environment) to ``calls.jsonl``, emits the JSON lines of the real
+builders (the table's shard lines with their ``[worker N] `` prefix), writes charm's log markers, and on request
+waits for a file, holds (sleeping, with a sleeping grandchild in its process group, optionally ignoring ``SIGTERM``)
+or fails with the real builders' last stderr line. At the package and table steps it writes a synthetic package and
 table into P that ``design_heads.heads`` lists and ``head_measurements`` measures. The services run on their own
 event loop (``asyncio.run``) and are asked through ``PersonalHeadService.handle``; the routes and the lifespan are
 checked through the application at the end.
@@ -29,12 +34,15 @@ from typing import Any, Optional
 
 import pytest
 
+from eeglayoutlab.jobs import launch
 from eeglayoutlab.jobs import personal_heads as ph
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server import personal_heads as service_module
 from eeglayoutlab.server.app import create_app
 from eeglayoutlab.server.personal_heads import PersonalHeadService
+
+import worker_files
 
 from .compute_support import compute_root
 from .service_support import loopback_client, service_config
@@ -53,8 +61,12 @@ import subprocess
 import sys
 import time
 
-SCENARIO, MODE, ARGS = sys.argv[1], sys.argv[2], sys.argv[3:]
+SCENARIO, MODE, ARGS = __SCENARIO__, __MODE__, sys.argv[1:]
 HERE = os.path.dirname(SCENARIO)
+STARTED_AS = {'module': __spec__.name if __spec__ is not None else None, 'file': __file__, 'first': sys.path[0],
+              'package': getattr(sys.modules.get('eeglayoutlab'), '__file__', None),
+              'env': {name: os.environ.get(name) for name in ('PYTHONPATH', 'PYTHONSAFEPATH',
+                                                              'PYTHONDONTWRITEBYTECODE', 'PYTHONUNBUFFERED')}}
 # A stub never outlives a failed test by long: waits and holds end after LIFETIME seconds.
 LIFETIME = 300
 STARTED = time.monotonic()
@@ -153,7 +165,7 @@ def table(root, head, corrupt):
 
 cfg = load()
 execute = '--execute' in ARGS
-note({'mode': MODE, 'args': ARGS, 'pid': os.getpid(), 'cwd': os.getcwd()})
+note({'mode': MODE, 'args': ARGS, 'pid': os.getpid(), 'cwd': os.getcwd(), **STARTED_AS})
 if MODE == 'builder' and not execute:
     step = cfg.get('check', {})
     emit(stage='plan', head_id=option('--head-id'), execute=False)
@@ -241,18 +253,41 @@ class FakeRequirements:
         return rows
 
 
+MODULES = {'builder': 'eeglayoutlab.workers.build_head_package', 'table': 'eeglayoutlab.workers.build_scalp_node_table'}
+
+
+def stand_in(scenario: Path, mode: str) -> str:
+    """The stub as the stand-in for the command ``mode`` (``builder`` or ``table``), reading ``scenario``."""
+    return STUB.replace('__SCENARIO__', repr(str(scenario))).replace('__MODE__', repr(mode))
+
+
+def module_environment(root: Path) -> dict:
+    """What a step's process has of the four variables when the service starts the root's worker: the root's ``src``
+    first on the import path, before anything this process inherited; the working folder off it; no bytecode;
+    unbuffered output."""
+    inherited = os.environ.get('PYTHONPATH')
+    return {'PYTHONPATH': os.pathsep.join([str(root / 'src'), *([inherited] if inherited else [])]),
+            'PYTHONSAFEPATH': '1', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUNBUFFERED': '1'}
+
+
 class Bench:
-    """A root, a workspace, the stub and its scenario."""
+    """A root with the stub as its two builders, a workspace and the stub's scenario."""
 
     def __init__(self, tmp_path: Path, scenario: Optional[dict] = None):
         self.base = tmp_path
         self.root = tmp_path / 'root'
         self.root.mkdir(exist_ok=True)
         self.workspace = tmp_path / 'workspace'
+        # The stub's folder: its scenario, the calls it notes and the files its waits and holds use.
         self.stub = tmp_path / 'stub' / 'stub.py'
         self.stub.parent.mkdir(exist_ok=True)
-        self.stub.write_text(STUB, encoding='utf-8')
         self.scenario_path = self.stub.parent / 'scenario.json'
+        # The root's two builders, where the service names them: modules of the root's own package.
+        assert service_module.SCRIPTS == {'builder': 'src/eeglayoutlab/workers/build_head_package.py',
+                                          'table': 'src/eeglayoutlab/workers/build_scalp_node_table.py'}
+        for mode, script in service_module.SCRIPTS.items():
+            assert launch.module(script) == MODULES[mode]
+            worker_files.plant(self.root, script, stand_in(self.scenario_path, mode))
         self.set(scenario or {})
         self.requirements = FakeRequirements()
         self.lock = tmp_path / 'data' / 'head-build.lock'
@@ -273,9 +308,8 @@ class Bench:
         return int((self.stub.parent / 'grandchild.pid').read_text())
 
     def options(self, **extra: Any) -> dict:
-        command = [sys.executable, '-u', str(self.stub), str(self.scenario_path)]
-        return {'requirements': self.requirements, 'commands': {'builder': [*command, 'builder'],
-                                                                 'table': [*command, 'table']},
+        # No ``commands``: the service starts the root's two workers with its own.
+        return {'requirements': self.requirements,
                 'lock_path': str(self.lock), 'poll_seconds': 0.02, 'write_seconds': 0.0, 'grace_seconds': 0.5,
                 'boot_id': lambda: BOOT, **extra}
 
@@ -810,6 +844,16 @@ def test_a_build_runs_its_stages_in_order_and_verifies_the_head(tmp_path):
         calls = bench.calls()
         folder = str(bench.folder(id))
         assert [c['mode'] for c in calls] == ['builder', 'builder', 'table'] and all(c['cwd'] == folder for c in calls)
+        # Each step is the root's worker, started as its module (phase 4 plan, slice 7): the root's ``src`` first
+        # on the import path, the working folder P off it, and the package that was imported the root's own.
+        assert service.commands == {name: [sys.executable, '-u', '-m', module] for name, module in MODULES.items()}
+        assert service.given_commands == frozenset()
+        assert [c['module'] for c in calls] == [MODULES['builder'], MODULES['builder'], MODULES['table']]
+        assert [c['file'] for c in calls] == [str(bench.root / service_module.SCRIPTS[c['mode']]) for c in calls]
+        assert all(c['env'] == module_environment(bench.root) for c in calls)
+        assert all(c['first'] == str(bench.root / 'src') != folder for c in calls)
+        assert all(c['package'] == str(bench.root / 'src/eeglayoutlab/__init__.py') for c in calls)
+        assert not list(bench.root.rglob('__pycache__'))
         check, package, table = (c['args'] for c in calls)
         assert check == ['--repository-root', str(bench.root), '--package-root', folder, '--head-id', id,
                          '--t1', f'{folder}/inputs/t1.nii.gz', '--t2', f'{folder}/inputs/t2.nii',
@@ -831,6 +875,55 @@ def test_a_build_runs_its_stages_in_order_and_verifies_the_head(tmp_path):
         assert any('charm' in path.parts for path in modes) and any(path.name == 'rows.npy' for path in modes)
         assert {str(path): oct(mode) for path, mode in modes.items()
                 if mode != (0o700 if path.is_dir() else 0o600)} == {}
+        await service.aclose()
+
+    run(scenario())
+
+
+def test_a_given_command_replaces_a_worker_and_gets_nothing_of_the_root(tmp_path):
+    """The ``commands`` option (for tests) gives an argv prefix in the place of a builder. What it gives is started
+    as it is written, with the step's arguments, folder and log, and without the module start's environment: it is
+    not a module of the root. The builder it does not give stays the root's worker."""
+    bench = Bench(tmp_path)
+    given = tmp_path / 'given' / 'table_stand_in.py'
+    given.parent.mkdir()
+    given.write_text(stand_in(bench.scenario_path, 'table'), encoding='utf-8')
+    environment = {'A': 'b', 'PYTHONPATH': '/x', 'PYTHONUNBUFFERED': ''}
+    assert service_module.STEP_ENV == {'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUNBUFFERED': '1'}
+    assert service_module.step_environment(str(bench.root), 'table', environment, True) == {
+        'A': 'b', 'PYTHONPATH': '/x', **service_module.STEP_ENV}
+    assert service_module.step_environment(str(bench.root), 'table', environment) == {
+        'A': 'b', 'PYTHONPATH': os.pathsep.join([str(bench.root / 'src'), '/x']), 'PYTHONSAFEPATH': '1',
+        **service_module.STEP_ENV}
+    assert environment == {'A': 'b', 'PYTHONPATH': '/x', 'PYTHONUNBUFFERED': ''}
+    assert service_module.default_commands(str(bench.root), '/native/python') == {
+        name: ['/native/python', '-u', '-m', module] for name, module in MODULES.items()}
+
+    async def scenario():
+        service = bench.service(commands={'table': (sys.executable, '-u', str(given))})
+        assert service.commands == {'builder': [sys.executable, '-u', '-m', MODULES['builder']],
+                                    'table': [sys.executable, '-u', str(given)]}
+        assert service.given_commands == frozenset({'table'})
+        id = await draft(service)
+        assert (await start(service, id))[0] == 200
+        found = await settle(service, id, ('ready', 'failed'))
+        assert found['head']['status'] == 'ready', found['head']
+        check, package, table = bench.calls()
+        folder = str(bench.folder(id))
+        assert [c['mode'] for c in (check, package, table)] == ['builder', 'builder', 'table']
+        assert all(c['cwd'] == folder for c in (check, package, table))
+        for step in (check, package):
+            assert step['module'] == MODULES['builder'] and step['env'] == module_environment(bench.root)
+            assert step['first'] == str(bench.root / 'src')
+        # The given command: a script, with what this process has of the import path and nothing of the root.
+        assert table['module'] is None and table['file'] == str(given) and table['package'] is None
+        if not os.environ.get('PYTHONSAFEPATH'):  # the script's folder heads its import path, as for any script
+            assert table['first'] == str(given.parent)
+        assert table['env'] == {'PYTHONPATH': os.environ.get('PYTHONPATH'), 'PYTHONSAFEPATH': os.environ.get('PYTHONSAFEPATH'),
+                                'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUNBUFFERED': '1'}
+        assert table['args'] == ['--repository-root', folder, '--head', id, '--jobs', '3', '--block-size', '16',
+                                 '--method', 'source-reciprocity', '--execute']
+        assert (bench.folder(id) / 'logs/table.log').read_text(encoding='utf-8').startswith('--- attempt 1: table')
         await service.aclose()
 
     run(scenario())

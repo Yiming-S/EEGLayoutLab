@@ -14,17 +14,17 @@ The builder merges worker shards, verifies the table against a direct FEM solve 
 standard64 reference, and atomically publishes it together with its pointer. Each worker
 needs roughly 10 GiB of RAM.
 
-    .runtime/simnibs-4.6.0/bin/python scripts/build_scalp_node_table.py --jobs 4
-    .runtime/simnibs-4.6.0/bin/python scripts/build_scalp_node_table.py --jobs 4 --execute
-    .runtime/simnibs-4.6.0/bin/python scripts/build_scalp_node_table.py --verify
-    .runtime/simnibs-4.6.0/bin/python scripts/build_scalp_node_table.py --head ID --jobs 3 --execute
+    PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_scalp_node_table --jobs 4
+    PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_scalp_node_table --jobs 4 --execute
+    PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_scalp_node_table --verify
+    PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.build_scalp_node_table --head ID --jobs 3 --execute
 
 --conductivity-scenario NAME builds the data-generating table of a named scenario
 in configs/conductivity_scenarios.json under results/v2/scalp_node_table_scenarios/NAME
 with its own pointer. Its standard64 check is against a direct FEM solve with the
 same conductivities; the difference from the nominal bank is recorded, not gated.
 
---head ID builds the table of an additional head package (scripts/build_head_package.py)
+--head ID builds the table of an additional head package (eeglayoutlab.workers.build_head_package)
 under results/v2/heads/ID/table, checked against a direct FEM solve of the mapped
 standard64 reference on that head. A source-reciprocity build solves every source in the
 same right-hand-side block whatever --jobs is.
@@ -42,7 +42,10 @@ import time
 
 for _key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
     os.environ[_key] = "1"
-SOURCE_ROOT = Path(__file__).resolve().parents[1]
+# The scientific root, the tree that holds ``src/``: this file is ``src/eeglayoutlab/workers/build_scalp_node_table.py``
+# there (``scripts/build_scalp_node_table.py`` until phase 4, slice 7). Started as a module the root's ``src`` is on
+# the import path already; a shard (``build``) and a start by the file's path need the line below.
+SOURCE_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SOURCE_ROOT / "src"))
 
 import numpy as np  # noqa: E402
@@ -56,7 +59,7 @@ from eeglayoutlab.workflows import design_evaluation as de  # noqa: E402
 from eeglayoutlab.forward import head_package as hp  # noqa: E402
 from eeglayoutlab.forward import scalp_node_table as snt  # noqa: E402
 
-BUILDER_CODE = ("scripts/build_scalp_node_table.py", "src/eeglayoutlab/forward/scalp_node_table.py",
+BUILDER_CODE = ("src/eeglayoutlab/workers/build_scalp_node_table.py", "src/eeglayoutlab/forward/scalp_node_table.py",
                 "src/eeglayoutlab/workflows/design_evaluation.py", "src/eeglayoutlab/forward/head_model.py",
                 "src/eeglayoutlab/forward/cortical_fem.py", "src/eeglayoutlab/forward/head_package.py",
                 "src/eeglayoutlab/forward/surface_admissibility.py", "src/eeglayoutlab/forward/forward_pilot.py",
@@ -265,6 +268,8 @@ def build(root, jobs, block_size, scenario=None, head=None, method=snt.METHOD_NO
          **({"sources": snt.SOURCE_COUNT} if method == snt.METHOD_RECIPROCITY else {}), staging=str(staging))
     workers = []
     for index in range(jobs):
+        # A shard is started by this file's path, not as a module (``-m``): isolated mode (``-I``) ignores
+        # ``PYTHONPATH``, so the package would not be found; the file puts its root's ``src`` on the path itself.
         command = [sys.executable, "-I", str(Path(__file__).resolve()), "--repository-root", str(root),
                    "--shard", f"{index}/{jobs}", "--staging", str(staging), "--block-size", str(block_size),
                    "--method", method,

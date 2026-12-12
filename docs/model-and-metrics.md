@@ -95,7 +95,7 @@ By default, data generation and inversion share the same head and conductivities
 
 Matched-model scores are preserved in provenance under `model_mismatch`.
 
-**Other heads** (`head_id`). Each head package under `results/v2/heads/<id>/` is built from a SimNIBS `charm` segmentation by [`build_head_package.py`](../scripts/build_head_package.py) using the same rules as Ernie: largest skin component + exposure screen, 4,096 dictionary and 256 generation sources on the central cortical surfaces (excluding the unlabeled medial wall), a deep white-matter gauge node, and native source QA.
+**Other heads** (`head_id`). Each head package under `results/v2/heads/<id>/` is built from a SimNIBS `charm` segmentation by [`build_head_package.py`](../src/eeglayoutlab/workers/build_head_package.py) using the same rules as Ernie: largest skin component + exposure screen, 4,096 dictionary and 256 generation sources on the central cortical surfaces (excluding the unlabeled medial wall), a deep white-matter gauge node, and native source QA.
 
 Candidate layouts and `standard64` map from Ernie → MNI → target head and project onto the target scalp. A head refuses a layout if any mapped electrode:
 
@@ -239,7 +239,7 @@ Searches differing only by [seed index](method-details.md#search-seed-index) mer
 
 ### Geometric coverage baseline
 
-The comparison page can rank the same layout pool both by `R_field` and by **coverage distance**—the mean 3D straight-line distance (mm) from each `standard64` position to its nearest candidate electrode, shorter first. Both TypeScript ([`lib/layout-geometry-ranking.ts`](../webapp/lib/layout-geometry-ranking.ts)) and Python ([`eeglayoutlab.core.geometry_ranking`](../src/eeglayoutlab/core/geometry_ranking.py)) are parity-tested to the last bit ([`tests/cli/test_geometry_ranking.py`](../tests/cli/test_geometry_ranking.py)).
+The comparison page can rank the same layout pool both by `R_field` and by **coverage distance**—the mean 3D straight-line distance (mm) from each `standard64` position to its nearest candidate electrode, shorter first. Both TypeScript ([`lib/layout-geometry-ranking.ts`](../webapp/lib/layout-geometry-ranking.ts)) and Python ([`eeglayoutlab.core.geometry.ranking`](../src/eeglayoutlab/core/geometry/ranking.py)) are parity-tested to the last bit ([`tests/cli/test_geometry_ranking.py`](../tests/cli/test_geometry_ranking.py)).
 
 ### Reading a score difference
 

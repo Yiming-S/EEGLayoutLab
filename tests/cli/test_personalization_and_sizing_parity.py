@@ -1,5 +1,6 @@
-"""Unit and cross-language byte-for-byte parity tests for ``core.fmri_prior``, ``core.head_personalization``,
-and ``core.hardware_sizing`` against ``webapp/lib/*.ts`` and ``webapp/contracts/scientific-options.mjs``."""
+"""Unit and cross-language byte-for-byte parity tests for the fMRI and scenario prior, the head personalization and
+the hardware sizing (``workflows.fmri_prior``, ``workflows.head_fit`` and the formats and computations they stand on)
+against ``webapp/lib/*.ts`` and ``webapp/contracts/scientific-options.mjs``."""
 from __future__ import annotations
 
 import base64
@@ -12,53 +13,26 @@ from typing import Any, Callable
 
 import pytest
 
-from eeglayoutlab.core.ernie_mni import load_mapping
-from eeglayoutlab.core.fmri_prior import (
-    NIFTI_DECOMPRESSED_TOO_LARGE,
-    NIFTI_GZIP_CORRUPTED,
-    SCENARIO_PRIOR_PRESETS,
-    build_synthetic_fmri_nifti,
-    data_prior_from_file,
-    decompress_gzip_if_needed,
-    dictionary_roi_shares,
-    ernie_cortical_to_mni,
-    exact_scenario_preset,
-    export_scenario_data_prior_json,
-    nifti_volume_to_data_prior,
-    normalize_data_prior,
-    parse_fmri_peak_table,
-    parse_nifti_header,
-    project_mni_peaks_to_data_prior,
-    scenario_preset_for,
-    scores_to_region_gains,
-)
-from eeglayoutlab.core.hardware_sizing import (
-    DEFAULT_HARDWARE_PARAMETERS,
-    HARDWARE_PARAMETER_FIELDS,
-    analyze_hardware_sizing,
-    classify_pod_mount,
-    electrode_local_frame,
-    export_hardware_cad_csv,
-    export_hardware_cad_json,
-    export_hardware_openscad,
-    hardware_cad_filename,
-    validate_hardware_parameters,
-    with_hardware_parameter,
-)
-from eeglayoutlab.core.head_personalization import (
-    PHOTO_FRONT_CROWN_BELOW_TRAGI,
-    PHOTO_SIDE_CROWN_BELOW_TRAGUS,
-    calibrate_from_photo_landmarks,
-    dimensions_from_circumference_and_ci,
-    ellipse_circumference_mm,
-    ernie_cranial_frame,
-    ernie_fit_reference,
-    ernie_head_measurements,
-    export_personalized_montage_csv,
-    export_personalized_montage_json,
-    morph_layout_to_subject,
-    subject_head_presets,
-)
+from eeglayoutlab.adapters.model_data import load_mapping
+from eeglayoutlab.adapters.formats.data_prior_file import (data_prior_from_file, export_scenario_data_prior_json,
+    normalize_data_prior)
+from eeglayoutlab.adapters.formats.fmri_peaks import parse_fmri_peak_table
+from eeglayoutlab.adapters.formats.nifti import (NIFTI_DECOMPRESSED_TOO_LARGE, NIFTI_GZIP_CORRUPTED,
+    build_synthetic_fmri_nifti, decompress_gzip_if_needed, parse_nifti_header)
+from eeglayoutlab.core.models.cortical_prior import SCENARIO_PRIOR_PRESETS, exact_scenario_preset, scenario_preset_for
+from eeglayoutlab.workflows.fmri_prior import (dictionary_roi_shares, ernie_cortical_to_mni,
+    nifti_volume_to_data_prior, project_mni_peaks_to_data_prior, scores_to_region_gains)
+from eeglayoutlab.adapters.formats.hardware_cad import (export_hardware_cad_csv, export_hardware_cad_json,
+    hardware_cad_filename)
+from eeglayoutlab.core.geometry.sizing import (DEFAULT_HARDWARE_PARAMETERS, HARDWARE_PARAMETER_FIELDS,
+    classify_pod_mount, validate_hardware_parameters, with_hardware_parameter)
+from eeglayoutlab.workflows.head_fit import analyze_hardware_sizing, electrode_local_frame, export_hardware_openscad
+from eeglayoutlab.adapters.formats.personalized_montage import (export_personalized_montage_csv,
+    export_personalized_montage_json)
+from eeglayoutlab.core.geometry.personalization import (PHOTO_FRONT_CROWN_BELOW_TRAGI,
+    PHOTO_SIDE_CROWN_BELOW_TRAGUS, dimensions_from_circumference_and_ci, ellipse_circumference_mm)
+from eeglayoutlab.workflows.head_fit import (calibrate_from_photo_landmarks, ernie_cranial_frame,
+    ernie_fit_reference, ernie_head_measurements, morph_layout_to_subject, subject_head_presets)
 from eeglayoutlab.core import jsmath
 from eeglayoutlab.schemas import jsjson
 

@@ -20,7 +20,8 @@ for relative in (
     'src/eeglayoutlab/workers/__init__.py',
     'src/eeglayoutlab/workers/design_evaluation.py',
     'src/eeglayoutlab/workers/run_local_radius_compute.py',
-    'scripts/build_head_package.py',
+    'src/eeglayoutlab/workers/build_head_package.py',
+    'src/eeglayoutlab/workers/build_scalp_node_table.py',
     'configs/ernie_fem_point_pilot.json',
     'data/manifest.json',
     'data/packages.json',
@@ -82,7 +83,7 @@ installed = pathlib.Path(eeglayoutlab.__file__).resolve().parent
 # R holds every module of every worker's import closure, which a key hashes and the worker imports there, and the
 # manifest is the closure of R's own sources (phase 4 plan, slice 5).
 closures = closure.recorded(root / 'src')['workers']
-assert len(closures) >= 12, sorted(closures)
+assert len(closures) >= 14, sorted(closures)
 for name in closures:
     assert len(closure.digests(name, root / 'src')) == len(closures[name]), name
 assert closure.main(['--source', str(root / 'src'), '--check']) == 0, 'the manifest is not the closure of R/src'

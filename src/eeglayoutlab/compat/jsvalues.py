@@ -6,7 +6,7 @@ A member that is absent is ``UNDEFINED``, which is not ``None`` (JavaScript's ``
 here. ``eeglayoutlab.schemas.projects`` has an ``UNDEFINED`` of its own, another object, for project files.
 
 The class keeps its name and its ``repr``: ``core`` recognises an absent value by them (``core.jsmath``,
-``head_personalization``, ``hardware_sizing``), whichever of the two objects it is given.
+``core.geometry.personalization``, ``core.geometry.sizing``), whichever of the two objects it is given.
 
 Standard library only, so a file format can read a request without importing the task system.
 """

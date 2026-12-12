@@ -194,7 +194,7 @@ def test_k_point_studies_run_in_every_protocol_over_http(tmp_path):
     """Plan 0005 slice 6: a study of a 16-point design is created, started and exported in each protocol; its
     cases are 16-point coordinate evaluations on the stand-in worker (grid displacements with four 16-point trials),
     the annotation keeps one name per point, and a source without names gets the nearest 10-05 labels."""
-    from eeglayoutlab.core.design_file import default_electrode_names
+    from eeglayoutlab.workflows.coordinates import default_electrode_names
 
     from .compute_support import DESIGN, SOURCE, STUDY_HEADS, names
 

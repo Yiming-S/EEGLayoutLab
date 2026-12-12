@@ -5,13 +5,12 @@ import math
 from pathlib import Path
 import random
 
-from eeglayoutlab.core.bids import (
-    export_bids_electrodes, export_mni_bids_electrodes, parse_bids_electrodes, parse_electrode_labels,
-)
-from eeglayoutlab.core.design_file import design_csv, parse_design
-from eeglayoutlab.core.ernie_mni import load_mapping, verified_surface
-from eeglayoutlab.core.head_registration import assign_balanced_regions
-from eeglayoutlab.core.montage import export_eeglab_sfp, export_mne_elc, parse_montage_file
+from eeglayoutlab.adapters.formats.bids_electrodes import export_mni_bids_electrodes
+from eeglayoutlab.workflows.coordinates import export_bids_electrodes, parse_bids_electrodes, parse_electrode_labels
+from eeglayoutlab.adapters.formats.design_file import design_csv, parse_design
+from eeglayoutlab.adapters.model_data import load_mapping, verified_surface
+from eeglayoutlab.core.geometry.registration import assign_balanced_regions
+from eeglayoutlab.workflows.coordinates import export_eeglab_sfp, export_mne_elc, parse_montage_file
 from eeglayoutlab.schemas import jsjson
 
 from .cli_support import (

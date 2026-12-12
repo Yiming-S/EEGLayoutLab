@@ -153,7 +153,7 @@ python3 scripts/bootstrap_runtime.py
 python3 scripts/bootstrap_runtime.py --execute
 ```
 
-完成后可用 `.runtime/compute-linux-64/bin/python scripts/build_scalp_node_table.py --verify` 校验节点表。当 `.runtime/simnibs-4.6.0/` 不存在时，服务和命令行会自动选用 `.runtime/compute-linux-64/`。
+完成后可用 `PYTHONPATH=src .runtime/compute-linux-64/bin/python -m eeglayoutlab.workers.build_scalp_node_table --verify` 校验节点表。当 `.runtime/simnibs-4.6.0/` 不存在时，服务和命令行会自动选用 `.runtime/compute-linux-64/`。
 
 **CI 每周检查：** Install routes 工作流（[`install.yml`](../.github/workflows/install.yml)）每周在全新的 Ubuntu 22.04、24.04、Debian 12、Rocky Linux 8、9 容器里以 root 从零安装：发行版自带的 `python3`（Rocky Linux 8 的 `python3` 是 3.6，改用 `python39`）、最新 Miniforge、Node.js 24.22.3、克隆当前提交，再用公开的 base 数据运行 `setup_local.py --smoke`；然后按 [Intel Mac](#intel-mac) 一节的转发启动服务，从容器外打开界面。Rocky Linux 8 是 RHEL 8 的重建版，glibc 为 2.28。
 

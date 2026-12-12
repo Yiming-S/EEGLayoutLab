@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from eeglayoutlab.core.channel_subset import channel_subsets, generator
+from eeglayoutlab.core.recordings.channel_subset import channel_subsets, generator
 from eeglayoutlab.core.pareto import (
     aggregate_seeds, comparison_group, dominates, is_standard64_reference, pareto_analysis, pareto_ranks,
     robustness_summary_from_block, seed_group, seed_index_of, summary_objectives,

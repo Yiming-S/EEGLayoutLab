@@ -181,7 +181,7 @@ const designCount = (points: unknown) =>
 
 /**
  * An `eeg-electrode-design/1` of 8 to 64 distinct points, one region label and, when given, one name per point
- * (mirrored by `core/design_file.validate_design`). A 64-point design keeps every check and message, its balanced
+ * (mirrored by `core/geometry/electrode_design.validate_design`). A 64-point design keeps every check and message, its balanced
  * regions included; a design of 8 to 63 points numbers 1, 2, 3, 4 or 6 regions from zero with at least 2 electrodes
  * in each, in any allocation (plan 0005, decision K4).
  */
@@ -254,7 +254,7 @@ const CAP_LABELS = ERNIE_MNI_MAPPING.labels.positions_mm
   .map(([label, x, y, z]) => ({ label: String(label), xyz: [Number(x), Number(y), Number(z)] as const }));
 
 /**
- * The nearest unused 10-05 cap label of each point, without repeats (mirrored by `core/design_file.nearest_cap_labels`).
+ * The nearest unused 10-05 cap label of each point, without repeats (mirrored by `core/geometry/electrode_design.nearest_cap_labels`).
  * Greedy by distance: the closest (point, label) pair of all is named first, then the closest pair among the points and
  * labels left, and so on. Ties go to the earlier point, then to the label earlier in the cap. Deterministic, and a
  * point placed exactly on a cap position gets that position's label.

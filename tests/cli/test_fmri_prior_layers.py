@@ -2,8 +2,9 @@
 
 ``eeglayoutlab.adapters.formats`` parses and writes (NIfTI, peak tables, the ``eeg-data-prior/1`` file) and projects
 nothing; ``eeglayoutlab.core.models.cortical_prior`` computes from parsed values and reads no file;
-``eeglayoutlab.workflows.fmri_prior`` takes the model data of a root (``adapters.model_data``) and puts the two together;
-``eeglayoutlab.core.fmri_prior`` still gives every public name it had. ``tests/cli/test_personalization_and_sizing_parity.py``
+``eeglayoutlab.workflows.fmri_prior`` takes the model data of a root (``adapters.model_data``) and puts the two together.
+The module of ``core`` that gave the 22 public names of before left in phase 4 (plan, slice 7, decision 6): each name
+is taken from the part that defines it. ``tests/cli/test_personalization_and_sizing_parity.py``
 compares the whole with ``webapp/lib/fmri-prior.ts`` byte for byte; this file checks each part by its own definition
 and that the parts stay apart, so a change of the projection is a change of the computation alone.
 """
@@ -19,9 +20,10 @@ import pytest
 
 from eeglayoutlab.adapters import model_data
 from eeglayoutlab.adapters.formats import data_prior_file, fmri_peaks, nifti
-from eeglayoutlab.core import fmri_prior
 from eeglayoutlab.core.models import cortical_prior
 from eeglayoutlab.workflows import fmri_prior as workflow
+
+from .test_package_layers import defined_in
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / 'src/eeglayoutlab'
@@ -56,7 +58,9 @@ def test_each_part_imports_only_what_it_stands_on():
                          '..core.models.cortical_prior'}  # the root's files are the adapter's to find
 
 
-def test_the_old_home_gives_every_name_it_had():
+def test_each_name_the_old_home_gave_is_defined_in_its_part():
+    """The 22 public names of the module that was split, by the part that defines each: a name of that part, listed
+    in its ``__all__``, and its own (a use case imports the loaders it calls and gives none of them on)."""
     homes = {
         data_prior_file: ('DATA_PRIOR_SCHEMA', 'normalize_data_prior', 'data_prior_from_file',
                           'export_scenario_data_prior_json'),
@@ -70,12 +74,12 @@ def test_the_old_home_gives_every_name_it_had():
                    'project_mni_peaks_to_data_prior', 'nifti_volume_to_data_prior'),
     }
     listed = [name for names in homes.values() for name in names]
-    assert sorted(listed) == sorted(fmri_prior.__all__) and len(set(listed)) == 22
+    assert len(listed) == len(set(listed)) == 22
     for home, names in homes.items():
         for name in names:
-            assert getattr(fmri_prior, name) is getattr(home, name), name
-    source = (PACKAGE / 'core/fmri_prior.py').read_text(encoding='utf-8')
-    assert 'def ' not in source  # the old home defines nothing
+            assert name in home.__all__ and defined_in(home, name), (home.__name__, name)
+    assert workflow.load_roi_atlas is model_data.load_roi_atlas and not defined_in(workflow, 'load_roi_atlas')
+    assert not (PACKAGE / 'core' / 'fmri_prior.py').exists()  # the old home is gone (test_package_layers.py)
 
 
 def _model():
@@ -294,7 +298,7 @@ def test_a_change_of_the_projection_is_a_change_of_the_computation_alone(monkeyp
         return [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0], 3
 
     monkeypatch.setattr(workflow, 'project_peaks', occipital_only)
-    result = fmri_prior.project_mni_peaks_to_data_prior([{'mni_mm': [1, 2, 3], 'stat': -2}], root=str(ROOT))
+    result = workflow.project_mni_peaks_to_data_prior([{'mni_mm': [1, 2, 3], 'stat': -2}], root=str(ROOT))
     assert seen == [([{'mni_mm': (1.0, 2.0, 3.0), 'stat': 2.0, 'fwhm_mm': 20.0}], result['summary']['total_sources'])]
     gains = result['prior']['region_gain']
     assert gains[3] == max(gains) and len(set(gains) - {gains[3]}) == 1
