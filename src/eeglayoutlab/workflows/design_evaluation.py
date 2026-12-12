@@ -44,6 +44,7 @@ from ..core.evaluation.lmmse import fixed_estimator_retention, mismatch_field_re
 from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
 from ..core.metrics import noise_models
 from ..core.metrics.prototype_localization import evaluate_grid_localization
+from ..core.types import ElectrodeFields, ForwardInput, SourceSet
 # The bank and the forward fields of a layout, by name from the modules that define them: what the code below calls.
 from ..forward.bank import candidate_rows, load_bank
 from ..forward.head_package import DICTIONARY_COUNT, GENERATION_COUNT
@@ -137,8 +138,9 @@ def _check_subset_design(xyz, labels):
         raise ValueError(f'Every region needs at least {MINIMUM_REGION_ELECTRODES} electrodes')
 
 
-def layout_engine(field, xyz, reference, reference_xyz, weights, kernel=None):
-    """LayoutSearchMetrics that scores the layout as its rows 0..K-1 with the radius search's definitions.
+def layout_engine(forward, kernel=None):
+    """LayoutSearchMetrics that scores the layout of ``forward`` (a ``ForwardInput``: its electrodes, its reference
+    and the weights of its dictionary sources) as its rows 0..K-1 with the radius search's definitions.
 
     The engine needs at least 64 candidate rows, so a layout of K < 64 electrodes is stacked onto the
     64 reference rows (and the noise kernel onto the reference coordinates); score it with
@@ -147,10 +149,13 @@ def layout_engine(field, xyz, reference, reference_xyz, weights, kernel=None):
     the scores are those of the same rows inside the full candidate bank. The physical noise scale
     comes from the reference alone. A 64-electrode layout is the engine's whole bank, as before.
     """
+    field, xyz = forward.electrodes.dictionary, forward.electrodes.xyz_mm
+    reference, reference_xyz = forward.reference.dictionary, forward.reference.xyz_mm
     if len(field) < 64:
         field = np.vstack([field, reference])
         xyz = None if kernel is None else np.vstack([xyz, reference_xyz])
-    return LayoutSearchMetrics(field, reference, weights, noise_kernel=None if kernel is None else (xyz, reference_xyz, *kernel))
+    return LayoutSearchMetrics(field, reference, forward.sources.dictionary_weights,
+                               noise_kernel=None if kernel is None else (xyz, reference_xyz, *kernel))
 
 
 class MappedLayoutRefusal(ValueError):
@@ -162,7 +167,8 @@ class MappedLayoutRefusal(ValueError):
 
 
 def head_space(root, head_id, ernie_points, data, progress, spacing_mm=DEFAULT_SPACING_MM):
-    """Fields, sources and positions of a layout mapped onto an additional head package.
+    """Fields, sources and positions of a layout mapped onto an additional head package: the ``ForwardInput`` of
+    that head (its sources, the mapped reference and the mapped layout, in the head's own space) and the QA.
 
     The layout and the standard64 reference use the same mapping (barycentric
     interpolation of Ernie scalp vertices mapped through MNI, then projection).
@@ -215,8 +221,11 @@ def head_space(root, head_id, ernie_points, data, progress, spacing_mm=DEFAULT_S
           'mapping_projection_mm': {'maximum': float(mapped['mapping_projection_mm'].max()),
                                     'median': float(np.median(mapped['mapping_projection_mm']))},
           'minimum_spacing_mm': spacing, 'head_xyz_mm': head_xyz.tolist()}
-    return (h, hb, head_xyz, package.mapping['reference_xyz_mm'], s['source_area_weights'],
-            (s['source_xyz_mm'], s['generation_xyz_mm'], s['generation_area_weights']), qa)
+    sources = SourceSet(head_id, s['source_xyz_mm'], s['generation_xyz_mm'], s['source_area_weights'],
+                        s['generation_area_weights'])
+    count = len(sources.dictionary_xyz_mm)
+    return ForwardInput(sources, ElectrodeFields(hb, package.mapping['reference_xyz_mm'], count),
+                        ElectrodeFields(h, head_xyz, count)), qa
 
 
 def displaced_indices(xyz, labels, bank_xyz, radius, rng, allowed=None):
@@ -316,18 +325,23 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
     else:
         model, generation_weights = noise_models.normalize(request.get('noise_model')), data['generation_area_weights']
     kernel = noise_models.field_kernel(model)
-    reference_xyz = data['reference_xyz_mm']
-    candidate_xyz = projected
-    source_sets = (data['source_xyz_mm'], data['generation_xyz_mm'], generation_weights)
-    if head_id is not None:
+    if head_id is None:
+        forward = ForwardInput(SourceSet(None, data['source_xyz_mm'], data['generation_xyz_mm'], weights, generation_weights),
+                               ElectrodeFields(hb, data['reference_xyz_mm'], n), ElectrodeFields(h, projected, n))
+    else:
         # Every quantity below comes from the head package; evaluated_xyz_mm stays the Ernie layout.
-        h, hb, candidate_xyz, reference_xyz, weights, source_sets, head_qa = head_space(root, head_id, projected, data, progress,
-                                                                                        spacing)
+        forward, head_qa = head_space(root, head_id, projected, data, progress, spacing)
         qa = {**qa, 'head': head_qa}
         mode = 'head_scalp_node_table'
+    # One forward input from here on: the names below are its members, of one head and one source set.
+    sources = forward.sources
+    h, candidate_xyz = forward.electrodes.potentials, forward.electrodes.xyz_mm
+    hb, reference_xyz = forward.reference.potentials, forward.reference.xyz_mm
+    weights = sources.dictionary_weights
+    source_sets = (sources.dictionary_xyz_mm, sources.generation_xyz_mm, sources.generation_weights)
     def field_engine(field, xyz):
-        return layout_engine(field, xyz, hb[:, :n], reference_xyz, weights, kernel)
-    engine = field_engine(h[:, :n], candidate_xyz)
+        return layout_engine(forward.with_electrodes(field, xyz), kernel)
+    engine = layout_engine(forward, kernel)
     own = engine.evaluate(np.arange(k), snr_db=(20,), count=k)['conditions'][0]
     sigma = np.sqrt(engine.reference_mean_contrast_signal_power_v2 * noise_models.REFERENCE_NOISE_RATIO)
     if scenario is not None:
@@ -359,7 +373,8 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         correlations = None if kernel is None else {'candidate': noise_models.spatial_correlation(projected, *kernel),
                                                     'reference': noise_models.spatial_correlation(reference_xyz, *kernel)}
         retention = mismatch_field_retention(h[:, :n], true_h[:, :n], hb[:, :n], true_hb[:, :n], weights, noise=correlations)
-        true_engine = layout_engine(true_h[:, :n], projected, true_hb[:, :n], reference_xyz, weights)
+        true_engine = layout_engine(ForwardInput(sources, ElectrodeFields(true_hb, reference_xyz, n),
+                                                 ElectrodeFields(true_h, projected, n)))
         true_ref_loc = localize(hb, reference_xyz, true_hb)
         true_loc = true_ref_loc if exact_reference else localize(h, projected, true_h)
         mismatch = {'matched_model': nominal, 'scenario': scenario_qa['scenario_table']['conductivity_scenario'],
@@ -396,9 +411,8 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         from . import design_robustness
         vertices, faces, _ = ernie_scalp(root, data)
         robustness = design_robustness.evaluate({
-            'root': root, 'data': data, 'kernel': kernel, 'scalp': (vertices, faces), 'n': n, 'weights': weights,
-            'h': h[:, :n], 'xyz': projected, 'hb': hb[:, :n], 'reference_xyz': reference_xyz,
-            'engine': engine, 'reference_engine': field_engine(hb[:, :n], reference_xyz)}, request['seed'], progress)
+            'root': root, 'data': data, 'kernel': kernel, 'scalp': (vertices, faces), 'forward': forward,
+            'engine': engine, 'reference_engine': field_engine(hb, reference_xyz)}, request['seed'], progress)
     return {'schema': 'design-evaluation/1', 'status': 'completed', 'request': request, 'forward_mode': mode,
         'nominal': nominal, 'projection_max_mm': projection_max, 'evaluated_xyz_mm': projected.tolist(),
         'trials': trials, 'provenance': {**data['_admission'], 'head_count': 1, 'bank_sha256': pointer['sha256'],

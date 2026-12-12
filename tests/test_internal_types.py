@@ -17,7 +17,8 @@ import pytest
 from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.core.search import local_radius
 from eeglayoutlab.core.search.local_radius import bounded_radius_search
-from eeglayoutlab.core.types import BankLayout, FieldRetention, SearchOutcome, SearchStop
+from eeglayoutlab.core.types import (BankLayout, ElectrodeFields, FieldRetention, ForwardInput, SearchOutcome, SearchStop,
+                                     SourceSet)
 
 from test_local_radius_compute import _chain_domain, _grid_patch_fixture, _no_bounded_construction, chain
 from eeglayoutlab.core.geometry.radius_domain import RadiusDomain
@@ -40,7 +41,8 @@ def test_the_module_of_the_types_imports_numpy_and_nothing_of_the_project():
     assert imported == {'__future__', 'dataclasses', 'typing', 'numpy'}
     # Each class is defined here and nowhere else in the package.
     names = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
-    assert names == {'BankLayout', 'FieldRetention', 'SearchOutcome', 'SearchStop'}
+    assert names == {'BankLayout', 'ElectrodeFields', 'FieldRetention', 'ForwardInput', 'SearchOutcome', 'SearchStop',
+                     'SourceSet'}
     elsewhere = [f'{path.relative_to(ROOT)}: {node.name}' for path in sorted(PACKAGE.rglob('*.py')) if path != TYPES
                  for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))) if isinstance(node, ast.ClassDef)
                  and node.name in names]
@@ -153,6 +155,62 @@ def test_the_mismatch_evaluation_returns_its_three_numbers_by_name():
     assert retention == (retention.relative, retention.candidate, retention.reference)  # a tuple, as it was
 
 
+def test_the_fields_of_a_layout_are_held_as_given_and_split_by_view():
+    rng = np.random.default_rng(3)
+    h, xyz = rng.normal(size=(8, 50)), rng.normal(size=(8, 3))
+    fields = ElectrodeFields(h, xyz, 40)
+    assert fields.potentials is h and fields.xyz_mm is xyz
+    # The two halves are the views a call site took by slicing: same memory, shape, strides and flags, so a kernel
+    # is handed the array it was handed before.
+    for got, want in ((fields.dictionary, h[:, :40]), (fields.generation, h[:, 40:])):
+        assert np.shares_memory(got, h) and got.shape == want.shape and got.strides == want.strides
+        assert got.__array_interface__['data'] == want.__array_interface__['data']
+        assert (got.flags.c_contiguous, got.flags.f_contiguous, got.flags.aligned) == (
+            want.flags.c_contiguous, want.flags.f_contiguous, want.flags.aligned)
+    # A field of the dictionary alone (a displaced layout's rows): the whole of it, contiguous as given.
+    alone = np.ascontiguousarray(h[:, :40])
+    only = ElectrodeFields(alone, xyz, 40)
+    assert only.dictionary.shape == (8, 40) and only.dictionary.flags.c_contiguous and only.generation.shape == (8, 0)
+    assert only.dictionary.__array_interface__['data'] == alone.__array_interface__['data']
+    for bad, error in (
+            ((h.tolist(), xyz, 40), TypeError), ((h[0], xyz, 40), TypeError),
+            ((h.astype(int), xyz, 40), TypeError), ((h, xyz[:, :2], 40), TypeError), ((h, xyz.tolist(), 40), TypeError),
+            ((h, xyz[:7], 40), ValueError), ((h, xyz, 0), ValueError), ((h, xyz, 51), ValueError),
+            ((h, xyz, 40.), ValueError), ((h, xyz, np.int64(40)), ValueError)):
+        with pytest.raises(error):
+            ElectrodeFields(*bad)
+    assert ElectrodeFields(h.astype(np.float32), xyz, 50).generation.shape == (8, 0)  # any floating type, as given
+
+
+def test_a_forward_input_is_of_one_head_and_one_source_set():
+    rng = np.random.default_rng(4)
+    h, xyz = rng.normal(size=(8, 50)), rng.normal(size=(8, 3))
+    sources = SourceSet(None, np.zeros((40, 3)), np.zeros((10, 3)), np.ones(40), np.ones(10))
+    reference = ElectrodeFields(np.zeros((64, 50)), rng.normal(size=(64, 3)), 40)
+    forward = ForwardInput(sources, reference, ElectrodeFields(h, xyz, 40))
+    assert forward.sources.head_id is None and SourceSet('ixi002', *dataclasses.astuple(sources)[1:]).head_id == 'ixi002'
+    # Other rows of the same head: the sources and the reference are the same objects.
+    moved = forward.with_electrodes(h[:, :40], xyz + 1)
+    assert moved.sources is sources and moved.reference is reference and moved.electrodes.dictionary_count == 40
+    assert moved.electrodes.potentials.shape == (8, 40)
+    # The engine's noise kernel: the rows' coordinates, the reference's, then the kernel's numbers.
+    assert forward.noise_kernel(None) is None
+    kernel = forward.noise_kernel((.5, 20.))
+    assert kernel[0] is xyz and kernel[1] is reference.xyz_mm and kernel[2:] == (.5, 20.)
+    for members in ((sources, reference, ElectrodeFields(h, xyz, 30)),            # another dictionary
+                    (sources, reference, ElectrodeFields(h[:, :45], xyz, 40)),    # neither the dictionary nor all sources
+                    (sources, ElectrodeFields(np.zeros((64, 41)), reference.xyz_mm, 40), ElectrodeFields(h, xyz, 40))):
+        with pytest.raises(ValueError):
+            ForwardInput(*members)
+    for bad, error in (((3, np.zeros((40, 3)), np.zeros((10, 3)), np.ones(40), np.ones(10)), TypeError),
+                       ((None, np.zeros((40, 2)), np.zeros((10, 3)), np.ones(40), np.ones(10)), TypeError),
+                       ((None, np.zeros((40, 3)), np.zeros((10, 3)), np.ones((40, 1)), np.ones(10)), TypeError),
+                       ((None, np.zeros((40, 3)), np.zeros((10, 3)), np.ones(39), np.ones(10)), ValueError),
+                       ((None, np.zeros((40, 3)), np.zeros((10, 3)), np.ones(40), np.ones(11)), ValueError)):
+        with pytest.raises(error):
+            SourceSet(*bad)
+
+
 # --- The rules ---------------------------------------------------------------------------------------------------
 
 def _name(call: ast.Call):
@@ -236,6 +294,42 @@ def test_no_module_of_the_science_takes_a_typed_return_apart_or_writes_a_stop_it
     # Each returns its class, and says so.
     assert 'SearchOutcome(' in (PACKAGE / 'core/search/local_radius.py').read_text(encoding='utf-8')
     assert local_radius.SearchOutcome is SearchOutcome and lmmse.FieldRetention is FieldRetention
+
+
+def kernels_written(text: str, path: str = 'sample.py') -> list[str]:
+    """The functions of ``text`` that write a noise kernel out as a tuple where an engine is made
+    (``noise_kernel=(xyz, reference_xyz, rho, length)``), by name."""
+    found = []
+    for function in ast.walk(ast.parse(text, path)):
+        if isinstance(function, ast.FunctionDef):
+            for node in ast.walk(function):
+                if isinstance(node, ast.keyword) and node.arg == 'noise_kernel' and any(
+                        isinstance(inner, ast.Tuple) for inner in ast.walk(node.value)):
+                    found.append(function.name)
+    return sorted(set(found))
+
+
+def test_the_evaluation_takes_its_forward_input_as_one_value():
+    """The coordinate evaluation and its robustness protocol hold the fields of a layout, of the reference and the
+    sources as one ``ForwardInput``: ``head_space`` returns one, ``layout_engine`` takes one, and the order of a
+    noise kernel's members is written once in each. (The radius computers still hold their fields as members: a
+    head search binds them again, tests/test_head_search.py holds that it binds every one.)"""
+    evaluation = (PACKAGE / 'workflows/design_evaluation.py').read_text(encoding='utf-8')
+    robustness = (PACKAGE / 'workflows/design_robustness.py').read_text(encoding='utf-8')
+    # layout_engine stacks the reference under a small layout, so it puts its kernel together itself; nothing else does.
+    assert kernels_written(evaluation) == ['layout_engine'] and kernels_written(robustness) == []
+    tree = ast.parse(evaluation)
+    functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+    assert [argument.arg for argument in functions['layout_engine'].args.args] == ['forward', 'kernel']
+    returned = [node.value for node in ast.walk(functions['head_space']) if isinstance(node, ast.Return)]
+    assert len(returned) == 1 and isinstance(returned[0], ast.Tuple) and len(returned[0].elts) == 2
+    assert _name(returned[0].elts[0]) == 'ForwardInput'
+    # The context of the robustness protocol names the forward input, not its parts.
+    context = next(node for node in ast.walk(functions['evaluate']) if isinstance(node, ast.Dict)
+                   and 'reference_engine' in [key.value for key in node.keys if isinstance(key, ast.Constant)])
+    assert [key.value for key in context.keys] == ['root', 'data', 'kernel', 'scalp', 'forward', 'engine', 'reference_engine']
+    assert kernels_written('def f():\n    return Engine(h, hb, w, noise_kernel=None if k is None else (xyz, ref, *k))\n'
+                           'def g():\n    return Engine(h, hb, w, noise_kernel=forward.noise_kernel(k))\n') == ['f']
 
 
 def test_the_readings_see_each_form():

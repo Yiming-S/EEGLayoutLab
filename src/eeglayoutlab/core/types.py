@@ -11,7 +11,8 @@ from typing import NamedTuple, Optional
 
 import numpy as np
 
-__all__ = ['BankLayout', 'FieldRetention', 'SearchOutcome', 'SearchStop']
+__all__ = ['BankLayout', 'ElectrodeFields', 'FieldRetention', 'ForwardInput', 'SearchOutcome', 'SearchStop',
+           'SourceSet']
 
 
 @dataclass(frozen=True, eq=False)
@@ -96,6 +97,100 @@ class SearchOutcome:
             raise ValueError("the diagnostics of a search hold its stop as 'search_stop'")
         if bool(self.diagnostics.get('infeasibility_certified')) != self.infeasibility_certified:
             raise ValueError("the diagnostics of a search hold its proof as 'infeasibility_certified'")
+
+
+def _array(value, name, ndim, columns=None):
+    if not isinstance(value, np.ndarray) or value.ndim != ndim or (columns is not None and value.shape[-1] != columns):
+        shape = f'{ndim}-dimensional' if columns is None else f'N x {columns}'
+        raise TypeError(f'{name} is an array, {shape}')
+
+
+@dataclass(frozen=True, eq=False)
+class SourceSet:
+    """The sources that the columns of every field of one head stand for.
+
+    A field has one column for each dictionary source and then, where it has them, one for each generation source.
+    ``head_id`` names the head whose space the coordinates are in; ``None`` is the template head, in Ernie's native
+    space. Coordinates are in millimetres. The weights are area weights as stored, with a data prior's gains
+    applied where one is used; they are not normalized, each kernel does that itself.
+    """
+    head_id: Optional[str]
+    dictionary_xyz_mm: np.ndarray
+    generation_xyz_mm: np.ndarray
+    dictionary_weights: np.ndarray
+    generation_weights: np.ndarray
+
+    def __post_init__(self):
+        if self.head_id is not None and not isinstance(self.head_id, str):
+            raise TypeError('a head is named by its identifier, the template by None')
+        _array(self.dictionary_xyz_mm, 'the coordinates of the dictionary sources', 2, 3)
+        _array(self.generation_xyz_mm, 'the coordinates of the generation sources', 2, 3)
+        _array(self.dictionary_weights, 'the weights of the dictionary sources', 1)
+        _array(self.generation_weights, 'the weights of the generation sources', 1)
+        if len(self.dictionary_weights) != len(self.dictionary_xyz_mm) \
+                or len(self.generation_weights) != len(self.generation_xyz_mm):
+            raise ValueError('each source has one weight')
+
+
+@dataclass(frozen=True, eq=False)
+class ElectrodeFields:
+    """The fields of the electrodes of one layout: row ``i`` is the electrode at ``xyz_mm[i]``.
+
+    ``potentials`` holds raw potentials against the model's own reference node, in V/(A m), one column a source:
+    the first ``dictionary_count`` columns are the dictionary's, any after them the generation sources'. Nothing
+    is re-referenced here, since each kernel applies its own reference. ``xyz_mm`` is in the space of the head
+    the fields were computed on. The rows are in the layout's order.
+    """
+    potentials: np.ndarray
+    xyz_mm: np.ndarray
+    dictionary_count: int
+
+    def __post_init__(self):
+        _array(self.potentials, 'the potentials of a layout', 2)
+        if not np.issubdtype(self.potentials.dtype, np.floating):
+            raise TypeError('the potentials of a layout are floating-point numbers')
+        _array(self.xyz_mm, 'the coordinates of a layout', 2, 3)
+        if len(self.xyz_mm) != len(self.potentials):
+            raise ValueError('each electrode has one row of potentials')
+        if type(self.dictionary_count) is not int or not 0 < self.dictionary_count <= self.potentials.shape[1]:
+            raise ValueError('the dictionary is the first columns of a field')
+
+    @property
+    def dictionary(self) -> np.ndarray:
+        """The columns of the dictionary sources: a view, as ``potentials[:, :n]`` is."""
+        return self.potentials[:, :self.dictionary_count]
+
+    @property
+    def generation(self) -> np.ndarray:
+        """The columns of the generation sources: a view, empty where the field has only the dictionary."""
+        return self.potentials[:, self.dictionary_count:]
+
+
+@dataclass(frozen=True, eq=False)
+class ForwardInput:
+    """What the scores of a layout on one head are computed from: the sources, the fields of the reference layout
+    (64 electrodes in every protocol; the kernels that need that check it), and the fields of the layout or of a
+    bank of candidates, all of one head and one source set."""
+    sources: SourceSet
+    reference: ElectrodeFields
+    electrodes: ElectrodeFields
+
+    def __post_init__(self):
+        dictionary, generation = len(self.sources.dictionary_xyz_mm), len(self.sources.generation_xyz_mm)
+        for fields in (self.reference, self.electrodes):
+            if fields.dictionary_count != dictionary \
+                    or fields.potentials.shape[1] not in (dictionary, dictionary + generation):
+                raise ValueError('the columns of a field are the dictionary sources, or those and the generation sources')
+
+    def with_electrodes(self, potentials, xyz_mm) -> 'ForwardInput':
+        """The same sources and reference with other rows: a displaced or re-placed layout, the reference itself."""
+        return ForwardInput(self.sources, self.reference,
+                            ElectrodeFields(potentials, xyz_mm, self.reference.dictionary_count))
+
+    def noise_kernel(self, kernel):
+        """The spatial noise kernel an engine takes for these rows: the coordinates of the electrodes, those of
+        the reference, then the kernel's own numbers; ``None`` without a kernel."""
+        return None if kernel is None else (self.electrodes.xyz_mm, self.reference.xyz_mm, *kernel)
 
 
 class FieldRetention(NamedTuple):

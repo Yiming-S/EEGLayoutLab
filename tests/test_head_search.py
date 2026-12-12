@@ -119,6 +119,43 @@ def test_rebound_members_are_set_by_the_radius_computer():
     assert set(hs._REBOUND) <= assigned
 
 
+# What the search of the radius computer reads of the computer, by whose it is. A head search runs that search on
+# another head: the head's members are bound again, the template's (the scalp the regions are defined on, the source
+# count, where the files are) stay.
+OF_THE_HEAD = {"bank_ids", "hc", "hb", "candidate_xyz_mm", "reference_xyz_mm", "weights", "generation_weights",
+               "source_xyz_mm", "generation_xyz_mm", "engine", "_engines", "_baselines"}
+OF_THE_TEMPLATE = {"vertices", "adjacency", "areas", "masks", "centers", "n", "root", "code_root", "worker", "provenance"}
+
+
+def _members(source, name, methods, context):
+    """The members of ``self`` that the named methods of class ``name`` read (``ast.Load``) or bind (``ast.Store``)."""
+    computer = next(node for node in ast.parse(source).body if isinstance(node, ast.ClassDef) and node.name == name)
+    return {node.attr for method in computer.body if isinstance(method, ast.FunctionDef) and method.name in methods
+            for node in ast.walk(method) if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+            and node.value.id == "self" and isinstance(node.ctx, context)}
+
+
+def test_a_head_search_binds_every_member_of_the_head_again():
+    """Ernie's fields, weights and coordinates have the shapes of a head's, so a member that a head search left as it
+    was would be read without a word. Every member the search reads is the head's, and ``_derive_bank`` binds it, or
+    the template's; a member added to the computer joins one side here (phase 4 plan, slice 8)."""
+    base = (ROOT / "src/eeglayoutlab/workflows/radius_search.py").read_text()
+    head = (ROOT / "src/eeglayoutlab/workflows/head_search.py").read_text()
+    search = ("engine_for", "_localize", "compute")
+    assert _members(base, "LocalRadiusComputer", search, ast.Load) == OF_THE_HEAD | OF_THE_TEMPLATE | {"engine_for", "_localize"}
+    bound = _members(head, "HeadRadiusComputer", ("_derive_bank",), ast.Store)
+    assert OF_THE_HEAD <= bound and not OF_THE_TEMPLATE & bound
+    assert OF_THE_HEAD <= set(hs._REBOUND)
+    # The reading sees a member that is left out, and one the search starts to read.
+    left = head.replace('self.weights, self.generation_weights = sources["source_area_weights"], sources["generation_area_weights"]',
+                        'self.weights = sources["source_area_weights"]')
+    assert left != head and OF_THE_HEAD - _members(left, "HeadRadiusComputer", ("_derive_bank",), ast.Store) == {"generation_weights"}
+    more = base.replace("    def _localize(self, field, layout_id,", "    def _localize(self, field, layout_id, extra=None,", 1) \
+               .replace("        engine, weights, generation = self.engine_for(model, prior) if prior is not None",
+                        "        self.normals\n        engine, weights, generation = self.engine_for(model, prior) if prior is not None", 1)
+    assert "normals" in _members(more, "LocalRadiusComputer", search, ast.Load)
+
+
 def test_worker_refuses_a_data_prior_and_a_folder_of_another_head(monkeypatch, capsys, tmp_path):
     # Both refusals come before any data is read; ROOT is an empty folder.
     module = worker_module(tmp_path)
@@ -337,13 +374,15 @@ def test_reevaluation_on_ixi002_gives_the_search_fields(ixi002_k8):
         evaluation = de.evaluate({"action": "evaluate", "design": design, "radius_mm": 6, "seed": 42,
                                   "head_id": "ixi002"}, root=SCRATCH)
         loaded = forward_bank.load_bank(SCRATCH)[0]
-        space = de.head_space(SCRATCH, "ixi002", np.asarray(layout["xyzMm"]), loaded, lambda *a: None, 4)
+        forward, _ = de.head_space(SCRATCH, "ixi002", np.asarray(layout["xyzMm"]), loaded, lambda *a: None, 4)
     nominal, metrics = evaluation["nominal"], result["metrics"]
     assert nominal["reference_field_absolute"] == metrics["reference_field_absolute"]
     assert nominal["sensitivity_tail"] == metrics["sensitivity_tail"]
     assert abs(nominal["field_relative"] - metrics["field_relative"]) <= 1e-13 * metrics["field_relative"]
-    assert np.array_equal(space[0], ixi002_k8["h"]) and np.array_equal(space[1], ixi002_k8["hb"])
-    assert np.array_equal(space[2], ixi002_k8["head_xyz"])
+    assert forward.sources.head_id == "ixi002"  # the head's own sources, fields and space
+    assert np.array_equal(forward.electrodes.potentials, ixi002_k8["h"])
+    assert np.array_equal(forward.reference.potentials, ixi002_k8["hb"])
+    assert np.array_equal(forward.electrodes.xyz_mm, ixi002_k8["head_xyz"])
 
 
 @pytest.mark.native_runtime

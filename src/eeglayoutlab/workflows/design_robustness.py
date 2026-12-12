@@ -192,9 +192,10 @@ def angle_for_rms(points, centre, axis, rms_mm):
 
 
 def replacement(context, seed):
-    """Cap re-placement trials; ``context`` holds the evaluated fields and the table.
+    """Cap re-placement trials; ``context`` holds the evaluated fields (``context['forward']``, the evaluation's
+    ``ForwardInput``) and the table.
 
-    The layout has K rows (``context['h']``, ``context['xyz']``): 64, or 8 to 63 under ``standard/2``, where it moves
+    The layout has K rows (the forward input's electrodes): 64, or 8 to 63 under ``standard/2``, where it moves
     with the first K jitter rows of each trial and its redigitized estimator is a K-row engine."""
     from ..forward import scalp_node_table
     from ..forward.head_package import supporting_rows
@@ -207,9 +208,11 @@ def replacement(context, seed):
         return {'status': 'unavailable', 'reason': '重新佩戴试验需要预计算头皮节点表，本安装没有。'}
     table = scalp_node_table.load(root)
     vertices, faces = context['scalp']
-    n, weights, hb = context['n'], context['weights'], context['hb']
-    nominal = {'candidate': (context['h'], context['xyz']), 'reference': (hb, context['reference_xyz'])}
-    centre = head_centre(context['reference_xyz'])
+    forward = context['forward']
+    n, weights = forward.reference.dictionary_count, forward.sources.dictionary_weights
+    hb, reference_xyz = forward.reference.dictionary, forward.reference.xyz_mm
+    nominal = {'candidate': (forward.electrodes.dictionary, forward.electrodes.xyz_mm), 'reference': (hb, reference_xyz)}
+    centre = head_centre(reference_xyz)
     eligible = data['_eligible_surface']
     rng = np.random.default_rng(np.random.SeedSequence([seed, _STREAM['replacement']]))
 
@@ -219,7 +222,7 @@ def replacement(context, seed):
     # One projector for every trial (the surface, its KD-tree and triangle lists once), and the fixed estimator's
     # denominator once: both depend only on the scalp and the reference.
     projector = scalp_node_table.SurfaceProjector(vertices, faces)
-    reference_noise = correlation(context['reference_xyz'])
+    reference_noise = correlation(reference_xyz)
     baseline = fixed_estimator_baseline(hb, weights, snr_db=SNR_DB, reference_noise=reference_noise)
 
     def fields(points, strict):
@@ -241,7 +244,7 @@ def replacement(context, seed):
         for _ in range(REPLACEMENT_TRIALS):
             axis = rng.standard_normal(3)
             axis /= np.linalg.norm(axis)
-            angle = angle_for_rms(context['reference_xyz'], centre, axis, rms)
+            angle = angle_for_rms(reference_xyz, centre, axis, rms)
             turn = rotation(axis, angle)
             jitter = rng.normal(scale=REPLACEMENT_JITTER_MM, size=(64, 3))
             angles.append(np.degrees(angle))
@@ -258,12 +261,12 @@ def replacement(context, seed):
                                                      'reference': reference_noise}
                 outcome[name]['fixed'].append(fixed_estimator_retention(field, changed, hb, weights, snr_db=SNR_DB, noise=noise,
                                                                         baseline=baseline))
+                moved_input = forward.with_electrodes(changed, actual)
                 if k == 64:
-                    engine = LayoutSearchMetrics(changed, hb, weights, noise_kernel=None if kernel is None
-                                                 else (actual, context['reference_xyz'], *kernel))
+                    engine = LayoutSearchMetrics(changed, hb, weights, noise_kernel=moved_input.noise_kernel(kernel))
                     outcome[name]['redigitized'].append(engine.make_state(np.arange(64), snr_db=SNR_DB).field_relative)
                 else:
-                    engine = layout_engine(changed, actual, hb, context['reference_xyz'], weights, kernel)
+                    engine = layout_engine(moved_input, kernel)
                     outcome[name]['redigitized'].append(engine.make_state(np.arange(k), snr_db=SNR_DB, count=k).field_relative)
                 outcome[name]['moved'].append(float(np.sqrt(np.mean(np.sum((actual - points) ** 2, axis=1)))))
         levels.append({'rms_mm': rms, 'trials': REPLACEMENT_TRIALS, 'rotation_deg': float(np.median(angles)),
@@ -277,9 +280,10 @@ def replacement(context, seed):
 
 def evaluate(context, seed, progress=lambda *args: None):
     """The ``robustness`` result block for one evaluated layout: ``standard/1`` for 64 electrodes, ``standard/2`` for
-    the K rows of an 8- to 63-electrode layout (``context['h']``; ``context['engine']`` is its K-row engine)."""
+    the K rows of an 8- to 63-electrode layout (the electrodes of ``context['forward']``; ``context['engine']`` is
+    its K-row engine)."""
     candidate, reference = context['engine'], context['reference_engine']
-    k = len(context['h'])
+    k = len(context['forward'].electrodes.potentials)
     progress(.9, '稳健性：电极脱落')
     if k == 64:
         block = {'protocol': PROTOCOL, 'snr_db': SNR_DB, 'dropout': dropout(candidate, reference, seed)}

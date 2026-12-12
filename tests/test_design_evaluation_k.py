@@ -24,9 +24,19 @@ from eeglayoutlab.core.metrics.prototype_localization import evaluate_grid_local
 from eeglayoutlab.workflows import data_prior  # the prior's weights on a root
 from eeglayoutlab.core.models import data_prior as prior_model  # the calculation
 from eeglayoutlab.core.evaluation import lmmse
+from eeglayoutlab.core.types import ElectrodeFields, ForwardInput, SourceSet
 from eeglayoutlab.workflows import design_evaluation as de
 
 N, G = 4096, 256
+
+
+def forward_input(h, xyz, hb, reference_xyz, weights):
+    """The ``ForwardInput`` of a layout whose fields hold the dictionary sources only, as the engine and the
+    robustness protocol read them. They read no source coordinate: the dictionary's are zeros here and there are
+    no generation sources."""
+    count = h.shape[1]
+    sources = SourceSet(None, np.zeros((count, 3)), np.zeros((0, 3)), weights, np.zeros(0))
+    return ForwardInput(sources, ElectrodeFields(hb, reference_xyz, count), ElectrodeFields(h, xyz, count))
 SPATIAL = {"kind": "spatial", "rho": .5, "length_mm": 20}
 BACKGROUND = {"kind": "brain_background", "fraction": .5}
 PRIOR = {"region_gain": [1.037, 2.829, .09946, 1.344, .4122, 1.072, .09946], "rho": .2, "length_mm": 20}
@@ -141,8 +151,9 @@ def test_k_layout_reproduces_the_search_field_and_sensitivity(bank, count, optio
 def test_reference_stacked_engine_equals_the_bank_engine(bank, count, model):
     d, rows = bank["data"], layout(bank, count, seed=100 + count)
     kernel = noise_models.field_kernel(model)
-    stacked = de.layout_engine(d["candidate_leadfield_v_per_am"][rows, :N], d["candidate_xyz_mm"][rows],
-                               d["reference_leadfield_v_per_am"][:, :N], d["reference_xyz_mm"], d["source_area_weights"], kernel)
+    stacked = de.layout_engine(forward_input(
+        d["candidate_leadfield_v_per_am"][rows, :N], d["candidate_xyz_mm"][rows],
+        d["reference_leadfield_v_per_am"][:, :N], d["reference_xyz_mm"], d["source_area_weights"]), kernel)
     full = search_engine(bank, model)
     assert stacked.point_count == count + 64
     got = stacked.evaluate(np.arange(count), snr_db=(0, 20), count=count)
@@ -155,8 +166,9 @@ def test_reference_stacked_engine_equals_the_bank_engine(bank, count, model):
             assert a[key] == pytest.approx(b[key], rel=1e-12, abs=0), key
     assert stacked.sensitivity_tail(np.arange(count), count=count) == pytest.approx(full.sensitivity_tail(rows, count=count), rel=1e-12, abs=0)
     # 64 electrodes are the engine's whole bank, as before.
-    whole = de.layout_engine(d["candidate_leadfield_v_per_am"][:64, :N], d["candidate_xyz_mm"][:64],
-                             d["reference_leadfield_v_per_am"][:, :N], d["reference_xyz_mm"], d["source_area_weights"], kernel)
+    whole = de.layout_engine(forward_input(
+        d["candidate_leadfield_v_per_am"][:64, :N], d["candidate_xyz_mm"][:64],
+        d["reference_leadfield_v_per_am"][:, :N], d["reference_xyz_mm"], d["source_area_weights"]), kernel)
     assert whole.point_count == 64
 
 
@@ -312,7 +324,8 @@ def test_other_head_scores_k_layouts_with_the_head_reference(bank):
     weights = d["source_area_weights"] * 1.3
     def head_space(root, head_id, points, data, progress, spacing_mm):
         assert len(points) == 9 and spacing_mm == 4  # the request's minimum spacing (plan 0005 slice 9)
-        return (head_h, head_hb, head_xyz, head_reference, weights, (d["source_xyz_mm"], d["generation_xyz_mm"], d["generation_area_weights"]),
+        sources = SourceSet(head_id, d["source_xyz_mm"], d["generation_xyz_mm"], weights, d["generation_area_weights"])
+        return (ForwardInput(sources, ElectrodeFields(head_hb, head_reference, N), ElectrodeFields(head_h, head_xyz, N)),
                 {"head_package": {"mapping": {"same_subject_as_ernie": False}}, "scalp_node_table": {"table_id": "t"}})
     with patch.object(de, "head_space", side_effect=head_space):
         result = evaluate(bank, request(d["candidate_xyz_mm"][rows], [0] * 4 + [1] * 5, head_id="ixi002", noise_model=SPATIAL))

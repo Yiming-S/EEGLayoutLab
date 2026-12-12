@@ -25,6 +25,7 @@ from eeglayoutlab.forward import scalp_node_table
 from eeglayoutlab.core.evaluation import lmmse
 from eeglayoutlab.workflows import design_evaluation as de
 from eeglayoutlab.workflows import design_robustness as robust
+from test_design_evaluation_k import forward_input  # noqa: E402
 
 SPATIAL = {'kind': 'spatial', 'rho': .5, 'length_mm': 20}
 SPATIAL_KERNEL = noise_models.field_kernel(SPATIAL)
@@ -106,10 +107,10 @@ def context(head, xyz, kernel=None):
     """The ``design_robustness.evaluate`` context design_evaluation builds for a layout at ``xyz`` (K or 64 rows)."""
     h = dipoles(xyz, *head['sources'])
     hb, reference_xyz, weights = head['hb'], head['reference_xyz'], head['weights']
+    forward = forward_input(h, xyz, hb, reference_xyz, weights)
     return {'root': ROOT, 'data': {'_eligible_surface': head['eligible']}, 'kernel': kernel,
-            'scalp': (head['vertices'], None), 'n': hb.shape[1], 'weights': weights, 'h': h, 'xyz': xyz, 'hb': hb,
-            'reference_xyz': reference_xyz, 'engine': de.layout_engine(h, xyz, hb, reference_xyz, weights, kernel),
-            'reference_engine': de.layout_engine(hb, reference_xyz, hb, reference_xyz, weights, kernel)}
+            'scalp': (head['vertices'], None), 'forward': forward, 'engine': de.layout_engine(forward, kernel),
+            'reference_engine': de.layout_engine(forward.with_electrodes(hb, reference_xyz), kernel)}
 
 
 def layout(count, turn=1.3):
@@ -152,9 +153,11 @@ def original_replacement(context, seed):
         return {'status': 'unavailable', 'reason': '重新佩戴试验需要预计算头皮节点表，本安装没有。'}
     table = scalp_node_table.load(root)
     vertices, faces = context['scalp']
-    n, weights, hb = context['n'], context['weights'], context['hb']
-    nominal = {'candidate': (context['h'], context['xyz']), 'reference': (hb, context['reference_xyz'])}
-    centre = robust.head_centre(context['reference_xyz'])
+    forward = context['forward']
+    reference_xyz = forward.reference.xyz_mm
+    n, weights, hb = forward.reference.dictionary_count, forward.sources.dictionary_weights, forward.reference.dictionary
+    nominal = {'candidate': (forward.electrodes.dictionary, forward.electrodes.xyz_mm), 'reference': (hb, reference_xyz)}
+    centre = robust.head_centre(reference_xyz)
     eligible = data['_eligible_surface']
     rng = np.random.default_rng(np.random.SeedSequence([seed, 3]))
 
@@ -180,7 +183,7 @@ def original_replacement(context, seed):
         for _ in range(16):
             axis = rng.standard_normal(3)
             axis /= np.linalg.norm(axis)
-            angle = robust.angle_for_rms(context['reference_xyz'], centre, axis, rms)
+            angle = robust.angle_for_rms(reference_xyz, centre, axis, rms)
             turn = robust.rotation(axis, angle)
             jitter = rng.normal(scale=2.0, size=(64, 3))
             angles.append(np.degrees(angle))
@@ -192,10 +195,10 @@ def original_replacement(context, seed):
                     continue
                 changed, actual = observed
                 noise = None if kernel is None else {'nominal': correlation(points), 'observed': correlation(actual),
-                                                     'reference': correlation(context['reference_xyz'])}
+                                                     'reference': correlation(reference_xyz)}
                 outcome[name]['fixed'].append(lmmse.fixed_estimator_retention(field, changed, hb, weights, snr_db=20, noise=noise))
                 engine = LayoutSearchMetrics(changed, hb, weights, noise_kernel=None if kernel is None
-                                             else (actual, context['reference_xyz'], *kernel))
+                                             else (actual, reference_xyz, *kernel))
                 outcome[name]['redigitized'].append(engine.make_state(np.arange(64), snr_db=20).field_relative)
                 outcome[name]['moved'].append(float(np.sqrt(np.mean(np.sum((actual - points) ** 2, axis=1)))))
         levels.append({'rms_mm': rms, 'trials': 16, 'rotation_deg': float(np.median(angles)),
@@ -293,8 +296,9 @@ def test_subset_relative_on_a_k_engine_is_make_state_on_the_full_and_reduced_set
     assert robust.subset_relative(engine, kept) == engine.make_state(kept, count=count - 1).field_relative
     # The search's definitions: the K rows inside a larger candidate bank give the same retention.
     extra = dipoles(cap(80, 90., turn=2.9), *head['sources'])
-    bank = LayoutSearchMetrics(np.vstack([ctx['h'], extra]), head['hb'], head['weights'], noise_kernel=None if kernel is None
-                               else (np.vstack([ctx['xyz'], cap(80, 90., turn=2.9)]), head['reference_xyz'], *kernel))
+    placed = ctx['forward'].electrodes
+    bank = LayoutSearchMetrics(np.vstack([placed.potentials, extra]), head['hb'], head['weights'], noise_kernel=None if kernel is None
+                               else (np.vstack([placed.xyz_mm, cap(80, 90., turn=2.9)]), head['reference_xyz'], *kernel))
     assert robust.subset_relative(engine, kept) == pytest.approx(robust.subset_relative(bank, kept), rel=1e-9, abs=0)
     # Unequal noise only lowers the retention.
     assert robust.subset_relative(engine, np.arange(count), 1 + np.arange(64) / 32) < full
@@ -346,16 +350,16 @@ def test_standard2_moves_the_layout_with_the_first_k_jitter_rows(head, count, ke
             axis /= np.linalg.norm(axis)
             turn = robust.rotation(axis, robust.angle_for_rms(head['reference_xyz'], centre, axis, level['rms_mm']))
             jitter = rng.normal(scale=2.0, size=(64, 3))
-            projection = project(None, None, (ctx['xyz'] - centre) @ turn.T + centre + jitter[:count])
+            projection = project(None, None, (ctx['forward'].electrodes.xyz_mm - centre) @ turn.T + centre + jitter[:count])
             if not head['eligible'][projection['vertex_rows']].all():
                 rejected += 1
                 continue
             changed, actual = table.superpose(projection['vertex_rows'], projection['barycentric_weights']), projection['projected_mm']
-            noise = None if kernel is None else {'nominal': noise_models.spatial_correlation(ctx['xyz'], *kernel),
+            noise = None if kernel is None else {'nominal': noise_models.spatial_correlation(ctx['forward'].electrodes.xyz_mm, *kernel),
                                                  'observed': noise_models.spatial_correlation(actual, *kernel),
                                                  'reference': noise_models.spatial_correlation(head['reference_xyz'], *kernel)}
-            fixed.append(lmmse.fixed_estimator_retention(ctx['h'], changed, head['hb'], head['weights'], noise=noise))
-            engine = de.layout_engine(changed, actual, head['hb'], head['reference_xyz'], head['weights'], kernel)
+            fixed.append(lmmse.fixed_estimator_retention(ctx['forward'].electrodes.potentials, changed, head['hb'], head['weights'], noise=noise))
+            engine = de.layout_engine(forward_input(changed, actual, head['hb'], head['reference_xyz'], head['weights']), kernel)
             redigitized.append(engine.make_state(np.arange(count), count=count).field_relative)
         assert (level['candidate']['completed'], level['candidate']['rejected']) == (16 - rejected, rejected)
         assert level['candidate']['fixed_estimator'] == robust.stats(fixed)
@@ -443,10 +447,10 @@ def test_the_worker_scores_a_k_layout_under_standard2_with_its_k_row_engine(bank
     kernel = prior_model.kernel(prior) if prior else noise_models.field_kernel(extra.get('noise_model'))
     hb = d['reference_leadfield_v_per_am'][:, :N]
     h = d['candidate_leadfield_v_per_am'][rows, :N]
-    expected = {'root': ROOT, 'data': d, 'kernel': kernel, 'scalp': (bank['vertices'], None), 'n': N, 'weights': weights,
-                'h': h, 'xyz': d['candidate_xyz_mm'][rows], 'hb': hb, 'reference_xyz': d['reference_xyz_mm'],
-                'engine': de.layout_engine(h, d['candidate_xyz_mm'][rows], hb, d['reference_xyz_mm'], weights, kernel),
-                'reference_engine': de.layout_engine(hb, d['reference_xyz_mm'], hb, d['reference_xyz_mm'], weights, kernel)}
+    forward = forward_input(h, d['candidate_xyz_mm'][rows], hb, d['reference_xyz_mm'], weights)
+    expected = {'root': ROOT, 'data': d, 'kernel': kernel, 'scalp': (bank['vertices'], None), 'forward': forward,
+                'engine': de.layout_engine(forward, kernel),
+                'reference_engine': de.layout_engine(forward.with_electrodes(hb, d['reference_xyz_mm']), kernel)}
     with stand_in_table(bank['vertices'], bank['table']):
         assert block == robust.evaluate(expected, 42)
     assert block['protocol'] == 'standard/2' and block['replacement']['status'] == 'completed'
