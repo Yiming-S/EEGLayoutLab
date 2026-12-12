@@ -24,6 +24,8 @@ import time
 from pathlib import Path
 
 from . import design_evaluation as design
+from ..adapters.artifacts import sha256_file
+from ..adapters.paths import PROJECT_ROOT as ROOT
 from ..forward import bank
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
@@ -56,7 +58,7 @@ def parent_domain(parent, data, pointer, root, current_geometry_sha):
     geometry_sha = provenance.get('geometry_sha256')
     if parent.get('dataset_id') == 'strict_area':
         path = (root / provenance['file']).resolve()
-        if not path.is_relative_to((root / 'results/v2').resolve()) or design.sha256_file(path) != provenance.get('sha256'):
+        if not path.is_relative_to((root / 'results/v2').resolve()) or sha256_file(path) != provenance.get('sha256'):
             raise ValueError('Parent report identity mismatch')
         identity = json.loads(path.read_text())['identity']
         geometry_sha = identity.get('geometry_sha256')
@@ -151,7 +153,7 @@ def localize(h, data, sigma, stable_slots, seed):
     return error_summary(errors, data['generation_area_weights']), None
 
 
-def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
+def evaluate(envelope, root=ROOT, progress=lambda *args: None):
     start = time.perf_counter(); request, parent = envelope['request'], envelope['parent']
     if request['parent_id'] != parent['id']:
         raise ValueError('Parent identity mismatch')

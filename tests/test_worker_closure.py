@@ -159,6 +159,101 @@ def test_the_builders_lists_of_code_files_are_modules_of_their_closures():
         == ['src/eeglayoutlab/workers/build_head_package.py'] * 2
     assert not (ROOT / 'scripts/build_head_package.py').exists()
     assert not (ROOT / 'scripts/build_scalp_node_table.py').exists()
+    # The lists themselves: a file a builder runs and no longer lists would leave a package's record without a word.
+    forward = 'src/eeglayoutlab/forward/'
+    assert ast.literal_eval(head['CODE']) == (
+        'src/eeglayoutlab/workers/build_head_package.py', *(forward + name for name in (
+            'head_package.py', 'surface_admissibility.py', 'cortical_fem.py', 'scalp_node_table.py', 'bank.py',
+            'layout_fields.py')))
+    assert ast.literal_eval(table['BUILDER_CODE']) == (
+        'src/eeglayoutlab/workers/build_scalp_node_table.py', *(forward + name for name in (
+            'scalp_node_table.py', 'bank.py', 'layout_fields.py', 'head_model.py', 'cortical_fem.py',
+            'head_package.py', 'surface_admissibility.py', 'forward_pilot.py', 'reception_forward_provider.py')))
+
+
+def _module(path: Path) -> str:
+    relative = path.relative_to(SRC).with_suffix('')
+    return '.'.join(relative.parts[:-1] if relative.name == '__init__' else relative.parts)
+
+
+# The modules of the science's packages that no worker imports: what the service computes in its own process
+# (coordinate files, the priors from files, the head fit, the decision, the geometry of a design) and the file
+# formats it reads; ``adapters.protocol`` and ``workflows.radius_capacity`` are run by scripts only.
+NO_WORKER_RUNS = (
+    'eeglayoutlab.adapters.formats.bids_electrodes', 'eeglayoutlab.adapters.formats.data_prior_file',
+    'eeglayoutlab.adapters.formats.design_file', 'eeglayoutlab.adapters.formats.fmri_peaks',
+    'eeglayoutlab.adapters.formats.hardware_cad', 'eeglayoutlab.adapters.formats.montage_files',
+    'eeglayoutlab.adapters.formats.nifti', 'eeglayoutlab.adapters.formats.personalized_montage',
+    'eeglayoutlab.adapters.model_data', 'eeglayoutlab.adapters.protocol', 'eeglayoutlab.core.coordinate_source',
+    'eeglayoutlab.core.decision', 'eeglayoutlab.core.decision.analysis', 'eeglayoutlab.core.decision.eligibility',
+    'eeglayoutlab.core.decision.ranking', 'eeglayoutlab.core.geometry.electrode_design',
+    'eeglayoutlab.core.geometry.ernie_surface', 'eeglayoutlab.core.geometry.personalization',
+    'eeglayoutlab.core.geometry.ranking', 'eeglayoutlab.core.geometry.registration',
+    'eeglayoutlab.core.geometry.sizing', 'eeglayoutlab.core.jsmath', 'eeglayoutlab.core.models.cortical_prior',
+    'eeglayoutlab.core.pareto', 'eeglayoutlab.core.recordings', 'eeglayoutlab.core.recordings.channel_subset',
+    'eeglayoutlab.forward.projection', 'eeglayoutlab.workflows.coordinates', 'eeglayoutlab.workflows.fmri_prior',
+    'eeglayoutlab.workflows.head_fit', 'eeglayoutlab.workflows.radius_capacity')
+
+
+def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs():
+    """A module of the four packages is either in a worker's closure (so in a key and in the installed root) or one
+    of the listed ones. A worker-run module that starts to import a listed one puts it in keys and in the root, and
+    a new module joins one side: either is seen here, not only as a larger manifest."""
+    union = set().union(*map(set, closure.recorded(SRC)['workers'].values()))
+    science = {_module(path) for part in SCIENCE[1:] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
+    assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 31
+    assert sorted(science - union) == sorted(NO_WORKER_RUNS)
+    assert len(science) == 88 and len(union) == 74
+
+
+def _named(path: Path, module: str) -> set[str]:
+    """Every module name an import statement of the file could mean (``a`` and ``a.b`` for ``from a import b``),
+    and the literal names given to ``import_module`` and ``__import__``."""
+    package = module.split('.') if path.name == '__init__.py' else module.split('.')[:-1]
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'), str(path))):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = package[:len(package) - node.level + 1] if node.level else []
+            origin = '.'.join(base + ([node.module] if node.module else []))
+            names.update((origin, *(f'{origin}.{alias.name}' for alias in node.names)))
+        elif isinstance(node, ast.Call) and getattr(node.func, 'attr', getattr(node.func, 'id', None)) in (
+                'import_module', '__import__') and node.args and isinstance(node.args[0], ast.Constant):
+            names.add(str(node.args[0].value))
+    return names
+
+
+def test_the_task_system_imports_no_module_that_a_worker_runs():
+    """The installed form holds the science a worker runs twice: under the scientific root, which the keys hash,
+    and in the service's own package, which no key names. The task system starts the workers and imports none of
+    their modules, so a job cannot run the copy outside its key. (A package is no finding: importing
+    ``adapters.model_data`` loads ``adapters/__init__.py``, which the closures hold too.)"""
+    union = set().union(*map(set, closure.recorded(SRC)['workers'].values()))
+    run = {name for name in union if not (SRC / name.replace('.', '/') / '__init__.py').is_file()}
+    assert 'eeglayoutlab.workflows.local_radius_compute' in run and 'eeglayoutlab.adapters' not in run
+    found, read = [], 0
+    for package in SERVICE:
+        for path in sorted((SRC / package.replace('.', '/')).rglob('*.py')):
+            read += 1
+            found += [(_module(path), name) for name in sorted(_named(path, _module(path)) & run)]
+    assert found == [] and read > 80, (found, read)
+
+
+def test_the_reading_of_the_task_systems_imports_sees_each_form(tmp_path):
+    forms = {
+        'from ..workflows import local_radius_compute\n': 'eeglayoutlab.workflows.local_radius_compute',
+        'from ..workflows.local_radius_compute import validate_request\n': 'eeglayoutlab.workflows.local_radius_compute',
+        'def f():\n    import eeglayoutlab.core.search.local_radius as search\n': 'eeglayoutlab.core.search.local_radius',
+        "import importlib\nimportlib.import_module('eeglayoutlab.forward.bank')\n": 'eeglayoutlab.forward.bank',
+        'from .. import workflows\n': 'eeglayoutlab.workflows',
+        "COMMAND = ['-m', 'eeglayoutlab.workers.design_evaluation']\n": None,  # starting a worker is no import
+    }
+    for index, (text, name) in enumerate(forms.items()):
+        path = tmp_path / f'sample{index}.py'
+        path.write_text(text, encoding='utf-8')
+        named = _named(path, 'eeglayoutlab.jobs.sample')
+        assert (name in named) if name else not [got for got in named if got.startswith('eeglayoutlab.workers.')], text
 
 
 def test_the_root_holds_of_the_package_what_the_closures_name(tmp_path, capsys):
@@ -317,6 +412,27 @@ def test_the_reading_refuses_what_it_cannot_follow(tmp_path, capsys):
         assert closure.main(['--source', str(source), action]) == 1
         assert 'a star import' in capsys.readouterr().err
     assert not (source / 'eeglayoutlab/workers' / closure.MANIFEST).exists()
+    # A module of the project that the tree does not hold is refused however it is named: the closure of a tree
+    # that lacks a file would be smaller without a word, and --write would record it.
+    lacking = tree(tmp_path / 'lacking', {
+        'eeglayoutlab/__init__.py': '', 'eeglayoutlab/workers/__init__.py': '', 'eeglayoutlab/sci/__init__.py': '',
+        'eeglayoutlab/sci/plain.py': 'import eeglayoutlab.gone.bank\n',
+        'eeglayoutlab/sci/origin.py': 'def f():\n    from eeglayoutlab.gone.bank import load\n',
+        'eeglayoutlab/sci/relative.py': 'from .gone import load\n',
+        'eeglayoutlab/sci/literal.py': "from importlib import import_module\nimport_module('eeglayoutlab.gone')\n",
+        'eeglayoutlab/sci/attribute.py': 'from eeglayoutlab.sci import no_module\nfrom . import neither\n',
+        'eeglayoutlab/workers/one.py': "from eeglayoutlab.sci import origin\nif __name__ == '__main__':\n    pass\n",
+    })
+    for module, missing in (('plain', 'eeglayoutlab.gone.bank'), ('origin', 'eeglayoutlab.gone.bank'),
+                            ('relative', 'eeglayoutlab.sci.gone'), ('literal', 'eeglayoutlab.gone')):
+        with pytest.raises(FileNotFoundError, match=f'{missing} is not a module under'):
+            closure.imported(lacking, f'eeglayoutlab.sci.{module}')
+    # A name taken from a package may be an attribute of it: only the package is a module by the statement.
+    assert closure.imported(lacking, 'eeglayoutlab.sci.attribute') == ['eeglayoutlab.sci']
+    for action in ('--check', '--write'):
+        assert closure.main(['--source', str(lacking), action]) == 1
+        assert 'eeglayoutlab.gone.bank is not a module under' in capsys.readouterr().err
+    assert not (lacking / 'eeglayoutlab/workers' / closure.MANIFEST).exists()
     # A directory without the package gives no closure either.
     only = tree(tmp_path / 'site', {'compact_eeg/__init__.py': ''})
     with pytest.raises(FileNotFoundError, match='eeglayoutlab is not a module under'):

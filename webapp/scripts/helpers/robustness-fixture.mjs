@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 
-/** A robustness block shaped like the worker's (src/compact_eeg/workflows/design_robustness.py), for contract tests. */
+/** A robustness block shaped like the worker's (src/eeglayoutlab/workflows/design_robustness.py), for contract tests. */
 export const stats = (median, count) => ({ median, p10: median - 1e-3, minimum: median - 2e-3, count });
 const side = (completed, rejected) => completed
   ? { completed, rejected, fixed_estimator: stats(.99, completed), redigitized: stats(.999, completed), displacement_rms_mm: 5.6 }
   : { completed, rejected, fixed_estimator: null, redigitized: null, displacement_rms_mm: null };
-/** The block the worker returns (src/compact_eeg/workflows/design_robustness.py). */
+/** The block the worker returns (src/eeglayoutlab/workflows/design_robustness.py). */
 export function robustnessBlock({ table = true } = {}) {
   return { protocol: 'standard/1', snr_db: 20,
     dropout: { single: { candidate: Array.from({ length: 64 }, (_, i) => .999 - i * 1e-6), reference: stats(.9996, 64) },

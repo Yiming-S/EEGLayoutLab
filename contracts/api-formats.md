@@ -128,6 +128,5 @@ The Python service omits `visibility` and `library_scope` (`/api/local-compute/l
 ## Compatibility verification
 
 ```sh
-cd webapp && node --test scripts/check-api-contracts.mjs
 .runtime/simnibs-4.6.0/bin/python -B -m pytest -q -p no:cacheprovider tests/test_api_contracts.py
 ```

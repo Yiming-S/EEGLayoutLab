@@ -1086,21 +1086,26 @@ def test_fake_children_match_node(tmp_path):
 
 # The cases give the processes this session's PATH, so the specification the host was recorded with holds the PATH of
 # the session that recorded it (tests/node_recording.py): a recording holds digests, so it is named by its digest. In
-# another session (CI) the recording cannot be found, and the comparison is not made.
+# another session (CI) the recording cannot be found, and the comparison is not made; the Python side still runs
+# every case and is held to what does not depend on the host.
 RECORDED_PATH_SHA256 = '34cf2a5d275a7a7691b5ee45b54fb53076f47a06eed92745ebf1d11d176aed44'
 
 
 @needs_node
 def test_real_processes_match_node(tmp_path):
-    if hashlib.sha256(os.environ.get('PATH', os.defpath).encode('utf-8')).hexdigest() != RECORDED_PATH_SHA256:
-        pytest.skip('the host was recorded under another PATH, which these cases pass on to the processes')
+    recorded = hashlib.sha256(os.environ.get('PATH', os.defpath).encode('utf-8')).hexdigest() == RECORDED_PATH_SHA256
     cases = real_cases(tmp_path)
-    node = run_driver(cases, tmp_path)
+    node = run_driver(cases, tmp_path) if recorded else None
 
     async def python() -> dict[str, str]:
         return {case['id']: jsjson.stringify(await python_real(case)) for case in cases}
     ours = run(python())
-    assert set(node) == set(ours)
-    assert {key: (ours[key], node[key]) for key in node if ours[key] != node[key]} == {}
+    assert len(ours) == len(cases) > 1
+    if node is not None:
+        assert set(node) == set(ours)
+        assert {key: (ours[key], node[key]) for key in node if ours[key] != node[key]} == {}
     record = jsjson.parse(ours['env_cwd'])
     assert record['events'][0]['result'][1:] == ['v文', False, True, True]
+    if node is None:
+        pytest.skip('the comparison with the host was not made: it was recorded under another PATH, which these '
+                    'cases pass on to the processes (the Python side ran every case)')

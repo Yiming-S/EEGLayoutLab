@@ -30,8 +30,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
-# The science: ``compact_eeg`` and the packages of ``eeglayoutlab`` it moves into at 1.0.
-SCIENCE = ('compact_eeg', 'eeglayoutlab/core', 'eeglayoutlab/workflows', 'eeglayoutlab/adapters', 'eeglayoutlab/forward')
+# The science: the packages of ``eeglayoutlab`` that ``compact_eeg`` moved into (phase 4, slices 6 and 7).
+SCIENCE = ('eeglayoutlab/core', 'eeglayoutlab/workflows', 'eeglayoutlab/adapters', 'eeglayoutlab/forward')
 THREADS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS', 'NUMEXPR_NUM_THREADS')
 NUMERICAL = pytest.mark.skipif(any(importlib.util.find_spec(name) is None for name in ('numpy', 'scipy', 'threadpoolctl')),
                                reason='the science imports numpy, SciPy and threadpoolctl')

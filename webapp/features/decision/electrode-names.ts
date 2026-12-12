@@ -22,7 +22,7 @@ function brokenName(name: string) {
 
 /**
  * Edited names checked by the design's own rules, which are the service's (`validateDesign`, mirrored by
- * `core/design_file.validate_design` and the design-submission envelope): one name per point, distinct, not blank, at
+ * `core/geometry/electrode_design.validate_design` and the design-submission envelope): one name per point, distinct, not blank, at
  * most 128 UTF-16 units, no control characters. `message` is the validator's refusal, '' for valid names; `invalid`
  * holds the indices of the names that break a rule, a repeated name at each of its places.
  */

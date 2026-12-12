@@ -7,7 +7,7 @@ the worker (``code_identity``) after the code rows of the forward field; ``run_e
 calculation is ``eeglayoutlab.core.simulation.source_reception_v2``, which reads no file.
 
 ``source_roi`` here is the core module of that name (the regions and the choice of sources within them); the reading
-of a root's atlas is ``load_atlas``, taken by name from the workflow module ``source_roi``.
+of a root's atlas is ``load_atlas``, taken by name from ``eeglayoutlab.adapters.source_roi``.
 """
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 """The fixed-estimator and mismatch LMMSE evaluations live in ``eeglayoutlab.core.evaluation.lmmse``.
 
-``eeglayoutlab.workflows.design_evaluation`` held them before and still gives them under its own names: the same
-function objects, so every caller of the workflow module runs the module's code. The module is numerical only:
+``eeglayoutlab.workflows.design_evaluation`` held them before; it imports the two it calls and gives none of them to
+others (tests/test_passed_on_names.py). The module is numerical only:
 importing it sets no thread limit and no interpreter flag, and loads neither the workflow nor the service (the
 workflow module set both on import until phase 4; no science module does now, tests/test_science_import.py).
 """

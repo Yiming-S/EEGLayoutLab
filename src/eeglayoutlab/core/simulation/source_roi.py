@@ -1,6 +1,6 @@
 """Shared native atlas membership for source simulation and cortex display: the six regions and the choice of the
-generation sources of a request within them, from an atlas that was read and checked elsewhere (the workflow module
-of the same name reads it from a scientific root)."""
+generation sources of a request within them, from an atlas that was read and checked elsewhere
+(``eeglayoutlab.adapters.source_roi`` reads it from a scientific root)."""
 from __future__ import annotations
 
 import numpy as np

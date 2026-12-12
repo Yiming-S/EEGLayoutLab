@@ -6,7 +6,7 @@ web framework, Three.js, the Node server, or Python workflows.
 `layout.ts` defines browser-safe layout types. The current request formats and
 their compatibility rules are documented in [API formats](api-formats.md).
 The executable fixtures in [requests.json](fixtures/requests.json) are consumed
-by both `webapp/scripts/check-api-contracts.mjs` and `tests/test_api_contracts.py`.
+by `tests/test_api_contracts.py` (and, until the Node host left in phase 4, by its `check-api-contracts.mjs`).
 
 The existing service and Python validators remain authoritative. Request
 fixtures assert the HTTP normalizer's exact canonical JSON and the Python

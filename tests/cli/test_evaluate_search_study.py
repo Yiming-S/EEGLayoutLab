@@ -322,8 +322,10 @@ def test_a_search_names_its_code_by_module_under_the_services_own_rules(
     assert code == 1 and not (out / 'whole.result.json').exists()
     assert b'scientific code changed during the search' in (out / 'whole.error.json').read_bytes()
     # One byte of a module of the closure is another key; of a file the worker does not import, the same key.
-    (Path(root) / 'src/compact_eeg/b.py').write_text('changed', encoding='utf-8')
-    assert 'src/compact_eeg/b.py' not in files.values()
+    beside = 'src/eeglayoutlab/core/metrics/b.py'
+    assert files['eeglayoutlab.core.metrics.metrics'] == 'src/eeglayoutlab/core/metrics/metrics.py'
+    (Path(root) / beside).write_text('changed', encoding='utf-8')
+    assert beside not in files.values()
     code, out = search('unrelated', 'ok')
     assert code == 0
     assert jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))['key'] == record['key']

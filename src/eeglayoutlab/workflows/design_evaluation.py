@@ -38,7 +38,8 @@ from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist, pdist
 from threadpoolctl import threadpool_limits
 from ..adapters.artifacts import sha256_file
-# The fixed-estimator and mismatch evaluations, under the names this module has always given them.
+# The fixed-estimator and mismatch evaluations that the code below calls (they are the core's; this module gives
+# them to no one else).
 from ..core.evaluation.lmmse import fixed_estimator_retention, mismatch_field_retention
 from ..core.metrics.layout_search_metrics import LayoutSearchMetrics
 from ..core.metrics import noise_models

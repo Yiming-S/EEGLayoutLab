@@ -820,7 +820,8 @@ format is in `registry.SERVICE_FORMATS`, not in the parity table, and the tests 
   `test_head_search_jobs.jobs_for` default to) retires the warm process and writes `job.json`, its events and
   messages byte for byte as on a root that never had one (pinned clock and job ids). `compute_support`'s stand-in
   worker speaks `--serve` for the `eeglayoutlab serve` subprocess tests. The protocol tests run the real script on a temporary root with stub
-  `compact_eeg.local_radius_compute` and `threadpoolctl` modules under `<tmp>/src`: one load and one `ready` line per
+  `eeglayoutlab.workflows.local_radius_compute`, `eeglayoutlab.workflows.radius_search` and `threadpoolctl` modules under
+  `<tmp>/src`: one load and one `ready` line per
   request, status 2 for a bad line, 1 for a failed computation or load, 0 at end of input and 3 when its reader is
   gone; where Python has no `resource` module (Windows) both modes run and the `ready` lines carry no peak.
 - `test_radius_sweeps.py` (`server.radius_sweeps`, `routes.sweeps`): the application with its lifespan over HTTP on
@@ -943,7 +944,8 @@ refuses as an unknown field. The parity tests list the accepted `head-id-*` corp
   absolute path; one byte of a module or of an input is another key, a missing module fails as a missing input; the
   refusals (an unknown head, a personal head not ready or of no workspace, a
   manifest of another table, no native interpreter, a data prior, a removed table); the science names its worker
-  and keeps no code list (read from `compact_eeg.workflows.head_search` without importing it); `jobs/head_search.py` imports no `compact_eeg` and no
+  and keeps no code list (read from `eeglayoutlab.workflows.head_search` without importing it); `jobs/head_search.py` imports no module of the
+  science and no
   `json`; the three refusal messages and the events they refuse to format; `eeglayoutlab search --head` forms the
   service's key, runs the head worker under the native interpreter and refuses a personal head, a data prior and a
   blank id.
@@ -1086,7 +1088,7 @@ never part of a request or key. Node has no such option (the frozen host refuses
 
 - `test_radius_time_limit.py`: the option's values and the one refusal message (`schemas.radius_search`), the
   `radius-submission` format (the member kept last) beside `radius-search` (which refuses it), and the constants
-  shared with `compact_eeg.local_radius_compute`; through `RadiusJobs` (`radius_support.FakeChild`,
+  shared with `eeglayoutlab.workflows.local_radius_compute`; through `RadiusJobs` (`radius_support.FakeChild`,
   `test_serve_worker.FakeServeChild`) the adapter's split and the key without the limit, the worker input (the limit
   as its last member only when it is not the default) and the timeout of a one-shot worker and of the warm worker's
   request (180 s plus the excess over 135 s, also past the service's timeout); a cut result

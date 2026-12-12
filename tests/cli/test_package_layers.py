@@ -348,6 +348,31 @@ def test_the_science_that_came_from_compact_eeg_imports_the_core_alone():
     assert importlib.util.find_spec('compact_eeg') is None
 
 
+def _imports_of_the_package_that_left(path: Path) -> list[int]:
+    return [node.lineno for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'), str(path)))
+            for name in ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                         else [node.module or ''] if isinstance(node, ast.ImportFrom) and not node.level else [])
+            if name.split('.')[0] == 'compact_eeg']
+
+
+def test_no_file_imports_the_package_that_left(tmp_path):
+    """``compact_eeg`` is gone (slice 7). An import of it in a function or in a branch that rarely runs would fail
+    only when that line runs, and the closure, which reads one package, would not see it. No Python file of the
+    project has such a statement (the names of the old modules in strings are the Node host's, kept for the
+    recorded comparisons)."""
+    found, read = [], 0
+    for directory in ('src', 'scripts', 'tests', 'packaging', 'examples'):
+        for path in sorted((ROOT / directory).rglob('*.py')):
+            read += 1
+            found += [f'{path.relative_to(ROOT)}:{line}' for line in _imports_of_the_package_that_left(path)]
+    assert found == [] and read > 300, (found, read)
+    sample = tmp_path / 'sample.py'
+    sample.write_text('import os\nimport compact_eeg\ndef f():\n    from compact_eeg.surface_admissibility import x\n'
+                      '    import compact_eeg.workflows.paths as paths\n    from . import compact_eeg\n'
+                      "NAME = 'compact_eeg.metrics'\n", encoding='utf-8')
+    assert _imports_of_the_package_that_left(sample) == [2, 4, 5]
+
+
 def test_every_module_gives_the_names_it_lists():
     """``__all__`` of each module of the four layers names what the module has, so ``import *`` works and a name
     that moved away is taken off the list it left."""

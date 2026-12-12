@@ -73,8 +73,9 @@ def imported(source: Path, module: str) -> list[str]:
 
     What the reading cannot follow is refused, so that no module runs outside the recorded closure: a star import
     of a module of this project (its ``__all__`` may name submodules), an import by a computed or a relative name,
-    and an import of a package of this project that ``source`` does not hold (a reading of the wrong directory would
-    otherwise give a small closure without a word)."""
+    and an import of a module of this project that ``source`` does not hold (``import a.b``, the ``a`` of
+    ``from a import b``, a literal name: a tree that lacks the file would otherwise give a smaller closure without
+    a word)."""
     path = _file(source, module)
     if path is None:
         raise FileNotFoundError(f'{module} is not a module under {source}')
@@ -82,8 +83,9 @@ def imported(source: Path, module: str) -> list[str]:
     found: list[str] = []
     for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'), str(path))):
         names: list[str] = []
+        modules: list[str] = []  # of ``names``, those the statement says are modules
         if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
+            names = modules = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
             if node.level > len(package):
                 raise ValueError(f'{path}:{node.lineno}: a relative import beyond the top-level package')
@@ -92,18 +94,21 @@ def imported(source: Path, module: str) -> list[str]:
             if _ours(origin) and any(alias.name == '*' for alias in node.names):
                 raise ValueError(f'{path}:{node.lineno}: a star import of {origin}, which the closure cannot follow')
             names = [origin, *(f'{origin}.{alias.name}' for alias in node.names if alias.name != '*')]
+            modules = [origin]
         elif isinstance(node, ast.Call) and _by_name(node):
             target = node.args[0] if node.args else None
             literal = target.value if isinstance(target, ast.Constant) and isinstance(target.value, str) else None
             if literal is None or literal.startswith('.'):
                 raise ValueError(f'{path}:{node.lineno}: an import by a computed name, which the closure cannot follow')
-            names = [literal]
+            names = modules = [literal]
         for name in names:
             if not name or not _ours(name):
                 continue
-            if _file(source, name.split('.')[0]) is None:
-                raise FileNotFoundError(f'{path}:{node.lineno}: {name.split(".")[0]} is not a package under {source}')
-            if _file(source, name) is not None and name not in found:
+            if _file(source, name) is None:
+                if name in modules:
+                    raise FileNotFoundError(f'{path}:{node.lineno}: {name} is not a module under {source}')
+                continue
+            if name not in found:
                 found.append(name)
     return found
 

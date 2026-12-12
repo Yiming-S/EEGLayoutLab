@@ -1,11 +1,11 @@
-"""Where the parts of a radius search live, and that their old home still gives their public names.
+"""Where the parts of a radius search live, and that their old home no longer gives their public names.
 
 ``eeglayoutlab.core.geometry.radius_domain`` is the domain and the spacing rules; ``eeglayoutlab.core.search.local_radius`` the
 search with its version, budget, centre selection and constructions; ``eeglayoutlab.workflows.radius_search`` a
 request's inputs, scoring engines and result (``LocalRadiusComputer``); ``eeglayoutlab.workflows.local_radius_compute`` keeps
-the request rules and gives the public names of the others as the same objects. A name has one definition. The
-helpers a module keeps to itself are not given by the old home, so a test that replaces one names the module that
-runs it and a stale replacement fails instead of doing nothing. The numbers are checked elsewhere:
+the request rules and gives no name of the others (phase 4, slice 7; tests/test_passed_on_names.py). A name has one
+definition, so a test that replaces one names the module that runs it and a stale replacement fails instead of
+doing nothing. The numbers are checked elsewhere:
 ``tests/test_local_radius_compute.py`` and the service tests run the same searches as before the parts were separated.
 """
 from __future__ import annotations
