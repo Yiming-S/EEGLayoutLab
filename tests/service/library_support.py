@@ -721,8 +721,8 @@ def k_count(value: Any) -> bool:
 
 
 def spacing_row(row: Any) -> bool:
-    """Whether a library or catalog row is a Python-only layout, as helpers/key-parity.mjs ``spacingLayoutIds`` reads
-    it: one at a minimum spacing of 6 to 12 mm (plan 0005 slice 9, K8), a search's by its request's
+    """Whether a library or catalog row is a Python-only layout, as the retired live comparison with
+    the Node host read it (``helpers/key-parity.mjs`` ``spacingLayoutIds``, until phase 4, slice 14): one at a minimum spacing of 6 to 12 mm (plan 0005 slice 9, K8), a search's by its request's
     ``min_spacing_mm``, an evaluation's by its ``spacing_mm``, or a search at a seed index of 1 to 9 (its request's
     ``seed_index``, slice 12, K7), or a search on another head (its request's ``head_id``, slice 15). Node loads none
     of them."""
@@ -741,8 +741,8 @@ def spacing_row(row: Any) -> bool:
 
 
 def k_row(row: Any) -> bool:
-    """Whether a library or catalog row is a layout Node does not take, as helpers/key-parity.mjs ``kLayoutIds``
-    reads it: one of 8 to 63 electrodes (an evaluation's row by its ``electrode_count``, a search's by its
+    """Whether a library or catalog row is a layout Node does not take, as the retired live comparison read
+    it (``kLayoutIds``): one of 8 to 63 electrodes (an evaluation's row by its ``electrode_count``, a search's by its
     request's), or one at a wider spacing (``spacing_row``, slice 9)."""
     if not isinstance(row, dict):
         return False

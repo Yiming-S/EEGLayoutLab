@@ -980,9 +980,10 @@ def node_radius_identity(root: str, request: Any, code: dict, runtime: Any, fixe
     return identity
 
 
-def node_v1_identity(record: Any, code: Any, data: Any, digests: Any) -> dict:
+def node_v1_identity(record: Any, code: Any, data: Any, digests: Any, *interpreter: Any) -> dict:
     """Node's v1 reception identity (``source-reception-server.mjs``): ``{version, record_id, layout, digests,
-    threads: 2}``, with the members ``code`` and ``data`` only where a rule in force names them (Node's: none)."""
+    threads: 2}``, with the members ``code`` and ``data`` only where a rule in force names them (Node's: none). The
+    host named no runtime, so the interpreter and root the service's rule reads it from are not read."""
     from eeglayoutlab.jobs.design import _defined
     from eeglayoutlab.jobs.identity import _member
 

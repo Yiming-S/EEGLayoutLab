@@ -5,9 +5,10 @@ the result validators of ``webapp/contracts/source-reception.mjs``, statement by
 One request format in two versions (``schemas.source_reception``): a request without ``mode`` is v1, one with
 ``mode`` is v2. Each has its own identity, worker and record tree:
 
-- v1: ``{schema: 'source-reception-v1-cache/2', record_id, layout, code, data, threads: 2}`` (``v1_identity``):
-  ``code`` the import closure of v1's worker, ``data`` the base package, whose files the bank pointer, its bank,
-  candidates and report are. The worker is ``eeglayoutlab.workers.run_source_reception`` under the radius search's
+- v1: ``{schema: 'source-reception-v1-cache/2', record_id, layout, code, data, threads: 2, runtime}``
+  (``v1_identity``): ``code`` the import closure of v1's worker, ``data`` the base package, whose files the bank
+  pointer, its bank, candidates and report are, and ``runtime`` the platform and numerical distributions of its
+  interpreter (0.x's v1 key named no runtime; slice 14's review added it, as 0003 section 7 asks of every key). The worker is ``eeglayoutlab.workers.run_source_reception`` under the radius search's
   interpreter (``RuntimeConfig.python``, Node's ``queue.python``) with two threads and the service's timeout (120
   s). Records: ``<data dir>/results/source-reception/<key>/`` (``R/results/v2/source_reception_jobs`` until phase 4,
   slice 11), ``cache.json`` ``{key, result, result_sha256, finished_at}``.
@@ -392,12 +393,16 @@ def _valid_xyz(value: Any, count: int = 64) -> bool:
 # Read when a context is formed: ``frozen_node_rules`` replaces both with the Node host's identities, which also take
 # the rows of files the host hashed (``digests``, ``rows``) and the runtime inspector's reading (``runtime``).
 
-def v1_identity(record: Any, code: Any, data: Any, digests: Any) -> dict:
+def v1_identity(record: Any, code: Any, data: Any, digests: Any, python: str, root: str) -> dict:
     """The identity of a v1 reception (the module docstring): the record's id and layout, the code of v1's worker
-    (``CodeRules.closure``), the data packages (``DataRules.digests``) and two threads. ``digests`` (the rows that are
-    not package data) are none under the service's rules and no member."""
+    (``CodeRules.closure``), the data packages (``DataRules.digests``), two threads, and the runtime of the
+    interpreter that computes, ``python`` (``RuntimeRules.runtime``: its platform and numerical distributions, as a
+    radius search names its own; phase 4, slice 14, the review). ``digests`` (the rows that are not package data) are
+    none under the service's rules and no member."""
+    runtime = identity_rules.RUNTIME_RULES.runtime(python, root, False)
     return _defined(('schema', V1_CACHE_SCHEMA), ('record_id', _member(record, 'id')),
-                    ('layout', _member(record, 'layout')), ('code', code), ('data', data), ('threads', 2))
+                    ('layout', _member(record, 'layout')), ('code', code), ('data', data), ('threads', 2),
+                    *([('runtime', runtime)] if js_truthy(runtime) else []))
 
 
 def v2_identity(forward: Any, code: Any, rows: Any, record: Any, scope: str, runtime: Any) -> dict:
@@ -567,7 +572,7 @@ class ReceptionJobs:
             raise ReceptionError(CANDIDATE_MISMATCH)
         # The code: the closure of v1's worker (the Node host named its files among the digests instead).
         code = rules.closure(self.root, self.inputs, 'run_source_reception')
-        identity = v1_identity(record, code, data, digests)
+        identity = v1_identity(record, code, data, digests, self.compute_python, self.root)
         return {'record': record, 'identity': identity, 'key': request_key(request, identity)}
 
     async def _v2_context(self, request: Any) -> dict:

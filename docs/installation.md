@@ -133,8 +133,8 @@ Installed packages stay in the user data store and are read there; nothing is co
 | Electrode editor, cross-session dropout / impedance / re-placement checks | Supported | Supported |
 | Skull-conductivity mismatch (`skull_x0.5`, `skull_x2`) & multi-head studies (`study`) | Supported when corresponding packages are installed | Supported |
 | Recorded EEG covariance summaries (`eeg-summary`), priors (`prior`) & channel subsets (`channels`) | Supported | Supported |
-| Multi-source regional signal simulation (`source-reception/1`) & viewing saved `v2` / delivery files | Supported | Supported |
-| **Computing new single-dipole cortical simulations (`source-reception/2`)** | **Not available** (requires SimNIBS + MUMPS) | Supported |
+| Multi-source regional signal simulation (v1, `source-reception-v1/2`) & viewing saved `v2` / delivery files | Supported | Supported |
+| **Computing new single-dipole cortical simulations (v2, `source-reception-v2/2`)** | **Not available** (requires SimNIBS + MUMPS) | Supported |
 | Direct per-request FEM without a precomputed table, or building personal MRI heads (`charm`, requires Rosetta 2 & ≥ 48 GiB free RAM) | **Not available** | Supported on macOS arm64 ([source installation](source-installation.md)) |
 
 ## 6. Where files live, upgrading, and safe uninstallation

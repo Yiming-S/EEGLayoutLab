@@ -147,8 +147,8 @@ SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkou
 | 电极编辑器、电极脱落 / 接触阻抗不均 / 戴帽重放跨会次稳健性评估 | 支持 | 支持 |
 | 颅骨电导率失配（`skull_x0.5` / `skull_x2`）与跨个体头模批量研究（`study`） | 安装对应数据包后支持 | 支持 |
 | 真实脑电协方差摘要（`eeg-summary`）、经验先验拟合（`prior`）与通道子集（`channels`） | 支持 | 支持 |
-| 一代多源区域信号仿真（`source-reception/1`）及查看已有二代记录／交付包 | 支持 | 支持 |
-| **新发起二代单偶极子皮层信号仿真（`source-reception/2`）** | **不支持**（依赖 SimNIBS + MUMPS；已有记录可浏览） | 支持 |
+| 一代多源区域信号仿真（`source-reception-v1/2`）及查看已有二代记录／交付包 | 支持 | 支持 |
+| **新发起二代单偶极子皮层信号仿真（`source-reception-v2/2`）** | **不支持**（依赖 SimNIBS + MUMPS；已有记录可浏览） | 支持 |
 | 无节点表直接求解新坐标 FEM，或用 `charm` 构建个人 MRI 头模（需 Rosetta 2 且 ≥ 48 GiB 可用内存） | **不支持** | 仅 Apple Silicon macOS 支持（[源码安装说明](source-installation.zh-CN.md)） |
 
 ## 6. 三层存储结构、版本升级与安全卸载

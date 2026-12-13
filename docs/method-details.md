@@ -124,7 +124,7 @@ Electrode diameter plus edge gap rounds up to `min_spacing_mm ∈ {4, 6, 8, 10, 
 
 Requests exceeding `upper` are refused up front; requests within `lower` still may fail if nearby regions shrink their shared radius or compete for space.
 
-Searches run one at a time on 2 threads with process timeout `180 s + max(0, time_limit_seconds - 135 s)`. Cache lookup runs before spawning Python and matches request, worker code closure, interpreter fingerprint, and forward data identity.
+Searches run one at a time on 2 threads with process timeout `180 s + max(0, time_limit_seconds - 135 s)`. Cache lookup runs before spawning Python and matches request, worker code closure, data packages, and runtime (platform and numerical library versions).
 
 ### Search seed index
 

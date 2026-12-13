@@ -40,21 +40,21 @@ Request schemas are in [API formats](../contracts/api-formats.md) and coordinate
 
 ## Result files
 
-`evaluate` and `search` write `eeglayoutlab-cli-run/1`:
+`evaluate` and `search` write `eeglayoutlab-cli-run/2` (`export`, `design` and `pareto` also read the `eeglayoutlab-cli-run/1` files of 0.x):
 
 ```json
 {
-  "schema": "eeglayoutlab-cli-run/1",
+  "schema": "eeglayoutlab-cli-run/2",
   "service": "design-evaluation",
   "request": { "action": "evaluate", "design": { "...": "..." }, "radius_mm": 6, "seed": 42 },
   "key": "<request key>",
-  "identity": { "schema": "design-evaluation-cache/1", "code": { "<module>": "<sha256>", "eeglayoutlab/resources/<path>": "<sha256>" }, "data": { "base": "<content sha256>" }, "digests": {}, "threads": 1, "runtime": { "platform": "osx-arm64", "distributions": { "numpy": "<version build>", "...": "..." } } },
+  "identity": { "schema": "design-evaluation-cache/2", "code": { "<module>": "<sha256>", "eeglayoutlab/resources/<path>": "<sha256>" }, "data": { "base": "<content sha256>" }, "threads": 1, "runtime": { "platform": "osx-arm64", "distributions": { "numpy": "<version build>", "...": "..." } } },
   "annotation": { "electrode_names": ["..."] },
-  "result": { "schema": "design-evaluation/1", "nominal": { "field_relative": 1.0 } }
+  "result": { "schema": "design-evaluation/2", "nominal": { "field_relative": 1.0 } }
 }
 ```
 
-`identity.code` holds the digests of the modules the worker imports (its import closure, by module name), then those of the resources its modules declare (`eeglayoutlab/resources/<path>`: the configurations, the atlas, the mapping), so an edit of one of them changes every key of that worker; `identity.data` names each data package by the SHA-256 of its content; `identity.digests` is empty until phase 4, slice 14 removes it; `identity.runtime` names the platform and the numerical distributions of the interpreter, with no path; `annotation` preserves electrode names outside the scientific request. `study` writes `eeglayoutlab-cli-study/1` with case requests, keys, summaries, and Type-7 quantiles (per-case identities for `heads`, shared identity otherwise).
+`identity.schema` names the kind of identity and its version; `identity.code` holds the digests of the modules the worker imports (its import closure, by module name), then those of the resources its modules declare (`eeglayoutlab/resources/<path>`: the configurations, the atlas, the mapping), so an edit of one of them changes every key of that worker; `identity.data` names each data package by the SHA-256 of its content; `identity.runtime` names the platform and the numerical distributions of the interpreter, with no path; `annotation` preserves electrode names outside the scientific request. A coordinate evaluation's `result.provenance.code_sha256` is the SHA-256 of the JSON text of `identity.code`. `study` writes `eeglayoutlab-cli-study/2` with case requests, keys, summaries, and Type-7 quantiles (per-case identities for `heads`, shared identity otherwise).
 
 Because keys name the platform and the versions and builds of the numerical libraries, compare numerical scores—not keys—across machines (`eeglayoutlab examples run` checks within `1e-6`).
 

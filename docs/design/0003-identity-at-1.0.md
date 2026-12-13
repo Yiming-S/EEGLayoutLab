@@ -145,6 +145,7 @@ The identity rules do not depend on the directory. A workflow's code identity is
 
 ### 7. Migration, tests and release
 
+- **Carried out** on 2026-12-13 by phase 4, slice 14 ([phase 4 plan](0001-phase-4-plan.md#slices-9-to-14--the-identity-of-10), "How slice 14 is done"): the schemas below (signal simulation's two kinds under names of their own, the native forward cache at `reception-exact-forward/3`), the formats at their next version, read in both versions, and the key-behaviour matrix (`tests/service/test_key_matrix.py`). The release is slice 16.
 - **When.** In phase 4, after the Node host is removed: no Node parity is needed then, and the B1–B25 rules can be dropped. It comes before the plugin API is published, because extensions follow section 1. It is released as 1.0.
 - **Schemas.** Every identity schema moves to `/2` (`design-evaluation-cache/2`, …). Result and record formats keep their own versions (decision 8); each one that embeds an identity or a record reference also moves to its next version.
 - **Tests.**

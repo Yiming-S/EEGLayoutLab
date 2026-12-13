@@ -11,33 +11,37 @@ Keys stay equal (``=``) when only these vary:
 - ``installed``: a checkout that holds the package in its ``src`` and its data, against the installed form: the same
   package outside every checkout (``installed_support.fake_prefix``), its root the package's resources, its data in
   a store;
-- ``unrelated``: a distribution that is not a numerical one in the environment the runtime is read from;
-- ``label``: a data package's version label (the same files installed under another version).
+- ``unrelated``: a distribution that is not a numerical one in the environments the runtime is read from;
+- ``label``: a data package's version label (the same files installed under another version);
+- ``interpreter``: a numerical distribution of the interpreter whose runtime the key does not name (``READS``).
 
 Keys change (``≠``) for:
 
 - ``module``: one byte of a module of the worker's import closure;
 - ``resource``: one byte of a resource a module of the closure declares (``RESOURCES``);
 - ``data``: one byte of a file of a data package the key names;
-- ``version`` and ``build``: a numerical distribution's version, and separately its build;
+- ``version`` and ``build``: a numerical distribution's version, and separately its build, of the interpreter whose
+  runtime the key names;
 - ``threads``: the thread count, which the worker's own code sets (``THREAD_SPOTS``): another number there;
 - ``platform``: the platform.
 
-=========  ====  =========  =========  =====  ======  ========  ====  =======  =====  =======  ========
-kind       path  installed  unrelated  label  module  resource  data  version  build  threads  platform
-=========  ====  =========  =========  =====  ======  ========  ====  =======  =====  =======  ========
-design     =     =          =          =      ≠       ≠         ≠     ≠        ≠      ≠        ≠
-editor     =     =          =          =      ≠       ≠         ≠     ≠        ≠      ≠        ≠
-personal   =     =          =          =      ≠       ≠         ≠     ≠        ≠      ≠        ≠
-radius     =     =          =          =      ≠       ≠         ≠     ≠        ≠      ≠        ≠
-head       =     =          =          =      ≠       ≠         ≠     ≠        ≠      ≠        ≠
-joint      =     =          =          =      ≠       ≠         ≠     ≠        ≠      ≠        ≠
-v1         =     =          skip       =      ≠       skip      ≠     skip     skip   ≠        skip
-v2         =     =          =          =      ≠       ≠         ≠     ≠        ≠      ≠        ≠
-native     =     =          =          =      ≠       ≠         ≠     ≠        ≠      ≠        ≠
-=========  ====  =========  =========  =====  ======  ========  ====  =======  =====  =======  ========
+=========  ====  =========  =========  =====  ===========  ======  ========  ====  =======  =====  =======  ========
+kind       path  installed  unrelated  label  interpreter  module  resource  data  version  build  threads  platform
+=========  ====  =========  =========  =====  ===========  ======  ========  ====  =======  =====  =======  ========
+design     =     =          =          =      =            ≠       ≠         ≠     ≠        ≠      ≠        ≠
+editor     =     =          =          =      =            ≠       ≠         ≠     ≠        ≠      ≠        ≠
+personal   =     =          =          =      =            ≠       ≠         ≠     ≠        ≠      ≠        ≠
+radius     =     =          =          =      =            ≠       ≠         ≠     ≠        ≠      ≠        ≠
+head       =     =          =          =      =            ≠       ≠         ≠     ≠        ≠      ≠        ≠
+joint      =     =          =          =      =            ≠       ≠         ≠     ≠        ≠      ≠        ≠
+v1         =     =          =          =      =            ≠       skip      ≠     ≠        ≠      ≠        ≠
+v2         =     =          =          =      =            ≠       ≠         ≠     ≠        ≠      ≠        ≠
+native     =     =          =          =      =            ≠       ≠         ≠     ≠        ≠      ≠        ≠
+=========  ====  =========  =========  =====  ===========  ======  ========  ====  =======  =====  =======  ========
 
-``SKIPPED`` says why a cell does not apply.
+``SKIPPED`` says why a cell does not apply. In an equal cell the two identities are equal as well as the keys; in a
+changing cell every member in which the two identities differ is the one the row names (``CHANGED``), and any other
+difference fails the cell.
 
 The thread count a computation uses is set in its worker's code, a module of the closure and so of ``code``: the
 ``limits`` of the ``threadpool_limits`` that wraps the computation. So the key changes with the count because the
@@ -49,14 +53,17 @@ How the keys are formed. The service kinds on ``key_parity_support.design_root``
 ``HEAD``), with a personal head in a workspace beside it (``test_personal_head_identity.personal_head``); the native
 key on the root of ``test_reception_forward_provider.frozen``, whose arrays the provider's checks accept. The runtime
 is read by the real reading (``adapters.runtime_identity.identity``) in this process, from a conda prefix of the test
-(``Runtime``) and a platform the test sets, instead of a subprocess of the interpreter: the service's reading
-(``fingerprint.runtime_identity``) is replaced by it in ``jobs.identity`` and ``jobs.radius``, and the provider's own
-(``_runtime_member``) calls it unchanged.
+(``Runtime``) and a platform the test sets, instead of a subprocess of the interpreter. There are two interpreters,
+two paths and two prefixes (``Interpreters``): the service's ``COMPUTE`` (``RuntimeConfig.python``) and ``NATIVE``
+(``RuntimeConfig.native_python``). The service's reading (``fingerprint.runtime_identity``) is replaced in
+``jobs.identity`` and ``jobs.radius`` by one that reads the prefix of the interpreter it is given; the provider's
+own (``_runtime_member``, the process it runs in, a native worker) reads ``NATIVE``'s.
 """
 from __future__ import annotations
 
 import ast
 import asyncio
+import dataclasses
 from dataclasses import dataclass, field
 import hashlib
 import json
@@ -97,7 +104,9 @@ from .test_data_identity import BASE, D, TABLE, head_files
 from .test_design_identity import REQUEST
 from .test_personal_head_identity import PERSONAL, personal_head
 
-PYTHON = 'python3'
+# The two interpreters, never run: the reading of their runtime is the test's (``Interpreters``).
+COMPUTE = '/opt/compute/bin/python'
+NATIVE = '/opt/native/bin/python'
 HEAD = 'ixi002'
 FEM_CONFIG = identity_module.FEM_CONFIG
 RADIUS_REQUEST = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_codes': ['AL', 'AR']}
@@ -105,8 +114,16 @@ RADIUS_REQUEST = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_co
 RUNTIME_MEMBER = provider._runtime_member
 
 KINDS = ('design', 'editor', 'personal', 'radius', 'head', 'joint', 'v1', 'v2', 'native')
-EQUAL = ('path', 'installed', 'unrelated', 'label')
+EQUAL = ('path', 'installed', 'unrelated', 'label', 'interpreter')
 CHANGE = ('module', 'resource', 'data', 'version', 'build', 'threads', 'platform')
+
+# The interpreter whose runtime each kind names. The native one: the evaluation's (``design_context``), the editor's
+# and a personal head's, which are evaluations; v2's, whose ``forward`` is the evaluation's identity of ``{}``; the
+# native cache's (a native worker reads its own process); and a search on a head or heads (``RadiusCache``'s
+# ``get_head_runtime``: ``native_python``). The service's: a radius search on Ernie (``get_runtime``: ``python``)
+# and v1 (``compute_python``).
+READS = {'design': NATIVE, 'editor': NATIVE, 'personal': NATIVE, 'radius': COMPUTE, 'head': NATIVE, 'joint': NATIVE,
+         'v1': COMPUTE, 'v2': NATIVE, 'native': NATIVE}
 
 # The worker each kind's code is the closure of, and a module of it that only that kind (or the evaluation it is
 # built on) imports.
@@ -122,13 +139,7 @@ MODULES = {'design': 'eeglayoutlab.core.evaluation.lmmse', 'editor': 'eeglayoutl
 # A resource every closure but v1's declares.
 RESOURCE = 'configs/conductivity_scenarios.json'
 
-_NO_RUNTIME = ('reception v1 has no runtime member (v1_identity: schema, record_id, layout, code, data, threads), so '
-               'no distribution and no platform enters its key')
 SKIPPED = {
-    ('v1', 'unrelated'): _NO_RUNTIME,
-    ('v1', 'version'): _NO_RUNTIME,
-    ('v1', 'build'): _NO_RUNTIME,
-    ('v1', 'platform'): _NO_RUNTIME,
     ('v1', 'resource'): "v1's closure (run_source_reception) declares no resource",
 }
 
@@ -251,22 +262,48 @@ class Runtime:
         distribution(self.site, 'requests', '2.32.0', ('py3-none-any',))
 
 
+class Interpreters:
+    """The two interpreters, each with its environment (``Runtime``). ``current`` is the one the reading in this
+    process reads: ``NATIVE``'s, as in the native worker that forms the native key, but for the time of a reading of
+    another interpreter (``read``)."""
+
+    def __init__(self, directory: Path):
+        self.each = {COMPUTE: Runtime(directory / 'compute'), NATIVE: Runtime(directory / 'native')}
+        self.current = self.each[NATIVE]
+
+    def read(self, python: str, fem: bool) -> Any:
+        """``runtime_identity`` of ``python``, one of the two (any other is an error of the test)."""
+        previous, self.current = self.current, self.each[python]
+        try:
+            return ri.identity(fem)
+        finally:
+            self.current = previous
+
+    def named(self, kind: str) -> Runtime:
+        """The environment of the interpreter whose runtime ``kind``'s key names."""
+        return self.each[READS[kind]]
+
+    def other(self, kind: str) -> Runtime:
+        """The environment of the other interpreter."""
+        return self.each[COMPUTE if READS[kind] == NATIVE else NATIVE]
+
+
 @pytest.fixture
-def runtime(tmp_path_factory, monkeypatch) -> Runtime:
-    """The runtime of every key read from ``Runtime``'s prefix, on its platform."""
-    reading = Runtime(tmp_path_factory.mktemp('runtime') / 'P')
-    monkeypatch.setattr(ri, '_prefixes', lambda: [str(reading.prefix)])
-    monkeypatch.setattr(ri, '_site_directories', lambda: [str(reading.site)])
+def runtime(tmp_path_factory, monkeypatch) -> Interpreters:
+    """The runtime of every key read from the prefix of the interpreter it names, on its platform."""
+    interpreters = Interpreters(tmp_path_factory.mktemp('runtime'))
+    monkeypatch.setattr(ri, '_prefixes', lambda: [str(interpreters.current.prefix)])
+    monkeypatch.setattr(ri, '_site_directories', lambda: [str(interpreters.current.site)])
     monkeypatch.setattr(ri, 'platform', SimpleNamespace(
-        system=lambda: reading.system, machine=lambda: reading.machine,
+        system=lambda: interpreters.current.system, machine=lambda: interpreters.current.machine,
         python_version=host_platform.python_version, python_implementation=host_platform.python_implementation))
 
     def runtime_identity(python: str, root: Optional[str] = None, fem: bool = False, run: Any = None) -> Any:
-        return ri.identity(fem)
+        return interpreters.read(python, fem)
 
     monkeypatch.setattr(identity_module, 'runtime_identity', runtime_identity)
     monkeypatch.setattr(radius_module, 'runtime_identity', runtime_identity)
-    return reading
+    return interpreters
 
 
 # --- The trees -------------------------------------------------------------------------------------------------------
@@ -377,7 +414,10 @@ class Keyed:
 
 
 def _config(form: Form):
-    return runtime_config(str(form.root), PYTHON, env={})
+    """The service's configuration on the root, with the two interpreters."""
+    config = runtime_config(str(form.root), COMPUTE, env={})
+    assert config.python == COMPUTE
+    return dataclasses.replace(config, native_python=NATIVE)
 
 
 def design_key(form: Form) -> Keyed:
@@ -425,7 +465,7 @@ def editor_key(form: Form) -> Keyed:
 
 
 def _radius(form: Form, request: dict) -> Keyed:
-    identity, key = RadiusCache(str(form.root), PYTHON, native_python=PYTHON).identity_for(request)
+    identity, key = RadiusCache(str(form.root), COMPUTE, native_python=NATIVE).identity_for(request)
     return Keyed(identity, key)
 
 
@@ -476,13 +516,54 @@ KEYS: dict[str, Callable[[Form], Keyed]] = {
 }
 
 
+def runtime_path(kind: str) -> tuple:
+    """Where a kind's identity holds its runtime member."""
+    return {'v2': ('forward', 'runtime'), 'native': ('native_runtime',)}.get(kind, ('runtime',))
+
+
 def runtime_of(kind: str, identity: dict) -> dict:
     """The runtime member of a kind's identity."""
-    if kind == 'v2':
-        return identity['forward']['runtime']
-    if kind == 'native':
-        return identity['native_runtime']
-    return identity['runtime']
+    for name in runtime_path(kind):
+        identity = identity[name]
+    return identity
+
+
+def leaves(value: Any, path: tuple = ()) -> dict:
+    """``{path: value}`` of every member of ``value`` that is not an object (a list is one)."""
+    if isinstance(value, dict) and value:
+        return {found: leaf for name, member in value.items() for found, leaf in leaves(member, (*path, name)).items()}
+    return {path: value}
+
+
+def differences(first: dict, second: dict) -> set:
+    """The paths at which two identities differ."""
+    a, b = leaves(first), leaves(second)
+    return {path for path in a.keys() | b.keys() if path not in a or path not in b or a[path] != b[path]}
+
+
+def changed(kind: str, row: str) -> list[tuple]:
+    """The members a changing row may change in ``kind``'s identity: every difference is one of these or within
+    one. A module's or a resource's digest in ``code`` (in v2's, in its own or its ``forward``'s; the native key's
+    ``code_sha256``), the data package's digest in ``data`` (v2's ``forward``'s; the native key's digest of the bank's
+    run manifest), the distribution or the platform of the runtime member, the digest of the module that sets the
+    thread count."""
+    code = 'code_sha256' if kind == 'native' else 'code'
+    codes = [(code,), ('forward', 'code')] if kind == 'v2' else [(code,)]
+    if row == 'module':
+        return [(*where, MODULES[kind]) for where in codes]
+    if row == 'resource':
+        return [(*where, f'eeglayoutlab/resources/{RESOURCE}') for where in codes]
+    if row == 'threads':
+        return [(code, THREAD_SPOTS[kind][0])]
+    if row == 'data':
+        if kind == 'native':
+            return [('source_manifest_sha256',)]
+        package = {'personal': f'head-{PERSONAL}', 'head': f'head-{HEAD}', 'joint': f'head-{HEAD}'}.get(kind, 'base')
+        return [(*(('forward',) if kind == 'v2' else ()), 'data', package)]
+    if row in ('version', 'build'):
+        return [(*runtime_path(kind), 'distributions', 'numpy')]
+    assert row == 'platform', row
+    return [(*runtime_path(kind), 'platform')]
 
 
 # --- The rows --------------------------------------------------------------------------------------------------------
@@ -494,7 +575,7 @@ class Cell:
     factory: pytest.TempPathFactory
     request: pytest.FixtureRequest
     monkeypatch: pytest.MonkeyPatch
-    runtime: Runtime
+    runtime: Interpreters
 
     def key(self, form: Form) -> Keyed:
         return KEYS[self.kind](form)
@@ -557,7 +638,8 @@ def digest_file(path: Path) -> str:
 def row_unrelated(cell: Cell) -> tuple[Keyed, Keyed]:
     form = cell.build()
     first = cell.key(form)
-    cell.runtime.unrelated()
+    for environment in cell.runtime.each.values():
+        environment.unrelated()
     second = cell.key(form)
     # The member is the reading's, before and after.
     for keyed in (first, second):
@@ -627,12 +709,33 @@ def row_data(cell: Cell) -> tuple[Keyed, Keyed]:
     return _changed(cell, change)
 
 
+NEWER = ('2.3.1', RECORDS['numpy'][1])          # numpy's next version, the same build string
+REBUILT = (RECORDS['numpy'][0], 'py311h4379d9d_1')  # numpy's version, another build
+
+
 def row_version(cell: Cell) -> tuple[Keyed, Keyed]:
-    return _changed(cell, lambda form: cell.runtime.set('numpy', '2.3.1', RECORDS['numpy'][1]))
+    return _changed(cell, lambda form: cell.runtime.named(cell.kind).set('numpy', *NEWER))
 
 
 def row_build(cell: Cell) -> tuple[Keyed, Keyed]:
-    return _changed(cell, lambda form: cell.runtime.set('numpy', RECORDS['numpy'][0], 'py311h4379d9d_1'))
+    return _changed(cell, lambda form: cell.runtime.named(cell.kind).set('numpy', *REBUILT))
+
+
+def row_interpreter(cell: Cell) -> tuple[Keyed, Keyed]:
+    """numpy's version and then its build in the interpreter whose runtime the key does not name: the other's
+    reading changes, the key's runtime does not."""
+    form = cell.build()
+    first = cell.key(form)
+    other = cell.runtime.other(cell.kind)
+    python = COMPUTE if READS[cell.kind] == NATIVE else NATIVE
+    keys = []
+    for version, build in (NEWER, REBUILT):
+        other.set('numpy', version, build)
+        assert cell.runtime.read(python, True)['distributions']['numpy'] == f'{version} {build}'
+        keys.append(cell.key(form))
+        assert keys[-1].key == first.key and keys[-1].identity == first.identity
+    assert runtime_of(cell.kind, first.identity)['distributions']['numpy'] == ' '.join(RECORDS['numpy'])
+    return first, keys[-1]
 
 
 def row_threads(cell: Cell) -> tuple[Keyed, Keyed]:
@@ -648,16 +751,14 @@ def row_threads(cell: Cell) -> tuple[Keyed, Keyed]:
     spot = thread_spot(source, function, calls)
     planted.write_bytes(with_count(source, spot, spot.count + 1))
     assert thread_spot(planted.read_bytes(), function, calls).count == spot.count + 1
-    second = cell.key(form)
-    code = 'code_sha256' if cell.kind == 'native' else 'code'
-    module = THREAD_SPOTS[cell.kind][0]
-    assert first.identity[code][module] != second.identity[code][module]
-    return first, second
+    return first, cell.key(form)
 
 
 def row_platform(cell: Cell) -> tuple[Keyed, Keyed]:
+    """The machine, both interpreters' platform."""
     def change(form: Form) -> None:
-        cell.runtime.system, cell.runtime.machine = 'Darwin', 'arm64'
+        for environment in cell.runtime.each.values():
+            environment.system, environment.machine = 'Darwin', 'arm64'
     first, second = _changed(cell, change)
     assert (runtime_of(cell.kind, first.identity)['platform'], runtime_of(cell.kind, second.identity)['platform']) \
         == ('linux-64', 'osx-arm64')
@@ -665,8 +766,8 @@ def row_platform(cell: Cell) -> tuple[Keyed, Keyed]:
 
 
 ROWS = {'path': row_path, 'installed': row_installed, 'unrelated': row_unrelated, 'label': row_label,
-        'module': row_module, 'resource': row_resource, 'data': row_data, 'version': row_version,
-        'build': row_build, 'threads': row_threads, 'platform': row_platform}
+        'interpreter': row_interpreter, 'module': row_module, 'resource': row_resource, 'data': row_data,
+        'version': row_version, 'build': row_build, 'threads': row_threads, 'platform': row_platform}
 
 
 def _cells() -> list:
@@ -683,8 +784,14 @@ def test_the_key_matrix(kind, row, tmp_path, tmp_path_factory, request, monkeypa
     first, second = ROWS[row](Cell(kind, tmp_path, tmp_path_factory, request, monkeypatch, runtime))
     if row in EQUAL:
         assert second.key == first.key
+        assert second.identity == first.identity
     else:
         assert second.key != first.key
+        found = differences(first.identity, second.identity)
+        allowed = changed(kind, row)
+        assert found, 'the keys differ, the identities do not'
+        assert {path for path in found if not any(path[:len(member)] == member for member in allowed)} == set(), \
+            (sorted(found), allowed)
 
 
 @pytest.mark.parametrize('kind', KINDS)

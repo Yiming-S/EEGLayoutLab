@@ -376,7 +376,7 @@ eeglayoutlab channels ./train-summaries \
 
 1. **新建项目**：填项目标题和负责人（纯本地保存在 `<工作区>/projects/<uuid>/`，不用设密码或密钥）。
 2. **存进快照**：在布局页、电极编辑页或信号仿真页点击保存到项目，写上实验笔记并锁定对比设置。项目会单独拷贝一份带校验的 JSON，日后清理任务队列也不受影响。
-3. **打包发给别人**：点**下载项目交付包**，生成一个自包含的 `.json` 文件（`eeg-research-delivery/1`），里面装着全部快照、SHA-256 校验值、摘要报告和版本信息。
+3. **打包发给别人**：点**下载项目交付包**，生成一个自包含的 `.json` 文件（`eeg-research-delivery/2`；0.x 导出的 `/1` 交付包也能打开），里面装着全部快照、SHA-256 校验值、摘要报告和版本信息。
 4. **对方零安装就能看（`/deliveries`）**：把该 `.json` 发给同学、导师或审稿人，对方直接打开 `eeglayout.org/deliveries`（或自己电脑上的 `/deliveries`）选这个文件，就能在浏览器里旋转三维头模、看得分和回放波形。
 
 *（迁移旧版 Node 服务的数据？停服后运行 `eeglayoutlab workspace import-legacy ~/eeglayoutlab-workspace --dry-run` 预览，确认无误后去掉 `--dry-run`。不在 checkout 中运行时，请用 `--queue-directory DIR` 指定 Node 服务的队列目录，除非旧版安装把它留在了环境里。）*
@@ -441,7 +441,7 @@ eeglayoutlab evaluate --design /tmp/k8/design.json --radius 6 --seed 42 --robust
 ## 12. 常见问题解答（FAQ）
 
 - **为什么 Mac 和 Linux 算出的分数几乎一样，但缓存键（`job.key`）不同？**
-  缓存键把系统、架构、Python、NumPy、SciPy 和核心库版本都算进了哈希，防止不同运行环境的缓存混用。跨机对比直接看数值即可（macOS arm64 与 Linux x86_64 最大浮点差约 `4e-14`）。
+  缓存键记录了平台（`osx-arm64`、`linux-64`）以及各数值库（Python、NumPy、SciPy、`numba`、`cortech`、BLAS 等）的版本与构建号，防止不同运行环境的缓存混用。跨机对比直接看数值即可（macOS arm64 与 Linux x86_64 最大浮点差约 `4e-14`）。
 - **为什么拖动参考线 `τ` 不会触发新计算？**
   `τ`（URL 中保留为 `?ar=...`）只是套在已有分数上的对照线，切换 `35%`、`60%`、`85%` 是即时的。
 - **为什么空间相关噪声或数据先验下搜索出的布局没有「进入信号仿真」按钮？**

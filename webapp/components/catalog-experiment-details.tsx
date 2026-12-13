@@ -41,7 +41,7 @@ export function CatalogExperimentDetails({ entry, parents, ar, returnHref }: { e
     <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
       <div><dt className="inline text-muted-foreground">{tx('保存时间')}：</dt><dd className="inline">{entry.finished_at ? date(entry.finished_at, true) : tx('未记录')}</dd></div>
       <div><dt className="inline text-muted-foreground">{tx('电极数 / 区域数')}：</dt><dd className="inline">{entry.electrode_count ?? '—'} / {entry.region_count ?? '—'}</dd></div>
-      <div><dt className="inline text-muted-foreground">{tx('评价协议')}：</dt><dd className="inline font-mono">{entry.kind === 'editor' ? entry.editor.protocol : entry.receipt.catalog?.protocol ?? (entry.request.mode ? 'source-reception/2' : 'source-reception/1')}</dd></div>
+      <div><dt className="inline text-muted-foreground">{tx('评价协议')}：</dt><dd className="inline font-mono">{entry.kind === 'editor' ? entry.editor.protocol : entry.receipt.catalog?.protocol ?? (entry.request.mode ? 'source-reception-v2/2' : 'source-reception-v1/2')}</dd></div>
     </dl>
     <div className="flex flex-wrap gap-3">
       {href && <a className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" href={href}>{tx(entry.kind === 'editor' ? '载入此编辑记录' : '打开信号实验')}</a>}

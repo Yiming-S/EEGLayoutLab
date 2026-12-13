@@ -798,7 +798,9 @@ class StudyStore:
             if not control:
                 await self._before_write()
             record = await asyncio.to_thread(self.load_sync, id)
-            record['schema'] = STUDY_SCHEMA  # a study of 0.x is saved in the version written now; the change may not
+            # A study of 0.x is saved in the version written now, set before the change so that what the change
+            # writes is checked against that version.
+            record['schema'] = STUDY_SCHEMA
             await resolve(change(record))
             record['revision'] = record['revision'] + 1
             record['updated_at'] = self.now()

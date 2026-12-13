@@ -960,44 +960,6 @@ disposition = "N"
 [sites."check-i18n.mjs::recommendation renders recorded counts, held-out scores, and saved layout actions in both languages"]
 disposition = "N"
 
-# --- check-key-parity.mjs ---------------------------------------------------------------------------------------------
-
-[sites."check-key-parity.mjs::a lookup that misses on both hosts compares no key"]
-disposition = "N"
-note = "the comparisons of check-key-parity-live.mjs (helpers/key-parity.mjs), tier C of section 4; added in the slice 10 review"
-
-[sites."check-key-parity.mjs::two hosts agree only in status, hit, key and request, or in the message of a refusal"]
-disposition = "N"
-
-[sites."check-key-parity.mjs::a stored record of the current identity must hit with its own key and request"]
-disposition = "N"
-
-[sites."check-key-parity.mjs::both libraries must hold the same rows with the same members"]
-disposition = "N"
-
-[sites."check-key-parity.mjs::stored requests are read from the completed records of the root"]
-disposition = "N"
-
-[sites."check-key-parity.mjs::a layout of 8 to 63 electrodes is checked on Python alone and kept out of the fixed lookups"]
-disposition = "N"
-note = "the K2 departures of check-key-parity-live.mjs (plan 0005, slice 7 review; slice 8: a signal-reception v2 request on a K layout)"
-
-[sites."check-key-parity.mjs::a layout or request at a wider minimum spacing is checked on Python alone (plan 0005 slice 9)"]
-disposition = "N"
-note = "interface (plan 0005, slice 9): the K8 departures of check-key-parity-live.mjs"
-
-[sites."check-key-parity.mjs::a design evaluation on a personal head is checked on Python alone (plan 0005 slice 14)"]
-disposition = "N"
-note = "interface (plan 0005, slice 14): the K2 departure of check-key-parity-live.mjs (a design evaluation on a personal head)"
-
-[sites."check-key-parity.mjs::a radius search on another head is checked on Python alone, and so are its library rows (plan 0005 slice 15)"]
-disposition = "N"
-note = "interface (plan 0005, slice 15): the K2 departure of check-key-parity-live.mjs (a radius search with head_id, and the rows of such searches)"
-
-[sites."check-key-parity.mjs::a key whose identity departs in batch 3 is checked on what still holds and reported as a batch-3 identity departure"]
-disposition = "N"
-note = "batch 3, decision 5: the live check's side of key_parity_support.NODE_DEPARTURES (the Python suites compare under node_identity_rules)"
-
 # --- check-lab-workflow.mjs -------------------------------------------------------------------------------------------
 
 [sites."check-lab-workflow.mjs::AR query parsing is bounded, includes equality, and does not turn missing metrics into zero"]
@@ -2437,11 +2399,6 @@ note = "retargeted in slice 4; slice 10 removed its default address. It computes
 kind = "live"
 slice = 7
 note = "retargeted in slice 7; slice 10 removed its default address (Python service, or the legacy Node host at EEG_TEST_URL alone, with its visitor cookie). It computes a v1 reception of the first completed two-region AL,AR 35 mm cache row the library lists, whose code identity need not be current (a stale row is received with compatible false, as in Node), checks /api/community/records and the saved download, and writes its report under EEG_REPOSITORY_ROOT/webapp/outputs, so run it on a copy of the installation. Passes against serve. Plan 0005 slice 8: the v1 layout is a 64-electrode one (no electrode_count), and on the Python service a K stage runs the reception page's v2 request on the first listed radius layout of 8 to 63 electrodes (K received candidate channels, 64 reconstructed and standard64 ones, protocol K and K-1, lookup hit, records list, saved download)"
-
-[scripts."check-key-parity-live.mjs"]
-kind = "live"
-slice = 10
-note = "new in slice 10, exit criterion 1 live (tier C). Lookups only, never a job: the Python service (EEG_SERVICE_RUNTIME or EEG_SERVICE_TOKEN, serve --cache-only) and the legacy Node host (--node or EEG_NODE_URL; EEG_REPOSITORY_ROOT=R, a temporary EEG_QUEUE_DIRECTORY, EEG_MAINTENANCE=1) on the same root (--root, EEG_REPOSITORY_ROOT or the runtime's), both cache-only. The libraries must hold the same rows with the same members (Node's visibility aside). 18 fixed lookups, the stored request of every completed record of the root's design, editor and reception trees, and every compatible radius cache row are looked up on both hosts; a stored record must hit with its own key and request, a cache row with its id. A key counts as compared only when both hosts hit with the same key; a miss on both is reported as not compared, and a run with a kind of key never compared fails unless --allow-incomplete. Its comparisons are in helpers/key-parity.mjs, tested offline by check-key-parity.mjs. Passes on a copy of the installation once each kind is stored (21 keys compared over the 5 kinds, 0 mismatches). Plan 0005 (K2, slice 7 review): a lookup that names a layout of 8 to 63 electrodes (a coordinate evaluation of 8 to 63 points, an editor request whose parent has 8 to 63 electrodes or that carries 8 to 63 slots) must be refused by Node and is checked on Python alone (python_only); the rows of K design evaluations are Python's alone; the fixed lookups take 64-electrode layouts and the first 64-electrode editor parent; slice 8: a signal-reception v2 request on such a layout is a departure too; v1 on one is no departure (both hosts form the same context for a K search, whose worker then fails, and refuse a K evaluation with V1_LAYOUT)"
 
 [scripts."check-head-viewer.mjs"]
 kind = "browser"

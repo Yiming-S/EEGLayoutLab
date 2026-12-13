@@ -3,8 +3,9 @@ webapp/contracts/source-reception.mjs).
 
 The body of ``POST /api/source-reception/jobs`` and ``/lookup``, the request of a community task of kind
 ``source-reception``, and the ``request`` of every reception result. One format in two versions, told apart as Node
-tells them: a request without ``mode`` is a v1 request (``source-reception/1``), whose sources lie near the anchor of
-one of six regions; a request with ``mode`` is a v2 request (``source-reception/2``): one frozen generation source
+tells them: a request without ``mode`` is a v1 request (its result ``source-reception-v1/2``, 0.x's
+``source-reception/1``), whose sources lie near the anchor of one of six regions; a request with ``mode`` is a v2
+request (its result ``source-reception-v2/2``, 0.x's ``source-reception/2``): one frozen generation source
 (``single_source``), six generation sources within one region (``multi_source``) or one fixed source in each of one
 to six regions (``cross_region``), optionally with the atlas definition ``dk40-six-roi-v1``.
 

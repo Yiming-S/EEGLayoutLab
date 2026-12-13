@@ -59,20 +59,39 @@ The first phase 2 exit criterion is that, on the same installation, Python reque
 
 Node's identities have no `runtime` member on macOS and carry the interpreter fingerprint elsewhere, so a Linux
 run (CI) covers that branch of the comparison. Since optimization batch 3 Python's identities carry the
-fingerprint on every platform, and Python departs from the frozen Node host in four identity rules
-(`key_parity_support.NODE_DEPARTURES`: `runtime-on-macos`, `radius-code-closure`, `design-worker-code` and
-`editor-parent-digest`) and, since phase 4, in where a worker is (`workers-as-modules`: a module of
-`eeglayoutlab.workers` started with `python -m`, where Node starts and hashes `R/scripts/<name>.py`) and in how an
-identity names its code (`code-as-closure`: one member `code`, `{module name: sha256}` over the import closure of the
-worker that computes, where Node's identities hold code files from hand-kept lists among their rows). The service
-keeps none of Node's lists: they are the `NODE_*` constants of `key_parity_support.py`, with the frozen lists of the
-fixtures recorded before batch 3 (`RECORDED_*`). Every test that compares with Node runs under Node's rules:
-`tests/conftest.py` gives the tests named in `NODE_COMPARISONS` the `node_identity_rules` fixture
-(`key_parity_support.frozen_node_rules`, which rebinds `runtime_identity`, `code_identity`, `radius_identity` and
-`parent_layout_digest` to Node's, `node_runtime_identity`, `node_code_identity` and `node_radius_identity` among
-them, puts `NodeCodeRules` in place of `jobs.identity.CODE_RULES`, so that Node's files sit among the rows and no
-identity has a `code` member, and rebinds the workers' files and a bundle's entry points to the host's scripts,
-`NODE_WORKERS`; `jobs.launch` then starts those files as scripts), except the Python-only tests of `PYTHON_RULES`;
+fingerprint on every platform, and Python departs from the frozen Node host in ten identity rules
+(`key_parity_support.NODE_DEPARTURES`): the four of batch 3 (`runtime-on-macos`, `radius-code-closure`,
+`design-worker-code` and `editor-parent-digest`) and six of phase 4. They are:
+
+- where a worker is (`workers-as-modules`: a module of `eeglayoutlab.workers` started with `python -m`, where Node
+  starts and hashes `R/scripts/<name>.py`);
+- how an identity names its code (`code-as-closure`: one member `code`, `{module name: sha256}` over the import
+  closure of the worker that computes, where Node's identities hold code files from hand-kept lists among their rows);
+- its data (`data-as-packages`: one member `data`, `{package name: content_sha256}`, where Node hashes each data file
+  as a row);
+- its runtime (`runtime-by-distribution`: one member `runtime`, `{platform, distributions}`, and no absolute path,
+  where Node holds the interpreter string, a managed runtime's rows and a fingerprint);
+- where records are (`records-in-the-data-directory`: `<data dir>/results/<kind>/<key>/`, one record naming another
+  by `{kind, key, sha256}`, where Node keeps `R/results/v2/<kind>_jobs` and names records by path);
+- the identities of 1.0 (`identities-at-1.0`, slice 14: the version in the member `schema`, at 1.0's version, and
+  none of the members the rules above emptied, where Node's identities keep `NODE_IDENTITY_VERSIONS`, a member
+  `version` for the radius search and signal simulation, `digests`, and the runtime inspector's digest in v2).
+
+The service keeps none of Node's lists, versions or shapes: they are the `NODE_*` constants and functions of
+`key_parity_support.py`, with the frozen lists of the fixtures recorded before batch 3 (`RECORDED_*`). Every test
+that compares with Node runs under Node's rules: `tests/conftest.py` gives the tests named in `NODE_COMPARISONS` the
+`node_identity_rules` fixture (`key_parity_support.frozen_node_rules`, which rebinds `runtime_identity`,
+`code_identity`, `radius_identity` and `parent_layout_digest` to Node's, `node_runtime_identity`,
+`node_code_identity` and `node_radius_identity` among them, puts `NodeCodeRules` in place of
+`jobs.identity.CODE_RULES`, so that Node's files sit among the rows and no identity has a `code` member, puts Node's
+rules of data, runtime and places in place of `DATA_RULES`, `RUNTIME_RULES` and the `LAYOUT` of `jobs.records` and
+`adapters.resources`, puts back Node's identity versions and its shape of the reception identities
+(`node_v1_identity`, `node_v2_identity`), and rebinds the workers' files and a bundle's entry points to the host's
+scripts, `NODE_WORKERS`; `jobs.launch` then starts those files as scripts), except the Python-only tests of
+`PYTHON_RULES`. The formats that 1.0 moved to their next version (slice 14) are no identity rule and so no departure:
+inside `frozen_node_rules` the service writes and reads 0.x's version of each, as the host did (`versions_of_0x`,
+over the list `NODE_FORMAT_VERSIONS`), and a test that keeps a file of 0.x enters `versions_of_0x` alone. Since
+slice 14 the comparisons of a study's and an annotation's files with the host's are in `NODE_COMPARISONS` too.
 `under_node_rules` wraps a single call, and `node_rules_in_force()` tells a support module which tree to build: under
 the service's rules a synthetic root gets the manifest and a stand-in for every module of every closure
 (`worker_files.code_tree`). Python's own rules are pinned by
@@ -80,6 +99,16 @@ the service's rules a synthetic root gets the manifest and a stand-in for every 
 `test_code_identity_covers_the_radius_worker_modules_only` (`test_key_parity.py`),
 `test_cache_keys_carry_the_interpreter_identity_on_every_platform` (`test_fingerprint.py`) and the editor tests
 below; `test_the_node_comparison_lists_name_existing_tests` fails when a listed test is renamed.
+
+The keys of 1.0 have a test of their own, `test_key_matrix.py` (design 0003, section 7; phase 4, slice 14). For nine
+kinds (the design, the editor, the personal head, the radius, head and joint searches, signal simulation v1 and v2,
+and the native forward cache) it forms two identities under the service's rules while one thing varies and compares
+them whole: equal for the installation path, a checkout against the installed form, an unrelated distribution and a
+data package's version label; different only in the member that names the change for one byte of a closure module,
+of a declared resource or of a data package's file, a numerical distribution's version or build, the thread count
+(another count in the worker's code) and the platform. Five cells of v1, which has no runtime member and declares no
+resource, are skipped with their reason. `test_the_label_names_the_count` holds each identity's `threads` equal to the
+count its worker's code sets.
 
 Without Node or Pydantic the parity tests skip, so the native runtime suite runs unchanged; with
 `EEG_REQUIRE_SCHEMA_PARITY=1`, as in CI, they must run. The other modules (`test_runtime_config.py`,
@@ -114,18 +143,10 @@ In `test_key_parity.py` they are:
 The library modules add theirs (next section). All of them read the root only; Node runs with a scratch queue
 directory that is never created. The stored-record check needs neither Node nor Pydantic.
 
-The live comparison (tier C) is `webapp/scripts/check-key-parity-live.mjs`: with the Python service and a legacy
-Node host serving one root, both cache-only, it compares the libraries, 18 fixed lookups (`hit`, `job.key`,
-`job.request`) and the lookup of every compatible cache row, and never submits a job (CONTRIBUTING, "Live and
-browser scripts"). A lookup that names a layout of 8 to 63 electrodes (plan 0005, K2: a coordinate evaluation of 8 to
-63 points, an editor request whose parent has 8 to 63 electrodes or that carries 8 to 63 slots) must be refused by
-Node and is checked on Python alone, the rows of K design evaluations are Python's only, and the fixed lookups take
-64-electrode layouts (`helpers/key-parity.mjs`, tested offline by `check-key-parity.mjs`). Since optimization batch
-3 the radius, coordinate-evaluation, editor and reception v2 keys depart from Node's on purpose
-(`IDENTITY_DEPARTURES`): a lookup whose answers differ only as the departures make them (one host hits, or they hit
-under different keys), and a library row of those kinds whose `compatible` alone differs, is reported as a
-"batch-3 identity departure", not a mismatch, and such a kind counts as checked when Python hits a stored record
-of it by its own key (`keys_departed`).
+The live comparison with a legacy Node host (tier C, `webapp/scripts/check-key-parity-live.mjs` and its offline
+test `check-key-parity.mjs`) was retired in phase 4, slice 14: every key of 1.0 departs from the host's, so
+there is nothing left to compare live. Its rule for the layouts Node does not take is kept here as
+`library_support.spacing_row` and `k_row`.
 
 ## Service host
 
@@ -186,7 +207,8 @@ with one thread-pool worker and a queue directory that is only resolved, never c
   `validateWorkerResult` message by message), `code_identity` (since phase 4, slice 5 the radius worker's import
   closure by module name, raw reads that follow links: B8; a root without a manifest is refused; Node's script,
   configuration, pointers and every top-level `src/compact_eeg/*.py` is `key_parity_support.node_code_identity`),
-  `radius_identity` (its `inputs` member, the atlas with a data prior) and `RadiusCache.read_cache`; its run path is
+  `radius_identity` (`{schema: 'local-radius-queue/2', code, data, threads, runtime?}` since slice 14, with no
+  `inputs`: the atlas of a data prior is a resource in `code`) and `RadiusCache.read_cache`; its run path is
   in the next section.
 - `test_key_parity.py`: the radius identity. `parity/library.mjs` in its `identities` mode builds a fresh
   `LocalComputeQueue` per case and records `identityFor`. The `radius-*` roots of `key_parity_support.py` (managed
@@ -579,7 +601,8 @@ their case roots and scratch directories.
 ## Signal reception
 
 Slice 7 adds the signal simulation, v1 and v2: its request format (`schemas.source_reception`), the runtime digest
-of v2's identity (`jobs.runtime_digest`, B15), the run path (`jobs.reception.ReceptionJobs`), its adapter
+of v2's identity (`jobs.runtime_digest`, B15; since phase 4, slice 14 only the Node host's identity holds it, and the
+service's rules run no inspector), the run path (`jobs.reception.ReceptionJobs`), its adapter
 (`jobs.kinds.source_reception_adapter`), its routes and the workspace's signal records (`/api/community/records`).
 As in slices 4 to 6, everything that computes or writes runs on synthetic roots in `tmp_path`, and the Node
 references write only under their case roots and scratch directories.
@@ -937,10 +960,11 @@ refuses as an unknown field. The parity tests list the accepted `head-id-*` corp
 - `test_head_search_identity.py`: a snapshot (since optimization batch 3 a comparison under the frozen Node rules, on
   roots without the batch-3 worker code), taken before the slice changed `jobs/identity.py` and `jobs/radius.py`,
   of the `Rad` identities and keys of eight Ernie requests and the design identities and keys of an Ernie, an R-head,
-  a personal-head and a scenario request (also under the managed runtime); an R head's identity rows (its six package
-  files and its table's manifest, index and rows; since phase 4, slice 5 `code` is the radius code joined with the
-  head worker's import closure by module name, `inputs` the search configuration and the two pointers, and
-  the interpreter's fingerprint on every platform), a personal head's `workspace:` rows with the same `code`, no
+  a personal-head and a scenario request (also under the managed runtime); an R head's identity (since slice 14
+  `{schema, code, data, threads, head, runtime}`: `code` the radius code joined with the head worker's import closure
+  by module name and their declared resources, `data` the base package and the head's package by content, its six
+  package files and its table's manifest, index and rows, `head` only `{schema: 'head-radius-search/1'}`, and the
+  interpreter's runtime on every platform), a personal head's package `head-personal-<id>` with the same `code`, no
   absolute path; one byte of a module or of an input is another key, a missing module fails as a missing input; the
   refusals (an unknown head, a personal head not ready or of no workspace, a
   manifest of another table, no native interpreter, a data prior, a removed table); the science names its worker
@@ -1166,7 +1190,7 @@ layout the search already built.
 The webapp checks are `check-local-compute.mjs` (the submission's last member, the per-viewer limit in this browser,
 a cut result never presented as saved), `check-sweeps.mjs` (the sweep's limit, marked runs without links, both
 languages), `check-design-state.mjs` (a cut search links no library page, editor or signal simulation),
-`check-personal-heads.mjs` (the `source_solves` step) and `check-key-parity.mjs` (the batch-3 identity departures).
+and `check-personal-heads.mjs` (the `source_solves` step).
 
 ## Recordings of the Node host
 

@@ -28,6 +28,6 @@ On Apple Silicon macOS, `base` alone suffices via SimNIBS; Linux x86_64 also nee
 
 ## Comparing runs
 
-Compare numerical scores across machines (all 39 checked within `1e-6`), not raw cache keys (which include the Python path). For Example 3, install all 11 head packages via the [SoftwareX reproduction guide](../docs/reproduce-softwarex.md).
+Compare numerical scores across machines (all 39 checked within `1e-6`), not raw cache keys (which name the platform and the versions and builds of the numerical libraries). For Example 3, install all 11 head packages via the [SoftwareX reproduction guide](../docs/reproduce-softwarex.md).
 
 Run `.venv/bin/eeglayoutlab examples run --update-expected` in a source checkout only after an intentional model/method change.

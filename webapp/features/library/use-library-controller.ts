@@ -142,7 +142,7 @@ export function useLibraryController() {
   const score = (entry: CatalogEntry) => 'summary' in entry ? entry.summary.metrics?.field_relative : entry.kind === 'editor' ? entry.editor.metrics.field_relative
     : entry.receipt.catalog?.conditions?.find(condition => condition.condition === 'mixed')?.field_retention;
   const protocol = (entry: CatalogEntry) => 'summary' in entry ? tx(protocolName(entry.summary.dataset_id)) : entry.kind === 'editor' ? entry.editor.protocol
-    : `${entry.receipt.catalog?.protocol ?? (entry.request.mode ? 'source-reception/2' : 'source-reception/1')}${entry.request.region_definition === 'dk40-six-roi-v1' ? ' · DK40' : ' · ' + tx('历史信号协议')}`;
+    : `${entry.receipt.catalog?.protocol ?? (entry.request.mode ? 'source-reception-v2/2' : 'source-reception-v1/2')}${entry.request.region_definition === 'dk40-six-roi-v1' ? ' · DK40' : ' · ' + tx('历史信号协议')}`;
   const electrodeCounts = [...new Set(catalog.flatMap(entry => entry.electrode_count === null ? [] : [entry.electrode_count]))].sort((a, b) => a - b);
   const locations = [...new Set(catalog.flatMap(entry => entry.locations))];
   const regionCounts = [...new Set(catalog.flatMap(entry => entry.region_count === null ? [] : [entry.region_count]))].sort((a, b) => a - b);

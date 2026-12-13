@@ -367,7 +367,7 @@ Group layouts, edits, signal runs, and notes into one portable folder under **Wo
 
 1. **Create a project**: Enter a title and owner (saved in `<workspace>/projects/<uuid>/`; no passwords or keys).
 2. **Attach snapshots**: Save layouts, edits, signal runs, notes, and comparison settings; snapshots copy and checksum the JSON so they survive cache cleanup.
-3. **Export a Project Delivery Package**: Click **Download project delivery package** to save one `.json` bundle (`eeg-research-delivery/1`) with all snapshots, SHA-256 checksums, report, and provenance.
+3. **Export a Project Delivery Package**: Click **Download project delivery package** to save one `.json` bundle (`eeg-research-delivery/2`; the reader also opens the `/1` packages of 0.x) with all snapshots, SHA-256 checksums, report, and provenance.
 4. **Open offline anywhere (`/deliveries`)**: Send the `.json` file to a teacher, teammate, or reviewer—they can open it at `eeglayout.org/deliveries` (or their local `/deliveries`) to inspect 3D heads, scores, and waveforms with zero setup.
 
 *(Migrating from a legacy Node server? Stop it and run `eeglayoutlab workspace import-legacy ~/eeglayoutlab-workspace --dry-run`, then repeat without `--dry-run`. Outside a checkout, name the Node host's queue directory with `--queue-directory DIR` unless an older installation left it in the environment.)*
@@ -432,7 +432,7 @@ eeglayoutlab evaluate --design /tmp/k8/design.json --radius 6 --seed 42 --robust
 ## 12. Frequently asked questions (FAQ)
 
 - **Why do request keys (`job.key`) differ between Mac and Linux when scores match?**
-  Cache keys hash the interpreter fingerprint (OS, arch, Python, NumPy, SciPy) and numerical packages (`cortech`, `numba`) so caches from different runtimes never mix. Compare numerical scores across machines (macOS arm64 and Linux x86_64 agree to ~`1e-14`), not raw cache keys.
+  Cache keys name the platform (`osx-arm64`, `linux-64`) and the version and build of each numerical library (Python, NumPy, SciPy, `numba`, `cortech`, the BLAS and others) so caches from different runtimes never mix. Compare numerical scores across machines (macOS arm64 and Linux x86_64 agree to ~`1e-14`), not raw cache keys.
 - **Why does moving the reference line `τ` not start a calculation?**
   `τ` (`?ar=...`) is just a visual threshold applied to already-computed retention scores, so switching between `35%`, `60%`, and `85%` is instant.
 - **Why is "Simulate Signals" hidden on a layout searched under spatially correlated noise?**

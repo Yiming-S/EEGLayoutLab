@@ -351,7 +351,7 @@ def test_the_library_lists_a_head_search_it_cannot_identify_as_not_compatible(tm
         'own': f'2区 · AL + AR · 半径≤35 mm · 头模：{PERSONAL}'}
     assert [head_label(value) for value in ('ixi002', PERSONAL, '', None, 2)] == [
         '头模：ixi002', f'头模：{PERSONAL}', '', '', '']
-    # The installation checks treat a head search as a Python-only row (helpers/key-parity.mjs spacingRow).
+    # A head search is a Python-only row (spacing_row; the retired live comparison's spacingRow).
     assert [spacing_row(rows[key]) for key in keys.values()] == [False, True, True]
     # The personal head deleted: listed, not compatible, no new warning; the others unchanged.
     shutil.rmtree(workspace / 'heads' / PERSONAL)

@@ -63,10 +63,16 @@ Optimization batch 3 also departs from Node in four cache identity rules, not in
 (`NODE_DEPARTURES` in `tests/service/key_parity_support.py`): the interpreter fingerprint enters keys on macOS too,
 the radius code identity hashes what the radius worker imports rather than every top-level `src/compact_eeg/*.py`,
 the design identity also hashes the six core modules its worker imports, and the electrode editor's `parent_digest`
-is the digest of the parent's layout rather than of the whole record. Phase 4 adds two: the workers are modules
-(`workers-as-modules`), and an identity names its code in one member, the import closure of its worker by module
-name (`code-as-closure`). The tests that compare with Node run under Node's rules (the `node_identity_rules`
-fixture, listed in `NODE_COMPARISONS` in `tests/conftest.py`); Python-only tests pin the new rules, and
+is the digest of the parent's layout rather than of the whole record. Phase 4 adds six: the workers are modules
+(`workers-as-modules`); an identity names its code in one member, the import closure of its worker by module name
+(`code-as-closure`), its data by package content (`data-as-packages`) and its runtime by platform and distribution,
+with no absolute path (`runtime-by-distribution`); records are in the data directory and name one another by kind
+and key (`records-in-the-data-directory`); and every identity names its version in `schema`, at 1.0's version,
+without the members the other rules emptied (`identities-at-1.0`). The tests that compare with Node run under Node's
+rules (the `node_identity_rules` fixture, listed in `NODE_COMPARISONS` in `tests/conftest.py`), which also put back
+0.x's versions of the result and record formats that 1.0 moved to their next version (`versions_of_0x`,
+`NODE_FORMAT_VERSIONS`); that move is no departure, since 1.0 reads both versions. Python-only tests pin the new
+rules, `tests/service/test_key_matrix.py` checks what changes a key of 1.0 and what does not, and
 `tests/test_worker_closure.py` keeps the manifest of the closures equal to the workers' imports.
 
 ## Running

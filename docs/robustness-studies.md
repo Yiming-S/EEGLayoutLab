@@ -1,6 +1,6 @@
 # Repeated evaluation studies
 
-The `/robustness` workspace runs explicit batches of coordinate evaluations (`eeg-robustness-study/1`), keeping each case's original `design-evaluation/1` request and cache key.
+The `/robustness` workspace runs explicit batches of coordinate evaluations (`eeg-robustness-study/2`; studies of 0.x, `/1`, open too, and are saved as `/2` when changed), keeping each case's original coordinate-evaluation request and cache key.
 
 Start from **Coordinates → Create a robustness study with these coordinates**, import an 8–64 electrode coordinate file, or pick a saved layout on `/robustness`. Set a title, protocol, and 1–12 cases, save the draft, and click **Start**.
 
@@ -32,7 +32,7 @@ Viewing, refreshing, or exporting a study never submits work. After a service re
 
 **Cancel** stops pending cases and cancels the active case while keeping finished snapshots. Changes in scientific identity require a new study. In `heads` studies, each case records its own `identity_sha256` and the study hashes the ordered list; `noise_seeds` and `grid_displacements` share one identity.
 
-Studies live in `<workspace>/studies/`. Exporting produces `eeg-robustness-study-export/1`, bundling every case state, summary, and verified `cache_json` string (checkable against `source_sha256`).
+Studies live in `<workspace>/studies/`. Exporting produces `eeg-robustness-study-export/2`, bundling every case state, summary, and verified `cache_json` string (checkable against `source_sha256`).
 
 ## Service interface
 

@@ -1039,6 +1039,30 @@ Checks:
 - **Identities.** The 17 formed identities are equal across the three forms. They and the 69 identities of the suite's results, in both forms, follow the rule (`--rule slice14`). The members that left: 15 and 51 empty `digests`, 2 `numerical_runtime_sha256` and the inspector's 4 modules. The digests that moved are those of the three closure modules this step edited.
 - **Writes.** Nothing was written under a root or the package, and the machine's data directory holds only its `head-build.lock`.
 
+**Step 2, as done.** Asked before the step (about twenty formats, their readers in the service and in the web app), the maintainer chose to follow 0003 in full (2026-12-13).
+
+- *What moved.* The formats that hold an identity, its digest, a key or a record id moved to their next version. Writers write it; readers in the service, the command line and the web app read both, so the files of 0.x stay readable.
+  - Results: the coordinate evaluation `design-evaluation/2`, the editor `electrode-editor/2`, and reception, whose two kinds shared one name and now each have one: `source-reception-v1/2` and `source-reception-v2/2`.
+  - Records and exports: the reproducibility bundle, the annotation, the queue, the record label, the radius sweep, the project and its snapshot, the delivery, the robustness study and its export, the command line's run and study records, all to `/2`.
+  - The web app's own exports: the Pareto report, the sweep export and the showcase's display copy, to `/2`.
+  - The library index, a cache, to `/4`; an index of `/3` is rebuilt.
+- *What stayed.* The editor parent's digest; the formats a user writes (a design submission, a coordinate source, a prior, a channel subset and the like); configuration, diagnostics and data-package formats; and answers of the service that are not stored.
+- *A coordinate evaluation's code.* Its `provenance.code_sha256` is the digest of its worker's whole code identity (`code_identity.digest`). A personal head names its own worker. In the web app, a record of 0.x beside one of 1.0 shows that their code differs.
+- *0.x files changed under 1.0* (a project, a study, a sweep, a label, the queue) are saved in 1.0's version. The version is set before the change, so no version that was never released can be written.
+- *The frozen Node rules* write 0.x's versions (`key_parity_support.versions_of_0x`, `NODE_FORMAT_VERSIONS`). The comparisons of a study's and of an annotation's files with the host's run under those rules too (`tests/conftest.py`), as slice 11's did. The delivery fixtures stay deliveries of 0.x, built under those versions.
+- *Each moved format has a test:* it reads 0.x's version and 1.0's, writes 1.0's, and refuses any other.
+
+Checks:
+- **Gate.** The gate passed on steps 2 and 3 together (409 s, 52,278 tests). The first run failed one test, which found that the new check of the delivery reader was not mapped in `tests/service/node_tests.toml`; it is now.
+- **The web app.** The type check and lint pass, and the 37 changed check scripts pass (414 checks). The live and browser checks were changed but not run.
+- **The request suite in the three forms.** In each form, 118 of 118 cases, 4 of 4 examples and the prior fit are the baseline's numbers bit for bit.
+- **Whole outputs.** The whole outputs of the three forms are equal to one another. They differ from step 1's only in the version strings:
+  - the command line's run (69 lines) and study (1);
+  - the coordinate evaluation (49) and the editor (20);
+  - reception v2 (88) and v1 (1).
+- **Identities.** The 17 formed identities and the 69 of the results are equal to step 1's but for the digests of the closure modules this step edited (`--ignore-code`), and equal across the three forms.
+- **Writes.** Nothing was written under a root or the package.
+
 **Step 3, as done** (before step 2, which was waiting on the maintainer's answer; written against step 1's code).
 
 - *The matrix.* `tests/service/test_key_matrix.py` holds 99 cells (9 kinds × 11 rows), one test that the label `threads` names the count, and one test that the table is whole. The kinds are the design, the editor, the personal head, the three radius searches, reception v1 and v2, and the native forward cache.
@@ -1052,6 +1076,42 @@ Checks:
 - *Seen to fail.* Every changing row was broken once on purpose (a digest held fixed, a member not passed on), and its cells failed.
 
 Checks: the module, 104 passed and 5 skipped in 7 s.
+
+**Step 4, as done.** The documents, one independent review of the slice's code (`d820728..9ac5314`), and the fixes.
+
+- *The documents.* These now describe the identities and formats of 1.0:
+  - the command line, the architecture (an "Identities" bullet), the robustness studies, the method details;
+  - the user manual and the installation guide in both languages, and the showcase;
+  - `contracts/api-formats.md` and `contracts/project-formats.md`;
+  - the release notes, `CONTRIBUTING.md`, `scripts/README.md`, the packaging README and the examples' README (a resource, copied again);
+  - the two test READMEs (the departures from the host, `versions_of_0x`, the key matrix).
+
+  0003 section 7 now says that this slice carried it out. Two texts outside every closure say the new names: the doctor's line on signal simulation v2, and the docstring of `schemas/source_reception.py`.
+- *The live key comparison with a Node host is retired,* as slice 1's note foresaw: `webapp/scripts/check-key-parity.mjs`, `check-key-parity-live.mjs` and `helpers/key-parity.mjs`, and their entries in `tests/service/node_tests.toml`. Every key of 1.0 departs from the host's. Its rule for the layouts Node does not take stays in `tests/service/library_support.py`.
+- *The review* found no wrong key, unreadable file, refused valid file or accepted invalid one. Its findings, each fixed:
+  - **Reception v1 named no runtime,** in 0.x as since, so a result of one platform or numerical library was reused on another, against 0003 section 7. `v1_identity` now names the runtime of its interpreter (the service's compute interpreter, as the radius search does). The frozen Node rules keep the host's v1 identity.
+  - **The matrix compared keys only,** not the identities whole, and **its runtime stub answered for any interpreter.** Each changing cell now diffs the two identities and allows a difference only where its row says (`CHANGED`). Each equal cell also holds the identities equal. The stub answers per interpreter, and a new row varies the other interpreter's numpy and holds every key equal. Which interpreter each kind reads, checked in the code: the compute interpreter for the radius search and v1; the native one for the design, the editor, the personal head, the head and joint searches, v2 and the native cache.
+  - The web app's fallback names of a reception protocol were 0.x's; a comment in `workspace_studies.py` was cut short.
+
+Checks:
+- **The matrix.** 108 cells (9 kinds × 12 rows), 9 tests of the label `threads` and one of the table: 117 passed and 1 skipped (v1's closure declares no resource) in 8 s.
+- **Gate.** The gate passed on the final code (420 s, 52,291 tests).
+- **The request suite in the three forms.** In each form, 118 of 118 cases, 4 of 4 examples and the prior fit are the baseline's numbers bit for bit.
+- **Whole outputs.** The whole outputs are equal across the three forms and to step 2's.
+- **Identities.** The 17 formed identities are equal across the forms. They differ from step 2's only in reception v1's new `runtime` (`platform` and `distributions`).
+- **Writes.** Nothing was written under a root or the package, and the machine's data directory holds only its `head-build.lock`.
+
+**Result of slice 14: done on macOS arm64, 2026-12-13.** Four local commits: the plan, step 1, steps 2 and 3, and step 4 with the review.
+
+- *Identities.* Every identity under the service's rules names its version in `schema` at 1.0's, and holds what can change its result and nothing emptied: the request, the code of its worker's closure with the resources it declares, the data packages, the runtime of its interpreter, and the thread count its code sets. Reception v1 gained its runtime. The runtime inspector is a tool in no key.
+- *Formats.* About twenty result and record formats moved to their next version. Their readers, in the service, the command line and the web app, read 0.x's and 1.0's.
+- *Tests.* The key matrix of 0003 section 7 is a test (`tests/service/test_key_matrix.py`). The frozen Node rules still replay the host's recordings with its versions and shapes.
+
+Found and left:
+- *Forward cache key.* It names `python`, `numpy` and `scipy` only through the runtime member now. An interpreter with neither conda records nor the distributions' metadata names neither of them. This is the rule of every identity since slice 10.
+- *Annotation ids.* An annotation's id covers its version, so an annotation saved again under 1.0 with the same names is a second file beside 0.x's, and both are listed.
+- *The code note.* A personal head's evaluation and Ernie's now have different `code_sha256`, so the web app's comparison also says their code differs (it already says their heads differ).
+- *Not checked:* the web app's live and browser checks that step 2 changed; a conda build; Linux; CI for the local commits.
 
 ### Slice 15 — the public Python API
 

@@ -436,9 +436,9 @@ def run_doctor(args: argparse.Namespace) -> int:
         else:
             compute_ready = True
             fem_note = (
-                'SimNIBS available (direct FEM & source-reception/2 enabled)'
+                'SimNIBS available (direct FEM & signal simulation v2 enabled)'
                 if has_simnibs
-                else 'table-mode runtime (SimNIBS not installed; source-reception/2 disabled)'
+                else 'table-mode runtime (SimNIBS not installed; signal simulation v2 disabled)'
             )
             emit(f'[ OK ] Compute Python: {cfg.python} (Python {py_info}; {fem_note})')
 

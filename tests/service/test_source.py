@@ -967,11 +967,15 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_resourc
     assert module_of(NODE_ATLAS_CODE[0]) == 'eeglayoutlab.adapters.source_roi' in v2_files
     assert NODE_ATLAS_CODE[1:] == (ATLAS_FILE, ATLAS_DEFINITION_FILE) and REGION_DEFINITION == 'dk40-six-roi-v1'
 
-    # v1: the record's id and layout, the code, the bank pointer and the bank's files, two threads; no interpreter.
-    # The version in ``schema``, 1.0's (phase 4, slice 14).
+    # v1: the record's id and layout, the code, the bank pointer and the bank's files, two threads, and the runtime
+    # of the interpreter that computes (its platform and numerical distributions; slice 14's review: 0.x's v1 key
+    # named no runtime). The version in ``schema``, 1.0's (phase 4, slice 14).
     identity, record = first['v1']['identity'], first['v1']['record']
     assert list(first['v1']) == ['record', 'identity', 'key']
-    assert list(identity) == ['schema', 'record_id', 'layout', 'code', 'data', 'threads']
+    assert list(identity) == ['schema', 'record_id', 'layout', 'code', 'data', 'threads', 'runtime']
+    from eeglayoutlab.jobs.fingerprint import runtime_identity
+    from eeglayoutlab.jobs.runtime import runtime_config
+    assert identity['runtime'] == runtime_identity(runtime_config(root, 'python3', env={}).python, root)
     assert (V1_CACHE_SCHEMA, V2_CACHE_SCHEMA) == ('source-reception-v1-cache/2', 'source-reception-v2-cache/2')
     assert (identity['schema'], identity['record_id'], identity['layout'], identity['threads']) == \
         (V1_CACHE_SCHEMA, record['id'], record['layout'], 2)
