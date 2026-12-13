@@ -365,16 +365,17 @@ def test_read_only_puts_back_the_mode_each_directory_had(tmp_path):
 
 @needs_non_root
 def test_a_read_only_root_is_reported_without_writing(tmp_path):
+    """For ``data compose``, which places files under R (since phase 4, slice 11 nothing else writes there)."""
     prefix, package, root = _installed(tmp_path)
     where = {'prefix': prefix, 'package_file': package}
     assert runtime_module.unwritable_root(root, **where) is None
     before = tree_state(Path(root))
     with read_only(Path(root)):
         message = runtime_module.unwritable_root(root, **where)
-        assert message.startswith(f'{root} is not writable. ') and 'create a user environment' in message
+        assert message.startswith(f'{root} is not writable. ') and 'nothing needs to be placed' in message
         # The same directory outside the installed form gets the generic remedy.
         message = runtime_module.unwritable_root(root, prefix=prefix)
-        assert message.startswith(f'{root} is not writable. ') and '--root or EEG_REPOSITORY_ROOT' in message
+        assert message.startswith(f'{root} is not writable. ') and 'use a root you can write (--root)' in message
     assert tree_state(Path(root)) == before
     # Below R: the deepest of results/v2 and results that exists.
     (Path(root) / 'results/v2').mkdir(parents=True)
@@ -385,3 +386,32 @@ def test_a_read_only_root_is_reported_without_writing(tmp_path):
     os.rmdir(Path(root) / 'results/v2')
     with read_only(Path(root) / 'results'):
         assert runtime_module.unwritable_root(root, **where).startswith(f'{root}/results is not writable. ')
+
+
+@needs_non_root
+def test_an_unwritable_data_directory_is_reported_without_writing(tmp_path, monkeypatch):
+    """Phase 4, slice 11: the service keeps its records and caches in ``results`` and ``cache`` of the data
+    directory, which are made on the first write: each, or else the deepest of its parents that exists, must be a
+    writable directory. The variable names the directory when none is given; nothing is written to find out."""
+    data = tmp_path / 'data'
+    assert runtime_module.unwritable_data_dir(str(data)) is None  # nothing there yet: tmp_path is writable
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(data))
+    assert runtime_module.unwritable_data_dir() is None
+    remedy = f'The service keeps its records and caches in the data directory ({data}); set EEGLAYOUTLAB_DATA_DIR'
+    before = tree_state(tmp_path)
+    with read_only(tmp_path):
+        assert runtime_module.unwritable_data_dir() == f'{tmp_path} is not writable. {remedy} to a directory you can write.'
+    assert tree_state(tmp_path) == before
+    (data / 'results').mkdir(parents=True)
+    with read_only(data / 'results'):
+        assert runtime_module.unwritable_data_dir().startswith(f'{data}/results is not writable. {remedy}')
+    with read_only(data):  # results is writable, cache is to be made in data
+        assert runtime_module.unwritable_data_dir().startswith(f'{data} is not writable. {remedy}')
+    (data / 'cache').mkdir()
+    with read_only(data):
+        assert runtime_module.unwritable_data_dir() is None
+    with read_only(data / 'cache'):
+        assert runtime_module.unwritable_data_dir().startswith(f'{data}/cache is not writable. ')
+    (data / 'cache').rmdir()
+    (data / 'cache').write_text('', encoding='utf-8')
+    assert runtime_module.unwritable_data_dir().startswith(f'{data}/cache is not a directory. {remedy}')

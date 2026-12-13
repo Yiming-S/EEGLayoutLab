@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Preview, create and restore an offline EEGLayoutLab service snapshot.
 
+A tool of the legacy Node host's deployment (``node-host-freeze``): it reads the
+host's queue and the records the host keeps under its checkout
+(``results/v2/*_jobs``). The local Python service keeps its records and caches
+in the data directory (``EEGLAYOUTLAB_DATA_DIR``) instead; copy that directory
+to back them up.
+
 Snapshots include current source, computed records, queue receipts and the
 browser-session secret. Frozen model payloads, environments, logs and process
 locks are excluded. Restore always creates a new directory under artifacts/;

@@ -681,33 +681,26 @@ def test_serve_in_the_installed_form_needs_no_root(tmp_path):
 
 @needs_service
 @needs_non_root
-def test_serve_refuses_a_read_only_root_and_writes_nothing(tmp_path):
-    # 0002, decision 3: before a workspace is chosen or opened, also with --cache-only. The installed form says how
-    # to get a writable environment; a checkout's root gets the generic remedy.
-    prefix = fake_prefix(tmp_path / 'P', public=())
-    real = os.path.realpath(prefix.root)
-    workspace = tmp_path / 'workspace'
-    before = tree_state(prefix.root)
-    with read_only(prefix.root):
-        for args in ([str(workspace)], [str(workspace), '--cache-only'], []):
-            result = prefix.run(MAIN, 'serve', *args, '--no-browser', cwd=tmp_path)
-            assert result.returncode == 2, result.stderr
-            assert result.stderr.startswith(f'eeglayoutlab: {real} is not writable. The installed application '), \
-                result.stderr
-            assert 'create a user environment' in result.stderr and result.stdout == ''
-    assert tree_state(prefix.root) == before
-    assert not workspace.exists() and not (tmp_path / MARKER).exists() and not (tmp_path / STATE).exists()
-    root = tmp_path / 'checkout'
+def test_serve_refuses_an_unwritable_data_directory_and_writes_nothing(tmp_path):
+    """Phase 4, slice 11: the service keeps its records and caches in the data directory and writes nothing under R,
+    so before a workspace is chosen or opened, also with --cache-only, it checks the data directory (where 0002's
+    decision 3 checked R)."""
+    data, root, workspace = tmp_path / 'data', tmp_path / 'checkout', tmp_path / 'workspace'
+    (data / 'results').mkdir(parents=True)
     (root / 'results/v2').mkdir(parents=True)
-    for blocked in (root / 'results/v2', root):
+    env = {**environment(), 'EEGLAYOUTLAB_DATA_DIR': str(data)}
+    for blocked in (data / 'results', data):
+        before = tree_state(tmp_path)
         with read_only(blocked):
-            result = subprocess.run(command(str(workspace), '--root', str(root), '--no-browser'), cwd=tmp_path,
-                                    env=environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                    timeout=60)
-        assert result.returncode == 2, result.stderr
-        assert result.stderr == (f'eeglayoutlab: {blocked} is not writable. Records and data are written under the '
-                                 'scientific root; use a root you can write (--root or EEG_REPOSITORY_ROOT).\n')
-        assert not workspace.exists()
+            for args in ([str(workspace)], [str(workspace), '--cache-only']):
+                result = subprocess.run(command(*args, '--root', str(root), '--no-browser'), cwd=tmp_path, env=env,
+                                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+                assert result.returncode == 2, result.stderr
+                assert result.stderr == (f'eeglayoutlab: {blocked} is not writable. The service keeps its records and '
+                                         f'caches in the data directory ({data}); set EEGLAYOUTLAB_DATA_DIR to a '
+                                         'directory you can write.\n') and result.stdout == ''
+        assert tree_state(tmp_path) == before
+    assert not workspace.exists()
 
 
 # A stop that comes while serve starts: the handlers are installed before the runtime file is written, so a SIGTERM

@@ -72,7 +72,7 @@ eeglayoutlab data compose                       # all installed packages into de
 eeglayoutlab data compose head-ixi002 --root R  # one head + dependencies into R
 ```
 
-- **Writable root required:** If the scientific root or `results/v2` is not writable, `compose` and `install --compose` exit `2` (use a user-owned Conda environment).
+- **Writable root required:** If the scientific root or `results/v2` is not writable, `compose` and `install --compose` exit `2`. Nothing else needs it: the application reads the packages in the data directory and keeps its records and caches there (`results/`, `cache/`).
 - **Hard links & read-only:** Files hard-link across the same filesystem with zero extra disk usage (`--copy` forces copies) and stay read-only.
 - **Safe retries:** Conflicts (different bytes, symlinks, directories) abort before writing; identical existing files are skipped, so re-running completes interrupted runs. Use `--dry-run` to preview.
 

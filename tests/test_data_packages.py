@@ -486,18 +486,18 @@ def test_compose_refuses_a_read_only_root_and_writes_nothing(science: Path, tmp_
             for flags in ([], ['--dry-run']):
                 assert data_cli.main(command + flags) == 2
                 captured = capsys.readouterr()
-                assert captured.err == (f'eeglayoutlab data: {blocked} is not writable. Records and data are written '
-                                        'under the scientific root; use a root you can write (--root or '
-                                        'EEG_REPOSITORY_ROOT).\n') and captured.out == ''
+                assert captured.err == (f'eeglayoutlab data: {blocked} is not writable. compose places the files of '
+                                        'data packages under the scientific root; use a root you can write '
+                                        '(--root).\n') and captured.out == ''
         assert tree_state(root) == before
-    # The installed form names 0002's remedy.
+    # The installed form says that nothing needs placing there (phase 4, slice 11).
     prefix = fake_prefix(tmp_path / 'P', public=())
     before = tree_state(prefix.root)
     with read_only(prefix.root):
         result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_dir), 'compose')
     assert result.returncode == 2 and result.stdout == ''
     assert result.stderr.startswith(f'eeglayoutlab data: {os.path.realpath(prefix.root)} is not writable. The '
-                                    'installed application ') and 'create a user environment' in result.stderr
+                                    'installed application ') and 'nothing needs to be placed' in result.stderr
     assert tree_state(prefix.root) == before
 
 

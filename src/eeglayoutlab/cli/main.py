@@ -12,9 +12,10 @@ Starts the local service for one workspace (design 0001, decision 6):
   spells it, else the installed root ``P/share/eeglayoutlab/root`` of the environment (``jobs.runtime.repository_root``,
   design 0002). The static interface defaults to ``R/webapp/dist/client`` and the documentation site, served under
   ``/docs/``, to ``R/site`` (what ``mkdocs build`` writes).
-- **Read-only root** (0002, decision 3): before a workspace is chosen or opened, R, and the deepest of
-  ``R/results/v2`` and ``R/results`` that exists, must be writable, also with ``--cache-only``; otherwise ``serve``
-  exits 2, in the installed form with the instruction to create a user environment.
+- **Data directory** (phase 4, slice 11): the service keeps its records and caches in the data directory
+  (``EEGLAYOUTLAB_DATA_DIR``), never under R, so a read-only R is served. Before a workspace is chosen or opened,
+  ``results`` and ``cache`` of the data directory, or the deepest of their parents that exists, must be writable,
+  also with ``--cache-only``; otherwise ``serve`` exits 2 (``jobs.runtime.unwritable_data_dir``).
 - **Port and token** (decision U6): a new loopback port (``--port``, default a free one) and new tokens at every
   start. The socket is bound before ``runtime.json`` is written, so the file never names a port in use by
   someone else.
@@ -69,7 +70,7 @@ import webbrowser
 
 from ..data import cli as data_cli
 from ..jobs import nodepath
-from ..jobs.runtime import checkout_root, installed_form, repository_root, unwritable_root
+from ..jobs.runtime import checkout_root, installed_form, repository_root, unwritable_data_dir
 from ..server.workspace import (
     NODE_QUEUE_DIRECTORY, Workspace, WorkspaceError, WorkspaceInUse, inside, is_workspace, open_url, write_open_page,
 )
@@ -359,7 +360,7 @@ def serve(args: argparse.Namespace) -> int:
         root = repository_root(nodepath.resolve(args.root) if args.root else None)
     except ValueError as error:
         return _fail(str(error), 2)
-    problem = unwritable_root(root)
+    problem = unwritable_data_dir()
     if problem is not None:
         return _fail(problem, 2)
     static = os.path.abspath(args.static) if args.static else nodepath.join(root, 'webapp/dist/client')

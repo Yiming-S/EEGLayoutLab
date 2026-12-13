@@ -35,7 +35,7 @@ python3 scripts/setup_local.py --smoke
 | **Linux** | 64 位 x86（`linux-64`） | `glibc >= 2.28`（Ubuntu 22.04 / 24.04、Debian 12、RHEL 8 / 9） | 无桌面服务器可加 `--no-browser` 配合 SSH 端口转发 |
 | **Windows** | WSL2（`linux-64`），尚未实测 | Windows 11 + WSL2（Ubuntu 24.04） | 在 WSL2 中按 Linux 步骤操作 |
 
-**个人可写环境要求：** 请把 Conda 环境建在当前用户主目录下（如 `~/miniforge3/envs/eeglayoutlab`）。共享计算缓存会写入 `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2`，如果装在 `/opt` 等只读系统目录里，`eeglayoutlab serve` 和 `data compose` 会直接以退出码 `2` 中止。
+**计算结果存放位置：** 计算记录和计算缓存写入你的数据目录（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；或 `$EEGLAYOUTLAB_DATA_DIR`），从不写入 Conda 环境，因此环境可以是只读的（装在 `/opt` 等系统目录也能用）。数据目录不可写时 `eeglayoutlab serve` 以退出码 `2` 中止；`eeglayoutlab data compose` 要把数据包文件放进环境，仍需环境可写。
 
 ## 3. 从本地 Conda 通道安装
 
@@ -50,7 +50,7 @@ eeglayoutlab quickstart --from /path/to/model-mirror
 ### 首次运行与日常启动全流程
 
 1. **首次运行 `eeglayoutlab quickstart --from /path/to/model-mirror`**：
-   - 检查科学根目录是否可写，以及本地已有哪些数据包。
+   - 检查数据目录是否可写，以及本地已有哪些数据包。
    - 按需安装约 `1.80 GB` 的默认模型数据，复用数据仓库里已校验的包（程序直接从仓库读取，不向环境里复制）。
    - 创建工作区（默认 `~/eeglayoutlab-workspace`，权限 `0700`），在 `127.0.0.1` 的空闲端口启动服务，并用一次性令牌打开浏览器。
 2. **日常启动**：
@@ -155,17 +155,17 @@ SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkou
 
 个人项目、下载的数据包和计算环境分开放置在三个目录里：
 
-![三层本地存储架构示意图：第 1 层个人工作区、第 2 层用户数据包目录与第 3 层 Conda 环境科学根目录](images/storage-architecture.zh-CN.svg)
+![三层本地存储架构示意图：第 1 层个人工作区、第 2 层用户数据目录与第 3 层 Conda 环境科学根目录](images/storage-architecture.zh-CN.svg)
 
 1. **第 1 层 — 个人工作区（默认 `~/eeglayoutlab-workspace`）**：保存研究项目（`projects/`）、稳健性研究（`studies/`）、电极名称（`annotations/`）和任务历史（`.eeglayoutlab/`）。**升级或删除 Conda 环境都不会影响这里。** 请放在本机内置盘（`APFS`、`ext4`、`xfs`），不支持忽略 `chmod 0700` 的 `FAT` / `exFAT` / `SMB` 挂载盘。
-2. **第 2 层 — 用户数据包仓库**（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；可用 `EEGLAYOUTLAB_DATA_DIR` 覆盖）：存放已校验的只读模型数据。**重建 Conda 环境后自动复用**，不必重新下载。
-3. **第 3 层 — 环境科学根目录（`$CONDA_PREFIX/share/eeglayoutlab/root`）**：存放科学计算核、预构建网页和共享计算缓存（`results/v2/*_jobs`）。**执行 `conda env remove -n eeglayoutlab` 会删除其中的计算缓存**，删除环境前请把重要方案存进**研究项目**并下载**项目交付包**。
+2. **第 2 层 — 用户数据目录**（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；可用 `EEGLAYOUTLAB_DATA_DIR` 覆盖）：存放已校验的只读模型数据（`packages/`）、计算记录（`results/`）和可随时删除的计算缓存（`cache/`）。**重建 Conda 环境后自动复用**，不必重新下载或重新计算。同样的代码、数据和运行环境在任何环境里得到同样的键，所以一条记录在哪里算出都能复用。
+3. **第 3 层 — 环境科学根目录（`$CONDA_PREFIX/share/eeglayoutlab/root`）**：存放科学计算核和预构建网页；程序不向这里写入任何内容。1.0 之前的版本存放在旧环境 `results/v2/*_jobs` 下的记录，本版本暂不读取。
 
 ## 7. 常见安装与启动问题速查
 
 | 现象或报错信息 | 原因 | 解决办法 |
 | --- | --- | --- |
-| 启动报 `scientific root ... is not writable`（退出码 `2`） | 安装到了 `/opt` 等只读系统级 Conda 目录 | 在个人用户主目录下新建 Conda 环境（`conda create -y -n eeglayoutlab ...`） |
+| 启动报 `... is not writable. The service keeps its records and caches in the data directory`（退出码 `2`） | 数据目录（或 `$EEGLAYOUTLAB_DATA_DIR`）在只读磁盘上，或属于其他用户 | 把 `EEGLAYOUTLAB_DATA_DIR` 设为你可写的目录，或修正该目录的所有者 |
 | 浏览器提示 `401` 或「请重新运行 `eeglayoutlab serve`」 | 把 `127.0.0.1` 改成了 `localhost`、漏掉 `/open?token=...`，或复用了已停止服务的旧标签页 | 重新运行 `eeglayoutlab quickstart` 或 `eeglayoutlab serve ~/eeglayoutlab-workspace` 打开新会话 |
 | 坐标导入页提示缺少 `scalp-node-table` | 首次用了 `--base-only` 且本机无 SimNIBS | 运行 `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror`，然后点**重新检查数据** |
 | 异常断电或强关后任务队列一直等待旧进程 | 残留了旧运行锁 | 确认后台无残留 Python 进程后，执行一次 `eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted` |

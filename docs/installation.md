@@ -35,7 +35,7 @@ This sets up the base data, runs a quick check, and opens the app in your browse
 | **Linux** | 64-bit x86 (`linux-64`) | `glibc >= 2.28` (Ubuntu 22.04 / 24.04, Debian 12, RHEL 8 / 9) | Works headless with `--no-browser` and SSH port forwarding |
 | **Windows** | WSL2 (`linux-64`), untested | Windows 11 + WSL2 Ubuntu 24.04 | Follow the Linux steps inside WSL2 |
 
-**Use a user-writable Conda environment:** Create the environment under your home directory (e.g., `~/miniforge3/envs/eeglayoutlab`). Because shared calculation caches are written to `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2`, installing into a read-only system prefix like `/opt` makes `eeglayoutlab serve` and `eeglayoutlab data compose` exit with code `2`.
+**Where calculations are kept:** Records and calculation caches are written to your data directory (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`), never into the Conda environment, so the environment may be read-only (a system prefix like `/opt` works). `eeglayoutlab serve` exits with code `2` when the data directory is not writable, and `eeglayoutlab data compose`, which places package files into the environment, needs a writable environment.
 
 ## 3. Install from a local Conda channel
 
@@ -50,7 +50,7 @@ eeglayoutlab quickstart --from /path/to/model-mirror
 ### What happens on first launch vs. daily launches
 
 1. **First run (`eeglayoutlab quickstart --from /path/to/model-mirror`):**
-   - Checks that the scientific root is writable and sees which model packages are already installed.
+   - Checks that the data directory is writable and sees which model packages are already installed.
    - Installs the default `1.80 GB` of model files if missing, reusing verified packages already in your data store (they are read there; nothing is copied into the environment).
    - Creates your workspace at `~/eeglayoutlab-workspace` (`0700` permissions), starts `eeglayoutlab serve` on a free `127.0.0.1` port, and opens your browser with a one-time session token.
 2. **Daily runs:**
@@ -144,14 +144,14 @@ Personal work, model archives, and environment caches live in three separate pla
 ![Three-tier local storage architecture separating Workspace, User Data Store, and Conda Scientific Root](images/storage-architecture.svg)
 
 1. **Tier 1 — Personal Workspace (`~/eeglayoutlab-workspace`)**: Stores projects (`projects/`), robustness studies (`studies/`), electrode names (`annotations/`), and queue history (`.eeglayoutlab/`). **Survives upgrades and environment removal.** Keep it on a local POSIX disk (`APFS`, `ext4`, `xfs`); mounts that ignore `chmod 0700` (FAT/exFAT/SMB) are refused.
-2. **Tier 2 — User Data Store** (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`): Stores verified read-only model packages. **Survives Conda environment removal**, so a new environment re-links the `1.80 GB` data instantly without re-downloading.
-3. **Tier 3 — Environment Scientific Root (`$CONDA_PREFIX/share/eeglayoutlab/root`)**: Stores the scientific core, built web client, and shared job caches (`results/v2/*_jobs`). **Deleting the Conda environment removes those job caches**, so save important results into **Research Projects** and export a **project delivery package** beforehand.
+2. **Tier 2 — User Data Store** (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`): Stores verified read-only model packages (`packages/`), the calculation records (`results/`) and the disposable calculation caches (`cache/`). **Survives Conda environment removal**, so a new environment reads the `1.80 GB` data and every saved calculation without re-downloading or recomputing. The same code, data and runtime give the same key in any environment, so a record is reused wherever it was computed.
+3. **Tier 3 — Environment Scientific Root (`$CONDA_PREFIX/share/eeglayoutlab/root`)**: Stores the scientific core and the built web client; the application writes nothing there. Records of versions before 1.0 kept under `results/v2/*_jobs` in an old environment are not read by this version.
 
 ## 7. Troubleshooting installation and startup
 
 | Symptom or message | Cause | Fix |
 | --- | --- | --- |
-| `error: scientific root ... is not writable` (`exit 2`) | Installed into a system-wide or root-owned Conda prefix | Create a user-owned environment (`conda create -y -n eeglayoutlab ...`) under your home directory |
+| `error: ... is not writable. The service keeps its records and caches in the data directory` (`exit 2`) | The data directory (or `$EEGLAYOUTLAB_DATA_DIR`) is on a read-only or foreign-owned disk | Set `EEGLAYOUTLAB_DATA_DIR` to a directory you can write, or fix the directory's owner |
 | Browser shows `401 Unauthorized` or "Session expired — run `eeglayoutlab serve` again" | Opened `localhost:<port>` instead of `127.0.0.1:<port>`, dropped `/open?token=...`, or reused an old tab | Run `eeglayoutlab quickstart` (or `eeglayoutlab serve ~/eeglayoutlab-workspace`) to open a fresh authenticated tab |
 | Coordinate Import says `scalp-node-table` is required | Started with base data on an environment without SimNIBS | Run `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror`, then click **Check data again** |
 | Queue reports waiting on an interrupted worker after a crash or power loss | Stale worker lock from an unclean shutdown | Confirm no Python worker is still running, then launch once with `eeglayoutlab serve ~/eeglayoutlab-workspace --clear-interrupted` |

@@ -29,7 +29,7 @@ from typing import Any, Optional
 from ..data import cli as data_cli
 from ..data import index as data_index
 from ..jobs import nodepath
-from ..jobs.runtime import installed_form, repository_root, runtime_config, unwritable_root
+from ..jobs.runtime import installed_form, repository_root, runtime_config, unwritable_data_dir
 from ..schemas import jsjson
 from ..server.static import export_root
 from ..server.workspace import is_workspace
@@ -49,7 +49,8 @@ __all__ = [
 ]
 
 DEFAULT_WORKSPACE_NAME = 'eeglayoutlab-workspace'
-DOCTOR_SCHEMA = 'eeglayoutlab-doctor/1'
+# /2 (phase 4, slice 11): the data directory has a member of its own, and whether it is writable left the root's.
+DOCTOR_SCHEMA = 'eeglayoutlab-doctor/2'
 
 
 @dataclass(frozen=True)
@@ -377,13 +378,21 @@ def run_doctor(args: argparse.Namespace) -> int:
 
     is_installed = installed_form(root)
     form_label = 'installed Conda environment' if is_installed else 'source checkout'
-    problem = unwritable_root(root)
+    emit(f'[ OK ] Scientific root: {root} ({form_label})')
+    # The records and the caches are in the data directory (phase 4, slice 11); the root is only read. --data-dir
+    # names it for every reading below, the record count's too, as the variable names it for the service.
+    from ..data.store import data_dir as default_data_dir
+    data_arg = getattr(args, 'data_dir', None)
+    if data_arg:
+        os.environ['EEGLAYOUTLAB_DATA_DIR'] = os.path.abspath(os.path.expanduser(data_arg))
+    data_path = nodepath.resolve(str(default_data_dir()))
+    problem = unwritable_data_dir(data_path)
     if problem is not None:
-        emit(f'[FAIL] Scientific root: {root} ({form_label}) — not writable')
+        emit(f'[FAIL] Data directory: {data_path} — not writable')
         emit(f'       {problem}')
         failures += 1
     else:
-        emit(f'[ OK ] Scientific root: {root} ({form_label}, writable)')
+        emit(f'[ OK ] Data directory: {data_path} (writable)')
 
     missing_service = [name for name in ('fastapi', 'uvicorn', 'pydantic') if importlib.util.find_spec(name) is None]
     if missing_service:
@@ -568,6 +577,9 @@ def run_doctor(args: argparse.Namespace) -> int:
             'scientific_root': {
                 'path': root,
                 'form': 'installed' if is_installed else 'source',
+            },
+            'data_directory': {
+                'path': data_path,
                 'writable': problem is None,
                 'error': problem,
             },
@@ -635,14 +647,14 @@ def run_quickstart(args: argparse.Namespace) -> int:
     except ValueError as err:
         print(f'eeglayoutlab: {err}', file=sys.stderr, flush=True)
         return 2
-    problem = unwritable_root(root)
+    # The store this run installs into is the one the service and its workers read (phase 4, slice 9), and the
+    # directory of its records and caches (slice 11).
+    if args.data_dir:
+        os.environ['EEGLAYOUTLAB_DATA_DIR'] = os.path.abspath(os.path.expanduser(args.data_dir))
+    problem = unwritable_data_dir()
     if problem is not None:
         print(f'eeglayoutlab: {problem}', file=sys.stderr, flush=True)
         return 2
-
-    # The store this run installs into is the one the service and its workers read (phase 4, slice 9).
-    if args.data_dir:
-        os.environ['EEGLAYOUTLAB_DATA_DIR'] = os.path.abspath(os.path.expanduser(args.data_dir))
     if not args.cache_only:
         rc = ensure_quickstart_data(
             root,

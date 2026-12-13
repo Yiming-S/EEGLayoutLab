@@ -51,7 +51,7 @@ These rules decide where R can be:
 
 1. **Same rules for the same files.** A checkout keeps its keys (0001, decision 8). The installed form computes identities with the same rules, so the same files give the same file digests. It may add identity rows only where a checkout has none.
 2. **The code that runs is the code that is hashed.** Since the workers find R from their own location, the hashed `src/` and `scripts/` must be the files they execute.
-3. **Records stay at `R/results/v2/*_jobs`** until 1.0 ([phase 2 plan](0001-phase-2-plan.md), U1), so R must be writable.
+3. **Records stay at `R/results/v2/*_jobs`** until 1.0 ([phase 2 plan](0001-phase-2-plan.md), U1), so R must be writable. (At 1.0 they moved to the data directory: phase 4, slice 11.)
 4. **Data packages are placed with `eeglayoutlab data compose`** ([data packages](../data-packages.md)), as hard links where possible.
 5. **Upgrades keep the cache** when a calculation's inputs did not change, and two installed versions never share files that one of them changes.
 6. **No administrator rights** on either platform.
@@ -138,7 +138,7 @@ Confirmed on 2026-11-23:
 
 1. **Records in the environment until 1.0** (consequence above), or a per-user root (the variant of A and B) that keeps them when the environment is removed, at the price of an installer step and synchronising code on every upgrade. Decided: in the environment.
 2. **Exact pins on both platforms** to the Linux lock's versions. Decided: yes; a later upgrade gets its own projection check (0001, decision 10).
-3. **Read-only prefixes are unsupported.** Decided: yes, with the error message described above.
+3. **Read-only prefixes are unsupported.** Decided: yes, with the error message described above. Superseded at 1.0 (phase 4, slice 11; [design 0003](0003-identity-at-1.0.md), section 5): records and caches are in the data directory and nothing is written under R, so a read-only prefix is served; `serve` refuses an unwritable data directory instead.
 
 ## Findings for phase 2
 

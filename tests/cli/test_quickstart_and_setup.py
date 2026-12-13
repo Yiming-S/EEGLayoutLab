@@ -18,7 +18,7 @@ from eeglayoutlab.server.workspace import Workspace
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / 'tests/service') not in sys.path:
     sys.path.insert(0, str(ROOT / 'tests/service'))
-from installed_support import MAIN, fake_prefix, needs_non_root, read_only  # noqa: E402
+from installed_support import MAIN, environment, fake_prefix, needs_non_root, read_only  # noqa: E402
 from service_support import static_export  # noqa: E402
 from service.key_parity_support import DESIGN_JOBS, RADIUS_JOBS  # the record trees, by the layout in force
 
@@ -191,14 +191,26 @@ def test_quickstart_in_source_checkout_proceeds_with_verified_base_before_zenodo
 
 
 @needs_non_root
-def test_quickstart_and_doctor_refuse_read_only_installed_prefix(tmp_path: Path) -> None:
+def test_quickstart_and_doctor_refuse_an_unwritable_data_directory_not_a_read_only_prefix(tmp_path: Path) -> None:
+    """Phase 4, slice 11: the records and caches are in the data directory, so that is what must be writable; a
+    read-only installed prefix (0002's decision 3 refused it) is only read."""
     prefix = fake_prefix(tmp_path / 'P', public=())
+    data = tmp_path / 'data'
+    data.mkdir()
+    env = environment(EEGLAYOUTLAB_DATA_DIR=str(data))
     with read_only(prefix.root):
-        q_res = prefix.run(MAIN, 'quickstart', '--no-browser', cwd=tmp_path)
-        assert q_res.returncode == 2 and 'create a user environment' in q_res.stderr
-
-        d_res = prefix.run(MAIN, 'doctor', cwd=tmp_path)
-        assert d_res.returncode == 1 and '[FAIL] Scientific root:' in d_res.stdout
+        d_res = prefix.run(MAIN, 'doctor', cwd=tmp_path, env=env)
+        assert '[ OK ] Scientific root:' in d_res.stdout and f'[ OK ] Data directory: {data} (writable)' in d_res.stdout
+        with read_only(data):
+            q_res = prefix.run(MAIN, 'quickstart', '--no-browser', cwd=tmp_path, env=env)
+            assert q_res.returncode == 2 and q_res.stderr == (
+                f'eeglayoutlab: {data} is not writable. The service keeps its records and caches in the data directory '
+                f'({data}); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.\n')
+            d_res = prefix.run(MAIN, 'doctor', cwd=tmp_path, env=env)
+            assert d_res.returncode == 1 and f'[FAIL] Data directory: {data} — not writable' in d_res.stdout
+            # --data-dir names the directory doctor checks.
+            other = prefix.run(MAIN, 'doctor', '--data-dir', str(tmp_path / 'other'), cwd=tmp_path, env=env)
+            assert f'[ OK ] Data directory: {tmp_path / "other"} (writable)' in other.stdout
 
 
 def test_doctor_reports_ready_root_data_and_static_export(tmp_path: Path, capsys) -> None:
@@ -391,7 +403,9 @@ def test_doctor_workspace_and_storage_readonly_inspection_redacts_token(
         assert secret_token not in captured_json.out
         assert secret_token not in captured_json.err
         report = jsjson.parse(captured_json.out)
-        assert report['schema'] == 'eeglayoutlab-doctor/1'
+        assert report['schema'] == 'eeglayoutlab-doctor/2'
+        assert report['data_directory'] == {'path': str(data_store), 'writable': True, 'error': None}
+        assert set(report['scientific_root']) == {'path', 'form'}
         assert report['ok'] is True
         assert report['package_store']['package_count'] == 2
         assert report['record_cache']['total_records'] == 2

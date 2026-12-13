@@ -193,10 +193,10 @@ def _writable(path: str) -> bool:
 
 
 def unwritable_root(root: str, prefix: Optional[str] = None, package_file: Optional[str] = None) -> Optional[str]:
-    """Why records cannot be written under ``root``, or ``None``: R must be writable, and so must the deepest of
-    ``results/v2`` and ``results`` that exists (records stay at ``R/results/v2/*_jobs``, U1). The installed form
-    names 0002's remedy (decision 3: read-only prefixes are unsupported); a checkout gets a generic one. Nothing is
-    written to find out, and the superuser passes every check."""
+    """Why the files of data packages cannot be placed under ``root`` (``eeglayoutlab data compose``), or ``None``:
+    R must be writable, and so must the deepest of ``results/v2`` and ``results`` that exists. Nothing is written to
+    find out, and the superuser passes every check. Since phase 4, slice 11 nothing else writes under R: the service
+    keeps its records and caches in the data directory (``unwritable_data_dir``), so a read-only installation runs."""
     candidates = [root]
     for relative in ('results/v2', 'results'):
         path = nodepath.join(root, relative)
@@ -207,8 +207,31 @@ def unwritable_root(root: str, prefix: Optional[str] = None, package_file: Optio
     if blocked is None:
         return None
     if installed_form(root, prefix, package_file):
-        return (f'{blocked} is not writable. The installed application keeps its records and data in its '
-                'environment, so a read-only installation is not supported: create a user environment (for example '
-                'with Miniforge or micromamba in your home directory) and install eeglayoutlab into it.')
-    return (f'{blocked} is not writable. Records and data are written under the scientific root; use a root you can '
-            'write (--root or EEG_REPOSITORY_ROOT).')
+        return (f'{blocked} is not writable. The installed application reads its data packages in the data '
+                'directory, so nothing needs to be placed in the environment.')
+    return (f'{blocked} is not writable. compose places the files of data packages under the scientific root; use '
+            'a root you can write (--root).')
+
+
+def unwritable_data_dir(data_dir: Optional[str] = None) -> Optional[str]:
+    """Why the service cannot keep its records and caches in the data directory (``data_dir``, else
+    ``data.store.data_dir()``, which honours ``EEGLAYOUTLAB_DATA_DIR``), or ``None`` (phase 4, slice 11). Each of
+    ``results`` and ``cache`` under it is made on the first write, so each, or else the deepest of its parents that
+    exists, must be a writable directory. Nothing is written to find out, and the superuser passes every check."""
+    from ..data.store import data_dir as default_data_dir
+
+    base = nodepath.resolve(os.path.expanduser(data_dir) if data_dir else str(default_data_dir()))
+    for name in ('results', 'cache'):
+        path = nodepath.join(base, name)
+        while not os.path.isdir(path):
+            if os.path.lexists(path):
+                return (f'{path} is not a directory. The service keeps its records and caches in the data directory '
+                        f'({base}); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.')
+            parent = nodepath.dirname(path)
+            if parent == path:
+                break
+            path = parent
+        if not _writable(path):
+            return (f'{path} is not writable. The service keeps its records and caches in the data directory '
+                    f'({base}); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.')
+    return None
