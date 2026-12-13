@@ -1117,6 +1117,55 @@ Found and left:
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.
 
+**How slice 15 is done** (written before the work, 2026-12-13, from a survey of the command line, the use cases it calls, their side effects and their dependencies; three questions were put to the maintainer first).
+
+What exists:
+
+- **The command line computes in two ways.**
+  - In its own process: the coordinate import (`design`), the exports, the Pareto report and the channel subsets.
+  - In a worker process under the managed interpreter: the evaluation, the search, a study, a prior and an EEG summary.
+
+  It writes no records and looks up no cached result. Its workers keep the performance caches of the data directory (`<data dir>/cache`).
+- **The use cases can run in a caller's process:**
+  - `workflows.design_evaluation.evaluate` and `workflows.radius_search.LocalRadiusComputer` (with `head_search` and `shared_radius_search` for other heads);
+  - `workflows.coordinates` and the coordinate formats;
+  - `workflows.data_prior` and `fmri_prior`;
+  - `core.pareto` and `core.recordings.channel_subset`.
+
+  Each validates its own request strictly and needs no pydantic. An evaluation of bank coordinates needs only the `base` package. New coordinates need the scalp-node table, and without it fall back to FEM, which only the SimNIBS interpreter has.
+- **Importing them sets nothing,** as principle 2 required: no thread variable, no bytecode flag, no path, logging or signal handler. Three things still need care:
+  - the default root of `adapters.paths`, which in the installed form is `lib/pythonX.Y`;
+  - the caches a plain root puts under `R/results/v2`;
+  - the request normalization of the service, which is pydantic's.
+
+Decisions (the maintainer's answers of 2026-12-13 to the first three):
+
+1. **No records and no cached results.** A call computes and returns its result, as the command line does, and forms no key. The performance caches stay where a worker keeps them, in `<data dir>/cache`.
+2. **What needs FEM is refused.** Examples are new coordinates without the scalp-node table, or a scenario or head whose table is not installed. The error names the missing package and the command line's `eeglayoutlab evaluate`, which computes it in the managed interpreter. A call never starts a process.
+3. **Functions with keyword arguments.** Each use case is a function of typed arguments (numbers, strings, sequences of coordinates and names, `None` for a default). It builds the canonical request a worker reads, and the workflow's own validation checks it, so the API needs no service dependency. The results are the wire dictionaries the command line writes (`design-evaluation/2` and the others).
+4. **No effect on the caller's process.**
+   - Each calculation runs inside the thread limit its worker sets (`threadpool_limits`, restored after), so its numbers are a worker's on the same runtime.
+   - A call sets no environment variable and writes nothing but the data directory's caches.
+   - The root and the data files are passed explicitly: the root is `runtime.repository_root()`, and the packages come from the store.
+   - A progress callback `progress(fraction, message)` is optional.
+5. **The surface.** `eeglayoutlab.api.__all__` is the public surface of 1.0:
+   - design evaluation;
+   - layout search, on Ernie and on an installed head;
+   - the coordinate imports, the placement on Ernie and the exports;
+   - the EEG summary and the data prior's fit, and the fMRI prior;
+   - the Pareto report and the channel subsets.
+
+   A study is a loop over evaluations and is left to the caller. Signal simulation, the editor and the head builders stay in the service and on the command line. The HTTP header's `API_VERSION` keeps its name.
+6. **Tests.** Each entry is tested from a fresh process. Importing `eeglayoutlab.api` changes no environment variable, flag, path or thread limit, and loads no pydantic, fastapi, starlette, uvicorn or `eeglayoutlab.server`. A call gives the numbers of the command line's worker on the same request and interpreter, and leaves the process as it found it. A request that needs FEM is refused before anything is computed.
+7. **The documents.** A page `docs/python-api.md`, linked from the user manual, and the release notes.
+
+Order:
+1. `eeglayoutlab/api.py` with its tests.
+2. The documents, one review, the result.
+
+After step 1: the gate.
+
+
 ### Slice 16 — documentation, release notes, version 1.0.0
 
 - The request suite of slice 0 on the final tree; the release notes of 0003 section 7; the data packages (decision F8); the recipe; the version. The result is a release candidate. The release itself is the maintainer's, and so is whether 1.0.0 waits for the plugin API (decision F10).
