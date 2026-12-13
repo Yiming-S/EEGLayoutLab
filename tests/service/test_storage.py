@@ -862,6 +862,8 @@ def test_the_services_own_layout_keeps_records_in_the_data_directory_whatever_th
     monkeypatch.setattr(records, 'LAYOUT', layout)
     monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(tmp_path / 'data'))
     key = 'a' * 64
+    (tmp_path / 'one').mkdir()
+    (tmp_path / 'two/deeper').mkdir(parents=True)
     for root in (tmp_path / 'one', tmp_path / 'two/deeper'):
         store = RecordStore(str(root))
         assert store.root == str(tmp_path / 'data/results') and store.scientific_root == str(root)
@@ -871,17 +873,43 @@ def test_the_services_own_layout_keeps_records_in_the_data_directory_whatever_th
         assert slot.execution_lock_path(str(root)) == str(tmp_path / 'data/results/.eeglayoutlab-execution.lock')
         assert slot.execution_lock_path(str(root), slot.EVALUATE_LOCK_NAME) == \
             str(tmp_path / 'data/results/.eeglayoutlab-execution-evaluate.lock')
-    assert not (tmp_path / 'one').exists()  # nothing is made under a root
+    assert not (tmp_path / 'data').exists()
     # The lock makes the records' directory when it is not there, and two roots share the one lock.
     first, second = slot.InstallationLock(str(tmp_path / 'one')), slot.InstallationLock(str(tmp_path / 'two/deeper'))
     assert first.path == second.path and first.try_acquire() and not second.try_acquire()
     first.release()
     assert second.try_acquire()
+    # A record published for a root is in the data directory; nothing is made under either root.
+    store = RecordStore(str(tmp_path / 'one'))
+    batch = store.create_batch('design', key, '11111111-1111-4111-8111-111111111111')
+    store.write(nodepath.join(batch, 'job.json'), {'id': 1})
+    assert store.publish_cache('design', key, {'key': key, 'result': {}, 'result_sha256': jsjson.sha256_hex({})}) is None
     second.release()
+    assert RecordStore(str(tmp_path / 'two/deeper')).stored_cache('design', key)['key'] == key
+    assert os.listdir(tmp_path / 'one') == [] and os.listdir(tmp_path / 'two/deeper') == []
+    assert sorted(os.listdir(tmp_path / 'data/results')) == ['.eeglayoutlab-execution.lock', 'design-evaluation']
+    # A data directory below the root through a link (on another disk, say) holds the records and the lock too.
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    (tmp_path / 'one/.data').symlink_to(elsewhere)
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(tmp_path / 'one/.data'))
+    lock = slot.InstallationLock(str(tmp_path / 'one'))
+    assert lock.try_acquire()
+    lock.release()
+    RecordStore(str(tmp_path / 'one')).create_batch('radius', key, '11111111-1111-4111-8111-111111111111')
+    assert sorted(os.listdir(elsewhere / 'results')) == ['.eeglayoutlab-execution.lock', 'radius-search']
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(tmp_path / 'data'))
     assert layout.design_reference(key, 'b' * 64) == {'kind': 'design-evaluation', 'key': key, 'sha256': 'b' * 64}
     assert layout.radius_reference(key) == {'record': {'kind': 'radius-search', 'key': key}}
     assert set(records.LEGACY_RECORD_DIRECTORIES) == set(records.RECORD_DIRECTORIES)
     assert all(path.startswith('results/v2/') and path.endswith('_jobs') for path in records.LEGACY_RECORD_DIRECTORIES.values())
+    # The worker's side names the same kinds and old places, and the same two variables, without importing the jobs.
+    from eeglayoutlab.adapters import data_files
+    from eeglayoutlab.jobs import data_packages
+
+    assert data_files.RECORD_KINDS == {records.RECORD_DIRECTORIES[kind]: records.LEGACY_RECORD_DIRECTORIES[kind]
+                                       for kind in records.RECORD_DIRECTORIES}
+    assert (data_files.RESULTS, data_files.CACHE) == (data_packages.RESULTS_ENVIRONMENT, data_packages.CACHE_ENVIRONMENT)
     # A worker is told the two directories; its caches are in the second, beside the records.
     from eeglayoutlab.jobs import launch
 

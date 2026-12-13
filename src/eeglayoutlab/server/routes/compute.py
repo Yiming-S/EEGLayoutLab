@@ -67,7 +67,7 @@ too), all on the radius search's record store, as Node's ``DesignEvaluationServi
 ``W/.eeglayoutlab``) over the four kinds (``jobs.kinds``) with the workspace's electrode-name annotations
 (``jobs.annotations.ElectrodeAnnotations.local``: written to ``W/annotations/electrode-names``, read from there, then
 from Node's ``R/results/v2/design_evaluation_jobs/electrode_annotations``); and the two lanes' execution slots
-(``jobs.slot.lane_slots``), each with its installation lock in ``R/results/v2``: the radius search computes in one,
+(``jobs.slot.lane_slots``), each with its installation lock in ``<data dir>/results``: the radius search computes in one,
 the coordinate evaluation, the editor and signal reception in the other, one worker per lane at a time, and a lane
 starts while the other computes only with ``CONCURRENT_MEMORY_BYTES`` of memory available (Node had one slot, so one
 worker of any kind at a time). The application's

@@ -5,7 +5,7 @@ A study is an explicitly started sequence of 1 to 12 design evaluations (``jobs.
 normalized cases and the aggregation). Each case is a coordinate evaluation submitted to the workspace queue
 (``jobs.queue.WorkspaceQueue``, kind ``design-evaluation``) as any other: its receipt, worker and record are the
 coordinate evaluation's (slice 5). When the case completes, the exact bytes of its ``cache.json``
-(``R/results/v2/design_evaluation_jobs/<key>/cache.json``) are copied into the study, so a study keeps each case's
+(``<data dir>/results/design-evaluation/<key>/cache.json``) are copied into the study, so a study keeps each case's
 key and result even after the receipt ages out of retention or the record is replaced.
 
 Storage (``W/studies``, never Node's ``R/results/web-service/studies``)::
@@ -869,8 +869,8 @@ def study_path(path: str) -> bool:
 
 class RobustnessStudyService:
     """``RobustnessStudyService`` over the workspace queue ``scheduler`` (its ``design-evaluation`` adapter
-    prepares the cases) and the scientific root ``root`` (``R``, whose ``results/v2/design_evaluation_jobs`` holds the
-    caches a completed case is archived from).
+    prepares the cases) and the scientific root ``root`` (``R``, whose records' directory, ``<data dir>/results/design-evaluation``
+    since phase 4, slice 11, holds the caches a completed case is archived from).
 
     Built on a running event loop: the restart recovery (``ready()`` waits for it) and the poll of active studies
     (every ``poll_seconds``) start at once. ``store`` defaults to ``StudyStore(directory)``; ``clock`` gives a case's

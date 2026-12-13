@@ -2,8 +2,10 @@
 ``reception-v2-support.mjs`` (lines 20-126), and ``robustnessSummary`` of ``webapp/contracts/scientific-options.mjs``.
 
 The record's bytes enter keys built on it (the editor's parent digest, reception v2's ``record_provenance``), so
-it is built member by member in Node's order. ``provenance.design_result`` holds the literal path
-``results/v2/design_evaluation_jobs/<id>/cache.json`` (plan B20) and the SHA-256 of the file's exact bytes.
+it is built member by member in Node's order. ``provenance.design_result`` names the record
+``{kind: 'design-evaluation', key, sha256}`` with the SHA-256 of its ``cache.json``'s exact bytes (phase 4,
+slice 11; under the frozen Node rules the literal path ``results/v2/design_evaluation_jobs/<id>/cache.json``,
+plan B20).
 
 Known differences from Node, none of which reaches a key: ``reception_layouts`` reads the pointer and the reference
 report once per call, not once per evaluation (each evaluation that reads them still fails with its own warning when

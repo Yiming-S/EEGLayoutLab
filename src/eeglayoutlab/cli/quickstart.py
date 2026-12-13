@@ -651,7 +651,7 @@ def run_quickstart(args: argparse.Namespace) -> int:
     # directory of its records and caches (slice 11).
     if args.data_dir:
         os.environ['EEGLAYOUTLAB_DATA_DIR'] = os.path.abspath(os.path.expanduser(args.data_dir))
-    problem = unwritable_data_dir()
+    problem = unwritable_data_dir(names=('packages', 'results', 'cache'))
     if problem is not None:
         print(f'eeglayoutlab: {problem}', file=sys.stderr, flush=True)
         return 2

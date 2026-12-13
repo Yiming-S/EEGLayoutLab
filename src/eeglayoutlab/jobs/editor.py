@@ -9,7 +9,7 @@ and from the design context of the same request (slice 1), and its identity is t
 overwritten in its first position, ``code`` replaced by the import closure of the editor's worker
 (``eeglayoutlab.workers.electrode_editor``; phase 4, slice 5: the closure holds what Node's ``editor_sha256`` and
 ``editor_implementation_sha256`` members named, B17) and ``parent_digest`` appended. The key is
-``sha256(JSON.stringify({request, identity}))``. Records go to ``R/results/v2/electrode_editor_jobs/<key>/``, as the
+``sha256(JSON.stringify({request, identity}))``. Records go to ``<data dir>/results/electrode-editor/<key>/``, as the
 coordinate evaluation's do: ``<uuid>/request.json``, ``<uuid>/job.json`` (the view, with ``parent_digest``, and
 ``stderr``) and ``cache.json`` for a completed result, published once (B16).
 

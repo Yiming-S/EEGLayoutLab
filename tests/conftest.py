@@ -158,8 +158,9 @@ def node_identity_rules():
 @pytest.fixture(autouse=True)
 def _no_installed_data_packages(tmp_path_factory, monkeypatch):
     """Every test has an empty data directory of its own: the service takes a data package its root does not hold
-    from the store there (phase 4, slice 9) and keeps its records and caches there (slice 11), and the directory of
-    the machine the tests run on is none of their business. A test that needs installed packages sets
+    from the store there (phase 4, slice 9), a service started in its own process keeps its records and caches
+    there (slice 11; in this process they are beside the root, ``_records_beside_their_root``), and the directory
+    of the machine the tests run on is none of their business. A test that needs installed packages sets
     ``EEGLAYOUTLAB_DATA_DIR`` or passes a store itself."""
     monkeypatch.setenv("EEGLAYOUTLAB_DATA_DIR", str(tmp_path_factory.mktemp("data-dir")))
 

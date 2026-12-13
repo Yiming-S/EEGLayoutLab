@@ -4,7 +4,7 @@
 
 ## Computation, records and projects
 
-One calculation runs at a time per installation, with bounded request sizes and queue length. Completed layout records live in the shared `results/v2` library read by every workspace of that installation.
+One calculation runs at a time per installation, with bounded request sizes and queue length. Completed layout records live in the shared records directory of the data directory (`<data dir>/results`), read by every workspace and installation that uses it.
 
 Projects (`projects/`) and robustness studies (`studies/`) live in the workspace directory with no access keys or sharing endpoints (`X-EEG-Project-Key` is ignored; `share`/`revoke-share` return `404`). Protect the workspace using OS file permissions (`0700`). Snapshots copy and checksum scientific payloads independently of queue receipts; project names and notes never enter cache keys, and delivery packages carry no credentials.
 

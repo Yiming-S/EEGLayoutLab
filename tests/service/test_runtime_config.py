@@ -397,7 +397,8 @@ def test_an_unwritable_data_directory_is_reported_without_writing(tmp_path, monk
     assert runtime_module.unwritable_data_dir(str(data)) is None  # nothing there yet: tmp_path is writable
     monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(data))
     assert runtime_module.unwritable_data_dir() is None
-    remedy = f'The service keeps its records and caches in the data directory ({data}); set EEGLAYOUTLAB_DATA_DIR'
+    remedy = (f'The service keeps its data packages, records and caches in the data directory ({data}); set '
+              'EEGLAYOUTLAB_DATA_DIR')
     before = tree_state(tmp_path)
     with read_only(tmp_path):
         assert runtime_module.unwritable_data_dir() == f'{tmp_path} is not writable. {remedy} to a directory you can write.'

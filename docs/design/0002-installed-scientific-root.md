@@ -90,13 +90,13 @@ $PREFIX/
     webapp/dist/client/…                the built interface
     examples/…
     data/external/…, results/v2/…       placed by eeglayoutlab data compose (hard links)
-    results/v2/*_jobs/…                 records, written at run time
+    results/v2/*_jobs/…                 records, written at run time (until 1.0; since then in the data directory)
 ```
 
 - **Package contents.** The tree under `root/` is the checkout's files at the same relative paths, with nothing renamed. It is about 23 MB plus the 54 MB interface. `compact_eeg` is installed only there, not in `site-packages`, so exactly one copy exists and it is the copy that is hashed and run. The service does not import `compact_eeg`.
 - **Interpreter and environment.** The `eeglayoutlab` package goes to `site-packages`. The recipe pins the numerical packages to the versions of the Linux lock (numpy 2.3.0, scipy 1.17.1, numba 0.64.0, llvmlite 0.46.0, nibabel 5.3.3, cortech 0.1) on both platforms. The Mac form has no SimNIBS, like the Linux runtime.
-- **Writable environment.** A user environment (Miniforge, Mambaforge or micromamba in the home directory) is writable. Records written there are not files of the package, so `conda update` and `conda remove eeglayoutlab` leave them. `conda env remove` deletes them with the environment.
-- **Read-only prefix.** When the prefix is not writable, for example a system-wide installation, `eeglayoutlab` stops with the instruction to create a user environment.
+- **Writable environment** (until 1.0, when records moved to the data directory: phase 4, slice 11). A user environment (Miniforge, Mambaforge or micromamba in the home directory) is writable. Records written there are not files of the package, so `conda update` and `conda remove eeglayoutlab` leave them. `conda env remove` deletes them with the environment.
+- **Read-only prefix.** When the prefix is not writable, for example a system-wide installation, `eeglayoutlab` stops with the instruction to create a user environment. (Until 1.0: since phase 4, slice 11 a read-only prefix is served.)
 
 ### Rules
 

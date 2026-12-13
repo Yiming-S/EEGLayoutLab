@@ -23,8 +23,9 @@ The Python service never writes Q (plan, rule 2) and reads it only here. Q is op
   added to the workspace queue (``W/.eeglayoutlab/queue.json``, ``jobs.queue``'s format) with Node's members
   (``backendId`` as ``backend_id``) but without ``owners``, ``networks``, ``workerPid``, ``starting`` and
   ``annotation_refs``, so ``WorkspaceQueue.records()`` lists them as Node's ``records`` lists them for one visitor
-  who owns them all, and ``saved_result`` reads their stored results (which stay in ``R/results/v2``; one without
-  its result there is listed but cannot be downloaded, in Node as here, and the report counts them). They are
+  who owns them all, and ``saved_result`` reads their stored results in the records' directory (``R/results/v2`` until
+  phase 4, slice 11; the results of 0.x left there are not read yet, slice 12); one without its result there is
+  listed but cannot be downloaded, in Node as here, and the report counts them). They are
   placed among the workspace's receipts by creation time and every receipt is numbered again in that order (only
   their order is ever read); the queue's retention bounds then apply. A key the workspace already lists is not added.
   Receipts of other kinds, receipts that are not completed and malformed receipts (named in the report) are not

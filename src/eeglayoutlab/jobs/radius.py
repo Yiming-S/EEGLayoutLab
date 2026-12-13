@@ -517,7 +517,7 @@ class RadiusJobs(RadiusCache):
 
     - ``cache.json`` is published once (``RecordStore.publish_cache``, B16): when another workspace has already
       published a valid one for the key, it stays, and this job keeps its own result (its ``job.json`` has it).
-    - The slot defaults to one with the installation lock (``R/results/v2/.eeglayoutlab-execution.lock``).
+    - The slot defaults to one with the installation lock (``<data dir>/results/.eeglayoutlab-execution.lock``).
     - Node spawns synchronously; here ``run`` marks the job ``running`` and returns the task that spawns it, so a
       ``cancel`` that comes meanwhile is applied as soon as the worker exists (the job is ``cancelling`` at once,
       as in Node). ``submit`` awaits that task shielded: a cancelled caller never strands an active job.

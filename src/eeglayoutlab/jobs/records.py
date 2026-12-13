@@ -1,6 +1,7 @@
 """Node's record store (``webapp/server/storage/records.mjs``) and the ``fs`` calls of the library.
 
-The five record trees stay at ``R/results/v2/*_jobs`` (decision U1); a directory's name is the request key. Reads
+The five record trees are ``<data dir>/results/<kind>`` (phase 4, slice 11; ``R/results/v2/*_jobs`` until 1.0,
+decision U1, and under the frozen Node rules); a directory's name is the request key. Reads
 follow Node's checks: ``path`` refuses a key that is not 64 lowercase hex digits and a suffix that leaves the key's
 directory (lexically), ``contained`` resolves the root and the target with ``realpath(3)`` (``nodefs.realpath``) and
 requires the target inside the root, and ``keys`` lists the directories (not links to them) named like a key.
@@ -501,7 +502,7 @@ class RecordStore:
         file is a hit, which stays, and only a file that is not (corrupt, foreign, a directory's name ...) is
         replaced by renaming the temporary over it. On a file system without hard links the same check comes
         before the rename. A rename over a file that is not valid can still race with another publisher; the
-        installation's execution lock (``R/results/v2/.eeglayoutlab-execution.lock``) keeps publishers apart.
+        installation's execution lock (``<data dir>/results/.eeglayoutlab-execution.lock``) keeps publishers apart.
 
         Returns ``None`` when ``value`` is now the cache, else what ``valid`` returned for the cache already there.
         Errors are Node's (``EACCES`` reading the existing file raises; ``cache.json`` is left as it was), and the

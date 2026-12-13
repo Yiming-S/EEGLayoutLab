@@ -120,10 +120,11 @@ class DataFiles:
         return self
 
     def directories(self) -> list[Path]:
-        """The root, then the directories of the packages, each once."""
+        """The root, then the directories of the packages, each once: the places of data files, which the records'
+        and the caches' directories are not (a pointer of a package never names a file there)."""
         found = [self.root]
-        for path in (*self.packages.values(), self.results, self.cache):
-            if path is not None and path not in found:
+        for path in self.packages.values():
+            if path not in found:
                 found.append(path)
         return found
 
@@ -174,7 +175,8 @@ def record_file(root: Root, kind: Any, key: Any) -> Path:
     """``cache.json`` of the record ``key`` of ``kind`` (a name of ``RECORD_KINDS``): in the results directory the
     service gave, ``<results>/<kind>/<key>/cache.json``; for a root that was told none, where a root held its
     records until 1.0. An unknown kind or a key that is not 64 hexadecimal digits is a ``ValueError``."""
-    if kind not in RECORD_KINDS or not isinstance(key, str) or len(key) != 64 or set(key) - set('0123456789abcdef'):
+    if (not isinstance(kind, str) or kind not in RECORD_KINDS or not isinstance(key, str) or len(key) != 64
+            or set(key) - set('0123456789abcdef')):
         raise ValueError('A record is named by its kind and its key')
     if isinstance(root, DataFiles) and root.results is not None:
         return root.results / kind / key / 'cache.json'

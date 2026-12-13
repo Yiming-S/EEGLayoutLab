@@ -174,3 +174,27 @@ def test_a_cache_is_in_the_caches_directory_given_else_under_the_root(tmp_path):
     for name in ('../root/a', str(root / 'a'), '', '.', 'out/a', None, 1):
         with pytest.raises(ValueError):
             df.cache_file(given, name)
+
+
+def test_a_record_is_named_by_kind_and_key_in_the_results_directory_given_else_under_the_root(tmp_path):
+    """Phase 4, slice 11: a worker reads a record by kind and key, in the records' directory the service gave
+    (``RESULTS``), or where a root held its records until 1.0 for a worker started by hand. Neither the records' nor
+    the caches' directory is a place of data files: ``inside`` and ``relative`` know only the root and packages."""
+    root, results, cache = tmp_path / 'root', tmp_path / 'results', tmp_path / 'cache'
+    root.mkdir()
+    key = 'ab' * 32
+    given = df.from_environment(root, {df.RESULTS: str(results), df.CACHE: str(cache)})
+    assert df.record_file(given, 'design-evaluation', key) == results.resolve() / f'design-evaluation/{key}/cache.json'
+    assert df.record_file(root, 'design-evaluation', key) == \
+        root.resolve() / f'results/v2/design_evaluation_jobs/{key}/cache.json'
+    assert df.record_file(df.from_environment(root, {df.CACHE: str(cache)}), 'radius-search', key) == \
+        root.resolve() / f'results/v2/local_app_jobs/{key}/cache.json'
+    for kind, name in (('design', key), (['design-evaluation'], key), (None, key), ('design-evaluation', key.upper()),
+                       ('design-evaluation', key[:-1]), ('design-evaluation', '../' + key[3:]), ('radius-search', 7)):
+        with pytest.raises(ValueError, match='kind and its key'):
+            df.record_file(given, kind, name)
+    assert given.directories() == [root.resolve()]
+    for path in (results.resolve() / 'design-evaluation' / key / 'cache.json', cache.resolve() / 'bank-mmap/x'):
+        assert not df.inside(given, path)
+        with pytest.raises(ValueError):
+            df.relative(given, path)

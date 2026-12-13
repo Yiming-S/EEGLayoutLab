@@ -8,14 +8,14 @@ One request format in two versions (``schemas.source_reception``): a request wit
 - v1: ``{version: 'source-reception-cache/1', record_id, layout, digests, threads: 2}``, the digests of the reception
   workflow, the bank pointer and its bank, candidates and report, and the two v1 scripts. The worker is
   ``eeglayoutlab.workers.run_source_reception`` under the radius search's interpreter (``RuntimeConfig.python``, Node's
-  ``queue.python``) with two threads and the service's timeout (120 s). Records: ``R/results/v2/
-  source_reception_jobs/<key>/``, ``cache.json`` ``{key, result, result_sha256, finished_at}``.
+  ``queue.python``) with two threads and the service's timeout (120 s). Records: ``<data dir>/results/
+  source-reception/<key>/`` (``R/results/v2/source_reception_jobs`` until phase 4, slice 11), ``cache.json`` ``{key, result, result_sha256, finished_at}``.
 - v2: ``{version: 'source-reception-cache/2', forward, code, layout, record_provenance, layout_scope,
   numerical_runtime_sha256, threads: 1}``: ``forward`` is the design-evaluation identity of ``{}`` (slice 1),
   ``code`` the digests of the v2 workflow and scripts (with the atlas files for a ``region_definition``), and
   ``numerical_runtime_sha256`` the inspector's digest (``jobs.runtime_digest``, one memo per service). The worker is
   ``eeglayoutlab.workers.run_source_reception_v2`` under the native interpreter with one thread and at least 600 s. Records:
-  ``R/results/v2/source_reception_v2_jobs/<key>/``, ``cache.json`` ``{key, identity, result, result_sha256,
+  ``<data dir>/results/source-reception-v2/<key>/``, ``cache.json`` ``{key, identity, result, result_sha256,
   finished_at}``.
 
 The layout comes from the library record (``Library.get``, or a saved coordinate evaluation for v2), whose bytes
@@ -27,7 +27,7 @@ Differences from Node, all deliberate:
 
 - ``cache.json`` is published once (``RecordStore.publish_cache``, B16): a valid one already there (the lookup's
   checks) stays, and the job completes with its own result in its view; Node replaces it.
-- The slot defaults to one with the installation lock (``R/results/v2/.eeglayoutlab-execution.lock``).
+- The slot defaults to one with the installation lock (``<data dir>/results/.eeglayoutlab-execution.lock``).
 - Node spawns synchronously; ``run`` returns the task that spawns the worker, a ``cancel`` meanwhile is applied as
   soon as it exists, and ``submit`` awaits that task shielded (as ``jobs.design``).
 - File reads, hashes and validation run in worker threads, identity work under the identity lock of

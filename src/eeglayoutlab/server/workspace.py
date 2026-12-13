@@ -33,7 +33,6 @@ import os
 import re
 import secrets
 import stat
-import sys
 import threading
 import time
 from typing import Any, Optional
@@ -90,9 +89,10 @@ class UserContext:
     workspace: str
     """W: projects, studies, task history and name sets of this workspace."""
     records_root: str
-    """The root of the shared record trees ``results/v2/*_jobs``: R until 1.0 (decision U1)."""
+    """The scientific root R, which held the shared record trees ``results/v2/*_jobs`` until 1.0 (decision U1);
+    since phase 4, slice 11 they are in ``data_dir``."""
     data_dir: str
-    """D, the user data directory (decision 7); not written in phase 2."""
+    """D, the user data directory (decision 7): the packages, the records, the caches."""
 
     @classmethod
     def local(cls, workspace: str, root: str) -> 'UserContext':
@@ -100,14 +100,12 @@ class UserContext:
 
 
 def user_data_dir() -> str:
-    """``~/Library/Application Support/EEGLayoutLab`` on macOS, ``$XDG_DATA_HOME/eeglayoutlab`` elsewhere."""
-    home = os.path.expanduser('~')
-    if sys.platform == 'darwin':
-        return os.path.join(home, 'Library', 'Application Support', 'EEGLayoutLab')
-    base = os.environ.get('XDG_DATA_HOME') or ''
-    if not os.path.isabs(base):
-        base = os.path.join(home, '.local', 'share')
-    return os.path.join(base, 'eeglayoutlab')
+    """The data directory (``data.store.data_dir``): ``EEGLAYOUTLAB_DATA_DIR`` when it is set, else
+    ``~/Library/Application Support/EEGLayoutLab`` on macOS and ``$XDG_DATA_HOME/eeglayoutlab`` elsewhere; the one
+    directory of the packages, the records, the caches and the head build's lock (phase 4, slice 11)."""
+    from ..data.store import data_dir
+
+    return os.path.abspath(str(data_dir()))
 
 
 def iso_now() -> str:

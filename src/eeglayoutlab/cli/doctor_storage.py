@@ -4,8 +4,8 @@ Inspects three storage locations without mutating files, creating directories,
 taking workspace ``flock`` locks, or exposing sensitive runtime credentials:
 
 1. User package store (``D/packages``): installed model/head archives and sizes.
-2. Shared computation record trees (``R/results/v2/*_jobs``): cached job counts
-   and disk usage across all five computation kinds.
+2. Shared computation record trees (``<data dir>/results/<kind>`` since phase 4,
+   slice 11): cached job counts and disk usage across all five computation kinds.
 3. Workspace directory (``W``): workspace marker validity, live runtime process
    status (strictly redacting ``runtime.json``'s launch ``token``), saved asset
    counts (projects, robustness studies, radius sweeps, personal heads,
@@ -34,7 +34,6 @@ from ..jobs.queue import (
     _check_state,
     boot_id,
 )
-from ..jobs.records import RECORD_DIRECTORIES
 from ..schemas import jsjson
 from ..server.workspace import MARKER, STATE, WORKSPACE_SCHEMA, is_workspace, read_runtime
 from ..server.workspace_files import valid_project_id
@@ -173,11 +172,12 @@ def inspect_record_cache(root: str) -> dict[str, Any]:
     """Read-only count and byte summary of the five record trees of the installation whose scientific root is
     ``root``: those of the data directory (``<data dir>/results/<kind>``; phase 4, slice 11)."""
     from ..jobs.records import RecordStore
-    root = RecordStore(root).root
+    store = RecordStore(root)
+    root = store.root
     kinds: dict[str, dict[str, Any]] = {}
     total_records = 0
     total_bytes = 0
-    for kind, rel_dir in RECORD_DIRECTORIES.items():
+    for kind, rel_dir in store.layout.directories.items():
         tree_path = os.path.join(root, rel_dir)
         kind_records = 0
         kind_bytes = 0

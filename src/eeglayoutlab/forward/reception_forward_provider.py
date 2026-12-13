@@ -225,10 +225,12 @@ def _design_record_file(root, link, record_id):
         if link.get("kind") != "design-evaluation" or link.get("key") != record_id or "path" in link:
             raise ValueError("Design result path, cache key or byte SHA256 mismatch")
         try:
-            path = data_files.record_file(root, link["kind"], link["key"]).resolve()
+            named = data_files.record_file(root, link["kind"], link["key"])
         except ValueError:
             raise ValueError("Design result path, cache key or byte SHA256 mismatch") from None
-        if not path.is_file():
+        # Inside the directory of the records of that kind, links resolved, as the service's RecordStore keeps it.
+        path, records = named.resolve(), named.parent.parent.resolve()
+        if not path.is_relative_to(records) or path == records or not path.is_file():
             raise ValueError("Artifact must be an existing file inside the repository")
         return path
     path = _existing(root, link.get("path"))

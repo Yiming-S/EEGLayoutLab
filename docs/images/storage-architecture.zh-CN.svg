@@ -73,7 +73,7 @@
     <text x="26" y="242" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">results/v2/（可选）</text>
     <text x="330" y="242" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">compose 放入的模型文件</text>
     <rect x="16" y="262" width="324" height="22" rx="5" fill="#FFFBEB" />
-    <text x="178" y="277" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#D97706">注意：只读，程序不向这里写入</text>
+    <text x="178" y="277" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#D97706">注意：服务只读不写</text>
   </g>
   <path d="M 768 190 H 788" stroke="#2451D8" stroke-width="2.2" stroke-dasharray="4 3" />
   <rect x="706" y="96" width="144" height="20" rx="10" fill="#2451D8" />

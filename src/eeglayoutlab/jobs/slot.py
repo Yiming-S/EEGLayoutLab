@@ -8,8 +8,9 @@ and one that has gone stale (the permit has passed to another owner) does nothin
 paused. Lookups take no permit and no lock.
 
 Node had one slot per checkout. Two workspaces of one installation share its record trees, so a slot built with an
-``InstallationLock`` also holds ``flock(2)`` on ``R/results/v2/.eeglayoutlab-execution.lock`` with its permit: two
-workspaces then compute one at a time, and two never publish the same ``cache.json`` at once. The lock is taken
+``InstallationLock`` also holds ``flock(2)`` on ``<data dir>/results/.eeglayoutlab-execution.lock`` with its permit
+(``R/results/v2`` until phase 4, slice 11): two workspaces, and two installations of one data directory, then
+compute one at a time, and two never publish the same ``cache.json`` at once. The lock is taken
 without waiting (``LOCK_NB``), so the event loop never blocks on it: when another process holds it, ``acquire``
 returns ``None`` and ``contended`` is set, and the caller tries again later (no release here tells it when).
 ``available()`` asks the same question without taking anything (the lock is tried and dropped at once), so the
@@ -167,11 +168,14 @@ class InstallationLock:
         return self._fd is not None
 
     def _parent(self) -> None:
+        from .records import LAYOUT
+
         parent = nodepath.dirname(self.path)
         relative = nodepath.relative(self.root, parent)
-        if not relative or relative == '..' or relative.startswith('../'):
-            # Outside the root. The installation's own lock is in the records' directory (the data directory since
-            # phase 4, slice 11), which is made when it is not there; a path given by a caller must exist.
+        if (self._default and not LAYOUT.in_root) or not relative or relative == '..' or relative.startswith('../'):
+            # The installation's own lock is in the records' directory (the data directory since phase 4, slice 11,
+            # wherever that is, also below the root through a link), which is made when it is not there; a path a
+            # caller gave outside the root must exist.
             if self._default:
                 os.makedirs(parent, exist_ok=True)
             return

@@ -213,25 +213,26 @@ def unwritable_root(root: str, prefix: Optional[str] = None, package_file: Optio
             'a root you can write (--root).')
 
 
-def unwritable_data_dir(data_dir: Optional[str] = None) -> Optional[str]:
+def unwritable_data_dir(data_dir: Optional[str] = None, names: tuple[str, ...] = ('results', 'cache')) -> Optional[str]:
     """Why the service cannot keep its records and caches in the data directory (``data_dir``, else
     ``data.store.data_dir()``, which honours ``EEGLAYOUTLAB_DATA_DIR``), or ``None`` (phase 4, slice 11). Each of
     ``results`` and ``cache`` under it is made on the first write, so each, or else the deepest of its parents that
-    exists, must be a writable directory. Nothing is written to find out, and the superuser passes every check."""
+    exists, must be a writable directory; ``quickstart``, which installs packages there too, adds ``packages``.
+    Nothing is written to find out, and the superuser passes every check."""
     from ..data.store import data_dir as default_data_dir
 
     base = nodepath.resolve(os.path.expanduser(data_dir) if data_dir else str(default_data_dir()))
-    for name in ('results', 'cache'):
+    for name in names:
         path = nodepath.join(base, name)
         while not os.path.isdir(path):
             if os.path.lexists(path):
-                return (f'{path} is not a directory. The service keeps its records and caches in the data directory '
-                        f'({base}); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.')
+                return (f'{path} is not a directory. The service keeps its data packages, records and caches in the '
+                        f'data directory ({base}); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.')
             parent = nodepath.dirname(path)
             if parent == path:
                 break
             path = parent
         if not _writable(path):
-            return (f'{path} is not writable. The service keeps its records and caches in the data directory '
-                    f'({base}); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.')
+            return (f'{path} is not writable. The service keeps its data packages, records and caches in the data '
+                    f'directory ({base}); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.')
     return None

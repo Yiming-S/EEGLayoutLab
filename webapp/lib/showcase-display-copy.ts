@@ -14,7 +14,8 @@ export type ShowcaseDisplayCopy = {
   source_reference: {
     verification: typeof DISPLAY_COPY_REFERENCE_SCOPE;
     original_bundle_schema: 'eeg-reproducibility-bundle/1';
-    source_file: { path: string; sha256: string };
+    /** The bundle's source: a file below the scientific root, or (since 1.0) a record by its kind and key. */
+    source_file: { path: string; sha256: string } | { kind: string; key: string; sha256: string };
     scientific_key: string | null;
     result_sha256: string | null;
   };
@@ -31,6 +32,16 @@ export type ShowcaseDisplayCopy = {
     result_sha256: string | null;
     payload_sha256: string;
   };
+};
+
+/** ``{path, sha256}`` or ``{kind, key, sha256}``, nothing else. */
+const isSourceFile = (value: unknown) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const source = value as Record<string, unknown>;
+  const members = Object.keys(source).sort().join(',');
+  return typeof source.sha256 === 'string' && SHA256.test(source.sha256) && (
+    (members === 'path,sha256' && typeof source.path === 'string') ||
+    (members === 'key,kind,sha256' && typeof source.kind === 'string' && typeof source.key === 'string' && SHA256.test(source.key)));
 };
 
 export const isShowcaseDisplayCopy = (value: unknown): value is ShowcaseDisplayCopy =>
@@ -55,7 +66,7 @@ export async function verifyShowcaseDisplayCopy(value: unknown, expected?: Pick<
       copy.redaction?.policy !== DISPLAY_COPY_REDACTION_POLICY || copy.redaction.original_included !== false ||
       copy.source_reference?.verification !== DISPLAY_COPY_REFERENCE_SCOPE ||
       copy.source_reference.original_bundle_schema !== 'eeg-reproducibility-bundle/1' ||
-      typeof copy.source_reference.source_file?.path !== 'string' || !SHA256.test(copy.source_reference.source_file.sha256) ||
+      !isSourceFile(copy.source_reference.source_file) ||
       ![copy.source_reference.scientific_key, copy.source_reference.result_sha256].every(v => v === null || (typeof v === 'string' && SHA256.test(v))) ||
       !copy.display_record || typeof copy.display_record !== 'object' || Array.isArray(copy.display_record) ||
       !copy.display_context || typeof copy.display_context !== 'object' || Array.isArray(copy.display_context) ||

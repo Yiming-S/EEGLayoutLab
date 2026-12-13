@@ -39,7 +39,7 @@ Pointers under `results/v2/` and [`configs/ernie_fem_point_pilot.json`](../confi
 
 ## New records and cache behavior
 
-New jobs write requests, results, diagnostics, and caches under `results/v2/`. Changing threshold `AR` (`τ`) reuses saved scores; changing layout, model inputs, code, or runtime produces a new cache key. Since 0.3.0, keys include the interpreter fingerprint (OS, arch, Python, NumPy, SciPy) on macOS as well as Linux/Windows, and radius-search keys hash only the worker's imported modules. Moving a checkout or upgrading Python/NumPy/SciPy invalidates prior cache keys while keeping historical records readable.
+New jobs write requests, results and diagnostics in the data directory's `results/` and their caches in its `cache/` (1.0; under `results/v2/` of the root before). Changing threshold `AR` (`τ`) reuses saved scores; changing layout, model inputs, code, or runtime produces a new cache key. Since 1.0, keys name the data packages by their content and the runtime by platform and numerical distributions, and hold no path ([design 0003](design/0003-identity-at-1.0.md)): moving a checkout or installing elsewhere keeps the keys, while upgrading NumPy, SciPy or another named library changes them; records of earlier keys stay on disk.
 
 ## Reproducible comparisons
 
@@ -59,7 +59,7 @@ Conductivity-scenario tables (`results/v2/scalp_node_table_scenarios/`) and head
 
 Personal MRI heads (`personal-<12 hex>`) live strictly inside the workspace `W/heads/<id>` (mode `0700`) and never under the shared root `R` ([API formats](../contracts/api-formats.md#personal-heads-python-service-only)):
 
-- **Layout:** `head.json`, uploaded scans in `inputs/`, `charm/` output, `results/v2/heads/<id>/` (package + table), and `logs/`. Deleting the head removes `W/heads/<id>` without touching original scans elsewhere or evaluation scores in `R`.
+- **Layout:** `head.json`, uploaded scans in `inputs/`, `charm/` output, `results/v2/heads/<id>/` (package + table), and `logs/`. Deleting the head removes `W/heads/<id>` without touching original scans elsewhere or the evaluation records in the data directory.
 - **Build:** `eeglayoutlab.workers.build_head_package --package-root P` builds the package; `eeglayoutlab.workers.build_scalp_node_table --repository-root P --jobs 3 --block-size 16 --method source-reciprocity` builds the table. Header rounding mismatches (≤ `1e-3`) automatically pass `--charm-forceqform`.
 - **Privacy & keys:** Scans, `charm` outputs, and scalp meshes stay in `W` and never enter `R`, study exports, or deliveries; worker logs in `R` rewrite workspace paths to `workspace:`. Evaluation keys hash `workspace:heads/<id>/…` plus `personal_head.py`, so personal-head records cannot be recomputed in another workspace.
 

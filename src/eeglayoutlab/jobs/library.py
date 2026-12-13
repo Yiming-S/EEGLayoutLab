@@ -3,14 +3,16 @@ statement.
 
 The library reads, never writes: the frozen offline experiments (``webapp/public/data/single_head_optimization.json``
 and the two strict-area reports the pointers under ``results/v2`` name), the radius cache records under
-``results/v2/local_app_jobs`` and the saved coordinate evaluations under ``results/v2/design_evaluation_jobs``. Its
+``<data dir>/results/radius-search`` and the saved coordinate evaluations under
+``<data dir>/results/design-evaluation`` (phase 4, slice 11). Its
 one file of its own is the service's persistent index of the rows it built (``jobs.library_index``), in the
 workspace, never under the root.
 
 Record bytes enter keys built on them (the editor's parent digest, the reception identities: plan B13), so every
 record is built member by member in Node's order, with Node's labels (numbers written by
-``jsjson.number_to_string``, the Chinese text verbatim) and ``provenance.file`` as the literal
-``results/v2/local_app_jobs/<key>/cache.json`` (B20). A radius record is ``compatible`` when the current radius
+``jsjson.number_to_string``, the Chinese text verbatim) and the record named by ``provenance.record``
+``{kind: 'radius-search', key}`` (phase 4, slice 11; under the frozen Node rules ``provenance.file``, the literal
+``results/v2/local_app_jobs/<key>/cache.json``, B20). A radius record is ``compatible`` when the current radius
 identity (code, threads, runtime) gives its key again and its forward inputs still have the recorded digests.
 
 Known differences from Node, none of which reaches a key:

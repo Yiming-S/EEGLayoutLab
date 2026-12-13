@@ -20,7 +20,7 @@ if str(ROOT / 'tests/service') not in sys.path:
     sys.path.insert(0, str(ROOT / 'tests/service'))
 from installed_support import MAIN, environment, fake_prefix, needs_non_root, read_only  # noqa: E402
 from service_support import static_export  # noqa: E402
-from service.key_parity_support import DESIGN_JOBS, RADIUS_JOBS  # the record trees, by the layout in force
+from service.key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 
 def _write_synthetic_packages_mirror(root: Path, mirror: Path) -> None:
@@ -204,8 +204,8 @@ def test_quickstart_and_doctor_refuse_an_unwritable_data_directory_not_a_read_on
         with read_only(data):
             q_res = prefix.run(MAIN, 'quickstart', '--no-browser', cwd=tmp_path, env=env)
             assert q_res.returncode == 2 and q_res.stderr == (
-                f'eeglayoutlab: {data} is not writable. The service keeps its records and caches in the data directory '
-                f'({data}); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.\n')
+                f'eeglayoutlab: {data} is not writable. The service keeps its data packages, records and caches in the '
+                f'data directory ({data}); set EEGLAYOUTLAB_DATA_DIR to a directory you can write.\n')
             d_res = prefix.run(MAIN, 'doctor', cwd=tmp_path, env=env)
             assert d_res.returncode == 1 and f'[FAIL] Data directory: {data} — not writable' in d_res.stdout
             # --data-dir names the directory doctor checks.
@@ -323,11 +323,15 @@ def test_doctor_workspace_and_storage_readonly_inspection_redacts_token(
         lambda _: (True, '3.11.8', {'numpy', 'scipy', 'cortech', 'numba', 'nibabel', 'simnibs'}),
     )
 
-    # Seed two shared computation records under R/results/v2/*_jobs.
+    # Seed two shared computation records in the data directory --data-dir names (phase 4, slice 11), with the
+    # service's own layout (the tests' keeps a root's records beside it), and one in the tests' place, not counted.
+    from eeglayoutlab.jobs import records
+
+    monkeypatch.setattr(records, 'LAYOUT', records.RecordLayout())
     k1 = 'a' * 64
     k2 = 'b' * 64
-    for rel, key in ((RADIUS_JOBS, k1), (DESIGN_JOBS, k2)):
-        rec_dir = root / rel / key
+    for rel, key in (('results/radius-search', k1), ('results/design-evaluation', k2), (RADIUS_JOBS, 'c' * 64)):
+        rec_dir = (root if rel == RADIUS_JOBS else data_store) / rel / key
         rec_dir.mkdir(parents=True)
         (rec_dir / 'cache.json').write_text('{"ok":true}\n', encoding='utf-8')
 

@@ -706,6 +706,55 @@ Decisions:
 
 Order: (1) the records, their references and the locks; (2) the caches; (3) the refusal, `doctor`, the backup script, the documents, the review, the result. After (1) and after (2): the request suite in both forms, the recorded numbers bit for bit; the result text differs from before in the references and cache paths above and in nothing else.
 
+**Result of slice 11: done on macOS arm64, 2026-12-12.** Four local commits, one a step and one for the review (part of step 1 was committed from GitHub Desktop, `f254a0b`).
+
+What was checked:
+
+- **No result changed, in either form.** After step 1 and after step 2, on the scratch root that holds its data and on the root without data at another path with its packages in a store: 118 cases, 4 examples and the prior fit are the recorded numbers bit for bit, and the two forms' result texts are one file. From slice 10's text they differ in the 73 references and nothing else (48 `design_result` from `{path, sha256}` to `{kind, key, sha256}`, 25 `provenance.file` to `provenance.record`); step 2's texts equal step 1's. The suite's results hold no native cache path (their forward modes are `cached_fem` 83, `exact_bank` 44, `exact_bank_rows` 16, `head_scalp_node_table` 14), so the cache names do not reach them.
+- **Nothing is written under a root.** No file under either root changed during those runs; the records and the bank's mapped copy were in the scratch data directory. A test serves a read-only root, computes a search and finds the root unchanged and the record in the data directory.
+- No test reads or writes the data directory of the machine (only the `head-build.lock` of before is there).
+- The push gate after each step, and the whole suite after the review: 52,162 passed, 136 skipped, and one failed, the test of the workspace's user context, which expected the platform's data directory where it now follows `EEGLAYOUTLAB_DATA_DIR` (the test is changed).
+
+How the plan was filled in (decisions of this slice):
+
+- **A radius row's reference is `{kind, key}`,** beside its `result_sha256`: it replaces `provenance.file`, which had no digest either. The bundle names the same record with the digest of its `cache.json`, as a coordinate evaluation's reference does.
+- **`data_files.cache_directory(root, kind)`** names the kind of cache. A worker started by hand keeps its caches at the old places under its root; `scripts/verify_native_release.py`, which starts workers by hand, therefore uses those.
+- **The lock of a native solve is in the shared cache directory:** one direct FEM solve at a time for every installation of the data directory, and one on the command line while the service solves stops at once, as it did for one root.
+- **`doctor --json` is `eeglayoutlab-doctor/2`** (`data_directory {path, writable, error}`; the root's `writable` and `error` gone), and `--data-dir` names the directory for the whole report. `quickstart` also checks `packages/`. The lock of a personal head's build follows `EEGLAYOUTLAB_DATA_DIR` (`server.workspace.user_data_dir`).
+- **`scripts/backup_service.py` stays the Node host's tool,** which reads that host's records under its checkout.
+
+Review: one independent round. It confirmed that nothing the service runs writes under the root, that two roots share one slot and nothing waits forever, that records stay inside their directory through links, that references are parsed strictly in the bundle and the worker, that a cache name cannot leave the cache directory, that caches shared between roots are keyed by everything that differs, and that `serve`, `quickstart` and `doctor` name one directory. It found, and each is fixed, with a test for each change of code: the showcase builder refused every bundle whose source is a record; the version 2 worker followed a link out of the records' directory when it read a record by kind and key (the digest still guarded the bytes); a data directory below the root through a link stopped every computation at the lock; `record_file` raised `TypeError` for a kind that is not a string; the records' and caches' directories counted as places of data files for the pointer checks; `quickstart` did not check `packages/`; the head build's lock ignored `EEGLAYOUTLAB_DATA_DIR`; three tests whose assertions could not fail (the stop of `serve`, the layout test, `doctor`'s count of records); no test of serving a read-only root, of the worker's reading by kind and key, of `record_file`, of the bank's copy in a cache directory or of the constants the worker's side repeats; stale text in eight documents, a diagram and fifteen module docstrings.
+
+Found and left:
+
+- **Nothing removes old cache entries** (`cache/bank-mmap` is 179 MB a bank version); the documents say `cache/` may be deleted while nothing computes.
+- **The forward cache's key** still holds `python`, `numpy` and `scipy` beside the member that names them (slice 14, with the members slice 10 emptied).
+- **The tests in one process keep a root's records beside it** (`tests/conftest.py`), so the data directory itself is exercised by the layout test, the read-only serve test and the tests that start a process.
+- **In a checkout Python still writes its bytecode under R;** a read-only R is unaffected.
+- **The records of 0.x** under `R/results/v2/*_jobs` are not read (slice 12).
+- **Not checked:** Linux, CI for the local commits.
+
+**How slice 12 is done** (written before the work, 2026-12-12, from a reading of every reader of records, the web app's library, and the 0.x records of the scratch roots).
+
+What exists:
+
+- **The 0.x records are where 0.x left them:** `R/results/v2/<kind>_jobs/<key>/` of a checkout, or of the environment's `$PREFIX/share/eeglayoutlab/root`. The scratch root holds 71 radius searches, 243 coordinate evaluations, 45 edits, 4 version 1 and 55 version 2 signal simulations, and today's readers accept every one of them (key, checksum, request, validators). Their identity schemas are those of 1.0, so only the tree a record is in tells it apart. The trees also hold the records of slices 3 to 10 of this phase, written there before slice 11.
+- **Every reader has one store** (`RecordStore`, the data directory since slice 11). The library's rows of a radius search and of a coordinate evaluation build their references from the layout in force, which would name the data directory for a record that is not there.
+- **The web app's actions are gated by `dataset_id`** (simulation, editing, comparison, condition and offset tests, study sources, the design page's restore), and the read-only historical datasets `offline_radius` and `historical_area` already exist, with labels, a filter and the note 此历史协议的记录仅供查看与导出.
+- **A receipt of a workspace whose result is a 0.x record** (`saved_result`) answers that the result is missing since slice 11.
+
+Decisions:
+
+1. **One place:** the 0.x trees of the root the service runs on, `R/results/v2/*_jobs` of the checkout or of the environment (slice 13 keeps that path known when the root goes). No setting names another place. Under the frozen Node rules the reader is off, since the store reads those trees itself.
+2. **One read-only reader,** `jobs/legacy_records.LegacyRecords(root)`: `keys`, `path`, `stored_cache` and `contained` with the store's checks (a key's directory, `realpath(3)` inside the tree), and no method that writes. A record is checked as today's readers check it; what fails is skipped and counted in the library's warnings.
+3. **The library lists 0.x radius searches and coordinate evaluations** as two datasets of their own, `legacy_radius` and `legacy_design_evaluation` (0.x 半径搜索 · 仅供查阅, 0.x 坐标评价 · 仅供查阅), every row `compatible: false`. A row's id is its 0.x key, so labels, annotations and links still name it, and its `provenance` is what the record holds (`provenance.file`, `design_result {path, sha256}`), not built again. A key that is also a record of the data directory is listed once, as that record. The library index keeps their rows in two datasets of its own.
+4. **What a 0.x row offers is what 0003 names: opened, compared, exported and cited.** Its layout page, metrics and provenance; the comparison page and Pareto (as a historical row, outside the current group); coordinate exports and the reproducibility bundle (its source `{path, sha256}` below the 0.x tree and the scope 0.x); labels. It is not the parent of an edit, the layout of a signal simulation, the source of a robustness study or the start of condition and offset tests; the service refuses those by dataset, as the web app hides them. Restoring its request in the design page is offered: that starts a new calculation and reuses nothing.
+5. **0.x edits and signal simulations are not library rows,** as they never were. A receipt whose result is a 0.x record downloads it from the 0.x tree (`saved_result` reads it when the data directory has none), and `server/legacy_import.py` names the trees by the records module's table.
+6. **`doctor`** counts the 0.x trees beside the records (`legacy_records` in `eeglayoutlab-doctor/2`, which is not released yet).
+7. **Nothing of a 0.x record enters a key,** and no request is answered from one (0003, decision 4).
+
+Order: (1) the reader, the library rows and the index; (2) the service's refusals, `saved_result`, the bundle, `doctor`, `legacy_import`; (3) the web app (types, labels, filter, the actions of a 0.x row), its build and a look at it in a browser; the documents, the review, the result. After (1): on the scratch root the library lists the 0.x records it accepts, and the request suite's results are unchanged in both forms.
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.

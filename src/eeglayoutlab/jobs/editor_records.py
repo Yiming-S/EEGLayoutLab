@@ -2,7 +2,7 @@
 and ``parents`` of Node's ``webapp/server/electrode-editor-server.mjs`` (lines 64-87) with ``validateEditorResult``
 (line 22), statement by statement.
 
-- ``records(store)`` lists every ``results/v2/electrode_editor_jobs/<key>/cache.json`` that holds an ``evaluate``
+- ``records(store)`` lists every ``<records>/electrode-editor/<key>/cache.json`` that holds an ``evaluate``
   result whose checksum, stored key and request key (``sha256(JSON.stringify({request, identity}))``) agree and
   that ``validate_editor_result`` accepts; anything else is skipped silently, as Node never exposes incomplete
   evaluations as scores. The rows are sorted newest first by ``finished_at``.

@@ -22,7 +22,7 @@ import { canCompareRecord } from '../lib/workspace-navigation.ts';
 import { createHookHarness } from './helpers/hook-harness.mjs';
 
 const sha = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function originalBundle() {
+function originalBundle(recordSource = false) {
   const request = { action: 'evaluate', radius_mm: 6, seed: 42 };
   const identity = { python: '/Users/researcher/.runtime/bin/python', digests: { model: 'a'.repeat(64) } };
   const key = sha({ request, identity });
@@ -31,7 +31,8 @@ function originalBundle() {
   const raw = { key, identity, result, result_sha256: sha(result), finished_at: '2026-11-23T12:00:00Z' };
   return { schema: 'eeg-reproducibility-bundle/1', record_id: key,
     record: { id: key, dataset_id: 'design_evaluation', metrics: result.nominal, provenance: { file: '/Users/researcher/results/cache.json' } },
-    source: { path: `results/v2/design_evaluation_jobs/${key}/cache.json`, sha256: sha(raw) },
+    source: recordSource ? { kind: 'design-evaluation', key, sha256: sha(raw) }
+      : { path: `results/v2/design_evaluation_jobs/${key}/cache.json`, sha256: sha(raw) },
     search: { configuration: request, curve: [], trace: [], history_status: 'not_applicable_coordinate_evaluation' }, snapshots: [null, null],
     coordinate_note: 'Input: original_record.result.request', original_record: raw,
     reproduction: { request, identity, scope: 'Original archive', metrics_recomputed: false, entrypoint: 'scripts/design_evaluation.py' } };
@@ -60,6 +61,10 @@ void test('showcase copies separate opaque original references from independentl
   assert.equal(integrity.result_sha256, sha(copy.display_record.result));
   assert.notEqual(sha({ request: copy.display_context.request, identity: copy.display_context.redacted_identity }), copy.record_id, 'never fabricate a new scientific key');
   await verifyShowcaseDisplayCopy(JSON.parse(JSON.stringify(copy, null, 2)), original.record);
+  // A bundle of 1.0 names its source record by kind and key (phase 4, slice 11).
+  const named = originalBundle(true), namedCopy = await showcaseDisplayCopy(named);
+  assert.deepEqual(namedCopy.source_reference.source_file, named.source);
+  await verifyShowcaseDisplayCopy(JSON.parse(JSON.stringify(namedCopy)), named.record);
 });
 
 void test('showcase integrity rejects changed results, payload metadata, unsafe paths and false original claims', async () => {
@@ -73,6 +78,8 @@ void test('showcase integrity rejects changed results, payload metadata, unsafe 
     value => { value.original_record = value.display_record; },
     value => { value.integrity.result_sha256 = '0'.repeat(64); },
     value => { delete value.integrity.payload_sha256; },
+    value => { value.source_reference.source_file = { kind: 'design-evaluation', key: 'x', sha256: '0'.repeat(64) }; },
+    value => { value.source_reference.source_file = { ...value.source_reference.source_file, kind: 'design-evaluation' }; },
   ]) {
     const changed = structuredClone(copy); tamper(changed);
     await assert.rejects(verifyShowcaseDisplayCopy(changed), /校验失败/);

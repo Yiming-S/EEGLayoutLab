@@ -4,14 +4,14 @@ statement by statement.
 ``DesignJobs`` is the base class of the native workflows that evaluate one request per worker run (Node's
 ``ElectrodeEditorService`` extends ``DesignEvaluationService`` the same way, slice 6). Its overridable members are
 Node's: ``normalize(raw)``, ``validate(result, request, admission)``, ``worker_input(job)``, ``await context(request)``
-and ``view(job)``, with the class attributes ``record_kind`` (``'design'``: ``R/results/v2/design_evaluation_jobs``)
+and ``view(job)``, with the class attributes ``record_kind`` (``'design'``: ``<data dir>/results/design-evaluation``)
 and ``script_name`` (the worker module ``design_evaluation``). An override keeps the signature: ``validate`` takes
 ``admission`` even where it ignores it (JavaScript drops the extra argument, Python does not), and ``context``
 returns a dict with ``key`` and ``identity`` (``super().context`` first, as the editor's does).
 ``heads()`` is ``jobs.design_heads`` (slice 3) and
 ``handle()`` is HTTP (the routes). The request format is the phase 1 schema (``design_result.normalize_design_request``)
 and the identity slice 1's scientific context (``identity.design_context``); the request's key enters
-``R/results/v2/design_evaluation_jobs/<key>/`` with ``<uuid>/request.json`` (``{request, identity}``, before the
+``<data dir>/results/design-evaluation/<key>/`` (phase 4, slice 11) with ``<uuid>/request.json`` (``{request, identity}``, before the
 spawn), ``<uuid>/job.json`` (the view with ``stderr``, at the end) and, for a completed result, ``cache.json``
 (``{key, identity, result, result_sha256, finished_at}``), whose bytes enter the reception v2 keys (B14).
 
@@ -165,7 +165,7 @@ class DesignJobs:
     - ``cache.json`` is published once (``RecordStore.publish_cache``, B16): a valid one already there (Node's lookup
       checks: its key, checksum and ``validate`` of its result for the job's request) stays, and the job completes
       with its own result in ``job.json``; Node replaces it.
-    - The slot defaults to one with the installation lock (``R/results/v2/.eeglayoutlab-execution.lock``).
+    - The slot defaults to one with the installation lock (``<data dir>/results/.eeglayoutlab-execution.lock``).
     - Node spawns synchronously; here ``run`` returns the task that spawns the worker, so a ``cancel`` meanwhile is
       applied as soon as it exists (the job is ``cancelling`` at once, as in Node), and ``submit`` awaits that task
       shielded: a cancelled caller never strands an active job.

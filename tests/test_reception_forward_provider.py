@@ -718,3 +718,48 @@ def test_the_shared_fields_are_kept_in_the_caches_directory_and_named_from_it(tm
         assert all(np.array_equal(found[name], arrays[name]) for name in arrays) and manifest['key'] == key
         assert paths['cache_path'] == f'{prefix}/shared_fields/{key}/cache.json'
         assert paths['manifest_path'] == f'{prefix}/shared_fields/{key}/manifest.json'
+
+
+def test_a_design_record_named_by_kind_and_key_is_read_inside_the_records_directory(tmp_path):
+    """Phase 4, slice 11: the reference the service sends, ``{kind, key, sha256}``, is read in the records'
+    directory the service gave (``EEGLAYOUTLAB_RESULTS``), links resolved, and must stay inside the directory of
+    design evaluations; a worker started by hand reads it where a root held it until 1.0. ``{path, sha256}`` is
+    still read under the root."""
+    from eeglayoutlab.adapters import data_files
+
+    root, results, outside = tmp_path / "root", tmp_path / "results", tmp_path / "outside"
+    key, other = "a" * 64, "b" * 64
+    given = data_files.from_environment(root, {data_files.RESULTS: str(results)})
+    link = {"kind": "design-evaluation", "key": key, "sha256": "0" * 64}
+    for base in (results / "design-evaluation", root / "results/v2/design_evaluation_jobs"):
+        (base / key).mkdir(parents=True)
+        (base / key / "cache.json").write_text("{}", encoding="utf-8")
+    assert provider._design_record_file(given, link, key) == (results / "design-evaluation" / key / "cache.json").resolve()
+    assert provider._design_record_file(root.resolve(), link, key) == \
+        (root / "results/v2/design_evaluation_jobs" / key / "cache.json").resolve()
+    old = {"path": f"results/v2/design_evaluation_jobs/{key}/cache.json", "sha256": "0" * 64}
+    assert provider._design_record_file(root.resolve(), old, key).name == "cache.json"
+    (outside / other).mkdir(parents=True)
+    (outside / other / "cache.json").write_text("{}", encoding="utf-8")
+    (results / "design-evaluation" / other).symlink_to(outside / other, target_is_directory=True)
+    for bad, record_id in (({**link, "key": other}, other),  # a link out of the records' directory
+                           ({**link, "key": "c" * 64}, "c" * 64),  # no such record
+                           (link, other),  # another record than the one named
+                           ({**link, "kind": "radius-search"}, key),
+                           ({**link, "path": old["path"]}, key)):
+        with pytest.raises(ValueError):
+            provider._design_record_file(given, bad, record_id)
+
+
+def test_the_banks_mapped_copy_is_in_the_caches_directory_given_else_under_the_root(tmp_path):
+    """Phase 4, slice 11: the sidecar of a bank is ``<cache>/bank-mmap/<bank sha256>`` when the service gave the
+    caches' directory, and under the root for a worker started by hand."""
+    from eeglayoutlab.adapters import data_files
+    from eeglayoutlab.forward import bank
+
+    root, cache = tmp_path / "root", tmp_path / "cache"
+    root.mkdir()
+    sha = "d" * 64
+    given = data_files.from_environment(root, {data_files.CACHE: str(cache)})
+    assert bank.bank_mmap_directory({"_root": given, "_bank_sha256": sha}) == cache.resolve() / "bank-mmap" / sha
+    assert bank.bank_mmap_directory({"_root": root, "_bank_sha256": sha}) == root.resolve() / "results/v2/bank_mmap" / sha

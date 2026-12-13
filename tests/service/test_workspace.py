@@ -339,13 +339,17 @@ def test_a_file_is_not_a_workspace(tmp_path):
         Workspace.open(str(tmp_path / 'file'))
 
 
-def test_the_local_user_context(opened):
+def test_the_local_user_context(opened, monkeypatch):
     context = opened.user_context('/srv/root')
     assert context.owner == LOCAL_OWNER == hashlib.sha256(b'eeglayoutlab-local-user/1').hexdigest()
     assert re.fullmatch(r'[0-9a-f]{64}', context.owner)
     assert context.workspace == opened.path and context.records_root == '/srv/root'
-    assert os.path.isabs(context.data_dir) and 'eeglayoutlab' in context.data_dir.lower()
-    assert not os.path.exists(context.data_dir) or os.path.isdir(context.data_dir)
+    # The one data directory (phase 4, slice 11): EEGLAYOUTLAB_DATA_DIR when set (each test sets its own), else the
+    # platform's.
+    assert context.data_dir == os.path.abspath(os.environ['EEGLAYOUTLAB_DATA_DIR'])
+    monkeypatch.delenv('EEGLAYOUTLAB_DATA_DIR')
+    data_dir = opened.user_context('/srv/root').data_dir
+    assert os.path.isabs(data_dir) and data_dir.lower().endswith('eeglayoutlab')
 
 
 # --- Choosing the workspace (decision U3) ---------------------------------------------------------------------
@@ -696,11 +700,52 @@ def test_serve_refuses_an_unwritable_data_directory_and_writes_nothing(tmp_path)
                 result = subprocess.run(command(*args, '--root', str(root), '--no-browser'), cwd=tmp_path, env=env,
                                         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
                 assert result.returncode == 2, result.stderr
-                assert result.stderr == (f'eeglayoutlab: {blocked} is not writable. The service keeps its records and '
-                                         f'caches in the data directory ({data}); set EEGLAYOUTLAB_DATA_DIR to a '
-                                         'directory you can write.\n') and result.stdout == ''
+                assert result.stderr == (f'eeglayoutlab: {blocked} is not writable. The service keeps its data '
+                                         f'packages, records and caches in the data directory ({data}); set '
+                                         'EEGLAYOUTLAB_DATA_DIR to a directory you can write.\n') and result.stdout == ''
         assert tree_state(tmp_path) == before
     assert not workspace.exists()
+
+
+@needs_service
+@needs_non_root
+def test_serve_computes_with_a_read_only_root_and_keeps_the_record_in_the_data_directory(tmp_path):
+    """Phase 4, slice 11: a root nobody can write to (a system-wide installation) is served, and a search computes;
+    its record is in the data directory and nothing under the root changes."""
+    import httpx
+
+    from .compute_support import REQUESTS, compute_root
+
+    root, data, workspace = tmp_path / 'root', tmp_path / 'data', tmp_path / 'workspace'
+    compute_root(root)
+    env = {**environment(), 'EEG_COMPUTE_PYTHON': sys.executable, 'EEGLAYOUTLAB_DATA_DIR': str(data)}
+    before = tree_state(root)
+    with read_only(root, *sorted(path for path in root.rglob('*') if path.is_dir() and not path.is_symlink())):
+        process = subprocess.Popen(command(str(workspace), '--root', str(root), '--no-browser'), cwd=tmp_path,
+                                   env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=True)
+        try:
+            runtime = wait_for_runtime(workspace, process)
+            with httpx.Client(base_url=f'http://127.0.0.1:{runtime["port"]}', timeout=30) as client:
+                assert client.get(f'/open?token={runtime["token"]}').status_code == 303
+                token = client.get('/api/local-compute/health').json()['token']
+                job = client.post('/api/local-compute/jobs', content=jsjson.stringify(REQUESTS['done']),
+                                  headers={'content-type': 'application/json', 'x-eeg-compute-token': token}).json()['job']
+                deadline = time.monotonic() + 60
+                while job['status'] in ('queued', 'running'):
+                    assert time.monotonic() < deadline, job
+                    time.sleep(0.05)
+                    job = client.get(f'/api/local-compute/jobs/{job["id"]}').json()['job']
+            assert job['status'] == 'completed' and job['result']['status'] == 'completed', job
+            process.send_signal(signal.SIGINT)
+            _, err = process.communicate(timeout=60)
+            assert process.returncode == 0 and 'Traceback' not in err, err
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+    assert tree_state(root) == before
+    assert [path.name for path in (data / 'results/radius-search').glob('*/cache.json')] == ['cache.json']
 
 
 # A stop that comes while serve starts: the handlers are installed before the runtime file is written, so a SIGTERM
@@ -775,8 +820,10 @@ def test_a_stop_before_the_compute_services_exist_dispatches_nothing(tmp_path, w
     assert result.returncode == 0, (result.returncode, result.stderr)
     assert 'EEG Layout Lab:' in result.stdout and 'Traceback' not in result.stderr, result.stderr
     assert jsjson.parse(queue.read_text(encoding='utf-8'))['tasks'] == [task]
-    assert not (root / RADIUS_JOBS).exists()
-    assert not (root / 'results/v2/.eeglayoutlab-execution.lock').exists()
+    # serve runs in its own process with the service's layout: its records and locks would be in its data directory.
+    data = Path(env['EEGLAYOUTLAB_DATA_DIR'])
+    assert not (data / 'results/radius-search').exists()
+    assert not (data / 'results/.eeglayoutlab-execution.lock').exists()
     assert not (workspace / STATE / 'runtime.json').exists()
 
 
