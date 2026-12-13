@@ -341,7 +341,7 @@ def _k_search_run(path: Path, xyz: list, regions: list, **request: object) -> Pa
 def test_design_builds_a_k_point_design_from_a_k_point_search_run_and_exports_it(tmp_path: Path, capsys) -> None:
     """Plan 0005 slice 3: ``design`` keeps a completed 16-channel search run's points and regions, balanced or
     adaptive, and ``export`` writes the resulting 16-point design with the any-allocation region description."""
-    from eeglayoutlab.cli.science import _SPARSE_REGION_DESCRIPTION
+    from eeglayoutlab.adapters.formats.bids_electrodes import SPARSE_REGION_DESCRIPTION as _SPARSE_REGION_DESCRIPTION
 
     xyz16 = [list(pt) for pt in load_mapping()['golden']['standard64']['xyz_mm'][:16]]
     for tag, regions, extra in (

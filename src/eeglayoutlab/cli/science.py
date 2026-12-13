@@ -7,8 +7,12 @@ written files and keys are byte-identical to the Node reference CLI. Pydantic an
 when ``evaluate``, ``search``, ``study`` or ``prior`` runs.
 
 A run file holds its key and identity, so 1.0 writes ``eeglayoutlab-cli-run/2`` (phase 4, slice 14); ``export``,
-``design`` and ``pareto`` read 0.x's ``eeglayoutlab-cli-run/1`` too (``RUN_SCHEMAS``). Both are read when a run is
-written or read, so the comparisons with the Node CLI put 0.x's back.
+``design`` and ``pareto`` read 0.x's ``eeglayoutlab-cli-run/1`` too (``core.pareto.RUN_SCHEMAS``, the same list as
+``RUN_SCHEMAS`` here). Both are looked up when a run is written or read, so the comparisons with the Node CLI put
+0.x's back.
+
+What ``design`` reads and ``export`` writes is ``eeglayoutlab.layout_files``, which the Python interface calls too;
+the options, the files and the messages about them are this module's.
 """
 from __future__ import annotations
 
@@ -20,22 +24,12 @@ import sys
 from typing import Any, Optional, Sequence
 
 from ..core import jsmath
-from ..adapters.formats.bids_electrodes import (
-    REGION_DESCRIPTION, SPARSE_REGION_DESCRIPTION, bids_needs_mni_surface, export_mni_bids_electrodes,
-)
-from ..adapters.formats.design_file import parse_design
 from ..core.recordings.channel_subset import SUMMARY_SCHEMA, channel_subsets
-from ..core.geometry.electrode_design import validate_design
-from ..adapters.model_data import verified_surface
-from ..workflows.coordinates import (
-    export_bids_electrodes, export_eeglab_sfp, export_mne_elc, parse_bids_electrodes, parse_electrode_labels,
-    parse_montage_file,
-)
 from ..core.pareto import pareto_cli_report
 from ..figures.channel_subset import channel_subset_figure_svg
-from ..figures.layout import plot_figure_spacing, plot_figure_svg, validate_layout_plot
 from ..jobs import nodepath
 from ..jobs.runtime import repository_root
+from ..layout_files import EXPORT_FORMATS, export_layout, exportable_layout, read_layout
 from ..schemas import jsjson
 
 __all__ = [
@@ -52,8 +46,6 @@ SEARCH_INLINE_OPTIONS = frozenset({
     'regions', 'radius', 'mode', 'masks', 'electrodes', 'allocation', 'objective', 'noise', 'min-spacing',
     'seed-index', 'head',
 })
-_SEARCH_ELECTRODE_COUNTS = frozenset({8, 12, 16, 24, 32, 48, 64})
-_SPARSE_REGION_DESCRIPTION = SPARSE_REGION_DESCRIPTION
 
 _ALLOWED_OPTIONS: dict[str, frozenset[str]] = {
     'design': frozenset({'name', 'regions', 'unit', 'out', 'root'}),
@@ -330,86 +322,17 @@ def summary_files(paths: Sequence[str]) -> list[str]:
     return resolved
 
 
-def _trim_start(text: str) -> str:
-    i = 0
-    while i < len(text) and text[i] in jsjson.JS_TRIM:
-        i += 1
-    return text[i:]
-
-
-def _run_version(value: dict) -> bool:
-    """``value`` (an object) names a version of a run file this tool reads (``RUN_SCHEMAS``)."""
-    return isinstance(value.get('schema'), str) and value['schema'] in RUN_SCHEMAS
-
-
 def _resolved_root(explicit: Optional[str]) -> str:
     return repository_root(nodepath.resolve(explicit) if explicit else None)
 
 
-def _exportable_layout(raw: Any) -> tuple[dict[str, Any], bool, Optional[str]]:
-    """Validates either an 8–64-point ``eeg-electrode-design/1`` or a completed 8–64-channel ``radius-search`` run.
-    A design of fewer than 64 points (plan 0005 slice 3) is exported as a search run of that size is, with the
-    region description of any allocation."""
-    if isinstance(raw, dict) and _run_version(raw) and raw.get('service') == 'radius-search':
-        request = raw.get('request') if isinstance(raw.get('request'), dict) else {}
-        result = raw.get('result') if isinstance(raw.get('result'), dict) else {}
-        if result.get('status') != 'completed':
-            raise ValueError('the search found no layout')
-        layout = result.get('layout') if isinstance(result.get('layout'), dict) else {}
-        xyz_mm = layout.get('xyzMm')
-        region_indices = layout.get('regionIndices')
-        plot = validate_layout_plot({'xyz_mm': xyz_mm, 'region_indices': region_indices})
-        total = len(plot['xyz_mm'])
-        if total not in _SEARCH_ELECTRODE_COUNTS:
-            raise ValueError('search layout electrode count must be 8, 12, 16, 24, 32, 48 or 64')
-        reg_num = request.get('region_count')
-        if not jsjson.is_integer(reg_num):
-            raise ValueError('search request is missing region_count')
-        r = int(float(reg_num))
-        regs = [int(float(v)) for v in plot['region_indices']]
-        if len(set(regs)) != r:
-            raise ValueError('search layout region indices do not match request region_count')
-        counts = [regs.count(k) for k in range(r)]
-        is_adaptive = request.get('allocation_mode') == 'adaptive'
-        if is_adaptive:
-            if r < 2 or any(c < 4 for c in counts):
-                raise ValueError('adaptive search layout requires at least 2 regions and 4 electrodes per region')
-        else:
-            if total < 2 * r:
-                raise ValueError('balanced search layout requires at least 2 electrodes per region')
-            expected = [total // r + (1 if k < total % r else 0) for k in range(r)]
-            if sorted(counts, reverse=True) != expected:
-                raise ValueError('balanced search layout region counts must split evenly')
-        reg_str = jsjson.number_to_string(request['region_count'])
-        rad_str = jsjson.number_to_string(request['radius_mm'])
-        mode_str = str(request.get('mode', ''))
-        doc: dict[str, Any] = {
-            'schema': 'eeg-electrode-design/1',
-            'coordinate_system': 'ernie_native_mm',
-            'unit': 'mm',
-            'name': f'search {reg_str} regions, {rad_str} mm, {mode_str}'[:100],
-            'xyz_mm': [[float(v) for v in pt] for pt in plot['xyz_mm']],
-            'region_indices': regs,
-        }
-        if total == 64 and not is_adaptive:
-            return validate_design(doc), True, REGION_DESCRIPTION
-        return doc, False, _SPARSE_REGION_DESCRIPTION
-    design = validate_design(raw)
-    if len(design['xyz_mm']) < 64:
-        # An imported K-point design keeps its source's region description, so its BIDS export reads back (slice 4).
-        return design, False, None if 'source_metadata' in design else _SPARSE_REGION_DESCRIPTION
-    return design, True, REGION_DESCRIPTION
-
-
 def design_from(files: Sequence[str], options: dict[str, str]) -> dict[str, Any]:
-    """``designFrom(files, options)`` from ``webapp/scripts/eeglayoutlab.mjs``."""
+    """``designFrom(files, options)`` from ``webapp/scripts/eeglayoutlab.mjs``: the options checked here, the
+    reading in ``layout_files.read_layout``."""
     root = _resolved_root(options.get('root'))
 
     def read(path: str) -> dict[str, str]:
         return {'name': os.path.basename(path), 'text': Path(path).read_text(encoding='utf-8')}
-
-    def named(design: dict[str, Any]) -> dict[str, Any]:
-        return validate_design({**design, 'name': options['name']} if options.get('name') else design)
 
     region_count: Optional[int] = None
     if 'regions' in options:
@@ -420,41 +343,7 @@ def design_from(files: Sequence[str], options: dict[str, str]) -> dict[str, Any]
     unit = options.get('unit')
     if unit is not None and unit not in ('mm', 'cm', 'm'):
         raise ValueError('--unit must be mm, cm or m')
-
-    if len(files) == 1 and re.search(r'\.(elc|sfp)$', files[0], re.IGNORECASE):
-        surface = verified_surface(root=root)
-        return named(parse_montage_file(read(files[0]), surface, region_count=region_count, unit=unit, root=root))
-
-    if len(files) == 1:
-        file = read(files[0])
-        trimmed = _trim_start(file['text'])
-        if trimmed.startswith('{'):
-            value = jsjson.parse(trimmed)
-            if isinstance(value, dict) and _run_version(value) and value.get('service') == 'radius-search':
-                request = value.get('request') or {}
-                result = value.get('result') or {}
-                if result.get('status') != 'completed':
-                    raise ValueError('the search found no layout')
-                reg_str = jsjson.number_to_string(request['region_count'])
-                rad_str = jsjson.number_to_string(request['radius_mm'])
-                return named({
-                    'schema': 'eeg-electrode-design/1',
-                    'coordinate_system': 'ernie_native_mm',
-                    'unit': 'mm',
-                    'name': f"search {reg_str} regions, {rad_str} mm, {request['mode']}",
-                    'xyz_mm': result['layout']['xyzMm'],
-                    'region_indices': result['layout']['regionIndices'],
-                })
-            return named(parse_design(file['text']))
-        if trimmed.startswith('#'):
-            return named(parse_design(file['text'], stem(files[0])))
-        return named(parse_electrode_labels(file, region_count=region_count, root=root))
-
-    coordinate_files = [read(path) for path in files]
-    if not bids_needs_mni_surface(coordinate_files):
-        return named(parse_bids_electrodes(coordinate_files, None, region_count=region_count, root=root))
-    return named(parse_bids_electrodes(coordinate_files, verified_surface(root=root),
-                                       region_count=region_count, root=root))
+    return read_layout(files, read, name=options.get('name'), region_count=region_count, unit=unit, root=root)
 
 
 def export_files(
@@ -464,49 +353,13 @@ def export_files(
     *,
     root_option: Optional[str] = None,
 ) -> list[dict[str, str]]:
-    """``exportFiles(path, format, labels)`` supporting 64-point designs and 8–64-channel search runs (U15)."""
-    design, is_strict_64, reg_desc = _exportable_layout(read_json(path))
+    """``exportFiles(path, format, labels)`` supporting 8–64-point designs and 8–64-channel search runs (U15): the
+    layout checked, then the root, then the format (``layout_files``)."""
+    layout = exportable_layout(read_json(path))
     root = _resolved_root(root_option)
-    if fmt == 'bids':
-        return export_bids_electrodes(
-            design,
-            root=root,
-            validate=is_strict_64,
-            region_description=None if is_strict_64 else reg_desc,
-        )
-    if fmt == 'mni':
-        return export_mni_bids_electrodes(
-            design,
-            verified_surface(root=root),
-            validate=is_strict_64,
-            region_description=None if is_strict_64 else reg_desc,
-        )
-    if fmt == 'mne':
-        return [export_mne_elc(design, root=root, validate=is_strict_64)]
-    if fmt == 'eeglab':
-        return [export_eeglab_sfp(design, root=root, validate=is_strict_64)]
-    if fmt == 'svg':
-        count = max(design['region_indices']) + 1
-        total = len(design['xyz_mm'])
-        show_names = plot_figure_spacing(design, root=root) >= 16.0 if labels is None else (labels == 'yes')
-        svg = plot_figure_svg(
-            design,
-            {
-                'title': design['name'],
-                'subtitle': f"{total} electrodes · {count} region{'s' if count > 1 else ''} · Ernie template head",
-                'region': lambda index, *_rest: f'Region {index + 1}',
-                'caption': [
-                    'Head frame from the Ernie template landmarks NAS, LPA and RPA (x toward RPA, y toward NAS); '
-                    'azimuthal equidistant projection by angle from the vertical axis.',
-                    'The circle is the NAS–LPA–RPA plane; electrodes below it lie outside. Positions are design '
-                    'positions on the template head, not measured positions.',
-                ],
-            },
-            labels=show_names,
-            root=root,
-        )
-        return [{'name': 'layout.svg', 'text': svg}]
-    raise ValueError('--format must be bids, mni, mne, eeglab or svg')
+    if fmt not in EXPORT_FORMATS:
+        raise ValueError('--format must be bids, mni, mne, eeglab or svg')
+    return export_layout(layout, fmt, labels=None if labels is None else labels == 'yes', root=root)
 
 
 def _csv_items(value: str) -> list[str]:

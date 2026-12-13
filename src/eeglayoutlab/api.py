@@ -1,0 +1,855 @@
+"""The Python interface of EEGLayoutLab 1.0 (phase 4, slice 15): the use cases of the command line as functions.
+
+``__all__`` is the public surface:
+
+- ``evaluate_design`` and ``search_layout``: a coordinate evaluation (``design-evaluation/2``) and a layout search, on
+  Ernie, on an installed head or jointly on several, as the workers of ``eeglayoutlab evaluate`` and ``search``
+  compute them;
+- ``read_coordinates``, ``place_on_ernie`` and ``export_coordinates``: the coordinate imports of ``eeglayoutlab
+  design``, the placement of head-frame points on Ernie, and the exports of ``eeglayoutlab export``;
+- ``summarize_recording`` and ``fit_data_prior``: the covariance summary of a recording and the data prior's fit
+  (``eeglayoutlab eeg-summary`` and ``prior``); ``project_fmri_peaks`` and ``project_fmri_volume``: the fMRI prior;
+- ``rank_results`` and ``select_channels``: the Pareto report and the channel subsets (``eeglayoutlab pareto`` and
+  ``channels``);
+- ``MissingDataPackage`` and ``NeedsFEM``: the refusal of a calculation whose data are not installed.
+
+A study is a loop over ``evaluate_design`` and is left to the caller; signal simulation, the electrode editor and the
+head builders stay in the service and on the command line.
+
+How a call computes (the plan's decisions 1 to 4):
+
+- **In the caller's process, and only there.** A call starts no process, forms no key, writes no record and looks
+  up no stored result: it returns what the command line's worker computes for the same request on the same
+  interpreter, the wire dictionary that the command line's result file holds under ``result``. Each function builds
+  the canonical request that the worker reads (keyword arguments, ``None`` for a default), and the use case's own
+  validation checks it, so nothing of the service (pydantic, the server) is needed.
+- **The root and the data are named, not found.** The root is ``jobs.runtime.repository_root()`` (``root=`` names
+  another); the data packages are those of the store (``EEGLAYOUTLAB_DATA_DIR`` or the platform's data directory),
+  and the performance caches (the bank's mapped copy) are kept in ``<data dir>/cache``, as for a worker.
+- **What needs FEM is refused before anything is computed.** New coordinates have fields only through the
+  scalp-node table; without it the command line solves FEM in the managed interpreter, and this interface raises
+  ``NeedsFEM`` instead. A conductivity scenario, a head or a fit whose package is not installed raises
+  ``MissingDataPackage``. Both name the package.
+- **The process is left as it was found.** A calculation runs inside the thread limit its worker sets
+  (``threadpoolctl.threadpool_limits``, restored after; the limit is the process's while the call runs). Nothing sets
+  an environment variable after it returns (threadpoolctl sets ``KMP_DUPLICATE_LIB_OK`` when it is first imported,
+  so that two OpenMP runtimes can start; it is set only while a calculation runs, as a worker has it, and removed after),
+  a flag of ``sys``, the import path, the working directory, logging or a signal handler, and nothing is written but
+  the data directory's caches. Importing this module imports nothing beyond the standard library.
+- **Progress.** Every function that computes takes ``progress``, a callable ``progress(fraction, message)`` (a float
+  from 0 to 1 and the use case's message), called in the caller's thread.
+
+Messages of refusals are the use cases' own, some in Chinese.
+"""
+from __future__ import annotations
+
+import contextlib
+import importlib
+import json
+import operator
+import os
+from pathlib import Path
+import time
+from typing import Any, Callable, Iterator, Mapping, Optional, Sequence, Union
+
+__all__ = [
+    'MissingDataPackage', 'NeedsFEM',
+    'evaluate_design', 'search_layout',
+    'read_coordinates', 'place_on_ernie', 'export_coordinates',
+    'summarize_recording', 'fit_data_prior', 'project_fmri_peaks', 'project_fmri_volume',
+    'rank_results', 'select_channels',
+]
+
+PathLike = Union[str, 'os.PathLike[str]']
+Progress = Optional[Callable[[float, str], Any]]
+
+# The command line's noise presets (``cli.run._NOISE_PRESETS``; a test keeps the two equal).
+_NOISE_PRESETS: dict[str, Optional[dict[str, Any]]] = {
+    'iid': None,
+    'spatial_10': {'kind': 'spatial', 'rho': 0.5, 'length_mm': 10},
+    'spatial_20': {'kind': 'spatial', 'rho': 0.5, 'length_mm': 20},
+    'spatial_40': {'kind': 'spatial', 'rho': 0.5, 'length_mm': 40},
+    'brain_background': {'kind': 'brain_background', 'fraction': 0.5},
+}
+# The catalog order of the preset masks (``schemas.radius_search.MASK_CODES``; a test keeps the two equal): the
+# service computes a search with its masks in this order (plan 0005, decision K6).
+_MASK_CODES = ('PL', 'PR', 'AL', 'AR', 'FL', 'FM', 'FR', 'OL', 'OR')
+# The thread count each worker sets: one for the evaluation (``design_evaluation.main``), two for every search (the
+# three radius workers; tests/service/test_key_matrix.py, ``THREAD_SPOTS``), one for recorded EEG (workers/eeg_data.py,
+# which sets the variables to 1 for the fit too).
+_THREADS = {'design_evaluation': 1, 'run_local_radius_compute': 2, 'run_head_radius_compute': 2,
+            'run_shared_radius_compute': 2, 'eeg_data': 1}
+_WORKERS = 'eeglayoutlab.workers'
+_DESIGN_SCHEMA = 'eeg-electrode-design/1'
+_DEFAULT_DESIGN_NAME = '导入布局'
+
+
+class MissingDataPackage(RuntimeError):
+    """A calculation needs a data package that is not installed; nothing was computed. ``package`` names it
+    (``scalp-node-table``, ``scalp-node-table-<scenario>`` or ``head-<id>``)."""
+
+    def __init__(self, package: str, message: str):
+        super().__init__(message)
+        self.package = package
+
+
+class NeedsFEM(MissingDataPackage):
+    """New coordinates whose fields this installation could only compute with FEM: without the scalp-node table the
+    command line's ``eeglayoutlab evaluate`` solves FEM in the managed interpreter, which this interface never
+    starts. ``package`` is ``scalp-node-table``."""
+
+
+# --- What every call shares ----------------------------------------------------------------------------------------
+
+def _root(root: Optional[PathLike]) -> str:
+    """The scientific root: ``root`` (made absolute) or ``jobs.runtime.repository_root()``'s default."""
+    from .jobs import nodepath, runtime
+
+    return runtime.repository_root(nodepath.resolve(os.fspath(root)) if root is not None else None)
+
+
+def _data_files(root: str) -> Any:
+    """The data files a worker of ``root`` is given (``jobs.launch.environment``): the packages of the store that the
+    root does not hold, the records' directory and the caches' directory of the data directory. The caches are never
+    put under the root, not even under the frozen Node host's layout, which kept them there."""
+    from .adapters.data_files import DataFiles
+    from .jobs import data_packages, launch, nodepath
+
+    directories = launch.data_directories(root)
+    results = directories.get(data_packages.RESULTS_ENVIRONMENT)
+    cache = directories.get(data_packages.CACHE_ENVIRONMENT)
+    if not results or not cache:
+        from .data.store import data_dir
+
+        base = nodepath.resolve(str(data_dir()))
+        results, cache = nodepath.join(base, 'results'), nodepath.join(base, 'cache')
+    return DataFiles(root, data_packages.locations(root).worker_packages(), results, cache)
+
+
+def _restore_environment(before: Mapping[str, str]) -> None:
+    for name in [name for name in os.environ if name not in before]:
+        del os.environ[name]
+    for name, value in before.items():
+        if os.environ.get(name) != value:
+            os.environ[name] = value
+
+
+_PREPARED: set[str] = set()
+
+
+_IMPORTED_ENVIRONMENT: dict[str, str] = {}
+
+
+def _prepare(worker: str) -> Callable[[], Any]:
+    """A context in which ``worker``'s calculation runs, after the modules of its import closure
+    (``workers/closures.json``, the worker scripts themselves left out) are imported: the thread limit applies to the
+    native libraries loaded when it is set, so every library the calculation can load is loaded first, as the worker
+    loads it before it computes. In the context the limit is the worker's (``_THREADS``), and what the imports set in
+    the environment (threadpoolctl's ``KMP_DUPLICATE_LIB_OK``, read when an OpenMP runtime starts) is set as a worker
+    has it; both are undone when the context ends. Outside it the environment is the caller's."""
+    before = dict(os.environ)
+    try:
+        if worker not in _PREPARED:
+            from .workers import closure
+
+            for name in closure.modules(worker):
+                if name != _WORKERS and not name.startswith(_WORKERS + '.'):
+                    importlib.import_module(name)
+            _PREPARED.add(worker)
+        from threadpoolctl import threadpool_limits
+        _IMPORTED_ENVIRONMENT.update((name, value) for name, value in os.environ.items() if before.get(name) != value)
+    finally:
+        _restore_environment(before)
+
+    @contextlib.contextmanager
+    def computing() -> Iterator[None]:
+        outside = dict(os.environ)
+        try:
+            for name, value in _IMPORTED_ENVIRONMENT.items():
+                os.environ.setdefault(name, value)
+            with threadpool_limits(limits=_THREADS[worker]):
+                yield
+        finally:
+            _restore_environment(outside)
+
+    return computing
+
+
+def _reporter(progress: Progress) -> Callable[[Any, Any], None]:
+    if progress is None:
+        return lambda fraction, message: None
+    if not callable(progress):
+        raise TypeError('progress must be a callable progress(fraction, message)')
+    return lambda fraction, message: progress(float(fraction), str(message))
+
+
+def _stages(report: Callable[[Any, Any], None]) -> Callable[..., None]:
+    """The searches' ``progress(stage=, message=, progress=)`` as ``progress(fraction, message)``."""
+    return lambda **values: report(values.get('progress', 0.0), values.get('message', ''))
+
+
+def _as_written(value: Any) -> Any:
+    """``value`` as the command line writes it (``jsjson.stringify``, into a file or a worker's input) and a JSON
+    reader reads it back: what a worker reads as its request, and what a result file holds."""
+    from .schemas import jsjson
+
+    return json.loads(jsjson.stringify(value))
+
+
+def _result(value: Any) -> Any:
+    """A worker's result as the command line's result file holds it. A value the worker's line cannot carry (NaN or
+    an infinity: every worker writes ``json.dumps(..., allow_nan=False)``) is refused as the worker refuses it."""
+    json.dumps(value, allow_nan=False)
+    return _as_written(value)
+
+
+def _read_json(path: PathLike) -> Any:
+    """A JSON file as the command line reads it (``cli.science.read_json``)."""
+    from .schemas import jsjson
+
+    return jsjson.parse(Path(path).read_text(encoding='utf-8'))
+
+
+def _is_path(value: Any) -> bool:
+    return isinstance(value, (str, os.PathLike))
+
+
+def _install(package: str) -> str:
+    return f'Install it with: eeglayoutlab data install {package}'
+
+
+# --- Requests ------------------------------------------------------------------------------------------------------
+
+def _noise_model(value: Any) -> Optional[dict[str, Any]]:
+    """A preset name (``iid``, ``spatial_10``, ``spatial_20``, ``spatial_40``, ``brain_background``) or a model
+    mapping, ``None`` for independent noise; the use case's validation checks what is left."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        if value not in _NOISE_PRESETS:
+            raise ValueError(f"unknown noise model {value}; one of {', '.join(_NOISE_PRESETS)}")
+        preset = _NOISE_PRESETS[value]
+        return None if preset is None else dict(preset)
+    if isinstance(value, Mapping) and dict(value) == {'kind': 'iid'}:
+        return None
+    return dict(value) if isinstance(value, Mapping) else value
+
+
+def _data_prior(value: Any) -> Optional[dict[str, Any]]:
+    """An ``eeg-data-prior/1`` document (or the path of one), as ``--data-prior`` reads it, or a prior
+    ``{region_gain, rho, length_mm}`` (``fit_data_prior``'s ``request``, ``project_fmri_*``'s ``prior``)."""
+    if value is None:
+        return None
+    from .adapters.formats.data_prior_file import DATA_PRIOR_SCHEMA, data_prior_from_file, normalize_data_prior
+
+    if _is_path(value):
+        value = _read_json(value)
+    if isinstance(value, Mapping) and value.get('schema') == DATA_PRIOR_SCHEMA:
+        return data_prior_from_file(value)
+    return normalize_data_prior(value)
+
+
+def _design_request(design: Any = None, *, xyz_mm: Any = None, region_indices: Any = None, name: Any = None,
+                    action: str = 'evaluate', radius_mm: Any = 6, seed: Any = 42, noise_model: Any = None,
+                    data_prior: Any = None, conductivity_scenario: Optional[str] = None,
+                    head_id: Optional[str] = None, robustness: Any = None, min_spacing_mm: Any = None) -> dict:
+    """The request ``eeglayoutlab evaluate`` sends its worker (``normalize_design_request`` of the command line's
+    request), as the worker reads it."""
+    from .schemas import jsjson
+
+    if _is_path(design):
+        design = _read_json(design)
+    if design is not None:
+        if not isinstance(design, Mapping):
+            raise TypeError('design must be an eeg-electrode-design/1 mapping or the path of its file')
+        if xyz_mm is not None or region_indices is not None:
+            raise TypeError('give either design or xyz_mm and region_indices')
+        # Only the scientific members: names and source metadata annotate a run, never its request.
+        points, labels, design_name = design.get('xyz_mm'), design.get('region_indices'), design.get('name')
+        scientific = {'schema': design.get('schema'), 'coordinate_system': design.get('coordinate_system'),
+                      'unit': design.get('unit')}
+    else:
+        if xyz_mm is None:
+            raise TypeError('evaluate_design needs a design or xyz_mm')
+        points = [[float(value) for value in point] for point in xyz_mm]
+        labels = [0] * len(points) if region_indices is None else [operator.index(value) for value in region_indices]
+        design_name = None
+        scientific = {'schema': _DESIGN_SCHEMA, 'coordinate_system': 'ernie_native_mm', 'unit': 'mm'}
+    if name is not None:
+        design_name = name
+    # A name keeps its first 100 UTF-16 units; any other value is the default name.
+    design_name = jsjson.slice_utf16(design_name, 100) if isinstance(design_name, str) else _DEFAULT_DESIGN_NAME
+    if robustness is True:  # the protocol of the layout's size (plan 0005, decision K5)
+        robustness = 'standard/1' if hasattr(points, '__len__') and len(points) == 64 else 'standard/2'
+    request: dict[str, Any] = {
+        'action': action,
+        'design': {**scientific, 'name': design_name, 'xyz_mm': points, 'region_indices': labels},
+        'radius_mm': radius_mm,
+        'seed': seed,
+    }
+    noise = _noise_model(noise_model)
+    if noise is not None:
+        request['noise_model'] = noise
+    if conductivity_scenario is not None:
+        request['conductivity_scenario'] = conductivity_scenario
+    if head_id is not None:
+        request['head_id'] = head_id
+    if robustness not in (None, False):
+        request['robustness'] = robustness
+    prior = _data_prior(data_prior)
+    if prior is not None:
+        request['data_prior'] = prior
+    if min_spacing_mm is not None and min_spacing_mm != 4:
+        request['min_spacing_mm'] = min_spacing_mm
+    return _as_written(request)
+
+
+def _search_request(*, region_count: Any, radius_mm: Any, mode: Any, mask_codes: Any = None,
+                    electrode_count: Any = None, allocation_mode: Any = None, objective_mode: Any = None,
+                    noise_model: Any = None, data_prior: Any = None, min_spacing_mm: Any = None,
+                    seed_index: Any = None, head_id: Any = None, design_head_ids: Any = None) -> dict:
+    """The request ``eeglayoutlab search`` computes (``submitted_request``: the canonical form, preset masks in
+    catalog order), as the worker reads it."""
+    request: dict[str, Any] = {'region_count': region_count, 'radius_mm': radius_mm, 'mode': mode}
+    codes = None if mask_codes is None else list(mask_codes)
+    if codes is not None and (mode == 'preset' or codes):  # a free mode's empty list is no member
+        if all(isinstance(code, str) and code in _MASK_CODES for code in codes):
+            codes.sort(key=_MASK_CODES.index)
+        request['mask_codes'] = codes
+    noise = _noise_model(noise_model)
+    if noise is not None:
+        request['noise_model'] = noise
+    prior = _data_prior(data_prior)
+    if prior is not None:
+        request['data_prior'] = prior
+    if allocation_mode not in (None, 'balanced'):
+        request['allocation_mode'] = allocation_mode
+    if objective_mode not in (None, 'min'):
+        request['objective_mode'] = objective_mode
+    if electrode_count is not None and electrode_count != 64:
+        request['electrode_count'] = electrode_count
+    if min_spacing_mm is not None and min_spacing_mm != 4:
+        request['min_spacing_mm'] = min_spacing_mm
+    if seed_index is not None and seed_index != 0:
+        request['seed_index'] = seed_index
+    if head_id is not None:
+        request['head_id'] = head_id
+    if design_head_ids is not None:
+        heads = list(design_head_ids)
+        request['design_head_ids'] = sorted(heads) if all(isinstance(head, str) for head in heads) else heads
+    return _as_written(request)
+
+
+# --- Design evaluation and layout search ---------------------------------------------------------------------------
+
+def _refuse_missing_fields(files: Any, request: dict) -> None:
+    """Raises ``MissingDataPackage`` or ``NeedsFEM`` when the evaluation of the validated ``request`` would need a
+    package that is not installed, deciding as ``design_evaluation.evaluate`` chooses its fields: a scenario needs its
+    table and the nominal one, a head its package; bank candidates and the standard64 reference need no new field,
+    and other coordinates need the scalp-node table, without which ``evaluate`` would solve FEM. A displacement of
+    coordinates that are not bank candidates is left to ``evaluate``, which refuses it before computing."""
+    from .forward import scalp_node_table
+
+    scenario, head = request.get('conductivity_scenario'), request.get('head_id')
+    if scenario is not None:
+        for package, present in ((f'scalp-node-table-{scenario}', scalp_node_table.available(files, scenario)),
+                                 ('scalp-node-table', scalp_node_table.available(files))):
+            if not present:
+                raise MissingDataPackage(package, f'The conductivity scenario {scenario} needs the data package '
+                                                  f'{package}, which is not installed; nothing was computed. '
+                                                  + _install(package))
+        return
+    if head is not None:
+        if not scalp_node_table.available(files, head=head):
+            package = f'head-{head}'
+            raise MissingDataPackage(package, f'Head {head} needs the data package {package}, which is not '
+                                              f'installed; nothing was computed. ' + _install(package))
+        return
+    if request['action'] != 'evaluate' or scalp_node_table.available(files):
+        return
+    import numpy as np
+    from scipy.spatial.distance import cdist
+    from .forward.bank import load_bank
+
+    data, _, _ = load_bank(files, candidate_fields=False)
+    xyz = np.asarray(request['design']['xyz_mm'])
+    k = len(xyz)
+    distances = cdist(xyz, data['candidate_xyz_mm'])
+    ids = distances.argmin(axis=1)
+    in_bank = bool(np.all(distances[np.arange(k), ids] <= 1e-7) and len(np.unique(ids)) == k)
+    exact_reference = bool(k == 64 and np.allclose(xyz, data['reference_xyz_mm'], atol=1e-7, rtol=0))
+    if not (in_bank or exact_reference):
+        raise NeedsFEM('scalp-node-table',
+                       'New coordinates (not candidates of the forward bank) need the data package '
+                       'scalp-node-table, which is not installed; without it their fields need FEM, which this '
+                       'interface does not run. Nothing was computed. Install the package (eeglayoutlab data '
+                       'install scalp-node-table), or run eeglayoutlab evaluate, which computes them with FEM in '
+                       'the managed interpreter.')
+
+
+def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[float]]] = None,
+                    region_indices: Optional[Sequence[int]] = None, name: Optional[str] = None,
+                    action: str = 'evaluate', radius_mm: int = 6, seed: int = 42, noise_model: Any = None,
+                    data_prior: Any = None, conductivity_scenario: Optional[str] = None,
+                    head_id: Optional[str] = None, robustness: Union[None, bool, str] = None,
+                    min_spacing_mm: Optional[float] = None, root: Optional[PathLike] = None,
+                    progress: Progress = None) -> dict[str, Any]:
+    """Evaluates fixed coordinates, as ``eeglayoutlab evaluate`` does: the result (``design-evaluation/2``) of the
+    worker for the same request.
+
+    The layout is ``design``, an ``eeg-electrode-design/1`` mapping (``read_coordinates``' result) or the path of its
+    file, or else ``xyz_mm``: 8 to 64 points in Ernie native millimetres, with ``region_indices`` (zero-based, 1, 2,
+    3, 4 or 6 regions; ``None``: one region) and ``name`` (``None``: the design's name, else ``导入布局``; the first
+    100 UTF-16 units are kept). Electrode names and source metadata of a design are not part of the request.
+
+    - ``action``: ``'evaluate'`` (default) or ``'perturb'``, displacements within the bank of radius ``radius_mm``
+      (3, 6 or 10; default 6) with ``seed`` (0 to 9999; default 42).
+    - ``noise_model``: ``None`` or ``'iid'`` (independent noise), ``'spatial_10'``, ``'spatial_20'``,
+      ``'spatial_40'``, ``'brain_background'``, or a model mapping in canonical form.
+    - ``data_prior``: ``None``, an ``eeg-data-prior/1`` document or its path, or a prior
+      ``{region_gain, rho, length_mm}``; it replaces the noise model and applies to Ernie only.
+    - ``conductivity_scenario`` (e.g. ``'skull_x2'``) or ``head_id`` (an installed head): an evaluation under another
+      conductivity, or on another head; not together.
+    - ``robustness``: ``None`` (none), ``True`` (``standard/1`` for 64 electrodes, ``standard/2`` below), or the
+      protocol's name.
+    - ``min_spacing_mm``: the layout's minimum spacing, 0.01 to 12 mm in hundredths (``None``: 4 mm).
+    - ``root``: the scientific root (``None``: ``jobs.runtime.repository_root()``); ``progress``: see the module.
+
+    Refuses, before anything is computed: a request the use case's validation refuses (``ValueError``, its message);
+    coordinates that are not bank candidates (nor the standard64 reference) when the scalp-node table is not
+    installed (``NeedsFEM``: ``eeglayoutlab evaluate`` computes them with FEM); a scenario or head whose package is
+    not installed (``MissingDataPackage``). A layout another head cannot carry raises the use case's
+    ``MappedLayoutRefusal`` (a ``ValueError`` with ``geometry``)."""
+    root = _root(root)
+    report = _reporter(progress)
+    computing = _prepare('design_evaluation')
+    from .workflows import design_evaluation
+
+    request = _design_request(design, xyz_mm=xyz_mm, region_indices=region_indices, name=name, action=action,
+                              radius_mm=radius_mm, seed=seed, noise_model=noise_model, data_prior=data_prior,
+                              conductivity_scenario=conductivity_scenario, head_id=head_id, robustness=robustness,
+                              min_spacing_mm=min_spacing_mm)
+    design_evaluation.validate_request(request)
+    files = _data_files(root)
+    with computing():
+        _refuse_missing_fields(files, request)
+        result = design_evaluation.evaluate(request, files, progress=report, worker=design_evaluation.WORKER)
+    return _result(result)
+
+
+def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: Optional[Sequence[str]] = None,
+                  electrode_count: Optional[int] = None, allocation_mode: Optional[str] = None,
+                  objective_mode: Optional[str] = None, noise_model: Any = None, data_prior: Any = None,
+                  min_spacing_mm: Optional[float] = None, seed_index: Optional[int] = None,
+                  head_id: Optional[str] = None, design_head_ids: Optional[Sequence[str]] = None,
+                  time_limit_seconds: Optional[int] = None, root: Optional[PathLike] = None,
+                  progress: Progress = None) -> dict[str, Any]:
+    """Searches a layout, as ``eeglayoutlab search`` does: the worker's result for the same request (``status``
+    ``completed`` with ``layout``, ``metrics`` and ``geometry``, or ``no_layout`` with ``message``), with
+    ``total_elapsed_seconds``.
+
+    - ``region_count`` (1, 2, 3, 4 or 6), ``radius_mm`` (15 to 80 in steps of 5) and ``mode`` (``'whole_surface'``,
+      ``'low_hair'`` or ``'preset'``, which takes one of ``PL PR AL AR FL FM FR OL OR`` a region in ``mask_codes``,
+      computed in that catalog order); all three are required.
+    - ``electrode_count``: 8, 12, 16, 24, 32, 48 or 64 (``None``: 64); ``allocation_mode``: ``'balanced'`` (``None``)
+      or ``'adaptive'``; ``objective_mode``: ``'min'`` (``None``), ``'composite'`` or ``'field'``.
+    - ``noise_model``: ``None``, ``'iid'``, ``'spatial_10'``, ``'spatial_20'``, ``'spatial_40'`` or a model mapping;
+      ``data_prior``: as for ``evaluate_design`` (Ernie only).
+    - ``min_spacing_mm`` (``None``: 4 mm) and ``seed_index`` (0 to 9; ``None``: 0).
+    - ``head_id``: search on that installed head; ``design_head_ids``: at least two installed heads that one layout
+      must serve (a joint search, field objective, no ``head_id`` or ``data_prior``).
+    - ``time_limit_seconds``: the run's wall-clock limit, a whole number of seconds from 30 to 900 (``None``: 135),
+      beside the search's fixed work budget.
+    - ``root`` and ``progress``: see the module.
+
+    Refuses before computing: a request the search's validation refuses (``ValueError``); one the root's capacity
+    table proves impossible (``jobs.radius_capacity.CapacityRefusal``, as the command line); a head whose package is
+    not installed (``MissingDataPackage``). A head that cannot hold the request's regions raises the use case's
+    ``HeadSearchRefusal`` (a ``ValueError`` whose ``event`` holds the code and the counts)."""
+    started = time.perf_counter()
+    root = _root(root)
+    report = _reporter(progress)
+    worker = ('run_shared_radius_compute' if design_head_ids is not None
+              else 'run_head_radius_compute' if head_id is not None else 'run_local_radius_compute')
+    computing = _prepare(worker)
+    from .workflows.local_radius_compute import check_time_limit, validate_request
+
+    request = _search_request(region_count=region_count, radius_mm=radius_mm, mode=mode, mask_codes=mask_codes,
+                              electrode_count=electrode_count, allocation_mode=allocation_mode,
+                              objective_mode=objective_mode, noise_model=noise_model, data_prior=data_prior,
+                              min_spacing_mm=min_spacing_mm, seed_index=seed_index, head_id=head_id,
+                              design_head_ids=design_head_ids)
+    limit = check_time_limit(time_limit_seconds)
+    # The worker's validation, before anything is loaded.
+    if worker == 'run_shared_radius_compute':
+        from .workflows.shared_radius_search import compute_shared_radius, split_request as split_joint
+
+        heads, ernie = split_joint(request)
+    elif worker == 'run_head_radius_compute':
+        from .workflows.head_search import HeadRadiusComputer, HeadSearchRefusal, split_request as split_head
+
+        head, ernie_raw = split_head(request)
+        heads, ernie = [head], validate_request(ernie_raw)
+    else:
+        from .workflows.radius_search import LocalRadiusComputer
+
+        heads, ernie = [], validate_request(request)
+    # The command line's own check (``search_one``): a request the capacity table refuses never starts.
+    from .jobs import radius_capacity
+
+    radius_capacity.check(request, radius_capacity.read_table(root) if request.get('min_spacing_mm') is not None
+                          else None)
+    files = _data_files(root)
+    from .forward import scalp_node_table
+
+    for head in heads:
+        if not scalp_node_table.available(files, head=head):
+            package = f'head-{head}'
+            raise MissingDataPackage(package, f'Head {head} needs the data package {package}, which is not '
+                                              f'installed; nothing was computed. ' + _install(package))
+    stages = _stages(report)
+    with computing():
+        if worker == 'run_shared_radius_compute':
+            result = compute_shared_radius(files, request, {}, stages, time_limit_seconds=limit)
+        elif worker == 'run_head_radius_compute':
+            computer = HeadRadiusComputer(files, heads[0], ernie.get('min_spacing_mm', 4), None, stages)
+            refused = computer.refusal(ernie)
+            if refused is not None:
+                raise HeadSearchRefusal(refused)
+            result = computer.compute(request, stages, time_limit_seconds=limit)
+        else:
+            result = LocalRadiusComputer(files, stages).compute(ernie, stages, time_limit_seconds=limit)
+    result['total_elapsed_seconds'] = time.perf_counter() - started
+    completed = result['status'] == 'completed'
+    report(1.0, '本地计算完成' if completed else result['message'] if worker == 'run_shared_radius_compute'
+           else '本次预算未构造出完整布局')
+    return _result(result)
+
+
+# --- Coordinates ---------------------------------------------------------------------------------------------------
+
+def _run_version(value: Any) -> bool:
+    from .core.pareto import RUN_SCHEMAS
+
+    return isinstance(value, Mapping) and isinstance(value.get('schema'), str) and value['schema'] in RUN_SCHEMAS
+
+
+def read_coordinates(files: Union[PathLike, Sequence[PathLike]], *, name: Optional[str] = None,
+                     region_count: Optional[int] = None, unit: Optional[str] = None,
+                     root: Optional[PathLike] = None) -> dict[str, Any]:
+    """Reads a layout, as ``eeglayoutlab design`` does: the ``eeg-electrode-design/1`` it writes.
+
+    ``files`` is one file or several:
+
+    - one ``.elc`` (MNE/ASA) or ``.sfp`` (EEGLAB/BESA) montage with its landmarks, placed on Ernie;
+    - one JSON file: a design, or a completed search run of the command line;
+    - one design table (text starting with ``#``) or one list of electrode names (one per line, or a table with a
+      ``name`` and a ``region`` column), placed at the cap positions of Ernie;
+    - the BIDS files of one recording (``*_electrodes.tsv`` and ``*_coordsystem.json``, with ``electrodes.json``
+      when it has one), in Ernie native coordinates or MNI.
+
+    ``name`` replaces the design's name; ``region_count`` (1, 2, 3, 4 or 6) assigns balanced regions to an import
+    without its own; ``unit`` (``'mm'``, ``'cm'`` or ``'m'``) is the unit of a ``.sfp`` file that names none.
+    Refuses what the format readers refuse (``ValueError``, their messages)."""
+    from .layout_files import read_layout
+
+    root = _root(root)
+    paths = [os.fspath(files)] if _is_path(files) else [os.fspath(path) for path in files]
+    if not paths:
+        raise ValueError('read_coordinates needs at least one file')
+    if region_count is not None and (isinstance(region_count, bool) or region_count not in (1, 2, 3, 4, 6)):
+        raise ValueError('region_count must be 1, 2, 3, 4 or 6')
+    if region_count is not None:
+        region_count = int(region_count)
+    if unit is not None and unit not in ('mm', 'cm', 'm'):
+        raise ValueError('unit must be mm, cm or m')
+
+    def read(path: str) -> dict[str, str]:
+        return {'name': os.path.basename(path), 'text': Path(path).read_text(encoding='utf-8')}
+
+    return _as_written(read_layout(paths, read, name=name, region_count=region_count, unit=unit, root=root))
+
+
+def place_on_ernie(xyz: Sequence[Sequence[float]], landmarks: Mapping[str, Sequence[float]], *, unit: str = 'mm',
+                   names: Optional[Sequence[str]] = None, coordinate_system: str = 'head frame',
+                   landmark_source: str = 'file', root: Optional[PathLike] = None) -> dict[str, Any]:
+    """Places head-frame points on the Ernie template head, as the montage and BIDS imports do: ``{xyz,
+    conversion, description}``, the points in Ernie native millimetres.
+
+    ``xyz`` are the points and ``landmarks`` the ``NAS``, ``LPA`` and ``RPA`` of the same frame, in ``unit``
+    (``'mm'``, default, ``'cm'`` or ``'m'``). Points that already carry Ernie's landmarks (in millimetres) are kept
+    (``conversion`` is ``None``); others are registered onto the scalp (landmark alignment refined by an isotropic
+    similarity fit) and projected onto it. ``names`` (``None``: ``E1``, ``E2``, ...) name a point in a refusal;
+    ``coordinate_system`` and ``landmark_source`` (``'file'`` or ``'coordsystem'``) are recorded in ``conversion``.
+    Refuses a registration that leaves a point more than the limit from the scalp or scales outside 0.5 to 2
+    (``ValueError``)."""
+    from .adapters.model_data import verified_surface
+    from .core.geometry.registration import UNIT_MM
+    from .workflows import coordinates
+
+    root = _root(root)
+    if unit not in UNIT_MM:
+        raise ValueError('unit must be mm, cm or m')
+    if landmark_source not in ('file', 'coordsystem'):
+        raise ValueError("landmark_source must be 'file' or 'coordsystem'")
+    scale = UNIT_MM[unit]
+    points = [[float(value) * scale for value in point] for point in xyz]
+    missing = [mark for mark in ('NAS', 'LPA', 'RPA') if mark not in landmarks]
+    if missing:
+        raise ValueError(f"landmarks needs NAS, LPA and RPA; missing {', '.join(missing)}")
+    marks = {mark: [float(value) * scale for value in landmarks[mark]] for mark in ('NAS', 'LPA', 'RPA')}
+    labels = [f'E{i + 1}' for i in range(len(points))] if names is None else [str(label) for label in names]
+    if len(labels) != len(points):
+        raise ValueError('names must name every point')
+    placed = coordinates.place_on_ernie(points, marks, verified_surface(root=root),
+                                        {'coordinate_system': coordinate_system, 'unit': unit,
+                                         'landmark_source': landmark_source, 'names': labels}, root=root)
+    return _as_written(placed)
+
+
+def export_coordinates(layout: Any, format: str, *, labels: Optional[bool] = None,
+                       root: Optional[PathLike] = None) -> list[dict[str, str]]:
+    """Exports a layout, as ``eeglayoutlab export`` does: the files it writes, ``[{name, text}]``.
+
+    ``layout`` is an ``eeg-electrode-design/1`` mapping of 8 to 64 points, a completed ``search_layout`` result
+    (8 to 64 channels), a search run of the command line, or the path of a file holding one of these. ``format``:
+
+    - ``'bids'``: ``electrodes.tsv``, ``coordsystem.json`` and ``electrodes.json`` in Ernie native coordinates;
+    - ``'mni'``: the same in MNI152 coordinates, through the verified Ernie–MNI surface;
+    - ``'mne'``: an ASA ``.elc`` file; ``'eeglab'``: a BESA/EGI ``.sfp`` file;
+    - ``'svg'``: ``layout.svg``, a figure of the layout on the template head, with electrode names when ``labels``
+      is true (``None``: when the electrodes are far enough apart to read them).
+
+    Refuses a layout or format the exports refuse (``ValueError``)."""
+    from .core.pareto import RUN_SCHEMAS
+    from .layout_files import EXPORT_FORMATS, export_layout, exportable_layout
+
+    raw = _read_json(layout) if _is_path(layout) else layout
+    if (isinstance(raw, Mapping) and not _run_version(raw) and 'status' in raw and 'request' in raw
+            and 'layout' in raw):
+        raw = {'schema': RUN_SCHEMAS[-1], 'service': 'radius-search', 'request': raw['request'], 'result': raw}
+    if isinstance(raw, Mapping):
+        raw = dict(raw)
+    if format not in EXPORT_FORMATS:
+        raise ValueError(f"format must be {', '.join(EXPORT_FORMATS[:-1])} or {EXPORT_FORMATS[-1]}")
+    if labels is not None and not isinstance(labels, bool):
+        raise TypeError('labels must be True, False or None')
+    checked = exportable_layout(raw)
+    return _as_written(export_layout(checked, format, labels=labels, root=_root(root)))
+
+
+# --- Recorded EEG and priors ---------------------------------------------------------------------------------------
+
+def summarize_recording(path: PathLike, *, band_hz: Sequence[float] = (1, 40), epoch_s: float = 2,
+                        label: Optional[str] = None, root: Optional[PathLike] = None,
+                        progress: Progress = None) -> dict[str, Any]:
+    """The covariance summary of one recording (``eeg-covariance-summary/1``), as ``eeglayoutlab eeg-summary``
+    computes it: the 10-05 channels read, band-pass filtered and averaged over clean epochs.
+
+    ``path`` is an EDF, BDF, BrainVision (``.vhdr``) or EEGLAB (``.set``) recording; ``band_hz`` the pass band
+    (default 1–40 Hz); ``epoch_s`` the epoch length, 0.5 to 10 s (default 2); ``label`` names the summary (at most 200
+    characters; ``None``: the file's). Refuses what the reader refuses (``ValueError``)."""
+    from .jobs import nodepath
+
+    root = _root(root)
+    report = _reporter(progress)
+    request = _as_written({'action': 'summary', 'path': nodepath.resolve(os.fspath(path)),
+                               'band_hz': list(band_hz), 'epoch_s': epoch_s, 'label': label})
+    # The worker's checks (workers/eeg_data.py).
+    band, epoch, label = request['band_hz'], request['epoch_s'], request['label']
+    if not isinstance(band, list) or len(band) != 2 or not all(isinstance(b, (int, float)) for b in band):
+        raise ValueError('band_hz must be two numbers')
+    if not isinstance(epoch, (int, float)) or not .5 <= epoch <= 10:
+        raise ValueError('epoch_s must be 0.5 to 10 seconds')
+    if label is not None and (not isinstance(label, str) or len(label) > 200):
+        raise ValueError('label must be text of at most 200 characters')
+    computing = _prepare('eeg_data')
+    from .adapters.formats import eeg_recording
+
+    with computing():
+        result = eeg_recording.summarize(Path(request['path']), Path(root), band=tuple(band),
+                                         epoch_seconds=float(epoch), label=label,
+                                         progress=lambda value: report(.05 + .9 * value, '读取、滤波并分段'))
+    return _result(result)
+
+
+def _summaries(items: Any, parse: Callable[[str], Any]) -> list[Any]:
+    """Covariance summaries: mappings, files, and directories whose ``.json`` files of that schema are read in name
+    order (``cli.science.summary_files``); a file is read with ``parse``, a mapping as a file of it would be."""
+    from .core.recordings.channel_subset import SUMMARY_SCHEMA
+    from .jobs import nodepath
+    from .schemas import jsjson
+
+    if _is_path(items) or isinstance(items, Mapping):
+        items = [items]
+    out = []
+    for item in items:
+        if isinstance(item, Mapping):
+            out.append(parse(jsjson.stringify(item)))
+            continue
+        path = os.fspath(item)
+        if not os.path.isdir(path):
+            out.append(parse(Path(nodepath.resolve(path)).read_text(encoding='utf-8')))
+            continue
+        for name in nodepath.js_sort([name for name in os.listdir(path) if name.endswith('.json')]):
+            try:
+                text = Path(nodepath.resolve(path, name)).read_text(encoding='utf-8')
+                if not (isinstance(value := jsjson.parse(text), dict) and value.get('schema') == SUMMARY_SCHEMA):
+                    continue
+            except Exception:  # noqa: BLE001 - the command line leaves out what it cannot read
+                continue
+            out.append(parse(text))
+    return out
+
+
+def fit_data_prior(summaries: Any, *, root: Optional[PathLike] = None, progress: Progress = None) -> dict[str, Any]:
+    """Fits a data prior (``eeg-data-prior/1``) to covariance summaries of one band, as ``eeglayoutlab prior`` does:
+    regional source power and noise structure, with a held-out check from three summaries on. Its ``request`` is
+    the prior that ``evaluate_design`` and ``search_layout`` take (as does the document itself).
+
+    ``summaries``: 1 to 2000 summaries, given as mappings (``summarize_recording``'s results), files, or directories
+    whose summary files are read. Refuses, before computing, an installation without the scalp-node table
+    (``MissingDataPackage``), and what the fit refuses (``ValueError``)."""
+    root = _root(root)
+    report = _reporter(progress)
+    loaded = _summaries(summaries, json.loads)
+    if not loaded or len(loaded) > 2000:
+        raise ValueError('prior needs 1 to 2000 summary files')
+    computing = _prepare('eeg_data')
+    from .adapters.formats.data_prior_file import data_prior_from_file
+    from .forward import scalp_node_table
+    from .workflows import data_prior
+
+    files = _data_files(root)
+    if not scalp_node_table.available(files):
+        raise MissingDataPackage('scalp-node-table', 'The data prior is fitted on the scalp-node table, the data '
+                                                     'package scalp-node-table, which is not installed; nothing was '
+                                                     'computed. ' + _install('scalp-node-table'))
+    with computing():
+        result = data_prior.fit(loaded, files, report)
+    result = _result(result)
+    data_prior_from_file(result)  # the command line's check of what it writes
+    return result
+
+
+def project_fmri_peaks(peaks: Any, *, rho: Optional[float] = 0.25, length_mm: Any = 20,
+                       baseline_floor: Optional[float] = 0.2, title: Optional[str] = None,
+                       root: Optional[PathLike] = None) -> dict[str, Any]:
+    """A data prior from fMRI activation peaks in MNI152 millimetres, as the interface's fMRI import makes it:
+    ``{prior, summary}``, ``prior`` being ``{region_gain, rho, length_mm}``.
+
+    ``peaks`` is a sequence of mappings ``{mni_mm: [x, y, z], stat, fwhm_mm}`` (``stat`` 5 and ``fwhm_mm`` 20 when
+    left out), the text of a peak table (CSV, TSV, JSON or whitespace-separated), or a ``pathlib.Path`` of one.
+    ``rho`` and ``length_mm`` are the prior's noise correlation (default 0.25 at 20 mm), ``baseline_floor`` the gain
+    floor of regions without activation (default 0.2), ``title`` the summary's title. Refuses peaks the format
+    refuses (``ValueError``)."""
+    from .adapters.formats.fmri_peaks import parse_fmri_peak_table
+    from .workflows import fmri_prior
+
+    root = _root(root)
+    if isinstance(peaks, os.PathLike):
+        peaks = Path(peaks).read_text(encoding='utf-8')
+    if isinstance(peaks, str):
+        peaks = parse_fmri_peak_table(peaks)
+    return _as_written(fmri_prior.project_mni_peaks_to_data_prior(
+        peaks, rho=rho, length_mm=length_mm, baseline_floor=baseline_floor, title=title, root=root))
+
+
+def project_fmri_volume(volume: Union[PathLike, bytes, bytearray, memoryview], *,
+                        stat_threshold: Optional[float] = 1.5, rho: Optional[float] = 0.25, length_mm: Any = 20,
+                        title: Optional[str] = None, root: Optional[PathLike] = None) -> dict[str, Any]:
+    """A data prior from a 3D statistical map (NIfTI-1, ``.nii`` or ``.nii.gz``) in MNI152 space, as the
+    interface's fMRI import makes it: ``{prior, summary}``.
+
+    ``volume`` is the file's path or its bytes (gzip is undone); ``stat_threshold`` the statistic above which a voxel
+    counts (default 1.5); ``rho``, ``length_mm`` and ``title`` as for ``project_fmri_peaks``. Refuses a volume the
+    reader refuses (``ValueError``: several frames, an unsupported voxel type, a truncated file)."""
+    from .adapters.formats.nifti import decompress_gzip_if_needed
+    from .workflows import fmri_prior
+
+    root = _root(root)
+    data = Path(volume).read_bytes() if _is_path(volume) else volume
+    return _as_written(fmri_prior.nifti_volume_to_data_prior(
+        decompress_gzip_if_needed(data), stat_threshold=stat_threshold, rho=rho, length_mm=length_mm, title=title,
+        root=root))
+
+
+# --- Comparisons ---------------------------------------------------------------------------------------------------
+
+def _run_of(value: Any, label: str) -> dict[str, Any]:
+    """A command-line run of a result of ``evaluate_design`` or ``search_layout``: the request the command line
+    records (a free-mode search's empty ``mask_codes`` left out) and the result; a run itself as it is."""
+    from .core.pareto import RUN_SCHEMAS
+
+    if _run_version(value):
+        return dict(value)
+    if isinstance(value, Mapping) and isinstance(value.get('request'), Mapping):
+        if str(value.get('schema', '')).startswith('design-evaluation/'):
+            return {'schema': RUN_SCHEMAS[-1], 'service': 'design-evaluation', 'request': dict(value['request']),
+                    'result': dict(value)}
+        if 'status' in value:
+            request = {key: item for key, item in value['request'].items() if not (key == 'mask_codes' and not item)}
+            return {'schema': RUN_SCHEMAS[-1], 'service': 'radius-search', 'request': request, 'result': dict(value)}
+    raise ValueError(f'{label} is not a result of evaluate_design or search_layout')
+
+
+def rank_results(results: Sequence[Any], *, labels: Optional[Sequence[str]] = None,
+                 objectives: Union[None, str, Sequence[str]] = None) -> dict[str, Any]:
+    """Ranks results of one condition by Pareto dominance, as ``eeglayoutlab pareto`` does: its report
+    (``eeglayoutlab-cli-pareto/1``); searches that differ only in ``seed_index`` are merged into one row.
+
+    ``results``: at least two results of ``evaluate_design`` (action ``evaluate``) or ``search_layout``
+    (completed), runs of the command line, or paths of run files, all of one noise model, data prior, conductivity
+    scenario and head. ``labels`` name them in the report (``file``; ``None``: ``result 1``, ``result 2``, ...,
+    a file its path). ``objectives``: the objective ids, a sequence or a comma-separated text (``None``: the
+    default set). Refuses results of several conditions and unknown objectives (``ValueError``)."""
+    from .core.pareto import pareto_cli_report
+    from .schemas import jsjson
+
+    items = list(results)
+    if labels is not None and len(labels) != len(items):
+        raise ValueError('labels must name every result')
+    runs = []
+    for i, item in enumerate(items):
+        if _is_path(item):
+            label, run = os.fspath(item), _read_json(item)
+        else:
+            label = f'result {i + 1}'
+            run = jsjson.parse(jsjson.stringify(_run_of(item, label)))
+        runs.append((label if labels is None else str(labels[i]), run))
+    if len(runs) < 2:
+        raise ValueError('rank_results needs at least two results')
+    chosen = objectives if objectives is None or isinstance(objectives, str) else ','.join(objectives)
+    return _as_written(pareto_cli_report(runs, chosen))
+
+
+def _js_number(value: Any) -> Any:
+    """A number as the command line passes an option (``Number(text)``, a float)."""
+    return float(value) if isinstance(value, int) and not isinstance(value, bool) else value
+
+
+def select_channels(training: Any, *, test: Any = None, prior: Any = None, counts: Optional[Sequence[int]] = None,
+                    draws: Optional[int] = None, seed: Optional[int] = None) -> dict[str, Any]:
+    """Compares channel subsets of recorded EEG, as ``eeglayoutlab channels`` does: its report, the reconstruction
+    error of greedy subsets (on the data, on the data prior's model, on the area prior's), random subsets and the
+    10-20 subset, on the training summaries and, with ``test``, on held-out ones.
+
+    ``training`` and ``test``: covariance summaries as for ``fit_data_prior`` (mappings, files or directories);
+    ``prior``: an ``eeg-data-prior/1`` document or its path; ``counts`` the subset sizes, ``draws`` the random draws
+    and ``seed`` their seed (``None``: the defaults). Refuses inputs the comparison refuses (``ValueError``)."""
+    from .core.recordings.channel_subset import channel_subsets
+    from .schemas import jsjson
+
+    if _is_path(prior):
+        prior = _read_json(prior)
+    elif prior is not None:
+        prior = jsjson.parse(jsjson.stringify(prior))
+    report = channel_subsets(
+        training=_summaries(training, jsjson.parse),
+        test=_summaries(test, jsjson.parse) if test is not None else [],
+        prior=prior,
+        counts=None if counts is None else [_js_number(count) for count in counts],
+        draws=_js_number(draws),
+        seed=_js_number(seed),
+    )
+    return _as_written(report)
