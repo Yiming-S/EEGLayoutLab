@@ -63,6 +63,7 @@ import uuid
 from ..jobs import nodefs, nodepath, records
 from ..jobs import queue as workspace_queue
 from ..jobs.identity import js_truthy
+from ..jobs.runtime import legacy_root
 from ..jobs.studies import StudyError
 from ..schemas import jsjson
 from . import workspace_projects as projects
@@ -331,10 +332,12 @@ def _receipt_problem(receipt: dict, number: int) -> Optional[str]:
 
 def _has_result(root: str, receipt: dict) -> bool:
     """Whether the receipt's stored result is where the service's ``saved_result`` reads it (v2 when the request has
-    a ``mode``): among the records of the data directory, or else in the tree of 0.x, where Node kept it. Only the
-    directory entries are looked at."""
+    a ``mode``): among the records of the data directory, or else in the tree of 0.x, where Node kept it (below
+    ``runtime.legacy_root``, as ``records.legacy_store`` reads it). Only the directory entries are looked at."""
     v2 = js_truthy(receipt['request'].get('mode'))
-    paths = [nodepath.join(root, RESULT_DIRECTORIES[1 if v2 else 0], receipt['key'], 'cache.json')]
+    legacy = legacy_root(root)
+    paths = [] if legacy is None else [nodepath.join(legacy, RESULT_DIRECTORIES[1 if v2 else 0], receipt['key'],
+                                                     'cache.json')]
     try:
         paths.insert(0, records.RecordStore(root).path('sourceV2' if v2 else 'source', receipt['key'], 'cache.json'))
     except Exception:  # noqa: BLE001 - a data directory that cannot be named holds no result
@@ -567,9 +570,12 @@ def _import_receipts(report: dict, queue_directory: str, state: Optional[str], r
 
 # --- The import --------------------------------------------------------------------------------------------------
 
-def default_queue_directory(root: str) -> str:
-    """Node's default queue directory of the scientific root ``root``."""
-    return nodepath.join(root, QUEUE_DIRECTORY)
+def default_queue_directory(root: str) -> Optional[str]:
+    """Node's default queue directory of the scientific root ``root``: below the folder where 0.x left its records
+    (``runtime.legacy_root``: the root itself, or in the installed form ``P/share/eeglayoutlab/root``; phase 4, slice
+    13, step 4), or ``None`` when there is none, and the queue directory must be given."""
+    legacy = legacy_root(root)
+    return None if legacy is None else nodepath.join(legacy, QUEUE_DIRECTORY)
 
 
 def _node_host(queue_directory: str) -> Optional[int]:

@@ -491,7 +491,9 @@ def run_inspector(python: str, root: str, env: Mapping[str, Any], *,
     """``runInspector({python, root, env})``: ``JSON.parse`` of the inspector's output."""
     script = SNAPSHOT_SCRIPT
     try:
-        _access(nodepath.join(root, script))
+        # Where the worker's file is: a module in the code tree C, a script under the root (phase 4, slice 13,
+        # step 4; the start below reads the same place).
+        _access(launch.path(root, script))
     except OSError as error:
         if getattr(error, 'code', None) != 'ENOENT':
             raise

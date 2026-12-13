@@ -871,6 +871,31 @@ Checks:
 - **Whole outputs.** Without identities, the whole outputs of both forms are equal to each other. They are equal to step 2's but for one line: the prior search's `input_sha256` names the atlas `eeglayoutlab/resources/webapp/public/models/ernie/source-roi.json`, with the same digest.
 - **Writes.** Nothing was written under either root.
 
+**How step 4 is done** (written before the work, 2026-12-13, from a survey of every reader of R that is left).
+
+- *Without a checkout the root is the package's resources.* The service's root is the real path of the imported package's `eeglayoutlab/resources` (`runtime.package_root()`), so that every function that takes a root keeps its signature.
+  - It always exists and holds R's files at the checkout's paths, and nothing else: no `src/`, `results/`, `.runtime/` or built interface.
+  - C is therefore the imported package, the store is the only source of data, and the environment's interpreter runs the workers.
+  - Nothing writes there. Records and caches are in the data directory (slice 11), compose refuses, and a test checks that P is unchanged after a served suite.
+  - `default_repository_root` is the checkout, else `package_root()`. `installed_form(root)` means the package is in no checkout and the root is `package_root()`. A `--root` naming a checkout is a checkout, whatever runs it.
+  - `installed_root`, `INSTALLED_ROOT_RELATIVE` and the root's copy in `build.sh` go.
+- *The rest of R's files become resources:* the two runtime locks, the index (`data/manifest.json`, `data/packages.json`) and the examples' inputs, ten files of 123 kB. Their readers read them through `resources.path`. No closure module names them, so no key gains a resource. The code digest of `adapters.resources` changes, as in step 1.
+- *The 0.x records have a root of their own,* `runtime.legacy_root(root)`:
+  - in a checkout, the checkout;
+  - without one, `P/share/eeglayoutlab/root` while its `results/v2` is a directory;
+  - else none.
+
+  The library, the bundle, reception, doctor and the 0.x import read through it. Only `results/v2` is read there, never composed data left beside it.
+- *The interface and the documentation:* `R/webapp/dist/client` and `R/site` in a checkout, else `P/share/eeglayoutlab/web` and `docs` (answer c). `build.sh` installs them there, without the `.br` and `.gz` sidecars.
+- *Checkout tools refuse without a checkout:* `data compose` and `install --compose`, before any write check. The builders and personal heads stay checkout tools (decision 5).
+- *Two fixes found by the survey:*
+  - The offline dataset's `provenance.file` names the file below the resources' base, so it reads `webapp/public/data/single_head_optimization.json` in both forms again. Since step 1 a real checkout gave `src/eeglayoutlab/resources/…`; the tests' linked resources hid it.
+  - The runtime digest's presence check reads `launch.path`.
+- *Tests.* `fake_prefix` loses R and gains `web` and `docs`; installed tests fill a store; `run_test.py` checks the new layout.
+- *Order.* (a) the resources; (b) `legacy_root`; (c) interface and docs; (d) refusals and the two fixes; (e) the switch: `package_root`, `fake_prefix`, `build.sh`, `run_test.py` and the recipe.
+
+  After (e) comes the request suite in three forms: the QA root; the code-only root with the store; and no root, in a fake prefix with the store. Whole outputs must be equal, identities equal between forms, and nothing written under a root or P.
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.

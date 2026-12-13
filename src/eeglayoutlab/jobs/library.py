@@ -5,7 +5,8 @@ The library reads, never writes: the frozen offline experiments (``webapp/public
 and the two strict-area reports the pointers under ``results/v2`` name), the radius cache records under
 ``<data dir>/results/radius-search`` and the saved coordinate evaluations under
 ``<data dir>/results/design-evaluation`` (phase 4, slice 11), and the radius searches and coordinate evaluations of
-0.x under ``R/results/v2/*_jobs``, listed read-only as ``legacy_radius`` and ``legacy_design_evaluation`` (slice 12;
+0.x under ``results/v2/*_jobs`` of R (of ``P/share/eeglayoutlab/root`` in the installed form: ``runtime.legacy_root``,
+slice 13), listed read-only as ``legacy_radius`` and ``legacy_design_evaluation`` (slice 12;
 ``records.legacy_store``, off under the frozen Node rules). Its
 one file of its own is the service's persistent index of the rows it built (``jobs.library_index``), in the
 workspace, never under the root.
@@ -620,7 +621,8 @@ class Library:
     def _offline(self, dataset_id: str, file: str, convert: Callable[[Any, dict], list], digest: Any = None,
                  base: Optional[str] = None) -> None:
         """``base`` is the directory ``file`` is under when that is not the root (the base package's installed
-        directory): the record's ``provenance.file`` is the path below it, the same wherever the package is."""
+        directory, the package's resources): the record's ``provenance.file`` is the path below it, the same wherever
+        the package is."""
         info = stat(file)
         fingerprint = (info.st_mtime_ns, info.st_size, digest or '')
         if self.loaded.get(dataset_id) == fingerprint:
@@ -704,9 +706,13 @@ class Library:
         for dataset in ('offline_radius', 'historical_area', 'strict_area'):
             try:
                 if dataset == 'offline_radius':
-                    # A resource of the package (phase 4, slice 13); its rows still name it by the checkout's path.
+                    # A resource of the package (phase 4, slice 13); its rows still name it by the checkout's path,
+                    # the path below the resources' base (step 4: not below the root, which in a checkout gave
+                    # ``src/eeglayoutlab/resources/...``).
                     from . import data_packages
-                    self._offline(dataset, data_packages.path(self.root, OFFLINE_RADIUS), radius_records)
+                    where = data_packages.locations(self.root)
+                    self._offline(dataset, where.path(OFFLINE_RADIUS), radius_records,
+                                  base=where.base_of(OFFLINE_RADIUS))
                 else:
                     pointer_path = HISTORICAL_AREA_POINTER if dataset == 'historical_area' else STRICT_AREA_POINTER
                     # The pointer and the report it names are files of the base package: under the root, or in

@@ -2,7 +2,8 @@
 
 Pins the exact package versions, ``content_sha256``, ``manifest_sha256``, sizes, requirements and manifest URLs
 accepted by this code release, resolves transitive dependencies in installation order, and checks the ``base``
-package against ``R/data/manifest.json``.
+package against the bundle list ``data/manifest.json``. Both files, and example 3's ``heads.json``, are resources of
+the package (phase 4, slice 13, step 4: ``adapters.resources``); a caller names the file it read.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import pathlib
 from typing import Any, Iterable, Optional, Sequence
 import urllib.parse
 
+from ..adapters import resources
 from .archive import archive_size
 from .manifest import KINDS, NAME, SHA256, Manifest, PackageError, _version_key, accepts
 
@@ -245,8 +247,11 @@ def load_index(path: pathlib.Path) -> DataIndex:
 
 
 def examples_packages(root: Optional[pathlib.Path] = None) -> tuple[str, ...]:
-    """The packages needed for every example: the default set plus the eleven heads of example 3."""
-    heads_file = (root / 'examples/03-cross-head/heads.json') if root is not None else None
+    """The packages needed for every example: the default set plus the heads of example 3, as its ``heads.json``
+    names them, read among the resources for the root ``root`` (phase 4, slice 13, step 4), else the eleven of
+    ``DEFAULT_EXAMPLE_HEADS``."""
+    heads_file = (pathlib.Path(resources.path('examples/03-cross-head/heads.json', str(root)))
+                  if root is not None else None)
     if heads_file is not None and heads_file.is_file():
         try:
             spec = json.loads(heads_file.read_text('utf-8'))
@@ -271,13 +276,13 @@ def verify_manifest_against_index(manifest: Manifest, raw_bytes: bytes, entry: I
         raise PackageError(f'manifest {manifest.stem} does not match the indexed {entry.stem} content digest')
 
 
-def verify_base_against_bundle(manifest: Manifest, root: pathlib.Path) -> None:
-    """Checks that ``base``'s file list, sizes and SHA-256 digests match ``R/data/manifest.json``."""
+def verify_base_against_bundle(manifest: Manifest, bundle_path: pathlib.Path) -> None:
+    """Checks that ``base``'s file list, sizes and SHA-256 digests match the bundle list ``bundle_path``
+    (``data/manifest.json``, a resource of the package since phase 4, slice 13, step 4: ``adapters.resources``)."""
     if manifest.name != 'base':
         return
-    bundle_path = root / 'data/manifest.json'
     if not bundle_path.is_file():
-        raise PackageError(f'{bundle_path} is missing; cannot verify base package against the scientific root')
+        raise PackageError(f'{bundle_path} is missing; cannot verify base package against the bundle list')
     try:
         bundle = json.loads(bundle_path.read_text('utf-8'))
     except (OSError, ValueError) as error:

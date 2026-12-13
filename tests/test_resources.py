@@ -19,7 +19,13 @@ SRC = ROOT / 'src'
 def test_every_copy_is_the_checkouts_file_and_ships_as_package_data():
     assert resources.stale() == []
     assert resources.main(['--check']) == 0
-    assert sorted(resources.NAMES) == list(resources.NAMES) and len(resources.NAMES) == 10
+    # Ten since step 1; step 4 adds the two runtime locks, the package index and the examples' inputs.
+    assert sorted(resources.NAMES) == list(resources.NAMES) and len(resources.NAMES) == 20
+    assert {name for name in resources.NAMES if name.startswith(('configs/runtime/', 'data/', 'examples/'))} == {
+        'configs/runtime/manifest-linux-64.json', 'configs/runtime/manifest.json', 'data/manifest.json',
+        'data/packages.json', 'examples/01-standard64/standard64-labels.tsv', 'examples/02-compact-search/search.json',
+        'examples/03-cross-head/heads.json', 'examples/04-eight-channel/search.json', 'examples/README.md',
+        'examples/expected.json'}
     held = sorted(path.relative_to(SRC / resources.DIRECTORY).as_posix()
                   for path in (SRC / resources.DIRECTORY).rglob('*') if path.is_file())
     assert held == list(resources.NAMES)  # nothing else is there
@@ -77,6 +83,10 @@ def test_the_service_reads_a_resource_among_the_resources_and_the_node_rules_und
     with frozen_node_rules():
         assert data_packages.path(root, name) == str(tmp_path / name)
         assert json.loads(Path(resources.path(name, root)).read_text()) == {'planted': True}
+        # Step 4's names too: the Node host read the locks, the index and the examples under the root.
+        for later in ('configs/runtime/manifest.json', 'data/packages.json', 'examples/expected.json'):
+            assert resources.path(later, root) == str(tmp_path / later)
+    assert resources.path('data/packages.json', root) == str(SRC / resources.DIRECTORY / 'data/packages.json')
 
 
 def test_the_model_inputs_need_no_root():

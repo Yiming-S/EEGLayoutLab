@@ -53,7 +53,8 @@ REQUEST = {'action': 'evaluate', 'design': DESIGN, 'radius_mm': 6, 'seed': 42}
 def _seed_scientific_pointers(target_root: Path, scratch: Path) -> None:
     """Copies synthetic forward/bank/table pointers from ``design_root`` into an installed root R without touching
     the real ``src/compact_eeg`` and ``scripts`` files copied by ``fake_prefix``; a configuration goes where R's
-    resources are (``root_resource``)."""
+    resources are (``root_resource``). The bundle list goes to both: ``base`` held by R is the files it lists in R
+    (``data.catalog``), and since phase 4, slice 13, step 4 the list is also a resource, which R's copy matches."""
     synthetic = Path(design_root(scratch / 'synthetic', table=True))
     for rel in (
         'results/v2/current_multiregion_bank.json',
@@ -66,14 +67,18 @@ def _seed_scientific_pointers(target_root: Path, scratch: Path) -> None:
         'configs/ernie_fem_point_pilot.json',
     ):
         src = synthetic / rel
-        dst = root_resource(target_root, rel) if rel in resources.NAMES else target_root / rel
-        if src.is_dir():
-            if dst.exists():
-                shutil.rmtree(dst)
-            shutil.copytree(src, dst)
+        if rel == 'data/manifest.json':
+            targets = [target_root / rel, root_resource(target_root, rel)]
         else:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dst)
+            targets = [root_resource(target_root, rel) if rel in resources.NAMES else target_root / rel]
+        for dst in targets:
+            if src.is_dir():
+                if dst.exists():
+                    shutil.rmtree(dst)
+                shutil.copytree(src, dst)
+            else:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src, dst)
 
 
 def _expected_environment_rows(version: str = PYTHON_VERSION) -> list[str]:

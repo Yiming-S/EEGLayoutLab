@@ -5,6 +5,9 @@ Runs the 18 reproducible example steps in process and compares their 39 scores a
 within ``1e-6``. ``--skip-cross-head`` leaves out example 3 only; example 4 (plan 0005 slice 16) needs only ``base``.
 In a checkout the default output directory is ``R/examples/outputs``; in the installed form it is
 ``./eeglayoutlab-examples`` and any ``--out-dir`` inside ``R`` (or ``--update-expected``) is refused with exit 2.
+
+In a checkout the inputs and ``expected.json`` are read in ``R/examples``, where ``--update-expected`` writes; without
+one they are resources of the package (``adapters.resources``, phase 4, slice 13, step 4), copies of the checkout's.
 """
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ from pathlib import Path
 import sys
 from typing import Any, Optional, Sequence
 
+from ..adapters import resources
 from ..jobs import data_packages, nodepath
 from ..jobs.runtime import checkout_root, installed_form, repository_root
 from ..schemas import jsjson
@@ -97,9 +101,14 @@ def run_examples(
     if update_expected and not in_checkout:
         return _error_exit('--update-expected is only available in a source checkout')
 
-    examples_dir = nodepath.join(root, 'examples')
+    # The checkout's own files in a checkout, which --update-expected rewrites; else the package's copies.
+    examples_dir = nodepath.join(root if in_checkout else resources.base(root), 'examples')
     if not os.path.isdir(examples_dir):
         return _error_exit(f'{examples_dir} does not exist')
+
+    def example(name: str) -> str:
+        """The input or score file ``name`` of ``examples/``: the checkout's, else the package's resource."""
+        return nodepath.join(examples_dir, name) if in_checkout else resources.path(f'examples/{name}', root)
 
     if explicit_out_dir:
         out_dir = nodepath.resolve(explicit_out_dir)
@@ -134,7 +143,7 @@ def run_examples(
         ex1 = ex('01-standard64')
         design1 = nodepath.join(ex1, 'design.json')
         run_step(
-            'design', nodepath.join(examples_dir, '01-standard64/standard64-labels.tsv'),
+            'design', example('01-standard64/standard64-labels.tsv'),
             '--name', 'standard64', '--out', design1,
         )
         for fmt in ('bids', 'mne', 'eeglab', 'svg'):
@@ -146,7 +155,7 @@ def run_examples(
         ex2 = ex('02-compact-search')
         search_result_path = nodepath.join(ex2, 'search.result.json')
         design2 = nodepath.join(ex2, 'design.json')
-        run_step('search', nodepath.join(examples_dir, '02-compact-search/search.json'), '--out-dir', ex2)
+        run_step('search', example('02-compact-search/search.json'), '--out-dir', ex2)
         search_res = science_cli.read_json(search_result_path)['result']
         run_step('design', search_result_path, '--name', 'compact 2 regions 30 mm', '--out', design2)
         run_step('export', design2, '--format', 'svg', '--out-dir', nodepath.join(ex2, 'files'))
@@ -160,7 +169,7 @@ def run_examples(
         }
 
         # 3. Same compact layout across eleven heads (one shared noise seed).
-        heads = science_cli.read_json(nodepath.join(examples_dir, '03-cross-head/heads.json'))
+        heads = science_cli.read_json(example('03-cross-head/heads.json'))
         missing = [
             entry['head_id']
             for entry in heads['cases']
@@ -196,7 +205,7 @@ def run_examples(
         ex4 = ex('04-eight-channel')
         search4_path = nodepath.join(ex4, 'search.result.json')
         design4 = nodepath.join(ex4, 'design.json')
-        run_step('search', nodepath.join(examples_dir, '04-eight-channel/search.json'), '--out-dir', ex4)
+        run_step('search', example('04-eight-channel/search.json'), '--out-dir', ex4)
         search4 = science_cli.read_json(search4_path)['result']
         run_step('design', search4_path, '--name', 'compact 8 electrodes 35 mm', '--out', design4)
         for fmt in ('bids', 'svg'):
@@ -215,7 +224,7 @@ def run_examples(
     except Exception as error:  # noqa: BLE001
         return _error_exit(str(error))
 
-    expected_path = nodepath.join(examples_dir, 'expected.json')
+    expected_path = example('expected.json')
     if update_expected and not_run:
         sys.stderr.write(f"\n--update-expected needs every example; not run: {', '.join(not_run)}\n")
         sys.stderr.flush()
@@ -229,6 +238,9 @@ def run_examples(
             encoding='utf-8',
         )
         print(f'\nwrote {expected_path}', flush=True)
+        if os.path.realpath(root) == checkout_root():
+            # The package's copy is held equal to it (phase 4, slice 13, step 4).
+            print('Copy it into the package: python -m eeglayoutlab.adapters.resources --write', flush=True)
         return 0
 
     expected = science_cli.read_json(expected_path)['scores']

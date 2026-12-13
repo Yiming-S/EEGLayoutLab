@@ -4,13 +4,18 @@
 - ``verify [NAME ...]``: checks the size and SHA-256 of every installed file and reports unlisted files; exit 1 when
   anything differs.
 - ``install [NAME ...] [--examples] [--from URL|DIR] [--root R] [--no-compose]``: installs packages by name from the
-  release index ``R/data/packages.json`` (defaulting to ``base`` and ``scalp-node-table``, with ``--examples`` adding
+  release index ``data/packages.json`` (defaulting to ``base`` and ``scalp-node-table``, with ``--examples`` adding
   the eleven heads of example 3), resolving dependencies, checking manifest SHA-256 digests and ``base`` against
-  ``R/data/manifest.json``. An installed package is read where it is, by the service and by its workers (phase 4,
-  slice 9), so nothing is placed in ``R`` unless ``--compose`` is passed. Also accepts a single manifest path or ``https://``/``file://`` URL for backwards compatibility.
+  ``data/manifest.json``. The index and the bundle list are resources of the package, read for ``R`` as
+  ``adapters.resources`` reads them (phase 4, slice 13, step 4: ``R/src``'s copies when R holds the package, else
+  this package's). An installed package is read where it is, by the service and by its workers (phase 4, slice 9),
+  so nothing is placed in ``R`` unless ``--compose`` is passed. Also accepts a single manifest path or
+  ``https://``/``file://`` URL for backwards compatibility.
 - ``compose [NAME ...] [--root R]``: places the files of installed packages in a scientific root (by default the
-  checkout that holds this package, else the installed root of the environment, design 0002), as hard links or
-  checked copies. A root that is not writable is refused (exit 2), as ``serve`` refuses it.
+  checkout that holds this package), as hard links or checked copies. A root that is not writable is refused (exit
+  2), as ``serve`` refuses it. Compose is a checkout's tool: the installed form, which reads its packages where they
+  are installed, is refused (exit 2) before anything is checked or installed, also by ``install --compose`` (phase 4,
+  slice 13, step 4).
 - ``remove NAME``: removes an installed package.
 - ``build --root R --out DIR [--archive NAME ...] [--digest-archives] [--url-base URL]``: the author side; writes a
   manifest for every complete package of ``R``, the archives asked for, ``packages.json``, ``catalog.json`` and
@@ -56,12 +61,13 @@ def add_commands(commands: Any) -> None:
                          help='also install head-ernie_xh and the ten IXI heads of example 3')
     install.add_argument('--from', dest='mirror', metavar='URL|DIR',
                          help='mirror directory or https:///file:// base URL holding manifests and archives')
-    install.add_argument('--index', metavar='FILE', help='package index file (default: R/data/packages.json)')
+    install.add_argument('--index', metavar='FILE',
+                         help="package index file (default: the package's data/packages.json for R)")
     install.add_argument('--root', metavar='R', help=ROOT_HELP)
     install.add_argument('--from-root', metavar='R', help='copy package files from this scientific root instead')
     install.add_argument('--compose', action='store_true',
-                         help='also place the installed packages in R afterwards (not needed to run: installed '
-                              'packages are read where they are)')
+                         help='also place the installed packages in R, a checkout, afterwards (not needed to run: '
+                              'installed packages are read where they are)')
     install.add_argument('--no-compose', action='store_true',
                          help='do not compose into R (the default; kept for scripts that pass it)')
     install.add_argument('--copy', action='store_true', help='copy files instead of hard-linking when composing')
@@ -70,7 +76,8 @@ def add_commands(commands: Any) -> None:
     compose = actions.add_parser('compose', help='place installed packages in a scientific root',
                                  description='Places the files of installed packages at their paths in a scientific '
                                  'root: hard links when possible, else checked copies. Nothing is written while a '
-                                 'path conflicts.')
+                                 'path conflicts. The root is a checkout: the installed application reads its '
+                                 'packages where they are installed, and is refused.')
     compose.add_argument('names', nargs='*', metavar='NAME',
                          help='packages (default: every installed package); the packages they need are added')
     compose.add_argument('--root', metavar='R', help=ROOT_HELP)
@@ -198,6 +205,25 @@ def _should_auto_compose(root: pathlib.Path, args: argparse.Namespace) -> bool:
     return bool(args.compose) and not args.no_compose
 
 
+def _installed_refusal(root: pathlib.Path) -> Optional[str]:
+    """Why ``compose`` refuses ``root``, or ``None``: the installed form, whose root is no checkout to place data in
+    (phase 4, slice 13, step 4; decision 5: compose is a checkout's tool). It is asked before any write check."""
+    from ..jobs.runtime import installed_form
+
+    if not installed_form(str(root)):
+        return None
+    return (f'{root} is the installed application, which reads its data packages where they are installed; compose '
+            'places them in a checkout of EEGLayoutLab, named with --root.')
+
+
+def _resource(name: str, root: pathlib.Path) -> pathlib.Path:
+    """The resource ``name`` of the package for the root ``root`` (``adapters.resources``; phase 4, slice 13, step
+    4): the package index and the bundle list are read there, not under the root."""
+    from ..adapters import resources
+
+    return pathlib.Path(resources.path(name, str(root)))
+
+
 def _install_single_manifest(store: Store, manifest_arg: str, args: argparse.Namespace) -> int:
     from ..jobs.runtime import unwritable_root
 
@@ -213,7 +239,7 @@ def _install_single_manifest(store: Store, manifest_arg: str, args: argparse.Nam
             root = None
 
     if auto_compose and root is not None:
-        problem = unwritable_root(str(root))
+        problem = _installed_refusal(root) or unwritable_root(str(root))
         if problem is not None:
             _say(f'eeglayoutlab data: {problem}')
             return 2
@@ -221,7 +247,7 @@ def _install_single_manifest(store: Store, manifest_arg: str, args: argparse.Nam
     source = read_source(manifest_arg)
     manifest = source.manifest
     if root is not None and manifest.name == 'base' and (args.root or auto_compose):
-        indexing.verify_base_against_bundle(manifest, root)
+        indexing.verify_base_against_bundle(manifest, _resource('data/manifest.json', root))
     from_root = pathlib.Path(args.from_root).resolve() if args.from_root else None
     current = store.find(manifest.name)
     if current is None:
@@ -263,12 +289,13 @@ def _install(store: Store, args: argparse.Namespace) -> int:
 
     auto_compose = _should_auto_compose(root, args)
     if auto_compose:
-        problem = unwritable_root(str(root))
+        problem = _installed_refusal(root) or unwritable_root(str(root))
         if problem is not None:
             _say(f'eeglayoutlab data: {problem}')
             return 2
 
-    index_path = pathlib.Path(args.index).expanduser().resolve() if args.index else (root / 'data/packages.json')
+    index_path = (pathlib.Path(args.index).expanduser().resolve() if args.index
+                  else _resource('data/packages.json', root))
     pkg_index = indexing.load_index(index_path)
 
     requested: list[str] = list(targets) if targets else list(indexing.DEFAULT_PACKAGES)
@@ -294,7 +321,7 @@ def _install(store: Store, args: argparse.Namespace) -> int:
         current = store.find(entry.name)
         if current is not None and current.manifest.version == entry.version and current.manifest.content_sha256 == entry.content_sha256:
             if entry.name == 'base':
-                indexing.verify_base_against_bundle(current.manifest, root)
+                indexing.verify_base_against_bundle(current.manifest, _resource('data/manifest.json', root))
             print(f'{entry.stem} is already installed; run eeglayoutlab data verify {entry.name} to check it.',
                   flush=True)
             continue
@@ -318,7 +345,7 @@ def _install(store: Store, args: argparse.Namespace) -> int:
 
         manifest = source.manifest
         if manifest.name == 'base':
-            indexing.verify_base_against_bundle(manifest, root)
+            indexing.verify_base_against_bundle(manifest, _resource('data/manifest.json', root))
         if from_root is None and manifest.archive is None:
             raise PackageError(f'{manifest.stem} is published without an archive; install it with --from-root')
         print(f'Installing {manifest.stem} ({_size(manifest.total_size)}, {len(manifest.files)} files) '
@@ -337,8 +364,7 @@ def _compose_into(store: Store, root: pathlib.Path, names: Optional[list[str]], 
     from ..jobs.runtime import unwritable_root
 
     if not (root / 'configs').is_dir():
-        raise PackageError(f'{root} has no configs/ directory; compose into a checkout of EEGLayoutLab or the '
-                           'installed root of an environment (share/eeglayoutlab/root)')
+        raise PackageError(f'{root} has no configs/ directory; compose into a checkout of EEGLayoutLab')
     problem = unwritable_root(str(root))
     if problem is not None:
         _say(f'eeglayoutlab data: {problem}')
@@ -373,6 +399,10 @@ def _compose(store: Store, args: argparse.Namespace) -> int:
         root = _resolve_root(args.root)
     except ValueError as error:
         _say(f'eeglayoutlab data: {error}')
+        return 2
+    refusal = _installed_refusal(root)
+    if refusal is not None:
+        _say(f'eeglayoutlab data: {refusal}')
         return 2
     return _compose_into(store, root, args.names or None, copy=args.copy, dry_run=args.dry_run)
 

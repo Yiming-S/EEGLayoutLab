@@ -171,9 +171,13 @@ def inspect_package_store(data_dir: Optional[str] = None) -> dict[str, Any]:
 def inspect_record_cache(root: str, legacy: bool = False) -> dict[str, Any]:
     """Read-only count and byte summary of the five record trees of the installation whose scientific root is
     ``root``: those of the data directory (``<data dir>/results/<kind>``; phase 4, slice 11), or with ``legacy`` those
-    of 0.x below the root (``results/v2/<kind>_jobs``), which the service only reads (slice 12)."""
+    of 0.x (``results/v2/<kind>_jobs``), which the service only reads (slice 12), below the folder 0.x left them in
+    (``runtime.legacy_root``: the root, or in the installed form ``P/share/eeglayoutlab/root``; slice 13). Where there
+    is none every tree counts nothing."""
     from ..jobs.records import LEGACY_LAYOUT, RecordStore
-    store = RecordStore(root, LEGACY_LAYOUT if legacy else None)
+    from ..jobs.runtime import legacy_root
+    folder = legacy_root(root) if legacy else root
+    store = RecordStore(root if folder is None else folder, LEGACY_LAYOUT if legacy else None)
     root = store.root
     kinds: dict[str, dict[str, Any]] = {}
     total_records = 0
@@ -182,7 +186,7 @@ def inspect_record_cache(root: str, legacy: bool = False) -> dict[str, Any]:
         tree_path = os.path.join(root, rel_dir)
         kind_records = 0
         kind_bytes = 0
-        if _is_dir_no_symlink(tree_path):
+        if folder is not None and _is_dir_no_symlink(tree_path):
             try:
                 with os.scandir(tree_path) as entries:
                     for entry in entries:

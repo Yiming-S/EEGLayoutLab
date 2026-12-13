@@ -8,11 +8,15 @@ from typing import Any
 from eeglayoutlab.data.index import DataIndex, IndexEntry
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server.app import create_app
+from worker_files import resources_link
 
 from .service_support import loopback_client, service_config
 
 
 def _write_manifest_root(root: Path, *, with_base: bool, with_table: bool, with_simnibs: bool) -> None:
+    # The bundle list and the package index are resources of the package (phase 4, slice 13, step 4): those planted
+    # at the checkout's paths are the root's.
+    resources_link(root)
     (root / 'data').mkdir(parents=True, exist_ok=True)
     (root / 'results' / 'v2').mkdir(parents=True, exist_ok=True)
     bank_rel = 'results/v2/current_multiregion_bank.json'

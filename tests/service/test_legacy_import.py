@@ -1015,6 +1015,31 @@ def test_the_command_needs_a_workspace_without_a_terminal(tmp_path, monkeypatch,
     assert 'eeglayoutlab workspace import-legacy <directory>' in capsys.readouterr().err
 
 
+def test_the_default_queue_directory_is_where_0x_left_its_records(tmp_path, monkeypatch, capsys):
+    """Phase 4, slice 13, step 4: Node's default Q is below ``runtime.legacy_root`` (R itself, or in the installed
+    form ``P/share/eeglayoutlab/root``; ``test_runtime_config`` checks which). Where 0.x left no records there is
+    none: the command asks for ``--queue-directory`` (exit 2) before anything is written, and ``serve`` has no Node
+    queue directory to refuse."""
+    root = tmp_path / 'R'
+    queue = root / 'results' / 'web-service'
+    queue.mkdir(parents=True)
+    assert legacy_import.default_queue_directory(str(root)) == str(queue)
+    monkeypatch.setattr(legacy_import, 'legacy_root', lambda _root: str(tmp_path / 'P-root'))
+    assert legacy_import.default_queue_directory(str(root)) == str(tmp_path / 'P-root' / 'results' / 'web-service')
+    monkeypatch.setattr(legacy_import, 'legacy_root', lambda _root: None)
+    assert legacy_import.default_queue_directory(str(root)) is None
+    workspace = tmp_path / 'W'
+    assert cli.main(['workspace', 'import-legacy', str(workspace), '--root', str(root)]) == 2
+    assert capsys.readouterr().err == ("eeglayoutlab: 0.x left no records in this environment, so the Node host's "
+                                       'queue directory has no default; give it with --queue-directory Q.\n')
+    assert not workspace.exists()
+    monkeypatch.setattr(cli, 'legacy_root', lambda _root: None)
+    monkeypatch.setattr(cli.importlib.util, 'find_spec', lambda name: object())  # the service extra is not needed
+    started: list = []
+    monkeypatch.setattr(cli, '_run', lambda *args: started.append(args) or 0)
+    assert cli.main(['serve', str(queue / 'W'), '--root', str(root), '--no-browser']) == 0 and started
+
+
 # --- The installation's queue directory --------------------------------------------------------------------------
 
 REAL_ROOT = os.environ.get('EEG_KEY_PARITY_ROOT')

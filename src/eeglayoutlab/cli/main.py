@@ -7,11 +7,13 @@ Starts the local service for one workspace (design 0001, decision 6):
 - **Workspace** (decision U3): the given directory, created when missing; without one, the current directory
   when it is a workspace, when it is empty, or when the person confirms on a terminal. Without a terminal a new
   workspace needs an explicit path. The Node host's queue directory ``R/results/web-service``, or a directory inside
-  it, is refused (exit 2): the Python service never writes there.
+  it, is refused (exit 2): the Python service never writes there. In the installed form it is below the folder 0.x
+  left its records in (``jobs.runtime.legacy_root``, phase 4, slice 13).
 - **Root**: ``--root``, else ``EEG_REPOSITORY_ROOT``, else the checkout that holds this package, spelled as Node
   spells it, else the installed root ``P/share/eeglayoutlab/root`` of the environment (``jobs.runtime.repository_root``,
   design 0002). The static interface defaults to ``R/webapp/dist/client`` and the documentation site, served under
-  ``/docs/``, to ``R/site`` (what ``mkdocs build`` writes).
+  ``/docs/``, to ``R/site`` (what ``mkdocs build`` writes); in the installed form to ``P/share/eeglayoutlab/web`` and
+  ``P/share/eeglayoutlab/docs`` (``jobs.runtime.interface_dir`` and ``docs_dir``; phase 4, slice 13, step 4).
 - **Data directory** (phase 4, slice 11): the service keeps its records and caches in the data directory
   (``EEGLAYOUTLAB_DATA_DIR``), never under R, so a read-only R is served. Before a workspace is chosen or opened,
   ``results`` and ``cache`` of the data directory, or the deepest of their parents that exists, must be writable,
@@ -47,8 +49,9 @@ the worker and writes its records (``ComputeHost.close``). ``serve`` exits 1 whe
 as Node's host does.
 
 ``workspace import-legacy`` copies the Node host's research projects, robustness studies and completed signal records
-from its queue directory (``--queue-directory``, default ``R/results/web-service``), which it never writes, into the
-workspace, chosen as ``serve`` chooses it. It holds the workspace lock, so a served workspace is refused (stop the
+from its queue directory (``--queue-directory``, default ``R/results/web-service``, in the installed form below the
+folder 0.x left its records in, and without one the option is needed), which it never writes, into the workspace,
+chosen as ``serve`` chooses it. It holds the workspace lock, so a served workspace is refused (stop the
 service first). It prints what it imported and refused, and exits 0 when nothing was refused, 1 otherwise, 2 for a
 usage error.
 """
@@ -68,9 +71,12 @@ import time
 from typing import Any, Callable, Iterator, Optional, Sequence
 import webbrowser
 
+from ..adapters import resources
 from ..data import cli as data_cli
 from ..jobs import nodepath
-from ..jobs.runtime import checkout_root, installed_form, repository_root, unwritable_data_dir
+from ..jobs.runtime import (
+    checkout_root, docs_dir, installed_form, interface_dir, legacy_root, repository_root, unwritable_data_dir,
+)
 from ..server.workspace import (
     NODE_QUEUE_DIRECTORY, Workspace, WorkspaceError, WorkspaceInUse, inside, is_workspace, open_url, write_open_page,
 )
@@ -111,8 +117,8 @@ def _parser() -> argparse.ArgumentParser:
                        help='workspace directory (default: the current directory)')
     serve.add_argument('--root', metavar='R', help=ROOT_HELP)
     serve.add_argument('--port', type=_port, default=0, metavar='N', help='loopback port (default: a free port)')
-    serve.add_argument('--static', metavar='DIR', help='static interface (default: R/webapp/dist/client)')
-    serve.add_argument('--docs', metavar='DIR', help='built documentation site served under /docs/ (default: R/site)')
+    serve.add_argument('--static', metavar='DIR', help=quickstart_cli.STATIC_HELP)
+    serve.add_argument('--docs', metavar='DIR', help=quickstart_cli.DOCS_HELP)
     serve.add_argument('--no-browser', action='store_true', help='print the address instead of opening a browser')
     serve.add_argument('--cache-only', action='store_true',
                        help='serve stored results only; new computations are refused')
@@ -129,7 +135,8 @@ def _parser() -> argparse.ArgumentParser:
                         help='workspace directory (default: the current directory)')
     legacy.add_argument('--root', metavar='R', help=ROOT_HELP)
     legacy.add_argument('--queue-directory', metavar='Q',
-                        help="the Node host's queue directory (default: R/results/web-service)")
+                        help="the Node host's queue directory (default: R/results/web-service; installed: "
+                             'P/share/eeglayoutlab/root/results/web-service while 0.x records are there)')
     legacy.add_argument('--dry-run', action='store_true', help='report what would be imported; write nothing')
     quickstart_cli.add_commands(commands, ROOT_HELP, _port)
     data_cli.add_commands(commands)
@@ -289,7 +296,7 @@ def _run(workspace: Workspace, root: str, static: str, port: int, browser: bool,
             # What is missing from the installation is said before the runtime file announces this instance: a
             # stop from then on (also while starting, which returns without printing) cannot lose it.
             from ..jobs import data_packages
-            if not cache_only and (pathlib.Path(root) / 'data/packages.json').is_file() and not os.path.isfile(
+            if not cache_only and os.path.isfile(resources.path('data/packages.json', root)) and not os.path.isfile(
                     data_packages.path(root, 'results/v2/current_multiregion_bank.json')):
                 print('Base model data is required before running calculations.', flush=True)
                 print(model_data_install_hint(root, 'base'), flush=True)
@@ -344,10 +351,11 @@ def _service_hint() -> str:
 
 
 def _interface_hint(root: str, static: str) -> str:
-    """How to get the built interface: build it in a checkout; the installed package ships it in R."""
+    """How to get the built interface: build it in a checkout; the installed package ships it
+    (``jobs.runtime.interface_dir``)."""
     if checkout_root() is not None:
         return 'run npm run build in webapp/.'
-    if installed_form(root) and static == nodepath.join(root, 'webapp/dist/client'):
+    if installed_form(root) and static == interface_dir(root):
         return 'it is part of the eeglayoutlab package, so install the package again.'
     return 'build it in a checkout (npm run build in webapp/) and give it with --static DIR.'
 
@@ -363,8 +371,8 @@ def serve(args: argparse.Namespace) -> int:
     problem = unwritable_data_dir()
     if problem is not None:
         return _fail(problem, 2)
-    static = os.path.abspath(args.static) if args.static else nodepath.join(root, 'webapp/dist/client')
-    docs = os.path.abspath(args.docs) if args.docs else nodepath.join(root, 'site')
+    static = os.path.abspath(args.static) if args.static else interface_dir(root)
+    docs = os.path.abspath(args.docs) if args.docs else docs_dir(root)
     interactive = sys.stdin is not None and sys.stdin.isatty()
     try:
         path = choose_workspace(args.workspace, os.getcwd(), interactive, input)
@@ -374,8 +382,9 @@ def serve(args: argparse.Namespace) -> int:
         path = None
     if path is None:
         return _fail('no workspace chosen.')
-    queue = nodepath.join(root, NODE_QUEUE_DIRECTORY)
-    if inside(path, queue):
+    legacy = legacy_root(root)
+    queue = None if legacy is None else nodepath.join(legacy, NODE_QUEUE_DIRECTORY)
+    if queue is not None and inside(path, queue):
         return _fail(f"the workspace {path} is the Node host's queue directory {queue} or inside it, which the "
                      'service never writes. Choose a workspace elsewhere; eeglayoutlab workspace import-legacy copies '
                      'what the Node host saved there into a workspace.', 2)
@@ -414,7 +423,11 @@ def import_legacy(args: argparse.Namespace) -> int:
         queue = nodepath.resolve(args.queue_directory)
     else:
         assert root is not None
-        queue = legacy_import.default_queue_directory(root)
+        default = legacy_import.default_queue_directory(root)
+        if default is None:
+            return _fail("0.x left no records in this environment, so the Node host's queue directory has no "
+                         'default; give it with --queue-directory Q.', 2)
+        queue = default
     interactive = sys.stdin is not None and sys.stdin.isatty()
     try:
         path = choose_workspace(args.workspace, os.getcwd(), interactive, input, 'workspace import-legacy')

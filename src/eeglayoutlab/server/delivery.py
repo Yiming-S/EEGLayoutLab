@@ -31,7 +31,10 @@ Differences from Node, deliberate:
   package (design 0002) has no ``pyproject.toml``: its version is the distribution's (``compact-eeg``,
   ``data.store.DISTRIBUTION``), and ``source_files`` hash its four modules only. A delivery is no key input, so this
   changes no key, but a delivery's ``manifest_sha256`` differs from a Node-built delivery of the same project.
-  ``data_manifest_sha256``, ``data_bundle_id`` and ``runtime_lock_sha256`` are Node's in a checkout.
+  ``data_manifest_sha256``, ``data_bundle_id`` and ``runtime_lock_sha256`` are Node's in a checkout. The bundle list
+  and the locks are read as resources of the package for R (phase 4, slice 13, step 4: ``adapters.resources``, R's
+  ``src`` copies when R holds the package, else this package's, the checkout's files' copies); a root that does not
+  exist is still refused.
 - In the installed form (``jobs.runtime.installed_form``) without a managed runtime, the runtime lock is the Linux
   lock ``configs/runtime/manifest-linux-64.json``: the recipe pins its numerical versions on both platforms (0002,
   decision 2), and the macOS lock describes a SimNIBS runtime that the installed form does not have.
@@ -60,9 +63,10 @@ import re
 import time
 from typing import Any, Callable, Iterable, Optional
 
+from ..adapters import resources
 from ..jobs import nodefs, nodepath
 from ..jobs.identity import UNDEFINED, JSTypeError, _js_string, _member, _same, js_truthy
-from ..jobs.runtime import installed_form, managed_python, table_python_path
+from ..jobs.runtime import installed_form, managed_python, repository_root, table_python_path
 from ..schemas import jsjson
 from .workspace_files import UUID, SHA, ProjectError
 
@@ -808,10 +812,11 @@ def runtime_lock_path(scientific_root: str, prefix: Optional[str] = None, packag
 
 def delivery_versions(scientific_root: str, source_root: Optional[str] = None) -> dict:
     """``deliveryVersions(root, sourceRoot)`` for the Python service: the application version of ``pyproject.toml``,
-    the SHA-256 of ``R/data/manifest.json`` (``eeglayoutlab-data-bundle/1``) and its ``bundle_id``, the SHA-256 of the
-    runtime lock (``eeglayoutlab-runtime-lock/1``), and the SHA-256 of each of ``HOST_FILES``. An installed package
-    has no ``pyproject.toml``: the version is its distribution's, and the files are its own modules of ``HOST_FILES``
-    (the same bytes, named by their path in the source). Any failure is a ``ProjectError`` 503 that names no path."""
+    the SHA-256 of ``data/manifest.json`` (``eeglayoutlab-data-bundle/1``) and its ``bundle_id``, the SHA-256 of the
+    runtime lock (``eeglayoutlab-runtime-lock/1``), both resources of the package for R (phase 4, slice 13, step 4),
+    and the SHA-256 of each of ``HOST_FILES``. An installed package has no ``pyproject.toml``: the version is its
+    distribution's, and the files are its own modules of ``HOST_FILES`` (the same bytes, named by their path in the
+    source). Any failure is a ``ProjectError`` 503 that names no path."""
     try:
         import importlib.metadata
         import tomllib
@@ -819,8 +824,10 @@ def delivery_versions(scientific_root: str, source_root: Optional[str] = None) -
         from ..data.store import DISTRIBUTION
 
         source = _source_root() if source_root is None else source_root
-        data_bytes = nodefs.read_file(nodepath.resolve(scientific_root, 'data/manifest.json'))
-        runtime_bytes = nodefs.read_file(nodepath.resolve(scientific_root, runtime_lock_path(scientific_root)))
+        # The resources need no root, but one that is given must exist (``repository_root``), as R must for Node.
+        root = repository_root(nodepath.resolve(scientific_root))
+        data_bytes = nodefs.read_file(resources.path('data/manifest.json', root))
+        runtime_bytes = nodefs.read_file(resources.path(runtime_lock_path(root), root))
         if source is None:
             package = _package_directory()
             files = [path for path in HOST_FILES if path.startswith(PACKAGE_SOURCE + '/')]

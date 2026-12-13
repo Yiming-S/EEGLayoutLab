@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from fastapi import FastAPI, Response
 
+from ...adapters import resources
 from ...cli.quickstart import inspect_data_readiness
 from ...data.index import load_index
 from ...jobs import nodepath
@@ -75,9 +76,10 @@ def has_direct_fem(root: str, native_python: Optional[str] = None) -> bool:
 
 
 def _downloadable_packages(root: str) -> list[str]:
-    """Names installable without a mirror on a cold store, based on the index alone."""
+    """Names installable without a mirror on a cold store, based on the index alone (a resource of the package for
+    ``root``: phase 4, slice 13, step 4)."""
     try:
-        index = load_index(Path(root) / 'data/packages.json')
+        index = load_index(Path(resources.path('data/packages.json', root)))
         return sorted(
             entry.name
             for entry in index.entries

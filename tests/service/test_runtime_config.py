@@ -250,6 +250,59 @@ def test_explicit_roots_and_interpreters_win_over_the_installed_defaults(tmp_pat
     assert runtime_config(root, '', env={'EEG_COMPUTE_PYTHON': ''}, **where).python == f'{prefix}/bin/python'
 
 
+def test_the_records_of_0x_are_the_roots_unless_installed_where_0x_left_them(tmp_path):
+    """Phase 4, slice 13, step 4: ``legacy_root`` is any root that is not the installed form, as it is; in the
+    installed form it is the real path of ``P/share/eeglayoutlab/root`` while its ``results/v2`` is a directory."""
+    prefix, package, root = _installed(tmp_path / 'real')
+    where = {'prefix': prefix, 'package_file': package}
+    other = tmp_path / 'other'
+    other.mkdir()
+    # A checkout (this package's), or another root, whatever it holds.
+    assert runtime_module.legacy_root(str(PACKAGE_CHECKOUT)) == str(PACKAGE_CHECKOUT)
+    assert runtime_module.legacy_root(root, prefix=prefix) == root
+    assert runtime_module.legacy_root(str(other), **where) == str(other)
+    assert runtime_module.legacy_root(f'{tmp_path}/missing', **where) == f'{tmp_path}/missing'
+    # The installed form: none until 0.x left its records there, then the folder, by its real path.
+    assert runtime_module.legacy_root(root, **where) is None
+    os.makedirs(f'{root}/results')
+    assert runtime_module.legacy_root(root, **where) is None
+    Path(f'{root}/results/v2').write_text('not a directory', encoding='utf-8')
+    assert runtime_module.legacy_root(root, **where) is None
+    os.remove(f'{root}/results/v2')
+    os.makedirs(f'{root}/results/v2')
+    assert runtime_module.legacy_root(root, **where) == root
+    (tmp_path / 'link').symlink_to(tmp_path / 'real')
+    linked = {'prefix': prefix.replace('/real/', '/link/'), 'package_file': package.replace('/real/', '/link/')}
+    assert runtime_module.legacy_root(root.replace('/real/', '/link/'), **linked) == root
+
+
+def test_the_interface_and_the_documentation_are_the_roots_unless_installed(tmp_path):
+    """Phase 4, slice 13, step 4 (answer c): ``R/webapp/dist/client`` and ``R/site``, unless in the installed form,
+    where they are ``<real path of P>/share/eeglayoutlab/web`` and ``docs``. Until the switch (part e) the
+    installed form falls back to the root's copy while those are not directories."""
+    prefix, package, root = _installed(tmp_path / 'real')
+    where = {'prefix': prefix, 'package_file': package}
+    other = str(tmp_path / 'other')
+    for function, in_root, shared in ((runtime_module.interface_dir, 'webapp/dist/client', 'web'),
+                                      (runtime_module.docs_dir, 'site', 'docs')):
+        assert function(str(PACKAGE_CHECKOUT)) == f'{PACKAGE_CHECKOUT}/{in_root}'
+        assert function(other, **where) == f'{other}/{in_root}'
+        assert function(root, prefix=prefix) == f'{root}/{in_root}'  # this checkout's package: not installed
+        # Installed, before the recipe installs them beside the root: the root's copy.
+        assert function(root, **where) == f'{root}/{in_root}'
+        Path(f'{prefix}/share/eeglayoutlab/{shared}').write_text('not a directory', encoding='utf-8')
+        assert function(root, **where) == f'{root}/{in_root}'
+        os.remove(f'{prefix}/share/eeglayoutlab/{shared}')
+        os.makedirs(f'{prefix}/share/eeglayoutlab/{shared}')
+        assert function(root, **where) == f'{prefix}/share/eeglayoutlab/{shared}'
+        assert function(other, **where) == f'{other}/{in_root}'
+    # Through a linked prefix, the real path of P.
+    (tmp_path / 'link').symlink_to(tmp_path / 'real')
+    linked = {'prefix': prefix.replace('/real/', '/link/'), 'package_file': package.replace('/real/', '/link/')}
+    assert runtime_module.interface_dir(root, **linked) == f'{prefix}/share/eeglayoutlab/web'
+    assert runtime_module.docs_dir(root, **linked) == f'{prefix}/share/eeglayoutlab/docs'
+
+
 INSTALLED_PROBE = """
 import os
 from eeglayoutlab.jobs import runtime

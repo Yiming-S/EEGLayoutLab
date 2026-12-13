@@ -32,6 +32,7 @@ import uuid
 from ..schemas import jsjson
 from . import nodefs, nodepath
 from .nodefs import _UV_TEXT, _uv_code, read_file, system_error as _annotate
+from .runtime import legacy_root
 
 try:
     import fcntl
@@ -570,8 +571,11 @@ class RecordStore:
 
 
 def legacy_store(root: str) -> Optional[RecordStore]:
-    """The read-only store of the records of 0.x under ``root`` (``LEGACY_LAYOUT``), or ``None`` under a layout that
-    keeps its records in those trees itself (the frozen Node rules), whose store already reads them."""
+    """The read-only store of the records of 0.x for the root ``root`` (``LEGACY_LAYOUT``), below the folder where 0.x
+    left them (``runtime.legacy_root``: the root itself, or in the installed form ``P/share/eeglayoutlab/root``; phase
+    4, slice 13, step 4); ``None`` where there are none, and under a layout that keeps its records in those trees
+    itself (the frozen Node rules), whose store already reads them."""
     if LAYOUT.in_root:
         return None
-    return RecordStore(root, LEGACY_LAYOUT)
+    folder = legacy_root(root)
+    return None if folder is None else RecordStore(folder, LEGACY_LAYOUT)

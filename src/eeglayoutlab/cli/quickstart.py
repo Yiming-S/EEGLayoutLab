@@ -10,6 +10,11 @@
   ``--json``), and with ``--smoke`` executes Examples 1, 2 & 4 in a temporary directory against
   ``examples/expected.json`` to confirm end-to-end calculation readiness.
 
+The bundle list and the package index are resources of the package, read for the root as ``adapters.resources``
+reads them; the interface, the documentation site and the records of 0.x are where ``jobs.runtime`` says
+(``interface_dir``, ``docs_dir``, ``legacy_root``): the installed form has places of its own (phase 4, slice 13,
+step 4).
+
 No stdlib ``json`` import: ``test_guards.py`` enforces ``eeglayoutlab.schemas.jsjson`` across ``cli/``.
 """
 from __future__ import annotations
@@ -26,10 +31,14 @@ import sys
 import tempfile
 from typing import Any, Optional
 
+from ..adapters import resources
 from ..data import cli as data_cli
 from ..data import index as data_index
 from ..jobs import nodepath
-from ..jobs.runtime import installed_form, repository_root, runtime_config, unwritable_data_dir
+from ..jobs.runtime import (
+    docs_dir as default_docs_dir, installed_form, interface_dir, legacy_root, repository_root, runtime_config,
+    unwritable_data_dir,
+)
 from ..schemas import jsjson
 from ..server.static import export_root
 from ..server.workspace import is_workspace
@@ -49,6 +58,9 @@ __all__ = [
 ]
 
 DEFAULT_WORKSPACE_NAME = 'eeglayoutlab-workspace'
+# The defaults of --static and --docs (jobs.runtime.interface_dir and docs_dir), also serve's (cli.main).
+STATIC_HELP = 'static interface (default: R/webapp/dist/client; installed: P/share/eeglayoutlab/web)'
+DOCS_HELP = 'built documentation site served under /docs/ (default: R/site; installed: P/share/eeglayoutlab/docs)'
 # /2 (phase 4, slice 11): the data directory has a member of its own, and whether it is writable left the root's.
 DOCTOR_SCHEMA = 'eeglayoutlab-doctor/2'
 
@@ -75,10 +87,11 @@ def default_workspace_path(cwd: str, explicit: Optional[str] = None, home: Optio
 
 def inspect_data_readiness(root: str, data_dir: Optional[str] = None) -> DataReadiness:
     """Fast filesystem check of the model data of ``root``: each file where its data package is, under the root
-    or in the package's installed directory (``jobs.data_packages.Locations``; phase 4, slice 9)."""
+    or in the package's installed directory (``jobs.data_packages.Locations``; phase 4, slice 9), as the bundle list
+    (a resource of the package for ``root``; slice 13) names them."""
     from ..jobs import data_packages
     where = data_packages.locations(root, Path(data_dir).expanduser() if data_dir else None)
-    manifest_path = Path(nodepath.join(root, 'data/manifest.json'))
+    manifest_path = Path(resources.path('data/manifest.json', root))
     base_present = 0
     base_total = 0
     base_ready = False
@@ -138,7 +151,7 @@ def inspect_data_readiness(root: str, data_dir: Optional[str] = None) -> DataRea
 def model_data_install_hint(root: str, package: str) -> str:
     """Print a copyable command for the indexed package and its dependencies."""
     try:
-        index = data_index.load_index(Path(root) / 'data/packages.json')
+        index = data_index.load_index(Path(resources.path('data/packages.json', root)))
         downloadable = all(entry.urls for entry in index.resolve([package]))
     except ValueError:
         return f'Restore a valid data/packages.json for this version before installing {package}.'
@@ -173,8 +186,8 @@ def add_commands(commands: Any, root_help: str, port_type: Any) -> None:
     )
     quick.add_argument('--root', metavar='R', help=root_help)
     quick.add_argument('--port', type=port_type, default=0, metavar='N', help='loopback port (default: a free port)')
-    quick.add_argument('--static', metavar='DIR', help='static interface (default: R/webapp/dist/client)')
-    quick.add_argument('--docs', metavar='DIR', help='built documentation site served under /docs/ (default: R/site)')
+    quick.add_argument('--static', metavar='DIR', help=STATIC_HELP)
+    quick.add_argument('--docs', metavar='DIR', help=DOCS_HELP)
     quick.add_argument('--data-dir', metavar='D', help='user data package directory (default: platform user data dir)')
     quick.add_argument('--from', dest='mirror', metavar='URL|DIR',
                        help='mirror directory or URL holding package manifests and archives')
@@ -200,8 +213,8 @@ def add_commands(commands: Any, root_help: str, port_type: Any) -> None:
         ),
     )
     doctor.add_argument('--root', metavar='R', help=root_help)
-    doctor.add_argument('--static', metavar='DIR', help='static interface (default: R/webapp/dist/client)')
-    doctor.add_argument('--docs', metavar='DIR', help='built documentation site (default: R/site)')
+    doctor.add_argument('--static', metavar='DIR', help=STATIC_HELP)
+    doctor.add_argument('--docs', metavar='DIR', help=DOCS_HELP)
     doctor.add_argument('--data-dir', metavar='D', help='user data package directory')
     doctor.add_argument('--workspace', metavar='W',
                         help=f'workspace directory to inspect read-only (default: current directory or ~/{DEFAULT_WORKSPACE_NAME} if present)')
@@ -242,7 +255,7 @@ def ensure_quickstart_data(
         print(f'Model data ready ({", ".join(parts)}).', flush=True)
         return 0
 
-    index_file = Path(nodepath.join(root, 'data/packages.json'))
+    index_file = Path(resources.path('data/packages.json', root))
     if not index_file.is_file():
         print(
             f'eeglayoutlab: model data is missing under {root} and data/packages.json was not found; '
@@ -451,7 +464,7 @@ def run_doctor(args: argparse.Namespace) -> int:
         emit(f'[INFO] Optional data: {len(data.heads)} head package(s), {len(data.scenarios)} conductivity scenario(s)')
 
     static_arg = getattr(args, 'static', None)
-    static_dir = os.path.abspath(static_arg) if static_arg else nodepath.join(root, 'webapp/dist/client')
+    static_dir = os.path.abspath(static_arg) if static_arg else interface_dir(root)
     web_ready = export_root(static_dir) is not None
     if web_ready:
         emit(f'[ OK ] Web interface: ready ({static_dir})')
@@ -462,7 +475,7 @@ def run_doctor(args: argparse.Namespace) -> int:
         failures += 1
 
     docs_arg = getattr(args, 'docs', None)
-    docs_dir = os.path.abspath(docs_arg) if docs_arg else nodepath.join(root, 'site')
+    docs_dir = os.path.abspath(docs_arg) if docs_arg else default_docs_dir(root)
     docs_ready = Path(docs_dir, 'index.html').is_file()
     if docs_ready:
         emit(f'[ OK ] Local /docs/ site: built ({docs_dir})')
@@ -487,12 +500,14 @@ def run_doctor(args: argparse.Namespace) -> int:
         f"[INFO] Record cache: {rec_cache['total_records']} cached computation(s), "
         f"{doctor_storage.format_bytes(rec_cache['total_bytes'])}"
     )
-    # Phase 4, slice 12: the records 0.x kept below the scientific root, which the library lists and only reads.
+    # Phase 4, slice 12: the records 0.x kept below the scientific root, which the library lists and only reads; in
+    # the installed form below P/share/eeglayoutlab/root (slice 13, ``legacy_root``).
     legacy_records = doctor_storage.inspect_record_cache(root, legacy=True)
     if legacy_records['total_records']:
         emit(
             f"[INFO] Records of 0.x: {legacy_records['total_records']} record(s), "
-            f"{doctor_storage.format_bytes(legacy_records['total_bytes'])} under {root}/results/v2 (read only)"
+            f"{doctor_storage.format_bytes(legacy_records['total_bytes'])} under {legacy_root(root)}/results/v2 "
+            '(read only)'
         )
 
     ws_explicit = getattr(args, 'workspace', None)

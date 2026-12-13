@@ -42,9 +42,9 @@ import worker_files  # noqa: E402
 
 from .key_parity_support import needs_node  # noqa: E402
 from .library_support import (  # noqa: E402
-    BROKEN, GRID, NODE_ANNOTATIONS, RADIUS_REQUESTS, annotation, annotations, broken_offline, code_tree, finished_order,
-    forward_inputs, library_root, node_failure, python_entry, records_by_text, run_node, sha, write_annotation,
-    write_cache,
+    BROKEN, GRID, NODE_ANNOTATIONS, OFFLINE_RADIUS, RADIUS_REQUESTS, annotation, annotations, broken_offline, code_tree,
+    finished_order, forward_inputs, library_root, node_failure, offline_radius, python_entry, records_by_text, run_node,
+    sha, write_annotation, write_cache,
 )
 from .key_parity_support import DESIGN_JOBS, RADIUS_JOBS  # the record trees, by the layout in force
 
@@ -245,6 +245,26 @@ def test_list_orders_by_finished_at_then_label_code_units(tmp_path):
     labels = [(row.get('finished_at'), row['label']) for row in library.list()['records']]
     assert labels == [('2026-09-09T00:00:00Z', '1区 · 低毛发代理 · 半径≤15 mm'), (FINISHED, '1区 · 全头 · 半径≤15 mm'),
                       (FINISHED, '1区 · 全头 · 半径≤25 mm'), (None, '1区 · 全头 · 半径≤20 mm')]
+
+
+def test_the_offline_radius_dataset_is_named_below_the_resources_base(tmp_path):
+    """Phase 4, slice 13, step 4: the early radius experiments are a resource of the package, and their rows name the
+    file by the checkout's path below the resources' base, whatever the root is. A root whose code tree holds its
+    resources as a real directory (as a checkout's ``src`` does, not the tests' link to the root) gave
+    ``src/eeglayoutlab/resources/...`` until then."""
+    root = tmp_path / 'checkout'
+    (root / 'src/eeglayoutlab').mkdir(parents=True)
+    (root / 'src/eeglayoutlab/__init__.py').write_text('', encoding='utf-8')
+    offline = root / 'src/eeglayoutlab/resources' / OFFLINE_RADIUS
+    offline.parent.mkdir(parents=True)
+    offline.write_text(jsjson.stringify(offline_radius()), encoding='utf-8')
+    assert not (root / 'src/eeglayoutlab/resources').is_symlink()
+    radius = RadiusCache(str(root), 'python3', get_identity=lambda: {})
+    library = Library(str(root), runtime_config(str(root)), radius=radius)
+    rows = [row for row in library.list()['records'] if row['dataset_id'] == 'offline_radius']
+    assert rows
+    for row in rows:
+        assert library.get(row['id'])['provenance']['file'] == 'webapp/public/data/single_head_optimization.json'
 
 
 def test_records_reload_when_their_file_changes(tmp_path):

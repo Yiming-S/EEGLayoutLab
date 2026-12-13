@@ -1,0 +1,67 @@
+{
+  "schema": "eeglayoutlab-examples-expected/1",
+  "tolerance": 0.000001,
+  "scores": {
+    "01-standard64": {
+      "field_relative": 1.0000000000000004,
+      "sensitivity_tail": 0.9999999999999994,
+      "localization_relative": 1,
+      "median_mm": 10.751382922908117,
+      "p90_mm": 20.803793375340128
+    },
+    "02-compact-search": {
+      "search": {
+        "field_relative": 0.7277792809590371,
+        "sensitivity_tail": 0.20847333310098473,
+        "localization_relative": 0.31114609718703506,
+        "conditional_global": 0.20847333310098473,
+        "union_area_cm2": 50.86965091459134
+      },
+      "evaluation": {
+        "field_relative": 0.72777928095901,
+        "sensitivity_tail": 0.20847333310098473,
+        "localization_relative": 0.31006767977901767,
+        "median_mm": 19.772372024207613,
+        "p90_mm": 44.63467916680071
+      }
+    },
+    "03-cross-head": {
+      "completed_cases": 11,
+      "field_relative": {
+        "n": 11,
+        "median": 0.7302896146825784,
+        "p10": 0.7051493900916097,
+        "p90": 0.7686464588691273
+      },
+      "localization_relative": {
+        "n": 11,
+        "median": 0.36868931292386364,
+        "p10": 0.3200298206683697,
+        "p90": 0.42930638312239344
+      }
+    },
+    "04-eight-channel": {
+      "search": {
+        "field_relative": 0.6286065249700595,
+        "sensitivity_tail": 0.1911133062528914,
+        "localization_relative": 0.206796081550116,
+        "conditional_global": 0.1911133062528914,
+        "union_area_cm2": 41.77793336939793
+      },
+      "evaluation": {
+        "field_relative": 0.6286065249700594,
+        "sensitivity_tail": 0.1911133062528914,
+        "localization_relative": 0.2009997737725202,
+        "median_mm": 29.277367297424075,
+        "p90_mm": 73.66754806440373
+      },
+      "robustness": {
+        "single_removal_minimum": 0.5892999937916091,
+        "random_removed_1_median": 0.614208959731284,
+        "random_removed_2_median": 0.5568401876807567,
+        "impedance_log_sd_0.5_median": 0.6225173824197456,
+        "impedance_log_sd_1_median": 0.6044500460434573
+      }
+    }
+  }
+}

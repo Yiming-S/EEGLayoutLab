@@ -18,7 +18,8 @@ from eeglayoutlab.data import compose
 from eeglayoutlab.data.archive import archive_size, extract_archive, write_archive
 from eeglayoutlab.data.manifest import PackageError, accepts, loads, parse, relative_path
 from eeglayoutlab.data.store import Store, data_dir, read_source
-from service.installed_support import fake_prefix, needs_non_root, read_only, tree_state
+from service.installed_support import fake_prefix, needs_non_root, read_only, root_resource, tree_state
+from worker_files import resources_link
 
 
 def _write(root: Path, path: str, data: bytes) -> str:
@@ -454,22 +455,28 @@ def test_compose_copies_when_a_hard_link_cannot_be_made(science: Path, tmp_path:
 COMPOSE = 'from eeglayoutlab.data import cli\nsys.exit(cli.main(sys.argv[1:]))\n'
 
 
-def test_compose_without_a_root_places_packages_in_the_installed_root(science: Path, tmp_path: Path) -> None:
-    # installed_support's prefix, in a fresh interpreter whose sys.prefix is P: compose finds R by itself.
+def installed_refusal(root: Path) -> str:
+    """What ``compose`` and ``install --compose`` say to the installed form (phase 4, slice 13, step 4)."""
+    return (f'eeglayoutlab data: {os.path.realpath(root)} is the installed application, which reads its data packages '
+            'where they are installed; compose places them in a checkout of EEGLayoutLab, named with --root.\n')
+
+
+def test_compose_refuses_the_installed_form_and_writes_nothing(science: Path, tmp_path: Path) -> None:
+    """Phase 4, slice 13, step 4: compose is a checkout's tool. In installed_support's prefix, in a fresh interpreter
+    whose sys.prefix is P, compose finds R by itself (or is given it) and refuses it (exit 2), also with
+    ``--dry-run``, before anything is checked or written; a checkout named with ``--root`` is composed as ever."""
     store_dir = _installed(science, tmp_path, 'base', 'head-ixi002')
     prefix = fake_prefix(tmp_path / 'P', public=())
-    # R's data/SOURCES.md is the base package's file; the synthetic base has its own, which R then holds.
-    (prefix.root / 'data/SOURCES.md').write_bytes((science / 'data/SOURCES.md').read_bytes())
-    result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_dir), 'compose')
-    assert result.returncode == 0, result.stderr
-    real = Path(os.path.realpath(prefix.root))
-    assert f'Root: {real}\n' in result.stdout and 'Packages: base-1.0.0, head-ixi002-1.0.0' in result.stdout
-    for name in ('base', 'head-ixi002'):
-        installed = Store(store_dir).find(name)
-        for entry in installed.manifest.files:
-            if entry.path != 'data/SOURCES.md':
-                assert os.path.samestat((real / entry.path).stat(), (installed.path / entry.path).stat()), entry.path
+    before = tree_state(prefix.root)
+    for flags in ([], ['--dry-run'], ['--root', str(prefix.root)]):
+        result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_dir), 'compose', *flags)
+        assert (result.returncode, result.stdout, result.stderr) == (2, '', installed_refusal(prefix.root)), flags
+    assert tree_state(prefix.root) == before
     assert not (prefix.site / 'data').exists() and not (prefix.path / 'data').exists()
+    root = _checkout(tmp_path)
+    result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_dir), 'compose', '--root', str(root))
+    assert result.returncode == 0, result.stderr
+    assert 'Packages: base-1.0.0, head-ixi002-1.0.0' in result.stdout
 
 
 @needs_non_root
@@ -490,14 +497,12 @@ def test_compose_refuses_a_read_only_root_and_writes_nothing(science: Path, tmp_
                                         'data packages under the scientific root; use a root you can write '
                                         '(--root).\n') and captured.out == ''
         assert tree_state(root) == before
-    # The installed form says that nothing needs placing there (phase 4, slice 11).
+    # The installed form is refused before its root is checked for writing (phase 4, slice 13, step 4).
     prefix = fake_prefix(tmp_path / 'P', public=())
     before = tree_state(prefix.root)
     with read_only(prefix.root):
         result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_dir), 'compose')
-    assert result.returncode == 2 and result.stdout == ''
-    assert result.stderr.startswith(f'eeglayoutlab data: {os.path.realpath(prefix.root)} is not writable. The '
-                                    'installed application ') and 'nothing needs to be placed' in result.stderr
+    assert (result.returncode, result.stdout, result.stderr) == (2, '', installed_refusal(prefix.root))
     assert tree_state(prefix.root) == before
 
 
@@ -540,7 +545,7 @@ def test_install_by_name_resolves_dependencies_verifies_index_and_base_and_suppo
     science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     mirror = _build_mirror(science, tmp_path / 'mirror')
-    root = _checkout(tmp_path)
+    root = resources_link(_checkout(tmp_path))  # the bundle list and the index are the root's resources (slice 13)
     (root / 'src/compact_eeg').mkdir(parents=True)
     _write(root, 'data/manifest.json', (science / 'data/manifest.json').read_bytes())
     _write(root, 'data/packages.json', (mirror / 'packages.json').read_bytes())
@@ -585,7 +590,7 @@ def test_install_by_name_resolves_dependencies_verifies_index_and_base_and_suppo
     assert Store(store_dep).find('head-ixi002') is None
 
     # Mismatched R/data/manifest.json refuses base installation before extracting.
-    bad_root = _checkout(tmp_path / 'bad-root')
+    bad_root = resources_link(_checkout(tmp_path / 'bad-root'))
     (bad_root / 'src/compact_eeg').mkdir(parents=True)
     bad_bundle = json.loads((science / 'data/manifest.json').read_text())
     bad_bundle['files'][0]['sha256'] = 'f' * 64
@@ -604,15 +609,24 @@ def test_install_by_name_resolves_dependencies_verifies_index_and_base_and_suppo
     assert Store(store_legacy).find('head-ernie_xh') is not None
 
 
-def test_install_in_installed_form_places_nothing_in_the_root_unless_compose_is_asked(science: Path, tmp_path: Path) -> None:
+def _installed_index(root: Path, science: Path, mirror: Path) -> None:
+    """The synthetic bundle list and the mirror's index for the installed root R: where the service reads them, among
+    R's resources (phase 4, slice 13, step 4), and the list also in R, as R's copies are."""
+    for name, raw in (('data/manifest.json', (science / 'data/manifest.json').read_bytes()),
+                      ('data/packages.json', (mirror / 'packages.json').read_bytes())):
+        (root / name).write_bytes(raw)
+        root_resource(root, name).write_bytes(raw)
+
+
+def test_install_in_installed_form_places_nothing_in_the_root_and_refuses_compose(science: Path,
+                                                                                  tmp_path: Path) -> None:
     mirror = _build_mirror(science, tmp_path / 'mirror')
 
     # Phase 4, slice 9: an installed package is read where it is, so installing places nothing in R, also in the
     # installed form (0002 and U19 composed there by default).
     prefix = fake_prefix(tmp_path / 'P', public=())
-    (prefix.root / 'data/manifest.json').write_bytes((science / 'data/manifest.json').read_bytes())
+    _installed_index(prefix.root, science, mirror)
     (prefix.root / 'data/SOURCES.md').write_bytes((science / 'data/SOURCES.md').read_bytes())
-    (prefix.root / 'data/packages.json').write_bytes((mirror / 'packages.json').read_bytes())
     store_auto = tmp_path / 'store-auto'
     result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_auto), 'install', '--from', mirror.as_uri())
     assert result.returncode == 0, result.stderr
@@ -631,20 +645,15 @@ def test_install_in_installed_form_places_nothing_in_the_root_unless_compose_is_
     assert res_skip.returncode == 0, res_skip.stderr
     assert Store(tmp_path / 'store-skip').find('base') is not None and not (real_root / 'results').exists()
 
-    # --compose places the installed files in R, as the command ``compose`` does.
-    prefix_composed = fake_prefix(tmp_path / 'P-composed', public=())
-    (prefix_composed.root / 'data/manifest.json').write_bytes((science / 'data/manifest.json').read_bytes())
-    (prefix_composed.root / 'data/SOURCES.md').write_bytes((science / 'data/SOURCES.md').read_bytes())
-    (prefix_composed.root / 'data/packages.json').write_bytes((mirror / 'packages.json').read_bytes())
+    # --compose is refused, as the command ``compose`` is (phase 4, slice 13, step 4), before anything is installed,
+    # by name and by a manifest.
+    before = tree_state(prefix.root)
     store_composed = tmp_path / 'store-composed'
-    composed = prefix_composed.run(COMPOSE, 'data', '--data-dir', str(store_composed), 'install', '--compose',
-                                   '--from', mirror.as_uri())
-    assert composed.returncode == 0, composed.stderr
-    composed_root = Path(os.path.realpath(prefix_composed.root))
-    assert f'Root: {composed_root}\n' in composed.stdout
-    for pkg_name in ('base', 'scalp-node-table'):
-        for entry in Store(store_composed).find(pkg_name).manifest.files:
-            assert (composed_root / entry.path).is_file(), entry.path
+    for target in (['--from', mirror.as_uri()], [str(mirror / 'base-1.0.0.json')]):
+        composed = prefix.run(COMPOSE, 'data', '--data-dir', str(store_composed), 'install', *target, '--compose')
+        assert (composed.returncode, composed.stdout, composed.stderr) == (2, '', installed_refusal(prefix.root))
+    assert not store_composed.exists() or Store(store_composed).installed() == []
+    assert tree_state(prefix.root) == before
 
 
 def test_resumable_remote_stream_recovers_after_midstream_drop(monkeypatch: pytest.MonkeyPatch) -> None:

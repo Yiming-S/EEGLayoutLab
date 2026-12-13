@@ -2,9 +2,12 @@
 
 The configurations the workers read and the model inputs that the web app also serves are package data of
 ``eeglayoutlab``, under ``eeglayoutlab/resources`` at the path the checkout gives each file (``configs/...``,
-``webapp/public/...``): a resource's name is the checkout's file it copies. The checkout keeps the files where the web
-app, the documents and the maintainer's scripts name them; ``python -m eeglayoutlab.adapters.resources --check``
-(``--write`` copies) holds every copy equal to its file, as ``closures.json`` is held to the sources.
+``webapp/public/...``): a resource's name is the checkout's file it copies. Since step 4 so are the rest of the files
+the service reads without a checkout: the two runtime locks (``configs/runtime/``), the package index
+(``data/manifest.json``, ``data/packages.json``) and the examples' inputs (``examples/``); no worker reads them. The
+checkout keeps the files where the web app, the documents and the maintainer's scripts name them;
+``python -m eeglayoutlab.adapters.resources --check`` (``--write`` copies) holds every copy equal to its file, as
+``closures.json`` is held to the sources.
 
 They are read where the code is, in the code tree C (``code_tree``): a root's ``src`` when it holds the package
 (``src/eeglayoutlab/__init__.py``: a checkout's, and a test's planted tree, which a worker started on that root
@@ -30,12 +33,22 @@ from typing import Any, Optional, Sequence
 
 __all__ = ['NAMES', 'DIRECTORY', 'code_tree', 'PackageLayout', 'LAYOUT', 'base', 'path', 'checkout', 'stale']
 
-# Every resource of the package, by name.
+# Every resource of the package, by name. The locks, the index and the examples are step 4's (phase 4, slice 13).
 NAMES = (
     'configs/conductivity_scenarios.json',
     'configs/ernie_fem_point_pilot.json',
     'configs/radius_capacity.json',
+    'configs/runtime/manifest-linux-64.json',
+    'configs/runtime/manifest.json',
     'configs/single_head_optimization.json',
+    'data/manifest.json',
+    'data/packages.json',
+    'examples/01-standard64/standard64-labels.tsv',
+    'examples/02-compact-search/search.json',
+    'examples/03-cross-head/heads.json',
+    'examples/04-eight-channel/search.json',
+    'examples/README.md',
+    'examples/expected.json',
     'webapp/public/data/ernie-mni-mapping.json',
     'webapp/public/data/ernie-scalp-mni.bin',
     'webapp/public/data/single_head_optimization.json',

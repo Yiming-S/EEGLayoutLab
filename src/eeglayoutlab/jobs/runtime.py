@@ -20,7 +20,9 @@ The installed form (design 0002, decision U17 of the phase 3 plan) has no Node c
 - the default root is a checkout's when the package is in one, else the real path of the installed root when it
   holds ``src/eeglayoutlab/workers`` (``SCIENCE_MARKER``; ``src/compact_eeg`` until phase 4);
 - the worker interpreter is ``<real path of P>/bin/python`` after a managed runtime and before ``python3``, only
-  when the package is not in a checkout and R is the installed root. A checkout's strings never change.
+  when the package is not in a checkout and R is the installed root. A checkout's strings never change;
+- the records of 0.x (``legacy_root``), the built interface (``interface_dir``) and the documentation site
+  (``docs_dir``) have places of their own in the installed form (phase 4, slice 13, step 4).
 
 The functions take ``prefix`` (default ``sys.prefix``) and ``package_file`` (default this module) so that both
 forms can be tested in one process.
@@ -37,18 +39,26 @@ from ..schemas import jsjson
 from . import nodefs, nodepath
 
 __all__ = [
-    'NATIVE_RUNTIME_RELATIVE', 'TABLE_RUNTIME_RELATIVE', 'INSTALLED_ROOT_RELATIVE', 'RuntimeConfig',
-    'checkout_root', 'installed_root', 'installed_form', 'installed_environment', 'environment_python',
-    'default_repository_root', 'repository_root', 'native_python_path', 'table_python_path', 'managed_python',
-    'runtime_config', 'unwritable_root',
+    'NATIVE_RUNTIME_RELATIVE', 'TABLE_RUNTIME_RELATIVE', 'INSTALLED_ROOT_RELATIVE', 'INSTALLED_WEB_RELATIVE',
+    'INSTALLED_DOCS_RELATIVE', 'RuntimeConfig', 'checkout_root', 'installed_root', 'installed_form',
+    'installed_environment', 'environment_python', 'default_repository_root', 'repository_root', 'legacy_root',
+    'interface_dir', 'docs_dir', 'native_python_path', 'table_python_path', 'managed_python', 'runtime_config',
+    'unwritable_root',
 ]
 
 NATIVE_RUNTIME_RELATIVE = '.runtime/simnibs-4.6.0'
 # Linux runtime without SimNIBS (configs/runtime/manifest-linux-64.json): new coordinates come from published
 # scalp-node tables; it cannot solve FEM.
 TABLE_RUNTIME_RELATIVE = '.runtime/compute-linux-64'
-# R of the installed form, relative to the prefix (design 0002, layout).
+# R of the installed form, relative to the prefix (design 0002, layout). Since phase 4, slice 13 it is also where
+# 0.x left its records (``legacy_root``).
 INSTALLED_ROOT_RELATIVE = 'share/eeglayoutlab/root'
+# The built interface and the documentation site of the installed form, relative to the prefix (phase 4, slice 13,
+# step 4; answer c): ``interface_dir`` and ``docs_dir``.
+INSTALLED_WEB_RELATIVE = 'share/eeglayoutlab/web'
+INSTALLED_DOCS_RELATIVE = 'share/eeglayoutlab/docs'
+# Where 0.x kept its records below its root (``jobs.records.LEGACY_RECORD_DIRECTORIES``).
+LEGACY_RECORDS_RELATIVE = 'results/v2'
 # What a tree holds when it is a scientific root: the workers, which a calculation starts from R/src.
 SCIENCE_MARKER = 'src/eeglayoutlab/workers'
 
@@ -129,6 +139,52 @@ def repository_root(explicit: Optional[str] = None, env: Mapping[str, str] = os.
     if not os.path.exists(root):
         raise ValueError('The scientific repository root does not exist.')
     return root
+
+
+def legacy_root(root: str, prefix: Optional[str] = None, package_file: Optional[str] = None) -> Optional[str]:
+    """The folder whose ``results/v2`` holds the records 0.x left for the root ``root`` (phase 4, slice 13, step 4):
+    ``root`` itself unless in the installed form, where 0.x left them in ``P/share/eeglayoutlab/root``: the real path
+    of that folder while its ``results/v2`` is a directory, else ``None`` (there are none). The library, the bundle,
+    reception, doctor and the 0.x import read there (``jobs.records.legacy_store``), and only ``results/v2`` and the
+    Node host's queue directory, never data composed beside them.
+
+    Until step 4's switch the installed root is that folder, so nothing changes; after it the root of the installed
+    form is the package's resources, and this is where the records of 0.x are still found."""
+    if not installed_form(root, prefix, package_file):
+        return root
+    try:
+        folder = nodefs.realpath_sync(nodepath.join(nodepath.resolve(prefix or sys.prefix), INSTALLED_ROOT_RELATIVE))
+    except (OSError, TypeError):
+        return None
+    return folder if os.path.isdir(nodepath.join(folder, LEGACY_RECORDS_RELATIVE)) else None
+
+
+def _shared(root: str, relative: str, in_root: str, prefix: Optional[str], package_file: Optional[str]) -> str:
+    """``<real path of P>/<relative>`` in the installed form, else ``R/<in_root>``.
+
+    Until step 4's switch (phase 4, slice 13, part e) the recipe still installs the interface and the documentation
+    in the root's copy, ``P/share/eeglayoutlab/root``, so the installed form falls back to ``R/<in_root>`` while
+    ``P/<relative>`` is not a directory. The switch removes the fallback."""
+    environment = installed_environment(root, prefix, package_file)
+    if environment is not None:
+        shared = nodepath.join(environment, relative)
+        if os.path.isdir(shared):
+            return shared
+    return nodepath.join(root, in_root)
+
+
+def interface_dir(root: str, prefix: Optional[str] = None, package_file: Optional[str] = None) -> str:
+    """The built interface ``serve`` serves when ``--static`` names none: ``R/webapp/dist/client``, which
+    ``npm run build`` writes, unless in the installed form, where it is ``<real path of P>/share/eeglayoutlab/web``
+    (phase 4, slice 13, step 4; answer c)."""
+    return _shared(root, INSTALLED_WEB_RELATIVE, 'webapp/dist/client', prefix, package_file)
+
+
+def docs_dir(root: str, prefix: Optional[str] = None, package_file: Optional[str] = None) -> str:
+    """The documentation site ``serve`` serves under ``/docs/`` when ``--docs`` names none: ``R/site``, which
+    ``mkdocs build`` writes, unless in the installed form, where it is ``<real path of P>/share/eeglayoutlab/docs``
+    (phase 4, slice 13, step 4; answer c)."""
+    return _shared(root, INSTALLED_DOCS_RELATIVE, 'site', prefix, package_file)
 
 
 def native_python_path(root: str) -> str:

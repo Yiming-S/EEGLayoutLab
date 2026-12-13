@@ -12,7 +12,8 @@ with ``id = sha256(JSON.stringify(<the file without id>))``, so the owner Node s
 
 The local service has one user (design 0001, decision 6): annotations are read without regard to their owner, from
 several directories in order: the workspace's ``W/annotations/electrode-names/`` first, then Node's
-``R/results/v2/design_evaluation_jobs/electrode_annotations/``. Each directory is checked as Node checks its own:
+``R/results/v2/design_evaluation_jobs/electrode_annotations/`` (in the installed form below the folder 0.x left its
+records in, ``runtime.legacy_root``, if any; phase 4, slice 13). Each directory is checked as Node checks its own:
 below a base resolved with ``fs.realpathSync``, every component must be a directory, not a link, whose real path
 is itself; a missing component means no annotations there. Errors are ``AnnotationError`` with Node's status and
 message (the routes answer with them); any other failure while reading a file is ``Electrode name storage is
@@ -42,6 +43,7 @@ import uuid
 from ..schemas import jsjson
 from ..server.workspace import LOCAL_OWNER
 from . import nodefs, nodepath, records
+from .runtime import legacy_root
 from .identity import UNDEFINED, _js_string, js_truthy
 from .records import scandir
 
@@ -270,7 +272,9 @@ class ElectrodeAnnotations:
             else:
                 parent = nodepath.dirname(path)
                 directories.append((parent, (path[len(parent):].lstrip('/'),)))
-        directories.append((root, NODE_ANNOTATIONS))
+        # Node's below the folder of the records of 0.x (phase 4, slice 13, step 4): R, or none in an installed form
+        # that 0.x left none in (a ``None`` base is left out).
+        directories.append((legacy_root(root), NODE_ANNOTATIONS))
         return cls(directories, limits, owner=owner, writable=bool(workspace_directory))
 
     def directory(self, base: str, parts: Sequence[str], create: bool = False) -> Optional[str]:

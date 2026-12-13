@@ -20,11 +20,14 @@ if str(ROOT / 'tests/service') not in sys.path:
     sys.path.insert(0, str(ROOT / 'tests/service'))
 from installed_support import MAIN, environment, fake_prefix, needs_non_root, read_only  # noqa: E402
 from service_support import static_export  # noqa: E402
+from worker_files import resources_link  # noqa: E402
 from service.key_parity_support import RADIUS_JOBS  # the record trees, by the layout in force
 
 
 def _write_synthetic_packages_mirror(root: Path, mirror: Path) -> None:
-    """Creates synthetic ``base`` and ``scalp-node-table`` archives + ``packages.json`` in ``root/data``."""
+    """Creates synthetic ``base`` and ``scalp-node-table`` archives + ``packages.json`` in ``root/data``, which are the
+    root's resources (phase 4, slice 13, step 4: ``resources_link``)."""
+    resources_link(root)
     src_root = mirror.parent / 'source-root'
     (src_root / 'configs').mkdir(parents=True, exist_ok=True)
     (src_root / 'data/external/simnibs4_examples_partial/m2m_ernie').mkdir(parents=True, exist_ok=True)
@@ -151,7 +154,7 @@ def test_quickstart_installs_composes_and_reuses_store_across_environments(tmp_p
     out2 = capsys.readouterr().out
     assert rc2 == 0 and 'Model data ready (base, scalp-node-table).' in out2
 
-    env2 = tmp_path / 'env2-root'
+    env2 = resources_link(tmp_path / 'env2-root')
     (env2 / 'data').mkdir(parents=True)
     (env2 / 'configs').mkdir(parents=True)
     (env2 / 'data/manifest.json').write_bytes((env1 / 'data/manifest.json').read_bytes())

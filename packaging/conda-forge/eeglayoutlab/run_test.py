@@ -134,10 +134,11 @@ with tempfile.TemporaryDirectory() as tmp:
                             capture_output=True, text=True).stdout
     assert 'No packages are installed.' in listed, listed
 
-    # No --root needed in the installed form: compose finds R automatically.
-    composed = subprocess.run([eeg_bin, 'data', 'compose', '--dry-run'], env=environment, check=True,
-                              capture_output=True, text=True).stdout
-    assert 'No packages are installed' in composed, composed
+    # Compose is a checkout's tool: the installed form, which reads its packages where they are installed, refuses
+    # it, also as a dry run (phase 4, slice 13, step 4).
+    composed = subprocess.run([eeg_bin, 'data', 'compose', '--dry-run'], env=environment,
+                              capture_output=True, text=True)
+    assert composed.returncode == 2 and 'is the installed application' in composed.stderr, composed.stderr
 
     # Build a synthetic fixture package, install it with --no-compose, and verify SHA-256 integrity.
     sci = tmp_path / 'fixture-science'

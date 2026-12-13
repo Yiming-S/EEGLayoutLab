@@ -40,6 +40,7 @@ from eeglayoutlab.jobs.identity import JSTypeError  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 from eeglayoutlab.server import delivery as D  # noqa: E402
 from eeglayoutlab.server.workspace_files import ProjectError  # noqa: E402
+from worker_files import resources_link  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/delivery.mjs'
@@ -303,6 +304,9 @@ def test_delivery_limits_memory_and_concurrent_exports_then_recovers_from_a_fail
 
 
 def write_identities(root: Path, data: Any = None, runtime: Any = None) -> None:
+    """The bundle list and the runtime lock at the checkout's paths of ``root``, which are its resources (phase 4,
+    slice 13, step 4: ``worker_files.resources_link``), as they were the Node host's."""
+    resources_link(root)
     (root / 'data').mkdir(parents=True, exist_ok=True)
     (root / 'configs/runtime').mkdir(parents=True, exist_ok=True)
     (root / 'data/manifest.json').write_text(jsjson.stringify(
