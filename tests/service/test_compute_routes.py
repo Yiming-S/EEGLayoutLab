@@ -1168,11 +1168,13 @@ def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_reco
         assert list(identity)[:4] == ['schema', 'code', 'data', 'digests'] and list(identity)[-1] == 'parent_digest'
         assert not {'editor_sha256', 'editor_implementation_sha256'} & set(identity)
         assert (identity['schema'], identity['parent_digest']) == (EDITOR_CACHE_SCHEMA, digests['cache'])
-        # The stored code: the editor worker's closure by module name, each the digest of the root's file.
+        # The stored code: the editor worker's closure by module name, then the resources it declares (slice 13,
+        # step 3), each the digest of the root's file.
         editor_files = worker_files.closure_paths('electrode_editor')
-        assert list(identity['code']) == list(editor_files)
-        assert identity['code'] == {module: hashlib.sha256((root / path).read_bytes()).hexdigest()
-                                    for module, path in editor_files.items()}
+        editor_resources = worker_files.resource_paths('electrode_editor')
+        assert list(identity['code']) == [*editor_files, *editor_resources]
+        assert identity['code'] == {name: hashlib.sha256((root / path).read_bytes()).hexdigest()
+                                    for name, path in {**editor_files, **editor_resources}.items()}
         assert editor_files['eeglayoutlab.workflows.electrode_editor'] == EDITOR_MODULE_FILE
         assert not set(editor_files.values()) & set(identity['digests'])
         listed = records()

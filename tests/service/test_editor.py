@@ -220,7 +220,11 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
     design = design_context(service.root, service.python, InputIntegrity(service.root), request)
     files = worker_files.closure_paths('electrode_editor')
     design_files = worker_files.closure_paths('design_evaluation')
-    code = {module: digest((Path(base['tree']) / path).read_text(encoding='utf-8')) for module, path in files.items()}
+    # The resources the two closures declare are the same four (slice 13, step 3), after the modules.
+    resources = worker_files.resource_paths('electrode_editor')
+    assert resources == worker_files.resource_paths('design_evaluation') and len(resources) == 4
+    code = {name: digest((Path(base['tree']) / path).read_text(encoding='utf-8'))
+            for name, path in {**files, **resources}.items()}
     assert list(context) == ['identity', 'admission', 'key', 'parent', 'parent_digest']
     assert list(context['identity']) == [*design.identity, 'parent_digest']
     assert list(context['identity'])[:4] == ['schema', 'code', 'data', 'digests']
@@ -229,12 +233,12 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
     assert not {'editor_sha256', 'editor_implementation_sha256'} & set(context['identity'])
     # The code: the editor worker's closure by module name, sorted. It holds what Node's two members named (the
     # worker, where the service has it, and the workflow file) and the design worker's modules but its entry.
-    assert list(context['identity']['code']) == list(files) == sorted(files)
+    assert list(context['identity']['code']) == [*files, *resources] and list(files) == sorted(files)
     assert files['eeglayoutlab.workers.electrode_editor'] == editor_module.WORKER_SCRIPT == service.script_name
     assert files['eeglayoutlab.workflows.electrode_editor'] == EDITOR_MODULE_FILE
     assert context['identity']['code']['eeglayoutlab.workers.electrode_editor'] == digest('editor worker')
     assert context['identity']['code']['eeglayoutlab.workflows.electrode_editor'] == digest('editor code')
-    assert list(design.identity['code']) == list(design_files)
+    assert list(design.identity['code']) == [*design_files, *resources]
     assert set(files) - set(design_files) == {'eeglayoutlab.workers.electrode_editor',
                                               'eeglayoutlab.workflows.electrode_editor'}
     assert set(design_files) - set(files) == {'eeglayoutlab.workers.design_evaluation'}

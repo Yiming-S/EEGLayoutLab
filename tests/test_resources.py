@@ -19,26 +19,28 @@ SRC = ROOT / 'src'
 def test_every_copy_is_the_checkouts_file_and_ships_as_package_data():
     assert resources.stale() == []
     assert resources.main(['--check']) == 0
-    assert sorted(resources.RESOURCES) == list(resources.RESOURCES) and len(resources.RESOURCES) == 10
+    assert sorted(resources.NAMES) == list(resources.NAMES) and len(resources.NAMES) == 10
     held = sorted(path.relative_to(SRC / resources.DIRECTORY).as_posix()
                   for path in (SRC / resources.DIRECTORY).rglob('*') if path.is_file())
-    assert held == list(resources.RESOURCES)  # nothing else is there
+    assert held == list(resources.NAMES)  # nothing else is there
     package_data = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['tool']['setuptools'][
         'package-data']
     assert package_data['eeglayoutlab'] == ['resources/**/*']
-    # The key-bearing files the identities named under the root are resources now.
-    assert {identity.ATLAS_FILE, identity.ATLAS_DEFINITION_FILE, *identity.RADIUS_INPUTS} <= set(resources.RESOURCES)
+    # The files the identities named under the root are resources now, and the code identity names those the
+    # workers read (step 3); the search configuration, which nothing reads, is in no identity.
+    assert identity.FEM_CONFIG in resources.NAMES
+    assert not hasattr(resources, 'RESOURCES')  # the catalogue is ``NAMES``: ``RESOURCES`` is a reader's declaration
 
 
 def test_a_copy_that_differs_is_found_and_written_again(tmp_path):
     tree, repository = tmp_path / 'src', tmp_path
     (repository / 'pyproject.toml').write_text('', encoding='utf-8')
-    for name in resources.RESOURCES:
+    for name in resources.NAMES:
         source = repository / name
         source.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, source)
-    assert resources.stale(tree, repository) == list(resources.RESOURCES)  # no copy yet
-    for name in resources.RESOURCES:
+    assert resources.stale(tree, repository) == list(resources.NAMES)  # no copy yet
+    for name in resources.NAMES:
         (tree / resources.DIRECTORY / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, tree / resources.DIRECTORY / name)
     assert resources.stale(tree, repository) == []

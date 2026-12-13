@@ -383,7 +383,7 @@ class Locations:
         installed directory of its package. A value that is not a relative string is of the root, as before."""
         if not isinstance(relative, str) or not relative or nodepath.is_absolute(relative):
             return self.root
-        if os.path.normpath(relative) in resources.RESOURCES:
+        if os.path.normpath(relative) in resources.NAMES:
             base = resources.base(self.root)  # the root itself under the frozen Node rules
             return base if base == self.root else os.path.realpath(base)
         try:

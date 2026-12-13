@@ -8,8 +8,14 @@ app, the documents and the maintainer's scripts name them; ``python -m eeglayout
 
 They are read where the code is, in the code tree C (``code_tree``): a root's ``src`` when it holds the package
 (``src/eeglayoutlab/__init__.py``: a checkout's, and a test's planted tree, which a worker started on that root
-imports), else the directory that holds this package (a checkout's ``src`` or ``site-packages``). Under the frozen Node rules ``LAYOUT`` is the host's, which
-read each file at its path under the root.
+imports), else the directory that holds this package (a checkout's ``src`` or ``site-packages``). Under the frozen
+Node rules ``LAYOUT`` is the host's, which read each file at its path under the root.
+
+A module that reads a resource declares it, as a module-level ``RESOURCES``: a tuple of names, each a string or a
+module-level string constant (slice 13, step 3; design 0003, an extension's declared data files). The closure
+manifest records each worker's declared files beside its modules (``workers.closure``), and a worker's code
+identity names them ``eeglayoutlab/resources/<name>`` with their digests, so every key of a worker that reads a
+resource changes with it. ``NAMES`` here is the catalogue of every resource, not a declaration.
 
 Standard library only: the workers import it.
 """
@@ -22,9 +28,10 @@ import shutil
 import sys
 from typing import Any, Optional, Sequence
 
-__all__ = ['RESOURCES', 'DIRECTORY', 'code_tree', 'PackageLayout', 'LAYOUT', 'base', 'path', 'checkout', 'stale']
+__all__ = ['NAMES', 'DIRECTORY', 'code_tree', 'PackageLayout', 'LAYOUT', 'base', 'path', 'checkout', 'stale']
 
-RESOURCES = (
+# Every resource of the package, by name.
+NAMES = (
     'configs/conductivity_scenarios.json',
     'configs/ernie_fem_point_pilot.json',
     'configs/radius_capacity.json',
@@ -63,8 +70,8 @@ class PackageLayout:
         return os.path.join(code_tree(root), DIRECTORY)
 
     def path(self, name: str, root: Any = None) -> str:
-        """The file of the resource ``name`` (one of ``RESOURCES``)."""
-        if name not in RESOURCES:
+        """The file of the resource ``name`` (one of ``NAMES``)."""
+        if name not in NAMES:
             raise ValueError(f'{name} is not a resource of eeglayoutlab')
         return os.path.join(self.base(root), name)
 
@@ -96,7 +103,7 @@ def stale(tree: Path = _PACKAGE_TREE, repository: Optional[Path] = None) -> list
     if repository is None:
         raise ValueError(f'{tree} is not the src directory of a checkout')
     out = []
-    for name in RESOURCES:
+    for name in NAMES:
         copy, source = Path(tree) / DIRECTORY / name, Path(repository) / name
         if not copy.is_file() or copy.read_bytes() != source.read_bytes():
             out.append(name)
@@ -123,7 +130,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         target = _PACKAGE_TREE / DIRECTORY / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(repository / name, target)
-    print(f'{len(differing)} of {len(RESOURCES)} resources copied')
+    print(f'{len(differing)} of {len(NAMES)} resources copied')
     return 0
 
 

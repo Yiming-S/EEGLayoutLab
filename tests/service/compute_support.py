@@ -366,7 +366,7 @@ def design_compute_root(directory: Path, heads: tuple[str, ...] = ()) -> Path:
     """A design root with ``design_worker()``, a stored evaluation of ``DESIGN_REQUESTS['cached']`` and the inputs
     of the library (the radius code tree and the offline datasets), so that its records and bundles can be read;
     ``heads`` adds those head packages (and the nominal table), as ``design_root`` builds them."""
-    from eeglayoutlab.jobs.identity import ATLAS_FILE
+    from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE
 
     root = Path(design_root(directory, heads=heads))
     # What the library's code tree writes of the design root's files, by the rules in force: the Node host's

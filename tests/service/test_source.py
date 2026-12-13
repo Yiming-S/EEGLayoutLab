@@ -854,12 +854,13 @@ def _contexts(root: str, requests: dict) -> dict:
     return run(scenario())
 
 
-def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_files_are_region_files(tmp_path):
+def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_resources_they_declare(tmp_path):
     """Phase 4 plan, slice 5, on a reception root with the real contexts. v1's identity holds ``code``, the import
     closure of its worker by module name, and among its ``digests`` the bank pointer and the bank's files only. v2's
     holds ``code``, the closures of its worker and of the runtime inspector whose digest it holds, merged and sorted
-    by name; the atlas and its definition, which are data, are ``region_files`` of a request with a
-    ``region_definition`` and of no other, while the module that reads them is code of every v2 request. The Node
+    by name, then the resources their modules declare: the atlas and its definition, which were ``region_files`` of
+    a request with a ``region_definition`` alone until phase 4, slice 13, step 3, are code of every v2 request, as
+    the module that reads them is (the user's answer (a)), and no identity has ``region_files``. The Node
     host named files among v1's digests and in v2's ``code`` instead (``key_parity_support.NODE_V1_CODE``,
     ``NODE_V2_CODE`` and its workflow lists; test_key_parity.py checks them on Node's contexts): each of them but the
     three scripts that only passed an import on is a module of the closure that replaced its list, v1's worker
@@ -871,7 +872,8 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     from moved_modules import MOVED, MOVED_PACKAGES
     import worker_files
     from eeglayoutlab.jobs import reception as reception_jobs  # the workers' files are read when they are used
-    from eeglayoutlab.jobs.identity import ATLAS_DEFINITION_FILE, ATLAS_FILE, design_context, request_key
+    from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE, DEFINITION_PATH as ATLAS_DEFINITION_FILE
+    from eeglayoutlab.jobs.identity import design_context, request_key
     from eeglayoutlab.jobs.integrity import BANK_POINTER, InputIntegrity
     from eeglayoutlab.jobs.reception import V1_CACHE_SCHEMA, V2_CACHE_SCHEMA
     from eeglayoutlab.jobs.runtime_digest import LEGACY_SCRIPT, SNAPSHOT_SCRIPT
@@ -904,6 +906,12 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     assert v1_files['eeglayoutlab.workers.run_source_reception'] == v1_script
     assert v2_files['eeglayoutlab.workers.run_source_reception_v2'] == v2_script
     assert v2_files['eeglayoutlab.workers.inspect_reception_runtime_snapshot'] == SNAPSHOT_SCRIPT
+    # The resources they declare: the atlas and its definition (the regions), the FEM configuration and the scenarios
+    # (the head model the forward provider loads); v1's declare none.
+    v2_resources = worker_files.resource_paths('run_source_reception_v2', 'inspect_reception_runtime_snapshot')
+    assert list(v2_resources) == [f'eeglayoutlab/resources/{name}' for name in (
+        'configs/conductivity_scenarios.json', 'configs/ernie_fem_point_pilot.json', ATLAS_DEFINITION_FILE, ATLAS_FILE)]
+    assert worker_files.resource_paths('run_source_reception') == {}
     watch = v2_files['eeglayoutlab.workers.runtime_identity_watch']
     assert 'eeglayoutlab.workers.inspect_reception_runtime' not in v2_files
     assert 'eeglayoutlab.workers.run_source_reception' not in v2_files
@@ -935,7 +943,8 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
             if path not in gone} - set(v2_files) == {'eeglayoutlab.workers.run_source_reception',
                                                       'eeglayoutlab.workflows.source_reception',
                                                       'eeglayoutlab.workers.inspect_reception_runtime'}
-    # The atlas files of Node's list: the membership code is a module of v2's closure, the two files are data.
+    # The atlas files of Node's list: the membership code is a module of v2's closure, the two files resources it
+    # declares.
     assert module_of(NODE_ATLAS_CODE[0]) == 'eeglayoutlab.adapters.source_roi' in v2_files
     assert NODE_ATLAS_CODE[1:] == (ATLAS_FILE, ATLAS_DEFINITION_FILE) and REGION_DEFINITION == 'dk40-six-roi-v1'
 
@@ -955,22 +964,20 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     # v2: the design identity of {} (with the design worker's closure as its own code), the code, the atlas files
     # of a region definition, the frozen layout and its provenance, the scope, the inspector's digest, one thread.
     forward = design_context(root, 'python3', InputIntegrity(root), {}).identity
-    assert list(forward['code']) == list(worker_files.closure_paths('design_evaluation'))
+    assert list(forward['code']) == [*worker_files.closure_paths('design_evaluation'),
+                                     *worker_files.resource_paths('design_evaluation')]
     for kind in kinds[1:]:
         identity, record = first[kind]['identity'], first[kind]['record']
-        assert list(identity) == ['version', 'forward', 'code', *(['region_files'] if kind in defined else []),
-                                  'layout', 'record_provenance', 'layout_scope', 'numerical_runtime_sha256',
-                                  'threads'], kind
+        assert list(identity) == ['version', 'forward', 'code', 'layout', 'record_provenance', 'layout_scope',
+                                  'numerical_runtime_sha256', 'threads'], kind
         assert (identity['version'], identity['forward'], identity['layout'], identity['record_provenance'],
                 identity['numerical_runtime_sha256'], identity['threads']) == \
             (V2_CACHE_SCHEMA, forward, record['layout'], record['provenance'], jsjson.sha256_hex(forward['runtime']), 1), kind
-        assert list(identity['code']) == list(v2_files) == sorted(v2_files), kind
-        assert identity['code'] == {module: sha(path) for module, path in v2_files.items()}, kind
-        assert not {ATLAS_FILE, ATLAS_DEFINITION_FILE} & set(identity['code']), kind
-        if kind in defined:
-            assert identity['region_files'] == {ATLAS_FILE: sha(ATLAS_FILE),
-                                                ATLAS_DEFINITION_FILE: sha(ATLAS_DEFINITION_FILE)}, kind
-            assert list(identity['region_files']) == [ATLAS_FILE, ATLAS_DEFINITION_FILE], kind
+        assert list(identity['code']) == [*v2_files, *v2_resources] and list(v2_files) == sorted(v2_files), kind
+        assert identity['code'] == {name: sha(path) for name, path in {**v2_files, **v2_resources}.items()}, kind
+        assert identity['code'][f'eeglayoutlab/resources/{ATLAS_FILE}'] == sha(ATLAS_FILE), kind
+        assert identity['code'][f'eeglayoutlab/resources/{ATLAS_DEFINITION_FILE}'] == sha(ATLAS_DEFINITION_FILE), kind
+        assert not {ATLAS_FILE, ATLAS_DEFINITION_FILE} & set(identity['code']), kind  # not under the root's names
         assert first[kind]['key'] == request_key(requests[kind], identity), kind
     assert len({context['key'] for context in first.values()}) == len(kinds)
 
@@ -995,8 +1002,11 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
             # ``forward``, which holds the design worker's closure.
             (v2_files['eeglayoutlab.forward.layout_fields'], v2_kinds),
             (worker_files.closure_paths('design_evaluation')['eeglayoutlab.workflows.design_evaluation'], v2_kinds),
-            # The atlas, then its definition: the requests with a region definition alone.
-            (ATLAS_FILE, set(defined)), (ATLAS_DEFINITION_FILE, set(defined)),
+            # The atlas, then its definition: every v2 request, with a region definition or not (resources its
+            # modules declare; the atlas also through ``forward``, which a data prior's module declares).
+            (ATLAS_FILE, v2_kinds), (ATLAS_DEFINITION_FILE, v2_kinds),
+            # The scenarios' configuration, which the head model declares: v2's code and ``forward``.
+            ('configs/conductivity_scenarios.json', v2_kinds),
             # In no closure of a reception: the inspector the snapshot replaced, the editor's workflow, a file no
             # closure names, the Node host's scripts.
             (LEGACY_SCRIPT, set()), ('src/eeglayoutlab/workflows/electrode_editor.py', set()),
@@ -1026,8 +1036,11 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     assert failing(SNAPSHOT_SCRIPT) == v2_kinds and failing(watch) == v2_kinds
     assert failing(v1_files['eeglayoutlab.core.simulation.source_reception']) == set(kinds)
     assert failing(v1_files['eeglayoutlab.workflows.source_reception']) == {'v1'}
-    assert failing(ATLAS_DEFINITION_FILE) == set(defined)
-    assert failing(ATLAS_FILE) == set(defined)
+    assert failing(ATLAS_DEFINITION_FILE) == v2_kinds
+    # Without the atlas v1 fails too: it reads its record from the library (``Library.get``), whose listing hashes the
+    # radius code identity, where the radius worker declares the atlas (its data prior's); so it fails as it does
+    # without a module of that closure.
+    assert failing(ATLAS_FILE) == set(kinds)
     assert {kind: context['key'] for kind, context in _contexts(root, requests).items()} == before
 
 

@@ -33,7 +33,8 @@ from schema_parity_support import require
 require('pydantic')
 
 from eeglayoutlab.jobs import launch, radius as radius_module  # noqa: E402
-from eeglayoutlab.jobs.identity import ATLAS_FILE, IdentityError, request_key  # noqa: E402
+from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE  # noqa: E402
+from eeglayoutlab.jobs.identity import IdentityError, request_key  # noqa: E402
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER  # noqa: E402
 from eeglayoutlab.jobs.library import Library  # noqa: E402
 from eeglayoutlab.jobs.radius import (  # noqa: E402
@@ -239,13 +240,22 @@ def _code_root(tmp_path: Path) -> Path:
 
 def test_the_code_identity_is_the_radius_workers_closure_by_module_name(tmp_path):
     """Phase 4, slice 5: ``{module name: sha256}`` over the import closure the root's manifest records for the
-    radius worker, sorted by name; the search configuration and the pointers are not code, and the top-level names
-    of ``src/compact_eeg`` (Node's code files, which the module no longer has since phase 4, slice 7) are not hashed. Node's rule (its script, the configuration, the pointers, then every
-    top-level ``.py`` in code-unit order) is ``node_code_identity``, which the comparisons with Node use."""
+    radius worker, sorted by name, then the resources its modules declare (slice 13, step 3: the FEM
+    configuration, the scenarios, the mapping and the atlas of a data prior); the search configuration and the
+    pointers are not code, and the top-level names of ``src/compact_eeg`` (Node's code files, which the module no
+    longer has since phase 4, slice 7) are not hashed. Node's rule (its script, the configuration, the pointers,
+    then every top-level ``.py`` in code-unit order) is ``node_code_identity``, which the comparisons with Node
+    use."""
     root = _code_root(tmp_path)
     identity = code_identity(str(root))
     files = worker_files.closure_paths('run_local_radius_compute')
-    assert list(identity) == list(files) == sorted(files) and len(files) > 30
+    resources = worker_files.resource_paths('run_local_radius_compute')
+    assert list(identity) == [*files, *resources] and list(files) == sorted(files) and len(files) > 30
+    assert f'eeglayoutlab/resources/{ATLAS_FILE}' in resources
+    assert 'eeglayoutlab/resources/configs/single_head_optimization.json' not in resources
+    assert all(identity[name] == hashlib.sha256((root / path).read_bytes()).hexdigest()
+               for name, path in resources.items())
+    identity = {name: digest for name, digest in identity.items() if name not in resources}
     assert WORKER_SCRIPT == files['eeglayoutlab.workers.run_local_radius_compute']
     assert identity['eeglayoutlab.workers.run_local_radius_compute'] == sha('worker')
     assert identity['eeglayoutlab.workflows.local_radius_compute'] == sha('# eeglayoutlab.workflows.local_radius_compute\n')
@@ -286,70 +296,76 @@ def test_code_identity_follows_links_and_fails_like_a_missing_input(tmp_path):
     with pytest.raises(IdentityError, match='科学代码清单缺失或无效'):
         code_identity(str(tmp_path / 'missing'))
     manifest = root / 'src/eeglayoutlab/workers/closures.json'
-    manifest.write_text('{"schema": "eeglayoutlab-worker-closures/1", "workers": {}}', encoding='utf-8')
+    manifest.write_text('{"schema": "eeglayoutlab-worker-closures/2", "workers": {}, "resources": {}}', encoding='utf-8')
     with pytest.raises(IdentityError, match='科学代码清单缺失或无效'):
         code_identity(str(root))
 
 
-def test_radius_identity_has_the_inputs_and_adds_the_atlas_and_the_runtime_only_when_present(tmp_path):
+def test_radius_identity_has_no_inputs_and_adds_the_runtime_only_when_present(tmp_path):
     root = _code_root(tmp_path)
     code = {'eeglayoutlab.a': sha('a.py')}
-    # The search configuration is the one fixed input; the two pointers are files of the base package, which
-    # ``data`` names by its content (phase 4, slice 9).
+    # No file is an input: the two pointers are files of the base package, which ``data`` names by its content
+    # (phase 4, slice 9); the search configuration, which nothing reads, left; and the atlas of a data prior is a
+    # resource its module declares, in ``code`` (slice 13, step 3).
     from eeglayoutlab.jobs import data_packages
-    inputs = {'configs/single_head_optimization.json': sha('{}')}
     data = {'base': data_packages.from_root(root, 'base').content_sha256}
     assert {BANK_POINTER, ADMISSION_POINTER} <= set(data_packages.from_root(root, 'base').digests())
     plain = radius_identity(str(root), REQUEST, code, None)
     assert jsjson.stringify(plain) == jsjson.stringify(
-        {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'data': data, 'inputs': inputs, 'threads': 2})
+        {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'data': data, 'threads': 2})
     prior = radius_identity(str(root), {**REQUEST, 'data_prior': PRIOR}, code, {'python': 'x'})
-    # A data prior adds the atlas it weighs regions by to the inputs; its code is in the worker's closure already.
-    assert prior['code'] == code and list(prior['inputs']) == [*inputs, ATLAS_FILE]
-    assert prior['inputs'][ATLAS_FILE] == sha(ATLAS_FILE) and prior['runtime'] == {'python': 'x'}
+    # A data prior adds nothing to the identity: its code and its atlas are in the worker's closure already.
+    assert prior == {**plain, 'runtime': {'python': 'x'}}
     assert 'runtime' not in radius_identity(str(root), REQUEST, code, '')
     cache = RadiusCache(str(root), 'python3', get_identity=lambda: code)
     identity, key = cache.identity_for(REQUEST)
     # A cache given its code identity hashes no fixed input: what it was given stands for them.
     given = {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2}
     assert identity == given and key == request_key(REQUEST, identity) == jsjson.sha256_hex({'request': REQUEST, 'identity': given})
-    # With the root's own code identity the inputs are in the key: one byte of one is another key.
+    # With the root's own code identity the atlas is in the key of every request: one byte of it is another key.
+    # The search configuration is in none.
     own = RadiusCache(str(root), 'python3', get_runtime=lambda: None)
     first = own.identity_for(REQUEST)
-    assert list(first[0]) == ['version', 'code', 'data', 'inputs', 'threads'] and first[0]['inputs'] == inputs
-    assert first[0]['data'] == data
+    assert list(first[0]) == ['version', 'code', 'data', 'threads'] and first[0]['data'] == data
     (root / 'configs/single_head_optimization.json').write_text('{ }', encoding='utf-8')
+    assert own.identity_for(REQUEST)[1] == first[1]
+    (root / ATLAS_FILE).write_text('another atlas', encoding='utf-8')
     assert own.identity_for(REQUEST)[1] != first[1]
 
 
 def test_a_result_names_the_code_and_the_atlas_of_its_key_or_is_refused(tmp_path):
-    """What a worker says it ran (``provenance.code_sha256``, by module) and, for a data prior, which atlas it read
-    (``provenance.input_sha256``) must be the key's. The atlas was among the code until phase 4, slice 5, and the
-    queue compared it there; it is an input of the identity now, compared in its own member."""
+    """What a worker says it ran (``provenance.code_sha256``: its modules and the resources they declare) and, for
+    a data prior, which atlas it read (``provenance.input_sha256``) must be the key's. The atlas was among the code
+    until phase 4, slice 5, then an input of the identity; since slice 13, step 3 it is in the code again, as a
+    resource the prior's module declares, and the worker names it as the code does."""
     root = _code_root(tmp_path)
     code = code_identity(str(root))
     module = 'eeglayoutlab.workflows.local_radius_compute'
+    named = f'eeglayoutlab/resources/{ATLAS_FILE}'
     atlas = hashlib.sha256((root / ATLAS_FILE).read_bytes()).hexdigest()
     plain = radius_identity(str(root), REQUEST, code, None)
     prior = radius_identity(str(root), {**REQUEST, 'data_prior': PRIOR}, code, None)
-    assert prior['inputs'][ATLAS_FILE] == atlas and ATLAS_FILE not in plain['inputs']
+    assert code[named] == atlas and 'inputs' not in prior and 'inputs' not in plain
     for identity, provenance in (
             (plain, {'code_sha256': code}), (plain, {'code_sha256': {module: code[module]}}), (plain, {}),
             (plain, None), (plain, {'code_sha256': None, 'input_sha256': None}),
-            (prior, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}}),
+            (prior, {'code_sha256': code, 'input_sha256': {named: atlas}}),
             (prior, {'code_sha256': code}),  # a worker that reports no input, as one that reports no code
-            (prior, {'code_sha256': code, 'input_sha256': dict(prior['inputs'])}),
-            # An identity without inputs (a code identity given from outside, the Node host's) has none to compare.
-            ({'version': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2}, {'code_sha256': code})):
+            # The atlas is the key's for a search without a prior too: every key of the worker names it.
+            (plain, {'code_sha256': code, 'input_sha256': {named: atlas}}),
+            # An identity with inputs (the Node host's rule named the atlas there) is compared there too.
+            ({**prior, 'inputs': {ATLAS_FILE: atlas}}, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}})):
         check_provenance(identity, provenance)
     for identity, provenance in (
             (plain, {'code_sha256': {**code, module: sha('edited')}}),
+            (plain, {'code_sha256': {**code, named: sha('another atlas')}}),
             (plain, {'code_sha256': {'eeglayoutlab.unlisted': sha('x')}}),
             (plain, {'code_sha256': {'src/eeglayoutlab/workflows/local_radius_compute.py': code[module]}}),  # a path: no module
-            (prior, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: sha('another atlas')}}),
-            (prior, {'code_sha256': code, 'input_sha256': {'webapp/public/models/ernie/other.json': atlas}}),
-            (plain, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}}),  # a prior's atlas without a prior
-            ({'version': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2}, {'input_sha256': {ATLAS_FILE: atlas}})):
+            (prior, {'code_sha256': code, 'input_sha256': {named: sha('another atlas')}}),
+            (prior, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}}),  # by its old name: not the key's
+            (prior, {'code_sha256': code, 'input_sha256': {'eeglayoutlab/resources/webapp/other.json': atlas}}),
+            ({'version': RADIUS_IDENTITY_VERSION, 'code': {module: code[module]}, 'threads': 2},
+             {'input_sha256': {named: atlas}})):
         with pytest.raises(RadiusResultError, match='^任务排队后科学代码已变化$'):
             check_provenance(identity, provenance)
 
@@ -366,11 +382,13 @@ def test_an_atlas_rewritten_after_the_search_was_queued_fails_the_job(tmp_path):
         for base, rewrite in ((REQUEST, False), (OTHER, True)):  # two keys: the second would hit the first's record
             submitted = await jobs.submit({**base, 'data_prior': PRIOR})
             job = jobs.jobs[submitted['job']['id']]
-            assert job.identity['inputs'] == {ATLAS_FILE: hashlib.sha256((root / ATLAS_FILE).read_bytes()).hexdigest()}
+            named = f'eeglayoutlab/resources/{ATLAS_FILE}'
+            assert 'inputs' not in job.identity
+            assert job.identity['code'][named] == hashlib.sha256((root / ATLAS_FILE).read_bytes()).hexdigest()
             if rewrite:
                 (root / ATLAS_FILE).write_text('an atlas written after the search was queued', encoding='utf-8')
             read = hashlib.sha256((root / ATLAS_FILE).read_bytes()).hexdigest()
-            result = run_result(job.request, provenance={'code_sha256': code, 'input_sha256': {ATLAS_FILE: read},
+            result = run_result(job.request, provenance={'code_sha256': code, 'input_sha256': {named: read},
                                                         'data_prior': {'kind': 'data_prior'}})
             spawner.children[-1].complete(result)
             await until(lambda: jobs.active is None)

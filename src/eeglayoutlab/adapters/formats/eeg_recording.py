@@ -32,6 +32,8 @@ from scipy.signal import butter, iirnotch, sosfilt, sosfilt_zi, tf2sos
 SUMMARY_SCHEMA = 'eeg-covariance-summary/1'
 RECORDING_INPUT_SCHEMA = 'eeg-recording-inputs/1'
 MAPPING_PATH = 'webapp/public/data/ernie-mni-mapping.json'
+# The resources this module reads (``adapters.resources``): they enter the code identity of every worker that imports it.
+RESOURCES = (MAPPING_PATH,)
 # '?V' is a micro sign lost by the exporter's encoding (Neuracle BDF files, for example).
 UNIT_SCALE_TO_UV = {'v': 1e6, 'mv': 1e3, 'uv': 1., '?v': 1., 'nv': 1e-3}
 REFERENCE_SUFFIXES = {'ref', 'le', 're', 'avg', 'ar', 'a1', 'a2', 'a12', 'm1', 'm2', 'm12', 'lm', 'rm', 'linked'}

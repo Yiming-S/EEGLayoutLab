@@ -88,16 +88,17 @@ installed = pathlib.Path(eeglayoutlab.__file__).resolve().parent
 # manifest is the closure of R's own sources (phase 4 plan, slice 5).
 closures = closure.recorded(root / 'src')['workers']
 assert len(closures) >= 14, sorted(closures)
-for name in closures:
-    assert len(closure.digests(name, root / 'src')) == len(closures[name]), name
+for name in closures:  # the modules, then the resources they declare (slice 13, step 3)
+    declared = [f'{resources.DIRECTORY}/{resource}' for resource in closure.resources(name, root / 'src')]
+    assert list(closure.digests(name, root / 'src')) == [*closures[name], *declared], name
 assert closure.main(['--source', str(root / 'src'), '--check']) == 0, 'the manifest is not the closure of R/src'
 # Of eeglayoutlab, R holds the package's own file, the workers and the science modules that the closures name
 # (slices 6 and 7) and the package's resources, which a worker reads where its code is (slice 13), each the
 # installed package's file byte for byte, and nothing of the task system.
 named = {root / 'src' / path for name in closures for module, path in closure.files(name, root / 'src').items()
          if module.split('.')[0] == 'eeglayoutlab'}
-shipped = {root / 'src' / resources.DIRECTORY / name for name in resources.RESOURCES}
-assert all((installed / 'resources' / name).is_file() for name in resources.RESOURCES), 'resources not installed'
+shipped = {root / 'src' / resources.DIRECTORY / name for name in resources.NAMES}
+assert all((installed / 'resources' / name).is_file() for name in resources.NAMES), 'resources not installed'
 copies = sorted(named | shipped | set((root / 'src/eeglayoutlab/workers').glob('*.py'))
                 | {root / 'src/eeglayoutlab/workers/closures.json'})
 assert len(copies) > 30 and root / 'src/eeglayoutlab/__init__.py' in copies, copies

@@ -560,9 +560,10 @@ class ReceptionJobs:
         rows = await call(self.inputs.digest_all, names)
         # The code: the closures of v2's worker and of the runtime inspector the service runs for the digest this
         # identity holds (``runtime_digest.SNAPSHOT_SCRIPT``; the Node host's list named the inspector it replaced).
-        # The atlas files of a region definition, which the Node host hashed among its code, are their own member.
-        # (Since phase 4, slice 10 the service's own rule runs no inspector for a key; its closure stays in the code
-        # of version 2 until the inspector itself leaves, with the members this slice emptied: slice 14.)
+        # The atlas files of a region definition, which the Node host hashed among its code, are in ``code`` under the
+        # service's rules, where v2's worker declares them (phase 4, slice 13, step 3), so ``region_files`` is empty
+        # and left out. (Since phase 4, slice 10 the service's own rule runs no inspector for a key; its closure
+        # stays in the code of version 2 until the inspector itself leaves, with the members emptied: slice 14.)
         code = await call(rules.closure, self.root, self.inputs, 'run_source_reception_v2',
                           'inspect_reception_runtime_snapshot')
         # The digest of the numerical runtime: of the member ``runtime`` of the interpreter (the platform and the

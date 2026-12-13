@@ -1142,7 +1142,8 @@ def test_a_k_search_runs_end_to_end_through_the_v2_worker(frozen):
     assert result['protocol']['physical_electrode_count'] == 16
     code = result['provenance']['code_sha256']
     assert code == code_identity.digests(frozen['root'], 'run_source_reception_v2')
-    assert list(code) == list(worker_files.closure_paths('run_source_reception_v2'))
+    assert list(code) == [*worker_files.closure_paths('run_source_reception_v2'),
+                          *worker_files.resource_paths('run_source_reception_v2')]
     assert {'eeglayoutlab.workflows.source_reception_v2',
             'eeglayoutlab.adapters.source_roi', 'eeglayoutlab.forward.reception_forward_provider',
             'eeglayoutlab.adapters.paths', 'eeglayoutlab.core.simulation.source_reception',

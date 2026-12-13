@@ -16,8 +16,9 @@ itself (``resources_link``), so the configurations and model inputs a test plant
 root's resources, as the Node host read them there.
 
 The code a key hashes is the workers' import closures, which a root records in ``closures.json`` beside its workers
-(phase 4 plan, slice 5). ``code_tree`` gives a test root this checkout's manifest and a stand-in file for every
-module it names; under ``frozen_node_rules`` a root holds the files of the Node host's lists instead, and no
+(phase 4 plan, slice 5), with the resources their modules declare (slice 13, step 3). ``code_tree`` gives a test
+root this checkout's manifest, a stand-in file for every module it names and one for every declared resource the
+root does not hold; under ``frozen_node_rules`` a root holds the files of the Node host's lists instead, and no
 manifest.
 """
 from __future__ import annotations
@@ -30,7 +31,7 @@ from eeglayoutlab.adapters import resources
 from eeglayoutlab.jobs import launch
 from eeglayoutlab.workers import closure
 
-__all__ = ['plant', 'packages', 'resources_link', 'command', 'code_tree', 'closure_paths']
+__all__ = ['plant', 'packages', 'resources_link', 'command', 'code_tree', 'declared', 'resource_paths', 'closure_paths']
 
 
 def plant(root: Union[str, Path], script: str, text: Union[str, bytes]) -> Path:
@@ -50,7 +51,7 @@ def packages(root: Union[str, Path], script: str) -> None:
     ``eeglayoutlab.workers`` under ``root/src``, empty, where there is none; for a resource written at the checkout's
     path under the service's rules, ``resources_link``. Nothing for any other file: a root's ``src/compact_eeg`` holds
     exactly the files a test gives it, since its listing enters Node's code identity."""
-    if script in resources.RESOURCES and isinstance(resources.LAYOUT, resources.PackageLayout):
+    if script in resources.NAMES and isinstance(resources.LAYOUT, resources.PackageLayout):
         resources_link(root)
         return
     if not script.startswith(launch.WORKERS):
@@ -89,6 +90,22 @@ def command(root: Union[str, Path], script: str, *arguments: str) -> list[str]:
 REPOSITORY = Path(__file__).resolve().parents[1]
 
 
+def declared(*workers: str) -> tuple[str, ...]:
+    """The resources the real closures of ``workers`` declare (all workers when none is named), by name, sorted."""
+    source = REPOSITORY / launch.SOURCE
+    names = workers or tuple(closure.recorded(source)['workers'])
+    return tuple(sorted({name for worker in names for name in closure.resources(worker, source)}))
+
+
+def resource_paths(*workers: str) -> dict[str, str]:
+    """``{name: root-relative file}`` of the resources the real closures of ``workers`` declare (all workers when none
+    is named), as a key names them after the modules (``eeglayoutlab/resources/<name>``) and as a root that is its
+    own code tree holds them (``src/eeglayoutlab/resources/<name>``, which ``resources_link`` makes the root's file
+    ``<name>``)."""
+    return {f'{closure.RESOURCES_DIRECTORY}/{name}': f'{launch.SOURCE}/{closure.RESOURCES_DIRECTORY}/{name}'
+            for name in declared(*workers)}
+
+
 def closure_paths(*workers: str) -> dict[str, str]:
     """``{module name: root-relative file}`` of the real import closures of ``workers`` (all of them when none is
     named), as this checkout's manifest and tree have them."""
@@ -102,10 +119,12 @@ def closure_paths(*workers: str) -> dict[str, str]:
 
 
 def code_tree(root: Union[str, Path]) -> dict[str, str]:
-    """The code of a test root under the service's own rules: this checkout's manifest of worker closures, and a
+    """The code of a test root under the service's own rules: this checkout's manifest of worker closures, a
     stand-in file for every module it names that the root does not hold yet (a comment naming the module, so a
-    package's ``__init__.py`` can be imported by a worker started on the root). Files that exist are left as they
-    are: a stand-in worker planted before or after is not overwritten. Returns ``closure_paths()``."""
+    package's ``__init__.py`` can be imported by a worker started on the root), and one for every resource the
+    closures declare that the root does not hold (a line naming it, at the checkout's path under the root, which is
+    the root's own resources: ``resources_link``). Files that exist are left as they are: a stand-in worker or
+    resource planted before or after is not overwritten. Returns ``closure_paths()``."""
     root = Path(root)
     manifest = root / launch.WORKERS / closure.MANIFEST
     manifest.parent.mkdir(parents=True, exist_ok=True)
@@ -117,4 +136,9 @@ def code_tree(root: Union[str, Path]) -> dict[str, str]:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(f'# {module}\n', encoding='utf-8')
     resources_link(root)
+    for name in declared() if isinstance(resources.LAYOUT, resources.PackageLayout) else ():
+        target = root / name
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(f'# {name}\n', encoding='utf-8')
     return paths

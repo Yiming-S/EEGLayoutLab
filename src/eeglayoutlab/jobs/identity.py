@@ -32,10 +32,14 @@ and ``interpreter_rows`` (the runtime rows of an interpreter) are the parts of `
 a radius search on another head (``jobs.head_search.head_search_identity``) shares.
 
 The code (phase 4 plan, slice 5; design 0003, section 1). An identity names its code in one member, ``code``:
-``{module name: sha256}`` over the import closure of the worker that computes, read from the manifest of the root's
-workers (``R/src/eeglayoutlab/workers/closures.json``, ``eeglayoutlab.workers.closure``) and hashed from the files
-under ``R/src`` that the worker imports. The data rows keep their paths and their order; no code file is among
-them, and no list of code files is kept by hand. ``CODE_RULES`` says where code enters; the Node host named code
+``{module name: sha256}`` over the import closure of the worker that computes, read from the manifest of the
+workers in the code tree C (``eeglayoutlab/workers/closures.json``, ``eeglayoutlab.workers.closure``; C is the
+root's ``src`` when the root holds the package) and hashed from the files there that the worker imports. The data
+rows keep their paths and their order; no code file is among them, and no list of code files is kept by hand.
+The resources the closure's modules declare they read (``RESOURCES``: the FEM configuration, the conductivity
+scenarios, the region atlas and its definition, the channel mapping) follow them in ``code`` as
+``eeglayoutlab/resources/<name>`` (slice 13, step 3), in every key of that worker whether a request uses them or
+not; they are no longer rows of ``digests``, ``inputs`` or ``region_files``. ``CODE_RULES`` says where code enters; the Node host named code
 files among its rows instead, and the comparisons with its recorded answers put its rules there
 (``tests/service/key_parity_support.frozen_node_rules``). ``runtime`` (``fingerprint.runtime_identity``) enters on
 macOS too, which Node's did not. Identity schemas and version strings keep their names until they all change
@@ -45,8 +49,8 @@ The data (phase 4 plan, slice 9; design 0003, section 2). An identity names its 
 ``{package name: content_sha256}``, sorted by name, over the data packages its rows are files of
 (``jobs.data_packages``: ``base``, the nominal scalp-node table when the root has one, the table of a request's
 conductivity scenario, the head a request names; a personal head is ``head-personal-<id>``, read from its folder).
-A row that is a file of a package leaves ``digests``, which keeps what is not package data: the configurations, the
-atlas of a data prior and the rows of the runtime. The pointers are read as before and every check of a pointer
+A row that is a file of a package leaves ``digests``, which kept what was not package data: the configurations and
+the atlas of a data prior, until they entered ``code`` (slice 13, step 3). The pointers are read as before and every check of a pointer
 against the file it names is made as before, with the digest the package gives for that file; a pointer that names
 a file its package does not hold is refused (``data_packages.OUTSIDE``), since the key would not name those bytes.
 (In a root that can only happen for ``base``, whose files are a list: a table or a head there is whatever its
@@ -69,7 +73,7 @@ from .fingerprint import runtime_identity
 from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_environment
 
 __all__ = [
-    'ATLAS_FILE', 'ATLAS_DEFINITION_FILE', 'RADIUS_INPUTS', 'MANIFEST_ERROR', 'CodeRules', 'CODE_RULES', 'closure_files',
+    'FEM_CONFIG', 'MANIFEST_ERROR', 'CodeRules', 'CODE_RULES', 'closure_files',
     'Rows', 'DataRules', 'DATA_RULES', 'RuntimeRules', 'RUNTIME_RULES',
     'code_digests', 'RadiusInputs', 'fixed_radius_inputs', 'radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
     'IdentityError', 'JSTypeError', 'DesignContext',
@@ -77,13 +81,9 @@ __all__ = [
     'interpreter_rows',
 ]
 
-# Data files that sat among the code files of the Node host's lists: the region atlas a data prior and a region
-# definition read, and the definition's own file.
-ATLAS_FILE = 'webapp/public/models/ernie/source-roi.json'
-ATLAS_DEFINITION_FILE = 'webapp/public/models/ernie/source-roi-definition.json'
-# The file of a radius identity that is neither code nor package data: the search configuration. (The two pointers
-# that sat beside it until phase 4, slice 9 are files of the base package, which the identity's ``data`` names.)
-RADIUS_INPUTS = ('configs/single_head_optimization.json',)
+# The FEM configuration of the frozen head, a resource of the package: the identity reads where the mesh and the
+# scalp mapping are from it. Its digest is in ``code``, where the workers that read it declare it.
+FEM_CONFIG = 'configs/ernie_fem_point_pilot.json'
 # The second half is for a checkout: there the command reads and writes the checkout's own ``src``. An installed root
 # is repaired by installing again (its package directory holds no science, so the command would refuse to read it).
 MANIFEST_ERROR = ('科学代码清单缺失或无效，请重新安装；源码检出可在其根目录运行 '
@@ -152,12 +152,12 @@ class RadiusInputs(dict):
 
 
 def fixed_radius_inputs(root: str) -> RadiusInputs:
-    """The digests of the files every radius identity of the root has among its ``inputs`` (``RADIUS_INPUTS``: the
-    search configuration; raw bytes, links followed, a missing file fails as in Node, which hashed it among the
-    code), with the data packages every search reads as ``.data`` (``DataRules.radius``: the base package, whose
-    files the bank and admission pointers are and name). They are the same for every request, so a listing reads
-    them once for all its records, as it reads the code."""
-    fixed = RadiusInputs(_raw_digests(root, CODE_RULES.radius_fixed))
+    """What every radius identity of the root has whatever the request: no file among its ``inputs`` (the search
+    configuration that sat there, which nothing reads, left in phase 4, slice 13, step 3; the resources a search
+    reads are in its ``code``), and the data packages every search reads as ``.data`` (``DataRules.radius``: the
+    base package, whose files the bank and admission pointers are and name). They are the same for every request,
+    so a listing reads them once for all its records, as it reads the code."""
+    fixed = RadiusInputs()
     fixed.data = DATA_RULES.radius(root)
     return fixed
 
@@ -175,9 +175,10 @@ def radius_data(fixed: Any, *more: Optional[dict[str, str]]) -> Optional[dict[st
 
 def radius_inputs(root: str, request: Any, fixed: Optional[dict[str, str]] = None) -> dict[str, str]:
     """The ``inputs`` member of a radius identity: ``fixed`` (``fixed_radius_inputs(root)``, read here when the
-    caller has not) and, for a request with a data prior, the digest of the atlas the prior weighs regions by. A
-    caller that was given its code identity, not the root's, gives no fixed files: the identity it was given stands
-    for them, as it did when they were among the code."""
+    caller has not) and, for a request with a data prior, the rows ``CODE_RULES.data_prior`` names: none under the
+    service's rules, where the atlas the prior weighs regions by is in ``code`` (the search's worker declares it),
+    the Node host's list under its rules. A caller that was given its code identity, not the root's, gives no fixed
+    files: the identity it was given stands for them."""
     inputs = dict(fixed_radius_inputs(root) if fixed is None else fixed)
     if js_truthy(_member(request, 'data_prior')):
         inputs.update(_raw_digests(root, CODE_RULES.data_prior))
@@ -186,22 +187,24 @@ def radius_inputs(root: str, request: Any, fixed: Optional[dict[str, str]] = Non
 
 class CodeRules:
     """Where code enters an identity under the service's own rules: as the member ``code``, the import closure of
-    the worker that computes (``closure``), and nowhere among the data rows.
+    the worker that computes with the resources its modules declare (``closure``), and nowhere among the data rows.
 
-    The tuples are the places where the Node host's identities held code files among their rows, each empty here
-    but for the data files that sat there. ``frozen_node_rules`` replaces this object with the host's lists and no
-    ``code`` member, for the comparisons with its recorded answers; nothing else reads them."""
+    The tuples are the places where the Node host's identities held code files and the data files beside them among
+    their rows, each empty here: the configurations and the atlas that sat there are in ``code`` since phase 4,
+    slice 13, step 3. ``frozen_node_rules`` replaces this object with the host's lists and no ``code`` member, for
+    the comparisons with its recorded answers; nothing else reads them."""
 
     design_workflow: tuple[str, ...] = ()   # before the bank pointer
     design_code: tuple[str, ...] = ()       # after the surface-admission rows
+    design_config: tuple[str, ...] = ()     # after them: the FEM configuration
+    scenario: tuple[str, ...] = ()          # with a conductivity scenario: the scenarios' configuration
     personal_head: tuple[str, ...] = ()     # after a personal head's rows
     robustness: tuple[str, ...] = ()        # with a robustness protocol
-    data_prior: tuple[str, ...] = (ATLAS_FILE,)  # with a data prior: the atlas it weighs regions by
-    radius_fixed: tuple[str, ...] = RADIUS_INPUTS  # a radius identity's inputs, which Node held among the code
+    data_prior: tuple[str, ...] = ()        # with a data prior: its code and the atlas it weighs regions by
     reception_workflow: tuple[str, ...] = ()     # reception v1, before the bank pointer
     reception_code: tuple[str, ...] = ()         # reception v1, after the bank files
     reception_v2: tuple[str, ...] = ()           # reception v2's code rows
-    atlas: tuple[str, ...] = (ATLAS_FILE, ATLAS_DEFINITION_FILE)  # reception v2 with a region definition
+    atlas: tuple[str, ...] = ()                  # reception v2 with a region definition: the atlas and its definition
 
     def closure(self, root: str, inputs: Any, *workers: str) -> Optional[dict[str, str]]:
         """The ``code`` member of an identity whose workers are ``workers``; ``None`` gives the identity none."""
@@ -655,14 +658,14 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
 
     p = _read_json(root, _BANK_POINTER)
     admission = _read_json(root, _ADMISSION_POINTER)
-    config = _read_json(root, 'configs/ernie_fem_point_pilot.json')
+    config = _read_json(root, FEM_CONFIG)
     rules = CODE_RULES  # read now: the comparisons with the Node host replace it
     data_rules = DATA_RULES
     files = Rows()
     files.plain(*rules.design_workflow)
     files.package(catalog.BASE, _BANK_POINTER, _member(p, 'path'), _member(p, 'candidates'), _member(p, 'report'),
                   _ADMISSION_POINTER, _member(admission, 'path'))
-    files.plain(*rules.design_code, 'configs/ernie_fem_point_pilot.json')
+    files.plain(*rules.design_code, *rules.design_config)
     files.package(catalog.BASE, _member(config, 'mesh_path'), _member(config, 'external_node_mapping_path'))
     manifest_path = nodepath.join(
         nodepath.dirname(nodepath.dirname(nodepath.dirname(_path(_member(p, 'path'))))),
@@ -700,7 +703,7 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
         except FileNotFoundError:
             raise IdentityError('该电导率情景的头皮节点表尚未预计算') from None
         directory = nodepath.dirname(_path(_member(scenario_table, 'manifest_path')))
-        files.plain('configs/conductivity_scenarios.json')
+        files.plain(*rules.scenario)
         files.package(catalog.scenario_name(_js_string(scenario)), scenario_pointer,
                       _member(scenario_table, 'manifest_path'),
                       nodepath.join(directory, 'index.npz'), nodepath.join(directory, 'rows.npy'))
@@ -715,7 +718,7 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
                       directory=personal.directory(head_id) if head_prefix else None)
         if head_prefix:
             files.plain(*rules.personal_head)
-    # What a robustness protocol and a data prior add to the rows: under the service's rules, the prior's atlas.
+    # What a robustness protocol and a data prior add to the rows: nothing under the service's rules.
     if js_truthy(_option(request, 'robustness')):
         files.plain(*rules.robustness)
     if js_truthy(_option(request, 'data_prior')):
@@ -744,7 +747,8 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
     # The runtime: the platform and the numerical distributions of the interpreter, those of FEM among them (an
     # evaluation solves FEM where there is no table).
     runtime = runtime_rules.runtime(python, root, True)
-    # The code: the closure of the worker that evaluates, which for a personal head is its own.
+    # The code: the closure of the worker that evaluates, which for a personal head is its own, with the resources
+    # its modules declare (the FEM configuration, the scenarios, the atlas, the mapping).
     code = rules.closure(root, inputs, 'personal_head_evaluation' if head_prefix else 'design_evaluation')
     identity: dict[str, Any] = {'schema': DESIGN_CACHE_SCHEMA}
     if code is not None:

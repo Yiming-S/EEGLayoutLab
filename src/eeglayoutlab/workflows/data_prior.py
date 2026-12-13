@@ -23,6 +23,8 @@ from ..core.models.data_prior import (GAIN_BOUNDS, LENGTH_GRID_MM, REGIONS, Mode
 
 PRIOR_SCHEMA = 'eeg-data-prior/1'
 ATLAS_PATH = 'webapp/public/models/ernie/source-roi.json'
+# The resources this module reads (``adapters.resources``): they enter the code identity of every worker that imports it.
+RESOURCES = (ATLAS_PATH,)
 ATLAS_ID = 'dk40-six-roi-v1'
 SHRINKAGE_GRID = (0., .25, .5, .75, 1.)
 MINIMUM_CHANNELS = 16

@@ -65,7 +65,11 @@ BUILDER_CODE = ("src/eeglayoutlab/workers/build_scalp_node_table.py", "src/eegla
                 "src/eeglayoutlab/forward/cortical_fem.py", "src/eeglayoutlab/forward/head_package.py",
                 "src/eeglayoutlab/forward/surface_admissibility.py", "src/eeglayoutlab/forward/forward_pilot.py",
                 "src/eeglayoutlab/forward/reception_forward_provider.py")
-SCENARIO_DATA = ("configs/conductivity_scenarios.json",)  # read from --repository-root, like the head and bank
+SCENARIO_CONFIG = "configs/conductivity_scenarios.json"
+SCENARIO_DATA = (SCENARIO_CONFIG,)  # read from --repository-root, like the head and bank
+# The resource this builder reads beside those of the modules it imports (``adapters.resources``), declared as every
+# reader declares its own; a builder runs in a checkout, where the file and its copy are held equal.
+RESOURCES = (SCENARIO_CONFIG,)
 SUPERPOSITION_TOLERANCE = 1e-9  # relative Frobenius, table vs direct FEM at standard64
 SECONDS_PER_NODE = (0.08, 0.34)  # wall s x jobs / rows of the 30 builds of 2026-11-20..30: 0.082-0.135, 0.337 contended
 # Reciprocity: one right-hand side per source (the same cost as a node load, measured on a submesh), plus each

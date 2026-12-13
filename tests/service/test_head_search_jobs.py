@@ -67,9 +67,10 @@ def jobs_for(tmp_path: Path, **options: Any) -> tuple[RadiusJobs, Spawner, str, 
 
 def worker_code(root: str, worker: str) -> dict:
     """What the worker ``worker`` on ``root`` reports in ``provenance.code_sha256``: ``{module name: sha256}`` over
-    its import closure, hashed from the root's files as the worker hashes them."""
-    return {module: sha((Path(root) / path).read_bytes())
-            for module, path in worker_files.closure_paths(worker).items()}
+    its import closure, then the resources its modules declare (phase 4, slice 13, step 3), hashed from the root's
+    files as the worker hashes them."""
+    return {name: sha((Path(root) / path).read_bytes())
+            for name, path in {**worker_files.closure_paths(worker), **worker_files.resource_paths(worker)}.items()}
 
 
 def head_code(root: str) -> dict:
@@ -132,7 +133,8 @@ async def test_a_joint_radius_job_keys_every_head_and_rejects_a_subthreshold_spa
     # The code of a joint search is the joint worker's closure: the head search's modules without the head worker's
     # entry, with the joint search's module and entry.
     code = worker_code(root, SHARED_WORKER)
-    assert joint.identity['code'] == code and list(joint.identity['code']) == sorted(files)
+    assert joint.identity['code'] == code and list(joint.identity['code']) == sorted(code)
+    assert set(code) == {*files, *worker_files.resource_paths(SHARED_WORKER)}
     assert code['eeglayoutlab.workflows.shared_radius_search'] == sha('shared worker code')
     assert set(code) - set(head_code(root)) == {'eeglayoutlab.workflows.shared_radius_search',
                                                'eeglayoutlab.workers.run_shared_radius_compute'}

@@ -29,8 +29,9 @@ SRC = ROOT / 'src'
 WORKFLOW = 'eeglayoutlab.workflows.data_prior'
 CORE = 'eeglayoutlab.core.models.data_prior'
 # What the workflow module keeps: what reads a file or takes a root, and the constants that only those use.
-STAYS = {'PRIOR_SCHEMA', 'ATLAS_PATH', 'ATLAS_ID', 'SHRINKAGE_GRID', 'MINIMUM_CHANNELS', 'CHANNEL_PRESENCE',
-         'atlas_groups', 'apply', 'channel_fields', 'fit'}
+# (``RESOURCES`` declares the atlas it reads: phase 4, slice 13, step 3.)
+STAYS = {'PRIOR_SCHEMA', 'ATLAS_PATH', 'RESOURCES', 'ATLAS_ID', 'SHRINKAGE_GRID', 'MINIMUM_CHANNELS',
+         'CHANNEL_PRESENCE', 'atlas_groups', 'apply', 'channel_fields', 'fit'}
 MOVED = {'REGIONS', 'LENGTH_GRID_MM', 'MAXIMUM_RHO', 'GAIN_BOUNDS', 'canonical', 'prior_id', 'noise_model', 'kernel',
          'describe', '_vec', 'Model', '_restrict', '_round', '_quantiles'}
 # What the workflow module's own code uses of the calculation.

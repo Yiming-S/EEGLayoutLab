@@ -28,7 +28,8 @@ import node_recording
 import worker_files
 
 from eeglayoutlab.jobs import radius as radius_module
-from eeglayoutlab.jobs.identity import ATLAS_FILE, request_key
+from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE
+from eeglayoutlab.jobs.identity import request_key
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER
 from eeglayoutlab.schemas import jsjson
 

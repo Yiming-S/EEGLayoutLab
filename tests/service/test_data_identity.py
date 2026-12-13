@@ -27,7 +27,8 @@ import shutil
 import pytest
 
 from eeglayoutlab.jobs import data_packages as dp
-from eeglayoutlab.jobs.identity import ATLAS_FILE, IdentityError, design_context
+from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE
+from eeglayoutlab.jobs.identity import IdentityError, design_context
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
@@ -103,22 +104,25 @@ def test_data_names_the_packages_of_the_request_by_their_content(tmp_path):
     plain = service.context().identity
     assert list(plain)[:4] == ['schema', 'code', 'data', 'digests']
     assert plain['data'] == {'base': base, 'scalp-node-table': table}
-    assert list(plain['digests']) == [CONFIG]
+    # No row is left: the configurations and the atlas are in ``code`` since phase 4, slice 13, step 3.
+    assert plain['digests'] == {}
+    assert [name for name in plain['code'] if '/' in name] == [f'eeglayoutlab/resources/{path}' for path in (
+        SCENARIO_CONFIG, CONFIG, 'webapp/public/data/ernie-mni-mapping.json', ATLAS_FILE)]
     scenario, head = SCENARIOS[1], HEADS[1]
     assert (scenario, head) == ('skull_x0.5', 'a')
     with_scenario = service.context({**REQUEST, 'conductivity_scenario': scenario}).identity
     assert with_scenario['data'] == {'base': base, 'scalp-node-table': table,
                                      f'scalp-node-table-{scenario}': content(root, scenario_files(scenario))}
-    assert list(with_scenario['digests']) == [CONFIG, SCENARIO_CONFIG]
+    assert with_scenario['digests'] == {} and with_scenario['code'] == plain['code']
     with_head = service.context({**REQUEST, 'head_id': head}).identity
     assert with_head['data'] == {'base': base, f'head-{head}': content(root, head_files(head)),
                                  'scalp-node-table': table}
     assert list(with_head['data']) == ['base', 'head-a', 'scalp-node-table']  # by name, not in the order of the rows
-    assert list(with_head['digests']) == [CONFIG]
+    assert with_head['digests'] == {} and with_head['code'] == plain['code']
     everything = service.context({**REQUEST, 'conductivity_scenario': scenario, 'head_id': head,
                                   'data_prior': {'rho': 0.2}, 'robustness': 'standard/1'}).identity
     assert list(everything['data']) == ['base', 'head-a', 'scalp-node-table', 'scalp-node-table-skull_x0.5']
-    assert list(everything['digests']) == [CONFIG, SCENARIO_CONFIG, ATLAS_FILE]
+    assert everything['digests'] == {} and everything['code'] == plain['code']
     # No file of a package is a row any more, and the service's own reading gives the same digests.
     for identity in (plain, with_scenario, with_head, everything):
         assert not any(row.startswith(('results/', 'data/')) for row in identity['digests'])
@@ -130,7 +134,7 @@ def test_data_names_the_packages_of_the_request_by_their_content(tmp_path):
     identity = design_context(config.repository_root, f'{config.repository_root}/.runtime/simnibs-4.6.0/bin/python',
                               InputIntegrity(config.repository_root), REQUEST).identity
     assert identity['data'] == {'base': content(bare, BASE)}
-    assert list(identity['digests']) == [CONFIG] and 'python' not in identity
+    assert identity['digests'] == {} and 'python' not in identity
 
 
 def test_one_byte_of_a_file_of_a_named_package_is_another_key(tmp_path):
@@ -265,7 +269,7 @@ def test_a_package_that_cannot_be_identified_is_refused_by_its_name(tmp_path):
 def test_a_nominal_pointer_that_holds_a_falsy_value_names_no_table(tmp_path, broken):
     root = Path(design_root(tmp_path, table=True, broken=broken))
     identity = Service(str(root)).context().identity
-    assert identity['data'] == {'base': content(root, BASE)} and list(identity['digests']) == [CONFIG]
+    assert identity['data'] == {'base': content(root, BASE)} and identity['digests'] == {}
 
 
 def test_under_the_node_hosts_rule_every_file_is_a_row_and_no_identity_has_data(tmp_path):
@@ -297,18 +301,18 @@ RADIUS_REQUEST = {'region_count': 2, 'radius_mm': 35, 'mode': 'preset', 'mask_co
 
 
 def test_a_radius_search_names_the_base_package_and_its_pointers_are_no_rows(tmp_path):
-    from eeglayoutlab.jobs.identity import RADIUS_INPUTS, fixed_radius_inputs
+    from eeglayoutlab.jobs.identity import fixed_radius_inputs
     from eeglayoutlab.jobs.radius import RadiusCache
 
     root, _ = radius_root(tmp_path)
     cache = RadiusCache(str(root), 'python3', get_runtime=lambda: None)
     identity, key = cache.identity_for(RADIUS_REQUEST)
-    assert list(identity) == ['version', 'code', 'data', 'inputs', 'threads']
+    # No ``inputs``: the search configuration, which nothing reads, left it (phase 4, slice 13, step 3).
+    assert list(identity) == ['version', 'code', 'data', 'threads']
     assert identity['data'] == {'base': content(root, RADIUS_BASE)}
-    assert list(identity['inputs']) == list(RADIUS_INPUTS) == ['configs/single_head_optimization.json']
-    # What a listing reads once for all its records carries the package with the fixed input.
+    # What a listing reads once for all its records carries the package and no file.
     fixed = fixed_radius_inputs(str(root))
-    assert dict(fixed) == identity['inputs'] and fixed.data == identity['data']
+    assert dict(fixed) == {} and fixed.data == identity['data']
     assert cache.identity_for(RADIUS_REQUEST, fixed=fixed) == (identity, key)
     # One byte of any file of the package is another key: the pointers, the files they name, and a file no
     # pointer names once the list has it. (The bank and the mask have no check here: the worker makes it.)

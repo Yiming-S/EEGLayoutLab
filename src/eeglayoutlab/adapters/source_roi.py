@@ -15,6 +15,8 @@ from . import data_files, resources
 
 ATLAS_PATH = "webapp/public/models/ernie/source-roi.json"
 DEFINITION_PATH = "webapp/public/models/ernie/source-roi-definition.json"
+# The resources this module reads (``adapters.resources``): they enter the code identity of every worker that imports it.
+RESOURCES = (ATLAS_PATH, DEFINITION_PATH)
 
 
 def load_atlas(root: Path, inputs: dict, source_sha: str) -> dict:

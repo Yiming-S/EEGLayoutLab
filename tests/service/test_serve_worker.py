@@ -32,7 +32,7 @@ import pytest
 import worker_files
 
 from eeglayoutlab.jobs import launch, radius as radius_module
-from eeglayoutlab.jobs.identity import ATLAS_FILE
+from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE
 from eeglayoutlab.jobs.radius import LOADING, REUSED, SERVE_RSS_LIMIT, WORKER_SCRIPT, RadiusJobs, code_identity
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.schemas.radius_search import submitted_request

@@ -722,6 +722,9 @@ class NodeCodeRules(identity_module.CodeRules):
 
     design_workflow = NODE_DESIGN_WORKFLOW
     design_code = NODE_DESIGN_CODE_FILES
+    # The data files the host held among those rows; the service's code identity names them (slice 13, step 3).
+    design_config = ('configs/ernie_fem_point_pilot.json',)
+    scenario = ('configs/conductivity_scenarios.json',)
     # The personal-head worker was Python's alone, and a script when the snapshots of its identity were taken.
     personal_head = (_W + 'personal_head.py', 'scripts/personal_head_evaluation.py')
     robustness = NODE_ROBUSTNESS
@@ -730,7 +733,6 @@ class NodeCodeRules(identity_module.CodeRules):
     reception_code = NODE_V1_CODE
     reception_v2 = (*NODE_RECEPTION_V2_WORKFLOW, *NODE_V2_CODE)
     atlas = NODE_ATLAS_CODE
-    radius_fixed = ()  # among Node's code files (``NODE_RADIUS_CODE_FILES``)
 
     def closure(self, root: str, inputs: Any, *workers: str) -> None:
         return None

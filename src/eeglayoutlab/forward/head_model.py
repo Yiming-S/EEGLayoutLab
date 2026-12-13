@@ -9,6 +9,8 @@ from ..adapters.paths import PROJECT_ROOT
 
 SCENARIO_CONFIG = "configs/conductivity_scenarios.json"
 FEM_CONFIG = "configs/ernie_fem_point_pilot.json"
+# The resources this module reads (``adapters.resources``): they enter the code identity of every worker that imports it.
+RESOURCES = (SCENARIO_CONFIG, FEM_CONFIG)
 
 
 def _resource(root, name):

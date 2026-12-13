@@ -459,16 +459,20 @@ def test_the_code_of_a_native_field_is_the_design_workers_closure(frozen):
     inspector script, which the provider's list named and no worker imports)."""
     root = frozen["root"]
     files = worker_files.closure_paths(DESIGN_WORKER)
+    # After the modules, the resources they declare (slice 13, step 3): the FEM configuration among them.
+    resources = worker_files.resource_paths(DESIGN_WORKER)
+    assert "eeglayoutlab/resources/configs/ernie_fem_point_pilot.json" in resources
     code = provider._code_identities(root)
-    assert code == code_identity.digests(root, DESIGN_WORKER) and list(code) == list(files) == sorted(files)
-    assert all(code[module] == provider.sha256_file(root / path) for module, path in files.items())
+    assert code == code_identity.digests(root, DESIGN_WORKER) and list(code) == [*files, *resources]
+    assert list(files) == sorted(files)
+    assert all(code[name] == provider.sha256_file(root / path) for name, path in {**files, **resources}.items())
     assert {"eeglayoutlab.workflows", "eeglayoutlab.adapters.paths", "eeglayoutlab.forward.reception_forward_provider",
             "eeglayoutlab.workflows.design_evaluation", "eeglayoutlab.forward.bank",
             "eeglayoutlab.forward.layout_fields", "eeglayoutlab.forward.head_model",
             "eeglayoutlab.forward.shared_native_forward", "eeglayoutlab.workers.design_evaluation",
             "eeglayoutlab.forward.cortical_fem", "eeglayoutlab.forward.surface_admissibility", "eeglayoutlab.adapters.artifacts",
             "eeglayoutlab.forward.forward_pilot"} <= set(code)
-    assert not hasattr(provider, "CODE_PATHS") and not any("/" in name for name in code)
+    assert not hasattr(provider, "CODE_PATHS") and not any("/" in name for name in code if name not in resources)
     record, _, _ = shared_fields(frozen)
     outside = worker_files.closure_paths()["eeglayoutlab.workflows.source_reception"]
     assert "eeglayoutlab.workflows.source_reception" not in files

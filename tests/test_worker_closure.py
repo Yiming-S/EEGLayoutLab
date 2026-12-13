@@ -282,7 +282,7 @@ def test_the_root_holds_of_the_package_what_the_closures_name(tmp_path, capsys):
               if module.split('.')[0] == 'eeglayoutlab'}
     # With the package's resources, which the workers read where their code is (slice 13).
     from eeglayoutlab.adapters import resources
-    wanted |= {f'{resources.DIRECTORY}/{name}' for name in resources.RESOURCES}
+    wanted |= {f'{resources.DIRECTORY}/{name}' for name in resources.NAMES}
     assert set(named) == wanted and 'eeglayoutlab/__init__.py' in named
     assert {path.split('/')[1] for path in named} == {'__init__.py', 'resources', *SCIENCE}
     assert closure.main(['--source', str(SRC), '--copy-to', str(tmp_path / 'src')]) == 0
@@ -292,8 +292,10 @@ def test_the_root_holds_of_the_package_what_the_closures_name(tmp_path, capsys):
     assert all((tmp_path / 'src' / path).read_bytes() == (SRC / path).read_bytes() for path in named)
     # With the manifest beside them, every worker's closure is whole there: the root needs nothing else of src.
     shutil.copy(SRC / 'eeglayoutlab/workers' / closure.MANIFEST, tmp_path / 'src/eeglayoutlab/workers' / closure.MANIFEST)
+    declared = closure.recorded(SRC)['resources']
     for worker, modules in recorded.items():
-        assert list(closure.digests(worker, tmp_path / 'src')) == modules, worker
+        assert list(closure.digests(worker, tmp_path / 'src')) == [
+            *modules, *(f'{closure.RESOURCES_DIRECTORY}/{name}' for name in declared[worker])], worker
     build = (ROOT / 'packaging/conda-forge/eeglayoutlab/build.sh').read_text(encoding='utf-8')
     assert '"${PYTHON}" -m eeglayoutlab.workers.closure --source src --copy-to "${root}/src"\n' in build
     # A source directory without a manifest copies nothing and says so.
@@ -387,7 +389,7 @@ def test_the_reading_follows_every_import_of_the_project_and_nothing_else(tmp_pa
     # Only a module with a main block is a worker; the manifest names those.
     assert closure.workers(source) == ['one']
     assert closure.compute(source) == {'schema': closure.SCHEMA, 'workers': {
-        'one': list(closure.closure(source, 'eeglayoutlab.workers.one'))}}
+        'one': list(closure.closure(source, 'eeglayoutlab.workers.one'))}, 'resources': {'one': []}}
     with pytest.raises(FileNotFoundError):
         closure.closure(source, 'eeglayoutlab.workers.none')
     tree(tmp_path, {'eeglayoutlab/sci/bad.py': 'from .... import x\n'})
@@ -535,12 +537,15 @@ def test_the_service_and_the_workers_hash_the_same_closure(tmp_path):
     assert code_identity.MANIFEST == f'src/eeglayoutlab/workers/{closure.MANIFEST}'
     assert code_identity.SCHEMA == closure.SCHEMA
     recorded = closure.recorded(SRC)['workers']
+    declared = closure.recorded(SRC)['resources']
     inputs = InputIntegrity(str(ROOT))
     for worker, modules in recorded.items():
         science = code_identity.digests(ROOT, worker)
         service = identity.code_digests(str(ROOT), worker)
         assert list(science.items()) == list(service.items()), worker
-        assert list(service) == modules and service == closure.digests(worker, SRC), worker
+        # The modules, then the resources they declare (slice 13, step 3).
+        resources = [f'{closure.RESOURCES_DIRECTORY}/{name}' for name in declared[worker]]
+        assert list(service) == [*modules, *resources] and service == closure.digests(worker, SRC), worker
         assert code_identity.modules(ROOT, worker) == tuple(modules), worker
         # Hashed as the other rows of an identity are (inside the root, memoized): the same.
         assert list(identity.code_digests(str(ROOT), worker, inputs=inputs).items()) == list(service.items()), worker
@@ -552,7 +557,11 @@ def test_the_service_and_the_workers_hash_the_same_closure(tmp_path):
                    for module, path in files.items()), worker
     # Several workers for the service: the union of their closures, sorted by module name.
     both = identity.code_digests(str(ROOT), 'run_source_reception_v2', 'inspect_reception_runtime')
-    assert list(both) == sorted({*recorded['run_source_reception_v2'], *recorded['inspect_reception_runtime']})
+    assert list(both) == sorted({*closure.files('run_source_reception_v2', SRC),
+                                 *closure.files('inspect_reception_runtime', SRC)})
+    assert [name for name in both if '/' in name] == [  # the resources after the modules, each once
+        f'{closure.RESOURCES_DIRECTORY}/{name}'
+        for name in sorted({*declared['run_source_reception_v2'], *declared['inspect_reception_runtime']})]
     assert both == {**code_identity.digests(ROOT, 'run_source_reception_v2'),
                     **code_identity.digests(ROOT, 'inspect_reception_runtime')}
 
@@ -620,6 +629,126 @@ def test_the_service_and_the_workers_hash_the_same_closure(tmp_path):
         code_identity.digests(root, 'one')
     manifest.write_text(good, encoding='utf-8')
     assert both_sides() == [list(changed.items())] * 3
+
+
+def test_a_module_declares_the_resources_it_reads_and_the_reading_refuses_what_it_cannot_follow(tmp_path):
+    """``RESOURCES`` (phase 4 plan, slice 13, step 3): a tuple or list at module level whose items are strings or
+    names of module-level strings assigned before it, read without importing the module, in its order, each once."""
+    source = tree(tmp_path, {
+        'eeglayoutlab/__init__.py': '', 'eeglayoutlab/sci/__init__.py': '',
+        'eeglayoutlab/sci/a.py': "ATLAS = 'webapp/atlas.json'\nRESOURCES = (ATLAS, 'configs/x.json', ATLAS)\n",
+        'eeglayoutlab/sci/b.py': 'X = 1\n',
+        'eeglayoutlab/sci/c.py': "RESOURCES: tuple = ['configs/y.json']\n",
+    })
+    assert closure.declared(source, 'eeglayoutlab.sci.a') == ['webapp/atlas.json', 'configs/x.json']
+    assert closure.declared(source, 'eeglayoutlab.sci.b') == []
+    assert closure.declared(source, 'eeglayoutlab.sci.c') == ['configs/y.json']
+    for text, message in (("RESOURCES = 'configs/x.json'\n", 'is not a tuple of names'),
+                          ("import os\nRESOURCES = (os.sep,)\n", 'cannot follow'),
+                          ("RESOURCES = (LATER,)\nLATER = 'configs/x.json'\n", 'cannot follow'),
+                          ("RESOURCES = ('configs/' + 'x.json',)\n", 'cannot follow'),
+                          ("RESOURCES = ('configs/x.json',)\nRESOURCES = ()\n", 'a second RESOURCES'),
+                          ("RESOURCES = ('../x.json',)\n", 'is not the name of a resource'),
+                          ("RESOURCES = ('/x.json',)\n", 'is not the name of a resource'),
+                          ("RESOURCES = ('configs//x.json',)\n", 'is not the name of a resource'),
+                          ("RESOURCES = ('',)\n", 'is not the name of a resource')):
+        tree(tmp_path, {'eeglayoutlab/sci/bad.py': text})
+        with pytest.raises(ValueError, match=message):
+            closure.declared(source, 'eeglayoutlab.sci.bad')
+    with pytest.raises(FileNotFoundError):
+        closure.declared(source, 'eeglayoutlab.sci.none')
+
+
+def test_every_module_of_a_closure_declares_the_resources_it_names():
+    """A module of a worker's closure that names a resource of the package (a string equal to its name) declares it,
+    so no file a worker reads is left out of its keys; the catalogue (``adapters.resources``, which names them all and
+    reads none) declares nothing. Every declared name is a resource, and the manifest records each worker's."""
+    from eeglayoutlab.adapters import resources
+
+    assert closure.RESOURCES_DIRECTORY == resources.DIRECTORY and not hasattr(resources, closure.DECLARATION)
+    manifest = closure.recorded(SRC)
+    assert set(manifest['resources']) == set(manifest['workers'])
+    for worker, modules in manifest['workers'].items():
+        union: set[str] = set()
+        for module in modules:
+            declared = closure.declared(SRC, module)
+            assert set(declared) <= set(resources.NAMES), module
+            union |= set(declared)
+            if module == 'eeglayoutlab.adapters.resources':
+                assert declared == [], module
+                continue
+            path = next(SRC / relative for relative in closure.module_path(module) if (SRC / relative).is_file())
+            named = {node.value for node in ast.walk(ast.parse(path.read_text(encoding='utf-8')))
+                     if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in resources.NAMES}
+            assert named <= set(declared), (worker, module, sorted(named - set(declared)))
+        assert manifest['resources'][worker] == sorted(union), worker
+    # The files a design evaluation's keys name; the radius search's configuration, which nothing reads, is in none.
+    assert manifest['resources']['design_evaluation'] == [
+        'configs/conductivity_scenarios.json', 'configs/ernie_fem_point_pilot.json',
+        'webapp/public/data/ernie-mni-mapping.json', 'webapp/public/models/ernie/source-roi.json']
+    assert manifest['resources']['run_source_reception_v2'] == [
+        'configs/conductivity_scenarios.json', 'configs/ernie_fem_point_pilot.json',
+        'webapp/public/models/ernie/source-roi-definition.json', 'webapp/public/models/ernie/source-roi.json']
+    assert 'configs/single_head_optimization.json' not in {name for names in manifest['resources'].values()
+                                                           for name in names}
+
+
+def test_a_declared_resource_is_in_the_code_of_every_worker_whose_closure_reads_it(tmp_path):
+    """The service's key and the worker's own reading name a declared resource the same way, after the modules, and
+    one byte of it changes the code of the workers that read it and of no other."""
+    from eeglayoutlab.adapters import code_identity
+    from eeglayoutlab.jobs import identity
+    from eeglayoutlab.jobs.integrity import InputIntegrity
+    from eeglayoutlab.jobs.records import error_code
+
+    root = tmp_path / 'root'
+    source = tree(root / 'src', {
+        'eeglayoutlab/__init__.py': '', 'eeglayoutlab/workers/__init__.py': '',
+        'eeglayoutlab/workers/one.py': "import eeglayoutlab.sci.m\nif __name__ == '__main__':\n    pass\n",
+        'eeglayoutlab/workers/two.py': "if __name__ == '__main__':\n    pass\n",
+        'eeglayoutlab/sci/__init__.py': '',
+        'eeglayoutlab/sci/m.py': "CONFIG = 'configs/c.json'\nRESOURCES = (CONFIG, 'webapp/a.json')\n",
+        'eeglayoutlab/resources/configs/c.json': '{}', 'eeglayoutlab/resources/webapp/a.json': 'atlas',
+    })
+    assert closure.main(['--source', str(source), '--write']) == 0
+    assert closure.recorded(source)['resources'] == {'one': ['configs/c.json', 'webapp/a.json'], 'two': []}
+
+    def sides(worker: str) -> list:
+        return [list(code_identity.digests(root, worker).items()), list(identity.code_digests(str(root), worker).items()),
+                list(identity.code_digests(str(root), worker, inputs=InputIntegrity(str(root))).items())]
+
+    def sha(data: bytes) -> str:
+        return hashlib.sha256(data).hexdigest()
+
+    first, other = sides('one'), sides('two')
+    assert first == [first[0]] * 3 and other == [other[0]] * 3
+    assert first[0][-2:] == [('eeglayoutlab/resources/configs/c.json', sha(b'{}')),
+                             ('eeglayoutlab/resources/webapp/a.json', sha(b'atlas'))]
+    assert [name for name, _ in first[0][:-2]] == list(closure.recorded(source)['workers']['one'])
+    assert not [name for name, _ in other[0] if '/' in name]  # a worker that reads none names none
+    (source / 'eeglayoutlab/resources/webapp/a.json').write_text('another atlas', encoding='utf-8')
+    after = sides('one')
+    assert after == [[*first[0][:-1], ('eeglayoutlab/resources/webapp/a.json', sha(b'another atlas'))]] * 3
+    assert sides('two') == other
+    # A declared resource without its file fails both sides, as a module without its file does.
+    (source / 'eeglayoutlab/resources/configs/c.json').unlink()
+    with pytest.raises(OSError) as missing:
+        identity.code_digests(str(root), 'one')
+    assert error_code(missing.value) == 'ENOENT'
+    with pytest.raises(FileNotFoundError):
+        identity.code_digests(str(root), 'one', inputs=InputIntegrity(str(root)))
+    with pytest.raises(FileNotFoundError):
+        code_identity.digests(root, 'one')
+    # A manifest that records no resources is not this schema's: both sides refuse it.
+    manifest = source / 'eeglayoutlab/workers' / closure.MANIFEST
+    recorded = json.loads(manifest.read_text(encoding='utf-8'))
+    del recorded['resources']
+    manifest.write_text(json.dumps(recorded), encoding='utf-8')
+    with pytest.raises(identity.IdentityError) as error:
+        identity.code_digests(str(root), 'two')
+    assert str(error.value) == identity.MANIFEST_ERROR
+    with pytest.raises(ValueError, match='does not record the code of the worker two'):
+        code_identity.digests(root, 'two')
 
 
 LOADED = ('import importlib, json, sys\n'

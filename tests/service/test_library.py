@@ -29,7 +29,7 @@ from schema_parity_support import require
 require('pydantic')
 
 from eeglayoutlab.jobs.annotations import AnnotationError, ElectrodeAnnotations  # noqa: E402
-from eeglayoutlab.jobs.identity import MANIFEST_ERROR, RADIUS_INPUTS, IdentityError  # noqa: E402
+from eeglayoutlab.jobs.identity import MANIFEST_ERROR, IdentityError  # noqa: E402
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER, InputIntegrity  # noqa: E402
 from eeglayoutlab.jobs.library import (  # noqa: E402
     DATASETS, INPUT_WARNING, Library, LibraryError, area_records, validate_saved_record,
@@ -260,11 +260,11 @@ def test_a_root_without_the_radius_code_fails_the_listing(tmp_path):
     """The code identity is read on every refresh, as Node's was: the listing rejects on a root that holds the package
     without the manifest of the workers' closures (with the manifest's message; a root that holds no package reads
     the package the service imported, phase 4 slice 13) and on one where a module of the radius worker's closure
-    is missing (``ENOENT``, as Node's rejected without ``src/compact_eeg``). A module of another worker's closure
-    alone is not read. Since slice 5 of the phase 4 plan the search configuration and the two pointers are no code
-    file but inputs of every radius identity; the listing reads them once, after the code, and rejects without one
-    as it did when they were among the code (``ENOENT``), so a stored record is never dropped for a missing
-    pointer."""
+    is missing (``ENOENT``, as Node's rejected without ``src/compact_eeg``), or a resource its modules declare. A
+    module of another worker's closure alone is not read. The two pointers are files of the base package, which the
+    listing reads once, after the code, and rejects without (``ENOENT``), so a stored record is never dropped for a
+    missing pointer; the search configuration, an input of every radius identity until phase 4, slice 13, step 3,
+    is read by nothing."""
     root = tmp_path / 'empty'
     root.mkdir()
     library = Library(str(root), runtime_config(str(root)))
@@ -291,26 +291,29 @@ def test_a_root_without_the_radius_code_fails_the_listing(tmp_path):
     assert 'eeglayoutlab.workflows.electrode_editor' in others
     for path in others.values():
         (root / path).unlink()
-    assert RADIUS_INPUTS == ('configs/single_head_optimization.json',)  # the pointers are files of ``base``
-    assert (root / RADIUS_INPUTS[0]).is_file() and not (root / BANK_POINTER).exists()
+    # A declared resource of the closure, as a module: the atlas a data prior reads.
+    atlas = root / 'webapp/public/models/ernie/source-roi.json'
+    kept = atlas.read_bytes()
+    atlas.unlink()
+    with pytest.raises(FileNotFoundError) as missing:
+        library.list()
+    assert os.fsdecode(missing.value.filename).endswith('/src/eeglayoutlab/resources/webapp/public/models/ernie/source-roi.json')
+    atlas.write_bytes(kept)
+    assert not (root / BANK_POINTER).exists()
     # No pointer yet: the code identity does not read them, the listing and an identity do.
-    assert list(library.radius.get_identity()) == list(files)
+    resources = worker_files.resource_paths('run_local_radius_compute')
+    assert list(library.radius.get_identity()) == [*files, *resources]
     for call in (library.list, lambda: library.radius.identity_for(REQUEST)):
         with pytest.raises(FileNotFoundError) as missing:
             call()
         assert os.fsdecode(missing.value.filename).endswith('/' + BANK_POINTER)
     forward_inputs(root)
     identity, _ = library.radius.identity_for(REQUEST)
-    assert list(identity['inputs']) == list(RADIUS_INPUTS) and list(identity['code']) == list(files)
-    assert library.radius.get_inputs() == identity['inputs']
-    for path in RADIUS_INPUTS:
-        kept = (root / path).read_bytes()
-        (root / path).unlink()
-        for call in (library.list, lambda: library.radius.identity_for(REQUEST)):
-            with pytest.raises(FileNotFoundError) as missing:
-                call()
-            assert os.fsdecode(missing.value.filename).endswith('/' + path)
-        (root / path).write_bytes(kept)
+    assert 'inputs' not in identity and list(identity['code']) == [*files, *resources]
+    assert library.radius.get_inputs() == {}
+    # The search configuration is read by nothing: a root without it lists as one with it.
+    (root / 'configs/single_head_optimization.json').unlink()
+    assert library.radius.identity_for(REQUEST)[0] == identity
     listed = library.list()
     assert listed['records'] == []
     assert listed['warnings'] == [f"{dataset['label']}：数据未提供" for dataset in reversed(DATASETS[2:])]

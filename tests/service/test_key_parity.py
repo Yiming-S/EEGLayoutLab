@@ -373,7 +373,14 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     assert py_runtime.native_python_path(str(checkout)) == f'{checkout}/.runtime/simnibs-4.6.0/bin/python'
     worker = 'run_local_radius_compute'
     files = py_identity.closure_files(str(checkout), worker)
-    assert files == worker_files.closure_paths(worker)
+    resources = worker_files.resource_paths(worker)
+    assert files == {**worker_files.closure_paths(worker), **resources}
+    # After the modules, the resources they declare (slice 13, step 3): the FEM configuration and the scenarios
+    # (the head model), the mapping (EEG recordings) and the atlas (a data prior); not the search configuration.
+    assert list(files)[-4:] == list(resources) == [f'eeglayoutlab/resources/{name}' for name in (
+        'configs/conductivity_scenarios.json', 'configs/ernie_fem_point_pilot.json',
+        'webapp/public/data/ernie-mni-mapping.json', 'webapp/public/models/ernie/source-roi.json')]
+    files = {module: path for module, path in files.items() if module not in resources}
     modules = list(files)
     # 47: slice 13 added ``adapters.resources``, where the data prior's atlas is read.
     assert modules == sorted(modules) and len(set(modules)) == len(modules) == 47
@@ -423,10 +430,13 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text(path, encoding='utf-8')
     identity = code_identity(str(tmp_path))
-    assert list(identity) == modules
-    assert identity == {module: digest((tmp_path / path).read_text(encoding='utf-8')) for module, path in files.items()}
+    assert list(identity) == [*modules, *resources]
+    assert identity == {name: digest((tmp_path / path).read_text(encoding='utf-8'))
+                        for name, path in {**files, **resources}.items()}
     assert identity['eeglayoutlab.workflows.local_radius_compute'] == digest('# eeglayoutlab.workflows.local_radius_compute\n')
-    assert not any('/' in name or name.endswith(('.py', '.json')) for name in identity)  # module names, no path
+    # Module names, no path; then the resources, each named under the package's resources.
+    assert not any('/' in name or name.endswith(('.py', '.json')) for name in modules)
+    assert all(name.startswith('eeglayoutlab/resources/') for name in resources)
     assert not {'compact_eeg.unlisted', 'compact_eeg.workflows.other', 'eeglayoutlab.unlisted', *others} & set(identity)
     # One byte of a file that is not of the closure (Node's script, the configuration and the pointers, which are
     # the radius identity's inputs, another worker's module, a file no closure names) is the same code identity;
@@ -450,7 +460,10 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
     assert _top_level(worker_files.closure_paths()) == {}
     assert list(node) == [*NODE_RADIUS_CODE_FILES, unlisted[0]]
     assert NODE_RADIUS_CODE_FILES[0] == NODE_WORKERS[worker] and _module_of(NODE_RADIUS_CODE_FILES[0]) == entry[-1]
-    assert NODE_RADIUS_CODE_FILES[1:2] == py_identity.RADIUS_INPUTS  # the two pointers after it: files of ``base``
+    # The search configuration after it, which no identity of the service names since slice 13, step 3, then the two
+    # pointers: files of ``base``.
+    assert NODE_RADIUS_CODE_FILES[1] == 'configs/single_head_optimization.json'
+    assert not [name for name in identity if name.endswith(NODE_RADIUS_CODE_FILES[1])]
     assert not {*files.values(), *unlisted[1:]} & set(node)
     (tmp_path / files['eeglayoutlab.core.geometry.surface']).unlink()
     with pytest.raises(OSError) as missing:
@@ -531,7 +544,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     both rules. The editor's parent digest and code are test_editor.py's, reception's code test_source.py's."""
     require('pydantic')
     from eeglayoutlab.jobs.fingerprint import runtime_identity
-    from eeglayoutlab.jobs.identity import ATLAS_FILE, RADIUS_INPUTS
+    from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE
     from eeglayoutlab.jobs.integrity import BANK_POINTER
     from eeglayoutlab.jobs.radius import RadiusCache
 
@@ -581,22 +594,23 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
                                          ('design-prior', {'data_prior': PRIOR}))}}
     python, node = found['python'], found['node']
 
-    # --- The radius identity. Python's: the closure as ``code``, the three files that are no code as ``inputs``.
+    # --- The radius identity. Python's: the closure and the resources its modules declare as ``code``, the
+    # packages as ``data``, and no ``inputs`` (the search configuration, which nothing reads, left: slice 13, step 3).
     identity, node_identity = python['radius'][0], node['radius'][0]
-    assert list(identity) == ['version', 'code', 'data', 'inputs', 'threads', 'runtime']
+    assert list(identity) == ['version', 'code', 'data', 'threads', 'runtime']
     assert list(identity['data']) == ['base']  # the two pointers of Node's list are files of it
     assert [member for member in node_identity if member != 'runtime'] == ['version', 'code', 'threads']
-    assert list(identity['code']) == list(radius_files) == sorted(radius_files)
-    assert identity['code'] == {module: digest((Path(root) / path).read_text(encoding='utf-8'))
-                                for module, path in radius_files.items()}
-    assert list(identity['inputs']) == list(RADIUS_INPUTS) == list(NODE_RADIUS_CODE_FILES[1:2])
+    radius_resources = worker_files.resource_paths('run_local_radius_compute')
+    assert list(identity['code']) == [*radius_files, *radius_resources] and list(radius_files) == sorted(radius_files)
+    assert identity['code'] == {name: digest((Path(root) / path).read_text(encoding='utf-8'))
+                                for name, path in {**radius_files, **radius_resources}.items()}
     with frozen_node_rules():  # Node's own list of code files, the worker a script
         node_code = node_code_identity(root)
     # Node's: its script, the three files, then every top-level .py, decoys included.
     assert node_identity['code'] == node_code and list(node_identity['code']) == list(node_code)
     assert list(node_code)[:4] == list(NODE_RADIUS_CODE_FILES)
-    assert identity['inputs'] == {path: node_code[path] for path in RADIUS_INPUTS}
-    assert not set(RADIUS_INPUTS) & set(identity['code']) and 'inputs' not in node_identity
+    assert NODE_RADIUS_CODE_FILES[1] == 'configs/single_head_optimization.json' and 'inputs' not in node_identity
+    assert not [name for name in identity['code'] if name.endswith(NODE_RADIUS_CODE_FILES[1])]
     # The worker itself: the module of the closure or the script, with one digest.
     entry = 'eeglayoutlab.workers.run_local_radius_compute'
     assert radius_files[entry] == moved[NODE_RADIUS_CODE_FILES[0]] == \
@@ -619,29 +633,31 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     assert _top_level(every) == {}  # the root holds the modules of every closure, none at Node's place
     assert decoys < set(node_code) and set(node_code) == {*NODE_RADIUS_CODE_FILES, *decoys, *old_top}
     assert not {_module_of(path) for path in decoys if '/.' not in path} & set(identity['code'])
-    # A data prior: the same code (its modules are in the closure of every request) and the atlas among the
-    # inputs; Node adds its two modules and the atlas to the code, for such a request only.
+    # A data prior: the same identity (its modules and the atlas they declare are code of every search); Node adds
+    # its two modules and the atlas to the code, for such a request only, the atlas with the digest Python's code
+    # names it by.
     prior, node_prior = python['prior'][0], node['prior'][0]
-    assert prior['code'] == identity['code'] and list(prior['inputs']) == [*RADIUS_INPUTS, ATLAS_FILE]
-    assert list(prior) == list(identity)
+    assert prior == identity
     assert list(node_prior['code']) == [*node_code, *NODE_DATA_PRIOR_FILES]
-    assert NODE_DATA_PRIOR_FILES[2] == ATLAS_FILE and prior['inputs'][ATLAS_FILE] == node_prior['code'][ATLAS_FILE]
+    assert NODE_DATA_PRIOR_FILES[2] == ATLAS_FILE
+    assert identity['code'][f'eeglayoutlab/resources/{ATLAS_FILE}'] == node_prior['code'][ATLAS_FILE]
     for path in NODE_DATA_PRIOR_FILES[:2]:
         assert path not in node_code and node_prior['code'][path] == identity['code'][_module_of(path)]
 
-    # --- The design identity. Python's rows are Node's without its code rows and without the files of a data
-    # package, which ``data`` names: of this root's rows the configuration alone, with Node's digest.
+    # --- The design identity. Python's rows are Node's without its code rows, without the files of a data
+    # package, which ``data`` names, and without the configuration, a resource in ``code`` with Node's digest
+    # (slice 13, step 3): none is left.
     design, node_design = python['design'].identity, node['design'].identity
     assert list(design) == ['schema', 'code', 'data', 'digests', 'threads', 'runtime']  # no ``python``: slice 10
     assert [member for member in node_design if member != 'runtime'] == ['schema', 'digests', 'python', 'threads']
     rows, node_rows = list(design['digests']), list(node_design['digests'])
     code_rows = [*NODE_DESIGN_WORKFLOW, *NODE_DESIGN_CODE_FILES]
-    assert rows == ['configs/ernie_fem_point_pilot.json'] and list(design['data']) == ['base']
-    assert all(design['digests'][row] == node_design['digests'][row] for row in rows)
-    assert not any(str(row).endswith('.py') for row in rows)
+    config = 'configs/ernie_fem_point_pilot.json'
+    assert rows == [] and list(design['data']) == ['base']
+    assert design['code'][f'eeglayoutlab/resources/{config}'] == node_design['digests'][config]
     # Node's rows that are neither code nor the configuration are the twelve files of the base package, each
     # under its path (the root is built under the service's rules and read under both, so it has them in ``data/external``).
-    data_rows = [row for row in node_rows if row not in code_rows and row not in rows]
+    data_rows = [row for row in node_rows if row not in code_rows and row != config]
     assert len(data_rows) == 12 and data_rows[0] == BANK_POINTER and 'data/external/admission.npz' in data_rows
     # Where Node's code sat: its workflow list before the bank pointer, the rest after the surface-admission rows.
     assert node_rows[:len(NODE_DESIGN_WORKFLOW) + 1] == [*NODE_DESIGN_WORKFLOW, BANK_POINTER]
@@ -650,7 +666,8 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     assert node_rows[admission + 1 + len(NODE_DESIGN_CODE_FILES)] == 'configs/ernie_fem_point_pilot.json'
     # The code: the design worker's closure. Each code row of Node's is a module of it with the same digest (the
     # worker as a module), but the script no worker imports, which is in no identity of the service.
-    assert list(design['code']) == list(design_files) == sorted(design_files)
+    design_resources = worker_files.resource_paths('design_evaluation')
+    assert list(design['code']) == [*design_files, *design_resources] and list(design_files) == sorted(design_files)
     assert _module_of('scripts/design_evaluation.py') == 'eeglayoutlab.workers.design_evaluation'
     assert design_files['eeglayoutlab.workers.design_evaluation'] == moved['scripts/design_evaluation.py']
     for row in code_rows:
@@ -670,15 +687,13 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     assert optional == {'eeglayoutlab.workflows.design_robustness', 'eeglayoutlab.workflows.data_prior',
                         'eeglayoutlab.adapters.formats.eeg_recording'} < beyond
     # A robustness protocol and a data prior: Node appends their files to the rows; Python's code is the same for
-    # every request, a protocol adds no row and a prior its atlas, the one file of Node's that is no code.
-    for kind, node_added, python_added in (('design-robust', NODE_ROBUSTNESS, ()),
-                                           ('design-prior', NODE_DATA_PRIOR_FILES, (ATLAS_FILE,))):
+    # every request and neither adds a row: the prior's atlas, the one file of Node's that is no code, is a resource
+    # of Python's code.
+    for kind, node_added in (('design-robust', NODE_ROBUSTNESS), ('design-prior', NODE_DATA_PRIOR_FILES)):
         assert list(node[kind].identity['digests']) == [*node_rows, *node_added], kind
-        assert list(python[kind].identity['digests']) == [*rows, *python_added], kind
-        assert python[kind].identity['code'] == design['code'], kind
+        assert python[kind].identity == design, kind
         for path in node_added:
-            mine = (python[kind].identity['digests'][path] if path in python_added
-                    else design['code'][_module_of(path)])
+            mine = design['code'][f'eeglayoutlab/resources/{path}' if path == ATLAS_FILE else _module_of(path)]
             assert node[kind].identity['digests'][path] == mine, (kind, path)
     # --- The runtime member: on every platform under Python's rules, none on macOS under Node's.
     for kind, python_value in (('radius', runtime_identity('python3', root)), ('prior', runtime_identity('python3', root))):

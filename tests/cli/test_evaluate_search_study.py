@@ -21,7 +21,7 @@ from schema_parity_support import require
 require('pydantic')
 
 from eeglayoutlab.cli import run as cli_run  # noqa: E402
-from eeglayoutlab.jobs.identity import ATLAS_FILE, RADIUS_INPUTS  # noqa: E402
+from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE  # noqa: E402
 from eeglayoutlab.schemas import jsjson  # noqa: E402
 from service.key_parity_support import HEADS, PRIOR, SCENARIOS, SPATIAL, design_root, radius_root  # noqa: E402
 
@@ -302,21 +302,22 @@ def test_a_search_names_its_code_by_module_under_the_services_own_rules(
     record = jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))
     identity = record['identity']
     files = worker_files.closure_paths('run_local_radius_compute')
-    assert list(identity)[:5] == ['version', 'code', 'data', 'inputs', 'threads'] and list(identity['data']) == ['base']
-    assert list(identity['code']) == list(files) and len(files) > 30
-    assert identity['code'] == {module: digest(path) for module, path in files.items()}
-    assert identity['inputs'] == {path: digest(path) for path in RADIUS_INPUTS}
-    assert list(identity['inputs']) == list(RADIUS_INPUTS)
+    resources = worker_files.resource_paths('run_local_radius_compute')
+    # No ``inputs``: the search configuration left, and the atlas of a data prior is in ``code`` (phase 4, slice 13,
+    # step 3).
+    assert list(identity)[:4] == ['version', 'code', 'data', 'threads'] and list(identity['data']) == ['base']
+    assert list(identity['code']) == [*files, *resources] and len(files) > 30
+    assert identity['code'] == {name: digest(path) for name, path in {**files, **resources}.items()}
+    assert identity['code'][f'eeglayoutlab/resources/{ATLAS_FILE}'] == digest(ATLAS_FILE)
     # The worker is the module of the root, and names its code as the identity does.
     worker = 'eeglayoutlab.workers.run_local_radius_compute'
     assert record['result']['provenance']['code_sha256'] == {worker: identity['code'][worker]}
     assert files[worker] == cli_run.radius_jobs.WORKER_SCRIPT
-    # A data prior adds the atlas it weighs regions by to the inputs, and nothing to the code.
+    # A data prior adds nothing to the identity: the atlas it weighs regions by is code of every search.
     code, out = search('prior', 'ok', '--data-prior', str(prior_path))
     assert code == 0
     with_prior = jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))
-    assert with_prior['identity']['code'] == identity['code'] and with_prior['key'] != record['key']
-    assert with_prior['identity']['inputs'] == {**identity['inputs'], ATLAS_FILE: digest(ATLAS_FILE)}
+    assert with_prior['identity'] == identity and with_prior['key'] != record['key']
     # Another digest for the worker's module: the search fails and writes no result.
     code, out = search('bad-digest', 'bad_code_digest')
     assert code == 1 and not (out / 'whole.result.json').exists()
@@ -334,7 +335,7 @@ def test_a_search_names_its_code_by_module_under_the_services_own_rules(
     code, out = search('changed', 'ok')
     assert code == 0
     changed = jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))
-    assert changed['key'] != record['key'] and changed['identity']['inputs'] == identity['inputs']
+    assert changed['key'] != record['key'] and changed['identity']['data'] == identity['data']
     assert {name for name in files
             if changed['identity']['code'][name] != identity['code'][name]} == {'eeglayoutlab.core.metrics.metrics'}
     assert not (Path(root) / 'results/v2/local_app_jobs').exists()

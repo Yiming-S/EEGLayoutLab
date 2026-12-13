@@ -830,6 +830,47 @@ Checks: the gate passed (415 s). The 41 test files the first gate failed pass. T
 
 Checks: the gate passed (407 s), after 14 tests whose roots hold no package were brought to the rule. Two new tests: C in `site-packages` is named but not put on the path, and a worker named another C stops. The whole outputs in both forms are equal to each other and to slice 12's, with nothing written under either root.
 
+**Step 3, as done.** The user accepted (a) to (d) as written (2026-12-13).
+
+- *The declaration.* A module names the resources it reads in a module-level `RESOURCES` tuple. Each item is a string literal or the name of one of the module's own string constants above it. `workers/closure.py` reads the tuple from the module's syntax tree without importing it. It refuses what it cannot follow: another kind of value, any other item, a second declaration, or a name that is not a resource path. The manifest (`eeglayoutlab-worker-closures/2`) records, beside each worker's modules, `resources`: the sorted union of what its closure declares. The catalogue of every resource is now `resources.NAMES`, so that `RESOURCES` means a declaration everywhere.
+- *Who declares what.* Seven modules declare:
+  - the recording format: the mapping;
+  - the data prior: the atlas;
+  - the atlas reader: the atlas and its definition;
+  - the head model: the scenarios and the FEM configuration;
+  - the forward provider: the FEM configuration;
+  - the head builder: the FEM configuration;
+  - the table builder: the scenarios.
+
+  A test holds every module of a closure to declare each resource whose path it spells as a string constant. Per worker:
+  - the design evaluation, the editor, the personal-head evaluation, EEG data and the three radius searches name the scenarios, the FEM configuration, the mapping and the atlas;
+  - reception v2 names the scenarios, the FEM configuration, the atlas and its definition;
+  - the two reception inspectors and the two builders name the scenarios and the FEM configuration;
+  - reception v1 and the history export name none.
+- *`code`.* `code` lists the modules, then the declared resources as `eeglayoutlab/resources/<name>` with their SHA-256 in C. The service hashes them in `identity.closure_files`, a worker in `adapters.code_identity`. A `/` sorts after the modules' `.`, so a sorted `code` keeps that order.
+- *The rows leave.* `CodeRules` loses `radius_fixed`. The design rules name no configuration (`design_config` and `scenario` are empty; Node's rules keep both), and the prior and the reception regions name no atlas. As a result:
+  - the design `digests` is `{}` until slice 14 removes it;
+  - the radius `inputs` and v2's `region_files` are left out.
+
+  `identity.ATLAS_FILE`, `ATLAS_DEFINITION_FILE` and `RADIUS_INPUTS` are gone. The identity reads the FEM configuration as `identity.FEM_CONFIG`. A request with a prior or a robustness protocol forms the same identity as one without. A scenario's identity differs only in `data`, by the scenario's packages.
+- *Names in results.* A radius search with a prior names the atlas in `input_sha256` as `eeglayoutlab/resources/webapp/public/models/ernie/source-roi.json`. The service checks `input_sha256` against `code`, and against a record's `inputs` for a 0.x record. The native field cache names the FEM configuration the same way among its head inputs, so its fields are computed again.
+- *A listing needs every declared file.* Reception v1 reads its record through the library, whose listing hashes the radius code identity. Without the atlas, a v1 request therefore fails as it does without a module of that closure.
+- *The tests.* `tests/worker_files.py` gains `declared` and `resource_paths`. `code_tree` plants a one-line stand-in for each declared resource that a test root lacks, after `resources_link`. `closure_paths` stays modules only.
+
+Checks:
+- **Gate.** The gate passed (413 s), after 43 tests were brought to the rule. Three tests are new: the declaration and what its reading refuses, every closure module declaring the resources it names, and a declared resource in the code of every worker that reads it.
+- **Identities.** `compare-identities --rule resources` (`compare_resources`) checks, before and after:
+  - every row that is a resource left;
+  - each is in `code` with its digest, except the search configuration, which is in none;
+  - the modules are unchanged, then the resources follow, each with the digest of its file;
+  - every other member is equal.
+
+  Results:
+  - The 17 identities formed on the QA root, and on the code-only root with the 15-package store, follow the rule, with 24 rows left and 72 resources named. The two roots form equal identities before and after.
+  - The 69 identities of the request suite's results follow the rule in both forms, with 73 rows left and 276 resources named.
+- **Whole outputs.** Without identities, the whole outputs of both forms are equal to each other. They are equal to step 2's but for one line: the prior search's `input_sha256` names the atlas `eeglayoutlab/resources/webapp/public/models/ernie/source-roi.json`, with the same digest.
+- **Writes.** Nothing was written under either root.
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.

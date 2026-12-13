@@ -329,10 +329,11 @@ class SourceReceptionV2Tests(unittest.TestCase):
         self.assertAlmostEqual(events[0]["progress"], .13)
         self.assertEqual(provenance["thread_limit"], 1)
         # The code of a v2 result (phase 4 plan, slice 5): the import closure of its worker under the root, by
-        # module name, read from the root's manifest; the workflow keeps no list of its files.
+        # module name, read from the root's manifest, then the resources its modules declare (slice 13, step 3); the
+        # workflow keeps no list of its files.
         code = code_identity.digests(ROOT, "run_source_reception_v2")
         self.assertEqual(provenance["code_sha256"], code)
-        self.assertEqual(list(provenance["code_sha256"]), list(code_identity.modules(ROOT, "run_source_reception_v2")))
+        self.assertEqual(list(provenance["code_sha256"]), list(code_identity.files(ROOT, "run_source_reception_v2")))
         self.assertLessEqual({"eeglayoutlab.workflows.source_reception_v2",
                               "eeglayoutlab.adapters.source_roi", "eeglayoutlab.forward.reception_forward_provider",
                               "eeglayoutlab.adapters.paths", "eeglayoutlab.workflows",

@@ -31,7 +31,7 @@ from eeglayoutlab.jobs import head_search, identity as identity_module, launch, 
 from eeglayoutlab.jobs.head_search import (HEAD_DATA_PRIOR, NOT_PRECOMPUTED, TABLE_MISMATCH, head_search_identity,
                                            refusal_message)
 from eeglayoutlab.jobs.fingerprint import runtime_identity
-from eeglayoutlab.jobs.identity import MANIFEST_ERROR, RADIUS_INPUTS, IdentityError, design_context, request_key
+from eeglayoutlab.jobs.identity import MANIFEST_ERROR, IdentityError, design_context, request_key
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.personal_heads import NOT_READY, PersonalHeadDirectory
 from eeglayoutlab.jobs.radius import RadiusCache, code_identity
@@ -208,7 +208,7 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     identity, key = head_cache(root, workspace).identity_for(request)
     head = 'results/v2/heads/ixi002'
     table = f'{head}/table/' + 'h' * 64
-    assert list(identity) == ['version', 'code', 'data', 'inputs', 'threads', 'head', 'runtime']
+    assert list(identity) == ['version', 'code', 'data', 'threads', 'head', 'runtime']  # no inputs: slice 13, step 3
     assert identity['version'] == 'local-radius-queue/1' and identity['threads'] == 2
     # The head worker's interpreter, on every platform (batch 3): NATIVE cannot run, so {'python': None}.
     assert identity['runtime'] == runtime_identity(NATIVE) == {'python': None}
@@ -225,23 +225,27 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     # module name and sorted by it. A head search keeps the radius code whole, the radius worker's entry too.
     code = code_identity(root)
     radius_files, head_files = worker_files.closure_paths(RADIUS_WORKER), worker_files.closure_paths(HEAD_WORKER)
-    assert list(code) == list(radius_files)
-    assert list(identity['code']) == sorted({*radius_files, *head_files})
+    # The two closures declare the same resources (slice 13, step 3), which the radius code identity holds already.
+    declared = worker_files.resource_paths(RADIUS_WORKER)
+    assert declared == worker_files.resource_paths(HEAD_WORKER) and list(code) == [*radius_files, *declared]
+    assert list(identity['code']) == sorted({*radius_files, *head_files, *declared})
     assert len(identity['code']) == len(code) + len(HEAD_ONLY) == len(code) + 9
     assert set(identity['code']) - set(code) == HEAD_ONLY and set(head_files) - set(radius_files) == HEAD_ONLY
-    assert set(identity['code']) - set(head_files) == {'eeglayoutlab.workers.run_local_radius_compute'}
+    assert set(identity['code']) - set(head_files) - set(declared) == {'eeglayoutlab.workers.run_local_radius_compute'}
     # The workflow package and the modules a head search shares with a radius search are in both, once.
     assert {'eeglayoutlab.workflows', 'eeglayoutlab.forward.head_package', 'eeglayoutlab.forward.scalp_node_table',
             'eeglayoutlab.forward.forward_pilot', 'eeglayoutlab.adapters.paths'} <= set(code)
     assert {module: identity['code'][module] for module in code} == code
     assert all(identity['code'][module] == _sha(Path(root) / path) for module, path in head_files.items())
-    # The worker of an evaluation on a personal head is in no search's closure; no file path is a name.
+    # The worker of an evaluation on a personal head is in no search's closure; no file path is a name. After the
+    # modules, the resources the two closures declare, named under the package's resources (slice 13, step 3).
     assert 'eeglayoutlab.workers.personal_head_evaluation' not in identity['code']
-    assert not any('/' in name or name.endswith('.py') for name in identity['code'])
-    # The inputs are the radius identity's: the search configuration, which is neither code nor package data.
-    assert list(identity['inputs']) == list(RADIUS_INPUTS)
-    assert identity['inputs'] == {path: _sha(Path(root) / path) for path in RADIUS_INPUTS}
-    assert identity['inputs'] == RadiusCache(root, 'python3').identity_for(K8)[0]['inputs']
+    resources = worker_files.resource_paths(RADIUS_WORKER, HEAD_WORKER)
+    assert list(identity['code'])[-len(resources):] == list(resources)
+    assert all(identity['code'][name] == _sha(Path(root) / path) for name, path in resources.items())
+    assert not any('/' in name or name.endswith('.py') for name in identity['code'] if name not in resources)
+    # No inputs, as a radius identity has none: the search configuration, which nothing reads, left them.
+    assert 'inputs' not in RadiusCache(root, 'python3').identity_for(K8)[0]
     assert key == request_key(request, identity)
     assert key != RadiusCache(root, 'python3').identity_for(K8)[1]
     text = jsjson.stringify(identity)
@@ -267,23 +271,23 @@ def test_one_byte_of_the_head_workers_closure_or_of_an_input_is_another_key(tmp_
                 path.unlink()
             else:
                 path.write_bytes(saved)
-        assert {name: value for name, value in other.items() if name not in ('code', 'inputs')} == {
-            name: value for name, value in identity.items() if name not in ('code', 'inputs')}
+        assert {name: value for name, value in other.items() if name != 'code'} == {
+            name: value for name, value in identity.items() if name != 'code'}
         return ({module for module in identity['code'] if other['code'][module] != identity['code'][module]},
-                {path for path in identity['inputs'] if other['inputs'][path] != identity['inputs'][path]}, other_key)
+                set(), other_key)
 
     # Every module of the code, one at a time: what only a head search imports, what it shares with a radius search,
-    # the packages above them, and the radius worker's own entry, which the radius code identity brings.
-    files = {**worker_files.closure_paths(RADIUS_WORKER), **head_files}
+    # the packages above them, and the radius worker's own entry, which the radius code identity brings; then every
+    # resource the two closures declare (slice 13, step 3).
+    resources = worker_files.resource_paths(RADIUS_WORKER, HEAD_WORKER)
+    files = {**worker_files.closure_paths(RADIUS_WORKER), **head_files, **resources}
     assert set(files) == set(identity['code']) and HEAD_ONLY <= set(files)
     assert files['eeglayoutlab.workers.run_local_radius_compute'] == radius_module.WORKER_SCRIPT
     for module, relative in files.items():
         modules, inputs, other_key = changed(relative)
         assert (modules, inputs) == ({module}, set()) and other_key != key, module
-    # Every input, which is bytes only to this identity.
-    for path in RADIUS_INPUTS:
-        modules, inputs, other_key = changed(path)
-        assert (modules, inputs) == (set(), {path}) and other_key != key, path
+    # The search configuration, an input until slice 13, step 3, is read by nothing: the same key.
+    assert changed('configs/single_head_optimization.json') == (set(), set(), key)
     # A file in no closure of the two workers changes nothing: another worker's module, a module beside the closure's
     # in the package, a script.
     others = worker_files.closure_paths()
@@ -325,7 +329,7 @@ def test_a_listing_identifies_a_head_search_without_reading_its_code_again(tmp_p
     request = {**K8, 'head_id': 'ixi002'}
     code, fixed = cache.get_identity(), cache.get_inputs()
     first = cache.identity_for(request, code, fixed)
-    assert first[0]['inputs'] == fixed and list(fixed) == list(RADIUS_INPUTS)
+    assert 'inputs' not in first[0] and fixed == {}  # no file is an input since slice 13, step 3
     streamed, raw = [], []
     read_stream, read_file = nodefs.read_stream, records.read_file
     monkeypatch.setattr(nodefs, 'read_stream', lambda path, *rest: (streamed.append(path), read_stream(path, *rest))[1])
@@ -342,10 +346,13 @@ def test_a_listing_identifies_a_head_search_without_reading_its_code_again(tmp_p
         handle.write(b'\n# one more line\n')
     assert cache.identity_for(request, code, fixed)[1] != first[1]
     assert code_read(streamed) == ['head_search.py'] and code_read(raw) == []
-    # Without the listing's own readings an identity reads the radius code and the inputs itself (raw).
+    # Without the listing's own readings an identity reads the radius code itself (raw), its declared resources
+    # among it, and no search configuration.
     cache.identity_for(request)
-    assert len(code_read(raw)) == len(code)
-    assert {path for path in raw if path.endswith(RADIUS_INPUTS)} == {os.path.join(root, path) for path in RADIUS_INPUTS}
+    resources = worker_files.resource_paths(RADIUS_WORKER)
+    assert len(code_read(raw)) == len(code) - len(resources)
+    assert {path for path in raw if '/resources/' in path} == {os.path.join(root, path) for path in resources.values()}
+    assert not [path for path in raw if path.endswith('single_head_optimization.json')]
 
 
 def test_a_personal_head_has_workspace_rows_only(tmp_path):
@@ -363,11 +370,12 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     # the head's folder) for every head, and no file is added for a personal one. The design worker of a personal
     # head is not hashed.
     assert identity['code'] == head_cache(root, workspace).identity_for({**K8, 'head_id': 'ixi002'})[0]['code']
-    assert list(identity['code']) == sorted({*code_identity(root), *worker_files.closure_paths(HEAD_WORKER)})
+    assert list(identity['code']) == sorted({*code_identity(root), *worker_files.closure_paths(HEAD_WORKER),
+                                             *worker_files.resource_paths(HEAD_WORKER)})
     assert identity['code']['eeglayoutlab.workflows.personal_head'] == _sha(
         Path(root) / 'src/eeglayoutlab/workflows/personal_head.py')
     assert 'eeglayoutlab.workers.personal_head_evaluation' not in identity['code']
-    assert list(identity) == ['version', 'code', 'data', 'inputs', 'threads', 'head', 'runtime']
+    assert list(identity) == ['version', 'code', 'data', 'threads', 'head', 'runtime']
     assert identity['runtime'] == runtime_identity(NATIVE)
     text = jsjson.stringify(identity)
     assert not any(path in text for path in _absolute_paths(root, workspace))

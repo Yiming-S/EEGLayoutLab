@@ -66,7 +66,7 @@ def _seed_scientific_pointers(target_root: Path, scratch: Path) -> None:
         'configs/ernie_fem_point_pilot.json',
     ):
         src = synthetic / rel
-        dst = root_resource(target_root, rel) if rel in resources.RESOURCES else target_root / rel
+        dst = root_resource(target_root, rel) if rel in resources.NAMES else target_root / rel
         if src.is_dir():
             if dst.exists():
                 shutil.rmtree(dst)

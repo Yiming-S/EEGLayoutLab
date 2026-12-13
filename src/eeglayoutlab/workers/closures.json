@@ -1,5 +1,5 @@
 {
- "schema": "eeglayoutlab-worker-closures/1",
+ "schema": "eeglayoutlab-worker-closures/2",
  "workers": {
   "build_head_package": [
    "eeglayoutlab",
@@ -478,6 +478,74 @@
    "eeglayoutlab.workers.run_source_reception_v2",
    "eeglayoutlab.workflows",
    "eeglayoutlab.workflows.source_reception_v2"
+  ]
+ },
+ "resources": {
+  "build_head_package": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json"
+  ],
+  "build_scalp_node_table": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json"
+  ],
+  "design_evaluation": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json",
+   "webapp/public/data/ernie-mni-mapping.json",
+   "webapp/public/models/ernie/source-roi.json"
+  ],
+  "eeg_data": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json",
+   "webapp/public/data/ernie-mni-mapping.json",
+   "webapp/public/models/ernie/source-roi.json"
+  ],
+  "electrode_editor": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json",
+   "webapp/public/data/ernie-mni-mapping.json",
+   "webapp/public/models/ernie/source-roi.json"
+  ],
+  "export_history_coordinates": [],
+  "inspect_reception_runtime": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json"
+  ],
+  "inspect_reception_runtime_snapshot": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json"
+  ],
+  "personal_head_evaluation": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json",
+   "webapp/public/data/ernie-mni-mapping.json",
+   "webapp/public/models/ernie/source-roi.json"
+  ],
+  "run_head_radius_compute": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json",
+   "webapp/public/data/ernie-mni-mapping.json",
+   "webapp/public/models/ernie/source-roi.json"
+  ],
+  "run_local_radius_compute": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json",
+   "webapp/public/data/ernie-mni-mapping.json",
+   "webapp/public/models/ernie/source-roi.json"
+  ],
+  "run_shared_radius_compute": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json",
+   "webapp/public/data/ernie-mni-mapping.json",
+   "webapp/public/models/ernie/source-roi.json"
+  ],
+  "run_source_reception": [],
+  "run_source_reception_v2": [
+   "configs/conductivity_scenarios.json",
+   "configs/ernie_fem_point_pilot.json",
+   "webapp/public/models/ernie/source-roi-definition.json",
+   "webapp/public/models/ernie/source-roi.json"
   ]
  }
 }

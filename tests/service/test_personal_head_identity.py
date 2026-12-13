@@ -198,7 +198,8 @@ def test_a_ready_personal_head_is_a_package_of_its_folder_where_an_r_head_is_one
     assert f'head-{PERSONAL}' == 'head-personal-0123456789ab' and mine.identity['data'][f'head-{PERSONAL}'] == content
     assert {name: digest for name, digest in mine.identity['data'].items() if name != f'head-{PERSONAL}'} == \
         {name: digest for name, digest in r_head.identity['data'].items() if name != 'head-ixi002'}
-    assert mine.identity['digests'] == r_head.identity['digests'] and len(mine.identity['digests']) == 1
+    # No row is left of the design identity: its configurations are resources in its code (slice 13, step 3).
+    assert mine.identity['digests'] == r_head.identity['digests'] == {}
     text = jsjson.stringify(mine.identity)
     assert 'workspace:' not in text and str(tmp_path) not in text and os.path.realpath(tmp_path) not in text
     assert mine.key != r_head.key
@@ -215,8 +216,12 @@ def test_a_ready_personal_head_is_a_package_of_its_folder_where_an_r_head_is_one
     # It holds the design worker's modules but the entry, and two of its own.
     design_files = worker_files.closure_paths('design_evaluation')
     personal_files = worker_files.closure_paths('personal_head_evaluation')
-    assert list(r_head.identity['code']) == list(design_files)
-    assert list(mine.identity['code']) == list(personal_files) == sorted(personal_files)
+    # After the modules, the four resources both closures declare (slice 13, step 3).
+    resources = worker_files.resource_paths('personal_head_evaluation')
+    assert resources == worker_files.resource_paths('design_evaluation') and len(resources) == 4
+    assert list(r_head.identity['code']) == [*design_files, *resources]
+    assert list(mine.identity['code']) == [*personal_files, *resources]
+    assert list(personal_files) == sorted(personal_files)
     assert set(personal_files) - set(design_files) == {'eeglayoutlab.workflows.personal_head',
                                                        'eeglayoutlab.workers.personal_head_evaluation'}
     assert set(design_files) - set(personal_files) == {'eeglayoutlab.workers.design_evaluation'}

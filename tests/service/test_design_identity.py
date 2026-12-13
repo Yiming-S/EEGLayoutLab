@@ -27,7 +27,8 @@ from types import SimpleNamespace
 import pytest
 
 from eeglayoutlab.jobs import data_packages, nodefs
-from eeglayoutlab.jobs.identity import ATLAS_FILE, MANIFEST_ERROR, IdentityError, closure_files, design_context
+from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE
+from eeglayoutlab.jobs.identity import MANIFEST_ERROR, IdentityError, closure_files, design_context
 from eeglayoutlab.jobs.integrity import InputIntegrity
 from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
@@ -123,14 +124,20 @@ def test_source_scalp_and_manifest_bytes_all_invalidate_the_context_identity(tmp
     _write(root, 'results/v2/scalp_node_table_scenarios/skull_x2/current.json', jsjson.stringify({
         'schema': 'scalp-node-superposition/1', 'table_id': 's' * 64, 'manifest_path': scenario_dir + '/manifest.json',
         'manifest_sha256': digest('scenario manifest')}))
-    assert service.context(REQUEST).key == nominal_key
+    # The scenarios' configuration is code of every request (the evaluation's modules declare it; phase 4, slice 13,
+    # step 3): writing it changed the key of a request without a scenario too.
+    assert service.context(REQUEST).key != nominal_key
+    nominal_key = service.context(REQUEST).key
     previous = service.context(scenario_request).key
-    for path in ('configs/conductivity_scenarios.json', scenario_dir + '/rows.npy', scenario_dir + '/index.npz'):
+    for path in (scenario_dir + '/rows.npy', scenario_dir + '/index.npz'):
         _write(root, path, 'changed')
         current = service.context(scenario_request).key
         assert current != previous
         previous = current
     assert service.context(REQUEST).key == nominal_key
+    _write(root, 'configs/conductivity_scenarios.json', 'changed')
+    assert service.context(scenario_request).key != previous and service.context(REQUEST).key != nominal_key
+    nominal_key = service.context(REQUEST).key
     _write(root, f'{scenario_dir}/manifest.json', 'changed scenario manifest')
     with pytest.raises(IdentityError, match='电导率情景头皮节点表'):
         service.context(scenario_request)
@@ -166,26 +173,30 @@ def test_source_scalp_and_manifest_bytes_all_invalidate_the_context_identity(tmp
 
 def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
     """Phase 4, slice 5: ``code`` is ``{module name: sha256}`` over the import closure the root's manifest records
-    for the design worker, sorted by name, each the digest of the module's file under ``R/src``; no code file is
-    among the rows of ``digests``. One byte of any module of the closure is another key; a module of another
-    worker's closure alone, or a file of ``src`` that no closure names, is not."""
+    for the design worker, sorted by name, each the digest of the module's file under ``R/src``, and after the
+    modules the resources they declare (slice 13, step 3); no code file is among the rows of ``digests``. One byte
+    of any module or resource of the closure is another key; a module of another worker's closure alone, or a file
+    of ``src`` that no closure names, is not."""
     root = Path(design_root(tmp_path))
     service = Service(str(root))
     first = service.context(REQUEST)
-    files = worker_files.closure_paths(WORKER)
-    assert closure_files(str(root), WORKER) == files
+    files, resources = worker_files.closure_paths(WORKER), worker_files.resource_paths(WORKER)
+    assert closure_files(str(root), WORKER) == {**files, **resources}
     code = first.identity['code']
-    assert list(code) == list(files) == sorted(files) and len(files) > 20
-    assert all(code[module] == digest((root / path).read_text(encoding='utf-8')) for module, path in files.items())
+    assert list(code) == [*files, *resources] and list(files) == sorted(files) and len(files) > 20
+    assert list(resources) == [
+        'eeglayoutlab/resources/configs/conductivity_scenarios.json',
+        'eeglayoutlab/resources/configs/ernie_fem_point_pilot.json',
+        'eeglayoutlab/resources/webapp/public/data/ernie-mni-mapping.json',
+        'eeglayoutlab/resources/webapp/public/models/ernie/source-roi.json']
+    assert all(code[name] == digest((root / path).read_text(encoding='utf-8'))
+               for name, path in {**files, **resources}.items())
     assert files['eeglayoutlab.workers.design_evaluation'] == 'src/eeglayoutlab/workers/design_evaluation.py'
     assert files['eeglayoutlab'] == 'src/eeglayoutlab/__init__.py'  # a package is its __init__.py
     assert code['eeglayoutlab.core.metrics.metrics'] == digest('# eeglayoutlab.core.metrics.metrics\n')
-    # The rows are what is neither code nor package data: no file of the code tree, none of the closure's, and of
-    # this root's files the configuration alone (the twelve others are files of ``base``, named in ``data``).
-    rows = list(first.identity['digests'])
-    assert not any(str(row).startswith(('src/', 'scripts/')) or str(row).endswith('.py') for row in rows)
-    assert not set(rows) & set(files.values())
-    assert rows == ['configs/ernie_fem_point_pilot.json'] and list(first.identity['data']) == ['base']
+    # The rows are what is neither code nor package data: none is left (the configuration is a declared resource
+    # since slice 13, step 3, and the twelve other files of this root are files of ``base``, named in ``data``).
+    assert first.identity['digests'] == {} and list(first.identity['data']) == ['base']
     # Every module of the closure, whatever a request uses of it.
     previous = first.key
     for module, path in files.items():
@@ -195,6 +206,12 @@ def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
         assert current.identity['code'][module] == digest(f'changed {module}')
         assert current.identity['digests'] == first.identity['digests']
         assert current.identity['data'] == first.identity['data']
+        previous = current.key
+    # Every resource the closure declares, whatever a request uses of it (one byte more keeps the JSON valid).
+    for name, path in resources.items():
+        _write(root, path, (root / path).read_text(encoding='utf-8') + '\n')
+        current = service.context(REQUEST)
+        assert current.key != previous and current.identity['code'][name] == digest((root / path).read_text()), name
         previous = current.key
     # What only other workers import, and what no worker does, is not this calculation's code.
     others = {module: path for module, path in worker_files.closure_paths().items() if module not in files}
@@ -249,38 +266,37 @@ def test_a_missing_module_fails_like_a_missing_input_and_a_missing_manifest_with
     assert str(refused.value) == MANIFEST_ERROR
 
 
-def test_a_prior_adds_its_atlas_to_the_rows_and_its_modules_are_code_of_every_request(tmp_path):
+def test_a_prior_adds_no_row_and_its_modules_and_its_atlas_are_code_of_every_request(tmp_path):
     """check-data-prior.mjs:98 under the closure rule: the prior's modules are in the design worker's closure, so
-    they are code of every request (the plan's decision 1: no gate for a request option); the atlas the prior weighs
-    regions by is the one row a prior adds, the last. Its last part (the radius queue's identity) is
-    test_radius.py's."""
+    they are code of every request (the plan's decision 1: no gate for a request option), and so is the atlas the
+    prior weighs regions by, which its module declares (phase 4, slice 13, step 3: the user's answer (a)); a prior
+    adds no row. Its last part (the radius queue's identity) is test_radius.py's."""
     root = Path(design_root(tmp_path))
     service = Service(str(root))
     plain, with_prior = service.context(REQUEST), service.context({**REQUEST, 'data_prior': PRIOR})
     assert ATLAS_FILE == 'webapp/public/models/ernie/source-roi.json'
-    assert ATLAS_FILE not in plain.identity['digests']
-    assert list(with_prior.identity['digests']) == [*plain.identity['digests'], ATLAS_FILE]
-    assert with_prior.identity['digests'][ATLAS_FILE] == digest('atlas')
+    atlas = f'eeglayoutlab/resources/{ATLAS_FILE}'
+    assert with_prior.identity == plain.identity and with_prior.key != plain.key  # the request alone differs
+    assert plain.identity['digests'] == {} and plain.identity['code'][atlas] == digest('atlas')
     modules = ('eeglayoutlab.workflows.data_prior', 'eeglayoutlab.adapters.formats.eeg_recording')
+    assert set(modules) <= set(plain.identity['code'])
     files = worker_files.closure_paths(WORKER)
-    assert set(modules) <= set(plain.identity['code']) and plain.identity['code'] == with_prior.identity['code']
-    assert not {files[module] for module in modules} & set(with_prior.identity['digests'])
-    # The atlas: the key of a request with a prior only.
+    # The atlas: the key of every request.
     _write(root, ATLAS_FILE, 'changed')
-    assert service.context(REQUEST).key == plain.key
+    assert service.context(REQUEST).key != plain.key
     changed = service.context({**REQUEST, 'data_prior': PRIOR})
-    assert changed.key != with_prior.key and changed.identity['digests'][ATLAS_FILE] == digest('changed')
+    assert changed.key != with_prior.key and changed.identity['code'][atlas] == digest('changed')
     # A module of the prior: every key.
     for module in modules:
         before = service.context(REQUEST).key, service.context({**REQUEST, 'data_prior': PRIOR}).key
         _write(root, files[module], f'changed {module}')
         after = service.context(REQUEST).key, service.context({**REQUEST, 'data_prior': PRIOR}).key
         assert after[0] != before[0] and after[1] != before[1], module
-    # A request without a prior does not read the atlas; one with a prior fails without it as a missing input does.
+    # Without the atlas every request fails as with a missing input, a prior or not.
     (root / ATLAS_FILE).unlink()
-    assert service.context(REQUEST)
-    with pytest.raises(FileNotFoundError):
-        service.context({**REQUEST, 'data_prior': PRIOR})
+    for request in (REQUEST, {**REQUEST, 'data_prior': PRIOR}):
+        with pytest.raises(FileNotFoundError):
+            service.context(request)
 
 
 def test_the_robustness_module_is_code_of_every_request_and_a_protocol_adds_no_row(tmp_path):

@@ -216,10 +216,13 @@ def code_identity(root: str) -> dict[str, str]:
 
 def check_provenance(identity: dict, provenance: Any) -> None:
     """What a worker says it ran and read against the identity its key was formed from: every entry of
-    ``provenance.code_sha256`` must be a module of ``identity['code']`` with that digest, and every entry of
-    ``provenance.input_sha256`` (the atlas of a data prior) a file of ``identity['inputs']`` with that digest. Raises
-    ``RadiusResultError('任务排队后科学代码已变化')``: a file changed between the key and the computation."""
-    for member, known in (('code_sha256', identity['code']), ('input_sha256', identity.get('inputs', {}))):
+    ``provenance.code_sha256`` must be an entry of ``identity['code']`` with that digest (a module, or a resource
+    its modules declare), and every entry of ``provenance.input_sha256`` (the atlas of a data prior, named as
+    ``code`` names it since phase 4, slice 13, step 3) an entry of ``identity['code']`` or ``identity['inputs']``
+    with that digest. Raises ``RadiusResultError('任务排队后科学代码已变化')``: a file changed between the key and
+    the computation."""
+    for member, known in (('code_sha256', identity['code']),
+                          ('input_sha256', {**identity.get('inputs', {}), **identity['code']})):
         said = UNDEFINED if provenance is None or provenance is UNDEFINED else _member(provenance, member)
         for path, digest in _entries({} if said is None or said is UNDEFINED else said):
             if not _same(known.get(path, UNDEFINED), digest):
@@ -228,12 +231,11 @@ def check_provenance(identity: dict, provenance: Any) -> None:
 
 def radius_identity(root: str, request: Any, code: dict, runtime: Any,
                     fixed: Optional[dict[str, str]] = None) -> dict:
-    """The identity of a radius search: ``{version, code, inputs, threads, runtime?}``. ``code`` is the worker's
-    closure (``code_identity``); ``inputs`` the digests of the search configuration and the two pointers (``fixed``:
-    ``identity.fixed_radius_inputs``, read here when the caller has not) and, for a request with a data prior, of
-    the prior's atlas (``identity.radius_inputs``), so the keys of other requests do not depend on it; ``runtime``
-    only when it is truthy. ``inputs`` is left out when it is empty, which it is only for a caller that gives its
-    own code identity and no fixed files (``RadiusCache`` with ``get_identity``)."""
+    """The identity of a radius search: ``{version, code, data?, inputs?, threads, runtime?}``. ``code`` is the
+    worker's closure with the resources its modules declare, the atlas of a data prior among them
+    (``code_identity``); ``data`` the packages it reads (``fixed``: ``identity.fixed_radius_inputs``, read here when
+    the caller has not); ``inputs`` the rows ``identity.radius_inputs`` gives, none under the service's rules since
+    phase 4, slice 13, step 3, and then left out; ``runtime`` only when it is truthy."""
     if fixed is None:
         fixed = identity_rules.fixed_radius_inputs(root)
     inputs = identity_rules.radius_inputs(root, request, fixed)
@@ -1015,9 +1017,10 @@ class RadiusJobs(RadiusCache):
                    for worker in self._serve_workers if not worker.busy and not worker.closed)
 
     def serve_fingerprint(self) -> Optional[str]:
-        """What a warm worker must still match: the code identity, the runtime, the data-prior files and the bank
-        and admission pointers (raw bytes; a missing file is ``None``); ``None`` when one cannot be read otherwise,
-        which never matches."""
+        """What a warm worker must still match: the code identity (the atlas of a data prior among its resources),
+        the runtime, the data-prior rows of the rule in force (none under the service's) and the bank and admission
+        pointers (raw bytes; a missing file is ``None``); ``None`` when one cannot be read otherwise, which never
+        matches."""
         def digest(path: str) -> Optional[str]:
             try:
                 return _sha256(read_file(data_packages.path(self.root, path)))

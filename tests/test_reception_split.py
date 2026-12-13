@@ -38,7 +38,8 @@ CORE = 'eeglayoutlab.core.simulation'
 STAYS = {
     'source_reception': {'sha256_file', '_contained', 'load_inputs', 'run_experiment'},
     'source_reception_v2': {'CATALOG_SCHEMA_VERSION', 'get_source_catalog', 'load_inputs', 'run_experiment'},
-    'source_roi': {'ATLAS_PATH', 'DEFINITION_PATH', 'load_atlas'},
+    # ``RESOURCES``: the files it reads, declared where it reads them (phase 4, slice 13, step 3).
+    'source_roi': {'ATLAS_PATH', 'DEFINITION_PATH', 'RESOURCES', 'load_atlas'},
 }
 # {(file, workflow module): moved names the file reads through it}: none. ``get_source_catalog`` and ``load_inputs``
 # of version 2 read the atlas of a root and use the regions' rules; they name the reading (``load_atlas``, the

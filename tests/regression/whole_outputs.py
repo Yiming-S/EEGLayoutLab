@@ -37,6 +37,13 @@ of the slice (``compare_identity``): the one after has ``data``, the packages by
 root's index publishes; every row that left a member of rows is a file of one of those packages, with the digest
 the file has; the rows that stay have their values and their order, and no row is new; every other member is equal.
 ``--ignore-code`` leaves the member ``code`` out, for two captures made on trees whose code differs elsewhere.
+
+``--rule resources`` checks the rule of slice 13, step 3 instead (``compare_resources``): every row of ``digests``,
+``inputs`` or ``region_files`` that is a resource of the package left; each, but the search configuration that
+nothing reads, is in the ``code`` beside it as ``eeglayoutlab/resources/<name>`` with the same digest; ``code`` names
+the same modules, each with the digest of its file under the root's ``src``, and then the resources, each with the
+digest of its file there; ``inputs`` and ``region_files`` that the move left empty are left out; every other member
+is equal, at any depth.
 """
 from __future__ import annotations
 
@@ -73,6 +80,8 @@ def keys_of(value, found: set) -> None:
 WITHOUT_IDENTITIES = False  # ``text --without-identities``: an identity is one masked line
 ROWS = ('digests', 'inputs')  # the members of an identity that hold rows of files, at any depth
 IGNORE_CODE = False  # ``compare-identities --ignore-code``: the captures are of two trees of code
+RULE = 'data'  # ``compare-identities --rule resources``: the rule of slice 13, step 3
+UNREAD = 'configs/single_head_optimization.json'  # a resource that left the radius keys and entered no code
 REPO = HERE.parents[1]
 
 
@@ -360,6 +369,85 @@ def compare_identity(before: Pairs, after: Pairs, root: Root, counts: dict[str, 
     return problems
 
 
+def compare_resources(before: Pairs, after: Pairs, root: Path, counts: dict[str, int]) -> list[str]:
+    """What breaks the rule of slice 13, step 3 between an identity before and the same identity after (the
+    module's text); empty when nothing does."""
+    sys.path.insert(0, str(REPO / 'src'))
+    from eeglayoutlab.adapters import resources
+
+    problems: list[str] = []
+    source = root / 'src'
+
+    def file_digest(path: Path) -> str:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def module_file(module: str) -> Path:
+        base = source / module.replace('.', '/')
+        return base / '__init__.py' if (base / '__init__.py').is_file() else base.with_suffix('.py')
+
+    def walk(then, now, place: str) -> None:
+        if isinstance(then, Pairs) and isinstance(now, Pairs):
+            before_members, after_members = dict(then), dict(now)
+            moved: dict[str, str] = {}
+            kept: dict[str, list] = {}
+            for name in ('digests', 'inputs', 'region_files'):
+                rows = before_members.get(name)
+                if isinstance(rows, Pairs) and all(isinstance(value, str) for _, value in rows):
+                    kept[name] = [(path, digest) for path, digest in rows if path not in resources.NAMES]
+                    moved.update((path, digest) for path, digest in rows if path in resources.NAMES)
+            expected = [name for name, _ in then
+                        if not (name in ('inputs', 'region_files') and name in kept and not kept[name])]
+            if [name for name, _ in now] != expected:
+                problems.append(f'{place}: members {[name for name, _ in then]} became {[name for name, _ in now]}')
+                return
+            for name, rows in kept.items():
+                if name in after_members and [tuple(pair) for pair in after_members[name]] != rows:
+                    problems.append(f'{place}.{name}: the rows that stay are not those that are no resource')
+                counts['left'] = counts.get('left', 0) + len(dict(then)[name]) - len(rows)
+            code = after_members.get('code')
+            if moved and not isinstance(code, Pairs):
+                problems.append(f'{place}: rows left and there is no code beside them')
+            for path, digest in moved.items():
+                if path == UNREAD:
+                    if isinstance(code, Pairs) and any(name.endswith(path) for name, _ in code):
+                        problems.append(f'{place}: {path} entered the code')
+                    continue
+                if dict(code or []).get(f'{resources.DIRECTORY}/{path}') != digest:
+                    problems.append(f'{place}: {path} left the rows and is not in the code with its digest')
+            for name, item in then:
+                if name not in after_members:
+                    continue
+                if name == 'code' and isinstance(item, Pairs):
+                    before_modules = [module for module, _ in item]
+                    now_code = list(after_members[name])
+                    modules = [module for module, _ in now_code if '/' not in module]
+                    named = [module for module, _ in now_code if '/' in module]
+                    if modules != before_modules or [module for module, _ in now_code] != [*modules, *named]:
+                        problems.append(f'{place}.code: other modules, or the resources not after them')
+                    for module, digest in now_code:
+                        if '/' in module:
+                            relative = module[len(resources.DIRECTORY) + 1:]
+                            if not module.startswith(f'{resources.DIRECTORY}/') or relative not in resources.NAMES:
+                                problems.append(f'{place}.code: {module} is no resource')
+                            elif file_digest(source / module) != digest:
+                                problems.append(f'{place}.code: {module} is not the digest of its file')
+                            counts['resources'] = counts.get('resources', 0) + 1
+                        elif file_digest(module_file(module)) != digest:
+                            problems.append(f'{place}.code: {module} is not the digest of its file')
+                    if named != sorted(named):
+                        problems.append(f'{place}.code: the resources are not sorted')
+                elif name not in kept:
+                    walk(item, after_members[name], f'{place}.{name}')
+        elif isinstance(then, list) and isinstance(now, list) and len(then) == len(now):
+            for index, (a, b) in enumerate(zip(then, now)):
+                walk(a, b, f'{place}[{index}]')
+        elif then != now or type(then) is not type(now):
+            problems.append(f'{place}: {then!r} became {now!r}')
+
+    walk(before, after, '')
+    return problems
+
+
 def compare_identities(before: Path, after: Path, root: Path) -> int:
     then, now = identities_in(before), identities_in(after)
     reader, counts, failed = Root(root), {}, 0
@@ -368,15 +456,20 @@ def compare_identities(before: Path, after: Path, root: Path) -> int:
             print(f'{place}: only {"before" if place in then else "after"}')
             failed += 1
             continue
-        problems = compare_identity(then[place], now[place], reader, counts)
+        problems = (compare_resources(then[place], now[place], root, counts) if RULE == 'resources'
+                    else compare_identity(then[place], now[place], reader, counts))
         if problems:
             failed += 1
             print(f'{place}:')
             for problem in problems[:12]:
                 print(f'  {problem}')
-    print(f'{len(then)} identities before, {len(now)} after, {failed} that break the rule; over all of them '
-          f'{counts.get("left", 0)} rows left, {counts.get("stayed", 0)} stayed, {counts.get("packages", 0)} packages '
-          f'named')
+    if RULE == 'resources':
+        print(f'{len(then)} identities before, {len(now)} after, {failed} that break the rule; over all of them '
+              f'{counts.get("left", 0)} rows left, {counts.get("resources", 0)} resources named in code')
+    else:
+        print(f'{len(then)} identities before, {len(now)} after, {failed} that break the rule; over all of them '
+              f'{counts.get("left", 0)} rows left, {counts.get("stayed", 0)} stayed, {counts.get("packages", 0)} '
+              f'packages named')
     return 1 if failed or not then else 0
 
 
@@ -393,10 +486,11 @@ def main(argv: list[str]) -> int:
         Path(argv[2]).write_text(json.dumps(found, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
         print(f'{len(found)} identities: {" ".join(found)}')
         return 0
-    if len(argv) in (5, 6) and argv[0] == 'compare-identities' and argv[3] == '--root' and argv[5:] in (
-            [], ['--ignore-code']):
-        global IGNORE_CODE
-        IGNORE_CODE = len(argv) == 6
+    if len(argv) in (5, 6, 7) and argv[0] == 'compare-identities' and argv[3] == '--root' and argv[5:] in (
+            [], ['--ignore-code'], ['--rule', 'resources']):
+        global IGNORE_CODE, RULE
+        IGNORE_CODE = argv[5:] == ['--ignore-code']
+        RULE = 'resources' if argv[5:] == ['--rule', 'resources'] else 'data'
         return compare_identities(Path(argv[1]), Path(argv[2]), Path(argv[4]).resolve())
     print(__doc__, file=sys.stderr)
     return 2

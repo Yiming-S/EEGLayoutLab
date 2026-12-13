@@ -48,6 +48,9 @@ from .forward_pilot import deterministic_npz_bytes
 PROVIDER_VERSION = "reception-exact-forward/2"
 MIN_CANDIDATE_ELECTRODES = 8  # a record of 8 to 64 points (plan 0005 slice 8)
 PROJECTION_TOLERANCE_MM = 1e-7
+FEM_CONFIG = "configs/ernie_fem_point_pilot.json"  # the frozen head's configuration, a resource of the package
+# The resources this module reads (``adapters.resources``): they enter the code identity of every worker that imports it.
+RESOURCES = (FEM_CONFIG,)
 # Where a worker started by hand keeps the native fields, under its root; the service gives the caches' directory
 # (``data_files.cache_directory(root, "reception-forward")``, phase 4, slice 11).
 CACHE_RELATIVE_ROOT = Path(data_files.CACHE_KINDS["reception-forward"])
@@ -355,8 +358,7 @@ def _current_head_identity(root, bundle):
     names = {"fem_config", "mesh", "scalp_mapping", "scalp_vertices", "scalp_triangles"}
     if set(expected) != names:
         raise ValueError("Frozen head identity must include config, mesh, mapping and both scalp surfaces")
-    config_name = "configs/ernie_fem_point_pilot.json"  # a resource of the package (phase 4, slice 13)
-    config_path = Path(resources.path(config_name, data_files.plain(root))).resolve()
+    config_path = Path(resources.path(FEM_CONFIG, data_files.plain(root))).resolve()
     if not config_path.is_file():
         raise ValueError("Artifact must be an existing file inside the repository")
     if sha256_file(config_path) != expected["fem_config"]:
@@ -371,8 +373,10 @@ def _current_head_identity(root, bundle):
     actual = {name: sha256_file(path) for name, path in paths.items()}
     if actual != expected or actual["mesh"] != config.get("mesh_sha256") or actual["scalp_mapping"] != config.get("external_node_mapping_sha256"):
         raise ValueError("Current head files differ from frozen mesh/mapping/surface hashes")
-    return {"hashes": actual, "paths": {name: config_name if name == "fem_config" else str(data_files.relative(root, path))
-                                        for name, path in paths.items()}}
+    # The configuration is named as a code identity names a resource (phase 4, slice 13, step 3), the rest by their
+    # path in the data.
+    return {"hashes": actual, "paths": {name: f"{resources.DIRECTORY}/{FEM_CONFIG}" if name == "fem_config"
+                                        else str(data_files.relative(root, path)) for name, path in paths.items()}}
 
 
 def _current_admission_identity(root, bundle):

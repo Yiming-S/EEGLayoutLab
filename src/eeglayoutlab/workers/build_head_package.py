@@ -118,6 +118,10 @@ SAME_STAGE_CODE = {"src/eeglayoutlab/workers/build_head_package.py": frozenset({
 })}
 CHARM_LABELS = Path("label_prep/tissue_labeling_upsampled.nii.gz")  # written after the MNI warps
 PERSONAL_PREFIX = "personal-"
+# The FEM configuration of the frozen Ernie head, which a personal head's mesh is checked against, read from the
+# checkout this builder runs in; declared as every reader of a resource declares it (``adapters.resources``).
+FEM_CONFIG = "configs/ernie_fem_point_pilot.json"
+RESOURCES = (FEM_CONFIG,)
 PERSONAL_WITHOUT_ROOT = "personal heads are built in their workspace folder; pass --package-root"
 LICENSES = {"IXI": {"license": "CC BY-SA 3.0", "url": "https://brain-development.org/ixi-dataset/",
                     "attribution": "IXI dataset, https://brain-development.org/ixi-dataset/"}}
@@ -354,7 +358,7 @@ def build(args, root):
     # Refuse unusable reference inputs before creating output or starting a long charm run.
     if not ernie_m2m.is_dir() or not (ernie_m2m / "ernie.msh").is_file():
         raise SystemExit(f"--ernie-m2m must name an existing m2m folder containing ernie.msh: {ernie_m2m}")
-    if sha256_file(ernie_m2m / "ernie.msh") != json.loads((root / "configs/ernie_fem_point_pilot.json").read_text())["mesh_sha256"]:
+    if sha256_file(ernie_m2m / "ernie.msh") != json.loads((root / FEM_CONFIG).read_text())["mesh_sha256"]:
         raise SystemExit("The Ernie m2m folder is not the frozen Ernie head")
     directory = out_root / hp.package_dir(head_id)
     directory.mkdir(parents=True, exist_ok=True)
@@ -448,7 +452,7 @@ def build(args, root):
 
     # The bank is a file of the base package: under the root, or where the service says the package is.
     data, pointer, report = forward_bank.load_bank(data_files.from_environment(root))
-    if sha256_file(ernie_m2m / "ernie.msh") != json.loads((root / "configs/ernie_fem_point_pilot.json").read_text())["mesh_sha256"]:
+    if sha256_file(ernie_m2m / "ernie.msh") != json.loads((root / FEM_CONFIG).read_text())["mesh_sha256"]:
         raise SystemExit("The Ernie m2m folder is not the frozen Ernie head")
     same_subject = inputs["mesh_sha256"] == sha256_file(ernie_m2m / "ernie.msh")
     transforms = [ernie_m2m / "toMNI" / "Conform2MNI_nonl.nii.gz", m2m / "toMNI" / "MNI2Conform_nonl.nii.gz"]

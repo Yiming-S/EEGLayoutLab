@@ -14,6 +14,12 @@ and a test compares it with the sources, so a change of an import without a new 
 service and the workers read the manifest and hash the listed files; nothing parses sources then. The code
 identity of a calculation is ``{module name: sha256 of the module's file}`` over its worker's closure (``digests``).
 
+The data files a worker reads with its code are in its code identity too (phase 4 plan, slice 13, step 3; design
+0003, an extension's declared data files). A module that reads a resource of the package (``adapters.resources``)
+declares it as a module-level ``RESOURCES`` (``declared``), and the manifest records, beside each worker's modules,
+the resources its closure declares (``resources``). ``files`` and ``digests`` name each as
+``eeglayoutlab/resources/<name>``, its file under the source directory, after the modules.
+
 Only the standard library is used here: a worker may import this module, and the compute interpreter has nothing
 else of the service.
 """
@@ -28,12 +34,16 @@ import shutil
 import sys
 from typing import Optional, Sequence
 
-__all__ = ['PACKAGES', 'MANIFEST', 'SCHEMA', 'module_path', 'imported', 'closure', 'workers', 'compute', 'recorded',
-           'modules', 'digests', 'main']
+__all__ = ['PACKAGES', 'MANIFEST', 'SCHEMA', 'DECLARATION', 'RESOURCES_DIRECTORY', 'module_path', 'imported',
+           'declared', 'closure', 'workers', 'compute', 'recorded', 'modules', 'resources', 'files', 'digests', 'main']
 
 PACKAGES = ('eeglayoutlab',)
 MANIFEST = 'closures.json'
-SCHEMA = 'eeglayoutlab-worker-closures/1'
+SCHEMA = 'eeglayoutlab-worker-closures/2'
+# The module-level name a module declares the resources it reads by, and where they are under the source directory
+# (``adapters.resources.DIRECTORY``, which a test holds equal).
+DECLARATION = 'RESOURCES'
+RESOURCES_DIRECTORY = 'eeglayoutlab/resources'
 WORKERS = 'eeglayoutlab.workers'
 # The directory that holds the packages (``R/src``), as the import path names it.
 SOURCE = Path(__file__).parents[2]
@@ -113,6 +123,50 @@ def imported(source: Path, module: str) -> list[str]:
     return found
 
 
+def declared(source: Path, module: str) -> list[str]:
+    """The resources ``module`` declares it reads, in its order: the module-level ``RESOURCES`` of its file, a tuple
+    or list whose items are strings or names of module-level strings assigned before it. A module without one
+    declares none. What the reading cannot follow is refused, as an import by a computed name is: another value, an
+    item that is neither, a second declaration, a name that is not a relative path inside the resources."""
+    path = _file(source, module)
+    if path is None:
+        raise FileNotFoundError(f'{module} is not a module under {source}')
+    constants: dict[str, str] = {}
+    found: Optional[list[str]] = None
+    for node in ast.parse(path.read_text(encoding='utf-8'), str(path)).body:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        for target in targets:
+            if not isinstance(target, ast.Name):
+                continue
+            if target.id != DECLARATION:
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    constants[target.id] = value.value
+                continue
+            if found is not None:
+                raise ValueError(f'{path}:{node.lineno}: a second {DECLARATION}')
+            if not isinstance(value, (ast.Tuple, ast.List)):
+                raise ValueError(f'{path}:{node.lineno}: {DECLARATION} is not a tuple of names')
+            found = []
+            for item in value.elts:
+                if isinstance(item, ast.Constant) and isinstance(item.value, str):
+                    name = item.value
+                elif isinstance(item, ast.Name) and item.id in constants:
+                    name = constants[item.id]
+                else:
+                    raise ValueError(f'{path}:{node.lineno}: an item of {DECLARATION} the reading cannot follow')
+                if (not name or name.startswith('/') or '\\' in name
+                        or any(part in ('', '.', '..') for part in name.split('/'))):
+                    raise ValueError(f'{path}:{node.lineno}: {name!r} is not the name of a resource')
+                if name not in found:
+                    found.append(name)
+    return found or []
+
+
 def closure(source: Path, entry: str) -> tuple[str, ...]:
     """The import closure of ``entry`` under ``source``, sorted: ``entry``, what it and everything reached from it
     import (``imported``), and the packages above each of these."""
@@ -145,8 +199,12 @@ def workers(source: Path) -> list[str]:
 
 
 def compute(source: Path = SOURCE) -> dict:
-    """The manifest of the sources under ``source``."""
-    return {'schema': SCHEMA, 'workers': {name: list(closure(source, f'{WORKERS}.{name}')) for name in workers(source)}}
+    """The manifest of the sources under ``source``: each worker's closure, and the resources its modules declare,
+    sorted."""
+    closures = {name: list(closure(source, f'{WORKERS}.{name}')) for name in workers(source)}
+    return {'schema': SCHEMA, 'workers': closures,
+            'resources': {name: sorted({resource for module in modules for resource in declared(source, module)})
+                          for name, modules in closures.items()}}
 
 
 def _serialized(manifest: dict) -> str:
@@ -157,7 +215,8 @@ def recorded(source: Path = SOURCE) -> dict:
     """The manifest recorded beside this module under ``source``."""
     path = source / WORKERS.replace('.', '/') / MANIFEST
     manifest = json.loads(path.read_text(encoding='utf-8'))
-    if not isinstance(manifest, dict) or manifest.get('schema') != SCHEMA or not isinstance(manifest.get('workers'), dict):
+    if (not isinstance(manifest, dict) or manifest.get('schema') != SCHEMA or not isinstance(manifest.get('workers'), dict)
+            or not isinstance(manifest.get('resources'), dict)):
         raise ValueError(f'{path} is not a manifest of worker closures ({SCHEMA})')
     return manifest
 
@@ -171,27 +230,40 @@ def modules(worker: str, source: Path = SOURCE) -> tuple[str, ...]:
     return tuple(listed)
 
 
+def resources(worker: str, source: Path = SOURCE) -> tuple[str, ...]:
+    """The resources ``worker``'s closure declares, as the manifest records them (sorted names)."""
+    listed = recorded(Path(source))['resources'].get(worker)
+    if not isinstance(listed, list) or not all(isinstance(name, str) for name in listed):
+        raise ValueError(f'the manifest of worker closures records no resources of the worker {worker!r}')
+    return tuple(listed)
+
+
 def files(worker: str, source: Path = SOURCE) -> dict[str, str]:
-    """``{module name: file relative to source}`` of ``worker``'s recorded closure, in the manifest's order: a
-    package's ``__init__.py`` where that file exists, else the plain module's file, which reading then finds or
-    reports missing."""
+    """``{name: file relative to source}`` of ``worker``'s recorded closure, in the manifest's order: for a module,
+    a package's ``__init__.py`` where that file exists, else the plain module's file, which reading then finds or
+    reports missing; then each declared resource, ``eeglayoutlab/resources/<name>`` named by its file."""
     source = Path(source)
     out = {}
     for module in modules(worker, source):
         package, plain = module_path(module)
         out[module] = package if (source / package).is_file() else plain
+    for name in resources(worker, source):
+        out[f'{RESOURCES_DIRECTORY}/{name}'] = f'{RESOURCES_DIRECTORY}/{name}'
     return out
 
 
 def digests(worker: str, source: Path = SOURCE) -> dict[str, str]:
-    """``{module name: sha256}`` of the files of ``worker``'s recorded closure under ``source``, in the manifest's
-    order (sorted by name). A listed module without a file raises ``FileNotFoundError``."""
+    """``{name: sha256}`` of the files of ``worker``'s recorded closure under ``source`` (``files``), in its order.
+    A listed module without a file raises ``FileNotFoundError``, as a missing resource does."""
     out = {}
     for module in modules(worker, source):
         path = _file(source, module)
         if path is None:
             raise FileNotFoundError(f'{module} of the closure of {worker} is not a module under {source}')
         out[module] = hashlib.sha256(path.read_bytes()).hexdigest()
+    for name in resources(worker, source):
+        named = f'{RESOURCES_DIRECTORY}/{name}'
+        out[named] = hashlib.sha256((Path(source) / named).read_bytes()).hexdigest()
     return out
 
 
@@ -205,9 +277,10 @@ def root_files(source: Path = SOURCE, package: str = WORKERS.split('.')[0]) -> l
     source = Path(source)
     named: set[str] = set()
     for worker in recorded(source)['workers']:
-        named.update(path for module, path in files(worker, source).items() if module.split('.')[0] == package)
+        named.update(path for module, path in files(worker, source).items()
+                     if '/' not in module and module.split('.')[0] == package)
     if package == resources.DIRECTORY.split('/')[0]:
-        named.update(f'{resources.DIRECTORY}/{name}' for name in resources.RESOURCES
+        named.update(f'{resources.DIRECTORY}/{name}' for name in resources.NAMES
                      if (source / resources.DIRECTORY / name).is_file())
     return sorted(named)
 

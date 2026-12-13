@@ -155,23 +155,27 @@ def test_the_provenance_and_echo_name_the_seed_index(monkeypatch, tmp_path):
 
 
 def test_a_data_prior_search_names_the_atlas_it_read(monkeypatch, tmp_path):
-    """A data prior weighs regions by the atlas: a data file, so not in ``code_sha256`` (the worker's closure by
-    module name), but named with its digest in ``input_sha256``, which the service compares with the key's."""
+    """A data prior weighs regions by the atlas, a resource its module declares: in ``code_sha256`` after the
+    worker's modules for every search (phase 4, slice 13, step 3), and for a search with a prior named the same way
+    with its digest in ``input_sha256``, which the service compares with the key's."""
     import hashlib
 
     from eeglayoutlab.workflows import data_prior
 
-    computer = _computer(monkeypatch, tmp_path)
-    atlas = tmp_path / data_prior.ATLAS_PATH
+    atlas = tmp_path / data_prior.ATLAS_PATH  # before the computer, which hashes its code when it starts
     atlas.parent.mkdir(parents=True)
     atlas.write_bytes(b"an atlas")
+    computer = _computer(monkeypatch, tmp_path)
+    named = f"eeglayoutlab/resources/{data_prior.ATLAS_PATH}"
     assert data_prior.ATLAS_PATH == "webapp/public/models/ernie/source-roi.json"
     assert "input_sha256" not in computer.compute(AL_AR)["provenance"]
     prior = {"region_gain": [1.037, 2.829, 0.09946, 1.344, 0.4122, 1.072, 0.09946], "rho": 0.2, "length_mm": 20}
     provenance = computer.compute({**AL_AR, "data_prior": prior})["provenance"]
-    assert provenance["input_sha256"] == {data_prior.ATLAS_PATH: hashlib.sha256(b"an atlas").hexdigest()}
+    assert provenance["input_sha256"] == {named: hashlib.sha256(b"an atlas").hexdigest()}
     assert provenance["code_sha256"] == code_identity.digests(tmp_path, computer.worker)
-    assert not any("/" in name for name in provenance["code_sha256"])
+    assert provenance["code_sha256"][named] == provenance["input_sha256"][named]
+    assert [name for name in provenance["code_sha256"] if "/" in name] == list(
+        worker_files.resource_paths(computer.worker))
     assert list(provenance)[-1] == "input_sha256" and provenance["data_prior"]["kind"] == "data_prior"
 
 
