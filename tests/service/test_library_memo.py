@@ -215,19 +215,27 @@ def test_a_radius_record_is_read_again_only_when_its_file_changes(tmp_path, monk
 
 
 def test_a_listing_reads_the_radius_inputs_once_for_all_its_records(tmp_path):
-    """The search configuration and the two pointers are inputs of every radius identity and the same for every
-    record, so a refresh reads them once, as it reads the code (they were code files for the Node host), and hands
-    them to each record's identity; a ``get`` refreshes as far as it reads and does the same."""
+    """The data packages every radius search reads (``identity.fixed_radius_inputs``: the base package, whose files
+    the two pointers are; they were code files for the Node host) are in every radius identity and the same for
+    every record, so a refresh reads them once, as it reads the code, and hands them to each record's identity as
+    its ``data``; a ``get`` refreshes as far as it reads and does the same."""
+    from eeglayoutlab.jobs.identity import RadiusInputs
+
+    def fixed(content: str) -> RadiusInputs:
+        inputs = RadiusInputs()
+        inputs.data = {'base': sha(content)}
+        return inputs
+
     root = tmp_path / 'root'
     root.mkdir()
     library, radius = library_of(root)
-    inputs = {'configs/single_head_optimization.json': sha('configuration')}
+    inputs = fixed('base')
     reads = []
     radius.get_inputs = lambda: (reads.append('inputs'), inputs)[1]
     keys = []
     for request in (REQUEST, {**REQUEST, 'radius_mm': 20}, {**REQUEST, 'radius_mm': 25}):
         identity, key = radius.identity_for(request)
-        assert identity['inputs'] == inputs
+        assert identity['data'] == inputs.data and 'inputs' not in identity
         write_cache(root, key, request, radius_result(request, PROVENANCE), FINISHED)
         keys.append(key)
     reads.clear()
@@ -238,8 +246,8 @@ def test_a_listing_reads_the_radius_inputs_once_for_all_its_records(tmp_path):
     # An identity asked for on its own reads them itself.
     radius.identity_for(REQUEST)
     assert reads == ['inputs'] * 3
-    # Other inputs are another key for every record: none is compatible, and none is dropped.
-    inputs = {'configs/single_head_optimization.json': sha('another configuration')}
+    # Other packages are another key for every record: none is compatible, and none is dropped.
+    inputs = fixed('another base')
     listed = library.list()
     assert [row['compatible'] for row in listed['records']] == [False] * 3 and reads == ['inputs'] * 4
 

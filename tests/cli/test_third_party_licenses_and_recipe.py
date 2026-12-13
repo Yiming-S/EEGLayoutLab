@@ -134,7 +134,7 @@ def test_conda_run_test_asserts_runtime_fingerprint_off_darwin(tmp_path: Path, m
         ctx = design_context(cfg.repository_root, cfg.native_python, InputIntegrity(cfg.repository_root, env_base),
                              REQUEST, **where)
     assert ctx.identity.get('runtime') == linux and 'python' not in ctx.identity
-    assert not [key for key in ctx.identity['digests'] if key.startswith('environment:')]
+    assert 'digests' not in ctx.identity and 'environment:' not in repr(ctx.identity)  # no rows: phase 4, slice 14
     assert str(tmp_path) not in repr(ctx.identity)
 
 

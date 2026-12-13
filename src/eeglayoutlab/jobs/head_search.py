@@ -4,21 +4,25 @@
 
 A request with ``head_id`` (``schemas.radius_search``) searches the Ernie bank's candidates mapped onto that head and
 scores them there; its record keeps Ernie coordinates. Its identity is the radius identity of the request's code plus
-what only such a search reads::
+what only such a search reads (phase 4, slice 14)::
 
-    {version: 'local-radius-queue/1',
+    {schema: 'local-radius-queue/2' (jobs.radius.RADIUS_IDENTITY_VERSION),
      code: {module name: sha256} over the import closure of the head worker (the joint worker's for a joint search),
-     inputs: the radius identity's (the search configuration and the two pointers),
+     data: {package name: content_sha256}: the base package and the head's (each head's for a joint search),
      threads: 2,
-     head: {schema: 'head-radius-search/1', digests: {head package and table rows, native interpreter rows}},
+     head: {schema: 'head-radius-search/1'} (a joint search's: shared_heads: {schema: 'shared-radius-search/1'}),
      runtime?: runtime identity of the native interpreter}
 
 The closure holds the radius worker's and what only such a search imports (``personal_head`` among it, whose
-import is inside a function: the closure follows it for every head search, personal or not).
+import is inside a function: the closure follows it for every head search, personal or not). ``head`` and
+``shared_heads`` keep only their ``schema``, which marks the kind: their ``digests``, which held the rows that are not
+package data, left with ``inputs`` in slice 14, since the service's rules have none (under the Node host's rules,
+``DataRules.digests_member``, they keep the rows).
 
-The head rows are ``jobs.identity.head_rows``' (the design identity's): an R head's under ``results/v2/heads/<id>/``,
-a personal head's as ``workspace:heads/<id>/...``, so no absolute path enters the identity. A request without
-``head_id`` never comes here: its identity and key are those it had before the slice.
+The head's files are those ``jobs.identity.head_rows`` names (the design identity's): an R head's under
+``results/v2/heads/<id>/``, a personal head's as ``workspace:heads/<id>/...``, read from the head's package, so no
+absolute path enters the identity. A request without ``head_id`` never comes here: its identity is the radius
+search's.
 
 The worker refuses three cases before it searches, with an error line whose ``code`` is in ``REFUSAL_CODES`` and
 whose other members are numbers and a site code; ``refusal_message`` turns a validated line into the message the job
@@ -34,7 +38,7 @@ from ..schemas.radius_search import HEAD_DATA_PRIOR, MASK_CODES, MODES
 from . import launch
 from . import identity as identity_rules
 from .identity import (IdentityError, Rows, _js_string, _member, _same, code_digests, fixed_radius_inputs, head_rows,
-                       head_table_row, interpreter_rows, js_truthy, radius_data, radius_inputs)
+                       head_table_row, interpreter_rows, js_truthy, radius_data)
 
 __all__ = ['SCHEMA', 'SHARE_FLOOR', 'HEAD_DATA_PRIOR', 'SITES', 'REFUSAL_CODES', 'NOT_PRECOMPUTED',
            'TABLE_MISMATCH', 'head_search_identity', 'shared_search_identity', 'refusal_message', 'is_head_search',
@@ -53,8 +57,6 @@ SITES = (*MASK_CODES, *(mode for mode in MODES if mode != 'preset'))
 REFUSAL_CODES = ('head_region_capacity', 'head_region_share', 'head_reference_screen')
 NOT_PRECOMPUTED = '该头模或其头皮节点表尚未预计算'
 TABLE_MISMATCH = '头模头皮节点表身份不匹配'
-_RADIUS_VERSION = 'local-radius-queue/1'
-_RADIUS_THREADS = 2
 
 
 def is_head_search(request: Any) -> bool:
@@ -123,12 +125,21 @@ def head_search_identity(root: str, request: Any, code: dict, inputs: Any, nativ
         raise IdentityError(TABLE_MISMATCH)
     if fixed is None:
         fixed = fixed_radius_inputs(root)
-    fixed_inputs = radius_inputs(root, request, fixed)
-    data = radius_data(fixed, data)
-    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, HEAD_WORKER, inputs),
-                                **({'data': data} if data is not None else {}),
-                                **({'inputs': fixed_inputs} if fixed_inputs else {}), 'threads': _RADIUS_THREADS,
-                                'head': {'schema': SCHEMA, 'digests': digests}}
+    return _identity(root, code, HEAD_WORKER, inputs, radius_data(fixed, data), 'head', SCHEMA, digests, runtime)
+
+
+def _identity(root: str, code: dict, worker: str, inputs: Any, data: Optional[dict[str, str]], kind: str,
+              schema: str, digests: dict[str, str], runtime: Any) -> dict:
+    """The identity of a head or joint search (the module docstring): the radius identity's members with the code of
+    ``worker``, then ``kind`` (``head`` or ``shared_heads``) with its ``schema`` and, under a rule that keeps the rows
+    that are not package data (the Node host's: ``DataRules.digests_member``), those rows as ``digests``."""
+    from . import radius  # here: jobs.radius imports this module
+
+    rows = {'digests': digests} if identity_rules.DATA_RULES.digests_member else {}
+    identity: dict[str, Any] = {'schema': radius.RADIUS_IDENTITY_VERSION,
+                                'code': _with_worker(root, code, worker, inputs),
+                                **({'data': data} if data is not None else {}), 'threads': radius.RADIUS_THREADS,
+                                kind: {'schema': schema, **rows}}
     if js_truthy(runtime):
         identity['runtime'] = runtime
     return identity
@@ -151,15 +162,8 @@ def shared_search_identity(root: str, request: dict, code: dict, inputs: Any, na
         heads.append(data)
     if fixed is None:
         fixed = fixed_radius_inputs(root)
-    fixed_inputs = radius_inputs(root, request, fixed)
-    data = radius_data(fixed, *heads)
-    identity: dict[str, Any] = {'version': _RADIUS_VERSION, 'code': _with_worker(root, code, SHARED_WORKER, inputs),
-                                **({'data': data} if data is not None else {}),
-                                **({'inputs': fixed_inputs} if fixed_inputs else {}), 'threads': _RADIUS_THREADS,
-                                'shared_heads': {'schema': SHARED_SCHEMA, 'digests': digests}}
-    if js_truthy(runtime):
-        identity['runtime'] = runtime
-    return identity
+    return _identity(root, code, SHARED_WORKER, inputs, radius_data(fixed, *heads), 'shared_heads', SHARED_SCHEMA,
+                     digests, runtime)
 
 
 def _count(value: Any) -> Optional[int]:

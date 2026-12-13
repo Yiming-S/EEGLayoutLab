@@ -38,9 +38,13 @@ worker enforces on the active slots; the request format and identity do not chan
 Optimization batch 3 (decision 3): ``parent_digest`` (the request's, the identity's and the view's) is
 ``editor_records.parent_layout_digest``, the digest of the parent's layout-defining members, where Node's is the
 digest of the whole library record (B17). A parent whose status or display changes (``compatible`` when the radius
-code identity moves, its label, its finish time) keeps its digest, so its edits keep their keys. The identity schema
-stays ``electrode-editor-cache/1``; the member name, the refusal messages and their order are Node's. Both names are
-read as module globals when a context or view is computed (the parity tests switch them to Node's formula).
+code identity moves, its label, its finish time) keeps its digest, so its edits keep their keys. The member name,
+the refusal messages and their order are Node's. ``parent_layout_digest`` is read as a module global when a context
+or view is computed (the parity tests switch it to Node's formula).
+
+Phase 4, slice 14: the identity schema is ``electrode-editor-cache/2``, and the design identity the edit's is built on
+has no ``digests`` (``jobs.identity``), so neither has the edit's. ``EDITOR_CACHE_SCHEMA`` is read when a context is
+computed too: the comparisons with the Node host put its ``electrode-editor-cache/1`` back (``frozen_node_rules``).
 """
 from __future__ import annotations
 
@@ -60,7 +64,7 @@ __all__ = ['EditorJobs', 'EditorContextError', 'editor_jobs', 'WORKER_SCRIPT', '
            'DATA_PRIOR_PARENT', 'MIN_PARENT_ELECTRODES', 'LEGACY_PARENT', 'parent_electrode_count']
 
 WORKER_SCRIPT = launch.worker('electrode_editor')
-EDITOR_CACHE_SCHEMA = 'electrode-editor-cache/1'
+EDITOR_CACHE_SCHEMA = 'electrode-editor-cache/2'
 # Node's messages, verbatim, in the order its context checks them.
 NOT_A_PARENT = 'Choose a completed layout with saved region boundaries'
 NOT_INDEPENDENT = ('The electrode editor scores with independent noise; choose a layout searched under independent '

@@ -311,8 +311,10 @@ def test_radius_identity_has_no_inputs_and_adds_the_runtime_only_when_present(tm
     data = {'base': data_packages.from_root(root, 'base').content_sha256}
     assert {BANK_POINTER, ADMISSION_POINTER} <= set(data_packages.from_root(root, 'base').digests())
     plain = radius_identity(str(root), REQUEST, code, None)
+    # The version in the member ``schema``, 1.0's (phase 4, slice 14).
+    assert RADIUS_IDENTITY_VERSION == 'local-radius-queue/2'
     assert jsjson.stringify(plain) == jsjson.stringify(
-        {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'data': data, 'threads': 2})
+        {'schema': RADIUS_IDENTITY_VERSION, 'code': code, 'data': data, 'threads': 2})
     prior = radius_identity(str(root), {**REQUEST, 'data_prior': PRIOR}, code, {'python': 'x'})
     # A data prior adds nothing to the identity: its code and its atlas are in the worker's closure already.
     assert prior == {**plain, 'runtime': {'python': 'x'}}
@@ -320,13 +322,13 @@ def test_radius_identity_has_no_inputs_and_adds_the_runtime_only_when_present(tm
     cache = RadiusCache(str(root), 'python3', get_identity=lambda: code)
     identity, key = cache.identity_for(REQUEST)
     # A cache given its code identity hashes no fixed input: what it was given stands for them.
-    given = {'version': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2}
+    given = {'schema': RADIUS_IDENTITY_VERSION, 'code': code, 'threads': 2}
     assert identity == given and key == request_key(REQUEST, identity) == jsjson.sha256_hex({'request': REQUEST, 'identity': given})
     # With the root's own code identity the atlas is in the key of every request: one byte of it is another key.
     # The search configuration is in none.
     own = RadiusCache(str(root), 'python3', get_runtime=lambda: None)
     first = own.identity_for(REQUEST)
-    assert list(first[0]) == ['version', 'code', 'data', 'threads'] and first[0]['data'] == data
+    assert list(first[0]) == ['schema', 'code', 'data', 'threads'] and first[0]['data'] == data
     (root / 'configs/single_head_optimization.json').write_text('{ }', encoding='utf-8')
     assert own.identity_for(REQUEST)[1] == first[1]
     (root / ATLAS_FILE).write_text('another atlas', encoding='utf-8')
@@ -353,8 +355,9 @@ def test_a_result_names_the_code_and_the_atlas_of_its_key_or_is_refused(tmp_path
             (prior, {'code_sha256': code}),  # a worker that reports no input, as one that reports no code
             # The atlas is the key's for a search without a prior too: every key of the worker names it.
             (plain, {'code_sha256': code, 'input_sha256': {named: atlas}}),
-            # An identity with inputs (the Node host's rule named the atlas there) is compared there too.
-            ({**prior, 'inputs': {ATLAS_FILE: atlas}}, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}})):
+            # The Node host's identity names the atlas by its path among its code, and is compared there.
+            ({**prior, 'code': {**code, ATLAS_FILE: atlas}},
+             {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}})):
         check_provenance(identity, provenance)
     for identity, provenance in (
             (plain, {'code_sha256': {**code, module: sha('edited')}}),
@@ -364,8 +367,10 @@ def test_a_result_names_the_code_and_the_atlas_of_its_key_or_is_refused(tmp_path
             (prior, {'code_sha256': code, 'input_sha256': {named: sha('another atlas')}}),
             (prior, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}}),  # by its old name: not the key's
             (prior, {'code_sha256': code, 'input_sha256': {'eeglayoutlab/resources/webapp/other.json': atlas}}),
-            ({'version': RADIUS_IDENTITY_VERSION, 'code': {module: code[module]}, 'threads': 2},
-             {'input_sha256': {named: atlas}})):
+            ({'schema': RADIUS_IDENTITY_VERSION, 'code': {module: code[module]}, 'threads': 2},
+             {'input_sha256': {named: atlas}}),
+            # The member ``inputs`` of phase 4, slices 5 to 13 is read no more (it left in slice 14).
+            ({**prior, 'inputs': {ATLAS_FILE: atlas}}, {'code_sha256': code, 'input_sha256': {ATLAS_FILE: atlas}})):
         with pytest.raises(RadiusResultError, match='^任务排队后科学代码已变化$'):
             check_provenance(identity, provenance)
 

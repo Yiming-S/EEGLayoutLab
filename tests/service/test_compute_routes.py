@@ -1165,9 +1165,10 @@ def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_reco
         stored = jsjson.parse((root / EDITOR_JOBS / key / 'cache.json').read_text(encoding='utf-8'))
         assert list(stored) == ['key', 'identity', 'result', 'result_sha256', 'finished_at']
         identity = stored['identity']
-        assert list(identity)[:4] == ['schema', 'code', 'data', 'digests'] and list(identity)[-1] == 'parent_digest'
+        assert list(identity)[:4] == ['schema', 'code', 'data', 'threads'] and list(identity)[-1] == 'parent_digest'
         assert not {'editor_sha256', 'editor_implementation_sha256'} & set(identity)
         assert (identity['schema'], identity['parent_digest']) == (EDITOR_CACHE_SCHEMA, digests['cache'])
+        assert EDITOR_CACHE_SCHEMA == 'electrode-editor-cache/2' and 'digests' not in identity  # slice 14
         # The stored code: the editor worker's closure by module name, then the resources it declares (slice 13,
         # step 3), each the digest of the root's file.
         editor_files = worker_files.closure_paths('electrode_editor')
@@ -1176,7 +1177,6 @@ def test_an_edit_is_prepared_then_evaluated_and_its_evaluation_is_an_editor_reco
         assert identity['code'] == {name: hashlib.sha256((root / path).read_bytes()).hexdigest()
                                     for name, path in {**editor_files, **editor_resources}.items()}
         assert editor_files['eeglayoutlab.workflows.electrode_editor'] == EDITOR_MODULE_FILE
-        assert not set(editor_files.values()) & set(identity['digests'])
         listed = records()
         assert set(listed) == {key, stored_keys['stored-evaluate']}
         record = listed[key]

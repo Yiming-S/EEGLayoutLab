@@ -8,7 +8,8 @@ Each Node test builds `new DesignEvaluationService({root, python: 'python3'})`; 
 the Node service.
 
 The code is the service's own rule since slice 5 of the phase 4 plan: the member ``code``, ``{module name: sha256}``
-over the import closure of the design worker, and no code file among the rows of ``digests``. The closure is the
+over the import closure of the design worker, and no code file among the rows of ``digests``, which with nothing
+left in it left the identity in slice 14. The closure is the
 whole static one, so the modules of a data prior and of a robustness protocol are code of every request; what a
 prior still adds to the rows is its atlas, and a protocol adds nothing. The Node host's rule (code files among the
 rows, the prior's and the protocol's only for requests that use them) is ``key_parity_support.NodeCodeRules``, which
@@ -174,7 +175,7 @@ def test_source_scalp_and_manifest_bytes_all_invalidate_the_context_identity(tmp
 def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
     """Phase 4, slice 5: ``code`` is ``{module name: sha256}`` over the import closure the root's manifest records
     for the design worker, sorted by name, each the digest of the module's file under ``R/src``, and after the
-    modules the resources they declare (slice 13, step 3); no code file is among the rows of ``digests``. One byte
+    modules the resources they declare (slice 13, step 3); the identity holds no rows (slice 14). One byte
     of any module or resource of the closure is another key; a module of another worker's closure alone, or a file
     of ``src`` that no closure names, is not."""
     root = Path(design_root(tmp_path))
@@ -194,9 +195,10 @@ def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
     assert files['eeglayoutlab.workers.design_evaluation'] == 'src/eeglayoutlab/workers/design_evaluation.py'
     assert files['eeglayoutlab'] == 'src/eeglayoutlab/__init__.py'  # a package is its __init__.py
     assert code['eeglayoutlab.core.metrics.metrics'] == digest('# eeglayoutlab.core.metrics.metrics\n')
-    # The rows are what is neither code nor package data: none is left (the configuration is a declared resource
-    # since slice 13, step 3, and the twelve other files of this root are files of ``base``, named in ``data``).
-    assert first.identity['digests'] == {} and list(first.identity['data']) == ['base']
+    # No rows: what was neither code nor package data, none is left (the configuration is a declared resource
+    # since slice 13, step 3, and the twelve other files of this root are files of ``base``, named in ``data``), so
+    # ``digests`` left the identity (slice 14).
+    assert 'digests' not in first.identity and list(first.identity['data']) == ['base']
     # Every module of the closure, whatever a request uses of it.
     previous = first.key
     for module, path in files.items():
@@ -204,7 +206,6 @@ def test_the_code_is_the_design_workers_closure_by_module_name(tmp_path):
         current = service.context(REQUEST)
         assert current.key != previous, module
         assert current.identity['code'][module] == digest(f'changed {module}')
-        assert current.identity['digests'] == first.identity['digests']
         assert current.identity['data'] == first.identity['data']
         previous = current.key
     # Every resource the closure declares, whatever a request uses of it (one byte more keeps the JSON valid).
@@ -277,7 +278,7 @@ def test_a_prior_adds_no_row_and_its_modules_and_its_atlas_are_code_of_every_req
     assert ATLAS_FILE == 'webapp/public/models/ernie/source-roi.json'
     atlas = f'eeglayoutlab/resources/{ATLAS_FILE}'
     assert with_prior.identity == plain.identity and with_prior.key != plain.key  # the request alone differs
-    assert plain.identity['digests'] == {} and plain.identity['code'][atlas] == digest('atlas')
+    assert 'digests' not in plain.identity and plain.identity['code'][atlas] == digest('atlas')
     modules = ('eeglayoutlab.workflows.data_prior', 'eeglayoutlab.adapters.formats.eeg_recording')
     assert set(modules) <= set(plain.identity['code'])
     files = worker_files.closure_paths(WORKER)
@@ -309,7 +310,7 @@ def test_the_robustness_module_is_code_of_every_request_and_a_protocol_adds_no_r
     module = 'eeglayoutlab.workflows.design_robustness'
     path = worker_files.closure_paths(WORKER)[module]
     assert path == 'src/eeglayoutlab/workflows/design_robustness.py'
-    assert path not in plain.identity['digests'] and path not in robust.identity['digests']
+    assert 'digests' not in plain.identity and 'digests' not in robust.identity
     assert module in plain.identity['code']
     assert jsjson.stringify(robust.identity) == jsjson.stringify(plain.identity) and robust.key != plain.key
     _write(root, path, 'changed')
@@ -322,9 +323,10 @@ def test_identity_members_and_key_formula(tmp_path):
     service = Service(design_root(tmp_path))
     context = service.context(REQUEST)
     # No member ``python`` since phase 4, slice 10: the interpreter is in a key as ``runtime`` alone, by its
-    # platform and distributions, and no path is in a key.
-    assert list(context.identity) == ['schema', 'code', 'data', 'digests', 'threads', 'runtime']
-    assert context.identity['schema'] == 'design-evaluation-cache/1'
+    # platform and distributions, and no path is in a key. No member ``digests`` and the version of 1.0 since
+    # slice 14.
+    assert list(context.identity) == ['schema', 'code', 'data', 'threads', 'runtime']
+    assert context.identity['schema'] == 'design-evaluation-cache/2'
     assert context.identity['threads'] == 1
     assert context.key == jsjson.sha256_hex({'request': REQUEST, 'identity': context.identity})
     assert jsjson.parse(jsjson.stringify(context.admission))['schema_version'] == 'native-external-exposure/1'

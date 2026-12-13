@@ -128,7 +128,7 @@ async def test_a_joint_radius_job_keys_every_head_and_rejects_a_subthreshold_spa
     # Every head of the cohort is a package of ``data``, the personal one from its folder; no row is left. (These
     # jobs are given their code identity, which stands for the fixed inputs and the base package: no ``base``.)
     assert list(joint.identity['data']) == ['head-ixi002', f'head-{PERSONAL}']
-    assert joint.identity['shared_heads']['digests'] == {}
+    assert joint.identity['shared_heads'] == {'schema': 'shared-radius-search/1'}  # no ``digests``: slice 14
     assert joint.key != jobs.identity_for({**request, 'min_spacing_mm': 3.86})[1]
     # The code of a joint search is the joint worker's closure: the head search's modules without the head worker's
     # entry, with the joint search's module and entry.

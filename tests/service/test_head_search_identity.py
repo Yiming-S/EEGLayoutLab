@@ -10,8 +10,8 @@
 - The head search's own identity (``jobs.head_search.head_search_identity`` through ``RadiusCache.identity_for``), under
   the service's own rules: an R head's package and table rows, a personal head's as ``workspace:`` rows only; in
   ``code`` the radius code identity merged with the import closure of the head worker, by module name (phase 4 plan,
-  slice 5: the same for an R head and a personal one, since the closure is the static one); the radius identity's
-  ``inputs``; the interpreter's fingerprint in ``runtime`` on every platform, no absolute path, and the refusals; the
+  slice 5: the same for an R head and a personal one, since the closure is the static one); since phase 4, slice 14
+  the version in ``schema`` and a ``head`` of ``{schema}`` alone; the interpreter's fingerprint in ``runtime`` on every platform, no absolute path, and the refusals; the
   refusal messages; the command line's identity and key equal the service's.
 """
 from __future__ import annotations
@@ -208,17 +208,18 @@ def test_an_r_head_adds_its_package_and_table_rows_and_the_head_search_code(tmp_
     identity, key = head_cache(root, workspace).identity_for(request)
     head = 'results/v2/heads/ixi002'
     table = f'{head}/table/' + 'h' * 64
-    assert list(identity) == ['version', 'code', 'data', 'threads', 'head', 'runtime']  # no inputs: slice 13, step 3
-    assert identity['version'] == 'local-radius-queue/1' and identity['threads'] == 2
+    assert list(identity) == ['schema', 'code', 'data', 'threads', 'head', 'runtime']  # no inputs: slice 13, step 3
+    assert identity['schema'] == 'local-radius-queue/2' and identity['threads'] == 2  # 1.0's: slice 14
     # The head worker's interpreter, on every platform (batch 3): NATIVE cannot run, so {'python': None}.
     assert identity['runtime'] == runtime_identity(NATIVE) == {'python': None}
     assert identity['head']['schema'] == 'head-radius-search/1'
     # The head is a package of ``data`` beside the base package (phase 4, slice 9): the content digest of its nine
-    # files, which were the rows of ``head.digests`` before; NATIVE has no runtime rows, so no row is left there.
+    # files, which were the rows of ``head.digests`` before; NATIVE has no runtime rows, so no row is left there,
+    # and ``head.digests`` left (slice 14).
     files = [*(f'{head}/{name}' for name in HEAD_FILES), f'{table}/manifest.json', f'{table}/index.npz',
              f'{table}/rows.npy']
     lines = sorted(f'{_sha(Path(root) / path)} {(Path(root) / path).stat().st_size} {path}\n' for path in files)
-    assert list(identity['data']) == ['base', 'head-ixi002'] and identity['head']['digests'] == {}
+    assert list(identity['data']) == ['base', 'head-ixi002'] and identity['head'] == {'schema': 'head-radius-search/1'}
     assert identity['data']['head-ixi002'] == hashlib.sha256(''.join(lines).encode('utf-8')).hexdigest()
     assert identity['data']['base'] == head_cache(root, workspace).identity_for(K8)[0]['data']['base']
     # The code: the radius code identity (the radius worker's closure) merged with the head worker's closure, by
@@ -361,7 +362,7 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     identity, key = head_cache(root, workspace).identity_for(request)
     # The head is the package ``head-personal-<id>`` of ``data``, read from its folder; no row and no name tells
     # where the workspace is (before slice 9 its files were ``workspace:heads/<id>/...`` rows).
-    assert list(identity['data']) == ['base', f'head-{PERSONAL}'] and identity['head']['digests'] == {}
+    assert list(identity['data']) == ['base', f'head-{PERSONAL}'] and identity['head'] == {'schema': 'head-radius-search/1'}
     r_head = head_cache(root, workspace).identity_for({**K8, 'head_id': 'ixi002'})[0]
     assert identity['data'][f'head-{PERSONAL}'] != r_head['data']['head-ixi002']
     assert identity['data']['base'] == r_head['data']['base']
@@ -375,7 +376,7 @@ def test_a_personal_head_has_workspace_rows_only(tmp_path):
     assert identity['code']['eeglayoutlab.workflows.personal_head'] == _sha(
         Path(root) / 'src/eeglayoutlab/workflows/personal_head.py')
     assert 'eeglayoutlab.workers.personal_head_evaluation' not in identity['code']
-    assert list(identity) == ['version', 'code', 'data', 'threads', 'head', 'runtime']
+    assert list(identity) == ['schema', 'code', 'data', 'threads', 'head', 'runtime']
     assert identity['runtime'] == runtime_identity(NATIVE)
     text = jsjson.stringify(identity)
     assert not any(path in text for path in _absolute_paths(root, workspace))

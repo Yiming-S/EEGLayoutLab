@@ -2,11 +2,12 @@
 0003, section 2). The coordinate evaluation's identity, which the editor's and signal simulation's version 2 are
 built on, on the synthetic roots of ``key_parity_support.design_root``:
 
-- ``data`` is ``{package name: content_sha256}`` between ``code`` and ``digests``, sorted by name: ``base``, the
+- ``data`` is ``{package name: content_sha256}`` after ``code``, sorted by name: ``base``, the
   nominal table when the root has one, the table of the request's scenario, the head the request names. Each digest
   is the formula of a package's content, written out here over the files this module lists.
-- ``digests`` keeps what is not package data, in the order it had: the configurations, the atlas of a data prior,
-  the rows of the runtime.
+- ``digests`` kept what is not package data, in the order it had: the configurations, the atlas of a data prior,
+  the rows of the runtime; they moved to ``code`` and ``runtime``, and ``digests`` left the identity (phase 4,
+  slice 14).
 - One byte of a file of a named package is another key, also of a file that no row ever named; a file of a package
   the request does not name leaves the key alone.
 - The same bytes in another directory have the same identity and key.
@@ -103,10 +104,11 @@ def test_data_names_the_packages_of_the_request_by_their_content(tmp_path):
     service = Service(str(root))
     base, table = content(root, BASE), content(root, TABLE)
     plain = service.context().identity
-    assert list(plain)[:4] == ['schema', 'code', 'data', 'digests']
+    assert list(plain)[:4] == ['schema', 'code', 'data', 'threads']
     assert plain['data'] == {'base': base, 'scalp-node-table': table}
-    # No row is left: the configurations and the atlas are in ``code`` since phase 4, slice 13, step 3.
-    assert plain['digests'] == {}
+    # No row is left: the configurations and the atlas are in ``code`` since phase 4, slice 13, step 3, and
+    # ``digests`` left (slice 14).
+    assert 'digests' not in plain
     assert [name for name in plain['code'] if '/' in name] == [f'eeglayoutlab/resources/{path}' for path in (
         SCENARIO_CONFIG, CONFIG, 'webapp/public/data/ernie-mni-mapping.json', ATLAS_FILE)]
     scenario, head = SCENARIOS[1], HEADS[1]
@@ -114,19 +116,18 @@ def test_data_names_the_packages_of_the_request_by_their_content(tmp_path):
     with_scenario = service.context({**REQUEST, 'conductivity_scenario': scenario}).identity
     assert with_scenario['data'] == {'base': base, 'scalp-node-table': table,
                                      f'scalp-node-table-{scenario}': content(root, scenario_files(scenario))}
-    assert with_scenario['digests'] == {} and with_scenario['code'] == plain['code']
+    assert 'digests' not in with_scenario and with_scenario['code'] == plain['code']
     with_head = service.context({**REQUEST, 'head_id': head}).identity
     assert with_head['data'] == {'base': base, f'head-{head}': content(root, head_files(head)),
                                  'scalp-node-table': table}
     assert list(with_head['data']) == ['base', 'head-a', 'scalp-node-table']  # by name, not in the order of the rows
-    assert with_head['digests'] == {} and with_head['code'] == plain['code']
+    assert 'digests' not in with_head and with_head['code'] == plain['code']
     everything = service.context({**REQUEST, 'conductivity_scenario': scenario, 'head_id': head,
                                   'data_prior': {'rho': 0.2}, 'robustness': 'standard/1'}).identity
     assert list(everything['data']) == ['base', 'head-a', 'scalp-node-table', 'scalp-node-table-skull_x0.5']
-    assert everything['digests'] == {} and everything['code'] == plain['code']
+    assert 'digests' not in everything and everything['code'] == plain['code']
     # No file of a package is a row any more, and the service's own reading gives the same digests.
     for identity in (plain, with_scenario, with_head, everything):
-        assert not any(row.startswith(('results/', 'data/')) for row in identity['digests'])
         assert identity['data'] == {name: dp.from_root(root, name).content_sha256 for name in identity['data']}
     # A root without a nominal table names none; a managed interpreter adds no row (its distributions are the
     # member ``runtime``, phase 4, slice 10).
@@ -135,7 +136,7 @@ def test_data_names_the_packages_of_the_request_by_their_content(tmp_path):
     identity = design_context(config.repository_root, f'{config.repository_root}/.runtime/simnibs-4.6.0/bin/python',
                               InputIntegrity(config.repository_root), REQUEST).identity
     assert identity['data'] == {'base': content(bare, BASE)}
-    assert identity['digests'] == {} and 'python' not in identity
+    assert 'digests' not in identity and 'python' not in identity
 
 
 def test_one_byte_of_a_file_of_a_named_package_is_another_key(tmp_path):
@@ -270,7 +271,7 @@ def test_a_package_that_cannot_be_identified_is_refused_by_its_name(tmp_path):
 def test_a_nominal_pointer_that_holds_a_falsy_value_names_no_table(tmp_path, broken):
     root = Path(design_root(tmp_path, table=True, broken=broken))
     identity = Service(str(root)).context().identity
-    assert identity['data'] == {'base': content(root, BASE)} and identity['digests'] == {}
+    assert identity['data'] == {'base': content(root, BASE)} and 'digests' not in identity
 
 
 def test_under_the_node_hosts_rule_every_file_is_a_row_and_no_identity_has_data(tmp_path):
@@ -308,8 +309,10 @@ def test_a_radius_search_names_the_base_package_and_its_pointers_are_no_rows(tmp
     root, _ = radius_root(tmp_path)
     cache = RadiusCache(str(root), 'python3', get_runtime=lambda: None)
     identity, key = cache.identity_for(RADIUS_REQUEST)
-    # No ``inputs``: the search configuration, which nothing reads, left it (phase 4, slice 13, step 3).
-    assert list(identity) == ['version', 'code', 'data', 'threads']
+    # No ``inputs``: the search configuration, which nothing reads, left it (phase 4, slice 13, step 3), and the
+    # member left with it (slice 14); the version is ``schema``.
+    assert list(identity) == ['schema', 'code', 'data', 'threads']
+    assert identity['schema'] == 'local-radius-queue/2'
     assert identity['data'] == {'base': content(root, RADIUS_BASE)}
     # What a listing reads once for all its records carries the package and no file.
     fixed = fixed_radius_inputs(str(root))

@@ -49,6 +49,22 @@ nothing reads, is in the ``code`` beside it as ``eeglayoutlab/resources/<name>``
 the same modules, each with the digest of its file under the root's ``src``, and then the resources, each with the
 digest of its file there; ``inputs`` and ``region_files`` that the move left empty are left out; every other member
 is equal, at any depth.
+
+``--rule slice14`` checks the rule of phase 4, slice 14, step 1 (``compare_slice14``), on two captures or two files
+of ``identities`` made before and after the step:
+
+    python tests/regression/whole_outputs.py compare-identities BEFORE AFTER --root SCRATCH --rule slice14
+
+The identities of 1.0: the first member, the version (``schema`` or ``version``), is now ``schema`` with the
+version of 1.0 for its kind (``SLICE14``; a native forward field's key keeps its ``provider_version``, at
+``reception-exact-forward/3``); the
+members that left were empty (``digests``, ``inputs``, ``region_files``) or may have held anything (signal simulation
+version 2's ``numerical_runtime_sha256``, the forward field key's ``python``, ``numpy`` and ``scipy``); ``head`` and
+``shared_heads`` lost their empty ``digests`` and nothing else; the ``code`` (a forward field key's ``code_sha256``)
+names the same modules and resources but, in version 2, those of the runtime inspector's closure that its worker's
+does not hold, each with the digest of its file in the code tree of the root (``adapters.resources.code_tree``); the
+``forward`` of version 2 follows the rule as an identity of its own; every other member is equal, at any depth. It
+prints how many identities followed the rule, and which did not and why.
 """
 from __future__ import annotations
 
@@ -86,7 +102,7 @@ def keys_of(value, found: set) -> None:
 WITHOUT_IDENTITIES = False  # ``text --without-identities``: an identity is one masked line
 ROWS = ('digests', 'inputs')  # the members of an identity that hold rows of files, at any depth
 IGNORE_CODE = False  # ``compare-identities --ignore-code``: the captures are of two trees of code
-RULE = 'data'  # ``compare-identities --rule resources``: the rule of slice 13, step 3
+RULE = 'data'  # ``compare-identities --rule resources``: slice 13, step 3's; ``--rule slice14``: slice 14, step 1's
 UNREAD = 'configs/single_head_optimization.json'  # a resource that left the radius keys and entered no code
 REPO = HERE.parents[1]
 # This checkout's ``src``, or the copy of the package ``EEG_REGRESSION_PACKAGE`` names (``k64_baseline.PACKAGE_TREE``).
@@ -457,24 +473,153 @@ def compare_resources(before: Pairs, after: Pairs, root: Path, counts: dict[str,
     return problems
 
 
+# ``--rule slice14``: the version of each kind before, and its version of 1.0.
+SLICE14 = {'design-evaluation-cache/1': 'design-evaluation-cache/2',
+           'electrode-editor-cache/1': 'electrode-editor-cache/2',
+           'local-radius-queue/1': 'local-radius-queue/2',
+           'source-reception-cache/1': 'source-reception-v1-cache/2',
+           'source-reception-cache/2': 'source-reception-v2-cache/2',
+           'reception-exact-forward/2': 'reception-exact-forward/3'}
+FORWARD_KEY = 'provider_version'  # the first member of a native forward field's key, which keeps its name
+LEFT_EMPTY = ('digests', 'inputs', 'region_files')  # members that left, each empty before
+LEFT_ANY = {'source-reception-cache/2': ('numerical_runtime_sha256',),  # members that left whatever they held
+            'reception-exact-forward/2': ('python', 'numpy', 'scipy')}
+
+
+def _same_json(a, b) -> bool:
+    """Equal as JSON texts: members in the same order, numbers of the same type and value."""
+    return json.dumps(a, ensure_ascii=False) == json.dumps(b, ensure_ascii=False)
+
+
+def compare_slice14(before: Pairs, after: Pairs, root: Path, counts: dict) -> list[str]:
+    """What breaks the rule of slice 14, step 1 between an identity before and the same identity after (the
+    module's text); empty when nothing does. ``counts['edited']`` collects the modules whose digest moved, each
+    checked to be the digest of its file now."""
+    sys.path.insert(0, str(PACKAGE_TREE))
+    from eeglayoutlab.adapters import resources
+    from eeglayoutlab.workers import closure
+
+    source = Path(resources.code_tree(str(root)))
+    problems: list[str] = []
+
+    def named(worker: str) -> set:
+        return {*closure.modules(worker, source),
+                *(f'{closure.RESOURCES_DIRECTORY}/{name}' for name in closure.resources(worker, source))}
+
+    # What version 2's code held of the runtime inspector's closure alone.
+    inspector = named('inspect_reception_runtime_snapshot') - named('run_source_reception_v2')
+
+    def file_digest(name: str) -> str | None:
+        if '/' in name:
+            path = source / name
+        else:
+            package, plain = closure.module_path(name)
+            path = source / package if (source / package).is_file() else source / plain
+        return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+    def code(then, now, place: str, without: set) -> None:
+        if not isinstance(then, Pairs) or not isinstance(now, Pairs):
+            problems.append(f'{place} is not an object before and after')
+            return
+        left = [name for name, _ in then if name in without]
+        if set(left) != without:
+            problems.append(f'{place}: the inspector\'s {sorted(without - set(left))} were not there before')
+        expected = [name for name, _ in then if name not in without]
+        names = [name for name, _ in now]
+        if names != expected:
+            problems.append(f'{place}: other names or another order; missing {sorted(set(expected) - set(names))}, '
+                            f'added {sorted(set(names) - set(expected))}')
+            return
+        counts['left modules'] = counts.get('left modules', 0) + len(left)
+        earlier = dict(then)
+        for name, digest in now:
+            if digest == earlier[name]:
+                continue
+            if file_digest(name) != digest:
+                problems.append(f'{place}: {name} has another digest, and not that of its file in {source}')
+            else:
+                counts.setdefault('edited', set()).add(name)
+
+    def identity(then, now, place: str) -> None:
+        if not isinstance(then, Pairs) or not isinstance(now, Pairs) or not then:
+            problems.append(f'{place} is not an identity before and after')
+            return
+        member, version = then[0]
+        forward_key = member == FORWARD_KEY
+        if member not in ('schema', 'version', FORWARD_KEY) or version not in SLICE14:
+            problems.append(f'{place}: {member} {version!r} is no version of before slice 14')
+            return
+        first = (FORWARD_KEY if forward_key else 'schema', SLICE14[version])
+        if not now or tuple(now[0]) != first:
+            problems.append(f'{place}: {member} {version!r} became {tuple(now[0]) if now else None}, not {first}')
+        anything = LEFT_ANY.get(version, ())
+        leaving = []
+        for name, item in then[1:]:
+            if name in LEFT_EMPTY:
+                if not (isinstance(item, Pairs) and not item):
+                    problems.append(f'{place}.{name} left and was not empty')
+                leaving.append(name)
+            elif name in anything:
+                leaving.append(name)
+        expected = [first[0], *(name for name, _ in then[1:] if name not in leaving)]
+        if [name for name, _ in now] != expected:
+            problems.append(f'{place}: members {[name for name, _ in then]} became {[name for name, _ in now]}, '
+                            f'not {expected}')
+            return
+        for name in leaving:
+            counts[name] = counts.get(name, 0) + 1
+        later = dict(now)
+        for name, item in then[1:]:
+            if name in leaving:
+                continue
+            if name in ('code', 'code_sha256'):
+                code(item, later[name], f'{place}.{name}',
+                     inspector if version == 'source-reception-cache/2' else set())
+            elif name == 'forward' and version == 'source-reception-cache/2':
+                identity(item, later[name], f'{place}.forward')
+            elif name in ('head', 'shared_heads'):
+                kept = [(key, value) for key, value in item if key != 'digests'] if isinstance(item, Pairs) else item
+                if (not isinstance(item, Pairs) or [key for key, _ in item] != ['schema', 'digests']
+                        or dict(item)['digests'] != Pairs()):
+                    problems.append(f'{place}.{name} was not {{schema, digests: {{}}}}')
+                elif not _same_json(kept, later[name]):
+                    problems.append(f'{place}.{name}: {kept!r} became {later[name]!r}')
+                else:
+                    counts['digests'] = counts.get('digests', 0) + 1
+            elif not _same_json(item, later[name]):
+                problems.append(f'{place}.{name} is not equal')
+
+    identity(before, after, '')
+    return problems
+
+
 def compare_identities(before: Path, after: Path, root: Path) -> int:
     then, now = identities_in(before), identities_in(after)
-    reader, counts, failed = Root(root), {}, 0
+    reader, counts, failed, followed = (None if RULE == 'slice14' else Root(root)), {}, 0, 0
     for place in sorted(set(then) | set(now)):
         if place not in then or place not in now:
             print(f'{place}: only {"before" if place in then else "after"}')
             failed += 1
             continue
         problems = (compare_resources(then[place], now[place], root, counts) if RULE == 'resources'
+                    else compare_slice14(then[place], now[place], root, counts) if RULE == 'slice14'
                     else compare_identity(then[place], now[place], reader, counts))
         if problems:
             failed += 1
             print(f'{place}:')
             for problem in problems[:12]:
                 print(f'  {problem}')
+        else:
+            followed += 1
     if RULE == 'resources':
         print(f'{len(then)} identities before, {len(now)} after, {failed} that break the rule; over all of them '
               f'{counts.get("left", 0)} rows left, {counts.get("resources", 0)} resources named in code')
+    elif RULE == 'slice14':
+        left = ', '.join(f'{name} {counts[name]}' for name in (*LEFT_EMPTY, 'numerical_runtime_sha256', 'python',
+                                                              'numpy', 'scipy', 'left modules') if counts.get(name))
+        print(f'{len(then)} identities before, {len(now)} after: {followed} followed the rule of slice 14, {failed} '
+              f'did not (listed above); what left over all of them: {left or "nothing"}')
+        print(f'modules whose digest moved, each to that of its file now: {sorted(counts.get("edited", ())) or "none"}')
     else:
         print(f'{len(then)} identities before, {len(now)} after, {failed} that break the rule; over all of them '
               f'{counts.get("left", 0)} rows left, {counts.get("stayed", 0)} stayed, {counts.get("packages", 0)} '
@@ -496,10 +641,10 @@ def main(argv: list[str]) -> int:
         print(f'{len(found)} identities: {" ".join(found)}')
         return 0
     if len(argv) in (5, 6, 7) and argv[0] == 'compare-identities' and argv[3] == '--root' and argv[5:] in (
-            [], ['--ignore-code'], ['--rule', 'resources']):
+            [], ['--ignore-code'], ['--rule', 'resources'], ['--rule', 'slice14']):
         global IGNORE_CODE, RULE
         IGNORE_CODE = argv[5:] == ['--ignore-code']
-        RULE = 'resources' if argv[5:] == ['--rule', 'resources'] else 'data'
+        RULE = argv[6] if argv[5:6] == ['--rule'] else 'data'
         return compare_identities(Path(argv[1]), Path(argv[2]), Path(argv[4]).resolve())
     print(__doc__, file=sys.stderr)
     return 2

@@ -227,7 +227,8 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
             for name, path in {**files, **resources}.items()}
     assert list(context) == ['identity', 'admission', 'key', 'parent', 'parent_digest']
     assert list(context['identity']) == [*design.identity, 'parent_digest']
-    assert list(context['identity'])[:4] == ['schema', 'code', 'data', 'digests']
+    assert list(context['identity'])[:4] == ['schema', 'code', 'data', 'threads']
+    assert EDITOR_CACHE_SCHEMA == 'electrode-editor-cache/2' and 'digests' not in context['identity']
     assert context['identity'] == {**design.identity, 'schema': EDITOR_CACHE_SCHEMA, 'code': code,
                                    'parent_digest': parent_layout_digest(parent)}
     assert not {'editor_sha256', 'editor_implementation_sha256'} & set(context['identity'])
@@ -242,10 +243,8 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
     assert set(files) - set(design_files) == {'eeglayoutlab.workers.electrode_editor',
                                               'eeglayoutlab.workflows.electrode_editor'}
     assert set(design_files) - set(files) == {'eeglayoutlab.workers.design_evaluation'}
-    # The rows and the data packages are the design identity's, none of the rows a file of the editor's code.
-    assert context['identity']['digests'] == design.identity['digests']
+    # The data packages are the design identity's; neither has rows (``digests`` left in phase 4, slice 14).
     assert context['identity']['data'] == design.identity['data'] and 'base' in design.identity['data']
-    assert not set(files.values()) & set(context['identity']['digests'])
     assert context['admission'] == design.admission
     assert (context['parent'], context['parent_digest']) == (parent, request['parent_digest'])
     assert context['key'] == request_key(request, context['identity'])

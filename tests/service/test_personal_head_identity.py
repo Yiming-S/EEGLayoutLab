@@ -198,8 +198,9 @@ def test_a_ready_personal_head_is_a_package_of_its_folder_where_an_r_head_is_one
     assert f'head-{PERSONAL}' == 'head-personal-0123456789ab' and mine.identity['data'][f'head-{PERSONAL}'] == content
     assert {name: digest for name, digest in mine.identity['data'].items() if name != f'head-{PERSONAL}'} == \
         {name: digest for name, digest in r_head.identity['data'].items() if name != 'head-ixi002'}
-    # No row is left of the design identity: its configurations are resources in its code (slice 13, step 3).
-    assert mine.identity['digests'] == r_head.identity['digests'] == {}
+    # No row is left of the design identity: its configurations are resources in its code (slice 13, step 3), and
+    # ``digests`` left (slice 14).
+    assert 'digests' not in mine.identity and 'digests' not in r_head.identity
     text = jsjson.stringify(mine.identity)
     assert 'workspace:' not in text and str(tmp_path) not in text and os.path.realpath(tmp_path) not in text
     assert mine.key != r_head.key
@@ -233,7 +234,7 @@ def test_a_ready_personal_head_is_a_package_of_its_folder_where_an_r_head_is_one
     assert {module: r_head.identity['code'][module] for module in design_files if module in personal_files} == \
         {module: mine.identity['code'][module] for module in personal_files if module in design_files}
     assert list(mine.identity) == list(r_head.identity)
-    assert list(mine.identity)[:4] == ['schema', 'code', 'data', 'digests']
+    assert list(mine.identity)[:4] == ['schema', 'code', 'data', 'threads']
     # The same request with a robustness option has the same rows and code: the protocol's module is in the closure.
     robust = design_context(config.repository_root, config.native_python, inputs,
                             {**REQUEST, 'head_id': PERSONAL, 'robustness': 'standard/1'}, personal=directory)

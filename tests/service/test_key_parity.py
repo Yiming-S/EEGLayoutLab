@@ -535,13 +535,14 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
 
     The code is one member, ``code``, by module name over the import closure of the worker that computes: the
     radius worker's for a search, the design worker's for a coordinate evaluation, the same for every request.
-    What Node held among its code that is no code is data: the search configuration and the two pointers are the
-    radius identity's ``inputs``, the atlas of a data prior joins them (the design identity's rows for an
-    evaluation), and a robustness protocol adds nothing. Node's code rows are its lists': files, some only for a
+    What Node held among its code that is no code is data or a resource: the two pointers are files of the base
+    package that ``data`` names, the atlas of a data prior is a resource in ``code``, the search configuration, which
+    nothing reads, is in no key, and a robustness protocol adds nothing. Node's code rows are its lists': files, some only for a
     request with a protocol or a prior; each is a module of the closure with the same digest, but the script no
     worker imports, and the closure holds more (the six core modules of batch 3 among it). The interpreter
-    fingerprint is in ``runtime`` on every platform (Node's: none on macOS). Every other member is the same under
-    both rules. The editor's parent digest and code are test_editor.py's, reception's code test_source.py's."""
+    fingerprint is in ``runtime`` on every platform (Node's: none on macOS). The version is the member ``schema``
+    with 1.0's value, and no member is left empty (``identities-at-1.0``; Node's: ``version`` for the radius search,
+    ``digests`` for the design). Every other member is the same under both rules. The editor's parent digest and code are test_editor.py's, reception's code test_source.py's."""
     require('pydantic')
     from eeglayoutlab.jobs.fingerprint import runtime_identity
     from eeglayoutlab.adapters.source_roi import ATLAS_PATH as ATLAS_FILE
@@ -551,7 +552,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     assert list(NODE_DEPARTURES) == ['runtime-on-macos', 'radius-code-closure', 'design-worker-code',
                                      'editor-parent-digest', 'workers-as-modules', 'code-as-closure',
                                      'data-as-packages', 'runtime-by-distribution',
-                                     'records-in-the-data-directory']
+                                     'records-in-the-data-directory', 'identities-at-1.0']
     root = radius_root(tmp_path / 'r')
     (Path(root) / 'src/compact_eeg/unlisted.py').write_text('unlisted', encoding='utf-8')
     radius_files = worker_files.closure_paths('run_local_radius_compute')
@@ -597,7 +598,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     # --- The radius identity. Python's: the closure and the resources its modules declare as ``code``, the
     # packages as ``data``, and no ``inputs`` (the search configuration, which nothing reads, left: slice 13, step 3).
     identity, node_identity = python['radius'][0], node['radius'][0]
-    assert list(identity) == ['version', 'code', 'data', 'threads', 'runtime']
+    assert list(identity) == ['schema', 'code', 'data', 'threads', 'runtime']
     assert list(identity['data']) == ['base']  # the two pointers of Node's list are files of it
     assert [member for member in node_identity if member != 'runtime'] == ['version', 'code', 'threads']
     radius_resources = worker_files.resource_paths('run_local_radius_compute')
@@ -644,16 +645,16 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     for path in NODE_DATA_PRIOR_FILES[:2]:
         assert path not in node_code and node_prior['code'][path] == identity['code'][_module_of(path)]
 
-    # --- The design identity. Python's rows are Node's without its code rows, without the files of a data
-    # package, which ``data`` names, and without the configuration, a resource in ``code`` with Node's digest
-    # (slice 13, step 3): none is left.
+    # --- The design identity. Python's has no rows: Node's are its code rows, the files of a data package, which
+    # ``data`` names, and the configuration, a resource in ``code`` with Node's digest (slice 13, step 3); with none
+    # left, ``digests`` left the identity (slice 14).
     design, node_design = python['design'].identity, node['design'].identity
-    assert list(design) == ['schema', 'code', 'data', 'digests', 'threads', 'runtime']  # no ``python``: slice 10
+    assert list(design) == ['schema', 'code', 'data', 'threads', 'runtime']  # no ``python``: slice 10
     assert [member for member in node_design if member != 'runtime'] == ['schema', 'digests', 'python', 'threads']
-    rows, node_rows = list(design['digests']), list(node_design['digests'])
+    node_rows = list(node_design['digests'])
     code_rows = [*NODE_DESIGN_WORKFLOW, *NODE_DESIGN_CODE_FILES]
     config = 'configs/ernie_fem_point_pilot.json'
-    assert rows == [] and list(design['data']) == ['base']
+    assert list(design['data']) == ['base']
     assert design['code'][f'eeglayoutlab/resources/{config}'] == node_design['digests'][config]
     # Node's rows that are neither code nor the configuration are the twelve files of the base package, each
     # under its path (the root is built under the service's rules and read under both, so it has them in ``data/external``).
@@ -674,8 +675,7 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
         if row != orphan:
             assert design['code'][_module_of(row)] == node_design['digests'][row], row
     assert node_design['digests'][orphan] == digest('no worker imports this')
-    assert digest('no worker imports this') not in {*design['code'].values(), *design['digests'].values(),
-                                                    *identity['code'].values()}
+    assert digest('no worker imports this') not in {*design['code'].values(), *identity['code'].values()}
     # The closure holds more than Node's list: the core modules of batch 3 and everything else the worker imports,
     # the modules of a protocol and of a prior among it. Of batch 3's six, ``compact_eeg`` and ``protocol`` left it
     # in slice 7 (the package whose ``__init__.py`` imported ``protocol`` is gone), and ``eeglayoutlab`` is in it.
@@ -708,14 +708,16 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
     for kind in ('radius', 'prior'):
         assert python[kind][1] != node[kind][1] and python[kind][1] == request_key(
             {**k8, **({'data_prior': PRIOR} if kind == 'prior' else {})}, python[kind][0])
-        assert {member: python[kind][0][member] for member in ('version', 'threads')} == \
-            {member: node[kind][0][member] for member in ('version', 'threads')}
+        assert (python[kind][0]['schema'], node[kind][0]['version']) == ('local-radius-queue/2', 'local-radius-queue/1')
+        assert python[kind][0]['threads'] == node[kind][0]['threads']
     for kind in ('design', 'design-robust', 'design-prior'):
         assert python[kind].key != node[kind].key, kind
     assert python['design'].key == request_key(DESIGN_REQUEST, design)
-    rest = {key: value for key, value in design.items() if key not in ('code', 'data', 'digests', 'runtime')}
-    assert rest == {key: value for key, value in node_design.items() if key not in ('digests', 'python', 'runtime')}
-    assert list(rest) == ['schema', 'threads'] and node_design['python'] == 'python3'
+    rest = {key: value for key, value in design.items() if key not in ('schema', 'code', 'data', 'runtime')}
+    assert rest == {key: value for key, value in node_design.items()
+                    if key not in ('schema', 'digests', 'python', 'runtime')}
+    assert list(rest) == ['threads'] and node_design['python'] == 'python3'
+    assert (design['schema'], node_design['schema']) == ('design-evaluation-cache/2', 'design-evaluation-cache/1')
 
 
 def test_the_node_comparison_lists_name_existing_tests():

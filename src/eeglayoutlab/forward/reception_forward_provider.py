@@ -45,7 +45,9 @@ from ..adapters import code_identity
 from ..adapters.artifacts import sha256_file
 from .forward_pilot import deterministic_npz_bytes
 
-PROVIDER_VERSION = "reception-exact-forward/2"
+# /3 since phase 4, slice 14: the key of a native field no longer has ``python``, ``numpy`` and ``scipy`` beside its
+# ``native_runtime``, which names them by version and build.
+PROVIDER_VERSION = "reception-exact-forward/3"
 MIN_CANDIDATE_ELECTRODES = 8  # a record of 8 to 64 points (plan 0005 slice 8)
 PROJECTION_TOLERANCE_MM = 1e-7
 FEM_CONFIG = "configs/ernie_fem_point_pilot.json"  # the frozen head's configuration, a resource of the package
@@ -413,8 +415,7 @@ def _native_identity(root, bundle, xyz):
         "source_inputs_sha256": bundle["provenance"]["source_inputs_sha256"],
         "source_manifest_sha256": bundle["provenance"]["source_manifest_sha256"],
         "head_hashes": bundle["provenance"]["head_hashes"],
-        "code_sha256": _code_identities(root), "python": sys.version,
-        "numpy": np.__version__, "scipy": scipy.__version__, "thread_limit": 1,
+        "code_sha256": _code_identities(root), "thread_limit": 1,
         "current_head": _current_head_identity(root, bundle),
         "current_admission": _current_admission_identity(root, bundle),
         "native_runtime": _runtime_member(),

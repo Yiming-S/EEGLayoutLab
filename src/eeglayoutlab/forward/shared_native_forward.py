@@ -18,7 +18,7 @@ from ..adapters import data_files
 from ..adapters.artifacts import sha256_file
 from .forward_pilot import deterministic_npz_bytes
 
-SCHEMA = "shared-native-forward/1"
+SCHEMA = "shared-native-forward/2"  # /2 with the provider's identity of phase 4, slice 14
 # Under the native fields' cache (``data_files.cache_directory(root, "reception-forward")``): a root's
 # ``results/v2/reception_forward`` for a worker started by hand, the caches' directory the service gives otherwise.
 SHARED = "shared_fields"

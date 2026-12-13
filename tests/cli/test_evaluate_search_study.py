@@ -304,8 +304,9 @@ def test_a_search_names_its_code_by_module_under_the_services_own_rules(
     files = worker_files.closure_paths('run_local_radius_compute')
     resources = worker_files.resource_paths('run_local_radius_compute')
     # No ``inputs``: the search configuration left, and the atlas of a data prior is in ``code`` (phase 4, slice 13,
-    # step 3).
-    assert list(identity)[:4] == ['version', 'code', 'data', 'threads'] and list(identity['data']) == ['base']
+    # step 3). The version in ``schema``, 1.0's (slice 14).
+    assert list(identity)[:4] == ['schema', 'code', 'data', 'threads'] and list(identity['data']) == ['base']
+    assert identity['schema'] == 'local-radius-queue/2'
     assert list(identity['code']) == [*files, *resources] and len(files) > 30
     assert identity['code'] == {name: digest(path) for name, path in {**files, **resources}.items()}
     assert identity['code'][f'eeglayoutlab/resources/{ATLAS_FILE}'] == digest(ATLAS_FILE)

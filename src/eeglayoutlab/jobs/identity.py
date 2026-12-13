@@ -1,11 +1,18 @@
 """The design-evaluation identity and request key: Node's ``runtime/scientific-context.mjs``, statement by statement.
 
 ``request_key(request, identity)`` is ``sha256(JSON.stringify({request, identity}))``. ``design_context`` returns
-the identity, the surface-admission pointer and that key for a request, with the bytes Node's
-``DesignEvaluationService.context`` gives on the same root with the same interpreter string. The identity is a
-plain dict built in Node's member order, so ``jsjson.stringify`` writes Node's text.
+the identity, the surface-admission pointer and that key for a request; under the frozen Node host's rules
+(``tests/service/key_parity_support.frozen_node_rules``) with the bytes Node's ``DesignEvaluationService.context``
+gives on the same root with the same interpreter string. The identity is a plain dict built in Node's member order,
+so ``jsjson.stringify`` writes Node's text.
 
-Rules that keep the keys equal (design 0001 phase 2 plan, section 4):
+The identity under the service's own rules (phase 4, slice 14): ``{schema: 'design-evaluation-cache/2', code, data,
+threads: 1, runtime}``. The rows that are not package data, which Node's ``digests`` held, are none under these
+rules, and the member left with its version; the Node host's rules keep ``design-evaluation-cache/1`` and
+``digests`` (``DataRules.digests_member``), and the interpreter string as ``python``.
+
+Rules that kept the keys equal to Node's (design 0001 phase 2 plan, section 4), which the reading of the pointers
+and the checks still follow:
 
 - raw pointer strings (``p.path``, ``config.mesh_path``, ``manifest.source_inputs`` ...) are digest keys
   verbatim; the paths Node builds use ``nodepath`` (B7);
@@ -34,24 +41,25 @@ a radius search on another head (``jobs.head_search.head_search_identity``) shar
 The code (phase 4 plan, slice 5; design 0003, section 1). An identity names its code in one member, ``code``:
 ``{module name: sha256}`` over the import closure of the worker that computes, read from the manifest of the
 workers in the code tree C (``eeglayoutlab/workers/closures.json``, ``eeglayoutlab.workers.closure``; C is the
-root's ``src`` when the root holds the package) and hashed from the files there that the worker imports. The data
-rows keep their paths and their order; no code file is among them, and no list of code files is kept by hand.
-The resources the closure's modules declare they read (``RESOURCES``: the FEM configuration, the conductivity
-scenarios, the region atlas and its definition, the channel mapping) follow them in ``code`` as
-``eeglayoutlab/resources/<name>`` (slice 13, step 3), in every key of that worker whether a request uses them or
-not; they are no longer rows of ``digests``, ``inputs`` or ``region_files``. ``CODE_RULES`` says where code enters; the Node host named code
-files among its rows instead, and the comparisons with its recorded answers put its rules there
+root's ``src`` when the root holds the package) and hashed from the files there that the worker imports. No list
+of code files is kept by hand. The resources the closure's modules declare they read (``RESOURCES``: the FEM
+configuration, the conductivity scenarios, the region atlas and its definition, the channel mapping) follow them in
+``code`` as ``eeglayoutlab/resources/<name>`` (slice 13, step 3), in every key of that worker whether a request uses
+them or not; they were rows of ``digests``, ``inputs`` or ``region_files`` before, members that slice 14 removed.
+``CODE_RULES`` says where code enters; the Node host named code files among its rows instead, and the comparisons
+with its recorded answers put its rules there
 (``tests/service/key_parity_support.frozen_node_rules``). ``runtime`` (``fingerprint.runtime_identity``) enters on
-macOS too, which Node's did not. Identity schemas and version strings keep their names until they all change
-together (the plan's rule 5).
+macOS too, which Node's did not. Every identity schema and version string changed together in slice 14 (the plan's
+rule 5): ``DESIGN_CACHE_SCHEMA`` here, and those of the editor, the radius search and signal simulation.
 
 The data (phase 4 plan, slice 9; design 0003, section 2). An identity names its data in one member, ``data``:
 ``{package name: content_sha256}``, sorted by name, over the data packages its rows are files of
 (``jobs.data_packages``: ``base``, the nominal scalp-node table when the root has one, the table of a request's
 conductivity scenario, the head a request names; a personal head is ``head-personal-<id>``, read from its folder).
-A row that is a file of a package leaves ``digests``, which kept what was not package data: the configurations and
-the atlas of a data prior, until they entered ``code`` (slice 13, step 3). The pointers are read as before and every check of a pointer
-against the file it names is made as before, with the digest the package gives for that file; a pointer that names
+A row that is a file of a package left ``digests``, which kept what was not package data: the configurations and
+the atlas of a data prior, until they entered ``code`` (slice 13, step 3); with nothing left in it, ``digests`` left
+the identity in slice 14. The pointers are read as before and every check of a pointer against the file it names
+is made as before, with the digest the package gives for that file; a pointer that names
 a file its package does not hold is refused (``data_packages.OUTSIDE``), since the key would not name those bytes.
 (In a root that can only happen for ``base``, whose files are a list: a table or a head there is whatever its
 pointer names. In the store every package is a list.)
@@ -75,7 +83,7 @@ from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_
 __all__ = [
     'FEM_CONFIG', 'MANIFEST_ERROR', 'CodeRules', 'CODE_RULES', 'closure_files',
     'Rows', 'DataRules', 'DATA_RULES', 'RuntimeRules', 'RUNTIME_RULES',
-    'code_digests', 'RadiusInputs', 'fixed_radius_inputs', 'radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
+    'code_digests', 'RadiusInputs', 'fixed_radius_inputs', 'DESIGN_CACHE_SCHEMA', 'CLOSURE_ROOTS',
     'IdentityError', 'JSTypeError', 'DesignContext',
     'js_truthy', 'to_number', 'request_key', '_environment_rows', 'design_context', 'head_rows', 'head_table_row',
     'interpreter_rows',
@@ -132,31 +140,20 @@ def code_digests(root: str, *workers: str, inputs: Any = None) -> dict[str, str]
     return {module: hashlib.sha256(read_file(where(path))).hexdigest() for module, path in files.items()}
 
 
-def _raw_digests(root: str, paths: Any) -> dict[str, str]:
-    """Raw digests, links followed, of the files at ``paths`` where the service reads them (a resource in the
-    package's resources, phase 4 slice 13; ``data_packages.path``)."""
-    import hashlib
-
-    from . import data_packages  # here: data_packages imports this module
-    from .records import read_file  # here: the records module is imported after this one
-
-    return {path: hashlib.sha256(read_file(data_packages.path(root, path))).hexdigest() for path in paths}
-
-
 class RadiusInputs(dict):
-    """What every radius identity of a root has, whatever the request: the digests of its fixed input files, and
-    as ``data`` the data packages every search reads (``{'base': content_sha256}``; ``None`` under a rule that
-    names none)."""
+    """What every radius identity of a root has, whatever the request, beside its code: as ``data`` the data
+    packages every search reads (``{'base': content_sha256}``; ``None`` under a rule that names none). The dict
+    itself is empty: it held the digests of the fixed input files of the member ``inputs``, which phase 4, slice 13,
+    step 3 emptied and slice 14 removed."""
 
     data: Optional[dict[str, str]] = None
 
 
 def fixed_radius_inputs(root: str) -> RadiusInputs:
-    """What every radius identity of the root has whatever the request: no file among its ``inputs`` (the search
-    configuration that sat there, which nothing reads, left in phase 4, slice 13, step 3; the resources a search
-    reads are in its ``code``), and the data packages every search reads as ``.data`` (``DataRules.radius``: the
-    base package, whose files the bank and admission pointers are and name). They are the same for every request,
-    so a listing reads them once for all its records, as it reads the code."""
+    """What every radius identity of the root has whatever the request: the data packages every search reads as
+    ``.data`` (``DataRules.radius``: the base package, whose files the bank and admission pointers are and name); the
+    resources a search reads are in its ``code``. They are the same for every request, so a listing reads them once
+    for all its records, as it reads the code."""
     fixed = RadiusInputs()
     fixed.data = DATA_RULES.radius(root)
     return fixed
@@ -171,18 +168,6 @@ def radius_data(fixed: Any, *more: Optional[dict[str, str]]) -> Optional[dict[st
         return None
     merged = {name: digest for data in named for name, digest in data.items()}
     return {name: merged[name] for name in sorted(merged)}
-
-
-def radius_inputs(root: str, request: Any, fixed: Optional[dict[str, str]] = None) -> dict[str, str]:
-    """The ``inputs`` member of a radius identity: ``fixed`` (``fixed_radius_inputs(root)``, read here when the
-    caller has not) and, for a request with a data prior, the rows ``CODE_RULES.data_prior`` names: none under the
-    service's rules, where the atlas the prior weighs regions by is in ``code`` (the search's worker declares it),
-    the Node host's list under its rules. A caller that was given its code identity, not the root's, gives no fixed
-    files: the identity it was given stands for them."""
-    inputs = dict(fixed_radius_inputs(root) if fixed is None else fixed)
-    if js_truthy(_member(request, 'data_prior')):
-        inputs.update(_raw_digests(root, CODE_RULES.data_prior))
-    return inputs
 
 
 class CodeRules:
@@ -270,10 +255,14 @@ class Rows:
 
 class DataRules:
     """How data enters an identity under the service's own rules: the packages its rows are files of, in the member
-    ``data``, and among the rows only what is not package data.
+    ``data``. The rows that are not package data are none under these rules, and since phase 4, slice 14 no identity
+    has a member for them (``digests_member``): the design and reception v1 identities and the ``head`` and
+    ``shared_heads`` of a head or joint search lost their ``digests``.
 
-    ``frozen_node_rules`` replaces this object with the host's rule (every row hashed as a file, no ``data``
-    member), for the comparisons with its recorded answers."""
+    ``frozen_node_rules`` replaces this object with the host's rule (every row hashed as a file and kept in
+    ``digests``, no ``data`` member), for the comparisons with its recorded answers."""
+
+    digests_member = False  # whether an identity keeps its rows that are not package data as the member ``digests``
 
     def digests(self, root: str, inputs: Any, rows: Rows) -> tuple[dict[str, str], Optional[dict[str, str]], dict]:
         """``(digests, data, found)`` of ``rows``: the digests of the rows that are not package data, as ``inputs``
@@ -334,7 +323,8 @@ class DataRules:
 
 DATA_RULES = DataRules()
 
-DESIGN_CACHE_SCHEMA = 'design-evaluation-cache/1'
+# Read when an identity is formed: the comparisons with the Node host put its version back (``frozen_node_rules``).
+DESIGN_CACHE_SCHEMA = 'design-evaluation-cache/2'
 _BANK_POINTER = 'results/v2/current_multiregion_bank.json'
 _ADMISSION_POINTER = 'results/v2/current_surface_admissibility.json'
 _TABLE_POINTER = 'results/v2/current_scalp_node_table.json'
@@ -650,8 +640,9 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
 
     ``root`` is the configured root string (``RuntimeConfig.repository_root``), ``python`` the native
     interpreter string (``RuntimeConfig.native_python``) and ``inputs`` an ``InputIntegrity`` of that root.
-    Preserves Node's file order in a checkout, so the serialized identity and key are Node's; in the installed
-    form (U17), adds ``_environment_rows`` when ``python`` is the environment's own interpreter. ``personal`` is the
+    The identity is the module docstring's. Under the Node host's rules (``frozen_node_rules``) it preserves Node's
+    file order in a checkout, so the serialized identity and key are Node's, and in the installed form (U17) adds
+    ``_environment_rows`` when ``python`` is the environment's own interpreter. ``personal`` is the
     workspace's ``PersonalHeadDirectory`` (plan 0005 slice 14; ``inputs`` then resolves its ``workspace:`` rows).
     """
     from ..data import catalog  # the names of the packages (the standard library only)
@@ -755,7 +746,8 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
         identity['code'] = code
     if data is not None:
         identity['data'] = data
-    identity['digests'] = digests
+    if data_rules.digests_member:
+        identity['digests'] = digests
     if runtime_rules.python_member:
         identity['python'] = python
     identity['threads'] = 1

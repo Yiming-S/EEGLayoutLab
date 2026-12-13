@@ -10,9 +10,10 @@ Like tests/schema_parity_support.py: without Node, or without Pydantic (the serv
 suite runs unchanged), the parity tests are skipped; with ``EEG_REQUIRE_SCHEMA_PARITY=1`` (set in CI) a missing
 dependency is an error instead.
 
-Optimization batch 3 departs from the frozen Node host's identities in four rules, and phase 4 in where a worker is
-and in how an identity names its code (``NODE_DEPARTURES``, six rules). The service keeps none of the host's file
-lists: they are the ``NODE_*`` constants here.
+Optimization batch 3 departs from the frozen Node host's identities in four rules, and phase 4 in where a worker is,
+how an identity names its code, data and runtime, where records are, and in the versions and members of the
+identities of 1.0 (``NODE_DEPARTURES``, ten rules). The service keeps none of the host's file lists, versions or
+shapes: they are the ``NODE_*`` constants and functions here.
 ``frozen_node_rules`` (the ``node_identity_rules`` fixture of tests/conftest.py, the ``under_node_rules`` decorator)
 puts Node's rules back in this process, so every comparison with Node still checks everything else byte for byte;
 Python's own rules are pinned by Python-only tests.
@@ -620,7 +621,18 @@ NODE_DEPARTURES = {
                                      '{kind, key, sha256}: provenance.design_result, and provenance.record of a '
                                      'library row of a radius search. Node keeps them in R/results/v2/<kind>_jobs and '
                                      'names them by root-relative path (design_result.path, provenance.file)',
+    'identities-at-1.0': 'every identity names its kind and version in the member schema, with versions of 1.0 '
+                         '(design-evaluation-cache/2, electrode-editor-cache/2, local-radius-queue/2, '
+                         'source-reception-v1-cache/2, source-reception-v2-cache/2; phase 4, slice 14), and has no '
+                         'member that the rules above emptied: no digests (design, editor, reception v1, a head '
+                         'search\'s head), no numerical_runtime_sha256 and no inspector\'s closure in reception v2\'s '
+                         'code. Node\'s identities keep NODE_IDENTITY_VERSIONS, version for the radius search and '
+                         'reception, digests, and the runtime inspector\'s digest',
 }
+# The versions of Node's identities, which ``frozen_node_rules`` puts back (the service's are those of 1.0).
+NODE_IDENTITY_VERSIONS = {'design': 'design-evaluation-cache/1', 'editor': 'electrode-editor-cache/1',
+                          'radius': 'local-radius-queue/1', 'reception_v1': 'source-reception-cache/1',
+                          'reception_v2': 'source-reception-cache/2'}
 # Where the Node host has each worker, and its lists that name them (``NODE_WORKERS`` values are root-relative).
 NODE_WORKERS = {name: f'scripts/{name}.py' for name in (
     'design_evaluation', 'electrode_editor', 'run_local_radius_compute', 'run_source_reception',
@@ -744,8 +756,10 @@ class NodeCodeRules(identity_module.CodeRules):
 
 
 class NodeDataRules(identity_module.DataRules):
-    """How the Node host's identities hold data: every row a file of the root, hashed among the rows, and no
-    ``data`` member (``jobs.identity.DataRules`` is the service's own rule)."""
+    """How the Node host's identities hold data: every row a file of the root, hashed among the rows, which are the
+    member ``digests``, and no ``data`` member (``jobs.identity.DataRules`` is the service's own rule)."""
+
+    digests_member = True
 
     def digests(self, root: str, inputs: Any, rows: Any) -> tuple:
         digests = inputs.digest_all([identity_module._path(key) for key in rows.keys()])
@@ -921,11 +935,37 @@ def node_radius_identity(root: str, request: Any, code: dict, runtime: Any, fixe
 
     prior = ({path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in NODE_DATA_PRIOR_FILES}
              if js_truthy(_member(request, 'data_prior')) else {})
-    identity: dict[str, Any] = {'version': radius.RADIUS_IDENTITY_VERSION, 'code': {**code, **prior},
+    identity: dict[str, Any] = {'version': NODE_IDENTITY_VERSIONS['radius'], 'code': {**code, **prior},
                                 'threads': radius.RADIUS_THREADS}
     if js_truthy(runtime):
         identity['runtime'] = runtime
     return identity
+
+
+def node_v1_identity(record: Any, code: Any, data: Any, digests: Any) -> dict:
+    """Node's v1 reception identity (``source-reception-server.mjs``): ``{version, record_id, layout, digests,
+    threads: 2}``, with the members ``code`` and ``data`` only where a rule in force names them (Node's: none)."""
+    from eeglayoutlab.jobs.design import _defined
+    from eeglayoutlab.jobs.identity import _member
+
+    return _defined(('version', NODE_IDENTITY_VERSIONS['reception_v1']), ('record_id', _member(record, 'id')),
+                    ('layout', _member(record, 'layout')), *([('code', code)] if code is not None else []),
+                    *([('data', data)] if data is not None else []), ('digests', digests), ('threads', 2))
+
+
+def node_v2_identity(forward: Any, code: Any, rows: Any, record: Any, scope: str, runtime: Any) -> dict:
+    """Node's v2 reception identity (``reception-v2-support.mjs``): ``{version, forward, code, layout,
+    record_provenance, layout_scope, numerical_runtime_sha256, threads: 1}``, its ``code`` the digests of the files
+    of its lists (``rows``), or the closure where a rule in force names one, beside the rows as ``region_files``, and
+    ``numerical_runtime_sha256`` the runtime inspector's digest (``runtime``)."""
+    from eeglayoutlab.jobs.design import _defined, _get
+    from eeglayoutlab.jobs.identity import _member
+
+    return _defined(
+        ('version', NODE_IDENTITY_VERSIONS['reception_v2']), ('forward', forward),
+        *([('code', rows)] if code is None else [('code', code), *([('region_files', rows)] if rows else [])]),
+        ('layout', _member(record, 'layout')), ('record_provenance', _member(record, 'provenance')),
+        ('layout_scope', scope), ('numerical_runtime_sha256', _get(runtime, 'sha256')), ('threads', 1))
 
 
 @contextlib.contextmanager
@@ -936,7 +976,8 @@ def frozen_node_rules():
     ``jobs.identity.CODE_RULES``, which becomes ``NodeCodeRules``: the host's files among the rows and no ``code``
     member; ``jobs.records.LAYOUT`` and ``adapters.resources.LAYOUT``, the host's places of records and of the
     configurations and model inputs; ``jobs.editor.parent_layout_digest``; the workers' files, which ``jobs.launch`` then starts as the
-    scripts they name, and a bundle's entry points). These are read when an
+    scripts they name, and a bundle's entry points; the versions of the identities, ``NODE_IDENTITY_VERSIONS``, and
+    Node's shape of the reception identities, ``node_v1_identity`` and ``node_v2_identity``). These are read when an
     identity is formed or a worker is started, so a context, library record or key computed inside is Node's and a
     worker started inside is ``R/scripts/<name>.py``; values computed before are not changed."""
     from eeglayoutlab.adapters import resources
@@ -956,6 +997,14 @@ def frozen_node_rules():
                (records, 'LAYOUT', NodeRecordLayout()),
                (resources, 'LAYOUT', NodeResourceLayout()),
                (editor, 'parent_layout_digest', jsjson.sha256_hex),
+               # The versions of Node's identities, and its shape of the reception identities.
+               (identity, 'DESIGN_CACHE_SCHEMA', NODE_IDENTITY_VERSIONS['design']),
+               (editor, 'EDITOR_CACHE_SCHEMA', NODE_IDENTITY_VERSIONS['editor']),
+               (radius, 'RADIUS_IDENTITY_VERSION', NODE_IDENTITY_VERSIONS['radius']),
+               (reception, 'V1_CACHE_SCHEMA', NODE_IDENTITY_VERSIONS['reception_v1']),
+               (reception, 'V2_CACHE_SCHEMA', NODE_IDENTITY_VERSIONS['reception_v2']),
+               (reception, 'v1_identity', node_v1_identity),
+               (reception, 'v2_identity', node_v2_identity),
                # Workers as the Node host's scripts.
                (design, 'WORKER_SCRIPT', NODE_WORKERS['design_evaluation']),
                (design.DesignJobs, 'script_name', NODE_WORKERS['design_evaluation']),

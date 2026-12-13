@@ -7,8 +7,8 @@
 - ``code_identity`` replaces ``codeIdentity`` (99-109): ``{module name: sha256}`` over the radius worker's import
   closure, as the root's manifest records it (phase 4, slice 5; ``identity.code_digests``), read at
   ``nodepath.join(root, path)`` without a containment check, links followed (plan B8: unlike the design inputs).
-  The search configuration and the bank and surface-mask pointers, which Node hashed among the code, are the
-  ``inputs`` member of ``radius_identity``.
+  The bank and surface-mask pointers, which Node hashed among the code, are files of the base package that the
+  ``data`` member of ``radius_identity`` names; the search configuration, which nothing reads, is in no key.
 - ``RadiusCache`` is the read side of ``LocalComputeQueue``: ``identity_for`` (148-155, the key format of every
   radius record), ``read_cache`` (157-170) and the input check of a cache hit (``InputIntegrity.verify``); since plan
   0005 slice 9 also ``capacity``, the root's capacity table (``jobs.radius_capacity.CapacityTable``), whose check
@@ -98,7 +98,9 @@ __all__ = ['MASK_CODES', 'RADIUS_IDENTITY_VERSION', 'RADIUS_THREADS', 'RadiusRes
            'SEARCH_IDLE_SECONDS', 'SERVE_WATCH_SECONDS', 'HEAD_WORKER_SCRIPT', 'DEADLINE_MESSAGE', 'deadline_flagged',
            'worker_input', 'job_timeout']
 
-RADIUS_IDENTITY_VERSION = 'local-radius-queue/1'
+# The version of every radius identity, a head or joint search's too (``jobs.head_search`` reads it here), in its
+# member ``schema`` (phase 4, slice 14; the Node host's identity names ``local-radius-queue/1`` its ``version``).
+RADIUS_IDENTITY_VERSION = 'local-radius-queue/2'
 RADIUS_THREADS = 2
 MIN_ADAPTIVE_REGION_ELECTRODES = 4
 _SCORES = ('field_relative', 'sensitivity_tail', 'localization_relative')
@@ -217,12 +219,11 @@ def code_identity(root: str) -> dict[str, str]:
 def check_provenance(identity: dict, provenance: Any) -> None:
     """What a worker says it ran and read against the identity its key was formed from: every entry of
     ``provenance.code_sha256`` must be an entry of ``identity['code']`` with that digest (a module, or a resource
-    its modules declare), and every entry of ``provenance.input_sha256`` (the atlas of a data prior, named as
-    ``code`` names it since phase 4, slice 13, step 3) an entry of ``identity['code']`` or ``identity['inputs']``
-    with that digest. Raises ``RadiusResultError('任务排队后科学代码已变化')``: a file changed between the key and
-    the computation."""
-    for member, known in (('code_sha256', identity['code']),
-                          ('input_sha256', {**identity.get('inputs', {}), **identity['code']})):
+    its modules declare), and so must every entry of ``provenance.input_sha256`` (the atlas of a data prior, named as
+    ``code`` names it since phase 4, slice 13, step 3; the identity's ``inputs``, which also held such entries, left
+    in slice 14). Raises ``RadiusResultError('任务排队后科学代码已变化')``: a file changed between the key and the
+    computation."""
+    for member, known in (('code_sha256', identity['code']), ('input_sha256', identity['code'])):
         said = UNDEFINED if provenance is None or provenance is UNDEFINED else _member(provenance, member)
         for path, digest in _entries({} if said is None or said is UNDEFINED else said):
             if not _same(known.get(path, UNDEFINED), digest):
@@ -231,18 +232,17 @@ def check_provenance(identity: dict, provenance: Any) -> None:
 
 def radius_identity(root: str, request: Any, code: dict, runtime: Any,
                     fixed: Optional[dict[str, str]] = None) -> dict:
-    """The identity of a radius search: ``{version, code, data?, inputs?, threads, runtime?}``. ``code`` is the
-    worker's closure with the resources its modules declare, the atlas of a data prior among them
+    """The identity of a radius search: ``{schema: RADIUS_IDENTITY_VERSION, code, data?, threads, runtime?}``.
+    ``code`` is the worker's closure with the resources its modules declare, the atlas of a data prior among them
     (``code_identity``); ``data`` the packages it reads (``fixed``: ``identity.fixed_radius_inputs``, read here when
-    the caller has not); ``inputs`` the rows ``identity.radius_inputs`` gives, none under the service's rules since
-    phase 4, slice 13, step 3, and then left out; ``runtime`` only when it is truthy."""
+    the caller has not); ``runtime`` only when it is truthy. ``request`` enters the key, not the identity. The member
+    ``inputs`` (phase 4, slices 5 to 13: the search configuration, the pointers, a data prior's atlas), empty since
+    slice 13, step 3, left in slice 14; the Node host's identity is ``key_parity_support.node_radius_identity``."""
     if fixed is None:
         fixed = identity_rules.fixed_radius_inputs(root)
-    inputs = identity_rules.radius_inputs(root, request, fixed)
     data = identity_rules.radius_data(fixed)
-    identity: dict[str, Any] = {'version': RADIUS_IDENTITY_VERSION, 'code': code,
-                                **({'data': data} if data is not None else {}),
-                                **({'inputs': inputs} if inputs else {}), 'threads': RADIUS_THREADS}
+    identity: dict[str, Any] = {'schema': RADIUS_IDENTITY_VERSION, 'code': code,
+                                **({'data': data} if data is not None else {}), 'threads': RADIUS_THREADS}
     if js_truthy(runtime):
         identity['runtime'] = runtime
     return identity
@@ -257,8 +257,10 @@ class RadiusCache:
 
     Plan 0005 slice 15: ``native_python`` (``RuntimeConfig.native_python``) runs and identifies a search on another
     head, and ``personal_heads`` (the workspace's ``PersonalHeadDirectory``) resolves a personal one; ``head_inputs``
-    digests their rows (``environment:`` and ``workspace:`` rows too). A head search's runtime is the native
-    interpreter's (``get_head_runtime``; off, as the radius one, under a ``get_identity`` override).
+    hashes the code of their workers and, under the Node host's rules only, rows of files (``environment:`` and
+    ``workspace:`` rows too): the service's own rules name a head as a data package and, since phase 4, slice 14,
+    keep no rows. A head search's runtime is the native interpreter's (``get_head_runtime``; off, as the radius one,
+    under a ``get_identity`` override).
     """
 
     def __init__(self, root: str, python: str, *, get_identity: Optional[Callable[[], dict]] = None,
@@ -269,8 +271,8 @@ class RadiusCache:
         self.python = python
         self.store = RecordStore(self.root)
         self.get_identity = get_identity or (lambda: code_identity(self.root))
-        # The digests every identity of the root has among its inputs, read once per listing as the code is. A code
-        # identity given from outside stands for the search configuration and the pointers too.
+        # The data packages every identity of the root names (``identity.fixed_radius_inputs``), read once per listing
+        # as the code is. A code identity given from outside stands for them too.
         self.get_inputs: Callable[[], dict] = ((lambda: {}) if get_identity
                                                else (lambda: identity_rules.fixed_radius_inputs(self.root)))
         if get_head_runtime is None:

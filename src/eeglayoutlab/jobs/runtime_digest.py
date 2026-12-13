@@ -1,6 +1,9 @@
 """The numerical runtime digest of signal reception v2: Node's ``runtime/identity-cache.mjs``, statement by statement.
 
-``numerical_runtime_sha256`` comes from the inspector ``eeglayoutlab.workers.inspect_reception_runtime_snapshot``, or the
+The digest was v2's ``numerical_runtime_sha256``, which left the service's identity in phase 4, slice 14 (its
+``forward`` names the runtime); the inspector is a tool since, and the Node host's identity still holds the digest
+(``tests/service/key_parity_support.frozen_node_rules``). It comes from the inspector
+``eeglayoutlab.workers.inspect_reception_runtime_snapshot``, or the
 legacy ``inspect_reception_runtime.py`` when the first does not exist (``ENOENT`` of ``access(R_OK)``; any other
 failure is raised). It runs as a subprocess of the native interpreter (``RuntimeConfig.native_python``, Node's
 ``nativePython``) as Node's ``execFile`` runs it: no ``-I``, working directory R, the environment given (default

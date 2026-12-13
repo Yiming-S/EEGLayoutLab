@@ -5,18 +5,26 @@ the result validators of ``webapp/contracts/source-reception.mjs``, statement by
 One request format in two versions (``schemas.source_reception``): a request without ``mode`` is v1, one with
 ``mode`` is v2. Each has its own identity, worker and record tree:
 
-- v1: ``{version: 'source-reception-cache/1', record_id, layout, digests, threads: 2}``, the digests of the reception
-  workflow, the bank pointer and its bank, candidates and report, and the two v1 scripts. The worker is
-  ``eeglayoutlab.workers.run_source_reception`` under the radius search's interpreter (``RuntimeConfig.python``, Node's
-  ``queue.python``) with two threads and the service's timeout (120 s). Records: ``<data dir>/results/
-  source-reception/<key>/`` (``R/results/v2/source_reception_jobs`` until phase 4, slice 11), ``cache.json`` ``{key, result, result_sha256, finished_at}``.
-- v2: ``{version: 'source-reception-cache/2', forward, code, layout, record_provenance, layout_scope,
-  numerical_runtime_sha256, threads: 1}``: ``forward`` is the design-evaluation identity of ``{}`` (slice 1),
-  ``code`` the digests of the v2 workflow and scripts (with the atlas files for a ``region_definition``), and
-  ``numerical_runtime_sha256`` the inspector's digest (``jobs.runtime_digest``, one memo per service). The worker is
-  ``eeglayoutlab.workers.run_source_reception_v2`` under the native interpreter with one thread and at least 600 s. Records:
-  ``<data dir>/results/source-reception-v2/<key>/``, ``cache.json`` ``{key, identity, result, result_sha256,
-  finished_at}``.
+- v1: ``{schema: 'source-reception-v1-cache/2', record_id, layout, code, data, threads: 2}`` (``v1_identity``):
+  ``code`` the import closure of v1's worker, ``data`` the base package, whose files the bank pointer, its bank,
+  candidates and report are. The worker is ``eeglayoutlab.workers.run_source_reception`` under the radius search's
+  interpreter (``RuntimeConfig.python``, Node's ``queue.python``) with two threads and the service's timeout (120
+  s). Records: ``<data dir>/results/source-reception/<key>/`` (``R/results/v2/source_reception_jobs`` until phase 4,
+  slice 11), ``cache.json`` ``{key, result, result_sha256, finished_at}``.
+- v2: ``{schema: 'source-reception-v2-cache/2', forward, code, layout, record_provenance, layout_scope, threads:
+  1}`` (``v2_identity``): ``forward`` is the design-evaluation identity of ``{}`` (slice 1), whose ``runtime`` names
+  the numerical runtime, and ``code`` the import closure of v2's worker with the resources its modules declare (the
+  atlas and its definition among them). The worker is ``eeglayoutlab.workers.run_source_reception_v2`` under the
+  native interpreter with one thread and at least 600 s. Records: ``<data dir>/results/source-reception-v2/<key>/``,
+  ``cache.json`` ``{key, identity, result, result_sha256, finished_at}``.
+
+Phase 4, slice 14 gave each kind a version of its own (the two shared ``source-reception-cache``, told apart by ``/1``
+and ``/2``) in the member ``schema``, and removed the members slices 9 to 13 emptied: v1's ``digests``, v2's
+``region_files``, and v2's ``numerical_runtime_sha256``, which repeated the ``runtime`` of its ``forward``, with the
+closure of the runtime inspector that the Node host ran for it in v2's ``code``. The inspector stays a tool
+(``jobs.runtime_digest``) in no key of the service. ``frozen_node_rules`` puts the Node host's identities back
+(``version: 'source-reception-cache/1'`` and ``/2``, v1's ``digests``, the inspector's digest in v2's), for the
+comparisons with its recorded answers.
 
 The layout comes from the library record (``Library.get``, or a saved coordinate evaluation for v2), whose bytes
 enter the key (B13). Every batch holds ``request.json`` (``{request, record}``, before the spawn), the worker's
@@ -77,12 +85,14 @@ from .worker import STDERR_LIMIT, WorkerError, _tail, _utf8, start_worker
 __all__ = ['ReceptionJobs', 'ReceptionJob', 'ReceptionError', 'ReceptionResultError', 'validate_source_result',
            'validate_reception_result', 'assert_independent_noise_parent', 'reception_electrode_count', 'V1_SCRIPT', 'V2_SCRIPT', 'TIMEOUT_MS',
            'V2_TIMEOUT_MS', 'MAX_OUTPUT_BYTES', 'RESULT_LIMIT', 'CACHE_LIMIT', 'JOB_LIMIT', 'RUNNING',
-           'V1_CACHE_SCHEMA', 'V2_CACHE_SCHEMA']
+           'V1_CACHE_SCHEMA', 'V2_CACHE_SCHEMA', 'v1_identity', 'v2_identity']
 
 V1_SCRIPT = launch.worker('run_source_reception')
 V2_SCRIPT = launch.worker('run_source_reception_v2')
-V1_CACHE_SCHEMA = 'source-reception-cache/1'
-V2_CACHE_SCHEMA = 'source-reception-cache/2'
+# Read when an identity is formed (``v1_identity``, ``v2_identity``): the comparisons with the Node host put its
+# versions back.
+V1_CACHE_SCHEMA = 'source-reception-v1-cache/2'
+V2_CACHE_SCHEMA = 'source-reception-v2-cache/2'
 TIMEOUT_MS = 120000
 V2_TIMEOUT_MS = 600000
 MAX_OUTPUT_BYTES = 1024 * 1024
@@ -369,6 +379,28 @@ def _valid_xyz(value: Any, count: int = 64) -> bool:
             and len({','.join(_js_string(v) for v in point) for point in value}) == count)
 
 
+# --- The identities -----------------------------------------------------------------------------------------------
+# Read when a context is formed: ``frozen_node_rules`` replaces both with the Node host's identities, which also take
+# the rows of files the host hashed (``digests``, ``rows``) and the runtime inspector's reading (``runtime``).
+
+def v1_identity(record: Any, code: Any, data: Any, digests: Any) -> dict:
+    """The identity of a v1 reception (the module docstring): the record's id and layout, the code of v1's worker
+    (``CodeRules.closure``), the data packages (``DataRules.digests``) and two threads. ``digests`` (the rows that are
+    not package data) are none under the service's rules and no member."""
+    return _defined(('schema', V1_CACHE_SCHEMA), ('record_id', _member(record, 'id')),
+                    ('layout', _member(record, 'layout')), ('code', code), ('data', data), ('threads', 2))
+
+
+def v2_identity(forward: Any, code: Any, rows: Any, record: Any, scope: str, runtime: Any) -> dict:
+    """The identity of a v2 reception (the module docstring): ``forward`` (the design identity of ``{}``), the code of
+    v2's worker, the record's layout and provenance, the layout's scope and one thread. ``rows`` (the digests of the
+    code files of the Node host's lists, none under the service's rules) and ``runtime`` (the inspector's reading,
+    which the service's rules do not take: ``None``) are no members."""
+    return _defined(('schema', V2_CACHE_SCHEMA), ('forward', forward), ('code', code),
+                    ('layout', _member(record, 'layout')), ('record_provenance', _member(record, 'provenance')),
+                    ('layout_scope', scope), ('threads', 1))
+
+
 # --- The service --------------------------------------------------------------------------------------------------
 
 class ReceptionJob:
@@ -430,8 +462,9 @@ class ReceptionJobs:
     ``await catalog()`` (``sourceCatalog``, one run at a time as the route shares it), with ``jobs`` (at most 10,
     never dropping the active one), ``active`` and ``submitting``. ``context`` is Node's ``getContext`` (it replaces
     both contexts), ``native_context`` Node's ``nativeContext`` (v2's ``forward``; default slice 1's design context
-    of ``{}``) and ``runtime`` the digest memo (``RuntimeIdentityCache``; closed by ``aclose`` when the service made
-    it). ``clock`` (``Date.now()``), ``random_uuid`` and ``spawn`` (``jobs.worker``'s hook) replace the time, job
+    of ``{}``) and ``runtime`` the inspector's digest memo (``RuntimeIdentityCache``; closed by ``aclose`` when the
+    service made it), which a v2 context reads under the Node host's rules only (``RuntimeRules.inspector``).
+    ``clock`` (``Date.now()``), ``random_uuid`` and ``spawn`` (``jobs.worker``'s hook) replace the time, job
     identifiers and processes for tests.
     """
 
@@ -525,10 +558,7 @@ class ReceptionJobs:
             raise ReceptionError(CANDIDATE_MISMATCH)
         # The code: the closure of v1's worker (the Node host named its files among the digests instead).
         code = rules.closure(self.root, self.inputs, 'run_source_reception')
-        identity = _defined(('version', V1_CACHE_SCHEMA), ('record_id', _member(record, 'id')),
-                            ('layout', _member(record, 'layout')), *([('code', code)] if code is not None else []),
-                            *([('data', data)] if data is not None else []),
-                            ('digests', digests), ('threads', 2))
+        identity = v1_identity(record, code, data, digests)
         return {'record': record, 'identity': identity, 'key': request_key(request, identity)}
 
     async def _v2_context(self, request: Any) -> dict:
@@ -558,30 +588,18 @@ class ReceptionJobs:
         rules = identity_rules.CODE_RULES  # read now: the comparisons with the Node host replace it
         names = [*rules.reception_v2, *(rules.atlas if js_truthy(_member(request, 'region_definition')) else ())]
         rows = await call(self.inputs.digest_all, names)
-        # The code: the closures of v2's worker and of the runtime inspector the service runs for the digest this
-        # identity holds (``runtime_digest.SNAPSHOT_SCRIPT``; the Node host's list named the inspector it replaced).
-        # The atlas files of a region definition, which the Node host hashed among its code, are in ``code`` under the
-        # service's rules, where v2's worker declares them (phase 4, slice 13, step 3), so ``region_files`` is empty
-        # and left out. (Since phase 4, slice 10 the service's own rule runs no inspector for a key; its closure
-        # stays in the code of version 2 until the inspector itself leaves, with the members emptied: slice 14.)
-        code = await call(rules.closure, self.root, self.inputs, 'run_source_reception_v2',
-                          'inspect_reception_runtime_snapshot')
-        # The digest of the numerical runtime: of the member ``runtime`` of the interpreter (the platform and the
-        # distributions, those of FEM among them; phase 4, slice 10). The Node host's rule, and a caller that gives
-        # its own reader, run the inspector, whose reading held absolute paths.
-        if identity_rules.RUNTIME_RULES.inspector or not self._own_runtime:
-            runtime = await self.runtime(self.python, self.root)
-        else:
-            runtime = {'sha256': jsjson.sha256_hex(
-                await call(identity_rules.RUNTIME_RULES.runtime, self.python, self.root, True))}
+        # The code: the closure of v2's worker, with the resources its modules declare: the atlas files of a region
+        # definition, which the Node host hashed among its code, are there for every request (phase 4, slice 13, step
+        # 3). The closure of the runtime inspector left it in slice 14, with the inspector's digest.
+        code = await call(rules.closure, self.root, self.inputs, 'run_source_reception_v2')
+        # The numerical runtime is the ``runtime`` of ``forward``: the platform and the distributions of the native
+        # interpreter, those of FEM among them (phase 4, slice 10). Only the Node host's rule runs the inspector for a
+        # digest of its own, whose reading held absolute paths.
+        runtime = await self.runtime(self.python, self.root) if identity_rules.RUNTIME_RULES.inspector else None
         historical = _same(record['dataset_id'], 'cache') and not js_truthy(_member(record, 'compatible'))
-        identity = _defined(
-            ('version', V2_CACHE_SCHEMA), ('forward', _get(forward, 'identity')),
-            *([('code', rows)] if code is None else [('code', code), *([('region_files', rows)] if rows else [])]),
-            ('layout', _member(record, 'layout')), ('record_provenance', _member(record, 'provenance')),
-            ('layout_scope', 'historical_frozen_coordinates_not_requalified' if historical
-             else 'saved_coordinates_no_new_layout_optimization'),
-            ('numerical_runtime_sha256', _get(runtime, 'sha256')), ('threads', 1))
+        identity = v2_identity(_get(forward, 'identity'), code, rows, record,
+                               'historical_frozen_coordinates_not_requalified' if historical
+                               else 'saved_coordinates_no_new_layout_optimization', runtime)
         return {'record': record, 'identity': identity, 'key': request_key(request, identity)}
 
     # --- Views and stored results ---------------------------------------------------------------------------------

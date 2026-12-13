@@ -1,6 +1,13 @@
-"""File digests for scientific identities: Node's ``InputIntegrity`` (``webapp/server/local-input-integrity.mjs``),
-extended in the installed form with a second base for ``environment:`` rows (design 0002, phase 3 slice 3) and, for
-personal heads (plan 0005 slice 14), a third for ``workspace:`` rows."""
+"""File digests for scientific identities and their checks: Node's ``InputIntegrity``
+(``webapp/server/local-input-integrity.mjs``), extended in the installed form with a second base for ``environment:``
+rows (design 0002, phase 3 slice 3), for personal heads (plan 0005 slice 14) a third for ``workspace:`` rows, and a
+fourth for ``code:`` rows, the files of the code tree (phase 4, slice 13).
+
+Under the service's own rules it hashes the code an identity names (``identity.code_digests``) and the files a check
+compares (a radius result's forward inputs, an editor parent's report). The rows of files that the Node host's
+identities held, the ``environment:`` and ``workspace:`` rows among them, are hashed under its rules alone
+(``tests/service/key_parity_support.frozen_node_rules``): the service's identities hold no rows, and their
+``digests`` left in phase 4, slice 14."""
 from __future__ import annotations
 
 import hashlib

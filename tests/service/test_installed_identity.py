@@ -121,7 +121,7 @@ def test_checkout_identity_and_integrity_are_unchanged_while_a_fake_prefix_exist
                                prefix=str(prefix.path))
     assert jsjson.stringify(ctx_after.identity) == text_before
     assert ctx_after.key == ctx_before.key
-    assert not any(key.startswith('environment:') for key in ctx_after.identity['digests'])
+    assert 'digests' not in ctx_after.identity and 'environment:' not in text_before  # no rows: phase 4, slice 14
 
     # Without an environment base, InputIntegrity refuses any environment: row.
     with pytest.raises(IdentityError, match='^输入文件超出本项目$'):
@@ -143,7 +143,8 @@ def test_installed_integrity_containment_and_override_precedence(tmp_path, monke
     # Phase 4, slice 10: the environment is in a key as ``runtime`` alone (its platform and distributions): no
     # ``environment:`` row, no interpreter path. (The rows of 0002 are the Node-era rule; ``_environment_rows`` has
     # its own test above.)
-    assert not [k for k in ctx.identity['digests'] if k.startswith('environment:')] and 'python' not in ctx.identity
+    # No rows at all since slice 14.
+    assert 'digests' not in ctx.identity and 'environment:' not in repr(ctx.identity) and 'python' not in ctx.identity
     assert ctx.identity['runtime'] == runtime_identity(cfg.native_python, cfg.repository_root, True)
     assert str(tmp_path) not in jsjson.stringify(ctx.identity)
 
@@ -167,7 +168,7 @@ def test_installed_integrity_containment_and_override_precedence(tmp_path, monke
     ):
         override_ctx = design_context(override_cfg.repository_root, override_cfg.native_python, inputs, REQUEST,
                                       **where)
-        assert not any(k.startswith('environment:') for k in override_ctx.identity['digests'])
+        assert 'digests' not in override_ctx.identity and 'environment:' not in repr(override_ctx.identity)
 
     # Another root (--root /other): installed_environment is None and no environment rows enter.
     other_root = design_root(tmp_path / 'other', table=True)
@@ -175,7 +176,7 @@ def test_installed_integrity_containment_and_override_precedence(tmp_path, monke
     other_cfg = runtime_config(other_root, env={}, **where)
     other_ctx = design_context(other_cfg.repository_root, other_cfg.native_python,
                                InputIntegrity(other_cfg.repository_root), REQUEST, **where)
-    assert not any(k.startswith('environment:') for k in other_ctx.identity['digests'])
+    assert 'digests' not in other_ctx.identity and 'environment:' not in repr(other_ctx.identity)
 
     # Non-prefixed rows still cannot escape R (the package's resources) into P, and environment: rows cannot escape
     # P via '..' or symlink.
