@@ -10,9 +10,15 @@ Since phase 4, slice 13 the directory put first is the code tree C of the root (
 ``R/src`` when R holds the package, as a checkout does, else the directory of the package the service imported. It is
 put on the import path because the interpreter that computes is not the one that serves: in a checkout it is the
 managed runtime, which does not have this package installed. A ``site-packages`` or ``dist-packages`` directory is
-not put there: its interpreter imports its own package, and the directory first would put every distribution in it
-before the standard library. So in the installed form, whose root is the package's resources and whose code tree is
-the installed package (phase 4, slice 13, step 4), the environment's interpreter imports the package it installed. The service names C and R to the worker (``EEGLAYOUTLAB_CODE_TREE``, ``EEGLAYOUTLAB_ROOT``); a worker that
+not put there: the directory first would put every distribution in it before the standard library and before the
+computing interpreter's own numpy. In the installed form, whose root is the package's resources and whose code tree
+is the installed package (phase 4, slice 13, step 4), a worker therefore starts through ``LOADER``:
+
+    python -u -c LOADER eeglayoutlab.workers.<name>
+
+which imports ``eeglayoutlab`` alone from C and runs the worker as ``-m`` does, so the environment's interpreter, a
+managed one and one that ``EEG_COMPUTE_PYTHON`` names (a SimNIBS interpreter, say) all run the package the key
+names, as ``R/src`` first on the path let them in 0.x. The service names C and R to the worker (``EEGLAYOUTLAB_CODE_TREE``, ``EEGLAYOUTLAB_ROOT``); a worker that
 imported the package from elsewhere stops (``eeglayoutlab.workers``), and the worker computes on R
 (``adapters.paths.PROJECT_ROOT``). Two more variables make the start what a script's was:
 
@@ -36,8 +42,8 @@ from typing import Callable, Mapping, Optional
 from ..adapters import resources
 from . import nodepath
 
-__all__ = ['SOURCE', 'WORKERS', 'MODULE_ENV', 'CODE_TREE_ENVIRONMENT', 'ROOT_ENVIRONMENT', 'worker', 'module',
-           'code_tree', 'path', 'target', 'environment']
+__all__ = ['SOURCE', 'WORKERS', 'MODULE_ENV', 'CODE_TREE_ENVIRONMENT', 'ROOT_ENVIRONMENT', 'LOADER', 'worker',
+           'module', 'code_tree', 'installed_tree', 'path', 'target', 'environment']
 
 SOURCE = 'src'
 WORKERS = SOURCE + '/eeglayoutlab/workers/'
@@ -47,6 +53,16 @@ MODULE_ENV = {'PYTHONSAFEPATH': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
 # which ``adapters.paths`` reads (the same names there; the task system imports no module a worker runs).
 CODE_TREE_ENVIRONMENT = 'EEGLAYOUTLAB_CODE_TREE'
 ROOT_ENVIRONMENT = 'EEGLAYOUTLAB_ROOT'
+# How a module starts when C is a ``site-packages`` or ``dist-packages`` directory (the module docstring): the
+# package ``eeglayoutlab`` alone is imported from the C the service names, then the module given as the first argument
+# runs as ``python -m`` runs it (``runpy.run_module`` with ``alter_sys``: ``__main__``, ``sys.argv[0]`` its file).
+LOADER = ('import importlib.util, os, runpy, sys\n'
+          "package = os.path.join(os.environ['EEGLAYOUTLAB_CODE_TREE'], 'eeglayoutlab')\n"
+          "spec = importlib.util.spec_from_file_location('eeglayoutlab', os.path.join(package, '__init__.py'),\n"
+          '                                              submodule_search_locations=[package])\n'
+          "sys.modules['eeglayoutlab'] = importlib.util.module_from_spec(spec)\n"
+          "spec.loader.exec_module(sys.modules['eeglayoutlab'])\n"
+          "runpy.run_module(sys.argv.pop(1), run_name='__main__', alter_sys=True)\n")
 
 
 def worker(name: str) -> str:
@@ -67,6 +83,12 @@ def code_tree(root: str) -> str:
     return resources.code_tree(nodepath.resolve(root))
 
 
+def installed_tree(source: str) -> bool:
+    """Whether the code tree ``source`` is an environment's ``site-packages`` or ``dist-packages`` directory, which is
+    never put on a worker's import path (the module docstring)."""
+    return os.path.basename(source) in ('site-packages', 'dist-packages')
+
+
 def path(root: str, script: str) -> str:
     """The file of ``script``: a module's in the code tree C of ``root``, a script's under ``root``."""
     if module(script) is None:
@@ -75,10 +97,13 @@ def path(root: str, script: str) -> str:
 
 
 def target(root: str, script: str, path: Callable[[str, str], str] = nodepath.join) -> list[str]:
-    """What follows the interpreter's own options: ``-m <module>`` for a module, else the script's path under
-    ``root`` (``path(root, script)``; a caller that resolved the path as a script keeps doing so)."""
+    """What follows the interpreter's own options: ``-m <module>`` for a module, ``-c LOADER <module>`` when the code
+    tree is an environment's ``site-packages`` (the installed form), else the script's path under ``root``
+    (``path(root, script)``; a caller that resolved the path as a script keeps doing so)."""
     name = module(script)
-    return ['-m', name] if name is not None else [path(root, script)]
+    if name is None:
+        return [path(root, script)]
+    return ['-c', LOADER, name] if installed_tree(code_tree(root)) else ['-m', name]
 
 
 def environment(root: str, script: str, env: Mapping[str, str]) -> dict[str, str]:
@@ -88,7 +113,7 @@ def environment(root: str, script: str, env: Mapping[str, str]) -> dict[str, str
     out = dict(env)
     if module(script) is not None:
         source = code_tree(root)
-        if os.path.basename(source) not in ('site-packages', 'dist-packages'):
+        if not installed_tree(source):
             inherited = out.get('PYTHONPATH')
             out['PYTHONPATH'] = f'{source}{os.pathsep}{inherited}' if inherited else source
         out[CODE_TREE_ENVIRONMENT] = source

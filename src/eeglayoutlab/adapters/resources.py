@@ -58,7 +58,10 @@ NAMES = (
 )
 # The resources' directory under the code tree.
 DIRECTORY = 'eeglayoutlab/resources'
-_PACKAGE_TREE = Path(__file__).resolve().parents[2]  # the directory that holds this package
+# The directory that holds this package: the real path of the directory three above this file, as
+# ``eeglayoutlab.workers`` finds the tree a worker imported, so that the two agree where an installer links each file
+# of the package rather than copying it (phase 4, slice 13, review).
+_PACKAGE_TREE = Path(os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 
 
 def holds_code(root: Any) -> bool:

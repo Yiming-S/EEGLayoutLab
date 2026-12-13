@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 10 done on macOS arm64 (2026-12-12; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 to 10 are local commits), slice 11 next
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 13 done on macOS arm64 (2026-12-13; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 to 13 are local commits), slice 14 next
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -918,6 +918,62 @@ Checks:
 - Their whole outputs are equal to one another and to (a)–(d)'s. The 17 identities are equal across the three forms and to (a)–(d)'s, so the switch changes no key.
 - Nothing was written under either root or the copied package.
 - Not checked: a real `rattler-build` package (`build.sh`, `mkdocs build --strict`, `run_test.py` in a conda environment) and Linux.
+
+**Step 5, as done.** The documents, and one independent review of the slice (`a47dce6..d0639d9`).
+
+- *The documents.* These now describe the code tree, the resources and the installed form without a root:
+  - the installation guide in both languages and its storage figure;
+  - the command line, the architecture (its section "Code, resources, checkout and workspace") and the data packages;
+  - the packaging README, the showcase and the task reconciliation;
+  - the user manual in both languages: outside a checkout, the 0.x import needs `--queue-directory`;
+  - `CONTRIBUTING.md` (the code tree; `resources --write` and `RESOURCES`), `scripts/README.md` and the release notes;
+  - design 0002, which now says that this slice replaced it.
+
+  The recipe no longer lists two test files its test does not run.
+- *The review* found three problems. Each is fixed, with a test that fails without the fix:
+  - **No other interpreter could run a worker of an installed package.** In the installed form C is `site-packages`, which is never put on a worker's path. An interpreter other than the environment's own, such as one that `EEG_COMPUTE_PYTHON` or `--python` names, therefore could not import `eeglayoutlab`. In 0.x, `R/src` first on the path let it. A worker of the installed form now starts as `python -u -c LOADER eeglayoutlab.workers.<name>` (`jobs.launch.LOADER`). The loader imports only the package `eeglayoutlab`, from the C the service names, and runs the module as `-m` does. Nothing else of `site-packages` is imported, so the interpreter keeps its own numpy. In a checkout the start is `-m`, as before.
+  - **An installer that links each file would stop every worker.** `adapters.resources` and `runtime.package_root` found C from the real path of their own file, while the worker's check used the real path of its directory. Where conda links each file into the environment (`always_softlink`), the first is the package cache and the second is the environment. Both now take the real path of the directory, as the check does. This changes the digest of `adapters.resources` again, and with it every key whose closure holds that module.
+  - **A declaration that the reading could not see was ignored.** `RESOURCES` is now refused when it is assigned under `if` or `try`, in a function, or extended with `+=`. A name bound again to anything but a string is no longer a constant that an item may name.
+- *Left for slice 14.* The docstring of `eeglayoutlab/workers/__init__.py` still speaks of the scientific root and does not name the loader. Editing it changes every key, so it changes with slice 14's keys.
+
+Checks:
+- **Gate.** The gate passed on the final code (411 s): 52,158 tests in 14 shards, none failed. The first run after the review failed one test, whose stand-in interpreter did not know the loader's start; it does now.
+- **The request suite in three forms.** The three forms are the QA root, the code-only root with the 15-package store, and no root (the package copied outside every checkout, with that store; its workers start through the loader). In each form, 118 of 118 cases, 4 of 4 examples and the prior fit are the baseline's numbers bit for bit.
+- **Whole outputs.** Without identities, the whole outputs of the three forms are equal to one another and to step 4's.
+- **Identities.** The 17 identities are equal across the three forms. They differ from step 4's only in the digest of `adapters.resources`.
+- **Writes.** Nothing was written under either root or the copied package. The machine's data directory still holds only its `head-build.lock`.
+
+**Result of slice 13: done on macOS arm64, 2026-12-13.** Seven local commits: this slice's plan, one for each of steps 1 to 3, two for step 4, and one for step 5 with the review.
+
+There is no scientific root:
+- *Code.* The service and the workers read code in the code tree C: a checkout's `src`, or the installed package.
+- *Files.* The files they read are 20 resources in `eeglayoutlab/resources`. Each is a copy of the checkout's file, and a command and a test hold them equal.
+- *Keys.* A worker's key names the resources its modules declare, beside the modules, and the rows of configuration and atlas files are gone.
+- *Installed form.* The installed form has no root. Its root is the package's resources, the interface and the documentation are in `P/share/eeglayoutlab/web` and `docs`, and the records of 0.x are read where 0.x left them, while that folder exists.
+
+What was checked is in each step's notes above. On the final state:
+- the gate passed;
+- the request suite gives the baseline's numbers bit for bit in all three forms, with whole outputs equal across them;
+- nothing was written under a root, the package or the machine's data directory.
+
+Every key changed in this slice:
+- in steps 1, 2 and 4 by the code digests of the edited modules;
+- in step 3 by the rule the user accepted, which 86 identities were checked to follow;
+- in step 5 by the digest of `adapters.resources`.
+
+Departures from "How slice 13 is done":
+- The reader is `adapters.resources`, not `model_data`.
+- A root without the package computes with the service's package rather than being refused.
+- The examples' `README.md` is a resource too.
+- In the installed form a worker starts through `jobs.launch.LOADER`, not with `-m`, so that any interpreter runs the installed package.
+
+Found and left:
+- **The docstring of `eeglayoutlab/workers/__init__.py`** is stale (step 5); it changes with slice 14's keys.
+- **Not checked:**
+  - a real `rattler-build` package: `build.sh`, `mkdocs build --strict` and `run_test.py` in a conda environment. mkdocs is not installed here.
+  - an installer that links each file, other than in the test's simulation;
+  - Linux;
+  - CI for the local commits. Public CI fails on 002f5c9; the fix is in these local commits.
 
 ### Slice 15 — the public Python API
 

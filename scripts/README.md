@@ -2,7 +2,7 @@
 
 This directory holds **14 setup, build and release scripts** in four roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
 
-The worker entry points are no longer here. Since phase 4 they are modules of [`src/eeglayoutlab/workers/`](../src/eeglayoutlab/workers/__init__.py), and the service and the command line start them as `python -u -m eeglayoutlab.workers.<name>` with the scientific root's `src` first on the import path ([`jobs/launch.py`](../src/eeglayoutlab/jobs/launch.py)):
+The worker entry points are no longer here. Since phase 4 they are modules of [`src/eeglayoutlab/workers/`](../src/eeglayoutlab/workers/__init__.py), and the service and the command line start them as `python -u -m eeglayoutlab.workers.<name>` with the code tree (the checkout's `src`, or the installed package) first on the import path ([`jobs/launch.py`](../src/eeglayoutlab/jobs/launch.py)):
 
 | Worker module | Started by | Role |
 | --- | --- | --- |

@@ -35,7 +35,7 @@ python3 scripts/setup_local.py --smoke
 | **Linux** | 64 位 x86（`linux-64`） | `glibc >= 2.28`（Ubuntu 22.04 / 24.04、Debian 12、RHEL 8 / 9） | 无桌面服务器可加 `--no-browser` 配合 SSH 端口转发 |
 | **Windows** | WSL2（`linux-64`），尚未实测 | Windows 11 + WSL2（Ubuntu 24.04） | 在 WSL2 中按 Linux 步骤操作 |
 
-**计算结果存放位置：** 计算记录和计算缓存写入你的数据目录（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；或 `$EEGLAYOUTLAB_DATA_DIR`），从不写入 Conda 环境，因此环境可以是只读的（装在 `/opt` 等系统目录也能用）。数据目录不可写时 `eeglayoutlab serve` 以退出码 `2` 中止；`eeglayoutlab data compose` 要把数据包文件放进环境，仍需环境可写。
+**计算结果存放位置：** 计算记录和计算缓存写入你的数据目录（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；或 `$EEGLAYOUTLAB_DATA_DIR`），从不写入 Conda 环境，因此环境可以是只读的（装在 `/opt` 等系统目录也能用）。数据目录不可写时 `eeglayoutlab serve` 以退出码 `2` 中止。环境里不放模型数据：数据包在安装位置直接读取；`eeglayoutlab data compose` 只把数据包文件放进源码仓，在 Conda 安装版中会拒绝执行（退出码 `2`）。
 
 ## 3. 从本地 Conda 通道安装
 
@@ -121,7 +121,7 @@ eeglayoutlab data install --from /path/to/model-mirror # 安装基础包与节�
 eeglayoutlab data remove head-ixi002           # 从用户数据包目录移除可选头模包
 ```
 
-安装后的数据包留在用户数据仓库里，程序直接从那里读取，不再复制或链接进科学根目录；源码安装请改用 `.venv/bin/eeglayoutlab`。
+安装后的数据包留在用户数据仓库里，程序直接从那里读取，不复制或链接进 Conda 环境；源码安装请改用 `.venv/bin/eeglayoutlab`。
 
 ### 复现论文中的四个示例
 
@@ -155,11 +155,11 @@ SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkou
 
 个人项目、下载的数据包和计算环境分开放置在三个目录里：
 
-![三层本地存储架构示意图：第 1 层个人工作区、第 2 层用户数据目录与第 3 层 Conda 环境科学根目录](images/storage-architecture.zh-CN.svg)
+![三层本地存储架构示意图：第 1 层个人工作区、第 2 层用户数据目录与第 3 层 Conda 环境](images/storage-architecture.zh-CN.svg)
 
 1. **第 1 层 — 个人工作区（默认 `~/eeglayoutlab-workspace`）**：保存研究项目（`projects/`）、稳健性研究（`studies/`）、电极名称（`annotations/`）和任务历史（`.eeglayoutlab/`）。**升级或删除 Conda 环境都不会影响这里。** 请放在本机内置盘（`APFS`、`ext4`、`xfs`），不支持忽略 `chmod 0700` 的 `FAT` / `exFAT` / `SMB` 挂载盘。
 2. **第 2 层 — 用户数据目录**（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；可用 `EEGLAYOUTLAB_DATA_DIR` 覆盖）：存放已校验的只读模型数据（`packages/`）、计算记录（`results/`）和可随时删除的计算缓存（`cache/`）。**重建 Conda 环境后自动复用**，不必重新下载或重新计算。同样的代码、数据和运行环境在任何环境里得到同样的键，所以一条记录在哪里算出都能复用。
-3. **第 3 层 — 环境科学根目录（`$CONDA_PREFIX/share/eeglayoutlab/root`）**：存放科学计算核和预构建网页；程序不向这里写入任何内容。1.0 之前的版本存放在科学根目录 `results/v2/*_jobs` 下的记录，会以“0.x · 仅供查阅”列入结果库：可查看、比较、导出与引用，但不会被复用或编辑。
+3. **第 3 层 — Conda 环境（`$CONDA_PREFIX`）**：`site-packages` 里是 `eeglayoutlab` 程序包及其资源文件（各项配置、Ernie 脑区图谱、坐标映射与头皮表面、数据包索引和示例输入），`share/eeglayoutlab/web` 是预构建网页，`share/eeglayoutlab/docs` 是文档站点。这里没有科学根目录，程序也不向这里写入任何内容。源码安装时，这几部分分别是源码仓的 `src/`、`webapp/dist/client/` 和 `site/`。1.0 之前的版本存放在源码仓 `results/v2/*_jobs` 下的记录，以及旧版安装留在 `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2` 下的记录（该目录存在时才读取），会以“0.x · 仅供查阅”列入结果库：可查看、比较、导出与引用，但不会被复用或编辑。
 
 ## 7. 常见安装与启动问题速查
 

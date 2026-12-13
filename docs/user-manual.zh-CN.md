@@ -379,7 +379,7 @@ eeglayoutlab channels ./train-summaries \
 3. **打包发给别人**：点**下载项目交付包**，生成一个自包含的 `.json` 文件（`eeg-research-delivery/1`），里面装着全部快照、SHA-256 校验值、摘要报告和版本信息。
 4. **对方零安装就能看（`/deliveries`）**：把该 `.json` 发给同学、导师或审稿人，对方直接打开 `eeglayout.org/deliveries`（或自己电脑上的 `/deliveries`）选这个文件，就能在浏览器里旋转三维头模、看得分和回放波形。
 
-*（迁移旧版 Node 服务的数据？停服后运行 `eeglayoutlab workspace import-legacy ~/eeglayoutlab-workspace --dry-run` 预览，确认无误后去掉 `--dry-run`。）*
+*（迁移旧版 Node 服务的数据？停服后运行 `eeglayoutlab workspace import-legacy ~/eeglayoutlab-workspace --dry-run` 预览，确认无误后去掉 `--dry-run`。不在 checkout 中运行时，请用 `--queue-directory DIR` 指定 Node 服务的队列目录，除非旧版安装把它留在了环境里。）*
 
 ## 11. 命令行全功能速查与自动化脚本示例
 

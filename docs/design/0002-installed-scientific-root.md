@@ -1,5 +1,6 @@
 # 0002 — The scientific root of an installed application
 
+- **Replaced** on 2026-12-13 by phase 4, slice 13 ([phase 4 plan](0001-phase-4-plan.md#slices-9-to-14--the-identity-of-10), "How slice 13 is done" and "How step 4 is done"): the installed form has no scientific root. The package holds its code and its resources, the interface and the documentation are installed in `$PREFIX/share/eeglayoutlab/web` and `docs`, and records that 0.x left in `$PREFIX/share/eeglayoutlab/root/results/v2` are still listed read-only while that folder exists. The record below is kept as it was decided.
 - **Status:** accepted on 2026-11-23 (recommendation A and the three decisions below), amended on 2026-11-26 for the numerical closure of `conda-meta`, `llvmlite`'s `egg-info` metadata and virtual environments ([phase 3](0001-phase-3-plan.md), U16 and slice 3). Changes 1, 2, 3 and 4 of the table below (the installed root, the environment's interpreter, the environment identity rows and the refusal of a read-only R) are implemented; the others are not yet
 - **Date:** 2026-11-23
 - **Design:** [0001 — Local-first application with a Python service](0001-local-first-architecture.md), migration table, phase 3

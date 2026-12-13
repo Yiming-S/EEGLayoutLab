@@ -2,7 +2,7 @@
 
 ## Local Python service
 
-Restart `eeglayoutlab serve` with the same workspace and scientific root. It checks interrupted receipts in `<workspace>/.eeglayoutlab/queue.json` against validated caches and restores any matches; tasks without a match can be resubmitted.
+Restart `eeglayoutlab serve` with the same workspace (and the same `--root`, if one was given). It checks interrupted receipts in `<workspace>/.eeglayoutlab/queue.json` against validated caches and restores any matches; tasks without a match can be resubmitted.
 
 If startup reports an unresolved worker launch, confirm no worker from the earlier run is still active, then start once with `--clear-interrupted` to release the dispatch guard. Corrupt queue files are preserved for inspection.
 

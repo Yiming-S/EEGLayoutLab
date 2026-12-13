@@ -647,6 +647,14 @@ def test_a_module_declares_the_resources_it_reads_and_the_reading_refuses_what_i
                           ("RESOURCES = (LATER,)\nLATER = 'configs/x.json'\n", 'cannot follow'),
                           ("RESOURCES = ('configs/' + 'x.json',)\n", 'cannot follow'),
                           ("RESOURCES = ('configs/x.json',)\nRESOURCES = ()\n", 'a second RESOURCES'),
+                          # Not at the top of the module, extended, or a name bound again to what is not a string
+                          # (the review of slice 13): refused, not left unread or read stale.
+                          ("if True:\n    RESOURCES = ('configs/x.json',)\n", 'not assigned at the top'),
+                          ("try:\n    RESOURCES = ('configs/x.json',)\nexcept OSError:\n    pass\n",
+                           'not assigned at the top'),
+                          ("def f():\n    RESOURCES = ('configs/x.json',)\n", 'not assigned at the top'),
+                          ("RESOURCES = ('configs/x.json',)\nRESOURCES += ('configs/y.json',)\n", 'extended'),
+                          ("NAME = 'configs/x.json'\nNAME = NAME.upper()\nRESOURCES = (NAME,)\n", 'cannot follow'),
                           ("RESOURCES = ('../x.json',)\n", 'is not the name of a resource'),
                           ("RESOURCES = ('/x.json',)\n", 'is not the name of a resource'),
                           ("RESOURCES = ('configs//x.json',)\n", 'is not the name of a resource'),

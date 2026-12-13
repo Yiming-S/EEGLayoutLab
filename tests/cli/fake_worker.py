@@ -376,6 +376,10 @@ def code_name(root: Path) -> str:
 
 
 def main() -> int:
+    # The installed form starts a module through ``jobs.launch.LOADER``: ``-c <loader> <module> ...``, which this
+    # process reads as the ``-m <module> ...`` it stands for (phase 4, slice 13).
+    if sys.argv[1] == '-c' and len(sys.argv) > 3:
+        sys.argv[1:4] = ['-m', sys.argv[3]]
     root = Path.cwd()
     script = worker_file(root)
     raw_stdin = sys.stdin.read()

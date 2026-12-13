@@ -82,8 +82,11 @@ def package_root(package_file: Optional[str] = None) -> Optional[str]:
     holds ``package_file`` (default this module), ``eeglayoutlab/resources``, the directory that
     ``adapters.resources.base(None)`` names for the imported package; ``None`` when it is not a directory."""
     try:
-        tree = Path(nodefs.realpath_sync(nodepath.resolve(package_file or __file__))).parents[2]
-        found = nodefs.realpath_sync(nodepath.join(str(tree), resources.DIRECTORY))
+        # The directory three above the file, resolved as a directory (``adapters.resources``, ``eeglayoutlab.workers``):
+        # where an installer links each file, the file's own target is another tree.
+        tree = os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(nodepath.resolve(
+            package_file or __file__)))))
+        found = nodefs.realpath_sync(nodepath.join(tree, resources.DIRECTORY))
     except (OSError, TypeError):
         return None
     return found if os.path.isdir(found) else None

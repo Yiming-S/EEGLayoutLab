@@ -35,7 +35,7 @@ This sets up the base data, runs a quick check, and opens the app in your browse
 | **Linux** | 64-bit x86 (`linux-64`) | `glibc >= 2.28` (Ubuntu 22.04 / 24.04, Debian 12, RHEL 8 / 9) | Works headless with `--no-browser` and SSH port forwarding |
 | **Windows** | WSL2 (`linux-64`), untested | Windows 11 + WSL2 Ubuntu 24.04 | Follow the Linux steps inside WSL2 |
 
-**Where calculations are kept:** Records and calculation caches are written to your data directory (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`), never into the Conda environment, so the environment may be read-only (a system prefix like `/opt` works). `eeglayoutlab serve` exits with code `2` when the data directory is not writable, and `eeglayoutlab data compose`, which places package files into the environment, needs a writable environment.
+**Where calculations are kept:** Records and calculation caches are written to your data directory (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`), never into the Conda environment, so the environment may be read-only (a system prefix like `/opt` works). `eeglayoutlab serve` exits with code `2` when the data directory is not writable. The environment holds no model data: packages are read where they are installed, and `eeglayoutlab data compose`, which places package files in a source checkout, refuses an installed environment (exit `2`).
 
 ## 3. Install from a local Conda channel
 
@@ -121,7 +121,7 @@ eeglayoutlab data install --from /path/to/model-mirror # install base + coordina
 eeglayoutlab data remove head-ixi002           # remove an optional package from the user data store
 ```
 
-Installed packages stay in the user data store and are read there; nothing is copied or linked into the scientific root. In a source checkout, use `.venv/bin/eeglayoutlab`.
+Installed packages stay in the user data store and are read there; nothing is copied or linked into the Conda environment. In a source checkout, use `.venv/bin/eeglayoutlab`.
 
 ## 5. Conda package vs. source checkout capabilities
 
@@ -139,13 +139,13 @@ Installed packages stay in the user data store and are read there; nothing is co
 
 ## 6. Where files live, upgrading, and safe uninstallation
 
-Personal work, model archives, and environment caches live in three separate places ([design 0002](design/0002-installed-scientific-root.md)):
+Personal work, model archives, and the installed application live in three separate places ([phase 4 plan](design/0001-phase-4-plan.md), slices 11 and 13):
 
-![Three-tier local storage architecture separating Workspace, User Data Store, and Conda Scientific Root](images/storage-architecture.svg)
+![Three-tier local storage architecture separating Workspace, User Data Store, and Conda Environment](images/storage-architecture.svg)
 
 1. **Tier 1 — Personal Workspace (`~/eeglayoutlab-workspace`)**: Stores projects (`projects/`), robustness studies (`studies/`), electrode names (`annotations/`), and queue history (`.eeglayoutlab/`). **Survives upgrades and environment removal.** Keep it on a local POSIX disk (`APFS`, `ext4`, `xfs`); mounts that ignore `chmod 0700` (FAT/exFAT/SMB) are refused.
 2. **Tier 2 — User Data Store** (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`): Stores verified read-only model packages (`packages/`), the calculation records (`results/`) and the disposable calculation caches (`cache/`). **Survives Conda environment removal**, so a new environment reads the `1.80 GB` data and every saved calculation without re-downloading or recomputing. The same code, data and runtime give the same key in any environment, so a record is reused wherever it was computed.
-3. **Tier 3 — Environment Scientific Root (`$CONDA_PREFIX/share/eeglayoutlab/root`)**: Stores the scientific core and the built web client; the application writes nothing there. Records of versions before 1.0 kept under `results/v2/*_jobs` of a scientific root are listed in the library as "0.x · read only": they can be opened, compared, exported and cited, never reused or edited.
+3. **Tier 3 — Conda Environment (`$CONDA_PREFIX`)**: Holds the `eeglayoutlab` package in `site-packages` with its resources (the configurations, the Ernie atlas, mapping and surfaces, the package index and the examples' inputs), the built web interface in `share/eeglayoutlab/web` and the documentation site in `share/eeglayoutlab/docs`. There is no scientific root, and the application writes nothing there. In a source checkout the same parts are the checkout's `src/`, `webapp/dist/client/` and `site/`. Records of versions before 1.0, kept under `results/v2/*_jobs` of a checkout or left by an older installation in `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2` (read while that folder exists), are listed in the library as "0.x · read only": they can be opened, compared, exported and cited, never reused or edited.
 
 ## 7. Troubleshooting installation and startup
 

@@ -91,11 +91,11 @@ for name in closures:
     assert list(closure.digests(name, site)) == [*closures[name], *declared], name
 assert closure.main(['--source', str(site), '--check']) == 0, 'the manifest is not the closure of the package'
 
-# The service starts a worker as a module under the environment's interpreter with its code tree, site-packages,
-# named and not put on the import path (jobs.launch): the worker imports the installed package and computes on the
-# root the service names.
+# The service starts a worker with its code tree, site-packages, named and not put on the import path, through the
+# loader that imports the installed package alone (jobs.launch.LOADER): the worker imports the installed package and
+# computes on the root the service names, under the environment's interpreter or another one.
 script = launch.worker('eeg_data')
-assert launch.target(root, script) == ['-m', 'eeglayoutlab.workers.eeg_data']
+assert launch.target(root, script) == ['-c', launch.LOADER, 'eeglayoutlab.workers.eeg_data']
 assert launch.code_tree(root) == str(site), launch.code_tree(root)
 worker_env = launch.environment(root, script, clean_env)
 assert worker_env.get('PYTHONPATH') == clean_env.get('PYTHONPATH'), worker_env.get('PYTHONPATH')
@@ -106,6 +106,11 @@ probe = (
     'assert worker.ROOT == p.PROJECT_ROOT == pathlib.Path(sys.argv[2]), (worker.ROOT, p.PROJECT_ROOT)'
 )
 subprocess.run([cfg.python, '-c', probe, str(installed), root], check=True, cwd=root, env=worker_env)
+# An interpreter that has no eeglayoutlab of its own (here the environment's without its site-packages, -S) runs the
+# package's module through the loader.
+loaded = subprocess.run([cfg.python, '-S', '-u', '-c', launch.LOADER, 'eeglayoutlab.adapters.resources', '--help'],
+                        cwd=root, env=worker_env, capture_output=True, text=True)
+assert loaded.returncode == 0 and 'usage' in loaded.stdout, (loaded.returncode, loaded.stderr)
 
 eeg_bin = str(pathlib.Path(sys.prefix) / 'bin/eeglayoutlab')
 if not os.path.isfile(eeg_bin):

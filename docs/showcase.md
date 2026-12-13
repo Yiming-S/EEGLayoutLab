@@ -49,7 +49,7 @@ Building with `EEG_SHOWCASE=1` sets `<html data-showcase="1">`, causing [`webapp
 Generate `webapp/showcase/api` from a local cache-only Python service:
 
 ```bash
-eeglayoutlab serve /path/to/workspace --root /path/to/installation --cache-only --no-browser
+eeglayoutlab serve /path/to/workspace --root /path/to/checkout --cache-only --no-browser
 cd webapp
 EEG_SERVICE_RUNTIME=/path/to/workspace/.eeglayoutlab/runtime.json npm run showcase:data
 ```

@@ -2,8 +2,8 @@
   <rect width="1180" height="430" rx="16" fill="#F6F5F1" />
   <rect x="0.75" y="0.75" width="1178.5" height="428.5" rx="15.25" stroke="#E2DFD7" stroke-width="1.5" />
   <g transform="translate(36, 28)">
-    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.3" fill="#2451D8">本地存储三层解耦架构 · DESIGN 0002 &amp; 0003</text>
-    <text x="0" y="42" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#18181B">文件存在哪里？工作区、用户数据目录与环境科学根目录互不干扰</text>
+    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.3" fill="#2451D8">本地存储三层解耦架构 · DESIGN 0003 · PHASE 4</text>
+    <text x="0" y="42" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#18181B">文件存在哪里？工作区、用户数据目录与 Conda 环境互不干扰</text>
     <text x="0" y="64" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#63615C">升级或删除 Conda 环境不会丢失工作区项目、1.80 GB 数据包或已算出的计算记录。</text>
   </g>
   <g transform="translate(36, 110)">
@@ -55,27 +55,24 @@
   <g transform="translate(788, 110)">
     <rect width="356" height="296" rx="12" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1.8" />
     <rect x="16" y="14" width="324" height="26" rx="6" fill="#FFFBEB" />
-    <text x="28" y="31" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" fill="#D97706">TIER 3 · 环境科学根目录 R</text>
-    <text x="16" y="62" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">$CONDA_PREFIX/share/eeglayoutlab/root/</text>
-    <text x="16" y="78" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#63615C">(或源码仓根目录 EEGLayoutLab/)</text>
+    <text x="28" y="31" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" fill="#D97706">TIER 3 · Conda 环境</text>
+    <text x="16" y="62" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">$CONDA_PREFIX/</text>
+    <text x="16" y="78" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#63615C">(源码仓：src/、webapp/dist/client/、site/)</text>
     <line x1="16" y1="92" x2="340" y2="92" stroke="#ECEAE3" />
     <text x="16" y="111" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#63615C">核心子目录</text>
     <rect x="16" y="122" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
-    <text x="26" y="140" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">src/eeglayoutlab/</text>
-    <text x="330" y="140" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">受哈希保护的科学计算核</text>
+    <text x="26" y="140" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">…/site-packages/eeglayoutlab/</text>
+    <text x="330" y="140" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">程序包与资源文件</text>
     <rect x="16" y="156" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
-    <text x="26" y="174" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">webapp/dist/client/</text>
-    <text x="330" y="174" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">预构建前端静态界面与三维模型</text>
+    <text x="26" y="174" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">share/eeglayoutlab/web/</text>
+    <text x="330" y="174" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">预构建界面与三维模型</text>
     <rect x="16" y="190" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
-    <text x="26" y="208" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">data/ &amp; configs/</text>
-    <text x="330" y="208" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">数据包索引与配置</text>
+    <text x="26" y="208" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">share/eeglayoutlab/docs/</text>
+    <text x="330" y="208" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">文档站点</text>
     <rect x="16" y="224" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
-    <text x="26" y="242" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">results/v2/（可选）</text>
-    <text x="330" y="242" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">compose 放入的模型文件</text>
+    <text x="26" y="242" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">share/eeglayoutlab/root/</text>
+    <text x="330" y="242" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">0.x 留下的记录（只读）</text>
     <rect x="16" y="262" width="324" height="22" rx="5" fill="#FFFBEB" />
     <text x="178" y="277" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#D97706">注意：服务只读不写</text>
   </g>
-  <path d="M 768 190 H 788" stroke="#2451D8" stroke-width="2.2" stroke-dasharray="4 3" />
-  <rect x="706" y="96" width="144" height="20" rx="10" fill="#2451D8" />
-  <text x="778" y="110" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">可选：硬链接 compose</text>
 </svg>

@@ -133,10 +133,20 @@ def declared(source: Path, module: str) -> list[str]:
         raise FileNotFoundError(f'{module} is not a module under {source}')
     constants: dict[str, str] = {}
     found: Optional[list[str]] = None
-    for node in ast.parse(path.read_text(encoding='utf-8'), str(path)).body:
+    tree = ast.parse(path.read_text(encoding='utf-8'), str(path))
+    # A declaration is read at the module's top level only: one under ``if`` or ``try``, or in a function or a class,
+    # is refused rather than left unread (the review of slice 13).
+    top = {id(node) for node in tree.body}
+    for node in ast.walk(tree):
+        if id(node) in top or not isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if any(isinstance(target, ast.Name) and target.id == DECLARATION for target in targets):
+            raise ValueError(f'{path}:{node.lineno}: {DECLARATION} is not assigned at the top of the module')
+    for node in tree.body:
         if isinstance(node, ast.Assign):
             targets, value = node.targets, node.value
-        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)) and node.value is not None:
             targets, value = [node.target], node.value
         else:
             continue
@@ -144,9 +154,14 @@ def declared(source: Path, module: str) -> list[str]:
             if not isinstance(target, ast.Name):
                 continue
             if target.id != DECLARATION:
-                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                # A name bound again to anything but a plain string is no longer a constant the reading can follow.
+                if isinstance(node, ast.Assign) and isinstance(value, ast.Constant) and isinstance(value.value, str):
                     constants[target.id] = value.value
+                else:
+                    constants.pop(target.id, None)
                 continue
+            if isinstance(node, ast.AugAssign):
+                raise ValueError(f'{path}:{node.lineno}: {DECLARATION} is extended, not declared once')
             if found is not None:
                 raise ValueError(f'{path}:{node.lineno}: a second {DECLARATION}')
             if not isinstance(value, (ast.Tuple, ast.List)):

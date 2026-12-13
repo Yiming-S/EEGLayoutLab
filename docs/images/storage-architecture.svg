@@ -2,8 +2,8 @@
   <rect width="1180" height="430" rx="16" fill="#F6F5F1" />
   <rect x="0.75" y="0.75" width="1178.5" height="428.5" rx="15.25" stroke="#E2DFD7" stroke-width="1.5" />
   <g transform="translate(36, 28)">
-    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.3" fill="#2451D8">THREE-TIER LOCAL STORAGE · DESIGNS 0002 &amp; 0003</text>
-    <text x="0" y="42" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#18181B">Where Your Files Live — Workspace, Data Store, and Environment Root</text>
+    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="1.3" fill="#2451D8">THREE-TIER LOCAL STORAGE · DESIGN 0003 · PHASE 4</text>
+    <text x="0" y="42" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#18181B">Where Your Files Live — Workspace, Data Store, and Conda Environment</text>
     <text x="0" y="64" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#63615C">Removing or upgrading a Conda environment preserves your Workspace and Data Store, with every model package and calculation record.</text>
   </g>
   <g transform="translate(36, 110)">
@@ -55,27 +55,24 @@
   <g transform="translate(788, 110)">
     <rect width="356" height="296" rx="12" fill="#FFFFFF" stroke="#FCD34D" stroke-width="1.8" />
     <rect x="16" y="14" width="324" height="26" rx="6" fill="#FFFBEB" />
-    <text x="28" y="31" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" fill="#D97706">TIER 3 · SCIENTIFIC ROOT (R)</text>
-    <text x="16" y="62" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">$CONDA_PREFIX/share/eeglayoutlab/root/</text>
-    <text x="16" y="78" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#63615C">(或源码仓根目录 EEGLayoutLab/)</text>
+    <text x="28" y="31" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700" fill="#D97706">TIER 3 · CONDA ENVIRONMENT</text>
+    <text x="16" y="62" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">$CONDA_PREFIX/</text>
+    <text x="16" y="78" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10" fill="#63615C">(checkout: src/, webapp/dist/client/, site/)</text>
     <line x1="16" y1="92" x2="340" y2="92" stroke="#ECEAE3" />
     <text x="16" y="111" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#63615C">Key Contents</text>
     <rect x="16" y="122" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
-    <text x="26" y="140" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">src/eeglayoutlab/</text>
-    <text x="330" y="140" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">Fingerprinted scientific core</text>
+    <text x="26" y="140" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">…/site-packages/eeglayoutlab/</text>
+    <text x="330" y="140" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">Code &amp; resources</text>
     <rect x="16" y="156" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
-    <text x="26" y="174" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">webapp/dist/client/</text>
-    <text x="330" y="174" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">Built web UI &amp; 3D display meshes</text>
+    <text x="26" y="174" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">share/eeglayoutlab/web/</text>
+    <text x="330" y="174" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">Built web UI &amp; 3D meshes</text>
     <rect x="16" y="190" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
-    <text x="26" y="208" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">data/ &amp; configs/</text>
-    <text x="330" y="208" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">Package index &amp; configurations</text>
+    <text x="26" y="208" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">share/eeglayoutlab/docs/</text>
+    <text x="330" y="208" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">Documentation site</text>
     <rect x="16" y="224" width="324" height="28" rx="6" fill="#FAF9F5" stroke="#E5E2DA" />
-    <text x="26" y="242" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">results/v2/ (optional)</text>
-    <text x="330" y="242" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">Model files placed by compose</text>
+    <text x="26" y="242" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="600" fill="#18181B">share/eeglayoutlab/root/</text>
+    <text x="330" y="242" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#52525B">Left by 0.x: read only</text>
     <rect x="16" y="262" width="324" height="22" rx="5" fill="#FFFBEB" />
     <text x="178" y="277" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#D97706">Note: The service only reads it</text>
   </g>
-  <path d="M 768 190 H 788" stroke="#2451D8" stroke-width="2.2" stroke-dasharray="4 3" />
-  <rect x="706" y="96" width="144" height="20" rx="10" fill="#2451D8" />
-  <text x="778" y="110" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">Optional compose (links)</text>
 </svg>

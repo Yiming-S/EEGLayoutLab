@@ -44,14 +44,14 @@ eeglayoutlab data install [--from MIRROR]                 # base + scalp-node-ta
 eeglayoutlab data install --examples [--from MIRROR]      # default set + 11 heads of example 3
 eeglayoutlab data install head-ernie_xh [--from MIRROR]   # named package + its requirements
 eeglayoutlab data install ./head-ixi002-1.0.0.json --from-root /path/to/scientific/root
-eeglayoutlab data compose [NAME ...] [--root R] [--copy] [--dry-run]
+eeglayoutlab data compose [NAME ...] [--root R] [--copy] [--dry-run]   # a source checkout only
 eeglayoutlab data remove head-ixi002
 ```
 
 - **Data directory:** `$EEGLAYOUTLAB_DATA_DIR` or `--data-dir` (the `data` commands, `quickstart` and `doctor` take the option; `serve` and the calculation commands read the variable, so set it when the packages are not in the default directory); defaults to `~/Library/Application Support/EEGLayoutLab` (macOS) or `~/.local/share/eeglayoutlab` (Linux). Packages install read-only under `packages/<name>/<version>/`.
-- **install:** Resolves dependencies from `data/packages.json`, verifies every manifest, archive, and member SHA-256 (supporting HTTP `Range` resume on HTTPS mirrors), and leaves the package in the data directory, where the application reads it (`--compose` also places its files in the scientific root, which is not needed to run). `--from-root` copies from an existing scientific root.
+- **install:** Resolves dependencies from `data/packages.json`, verifies every manifest, archive, and member SHA-256 (supporting HTTP `Range` resume on HTTPS mirrors), and leaves the package in the data directory, where the application reads it (`--compose` also places its files in a source checkout, which is not needed to run). `--from-root` copies from an existing root that holds the files.
 - **verify:** Re-hashes every installed file and exits `1` on any mismatch or unexpected file.
-- **compose:** Hard-links (same filesystem) or copies verified files into a scientific root, for tools that read data at root-relative paths.
+- **compose:** Hard-links (same filesystem) or copies verified files into a source checkout (`--root`, else `EEG_REPOSITORY_ROOT`, else the checkout that holds the package), for tools that read data at root-relative paths. An installed Conda environment has no root to place them in: `compose` and `install --compose` refuse it (exit `2`).
 - **remove:** Deletes the package from the user data store and reports any remaining hard links in composed roots.
 
 ## Building packages (maintainers)
@@ -63,16 +63,18 @@ eeglayoutlab data build --root /path/to/scientific/root --out packages/ \
 
 `build` validates `base`, table pointers, and complete 6-file head packages, then writes per-package manifests, requested `.tar` archives (or stream-hashed digests via `--digest-archives`), `packages.json`, `catalog.json`, and `report.md` (flagging any home-directory paths and checking sizes against Zenodo limits).
 
+The package index the application reads is package data: `data/manifest.json` and `data/packages.json` have copies under `src/eeglayoutlab/resources/data/`, which an installed environment reads. After changing either file in a checkout, run `python -m eeglayoutlab.adapters.resources --write`; `--check` (and `tests/test_resources.py`) fails while a copy differs.
+
 ## Using installed packages
 
-The service and its workers read each installed package in its own directory under the data directory. A scientific root that already holds a package (a checkout with the data in place) is read first; the installed environment reads the data directory only. A request's key names each package it uses by the SHA-256 of its content, so the same bytes give the same key wherever they are. Placing files in a root is optional:
+The service and its workers read each installed package in its own directory under the data directory. A scientific root that already holds a package (a checkout with the data in place) is read first; the installed environment reads the data directory only. A request's key names each package it uses by the SHA-256 of its content, so the same bytes give the same key wherever they are. Placing files in a source checkout is optional:
 
 ```bash
-eeglayoutlab data compose                       # all installed packages into default root
-eeglayoutlab data compose head-ixi002 --root R  # one head + dependencies into R
+eeglayoutlab data compose                       # all installed packages into the checkout that holds the package
+eeglayoutlab data compose head-ixi002 --root R  # one head + dependencies into the checkout R
 ```
 
-- **Writable root required:** If the scientific root or `results/v2` is not writable, `compose` and `install --compose` exit `2`. Nothing else needs it: the application reads the packages in the data directory and keeps its records and caches there (`results/`, `cache/`).
+- **A writable checkout required:** Without a checkout (an installed Conda environment), `compose` and `install --compose` exit `2` before anything is checked or installed. In a checkout, they exit `2` when the checkout or its `results/v2` is not writable. Nothing else needs it: the application reads the packages in the data directory and keeps its records and caches there (`results/`, `cache/`).
 - **Hard links & read-only:** Files hard-link across the same filesystem with zero extra disk usage (`--copy` forces copies) and stay read-only.
 - **Safe retries:** Conflicts (different bytes, symlinks, directories) abort before writing; identical existing files are skipped, so re-running completes interrupted runs. Use `--dry-run` to preview.
 

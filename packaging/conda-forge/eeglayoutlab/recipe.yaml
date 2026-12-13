@@ -73,8 +73,6 @@ tests:
   - files:
       source:
         - tests/test_iid_pin.py
-        - tests/test_data_packages.py
-        - tests/service/installed_support.py
       recipe:
         - run_test.py
     requirements:

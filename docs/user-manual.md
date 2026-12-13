@@ -370,7 +370,7 @@ Group layouts, edits, signal runs, and notes into one portable folder under **Wo
 3. **Export a Project Delivery Package**: Click **Download project delivery package** to save one `.json` bundle (`eeg-research-delivery/1`) with all snapshots, SHA-256 checksums, report, and provenance.
 4. **Open offline anywhere (`/deliveries`)**: Send the `.json` file to a teacher, teammate, or reviewer—they can open it at `eeglayout.org/deliveries` (or their local `/deliveries`) to inspect 3D heads, scores, and waveforms with zero setup.
 
-*(Migrating from a legacy Node server? Stop it and run `eeglayoutlab workspace import-legacy ~/eeglayoutlab-workspace --dry-run`, then repeat without `--dry-run`.)*
+*(Migrating from a legacy Node server? Stop it and run `eeglayoutlab workspace import-legacy ~/eeglayoutlab-workspace --dry-run`, then repeat without `--dry-run`. Outside a checkout, name the Node host's queue directory with `--queue-directory DIR` unless an older installation left it in the environment.)*
 
 ## 11. Command-line automation quick reference
 
