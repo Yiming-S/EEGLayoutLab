@@ -610,7 +610,7 @@ class RadiusJobs(RadiusCache):
 
     def health(self) -> dict:
         """``health()``: the service part of the four health routes."""
-        available = (os.path.exists(nodepath.join(self.root, WORKER_SCRIPT))
+        available = (os.path.exists(launch.path(self.root, WORKER_SCRIPT))
                      and os.path.exists(data_packages.path(self.root, BANK_POINTER)))
         return {'available': available, 'local_only': True if self.local_only is None else self.local_only,
                 'token': self.token, 'max_concurrent_jobs': 1, 'threads': RADIUS_THREADS,

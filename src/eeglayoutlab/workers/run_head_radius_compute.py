@@ -15,7 +15,6 @@ taken off before the request is split and validated.
 from __future__ import annotations
 import json
 import os
-from pathlib import Path
 import sys
 import time
 
@@ -24,15 +23,13 @@ for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECL
 sys.dont_write_bytecode = True
 
 from threadpoolctl import threadpool_limits
-import eeglayoutlab
-from eeglayoutlab.adapters import data_files
+from eeglayoutlab.adapters import data_files, paths
 from eeglayoutlab.workflows.local_radius_compute import split_time_limit, validate_request
 from eeglayoutlab.workflows.head_search import HeadRadiusComputer, HeadSearchRefusal, split_request
 
-# The scientific root R is the tree that holds ``src/eeglayoutlab``, the code this worker runs and its key hashes:
-# two levels above the package as the import path names it, so that a root whose ``src`` is a link is still that
-# root (the script took R from its own place in ``R/scripts``), and then its real path.
-ROOT = Path(eeglayoutlab.__file__).parents[2].resolve()
+# The scientific root R, as the service named it (``EEGLAYOUTLAB_ROOT``), its real path; the code this worker runs
+# is that of the code tree the service named, which need not be in R (phase 4, slice 13; ``adapters.paths``).
+ROOT = paths.PROJECT_ROOT
 
 
 def emit(value):

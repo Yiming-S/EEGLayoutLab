@@ -19,6 +19,8 @@ __all__ = ['InputIntegrity', 'BANK_POINTER', 'ADMISSION_POINTER', 'ENVIRONMENT_P
 BANK_POINTER = 'results/v2/current_multiregion_bank.json'
 ADMISSION_POINTER = 'results/v2/current_surface_admissibility.json'
 ENVIRONMENT_PREFIX = 'environment:'
+# A file of the code tree C when C is not the root's ``src`` (phase 4, slice 13): resolved in C, kept inside it.
+CODE_PREFIX = 'code:'
 WORKSPACE_PREFIX = 'workspace:'
 _SHA256 = re.compile('[a-f0-9]{64}')
 # Radius versions whose results the input check also checks the surface mask of, besides every ``strict-radius-local/3``
@@ -66,7 +68,17 @@ class InputIntegrity:
                             if environment is not None else None)
         self._workspace = nodepath.resolve(workspace) if workspace is not None else None
         self._workspace_real: Optional[str] = None
+        self._code: Optional[str] = None
         self._memo: dict[str, tuple[tuple[int, int, int, int, int], str]] = {}
+
+    @property
+    def code(self) -> str:
+        """The real path of the code tree C of the root (``adapters.resources.code_tree``)."""
+        if self._code is None:
+            from ..adapters import resources
+
+            self._code = nodefs.realpath_sync(resources.code_tree(self.root))
+        return self._code
 
     @property
     def workspace(self) -> Optional[str]:
@@ -83,6 +95,9 @@ class InputIntegrity:
             sub = path[len(ENVIRONMENT_PREFIX):]
             base = self.environment if self.environment is not None else self.root
             return 'environment', sub, nodepath.resolve(base, sub)
+        if isinstance(path, str) and path.startswith(CODE_PREFIX):
+            sub = path[len(CODE_PREFIX):]
+            return 'code', sub, nodepath.resolve(self.code, sub)
         if isinstance(path, str) and path.startswith(WORKSPACE_PREFIX):
             sub = path[len(WORKSPACE_PREFIX):]
             base = self.workspace if self.workspace is not None else self.root
@@ -99,7 +114,7 @@ class InputIntegrity:
 
     def _real_entry(self, kind: Optional[str], sub: Any, resolved: str) -> str:
         if kind is not None:
-            base = self.environment if kind == 'environment' else self.workspace
+            base = {'environment': self.environment, 'workspace': self.workspace, 'code': self.code}[kind]
             if base is None or not sub or nodepath.is_absolute(sub):
                 raise IdentityError('输入文件超出本项目')
             path = nodefs.realpath(resolved)

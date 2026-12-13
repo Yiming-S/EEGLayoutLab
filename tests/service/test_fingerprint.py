@@ -233,6 +233,7 @@ def test_the_runtime_of_a_key_is_read_by_the_roots_file_and_remembered_while_its
     script = root / fingerprint.RUNTIME_SCRIPT
     script.parent.mkdir(parents=True)
     script.write_text('# the file', encoding='utf-8')
+    (root / 'src/eeglayoutlab/__init__.py').write_text('', encoding='utf-8')  # the root holds the package (slice 13)
     conda, site = tmp_path / 'P/conda-meta', tmp_path / 'P/lib/site-packages'
     conda.mkdir(parents=True)
     site.mkdir(parents=True)

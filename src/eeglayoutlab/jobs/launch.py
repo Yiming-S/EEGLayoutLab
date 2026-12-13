@@ -6,9 +6,15 @@ worker's import closure, under the module's name (phase 4 plan, slice 5). Until 
 
     python -u -m eeglayoutlab.workers.<name>        with R/src first on PYTHONPATH
 
-``R/src`` is put on the import path because the interpreter that computes is not the one that serves: in a checkout
-it is the managed runtime, which does not have this package installed, and in the installed form the science a
-key hashes is the copy under ``R/src`` (design 0002). Two more variables make the start what a script's was:
+Since phase 4, slice 13 the directory put first is the code tree C of the root (``adapters.resources.code_tree``):
+``R/src`` when R holds the package, as a checkout does, else the directory of the package the service imported. It is
+put on the import path because the interpreter that computes is not the one that serves: in a checkout it is the
+managed runtime, which does not have this package installed, and in the installed form the science a key hashes is
+the copy under ``R/src`` (design 0002). A ``site-packages`` or ``dist-packages`` directory is not put there: its
+interpreter imports its own package, and the directory first would put every distribution in it before the standard
+library. The service names C and R to the worker (``EEGLAYOUTLAB_CODE_TREE``, ``EEGLAYOUTLAB_ROOT``); a worker that
+imported the package from elsewhere stops (``eeglayoutlab.workers``), and the worker computes on R
+(``adapters.paths.PROJECT_ROOT``). Two more variables make the start what a script's was:
 
 - ``PYTHONSAFEPATH=1``: ``python -m`` would otherwise put the working directory before ``R/src``, and a start is not
   always made in R (the history export runs where the service was started). With it the import path begins at
@@ -27,14 +33,20 @@ from __future__ import annotations
 import os
 from typing import Callable, Mapping, Optional
 
+from ..adapters import resources
 from . import nodepath
 
-__all__ = ['SOURCE', 'WORKERS', 'MODULE_ENV', 'worker', 'module', 'target', 'environment']
+__all__ = ['SOURCE', 'WORKERS', 'MODULE_ENV', 'CODE_TREE_ENVIRONMENT', 'ROOT_ENVIRONMENT', 'worker', 'module',
+           'code_tree', 'path', 'target', 'environment']
 
 SOURCE = 'src'
 WORKERS = SOURCE + '/eeglayoutlab/workers/'
 # What a module start adds to the environment beside ``PYTHONPATH`` (the module docstring says why).
 MODULE_ENV = {'PYTHONSAFEPATH': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
+# What it names to the worker: the code tree it must run from, which ``eeglayoutlab.workers`` checks, and the root,
+# which ``adapters.paths`` reads (the same names there; the task system imports no module a worker runs).
+CODE_TREE_ENVIRONMENT = 'EEGLAYOUTLAB_CODE_TREE'
+ROOT_ENVIRONMENT = 'EEGLAYOUTLAB_ROOT'
 
 
 def worker(name: str) -> str:
@@ -50,6 +62,18 @@ def module(script: str) -> Optional[str]:
     return script[len(prefix):-len('.py')].replace('/', '.')
 
 
+def code_tree(root: str) -> str:
+    """The code tree C of ``root`` (``adapters.resources.code_tree``)."""
+    return resources.code_tree(nodepath.resolve(root))
+
+
+def path(root: str, script: str) -> str:
+    """The file of ``script``: a module's in the code tree C of ``root``, a script's under ``root``."""
+    if module(script) is None:
+        return nodepath.join(root, script)
+    return nodepath.join(code_tree(root), script[len(SOURCE) + 1:])
+
+
 def target(root: str, script: str, path: Callable[[str, str], str] = nodepath.join) -> list[str]:
     """What follows the interpreter's own options: ``-m <module>`` for a module, else the script's path under
     ``root`` (``path(root, script)``; a caller that resolved the path as a script keeps doing so)."""
@@ -58,13 +82,17 @@ def target(root: str, script: str, path: Callable[[str, str], str] = nodepath.jo
 
 
 def environment(root: str, script: str, env: Mapping[str, str]) -> dict[str, str]:
-    """``env`` for the worker ``script``: for a module, with ``R/src`` first on ``PYTHONPATH``, the working
-    directory off the import path and no bytecode written (``MODULE_ENV``); for a script, as it is."""
+    """``env`` for the worker ``script``: for a module, with the code tree C first on ``PYTHONPATH`` (not a
+    ``site-packages`` or ``dist-packages`` directory), C and the root named, the working directory off the import
+    path and no bytecode written (``MODULE_ENV``); for a script, as it is."""
     out = dict(env)
     if module(script) is not None:
-        source = nodepath.resolve(root, SOURCE)
-        inherited = out.get('PYTHONPATH')
-        out['PYTHONPATH'] = f'{source}{os.pathsep}{inherited}' if inherited else source
+        source = code_tree(root)
+        if os.path.basename(source) not in ('site-packages', 'dist-packages'):
+            inherited = out.get('PYTHONPATH')
+            out['PYTHONPATH'] = f'{source}{os.pathsep}{inherited}' if inherited else source
+        out[CODE_TREE_ENVIRONMENT] = source
+        out[ROOT_ENVIRONMENT] = nodepath.resolve(root)
         out.update(MODULE_ENV)
     # Where the data packages are that the root does not hold (phase 4, slice 9): the worker reads each in its
     # installed directory (``eeglayoutlab.adapters.data_files``). A root that holds its data gives none.

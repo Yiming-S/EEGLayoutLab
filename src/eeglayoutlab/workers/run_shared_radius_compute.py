@@ -15,16 +15,14 @@ sys.dont_write_bytecode = True
 
 from threadpoolctl import threadpool_limits
 
-import eeglayoutlab
-from eeglayoutlab.adapters import data_files
+from eeglayoutlab.adapters import data_files, paths
 from eeglayoutlab.workflows.local_radius_compute import split_time_limit
 from eeglayoutlab.workflows.head_search import HeadSearchRefusal
 from eeglayoutlab.workflows.shared_radius_search import compute_shared_radius, split_request
 
-# The scientific root R is the tree that holds ``src/eeglayoutlab``, the code this worker runs and its key hashes:
-# two levels above the package as the import path names it, so that a root whose ``src`` is a link is still that
-# root (the script took R from its own place in ``R/scripts``), and then its real path.
-ROOT = Path(eeglayoutlab.__file__).parents[2].resolve()
+# The scientific root R, as the service named it (``EEGLAYOUTLAB_ROOT``), its real path; the code this worker runs
+# is that of the code tree the service named, which need not be in R (phase 4, slice 13; ``adapters.paths``).
+ROOT = paths.PROJECT_ROOT
 
 
 def emit(value):

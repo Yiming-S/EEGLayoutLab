@@ -32,7 +32,7 @@ from schema_parity_support import require
 
 require('pydantic')
 
-from eeglayoutlab.jobs import radius as radius_module  # noqa: E402
+from eeglayoutlab.jobs import launch, radius as radius_module  # noqa: E402
 from eeglayoutlab.jobs.identity import ATLAS_FILE, IdentityError, request_key  # noqa: E402
 from eeglayoutlab.jobs.integrity import ADMISSION_POINTER, BANK_POINTER  # noqa: E402
 from eeglayoutlab.jobs.library import Library  # noqa: E402
@@ -278,7 +278,11 @@ def test_code_identity_follows_links_and_fails_like_a_missing_input(tmp_path):
     with pytest.raises(OSError) as caught:
         code_identity(str(root))
     assert error_code(caught.value) == 'ENOENT'
-    # A root without a manifest of the workers' closures, or with one that does not name the worker.
+    # A root that holds no package hashes the package the service imported (slice 13); one that holds the package
+    # without a manifest of the workers' closures, or with one that does not name the worker, is refused.
+    assert code_identity(str(tmp_path / 'missing')) == code_identity(str(Path(radius_module.__file__).parents[3]))
+    (tmp_path / 'missing/src/eeglayoutlab').mkdir(parents=True)
+    (tmp_path / 'missing/src/eeglayoutlab/__init__.py').write_text('', encoding='utf-8')
     with pytest.raises(IdentityError, match='科学代码清单缺失或无效'):
         code_identity(str(tmp_path / 'missing'))
     manifest = root / 'src/eeglayoutlab/workers/closures.json'
@@ -432,7 +436,10 @@ def test_queue_has_one_child_deduplicates_identical_in_flight_requests_and_recor
         assert child.options['env']['OPENBLAS_NUM_THREADS'] == '2'
         assert {name: child.options['env'][name] for name in WORKER_ENV} == WORKER_ENV
         assert child.executable == 'python3' and child.args == ['-u', '-m', 'eeglayoutlab.workers.run_local_radius_compute']
-        assert child.options['env']['PYTHONPATH'].split(os.pathsep)[0] == str(tmp_path / 'src')
+        # The code tree first: this root holds no package, so the one the service imported (slice 13).
+        env = child.options['env']
+        assert env['PYTHONPATH'].split(os.pathsep)[0] == env['EEGLAYOUTLAB_CODE_TREE'] == launch.code_tree(str(tmp_path))
+        assert env['EEGLAYOUTLAB_ROOT'] == str(tmp_path)
         assert child.options['cwd'] == str(tmp_path) and child.inputs == [jsjson.stringify(REQUEST).encode()]
         child.stdout(jsjson.stringify({'type': 'progress', 'progress': .5, 'stage': 'geometry',
                                        'message': '真实检查'}) + '\n')

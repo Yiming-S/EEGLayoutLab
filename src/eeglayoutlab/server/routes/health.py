@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable, Optional
 
 from fastapi import FastAPI, Response
 
-from ...jobs import nodepath
+from ...jobs import launch
 from ..app import json_response
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ def available(root: str) -> bool:
     from ...jobs import data_packages, radius  # here, not at import: building the application loads no job module (and the name
     # is read per request)
 
-    return (os.path.exists(nodepath.join(root, radius.WORKER_SCRIPT))
+    return (os.path.exists(launch.path(root, radius.WORKER_SCRIPT))
             and os.path.exists(data_packages.path(root, 'results/v2/current_multiregion_bank.json')))
 
 

@@ -15,12 +15,11 @@ for key in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLI
     os.environ.setdefault(key, '1')
 sys.dont_write_bytecode = True
 
-import eeglayoutlab  # noqa: E402 - after the thread variables
-from eeglayoutlab.adapters import data_files  # noqa: E402
+from eeglayoutlab.adapters import data_files, paths  # noqa: E402
 
-# The scientific root R is the tree that holds ``src/eeglayoutlab``: two levels above the package as the import
-# path names it (a root whose ``src`` is a link is still that root), and then its real path.
-ROOT = Path(eeglayoutlab.__file__).parents[2].resolve()
+# The scientific root R, as the service named it (``EEGLAYOUTLAB_ROOT``), its real path; the code this worker runs
+# is that of the code tree the service named, which need not be in R (phase 4, slice 13; ``adapters.paths``).
+ROOT = paths.PROJECT_ROOT
 
 
 def main():

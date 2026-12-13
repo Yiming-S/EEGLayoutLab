@@ -437,6 +437,7 @@
    "eeglayoutlab.adapters.artifacts",
    "eeglayoutlab.adapters.code_identity",
    "eeglayoutlab.adapters.data_files",
+   "eeglayoutlab.adapters.resources",
    "eeglayoutlab.core",
    "eeglayoutlab.core.simulation",
    "eeglayoutlab.core.simulation.source_reception",

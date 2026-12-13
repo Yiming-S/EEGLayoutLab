@@ -176,7 +176,9 @@ def runtime_identity(python: str, root: Optional[str] = None, fem: bool = False,
     changed; a failure is remembered for a minute, then the interpreter is asked again. One thread asks at a time."""
     from . import nodepath
 
-    script = nodepath.join(nodepath.resolve(root if root is not None else '.'), RUNTIME_SCRIPT)
+    from . import launch  # the file is in the code tree C of the root (phase 4, slice 13)
+
+    script = launch.path(nodepath.resolve(root if root is not None else '.'), RUNTIME_SCRIPT)
     key = (python, script, bool(fem))
     with _runtime_lock:
         known = _runtime_memo.get(key)

@@ -773,11 +773,12 @@ def stub_root(tmp_path: Path) -> Path:
     (root / 'src/eeglayoutlab/workflows/local_radius_compute.py').write_text(STUB, encoding='utf-8')
     (root / 'src/eeglayoutlab/workflows/radius_search.py').write_text(STUB_COMPUTER, encoding='utf-8')
     (root / 'src/threadpoolctl.py').write_text(THREADPOOLCTL, encoding='utf-8')
-    # The worker asks where its data packages are (slice 9): the real module, which is the standard library's alone.
+    # The worker asks where its data packages are (slice 9) and which root the service named (slice 13): the real
+    # modules, which are the standard library's alone.
     (root / 'src/eeglayoutlab/adapters').mkdir()
     (root / 'src/eeglayoutlab/adapters/__init__.py').write_text('', encoding='utf-8')
-    (root / 'src/eeglayoutlab/adapters/data_files.py').write_bytes(
-        (ROOT / 'src/eeglayoutlab/adapters/data_files.py').read_bytes())
+    for name in ('data_files.py', 'paths.py'):
+        (root / 'src/eeglayoutlab/adapters' / name).write_bytes((ROOT / 'src/eeglayoutlab/adapters' / name).read_bytes())
     return root
 
 

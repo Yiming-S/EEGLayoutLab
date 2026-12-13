@@ -41,15 +41,18 @@ DIRECTORY = 'eeglayoutlab/resources'
 _PACKAGE_TREE = Path(__file__).resolve().parents[2]  # the directory that holds this package
 
 
+def holds_code(root: Any) -> bool:
+    """Whether ``root`` holds the package in its ``src`` (``src/eeglayoutlab/__init__.py``): a checkout, the
+    installed root until slice 13's step 4, a test's planted tree. ``None`` or ``''`` holds none."""
+    return (root is not None and bool(str(root))
+            and os.path.isfile(os.path.join(os.path.abspath(str(root)), 'src', 'eeglayoutlab', '__init__.py')))
+
+
 def code_tree(root: Any = None) -> str:
     """The code tree C of ``root``: ``root/src`` when it holds the package's file ``eeglayoutlab/__init__.py``, else
     the directory that holds the imported ``eeglayoutlab``. ``root`` is a path, as given (not resolved through
     links), or ``None``."""
-    if root is not None and str(root):
-        source = os.path.join(os.path.abspath(str(root)), 'src')
-        if os.path.isfile(os.path.join(source, 'eeglayoutlab', '__init__.py')):
-            return source
-    return str(_PACKAGE_TREE)
+    return os.path.join(os.path.abspath(str(root)), 'src') if holds_code(root) else str(_PACKAGE_TREE)
 
 
 class PackageLayout:

@@ -633,7 +633,12 @@ def test_the_v2_worker_runs_under_the_native_interpreter_with_one_thread_and_at_
             v1 = f.children[0]
             assert (v1.executable, v1.options['env']['VECLIB_MAXIMUM_THREADS']) == ('/compute/python', '2')
             assert v1.args[:3] == ['-u', '-m', 'eeglayoutlab.workers.run_source_reception']
-            assert v1.options['env']['PYTHONPATH'].split(os.pathsep)[0] == f'{tmp_path}/src'
+            # The code tree first: this root holds no package, so the one the service imported (slice 13).
+            from eeglayoutlab.jobs import launch
+
+            env = v1.options['env']
+            assert env['PYTHONPATH'].split(os.pathsep)[0] == env['EEGLAYOUTLAB_CODE_TREE'] == launch.code_tree(str(tmp_path))
+            assert env['EEGLAYOUTLAB_ROOT'] == str(tmp_path)
             assert source.active.worker._timer.when() <= loop.time() + 3.0
             source.cancel(source.active.id)
             v1.close(None, 'SIGTERM')
@@ -904,7 +909,7 @@ def test_the_code_of_a_reception_identity_is_its_workers_closure_and_the_atlas_f
     assert 'eeglayoutlab.workers.run_source_reception' not in v2_files
     # Of v1 alone: its worker and its reading of a root. The calculation is of both.
     assert set(v1_files) - set(v2_files) == {'eeglayoutlab.workers.run_source_reception',
-                                             'eeglayoutlab.workflows.source_reception'} and len(v1_files) <= 12
+                                             'eeglayoutlab.workflows.source_reception'} and len(v1_files) <= 13
     assert 'eeglayoutlab.core.simulation.source_reception' in set(v1_files) & set(v2_files)
     assert {'eeglayoutlab.core.simulation.source_reception_v2', 'eeglayoutlab.core.simulation.source_roi'} <= \
         set(v2_files) - set(v1_files)

@@ -257,8 +257,9 @@ def test_records_reload_when_their_file_changes(tmp_path):
 
 
 def test_a_root_without_the_radius_code_fails_the_listing(tmp_path):
-    """The code identity is read on every refresh, as Node's was: the listing rejects on a root without the manifest
-    of the workers' closures (with the manifest's message) and on one where a module of the radius worker's closure
+    """The code identity is read on every refresh, as Node's was: the listing rejects on a root that holds the package
+    without the manifest of the workers' closures (with the manifest's message; a root that holds no package reads
+    the package the service imported, phase 4 slice 13) and on one where a module of the radius worker's closure
     is missing (``ENOENT``, as Node's rejected without ``src/compact_eeg``). A module of another worker's closure
     alone is not read. Since slice 5 of the phase 4 plan the search configuration and the two pointers are no code
     file but inputs of every radius identity; the listing reads them once, after the code, and rejects without one
@@ -267,6 +268,10 @@ def test_a_root_without_the_radius_code_fails_the_listing(tmp_path):
     root = tmp_path / 'empty'
     root.mkdir()
     library = Library(str(root), runtime_config(str(root)))
+    with pytest.raises(FileNotFoundError, match='current_multiregion_bank.json'):
+        library.list()  # the service's own code, then the first input the root lacks
+    (root / 'src/eeglayoutlab').mkdir(parents=True)
+    (root / 'src/eeglayoutlab/__init__.py').write_text('', encoding='utf-8')
     with pytest.raises(IdentityError) as refused:
         library.list()
     assert str(refused.value) == MANIFEST_ERROR

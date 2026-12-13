@@ -820,6 +820,16 @@ Order: (1) the resources and their reader, every reader of R's files moved to th
 
 Checks: the gate passed (415 s). The 41 test files the first gate failed pass. The whole outputs of the QA root and of the code-only root with the 15-package store are equal, and equal to slice 12's (198 JSON files and 7 others, 4 of 4 examples bit for bit, the prior fit), with nothing written under either root.
 
+**Step 2, as done.** The code is read in C:
+
+- *Starts.* `jobs.launch` puts C first on the path (`launch.code_tree`), unless C is a `site-packages` or `dist-packages` directory. It names C and the root to the worker (`EEGLAYOUTLAB_CODE_TREE`, `EEGLAYOUTLAB_ROOT`). `launch.path(root, script)` is where a worker's file is: in C for a module, under the root for a script, which is how the Node host's workers still start under its rules.
+- *Hashing.* The service hashes a closure in C (`identity.closure_files`). Its rows stay named `src/…` when C is the root's `src`. When C is elsewhere they become `code:` rows, which `InputIntegrity` reads inside C as it reads `environment:` rows inside P. A worker hashes its own closure in the same C (`adapters.code_identity`). The runtime script (`fingerprint.runtime_identity`), health and the radius search's presence check (`launch.path`) read C too. The inspectors start through `launch`.
+- *The worker's own R.* `adapters.paths.PROJECT_ROOT` is the root the service named, else the checkout that holds the package. The four radius and data workers take R from it, not from `eeglayoutlab.__file__`. The head builder takes both names off charm's environment, as it takes off the rest of a module start.
+- *A worker run from another package stops.* `eeglayoutlab/workers/__init__.py`, which `python -m` imports before the worker's first line, compares its own directory with the C it was named and exits with a message when they differ. It is the package's only statement besides its import of `os`. The two names are kept in `jobs.launch` and in `adapters.paths`, since the task system imports no module a worker runs, and a test holds them equal.
+- *A root without the package now computes with the service's package* instead of being refused with the manifest's message. The listing of an empty root fails at the first input it lacks, the bank's pointer. A root that holds the package without a manifest is still refused.
+
+Checks: the gate passed (407 s), after 14 tests whose roots hold no package were brought to the rule. Two new tests: C in `site-packages` is named but not put on the path, and a worker named another C stops. The whole outputs in both forms are equal to each other and to slice 12's, with nothing written under either root.
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.

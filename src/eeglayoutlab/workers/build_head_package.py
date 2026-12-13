@@ -267,12 +267,13 @@ def reference_screen(head_id, eligible, rows, xyz, projection):
 
 def tool_environment(environment=None):
     """The environment of an external tool this builder starts (charm): this process's own without what a module
-    start added to it (``eeglayoutlab.jobs.launch``: the root's ``src`` on ``PYTHONPATH`` and ``PYTHONSAFEPATH``), so
-    that the tool runs as it did when the builder was a script. charm is a Python program of the native runtime with
-    subprocesses of its own; none of them is this project's."""
+    start added to it (``eeglayoutlab.jobs.launch``: the code tree on ``PYTHONPATH``, ``PYTHONSAFEPATH``, and the code
+    tree and the root it names), so that the tool runs as it did when the builder was a script. charm is a Python
+    program of the native runtime with subprocesses of its own; none of them is this project's."""
     env = dict(os.environ if environment is None else environment)
     env.pop("PYTHONSAFEPATH", None)
-    source = (SOURCE_ROOT / "src").resolve()
+    env.pop("EEGLAYOUTLAB_ROOT", None)
+    source = Path(env.pop("EEGLAYOUTLAB_CODE_TREE", None) or SOURCE_ROOT / "src").resolve()
     kept = [entry for entry in env.get("PYTHONPATH", "").split(os.pathsep) if entry and Path(entry).resolve() != source]
     if kept:
         env["PYTHONPATH"] = os.pathsep.join(kept)

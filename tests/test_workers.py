@@ -28,6 +28,7 @@ import sys
 
 import pytest
 
+from eeglayoutlab.adapters import paths, resources
 from eeglayoutlab.jobs import bundle, design, editor, head_search, identity, launch, radius, reception, runtime_digest
 from eeglayoutlab.cli import run as cli_run
 from eeglayoutlab.server import personal_heads
@@ -87,11 +88,22 @@ def test_a_file_under_src_is_started_as_its_module_and_any_other_as_a_script():
     assert launch.module(script) == 'eeglayoutlab.workers.design_evaluation'
     assert launch.target('/r', script) == ['-m', 'eeglayoutlab.workers.design_evaluation']
     assert launch.MODULE_ENV == {'PYTHONSAFEPATH': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
-    assert launch.environment('/r', script, {'A': 'b'}) == {'A': 'b', 'PYTHONPATH': '/r/src', **launch.MODULE_ENV,
-                                                         **launch.data_directories('/r')}
-    # R/src comes first: the worker that runs is the root's, before anything an inherited path names.
-    assert launch.environment('/r', script, {'PYTHONPATH': '/x'})['PYTHONPATH'] == os.pathsep.join(['/r/src', '/x'])
-    assert launch.environment('/r/sub/..', script, {})['PYTHONPATH'] == '/r/src'
+    # The code tree C comes first (phase 4, slice 13): a root that holds no package (``/r``) runs this package's
+    # directory, and the worker is told C and the root, under the names the worker reads.
+    assert (launch.CODE_TREE_ENVIRONMENT, launch.ROOT_ENVIRONMENT) == (paths.CODE_TREE_ENVIRONMENT, paths.ROOT_ENVIRONMENT)
+    assert f"_os.environ.get('{launch.CODE_TREE_ENVIRONMENT}')" in (WORKERS / '__init__.py').read_text(encoding='utf-8')
+    package = str(ROOT / 'src')
+    named = {paths.CODE_TREE_ENVIRONMENT: package, paths.ROOT_ENVIRONMENT: '/r'}
+    assert launch.environment('/r', script, {'A': 'b'}) == {'A': 'b', 'PYTHONPATH': package, **named,
+                                                         **launch.MODULE_ENV, **launch.data_directories('/r')}
+    assert launch.environment('/r', script, {'PYTHONPATH': '/x'})['PYTHONPATH'] == os.pathsep.join([package, '/x'])
+    assert launch.environment('/r/sub/..', script, {})[paths.ROOT_ENVIRONMENT] == '/r'
+    # A root that holds the package runs its own: R/src first, before anything an inherited path names.
+    for root in (str(ROOT), f'{ROOT}/sub/..'):
+        started = launch.environment(root, script, {'PYTHONPATH': '/x'})
+        assert started['PYTHONPATH'] == os.pathsep.join([package, '/x']) == os.pathsep.join([f'{ROOT}/src', '/x'])
+        assert (started[paths.CODE_TREE_ENVIRONMENT], started[paths.ROOT_ENVIRONMENT]) == (package, str(ROOT))
+        assert launch.path(root, script) == str(ROOT / script)
     # The two settings hold whatever the service's own environment says.
     assert launch.environment('/r', script, {'PYTHONSAFEPATH': '', 'PYTHONDONTWRITEBYTECODE': ''})['PYTHONSAFEPATH'] == '1'
     given = {'A': 'b'}
@@ -103,8 +115,36 @@ def test_a_file_under_src_is_started_as_its_module_and_any_other_as_a_script():
         assert launch.target('/r', other) == [f'/r/{other}']
         assert launch.environment('/r', other, {'A': 'b', 'PYTHONPATH': '/x'}) == {
             'A': 'b', 'PYTHONPATH': '/x', **launch.data_directories('/r')}
+        assert launch.path('/r', other) == f'/r/{other}'
     assert launch.target('/r/./', 'scripts/a.py', lambda root, script: f'<{root}|{script}>') == ['</r/./|scripts/a.py>']
 
+
+
+def test_a_code_tree_in_site_packages_is_named_and_not_put_on_the_path(monkeypatch):
+    """C in a ``site-packages`` or ``dist-packages`` directory: the worker's interpreter imports its own package, so
+    the directory is not put first, where it would put every distribution before the standard library; it is still
+    named to the worker, which stops if its package is another (slice 13)."""
+    script = launch.worker('design_evaluation')
+    for tree in ('/p/lib/python3.11/site-packages', '/usr/lib/python3/dist-packages'):
+        monkeypatch.setattr(resources, '_PACKAGE_TREE', Path(tree))
+        started = launch.environment('/r', script, {'PYTHONPATH': '/x'})
+        assert started['PYTHONPATH'] == '/x' and started[paths.CODE_TREE_ENVIRONMENT] == tree
+        assert 'PYTHONPATH' not in launch.environment('/r', script, {})
+        assert launch.path('/r', script) == f'{tree}/eeglayoutlab/workers/design_evaluation.py'
+
+
+def test_a_worker_that_imported_another_package_stops_before_it_computes(tmp_path):
+    """``python -m`` imports ``eeglayoutlab.workers`` before the worker's first line; a package that is not in the
+    code tree the service named stops the start there, with that tree and its own place."""
+    script = launch.worker('eeg_data')
+    inherited = {key: value for key, value in os.environ.items() if key != 'PYTHONPATH'}
+    started = launch.environment(str(ROOT), script, inherited)
+    for named, stops in ((str(tmp_path), True), (str(ROOT / 'src'), False), (f'{ROOT}/src/../src', False)):
+        done = subprocess.run([sys.executable, '-u', *launch.target(str(ROOT), script)], input='{}', capture_output=True,
+                              text=True, timeout=60, cwd=tmp_path, env={**started, paths.CODE_TREE_ENVIRONMENT: named})
+        assert ('不在服务指定的代码树' in done.stderr) is stops, done.stderr[-2000:]
+        if stops:
+            assert done.returncode == 1 and named in done.stderr and str(ROOT / 'src/eeglayoutlab') in done.stderr
 
 # The hand-kept lists of code files, which left with the import closures (phase 4 plan, slice 5): by module, the
 # names that are gone. The science's own lists are named with the file that holds the module now.
@@ -282,7 +322,10 @@ def test_a_worker_imports_nothing_of_the_service(name):
             if module.split('.')[0] == 'eeglayoutlab':
                 assert module == 'eeglayoutlab' or module.split('.')[1] in SCIENCE, f'{name} imports {module}'
     package = ast.parse((WORKERS / '__init__.py').read_text(encoding='utf-8'))
-    assert [type(node) for node in package.body] == [ast.Expr], 'the package itself runs nothing'
+    # The package itself runs nothing but the check of where it was imported from (slice 13).
+    assert [type(node) for node in package.body] == [ast.Expr, ast.Import, ast.If]
+    assert ast.unparse(package.body[1]) == 'import os as _os'
+    assert not [node for node in ast.walk(package.body[2]) if isinstance(node, (ast.Import, ast.ImportFrom))]
     assert ast.parse((ROOT / 'src/eeglayoutlab/__init__.py').read_text(encoding='utf-8')).body \
         and not any(_imported(node) for node in ast.parse((ROOT / 'src/eeglayoutlab/__init__.py').read_text()).body)
 
@@ -388,6 +431,7 @@ def test_the_builders_started_as_modules_read_their_arguments_and_build_nothing(
                         'table': [sys.executable, '-u', '-m', 'eeglayoutlab.workers.build_scalp_node_table']}
     environment = personal_heads.step_environment(str(ROOT), 'builder', {'A': 'b', 'PYTHONPATH': '/x'})
     assert environment == {'A': 'b', 'PYTHONPATH': os.pathsep.join([str(ROOT / 'src'), '/x']), **launch.MODULE_ENV,
+                           paths.CODE_TREE_ENVIRONMENT: str(ROOT / 'src'), paths.ROOT_ENVIRONMENT: str(ROOT),
                            **personal_heads.STEP_ENV, **launch.data_directories(str(ROOT))}
     assert environment == launch.environment(str(ROOT), builder, {'A': 'b', 'PYTHONPATH': '/x', **personal_heads.STEP_ENV})
     for script, options in ((builder, ('--repository-root', '--package-root', '--head-id', '--m2m', '--t1', '--t2',
@@ -608,10 +652,12 @@ def test_a_prior_fit_has_the_thread_variables_at_one_from_where_the_evaluation_m
     for name, text in (('__init__.py', ''), ('workflows/__init__.py', ''), ('workflows/data_prior.py', FIT_STAND_IN)):
         (root / 'src/eeglayoutlab' / name).parent.mkdir(parents=True, exist_ok=True)
         (root / 'src/eeglayoutlab' / name).write_text(text, encoding='utf-8')
-    # The worker asks where its data packages are (slice 9): the real module, the standard library's alone.
+    # The worker asks where its data packages are (slice 9) and which root the service named (slice 13): the real
+    # modules, the standard library's alone.
     (root / 'src/eeglayoutlab/adapters').mkdir()
     (root / 'src/eeglayoutlab/adapters/__init__.py').write_text('', encoding='utf-8')
-    (root / 'src/eeglayoutlab/adapters/data_files.py').write_bytes((ROOT / 'src/eeglayoutlab/adapters/data_files.py').read_bytes())
+    for name in ('data_files.py', 'paths.py'):
+        (root / 'src/eeglayoutlab/adapters' / name).write_bytes((ROOT / 'src/eeglayoutlab/adapters' / name).read_bytes())
     summary = tmp_path / 'one.summary.json'
     summary.write_text('{"label": "one"}', encoding='utf-8')
     started = {'OMP_NUM_THREADS': '4', 'OPENBLAS_NUM_THREADS': '4', 'MKL_NUM_THREADS': '4', 'VECLIB_MAXIMUM_THREADS': '4'}

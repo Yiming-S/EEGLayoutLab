@@ -91,21 +91,27 @@ MANIFEST_ERROR = ('科学代码清单缺失或无效，请重新安装；源码�
 
 
 def closure_files(root: str, *workers: str) -> dict[str, str]:
-    """``{module name: root-relative file}`` of the recorded import closures of ``workers`` under ``R/src``, sorted
-    by module name: what those workers import of this project (``eeglayoutlab.workers.closure``). Raises
-    ``IdentityError(MANIFEST_ERROR)`` when the root has no valid manifest or it does not name a worker."""
-    source = nodepath.join(root, launch.SOURCE)
+    """``{module name: file}`` of the recorded import closures of ``workers`` in the code tree C of the root
+    (``launch.code_tree``), sorted by module name: what those workers import of this project
+    (``eeglayoutlab.workers.closure``). A file is named relative to the root (``src/...``) when C is the root's
+    ``src``, else as a ``code:`` row of C (``integrity.CODE_PREFIX``). Raises ``IdentityError(MANIFEST_ERROR)`` when
+    C has no valid manifest or it does not name a worker."""
+    from ..adapters import resources
+    from .integrity import CODE_PREFIX  # here: integrity imports this module
+
+    source = launch.code_tree(root)
+    prefix = f'{launch.SOURCE}/' if resources.holds_code(nodepath.resolve(root)) else CODE_PREFIX
     files: dict[str, str] = {}
     try:
         for worker in workers:
             files.update(worker_closure.files(worker, source))
     except (OSError, ValueError) as error:
         raise IdentityError(MANIFEST_ERROR) from error
-    return {module: f'{launch.SOURCE}/{files[module]}' for module in sorted(files)}
+    return {module: f'{prefix}{files[module]}' for module in sorted(files)}
 
 
 def code_digests(root: str, *workers: str, inputs: Any = None) -> dict[str, str]:
-    """The code identity of ``workers``: ``{module name: sha256 of its file under R/src}``, sorted by module name.
+    """The code identity of ``workers``: ``{module name: sha256 of its file in C}``, sorted by module name.
     With ``inputs`` (an ``InputIntegrity`` of the root) the files are hashed as its other rows are, inside the root
     and memoized; without, as raw bytes with links followed, as the radius identity reads its files. A module of the
     manifest without a file fails as a missing input does."""
@@ -116,7 +122,14 @@ def code_digests(root: str, *workers: str, inputs: Any = None) -> dict[str, str]
     from .records import read_file  # here: records imports this module
 
     import hashlib
-    return {module: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for module, path in files.items()}
+
+    from .integrity import CODE_PREFIX
+
+    def where(path: str) -> str:
+        return (nodepath.join(launch.code_tree(root), path[len(CODE_PREFIX):]) if path.startswith(CODE_PREFIX)
+                else nodepath.join(root, path))
+
+    return {module: hashlib.sha256(read_file(where(path))).hexdigest() for module, path in files.items()}
 
 
 def _raw_digests(root: str, paths: Any) -> dict[str, str]:
