@@ -125,7 +125,8 @@ def indexed(tmp_path):
 def test_a_library_from_the_index_answers_as_one_that_reads_every_record(indexed, monkeypatch):
     root, keys, expected, index = indexed
     kept = stored(index)
-    assert set(kept) == {'context', 'cache', 'design_evaluation'}
+    assert set(kept) == {'context', 'cache', 'design_evaluation', 'legacy_radius', 'legacy_design_evaluation'}
+    assert kept['legacy_radius'] == kept['legacy_design_evaluation'] == {}  # no records of 0.x under this root
     assert set(kept['cache']) == names(keys, 'radius', KEPT_RADIUS)
     assert set(kept['design_evaluation']) == names(keys, 'design', KEPT_DESIGN)
     assert kept['design_evaluation'][keys['design']['perturb']]['row'] is None

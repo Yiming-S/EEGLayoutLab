@@ -32,8 +32,9 @@ from .records import atomic_bytes
 __all__ = ['INDEX_FILE', 'INDEX_SCHEMA', 'DATASETS', 'context', 'load', 'save', 'plain']
 
 INDEX_FILE = 'library-index.json'
-INDEX_SCHEMA = 'eeglayoutlab-library-index/2'  # /2: no previous-search member (phase 4, slice 5)
-DATASETS = ('cache', 'design_evaluation')
+# /2: no previous-search member (phase 4, slice 5); /3: the records of 0.x (slice 12).
+INDEX_SCHEMA = 'eeglayoutlab-library-index/3'
+DATASETS = ('cache', 'design_evaluation', 'legacy_radius', 'legacy_design_evaluation')
 _STAMP_FIELDS = 8
 _code: Optional[str] = None
 
@@ -110,7 +111,8 @@ def _coordinate_entry(entry: Any) -> Optional[dict]:
 
 
 def load(path: str, expected: dict) -> dict[str, dict[str, dict]]:
-    """The entries of each dataset (``cache`` and ``design_evaluation``) by key, or none: a missing file, one that
+    """The entries of each dataset (``DATASETS``; one of 0.x is kept as a coordinate evaluation is, a row or none and
+    the reference report's digest) by key, or none: a missing file, one that
     does not parse, has another shape or another ``context``. Leftover temporaries of an interrupted write are
     removed."""
     empty: dict[str, dict[str, dict]] = {dataset: {} for dataset in DATASETS}
@@ -130,7 +132,8 @@ def load(path: str, expected: dict) -> dict[str, dict[str, dict]]:
     if not isinstance(value, dict) or value.get('context') != expected:
         return empty
     loaded = {}
-    for dataset, check in (('cache', _radius_entry), ('design_evaluation', _coordinate_entry)):
+    for dataset, check in (('cache', _radius_entry), ('design_evaluation', _coordinate_entry),
+                           ('legacy_radius', _coordinate_entry), ('legacy_design_evaluation', _coordinate_entry)):
         entries = value.get(dataset)
         if not isinstance(entries, dict):
             return empty

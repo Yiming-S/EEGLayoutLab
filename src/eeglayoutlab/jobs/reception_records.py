@@ -274,7 +274,6 @@ def _design_record(root: str, id: Any, store: Optional[RecordStore], conditions:
     if not (isinstance(id, str) and KEY.fullmatch(id)):
         return None
     store = store or RecordStore(root)
-    path = f'results/v2/design_evaluation_jobs/{id}/cache.json'
     try:
         stored_path = store.contained(store.path('design', id, 'cache.json'))
         if stat(stored_path).st_size > DESIGN_RECORD_LIMIT:
@@ -348,10 +347,10 @@ def _design_record(root: str, id: Any, store: Optional[RecordStore], conditions:
     elif 'forward_mode' in provenance:
         del provenance['forward_mode']
     # The record the layout was taken from, by kind, key and the digest of its bytes (phase 4, slice 11); the Node
-    # host named it by its path under the root.
-    layout = records_module.LAYOUT  # read now: the comparisons with the Node host replace it
-    reference = layout.design_reference(id, _sha256(data))
-    provenance['design_result'] = {'path': path, 'sha256': reference['sha256']} if layout.in_root else reference
+    # host named it by its path under the root, and a record of 0.x keeps that name (its store's layout, slice 12).
+    # The layout in force is read now: the comparisons with the Node host replace it.
+    layout = store.layout if getattr(store.layout, 'read_only', False) else records_module.LAYOUT
+    provenance['design_result'] = layout.design_reference(id, _sha256(data))
     record['provenance'] = provenance
     if with_layout_key:
         # Listing only: the key of the submitted design, not of the projected points.

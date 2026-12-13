@@ -309,7 +309,10 @@ def test_a_root_without_the_radius_code_fails_the_listing(tmp_path):
     listed = library.list()
     assert listed['records'] == []
     assert listed['warnings'] == [f"{dataset['label']}：数据未提供" for dataset in reversed(DATASETS[2:])]
-    assert [dataset['count'] for dataset in listed['datasets']] == [0] * 5
+    # The datasets of 0.x follow (phase 4, slice 12), empty for a root without records of 0.x.
+    assert [dataset['id'] for dataset in listed['datasets']] == [
+        *(dataset['id'] for dataset in DATASETS), 'legacy_radius', 'legacy_design_evaluation']
+    assert [dataset['count'] for dataset in listed['datasets']] == [0] * 7
 
 
 def test_validate_saved_record_messages():

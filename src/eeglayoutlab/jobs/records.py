@@ -38,8 +38,8 @@ try:
 except ImportError:  # not POSIX
     fcntl = None  # type: ignore[assignment]
 
-__all__ = ['RECORD_DIRECTORIES', 'LEGACY_RECORD_DIRECTORIES', 'RecordLayout', 'LAYOUT', 'KEY', 'BATCH', 'RecordError',
-           'RecordStore', 'read_file', 'stat', 'realpath',
+__all__ = ['RECORD_DIRECTORIES', 'LEGACY_RECORD_DIRECTORIES', 'RecordLayout', 'LegacyRecordLayout', 'LAYOUT',
+           'LEGACY_LAYOUT', 'legacy_store', 'READ_ONLY', 'KEY', 'BATCH', 'RecordError', 'RecordStore', 'read_file', 'stat', 'realpath',
            'scandir', 'error_code', 'node_message', 'json_bytes', 'atomic_json', 'atomic_bytes', 'fsync']
 
 # Where the records of each kind are, below the results directory (phase 4, slice 11; design 0003, section 5):
@@ -73,6 +73,7 @@ class RecordLayout:
 
     directories = RECORD_DIRECTORIES
     in_root = False
+    read_only = False
 
     def base(self, root: str) -> str:
         """The directory that holds the record trees."""
@@ -101,7 +102,36 @@ class RecordLayout:
         return {'record': {'kind': self.directories['radius'], 'key': key}}
 
 
+class LegacyRecordLayout(RecordLayout):
+    """The records of 0.x (phase 4, slice 12; design 0003, section 5): the trees ``R/results/v2/<kind>_jobs/<key>/``
+    of the scientific root, a checkout's or the environment's, where 0.x wrote them. They are only read: no store of
+    this layout writes, makes a directory or takes a lock. A record names another as 0.x named it, by its path under
+    the root (``design_result {path, sha256}``, a radius row's ``file``), and those names are kept, never built anew
+    for the data directory."""
+
+    directories = LEGACY_RECORD_DIRECTORIES
+    in_root = True
+    read_only = True
+
+    def base(self, root: str) -> str:
+        return nodepath.resolve(root)
+
+    def lock_directory(self, root: str) -> str:
+        raise RecordError(READ_ONLY)
+
+    def cache_directory(self, root: str) -> str:
+        raise RecordError(READ_ONLY)
+
+    def design_reference(self, key: str, sha256: str) -> dict:
+        return {'path': f"{self.directories['design']}/{key}/cache.json", 'sha256': sha256}
+
+    def radius_reference(self, key: str) -> dict:
+        return {'file': f"{self.directories['radius']}/{key}/cache.json"}
+
+
+READ_ONLY = 'The records of 0.x are only read.'
 LAYOUT = RecordLayout()
+LEGACY_LAYOUT = LegacyRecordLayout()
 KEY = re.compile('[a-f0-9]{64}')
 BATCH = re.compile('[a-f0-9-]{36}')
 
@@ -386,16 +416,20 @@ def atomic_json(path: str, value: Any) -> None:
 class RecordStore:
     """``new RecordStore(repositoryRoot)``: the root is ``path.resolve``-d, never resolved through links."""
 
-    def __init__(self, root: str):
+    def __init__(self, root: str, layout: Optional['RecordLayout'] = None):
         # ``root`` is the scientific root the store was asked for; the records are where the layout says (the data
-        # directory, read now), and every check of containment is against that directory.
+        # directory, read now, unless ``layout`` is another, the records of 0.x), and every check of containment is
+        # against that directory.
         self.scientific_root = nodepath.resolve(root)
-        self.layout = LAYOUT
+        self.layout = LAYOUT if layout is None else layout
         self.root = nodepath.resolve(self.layout.base(self.scientific_root))
 
     def _writable_root(self) -> str:
         """The real root before a write. The host's trees were part of its checkout and had to be there; the data
-        directory's ``results`` is made on the first write, as the data directory itself is."""
+        directory's ``results`` is made on the first write, as the data directory itself is. A store of the records
+        of 0.x writes nothing."""
+        if getattr(self.layout, 'read_only', False):
+            raise RecordError(READ_ONLY)
         if not self.layout.in_root:
             os.makedirs(self.root, exist_ok=True)
         return realpath(self.root)
@@ -526,3 +560,11 @@ class RecordStore:
             return None
         finally:
             _discard(temporary)
+
+
+def legacy_store(root: str) -> Optional[RecordStore]:
+    """The read-only store of the records of 0.x under ``root`` (``LEGACY_LAYOUT``), or ``None`` under a layout that
+    keeps its records in those trees itself (the frozen Node rules), whose store already reads them."""
+    if LAYOUT.in_root:
+        return None
+    return RecordStore(root, LEGACY_LAYOUT)

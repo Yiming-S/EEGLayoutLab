@@ -74,6 +74,7 @@ from ..schemas import jsjson
 from ..schemas.layout_key import layout_key as _key_of
 from ..compat import jssort
 from . import library_index, nodefs, nodepath
+from . import records as records_module
 from .annotations import ElectrodeAnnotations
 from .design_result import _distinct
 from .head_search import is_head_search, is_shared_search, uses_head_models
@@ -84,7 +85,7 @@ from .reception_records import (
 )
 from .records import KEY, RecordStore, error_code, node_message, read_file, realpath, stat
 
-__all__ = ['LIBRARY_SCHEMA', 'DATASETS', 'RETENTION', 'INPUT_WARNING', 'LibraryError', 'PathArgumentError',
+__all__ = ['LIBRARY_SCHEMA', 'DATASETS', 'LEGACY_DATASETS', 'RETENTION', 'INPUT_WARNING', 'LibraryError', 'PathArgumentError',
            'domain_label', 'noise_model_label', 'data_prior_label', 'allocation_mode_label', 'objective_mode_label',
            'electrode_count_label', 'spacing_label', 'seed_label', 'head_label', 'validate_saved_record', 'radius_records', 'area_records', 'summary', 'Library']
 
@@ -99,6 +100,16 @@ DATASETS = (
     {'id': 'offline_radius', 'label': '早期半径实验 · 原始记录',
      'note': '区域允许相交，不保证R个分离区域；不同搜索预算。只能按原实验口径查看，不能替代当前设计结果。'},
 )
+# The records of 0.x (phase 4, slice 12; design 0003, section 5), listed beside these under the service's own rules:
+# opened, compared, exported and cited, never compatible and never reused.
+LEGACY_DATASETS = (
+    {'id': 'legacy_radius', 'label': '0.x 半径搜索 · 仅供查阅',
+     'note': '0.x版本保存的半径搜索；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。'},
+    {'id': 'legacy_design_evaluation', 'label': '0.x 坐标评价 · 仅供查阅',
+     'note': '0.x版本保存的坐标评价；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。'},
+)
+# Each dataset of 0.x and the record kind it lists.
+_LEGACY_KINDS = {'legacy_radius': 'radius', 'legacy_design_evaluation': 'design'}
 RETENTION = ('Files on this computer; original experiments are read-only. No browser storage, automatic expiry or '
              'background batch computation.')
 FAMILY_NAMES = {
@@ -586,6 +597,9 @@ class Library:
         self._layouts: dict[str, tuple] = {}
         # The ids of each loaded offline dataset (``_refresh_for`` looks for an id in two datasets).
         self._offline_ids: dict[str, frozenset] = {}
+        # Each record of 0.x read or taken from the index, by (dataset, key): (its file's ``_read_stamp``, whether it
+        # has a row, the SHA-256 of the reference report its row read or None).
+        self._legacy: dict[tuple[str, str], tuple] = {}
         # The persistent index: its path, what it is kept by (``library_index.context``, once it was read), its
         # entries not yet taken (until the first full refresh), and whether a row was built or dropped since it was
         # written.
@@ -642,6 +656,7 @@ class Library:
         self._forget('design_evaluation', set(coordinate_keys))
         for key in coordinate_keys:
             self._refresh_coordinates(coordinate_directory, key)
+        self._refresh_legacy(set(keys) | set(coordinate_keys))
         self._close_index(full=True)
 
     def _refresh_for(self, id: str) -> None:
@@ -678,6 +693,7 @@ class Library:
         for key in coordinate_keys if shared else [key for key in coordinate_keys
                                                    if key == id or key not in self.records]:
             self._refresh_coordinates(coordinate_directory, key)
+        self._refresh_legacy(known | coordinates)
         self._close_index(full=False)
 
     def _refresh_offline(self) -> None:
@@ -710,6 +726,82 @@ class Library:
                 self._offline_ids.pop(dataset, None)
                 label = next(d['label'] for d in DATASETS if d['id'] == dataset)
                 self.warnings.append(f"{label}：{'数据未提供' if error_code(error) == 'ENOENT' else node_message(error)}")
+
+    @staticmethod
+    def _datasets() -> tuple:
+        """The datasets a listing counts: those of 0.x too, unless the layout in force keeps its records in the
+        trees of 0.x itself (the frozen Node rules), whose answers have none."""
+        return DATASETS if records_module.LAYOUT.in_root else DATASETS + LEGACY_DATASETS
+
+    def _refresh_legacy(self, current: set) -> None:
+        """The records of 0.x (phase 4, slice 12; ``records.legacy_store``): a row of ``legacy_radius`` for each
+        radius search and of ``legacy_design_evaluation`` for each coordinate evaluation that today's readers accept,
+        built again when its file's stamp moved, never ``compatible`` and never a cache hit. A key that is also a
+        record of the data directory (``current``) is listed as that record alone; a record that fails is left out
+        with a warning."""
+        legacy = records_module.legacy_store(self.root)
+        for dataset, kind in _LEGACY_KINDS.items():
+            try:
+                keys = [] if legacy is None else [key for key in legacy.keys(kind) if key not in current]
+            except Exception as error:  # noqa: BLE001 - an unreadable tree is a warning, as an offline dataset's
+                keys = []
+                label = next(d['label'] for d in LEGACY_DATASETS if d['id'] == dataset)
+                self.warnings.append(f'{label}：{node_message(error)}')
+            listed = set(keys)
+            for id, row in list(self.records.items()):
+                if row.get('dataset_id') == dataset and id not in listed:
+                    del self.records[id]
+            for name in [name for name in self._legacy if name[0] == dataset and name[1] not in listed]:
+                del self._legacy[name]
+                self._index_dirty = True
+            for key in keys:
+                self._refresh_legacy_record(legacy, dataset, kind, key)
+
+    def _refresh_legacy_record(self, legacy: RecordStore, dataset: str, kind: str, key: str) -> None:
+        """One record of 0.x: its row, built again when its file's full stamp moved."""
+        try:
+            stamp = _read_stamp(stat(legacy.contained(legacy.path(kind, key, 'cache.json'))))
+            kept = self._legacy.get((dataset, key))
+            if kept is not None and kept[0] == stamp and kept[1] == (self.records.get(key, {}).get('dataset_id')
+                                                                     == dataset):
+                return
+            if self._take_legacy(dataset, key, stamp):
+                return
+            listed: Optional[dict] = None
+            read: list[str] = []
+
+            def reference() -> tuple[str, Any]:
+                value = _reference(self.root)
+                read.append(value[0])
+                return value
+            if kind == 'radius':
+                cache = self.radius.read_cache(key, store=legacy)
+                if not cache:
+                    raise LibraryError('缓存完整性校验未通过')
+                row = self.cache_record(cache, False, legacy)
+                listed = summary(row)
+                key_of_layout = _layout_key(row.get('layout'))
+                if key_of_layout:
+                    listed['layout_key'] = key_of_layout
+            else:
+                record = _design_record(self.root, key, legacy, True, True, reference)
+                if record:
+                    record['dataset_id'] = dataset
+                    listed = _design_listing(record)
+            if listed is None:
+                if self.records.get(key, {}).get('dataset_id') == dataset:
+                    del self.records[key]
+            else:
+                self.records[key] = listed
+            self._legacy[(dataset, key)] = (stamp, listed is not None, read[-1] if read else None)
+            self._index_dirty = True
+        except Exception as error:  # noqa: BLE001
+            if self.records.get(key, {}).get('dataset_id') == dataset:
+                del self.records[key]
+            if self._legacy.pop((dataset, key), None) is not None:
+                self._index_dirty = True
+            if error_code(error) != 'ENOENT':
+                self.warnings.append(f'一条0.x记录未载入：{node_message(error)}')
 
     def _forget(self, dataset_id: str, known: set) -> None:
         """Drops the rows of ``dataset_id`` (``cache`` or ``design_evaluation``) whose key is no longer listed, and
@@ -899,6 +991,26 @@ class Library:
         self._built['coordinates:' + key] = (stamp, entry['reference'])
         return True
 
+    def _take_legacy(self, dataset: str, key: str, stamp: tuple) -> bool:
+        """A record of 0.x's row (or its absence) from the index, kept at the file's full stamp and, for a row that
+        read the reference report, while the report still has that digest. The caller found the file inside its
+        tree."""
+        entry = self._entry(dataset, key)
+        if entry is None or entry['stamp'] != stamp:
+            return False
+        if entry['reference'] is not None:
+            if self._reference_now is UNDEFINED:
+                self._reference_now = reference_digest(self.root)
+            if entry['reference'] != self._reference_now:
+                return False
+        if entry['row'] is None:
+            if self.records.get(key, {}).get('dataset_id') == dataset:
+                del self.records[key]
+        else:
+            self.records[key] = entry['row']
+        self._legacy[(dataset, key)] = (stamp, entry['row'] is not None, entry['reference'])
+        return True
+
     def _index_entries(self) -> dict[str, dict[str, dict]]:
         """The entries to write: each resident row (or coordinate evaluation without one) at the stamp it was built
         or taken at, with the memos kept at that stamp; a value ``json`` would not give back as it is
@@ -926,10 +1038,20 @@ class Library:
             built = self._built.get('coordinates:' + key)
             if key not in self.records and built is not None and built[0] == stamp:
                 coordinates[key] = {'stamp': stamp, 'row': None, 'reference': built[1]}
-        return {'cache': radius, 'design_evaluation': coordinates}
+        legacy: dict[str, dict[str, dict]] = {dataset: {} for dataset in _LEGACY_KINDS}
+        for (dataset, key), (stamp, has_row, reference) in self._legacy.items():
+            row = self.records.get(key) if has_row else None
+            if has_row and (row is None or row.get('dataset_id') != dataset or not library_index.plain(row)):
+                continue
+            legacy[dataset][key] = {'stamp': stamp, 'row': row, 'reference': reference}
+        return {'cache': radius, 'design_evaluation': coordinates, **legacy}
 
-    def cache_record(self, cache: dict, compatible: bool) -> dict:
-        """``cacheRecord(cache, compatible)``: a radius cache record (``read_cache``'s value) as a library record."""
+    def cache_record(self, cache: dict, compatible: bool, store: Optional[RecordStore] = None) -> dict:
+        """``cacheRecord(cache, compatible)``: a radius cache record (``read_cache``'s value) as a library record.
+        ``store`` is the store it was read from when that is the records of 0.x (phase 4, slice 12): the row is then
+        of dataset ``legacy_radius`` and names its record as 0.x did."""
+        store = self.radius.store if store is None else store
+        legacy = getattr(store.layout, 'read_only', False)
         r, request = cache['result'], cache['request']
         mode = request['mode']
         sites = ' + '.join(request['mask_codes']) if mode == 'preset' else domain_label(mode)
@@ -957,7 +1079,8 @@ class Library:
         if is_shared_search(request):
             label += ' · 多头模共用布局'
         record: dict[str, Any] = {
-            'id': cache['key'], 'dataset_id': 'cache', 'status': r['status'], 'label': label,
+            'id': cache['key'], 'dataset_id': 'legacy_radius' if legacy else 'cache', 'status': r['status'],
+            'label': label,
             'region_count': request['region_count'], 'radius_cap_mm': request['radius_mm'], 'mode': mode,
             'spacing_mm': spacing, 'compatible': compatible, 'request': request,
         }
@@ -968,7 +1091,7 @@ class Library:
             record[name] = None if value is None else value
         # The row names its record by kind and key (phase 4, slice 11; the Node host by its path under the root).
         record['provenance'] = {**_spread(r.get('provenance')), 'result_sha256': cache['result_sha256'],
-                                **(self.radius.store.layout.radius_reference(cache['key']))}
+                                **(store.layout.radius_reference(cache['key']))}
         return validate_saved_record(record)
 
     def _listed(self, row: dict) -> dict:
@@ -997,12 +1120,15 @@ class Library:
                 'schema': LIBRARY_SCHEMA, 'local_only': True, 'records': records,
                 'warnings': list(dict.fromkeys(self.warnings)),
                 'datasets': [{**dataset, 'count': sum(1 for row in records if row.get('dataset_id') == dataset['id'])}
-                             for dataset in DATASETS],
+                             for dataset in self._datasets()],
                 'retention': RETENTION,
             }
 
-    def _evaluation_geometry(self, record: dict, submitted_key: Optional[str]) -> dict:
-        """Display measurements from the scored points and, when unambiguous, their original search footprint."""
+    def _evaluation_geometry(self, record: dict, submitted_key: Optional[str], legacy: bool = False) -> dict:
+        """Display measurements from the scored points and, when unambiguous, their original search footprint
+        (for a coordinate evaluation of 0.x, among the radius searches of 0.x)."""
+        searches = 'legacy_radius' if legacy else 'cache'
+        store = records_module.legacy_store(self.root) if legacy else self.store
         layout = record['layout']
         geometry = {
             'minimum_chord_distance_mm': min(math.dist(a, b) for a, b in combinations(layout['xyzMm'], 2)),
@@ -1016,10 +1142,11 @@ class Library:
         head = record.get('evaluation_condition', {}).get('head_id')
         areas: set[float] = set()
         for row in self.records.values():
-            if row.get('dataset_id') != 'cache' or row.get('layout_key') != submitted_key:
+            if row.get('dataset_id') != searches or row.get('layout_key') != submitted_key or store is None:
                 continue
             try:
-                cache = self.radius.read_cache(row['id'])
+                cache = (self.radius.read_cache(row['id'], store=store) if legacy
+                         else self.radius.read_cache(row['id']))
             except OSError:
                 return geometry
             if not cache or cache['request'].get('head_id') != head:
@@ -1050,15 +1177,22 @@ class Library:
             if refresh:
                 self._refresh_for(id)
             row = self.records.get(id)
-            if row is not None and row.get('dataset_id') == 'design_evaluation':
-                record = design_reception_record(self.root, id, self.store, conditions=True)
+            dataset = None if row is None else row.get('dataset_id')
+            store = records_module.legacy_store(self.root) if dataset in _LEGACY_KINDS else self.store
+            if dataset in ('design_evaluation', 'legacy_design_evaluation'):
+                record = None if store is None else design_reception_record(self.root, id, store, conditions=True)
+                if record is not None and dataset != 'design_evaluation':
+                    record['dataset_id'] = dataset
                 if record is not None and include_geometry:
-                    record['geometry'] = self._evaluation_geometry(record, row.get('layout_key'))
+                    record['geometry'] = self._evaluation_geometry(record, row.get('layout_key'),
+                                                                   dataset != 'design_evaluation')
                 return record
-            if row is None or row.get('dataset_id') != 'cache':
+            if row is None or dataset not in ('cache', 'legacy_radius'):
                 return dict(row) if row is not None else None
-            cache = self.radius.read_cache(id)
-            return self.cache_record(cache, row['compatible']) if cache else None
+            if store is None:
+                return None
+            cache = self.radius.read_cache(id) if dataset == 'cache' else self.radius.read_cache(id, store=store)
+            return self.cache_record(cache, row['compatible'], store) if cache else None
 
     def layout_shape(self, id: Any) -> tuple:
         """``_layout_shape`` of ``get(id, refresh=False)``'s layout, what ``editor_records.parents`` reads of it. A

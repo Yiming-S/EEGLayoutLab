@@ -323,13 +323,16 @@ class RadiusCache:
             return await asyncio.to_thread(self.identity_for, request)
         return self.identity_for(request)
 
-    def read_cache(self, key: str, request: Optional[dict] = None) -> Optional[dict]:
+    def read_cache(self, key: str, request: Optional[dict] = None,
+                   store: Optional[RecordStore] = None) -> Optional[dict]:
         """``await readCache(key, request)``: the stored ``{key, request, result, result_sha256, finished_at}`` with
         the canonical request, or ``None`` for a record that is missing, corrupt or not this request's. Only
         ``EACCES`` and ``EPERM`` raise: an unreadable record is not a miss. Batch 3: a result the run's time limit cut
-        (``deadline_flagged``) is a miss too."""
+        (``deadline_flagged``) is a miss too. ``store`` reads another tree with the same checks (the records of 0.x,
+        phase 4, slice 12)."""
+        store = self.store if store is None else store
         try:
-            cache = self.store.read(self.store.path('radius', key, 'cache.json'))
+            cache = store.read(store.path('radius', key, 'cache.json'))
             result = _member(cache, 'result')
             if not _same(_member(cache, 'key'), key) or result is UNDEFINED:
                 # JSON.stringify(undefined) cannot be hashed: Node throws, which is a miss here too.
