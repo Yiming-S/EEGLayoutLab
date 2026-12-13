@@ -688,3 +688,33 @@ def test_table_design_rejects_a_replaced_table_or_head(frozen, monkeypatch, chan
     monkeypatch.setattr(provider, "_run_table", run)
     with pytest.raises(ValueError, match="已更换" if change == "table" else "head identity"):
         provider.load_reception_forward(frozen["root"], record)
+
+
+def test_the_shared_fields_are_kept_in_the_caches_directory_and_named_from_it(tmp_path):
+    """Phase 4, slice 11: a worker the service started publishes the fields a design shares with signal simulation
+    in the caches' directory it was told, and names them from there; one started by hand keeps them under its root,
+    named from the root. Nothing is written under the root in the first case."""
+    from eeglayoutlab.adapters import data_files
+    from eeglayoutlab.forward import shared_native_forward as shared
+
+    root = tmp_path / 'root'
+    root.mkdir()
+    given = data_files.from_environment(root, {data_files.CACHE: str(tmp_path / 'cache')})
+    assert provider.native_cache(given) == tmp_path.resolve() / 'cache/reception-forward'
+    assert provider.native_cache(root) == root.resolve() / provider.CACHE_RELATIVE_ROOT
+    rng = np.random.default_rng(0)
+    expected = {'baseline_h': rng.normal(size=(64, 5)), 'baseline_xyz_mm': rng.normal(size=(64, 3))}
+    arrays = {**expected, 'candidate_h': rng.normal(size=(64, 5)),
+              'evaluated_candidate_xyz_mm': rng.normal(size=(64, 3))}
+    identity = {'fields': 'synthetic'}
+    for where, base, prefix in ((given, tmp_path / 'cache', 'reception-forward'),
+                                (root, root, 'results/v2/reception_forward')):
+        key = shared.publish(where, identity, arrays, {'producer': 'test'})
+        entry = base / prefix / 'shared_fields' / key
+        assert sorted(item.name for item in entry.iterdir()) == ['cache.json', 'fields.npz', 'manifest.json']
+        if where is given:
+            assert list(root.iterdir()) == []
+        found, manifest, paths = shared.read(where, identity, expected)
+        assert all(np.array_equal(found[name], arrays[name]) for name in arrays) and manifest['key'] == key
+        assert paths['cache_path'] == f'{prefix}/shared_fields/{key}/cache.json'
+        assert paths['manifest_path'] == f'{prefix}/shared_fields/{key}/manifest.json'

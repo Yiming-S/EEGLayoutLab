@@ -147,3 +147,30 @@ def test_the_module_is_the_standard_librarys_and_a_data_files_is_no_path(tmp_pat
         os.fspath(data)
     with pytest.raises(TypeError):
         open(data)
+
+
+def test_a_cache_is_in_the_caches_directory_given_else_under_the_root(tmp_path):
+    """Phase 4, slice 11: the service tells a worker where its caches are (``CACHE``), and a cache names its files
+    relative to that directory; a worker started by hand keeps them under its root, named from the root, as before."""
+    root, cache = tmp_path / 'root', tmp_path / 'cache'
+    root.mkdir()
+    given = df.from_environment(root, {df.CACHE: str(cache)})
+    assert isinstance(given, df.DataFiles) and given.cache == cache.resolve() and given.packages == {}
+    assert df.cache_directory(given, 'reception-forward') == cache.resolve() / 'reception-forward'
+    assert df.cache_directory(given, 'bank-mmap') == cache.resolve() / 'bank-mmap'
+    assert df.cache_directory(root, 'reception-forward') == root.resolve() / 'results/v2/reception_forward'
+    assert df.cache_directory(str(root), 'bank-mmap') == root.resolve() / 'results/v2/bank_mmap'
+    with pytest.raises(ValueError, match='Unknown cache'):
+        df.cache_directory(given, 'results')
+    path = df.cache_directory(given, 'reception-forward') / 'entry/cache.json'
+    assert df.cache_name(given, path) == 'reception-forward/entry/cache.json'
+    assert df.cache_name(root, df.cache_directory(root, 'reception-forward') / 'entry/cache.json') == \
+        'results/v2/reception_forward/entry/cache.json'
+    path.parent.mkdir(parents=True)
+    path.write_text('{}', encoding='utf-8')
+    assert df.cache_file(given, 'reception-forward/entry/cache.json') == path
+    (cache / 'out').symlink_to(root, target_is_directory=True)
+    (root / 'a').write_text('x', encoding='utf-8')
+    for name in ('../root/a', str(root / 'a'), '', '.', 'out/a', None, 1):
+        with pytest.raises(ValueError):
+            df.cache_file(given, name)

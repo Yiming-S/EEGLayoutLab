@@ -882,3 +882,11 @@ def test_the_services_own_layout_keeps_records_in_the_data_directory_whatever_th
     assert layout.radius_reference(key) == {'record': {'kind': 'radius-search', 'key': key}}
     assert set(records.LEGACY_RECORD_DIRECTORIES) == set(records.RECORD_DIRECTORIES)
     assert all(path.startswith('results/v2/') and path.endswith('_jobs') for path in records.LEGACY_RECORD_DIRECTORIES.values())
+    # A worker is told the two directories; its caches are in the second, beside the records.
+    from eeglayoutlab.jobs import launch
+
+    for root in (tmp_path / 'one', tmp_path / 'two/deeper'):
+        assert launch.data_directories(str(root)) == {'EEGLAYOUTLAB_RESULTS': str(tmp_path / 'data/results'),
+                                                       'EEGLAYOUTLAB_CACHE': str(tmp_path / 'data/cache')}
+        started = launch.environment(str(root), launch.worker('design_evaluation'), {'EEGLAYOUTLAB_CACHE': '/old'})
+        assert started['EEGLAYOUTLAB_CACHE'] == str(tmp_path / 'data/cache')

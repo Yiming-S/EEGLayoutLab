@@ -254,24 +254,26 @@ def test_an_unwritable_root_or_a_held_lock_leaves_the_bank_path(tmp_path, bank_f
     assert not forward_bank.bank_mmap_directory(other).exists()
 
 
-def test_publishing_removes_other_bank_versions_and_old_leftovers(tmp_path, bank_fields):
+def test_publishing_keeps_other_banks_and_removes_old_leftovers(tmp_path, bank_fields):
     import time
     base = tmp_path / 'results/v2/bank_mmap'
-    stale = [base / ('cd' * 32), base / ('.' + 'ab' * 32 + '.0.tmp'), base / ('.' + 'ab' * 32 + '.1.discard')]
+    stale = [base / ('.' + 'ab' * 32 + '.0.tmp'), base / ('.' + 'ab' * 32 + '.1.discard')]
     # A temporary directory is only made under the publish lock, so a publisher that holds it removes every one, even a
     # recent one (its publisher was killed); a recently discarded sidecar may still be mapped and waits an hour.
     recent = base / ('.' + 'ab' * 32 + '.2.discard')
     stale.append(base / ('.' + 'ab' * 32 + '.3.tmp'))
-    keep = [recent, base / 'notes']
+    # Another bank's sidecar stays, however old (phase 4, slice 11): roots with other banks share the caches.
+    other = base / ('cd' * 32)
+    keep = [recent, base / 'notes', other]
     for directory in stale + keep:
         directory.mkdir(parents=True)
         (directory / 'file').write_text('x')
     old = time.time() - 2 * forward_bank.BANK_MMAP_STALE_SECONDS
-    for directory in stale[1:3]:
+    for directory in (*stale[0:2], other):
         os.utime(directory, (old, old))
     data = _sidecar_data(tmp_path, bank_fields)
     forward_bank.candidate_rows(data, [0])
-    assert sorted(p.name for p in base.iterdir()) == sorted(['.lock', 'ab' * 32, recent.name, 'notes'])
+    assert sorted(p.name for p in base.iterdir()) == sorted(['.lock', 'ab' * 32, recent.name, 'notes', other.name])
 
 
 def test_a_publisher_removes_the_temporary_a_killed_publisher_left(tmp_path, bank_fields):

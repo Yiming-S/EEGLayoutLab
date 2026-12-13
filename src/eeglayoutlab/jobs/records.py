@@ -84,6 +84,11 @@ class RecordLayout:
         does so under one lock."""
         return self.base(root)
 
+    def cache_directory(self, root: str) -> str:
+        """The directory of the workers' caches, beside the records: ``<data dir>/cache``, with a directory a cache
+        (``adapters.data_files.CACHE_KINDS``)."""
+        return nodepath.join(nodepath.dirname(self.base(root)), 'cache')
+
     def design_reference(self, key: str, sha256: str) -> dict:
         """How a layout taken from a saved coordinate evaluation names that record (``provenance.design_result``):
         its kind, its key and the SHA-256 of its ``cache.json``."""

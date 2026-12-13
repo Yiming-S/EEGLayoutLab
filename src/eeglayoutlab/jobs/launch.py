@@ -82,12 +82,15 @@ def environment(root: str, script: str, env: Mapping[str, str]) -> dict[str, str
 
 
 def data_directories(root: str) -> dict[str, str]:
-    """The variables that tell a worker of root ``root`` where the records are (phase 4, slice 11): a worker that
-    reads one (signal simulation, a saved coordinate evaluation) finds it by kind and key there. None under the Node
-    host's layout, which kept the records under the root."""
+    """The variables that tell a worker of root ``root`` where the records and the caches are (phase 4, slice 11):
+    a worker that reads a record (signal simulation, a saved coordinate evaluation) finds it by kind and key there,
+    and keeps its caches (the native fields, the bank's mapped copy) in the other. None under the Node host's layout,
+    which kept both under the root."""
     from . import data_packages
     from .records import LAYOUT, RecordStore
 
     if LAYOUT.in_root:
         return {}
-    return {data_packages.RESULTS_ENVIRONMENT: RecordStore(root).root}
+    root = nodepath.resolve(root)
+    return {data_packages.RESULTS_ENVIRONMENT: RecordStore(root).root,
+            data_packages.CACHE_ENVIRONMENT: nodepath.resolve(LAYOUT.cache_directory(root))}

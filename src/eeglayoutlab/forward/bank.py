@@ -30,9 +30,11 @@ from .surface_admissibility import load_admissibility
 
 CANDIDATE_FIELDS = 'candidate_leadfield_v_per_am'
 # Batch 3 (C4): the candidate lead fields as a plain array that workers map instead of inflating the bank member,
-# <root>/results/v2/bank_mmap/<the pointer's bank sha256>/. Every row read from it is checked against the per-row
-# SHA-256 written from the verified bank's own member; it is never part of an identity, a record or a package.
-BANK_MMAP_RELATIVE_ROOT = Path('results/v2/bank_mmap')
+# <bank-mmap cache>/<the pointer's bank sha256>/: ``data_files.cache_directory(root, 'bank-mmap')``, which is in the
+# caches' directory the service gives (phase 4, slice 11) and ``results/v2/bank_mmap`` of the root for a worker
+# started by hand. Every row read from it is checked against the per-row SHA-256 written from the verified bank's
+# own member; it is never part of an identity, a record or a package.
+BANK_MMAP_RELATIVE_ROOT = Path(data_files.CACHE_KINDS['bank-mmap'])
 BANK_MMAP_SCHEMA = 'bank-member-mmap/1'
 BANK_MMAP_STALE_SECONDS = 3600
 BANK_MMAP_FREE_MARGIN_BYTES = 256 << 20
@@ -48,8 +50,8 @@ def load_bank(root, *, candidate_fields=True):
         raise ValueError('Forward bank integrity mismatch')
     with np.load(root / p['path'], allow_pickle=False) as bank:
         data = {k: bank[k] for k in bank.files if candidate_fields or k != CANDIDATE_FIELDS}
-    # The mapped copy of the candidate fields is written under the root itself, never in a data package.
-    data['_root'], data['_bank_path'], data['_bank_sha256'] = data_files.plain(root), root / p['path'], p['sha256']
+    # The mapped copy of the candidate fields is written in the caches' directory, never in a data package.
+    data['_root'], data['_bank_path'], data['_bank_sha256'] = root, root / p['path'], p['sha256']
     eligible, admission = load_admissibility(data_files.directory(root, data_files.BASE), report['candidate_sha256'])
     with np.load(root / p['candidates'], allow_pickle=False) as g:
         if len(eligible) != len(g['surface_vertices_m']):
@@ -87,8 +89,8 @@ def candidate_rows(data, rows):
 
 
 def bank_mmap_directory(data):
-    """The sidecar of the bank ``load_bank`` verified: ``<root>/results/v2/bank_mmap/<bank sha256>``."""
-    return Path(data['_root']) / BANK_MMAP_RELATIVE_ROOT / data['_bank_sha256']
+    """The sidecar of the bank ``load_bank`` verified: ``<bank-mmap cache>/<bank sha256>``."""
+    return data_files.cache_directory(data['_root'], 'bank-mmap') / data['_bank_sha256']
 
 
 def _open_bank_mmap(directory, bank_sha256):
@@ -162,7 +164,8 @@ def _bank_mmap_lock(base):
 
 def publish_bank_mmap(data):
     """Best effort: write the sidecar from the inflated member under the publish lock, through a temporary directory
-    renamed into place, then remove other bank versions' sidecars and discarded sidecars older than an hour. Only the
+    renamed into place, then remove temporary and discarded sidecars older than an hour; the sidecars of other banks
+    stay, since roots with other banks can share the caches' directory (phase 4, slice 11). Only the
     holder of the lock makes a temporary directory, so one found while holding it was left by a publisher that died:
     it is removed first, whatever its age. False (and no sidecar) when another worker holds the lock, one is there
     already, the disk is short or anything fails."""
@@ -221,17 +224,17 @@ def _remove_dead_temporaries(base):
 
 
 def _remove_stale_bank_mmaps(base, keep):
-    """Other bank versions' sidecars, and temporary or discarded directories older than BANK_MMAP_STALE_SECONDS."""
+    """Temporary or discarded directories older than BANK_MMAP_STALE_SECONDS. Until phase 4, slice 11 the sidecars of
+    other bank versions went too; a caches' directory that several roots share holds the sidecar of each one's bank."""
     now = time.time()
     for entry in base.iterdir():
         name = entry.name
         try:
             if entry.is_symlink() or not entry.is_dir() or name == keep:
                 continue
-            if name.startswith('.') and name.endswith(('.tmp', '.discard')):
-                if now - entry.stat().st_mtime < BANK_MMAP_STALE_SECONDS:
-                    continue
-            elif len(name) != 64 or name.strip('0123456789abcdef'):
+            if not (name.startswith('.') and name.endswith(('.tmp', '.discard'))):
+                continue
+            if now - entry.stat().st_mtime < BANK_MMAP_STALE_SECONDS:
                 continue
             shutil.rmtree(entry, ignore_errors=True)
         except OSError:

@@ -35,7 +35,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Optional, Union
 
 __all__ = ['ENVIRONMENT', 'RESULTS', 'CACHE', 'RECORD_KINDS', 'BASE', 'NOMINAL', 'DataFiles', 'package_of',
-           'from_environment', 'environment_value', 'record_file', 'cache_directory', 'resolved', 'plain',
+           'from_environment', 'environment_value', 'record_file', 'CACHE_KINDS', 'cache_directory', 'cache_name',
+           'cache_file', 'resolved', 'plain',
            'relative', 'inside', 'directory']
 
 # The environment variable the service gives a worker: one line ``<package name>=<absolute directory>`` a package.
@@ -50,6 +51,9 @@ RECORD_KINDS = {'radius-search': 'results/v2/local_app_jobs', 'design-evaluation
                 'electrode-editor': 'results/v2/electrode_editor_jobs',
                 'source-reception': 'results/v2/source_reception_jobs',
                 'source-reception-v2': 'results/v2/source_reception_v2_jobs'}
+# The caches a worker writes, by the name of their directory under the caches' directory, and where a root held
+# them until 1.0 (a worker that is told no caches' directory keeps them there, under its root).
+CACHE_KINDS = {'reception-forward': 'results/v2/reception_forward', 'bank-mmap': 'results/v2/bank_mmap'}
 BASE = 'base'
 NOMINAL = 'scalp-node-table'
 _HEADS = ('results', 'v2', 'heads')
@@ -177,12 +181,37 @@ def record_file(root: Root, kind: Any, key: Any) -> Path:
     return plain(root) / RECORD_KINDS[kind] / key / 'cache.json'
 
 
-def cache_directory(root: Root) -> Path:
-    """Where a worker keeps its caches: the directory the service gave, else ``results/v2`` of the root, where they
-    were until 1.0."""
+def cache_directory(root: Root, kind: str) -> Path:
+    """Where a worker keeps its cache ``kind`` (a name of ``CACHE_KINDS``): ``<cache>/<kind>`` in the directory the
+    service gave, else where a root held it until 1.0 (a worker started by hand)."""
+    if kind not in CACHE_KINDS:
+        raise ValueError(f'Unknown cache: {kind}')
     if isinstance(root, DataFiles) and root.cache is not None:
-        return root.cache
-    return plain(root) / 'results/v2'
+        return root.cache / kind
+    return plain(root) / CACHE_KINDS[kind]
+
+
+def _cache_base(root: Root) -> Path:
+    return root.cache if isinstance(root, DataFiles) and root.cache is not None else plain(root)
+
+
+def cache_name(root: Root, path: Any) -> str:
+    """How a cache entry, and a result read from one, names a file of the cache: relative to the caches' directory
+    the service gave (``reception-forward/...``), else to the root (``results/v2/reception_forward/...``). Names
+    are made under the root or the caches' directory alone, so that no absolute path is written."""
+    return Path(path).relative_to(_cache_base(root)).as_posix()
+
+
+def cache_file(root: Root, name: Any) -> Path:
+    """The file a cache names ``name`` (``cache_name``), resolved; ``ValueError`` when ``name`` is not a string or
+    the file is not inside the caches' directory (or the root, for a worker started by hand)."""
+    if not isinstance(name, str):
+        raise ValueError('A cache file is named by a string')
+    base = _cache_base(root).resolve()
+    path = (base / name).resolve()
+    if not path.is_relative_to(base) or path == base:
+        raise ValueError('A cache file must be inside the caches directory')
+    return path
 
 
 def resolved(root: Root) -> Any:

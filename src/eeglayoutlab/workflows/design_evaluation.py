@@ -311,8 +311,8 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         else:
             # Signal simulation takes 64 candidate channels, so nothing is published for it; the
             # design solve still holds the native lock that serializes direct FEM.
-            from ..forward.reception_forward_provider import CACHE_RELATIVE_ROOT, _native_lock
-            with _native_lock(data_files.resolved(root) / CACHE_RELATIVE_ROOT):
+            from ..forward.reception_forward_provider import _native_lock, native_cache
+            with _native_lock(native_cache(data_files.resolved(root))):
                 h, projected, projection_max, qa = native_field(root, xyz, data, pointer, bank_report, progress,
                                                                spacing_mm=spacing)
             mode = 'direct_fem'

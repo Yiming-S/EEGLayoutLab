@@ -48,7 +48,9 @@ from .forward_pilot import deterministic_npz_bytes
 PROVIDER_VERSION = "reception-exact-forward/2"
 MIN_CANDIDATE_ELECTRODES = 8  # a record of 8 to 64 points (plan 0005 slice 8)
 PROJECTION_TOLERANCE_MM = 1e-7
-CACHE_RELATIVE_ROOT = Path("results/v2/reception_forward")
+# Where a worker started by hand keeps the native fields, under its root; the service gives the caches' directory
+# (``data_files.cache_directory(root, "reception-forward")``, phase 4, slice 11).
+CACHE_RELATIVE_ROOT = Path(data_files.CACHE_KINDS["reception-forward"])
 CATALOG_KEYS = ("source_xyz_mm", "source_normals", "source_area_weights",
                 "generation_xyz_mm", "generation_normals", "generation_area_weights")
 NATIVE_PACKAGES = ("numpy", "scipy", "simnibs", "cortech")
@@ -430,6 +432,19 @@ def _native_lock(cache_root):
             fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
 
 
+def _cache_existing(root, name):
+    """The file of the native cache that an index or a manifest names (``data_files.cache_name``)."""
+    path = data_files.cache_file(root, name)
+    if not path.is_file():
+        raise ValueError("Native cache file is missing")
+    return path
+
+
+def native_cache(root):
+    """The directory of the native fields and of the fields a design shares with signal simulation."""
+    return data_files.cache_directory(root, "reception-forward")
+
+
 def _read_cache(root, entry, identity, bundle, xyz):
     index_path = entry / "cache.json"
     if not index_path.exists():
@@ -439,14 +454,14 @@ def _read_cache(root, entry, identity, bundle, xyz):
     index = json.loads(index_path.read_text())
     if index.get("schema") != PROVIDER_VERSION or index.get("provider_id") != entry.name:
         raise ValueError("Native cache index schema/identity mismatch")
-    manifest_path = _existing(root, index["manifest_path"])
-    if not manifest_path.is_relative_to(entry) or sha256_file(manifest_path) != index["manifest_sha256"]:
+    manifest_path = _cache_existing(root, index["manifest_path"])
+    if not manifest_path.is_relative_to(entry.resolve()) or sha256_file(manifest_path) != index["manifest_sha256"]:
         raise ValueError("Native cache manifest path/hash mismatch")
     manifest = json.loads(manifest_path.read_text())
     if manifest.get("identity") != identity or manifest.get("status") != "completed" or manifest.get("provider_id") != entry.name:
         raise ValueError("Native cache identity or completion mismatch")
-    payload_path = _existing(root, manifest["payload_path"])
-    if not payload_path.is_relative_to(entry) or sha256_file(payload_path) != manifest["payload_sha256"]:
+    payload_path = _cache_existing(root, manifest["payload_path"])
+    if not payload_path.is_relative_to(entry.resolve()) or sha256_file(payload_path) != manifest["payload_sha256"]:
         raise ValueError("Native cache payload hash mismatch")
     with np.load(payload_path, allow_pickle=False) as payload:
         arrays = {name: payload[name] for name in payload.files}
@@ -462,8 +477,8 @@ def _read_cache(root, entry, identity, bundle, xyz):
         raise ValueError("Cached native projection moved the frozen design coordinates")
     inputs = _inputs(bundle, xyz, arrays["candidate_h"])
     return inputs, {"forward_mode": "native_fem_cache", "fem_recomputed": False,
-        "provider_id": entry.name, "forward_cache_path": str(data_files.relative(root, index_path)),
-        "forward_cache_sha256": sha256_file(index_path), "forward_manifest_path": str(data_files.relative(root, manifest_path)),
+        "provider_id": entry.name, "forward_cache_path": data_files.cache_name(root, index_path),
+        "forward_cache_sha256": sha256_file(index_path), "forward_manifest_path": index["manifest_path"],
         "forward_manifest_sha256": index["manifest_sha256"], "forward_payload_sha256": manifest["payload_sha256"],
         "native_qa": manifest["native_qa"], "native_runtime": manifest["runtime"],
         "candidate_coordinate_identity": identity["candidate_coordinates"],
@@ -569,7 +584,7 @@ def design_forward_session(root, requested_xyz):
     """
     root = data_files.resolved(root)
     requested_xyz = _matrix(requested_xyz, 64, "design requested coordinates").copy()
-    with _native_lock(root / CACHE_RELATIVE_ROOT):
+    with _native_lock(native_cache(root)):
         bundle = _load_bundle(root)
         initial = _native_identity(root, bundle, requested_xyz)
         started = time.perf_counter()
@@ -654,9 +669,9 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
         return _table_forward(root, bundle, xyz, record_provenance, base, progress)
     identity = _native_identity(root, bundle, xyz)
     provider_id = _json_sha(identity)
-    cache_root = root / CACHE_RELATIVE_ROOT
+    cache_root = native_cache(root)
     entry = cache_root / provider_id
-    if not data_files.inside(root, entry.resolve()):
+    if not entry.resolve().is_relative_to(cache_root.resolve()):
         raise ValueError("Native cache directory leaves the repository")
     cached = _read_cache(root, entry, identity, bundle, xyz)
     if cached is not None:
@@ -717,7 +732,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
             _write_once(payload_path, payload)
             manifest = {"schema": PROVIDER_VERSION, "status": "completed", "provider_id": provider_id,
                 "identity": identity, "origin_record": record_provenance,
-                "payload_path": str(data_files.relative(root, payload_path)), "payload_sha256": hashlib.sha256(payload).hexdigest(),
+                "payload_path": data_files.cache_name(root, payload_path), "payload_sha256": hashlib.sha256(payload).hexdigest(),
                 "array_identities": {name: _array_identity(a) for name, a in arrays.items()},
                 "native_qa": qa, "runtime": runtime, "projection_max_mm": observed_movement,
                 "reference_field_origin": "original SHA256-validated standard64 bank; native_field recomputed reference and passed relative difference <=1e-8, but that newly solved reference matrix is not exposed or archived",
@@ -725,7 +740,7 @@ def load_reception_forward(root, record, *, progress=None, allow_native=False):
             manifest_path = attempt / "manifest.json"
             _write_once(manifest_path, _json_bytes(manifest))
             _write_once(entry / "cache.json", _json_bytes({"schema": PROVIDER_VERSION, "provider_id": provider_id,
-                "manifest_path": str(data_files.relative(root, manifest_path)), "manifest_sha256": sha256_file(manifest_path)}))
+                "manifest_path": data_files.cache_name(root, manifest_path), "manifest_sha256": sha256_file(manifest_path)}))
             # Reopen and independently check the immutable archive before returning.
             checked_inputs, cache_provenance = _read_cache(root, entry, identity, bundle, xyz)
             return checked_inputs, {**base, **cache_provenance, "forward_mode": "native_fem_new", "fem_recomputed": True}
