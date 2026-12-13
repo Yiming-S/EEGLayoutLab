@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 13 done on macOS arm64 (2026-12-13; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 to 13 are local commits), slice 14 next
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 14 done on macOS arm64 (2026-12-13; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 to 14 are local commits), slice 15 next
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
