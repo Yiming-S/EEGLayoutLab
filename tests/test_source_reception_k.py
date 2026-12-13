@@ -715,13 +715,23 @@ def text(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
 
 
+# The versions of a result: the slice 7 workers' and 1.0's (phase 4, slice 14), which gave each kind a name of its own.
+VERSIONS = {'source-reception/1': legacy.SCHEMA_VERSION, 'source-reception/2': sr.SCHEMA_VERSION}
+
+
+def at_one_zero(result: dict) -> dict:
+    """A slice 7 worker's ``result`` with the version 1.0 writes in its place: what the worker of now must return."""
+    return {**result, 'schema_version': VERSIONS[result['schema_version']]}
+
+
 # --- 64 electrodes: the operations of before -----------------------------------------------------------------------
 
 @pytest.mark.parametrize('name', REQUESTS)
 def test_a_64_electrode_candidate_simulates_every_mode_as_the_slice_7_worker(name):
     new, new_events = run(sr.simulate, inputs(), REQUESTS[name])
     old, old_events = run(OLD_V2.simulate, inputs(), REQUESTS[name])
-    assert text(new) == text(old)
+    assert old['schema_version'] == 'source-reception/2' and new['schema_version'] == 'source-reception-v2/2'
+    assert text(new) == text(at_one_zero(old))
     assert new_events == old_events
     assert new['protocol']['physical_electrode_count'] == 64
     assert new['protocol']['independent_reference_dimensions'] == 63
@@ -730,7 +740,10 @@ def test_a_64_electrode_candidate_simulates_every_mode_as_the_slice_7_worker(nam
 def test_the_v1_engine_and_its_functions_are_those_of_the_slice_7_worker():
     values = inputs()
     request = {key: value for key, value in PLAIN.items()} | {'brain_region': 'parietal'}
-    assert text(run(legacy.simulate, values, request)) == text(run(OLD_V1.simulate, inputs(), request))
+    new, new_events = run(legacy.simulate, values, request)
+    old, old_events = run(OLD_V1.simulate, inputs(), request)
+    assert old['schema_version'] == 'source-reception/1' and new['schema_version'] == 'source-reception-v1/2'
+    assert text([new, new_events]) == text([at_one_zero(old), old_events])
     b, x, w = values['baseline_h'][:, :N], values['candidate_h'][:, :N], values['area_weights']
     new, old = legacy.fit_decoders(b, x, w), OLD_V1.fit_decoders(b, x, w)
     assert new.keys() == old.keys() and all(np.array_equal(new[key], old[key]) for key in new)

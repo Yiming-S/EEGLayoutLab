@@ -135,7 +135,7 @@ if (service) {
   }
   assert.equal(kJob.status, 'completed', kJob.message);
   const k = kJob.result, wave = k.waveforms;
-  assert.equal(k.schema_version, 'source-reception/2');
+  assert.equal(k.schema_version, 'source-reception-v2/2');
   assert.equal(k.layout.xyzMm.length, count);
   assert.equal(k.layout.regionIndices.length, count);
   assert.equal(k.layout.referenceXyzMm.length, 64);

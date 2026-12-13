@@ -34,7 +34,7 @@ from eeglayoutlab.server.workspace_studies import (_ISO_DATE as ISO_DATE, UNAVAI
                                                    RobustnessStudyService, StudyStore, error_answer,
                                                    iso_date_finite, safe_failure)
 
-from .key_parity_support import needs_node
+from .key_parity_support import needs_node, versions_of_0x
 from .studies_support import (
     FIXTURE_PROTOCOL, INTERRUPTED, STUDY_DESIGN, StudyFixture, cache_text, heads_input, js_stringify, node_form,
     node_outcome, prepared_for, python_aggregate, python_export, python_store, random_aggregate_cases, run_driver,
@@ -572,6 +572,35 @@ def test_legacy_records_written_without_per_case_identities_still_load_and_run(t
     _run(body)
 
 
+def test_a_study_of_0x_is_read_run_and_saved_in_the_version_of_1_0(tmp_path):
+    """Phase 4, slice 14: a study names its cases' keys and identities, so 1.0 writes ``eeg-robustness-study/2``
+    and exports ``eeg-robustness-study-export/2``. A study 0.x wrote (``/1``) is read, run and saved as 1.0's; a
+    version never written fails the record's checks, and a change may not give one."""
+    import eeglayoutlab.server.workspace_studies as studies
+
+    async def body():
+        async with StudyFixture(tmp_path) as f:
+            with versions_of_0x():
+                id = (await f.service.create(study_input()))['study']['id']
+            path = Path(f.store.directory) / id / 'study.json'
+            assert jsjson.parse(path.read_text(encoding='utf-8'))['schema'] == 'eeg-robustness-study/1'
+            assert (await f.service.get(id))['study']['schema'] == 'eeg-robustness-study/1'
+            await f.service.start(id)
+            await f.flush()
+            assert (await f.service.get(id))['study']['status'] == 'completed'
+            assert jsjson.parse(path.read_text(encoding='utf-8'))['schema'] == studies.STUDY_SCHEMA == (
+                'eeg-robustness-study/2')
+            assert (await f.service.export(id))['schema'] == studies.EXPORT_SCHEMA == 'eeg-robustness-study-export/2'
+
+            def later(value):
+                value['schema'] = 'eeg-robustness-study/3'
+            await _raises(f.store.update(id, later), 409, StudyError)
+            record = jsjson.parse(path.read_text(encoding='utf-8'))
+            path.write_text(jsjson.stringify({**record, 'schema': 'eeg-robustness-study/3'}), encoding='utf-8')
+            await _raises(f.store.load(id), 409, StudyError)
+    _run(body)
+
+
 def test_concurrent_starts_admit_at_most_one_parent_study(tmp_path):
     async def body():
         async with StudyFixture(tmp_path, cached=False) as f:
@@ -952,7 +981,7 @@ def test_http_study_requests(tmp_path):
                 assert await handle(method, path, content_type=json_type, body=b'{}') == (
                     405, {'error': 'Unsupported study operation.'}, {}), path
             status, exported, _ = await handle('GET', base + '/export')
-            assert status == 200 and exported['schema'] == 'eeg-robustness-study-export/1'
+            assert status == 200 and exported['schema'] == 'eeg-robustness-study-export/2'
             assert exported['cases'][0]['cache'] is None and exported['cases'][0]['cache_json'] is None
             # A resource refusal shows its message and Retry-After; any other failure is not described.
             gate.error = ResourceError('The service is stopping.', 503, retry_after=30)

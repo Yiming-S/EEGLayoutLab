@@ -37,7 +37,7 @@ from eeglayoutlab.jobs.queue import (
 from eeglayoutlab.jobs.slot import ExecutionSlot, InstallationLock, execution_lock_path
 from eeglayoutlab.schemas import jsjson
 
-from .key_parity_support import needs_node, require
+from .key_parity_support import needs_node, require, versions_of_0x
 from .queue_support import Stubs, StubAdapter, comparable, node_scenarios, run_scenario, task_json
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -953,6 +953,24 @@ def test_queue_json_is_replaced_atomically_with_the_bytes_node_writes(tmp_path):
     run(main())
 
 
+def test_a_queue_of_0x_is_read_and_written_again_as_1_0s(tmp_path):
+    """Phase 4, slice 14: the queue names records by key, so 1.0 writes ``eeglayoutlab-queue/2``; the file 0.x wrote
+    (``/1``) is read, and the next write is 1.0's."""
+    async def main() -> None:
+        with versions_of_0x():
+            q, _ = make(tmp_path)
+            await q.submit('local-compute', {'n': 1})
+            q.dispose()
+        assert task_json(tmp_path)['schema'] == 'eeglayoutlab-queue/1'
+        g, _ = make(tmp_path)
+        assert [task['request'] for task in g.tasks] == [{'n': 1}]
+        await g.submit('local-compute', {'n': 2})
+        assert task_json(tmp_path)['schema'] == QUEUE_SCHEMA == 'eeglayoutlab-queue/2'
+        assert [task['request'] for task in task_json(tmp_path)['tasks']] == [{'n': 1}, {'n': 2}]
+        g.dispose()
+    run(main())
+
+
 def test_a_crash_before_the_rename_keeps_the_previous_file_and_a_torn_temporary_is_ignored(tmp_path, monkeypatch):
     async def main() -> None:
         q, _ = make(tmp_path)
@@ -981,7 +999,8 @@ def test_a_crash_before_the_rename_keeps_the_previous_file_and_a_torn_temporary_
 @pytest.mark.parametrize('content, reason', [
     (b'corrupt', 'not valid JSON'),
     (b'\xff\xfe{}', 'not UTF-8'),
-    (b'{"version":1,"sequence":0,"tasks":[]}', 'not an eeglayoutlab-queue/1 file'),
+    (b'{"version":1,"sequence":0,"tasks":[]}', 'not an eeglayoutlab-queue/2 file'),
+    (b'{"schema":"eeglayoutlab-queue/3","sequence":0,"tasks":[]}', 'not an eeglayoutlab-queue/2 file'),
     (b'{"schema":"eeglayoutlab-queue/1","sequence":-1,"tasks":[]}', 'sequence is invalid'),
     (b'{"schema":"eeglayoutlab-queue/1","sequence":0,"tasks":{}}', 'tasks are not a list'),
     (b'{"schema":"eeglayoutlab-queue/1","sequence":0,"boot_id":7,"tasks":[]}', 'boot_id is invalid'),
@@ -1966,9 +1985,16 @@ def test_receipt_catalogs_follow_node():
                                        'candidate_explained_energy': -2}]}
     assert receipt_catalog('local-compute', {'request': {}, 'ctx': {'identity': {}, 'key': 'k'}}) == {}
     editor = {'parent_id': 'p', 'action': 'evaluate', 'slots': [{'enabled': True}, {'enabled': False}, {}]}
+    # Without a result the protocol is the version the worker writes: 1.0's (phase 4, slice 14), Node's under its
+    # rules.
     assert receipt_catalog('electrode-editor', {'request': editor}) == {
-        'parent_id': 'p', 'protocol': 'electrode-editor/1', 'electrode_count': 1}
-    assert receipt_catalog('source-reception', {'request': {}}) == {'protocol': 'source-reception/1'}
+        'parent_id': 'p', 'protocol': 'electrode-editor/2', 'electrode_count': 1}
+    assert receipt_catalog('source-reception', {'request': {}}) == {'protocol': 'source-reception-v1/2'}
+    assert receipt_catalog('source-reception', {'request': {'mode': 'multi_source'}})['protocol'] == (
+        'source-reception-v2/2')
+    with versions_of_0x():
+        assert receipt_catalog('electrode-editor', {'request': editor})['protocol'] == 'electrode-editor/1'
+        assert receipt_catalog('source-reception', {'request': {}}) == {'protocol': 'source-reception/1'}
 
 
 # --- The local-compute adapter -----------------------------------------------------------------------------------

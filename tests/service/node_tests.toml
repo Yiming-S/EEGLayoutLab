@@ -1772,6 +1772,10 @@ note = "reads the Python-built deliveries in tests/service/fixtures/delivery (sl
 disposition = "N"
 note = "summaryShape accepts a boolean simulation"
 
+[sites."check-research-delivery-reader.mjs::delivery reader opens the versions 0.x wrote and those of 1.0, and no other"]
+disposition = "N"
+note = "interface reader (phase 4, slice 14): a delivery and its project, snapshot and annotations of 0.x's version and of 1.0's are opened, any other refused; the service's writer and reader: tests/service/test_delivery.py"
+
 [sites."check-research-delivery-reader.mjs::delivery reader opens layouts of 8 to 64 electrodes with one name per point"]
 disposition = "N"
 note = "interface reader (plan 0005, slice 4); the service's builder and verifier: tests/service/test_delivery.py::test_a_layout_of_fewer_electrodes_is_delivered_with_one_name_per_point"

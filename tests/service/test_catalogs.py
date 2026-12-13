@@ -562,6 +562,17 @@ def test_validate_editor_result_messages():
         validate_editor_result({**good, 'request': {}}, {})
 
 
+def test_the_validator_reads_the_editor_results_of_0x_and_of_1_0():
+    """Phase 4, slice 14: the editor worker writes ``electrode-editor/2``; a result of 0.x (``/1``) is read as
+    well, and a version never written is refused as a failed result."""
+    request = editor_request()
+    for schema in ('electrode-editor/1', 'electrode-editor/2'):
+        validate_editor_result(editor_result(request, schema=schema), request)
+    for schema in ('electrode-editor/3', 'electrode-editor', None):
+        with pytest.raises(EditorResultError):
+            validate_editor_result(editor_result(request, schema=schema), request)
+
+
 def test_parents_offer_patched_layouts_searched_under_independent_noise(base):
     root, keys = base
     library = Library(str(root), runtime_config(str(root)))

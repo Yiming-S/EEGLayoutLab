@@ -197,7 +197,7 @@ def test_the_index_keeps_the_rows_of_0x(legacy_root, tmp_path, monkeypatch):
     expected = library(root).list()
     assert library(root, index).list() == expected
     kept = json.loads(index.read_bytes())
-    assert kept['context']['schema'] == library_index.INDEX_SCHEMA == 'eeglayoutlab-library-index/3'
+    assert kept['context']['schema'] == library_index.INDEX_SCHEMA == 'eeglayoutlab-library-index/4'
     assert set(kept['legacy_radius']) == {row['id'] for row in expected['records']
                                           if row['dataset_id'] == 'legacy_radius'}
     assert kept['legacy_design_evaluation'][keys['design']['perturb']]['row'] is None  # listed without a row
@@ -214,6 +214,14 @@ def test_the_index_keeps_the_rows_of_0x(legacy_root, tmp_path, monkeypatch):
     # (only the records that failed, which the index never keeps, are read again)
     assert set(reads) == {key for key in keys['radius'].values() if key not in kept['legacy_radius']
                           and (root / records.LEGACY_RECORD_DIRECTORIES['radius'] / key / 'cache.json').exists()}
+    # The index is a cache: one of 0.x (``/3``; 1.0 is ``/4``, phase 4, slice 14) is not read, and the rows are read
+    # again from their records and kept in 1.0's version.
+    index.write_text(json.dumps({**kept, 'context': {**kept['context'], 'schema': 'eeglayoutlab-library-index/3'}}),
+                     encoding='utf-8')
+    reads.clear()
+    assert library(root, index).list() == expected
+    assert set(kept['legacy_radius']) <= set(reads)
+    assert json.loads(index.read_bytes())['context']['schema'] == 'eeglayoutlab-library-index/4'
 
 
 # --- What a record of 0.x is not, and what it still is (step 2) ----------------------------------------------------

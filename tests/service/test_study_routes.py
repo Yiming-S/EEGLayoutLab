@@ -172,7 +172,7 @@ def test_a_study_is_a_draft_until_started_and_its_cases_run_as_coordinate_evalua
         assert exported.status_code == 200
         assert {name: exported.headers.get(name) for name in API_HEADERS} == API_HEADERS
         value = json_body(exported)
-        assert value['schema'] == 'eeg-robustness-study-export/1' and value['study']['id'] == id
+        assert value['schema'] == 'eeg-robustness-study-export/2' and value['study']['id'] == id
         for entry, case in zip(value['cases'], done['cases']):
             text = (root / DESIGN_JOBS / case['key'] / 'cache.json').read_text(encoding='utf-8')
             digest = hashlib.sha256(text.encode('utf-8')).hexdigest()

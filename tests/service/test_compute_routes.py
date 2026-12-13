@@ -393,7 +393,7 @@ def test_the_services_share_one_record_store_and_the_two_lanes_execution_slots(s
         assert compute.editor.execution_slot is evaluate
         assert all(slot.paused and not slot.busy for slot in (search, evaluate))
         assert error(post(client, JOBS, REQUESTS['done'])) == (503, MAINTENANCE, 'service_unavailable')
-        assert queue_file(workspace)['schema'] == 'eeglayoutlab-queue/1'
+        assert queue_file(workspace)['schema'] == 'eeglayoutlab-queue/2'  # 1.0's (phase 4, slice 14)
     assert not (record_directory(root) / LOCK).exists() and not (record_directory(root) / EVALUATE_LOCK).exists()
 
 

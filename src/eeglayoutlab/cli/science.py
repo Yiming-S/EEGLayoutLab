@@ -5,6 +5,10 @@ decisions U5, U8, U10, U11, U13, U15).
 No ``json`` stdlib import: all JSON parsing, formatting and hashing go through ``eeglayoutlab.schemas.jsjson`` so
 written files and keys are byte-identical to the Node reference CLI. Pydantic and job modules are imported only
 when ``evaluate``, ``search``, ``study`` or ``prior`` runs.
+
+A run file holds its key and identity, so 1.0 writes ``eeglayoutlab-cli-run/2`` (phase 4, slice 14); ``export``,
+``design`` and ``pareto`` read 0.x's ``eeglayoutlab-cli-run/1`` too (``RUN_SCHEMAS``). Both are read when a run is
+written or read, so the comparisons with the Node CLI put 0.x's back.
 """
 from __future__ import annotations
 
@@ -35,11 +39,12 @@ from ..jobs.runtime import repository_root
 from ..schemas import jsjson
 
 __all__ = [
-    'RUN_SCHEMA', 'HELP', 'SCIENCE_COMMANDS', 'SEARCH_INLINE_OPTIONS', 'add_commands', 'parse_science_args',
+    'RUN_SCHEMA', 'RUN_SCHEMAS', 'HELP', 'SCIENCE_COMMANDS', 'SEARCH_INLINE_OPTIONS', 'add_commands', 'parse_science_args',
     'read_json', 'write_json', 'stem', 'summary_files', 'design_from', 'export_files', 'run_science',
 ]
 
-RUN_SCHEMA = 'eeglayoutlab-cli-run/1'
+RUN_SCHEMA = 'eeglayoutlab-cli-run/2'
+RUN_SCHEMAS = ('eeglayoutlab-cli-run/1', RUN_SCHEMA)  # the versions read, 0.x's first
 SCIENCE_COMMANDS = frozenset({
     'design', 'export', 'evaluate', 'search', 'eeg-summary', 'prior', 'channels', 'pareto', 'study', 'help',
 })
@@ -332,6 +337,11 @@ def _trim_start(text: str) -> str:
     return text[i:]
 
 
+def _run_version(value: dict) -> bool:
+    """``value`` (an object) names a version of a run file this tool reads (``RUN_SCHEMAS``)."""
+    return isinstance(value.get('schema'), str) and value['schema'] in RUN_SCHEMAS
+
+
 def _resolved_root(explicit: Optional[str]) -> str:
     return repository_root(nodepath.resolve(explicit) if explicit else None)
 
@@ -340,7 +350,7 @@ def _exportable_layout(raw: Any) -> tuple[dict[str, Any], bool, Optional[str]]:
     """Validates either an 8–64-point ``eeg-electrode-design/1`` or a completed 8–64-channel ``radius-search`` run.
     A design of fewer than 64 points (plan 0005 slice 3) is exported as a search run of that size is, with the
     region description of any allocation."""
-    if isinstance(raw, dict) and raw.get('schema') == RUN_SCHEMA and raw.get('service') == 'radius-search':
+    if isinstance(raw, dict) and _run_version(raw) and raw.get('service') == 'radius-search':
         request = raw.get('request') if isinstance(raw.get('request'), dict) else {}
         result = raw.get('result') if isinstance(raw.get('result'), dict) else {}
         if result.get('status') != 'completed':
@@ -420,7 +430,7 @@ def design_from(files: Sequence[str], options: dict[str, str]) -> dict[str, Any]
         trimmed = _trim_start(file['text'])
         if trimmed.startswith('{'):
             value = jsjson.parse(trimmed)
-            if isinstance(value, dict) and value.get('schema') == RUN_SCHEMA and value.get('service') == 'radius-search':
+            if isinstance(value, dict) and _run_version(value) and value.get('service') == 'radius-search':
                 request = value.get('request') or {}
                 result = value.get('result') or {}
                 if result.get('status') != 'completed':

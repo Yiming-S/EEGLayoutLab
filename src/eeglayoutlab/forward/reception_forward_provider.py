@@ -48,6 +48,8 @@ from .forward_pilot import deterministic_npz_bytes
 # /3 since phase 4, slice 14: the key of a native field no longer has ``python``, ``numpy`` and ``scipy`` beside its
 # ``native_runtime``, which names them by version and build.
 PROVIDER_VERSION = "reception-exact-forward/3"
+# The versions of a coordinate evaluation's result a design record may name: 0.x's and 1.0's (phase 4, slice 14).
+DESIGN_RESULT_SCHEMAS = ("design-evaluation/1", "design-evaluation/2")
 MIN_CANDIDATE_ELECTRODES = 8  # a record of 8 to 64 points (plan 0005 slice 8)
 PROJECTION_TOLERANCE_MM = 1e-7
 FEM_CONFIG = "configs/ernie_fem_point_pilot.json"  # the frozen head's configuration, a resource of the package
@@ -201,7 +203,7 @@ def _validate_record(root, record, bundle):
             raise ValueError("Design result path, cache key or byte SHA256 mismatch")
         wrapper = json.loads(path.read_text())
         result = wrapper.get("result")
-        if wrapper.get("key") != record["id"] or not isinstance(result, dict) or result.get("schema") != "design-evaluation/1" or result.get("status") != "completed":
+        if wrapper.get("key") != record["id"] or not isinstance(result, dict) or result.get("schema") not in DESIGN_RESULT_SCHEMAS or result.get("status") != "completed":
             raise ValueError("Design cache is not a completed matching evaluation")
         actual = _matrix(result.get("evaluated_xyz_mm"), k, "frozen evaluated coordinates")
         if not np.array_equal(actual, xyz):

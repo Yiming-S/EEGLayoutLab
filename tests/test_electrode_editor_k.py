@@ -187,13 +187,15 @@ def evaluate(envelope, root=design.ROOT, progress=lambda *args: None):
 # The slice 6 worker read three names through the evaluation module, which it called ``design``: the root, the
 # digest of a file and the bank. Its text is kept; ``design`` there is these three names, each from the module
 # that defines it now, and the bank through its module, where the worker of now reads it and ``loaded`` replaces it.
+# Its ``SCHEMA`` is the worker's of now: the result's version, which 1.0 moved on (``electrode-editor/2``; phase 4,
+# slice 14) where the slice 6 worker wrote ``/1``, and nothing else of the result.
 then_design = SimpleNamespace(ROOT=PROJECT_ROOT, sha256_file=sha256_file,
                               load_bank=lambda root: forward_bank.load_bank(root))
 original = {'design': then_design, 'np': np, 'cho_factor': cho_factor, 'cho_solve': cho_solve, 'cKDTree': cKDTree,
             'pdist': pdist, 'helmert_contrast': helmert_contrast, 'weighted_lower_cvar': weighted_lower_cvar,
             'fixed_normal_scan': fixed_normal_scan, 'error_summary': error_summary,
             '_layout_noise_generator': _layout_noise_generator, 'json': json, 'time': time,
-            'SCHEMA': 'electrode-editor/1'}
+            'SCHEMA': ee.SCHEMA}
 exec(compile(ORIGINAL, 'electrode_editor (slice 6)', 'exec'), original)
 
 
@@ -356,7 +358,7 @@ def test_a_64_electrode_parent_prepares_and_evaluates_as_the_slice_6_worker(load
     labels = parent['layout']['regionIndices']
     ours = run(ee.evaluate, loaded, prepare(parent), parent)
     assert text(ours) == text(run(original['evaluate'], loaded, prepare(parent), parent))
-    assert ours['original_indices'] == indices
+    assert ours['original_indices'] == indices and ours['schema'] == ee.SCHEMA == 'electrode-editor/2'
     for name, slots in edits(indices, labels, ours).items():
         request = evaluate(parent, slots)
         mine, theirs = run(ee.evaluate, loaded, request, parent), run(original['evaluate'], loaded, request, parent)

@@ -1,8 +1,8 @@
 """Research-project requests (``webapp/server/projects/store.mjs`` and ``service.mjs``).
 
-A research project (``research-project/1``) keeps named scientific results: frozen snapshots of a layout record, a
-named evaluation (a layout record with its electrode-name annotation), an editor record or a signal-reception
-result. Its endpoints take five request bodies, each the value ``JSON.parse`` gives:
+A research project (``research-project/2``; 0.x's ``research-project/1`` is read too) keeps named scientific results:
+frozen snapshots (``research-project-snapshot/2``, or 0.x's ``/1``) of a layout record, a named evaluation (a layout
+record with its electrode-name annotation), an editor record or a signal-reception result. Its endpoints take five request bodies, each the value ``JSON.parse`` gives:
 
 - ``project-create`` (``POST /api/projects``): ``{title, owner_name, notes?}``;
 - ``project-patch`` (``PATCH /api/projects/<id>``): ``{revision, title?, owner_name?, notes?, workflow?}``, at least
@@ -39,7 +39,7 @@ from . import jsjson
 from .types import js_integer
 
 __all__ = [
-    'PROJECT_SCHEMA', 'SNAPSHOT_SCHEMA', 'ENTRY_KINDS', 'COMPARISON_PROTOCOLS', 'MAX_SAFE_INTEGER', 'UNDEFINED',
+    'PROJECT_SCHEMA', 'SNAPSHOT_SCHEMA', 'PROJECT_SCHEMAS', 'SNAPSHOT_SCHEMAS', 'ENTRY_KINDS', 'COMPARISON_PROTOCOLS', 'MAX_SAFE_INTEGER', 'UNDEFINED',
     'ProjectRequestError', 'body_object', 'fields', 'has_control', 'text', 'revision', 'sha_test', 'valid_uuid',
     'same', 'truthy', 'defined', 'coalesce', 'is_object', 'safe_integer', 'units',
     'attachment', 'workflow', 'js_string', 'string_to_number', 'search_params',
@@ -48,8 +48,13 @@ __all__ = [
     'LayoutRecordEntry', 'NamedEvaluationEntry', 'EditorRecordEntry', 'SignalReceiptEntry',
 ]
 
-PROJECT_SCHEMA = 'research-project/1'
-SNAPSHOT_SCHEMA = 'research-project-snapshot/1'
+# The versions written: 1.0's, since a project and its snapshots name records by id (phase 4, slice 14). The versions
+# read, 0.x's first. The service reads these where it writes and checks a project (``server.workspace_projects``,
+# ``server.delivery``), so the comparisons with the Node host can put 0.x's back.
+PROJECT_SCHEMA = 'research-project/2'
+SNAPSHOT_SCHEMA = 'research-project-snapshot/2'
+PROJECT_SCHEMAS = ('research-project/1', PROJECT_SCHEMA)
+SNAPSHOT_SCHEMAS = ('research-project-snapshot/1', SNAPSHOT_SCHEMA)
 ENTRY_KINDS = ('layout', 'editor', 'source')
 COMPARISON_PROTOCOLS = ('strict_area', 'cache', 'design_evaluation')
 COMPARISON_PARAMETERS = ('a', 'b', 'ar', 'thresholdMode', 'sensitivity', 'localization', 'p90')

@@ -1,6 +1,9 @@
+import { DELIVERY_SCHEMAS } from './research-delivery-format.mjs';
+
 export type DeliveryFile = { path: string; media_type: string; encoding: 'utf-8' | 'utf8'; size_bytes: number; sha256: string; content: string };
 export type ResearchDelivery = {
-  schema: 'eeg-research-delivery/1'; project: { id: string; revision: number }; files: DeliveryFile[];
+  /** 0.x wrote `/1`, 1.0 writes `/2` (phase 4, slice 14). */
+  schema: 'eeg-research-delivery/1' | 'eeg-research-delivery/2'; project: { id: string; revision: number }; files: DeliveryFile[];
   manifest_sha256: string; scientific_results_recomputed: false;
   [key: string]: unknown;
 };
@@ -12,7 +15,7 @@ const digest = async (bytes: Uint8Array<ArrayBuffer>) => [...new Uint8Array(awai
 /** Verify delivered UTF-8 bytes without reserializing any scientific file. */
 export async function prepareProjectDelivery(value: unknown, project: { id: string; revision: number }, signal?: AbortSignal) {
   cancelled(signal);
-  if (!object(value) || value.schema !== 'eeg-research-delivery/1' || !object(value.project) || value.project.id !== project.id ||
+  if (!object(value) || !DELIVERY_SCHEMAS.includes(String(value.schema)) || !object(value.project) || value.project.id !== project.id ||
       value.scientific_results_recomputed !== false || typeof value.manifest_sha256 !== 'string' || !sha.test(value.manifest_sha256) || !Array.isArray(value.files))
     throw new Error('项目交付包格式无效');
   if (value.project.revision !== project.revision) throw new Error('项目已更新，请重新读取后再导出。');

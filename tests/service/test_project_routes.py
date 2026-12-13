@@ -173,7 +173,7 @@ def test_a_project_holds_every_kind_of_result_and_exports_their_snapshot_bytes(t
             assert jsjson.parse(data.decode('utf-8')) == read['snapshot']
             saved.append(data)
         bundle = answer(client.get(f'{P}/{id}/entries/{layout["entry"]["id"]}'))['snapshot']['payload']
-        assert (bundle['schema'], bundle['record']['id']) == ('eeg-reproducibility-bundle/1', ids['cache'])
+        assert (bundle['schema'], bundle['record']['id']) == ('eeg-reproducibility-bundle/2', ids['cache'])
 
         exported = client.get(f'{P}/{id}/export')
         delivery = answer(exported)

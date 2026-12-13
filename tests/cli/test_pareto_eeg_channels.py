@@ -511,6 +511,30 @@ def test_the_pareto_command_ranks_the_electrode_count_and_merges_seed_runs(
                            'seeds': [0, 1, 2], 'files': [seeds[1], seeds[3], seeds[0]]}
 
 
+def test_the_pareto_command_reads_the_run_files_of_0x_and_of_1_0(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Phase 4, slice 14: ``search`` and ``evaluate`` write ``eeglayoutlab-cli-run/2``; the run files of 0.x
+    (``/1``) are ranked with them as before, and a version never written is not a run of this tool."""
+    runs = {'k8': _search_run(0.63, 0.21, 8), 'k16': _search_run(0.66, 0.24, 16), 'k64': _search_run(0.70, 0.33)}
+    reports = []
+    for versions in (('/1', '/1', '/1'), ('/2', '/1', '/2')):
+        directory = tmp_path / ''.join(version[1] for version in versions)
+        directory.mkdir()
+        files = _write_runs(directory, {name: {**run, 'schema': 'eeglayoutlab-cli-run' + version}
+                                        for (name, run), version in zip(runs.items(), versions)})
+        out = directory / 'report.json'
+        code, _, stderr = run_python_cli_inproc(['pareto', *files, '--objectives', 'field,electrode_count',
+                                                 '--out', str(out)], capsys)
+        assert code == 0, stderr
+        reports.append([(row['name'], row['rank'], row['values']) for row in
+                        json.loads(out.read_text(encoding='utf-8'))['rows']])
+    assert reports[0] == reports[1] and len(reports[0]) == 3
+    later = _write_runs(tmp_path, {'later': {**runs['k8'], 'schema': 'eeglayoutlab-cli-run/3'}})
+    code, _, stderr = run_python_cli_inproc(['pareto', *later, files[0], '--out', str(tmp_path / 'x.json')], capsys)
+    assert code == 2 and 'is not an evaluate or search result of this tool' in stderr
+
+
 def test_the_pareto_command_ranks_a_search_on_another_head_with_that_head_s_evaluations(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -323,6 +323,9 @@ void test('a delivery opens a K signal entry received on its own channels and re
     })() : receptionResult(points);
     const opened = await openResearchDelivery(sourceDelivery(payload));
     assert.deepEqual(opened.entries[0].snapshot.payload, JSON.parse(JSON.stringify(payload)), String(points));
+    // The same result as 1.0 writes it (`source-reception-v2/2`, phase 4, slice 14).
+    const named = { ...payload, schema_version: 'source-reception-v2/2' };
+    assert.deepEqual((await openResearchDelivery(sourceDelivery(named))).entries[0].snapshot.payload, JSON.parse(JSON.stringify(named)), `${points} at 1.0`);
   }
   const malformed = [
     ['protocol count', r => { r.protocol.physical_electrode_count = 64; }],
@@ -335,6 +338,8 @@ void test('a delivery opens a K signal entry received on its own channels and re
     ['standard64 rows', r => { r.waveforms.baseline.brain_uv = rows(8, 1); }],
     ['region count', r => { r.layout.regionIndices = r.layout.regionIndices.slice(1); }],
     ['version 1', r => { r.schema_version = 'source-reception/1'; }],
+    ['version 1 at 1.0', r => { r.schema_version = 'source-reception-v1/2'; }],
+    ['a version never written', r => { r.schema_version = 'source-reception-v2/3'; }],
     ['7 points', r => {
       r.layout = { ...r.layout, xyzMm: r.layout.xyzMm.slice(0, 7), regionIndices: r.layout.regionIndices.slice(0, 7) };
       for (const key of ['brain_uv', 'ecg_uv', 'eog_uv', 'noise_uv']) r.waveforms.candidate[key] = r.waveforms.candidate[key].slice(0, 7);

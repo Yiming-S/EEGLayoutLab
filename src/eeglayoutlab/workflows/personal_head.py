@@ -5,7 +5,8 @@ head package and its scalp-node table under ``P/results/v2/heads/<id>/``, as R h
 evaluation is ``design_evaluation``'s, unchanged: ``bind`` rebinds ``design_evaluation.head_space`` in this process
 so that the head package and the table load from P, while the forward bank, the reference and every other input
 stay in R. ``main`` is the worker (``eeglayoutlab.workers.personal_head_evaluation --head-root P``): the request on stdin, JSON
-lines of progress, then the result or an error, as ``design_evaluation.main``.
+lines of progress, then the result or an error, as ``design_evaluation.main``, whose result names this worker's code
+(``provenance.code_sha256``; phase 4, slice 14).
 
 No other use case imports this module; its bytes enter only the identities of the workers whose
 import closure holds it (``eeglayoutlab.workers.closures.json``: the personal-head evaluation and the head searches).
@@ -26,6 +27,8 @@ PERSONAL_HEAD_ID = re.compile(r"personal-[0-9a-f]{12}")
 MISMATCH = "个人头模编号与头模目录不一致"
 # The service's message for a head it cannot use (eeglayoutlab.jobs.personal_heads.NOT_READY).
 NOT_READY = "该个人头模不在此工作区或尚未构建完成"
+# The worker this module is (eeglayoutlab.workers), whose code a result's provenance.code_sha256 is the digest of.
+WORKER = "personal_head_evaluation"
 
 
 def head_root(path) -> Path:
@@ -72,7 +75,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from . import design_evaluation as de
     restore = bind(root)
     try:
-        return de.main()
+        # The result's code digest is this worker's, whose closure the identity's code is (phase 4, slice 14).
+        return de.main(worker=WORKER)
     finally:
         restore()
 

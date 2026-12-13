@@ -2,7 +2,7 @@
 
 One FIFO across every job kind (``jobs.kinds``), stored in ``W/.eeglayoutlab/queue.json``::
 
-    {"schema":"eeglayoutlab-queue/1","sequence":N,"boot_id":"<the kernel's boot id>","tasks":[...]}
+    {"schema":"eeglayoutlab-queue/2","sequence":N,"boot_id":"<the kernel's boot id>","tasks":[...]}
 
 A task (a receipt) has Node's members (jobs.md section 5.2) without ``owners`` and ``networks``: ``id``,
 ``sequence``, ``kind``, ``key``, ``request``, ``status``, ``created_at``, ``progress``, ``cached``, ``catalog`` and,
@@ -107,13 +107,16 @@ from .kinds import DEADLINE_MESSAGE, RUN_MEMBERS, Adapter, deadline_flagged, res
 from .slot import KIND_LANES
 
 __all__ = [
-    'QUEUE_FILE', 'QUEUE_SCHEMA', 'STATUSES', 'PENDING', 'RECEIPT_LIMITS', 'MAX_QUEUED', 'STATS_JOBS',
+    'QUEUE_FILE', 'QUEUE_SCHEMA', 'QUEUE_SCHEMAS', 'STATUSES', 'PENDING', 'RECEIPT_LIMITS', 'MAX_QUEUED', 'STATS_JOBS',
     'RECORDS_SCHEMA', 'RECORDS_SCOPE', 'INTERRUPTED_MESSAGE', 'QueueError', 'QueueStateError', 'WorkspaceQueue',
     'retain_receipts', 'task_view', 'receipt_catalog', 'public_message', 'boot_id', 'group_alive', 'iso',
 ]
 
 QUEUE_FILE = 'queue.json'
-QUEUE_SCHEMA = 'eeglayoutlab-queue/1'
+# The version written (1.0's: the receipts hold keys and record ids; phase 4, slice 14) and those read, 0.x's first.
+# Read when the file is read or written: the comparisons with the Node host put 0.x's back.
+QUEUE_SCHEMA = 'eeglayoutlab-queue/2'
+QUEUE_SCHEMAS = ('eeglayoutlab-queue/1', QUEUE_SCHEMA)
 # The eight statuses of webapp/client/task-client.ts:25.
 STATUSES = ('queued', 'running', 'cancelling', 'completed', 'no_layout', 'failed', 'cancelled', 'timeout')
 PENDING = ('queued', 'running', 'cancelling')
@@ -325,11 +328,16 @@ def receipt_catalog(kind: str, prepared: Any, result: Any = UNDEFINED) -> dict:
         xyz = _get(_get(parent, 'layout'), 'xyzMm')
         if js_truthy(xyz):
             catalog['electrode_count'] = _length(xyz)
+    # A result without its version is named by the version its kind writes (``reception.V1_RESULT_SCHEMA`` and
+    # ``V2_RESULT_SCHEMA``, ``editor_records.EDITOR_RESULT_SCHEMA``; phase 4, slice 14), read now: the frozen Node
+    # rules put the host's back.
+    from . import editor_records, reception  # here: loading the queue does not load the run paths
     if kind == 'source-reception':
         catalog['parent_id'] = _get(request, 'record_id')
         schema = _get(result, 'schema_version')
         catalog['protocol'] = (schema if not _nullish(schema) else
-                               'source-reception/2' if js_truthy(_get(request, 'mode')) else 'source-reception/1')
+                               reception.V2_RESULT_SCHEMA if js_truthy(_get(request, 'mode'))
+                               else reception.V1_RESULT_SCHEMA)
         xyz = _get(_get(result, 'layout'), 'xyzMm')
         if js_truthy(xyz):
             catalog['electrode_count'] = _length(xyz)
@@ -352,7 +360,7 @@ def receipt_catalog(kind: str, prepared: Any, result: Any = UNDEFINED) -> dict:
     if kind == 'electrode-editor':
         catalog['parent_id'] = _get(request, 'parent_id')
         schema = _get(result, 'schema')
-        catalog['protocol'] = schema if not _nullish(schema) else 'electrode-editor/1'
+        catalog['protocol'] = schema if not _nullish(schema) else editor_records.EDITOR_RESULT_SCHEMA
         if _get(request, 'action') == 'evaluate':
             slots = _get(request, 'slots')
             if not isinstance(slots, list):
@@ -445,7 +453,7 @@ def _check_run(run: Any, where: str) -> dict:
 
 
 def _check_state(value: Any) -> tuple[int, list[dict], Optional[str]]:
-    if not isinstance(value, dict) or value.get('schema') != QUEUE_SCHEMA:
+    if not isinstance(value, dict) or not (isinstance(value.get('schema'), str) and value['schema'] in QUEUE_SCHEMAS):
         raise ValueError(f'it is not an {QUEUE_SCHEMA} file')
     sequence = _integer(value.get('sequence'), 0)
     if sequence is None:

@@ -1,4 +1,4 @@
-import type { SavedRecord } from './local-library';
+import { BUNDLE_SCHEMAS, type SavedRecord } from './local-library.ts';
 import { defaultElectrodeNames, designCSV, exportDesign, exportValidRecordCoordinates, tryExportDesign, type ElectrodeDesign, type RecordCoordinates } from './design-decision.ts';
 import { assessment } from './lab-workflow.ts';
 import type { Locale } from './i18n/core.ts';
@@ -15,7 +15,7 @@ export const isCoordinateExportKind = (kind: LayoutExportKind): kind is Coordina
   (COORDINATE_EXPORT_KINDS as readonly string[]).includes(kind);
 export type ExportFile = { filename: string; content: string; mime: string };
 export type ReproducibilityBundle = {
-  schema: 'eeg-reproducibility-bundle/1'; record_id: string; record: SavedRecord;
+  schema: (typeof BUNDLE_SCHEMAS)[number]; record_id: string; record: SavedRecord;
   [key: string]: unknown;
 };
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -180,7 +180,7 @@ export async function fetchReproducibilityBundle(record: SavedRecord, fetcher: t
     return { filename: `eeg-${fileId(record.id)}-display-copy.json`, mime: 'application/json', content: json(value) };
   }
   const bundle = value as ReproducibilityBundle;
-  if (bundle.schema !== 'eeg-reproducibility-bundle/1' || bundle.record_id !== record.id ||
+  if (!(BUNDLE_SCHEMAS as readonly unknown[]).includes(bundle.schema) || bundle.record_id !== record.id ||
       bundle.record?.id !== record.id || bundle.record?.dataset_id !== record.dataset_id) throw new Error(catalog.exports_bundle_mismatch.source);
   return { filename: `eeg-${fileId(record.id)}-reproducibility.json`, mime: 'application/json', content: json(bundle) };
 }

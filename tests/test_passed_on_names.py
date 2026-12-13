@@ -2,7 +2,8 @@
 
 Two use-case modules import names of the science core for their own use: the request rules of the radius search
 (``workflows.local_radius_compute``: one constant of the domain, the noise models) and the coordinate evaluation
-(``workflows.design_evaluation``: two LMMSE kernels, the metrics engine, the digest of a file). Until this slice
+(``workflows.design_evaluation``: two LMMSE kernels, the metrics engine; the digest of a file too until phase 4,
+slice 14). Until this slice
 they also gave further names of the core under their own (the search and its domain, the computer, the third
 kernel), and code and tests took them there.
 No file takes a name of the core through either module now: not in an import, not as an attribute of the module
@@ -91,8 +92,8 @@ def test_no_file_takes_a_name_of_the_core_through_the_two_modules():
 def test_the_two_modules_import_only_what_they_use():
     """What is left of the names that are not their own is what their code calls: no import is kept to pass on."""
     kept = {'local_radius_compute': {'MIN_ADAPTIVE_REGION_ELECTRODES', 'noise_models'},
-            'design_evaluation': {'fixed_estimator_retention', 'mismatch_field_retention', 'LayoutSearchMetrics',
-                                  'sha256_file'}}
+            # (``sha256_file`` went in phase 4, slice 14: a result names its worker's code by ``code_identity``.)
+            'design_evaluation': {'fixed_estimator_retention', 'mismatch_field_retention', 'LayoutSearchMetrics'}}
     for module, names in NOT_ITS_OWN.items():
         text = (ROOT / 'src/eeglayoutlab/workflows' / f'{module}.py').read_text(encoding='utf-8')
         tree = ast.parse(text)

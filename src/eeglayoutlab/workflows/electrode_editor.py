@@ -39,7 +39,8 @@ from ..forward.head_package import DICTIONARY_COUNT, GENERATION_COUNT
 from ..core.metrics.inverse_pilot import fixed_normal_scan, error_summary
 from ..core.metrics.prototype_localization import _layout_noise_generator
 
-SCHEMA = 'electrode-editor/1'
+# 1.0's version (phase 4, slice 14): a result names its parent record (request.parent_id); 0.x wrote /1.
+SCHEMA = 'electrode-editor/2'
 MIN_PARENT_ELECTRODES = 8  # plan 0005 slice 7: parents of 8 to 64 electrodes
 DEFAULT_SPACING_MM = 4
 

@@ -165,6 +165,9 @@ void test('a request at 4 mm carries no spacing member and keeps its bytes; any 
   const bundleFor = request => ({ schema: 'eeg-reproducibility-bundle/1', record_id: record.id, reproduction: { request }, original_record: { result: { ...resultFor(design), request } } });
   const request = { action: 'evaluate', design: scientificDesign(design), radius_mm: 6, seed: 42 };
   assert.equal(decision.restoreDesignEvaluation(bundleFor(request), record).spacing, 4);
+  // A bundle as 1.0 writes it (phase 4, slice 14) reopens the same; a version never written does not.
+  assert.equal(decision.restoreDesignEvaluation({ ...bundleFor(request), schema: 'eeg-reproducibility-bundle/2' }, record).spacing, 4);
+  assert.throws(() => decision.restoreDesignEvaluation({ ...bundleFor(request), schema: 'eeg-reproducibility-bundle/3' }, record), /原始输入不匹配/);
   assert.equal(decision.restoreDesignEvaluation(bundleFor({ ...request, min_spacing_mm: 10 }), record).spacing, 10);
   assert.equal(decision.restoreDesignEvaluation(bundleFor({ ...request, min_spacing_mm: 3.85 }), record).spacing, 3.85);
   for (const value of [4, 3.851, '8']) assert.throws(() => decision.restoreDesignEvaluation(bundleFor({ ...request, min_spacing_mm: value }), record), /评价条件/, String(value));

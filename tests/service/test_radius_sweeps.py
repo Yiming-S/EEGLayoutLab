@@ -385,8 +385,9 @@ def test_submitted_runs_without_a_receipt_are_looked_up_by_key(site):
     root, workspace = site
     with sweep_serving(root, workspace) as (app, client):
         first = wait_sweep(client, create(client, sweep_body())['id'])
-    crafted = {**record_file(workspace, first['id']), 'id': str(uuid.uuid4()), 'status': 'running',
-               'finished_at': None, 'last_error': None}
+    # A record of 0.x (eeglayoutlab-radius-sweep/1): read, and written as 1.0's /2 (phase 4, slice 14).
+    crafted = {**record_file(workspace, first['id']), 'schema': 'eeglayoutlab-radius-sweep/1', 'id': str(uuid.uuid4()),
+               'status': 'running', 'finished_at': None, 'last_error': None}
     reset = {'receipt_id': None, 'cached': False, 'worker_reused': None, 'summary': None, 'finished_at': None,
              'wall_seconds': None, 'message': None}
     crafted['runs'] = [{**run, **reset, 'status': 'submitted' if run['index'] < 2 else 'pending',
@@ -399,6 +400,7 @@ def test_submitted_runs_without_a_receipt_are_looked_up_by_key(site):
     with sweep_serving(root, workspace) as (app, client):
         done = wait_sweep(client, crafted['id'])
     assert done['status'] == 'completed'
+    assert record_file(workspace, crafted['id'])['schema'] == sweeps.SCHEMA == 'eeglayoutlab-radius-sweep/2'
     assert [(run['status'], run['cached']) for run in done['runs']] == [
         ('completed', True), ('completed', False), ('completed', True), ('completed', True)]
     assert sum(1 for entry in worker_log(root) if entry['event'] == 'request') == requests + 1
@@ -435,12 +437,15 @@ def test_unreadable_and_tampered_records_and_unknown_entries(site):
     for change in (lambda r: r.update(input={**r['input'], 'electrode_counts': [16, 8]}),
                    lambda r: r.update(revision=0), lambda r: r.update(status='draft'),
                    lambda r: r['runs'][0].update(status='invalid'), lambda r: r['runs'].pop(),
-                   lambda r: r.update(extra=1), lambda r: r['runs'][0].update(summary={'a': 1})):
+                   lambda r: r.update(extra=1), lambda r: r['runs'][0].update(summary={'a': 1}),
+                   lambda r: r.update(schema='eeglayoutlab-radius-sweep/3')):
         value = json.loads(json.dumps(good))
         change(value)
         with pytest.raises(sweeps._Damaged):
             sweeps.validate_record(value, good['id'])
     assert sweeps.validate_record(good, good['id']) == good
+    assert sweeps.validate_record({**good, 'schema': 'eeglayoutlab-radius-sweep/1'}, good['id'])['schema'] == (
+        'eeglayoutlab-radius-sweep/1')
 
 
 def test_the_sweep_and_size_limits(site):

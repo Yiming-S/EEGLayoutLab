@@ -44,7 +44,7 @@ from eeglayoutlab.server.workspace_projects import (  # noqa: E402
 )
 from eeglayoutlab.server.workspace_studies import ResourceError  # noqa: E402
 
-from .key_parity_support import needs_node  # noqa: E402
+from .key_parity_support import needs_node, versions_of_0x  # noqa: E402
 from .projects_support import (
     NOT_OWNED, ExportedIds, StandInAnnotations, StandIns, annotation, b64, crafted_project, editor_cache,
     layout_bundle, layout_record, node_read, node_records, python_read, python_service, python_store, run_driver,
@@ -185,6 +185,45 @@ def test_rename_and_entry_notes_preserve_exact_archived_json_and_checksums(tmp_p
         persisted = Path(store.directory) / id / 'snapshots' / f"{attached['entry']['snapshot_sha256']}.json"
         assert persisted.read_text(encoding='utf-8') == text
         assert 'owner_key_hash' not in jsjson.stringify(archived['project'])
+    run(main())
+
+
+def test_a_project_of_0x_is_read_and_continued_in_the_versions_of_1_0(tmp_path):
+    """Phase 4, slice 14: a project and its snapshots name records, so 1.0 writes ``research-project/2`` and
+    ``research-project-snapshot/2``. A project of 0.x (``/1``, with a ``/1`` snapshot) is read, a change saves it
+    as 1.0's, and a snapshot of either version is attached; versions never written are refused."""
+    from eeglayoutlab.schemas import projects as formats
+    from eeglayoutlab.server.workspace_projects import ProjectRequestError
+
+    async def main():
+        with versions_of_0x():
+            store, created = await fixture(tmp_path)
+            id = created['project']['id']
+            await store.attach(id, {'revision': 1, 'kind': 'source', 'receipt_id': 'r', 'title': 'Of 0.x'},
+                               source_snapshot(), {'protocol': 'source-reception/2', 'electrode_count': 64})
+            await store.flush()
+        path = Path(store.directory) / id / 'project.json'
+        assert jsjson.parse(path.read_text(encoding='utf-8'))['schema'] == 'research-project/1'
+        store = ProjectStore(str(tmp_path / 'projects'))
+        archived = await store.read_snapshots(id)
+        assert archived['entries'][0]['snapshot']['schema'] == 'research-project-snapshot/1'
+        assert archived['entries'][0]['snapshot_json'] == jsjson.stringify(source_snapshot())
+        await store.patch(id, {'revision': 2, 'title': 'Continued in 1.0'})
+        assert jsjson.parse(path.read_text(encoding='utf-8'))['schema'] == formats.PROJECT_SCHEMA == 'research-project/2'
+        new = {**snapshot('source', R1), 'schema': formats.SNAPSHOT_SCHEMA}
+        assert new['schema'] == 'research-project-snapshot/2'
+        await store.attach(id, {'revision': 3, 'kind': 'source', 'receipt_id': 'r', 'title': 'Of 1.0'}, new,
+                           {'protocol': 'source-reception-v2/2', 'electrode_count': 64})
+        archived = await store.read_snapshots(id)
+        assert [entry['snapshot']['schema'] for entry in archived['entries']] == [
+            'research-project-snapshot/1', 'research-project-snapshot/2']
+        with pytest.raises(ProjectRequestError):
+            await store.attach(id, {'revision': 4, 'kind': 'source', 'receipt_id': 'r', 'title': 'Later'},
+                               {**new, 'schema': 'research-project-snapshot/3'}, {})
+        record = jsjson.parse(path.read_text(encoding='utf-8'))
+        assert validate_record({**record, 'schema': 'research-project/1'}, id)['schema'] == 'research-project/1'
+        with pytest.raises(ProjectError):
+            validate_record({**record, 'schema': 'research-project/3'}, id)
     run(main())
 
 

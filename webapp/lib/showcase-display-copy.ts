@@ -1,6 +1,9 @@
-import type { SavedRecord } from './local-library.ts';
+import { BUNDLE_SCHEMAS, type SavedRecord } from './local-library.ts';
 
-export const SHOWCASE_DISPLAY_COPY_SCHEMA = 'eeg-showcase-display-copy/1';
+/** The version written; a copy names its record by id, so 1.0 writes `/2` and the copies of 0.x (`/1`, the recorded
+ * showcase among them) are read too (phase 4, slice 14). */
+export const SHOWCASE_DISPLAY_COPY_SCHEMA = 'eeg-showcase-display-copy/2';
+export const SHOWCASE_DISPLAY_COPY_SCHEMAS = ['eeg-showcase-display-copy/1', SHOWCASE_DISPLAY_COPY_SCHEMA] as const;
 export const DISPLAY_COPY_SERIALIZATION = 'ECMAScript JSON.stringify, member order preserved, UTF-8';
 export const DISPLAY_COPY_REFERENCE_SCOPE = 'requires_undisclosed_original_files';
 export const DISPLAY_COPY_REDACTION_POLICY = 'home_directory_prefix_to_tilde/1';
@@ -8,12 +11,12 @@ const SHA256 = /^[a-f0-9]{64}$/;
 export const LOCAL_PRIVATE_PATH = /\/Users\/|\/home\/|\/private\/var\/|\/var\/folders\//;
 
 export type ShowcaseDisplayCopy = {
-  schema: typeof SHOWCASE_DISPLAY_COPY_SCHEMA;
+  schema: (typeof SHOWCASE_DISPLAY_COPY_SCHEMAS)[number];
   record_id: string;
   record: SavedRecord;
   source_reference: {
     verification: typeof DISPLAY_COPY_REFERENCE_SCOPE;
-    original_bundle_schema: 'eeg-reproducibility-bundle/1';
+    original_bundle_schema: (typeof BUNDLE_SCHEMAS)[number];
     /** The bundle's source: a file below the scientific root, or (since 1.0) a record by its kind and key. */
     source_file: { path: string; sha256: string } | { kind: string; key: string; sha256: string };
     scientific_key: string | null;
@@ -45,7 +48,8 @@ const isSourceFile = (value: unknown) => {
 };
 
 export const isShowcaseDisplayCopy = (value: unknown): value is ShowcaseDisplayCopy =>
-  Boolean(value && typeof value === 'object' && (value as { schema?: unknown }).schema === SHOWCASE_DISPLAY_COPY_SCHEMA);
+  Boolean(value && typeof value === 'object' &&
+    (SHOWCASE_DISPLAY_COPY_SCHEMAS as readonly unknown[]).includes((value as { schema?: unknown }).schema));
 
 /** Hash the JSON data, not the indentation or newline of its downloadable file. */
 export async function displayCopyDigest(value: unknown) {
@@ -65,7 +69,7 @@ export async function verifyShowcaseDisplayCopy(value: unknown, expected?: Pick<
       (expected && (copy.record_id !== expected.id || copy.record.dataset_id !== expected.dataset_id)) ||
       copy.redaction?.policy !== DISPLAY_COPY_REDACTION_POLICY || copy.redaction.original_included !== false ||
       copy.source_reference?.verification !== DISPLAY_COPY_REFERENCE_SCOPE ||
-      copy.source_reference.original_bundle_schema !== 'eeg-reproducibility-bundle/1' ||
+      !(BUNDLE_SCHEMAS as readonly unknown[]).includes(copy.source_reference.original_bundle_schema) ||
       !isSourceFile(copy.source_reference.source_file) ||
       ![copy.source_reference.scientific_key, copy.source_reference.result_sha256].every(v => v === null || (typeof v === 'string' && SHA256.test(v))) ||
       !copy.display_record || typeof copy.display_record !== 'object' || Array.isArray(copy.display_record) ||

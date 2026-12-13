@@ -15,7 +15,9 @@ and ``delivery/project-delivery.mjs``.
   ``JSON.stringify(bundle, null, 2) + '\\n'``. They must be what ``fixture_texts()`` builds with the Python builder
   (``PYTHONPATH=src:tests python -m tests.service.test_delivery`` writes them again) and what Node's builder makes
   with the checks' original fixture code; the upload check's hash-valid mutations of a base fixture equal Node's
-  builds of the mutated results.
+  builds of the mutated results. They are deliveries of 0.x (``eeg-research-delivery/1``): ``fixture_texts()``
+  builds them under 0.x's versions (``key_parity_support.versions_of_0x``), and the same inputs built under 1.0's
+  (phase 4, slice 14) differ in the versions alone.
 """
 from __future__ import annotations
 
@@ -32,7 +34,7 @@ from typing import Any, Callable
 
 import pytest
 
-from .key_parity_support import NODE_ENV, needs_node, require
+from .key_parity_support import NODE_ENV, needs_node, require, versions_of_0x
 
 require('pydantic')
 
@@ -1051,12 +1053,17 @@ def upload_fixture(schema: str) -> dict:
 
 
 def fixture_texts() -> dict[str, str]:
-    """Each fixture file's text by name: ``JSON.stringify(bundle, null, 2) + '\\n'``."""
-    bundles = {'reader': reader_fixture(), 'reader-named': reader_fixture(named=True),
-               'reader-legacy': reader_fixture(legacy=True),
-               'upload-source-reception-1': upload_fixture('source-reception/1'),
-               'upload-source-reception-2': upload_fixture('source-reception/2')}
-    return {name: pretty(bundle) + '\n' for name, bundle in bundles.items()}
+    """Each fixture file's text by name: ``JSON.stringify(bundle, null, 2) + '\\n'``, a delivery of 0.x."""
+    with versions_of_0x():
+        return {name: pretty(bundle) + '\n' for name, bundle in fixture_bundles().items()}
+
+
+def fixture_bundles() -> dict[str, dict]:
+    """The fixtures' deliveries by name, built under the versions in force."""
+    return {'reader': reader_fixture(), 'reader-named': reader_fixture(named=True),
+            'reader-legacy': reader_fixture(legacy=True),
+            'upload-source-reception-1': upload_fixture('source-reception/1'),
+            'upload-source-reception-2': upload_fixture('source-reception/2')}
 
 
 def test_the_delivery_fixtures_are_the_python_builds_of_the_checks_inputs():
@@ -1073,6 +1080,19 @@ def test_the_delivery_fixtures_are_the_python_builds_of_the_checks_inputs():
     assert '| Original layout | design_evaluation | 0.975 | null / 原记录不可计算 | 1.001 | 3.456 |' in \
         named['files'][0]['content']
     assert '| 1.001 | unrecorded / 未记录 |' in jsjson.parse(texts['reader-legacy'])['files'][0]['content']
+    # Built under 1.0's versions, the same inputs make the same deliveries but for the version they name and the
+    # digest of the manifest, which covers it.
+    for name, bundle in fixture_bundles().items():
+        assert bundle['schema'] == D.DELIVERY_SCHEMA == 'eeg-research-delivery/2', name
+        assert D.validate_research_delivery(bundle) is True
+        old = jsjson.parse(texts[name])
+        assert bundle['manifest_sha256'] != old['manifest_sha256']
+        assert {**bundle, 'schema': old['schema'], 'manifest_sha256': old['manifest_sha256']} == old, name
+        later = {**bundle, 'schema': 'eeg-research-delivery/3'}
+        later['manifest_sha256'] = sha(jsjson.stringify(D._manifest(later)))
+        with pytest.raises(ProjectError) as refused:
+            D.validate_research_delivery(later)
+        assert refused.value.status == 409, name
 
 
 @needs_node

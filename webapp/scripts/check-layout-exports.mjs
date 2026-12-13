@@ -109,7 +109,10 @@ void test('experiment export issues exactly one read-only GET and validates sche
   assert.strictEqual(calls[0].options.signal, signal);
   assert.deepEqual(JSON.parse(result.content), bundle);
   assert.match(result.filename, /-reproducibility\.json$/);
-  for (const invalid of [null, { ...bundle, schema: 'wrong/1' }, { ...bundle, record_id: 'd'.repeat(64) },
+  // The bundle as 1.0 writes it (phase 4, slice 14) is read as 0.x's is.
+  const named = { ...bundle, schema: 'eeg-reproducibility-bundle/2' };
+  assert.deepEqual(JSON.parse((await fetchReproducibilityBundle(record, async () => new Response(JSON.stringify(named)))).content), named);
+  for (const invalid of [null, { ...bundle, schema: 'wrong/1' }, { ...bundle, schema: 'eeg-reproducibility-bundle/3' }, { ...bundle, record_id: 'd'.repeat(64) },
     { ...bundle, record: { ...record, dataset_id: 'historical_area' } }]) {
     await assert.rejects(fetchReproducibilityBundle(record, async () => new Response(JSON.stringify(invalid))), /不匹配/);
   }

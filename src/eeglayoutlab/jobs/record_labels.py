@@ -4,8 +4,11 @@ gives it. They are presentation metadata of one workspace and never enter a key.
 A label is ``W/annotations/record-labels/<record_id>.json``, where ``record_id`` is the record's key (64 lowercase
 hex digits)::
 
-    {"schema": "eeglayoutlab-record-label/1", "record_id": <key>, "preset_id"?: <id>, "name"?: <text>,
+    {"schema": "eeglayoutlab-record-label/2", "record_id": <key>, "preset_id"?: <id>, "name"?: <text>,
      "updated_at": <ISO ms Z>}
+
+A label names its record by key, so 1.0 writes ``/2`` (phase 4, slice 14) and reads 0.x's
+``eeglayoutlab-record-label/1`` too (``SCHEMAS``); a label of 0.x that is updated is written as ``/2``.
 
 - ``preset_id`` names a scenario preset of the interface (``SCENARIO_PRIOR_PRESETS`` in webapp/lib/fmri-prior.ts):
   a lowercase letter, then up to 63 lowercase letters, digits or underscores. The service does not know the
@@ -33,9 +36,10 @@ from ..schemas import jsjson
 from . import nodefs, nodepath, records
 from .records import scandir
 
-__all__ = ['SCHEMA', 'DIRECTORY', 'NAME_UNITS', 'RecordLabelError', 'normalize_patch', 'RecordLabels']
+__all__ = ['SCHEMA', 'SCHEMAS', 'DIRECTORY', 'NAME_UNITS', 'RecordLabelError', 'normalize_patch', 'RecordLabels']
 
-SCHEMA = 'eeglayoutlab-record-label/1'
+SCHEMA = 'eeglayoutlab-record-label/2'
+SCHEMAS = ('eeglayoutlab-record-label/1', SCHEMA)  # the versions read, 0.x's first
 DIRECTORY = ('annotations', 'record-labels')
 NAME_UNITS = 120
 FILE_BYTES = 4096
@@ -101,7 +105,8 @@ def _public(value: dict) -> dict:
 
 
 def _valid(value: Any, record_id: str) -> bool:
-    if not isinstance(value, dict) or value.get('schema') != SCHEMA or value.get('record_id') != record_id:
+    if (not isinstance(value, dict) or not (isinstance(value.get('schema'), str) and value['schema'] in SCHEMAS)
+            or value.get('record_id') != record_id):
         return False
     if any(key not in ('schema', 'record_id', *_MEMBERS, 'updated_at') for key in value):
         return False

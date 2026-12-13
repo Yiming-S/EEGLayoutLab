@@ -94,15 +94,16 @@ def test_main_binds_the_folder_for_the_evaluation_only(monkeypatch, tmp_path):
     folder = personal_folder(tmp_path)
     original = de.head_space
     seen = []
-    def evaluation():
-        seen.append(de.head_space is not original)
+    def evaluation(worker):
+        # The result names this worker's code (phase 4, slice 14).
+        seen.append((de.head_space is not original, worker))
         with pytest.raises(ValueError, match=ph.MISMATCH):
             de.head_space(ROOT, "ixi002", None, None, None)
         return 0
     monkeypatch.setattr(de, "main", evaluation)
     assert ph.main(["--head-root", str(folder)]) == 0
-    assert seen == [True] and de.head_space is original
-    def failing():
+    assert seen == [(True, "personal_head_evaluation")] and de.head_space is original
+    def failing(worker):
         raise RuntimeError("evaluation failed")
     monkeypatch.setattr(de, "main", failing)
     with pytest.raises(RuntimeError):

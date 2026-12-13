@@ -1,4 +1,4 @@
-import { isLegacyRecord, shownDataset, type SavedRecord } from './local-library.ts';
+import { BUNDLE_SCHEMAS, isLegacyRecord, shownDataset, type SavedRecord } from './local-library.ts';
 import { translateText, type Locale } from './i18n/core.ts';
 import { FIELD_RESOLUTION, LOCALIZATION_RESOLUTION, scoreGap } from './score-resolution.ts';
 import { localizedRecordTitle } from './i18n/records.ts';
@@ -324,7 +324,7 @@ export function designSubmission(design: ElectrodeDesign, action: DesignEvaluati
 export function restoreDesignEvaluation(bundle: unknown, record: SavedRecord) {
   const value = bundle as { schema?: string; record_id?: string; reproduction?: { request?: { action?: string; design?: unknown; radius_mm?: number; seed?: number; noise_model?: unknown; conductivity_scenario?: unknown; head_id?: unknown; robustness?: unknown; data_prior?: unknown; min_spacing_mm?: unknown } }; original_record?: { result?: DesignResult & { request?: unknown } } };
   const request = value?.reproduction?.request, result = value?.original_record?.result;
-  if (value?.schema !== 'eeg-reproducibility-bundle/1' || value.record_id !== record.id || request?.action !== 'evaluate' ||
+  if (!(BUNDLE_SCHEMAS as readonly unknown[]).includes(value?.schema) || value.record_id !== record.id || request?.action !== 'evaluate' ||
       !isPerturbationRadius(request.radius_mm) || !Number.isInteger(request.seed) || request.seed! < 0 || request.seed! > 9999 ||
       !result || JSON.stringify(result.request) !== JSON.stringify(request) || JSON.stringify(result.evaluated_xyz_mm) !== JSON.stringify(record.layout?.xyzMm))
     throw new Error('保存的坐标评价与原始输入不匹配');

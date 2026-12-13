@@ -117,7 +117,13 @@ NODE_COMPARISONS = {
                                  "test_the_service_equals_node", "test_the_store_equals_node"),
     "service/test_queue.py": ("test_views_and_status_equal_nodes_community_queue",
                               "test_a_record_tree_out_of_the_root_fails_the_task_with_nodes_message_after_its_identity"),
-    "service/test_studies.py": ("test_export_equals_node", "test_study_time_checks_equal_node_on_iso_strings"),
+    "service/test_studies.py": ("test_export_equals_node", "test_study_time_checks_equal_node_on_iso_strings",
+                                # Since phase 4, slice 14 a study and an annotation are written in 1.0's version,
+                                # so the comparisons of the files with the host's run under its versions too.
+                                "test_store_equals_node", "test_the_store_cases_reach_every_refusal"),
+    "service/test_annotations.py": ("test_design_submission_parity", "test_identity_parity",
+                                    "test_python_files_read_back_in_node_and_node_files_in_python",
+                                    "test_parity_cases_reach_their_branches"),
     "cli/test_evaluate_search_study.py": (
         "test_evaluate_byte_parity_across_options_envelopes_priors_and_failures",
         "test_search_byte_parity_and_off_darwin_runtime_member",

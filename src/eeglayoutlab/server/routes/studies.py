@@ -10,7 +10,7 @@ changing a study.``). Then ``workspace_studies.RobustnessStudyService.handle`` a
 - ``GET /api/robustness-studies``: 200 ``{studies}``, every study of the workspace;
 - ``POST /api/robustness-studies``: 201 ``{study}``, a new draft (its cases are prepared, none is submitted);
 - ``GET /api/robustness-studies/<id>``: 200 ``{study}``; ``GET /api/robustness-studies/<id>/export``: 200, the
-  ``eeg-robustness-study-export/1`` envelope with each completed case's archived ``cache.json`` and its exact text;
+  ``eeg-robustness-study-export/2`` envelope with each completed case's archived ``cache.json`` and its exact text;
 - ``POST /api/robustness-studies/<id>/start``, ``/resume`` and ``/cancel`` with a body that is exactly ``{}``: 200
   ``{study}``.
 

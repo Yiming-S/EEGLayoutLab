@@ -523,6 +523,37 @@ def test_an_existing_file_is_read_and_never_rewritten(tmp_path):
     f.queue.dispose()
 
 
+def test_an_annotation_of_0x_is_read_and_1_0_writes_its_own_version(tmp_path, monkeypatch):
+    """Phase 4, slice 14: an annotation names its record by key, so 1.0 writes ``eeg-electrode-annotation/2``. A
+    file of 0.x (``/1``, which the id digests with the rest) is read, listed and found by ``create`` as before; the
+    same names under 1.0 are another variant, with its own id. A version never written fails the file's checks."""
+    import eeglayoutlab.jobs.annotations as annotations
+
+    f = fixture(tmp_path)
+    prepared = run(f.adapter.prepare(browser_submission(A)))
+    with monkeypatch.context() as at_0x:
+        at_0x.setattr(annotations, 'SCHEMA', 'eeg-electrode-annotation/1')
+        old = f.annotations.create(prepared)
+    assert old['schema'] == 'eeg-electrode-annotation/1'
+    assert f.store().read(old['id'], KEY) == old
+    assert validate_electrode_annotation(old, KEY) is old
+    new = f.store().create(prepared)
+    assert new['schema'] == annotations.SCHEMA == 'eeg-electrode-annotation/2' and new['id'] != old['id']
+    assert sorted(item['id'] for item in f.store().list()) == sorted([old['id'], new['id']])
+    path = f.directory / f'{new["id"]}.json'
+    stored = jsjson.parse(path.read_text(encoding='utf-8'))
+    assert stored['schema'] == annotations.SCHEMA
+    later = {**stored, 'schema': 'eeg-electrode-annotation/3'}
+    later['id'] = jsjson.sha256_hex({key: item for key, item in later.items() if key != 'id'})
+    (f.directory / f'{later["id"]}.json').write_text(jsjson.stringify(later), encoding='utf-8')
+    with pytest.raises(AnnotationError) as caught:
+        f.store().read(later['id'], KEY)
+    assert (caught.value.status, caught.value.message) == (409, INTEGRITY)
+    with pytest.raises(AnnotationError):
+        validate_electrode_annotation({**new, 'schema': 'eeg-electrode-annotation/3'}, KEY)
+    f.queue.dispose()
+
+
 def test_new_annotations_go_to_the_workspace_only(tmp_path):
     """Python never writes Node's directory (R): without a workspace directory there is nowhere to write (503), a
     Node annotation is still read, and a linked or non-directory component of W is refused (409)."""
@@ -693,7 +724,7 @@ def test_k_point_annotations_are_created_read_and_listed(tmp_path):
     assert value['electrode_names'] == names('K')[:16]
     assert value['xyz_sha256'] == jsjson.sha256_hex(request['design']['xyz_mm'])
     created = store.create(prepared)
-    assert created == {'schema': 'eeg-electrode-annotation/1', 'id': value['id'], 'record_id': key,
+    assert created == {'schema': 'eeg-electrode-annotation/2', 'id': value['id'], 'record_id': key,
                        'request_sha256': jsjson.sha256_hex(request), 'electrode_names': names('K')[:16]}
     assert store.read(value['id'], key) == created
     sixty_four = store.create({'request': REQUEST, 'key': KEY, 'electrode_names': names('A')})

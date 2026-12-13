@@ -337,6 +337,52 @@ void test('delivery reader refuses 7 and 65 electrodes and names that do not mat
   await assert.rejects(openResearchDelivery(JSON.stringify(rehash(b))), /交付电极名称与记录不匹配/);
 });
 
+/** The delivery `b` in the versions of 1.0 (phase 4, slice 14): the delivery, its snapshots, their electrode names and
+ * an editor result one version on, the snapshot texts changed only there. */
+function atOneZero(b) {
+  b.schema = 'eeg-research-delivery/2';
+  for (const file of b.files.slice(1))
+    file.content = file.content
+      .replace('"research-project-snapshot/1"', '"research-project-snapshot/2"')
+      .replace('"eeg-electrode-annotation/1"', '"eeg-electrode-annotation/2"');
+  return rehash(b);
+}
+void test('delivery reader opens the versions 0.x wrote and those of 1.0, and no other', async () => {
+  for (const options of [{}, { named: true }, { legacy: true }]) {
+    const old = await openResearchDelivery(JSON.stringify(fixture(options)));
+    assert.equal(old.project.schema, 'research-project/1');
+    const b = atOneZero(fixture(options)),
+      opened = await openResearchDelivery(JSON.stringify(b));
+    assert.equal(opened.project.schema, 'research-project/2');
+    assert.equal(JSON.parse(opened.entries[0].snapshot_json).schema, 'research-project-snapshot/2');
+    assert.deepEqual(opened.entries[0].snapshot.payload, old.entries[0].snapshot.payload);
+    if (options.named)
+      assert.equal(opened.entries[0].snapshot.electrode_annotation.schema, 'eeg-electrode-annotation/2');
+  }
+  // A 0.x snapshot in a delivery of 1.0 (a project 1.0 continued) opens too.
+  const mixed = fixture({ named: true });
+  mixed.schema = 'eeg-research-delivery/2';
+  assert.equal((await openResearchDelivery(JSON.stringify(rehash(mixed)))).project.schema, 'research-project/2');
+  // An editor result of 1.0.
+  const editor = editorFixture(), snapshot = JSON.parse(editor.files[1].content);
+  snapshot.payload.cache.result.schema = 'electrode-editor/2';
+  snapshot.payload.cache.result_sha256 = sha(JSON.stringify(snapshot.payload.cache.result));
+  editor.files[1].content = JSON.stringify(snapshot);
+  assert.equal((await openResearchDelivery(JSON.stringify(atOneZero(rehash(editor))))).entries[0].entry.kind, 'editor');
+  // Versions never written.
+  const unknown = fixture({ named: true });
+  unknown.schema = 'eeg-research-delivery/3';
+  await assert.rejects(openResearchDelivery(JSON.stringify(rehash(unknown))), /交付包格式无效/);
+  for (const [from, to, message] of [
+    ['"research-project-snapshot/1"', '"research-project-snapshot/3"', /交付快照与记录不匹配/],
+    ['"eeg-electrode-annotation/1"', '"eeg-electrode-annotation/3"', /交付电极名称与记录不匹配/],
+  ]) {
+    const changed = fixture({ named: true });
+    changed.files[1].content = changed.files[1].content.replace(from, to);
+    await assert.rejects(openResearchDelivery(JSON.stringify(rehash(changed))), message);
+  }
+});
+
 void test('delivery reader lazily parses entry snapshots in a single active slot and evicts deselected entries', async () => {
   const b = fixture(),
     secondId = '18358bf4-143e-4431-8456-b99328462b39',

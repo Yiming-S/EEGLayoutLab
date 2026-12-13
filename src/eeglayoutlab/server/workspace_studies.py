@@ -10,7 +10,7 @@ key and result even after the receipt ages out of retention or the record is rep
 
 Storage (``W/studies``, never Node's ``R/results/web-service/studies``)::
 
-    W/studies/<uuid4>/study.json                   eeg-robustness-study/1, JSON.stringify bytes
+    W/studies/<uuid4>/study.json                   eeg-robustness-study/2, JSON.stringify bytes
     W/studies/<uuid4>/snapshots/<sha256>.json      the exact cache.json bytes of a completed case (its SHA-256)
 
 ``StudyStore`` reads and writes it through ``server.workspace_files`` (Node's ``ProjectStore`` I/O: no links, one
@@ -54,6 +54,10 @@ Differences from Node, deliberate (design 0001, phase 2, slice 8; plan section 5
   fails the check (Node parses those). Every time this store writes is ``toISOString()``.
 - The store's file work runs in worker threads, one serialized write at a time; the clock, the identifiers and the
   poll interval can be injected.
+- The versions of 1.0 (phase 4, slice 14): a study holds its cases' keys and its identity's digest, so the store
+  writes ``eeg-robustness-study/2`` and its export ``eeg-robustness-study-export/2``, and reads 0.x's
+  ``eeg-robustness-study/1`` as well. A study of 0.x that the store changes is saved as ``/2``. The versions are read
+  when a study is checked or written, so the comparisons with the Node host put 0.x's back.
 - ``present`` checks a completed case's snapshot bytes, size and SHA-256 on every read, as Node does, but runs
   ``validate_study_cache`` and ``summarizeStudyCase`` once per snapshot, case key and request: the store keeps the
   summaries of the last ``SUMMARY_MEMO`` such snapshots it validated (Node validates on every read). An export
@@ -86,13 +90,15 @@ from .workspace import LOCAL_OWNER
 from .workspace_files import SHA, UUID, WorkspaceFiles, basename, lstat, mkdir, valid_project_id
 
 __all__ = [
-    'STUDY_SCHEMA', 'EXPORT_SCHEMA', 'STUDIES', 'BODY_LIMIT', 'SNAPSHOT_FILES', 'POLL_SECONDS', 'ResourceError',
+    'STUDY_SCHEMA', 'STUDY_SCHEMAS', 'EXPORT_SCHEMA', 'STUDIES', 'BODY_LIMIT', 'SNAPSHOT_FILES', 'POLL_SECONDS', 'ResourceError',
     'StudyStore', 'RobustnessStudyService', 'validate_study', 'validate_study_cache', 'iso_date_finite',
     'safe_failure', 'error_answer', 'study_path',
 ]
 
-STUDY_SCHEMA = 'eeg-robustness-study/1'
-EXPORT_SCHEMA = 'eeg-robustness-study-export/1'
+# The versions written (1.0's) and the study versions read, 0.x's first (phase 4, slice 14).
+STUDY_SCHEMA = 'eeg-robustness-study/2'
+STUDY_SCHEMAS = ('eeg-robustness-study/1', STUDY_SCHEMA)
+EXPORT_SCHEMA = 'eeg-robustness-study-export/2'
 STUDIES = 'studies'  # W/studies
 BODY_LIMIT = 65536
 SNAPSHOT_FILES = 36
@@ -372,7 +378,7 @@ def _check(record: Any) -> None:
         raise _Invalid()
     title, notes, cases = get('title', UNDEFINED), get('notes', UNDEFINED), get('cases', UNDEFINED)
     revision = get('revision', UNDEFINED)
-    if (not _same(get('schema', UNDEFINED), STUDY_SCHEMA) or not valid_project_id(get('id', UNDEFINED))
+    if (not _includes(STUDY_SCHEMAS, get('schema', UNDEFINED)) or not valid_project_id(get('id', UNDEFINED))
             or not _sha(get('owner', UNDEFINED)) or not _includes(STUDY_PROTOCOLS, get('protocol', UNDEFINED))
             or not _includes(STUDY_STATUSES, get('status', UNDEFINED)) or not _safe_integer(revision) or revision < 1
             or not isinstance(title, str) or not jsjson.js_trim(title) or _units(title) > 200
@@ -645,7 +651,7 @@ class StudyStore:
 
     def present_sync(self, id: Any, export: bool = False) -> dict:
         """``present(id, owner, exportCache)``: the study as the browser sees it (no owner, network or identity
-        hashes; each completed case with its summary; the aggregation), or the ``eeg-robustness-study-export/1``
+        hashes; each completed case with its summary; the aggregation), or the ``EXPORT_SCHEMA``
         envelope with each case's archived cache and its exact text."""
         record = self.load_sync(id)
         study = _clone(record)
@@ -744,6 +750,7 @@ class StudyStore:
         entry['source_sha256'] = sha256
         entry['source_bytes'] = len(data)
         entry['error'] = None
+        record['schema'] = STUDY_SCHEMA  # a study of 0.x is saved in the version written now
         record['revision'] = record['revision'] + 1
         record['updated_at'] = self.now()
         self.save_sync(record)
@@ -791,6 +798,7 @@ class StudyStore:
             if not control:
                 await self._before_write()
             record = await asyncio.to_thread(self.load_sync, id)
+            record['schema'] = STUDY_SCHEMA  # a study of 0.x is saved in the version written now; the change may not
             await resolve(change(record))
             record['revision'] = record['revision'] + 1
             record['updated_at'] = self.now()
@@ -993,7 +1001,7 @@ class RobustnessStudyService:
         return {'studies': rows}
 
     async def export(self, id: Any) -> dict:
-        """``present(id, owner, true)``: the ``eeg-robustness-study-export/1`` envelope."""
+        """``present(id, owner, true)``: the ``EXPORT_SCHEMA`` envelope (``eeg-robustness-study-export/2``)."""
         return await self.store.present(id, True)
 
     # --- Create and control ------------------------------------------------------------------------------------------

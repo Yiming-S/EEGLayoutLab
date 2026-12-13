@@ -9,6 +9,13 @@ export const SOURCE_REGIONS = [
 ];
 const TYPES = ['clean', 'ecg', 'eog', 'mixed'];
 const SCALES = [0, 0.5, 1, 2, 4];
+/**
+ * The versions of a reception result, by kind (phase 4, slice 14): 0.x wrote `source-reception/1` and
+ * `source-reception/2`, 1.0 writes `source-reception-v1/2` and `source-reception-v2/2`. Both are read.
+ */
+export const V1_RESULT_SCHEMAS = ['source-reception/1', 'source-reception-v1/2'];
+export const V2_RESULT_SCHEMAS = ['source-reception/2', 'source-reception-v2/2'];
+export const RESULT_SCHEMAS = [...V1_RESULT_SCHEMAS, ...V2_RESULT_SCHEMAS];
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function normalizeSourceRequest(x) {
   if (
@@ -48,7 +55,7 @@ export function normalizeSourceRequest(x) {
 export function validateSourceResult(result, request, record) {
   if (
     result?.status !== 'completed' ||
-    result.schema_version !== 'source-reception/1' ||
+    !V1_RESULT_SCHEMAS.includes(result.schema_version) ||
     !equal(normalizeSourceRequest(result.request), request)
   )
     throw new Error('源实验结果身份不一致');
@@ -206,7 +213,7 @@ export function normalizeReceptionRequest(x) {
 export function validateReceptionResult(result, request, record) {
   if (!request.mode) return validateSourceResult(result, request, record);
   if (
-    result?.schema_version !== 'source-reception/2' ||
+    !V2_RESULT_SCHEMAS.includes(result?.schema_version) ||
     JSON.stringify(normalizeReceptionRequest(result.request)) !==
       JSON.stringify(request)
   )
@@ -219,7 +226,7 @@ export function validateReceptionResult(result, request, record) {
     seed: request.seed,
   });
   validateSourceResult(
-    { ...result, schema_version: 'source-reception/1', request: legacy },
+    { ...result, schema_version: V1_RESULT_SCHEMAS[0], request: legacy },
     legacy,
     record,
   );

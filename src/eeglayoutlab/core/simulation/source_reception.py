@@ -32,7 +32,9 @@ from typing import Callable
 import numpy as np
 from scipy.signal import butter, resample_poly, sosfiltfilt
 
-SCHEMA_VERSION = "source-reception/1"
+# The version of a result, which names its record (request.record_id): 1.0's (phase 4, slice 14), the kind in its
+# name; 0.x wrote source-reception/1.
+SCHEMA_VERSION = "source-reception-v1/2"
 ALGORITHM_VERSION = "source-reception-ernie-coordinate-stress-v1"
 SAMPLE_RATE = 200
 DURATION = 20

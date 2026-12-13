@@ -32,7 +32,9 @@ import numpy as np
 from . import source_reception as legacy
 from . import source_roi
 
-SCHEMA_VERSION = "source-reception/2"
+# The version of a result, which names its record (request.record_id): 1.0's (phase 4, slice 14), the kind in its
+# name; 0.x wrote source-reception/2.
+SCHEMA_VERSION = "source-reception-v2/2"
 ALGORITHM_VERSION = "source-reception-fixed-normal-v4-dk-roi"
 GENERATION_COUNT = 256
 CROSS_REGION_ORDER = ("frontal", "central", "parietal", "occipital", "temporal_left", "temporal_right")

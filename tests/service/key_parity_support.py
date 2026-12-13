@@ -15,7 +15,8 @@ how an identity names its code, data and runtime, where records are, and in the 
 identities of 1.0 (``NODE_DEPARTURES``, ten rules). The service keeps none of the host's file lists, versions or
 shapes: they are the ``NODE_*`` constants and functions here.
 ``frozen_node_rules`` (the ``node_identity_rules`` fixture of tests/conftest.py, the ``under_node_rules`` decorator)
-puts Node's rules back in this process, so every comparison with Node still checks everything else byte for byte;
+puts Node's rules back in this process, with 0.x's versions of the formats that 1.0 moved on (``NODE_FORMAT_VERSIONS``),
+so every comparison with Node still checks everything else byte for byte;
 Python's own rules are pinned by Python-only tests.
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ from dataclasses import dataclass
 import functools
 import errno
 import hashlib
+import importlib
 import importlib.util
 import json
 import os
@@ -633,6 +635,42 @@ NODE_DEPARTURES = {
 NODE_IDENTITY_VERSIONS = {'design': 'design-evaluation-cache/1', 'editor': 'electrode-editor-cache/1',
                           'radius': 'local-radius-queue/1', 'reception_v1': 'source-reception-cache/1',
                           'reception_v2': 'source-reception-cache/2'}
+# The versions of the formats that hold an identity, its digest, a key or a record id, as the Node host and 0.x wrote
+# and read them, which ``frozen_node_rules`` puts back: ``(module, name, value)``. 1.0 writes each format's next
+# version and reads both (phase 4, slice 14), which is no identity rule and so no departure: the comparisons with the
+# host write and read 0.x's version only, as the host did. A worker's own version (the results of the design, editor
+# and reception workers) is not here: the comparisons run scripted workers, whose results name 0.x's versions.
+NODE_FORMAT_VERSIONS = (
+    ('eeglayoutlab.jobs.design_result', 'RESULT_SCHEMAS', ('design-evaluation/1',)),
+    ('eeglayoutlab.jobs.editor_records', 'EDITOR_RESULT_SCHEMA', 'electrode-editor/1'),
+    ('eeglayoutlab.jobs.editor_records', 'EDITOR_RESULT_SCHEMAS', ('electrode-editor/1',)),
+    ('eeglayoutlab.jobs.reception', 'V1_RESULT_SCHEMA', 'source-reception/1'),
+    ('eeglayoutlab.jobs.reception', 'V2_RESULT_SCHEMA', 'source-reception/2'),
+    ('eeglayoutlab.jobs.reception', 'V1_RESULT_SCHEMAS', ('source-reception/1',)),
+    ('eeglayoutlab.jobs.reception', 'V2_RESULT_SCHEMAS', ('source-reception/2',)),
+    ('eeglayoutlab.jobs.bundle', 'BUNDLE_SCHEMA', 'eeg-reproducibility-bundle/1'),
+    ('eeglayoutlab.jobs.annotations', 'SCHEMA', 'eeg-electrode-annotation/1'),
+    ('eeglayoutlab.jobs.annotations', 'SCHEMAS', ('eeg-electrode-annotation/1',)),
+    ('eeglayoutlab.jobs.queue', 'QUEUE_SCHEMA', 'eeglayoutlab-queue/1'),
+    ('eeglayoutlab.jobs.queue', 'QUEUE_SCHEMAS', ('eeglayoutlab-queue/1',)),
+    ('eeglayoutlab.jobs.record_labels', 'SCHEMA', 'eeglayoutlab-record-label/1'),
+    ('eeglayoutlab.jobs.record_labels', 'SCHEMAS', ('eeglayoutlab-record-label/1',)),
+    ('eeglayoutlab.schemas.projects', 'PROJECT_SCHEMA', 'research-project/1'),
+    ('eeglayoutlab.schemas.projects', 'SNAPSHOT_SCHEMA', 'research-project-snapshot/1'),
+    ('eeglayoutlab.schemas.projects', 'PROJECT_SCHEMAS', ('research-project/1',)),
+    ('eeglayoutlab.schemas.projects', 'SNAPSHOT_SCHEMAS', ('research-project-snapshot/1',)),
+    ('eeglayoutlab.server.delivery', 'DELIVERY_SCHEMA', 'eeg-research-delivery/1'),
+    ('eeglayoutlab.server.delivery', 'DELIVERY_SCHEMAS', ('eeg-research-delivery/1',)),
+    ('eeglayoutlab.server.workspace_studies', 'STUDY_SCHEMA', 'eeg-robustness-study/1'),
+    ('eeglayoutlab.server.workspace_studies', 'STUDY_SCHEMAS', ('eeg-robustness-study/1',)),
+    ('eeglayoutlab.server.workspace_studies', 'EXPORT_SCHEMA', 'eeg-robustness-study-export/1'),
+    ('eeglayoutlab.server.radius_sweeps', 'SCHEMA', 'eeglayoutlab-radius-sweep/1'),
+    ('eeglayoutlab.server.radius_sweeps', 'SCHEMAS', ('eeglayoutlab-radius-sweep/1',)),
+    ('eeglayoutlab.cli.science', 'RUN_SCHEMA', 'eeglayoutlab-cli-run/1'),
+    ('eeglayoutlab.cli.science', 'RUN_SCHEMAS', ('eeglayoutlab-cli-run/1',)),
+    ('eeglayoutlab.cli.run', 'STUDY_SCHEMA', 'eeglayoutlab-cli-study/1'),
+    ('eeglayoutlab.core.pareto', 'RUN_SCHEMAS', ('eeglayoutlab-cli-run/1',)),
+)
 # Where the Node host has each worker, and its lists that name them (``NODE_WORKERS`` values are root-relative).
 NODE_WORKERS = {name: f'scripts/{name}.py' for name in (
     'design_evaluation', 'electrode_editor', 'run_local_radius_compute', 'run_source_reception',
@@ -979,7 +1017,8 @@ def frozen_node_rules():
     scripts they name, and a bundle's entry points; the versions of the identities, ``NODE_IDENTITY_VERSIONS``, and
     Node's shape of the reception identities, ``node_v1_identity`` and ``node_v2_identity``). These are read when an
     identity is formed or a worker is started, so a context, library record or key computed inside is Node's and a
-    worker started inside is ``R/scripts/<name>.py``; values computed before are not changed."""
+    worker started inside is ``R/scripts/<name>.py``; values computed before are not changed. The formats are put
+    back too (``versions_of_0x``): inside, the service writes and reads 0.x's version of each, as the host did."""
     from eeglayoutlab.adapters import resources
     from eeglayoutlab.cli import run as cli_run
     from eeglayoutlab.jobs import bundle, design, editor, identity, radius, reception, records, runtime_digest
@@ -1021,6 +1060,19 @@ def frozen_node_rules():
     with contextlib.ExitStack() as stack:
         for module, name, value in patches:
             assert hasattr(module, name), (module.__name__, name)
+            stack.enter_context(_patched(module, name, value))
+        stack.enter_context(versions_of_0x())
+        yield
+
+
+@contextlib.contextmanager
+def versions_of_0x():
+    """0.x's versions of the formats that 1.0 moved on (``NODE_FORMAT_VERSIONS``) in this process, and nothing else:
+    inside, the service writes and reads what 0.x wrote and read (the files a test keeps as 0.x's, for one)."""
+    with contextlib.ExitStack() as stack:
+        for module_name, name, value in NODE_FORMAT_VERSIONS:
+            module = importlib.import_module(module_name)
+            assert hasattr(module, name), (module_name, name)
             stack.enter_context(_patched(module, name, value))
         yield
 

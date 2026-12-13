@@ -145,7 +145,7 @@ export function StudyDetailSection({
           </div>
         </details>
         <p className="inline-block max-w-full truncate rounded-md bg-muted/65 px-2.5 py-1 font-mono text-xs text-muted-foreground">
-          {study.id} · eeg-robustness-study/1 · {tx("版本")} {study.revision}
+          {study.id} · {study.schema} · {tx("版本")} {study.revision}
         </p>
         <p className="text-xs leading-5 text-muted-foreground">
           {tx(

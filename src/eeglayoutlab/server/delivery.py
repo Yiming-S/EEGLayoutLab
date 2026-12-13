@@ -3,7 +3,8 @@
 (``runtimeLockPath``, ``deliveryVersions`` and ``ProjectDelivery``, lines 14-44), statement by statement (design 0001,
 phase 2, slice 9).
 
-A delivery (``eeg-research-delivery/1``) is one JSON object that hands a project's saved science to a reader::
+A delivery (``eeg-research-delivery/2``, 1.0's; 0.x's ``eeg-research-delivery/1`` is verified too) is one JSON object
+that hands a project's saved science to a reader::
 
     {schema, exported_at, project, host, records, files, scientific_results_recomputed: false, manifest_sha256}
 
@@ -13,6 +14,8 @@ A delivery (``eeg-research-delivery/1``) is one JSON object that hands a project
 - ``host`` names the exporting host only through explicitly selected values (``delivery_versions``), never the
   environment. ``manifest_sha256`` is the SHA-256 of ``JSON.stringify`` of the delivery without that member and
   without the file contents, in the delivery's own key order.
+- A delivery names records by id, so 1.0 gave it its next version (phase 4, slice 14), with the project's and its
+  snapshots' (``schemas.projects``): a project and a snapshot of either version are delivered as they are saved.
 - ``build_research_delivery`` refuses, with Node's statuses and messages, a project or entry list that does not
   match the saved snapshots byte for byte, and a delivery over ``max_bytes`` (32 MiB) as snapshots or as JSON text.
   ``validate_research_delivery`` is Node's verifier of a delivery read back.
@@ -71,15 +74,16 @@ from ..schemas import jsjson
 from .workspace_files import UUID, SHA, ProjectError
 
 __all__ = [
-    'DELIVERY_SCHEMA', 'MAX_DELIVERY_BYTES', 'HOST_FILES', 'VerifiedDeliverySnapshot', 'build_research_delivery',
-    'validate_research_delivery', 'delivery_readme', 'delivery_reading_payload', 'delivery_json', 'delivery_bytes',
-    'search_params', 'runtime_lock_path', 'delivery_versions', 'ProjectDelivery',
+    'DELIVERY_SCHEMA', 'DELIVERY_SCHEMAS', 'MAX_DELIVERY_BYTES', 'HOST_FILES', 'VerifiedDeliverySnapshot',
+    'build_research_delivery', 'validate_research_delivery', 'delivery_readme', 'delivery_reading_payload',
+    'delivery_json', 'delivery_bytes', 'search_params', 'runtime_lock_path', 'delivery_versions', 'ProjectDelivery',
 ]
 
-DELIVERY_SCHEMA = 'eeg-research-delivery/1'
+# The version written and those verified, 0.x's first; read when a delivery is built or verified, so the comparisons
+# with the Node host can put 0.x's back. A project's and a snapshot's are ``schemas.projects``'s.
+DELIVERY_SCHEMA = 'eeg-research-delivery/2'
+DELIVERY_SCHEMAS = ('eeg-research-delivery/1', DELIVERY_SCHEMA)
 MAX_DELIVERY_BYTES = 32 * 1024 * 1024
-PROJECT_SCHEMA = 'research-project/1'
-SNAPSHOT_SCHEMA = 'research-project-snapshot/1'
 KINDS = ('layout', 'editor', 'source')
 # The files whose bytes identify the exporting host (Node's hostFiles); the first one holds the application version.
 HOST_FILES = ('pyproject.toml', 'src/eeglayoutlab/schemas/projects.py', 'src/eeglayoutlab/server/workspace_files.py',
@@ -333,8 +337,21 @@ def _annotation_matches(snapshot: Any, annotation_id: Any) -> bool:
         return False
 
 
+def _one_of(value: Any, versions: tuple) -> bool:
+    """``value`` is one of the strings ``versions`` (a format read in either of its versions)."""
+    return isinstance(value, str) and value in versions
+
+
+def _project_formats() -> Any:
+    """``schemas.projects``, whose versions of a project and a snapshot a delivery takes; imported when they are
+    read, since that module needs Pydantic (the service extra) and this one does not."""
+    from ..schemas import projects
+    return projects
+
+
 def _snapshot_matches(snapshot: Any, kind: Any, record_id: Any, annotation_id: Any) -> bool:
-    return (_same(_member(snapshot, 'schema'), SNAPSHOT_SCHEMA) and _same(_member(snapshot, 'kind'), kind)
+    return (_one_of(_member(snapshot, 'schema'), _project_formats().SNAPSHOT_SCHEMAS)
+            and _same(_member(snapshot, 'kind'), kind)
             and _same(_member(snapshot, 'record_id'), record_id) and _object(_member(snapshot, 'payload'))
             and _annotation_matches(snapshot, annotation_id))
 
@@ -348,7 +365,7 @@ def _manifest(bundle: dict) -> dict:
 
 def validate_research_delivery(bundle: Any) -> bool:
     """``validateResearchDelivery(bundle)``: ``True``, or a ``ProjectError`` (409) with Node's message."""
-    if (not _fields(bundle, BUNDLE_FIELDS) or not _same(bundle.get('schema', UNDEFINED), DELIVERY_SCHEMA)
+    if (not _fields(bundle, BUNDLE_FIELDS) or not _one_of(bundle.get('schema', UNDEFINED), DELIVERY_SCHEMAS)
             or not _timestamp(bundle.get('exported_at', UNDEFINED))
             or not _valid_project(bundle.get('project', UNDEFINED))
             or not _valid_host(bundle.get('host', UNDEFINED)) or not isinstance(bundle.get('files'), list)
@@ -398,7 +415,7 @@ def validate_research_delivery(bundle: Any) -> bool:
 
 def _public_project(project: Any) -> dict:
     """``publicProject(project)``: the project's metadata without credentials, operational fields or entries."""
-    if (not _object(project) or not _same(project.get('schema', UNDEFINED), PROJECT_SCHEMA)
+    if (not _object(project) or not _one_of(project.get('schema', UNDEFINED), _project_formats().PROJECT_SCHEMAS)
             or not isinstance(project.get('entries'), list)):
         raise _fail(INVALID_PROJECT)
     members = [(name, project.get(name, UNDEFINED)) for name in PROJECT_FIELDS[:-1]]
@@ -690,7 +707,7 @@ def build_research_delivery(saved: Any, versions: Any = UNDEFINED, *, now: Optio
                             max_bytes: Any = MAX_DELIVERY_BYTES) -> dict:
     """``buildResearchDelivery({project, entries}, versions = {}, {now, maxBytes})``.
 
-    ``saved`` is ``ProjectStore.readSnapshots``'s value: ``project``, a ``research-project/1`` record whose
+    ``saved`` is ``ProjectStore.readSnapshots``'s value: ``project``, a ``research-project`` record whose
     ``entries`` list each saved entry, and ``entries``, one ``{entry, snapshot_json}`` per listed entry with the exact
     snapshot text. ``versions`` is ``delivery_versions``'s value (only its five members are read). Returns the
     delivery (serialize it with ``delivery_json`` or ``delivery_bytes``); the inputs are not changed. Raises

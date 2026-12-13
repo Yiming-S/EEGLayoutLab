@@ -107,6 +107,23 @@ def test_source_result_rejects_stale_coordinates_missing_duplicate_conditions_an
     validate_source_result(low, REQ, RECORD)
 
 
+def test_the_validators_read_the_results_of_0x_and_of_1_0():
+    """Phase 4, slice 14: the workers write ``source-reception-v1/2`` and ``source-reception-v2/2``; the results of
+    0.x (``source-reception/1`` and ``/2``) are read as well. Each kind keeps to its own versions, and a version never
+    written is refused."""
+    for schema in ('source-reception/1', 'source-reception-v1/2'):
+        validate_source_result({**result(), 'schema_version': schema}, REQ, RECORD)
+        validate_reception_result({**result(), 'schema_version': schema}, REQ, RECORD)
+    for schema in ('source-reception/2', 'source-reception-v2/2', 'source-reception-v1/3', None):
+        with pytest.raises(ReceptionResultError, match='^源实验结果身份不一致$'):
+            validate_source_result({**result(), 'schema_version': schema}, REQ, RECORD)
+    for schema in ('source-reception/2', 'source-reception-v2/2'):
+        validate_reception_result({**v2_result(), 'schema_version': schema}, V2, RECORD)
+    for schema in ('source-reception/1', 'source-reception-v1/2', 'source-reception-v2/3', None):
+        with pytest.raises(ReceptionResultError):
+            validate_reception_result({**v2_result(), 'schema_version': schema}, V2, RECORD)
+
+
 def test_cache_miss_is_read_only_source_and_radius_computations_share_capacity_in_both_directions(tmp_path):
     async def scenario():
         f = Fixture(tmp_path)

@@ -10,6 +10,10 @@ Plan 0005 slice 15: ``search --head HEAD_ID`` (or a request with ``head_id``) se
 with ``config.native_python`` and the worker module ``run_head_radius_compute``; its identity is the service's
 (``jobs.head_search.head_search_identity``, no personal heads: a personal id fails with the service's message), so its
 key equals the service's, and a refusal of the worker fails with the service's message.
+
+Phase 4, slice 14: a run file (``science.RUN_SCHEMA``) and a study file (``STUDY_SCHEMA``) hold keys and identities,
+so 1.0 writes ``eeglayoutlab-cli-run/2`` and ``eeglayoutlab-cli-study/2``. Both are read when a file is written, so
+the comparisons with the Node CLI put 0.x's ``/1`` back.
 """
 from __future__ import annotations
 
@@ -39,7 +43,8 @@ from ..jobs.runtime import installed_environment, repository_root, runtime_confi
 from ..jobs.studies import aggregate_study, normalize_study_input, summarize_study_case
 from ..jobs.worker import WorkerError, start_worker
 from ..schemas import jsjson
-from .science import RUN_SCHEMA, read_json, stem, write_json
+from . import science
+from .science import read_json, stem, write_json
 
 __all__ = [
     'STUDY_SCHEMA', 'CliEnvironment', 'build_environment', 'run_worker_sync',
@@ -47,7 +52,7 @@ __all__ = [
     'evaluate_one', 'search_one', 'run_study', 'execute',
 ]
 
-STUDY_SCHEMA = 'eeglayoutlab-cli-study/1'
+STUDY_SCHEMA = 'eeglayoutlab-cli-study/2'
 # The worker of recorded EEG (covariance summaries and data-prior fits); only the command line starts it.
 EEG_DATA_WORKER_SCRIPT = launch.worker('eeg_data')
 MAX_CLI_OUTPUT_BYTES = 8 * 1024 * 1024
@@ -319,7 +324,7 @@ def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
     if after.key != context.key:
         raise RuntimeError('inputs or code changed during the calculation')
     out: dict[str, Any] = {
-        'schema': RUN_SCHEMA,
+        'schema': science.RUN_SCHEMA,
         'service': 'design-evaluation',
         'request': request,
         'key': context.key,
@@ -381,7 +386,7 @@ def search_one(env: CliEnvironment, raw: Any, time_limit: Any = UNDEFINED) -> di
     if _member(result, 'status') == 'completed':
         env.inputs.verify(provenance)
     return {
-        'schema': RUN_SCHEMA,
+        'schema': science.RUN_SCHEMA,
         'service': 'radius-search',
         'request': request,
         'key': request_key(request, identity),
@@ -428,7 +433,7 @@ def run_study(env: CliEnvironment, raw_input: Any) -> dict[str, Any]:
             runs.append({
                 'index': index,
                 'run': {
-                    'schema': RUN_SCHEMA,
+                    'schema': science.RUN_SCHEMA,
                     'service': 'design-evaluation',
                     'request': request,
                     'key': context.key,
@@ -612,7 +617,7 @@ def execute(
             failed += 1
             err_msg = _error_text(error)
             write_json(nodepath.join(out_dir, f'{name}.error.json'), {
-                'schema': RUN_SCHEMA,
+                'schema': science.RUN_SCHEMA,
                 'request': raw,
                 'error': err_msg,
             })

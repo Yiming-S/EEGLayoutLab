@@ -81,6 +81,47 @@ def test_result_validator_rejects_a_switched_request_or_displaced_nominal_coordi
         validate_design_result({**baseline_result(), 'forward_mode': 'unknown'}, REQUEST)
 
 
+def test_the_validator_reads_the_results_of_0x_and_of_1_0():
+    """Phase 4, slice 14: the worker writes ``design-evaluation/2``; a result of 0.x (``/1``) is read as well, and a
+    version never written is refused as another result."""
+    for schema in ('design-evaluation/1', 'design-evaluation/2'):
+        validate_design_result(baseline_result(schema=schema), REQUEST)
+    for schema in ('design-evaluation/3', 'design-evaluation', None):
+        with pytest.raises(DesignResultError, match='身份错误'):
+            validate_design_result(baseline_result(schema=schema), REQUEST)
+
+
+@pytest.mark.parametrize('personal', [False, True])
+def test_a_result_names_the_digest_of_the_code_of_its_identity(tmp_path, personal):
+    """Phase 4, slice 14: a result's ``provenance.code_sha256`` (``code_identity.digest``, which the worker computes on
+    the root it runs on) is the digest of the ``code`` member of the identity the service forms for the same request
+    on that root: the design worker's closure with its resources, a personal head's for a personal head. Each also
+    differs from the other worker's."""
+    from eeglayoutlab.adapters import code_identity, data_files
+    from eeglayoutlab.jobs.personal_heads import PersonalHeadDirectory
+    from eeglayoutlab.jobs.runtime import runtime_config
+    from eeglayoutlab.workflows import design_evaluation as de, personal_head as personal_worker
+
+    from .test_personal_head_identity import PERSONAL, personal_head, personal_root
+
+    root, workspace = personal_root(tmp_path)
+    config = runtime_config(root, 'python3', env={})
+    if personal:
+        personal_head(workspace)
+        inputs = InputIntegrity(config.repository_root, workspace=str(workspace))
+        context = design_context(config.repository_root, config.native_python, inputs,
+                                 {**canonical(REQUEST), 'head_id': PERSONAL},
+                                 personal=PersonalHeadDirectory(str(workspace)))
+    else:
+        context = design_context(config.repository_root, config.native_python,
+                                 InputIntegrity(config.repository_root), canonical(REQUEST))
+    worker = personal_worker.WORKER if personal else de.WORKER
+    other = de.WORKER if personal else personal_worker.WORKER
+    digest = code_identity.digest(data_files.plain(root), worker)
+    assert digest == jsjson.sha256_hex(context.identity['code'])
+    assert digest != code_identity.digest(data_files.plain(root), other)
+
+
 def test_worker_results_cache_by_exact_inputs_and_do_not_consume_another_worker_slot_on_hit(tmp_path):
     """check-design-decision.mjs:265: a hit needs no permit (another owner holds it) and no child; once the inputs
     change, the same request is a miss that needs the permit, so it is busy."""

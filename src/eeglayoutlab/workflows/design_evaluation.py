@@ -28,17 +28,15 @@ module imports by name what its own code calls and passes nothing on.
 """
 from __future__ import annotations
 import json
-from pathlib import Path
 import sys
 import time
 
-from ..adapters import data_files
+from ..adapters import code_identity, data_files
 from ..adapters.paths import PROJECT_ROOT as ROOT
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist, pdist
 from threadpoolctl import threadpool_limits
-from ..adapters.artifacts import sha256_file
 # The fixed-estimator and mismatch evaluations that the code below calls (they are the core's; this module gives
 # them to no one else).
 from ..core.evaluation.lmmse import fixed_estimator_retention, mismatch_field_retention
@@ -53,6 +51,10 @@ from ..forward.layout_fields import (DEFAULT_SPACING_MM, ernie_projection, ernie
                                      scenario_tables, table_field)
 
 
+# The version of a result: 1.0's (phase 4, slice 14), whose provenance.code_sha256 is the digest of the identity's
+# code, the worker's closure and resources (code_identity.digest), where 0.x's design-evaluation/1 had this file's.
+SCHEMA = 'design-evaluation/2'
+WORKER = 'design_evaluation'
 REQUIRED_FIELDS = {'action', 'design', 'radius_mm', 'seed'}
 OPTIONAL_FIELDS = {'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior', 'min_spacing_mm'}
 MINIMUM_ELECTRODES = 8
@@ -259,7 +261,10 @@ def displaced_indices(xyz, labels, bank_xyz, radius, rng, allowed=None):
     }
 
 
-def evaluate(raw, root=ROOT, progress=lambda *args: None):
+def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER):
+    """The result of the request ``raw`` on ``root``. ``worker`` names the worker that computes, whose code the
+    result's ``provenance.code_sha256`` is the digest of: this module's, or a personal head's
+    (``personal_head.main``)."""
     started = time.perf_counter()
     request = validate_request(raw)
     data, pointer, bank_report = load_bank(root, candidate_fields=False)
@@ -414,7 +419,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
         robustness = design_robustness.evaluate({
             'root': root, 'data': data, 'kernel': kernel, 'scalp': (vertices, faces), 'forward': forward,
             'engine': engine, 'reference_engine': field_engine(hb, reference_xyz)}, request['seed'], progress)
-    return {'schema': 'design-evaluation/1', 'status': 'completed', 'request': request, 'forward_mode': mode,
+    return {'schema': SCHEMA, 'status': 'completed', 'request': request, 'forward_mode': mode,
         'nominal': nominal, 'projection_max_mm': projection_max, 'evaluated_xyz_mm': projected.tolist(),
         'trials': trials, 'provenance': {**data['_admission'], 'head_count': 1, 'bank_sha256': pointer['sha256'],
             **({'head': {'head_id': head_id, **qa['head']['head_package'], 'table_id': qa['head']['scalp_node_table']['table_id'],
@@ -429,19 +434,22 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None):
             # Recorded by the package builder from the mesh bytes; a package without it is not claimed independent.
             'independent_head_validation': bool(head_id) and qa['head']['head_package']['mapping']['same_subject_as_ernie'] is False,
             'paired_localization_noise': True, 'thread_limit': 1, 'seed': request['seed'],
-            'code_sha256': sha256_file(Path(__file__)), 'numpy': np.__version__, 'python': sys.version},
+            'code_sha256': code_identity.digest(data_files.plain(root), worker), 'numpy': np.__version__,
+            'python': sys.version},
         **({'robustness': robustness} if robustness else {}),
         'native_qa': qa, 'elapsed_seconds': time.perf_counter() - started}
 
 
-def main():
+def main(worker=WORKER):
+    """The request on stdin, JSON lines of progress, then the result or an error. ``worker`` is ``evaluate``'s."""
     def emit(x): print(json.dumps(x, ensure_ascii=False, allow_nan=False), flush=True)
     try:
         body = sys.stdin.read(65537)
         if len(body) > 65536: raise ValueError('Request too large')
         with threadpool_limits(limits=1):
             result = evaluate(json.loads(body), data_files.from_environment(ROOT),
-                              progress=lambda p, message: emit({'type': 'progress', 'progress': p, 'message': message}))
+                              progress=lambda p, message: emit({'type': 'progress', 'progress': p, 'message': message}),
+                              worker=worker)
         emit({'type': 'result', 'result': result})
         return 0
     except MappedLayoutRefusal as e:

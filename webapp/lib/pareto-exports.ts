@@ -26,7 +26,8 @@ import type { CatalogEntry } from './records-catalog.ts';
 import { scenarioPresetFor } from './scenario-presets.ts';
 import type { DataPrior } from './local-compute.ts';
 
-export const PARETO_REPORT_SCHEMA = 'eeg-pareto-report/1';
+/** `/2` since 1.0 (phase 4, slice 14): the report names its records by id. Nothing reads it back. */
+export const PARETO_REPORT_SCHEMA = 'eeg-pareto-report/2';
 
 export type ParetoLayoutEntry = Extract<CatalogEntry, { summary: SavedSummary }>;
 export type ParetoPoint = SeedAggregate<ParetoLayoutEntry>;

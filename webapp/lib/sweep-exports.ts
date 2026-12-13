@@ -24,7 +24,8 @@ import {
   type SweepView,
 } from './sweeps.ts';
 
-export const SWEEP_EXPORT_SCHEMA = 'eeg-radius-sweep-export/1';
+/** `/2` since 1.0 (phase 4, slice 14): the export names the runs' records by key. Nothing reads it back. */
+export const SWEEP_EXPORT_SCHEMA = 'eeg-radius-sweep-export/2';
 
 export type SweepExportMeta = Partial<
   Pick<SweepView, 'title' | 'notes' | 'status' | 'created_at' | 'updated_at' | 'finished_at' | 'counts'>

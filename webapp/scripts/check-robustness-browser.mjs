@@ -105,7 +105,7 @@ async function start(study) {
 }
 async function exportStudy(study, filename, locale = 'en') {
   const [download] = await Promise.all([page.waitForEvent('download'), button(page, '下载完整研究JSON', locale).click()]); await download.saveAs(join(output, filename)); artifacts.push(filename);
-  const raw = await readFile(join(output, filename), 'utf8'), value = JSON.parse(raw); assert.equal(value.schema, 'eeg-robustness-study-export/1'); assert.equal(value.study.id, study.id);
+  const raw = await readFile(join(output, filename), 'utf8'), value = JSON.parse(raw); assert.equal(value.schema, 'eeg-robustness-study-export/2'); assert.equal(value.study.id, study.id);
   for (const entry of value.cases) {
     if (!entry.cache) { assert.equal(entry.cache_json, null); continue; }
     assert.equal(hash(entry.cache_json), entry.source_sha256); assert.deepEqual(JSON.parse(entry.cache_json), entry.cache);

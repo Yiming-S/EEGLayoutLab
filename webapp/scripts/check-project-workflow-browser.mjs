@@ -98,7 +98,7 @@ async function archiveResult(page, locale = 'en') {
 }
 function verifyDelivery(bundle) {
   const hash = value => createHash('sha256').update(value).digest('hex');
-  assert.equal(bundle.schema, 'eeg-research-delivery/1'); assert.equal(bundle.project.id, project.id);
+  assert.equal(bundle.schema, 'eeg-research-delivery/2'); assert.equal(bundle.project.id, project.id);
   assert.equal(bundle.project.revision, project.revision); assert.equal(bundle.scientific_results_recomputed, false);
   assert.deepEqual(bundle.project.workflow, project.workflow);
   assert.ok(bundle.host.application_version); assert.match(bundle.host.data_manifest_sha256, /^[a-f0-9]{64}$/);

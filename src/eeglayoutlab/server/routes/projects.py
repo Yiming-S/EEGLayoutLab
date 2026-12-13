@@ -17,7 +17,7 @@ starts with ``/api/projects/`` is served here, whatever its method. ``server.acc
   edit or signal receipt of the workspace;
 - ``GET``, ``PATCH`` and ``DELETE /api/projects/<id>/entries/<entry>``: 200 (``DELETE`` names the revision it
   replaces in its body, ``{revision}``, or in ``If-Match``);
-- ``GET /api/projects/<id>/export``: 200, the ``eeg-research-delivery/1`` delivery
+- ``GET /api/projects/<id>/export``: 200, the ``eeg-research-delivery/2`` delivery
   (``server.delivery.ProjectDelivery``), with ``Content-Disposition: attachment; filename="eeg-research-<id>.json"``.
 
 Node's refusals, in Node's order: another method 405 ``Unsupported project method.``, a query (any ``?``) 400 ``Project

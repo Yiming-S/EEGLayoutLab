@@ -27,7 +27,8 @@ export type EditorMetrics = {
   localization_unavailable?: string | null;
 };
 export type EditorResult = {
-  schema: 'electrode-editor/1';
+  /** 0.x wrote `/1`; 1.0 writes `/2` (phase 4, slice 14), whose request names its parent by id as before. */
+  schema: 'electrode-editor/1' | 'electrode-editor/2';
   request: EditorRequest;
   status: 'completed';
   electrode_count: number;

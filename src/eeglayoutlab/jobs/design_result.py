@@ -28,6 +28,10 @@ absent, ``null`` and 4 mean the 4 mm default and are dropped), which Node refuse
 checks its value after the data prior (``SPACING_VALUE``) and, after every check of before, refuses points closer than
 it (``spacing_message``); a result's evaluated coordinates and completed offset trials keep at least that spacing,
 with Node's messages. ``node_refusal`` stays Node's: the field is unknown (``设计评价字段错误``).
+
+Phase 4, slice 14: a result of 1.0 is ``design-evaluation/2`` (its ``provenance.code_sha256`` is the digest of its
+identity's ``code``); one of 0.x, ``design-evaluation/1``, is read too (``RESULT_SCHEMAS``, read when a result is
+checked, so the frozen Node rules of the tests can put back the host's one version).
 """
 from __future__ import annotations
 
@@ -38,10 +42,12 @@ from typing import Any, Optional
 from ..schemas import jsjson
 from .identity import UNDEFINED, JSTypeError, _member, _same, js_truthy, to_number
 
-__all__ = ['DesignResultError', 'ROBUSTNESS_LEVELS', 'FORWARD_MODES', 'normalize_design_request', 'node_refusal',
-           'design_refusal', 'same', 'validate_design_result', 'valid_robustness', 'k_dropout_levels',
+__all__ = ['DesignResultError', 'RESULT_SCHEMAS', 'ROBUSTNESS_LEVELS', 'FORWARD_MODES', 'normalize_design_request',
+           'node_refusal', 'design_refusal', 'same', 'validate_design_result', 'valid_robustness', 'k_dropout_levels',
            'request_spacing_mm']
 
+# The versions of a result that are read: 0.x's and 1.0's, which the design worker writes (phase 4, slice 14).
+RESULT_SCHEMAS = ('design-evaluation/1', 'design-evaluation/2')
 # webapp/contracts/scientific-options.mjs
 ROBUSTNESS_LEVELS = {'dropout': (2, 4, 8), 'impedance': (0.5, 1.0), 'replacement': (5, 10)}
 FORWARD_MODES = ('cached_fem', 'direct_fem', 'scalp_node_table')
@@ -388,7 +394,7 @@ def validate_design_result(r: Any, request: dict, admission: Any = UNDEFINED) ->
                 or not _same(recorded('surface_admissibility_version'), _member(admission, 'schema_version'))):
             raise DesignResultError('设计评价表面筛选身份不匹配')
     schema = UNDEFINED if r is None or r is UNDEFINED else _member(r, 'schema')
-    if (not _same(schema, 'design-evaluation/1') or not _same(_member(r, 'status'), 'completed')
+    if (not (isinstance(schema, str) and schema in RESULT_SCHEMAS) or not _same(_member(r, 'status'), 'completed')
             or not same(_member(r, 'request'), request)
             # A head result always uses its own table mode; an Ernie result never may.
             or (not _same(_member(r, 'forward_mode'), 'head_scalp_node_table') if js_truthy(request.get('head_id'))

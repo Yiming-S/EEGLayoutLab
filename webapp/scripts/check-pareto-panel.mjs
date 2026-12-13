@@ -207,7 +207,7 @@ void test('Pareto CSV, JSON and standalone publication SVG exports cover all row
   const { comparisonGroup } = loadUI('lib/pareto.ts');
   const groupKey = comparisonGroup(k8seed0.summary);
 
-  assert.equal(paretoExports.PARETO_REPORT_SCHEMA, 'eeg-pareto-report/1');
+  assert.equal(paretoExports.PARETO_REPORT_SCHEMA, 'eeg-pareto-report/2');
   assert.equal(paretoExports.paretoExportFilename('csv'), 'pareto-ranking.csv');
   assert.equal(paretoExports.paretoExportFilename('json'), 'pareto-ranking.json');
   assert.equal(paretoExports.paretoExportFilename('svg', ['electrode_count', 'field']), 'pareto-electrode_count-vs-field.svg');
@@ -221,7 +221,7 @@ void test('Pareto CSV, JSON and standalone publication SVG exports cover all row
     title,
   });
   const csvLines = csv.trimEnd().split('\n');
-  assert.match(csvLines[0], /^# schema=eeg-pareto-report\/1; .*standard64_reference=field:1\|localization:1\|electrode_count:64; reference_records=1$/);
+  assert.match(csvLines[0], /^# schema=eeg-pareto-report\/2; .*standard64_reference=field:1\|localization:1\|electrode_count:64; reference_records=1$/);
   assert.equal(
     csvLines[1],
     'rank,dominated_by,record_id,title,dataset_id,electrode_count,seeds_merged,seed_indices,record_ids,field,field_min,field_max,localization,localization_min,localization_max,objective_electrode_count,objective_electrode_count_min,objective_electrode_count_max',
@@ -270,7 +270,7 @@ void test('Pareto CSV, JSON and standalone publication SVG exports cover all row
       locale: 'en',
     }),
   );
-  assert.equal(reportJson.schema, 'eeg-pareto-report/1');
+  assert.equal(reportJson.schema, 'eeg-pareto-report/2');
   assert.deepEqual(reportJson.objectives, ['field', 'dropout_eighth']);
   assert.equal(reportJson.reference.record_count, 1);
   assert.deepEqual(reportJson.reference.record_ids, ['std64']);

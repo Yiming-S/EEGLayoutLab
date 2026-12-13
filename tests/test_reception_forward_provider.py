@@ -116,11 +116,11 @@ def frozen(tmp_path, monkeypatch):
         "runtime_files": runtime_files, "runtime_locations": locations, "runtime": runtime}
 
 
-def completed_design(frozen):
+def completed_design(frozen, schema="design-evaluation/1"):
     xyz = frozen["xyz"][:64].copy()
     xyz[0, 1] += .01
     labels = [0] * 32 + [1] * 32
-    result = {"schema": "design-evaluation/1", "status": "completed", "forward_mode": "direct_fem",
+    result = {"schema": schema, "status": "completed", "forward_mode": "direct_fem",
         "evaluated_xyz_mm": xyz.tolist(), "request": {"design": {
             "coordinate_system": "ernie_native_mm", "unit": "mm", "xyz_mm": (xyz + [0, .1, 0]).tolist(),
             "region_indices": labels}}, "provenance": {"bank_sha256": frozen["bank_sha"]}}
@@ -199,6 +199,20 @@ def test_new_design_requires_explicit_native_opt_in(frozen, monkeypatch):
     with pytest.raises(provider.ForwardComputationRequired):
         provider.load_reception_forward(frozen["root"], completed_design(frozen))
     assert not (frozen["root"] / provider.CACHE_RELATIVE_ROOT).exists()
+
+
+@pytest.mark.parametrize("schema", ["design-evaluation/1", "design-evaluation/2", "design-evaluation/3"])
+def test_a_design_record_names_a_result_of_0x_or_of_1_0(frozen, monkeypatch, schema):
+    """A coordinate evaluation of 0.x (``design-evaluation/1``) or of 1.0 (``/2``; phase 4, slice 14) is read; a version
+    never written is no completed evaluation."""
+    monkeypatch.setattr(provider, "_run_native", lambda *a: pytest.fail("unscheduled native branch"))
+    record = completed_design(frozen, schema)
+    if schema == "design-evaluation/3":
+        with pytest.raises(ValueError, match="not a completed matching evaluation"):
+            provider.load_reception_forward(frozen["root"], record)
+    else:
+        with pytest.raises(provider.ForwardComputationRequired):
+            provider.load_reception_forward(frozen["root"], record)
 
 
 def test_native_archive_reuses_exact_h_and_sources_without_second_solve(frozen, monkeypatch):

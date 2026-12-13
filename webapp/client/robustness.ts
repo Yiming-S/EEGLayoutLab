@@ -12,6 +12,7 @@ import type {
   StudyResponse,
   StudyDirectoryEntry,
 } from '../contracts/robustness-study';
+import { STUDY_EXPORT_SCHEMAS } from '../contracts/robustness-study.ts';
 import type { NondefaultSpacingMm } from '../lib/spacing';
 
 export type CreateStudyInput = {
@@ -87,7 +88,7 @@ export async function exportRobustnessStudy(id: string, signal?: AbortSignal) {
     }
     let value;
     try { value = JSON.parse(raw); } catch { throw new ApiError('研究导出格式无效', 502); }
-    if (value?.schema !== 'eeg-robustness-study-export/1' || value.study?.id !== id || !Array.isArray(value.cases)) throw new ApiError('研究导出与所选研究不匹配', 502);
+    if (!(STUDY_EXPORT_SCHEMAS as readonly unknown[]).includes(value?.schema) || value.study?.id !== id || !Array.isArray(value.cases)) throw new ApiError('研究导出与所选研究不匹配', 502);
     return raw;
   } finally {
     clearTimeout(timeout);

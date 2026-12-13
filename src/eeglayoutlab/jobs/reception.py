@@ -24,7 +24,9 @@ and ``/2``) in the member ``schema``, and removed the members slices 9 to 13 emp
 closure of the runtime inspector that the Node host ran for it in v2's ``code``. The inspector stays a tool
 (``jobs.runtime_digest``) in no key of the service. ``frozen_node_rules`` puts the Node host's identities back
 (``version: 'source-reception-cache/1'`` and ``/2``, v1's ``digests``, the inspector's digest in v2's), for the
-comparisons with its recorded answers.
+comparisons with its recorded answers. The results took names of their own too: the workers write
+``source-reception-v1/2`` and ``source-reception-v2/2``, and the validators read those of 0.x, ``source-reception/1``
+and ``/2``, as well (``V1_RESULT_SCHEMAS``, ``V2_RESULT_SCHEMAS``; the frozen rules leave the host's one each).
 
 The layout comes from the library record (``Library.get``, or a saved coordinate evaluation for v2), whose bytes
 enter the key (B13). Every batch holds ``request.json`` (``{request, record}``, before the spawn), the worker's
@@ -85,7 +87,8 @@ from .worker import STDERR_LIMIT, WorkerError, _tail, _utf8, start_worker
 __all__ = ['ReceptionJobs', 'ReceptionJob', 'ReceptionError', 'ReceptionResultError', 'validate_source_result',
            'validate_reception_result', 'assert_independent_noise_parent', 'reception_electrode_count', 'V1_SCRIPT', 'V2_SCRIPT', 'TIMEOUT_MS',
            'V2_TIMEOUT_MS', 'MAX_OUTPUT_BYTES', 'RESULT_LIMIT', 'CACHE_LIMIT', 'JOB_LIMIT', 'RUNNING',
-           'V1_CACHE_SCHEMA', 'V2_CACHE_SCHEMA', 'v1_identity', 'v2_identity']
+           'V1_CACHE_SCHEMA', 'V2_CACHE_SCHEMA', 'V1_RESULT_SCHEMA', 'V2_RESULT_SCHEMA', 'V1_RESULT_SCHEMAS',
+           'V2_RESULT_SCHEMAS', 'v1_identity', 'v2_identity']
 
 V1_SCRIPT = launch.worker('run_source_reception')
 V2_SCRIPT = launch.worker('run_source_reception_v2')
@@ -93,6 +96,12 @@ V2_SCRIPT = launch.worker('run_source_reception_v2')
 # versions back.
 V1_CACHE_SCHEMA = 'source-reception-v1-cache/2'
 V2_CACHE_SCHEMA = 'source-reception-v2-cache/2'
+# The versions of a result: 1.0's, which the workers write (``core.simulation.source_reception`` and ``_v2``), and the
+# results read, 0.x's first. Read when a result is checked, so the comparisons with the Node host can put its back.
+V1_RESULT_SCHEMA = 'source-reception-v1/2'
+V2_RESULT_SCHEMA = 'source-reception-v2/2'
+V1_RESULT_SCHEMAS = ('source-reception/1', V1_RESULT_SCHEMA)
+V2_RESULT_SCHEMAS = ('source-reception/2', V2_RESULT_SCHEMA)
 TIMEOUT_MS = 120000
 V2_TIMEOUT_MS = 600000
 MAX_OUTPUT_BYTES = 1024 * 1024
@@ -219,7 +228,7 @@ def validate_source_result(result: Any, request: Any, record: Any) -> None:
     """``validateSourceResult(result, request, record)``: raises ``ReceptionResultError`` with Node's message,
     the normalizer's ``ValueError``, or ``JSTypeError`` where V8 throws a ``TypeError``."""
     if (not _same(_opt(result, 'status'), 'completed')
-            or not _same(_member(result, 'schema_version'), 'source-reception/1')
+            or not _one_of(_member(result, 'schema_version'), V1_RESULT_SCHEMAS)
             or not same(normalize_source_request(_member(result, 'request')), request)):
         raise ReceptionResultError('源实验结果身份不一致')
     layout = _member(result, 'layout')
@@ -288,7 +297,7 @@ def validate_reception_result(result: Any, request: Any, record: Any) -> None:
     if not js_truthy(mode):
         validate_source_result(result, request, record)
         return
-    if (not _same(_opt(result, 'schema_version'), 'source-reception/2')
+    if (not _one_of(_opt(result, 'schema_version'), V2_RESULT_SCHEMAS)
             or jsjson.stringify(normalize_reception_request(_member(result, 'request'))) != jsjson.stringify(request)):
         raise ReceptionResultError('新源协议结果身份不一致')
     region = _member(request, 'brain_region')
@@ -297,7 +306,7 @@ def validate_reception_result(result: Any, request: Any, record: Any) -> None:
         'waveform': _member(request, 'waveform'), 'artifact_scale': _member(request, 'artifact_scale'),
         'seed': _member(request, 'seed'),
     })
-    validate_source_result({**result, 'schema_version': 'source-reception/1', 'request': legacy}, legacy, record)
+    validate_source_result({**result, 'schema_version': V1_RESULT_SCHEMAS[0], 'request': legacy}, legacy, record)
     single, cross = _same(mode, 'single_source'), _same(mode, 'cross_region')
     n = 1 if single else _required_length(_member(request, 'brain_regions')) if cross else 6
     source, waves = result['source'], result['waveforms']

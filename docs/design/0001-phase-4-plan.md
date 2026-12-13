@@ -1024,6 +1024,35 @@ Order:
 
 After steps 1 and 2: the gate, and the request suite in the three forms of slice 13. Its numbers must be bit for bit, its whole outputs equal but for the version strings and what is derived from the keys, and the identities must follow the rule of step 1 (`compare-identities --rule slice14`: the version and its member renamed, the emptied members gone, every other member equal).
 
+**Step 1, as done.** As decided above, with these details:
+
+- *Reception's identities are functions* (`reception.v1_identity`, `v2_identity`), as the radius search's was, so the frozen Node rules replace them with the host's (`node_v1_identity`, `node_v2_identity` in `tests/service/key_parity_support.py`). The frozen rules also put back the five version strings (`NODE_IDENTITY_VERSIONS`) and the design's `digests` (`DataRules.digests_member`). The recordings replay unchanged.
+- *One radius version.* `head_search` reads `radius.RADIUS_IDENTITY_VERSION`; its copies are gone, and `head` and `shared_heads` hold only `{schema}`. `check_provenance` checks a result's `input_sha256` against `code` alone. `identity.radius_inputs` is gone; `RadiusInputs` carries only `data`.
+- *v2's runtime.* Its interpreter, the native one, is the one whose `runtime` its `forward` names, so the key still changes with the native runtime. The inspector runs under the Node host's rules only.
+- *What a reader sees.* A v2 result's `provenance.provider_version` is now `reception-exact-forward/3`. No reader checks it, and no data package holds either forward version.
+- *Docstrings.* `eeglayoutlab/workers/__init__.py` now describes the code tree, the two starts and the inspector as a tool. The docstrings of the edited modules describe the new members.
+
+Checks:
+- **Gate.** The gate passed (403 s).
+- **The request suite in the three forms of slice 13.** In each form, 118 of 118 cases, 4 of 4 examples and the prior fit are the baseline's numbers bit for bit.
+- **Whole outputs.** The whole outputs of the three forms are equal. They differ from slice 13's only in the 44 lines of `provider_version`.
+- **Identities.** The 17 formed identities are equal across the three forms. They and the 69 identities of the suite's results, in both forms, follow the rule (`--rule slice14`). The members that left: 15 and 51 empty `digests`, 2 `numerical_runtime_sha256` and the inspector's 4 modules. The digests that moved are those of the three closure modules this step edited.
+- **Writes.** Nothing was written under a root or the package, and the machine's data directory holds only its `head-build.lock`.
+
+**Step 3, as done** (before step 2, which was waiting on the maintainer's answer; written against step 1's code).
+
+- *The matrix.* `tests/service/test_key_matrix.py` holds 99 cells (9 kinds × 11 rows), one test that the label `threads` names the count, and one test that the table is whole. The kinds are the design, the editor, the personal head, the three radius searches, reception v1 and v2, and the native forward cache.
+  - Each cell compares two identities whole: an equal cell has no difference; a changing cell differs only in the member that row names.
+  - Five cells are skipped, each with its reason: reception v1 has no runtime member (4 cells), and its closure declares no resource.
+- *The runtime reading* is the real `runtime_identity.identity`, run in the test process on a fake conda prefix, with the platform it sees patched.
+- *The thread count is set in the worker's code,* by the `threadpool_limits` that wraps the calculation, so it is a byte of the closure and in `code`. The identity's `threads` (the forward key's `thread_limit`) is a label of it.
+  - The row changes that `limits` in the test's code tree; the cell is found by reading the source, not by a line number.
+  - A second test holds every label equal to the count its worker's code sets.
+  - A first version of the row patched the service's constants and found that, for six kinds, the label and the worker's environment (`WORKER_ENV`) are not tied. Neither sets the count the calculation uses.
+- *Seen to fail.* Every changing row was broken once on purpose (a digest held fixed, a member not passed on), and its cells failed.
+
+Checks: the module, 104 passed and 5 skipped in 7 s.
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.

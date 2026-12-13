@@ -57,7 +57,8 @@ export type SourceScore = {
 export type Components = Record<ComponentKey, WaveformVector[]>;
 export type SourceResult = {
   status: 'completed';
-  schema_version: 'source-reception/1' | 'source-reception/2';
+  /** 0.x: `source-reception/1` (v1) and `/2` (v2); 1.0: `source-reception-v1/2` and `source-reception-v2/2`. */
+  schema_version: 'source-reception/1' | 'source-reception/2' | 'source-reception-v1/2' | 'source-reception-v2/2';
   request: SourceRequest;
   source: {
     region: string;

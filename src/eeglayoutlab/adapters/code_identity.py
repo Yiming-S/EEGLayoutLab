@@ -10,9 +10,14 @@ agree file for file. No list of code files is kept here.
 
 The resources the closure's modules declare (``RESOURCES``; slice 13, step 3) are part of it: the manifest records
 them beside the modules, and they are named ``eeglayoutlab/resources/<name>`` after the modules.
+
+``digest`` is the one digest of that code: of the ``code`` member of an identity whose worker it is, written as the
+service writes an identity (``JSON.stringify`` text, names sorted). A coordinate evaluation records it as its
+``provenance.code_sha256`` (``design-evaluation/2``; phase 4, slice 14).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -60,3 +65,12 @@ def files(root, worker: str) -> dict[str, Path]:
 def digests(root, worker: str) -> dict[str, str]:
     """``{name: sha256}`` over ``worker``'s closure under ``root`` (``files``), in its order."""
     return {module: sha256_file(path) for module, path in files(root, worker).items()}
+
+
+def digest(root, worker: str) -> str:
+    """The sha256 of ``worker``'s code under ``root`` as one value: of the ``JSON.stringify`` text of ``digests``
+    with its names sorted, which is the ``code`` member of the identity the service forms for that worker
+    (``jobs.identity.code_digests``), so it equals ``jsjson.sha256_hex`` of that member."""
+    code = digests(root, worker)
+    text = json.dumps({name: code[name] for name in sorted(code)}, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()

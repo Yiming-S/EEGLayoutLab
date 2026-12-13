@@ -7,8 +7,9 @@ radius-search tasks (``local-compute``) of the local user. The store, the schedu
 Store. One file per sweep, ``W/sweeps/<uuid4>/sweep.json`` (at most 2 MiB; at most 100 sweep directories, unreadable
 ones included), written with ``WorkspaceFiles`` and ``records.atomic_bytes`` (a temporary, fsync, rename); temporaries
 left by an interrupted write are removed at start, and entries that are not sweep directories are ignored. The
-record is ``{schema: 'eeglayoutlab-radius-sweep/1', id, title, notes, status, created_at, updated_at, finished_at,
-revision, input, last_error, runs}``, ``input`` the canonical input without its title and notes and each run
+record is ``{schema: 'eeglayoutlab-radius-sweep/2', id, title, notes, status, created_at, updated_at, finished_at,
+revision, input, last_error, runs}`` (0.x's ``/1`` is read too, and saved as ``/2`` when it is written: the runs hold
+keys; phase 4, slice 14), ``input`` the canonical input without its title and notes and each run
 ``{index, axes, request, key, capacity, status, message, receipt_id, cached, worker_reused, summary, submitted_at,
 finished_at, wall_seconds}``. A record is checked whenever it is read: its members, statuses and indices, and that
 normalizing its input gives the input back and expanding it gives each run's axes and request (or, for an invalid
@@ -74,10 +75,11 @@ from ..schemas.radius_sweep import FIELDS_MESSAGE, expand, normalize_sweep, run_
 from .app import ERROR_CODES, NOT_JSON, NOT_JSON_MEDIA, TOO_LARGE
 from .workspace_files import ProjectError, WorkspaceFiles, valid_project_id
 
-__all__ = ['SweepService', 'SweepError', 'SCHEMA', 'LIST_SCHEMA', 'SWEEPS', 'RECORD', 'MAX_SWEEPS', 'MAX_RECORD_BYTES',
-           'BODY_LIMIT', 'KIND', 'validate_record']
+__all__ = ['SweepService', 'SweepError', 'SCHEMA', 'SCHEMAS', 'LIST_SCHEMA', 'SWEEPS', 'RECORD', 'MAX_SWEEPS',
+           'MAX_RECORD_BYTES', 'BODY_LIMIT', 'KIND', 'validate_record']
 
-SCHEMA = 'eeglayoutlab-radius-sweep/1'
+SCHEMA = 'eeglayoutlab-radius-sweep/2'
+SCHEMAS = ('eeglayoutlab-radius-sweep/1', SCHEMA)  # the versions read, 0.x's first
 LIST_SCHEMA = 'eeglayoutlab-radius-sweeps/1'
 SWEEPS = 'sweeps'
 RECORD = 'sweep.json'
@@ -224,7 +226,8 @@ def validate_record(value: Any, id: str) -> dict:
     """The record with its members in order, or ``_Damaged`` (see the module docstring)."""
     if not isinstance(value, dict) or set(value) != set(RECORD_KEYS) or len(value) != len(RECORD_KEYS):
         raise _Damaged()
-    if (value['schema'] != SCHEMA or value['id'] != id or value['status'] not in SWEEP_STATUSES
+    if (not (isinstance(value['schema'], str) and value['schema'] in SCHEMAS) or value['id'] != id
+            or value['status'] not in SWEEP_STATUSES
             or not isinstance(value['title'], str) or not isinstance(value['notes'], str)
             or not _date(value['created_at']) or not _date(value['updated_at'])
             or not (value['finished_at'] is None or _date(value['finished_at']))
@@ -502,6 +505,7 @@ class SweepService:
         """The sweep written as it is now (its revision incremented); ``False`` after a failed write, which pauses
         a running sweep in memory with ``WRITE_FAILED``."""
         record = sweep.record
+        record['schema'] = SCHEMA  # a sweep of 0.x is saved in the version written now
         record['revision'] += 1
         record['updated_at'] = self._now()
         data, status = sweep.record_bytes(), record['status']

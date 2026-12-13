@@ -39,7 +39,9 @@ FIELDS_MODULE = 'eeglayoutlab.forward.layout_fields'
 # What the workflow module keeps: the rules of a request and the evaluation itself.
 STAYS = {'REQUIRED_FIELDS', 'OPTIONAL_FIELDS', 'MINIMUM_ELECTRODES', 'MINIMUM_REGION_ELECTRODES',
          'validate_spacing_mm', 'validate_request', 'request_spacing_mm', '_check_subset_design',
-         'layout_engine', 'MappedLayoutRefusal', 'head_space', 'displaced_indices', 'evaluate', 'main'}
+         'layout_engine', 'MappedLayoutRefusal', 'head_space', 'displaced_indices', 'evaluate', 'main',
+         # The result's version and the worker whose code it names (phase 4, slice 14).
+         'SCHEMA', 'WORKER'}
 # The verified bank and its sidecar.
 BANK = {'CANDIDATE_FIELDS', 'BANK_MMAP_RELATIVE_ROOT', 'BANK_MMAP_SCHEMA', 'BANK_MMAP_STALE_SECONDS',
         'BANK_MMAP_FREE_MARGIN_BYTES', 'load_bank', 'candidate_rows', 'bank_mmap_directory', '_open_bank_mmap',

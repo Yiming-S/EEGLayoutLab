@@ -998,7 +998,7 @@ void test('an invalid time-limit draft disables run submission, automatic calcul
 void test('sweep CSV and JSON exports preserve full precision, follow active sort, strip cut record keys and render bilingually', () => {
   const sweepExports = loadUI('lib/sweep-exports.ts');
   const { SweepResultsTable } = loadUI('features/design/sweep-results-table.tsx');
-  assert.equal(sweepExports.SWEEP_EXPORT_SCHEMA, 'eeg-radius-sweep-export/1');
+  assert.equal(sweepExports.SWEEP_EXPORT_SCHEMA, 'eeg-radius-sweep-export/2');
   assert.equal(sweepExports.SWEEP_RUNS_CSV_COLUMNS.length, 21);
   assert.equal(sweepExports.SWEEP_COMBINATIONS_CSV_COLUMNS.length, 38);
   assert.equal(sweepExports.sweepExportFilename(SWEEP, 'runs-csv'), 'sweep-0b1c2d3e-runs.csv');
@@ -1030,7 +1030,7 @@ void test('sweep CSV and JSON exports preserve full precision, follow active sor
     sort: { key: 'field_relative', direction: 'descending' },
   });
   const runLines = runsCsv.trimEnd().split('\n');
-  assert.match(runLines[0], /^# schema=eeg-radius-sweep-export\/1; view=runs; sweep_id=0b1c2d3e-/);
+  assert.match(runLines[0], /^# schema=eeg-radius-sweep-export\/2; view=runs; sweep_id=0b1c2d3e-/);
   assert.equal(runLines[1], sweepExports.SWEEP_RUNS_CSV_COLUMNS.join(','));
   // First sorted row is cutRun (0.75), whose deadline_reached is true and record_key is empty!
   const firstCols = runLines[2].split(',');
@@ -1071,7 +1071,7 @@ void test('sweep CSV and JSON exports preserve full precision, follow active sor
     sort: { key: 'localization_relative', direction: 'descending' },
   });
   const comboLines = comboCsv.trimEnd().split('\n');
-  assert.match(comboLines[0], /^# schema=eeg-radius-sweep-export\/1; view=combinations; .*seeds=0\|1\|2/);
+  assert.match(comboLines[0], /^# schema=eeg-radius-sweep-export\/2; view=combinations; .*seeds=0\|1\|2/);
   assert.equal(comboLines[1], sweepExports.SWEEP_COMBINATIONS_CSV_COLUMNS.join(','));
   assert.equal(comboLines.length, 2 + 4);
   // Combo index 0 (run_index 1..3 -> combo_index 1) is sorted 3rd by localization_relative descending; seed 1 was cut so record_keys keeps seeds 0 and 2 only.
@@ -1086,7 +1086,7 @@ void test('sweep CSV and JSON exports preserve full precision, follow active sor
   const exportedJson = JSON.parse(
     sweepExports.exportSweepJson(seeded, seedInput, { sweepId: SWEEP, meta: view('completed', { title: 'Ear sweep' }, seeded) }),
   );
-  assert.equal(exportedJson.schema, 'eeg-radius-sweep-export/1');
+  assert.equal(exportedJson.schema, 'eeg-radius-sweep-export/2');
   assert.equal(exportedJson.id, SWEEP);
   assert.equal(exportedJson.title, 'Ear sweep');
   assert.equal(exportedJson.runs[1].deadline_reached, true);

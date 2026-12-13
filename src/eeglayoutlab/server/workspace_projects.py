@@ -2,14 +2,14 @@
 ``ProjectService`` (``projects/service.mjs:18-142``), statement by statement, for the one local user (design 0001,
 phase 2, slice 9).
 
-A project (``research-project/1``) is a title, a researcher's name, notes, a revision and up to 100 entries, each a
-frozen snapshot (``research-project-snapshot/1``) of one scientific result: a library layout (with, for a named
+A project (``research-project/2``) is a title, a researcher's name, notes, a revision and up to 100 entries, each a
+frozen snapshot (``research-project-snapshot/2``) of one scientific result: a library layout (with, for a named
 evaluation, its electrode-name annotation), an editor evaluation or a signal-reception result. Optional comparison
 settings (``workflow``) name two saved layouts and a ``/decision?`` link to their comparison.
 
 Storage (``W/projects``, never Node's ``R/results/web-service/projects``)::
 
-    W/projects/<uuid4>/project.json              research-project/1, JSON.stringify bytes
+    W/projects/<uuid4>/project.json              research-project/2, JSON.stringify bytes
     W/projects/<uuid4>/snapshots/<sha256>.json   a snapshot's JSON.stringify bytes (their SHA-256)
 
 ``ProjectStore`` reads and writes it through ``server.workspace_files`` (no links, one link per file,
@@ -42,6 +42,11 @@ Differences from Node, deliberate (plan, slice 9):
   (``workspace_studies.iso_date_finite``), as slice 8's studies do; every time the store writes is ``toISOString()``.
 - File work runs in worker threads, one serialized write at a time; the clock, the identifiers and the random keys
   can be injected.
+- The versions of 1.0 (phase 4, slice 14; ``schemas.projects``): a project and its snapshots name records by id, so
+  the store writes ``research-project/2`` and ``research-project-snapshot/2`` and reads 0.x's ``/1`` as well. A
+  project of 0.x that the store changes is saved as ``/2``; its snapshots stay as they were written. A signal entry
+  takes a reception result of either version (``jobs.reception.V1_RESULT_SCHEMAS``, ``V2_RESULT_SCHEMAS``). The
+  versions are read when a project is checked or written, so the comparisons with the Node host put 0.x's back.
 - A design evaluation of 8 to 63 electrodes (plan 0005 slices 3 and 4; Node's library never lists one, decision K2)
   is a layout entry like any other, bare or with its annotation of one name per point. A layout snapshot's annotation
   carries one name per point of its layout of 8 to 63 points (``jobs.annotations.snapshot_name_count``), where Node
@@ -69,8 +74,9 @@ import uuid
 
 from ..jobs import nodepath, records
 from ..schemas import jsjson
+from ..schemas import projects as project_formats
 from ..schemas.projects import (ATTACHMENT_FIELDS, ENTRY_KINDS, ENTRY_PATCH_FIELDS, NOTES_UNITS, OWNER_UNITS,
-                                PATCH_FIELDS, CREATE_FIELDS, PROJECT_SCHEMA, SNAPSHOT_SCHEMA, TITLE_UNITS, UNDEFINED,
+                                PATCH_FIELDS, CREATE_FIELDS, TITLE_UNITS, UNDEFINED,
                                 ProjectRequestError, attachment, coalesce, defined, fields, is_object, js_string,
                                 revision, safe_integer, same, sha_test, string_to_number, text, truthy, valid_uuid,
                                 workflow)
@@ -86,7 +92,6 @@ PROJECT_LIMITS = {'entries': 100, 'snapshot_bytes': 16 * 1024 * 1024, 'project_b
                   'metadata_bytes': 512 * 1024}
 BODY_LIMIT = 65536
 COMPARISON_DATASETS = ('cache', 'strict_area', 'design_evaluation')
-SIGNAL_SCHEMAS = ('source-reception/1', 'source-reception/2')
 SIGNAL_SUMMARY = ('brain_region', 'brain_regions', 'source_index', 'seed')
 
 # Node's messages, verbatim. The store's:
@@ -181,6 +186,17 @@ def _defined(*members: tuple[str, Any]) -> dict:
     return {key: value for key, value in members if value is not UNDEFINED}
 
 
+def _one_of(value: Any, versions: tuple) -> bool:
+    """``value`` is one of the strings ``versions`` (a format read in either of its versions)."""
+    return isinstance(value, str) and value in versions
+
+
+def _signal_schemas() -> tuple:
+    """The versions of a reception result a signal entry takes: 0.x's and 1.0's of both kinds."""
+    from ..jobs import reception  # here: the store does not load the run paths
+    return (*reception.V1_RESULT_SCHEMAS, *reception.V2_RESULT_SCHEMAS)
+
+
 def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -223,7 +239,7 @@ def public_project(record: dict) -> dict:
 def validate_record(record: Any, id: Any) -> Any:
     """``validateRecord(record, id)``: every failure is 409 ``Project metadata failed integrity checks.``."""
     try:
-        if (not is_object(record) or not same(record.get('schema', UNDEFINED), PROJECT_SCHEMA)
+        if (not is_object(record) or not _one_of(record.get('schema', UNDEFINED), project_formats.PROJECT_SCHEMAS)
                 or not same(record.get('id', UNDEFINED), id) or not sha_test(record.get('owner_key_hash', UNDEFINED))
                 or 'viewer_key_hash' not in record
                 or not (record['viewer_key_hash'] is None or sha_test(record['viewer_key_hash']))
@@ -369,7 +385,8 @@ class ProjectStore:
             value = jsjson.parse(text_value)
         except Exception:  # noqa: BLE001 - Node's catch
             raise ProjectError(SNAPSHOT_INTEGRITY, 409) from None
-        if (not same(_get(value, 'schema'), SNAPSHOT_SCHEMA) or not same(_get(value, 'kind'), entry['kind'])
+        if (not _one_of(_get(value, 'schema'), project_formats.SNAPSHOT_SCHEMAS)
+                or not same(_get(value, 'kind'), entry['kind'])
                 or not same(_get(value, 'record_id'), entry['record_id']) or not is_object(_get(value, 'payload'))):
             raise ProjectError(SNAPSHOT_IDENTITY, 409)
         _validate_annotation(value, entry.get('annotation_id', UNDEFINED))
@@ -488,8 +505,9 @@ class ProjectStore:
         id, access_key, owner_key, at = self.random_uuid(), self.random_key(), self.random_key(), self.now()
         mkdir(nodepath.join(self.io.directory, id), 0o700)
         mkdir(nodepath.join(self.io.directory, id, 'snapshots'), 0o700)
-        record = {'schema': PROJECT_SCHEMA, 'id': id, **values, 'revision': 1, 'created_at': at, 'updated_at': at,
-                  'owner_key_hash': _digest(owner_key.encode('utf-8')), 'viewer_key_hash': None, 'entries': []}
+        record = {'schema': project_formats.PROJECT_SCHEMA, 'id': id, **values, 'revision': 1, 'created_at': at,
+                  'updated_at': at, 'owner_key_hash': _digest(owner_key.encode('utf-8')), 'viewer_key_hash': None,
+                  'entries': []}
         self.save_sync(record)
         return {'project': public_project(record), 'role': 'owner', 'access_key': access_key}
 
@@ -513,6 +531,8 @@ class ProjectStore:
             record = self.load_sync(id)
             if not same(record['revision'], expected):
                 raise ProjectError(CHANGED, 409)
+            # A project of 0.x is saved in the version written now (phase 4, slice 14): it may name records of 1.0.
+            record['schema'] = project_formats.PROJECT_SCHEMA
             extra = operation(record) or {}
             record['revision'] = record['revision'] + 1
             record['updated_at'] = self.now()
@@ -546,7 +566,7 @@ class ProjectStore:
         """``attach(id, key, input, snapshot, summary)``: a new entry whose snapshot is stored once under its
         SHA-256 (a stored copy is checked, not rewritten)."""
         fields(input, ATTACHMENT_FIELDS)
-        if (not is_object(snapshot) or not same(snapshot.get('schema', UNDEFINED), SNAPSHOT_SCHEMA)
+        if (not is_object(snapshot) or not _one_of(snapshot.get('schema', UNDEFINED), project_formats.SNAPSHOT_SCHEMAS)
                 or not (isinstance(snapshot.get('kind'), str) and snapshot['kind'] in ENTRY_KINDS)
                 or not sha_test(snapshot.get('record_id', UNDEFINED))
                 or not same(snapshot.get('kind'), input.get('kind', UNDEFINED))
@@ -840,7 +860,7 @@ class ProjectService:
             payload = await _call(self.queue.adapters['source-reception'].saved_result, task['key'], task['request'])
             if (not is_object(payload)
                     or not same(_optional(payload.get('request', UNDEFINED), 'record_id'), _get(task['request'], 'record_id'))
-                    or not (isinstance(payload.get('schema_version'), str) and payload['schema_version'] in SIGNAL_SCHEMAS)):
+                    or not _one_of(payload.get('schema_version'), _signal_schemas())):
                 raise ProjectError(SIGNAL_INTEGRITY, 409)
             record_id = task['key']
             request = payload['request']
@@ -863,7 +883,7 @@ class ProjectService:
                 status = _status(cause)
                 raise ProjectError(message if getattr(cause, 'annotation_safe', False) is True else ANNOTATION_UNAVAILABLE,
                                    status if truthy(status) else 409) from None
-        snapshot = {'schema': SNAPSHOT_SCHEMA, 'kind': kind, 'record_id': record_id, 'payload': payload}
+        snapshot = {'schema': project_formats.SNAPSHOT_SCHEMA, 'kind': kind, 'record_id': record_id, 'payload': payload}
         if truthy(annotation):
             snapshot['electrode_annotation'] = annotation
         return {'snapshot': snapshot, 'summary': summary}

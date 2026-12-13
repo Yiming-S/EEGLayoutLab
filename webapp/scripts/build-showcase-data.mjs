@@ -15,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { DISPLAY_COPY_REDACTION_POLICY, DISPLAY_COPY_REFERENCE_SCOPE, DISPLAY_COPY_SERIALIZATION, LOCAL_PRIVATE_PATH, SHOWCASE_DISPLAY_COPY_SCHEMA, displayCopyDigest, verifyShowcaseDisplayCopy } from '../lib/showcase-display-copy.ts';
 import { openServiceSession } from './helpers/service-session.mjs';
+import { BUNDLE_SCHEMAS } from '../lib/local-library.ts';
 
 export const SHOWCASE_DATA_SCHEMA = 'eeglayoutlab-showcase-data/1';
 const webapp = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,7 +35,8 @@ export function redactHomePaths(value) {
 
 /** A display copy has its own integrity; original hashes are references, never replacement cache keys. */
 export async function showcaseDisplayCopy(bundle) {
-  if (bundle?.schema !== 'eeg-reproducibility-bundle/1' || !bundle.original_record || !bundle.reproduction)
+  // A bundle of 0.x (`/1`) or of 1.0 (`/2`); the copy names the version it was made from.
+  if (!BUNDLE_SCHEMAS.includes(bundle?.schema) || !bundle.original_record || !bundle.reproduction)
     throw new Error('Expected an original reproducibility bundle');
   if (bundle.original_record.result_sha256 !== undefined &&
       bundle.original_record.result_sha256 !== await displayCopyDigest(bundle.original_record.result))

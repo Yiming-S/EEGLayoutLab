@@ -1,8 +1,23 @@
 import {
+  RESULT_SCHEMAS as RECEPTION_SCHEMAS,
+  V2_RESULT_SCHEMAS as RECEPTION_V2_SCHEMAS,
   normalizeReceptionRequest,
   validateReceptionResult,
 } from '../../contracts/source-reception.mjs';
 import { validateCoordinateSource } from '../../contracts/coordinate-source.mjs';
+
+/**
+ * The versions of what a delivery holds that are read (phase 4, slice 14): the version 0.x wrote, then the one 1.0
+ * writes, of each format that holds a record id or reference. The service writes the deliveries; the interface only
+ * reads them.
+ */
+export const DELIVERY_SCHEMAS = ['eeg-research-delivery/1', 'eeg-research-delivery/2'];
+export const PROJECT_SCHEMAS = ['research-project/1', 'research-project/2'];
+export const SNAPSHOT_SCHEMAS = ['research-project-snapshot/1', 'research-project-snapshot/2'];
+export const ANNOTATION_SCHEMAS = ['eeg-electrode-annotation/1', 'eeg-electrode-annotation/2'];
+export const EDITOR_RESULT_SCHEMAS = ['electrode-editor/1', 'electrode-editor/2'];
+/** The version of the project a delivery is opened as: the one its own version goes with. */
+const projectSchema = (delivery) => PROJECT_SCHEMAS[DELIVERY_SCHEMAS.indexOf(delivery)];
 
 export const DELIVERY_INPUT_LIMIT = 34 * 1024 * 1024;
 const WIRE_LIMIT = 32 * 1024 * 1024;
@@ -92,7 +107,7 @@ function contractView(payload, points) {
     baseline = waveforms?.baseline,
     n = waveforms?.time_s?.length;
   requireValue(
-    payload.schema_version === 'source-reception/2' &&
+    RECEPTION_V2_SCHEMAS.includes(payload.schema_version) &&
       object(payload.protocol) &&
       payload.protocol.physical_electrode_count === points &&
       payload.protocol.independent_reference_dimensions === points - 1 &&
@@ -209,7 +224,7 @@ async function snapshotShape(snapshot, entry) {
   );
   const s = snapshot;
   requireValue(
-    s.schema === 'research-project-snapshot/1' &&
+    SNAPSHOT_SCHEMAS.includes(s.schema) &&
       s.kind === entry.kind &&
       s.record_id === entry.record_id &&
       object(s.payload),
@@ -239,7 +254,7 @@ async function snapshotShape(snapshot, entry) {
         payload.cache.key === entry.record_id &&
         object(result) &&
         result.status === 'completed' &&
-        result.schema === 'electrode-editor/1' &&
+        EDITOR_RESULT_SCHEMAS.includes(result.schema) &&
         Number.isInteger(result.electrode_count) &&
         result.electrode_count >= 2 &&
         result.electrode_count <= 64 &&
@@ -252,16 +267,14 @@ async function snapshotShape(snapshot, entry) {
       '交付编辑结果格式无效',
     );
   } else {
-    // The candidate's points: 64, or 8 to 63 under source-reception/2 (plan 0005 slice 8).
+    // The candidate's points: 64, or 8 to 63 under reception v2 (plan 0005 slice 8).
     const received = layoutPoints(payload.layout);
     requireValue(
-      ['source-reception/1', 'source-reception/2'].includes(
-        payload.schema_version,
-      ) &&
+      RECEPTION_SCHEMAS.includes(payload.schema_version) &&
         object(payload.layout) &&
         received >= LAYOUT_POINTS[0] &&
         received <= LAYOUT_POINTS[1] &&
-        (received === 64 || payload.schema_version === 'source-reception/2') &&
+        (received === 64 || RECEPTION_V2_SCHEMAS.includes(payload.schema_version)) &&
         xyz(payload.layout.xyzMm, received) &&
         xyz(payload.layout.referenceXyzMm, 64) &&
         regions(payload.layout.regionIndices, received),
@@ -290,7 +303,7 @@ async function snapshotShape(snapshot, entry) {
           'electrode_names',
           'source_metadata',
         ]) &&
-        a.schema === 'eeg-electrode-annotation/1' &&
+        ANNOTATION_SCHEMAS.includes(a.schema) &&
         SHA.test(a.id ?? '') &&
         a.record_id === entry.record_id &&
         SHA.test(a.request_sha256 ?? '') &&
@@ -450,7 +463,7 @@ export async function openResearchDelivery(raw, signal) {
       'manifest_sha256',
       'scientific_results_recomputed',
     ]) &&
-      value.schema === 'eeg-research-delivery/1' &&
+      DELIVERY_SCHEMAS.includes(value.schema) &&
       date(value.exported_at) &&
       value.scientific_results_recomputed === false &&
       SHA.test(value.manifest_sha256 ?? ''),
@@ -644,7 +657,7 @@ export async function openResearchDelivery(raw, signal) {
   abort(signal);
   return {
     project: {
-      schema: 'research-project/1',
+      schema: projectSchema(value.schema),
       ...project,
       entries: entries.map((row) => row.entry),
     },

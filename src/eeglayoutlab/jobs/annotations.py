@@ -29,6 +29,10 @@ One difference: a ``.<uuid>.tmp`` that disappears between the directory listing 
 ``create`` renames on the event loop; Node's single thread meets that only through an outside removal.
 ``design_submission`` unwraps the ``design-submission/1`` envelope with Node's checks and messages, before the
 request is normalized.
+
+An annotation names its record by key, so 1.0 writes ``eeg-electrode-annotation/2`` (phase 4, slice 14) and reads
+0.x's ``eeg-electrode-annotation/1`` too (``SCHEMAS``), in a directory and in a snapshot or delivery. Both are read
+when a file is written or checked, so the comparisons with the Node host put 0.x's back.
 """
 from __future__ import annotations
 
@@ -47,14 +51,16 @@ from .runtime import legacy_root
 from .identity import UNDEFINED, _js_string, js_truthy
 from .records import scandir
 
-__all__ = ['ANNOTATION_LIMITS', 'WORKSPACE_ANNOTATIONS', 'NODE_ANNOTATIONS', 'LOCAL_OWNER', 'SUBMISSION_SCHEMA',
+__all__ = ['ANNOTATION_LIMITS', 'WORKSPACE_ANNOTATIONS', 'NODE_ANNOTATIONS', 'LOCAL_OWNER', 'SCHEMA', 'SCHEMAS',
+           'SUBMISSION_SCHEMA',
            'AnnotationError', 'CoordinateSourceError', 'electrode_names', 'design_point_count', 'names_message',
            'design_submission', 'snapshot_name_count', 'validate_electrode_annotation', 'public_value',
            'ElectrodeAnnotations']
 
 ANNOTATION_LIMITS = {'files': 2000, 'bytes': 64 * 1024 * 1024, 'fileBytes': 32768, 'referencesPerOwner': 20,
                      'referencesPerTask': 100}
-SCHEMA = 'eeg-electrode-annotation/1'
+SCHEMA = 'eeg-electrode-annotation/2'
+SCHEMAS = ('eeg-electrode-annotation/1', SCHEMA)  # the versions read, 0.x's first
 SUBMISSION_SCHEMA = 'design-submission/1'
 _SUBMISSION_KEYS = ('electrode_names', 'request', 'schema', 'source_metadata')
 WORKSPACE_ANNOTATIONS = ('annotations', 'electrode-names')
@@ -196,7 +202,7 @@ def validate_electrode_annotation(value: Any, record_id: Any, count: int = ELECT
     plan 0005 slice 4). Raises ``AnnotationError`` (400), with Node's message for 64 names, or
     ``CoordinateSourceError`` for its source metadata."""
     if (not isinstance(value, dict) or _sorted_keys(value) != _PUBLIC_KEYS
-            or value.get('schema') != SCHEMA or not _sha(value.get('id', UNDEFINED))
+            or not _version(value.get('schema')) or not _sha(value.get('id', UNDEFINED))
             or not _same_string(value.get('record_id', UNDEFINED), record_id)
             or not _sha(value.get('request_sha256', UNDEFINED))):
         raise AnnotationError('Invalid electrode name annotation.')
@@ -204,6 +210,11 @@ def validate_electrode_annotation(value: Any, record_id: Any, count: int = ELECT
     if 'source_metadata' in value:
         _coordinate_source(value['source_metadata'])
     return value
+
+
+def _version(value: Any) -> bool:
+    """``value`` is a version of an annotation that is read (``SCHEMAS``)."""
+    return isinstance(value, str) and value in SCHEMAS
 
 
 def _same_string(a: Any, b: Any) -> bool:
@@ -396,7 +407,7 @@ class ElectrodeAnnotations:
             raise AnnotationError(INTEGRITY, 409)
         identity = {key: item for key, item in value.items() if key != 'id'}
         if (_sorted_keys(value) != _STORED_KEYS or not _same_string(value.get('id'), id) or _hash(identity) != id
-                or value.get('schema') != SCHEMA or not _sha(value['request_sha256'])
+                or not _version(value.get('schema')) or not _sha(value['request_sha256'])
                 or not _sha(value['xyz_sha256']) or not _sha(value['regions_sha256'])):
             raise AnnotationError(INTEGRITY, 409)
         electrode_names(value['electrode_names'], STORED)

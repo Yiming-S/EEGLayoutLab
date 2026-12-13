@@ -300,6 +300,7 @@ def test_a_search_names_its_code_by_module_under_the_services_own_rules(
     code, out = search('plain', 'ok')
     assert code == 0
     record = jsjson.parse((out / 'whole.result.json').read_text(encoding='utf-8'))
+    assert record['schema'] == 'eeglayoutlab-cli-run/2'  # 1.0's run file (slice 14); 0.x wrote /1
     identity = record['identity']
     files = worker_files.closure_paths('run_local_radius_compute')
     resources = worker_files.resource_paths('run_local_radius_compute')
@@ -508,12 +509,14 @@ def test_study_runs_a_k_point_design_in_every_protocol(
         assert code == 0, (protocol, (out_dir / 'study.error.json').read_text(encoding='utf-8')
                            if (out_dir / 'study.error.json').exists() else None)
         study = jsjson.parse((out_dir / 'study.json').read_text(encoding='utf-8'))
+        assert study['schema'] == 'eeglayoutlab-cli-study/2'  # 1.0's study file (phase 4, slice 14)
         assert study['protocol'] == protocol and study['design']['xyz_mm'] == design['xyz_mm']
         names = design.get('electrode_names') or default_electrode_names(design['xyz_mm'])
         assert len(names) == count and study['annotation']['electrode_names'] == names
         assert study['aggregation']['completed_cases'] == 2 and study['aggregation']['failed_cases'] == 0
         for index in (1, 2):
             record = jsjson.parse((out_dir / f'cases/0{index}.result.json').read_text(encoding='utf-8'))
+            assert record['schema'] == 'eeglayoutlab-cli-run/2'
             result = record['result']
             assert result['request']['design']['xyz_mm'] == design['xyz_mm']
             assert len(result['evaluated_xyz_mm']) == count

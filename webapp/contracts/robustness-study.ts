@@ -81,9 +81,12 @@ export type StudyAggregation = {
     trial_case_p10: Record<string, EmpiricalSummary>;
   }[];
 };
+/** The versions of a study and of its export that are read: 0.x wrote `/1`, 1.0 writes `/2` (phase 4, slice 14). */
+export const STUDY_SCHEMAS = ['eeg-robustness-study/1', 'eeg-robustness-study/2'] as const;
+export const STUDY_EXPORT_SCHEMAS = ['eeg-robustness-study-export/1', 'eeg-robustness-study-export/2'] as const;
 export type RobustnessStudy = {
   cancel_requested?: boolean;
-  schema: 'eeg-robustness-study/1';
+  schema: (typeof STUDY_SCHEMAS)[number];
   id: string;
   title: string;
   notes: string;
@@ -111,7 +114,7 @@ export type StudyDirectoryEntry = Pick<
   'id' | 'title' | 'protocol' | 'status' | 'created_at' | 'updated_at'
 > & { case_count: number; completed_cases: number };
 export type StudyExport = {
-  schema: 'eeg-robustness-study-export/1';
+  schema: (typeof STUDY_EXPORT_SCHEMAS)[number];
   study: RobustnessStudy;
   cases: {
     index: number;

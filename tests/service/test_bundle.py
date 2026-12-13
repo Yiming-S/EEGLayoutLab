@@ -76,7 +76,7 @@ def test_coordinate_bundle_preserves_input_and_evaluated_coordinates_separately(
     before, record_before = fx['file'].read_bytes(), copy.deepcopy(fx['record'])
     bundle = experiment_bundle(str(fx['root']), fx['record'])
     cache = fx['cache']
-    assert bundle['schema'] == 'eeg-reproducibility-bundle/1'
+    assert bundle['schema'] == 'eeg-reproducibility-bundle/2'  # 1.0's (phase 4, slice 14); 0.x wrote /1
     assert bundle['record_id'] == fx['id']
     # A record is named as a reference names it: by kind, key and digest (phase 4, slice 11).
     assert bundle['source'] == {'kind': 'design-evaluation', 'key': fx['id'], 'sha256': sha(before)}
@@ -296,7 +296,8 @@ def test_messages_are_nodes_verbatim():
     assert bundle_module.OTHER_ENTRYPOINT == 'see original_record provenance and run manifest'
     assert bundle_module.HISTORY_SCRIPT == workers + 'export_history_coordinates.py'
     assert bundle_module.RADIUS_POINTER == 'results/v2/current_single_head_optimization.json'
-    assert bundle_module.BUNDLE_SCHEMA == 'eeg-reproducibility-bundle/1'
+    # 1.0's version of a bundle (phase 4, slice 14); Node's /1 is key_parity_support.NODE_FORMAT_VERSIONS'.
+    assert bundle_module.BUNDLE_SCHEMA == 'eeg-reproducibility-bundle/2'
     assert bundle_module.HISTORY_ENV == {'PYTHONDONTWRITEBYTECODE': '1', 'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
     # The host ran the script with ``timeout: 10000`` (milliseconds) and ``maxBuffer: 1024 * 1024``.
     assert bundle_module.HISTORY_TIMEOUT_SECONDS == 10.0 and bundle_module.HISTORY_MAX_BUFFER == 1024 * 1024

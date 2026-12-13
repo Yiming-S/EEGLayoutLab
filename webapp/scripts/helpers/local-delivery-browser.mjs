@@ -38,7 +38,7 @@ export async function runLocalDeliveryChecks({ root, output, base, check, newCon
     return response;
   }
   function verifyBundle(bundle) {
-    assert.equal(bundle.schema, 'eeg-research-delivery/1'); assert.equal(bundle.scientific_results_recomputed, false);
+    assert.equal(bundle.schema, 'eeg-research-delivery/2'); assert.equal(bundle.scientific_results_recomputed, false);
     for (const file of bundle.files) { assert.equal(Buffer.byteLength(file.content), file.size_bytes); assert.equal(digest(file.content), file.sha256); }
     const { manifest_sha256, files, ...metadata } = bundle;
     assert.equal(digest(JSON.stringify({ ...metadata, files: files.map(({ content: _content, ...file }) => file) })), manifest_sha256);

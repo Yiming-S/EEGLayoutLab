@@ -33,7 +33,8 @@ __all__ = [
 ]
 
 PARETO_SCHEMA = 'eeglayoutlab-cli-pareto/1'
-RUN_SCHEMA = 'eeglayoutlab-cli-run/1'
+# The versions of a run file read: 0.x's and 1.0's (``cli.science.RUN_SCHEMAS``; phase 4, slice 14).
+RUN_SCHEMAS = ('eeglayoutlab-cli-run/1', 'eeglayoutlab-cli-run/2')
 
 
 def _index_of_number(levels: Any, wanted: float) -> int:
@@ -161,7 +162,7 @@ def run_objectives(path: str, run: Any) -> dict[str, Any]:
     (``seed_group`` of a search run, else ``None``) and ``seed`` (a search run's seed index, else 0). A search run's
     condition names its ``head_id`` (slice 15), so a search on another head ranks with evaluations on that head and
     never with Ernie's runs."""
-    if not isinstance(run, dict) or run.get('schema') != RUN_SCHEMA or not run.get('result'):
+    if not isinstance(run, dict) or run.get('schema') not in RUN_SCHEMAS or not run.get('result'):
         raise ValueError(f'{path} is not an evaluate or search result of this tool')
     request = run.get('request') if isinstance(run.get('request'), dict) else {}
     result = run.get('result') if isinstance(run.get('result'), dict) else {}

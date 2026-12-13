@@ -77,6 +77,23 @@ def test_update_merges_members_and_removes_an_empty_label(tmp_path):
     assert error.value.status == 400
 
 
+def test_a_label_of_0x_is_read_and_written_again_in_the_version_of_1_0(tmp_path):
+    """Phase 4, slice 14: a label names its record by key, so 1.0 writes ``eeglayoutlab-record-label/2``; a label of
+    0.x (``/1``) is read, and an update writes it as ``/2``. A version never written is skipped as a damaged label."""
+    workspace = tmp_path / 'w'
+    labels = store(workspace)
+    labels.update(OTHER, {'name': 'other'})
+    assert SCHEMA == 'eeglayoutlab-record-label/2'
+    assert json.loads(label_file(workspace).parent.joinpath(f'{OTHER}.json').read_text())['schema'] == SCHEMA
+    old = {'schema': 'eeglayoutlab-record-label/1', 'record_id': KEY, 'name': 'from 0.x', 'updated_at': NOW}
+    label_file(workspace).write_text(json.dumps(old), encoding='utf-8')
+    assert labels.get(KEY) == {'record_id': KEY, 'name': 'from 0.x', 'updated_at': NOW}
+    labels.update(KEY, {'preset_id': 'motor_imagery_smr'})
+    assert json.loads(label_file(workspace).read_text()) == {**old, 'schema': SCHEMA, 'preset_id': 'motor_imagery_smr'}
+    label_file(workspace).write_text(json.dumps({**old, 'schema': 'eeglayoutlab-record-label/3'}), encoding='utf-8')
+    assert labels.get(KEY) is None and list(labels.list()) == [OTHER]
+
+
 def test_damaged_labels_are_skipped_and_replaced(tmp_path):
     workspace = tmp_path / 'w'
     labels = store(workspace)

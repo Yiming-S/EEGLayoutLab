@@ -94,10 +94,10 @@ def request(points, labels, **extra):
         "xyz_mm": np.asarray(points).tolist(), "region_indices": list(labels)}, **extra}
 
 
-def evaluate(bank, raw, root=ROOT):
+def evaluate(bank, raw, root=ROOT, **options):
     with patch.object(de, "load_bank", return_value=(bank["data"], {"sha256": "b" * 64}, {})), \
          patch.object(data_prior, "apply", return_value=bank["prior_weights"]):
-        return de.evaluate(raw, root=root)
+        return de.evaluate(raw, root=root, **options)
 
 
 def search_engine(bank, model=None, prior=None):
@@ -226,7 +226,7 @@ def test_k64_scores_follow_the_original_arithmetic_bit_for_bit(bank, model):
     raw = request(bank["data"]["candidate_xyz_mm"][rows], labels_for(64), **({} if model is None else {"noise_model": model}))
     result = evaluate(bank, raw)
     assert result["nominal"] == original_nominal(bank, rows, model)
-    assert result["request"] == raw and result["schema"] == "design-evaluation/1"
+    assert result["request"] == raw and result["schema"] == "design-evaluation/2"
 
 
 @pytest.mark.parametrize("correlated", [False, True])
@@ -341,10 +341,26 @@ def test_k_results_keep_the_64_electrode_format(bank):
     d = bank["data"]
     small = evaluate(bank, request(d["candidate_xyz_mm"][layout(bank, 8, seed=1)], labels_for(8)))
     full = evaluate(bank, request(d["candidate_xyz_mm"][layout(bank, 64, seed=1)], labels_for(64)))
-    assert small["schema"] == full["schema"] == "design-evaluation/1"
+    assert small["schema"] == full["schema"] == "design-evaluation/2"
     assert list(small) == list(full) and list(small["nominal"]) == list(full["nominal"])
     assert list(small["provenance"]) == list(full["provenance"])
     assert len(small["evaluated_xyz_mm"]) == 8 and len(full["evaluated_xyz_mm"]) == 64
+
+
+def test_a_result_names_the_digest_of_the_code_of_the_worker_that_computed_it(bank):
+    """Phase 4, slice 14 (``design-evaluation/2``): ``provenance.code_sha256`` is the digest of the code the service's
+    identity names for that worker on the root (``jobs.identity.code_digests``: its closure with its resources), the
+    design worker's, or a personal head's when that worker runs it (``personal_head.main``); 0.x's was this module's
+    file alone."""
+    from eeglayoutlab.jobs import identity
+    from eeglayoutlab.schemas import jsjson
+    from eeglayoutlab.workflows import personal_head
+
+    raw = request(bank["data"]["candidate_xyz_mm"][layout(bank, 8, seed=2)], labels_for(8))
+    for worker, options in (("design_evaluation", {}), ("personal_head_evaluation", {"worker": personal_head.WORKER})):
+        result = evaluate(bank, raw, **options)
+        assert result["schema"] == "design-evaluation/2"
+        assert result["provenance"]["code_sha256"] == jsjson.sha256_hex(identity.code_digests(str(ROOT), worker))
 
 
 def test_direct_fem_for_k_holds_the_native_lock_and_publishes_nothing(bank, tmp_path):

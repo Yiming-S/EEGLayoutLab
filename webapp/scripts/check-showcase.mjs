@@ -22,14 +22,14 @@ import { canCompareRecord } from '../lib/workspace-navigation.ts';
 import { createHookHarness } from './helpers/hook-harness.mjs';
 
 const sha = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function originalBundle(recordSource = false) {
+function originalBundle(recordSource = false, schema = 'eeg-reproducibility-bundle/1') {
   const request = { action: 'evaluate', radius_mm: 6, seed: 42 };
   const identity = { python: '/Users/researcher/.runtime/bin/python', digests: { model: 'a'.repeat(64) } };
   const key = sha({ request, identity });
   const result = { request, nominal: { field_relative: -0.123456789012345, field_absolute: 1.0000000000000002 },
     coordinates: [[1e-18, -99.123456789, 24]], provenance: { source: '/home/researcher/model/data.npz' } };
   const raw = { key, identity, result, result_sha256: sha(result), finished_at: '2026-11-23T12:00:00Z' };
-  return { schema: 'eeg-reproducibility-bundle/1', record_id: key,
+  return { schema, record_id: key,
     record: { id: key, dataset_id: 'design_evaluation', metrics: result.nominal, provenance: { file: '/Users/researcher/results/cache.json' } },
     source: recordSource ? { kind: 'design-evaluation', key, sha256: sha(raw) }
       : { path: `results/v2/design_evaluation_jobs/${key}/cache.json`, sha256: sha(raw) },
@@ -43,7 +43,8 @@ void test('showcase copies separate opaque original references from independentl
   const copy = await showcaseDisplayCopy(original);
   assert.equal(JSON.stringify(original), before, 'publishing never mutates the original');
   assert.equal(JSON.stringify(await showcaseDisplayCopy(original)), JSON.stringify(copy), 'no time or random build identity');
-  assert.equal(copy.schema, 'eeg-showcase-display-copy/1');
+  assert.equal(copy.schema, 'eeg-showcase-display-copy/2');
+  assert.equal(copy.source_reference.original_bundle_schema, 'eeg-reproducibility-bundle/1');
   assert.equal(copy.source_reference.verification, DISPLAY_COPY_REFERENCE_SCOPE);
   assert.equal(copy.source_reference.scientific_key, original.original_record.key);
   assert.deepEqual(copy.source_reference.source_file, original.source);
@@ -62,9 +63,16 @@ void test('showcase copies separate opaque original references from independentl
   assert.notEqual(sha({ request: copy.display_context.request, identity: copy.display_context.redacted_identity }), copy.record_id, 'never fabricate a new scientific key');
   await verifyShowcaseDisplayCopy(JSON.parse(JSON.stringify(copy, null, 2)), original.record);
   // A bundle of 1.0 names its source record by kind and key (phase 4, slice 11).
-  const named = originalBundle(true), namedCopy = await showcaseDisplayCopy(named);
+  const named = originalBundle(true, 'eeg-reproducibility-bundle/2'), namedCopy = await showcaseDisplayCopy(named);
   assert.deepEqual(namedCopy.source_reference.source_file, named.source);
+  assert.equal(namedCopy.source_reference.original_bundle_schema, 'eeg-reproducibility-bundle/2');
   await verifyShowcaseDisplayCopy(JSON.parse(JSON.stringify(namedCopy)), named.record);
+  // A copy of 0.x (`eeg-showcase-display-copy/1`, as the committed showcase holds) is still read; a version that was
+  // never written is not.
+  const versioned = schema => ({ ...payload, schema });
+  const withIntegrity = value => ({ ...value, integrity: { ...integrity, payload_sha256: sha(value) } });
+  await verifyShowcaseDisplayCopy(withIntegrity(versioned('eeg-showcase-display-copy/1')), original.record);
+  await assert.rejects(verifyShowcaseDisplayCopy(withIntegrity(versioned('eeg-showcase-display-copy/3'))), /校验失败/);
 });
 
 void test('showcase integrity rejects changed results, payload metadata, unsafe paths and false original claims', async () => {

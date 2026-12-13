@@ -35,7 +35,14 @@ export type SavedSummary = {
 /** A record's scenario preset and user-given name (`W/annotations/record-labels/<id>.json`). */
 export type RecordLabel = { record_id: string; preset_id?: string; name?: string; updated_at: string };
 export type EvaluationCondition = { noise_model?: ComputeRequest['noise_model']; conductivity_scenario?: string; head_id?: string; data_prior?: DataPrior };
-export type ElectrodeAnnotation = { schema: 'eeg-electrode-annotation/1'; id: string; record_id: string; request_sha256: string; electrode_names: string[]; source_metadata?: CoordinateSourceMetadata };
+/**
+ * The versions read of the formats a record is exchanged in (phase 4, slice 14): 0.x wrote the first of each, 1.0
+ * writes the second. A reproducibility bundle (`GET /api/local-compute/library/<id>/bundle`) and an electrode-name
+ * annotation name their record by id.
+ */
+export const BUNDLE_SCHEMAS = ['eeg-reproducibility-bundle/1', 'eeg-reproducibility-bundle/2'] as const;
+export const ANNOTATION_SCHEMAS = ['eeg-electrode-annotation/1', 'eeg-electrode-annotation/2'] as const;
+export type ElectrodeAnnotation = { schema: (typeof ANNOTATION_SCHEMAS)[number]; id: string; record_id: string; request_sha256: string; electrode_names: string[]; source_metadata?: CoordinateSourceMetadata };
 export type SavedRecord = SavedSummary & { layout: ComputedLayout | null; provenance: Record<string, unknown>; electrode_annotation?: ElectrodeAnnotation };
 export type LocalLibrary = {
   schema: 'local-data-library/1';

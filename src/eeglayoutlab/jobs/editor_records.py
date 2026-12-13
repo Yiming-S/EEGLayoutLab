@@ -31,6 +31,10 @@ referenceXyzMm}`` and ``provenance.{sha256, geometry_sha256, surface_admissibili
 ``label``, ``status``, ``finished_at``, ``metrics``, ``geometry``, ``request``, the other layout and provenance
 members) and its own member order never move the digest. The frozen Node host digests the whole record.
 
+Phase 4, slice 14: the editor worker writes ``electrode-editor/2``; ``validate_editor_result`` reads 0.x's
+``electrode-editor/1`` too (``EDITOR_RESULT_SCHEMAS``, read when a result is checked: the frozen Node rules put the
+host's one version back). The parent digest's projection keeps ``electrode-editor-parent/1``.
+
 Known differences from Node, none of which reaches a key: ``records`` sorts with V8's algorithm as Node 26 runs it
 (``jssort``), so with a row whose ``finished_at`` is not a string the sort fails (Node's ``TypeError``) exactly when
 Node 26's does, but 3 to 7 rows can fail on one side only under Node 22 or 24; and it compares ``finished_at``
@@ -49,11 +53,13 @@ from .design_result import same
 from .identity import UNDEFINED, JSTypeError, _js_string, _member, _same, js_truthy, request_key
 from .records import RecordStore
 
-__all__ = ['EDITOR_RESULT_SCHEMA', 'RESTORED_AS', 'EditorResultError', 'validate_editor_result', 'records',
+__all__ = ['EDITOR_RESULT_SCHEMA', 'EDITOR_RESULT_SCHEMAS', 'RESTORED_AS', 'EditorResultError', 'validate_editor_result', 'records',
            'parents', 'parent_spacing_mm', 'PARENT_LAYOUT_SCHEMA', 'PARENT_LAYOUT_MEMBERS', 'PARENT_PROVENANCE_MEMBERS',
            'parent_layout', 'parent_layout_digest']
 
-EDITOR_RESULT_SCHEMA = 'electrode-editor/1'
+# 1.0's version of a result, which the worker writes (``workflows.electrode_editor.SCHEMA``), and the versions read.
+EDITOR_RESULT_SCHEMA = 'electrode-editor/2'
+EDITOR_RESULT_SCHEMAS = ('electrode-editor/1', EDITOR_RESULT_SCHEMA)
 RESTORED_AS = 'draft_requires_current_evaluation'
 _KEY = re.compile('[a-f0-9]{64}')
 _PARENT_DATASETS = ('strict_area', 'cache')
@@ -163,7 +169,8 @@ def validate_editor_result(r: Any, request: Any, spacing_mm: int | float = 4) ->
     """``validateEditorResult(r, request)``: raises ``EditorResultError`` with Node's message, or ``JSTypeError``
     where V8 throws one; returns ``None`` for a result Node accepts. ``spacing_mm`` is the parent's minimum spacing
     (plan 0005 slice 9; Node's 4 mm by default)."""
-    if (not _same(_opt(r, 'schema'), EDITOR_RESULT_SCHEMA) or not _same(_member(r, 'status'), 'completed')
+    schema = _opt(r, 'schema')
+    if (not (isinstance(schema, str) and schema in EDITOR_RESULT_SCHEMAS) or not _same(_member(r, 'status'), 'completed')
             or not same(_member(r, 'request'), request)):
         raise EditorResultError('Editor result identity mismatch')
     if _same(_member(request, 'action'), 'prepare'):

@@ -77,6 +77,15 @@ def test_design_builds_the_same_design_from_a_name_list_its_bids_export_and_a_se
     assert py_from_search.read_bytes() == node_from_search.read_bytes()
     from_search = jsjson.parse(py_from_search.read_text(encoding='utf-8'))
     assert from_search['name'] == 'search 2 regions, 30 mm, whole_surface'
+    # The run file of 1.0 (``eeglayoutlab-cli-run/2``, phase 4, slice 14) is read as 0.x's; a version never written
+    # is no run of this tool.
+    text = search.read_text(encoding='utf-8')
+    search.write_text(text.replace('eeglayoutlab-cli-run/1', 'eeglayoutlab-cli-run/2'), encoding='utf-8')
+    py_from_new = tmp_path / 'py-from-new-search.json'
+    assert run_python_cli_inproc(['design', str(search), '--out', str(py_from_new)], capsys)[0] == 0
+    assert py_from_new.read_bytes() == py_from_search.read_bytes()
+    search.write_text(text.replace('eeglayoutlab-cli-run/1', 'eeglayoutlab-cli-run/3'), encoding='utf-8')
+    assert run_python_cli_inproc(['design', str(search), '--out', str(tmp_path / 'later.json')], capsys)[0] == 2
 
 
 @needs_node
