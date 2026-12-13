@@ -975,6 +975,55 @@ Found and left:
   - Linux;
   - CI for the local commits. Public CI fails on 002f5c9; the fix is in these local commits.
 
+**How slice 14 is done** (written before the work, 2026-12-13, from a survey of every identity, every format that holds one or a record reference, the frozen Node rules and the tests of the key behaviour).
+
+What exists:
+
+- **Seven identities under the service's rules**, each with a version string and members that slices 9 to 13 emptied:
+  - the design evaluation `design-evaluation-cache/1` (`schema, code, data, digests: {}, threads, runtime`), which the personal head shares and reception v2's `forward` embeds;
+  - the editor `electrode-editor-cache/1`, the design's members with its own `code` and `parent_digest`;
+  - the radius search `local-radius-queue/1` (`version, code, data, [inputs], threads, runtime`), with `head: {schema, digests: {}}` for a head search and `shared_heads: {…}` for the joint search;
+  - reception v1 `source-reception-cache/1` (`…, digests: {}, threads`) and v2 `source-reception-cache/2` (`forward, code` with the inspector's closure, `[region_files]`, `numerical_runtime_sha256`, …);
+  - the forward cache key (`reception-exact-forward/2`), which still holds `python`, `numpy` and `scipy` beside its runtime member, and the shared fields' `shared-native-forward/1`.
+- **No code reads an identity's version to decide anything;** a stored identity is only hashed again to check its key. Two names are used for the member: `schema` (design, editor) and `version` (radius, reception).
+- **About twenty formats hold an identity, its digest or a record reference,** and their readers, in the service and in the web app, compare the version exactly. A record of 0.x goes through the same readers (slice 12).
+- **The frozen Node rules** replace the rule objects, not the version strings, so a `/2` would reach the comparisons with the host's recordings.
+- **The key matrix of 0003 section 7** has tests for a few kinds only. The checkout against the installed form, the thread count and a declared resource's byte have none.
+
+Decisions:
+
+1. **Every identity under the service's rules gets the member `schema` and a new version.**
+   - The design, the editor and the radius search go to `/2`: `design-evaluation-cache/2`, `electrode-editor-cache/2`, `local-radius-queue/2`.
+   - Reception's two kinds share one name today, told apart by `/1` and `/2`, so each takes a name of its own: `source-reception-v1-cache/2` and `source-reception-v2-cache/2`.
+   - The forward cache's provider version goes to `reception-exact-forward/3`, and the shared fields to `shared-native-forward/2`.
+   - The frozen Node rules keep the `/1` strings and Node's shapes, in the test support.
+2. **The emptied members leave:**
+   - design and v1 `digests`, radius `inputs`, v2 `region_files`;
+   - `head.digests` and `shared_heads.digests`: `head` and `shared_heads` keep only their `schema`, which marks the kind;
+   - v2's `numerical_runtime_sha256`, which under the service's rules repeats the runtime member of its `forward`, and the inspector's closure in v2's `code`;
+   - the forward cache key's `python`, `numpy` and `scipy`.
+
+   The inspector stays as a tool (the release manifest and the Node comparisons run it), in no key. The docstring of `eeglayoutlab/workers/__init__.py` is brought up to date with this change of keys.
+3. **The formats that hold an identity or a record reference go to their next version** (0003 section 7), and every reader, in the service and in the web app, accepts both versions, so 0.x records, exports and projects stay readable. A record id counts as a record reference. A coordinate evaluation's result goes to `design-evaluation/2` as well: its `provenance.code_sha256` becomes the digest of its identity's `code`, the closure and its resources (the step after slice 7 left this to here). The editor parent's digest, a digest of the parent's layout, keeps `electrode-editor-parent/1`.
+4. **The key matrix is one test module** (`tests/service/test_key_matrix.py`). For each kind it computes keys while one thing varies.
+   - *Keys stay equal* for the installation path, a checkout against the installed form (the package copied outside every checkout, with a store), an unrelated distribution in the runtime reading, and a data package's version label.
+   - *Keys change* for one byte of a module of the closure, one byte of a declared resource, one byte of a data package's file, a numerical distribution's version or build, the thread count (patched, since it is a constant of each kind) and the platform.
+   - The closure guard exists and stays.
+5. **Left as they are:**
+   - the Node-only rules in the service's modules (interpreter, runtime and environment rows, the `workspace:` rows of `InputIntegrity`), which the frozen rules use;
+   - a runtime reading that fails, which enters the key as `{'python': None}`;
+   - `MASK_CHECKED_VERSIONS`;
+   - the warm radius worker's fingerprint, which is no key.
+
+Order:
+
+1. The identities: decisions 1 and 2. Every key changes.
+2. The formats: decision 3, in the service and the web app.
+3. The key matrix: decision 4.
+4. The documents, one review, the result.
+
+After steps 1 and 2: the gate, and the request suite in the three forms of slice 13. Its numbers must be bit for bit, its whole outputs equal but for the version strings and what is derived from the keys, and the identities must follow the rule of step 1 (`compare-identities --rule slice14`: the version and its member renamed, the emptied members gone, every other member equal).
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.
