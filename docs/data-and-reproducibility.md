@@ -39,7 +39,7 @@ Pointers under `results/v2/` and [`configs/ernie_fem_point_pilot.json`](../confi
 
 ## New records and cache behavior
 
-New jobs write requests, results and diagnostics in the data directory's `results/` and their caches in its `cache/` (1.0; under `results/v2/` of the root before). Changing threshold `AR` (`τ`) reuses saved scores; changing layout, model inputs, code, or runtime produces a new cache key. Since 1.0, keys name the data packages by their content and the runtime by platform and numerical distributions, and hold no path ([design 0003](design/0003-identity-at-1.0.md)): moving a checkout or installing elsewhere keeps the keys, while upgrading NumPy, SciPy or another named library changes them; records of earlier keys stay on disk.
+New jobs write requests, results and diagnostics in the data directory's `results/` and their caches in its `cache/` (1.0; under `results/v2/` of the root before). Changing threshold `AR` (`τ`) reuses saved scores; changing layout, model inputs, code, or runtime produces a new cache key. Since 1.0, keys name the data packages by their content and the runtime by platform and numerical distributions, and hold no path ([design 0003](design/0003-identity-at-1.0.md)): moving a checkout or installing elsewhere keeps the keys, while upgrading NumPy, SciPy or another named library changes them; records of earlier keys stay on disk. Records 0.x saved under `results/v2/*_jobs` are listed read-only in the library ("0.x · read only"): opened, compared, exported and cited as saved, never reused by a new key.
 
 ## Reproducible comparisons
 

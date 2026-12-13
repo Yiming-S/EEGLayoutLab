@@ -68,7 +68,7 @@ from .identity import (UNDEFINED, JSTypeError, _js_string, _member,
 from .integrity import BANK_POINTER, InputIntegrity
 from .radius import iso_time
 from .reception_records import _hash_json, design_reception_record
-from .records import KEY, RecordStore, error_code, node_message, read_file, stat
+from .records import KEY, RecordStore, error_code, legacy_store, node_message, read_file, stat
 from .runtime import installed_environment
 from .runtime_digest import ProcessRegistry, RuntimeIdentityCache, exec_file, process_env
 from .slot import ExecutionSlot, InstallationLock
@@ -607,8 +607,9 @@ class ReceptionJobs:
         """``active?.child?.pid``: the process-group leader of the running worker."""
         return self.active.pid if self.active is not None else None
 
-    def _verified(self, path: str, key: Any) -> Any:
-        """``verifiedCache(path, key)`` (synchronous, for worker threads)."""
+    def _verified(self, path: str, key: Any, store: Optional[RecordStore] = None) -> Any:
+        """``verifiedCache(path, key)`` (synchronous, for worker threads); ``store`` is the one ``path`` is in when it
+        is not the service's (the records of 0.x)."""
         info = stat(path)
         if info.st_size > CACHE_LIMIT:
             raise ReceptionError(CACHE_TOO_LARGE)
@@ -618,7 +619,7 @@ class ReceptionJobs:
             if memo is not None and memo[0] == stamp:
                 self.verified.move_to_end(path)
                 return memo[1]
-        cache = self.store.read(path)
+        cache = (self.store if store is None else store).read(path)
         if not _same(_get_member(cache, 'key'), key):
             raise ReceptionError(CACHE_MISMATCH)
         result = jsjson.pre_encode(_get_member(cache, 'result'))
@@ -699,9 +700,19 @@ class ReceptionJobs:
         try:
             cache = await self.verified_cache(path, key)
         except Exception as error:  # noqa: BLE001 - Node's catch
-            if error_code(error) == 'ENOENT':
+            if error_code(error) != 'ENOENT':
+                raise
+            # The result of a receipt of 0.x is in the trees of 0.x, which are only read (phase 4, slice 12).
+            legacy = legacy_store(self.root)
+            if legacy is None:
                 raise ReceptionError(SAVED_MISSING) from None
-            raise
+            try:
+                cache = await asyncio.to_thread(self._verified, legacy.path(_kind(request), key, 'cache.json'), key,
+                                                legacy)
+            except Exception as error:  # noqa: BLE001
+                if error_code(error) == 'ENOENT':
+                    raise ReceptionError(SAVED_MISSING) from None
+                raise
         return await asyncio.to_thread(self._saved, key, request, cache)
 
     async def stored_finish(self, key: Any, request: Any, identity: Any, result: Any) -> Any:

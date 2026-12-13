@@ -334,6 +334,10 @@ def test_doctor_workspace_and_storage_readonly_inspection_redacts_token(
         rec_dir = (root if rel == RADIUS_JOBS else data_store) / rel / key
         rec_dir.mkdir(parents=True)
         (rec_dir / 'cache.json').write_text('{"ok":true}\n', encoding='utf-8')
+    # And one record of 0.x below the root, counted apart (phase 4, slice 12).
+    legacy_dir = root / records.LEGACY_RECORD_DIRECTORIES['radius'] / ('f' * 64)
+    legacy_dir.mkdir(parents=True)
+    (legacy_dir / 'cache.json').write_text('{"ok":true}\n', encoding='utf-8')
 
     # Open a real workspace with live runtime.json containing a secret 64-hex token.
     ws_dir = tmp_path / 'active-ws'
@@ -390,6 +394,8 @@ def test_doctor_workspace_and_storage_readonly_inspection_redacts_token(
         assert secret_token not in captured_text.err
         assert '[INFO] Package cache: 2 package(s),' in captured_text.out
         assert '[INFO] Record cache: 2 cached computation(s),' in captured_text.out
+        # The record 0.x kept below the root is counted apart, as read only (phase 4, slice 12).
+        assert f'[INFO] Records of 0.x: 1 record(s), 12 B under {root}/results/v2 (read only)' in captured_text.out
         assert f'[ OK ] Workspace: {ws_dir} (server running (PID {os.getpid()}, port 43123)' in captured_text.out
         assert '1 project(s), 1 study/studies, 1 sweep(s), 0 head(s), 1 annotation(s), 1 label(s)' in captured_text.out
 
@@ -415,6 +421,9 @@ def test_doctor_workspace_and_storage_readonly_inspection_redacts_token(
         assert report['record_cache']['total_records'] == 2
         assert report['record_cache']['kinds']['radius']['records'] == 1
         assert report['record_cache']['kinds']['design']['records'] == 1
+        assert report['legacy_records']['total_records'] == 1
+        assert report['legacy_records']['kinds']['radius'] == {
+            'directory': 'results/v2/local_app_jobs', 'records': 1, 'bytes': 12}
         assert report['workspace']['runtime']['running'] is True
         assert report['workspace']['runtime']['port'] == 43123
         assert 'token' not in report['workspace']['runtime']

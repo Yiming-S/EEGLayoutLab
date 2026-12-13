@@ -116,6 +116,11 @@ class LegacyRecordLayout(RecordLayout):
     def base(self, root: str) -> str:
         return nodepath.resolve(root)
 
+    def boundary(self, base: str) -> str:
+        """What a record's real path must stay inside: the trees' directory ``results/v2``, not the whole root, so a
+        link out of it to another file of the root is not read as a record."""
+        return nodepath.join(base, 'results/v2')
+
     def lock_directory(self, root: str) -> str:
         raise RecordError(READ_ONLY)
 
@@ -451,8 +456,10 @@ class RecordStore:
         return path
 
     def contained(self, path: str) -> str:
-        """The real path of ``path``, which must be inside the real root."""
-        root = realpath(self.root)
+        """The real path of ``path``, which must be inside the real root (for the records of 0.x, inside the real
+        ``results/v2`` of the root: ``LegacyRecordLayout.boundary``)."""
+        boundary = getattr(self.layout, 'boundary', None)
+        root = realpath(self.root if boundary is None else boundary(self.root))
         target = realpath(path)
         if not target.startswith(root + '/'):
             raise RecordError('Record path leaves the repository.')

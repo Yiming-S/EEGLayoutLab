@@ -1,5 +1,5 @@
 import type { EditorRecord, EditorRequest } from './electrode-editor';
-import { listedElectrodeCount, type SavedSummary } from './local-library.ts';
+import { LEGACY_DATASETS, listedElectrodeCount, shownDataset, type SavedSummary } from './local-library.ts';
 import { DEADLINE_MESSAGE, isHeadId, requestHead, requestSeedIndex, type ComputeRequest } from './local-compute.ts';
 import type { SourceRequest, SourceCondition } from './source-reception';
 import { canonicalSourceRegions } from './source-regions.ts';
@@ -41,7 +41,7 @@ export const RECORD_KIND_LABELS = { layout: '布局与搜索', coordinates: '坐
  * the coordinates against anatomical masks or rewrite the saved record.
  */
 function legacyImportedLocations(parent: SavedSummary) {
-  if (parent.dataset_id !== 'design_evaluation' || parent.mode !== 'imported_coordinates') return [];
+  if (shownDataset(parent.dataset_id) !== 'design_evaluation' || parent.mode !== 'imported_coordinates') return [];
   const title = /^([1-6])区 · ((?:PL|PR|AL|AR|FL|FM|FR|OL|OR)(?: \+ (?:PL|PR|AL|AR|FL|FM|FR|OL|OR)){0,5}) · 半径≤(\d+(?:\.\d+)?) mm$/.exec(parent.label);
   if (!title || Number(title[1]) !== parent.region_count || Number(title[3]) <= 0) return [];
   const locations = title[2].split(' + ');
@@ -67,7 +67,7 @@ export function buildRecordCatalog(layouts: SavedSummary[], editors: EditorRecor
     if (!previous || Date.parse(receipt.created_at) > Date.parse(previous.created_at)) newestSignals.set(receipt.key, receipt);
   }
   return [
-    ...layouts.map(summary => ({ id: summary.id, kind: summary.dataset_id === 'design_evaluation' ? 'coordinates' as const : 'layout' as const,
+    ...layouts.map(summary => ({ id: summary.id, kind: shownDataset(summary.dataset_id) === 'design_evaluation' ? 'coordinates' as const : 'layout' as const,
       finished_at: summary.finished_at, electrode_count: summary.status === 'completed' ? listedElectrodeCount(summary) : null,
       region_count: summary.region_count, locations: locationsFor(summary), summary })),
     ...editors.map(editor => ({ id: 'editor:' + editor.key, kind: 'editor' as const, finished_at: editor.finished_at,
@@ -101,7 +101,8 @@ export function catalogViewLink(ar: number, id: string, view: CatalogView) {
 export function matchesCatalogFilters(entry: CatalogEntry, view: CatalogView) {
   const dataset = 'summary' in entry ? entry.summary.dataset_id : '';
   return (view.kind === 'all' || entry.kind === view.kind) &&
-    (view.filter === 'all' || (view.filter === 'current' ? ['strict_area', 'cache'].includes(dataset) : dataset === view.filter)) &&
+    (view.filter === 'all' || (view.filter === 'current' ? ['strict_area', 'cache'].includes(dataset)
+      : view.filter === 'legacy' ? (LEGACY_DATASETS as readonly string[]).includes(dataset) : dataset === view.filter)) &&
     (!view.region || entry.region_count === view.region) && (!view.electrodes || entry.electrode_count === view.electrodes) &&
     (!view.location || entry.locations.includes(view.location));
 }

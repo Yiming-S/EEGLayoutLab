@@ -43,7 +43,8 @@ export function comparisonLink(record?: SavedSummary | null, ar = 90) {
 /** A saved layout record opens on its layout's page. */
 export function recordLink(record: SavedSummary, ar: number) { return layoutHref({ id: record.id }, ar); }
 export function radiusDesignLink(record: SavedSummary, ar: number) {
-  if (record.dataset_id === 'cache') return designLink(record, ar);
+  // A radius search of 0.x restores its request as a new computation's (phase 4, slice 12).
+  if (record.dataset_id === 'cache' || record.dataset_id === 'legacy_radius') return designLink(record, ar);
   // Area record opens read-only; creating a radius configuration requires a separate explicit action.
   return record.dataset_id === 'strict_area' ? `/design?from=${record.id}&ar=${ar}` : null;
 }

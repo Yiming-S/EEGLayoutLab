@@ -168,11 +168,12 @@ def inspect_package_store(data_dir: Optional[str] = None) -> dict[str, Any]:
     }
 
 
-def inspect_record_cache(root: str) -> dict[str, Any]:
+def inspect_record_cache(root: str, legacy: bool = False) -> dict[str, Any]:
     """Read-only count and byte summary of the five record trees of the installation whose scientific root is
-    ``root``: those of the data directory (``<data dir>/results/<kind>``; phase 4, slice 11)."""
-    from ..jobs.records import RecordStore
-    store = RecordStore(root)
+    ``root``: those of the data directory (``<data dir>/results/<kind>``; phase 4, slice 11), or with ``legacy`` those
+    of 0.x below the root (``results/v2/<kind>_jobs``), which the service only reads (slice 12)."""
+    from ..jobs.records import LEGACY_LAYOUT, RecordStore
+    store = RecordStore(root, LEGACY_LAYOUT if legacy else None)
     root = store.root
     kinds: dict[str, dict[str, Any]] = {}
     total_records = 0

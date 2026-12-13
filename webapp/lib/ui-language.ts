@@ -1,4 +1,4 @@
-import type { SavedSummary } from './local-library';
+import { shownDataset, type SavedSummary } from './local-library.ts';
 import { scenarioPresetFor } from './scenario-presets.ts';
 import { recordSpacingLabel } from './spacing.ts';
 import { requestHead, requestSeedIndex, seedLabel } from './local-compute.ts';
@@ -33,6 +33,8 @@ export const MASK_NAMES: Record<string, string> = {
 };
 export const DOMAIN_NAMES = { whole: '全头候选区', lowHair: '少毛发候选区（模型近似）' };
 export function protocolName(id: string) {
+  if (id === 'legacy_radius') return '0.x 半径搜索 · 仅供查阅';
+  if (id === 'legacy_design_evaluation') return '0.x 坐标评价 · 仅供查阅';
   if (id === 'design_evaluation') return '已评价坐标布局';
   if (id === 'historical_area') return '历史面积实验（原坐标范围）';
   return id === 'strict_area' ? '总面积上限约束实验' : id === 'cache' ? '每区半径约束计算' : '历史半径实验（区域可相交）';
@@ -49,7 +51,7 @@ export function labelNamesEvaluation(label: string) {
 }
 /** Title without the noise-model suffix, so each part matches its own translation. */
 export function recordBaseTitle(record: SavedSummary) {
-  if (record.dataset_id === 'design_evaluation') return [...(labelNamesRegions(record.label, record.region_count) ? [] : [`${record.region_count}个区域`]),
+  if (shownDataset(record.dataset_id) === 'design_evaluation') return [...(labelNamesRegions(record.label, record.region_count) ? [] : [`${record.region_count}个区域`]),
     record.label, ...(labelNamesEvaluation(record.label) ? [] : ['已评价坐标'])].join(' · ');
   if (record.dataset_id === 'offline_radius') return record.label;
   const masks = record.request?.mask_codes;
@@ -61,7 +63,7 @@ export function recordBaseTitle(record: SavedSummary) {
   return `${record.region_count}个区域 · ${location} · ${size}`;
 }
 export function recordNoiseLabel(record: SavedSummary) {
-  if (['design_evaluation', 'offline_radius'].includes(record.dataset_id)) return '';
+  if (['design_evaluation', 'offline_radius'].includes(shownDataset(record.dataset_id))) return '';
   // A data prior replaces the noise model and names its own noise; a scenario preset is named by its scenario, so
   // presets of equal noise (SSVEP and motor imagery) stay apart.
   if (record.request?.data_prior) return scenarioPresetFor(record.request.data_prior, record.record_label?.preset_id)?.label
@@ -83,11 +85,12 @@ export function recordElectrodeLabel(record: SavedSummary) {
  * head by its id: its label is the workspace's and never enters a record (decision L1).
  */
 export function recordConditionLabels(record: SavedSummary): string[] {
-  if (record.dataset_id === 'cache') {
+  const dataset = shownDataset(record.dataset_id);  // a record of 0.x is labelled as its kind (phase 4, slice 12)
+  if (dataset === 'cache') {
     const head = requestHead(record.request);
     return head ? [`头模：${head}`] : [];
   }
-  const condition = record.dataset_id === 'design_evaluation' ? record.evaluation_condition : undefined;
+  const condition = dataset === 'design_evaluation' ? record.evaluation_condition : undefined;
   if (!condition) return [];
   return [
     ...(condition.noise_model ? [noiseModelLabel(condition.noise_model)] : []),
@@ -121,7 +124,7 @@ export const recordSeedParts = (record: Pick<SavedSummary, 'request'>) => { cons
 export function recordSpacingParts(record: SavedSummary): [string[], string[]] {
   const label = recordSpacingLabel(record);
   if (!label) return [[], []];
-  return record.dataset_id === 'design_evaluation' ? [[], [label]] : [[label], []];
+  return shownDataset(record.dataset_id) === 'design_evaluation' ? [[], [label]] : [[label], []];
 }
 /** The user-given name of a record, first in its title; it is data and never translated. */
 export function recordNameParts(record: SavedSummary): string[] {
@@ -140,7 +143,7 @@ export function safeReturnHref(value: string | null | undefined, fallback: strin
     return url.pathname + url.search + url.hash;
   } catch { return fallback; }
 }
-export const LIBRARY_FILTERS = ['all', 'current', 'strict_area', 'cache', 'offline_radius', 'historical_area', 'design_evaluation'] as const;
+export const LIBRARY_FILTERS = ['all', 'current', 'strict_area', 'cache', 'offline_radius', 'historical_area', 'design_evaluation', 'legacy'] as const;
 export function parseLibraryView(q: URLSearchParams) {
   const f = q.get('filter'), r = Number(q.get('regions')), p = Number(q.get('page'));
   return {

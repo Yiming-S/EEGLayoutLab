@@ -23,9 +23,9 @@ The Python service never writes Q (plan, rule 2) and reads it only here. Q is op
   added to the workspace queue (``W/.eeglayoutlab/queue.json``, ``jobs.queue``'s format) with Node's members
   (``backendId`` as ``backend_id``) but without ``owners``, ``networks``, ``workerPid``, ``starting`` and
   ``annotation_refs``, so ``WorkspaceQueue.records()`` lists them as Node's ``records`` lists them for one visitor
-  who owns them all, and ``saved_result`` reads their stored results in the records' directory (``R/results/v2`` until
-  phase 4, slice 11; the results of 0.x left there are not read yet, slice 12); one without its result there is
-  listed but cannot be downloaded, in Node as here, and the report counts them). They are
+  who owns them all, and ``saved_result`` reads their stored results in the records' directory or, when it has none,
+  in the trees of 0.x under ``R/results/v2`` where Node left them (phase 4, slices 11 and 12); one without its result
+  in either is listed but cannot be downloaded, in Node as here, and the report counts them). They are
   placed among the workspace's receipts by creation time and every receipt is numbered again in that order (only
   their order is ever read); the queue's retention bounds then apply. A key the workspace already lists is not added.
   Receipts of other kinds, receipts that are not completed and malformed receipts (named in the report) are not
@@ -83,7 +83,9 @@ RECEIPT_MEMBERS = {'id': 'id', 'sequence': 'sequence', 'kind': 'kind', 'key': 'k
                    'catalog': 'catalog', 'finished_at': 'finished_at', 'message': 'message', 'backendId': 'backend_id'}
 # Bound on reading Q/queue.json (Node keeps at most 1,300 terminal receipts and 50 pending ones).
 QUEUE_BYTES = 64 * 1024 * 1024
-RESULT_DIRECTORIES = ('results/v2/source_reception_jobs', 'results/v2/source_reception_v2_jobs')  # Node's savedResult
+# Where Node's ``savedResult`` read a receipt's result: the trees of 0.x, which the service reads too (phase 4, slice
+# 12), beside its own records in the data directory.
+RESULT_DIRECTORIES = (records.LEGACY_RECORD_DIRECTORIES['source'], records.LEGACY_RECORD_DIRECTORIES['sourceV2'])
 
 NODE_QUEUE_STATE = 'Unsupported queue state; preserve the file for recovery.'  # community-queue.mjs, verbatim
 # Either copy may have changed after an earlier import: the workspace's, or the Node host's in Q.
@@ -328,14 +330,22 @@ def _receipt_problem(receipt: dict, number: int) -> Optional[str]:
 
 
 def _has_result(root: str, receipt: dict) -> bool:
-    """Whether the receipt's stored result is in the record tree, where Node's ``savedResult`` reads it (v2 when the
-    request has a ``mode``). Only its directory entry is looked at."""
-    directory = RESULT_DIRECTORIES[1 if js_truthy(receipt['request'].get('mode')) else 0]
+    """Whether the receipt's stored result is where the service's ``saved_result`` reads it (v2 when the request has
+    a ``mode``): among the records of the data directory, or else in the tree of 0.x, where Node kept it. Only the
+    directory entries are looked at."""
+    v2 = js_truthy(receipt['request'].get('mode'))
+    paths = [nodepath.join(root, RESULT_DIRECTORIES[1 if v2 else 0], receipt['key'], 'cache.json')]
     try:
-        info = nodefs.lstat(nodepath.join(root, directory, receipt['key'], 'cache.json'))
-    except OSError:
-        return False
-    return stat.S_ISREG(info.st_mode)
+        paths.insert(0, records.RecordStore(root).path('sourceV2' if v2 else 'source', receipt['key'], 'cache.json'))
+    except Exception:  # noqa: BLE001 - a data directory that cannot be named holds no result
+        pass
+    for path in paths:
+        try:
+            if stat.S_ISREG(nodefs.lstat(path).st_mode):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 # --- Writing W ---------------------------------------------------------------------------------------------------

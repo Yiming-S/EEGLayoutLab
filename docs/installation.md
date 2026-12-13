@@ -145,7 +145,7 @@ Personal work, model archives, and environment caches live in three separate pla
 
 1. **Tier 1 — Personal Workspace (`~/eeglayoutlab-workspace`)**: Stores projects (`projects/`), robustness studies (`studies/`), electrode names (`annotations/`), and queue history (`.eeglayoutlab/`). **Survives upgrades and environment removal.** Keep it on a local POSIX disk (`APFS`, `ext4`, `xfs`); mounts that ignore `chmod 0700` (FAT/exFAT/SMB) are refused.
 2. **Tier 2 — User Data Store** (`~/Library/Application Support/EEGLayoutLab` on macOS, `~/.local/share/eeglayoutlab` on Linux, or `$EEGLAYOUTLAB_DATA_DIR`): Stores verified read-only model packages (`packages/`), the calculation records (`results/`) and the disposable calculation caches (`cache/`). **Survives Conda environment removal**, so a new environment reads the `1.80 GB` data and every saved calculation without re-downloading or recomputing. The same code, data and runtime give the same key in any environment, so a record is reused wherever it was computed.
-3. **Tier 3 — Environment Scientific Root (`$CONDA_PREFIX/share/eeglayoutlab/root`)**: Stores the scientific core and the built web client; the application writes nothing there. Records of versions before 1.0 kept under `results/v2/*_jobs` in an old environment are not read by this version.
+3. **Tier 3 — Environment Scientific Root (`$CONDA_PREFIX/share/eeglayoutlab/root`)**: Stores the scientific core and the built web client; the application writes nothing there. Records of versions before 1.0 kept under `results/v2/*_jobs` of a scientific root are listed in the library as "0.x · read only": they can be opened, compared, exported and cited, never reused or edited.
 
 ## 7. Troubleshooting installation and startup
 

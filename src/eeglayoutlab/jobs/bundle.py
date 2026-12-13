@@ -78,6 +78,8 @@ HISTORY_SCOPE = '保存的初始化及接受步骤；未记录的被拒绝提案
 COORDINATE_NOTE = ('固定坐标评价无布局搜索历史；输入坐标见 original_record.result.request.design.xyz_mm，'
                    '实际评价坐标见 record.layout.xyzMm。')
 HISTORY_NOTE = '原前向库坐标未载入；原始点位索引仍保留在实验包中。'
+# The record of 0.x a bundle packs (phase 4, slice 12): read only, never reused.
+LEGACY_REPRODUCTION = '0.x版本的原始记录，仅供查阅与引用；当前版本不复用它，按其请求重新计算会得到新的记录。'
 COORDINATE_REPRODUCTION = '固定坐标评价的原始输入、实际评价坐标与保存指标归档；不包含布局搜索历史。运行需要对应代码版本、头模和前向矩阵。'
 REPRODUCTION = '原始输入与轨迹归档；运行需要对应代码版本、头模和前向矩阵。'
 SNAPSHOT_LABELS = ('初始化', '优化后')
@@ -242,7 +244,7 @@ def describe_search(record: Any, raw: Any) -> dict:
     """``describeSearch(record, raw)``: the saved search of a record's source (initialization, accepted moves and
     counters), never reconstructed; a coordinate evaluation has none."""
     dataset = _get(record, 'dataset_id')
-    if _same(dataset, 'design_evaluation'):
+    if _same(dataset, 'design_evaluation') or _same(dataset, 'legacy_design_evaluation'):
         return _defined({
             'configuration': _get(_get(raw, 'result'), 'request'),
             'objective': None,
@@ -258,7 +260,7 @@ def describe_search(record: Any, raw: Any) -> dict:
         })
     d: Any = None
     configuration = _get(record, 'request')
-    if _same(dataset, 'cache'):
+    if _same(dataset, 'cache') or _same(dataset, 'legacy_radius'):  # a search of 0.x keeps its history (slice 12)
         d = _opt(_get(raw, 'result'), 'diagnostics')
     if _same(dataset, 'offline_radius'):
         entry = _find(_get(raw, 'conditions'), 'raw.conditions?.find',
@@ -407,17 +409,35 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
     with Node's messages, Node's system errors (``records.node_message`` writes them) for a missing or unreadable
     source, and the errors of the design result checks; never writes.
     """
-    from .records import LAYOUT, RecordError, RecordStore
+    from .records import LAYOUT, LEGACY_RECORD_DIRECTORIES, RecordError, RecordStore, legacy_store
 
     provenance = _get(record, 'provenance')
     relative = _opt(provenance, 'file')
     expected = _opt(provenance, 'sha256')
     dataset = _get(record, 'dataset_id')
-    design = _same(dataset, 'design_evaluation')
+    # A record of 0.x (phase 4, slice 12): read in the trees of 0.x, named by its path under the root as 0.x named
+    # it, and packed as it is; checked as a record of its kind is.
+    legacy = _same(dataset, 'legacy_radius') or _same(dataset, 'legacy_design_evaluation')
+    design = _same(dataset, 'design_evaluation') or _same(dataset, 'legacy_design_evaluation')
+    radius = _same(dataset, 'cache') or _same(dataset, 'legacy_radius')
     # A source that is a record (phase 4, slice 11): named by kind and key, read in the records' directory.
     record_file: Any = None
     record_kind: Optional[str] = None  # and then the source is named as a reference to a record is
-    if design:
+    record_store: Any = None
+    if legacy:
+        record_store = legacy_store(root)
+        kind = 'design' if design else 'radius'
+        id = _get(record, 'id')
+        relative = f"{LEGACY_RECORD_DIRECTORIES[kind]}/{_js_string(id)}/cache.json"
+        link = _opt(provenance, 'design_result') if design else provenance
+        named = _same(_opt(link, 'path' if design else 'file'), relative)
+        if design:
+            expected = _opt(link, 'sha256')
+        if (record_store is None or not _HEX64.fullmatch(_js_string(id)) or not named
+                or (design and not _HEX64.fullmatch(_js_string(_coalesce(expected, lambda: ''))))):
+            raise BundleError(COORDINATE_SOURCE if design else NO_SOURCE)
+        record_file = record_store.path(kind, id, 'cache.json')
+    elif design:
         link = _opt(_get(record, 'provenance'), 'design_result')
         expected = _opt(link, 'sha256')
         if LAYOUT.in_root:
@@ -455,7 +475,7 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
     from . import data_packages
     if record_file is not None:
         try:
-            path = RecordStore(root).contained(record_file)
+            path = (RecordStore(root) if record_store is None else record_store).contained(record_file)
         except RecordError:  # a link out of the records' directory
             raise BundleError(OUTSIDE) from None
     else:
@@ -471,8 +491,8 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
     raw = jsjson.parse(nodefs.decode(data))
     if design:
         _validate_coordinate_source(record, raw)
-    if _same(dataset, 'cache') and (not _same(_get(raw, 'key'), _get(record, 'id'))
-                                    or not _same(_get(raw, 'result_sha256'), _hash_json(_get(raw, 'result')))):
+    if radius and (not _same(_get(raw, 'key'), _get(record, 'id'))
+                   or not _same(_get(raw, 'result_sha256'), _hash_json(_get(raw, 'result')))):
         raise BundleError(RADIUS_CHECKSUM)
     search = describe_search(record, raw)
     snapshots = [_snapshot(s, i, record) for i, s in enumerate((search['initial'], search['final']))]
@@ -483,6 +503,9 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
             _history_coordinates(root, record, search, snapshots, python, execute or exec_file)
         except Exception:  # noqa: BLE001 - Node's bare catch: only the note changes
             note = HISTORY_NOTE
+    if (legacy and not design and js_truthy(search['initial'])
+            and any(s is not None and not js_truthy(s.get('xyzMm', UNDEFINED)) for s in snapshots)):
+        note = HISTORY_NOTE  # the coordinates of a search of 0.x are not computed from today's bank
     request = _get(_get(raw, 'result'), 'request') if design else _get(record, 'request')
     identity = _coalesce(_get(raw, 'identity'), lambda: _coalesce(_get(raw, 'provenance'),
                                                                   lambda: _get(record, 'provenance')))
@@ -497,7 +520,7 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
         'coordinate_note': note,
         'original_record': raw,
         'reproduction': _defined({
-            'scope': COORDINATE_REPRODUCTION if design else REPRODUCTION,
+            'scope': LEGACY_REPRODUCTION if legacy else COORDINATE_REPRODUCTION if design else REPRODUCTION,
             'request': request,
             'identity': identity,
             'entrypoint': ENTRYPOINTS.get(dataset, OTHER_ENTRYPOINT) if isinstance(dataset, str) else OTHER_ENTRYPOINT,

@@ -279,6 +279,8 @@ def test_messages_are_nodes_verbatim():
     (node-host-freeze): every text of the module that is not ASCII, the labels, the entry points, the history
     script with its environment, and the limits of its run."""
     texts = {name: value for name, value in vars(bundle_module).items() if isinstance(value, str) and not value.isascii()}
+    # The service's own text: the scope of the bundle of a record of 0.x, which Node never read (phase 4, slice 12).
+    assert texts.pop('LEGACY_REPRODUCTION').startswith('0.x版本的原始记录')
     assert texts == NODE_TEXTS
     assert bundle_module.SNAPSHOT_LABELS == ('初始化', '优化后')
     # The entry points and the history export are the worker modules where the host named its scripts

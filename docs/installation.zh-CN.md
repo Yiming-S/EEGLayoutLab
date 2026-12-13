@@ -159,7 +159,7 @@ SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkou
 
 1. **第 1 层 — 个人工作区（默认 `~/eeglayoutlab-workspace`）**：保存研究项目（`projects/`）、稳健性研究（`studies/`）、电极名称（`annotations/`）和任务历史（`.eeglayoutlab/`）。**升级或删除 Conda 环境都不会影响这里。** 请放在本机内置盘（`APFS`、`ext4`、`xfs`），不支持忽略 `chmod 0700` 的 `FAT` / `exFAT` / `SMB` 挂载盘。
 2. **第 2 层 — 用户数据目录**（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；可用 `EEGLAYOUTLAB_DATA_DIR` 覆盖）：存放已校验的只读模型数据（`packages/`）、计算记录（`results/`）和可随时删除的计算缓存（`cache/`）。**重建 Conda 环境后自动复用**，不必重新下载或重新计算。同样的代码、数据和运行环境在任何环境里得到同样的键，所以一条记录在哪里算出都能复用。
-3. **第 3 层 — 环境科学根目录（`$CONDA_PREFIX/share/eeglayoutlab/root`）**：存放科学计算核和预构建网页；程序不向这里写入任何内容。1.0 之前的版本存放在旧环境 `results/v2/*_jobs` 下的记录，本版本暂不读取。
+3. **第 3 层 — 环境科学根目录（`$CONDA_PREFIX/share/eeglayoutlab/root`）**：存放科学计算核和预构建网页；程序不向这里写入任何内容。1.0 之前的版本存放在科学根目录 `results/v2/*_jobs` 下的记录，会以“0.x · 仅供查阅”列入结果库：可查看、比较、导出与引用，但不会被复用或编辑。
 
 ## 7. 常见安装与启动问题速查
 

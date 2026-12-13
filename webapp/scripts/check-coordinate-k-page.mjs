@@ -841,7 +841,7 @@ void test('the study record picker offers 8-point layouts with their saved names
   // layout page, which hands over the design it read, with the names in its address.
   const page = fs.readFileSync(path.join(root, 'features/layout/layout-workspace.tsx'), 'utf8');
   // Slice 9: with the layout's own minimum spacing.
-  assert.match(page, /\{design && <CoordinateStudyLink design=\{design\} spacing=\{layoutSpacingMm\(record\)\} \/>\}/); assert.doesNotMatch(page, /design\.xyz_mm\.length === 64/);
+  assert.match(page, /\{design && !isLegacyRecord\(shown\) && <CoordinateStudyLink design=\{design\} spacing=\{layoutSpacingMm\(record\)\} \/>\}/); assert.doesNotMatch(page, /design\.xyz_mm\.length === 64/);
   for (const [record, names] of [[kEvaluation, LABELS], [namedRecord, custom8]]) {
     const storage = memory(); saveStudyHandoff(storage, decision.exportDesign(record));
     const handed = readStudyHandoff(storage);

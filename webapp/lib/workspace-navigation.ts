@@ -1,5 +1,5 @@
 import type { SavedRecord, SavedSummary } from './local-library';
-import { canSimulateRecord, recordAnnotationId } from './local-library.ts';
+import { canSimulateRecord, isLegacyRecord, recordAnnotationId } from './local-library.ts';
 import { radiusDesignLink, parseAR } from './lab-workflow.ts';
 import { safeReturnHref, type PageId } from './ui-language.ts';
 import { documentationHref } from './documentation.ts';
@@ -58,10 +58,15 @@ const PAGE_GROUPS: Record<PageId, WorkspaceGroup> = {
 export function workspaceGroup(page: PageId): WorkspaceGroup {
   return PAGE_GROUPS[page] ?? 'workspace';
 }
+/**
+ * Whether the comparison page takes the record: a completed layout of the current datasets, or of 0.x (phase 4, slice
+ * 12), whose saved scores and geometry it sets beside another's but never re-evaluates or offset-tests
+ * (`tryComparisonDesign`).
+ */
 export function canCompareRecord(r: SavedSummary) {
   return (
     r.status === 'completed' &&
-    ['strict_area', 'cache', 'design_evaluation'].includes(r.dataset_id)
+    (['strict_area', 'cache', 'design_evaluation'].includes(r.dataset_id) || isLegacyRecord(r))
   );
 }
 export function workingHref(href: string) {

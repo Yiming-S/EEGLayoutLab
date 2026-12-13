@@ -57,7 +57,7 @@ from .reception_records import _spread
 
 __all__ = ['EditorJobs', 'EditorContextError', 'editor_jobs', 'WORKER_SCRIPT', 'EDITOR_CACHE_SCHEMA', 'NOT_A_PARENT',
            'NOT_INDEPENDENT', 'PARENT_CHANGED', 'REPORT_MISMATCH', 'GEOMETRY_DIFFERS', 'SLOT_COUNT_DIFFERS',
-           'DATA_PRIOR_PARENT', 'MIN_PARENT_ELECTRODES', 'parent_electrode_count']
+           'DATA_PRIOR_PARENT', 'MIN_PARENT_ELECTRODES', 'LEGACY_PARENT', 'parent_electrode_count']
 
 WORKER_SCRIPT = launch.worker('electrode_editor')
 EDITOR_CACHE_SCHEMA = 'electrode-editor-cache/1'
@@ -77,6 +77,8 @@ DATA_PRIOR_PARENT = ('The electrode editor scores under the area source prior; c
 # count (the worker's message for the same draft, ``validate_slots``).
 SLOT_COUNT_DIFFERS = 'The draft must retain {} stable electrode slots'
 MIN_PARENT_ELECTRODES = 8  # the fewest electrodes of a parent (an 8-electrode radius search)
+# Phase 4, slice 12: a record of 0.x is read, compared and cited, never edited.
+LEGACY_PARENT = 'A record of 0.x is only read; choose a layout saved by this version'
 
 
 def parent_electrode_count(xyz: Any) -> Optional[int]:
@@ -197,6 +199,8 @@ class EditorJobs(DesignJobs):
         ``sha256(JSON.stringify(parent))``); then (plan 0005 slice 7) an evaluation's slot count against the parent's
         electrode count. A parent of 8 to 63 electrodes searched with a data prior is refused (``DATA_PRIOR_PARENT``),
         before the digest."""
+        if _opt(parent, 'dataset_id') in ('legacy_radius', 'legacy_design_evaluation'):
+            raise EditorContextError(LEGACY_PARENT)
         if (not _same(_opt(parent, 'status'), 'completed')
                 or not js_truthy(_opt(_member(parent, 'layout'), 'regionPatchVertexIndices'))
                 or parent_electrode_count(_opt(_member(parent, 'layout'), 'xyzMm')) is None):

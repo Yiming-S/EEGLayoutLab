@@ -133,16 +133,60 @@ def test_the_store_of_0x_reads_and_never_writes(legacy_root):
 
 
 def test_under_the_frozen_node_rules_there_is_no_reader_of_0x(legacy_root, monkeypatch):
+    """Under the Node host's layout the trees of 0.x are that host's own records: listed as records of their kind,
+    with no reader of 0.x beside them and no dataset of 0.x."""
+    from .key_parity_support import NodeRecordLayout
+
     root, _, _ = legacy_root
-
-    class InRoot(records.RecordLayout):
-        in_root = True
-
-    monkeypatch.setattr(records, 'LAYOUT', InRoot())
+    service = library(root).list()
+    monkeypatch.setattr(records, 'LAYOUT', NodeRecordLayout())
     assert records.legacy_store(str(root)) is None
     listing = library(root).list()
-    assert not any(row['dataset_id'].startswith('legacy') for row in listing['records'])
     assert [d['id'] for d in listing['datasets']] == [d['id'] for d in DATASETS]
+    assert not any(row['dataset_id'].startswith('legacy') for row in listing['records'])
+    for current, legacy in (('cache', 'legacy_radius'), ('design_evaluation', 'legacy_design_evaluation')):
+        assert ({row['id'] for row in listing['records'] if row['dataset_id'] == current}
+                == {row['id'] for row in service['records'] if row['dataset_id'] == legacy} != set())
+
+
+def test_a_record_of_0x_that_links_elsewhere_under_the_root_is_not_read(legacy_root):
+    """A record's file must stay inside the root's ``results/v2``, not merely inside the root."""
+    root, keys, _ = legacy_root
+    legacy = records.legacy_store(str(root))
+    linked = []
+    for kind, name in (('radius', 'preset'), ('design', 'default')):
+        file = Path(legacy.path(kind, keys[kind][name], 'cache.json'))
+        elsewhere = root / 'configs' / kind / 'cache.json'
+        elsewhere.parent.mkdir(parents=True)
+        shutil.move(file, elsewhere)
+        file.symlink_to(elsewhere)
+        linked.append(keys[kind][name])
+        with pytest.raises(RecordError, match='leaves the repository'):
+            legacy.read(str(file))
+    listing = library(root).list()
+    assert not {row['id'] for row in listing['records']} & set(linked)
+    assert sum(warning.startswith('一条0.x记录未载入：') for warning in listing['warnings']) >= 2
+
+
+def test_a_get_reads_only_its_own_record_of_0x(legacy_root, monkeypatch):
+    root, keys, _ = legacy_root
+    lib = library(root)
+    lib.list()
+    read: list[str] = []
+    step = Library._refresh_legacy_record
+
+    def counted(self, legacy, dataset, kind, key):
+        read.append(key)
+        return step(self, legacy, dataset, kind, key)
+
+    monkeypatch.setattr(Library, '_refresh_legacy_record', counted)
+    lib.get('0' * 64)
+    # (only the records that failed, which have no entry, are read again, as the data directory's are)
+    assert set(read) <= {key for key in (*keys['radius'].values(), *keys['design'].values())
+                         if ('legacy_radius', key) not in lib._legacy and ('legacy_design_evaluation', key) not in lib._legacy}
+    read.clear()
+    lib.get(keys['radius']['preset'])
+    assert keys['radius']['preset'] in read and keys['design']['default'] not in read
 
 
 def test_the_index_keeps_the_rows_of_0x(legacy_root, tmp_path, monkeypatch):
@@ -169,3 +213,123 @@ def test_the_index_keeps_the_rows_of_0x(legacy_root, tmp_path, monkeypatch):
     # (only the records that failed, which the index never keeps, are read again)
     assert set(reads) == {key for key in keys['radius'].values() if key not in kept['legacy_radius']
                           and (root / records.LEGACY_RECORD_DIRECTORIES['radius'] / key / 'cache.json').exists()}
+
+
+# --- What a record of 0.x is not, and what it still is (step 2) ----------------------------------------------------
+
+def test_a_record_of_0x_is_exported_with_its_record_named_as_0x_named_it(legacy_root):
+    from eeglayoutlab.jobs.bundle import LEGACY_REPRODUCTION, BundleError, experiment_bundle
+    from eeglayoutlab.schemas import jsjson
+
+    root, keys, _ = legacy_root
+    lib = library(root)
+    lib.list()
+    for kind, name in (('radius', 'preset'), ('design', 'default')):
+        record = lib.get(keys[kind][name])
+        path = f"{records.LEGACY_RECORD_DIRECTORIES[kind]}/{keys[kind][name]}/cache.json"
+        bundle = experiment_bundle(str(root), record)
+        assert bundle['record'] == record and bundle['record_id'] == keys[kind][name]
+        assert bundle['source'] == {'path': path, 'sha256': _sha256(root / path)}
+        assert bundle['original_record'] == jsjson.parse((root / path).read_text(encoding='utf-8'))
+        assert bundle['reproduction']['scope'] == LEGACY_REPRODUCTION
+        # A row that names another file, or a record changed since, is refused as a row of its kind is.
+        other = keys[kind]['other-code' if kind == 'radius' else 'noise']
+        moved = ({**record, 'provenance': {**record['provenance'], 'file': path.replace(keys[kind][name], other)}}
+                 if kind == 'radius' else
+                 {**record, 'provenance': {**record['provenance'], 'design_result': {
+                     **record['provenance']['design_result'], 'path': path.replace(keys[kind][name], other)}}})
+        with pytest.raises(BundleError):
+            experiment_bundle(str(root), moved)
+    original = (root / path).read_bytes()
+    (root / path).write_bytes(original + b' ')
+    with pytest.raises(BundleError):
+        experiment_bundle(str(root), record)
+
+
+def test_the_editor_refuses_a_parent_of_0x(legacy_root):
+    from eeglayoutlab.jobs.editor import LEGACY_PARENT, EditorContextError, EditorJobs
+
+    root, keys, _ = legacy_root
+    lib = library(root)
+    lib.list()
+    parent = lib.get(keys['radius']['preset'])
+    with pytest.raises(EditorContextError, match=LEGACY_PARENT):
+        EditorJobs._parent_digest({'action': 'preview'}, parent)
+    # The same record in the data directory is a parent (or refused for what it is, not for where it is).
+    try:
+        EditorJobs._parent_digest({'action': 'preview'}, {**parent, 'dataset_id': 'cache'})
+    except EditorContextError as error:
+        assert str(error) != LEGACY_PARENT
+
+
+def test_a_receipt_of_0x_reads_its_result_in_the_tree_of_0x_and_is_never_a_hit(tmp_path):
+    import asyncio
+
+    from eeglayoutlab.jobs.reception import SAVED_MISSING, ReceptionError
+
+    from .reception_support import REQ, Fixture
+
+    async def scenario():
+        f = Fixture(tmp_path)
+        try:
+            await f.source.submit(REQ)
+            job = await f.complete()
+            original = job.result
+            kind = {name: kind for kind, name in records.RECORD_DIRECTORIES.items()}[Path(job.directory).parent.name]
+            target = tmp_path / records.LEGACY_RECORD_DIRECTORIES[kind] / job.key
+            target.parent.mkdir(parents=True)
+            shutil.move(job.directory, target)
+            assert (await f.source.lookup(REQ))['hit'] is False  # never reused
+            assert await f.source.saved_result(job.key, REQ) == original
+            cache = json.loads((target / 'cache.json').read_bytes())
+            cache['result_sha256'] = '0' * 64
+            (target / 'cache.json').write_text(json.dumps(cache), encoding='utf-8')
+            with pytest.raises(ReceptionError, match='校验失败'):
+                await f.source.saved_result(job.key, REQ)
+            shutil.rmtree(target)
+            with pytest.raises(ReceptionError, match=SAVED_MISSING):
+                await f.source.saved_result(job.key, REQ)
+        finally:
+            await f.aclose()
+    asyncio.run(scenario())
+
+
+def test_the_import_of_a_node_workspace_finds_a_result_in_either_tree(tmp_path):
+    from eeglayoutlab.server.legacy_import import _has_result
+
+    key = 'a' * 64
+    for request, kind in (({}, 'source'), ({'mode': 'single'}, 'sourceV2')):
+        receipt = {'key': key, 'request': request}
+        assert not _has_result(str(tmp_path), receipt)
+        legacy = tmp_path / records.LEGACY_RECORD_DIRECTORIES[kind] / key
+        legacy.mkdir(parents=True)
+        (legacy / 'cache.json').write_text('{}', encoding='utf-8')
+        assert _has_result(str(tmp_path), receipt)
+        shutil.rmtree(legacy)
+        current = Path(RecordStore(str(tmp_path)).path(kind, key))
+        current.mkdir(parents=True)
+        (current / 'cache.json').write_text('{}', encoding='utf-8')
+        assert _has_result(str(tmp_path), receipt)
+        shutil.rmtree(current)
+
+
+def test_a_search_of_0x_keeps_its_history_in_its_bundle(tmp_path):
+    from eeglayoutlab.jobs.bundle import HISTORY_NOTE, LEGACY_REPRODUCTION, experiment_bundle
+
+    from .bundle_support import HISTORY_REQUESTS, bundle_root
+
+    root = tmp_path / 'root'
+    keys = bundle_root(root, runtime_config(str(tmp_path)).python)
+    lib = library(root)
+    lib.list()
+    before = {name: experiment_bundle(str(root), lib.get(keys['radius'][name])) for name in HISTORY_REQUESTS}
+    to_legacy(root)
+    lib = library(root)
+    lib.list()
+    for name, was in before.items():
+        now = experiment_bundle(str(root), lib.get(keys['radius'][name]))
+        assert was['search']['history_status'] != 'not_available_in_loaded_record', name
+        assert now['search'] == was['search'] and now['snapshots'] == was['snapshots'], name
+        assert now['reproduction']['scope'] == LEGACY_REPRODUCTION
+        missing = any(s is not None and not s.get('xyzMm') for s in now['snapshots'])
+        assert now['coordinate_note'] == (HISTORY_NOTE if now['search']['initial'] and missing else None), name

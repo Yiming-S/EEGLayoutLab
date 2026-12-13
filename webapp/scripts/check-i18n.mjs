@@ -8,7 +8,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { resolveLocale, translateText, retentionTerminology, localize, formatDate } from '../lib/i18n/core.ts';
 import { localizedRecordTitle, localizedEditorParentTitle, recordSearchText } from '../lib/i18n/records.ts';
-import { comparisonConclusion, comparisonNotes, decisionMarkdown, designCSV, qualification, jointDecisionThresholds, restoreDesignEvaluation } from '../lib/design-decision.ts';
+import { comparisonConclusion, comparisonNotes, decisionMarkdown, designCSV, qualification, jointDecisionThresholds, restoreDesignEvaluation, tryComparisonDesign } from '../lib/design-decision.ts';
 import { requestKey } from '../lib/local-compute.ts';
 import { sourceKey } from '../lib/source-reception.ts';
 import catalog from '../lib/i18n/catalog.json' with { type: 'json' };
@@ -319,7 +319,29 @@ void test('shared saved-layout details separate evaluation from qualification an
       assert.ok(historical.includes(locale === 'en' ? 'historical protocol' : '历史协议'));
       if (locale === 'en') assert.doesNotMatch(visibleText(historical), /[\u3400-\u9fff]/);
     }
+    // A radius search of 0.x (phase 4, slice 12): read, exported and cited; its request restores in the design page.
+    const legacy = render(SavedLayoutContent, { record: { ...fixture, dataset_id: 'legacy_radius', compatible: false }, ar: 32, returnHref: '/library?ar=32' }, locale);
+    for (const link of [/href="\/reception\?/, /href="\/electrodes\?/]) assert.doesNotMatch(legacy, link);
+    assert.match(legacy, /href="\/design\?saved=/); assert.match(legacy, /href="\/decision\?/);
+    assert.ok(legacy.includes(locale === 'en' ? 'saved by version 0.x' : '0.x版本保存的记录'));
+    assert.ok(legacy.includes(locale === 'en' ? '0.x radius search · Read only' : '0.x 半径搜索 · 仅供查阅'));
+    if (locale === 'en') assert.doesNotMatch(visibleText(legacy), /[\u3400-\u9fff]/);
   }
+  for (const dataset_id of ['legacy_radius', 'legacy_design_evaluation']) {
+    const actions = savedLayoutActions({ ...fixture, dataset_id, compatible: false }, 32, '/');
+    assert.deepEqual([actions.edit, actions.reception], [null, null], dataset_id);
+    assert.ok(actions.compare, dataset_id);  // compared as saved; the comparison page tests nothing of it
+    assert.equal(tryComparisonDesign({ ...fixture, dataset_id, compatible: false }), null, dataset_id);
+    assert.equal(!!actions.design, dataset_id === 'legacy_radius', dataset_id);
+  }
+  // A record of 0.x is titled as the kind it is, in both languages.
+  for (const [legacy, current] of [['legacy_radius', 'cache'], ['legacy_design_evaluation', 'design_evaluation']])
+    for (const locale of ['zh-CN', 'en'])
+      assert.equal(localizedRecordTitle({ ...fixture, dataset_id: legacy, compatible: false }, locale),
+        localizedRecordTitle({ ...fixture, dataset_id: current, compatible: false }, locale), legacy);
+  // A layout page of 0.x starts no study from its record (its tests and simulation are gated by dataset above).
+  assert.match(fs.readFileSync(path.join(root, 'features/layout/layout-workspace.tsx'), 'utf8'),
+    /\{design && !isLegacyRecord\(shown\) && <CoordinateStudyLink/);
   assert.equal(JSON.stringify(fixture), before);
   assert.equal(savedLayoutActions({ ...fixture, dataset_id: 'offline_radius' }, 32, '/').reception, null);
   assert.equal(savedLayoutActions({ ...fixture, dataset_id: 'historical_area' }, 32, '/').edit, null);

@@ -1,7 +1,7 @@
 /**
  * The minimum chord distance between electrode centres is exact to 0.01 mm. A request omits the 4 mm default.
  */
-import type { SavedSummary } from './local-library';
+import { shownDataset, type SavedSummary } from './local-library.ts';
 import { DEFAULT_SPACING_MM, isExactSpacing, MAX_SPACING_MM, MIN_SPACING_MM, normalizeSpacing } from '../contracts/scientific-options.mjs';
 
 export { DEFAULT_SPACING_MM, MAX_SPACING_MM, MIN_SPACING_MM };
@@ -33,8 +33,9 @@ export function requestSpacingMm(request: { min_spacing_mm?: unknown } | null | 
  * layout, and historical rows, whose stored spacing belongs to their own protocol).
  */
 export function layoutSpacingMm(record: Partial<Pick<SavedSummary, 'dataset_id' | 'request' | 'spacing_mm'>> | null | undefined): SpacingMm {
-  if (record?.dataset_id === 'cache') return requestSpacingMm(record.request);
-  if (record?.dataset_id === 'design_evaluation') return isSpacingMm(record.spacing_mm) ? record.spacing_mm : DEFAULT_SPACING_MM;
+  const dataset = record?.dataset_id && shownDataset(record.dataset_id);  // a record of 0.x as its kind (slice 12)
+  if (dataset === 'cache') return requestSpacingMm(record!.request);
+  if (dataset === 'design_evaluation') return isSpacingMm(record!.spacing_mm) ? record!.spacing_mm : DEFAULT_SPACING_MM;
   return DEFAULT_SPACING_MM;
 }
 

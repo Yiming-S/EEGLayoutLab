@@ -14,7 +14,7 @@ import { metricDistance, protocolName } from '@/lib/ui-language';
 import { savedLayoutActions } from '@/lib/results-library';
 import { layoutPageCoordinates } from '@/lib/layout-exports';
 import { cn } from '@/lib/utils';
-import type { SavedRecord, SavedSummary } from '@/lib/local-library';
+import { isLegacyRecord, type SavedRecord, type SavedSummary } from '@/lib/local-library';
 import { apiFetch } from '@/client/task-client';
 
 const Head = lazy(() => import('@/components/cluster-head-viewer').then((m) => ({ default: m.ClusterHeadViewer })));
@@ -108,6 +108,7 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false, ex
     </header>}
 
     {(record.dataset_id === 'historical_area' || record.dataset_id === 'offline_radius') && <p className="rounded-xl border border-border/75 bg-muted/35 px-4 py-2.5 text-xs leading-5 text-muted-foreground">{tx('此历史协议的记录仅供查看与导出。信号仿真支持当前总面积布局、半径计算布局和已评价坐标布局。')}</p>}
+    {isLegacyRecord(record) && <p className="rounded-xl border border-border/75 bg-muted/35 px-4 py-2.5 text-xs leading-5 text-muted-foreground">{tx('这是0.x版本保存的记录，按原记录查看、比较、导出与引用；它不作为编辑起点、信号仿真布局或研究来源，当前版本也不复用它。')}</p>}
 
     {record.status === 'no_layout' ? <p className="lab-panel text-sm leading-6">{tx('本次搜索未找到完整布局，尚无性能指标。相同版本和配置会复用这条搜索记录；可调整半径或位置范围后启动新计算。')}</p> : layout ?
       <div className="grid items-start gap-5 @min-[840px]:grid-cols-[minmax(0,1fr)_320px] @min-[1100px]:grid-cols-[minmax(0,1fr)_370px]">

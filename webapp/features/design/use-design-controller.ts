@@ -65,7 +65,7 @@ export function useDesignController() {
       if (id) {
         if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('方案编号无效，请从计算记录重新选择');
         const { record } = await readLibraryRecord(id, { signal: controller.signal, errorMessage: '所选方案无法读取，请从计算记录重新选择' });
-        if (record.id !== id || (q.has('saved') ? record.dataset_id !== 'cache' || !record.request : record.dataset_id !== 'strict_area')) throw new Error('记录不兼容当前入口，请在计算记录中按原协议查看');
+        if (record.id !== id || (q.has('saved') ? !['cache', 'legacy_radius'].includes(record.dataset_id) || !record.request : record.dataset_id !== 'strict_area')) throw new Error('记录不兼容当前入口，请在计算记录中按原协议查看');
         if (record.request?.design_head_ids?.length) {
           if (!controller.signal.aborted) window.location.replace(layoutHref({ id }, parseAR(q.get('ar'))));
           return;

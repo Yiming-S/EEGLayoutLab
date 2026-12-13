@@ -4,7 +4,7 @@ import type { RobustnessSummary } from './design-robustness';
 
 export type SavedSummary = {
   id: string;
-  dataset_id: 'cache' | 'strict_area' | 'offline_radius' | 'historical_area' | 'design_evaluation';
+  dataset_id: 'cache' | 'strict_area' | 'offline_radius' | 'historical_area' | 'design_evaluation' | LegacyDataset;
   label: string;
   region_count: number;
   mode: string;
@@ -79,8 +79,23 @@ export function canSimulateRecord(record: SavedRecord | null | undefined) {
     !record.request?.design_head_ids?.length && !record.evaluation_condition;
 }
 
+/**
+ * The records of 0.x (phase 4, slice 12): the radius searches and coordinate evaluations 0.x saved below its scientific
+ * root, which the service lists as it reads them. They are opened, compared, exported and cited as saved; none is an
+ * edit parent, a simulation layout, a study source or the start of a condition or offset test, and a search's request
+ * may be restored in the design page as a new computation's.
+ */
+export const LEGACY_DATASETS = ['legacy_radius', 'legacy_design_evaluation'] as const;
+export type LegacyDataset = (typeof LEGACY_DATASETS)[number];
+export const isLegacyRecord = (record: Pick<SavedSummary, 'dataset_id'> | null | undefined) =>
+  !!record && (LEGACY_DATASETS as readonly string[]).includes(record.dataset_id);
+/** The dataset of this version a record's titles, labels and spacing read as: a record of 0.x as the kind it is. */
+export function shownDataset(id: SavedSummary['dataset_id']) {
+  return id === 'legacy_radius' ? 'cache' : id === 'legacy_design_evaluation' ? 'design_evaluation' : id;
+}
+
 export function designLink(record: SavedSummary, ar = 90) {
   // A historical record may supply parameters, never a current cache result.
-  return record.dataset_id === 'cache' && record.request && !record.request.design_head_ids?.length
+  return shownDataset(record.dataset_id) === 'cache' && record.request && !record.request.design_head_ids?.length
     ? `/design?saved=${record.id}&ar=${ar}` : null;
 }

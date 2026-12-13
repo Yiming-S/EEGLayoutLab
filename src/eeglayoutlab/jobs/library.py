@@ -4,7 +4,9 @@ statement.
 The library reads, never writes: the frozen offline experiments (``webapp/public/data/single_head_optimization.json``
 and the two strict-area reports the pointers under ``results/v2`` name), the radius cache records under
 ``<data dir>/results/radius-search`` and the saved coordinate evaluations under
-``<data dir>/results/design-evaluation`` (phase 4, slice 11). Its
+``<data dir>/results/design-evaluation`` (phase 4, slice 11), and the radius searches and coordinate evaluations of
+0.x under ``R/results/v2/*_jobs``, listed read-only as ``legacy_radius`` and ``legacy_design_evaluation`` (slice 12;
+``records.legacy_store``, off under the frozen Node rules). Its
 one file of its own is the service's persistent index of the rows it built (``jobs.library_index``), in the
 workspace, never under the root.
 
@@ -693,7 +695,7 @@ class Library:
         for key in coordinate_keys if shared else [key for key in coordinate_keys
                                                    if key == id or key not in self.records]:
             self._refresh_coordinates(coordinate_directory, key)
-        self._refresh_legacy(known | coordinates)
+        self._refresh_legacy(known | coordinates, id)
         self._close_index(full=False)
 
     def _refresh_offline(self) -> None:
@@ -733,12 +735,14 @@ class Library:
         trees of 0.x itself (the frozen Node rules), whose answers have none."""
         return DATASETS if records_module.LAYOUT.in_root else DATASETS + LEGACY_DATASETS
 
-    def _refresh_legacy(self, current: set) -> None:
+    def _refresh_legacy(self, current: set, target: Optional[str] = None) -> None:
         """The records of 0.x (phase 4, slice 12; ``records.legacy_store``): a row of ``legacy_radius`` for each
         radius search and of ``legacy_design_evaluation`` for each coordinate evaluation that today's readers accept,
         built again when its file's stamp moved, never ``compatible`` and never a cache hit. A key that is also a
         record of the data directory (``current``) is listed as that record alone; a record that fails is left out
-        with a warning."""
+        with a warning. With ``target`` (``get``'s refresh) the trees are listed and their removals made, and only
+        ``target`` and the keys not read yet (new, or failed) are read: the others wait for the next full refresh, as
+        the data directory's do."""
         legacy = records_module.legacy_store(self.root)
         for dataset, kind in _LEGACY_KINDS.items():
             try:
@@ -755,7 +759,8 @@ class Library:
                 del self._legacy[name]
                 self._index_dirty = True
             for key in keys:
-                self._refresh_legacy_record(legacy, dataset, kind, key)
+                if target is None or key == target or (dataset, key) not in self._legacy:
+                    self._refresh_legacy_record(legacy, dataset, kind, key)
 
     def _refresh_legacy_record(self, legacy: RecordStore, dataset: str, kind: str, key: str) -> None:
         """One record of 0.x: its row, built again when its file's full stamp moved."""
@@ -1167,8 +1172,8 @@ class Library:
     def get(self, id: Any, *, refresh: bool = True, include_geometry: bool = False) -> Optional[dict]:
         """``await get(id)``: the full record (with layout and provenance), or ``None``; only 64 lowercase hex
         digits are looked up, never a path. The refresh before the lookup is ``_refresh_for(id)``, what a full
-        refresh does for that record and for the records without a row (on a QA root after a listing, 2 ms where a
-        full refresh takes 40 ms; as the first call of a process it is a full refresh, 3.6 s, 1.3 s from the index).
+        refresh does for that record and for the records without a row (on the QA root, with its 300 records of 0.x,
+        after a listing 4 ms where a full refresh takes 39 ms; as the first call of a process it is a full refresh).
         ``refresh=False`` skips it for a caller that has just listed the library. ``include_geometry`` adds display
         measurements to coordinate evaluations without changing the original record or any scientific identity."""
         if not (isinstance(id, str) and KEY.fullmatch(id)):

@@ -487,6 +487,13 @@ def run_doctor(args: argparse.Namespace) -> int:
         f"[INFO] Record cache: {rec_cache['total_records']} cached computation(s), "
         f"{doctor_storage.format_bytes(rec_cache['total_bytes'])}"
     )
+    # Phase 4, slice 12: the records 0.x kept below the scientific root, which the library lists and only reads.
+    legacy_records = doctor_storage.inspect_record_cache(root, legacy=True)
+    if legacy_records['total_records']:
+        emit(
+            f"[INFO] Records of 0.x: {legacy_records['total_records']} record(s), "
+            f"{doctor_storage.format_bytes(legacy_records['total_bytes'])} under {root}/results/v2 (read only)"
+        )
 
     ws_explicit = getattr(args, 'workspace', None)
     ws_path, ws_source = doctor_storage.resolve_doctor_workspace(
@@ -616,6 +623,7 @@ def run_doctor(args: argparse.Namespace) -> int:
             },
             'package_store': pkg_store,
             'record_cache': rec_cache,
+            'legacy_records': legacy_records,
             'workspace': ws_info,
             'smoke': {
                 'requested': smoke_requested,

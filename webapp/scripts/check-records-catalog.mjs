@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRecordCatalog, groupConditionVariants, latestPerCondition, parseCatalogView, catalogViewLink, matchesCatalogFilters, savedSourceLink, completedTaskLink, editorRecordLink, activeTaskLink } from '../lib/records-catalog.ts';
+import { buildRecordCatalog, groupConditionVariants, latestPerCondition, parseCatalogView, catalogViewLink, matchesCatalogFilters, savedSourceLink, completedTaskLink, editorRecordLink, activeTaskLink, locationsFor } from '../lib/records-catalog.ts';
+import { primaryRecord } from '../lib/layout-page.ts';
 import { sourceKey } from '../lib/source-reception.ts';
 
 const parent = { id: 'a'.repeat(64), dataset_id: 'cache', label: 'AL + AR', region_count: 2, mode: 'preset',
@@ -24,6 +25,22 @@ void test('unified catalog keeps actual electrode counts, parent associations an
   assert.deepEqual(entries.filter(entry => matchesCatalogFilters(entry, view)).map(entry => entry.id), ['editor:' + edited.key]);
   const historical = parseCatalogView(new URLSearchParams('filter=cache'));
   assert.equal(entries.filter(entry => matchesCatalogFilters(entry, historical)).length, 2);
+  // The records of 0.x (phase 4, slice 12): a coordinate evaluation of 0.x is listed as coordinates, and the filter
+  // "legacy" keeps both of their datasets and nothing else.
+  const legacy = buildRecordCatalog([{ ...parent, id: '1'.repeat(64), dataset_id: 'legacy_radius', compatible: false },
+    { ...coordinate, id: '2'.repeat(64), dataset_id: 'legacy_design_evaluation', compatible: false }, parent], [], []);
+  assert.deepEqual(legacy.map(entry => entry.kind), ['layout', 'coordinates', 'layout']);
+  const legacyView = parseCatalogView(new URLSearchParams('filter=legacy'));
+  assert.equal(legacyView.filter, 'legacy');
+  assert.deepEqual(legacy.filter(entry => matchesCatalogFilters(entry, legacyView)).map(entry => entry.id), ['1'.repeat(64), '2'.repeat(64)]);
+  // A record of 0.x never leads its layout, even against a record of this version under another condition, and an
+  // imported evaluation of 0.x keeps the locations its title names.
+  const current = { ...coordinate, id: '3'.repeat(64), layout_key: 'k', evaluation_condition: { noise_model: 'spatial' } };
+  const nominal0x = { ...coordinate, id: '4'.repeat(64), layout_key: 'k', dataset_id: 'legacy_design_evaluation', compatible: false };
+  assert.equal(primaryRecord([nominal0x, current]).id, current.id);
+  const titled = { ...coordinate, label: '2区 · PL + PR · 半径≤30 mm' };
+  assert.deepEqual(locationsFor({ ...titled, dataset_id: 'legacy_design_evaluation' }), locationsFor(titled));
+  assert.deepEqual(locationsFor(titled), ['PL', 'PR']);
   // A coordinate evaluation of 8 points is listed with its count (the service's listing, plan 0005 slice 4): the row,
   // the electrode filter and a signal read of it say 8; a 64-point one has no such field and stays 64.
   const partial = { ...coordinate, id: 'f'.repeat(64), electrode_count: 8 };

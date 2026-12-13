@@ -1,5 +1,5 @@
 import type { SavedRecord, SavedSummary } from './local-library';
-import { canSimulateRecord } from './local-library.ts';
+import { canSimulateRecord, isLegacyRecord } from './local-library.ts';
 import { assessment, parseAR, radiusDesignLink } from './lab-workflow.ts';
 import { safeReturnHref } from './ui-language.ts';
 import { decisionHref, jointDecisionThresholds } from './design-decision.ts';
@@ -73,9 +73,10 @@ export function savedLayoutActions(
 ) {
   const complete =
     record.status === 'completed' && (record.layout?.xyzMm.length ?? 0) >= 2;
+  // A record of 0.x is compared too, as saved (phase 4, slice 12): the comparison page tests nothing of it.
   const current = ['strict_area', 'cache', 'design_evaluation'].includes(
     record.dataset_id,
-  );
+  ) || isLegacyRecord(record);
   const withReturn = (href: string | null) =>
     href
       ? href +

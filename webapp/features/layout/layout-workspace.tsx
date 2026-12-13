@@ -19,7 +19,7 @@ import { exportDesign, decisionHref, jointDecisionThresholds } from '@/lib/desig
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { assessment, METRICS, parseAR } from '@/lib/lab-workflow';
 import { evaluationLabels, layoutHref, offersConditionTests, primaryRecord, layoutEvaluations, withLayoutNames } from '@/lib/layout-page';
-import { canSimulateRecord, listedElectrodeCount, recordAnnotationId, type RecordLabel, type SavedRecord, type SavedSummary } from '@/lib/local-library';
+import { canSimulateRecord, isLegacyRecord, listedElectrodeCount, recordAnnotationId, type RecordLabel, type SavedRecord, type SavedSummary } from '@/lib/local-library';
 import { receptionNamesParameter, sourceExperimentLink } from '@/lib/source-reception';
 import { editorRecordLink, type ExperimentReceipt } from '@/lib/records-catalog';
 import type { EditorRecord } from '@/lib/electrode-editor';
@@ -189,7 +189,8 @@ export default function LayoutWorkspace() {
               {offersConditionTests(shown) && <>
                 <a className={buttonVariants({ variant: 'default' })} href={compare}>{tx('在其他条件下评价 · 位置偏移测试')}</a>
               </>}
-              {['strict_area', 'cache', 'design_evaluation'].includes(shown.dataset_id) && shown.status === 'completed' && (
+              {/* A record of 0.x is compared as saved; no condition test, simulation or study starts from it (phase 4, slice 12). */}
+              {(['strict_area', 'cache', 'design_evaluation'].includes(shown.dataset_id) || isLegacyRecord(shown)) && shown.status === 'completed' && (
                 <a className={buttonVariants({ variant: offersConditionTests(shown) ? 'outline' : 'default' })} href={compare + '#compare-pick'}>{tx('与另一个布局对比')}</a>
               )}
               {/* A layout of 8 to 63 opened with its electrode names keeps them on the reception page (plan 0005 slice 8). */}
@@ -197,7 +198,7 @@ export default function LayoutWorkspace() {
             </div>
             {/* Every valid design, 8 to 64 electrodes, with the names this page read it with (plan 0005 slice 6). */}
             {/* A study of a layout searched or evaluated at a wider spacing keeps that spacing (plan 0005 slice 9). */}
-            {design && <CoordinateStudyLink design={design} spacing={layoutSpacingMm(record)} />}
+            {design && !isLegacyRecord(shown) && <CoordinateStudyLink design={design} spacing={layoutSpacingMm(record)} />}
           </section>
 
           {fullError && <p role="alert" className="lab-panel"><RuntimeMessage message={fullError} /></p>}

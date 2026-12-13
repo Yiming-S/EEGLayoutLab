@@ -1,12 +1,12 @@
 import { translateText, type Locale } from './core.ts';
 import { labelNamesEvaluation, labelNamesRegions, recordAllocationLabel, recordBaseTitle, recordConditionLabels, recordElectrodeLabel, recordNameParts, recordNoiseLabel, recordObjectiveLabel, recordSeedParts, recordSpacingParts, recordTitle } from '../ui-language.ts';
-import type { SavedSummary } from '../local-library';
+import { shownDataset, type SavedSummary } from '../local-library.ts';
 import type { EditorRecord } from '../electrode-editor';
 
 /** User-assigned names are data, not translation keys. Old source records stay untouched. */
 export function localizedRecordTitle(record: SavedSummary, locale: Locale): string {
   if (!record.mode) return record.label;
-  if (record.dataset_id === 'design_evaluation') {
+  if (shownDataset(record.dataset_id) === 'design_evaluation') {  // a coordinate evaluation of 0.x too (slice 12)
     const count = labelNamesRegions(record.label, record.region_count) ? [] : [locale === 'en'
       ? `${record.region_count} ${record.region_count === 1 ? 'region' : 'regions'}` : `${record.region_count}个区域`];
     return [...recordNameParts(record), ...count, record.label, ...(labelNamesEvaluation(record.label) ? [] : [locale === 'en' ? 'evaluated coordinates' : '已评价坐标']),

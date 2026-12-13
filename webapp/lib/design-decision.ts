@@ -1,4 +1,4 @@
-import type { SavedRecord } from './local-library';
+import { isLegacyRecord, shownDataset, type SavedRecord } from './local-library.ts';
 import { translateText, type Locale } from './i18n/core.ts';
 import { FIELD_RESOLUTION, LOCALIZATION_RESOLUTION, scoreGap } from './score-resolution.ts';
 import { localizedRecordTitle } from './i18n/records.ts';
@@ -380,7 +380,8 @@ export function tryExportDesign(record: SavedRecord | null | undefined): Electro
  * listing, the layout page (`offersConditionTests`) use this one rule.
  */
 export function tryComparisonDesign(record: SavedRecord | null | undefined): ElectrodeDesign | null {
-  return tryExportDesign(record);
+  // A record of 0.x is compared as saved: no condition test or offset test starts from it (phase 4, slice 12).
+  return isLegacyRecord(record) ? null : tryExportDesign(record);
 }
 
 /** Extract coordinates for any valid 2–64 electrode layout (balanced or adaptive) for 2D plotting and CSV export. */
@@ -582,7 +583,8 @@ export function qualification(
 
 function comparisonModelIdentity(record: SavedRecord) {
   const { bank_sha256, code_sha256, sha256 } = record.provenance;
-  if (record.dataset_id === 'cache' || record.dataset_id === 'design_evaluation')
+  // A record of 0.x names its model as the kind it is (phase 4, slice 12).
+  if (['cache', 'design_evaluation'].includes(shownDataset(record.dataset_id)))
     return bank_sha256 && code_sha256 ? JSON.stringify([bank_sha256, code_sha256]) : null;
   return sha256;
 }

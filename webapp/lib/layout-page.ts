@@ -1,4 +1,4 @@
-import { listedElectrodeCount, recordAnnotationId, type SavedSummary } from './local-library.ts';
+import { isLegacyRecord, listedElectrodeCount, recordAnnotationId, type SavedSummary } from './local-library.ts';
 import { protocolName, recordAllocationLabel, recordConditionLabels, recordElectrodeLabel, recordNoiseLabel, recordObjectiveLabel, recordSeedParts, recordSpacingParts } from './ui-language.ts';
 
 /** Address of a layout's page: by its layout key, or by one of its records (the page finds the key). */
@@ -45,10 +45,17 @@ export function conditionRank(record: SavedSummary) {
       record.request?.head_id || record.request?.design_head_ids?.length) return 2;
   return record.robustness ? 1 : 0;
 }
-const DATASET_ORDER: SavedSummary['dataset_id'][] = ['strict_area', 'cache', 'design_evaluation', 'historical_area', 'offline_radius'];
+const DATASET_ORDER: SavedSummary['dataset_id'][] = ['strict_area', 'cache', 'design_evaluation', 'historical_area', 'offline_radius',
+  'legacy_radius', 'legacy_design_evaluation'];
 const finished = (record: SavedSummary) => (record.finished_at ? Date.parse(record.finished_at) : 0) || 0;
+/**
+ * A layout's records in page order: those of this version before any of 0.x (phase 4, slice 12), so a record of 0.x is
+ * never the one a layout page or a library group shows and asks for the layout; then nominal, robustness and other
+ * conditions, the dataset order, the newest.
+ */
 export function byCondition(a: SavedSummary, b: SavedSummary) {
-  return conditionRank(a) - conditionRank(b) || DATASET_ORDER.indexOf(a.dataset_id) - DATASET_ORDER.indexOf(b.dataset_id) ||
+  return Number(isLegacyRecord(a)) - Number(isLegacyRecord(b)) || conditionRank(a) - conditionRank(b) ||
+    DATASET_ORDER.indexOf(a.dataset_id) - DATASET_ORDER.indexOf(b.dataset_id) ||
     finished(b) - finished(a) || a.id.localeCompare(b.id);
 }
 
