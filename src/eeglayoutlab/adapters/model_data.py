@@ -1,11 +1,13 @@
-"""The model data of a scientific root: where it is, how it is read and that it is what the mapping says.
+"""The model data the web app also serves: where it is, how it is read and that it is what the mapping says.
 
 The Ernie-MNI mapping (``data/ernie-mni-mapping.json``), the two scalp buffers it names and checks by digest, and
-the cortical ROI atlas (``models/ernie/source-roi.json``) are files under ``R/webapp/public``. ``public_dir`` finds
-that directory for a root: the one given, else the root in force, which is ``EEG_REPOSITORY_ROOT`` when it is set
-and otherwise the checkout that holds this package or the installed root (``jobs.runtime.repository_root``, with
-Node's path rules). This is the one module of the science side that knows the rule of the root; the science core
-takes what is read here as parsed values (``core.geometry.ernie_surface``, ``core.models.cortical_prior``).
+the cortical ROI atlas (``models/ernie/source-roi.json``) are files of ``webapp/public`` whose copies are resources of
+the package (phase 4, slice 13, ``adapters.resources``). ``public_dir`` finds that directory among the resources of
+a root's code tree (the root's ``src`` when it holds the package, else this package's): no root is needed, and a
+root that is given must exist (``jobs.runtime.repository_root``, with Node's path rules), so a mistyped one is
+named, not passed over. The
+science core takes what is read here as parsed values (``core.geometry.ernie_surface``,
+``core.models.cortical_prior``).
 
 Each file is parsed once per path and kept: the callers compare and keep the returned objects.
 """
@@ -19,6 +21,7 @@ from ..core.geometry.ernie_surface import ErnieMniSurface, unpack_surface
 from ..jobs import nodepath
 from ..jobs.runtime import repository_root
 from ..schemas import jsjson
+from . import resources
 
 __all__ = ['public_dir', 'load_mapping', 'mapping_of', 'load_roi_atlas', 'surface_from_buffers', 'verified_surface']
 
@@ -27,17 +30,20 @@ _MAPPING_MEMO: dict[str, dict[str, Any]] = {}
 _ATLAS_MEMO: dict[str, dict[str, Any]] = {}
 
 
+def _root(root: Optional[str]) -> Optional[str]:
+    """``root`` normalized, when it is given and exists (``ValueError`` otherwise); ``None`` for ``None`` or ``''``."""
+    return repository_root(nodepath.resolve(root)) if root else None
+
+
 def public_dir(root: Optional[str] = None) -> str:
-    """``R/webapp/public`` of the root ``root``, or of the root in force for ``None`` or ``''``; ``ValueError``
-    when there is no such root."""
-    resolved = repository_root(nodepath.resolve(root) if root else None)
-    return nodepath.join(resolved, 'webapp/public')
+    """``webapp/public`` among the resources for the root ``root`` (``resources.base``; this package's for ``None``
+    or ``''``)."""
+    return nodepath.join(resources.base(_root(root)), 'webapp/public')
 
 
 def load_mapping(root: Optional[str] = None) -> dict[str, Any]:
-    """Loads and caches ``R/webapp/public/data/ernie-mni-mapping.json``."""
-    pub = public_dir(root)
-    path = nodepath.join(pub, 'data/ernie-mni-mapping.json')
+    """Loads and caches the resource ``webapp/public/data/ernie-mni-mapping.json``."""
+    path = resources.path(MAPPING_REL, _root(root))
     cached = _MAPPING_MEMO.get(path)
     if cached is not None:
         return cached
@@ -78,9 +84,8 @@ def mapping_of(root: Optional[str] = None) -> Mapping[str, Any]:
 
 
 def load_roi_atlas(root: Optional[str] = None) -> dict[str, Any]:
-    """Loads and caches ``R/webapp/public/models/ernie/source-roi.json``."""
-    resolved = repository_root(nodepath.resolve(root) if root else None)
-    path = nodepath.join(resolved, 'webapp/public/models/ernie/source-roi.json')
+    """Loads and caches the resource ``webapp/public/models/ernie/source-roi.json``."""
+    path = resources.path('webapp/public/models/ernie/source-roi.json', _root(root))
     cached = _ATLAS_MEMO.get(path)
     if cached is not None:
         return cached

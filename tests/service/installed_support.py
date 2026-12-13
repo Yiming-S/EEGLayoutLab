@@ -32,7 +32,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import contextlib
-import fnmatch
 import json
 import os
 from pathlib import Path
@@ -45,6 +44,7 @@ from typing import Iterable, Iterator, Optional, Sequence, Union
 
 import pytest
 
+from eeglayoutlab.adapters import resources
 from eeglayoutlab.workers import closure as worker_closure
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -161,12 +161,23 @@ def _copy_package(source: Path, target: Path, name: str) -> None:
     drop is missing here too."""
     data = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['tool']['setuptools'].get(
         'package-data', {})
+    # A pattern is a glob from its package's directory (``**`` crosses directories), as setuptools reads it.
+    packages = [source, *(path for path in source.rglob('*') if path.is_dir() and (path / '__init__.py').is_file())]
+    shipped: set[Path] = set()
+    for package, patterns in data.items():
+        if package == '*':
+            directories = packages
+        elif package.split('.')[0] == name:
+            directories = [source.joinpath(*package.split('.')[1:])]
+        else:
+            continue
+        shipped.update(path for directory in directories for pattern in patterns
+                       for path in directory.glob(pattern) if path.is_file())
     for path in sorted(source.rglob('*')):
         relative = path.relative_to(source)
         if not path.is_file() or '__pycache__' in relative.parts:
             continue
-        patterns = [*data.get('.'.join((name, *relative.parts[:-1])), ()), *data.get('*', ())]
-        if path.suffix == '.py' or any(fnmatch.fnmatch(path.name, pattern) for pattern in patterns):
+        if path.suffix == '.py' or path in shipped:
             _copy_file(path, target / relative)
 
 
@@ -226,6 +237,14 @@ def environment(**extra: str) -> dict[str, str]:
     env = {name: value for name, value in os.environ.items() if not name.startswith(('EEG_', 'PYTHON'))}
     env.update(extra)
     return env
+
+
+def root_resource(root: Path, rel: str) -> Path:
+    """Where the service reads the resource ``rel`` for the installed root R: among the resources of R's code tree,
+    ``R/src``, which ``closure --copy-to`` filled (phase 4, slice 13); never this checkout's."""
+    path = Path(resources.path(rel, str(root)))
+    assert path == Path(root) / 'src' / resources.DIRECTORY / rel, path
+    return path
 
 
 def fake_prefix(path: Path, *, version: str = VERSION, public: Union[bool, Sequence[str]] = WORKER_INPUTS,

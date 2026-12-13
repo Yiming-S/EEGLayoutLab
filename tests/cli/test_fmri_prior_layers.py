@@ -231,7 +231,9 @@ def test_what_the_caller_gave_is_checked_before_the_model_data_is_read(tmp_path)
     # With what the caller gave in order, the model data is asked for: a root that is not there, or one without it.
     peaks = [{'mni_mm': [0, 0, 0]}]
     volume = nifti.build_synthetic_fmri_nifti(peaks)
-    empty = str(tmp_path)
+    from worker_files import resources_link
+
+    empty = str(resources_link(tmp_path))  # a code tree without the files (phase 4, slice 13)
     for root, error in ((NOWHERE, ValueError), (empty, OSError)):
         for call in (lambda: workflow.scores_to_region_gains([1.0] * 7, root=root),
                      lambda: workflow.ernie_cortical_to_mni([1.0, 2.0, 3.0], root=root),

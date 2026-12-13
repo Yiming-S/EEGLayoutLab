@@ -20,7 +20,7 @@ import time
 import numpy as np
 import scipy
 
-from ..adapters import data_files
+from ..adapters import data_files, resources
 from ..adapters import code_identity
 from ..adapters.artifacts import sha256_file
 from ..core.geometry.radius_domain import MIN_ADAPTIVE_REGION_ELECTRODES, RadiusDomain
@@ -209,7 +209,8 @@ class LocalRadiusComputer:
             # tell a search that read another atlas than the one its key names (the code is in ``code_sha256``).
             provenance.update(data_prior=prior_model.describe(prior), search_seed_excludes_data_prior=True,
                               source_prior="data_prior region gains on the frozen 4096 cortical area quadrature",
-                              input_sha256={data_prior.ATLAS_PATH: sha256_file(self.root / data_prior.ATLAS_PATH)})
+                              input_sha256={data_prior.ATLAS_PATH: sha256_file(
+                                  resources.path(data_prior.ATLAS_PATH, data_files.plain(self.root)))})
         result = {"status": "no_layout" if outcome.layout is None else "completed", "request": request,
             "layout": None, "metrics": None, "geometry": None, "provenance": provenance,
             "diagnostics": {**diagnostics, "center_combinations": [list(c) for c in combinations],

@@ -98,7 +98,9 @@ class SourceRoiTests(unittest.TestCase):
         bad["generation_xyz_mm"][0, 0] += .01
         with self.assertRaises(ValueError): workflow_roi.load_atlas(ROOT, bad, sha)
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            import worker_files
+
+            root = worker_files.resources_link(Path(directory))  # its atlas is what it holds (phase 4, slice 13)
             (root / workflow_roi.ATLAS_PATH).parent.mkdir(parents=True)
             (root / workflow_roi.DEFINITION_PATH).write_bytes((ROOT / workflow_roi.DEFINITION_PATH).read_bytes())
             atlas = json.loads((ROOT / workflow_roi.ATLAS_PATH).read_text())

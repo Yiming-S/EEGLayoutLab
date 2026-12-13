@@ -58,6 +58,7 @@ import pathlib
 import threading
 from typing import Any, Optional, Union
 
+from ..adapters import resources
 from ..data import catalog
 from ..data.manifest import FileEntry, PackageError, content_sha256, loads, sha256_file
 from ..data.store import MANIFEST, Store, data_dir
@@ -377,10 +378,14 @@ class Locations:
         return self._installed(name) or self.root
 
     def base_of(self, relative: Any) -> str:
-        """The directory the file at ``relative`` is under: the root, or the installed directory of its package. A
-        value that is not a relative string is of the root, as before."""
+        """The directory the file at ``relative`` is under: the package's resources for one of them (the checkout's
+        path of a configuration or a model input, phase 4 slice 13: ``adapters.resources``), else the root, or the
+        installed directory of its package. A value that is not a relative string is of the root, as before."""
         if not isinstance(relative, str) or not relative or nodepath.is_absolute(relative):
             return self.root
+        if os.path.normpath(relative) in resources.RESOURCES:
+            base = resources.base(self.root)  # the root itself under the frozen Node rules
+            return base if base == self.root else os.path.realpath(base)
         try:
             normal = os.path.normpath(relative)
             name = BASE if normal == '.' else package_of(normal)

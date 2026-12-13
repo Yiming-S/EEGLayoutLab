@@ -5,7 +5,8 @@ statement by statement. No rescoring, rekeying or invented history.
 source file: the saved radius cache, the strict-area report, the radius optimization report the pointer
 ``results/v2/current_single_head_optimization.json`` names, or the saved coordinate evaluation. A record is named
 by kind and key and read in the records' directory (phase 4, slice 11); a file of a package must resolve
-(``realpath(3)``) under ``R/results/v2`` or ``R/webapp/public/data`` (or the package's directory); its SHA-256 is checked against the
+(``realpath(3)``) under ``R/results/v2`` (or the package's directory), or under ``webapp/public/data`` of the package's
+resources for the offline dataset (phase 4, slice 13); its SHA-256 is checked against the
 record, and a coordinate evaluation is checked again in full (key, result checksum, request identity, the
 evaluated coordinates and metrics the record shows). ``describe_search`` reads the saved search history.
 
@@ -482,7 +483,7 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
         base = data_packages.locations(nodepath.resolve(root)).base_of(relative)
         path = realpath(nodepath.resolve(base, relative))
         if (not path.startswith(nodepath.resolve(base, 'results/v2') + '/')
-                and not path.startswith(nodepath.resolve(root, 'webapp/public/data') + '/')):
+                and not path.startswith(nodepath.resolve(base, 'webapp/public/data') + '/')):
             raise BundleError(OUTSIDE)
     data = read_file(path)
     digest = hashlib.sha256(data).hexdigest()

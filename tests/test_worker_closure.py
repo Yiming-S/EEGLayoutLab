@@ -116,8 +116,10 @@ def test_every_closure_holds_its_worker_and_nothing_of_the_service():
     # and the source model through the evaluation module, so its closure was the design evaluation's. Now it is
     # forward-field code on the file primitives, with the one numeric module the solver imports and no use case.
     # Neither holds the other builder: the table builder is started as a process.
+    # (``adapters.resources``, slice 13: the head model reads its configurations among the package's resources.)
     below = {'eeglayoutlab', 'eeglayoutlab.workers', 'eeglayoutlab.adapters', 'eeglayoutlab.adapters.artifacts',
-             'eeglayoutlab.adapters.data_files', 'eeglayoutlab.adapters.paths', 'eeglayoutlab.core', 'eeglayoutlab.core.metrics',
+             'eeglayoutlab.adapters.data_files', 'eeglayoutlab.adapters.paths', 'eeglayoutlab.adapters.resources',
+             'eeglayoutlab.core', 'eeglayoutlab.core.metrics',
              'eeglayoutlab.core.metrics.metrics', 'eeglayoutlab.forward',
              *(f'eeglayoutlab.forward.{name}' for name in (
                  'bank', 'cortical_fem', 'forward_pilot', 'head_model', 'head_package', 'layout_fields',
@@ -206,8 +208,9 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
     assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 31
     assert sorted(science - union) == sorted(NO_WORKER_RUNS)
     # Slice 9: ``adapters.data_files``, in every closure that reads data; slice 10: ``adapters.runtime_identity``,
-    # in every closure that holds the forward provider.
-    assert len(science) == 91 and len(union) == 77
+    # in every closure that holds the forward provider; slice 13: ``adapters.resources``, in every closure that reads
+    # a configuration or a model input.
+    assert len(science) == 92 and len(union) == 78
     # The types of the core (slice 8) are in the closure of every worker that runs a search or an evaluation.
     holders = {worker for worker, modules in closure.recorded(SRC)['workers'].items()
                if 'eeglayoutlab.core.types' in modules}
@@ -237,9 +240,12 @@ def test_the_task_system_imports_no_module_that_a_worker_runs():
     """The installed form holds the science a worker runs twice: under the scientific root, which the keys hash,
     and in the service's own package, which no key names. The task system starts the workers and imports none of
     their modules, so a job cannot run the copy outside its key. (A package is no finding: importing
-    ``adapters.model_data`` loads ``adapters/__init__.py``, which the closures hold too.)"""
+    ``adapters.model_data`` loads ``adapters/__init__.py``, which the closures hold too. Nor is ``adapters.resources``
+    (slice 13): it computes nothing, it names where the package's resources are, and the service must read them
+    where the workers do.)"""
     union = set().union(*map(set, closure.recorded(SRC)['workers'].values()))
     run = {name for name in union if not (SRC / name.replace('.', '/') / '__init__.py').is_file()}
+    run.discard('eeglayoutlab.adapters.resources')
     assert 'eeglayoutlab.workflows.local_radius_compute' in run and 'eeglayoutlab.adapters' not in run
     found, read = [], 0
     for package in SERVICE:
@@ -274,8 +280,11 @@ def test_the_root_holds_of_the_package_what_the_closures_name(tmp_path, capsys):
     recorded = closure.recorded(SRC)['workers']
     wanted = {path for worker in recorded for module, path in closure.files(worker, SRC).items()
               if module.split('.')[0] == 'eeglayoutlab'}
+    # With the package's resources, which the workers read where their code is (slice 13).
+    from eeglayoutlab.adapters import resources
+    wanted |= {f'{resources.DIRECTORY}/{name}' for name in resources.RESOURCES}
     assert set(named) == wanted and 'eeglayoutlab/__init__.py' in named
-    assert {path.split('/')[1] for path in named} == {'__init__.py', *SCIENCE}
+    assert {path.split('/')[1] for path in named} == {'__init__.py', 'resources', *SCIENCE}
     assert closure.main(['--source', str(SRC), '--copy-to', str(tmp_path / 'src')]) == 0
     assert f'copied {len(named)} files' in capsys.readouterr().out
     copied = sorted(path.relative_to(tmp_path / 'src').as_posix() for path in (tmp_path / 'src').rglob('*') if path.is_file())

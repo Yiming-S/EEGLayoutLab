@@ -196,13 +196,19 @@ def digests(worker: str, source: Path = SOURCE) -> dict[str, str]:
 
 
 def root_files(source: Path = SOURCE, package: str = WORKERS.split('.')[0]) -> list[str]:
-    """The files of ``package`` that the recorded closures name, relative to ``source``, sorted: what a scientific
-    root holds of the service's package, since a worker imports from the root and nothing else of that package
-    belongs there (the installed form copies these; phase 4 plan, slices 3 and 6)."""
+    """The files of ``package`` that the recorded closures name, and its resources (phase 4 plan, slice 13:
+    ``adapters.resources``, which the workers read where their code is), relative to ``source``, sorted: what a
+    scientific root holds of the service's package, since a worker imports from the root and nothing else of that
+    package belongs there (the installed form copies these; slices 3 and 6)."""
+    from eeglayoutlab.adapters import resources  # the standard library only; a worker imports by absolute names
+
     source = Path(source)
     named: set[str] = set()
     for worker in recorded(source)['workers']:
         named.update(path for module, path in files(worker, source).items() if module.split('.')[0] == package)
+    if package == resources.DIRECTORY.split('/')[0]:
+        named.update(f'{resources.DIRECTORY}/{name}' for name in resources.RESOURCES
+                     if (source / resources.DIRECTORY / name).is_file())
     return sorted(named)
 
 

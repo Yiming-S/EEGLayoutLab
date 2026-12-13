@@ -80,6 +80,7 @@ assert str(prefix_real) not in repr(fp), fp
 from eeglayoutlab.jobs import launch  # noqa: E402
 import eeglayoutlab  # noqa: E402
 
+from eeglayoutlab.adapters import resources  # noqa: E402
 from eeglayoutlab.workers import closure  # noqa: E402
 
 installed = pathlib.Path(eeglayoutlab.__file__).resolve().parent
@@ -91,10 +92,13 @@ for name in closures:
     assert len(closure.digests(name, root / 'src')) == len(closures[name]), name
 assert closure.main(['--source', str(root / 'src'), '--check']) == 0, 'the manifest is not the closure of R/src'
 # Of eeglayoutlab, R holds the package's own file, the workers and the science modules that the closures name
-# (slices 6 and 7), each the installed package's file byte for byte, and nothing of the task system.
+# (slices 6 and 7) and the package's resources, which a worker reads where its code is (slice 13), each the
+# installed package's file byte for byte, and nothing of the task system.
 named = {root / 'src' / path for name in closures for module, path in closure.files(name, root / 'src').items()
          if module.split('.')[0] == 'eeglayoutlab'}
-copies = sorted(named | set((root / 'src/eeglayoutlab/workers').glob('*.py'))
+shipped = {root / 'src' / resources.DIRECTORY / name for name in resources.RESOURCES}
+assert all((installed / 'resources' / name).is_file() for name in resources.RESOURCES), 'resources not installed'
+copies = sorted(named | shipped | set((root / 'src/eeglayoutlab/workers').glob('*.py'))
                 | {root / 'src/eeglayoutlab/workers/closures.json'})
 assert len(copies) > 30 and root / 'src/eeglayoutlab/__init__.py' in copies, copies
 for copy in copies:
@@ -103,7 +107,8 @@ for copy in copies:
 held = {path for path in (root / 'src/eeglayoutlab').rglob('*') if path.is_file() and '__pycache__' not in path.parts}
 assert held == set(copies), f'more than the workers and their closures in R: {sorted(held - set(copies))}'
 assert sorted(p.name for p in (root / 'src/eeglayoutlab').iterdir() if p.name != '__pycache__') == [
-    '__init__.py', 'adapters', 'core', 'forward', 'workers', 'workflows'], 'more than the workers and the science in R'
+    '__init__.py', 'adapters', 'core', 'forward', 'resources', 'workers', 'workflows'], \
+    'more than the workers, the science and the resources in R'
 script = launch.worker('eeg_data')
 probe = (
     'import sys, pathlib, eeglayoutlab, eeglayoutlab.workers.eeg_data as worker, eeglayoutlab.adapters.paths as p; '

@@ -98,7 +98,10 @@ def code_tree(root: Path, linked: Optional[Path] = None) -> None:
 def forward_inputs(root: Path) -> dict:
     """The bank pointer, the surface-admission pointer and their files; returns a radius provenance that
     ``InputIntegrity.verify`` accepts. Under the service's own rules the files are those of the root's base package
-    (``key_parity_support.data_dir`` and ``list_base``: in ``data/external``, and on the package's list)."""
+    (``key_parity_support.data_dir`` and ``list_base``: in ``data/external``, and on the package's list). The root
+    is its own code tree's resources (``worker_files.resources_link``), so a configuration or an offline dataset it
+    does not hold is not there (phase 4, slice 13)."""
+    worker_files.resources_link(root)
     D = data_dir()
     pointer = {'path': 'results/v2/bank/runs/r/batches/b/bank.npz', 'candidates': f'{D}/candidates.npz',
                'report': f'{D}/report.json', 'sha256': sha('bank')}
@@ -147,6 +150,9 @@ def cache_path(key: str) -> str:
 
 def write_cache(root: Path, key: str, request: dict, result: Any, finished_at: Optional[str] = None, *,
                 result_sha256: Optional[str] = None) -> Path:
+    """A radius record of ``root``, which holds the configurations and the offline dataset it is given and no
+    others (``worker_files.resources_link``; phase 4, slice 13)."""
+    worker_files.resources_link(root)
     cache: dict[str, Any] = {'key': key, 'request': request, 'result': result,
                              'result_sha256': result_sha256 or jsjson.sha256_hex(result)}
     if finished_at is not None:

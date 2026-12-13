@@ -271,7 +271,7 @@ def test_the_direction_of_the_imports():
         'workflows': {'workflows', 'forward', 'adapters', 'core', 'compat', 'schemas'},
     }
     looks_the_other_way = {
-        # The rule of the scientific root, and Node's path rules for it.
+        # A given root must exist (Node's path rules for it); the files are the package's resources (slice 13).
         'adapters/model_data.py': {'eeglayoutlab.jobs.nodepath', 'eeglayoutlab.jobs.runtime'},
     }
     reads_metadata = {'forward/reception_forward_provider.py'}
@@ -623,8 +623,11 @@ def test_the_surface_is_built_from_bytes_and_a_mapping_and_reads_no_file():
 
 
 def test_the_adapter_finds_reads_and_checks_the_files_of_a_root(tmp_path, monkeypatch):
+    from worker_files import resources_link
+
     root = str(ROOT)
-    assert model_data.public_dir(root) == str(ROOT / 'webapp/public')
+    # The files are the package's resources, in the checkout's code tree (phase 4, slice 13).
+    assert model_data.public_dir(root) == str(ROOT / 'src/eeglayoutlab/resources/webapp/public')
     mapping = model_data.load_mapping(root)
     assert model_data.load_mapping(root) is mapping  # parsed once
     assert model_data.load_mapping(root + '/') is mapping and model_data.load_mapping(root + '/webapp/..') is mapping
@@ -641,7 +644,9 @@ def test_the_adapter_finds_reads_and_checks_the_files_of_a_root(tmp_path, monkey
     for changed in ((scalp[:-1] + bytes([scalp[-1] ^ 1]), buffer), (scalp, buffer[:-1] + bytes([buffer[-1] ^ 1]))):
         with pytest.raises(ValueError, match='校验失败'):
             model_data.verified_surface(*changed, root=root)
-    # No such root, and a root without the files.
+    # No such root; a root without code reads the package's files; a code tree without the files.
+    assert model_data.public_dir(str(tmp_path)) == model_data.public_dir()
+    resources_link(tmp_path)
     for call in (model_data.public_dir, model_data.load_mapping, model_data.load_roi_atlas,
                  lambda where: model_data.verified_surface(root=where)):
         with pytest.raises(ValueError, match='repository root does not exist'):

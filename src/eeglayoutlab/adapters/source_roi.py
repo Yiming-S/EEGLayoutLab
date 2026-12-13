@@ -11,15 +11,18 @@ from pathlib import Path
 import numpy as np
 
 from ..core.simulation.source_roi import DEFINITION_ID, REGIONS
+from . import data_files, resources
 
 ATLAS_PATH = "webapp/public/models/ernie/source-roi.json"
 DEFINITION_PATH = "webapp/public/models/ernie/source-roi-definition.json"
 
 
 def load_atlas(root: Path, inputs: dict, source_sha: str) -> dict:
-    raw = (root / ATLAS_PATH).read_bytes()
+    """The atlas and its definition, resources of the package in the code tree of ``root`` (phase 4, slice 13)."""
+    plain = data_files.plain(root)
+    raw = Path(resources.path(ATLAS_PATH, plain)).read_bytes()
     atlas = json.loads(raw)
-    definition_raw = (root / DEFINITION_PATH).read_bytes()
+    definition_raw = Path(resources.path(DEFINITION_PATH, plain)).read_bytes()
     definition = json.loads(definition_raw)
     if (atlas.get("schema") != "source-roi-atlas/1" or atlas.get("definition_id") != DEFINITION_ID
             or definition.get("id") != DEFINITION_ID or atlas.get("definition") != definition

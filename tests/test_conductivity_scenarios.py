@@ -37,6 +37,9 @@ def test_scenarios_scale_only_their_declared_skull_tags():
 
 @pytest.fixture
 def repository(tmp_path, monkeypatch):
+    import worker_files
+
+    worker_files.resources_link(tmp_path)  # its configurations are what it holds (phase 4, slice 13)
     (tmp_path / "configs").mkdir()
     for name in ("conductivity_scenarios.json", "ernie_fem_point_pilot.json"):
         shutil.copy(ROOT / "configs" / name, tmp_path / "configs" / name)

@@ -273,7 +273,9 @@ def open_recording(path):
 
 
 def cap_lookup(root):
-    mapping = json.loads((Path(root) / MAPPING_PATH).read_text())
+    from .. import data_files, resources  # the mapping is a resource of the package (phase 4, slice 13)
+
+    mapping = json.loads(Path(resources.path(MAPPING_PATH, data_files.plain(root))).read_text())
     labels = mapping['labels']
     positions = {str(label).lower(): (str(label), [float(x), float(y), float(z)]) for label, x, y, z in labels['positions_mm']}
     return positions, {k.upper(): v for k, v in labels['aliases'].items()}, mapping['mapping_id']

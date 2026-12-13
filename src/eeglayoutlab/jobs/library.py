@@ -704,7 +704,9 @@ class Library:
         for dataset in ('offline_radius', 'historical_area', 'strict_area'):
             try:
                 if dataset == 'offline_radius':
-                    self._offline(dataset, nodepath.join(self.root, OFFLINE_RADIUS), radius_records)
+                    # A resource of the package (phase 4, slice 13); its rows still name it by the checkout's path.
+                    from . import data_packages
+                    self._offline(dataset, data_packages.path(self.root, OFFLINE_RADIUS), radius_records)
                 else:
                     pointer_path = HISTORICAL_AREA_POINTER if dataset == 'historical_area' else STRICT_AREA_POINTER
                     # The pointer and the report it names are files of the base package: under the root, or in

@@ -860,6 +860,21 @@ class NodeRecordLayout:
         return {'file': f'results/v2/local_app_jobs/{key}/cache.json'}
 
 
+class NodeResourceLayout:
+    """Where the Node host read the configurations and the model inputs: at the checkout's path under the root
+    (``adapters.resources.PackageLayout`` is the service's own rule: the package's resources)."""
+
+    def base(self, root: Any = None) -> str:
+        from eeglayoutlab.jobs.runtime import repository_root
+
+        return repository_root(root if root else None)
+
+    def path(self, name: str, root: Any = None) -> str:
+        import os
+
+        return os.path.join(self.base(root), name)
+
+
 class NodeRuntimeRules(identity_module.RuntimeRules):
     """How the Node host's identities hold the runtime: the interpreter string as ``python``, the rows of a managed
     or installed interpreter among ``digests``, the fingerprint as ``runtime`` (none on macOS), and for version 2
@@ -917,10 +932,12 @@ def frozen_node_rules():
     module that binds a departing name gets Node's (``runtime_identity`` in ``jobs.identity``, ``jobs.radius`` and
     ``cli.run``; ``code_identity`` and ``radius_identity`` in ``jobs.radius`` and ``cli.run``;
     ``jobs.identity.CODE_RULES``, which becomes ``NodeCodeRules``: the host's files among the rows and no ``code``
-    member; ``jobs.editor.parent_layout_digest``; the workers' files, which ``jobs.launch`` then starts as the
+    member; ``jobs.records.LAYOUT`` and ``adapters.resources.LAYOUT``, the host's places of records and of the
+    configurations and model inputs; ``jobs.editor.parent_layout_digest``; the workers' files, which ``jobs.launch`` then starts as the
     scripts they name, and a bundle's entry points). These are read when an
     identity is formed or a worker is started, so a context, library record or key computed inside is Node's and a
     worker started inside is ``R/scripts/<name>.py``; values computed before are not changed."""
+    from eeglayoutlab.adapters import resources
     from eeglayoutlab.cli import run as cli_run
     from eeglayoutlab.jobs import bundle, design, editor, identity, radius, reception, records, runtime_digest
 
@@ -935,6 +952,7 @@ def frozen_node_rules():
                (identity, 'DATA_RULES', NodeDataRules()),
                (identity, 'RUNTIME_RULES', NodeRuntimeRules()),
                (records, 'LAYOUT', NodeRecordLayout()),
+               (resources, 'LAYOUT', NodeResourceLayout()),
                (editor, 'parent_layout_digest', jsjson.sha256_hex),
                # Workers as the Node host's scripts.
                (design, 'WORKER_SCRIPT', NODE_WORKERS['design_evaluation']),

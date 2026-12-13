@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..adapters import data_files
+from ..adapters import data_files, resources
 from ..adapters.formats.eeg_recording import check_summary
 from ..core.models.data_prior import (GAIN_BOUNDS, LENGTH_GRID_MM, REGIONS, Model, _quantiles, _restrict, _round,
                                       canonical, prior_id)
@@ -31,7 +31,7 @@ CHANNEL_PRESENCE = .9
 
 def atlas_groups(root, data):
     """Region index (REGIONS order) of every dictionary and generation source of the frozen bank."""
-    atlas = json.loads((data_files.plain(root) / ATLAS_PATH).read_text())
+    atlas = json.loads(Path(resources.path(ATLAS_PATH, data_files.plain(root))).read_text())
     dictionary = np.asarray(atlas.get('dictionary_roi_indices'))
     generation = atlas.get('generation_sources', [])
     if atlas.get('definition_id') != ATLAS_ID or dictionary.shape != (len(data['source_xyz_mm']),) \

@@ -647,7 +647,7 @@ def requirement_root(path: Path) -> Path:
     (path / 'configs').mkdir()
     (path / 'configs/ernie_fem_point_pilot.json').write_text(
         json.dumps({'mesh_sha256': hashlib.sha256(b'ernie mesh').hexdigest()}))
-    return path
+    return worker_files.resources_link(path)  # its configuration is what it holds (phase 4, slice 13)
 
 
 def probes(**replace: Any) -> ph.Probes:

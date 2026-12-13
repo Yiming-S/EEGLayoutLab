@@ -557,7 +557,8 @@ class Requirements:
         if not os.path.isfile(mesh) or not os.path.isfile(os.path.join(folder, 'toMNI', 'Conform2MNI_nonl.nii.gz')):
             return R4
         try:
-            config = jsjson.parse(nodefs.decode(nodefs.read_file(os.path.join(self.root, ERNIE_CONFIG))))
+            from . import data_packages  # the configuration is a resource of the package (phase 4, slice 13)
+            config = jsjson.parse(nodefs.decode(nodefs.read_file(data_packages.path(self.root, ERNIE_CONFIG))))
             expected = config.get('mesh_sha256') if isinstance(config, dict) else None
             if not isinstance(expected, str) or self._mesh_digest(mesh) != expected:
                 return R4B

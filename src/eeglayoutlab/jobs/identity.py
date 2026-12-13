@@ -120,11 +120,14 @@ def code_digests(root: str, *workers: str, inputs: Any = None) -> dict[str, str]
 
 
 def _raw_digests(root: str, paths: Any) -> dict[str, str]:
+    """Raw digests, links followed, of the files at ``paths`` where the service reads them (a resource in the
+    package's resources, phase 4 slice 13; ``data_packages.path``)."""
     import hashlib
 
+    from . import data_packages  # here: data_packages imports this module
     from .records import read_file  # here: the records module is imported after this one
 
-    return {path: hashlib.sha256(read_file(nodepath.join(root, path))).hexdigest() for path in paths}
+    return {path: hashlib.sha256(read_file(data_packages.path(root, path))).hexdigest() for path in paths}
 
 
 class RadiusInputs(dict):

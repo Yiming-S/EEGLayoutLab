@@ -38,7 +38,7 @@ import numpy as np
 import scipy
 from threadpoolctl import threadpool_info, threadpool_limits
 
-from ..adapters import data_files, runtime_identity
+from ..adapters import data_files, resources, runtime_identity
 from ..adapters.paths import PROJECT_ROOT as ROOT
 from . import shared_native_forward
 from ..adapters import code_identity
@@ -355,7 +355,10 @@ def _current_head_identity(root, bundle):
     names = {"fem_config", "mesh", "scalp_mapping", "scalp_vertices", "scalp_triangles"}
     if set(expected) != names:
         raise ValueError("Frozen head identity must include config, mesh, mapping and both scalp surfaces")
-    config_path = _existing(root, "configs/ernie_fem_point_pilot.json")
+    config_name = "configs/ernie_fem_point_pilot.json"  # a resource of the package (phase 4, slice 13)
+    config_path = Path(resources.path(config_name, data_files.plain(root))).resolve()
+    if not config_path.is_file():
+        raise ValueError("Artifact must be an existing file inside the repository")
     if sha256_file(config_path) != expected["fem_config"]:
         raise ValueError("Current head configuration differs from the frozen head")
     config = json.loads(config_path.read_text())
@@ -368,7 +371,8 @@ def _current_head_identity(root, bundle):
     actual = {name: sha256_file(path) for name, path in paths.items()}
     if actual != expected or actual["mesh"] != config.get("mesh_sha256") or actual["scalp_mapping"] != config.get("external_node_mapping_sha256"):
         raise ValueError("Current head files differ from frozen mesh/mapping/surface hashes")
-    return {"hashes": actual, "paths": {name: str(data_files.relative(root, path)) for name, path in paths.items()}}
+    return {"hashes": actual, "paths": {name: config_name if name == "fem_config" else str(data_files.relative(root, path))
+                                        for name, path in paths.items()}}
 
 
 def _current_admission_identity(root, bundle):

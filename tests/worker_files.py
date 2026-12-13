@@ -10,6 +10,11 @@ the recorded comparisons have it.
 Read a worker's name when it is used (``design.WORKER_SCRIPT``, not a name imported from the module): the rules a
 test runs under decide it.
 
+A root whose ``src`` holds the workers is its own code tree, where the package's resources are read (slice 13,
+``adapters.resources``): ``plant`` and ``code_tree`` make that tree's ``eeglayoutlab/resources`` a link to the root
+itself (``resources_link``), so the configurations and model inputs a test plants at the checkout's paths are the
+root's resources, as the Node host read them there.
+
 The code a key hashes is the workers' import closures, which a root records in ``closures.json`` beside its workers
 (phase 4 plan, slice 5). ``code_tree`` gives a test root this checkout's manifest and a stand-in file for every
 module it names; under ``frozen_node_rules`` a root holds the files of the Node host's lists instead, and no
@@ -21,10 +26,11 @@ from pathlib import Path
 import shutil
 from typing import Union
 
+from eeglayoutlab.adapters import resources
 from eeglayoutlab.jobs import launch
 from eeglayoutlab.workers import closure
 
-__all__ = ['plant', 'packages', 'command', 'code_tree', 'closure_paths']
+__all__ = ['plant', 'packages', 'resources_link', 'command', 'code_tree', 'closure_paths']
 
 
 def plant(root: Union[str, Path], script: str, text: Union[str, bytes]) -> Path:
@@ -41,8 +47,12 @@ def plant(root: Union[str, Path], script: str, text: Union[str, bytes]) -> Path:
 
 def packages(root: Union[str, Path], script: str) -> None:
     """For a worker module (a file under ``launch.WORKERS``), the ``__init__.py`` of ``eeglayoutlab`` and of
-    ``eeglayoutlab.workers`` under ``root/src``, empty, where there is none. Nothing for any other file: a root's
-    ``src/compact_eeg`` holds exactly the files a test gives it, since its listing enters Node's code identity."""
+    ``eeglayoutlab.workers`` under ``root/src``, empty, where there is none; for a resource written at the checkout's
+    path under the service's rules, ``resources_link``. Nothing for any other file: a root's ``src/compact_eeg`` holds
+    exactly the files a test gives it, since its listing enters Node's code identity."""
+    if script in resources.RESOURCES and isinstance(resources.LAYOUT, resources.PackageLayout):
+        resources_link(root)
+        return
     if not script.startswith(launch.WORKERS):
         return
     package = (Path(root) / script).parent
@@ -51,6 +61,23 @@ def packages(root: Union[str, Path], script: str) -> None:
         if not marker.exists():
             marker.write_text('', encoding='utf-8')
         package = package.parent
+    resources_link(root)
+
+
+def resources_link(root: Union[str, Path]) -> Path:
+    """Makes ``root`` its own code tree's resources: ``root/src/eeglayoutlab/resources`` a link to ``root``
+    (``../..``) and an empty ``src/eeglayoutlab/__init__.py``, each where there is nothing yet, so the files the test
+    plants at the checkout's paths are what the service and a worker read. Returns ``root``."""
+    if not isinstance(resources.LAYOUT, resources.PackageLayout):  # the Node host read them under the root
+        return Path(root)
+    package = Path(root) / launch.SOURCE / 'eeglayoutlab'
+    package.mkdir(parents=True, exist_ok=True)
+    if not (package / '__init__.py').exists():
+        (package / '__init__.py').write_text('', encoding='utf-8')
+    link = package / 'resources'
+    if not link.exists() and not link.is_symlink():
+        link.symlink_to('../..', target_is_directory=True)
+    return Path(root)
 
 
 def command(root: Union[str, Path], script: str, *arguments: str) -> list[str]:
@@ -89,4 +116,5 @@ def code_tree(root: Union[str, Path]) -> dict[str, str]:
         if not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(f'# {module}\n', encoding='utf-8')
+    resources_link(root)
     return paths

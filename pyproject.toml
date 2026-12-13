@@ -47,7 +47,9 @@ package-dir = {"" = "src"}
 [tool.setuptools.packages.find]
 where = ["src"]
 
-# The manifest of the workers' import closures (phase 4 plan, slice 5): the one file of the packages that is not
-# Python, so setuptools carries it only when it is named here.
+# The files of the packages that are not Python, which setuptools carries only when they are named here: the manifest
+# of the workers' import closures (phase 4 plan, slice 5) and the resources, the copies of the checkout's
+# configurations and model inputs that the workers and the service read (slice 13, `eeglayoutlab.adapters.resources`).
 [tool.setuptools.package-data]
+"eeglayoutlab" = ["resources/**/*"]
 "eeglayoutlab.workers" = ["closures.json"]

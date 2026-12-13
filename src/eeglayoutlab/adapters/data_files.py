@@ -222,7 +222,8 @@ def resolved(root: Root) -> Any:
 
 
 def plain(root: Root) -> Path:
-    """The root itself, resolved: where a worker writes, and where the code tree and the configurations are."""
+    """The root itself, resolved: where a worker writes and whose code tree holds the configurations (phase 4,
+    slice 13: ``adapters.resources``)."""
     return root.root if isinstance(root, DataFiles) else Path(root).resolve()
 
 

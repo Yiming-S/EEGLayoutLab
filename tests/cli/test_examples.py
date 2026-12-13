@@ -12,7 +12,7 @@ from schema_parity_support import require
 require('pydantic')
 
 from eeglayoutlab.schemas import jsjson  # noqa: E402
-from service.installed_support import MAIN, environment, fake_prefix  # noqa: E402
+from service.installed_support import MAIN, environment, fake_prefix, root_resource  # noqa: E402
 from service.key_parity_support import radius_root  # noqa: E402
 
 from .cli_support import ROOT, run_python_cli_inproc  # noqa: E402
@@ -132,7 +132,8 @@ def test_examples_run_in_installed_form_uses_cwd_default_and_refuses_root_or_upd
     synth = _examples_root(tmp_path / 'synth', with_heads=False)
     for rel in ('results', 'configs/ernie_fem_point_pilot.json', 'configs/single_head_optimization.json',
                 'data/external', 'data/manifest.json'):
-        src, dst = synth / rel, prefix.root / rel
+        src = synth / rel
+        dst = root_resource(prefix.root, rel) if rel.startswith('configs/') else prefix.root / rel
         if src.is_dir():
             shutil.copytree(src, dst, dirs_exist_ok=True)
         elif src.is_file():

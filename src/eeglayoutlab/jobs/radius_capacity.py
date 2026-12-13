@@ -127,8 +127,9 @@ def _well_formed(table: Any) -> bool:
 def read_table(root: str) -> Optional[dict]:
     """The capacity table of ``root`` when it is in its format and names the digests of the root's bank and
     surface-admission pointers, else ``None``."""
+    from . import data_packages  # the table is a resource of the package; the pointers are files of the base package
     try:
-        with open(os.path.join(root, TABLE), encoding='utf-8') as handle:
+        with open(data_packages.path(root, TABLE), encoding='utf-8') as handle:
             table = jsjson.parse(handle.read())
     except (OSError, ValueError):
         return None
@@ -136,7 +137,6 @@ def read_table(root: str) -> Optional[dict]:
         return None
     table = _integers(table)
     bank = table['bank']
-    from . import data_packages  # the pointers are files of the base package
     if (bank.get('pointer_sha256') != _sha256(data_packages.path(root, BANK_POINTER))
             or bank.get('admission_pointer_sha256') != _sha256(data_packages.path(root, ADMISSION_POINTER))):
         return None

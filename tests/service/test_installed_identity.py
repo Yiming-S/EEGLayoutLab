@@ -25,6 +25,7 @@ import sys
 
 import pytest
 
+from eeglayoutlab.adapters import resources
 from eeglayoutlab.jobs import nodefs, nodepath
 from eeglayoutlab.jobs.fingerprint import runtime_identity
 from eeglayoutlab.jobs.identity import IdentityError, _environment_rows, design_context
@@ -34,7 +35,7 @@ from eeglayoutlab.schemas import jsjson
 
 from .installed_support import (
     CLOSURE_RECORDS, DIST_INFO, EGG_INFO, OTHER_RECORDS, PYTHON_VERSION, SITE, VERSION,
-    environment, fake_prefix, record_name,
+    environment, fake_prefix, record_name, root_resource,
 )
 from .key_parity_support import design_root, digest
 
@@ -51,7 +52,8 @@ REQUEST = {'action': 'evaluate', 'design': DESIGN, 'radius_mm': 6, 'seed': 42}
 
 def _seed_scientific_pointers(target_root: Path, scratch: Path) -> None:
     """Copies synthetic forward/bank/table pointers from ``design_root`` into an installed root R without touching
-    the real ``src/compact_eeg`` and ``scripts`` files copied by ``fake_prefix``."""
+    the real ``src/compact_eeg`` and ``scripts`` files copied by ``fake_prefix``; a configuration goes where R's
+    resources are (``root_resource``)."""
     synthetic = Path(design_root(scratch / 'synthetic', table=True))
     for rel in (
         'results/v2/current_multiregion_bank.json',
@@ -64,7 +66,7 @@ def _seed_scientific_pointers(target_root: Path, scratch: Path) -> None:
         'configs/ernie_fem_point_pilot.json',
     ):
         src = synthetic / rel
-        dst = target_root / rel
+        dst = root_resource(target_root, rel) if rel in resources.RESOURCES else target_root / rel
         if src.is_dir():
             if dst.exists():
                 shutil.rmtree(dst)
@@ -222,7 +224,7 @@ def test_installed_keys_follow_the_runtime_member_and_nothing_of_the_prefix(tmp_
         assert str(tmp_path) not in jsjson.stringify([design.identity, search[0]])
         return design.key, search[1]
 
-    (Path(cfg.repository_root) / 'configs/single_head_optimization.json').write_text('{}', encoding='utf-8')
+    root_resource(Path(cfg.repository_root), 'configs/single_head_optimization.json').write_text('{}', encoding='utf-8')
     base = keys()
     assert (cfg.native_python, cfg.repository_root, True) in asked and (cfg.python, cfg.repository_root, False) in asked
     # A record of the prefix that the member does not name: no key changes.
