@@ -227,8 +227,7 @@ def test_a_removed_record_leaves_the_index(indexed):
 
     def remove(name: str, kind: str) -> str:
         key = keys[kind][name]
-        directory = 'local_app_jobs' if kind == 'radius' else 'design_evaluation_jobs'
-        shutil.rmtree(root / f'results/v2/{directory}/{key}')
+        shutil.rmtree(RecordStore(str(root)).path('radius' if kind == 'radius' else 'design', key))
         return key
 
     # Within the process ...

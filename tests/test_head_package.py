@@ -787,7 +787,9 @@ def test_charm_runs_without_what_a_module_start_added_to_the_environment(builder
     # What the service's start adds is what is taken off (the bytecode flag stays: the service set it before too).
     started = launch.environment(str(ROOT), launch.worker("build_head_package"), {"PATH": "/bin"})
     assert started["PYTHONSAFEPATH"] == "1" and started["PYTHONPATH"] == source
-    assert builder.tool_environment(started) == {"PATH": "/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+    # The variables of the data directory stay: charm reads none of them.
+    assert builder.tool_environment(started) == {"PATH": "/bin", "PYTHONDONTWRITEBYTECODE": "1",
+                                                 **launch.data_directories(str(ROOT))}
     monkeypatch.setenv("PYTHONSAFEPATH", "1")
     monkeypatch.setenv("PYTHONPATH", source)
     own = builder.tool_environment()

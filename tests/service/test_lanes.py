@@ -13,6 +13,7 @@ from typing import Any, Callable, Optional
 import uuid
 
 from eeglayoutlab.jobs.queue import INTERRUPTED_MESSAGE, WorkspaceQueue
+from eeglayoutlab.jobs.records import RecordStore
 from eeglayoutlab.jobs.slot import (
     CONCURRENT_MEMORY_BYTES, EVALUATE_LOCK_NAME, KIND_LANES, LOCK_NAME, ExecutionSlot, InstallationLock,
     execution_lock_path, lane_slots,
@@ -56,8 +57,9 @@ def test_lane_slots_are_partners_each_with_its_installation_lock(tmp_path):
     slots = lane_slots(str(tmp_path), Memory(PLENTY))
     search, evaluate = slots['search'], slots['evaluate']
     assert list(slots) == ['search', 'evaluate'] and (search.partner, evaluate.partner) == (evaluate, search)
-    assert search.lock.path == execution_lock_path(str(tmp_path)) == str(tmp_path / 'results/v2' / LOCK_NAME)
-    assert evaluate.lock.path == str(tmp_path / 'results/v2' / EVALUATE_LOCK_NAME)
+    records = RecordStore(str(tmp_path)).root  # the locks are in the records' directory
+    assert search.lock.path == execution_lock_path(str(tmp_path)) == f'{records}/{LOCK_NAME}'
+    assert evaluate.lock.path == f'{records}/{EVALUATE_LOCK_NAME}'
     first = search.acquire('search')
     second = evaluate.acquire('evaluate')
     assert first is not None and second is not None and not (search.squeezed or evaluate.squeezed)

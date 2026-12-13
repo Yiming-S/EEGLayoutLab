@@ -20,6 +20,8 @@ import time
 
 import pytest
 
+from eeglayoutlab.jobs.records import RecordStore
+
 from eeglayoutlab.cli.main import choose_workspace
 from eeglayoutlab.schemas import jsjson
 from eeglayoutlab.server import workspace as workspace_module
@@ -937,7 +939,9 @@ def test_ctrl_c_twice_still_stops_the_running_worker_and_writes_its_records(tmp_
     root = tmp_path / 'root'
     compute_root(root)
     workspace = tmp_path / 'workspace'
-    env = {**environment(), 'EEG_COMPUTE_PYTHON': sys.executable}
+    # The service in its own process keeps its records in its data directory: the one this process gives its root.
+    env = {**environment(), 'EEG_COMPUTE_PYTHON': sys.executable,
+           'EEGLAYOUTLAB_DATA_DIR': os.path.dirname(RecordStore(str(root)).root)}
     process = subprocess.Popen(command(str(workspace), '--root', str(root), '--no-browser'), cwd=tmp_path, env=env,
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     queue = workspace / STATE / 'queue.json'

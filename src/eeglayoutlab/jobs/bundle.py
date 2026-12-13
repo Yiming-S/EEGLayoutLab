@@ -406,7 +406,7 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
     with Node's messages, Node's system errors (``records.node_message`` writes them) for a missing or unreadable
     source, and the errors of the design result checks; never writes.
     """
-    from .records import LAYOUT, RecordStore
+    from .records import LAYOUT, RecordError, RecordStore
 
     provenance = _get(record, 'provenance')
     relative = _opt(provenance, 'file')
@@ -415,6 +415,7 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
     design = _same(dataset, 'design_evaluation')
     # A source that is a record (phase 4, slice 11): named by kind and key, read in the records' directory.
     record_file: Any = None
+    record_kind: Optional[str] = None  # and then the source is named as a reference to a record is
     if design:
         link = _opt(_get(record, 'provenance'), 'design_result')
         expected = _opt(link, 'sha256')
@@ -430,6 +431,7 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
             raise BundleError(COORDINATE_SOURCE)
         if not LAYOUT.in_root:
             record_file = RecordStore(root).path('design', _get(record, 'id'), 'cache.json')
+            record_kind = LAYOUT.directories['design']
     elif _same(dataset, 'cache') and not LAYOUT.in_root:
         link = _opt(provenance, 'record')
         if (not _same(_opt(link, 'kind'), LAYOUT.directories['radius']) or not _same(_opt(link, 'key'), _get(record, 'id'))
@@ -437,6 +439,7 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
             raise BundleError(NO_SOURCE)
         relative = f"{LAYOUT.directories['radius']}/{_get(record, 'id')}/cache.json"
         record_file = RecordStore(root).path('radius', _get(record, 'id'), 'cache.json')
+        record_kind = LAYOUT.directories['radius']
     if _same(dataset, 'offline_radius'):
         from . import data_packages  # the pointer is a file of the base package
         pointer = jsjson.parse(nodefs.decode(read_file(data_packages.path(nodepath.resolve(root), RADIUS_POINTER))))
@@ -450,7 +453,10 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
     # package, which is under the root or in the package's installed directory (phase 4, slice 9).
     from . import data_packages
     if record_file is not None:
-        path = RecordStore(root).contained(record_file)
+        try:
+            path = RecordStore(root).contained(record_file)
+        except RecordError:  # a link out of the records' directory
+            raise BundleError(OUTSIDE) from None
     else:
         base = data_packages.locations(nodepath.resolve(root)).base_of(relative)
         path = realpath(nodepath.resolve(base, relative))
@@ -483,7 +489,8 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
         'schema': BUNDLE_SCHEMA,
         'record_id': _get(record, 'id'),
         'record': record,
-        'source': {'path': relative, 'sha256': digest},
+        'source': ({'path': relative, 'sha256': digest} if record_kind is None
+                   else {'kind': record_kind, 'key': _get(record, 'id'), 'sha256': digest}),
         'search': search,
         'snapshots': snapshots,
         'coordinate_note': note,

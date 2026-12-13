@@ -387,6 +387,13 @@ class RecordStore:
         self.layout = LAYOUT
         self.root = nodepath.resolve(self.layout.base(self.scientific_root))
 
+    def _writable_root(self) -> str:
+        """The real root before a write. The host's trees were part of its checkout and had to be there; the data
+        directory's ``results`` is made on the first write, as the data directory itself is."""
+        if not self.layout.in_root:
+            os.makedirs(self.root, exist_ok=True)
+        return realpath(self.root)
+
     def directory(self, kind: str) -> str:
         path = self.layout.directories.get(kind)
         if not path:
@@ -429,7 +436,7 @@ class RecordStore:
     # --- Writes ---------------------------------------------------------------------------------------------------
 
     def _parent_inside(self, path: str) -> None:
-        root = realpath(self.root)
+        root = self._writable_root()
         parent = realpath(nodepath.dirname(path))
         if not parent.startswith(root + '/'):
             raise RecordError('Record path leaves the repository.')
@@ -446,7 +453,7 @@ class RecordStore:
         if not (isinstance(id, str) and BATCH.fullmatch(id)):
             raise RecordError('Invalid batch identifier.')
         path = self.path(kind, key, id)
-        root = realpath(self.root)
+        root = self._writable_root()
         cursor = self.root
         for part in nodepath.relative(self.root, path).split('/'):
             cursor = nodepath.join(cursor, part)

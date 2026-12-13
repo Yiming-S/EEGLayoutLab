@@ -75,12 +75,19 @@ def environment(root: str, script: str, env: Mapping[str, str]) -> dict[str, str
         out[data_packages.WORKER_ENVIRONMENT] = data_packages.worker_environment(packages)
     else:
         out.pop(data_packages.WORKER_ENVIRONMENT, None)
-    # Where the records are (phase 4, slice 11): a worker that reads one (signal simulation, a saved coordinate
-    # evaluation) finds it by kind and key there. Under the Node host's layout the records are under the root, and
-    # a worker is told nothing.
-    from .records import LAYOUT, RecordStore
-    if LAYOUT.in_root:
-        out.pop(data_packages.RESULTS_ENVIRONMENT, None)
-    else:
-        out[data_packages.RESULTS_ENVIRONMENT] = RecordStore(root).root
+    for name in (data_packages.RESULTS_ENVIRONMENT, data_packages.CACHE_ENVIRONMENT):
+        out.pop(name, None)
+    out.update(data_directories(root))
     return out
+
+
+def data_directories(root: str) -> dict[str, str]:
+    """The variables that tell a worker of root ``root`` where the records are (phase 4, slice 11): a worker that
+    reads one (signal simulation, a saved coordinate evaluation) finds it by kind and key there. None under the Node
+    host's layout, which kept the records under the root."""
+    from . import data_packages
+    from .records import LAYOUT, RecordStore
+
+    if LAYOUT.in_root:
+        return {}
+    return {data_packages.RESULTS_ENVIRONMENT: RecordStore(root).root}

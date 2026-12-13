@@ -1113,7 +1113,7 @@ def test_run_path_writes_the_bytes_and_reports_the_states_of_node(node_run, id, 
     mine, node = _tree(Path(case['root'])), _tree(Path(case['root']).with_name('root.node'))
     if id == 'publish-once':
         changed = [name for name in mine if mine[name] != node.get(name)]
-        assert len(changed) == 1 and changed[0].startswith(SOURCE_JOBS + '/') and changed[0].endswith('/cache.json')
+        assert len(changed) == 1 and changed[0].startswith(str(SOURCE_JOBS) + '/') and changed[0].endswith('/cache.json')
         kept, replaced = jsjson.parse(mine.pop(changed[0])), jsjson.parse(node.pop(changed[0]))
         assert kept['finished_at'] == '2026-01-01T00:00:00.000Z' != replaced['finished_at']
         assert {**kept, 'finished_at': None} == {**replaced, 'finished_at': None}

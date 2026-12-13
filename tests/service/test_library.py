@@ -128,7 +128,7 @@ def test_historical_algorithm_data_stays_readable_but_cannot_resume(tmp_path):
     radius.get_identity = lambda: {'changed': True}
     record = library.get(key)
     assert record['compatible'] is False and record['request'] == REQUEST
-    assert record['provenance']['file'] == f'{RADIUS_JOBS}/{key}/cache.json'
+    assert record['provenance']['record'] == {'kind': 'radius-search', 'key': key}
     assert radius.identity_for(REQUEST)[1] != key  # so a lookup misses
 
 
@@ -368,7 +368,7 @@ def test_workspace_annotations_come_first_and_ignore_the_owner(tmp_path):
 def test_a_linked_annotation_directory_is_unavailable(tmp_path):
     root, target = tmp_path / 'root', tmp_path / 'elsewhere'
     target.mkdir()
-    (root / DESIGN_JOBS).mkdir(parents=True)
+    (root / NODE_ANNOTATIONS).parent.mkdir(parents=True)  # where the host kept them, under the root
     (root / NODE_ANNOTATIONS).symlink_to(target)
     store = ElectrodeAnnotations.local(None, str(root))
     with pytest.raises(AnnotationError) as caught:

@@ -761,14 +761,58 @@ def node_rules_in_force() -> bool:
     return isinstance(identity_module.CODE_RULES, NodeCodeRules)
 
 
-class RecordsPath(os.PathLike):
-    """The tree of one kind of record as a test names it, by the layout in force when it is used: under the
-    service's own layout the absolute directory in the data directory of the test (``root / RADIUS_JOBS`` is then
-    that directory, whatever ``root`` is, as ``pathlib`` joins an absolute path); under the Node host's the
-    root-relative tree ``results/v2/<kind>_jobs``."""
+class LazyText(os.PathLike):
+    """A text whose value is read when it is used, not when it is written down: ``str``, ``os.fspath``, formatting
+    and every method of ``str`` (``replace``, ``format``, ``startswith`` ...) see the value of that moment. Adding
+    text to it gives another one, so a path under a record tree written at the top of a module (a step of a
+    comparison) is the tree of the layout that is in force when the step runs."""
+
+    def __init__(self, *parts: Any):
+        self.parts = parts
+
+    def __fspath__(self) -> str:
+        return ''.join(str(part) for part in self.parts)
+
+    __str__ = __fspath__
+
+    def __repr__(self) -> str:
+        return repr(self.__fspath__())
+
+    def __format__(self, spec: str) -> str:
+        return format(self.__fspath__(), spec)
+
+    def __truediv__(self, other: Any) -> Path:
+        return Path(self.__fspath__()) / other
+
+    def __add__(self, other: Any) -> 'LazyText':
+        return LazyText(*self.parts, other)
+
+    def __radd__(self, other: Any) -> 'LazyText':
+        return LazyText(other, *self.parts)
+
+    def __eq__(self, other: Any) -> bool:
+        return self.__fspath__() == (other.__fspath__() if isinstance(other, LazyText) else other)
+
+    def __hash__(self) -> int:
+        return hash(self.__fspath__())
+
+    def __contains__(self, item: str) -> bool:
+        return item in self.__fspath__()
+
+    def __getattr__(self, name: str) -> Any:
+        if name.startswith('__'):
+            raise AttributeError(name)
+        return getattr(self.__fspath__(), name)
+
+
+class RecordsPath(LazyText):
+    """The tree of one kind of record as a test names it, by the layout in force when it is used: the records'
+    directory of the layout and the kind's directory. Under the tests' layout that is ``data-dir/results/<kind>``
+    below the root (``tests/conftest.py``), under the Node host's the tree ``results/v2/<kind>_jobs``."""
 
     def __init__(self, kind: str):
         self.kind = kind
+        self.parts = (self,)
 
     def __fspath__(self) -> str:
         from eeglayoutlab.jobs import records
@@ -778,17 +822,11 @@ class RecordsPath(os.PathLike):
 
     __str__ = __fspath__
 
-    def __format__(self, spec: str) -> str:
-        return format(self.__fspath__(), spec)
+    def __add__(self, other: Any) -> LazyText:
+        return LazyText(self, other)
 
-    def __truediv__(self, other: Any) -> Path:
-        return Path(self.__fspath__()) / other
-
-    def __add__(self, other: str) -> str:
-        return self.__fspath__() + other
-
-    def __radd__(self, other: str) -> str:
-        return other + self.__fspath__()
+    def __radd__(self, other: Any) -> LazyText:
+        return LazyText(other, self)
 
 
 RADIUS_JOBS, DESIGN_JOBS, EDITOR_JOBS = RecordsPath('radius'), RecordsPath('design'), RecordsPath('editor')

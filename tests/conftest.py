@@ -74,7 +74,8 @@ NODE_COMPARISONS = {
     "service/test_source.py": ("test_run_path_writes_the_bytes_and_reports_the_states_of_node",
                                "test_the_parity_cases_reach_every_outcome_of_the_run_path"),
     "service/test_radius.py": ("test_run_path_writes_the_bytes_and_reports_the_states_of_node",
-                               "test_the_parity_cases_reach_every_outcome_of_the_run_path"),
+                               "test_the_parity_cases_reach_every_outcome_of_the_run_path",
+                               "test_validator_messages_equal_node"),
     "service/test_editor.py": ("test_run_path_writes_the_bytes_and_reports_the_states_of_node",
                                "test_the_parity_cases_reach_every_outcome_of_the_run_path"),
     "service/test_compute_routes.py": (
@@ -92,13 +93,31 @@ NODE_COMPARISONS = {
     # The recorded cases have the two inspectors as scripts of a root's ``scripts``.
     "service/test_runtime_digest.py": ("test_stub_inspectors_match_node", "test_parity_cases_reach_their_branches"),
     "service/test_project_routes.py": ("test_the_project_steps_run_on_the_service",),
-    "service/test_study_routes.py": ("test_the_study_steps_run_on_the_service",),
+    "service/test_study_routes.py": ("test_the_study_steps_run_on_the_service",
+                                     "test_the_robustness_fixture_is_nodes_canonical_requests"),
     # The identities of before plan 0005 slices 14 and 15, on trees of before batch 3.
     "service/test_head_search_identity.py": ("test_ernie_and_design_identities_are_those_of_before_the_slice",),
     "service/test_personal_head_identity.py": (
         "test_requests_off_personal_heads_keep_their_identity_and_key",
         "test_requests_off_personal_heads_keep_their_rows_under_the_managed_runtime",
     ),
+    # Since phase 4, slice 11 the service keeps its records in another place than the host did, so every comparison
+    # whose host run writes or reads a record tree runs under the host's layout too.
+    "service/test_storage.py": ("test_record_writes_match_node", "test_the_cases_reach_every_outcome"),
+    "service/test_worker.py": ("test_fake_children_match_node", "test_real_processes_match_node"),
+    "service/test_delivery.py": ("test_comparison_links_read_as_nodes", "test_delivery_builds_equal_nodes",
+                                 "test_delivery_validation_equals_nodes", "test_delivery_versions_equal_nodes",
+                                 "test_the_delivery_fixtures_are_nodes_builds_of_the_checks_inputs"),
+    "service/test_legacy_import.py": None,
+    "service/test_projects.py": ("test_comparison_links_equal_node",
+                                 "test_crafted_metadata_and_snapshots_read_as_node_reads_them",
+                                 "test_node_written_projects_read_back_unchanged",
+                                 "test_python_continues_node_written_projects_as_node_does",
+                                 "test_the_list_and_sharing_are_the_deliberate_differences",
+                                 "test_the_service_equals_node", "test_the_store_equals_node"),
+    "service/test_queue.py": ("test_views_and_status_equal_nodes_community_queue",
+                              "test_a_record_tree_out_of_the_root_fails_the_task_with_nodes_message_after_its_identity"),
+    "service/test_studies.py": ("test_export_equals_node", "test_study_time_checks_equal_node_on_iso_strings"),
     "cli/test_evaluate_search_study.py": (
         "test_evaluate_byte_parity_across_options_envelopes_priors_and_failures",
         "test_search_byte_parity_and_off_darwin_runtime_member",

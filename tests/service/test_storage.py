@@ -44,7 +44,7 @@ from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout i
 DRIVER = ROOT / 'tests/service/parity/records.mjs'
 K, K2, B = 'a' * 64, 'c' * 64, 'b' * 36
 RADIUS = RADIUS_JOBS
-BATCH = f'{RADIUS}/{K}/{B}'
+BATCH = RADIUS + f'/{K}/{B}'  # read when it is used: the layout in force then
 UUID = re.compile('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}')
 SUPERUSER = os.geteuid() == 0  # permission bits do not stop the superuser
 TEMPORARY = '11111111-2222-4333-8444-555555555555'
@@ -123,7 +123,7 @@ def test_the_service_shares_one_record_store(tmp_path):
     library = routes.library()
     assert routes.library() is library
     store = library.store
-    assert store is library.radius.store and store.root == str(root)
+    assert store is library.radius.store and store.scientific_root == str(root)
     store.create_batch('radius', K, B)
     assert store.publish_cache('radius', K, cache(K)) is None
     assert library.radius.store.stored_cache('radius', K) == cache(K)
@@ -564,6 +564,13 @@ def test_fs_helpers_open_and_fail_as_node(tmp_path):
 
 # --- publish_cache without Node -----------------------------------------------------------------------------------
 
+def child_environment(store: RecordStore) -> dict:
+    """The environment of a process that opens ``RecordStore(store.scientific_root)`` and must find the records of
+    ``store``: the service's own layout reads the data directory from ``EEGLAYOUTLAB_DATA_DIR``, and the tests keep
+    each root's records in ``<root>/data-dir/results`` (tests/conftest.py)."""
+    return {**os.environ, 'PYTHONPATH': SOURCE, 'EEGLAYOUTLAB_DATA_DIR': os.path.dirname(store.root)}
+
+
 @pytest.fixture
 def store(tmp_path) -> RecordStore:
     root = tmp_path / 'root'
@@ -738,8 +745,8 @@ def test_processes_racing_for_one_key_publish_once(store):
     """Several services of one installation (two workspaces): the first link wins, the others read its file."""
     k = key(20)
     os.makedirs(store.path('radius', k))
-    env = {**os.environ, 'PYTHONPATH': SOURCE}
-    racers = [subprocess.Popen([sys.executable, '-c', RACER, store.root, k, jsjson.stringify(cache(k, n))],
+    env = child_environment(store)
+    racers = [subprocess.Popen([sys.executable, '-c', RACER, store.scientific_root, k, jsjson.stringify(cache(k, n))],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                                text=True) for n in range(6)]
     try:
@@ -781,8 +788,8 @@ else:
 
 def crash(store: RecordStore, k: str, value: Any, call: str) -> None:
     """Publishes (``link``) or writes (``rename``) in a process killed by SIGKILL at that call."""
-    process = subprocess.run([sys.executable, '-c', CRASH, store.root, k, jsjson.stringify(value), call],
-                             env={**os.environ, 'PYTHONPATH': SOURCE}, capture_output=True, timeout=120)
+    process = subprocess.run([sys.executable, '-c', CRASH, store.scientific_root, k, jsjson.stringify(value), call],
+                             env=child_environment(store), capture_output=True, timeout=120)
     assert process.returncode == -signal.SIGKILL, process.stderr
 
 

@@ -36,7 +36,7 @@ from eeglayoutlab.schemas import jsjson
 
 from schema_parity_support import require
 
-from .key_parity_support import NODE_ENV, needs_node
+from .key_parity_support import NODE_ENV, NodeRecordLayout, needs_node
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = ROOT / 'tests/service/parity/worker.mjs'
@@ -630,7 +630,7 @@ def test_lock_lives_beside_the_record_trees(tmp_path):
     root = tmp_path / 'root'
     root.mkdir()
     path = execution_lock_path(str(root))
-    assert path == f'{root}/results/v2/{LOCK_NAME}' and '_jobs' not in path
+    assert path == f'{RecordStore(str(root)).root}/{LOCK_NAME}' and not Path(path).parent.exists()
     slot = ExecutionSlot(InstallationLock(str(root)))
     release = slot.acquire('job')
     assert release is not None and Path(path).is_file()
@@ -644,8 +644,8 @@ def test_lock_lives_beside_the_record_trees(tmp_path):
 
 def test_a_second_holder_in_another_process_is_refused_until_it_dies(tmp_path):
     root = tmp_path / 'root'
-    (root / 'results/v2').mkdir(parents=True)
     path = execution_lock_path(str(root))
+    os.makedirs(os.path.dirname(path))
     with subprocess.Popen([PY, '-c', HOLDER, path], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as holder:
         try:
             assert holder.stdout.readline() == b'locked\n'
@@ -793,7 +793,16 @@ def test_an_error_after_the_lock_is_taken_closes_its_descriptor(tmp_path, monkey
     release()
 
 
-def test_the_lock_refuses_links_and_directories_out_of_the_root(tmp_path):
+@pytest.fixture
+def host_layout(monkeypatch):
+    """The Node host's layout: records and locks in ``results/v2`` under the scientific root, which the lock may
+    not leave through a link (``createBatch``'s rule). The service's own lock is in the data directory."""
+    from eeglayoutlab.jobs import records
+
+    monkeypatch.setattr(records, 'LAYOUT', NodeRecordLayout())
+
+
+def test_the_lock_refuses_links_and_directories_out_of_the_root(tmp_path, host_layout):
     outside = tmp_path / 'outside'
     outside.mkdir()
     linked = tmp_path / 'linked'
@@ -834,7 +843,7 @@ def outcome(call: Callable[[], Any]) -> Any:
         return errno.errorcode.get(error.errno)
 
 
-def test_the_lock_resolves_the_root_as_create_batch_does(tmp_path):
+def test_the_lock_resolves_the_root_as_create_batch_does(tmp_path, host_layout):
     """The lock's directory check is ``createBatch``'s (``realpath(3)``, records.mjs:63-70): on macOS a ``results``
     link whose absolute target spells the root in another case or Unicode normalization resolves inside the root,
     where Node and ``RecordStore.create_batch`` create the batch, so the lock is taken there too; a dangling link

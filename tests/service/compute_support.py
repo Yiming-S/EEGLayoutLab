@@ -298,7 +298,7 @@ def jobs_tree(root: Path) -> dict[str, str]:
 
 # --- The coordinate evaluation ---------------------------------------------------------------------------------------
 
-NODE_ANNOTATIONS = DESIGN_JOBS + '/electrode_annotations'
+NODE_ANNOTATIONS = 'results/v2/design_evaluation_jobs/electrode_annotations'  # where the host kept them, always
 WORKSPACE_ANNOTATIONS = 'annotations/electrode-names'
 # A code file of the design identity, which the ``change`` worker alters: the Node host's list names the first, the
 # design worker's closure the second, where the module is since phase 4, slice 6. A root holds the one of the rules
@@ -1196,7 +1196,7 @@ def run_node(root: Path, scratch: Path, steps: list[dict] = STEPS, owner: str = 
 def _target(path: str, seen: dict[str, list[str]], captured: Optional[dict[str, Any]] = None) -> str:
     """The driver's ``substitute``: ``{N}``, ``{aN}`` and ``{kN}`` from ``seen``, ``{$name}`` from ``captured`` (as
     JavaScript's ``String`` writes it)."""
-    text = re.sub(r'\{([ak]?)(\d+)\}', lambda match: seen[match.group(1)][int(match.group(2))], path)
+    text = re.sub(r'\{([ak]?)(\d+)\}', lambda match: seen[match.group(1)][int(match.group(2))], str(path))
     return re.sub(r'\{\$(\w+)\}', lambda match: _js_text((captured or {}).get(match.group(1), UNDEFINED)), text)
 
 

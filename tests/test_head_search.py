@@ -46,7 +46,7 @@ HEAD_ONLY = {"eeglayoutlab.workflows.head_search", "eeglayoutlab.workflows.perso
              "eeglayoutlab.workers.run_head_radius_compute",
              "eeglayoutlab.workflows.design_evaluation", "eeglayoutlab.workflows.design_robustness",
              "eeglayoutlab.core.evaluation", "eeglayoutlab.core.evaluation.lmmse",
-             "eeglayoutlab.forward.reception_forward_provider"}
+             "eeglayoutlab.forward.reception_forward_provider", "eeglayoutlab.adapters.runtime_identity"}
 NATIVE = pytest.mark.skipif(
     not all((SCRATCH / "results/v2/heads" / head / "table.json").is_file() for head in ("ixi002", "ixi035")),
     reason="needs the QA scratch root's bank and the ixi002 and ixi035 packages and tables")

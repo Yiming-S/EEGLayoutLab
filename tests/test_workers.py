@@ -87,7 +87,8 @@ def test_a_file_under_src_is_started_as_its_module_and_any_other_as_a_script():
     assert launch.module(script) == 'eeglayoutlab.workers.design_evaluation'
     assert launch.target('/r', script) == ['-m', 'eeglayoutlab.workers.design_evaluation']
     assert launch.MODULE_ENV == {'PYTHONSAFEPATH': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
-    assert launch.environment('/r', script, {'A': 'b'}) == {'A': 'b', 'PYTHONPATH': '/r/src', **launch.MODULE_ENV}
+    assert launch.environment('/r', script, {'A': 'b'}) == {'A': 'b', 'PYTHONPATH': '/r/src', **launch.MODULE_ENV,
+                                                         **launch.data_directories('/r')}
     # R/src comes first: the worker that runs is the root's, before anything an inherited path names.
     assert launch.environment('/r', script, {'PYTHONPATH': '/x'})['PYTHONPATH'] == os.pathsep.join(['/r/src', '/x'])
     assert launch.environment('/r/sub/..', script, {})['PYTHONPATH'] == '/r/src'
@@ -95,11 +96,13 @@ def test_a_file_under_src_is_started_as_its_module_and_any_other_as_a_script():
     assert launch.environment('/r', script, {'PYTHONSAFEPATH': '', 'PYTHONDONTWRITEBYTECODE': ''})['PYTHONSAFEPATH'] == '1'
     given = {'A': 'b'}
     assert launch.environment('/r', script, given) is not given and given == {'A': 'b'}
-    # A script: its path under the root, by the caller's own join, and the environment as it is.
+    # A script: its path under the root, by the caller's own join, and the environment as it is but for where the
+    # data is, which every worker is told.
     for other in ('scripts/design_evaluation.py', 'tools/worker.py', 'src/notes.txt', 'srcs/a.py'):
         assert launch.module(other) is None
         assert launch.target('/r', other) == [f'/r/{other}']
-        assert launch.environment('/r', other, {'A': 'b', 'PYTHONPATH': '/x'}) == {'A': 'b', 'PYTHONPATH': '/x'}
+        assert launch.environment('/r', other, {'A': 'b', 'PYTHONPATH': '/x'}) == {
+            'A': 'b', 'PYTHONPATH': '/x', **launch.data_directories('/r')}
     assert launch.target('/r/./', 'scripts/a.py', lambda root, script: f'<{root}|{script}>') == ['</r/./|scripts/a.py>']
 
 
@@ -385,7 +388,7 @@ def test_the_builders_started_as_modules_read_their_arguments_and_build_nothing(
                         'table': [sys.executable, '-u', '-m', 'eeglayoutlab.workers.build_scalp_node_table']}
     environment = personal_heads.step_environment(str(ROOT), 'builder', {'A': 'b', 'PYTHONPATH': '/x'})
     assert environment == {'A': 'b', 'PYTHONPATH': os.pathsep.join([str(ROOT / 'src'), '/x']), **launch.MODULE_ENV,
-                           **personal_heads.STEP_ENV}
+                           **personal_heads.STEP_ENV, **launch.data_directories(str(ROOT))}
     assert environment == launch.environment(str(ROOT), builder, {'A': 'b', 'PYTHONPATH': '/x', **personal_heads.STEP_ENV})
     for script, options in ((builder, ('--repository-root', '--package-root', '--head-id', '--m2m', '--t1', '--t2',
                                        '--charm-resume', '--charm-forceqform', '--ernie-m2m', '--dataset', '--subject',
@@ -588,7 +591,7 @@ FIT_STAND_IN = (
     'AT_IMPORT = {name: os.environ.get(name) for name in NAMES}\n'
     'def fit(summaries, root, progress):\n'
     '    return {"at_import": AT_IMPORT, "at_fit": {name: os.environ.get(name) for name in NAMES}, '
-    '"summaries": summaries, "root": str(root)}\n')
+    '"summaries": summaries, "root": str(getattr(root, "root", root))}\n')
 
 
 def test_a_prior_fit_has_the_thread_variables_at_one_from_where_the_evaluation_module_set_them(tmp_path):

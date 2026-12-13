@@ -509,7 +509,7 @@ def test_editor_records_of_a_missing_or_escaping_tree(tmp_path):
     root.mkdir()
     assert records(RecordStore(str(root))) == []
     (outside / 'jobs').mkdir(parents=True)
-    (root / 'results/v2').mkdir(parents=True)
+    (root / EDITOR_JOBS).parent.mkdir(parents=True)
     (root / EDITOR_JOBS).symlink_to(outside / 'jobs')
     with pytest.raises(RecordError, match='Record path leaves the repository.'):
         records(RecordStore(str(root)))

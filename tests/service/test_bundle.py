@@ -78,7 +78,8 @@ def test_coordinate_bundle_preserves_input_and_evaluated_coordinates_separately(
     cache = fx['cache']
     assert bundle['schema'] == 'eeg-reproducibility-bundle/1'
     assert bundle['record_id'] == fx['id']
-    assert bundle['source'] == {'path': fx['relative'], 'sha256': sha(before)}
+    # A record is named as a reference names it: by kind, key and digest (phase 4, slice 11).
+    assert bundle['source'] == {'kind': 'design-evaluation', 'key': fx['id'], 'sha256': sha(before)}
     assert bundle['original_record'] == cache
     assert bundle['record']['layout']['xyzMm'] == cache['result']['evaluated_xyz_mm']
     assert bundle['record']['layout']['xyzMm'] != cache['result']['request']['design']['xyz_mm']
@@ -133,11 +134,13 @@ def test_coordinate_exports_reject_missing_or_redirected_source_paths_and_change
     """:95."""
     fx = coordinate_fixture(tmp_path / 'root')
     root, record, original = str(fx['root']), fx['record'], copy.deepcopy(fx['record'])
-    for path in ('results/v2/reference.json', '../cache.json', _UNSET, None):
-        _set(record, 'path', path)
+    # The record is named by kind and key (phase 4, slice 11); Node named it by its root-relative path.
+    for member, value in (('key', 'f' * 64), ('key', '../cache.json'), ('key', _UNSET), ('key', None),
+                          ('kind', 'radius-search'), ('kind', _UNSET), ('kind', None)):
+        _set(record, member, value)
         with pytest.raises(BundleError, match='来源路径或身份无效'):
             experiment_bundle(root, record)
-    record.update(copy.deepcopy(original))
+        record.update(copy.deepcopy(original))
     _set(record, 'sha256', _UNSET)
     with pytest.raises(BundleError, match='来源路径或身份无效'):
         experiment_bundle(root, record)
@@ -247,6 +250,7 @@ def test_synthetic_completed_native_record_resolves_evaluated_coordinates_not_un
     }
     jobs = root / DESIGN_JOBS / id
     jobs.mkdir(parents=True)
+    (root / 'results/v2').mkdir(parents=True)  # the base package's files; the record is in the data directory
     report = jsjson.stringify({'baseline': {'reference_xyz_mm': GRID}})
     (root / 'results/v2/reference.json').write_text(report, encoding='utf-8')
     (root / 'results/v2/current_strict_area_budget_study.json').write_text(
@@ -259,8 +263,7 @@ def test_synthetic_completed_native_record_resolves_evaluated_coordinates_not_un
     assert r['layout']['xyzMm'] != GRID
     assert len(r['layout']['xyzMm']) == 64
     assert r['provenance']['forward_mode'] == 'direct_fem'
-    assert r['provenance']['design_result'] == {'path': f'{DESIGN_JOBS}/{id}/cache.json',
-                                                'sha256': sha(saved)}
+    assert r['provenance']['design_result'] == {'kind': 'design-evaluation', 'key': id, 'sha256': sha(saved)}
     invalid = copy.deepcopy(cache['result'])
     invalid['request']['design']['region_indices'] = [99] * 64
     (jobs / 'cache.json').write_text(jsjson.stringify({'key': id, 'result': invalid,

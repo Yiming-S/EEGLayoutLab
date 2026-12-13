@@ -536,7 +536,8 @@ def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):
 
     assert list(NODE_DEPARTURES) == ['runtime-on-macos', 'radius-code-closure', 'design-worker-code',
                                      'editor-parent-digest', 'workers-as-modules', 'code-as-closure',
-                                     'data-as-packages', 'runtime-by-distribution']
+                                     'data-as-packages', 'runtime-by-distribution',
+                                     'records-in-the-data-directory']
     root = radius_root(tmp_path / 'r')
     (Path(root) / 'src/compact_eeg/unlisted.py').write_text('unlisted', encoding='utf-8')
     radius_files = worker_files.closure_paths('run_local_radius_compute')

@@ -894,7 +894,7 @@ def test_a_given_command_replaces_a_worker_and_gets_nothing_of_the_root(tmp_path
         'A': 'b', 'PYTHONPATH': '/x', **service_module.STEP_ENV}
     assert service_module.step_environment(str(bench.root), 'table', environment) == {
         'A': 'b', 'PYTHONPATH': os.pathsep.join([str(bench.root / 'src'), '/x']), 'PYTHONSAFEPATH': '1',
-        **service_module.STEP_ENV}
+        **service_module.STEP_ENV, **launch.data_directories(str(bench.root))}
     assert environment == {'A': 'b', 'PYTHONPATH': '/x', 'PYTHONUNBUFFERED': ''}
     assert service_module.default_commands(str(bench.root), '/native/python') == {
         name: ['/native/python', '-u', '-m', module] for name, module in MODULES.items()}

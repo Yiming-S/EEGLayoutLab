@@ -145,8 +145,8 @@ def from_environment(root: Root, environ: Optional[Mapping[str, str]] = None) ->
     ``<package name>=<absolute directory>`` a package (a name has no ``=``); anything else is a ``ValueError``."""
     if isinstance(root, DataFiles):
         return root
-    environ = os.environ if environ is None else environ
-    text, results, cache = environ.get(ENVIRONMENT, ''), environ.get(RESULTS, ''), environ.get(CACHE, '')
+    values = dict(os.environ) if environ is None else environ  # a copy: this module sets no variable
+    text, results, cache = values.get(ENVIRONMENT, ''), values.get(RESULTS, ''), values.get(CACHE, '')
     if not text and not results and not cache:
         return root
     packages: dict[str, str] = {}

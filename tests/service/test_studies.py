@@ -879,7 +879,7 @@ def test_metadata_total_byte_and_unsafe_root_limits_fail_before_scientific_submi
                 Path(fourth.store.directory).symlink_to(f.root)
                 error = await _raises(fourth.service.create(study_input((42,))), 409)
                 assert error.message == 'Project directory is not a regular directory.'
-                assert not (f.root / '5d5d').exists() and sorted(p.name for p in f.root.iterdir()) == ['results']
+                assert not (f.root / '5d5d').exists() and sorted(p.name for p in f.root.iterdir()) == ['data-dir']  # its records
     _run(body)
 
 

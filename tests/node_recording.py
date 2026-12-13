@@ -61,6 +61,9 @@ from typing import Any, Optional
 ROOT = Path(__file__).resolve().parents[1]
 RECORDED = ROOT / 'tests/service/recorded'
 PLATFORM = f'{platform.system()} {platform.machine()}'
+# Variables the host never reads, so a run is the same run whatever they hold: the data directory, which every
+# test moves to a directory of its own (tests/conftest.py) and which a copy of ``os.environ`` taken earlier still names.
+UNREAD = frozenset({'EEGLAYOUTLAB_DATA_DIR'})
 LOG = os.environ.get('EEG_NODE_RECORDINGS_LOG')  # a file that gets one line per run of node: which recordings are used
 # How a script loads the host: by its path in the checkout (``.../webapp/server/x.mjs``), from the checkout a
 # specification names (``${spec.webapp}/server/x.mjs``), or through a loader of its own (``load('server/x.mjs')``).
@@ -381,7 +384,7 @@ def _request(argv: list[str], kwargs: dict[str, Any]) -> tuple['_Places', dict[s
     asked = None if asked is None else asked if isinstance(asked, str) else asked.decode('utf-8')
     environment = kwargs.get('env')
     environment = None if environment is None else {key: str(value) for key, value in sorted(environment.items())
-                                                    if os.environ.get(key) != value}
+                                                    if os.environ.get(key) != value and key not in UNREAD}
     places = _Places(argv, cwd, tuple(([] if asked is None else [asked]) + list((environment or {}).values())))
     before = places.tree()
     return places, before, {

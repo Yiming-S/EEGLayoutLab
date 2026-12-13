@@ -106,8 +106,15 @@ from .key_parity_support import RADIUS_JOBS  # the record trees, by the layout i
 LOOKUP = '/api/local-compute/lookup'
 JOBS = '/api/local-compute/jobs'
 UNKNOWN_ID = '00000000-0000-4000-8000-000000000000'
-LOCK = 'results/v2/.eeglayoutlab-execution.lock'
-EVALUATE_LOCK = 'results/v2/.eeglayoutlab-execution-evaluate.lock'
+LOCK = '.eeglayoutlab-execution.lock'
+EVALUATE_LOCK = '.eeglayoutlab-execution-evaluate.lock'
+
+
+def record_directory(root: Path) -> Path:
+    """The directory of the records and the execution locks of the installation whose root is ``root``."""
+    from eeglayoutlab.jobs.records import RecordStore
+
+    return Path(RecordStore(str(root)).root)
 CSRF_REFUSAL = '会话已更新，请刷新页面后重新计算'
 
 
@@ -297,7 +304,7 @@ def test_the_lookup_endpoint_answers_without_a_task_and_rejects_extra_fields(sit
         assert app.compute.radius.active is None
         assert json_body(client.get('/api/local-compute/health'))['active_job'] is None
     assert snapshot(root) == before
-    assert not (root / LOCK).exists()
+    assert not (record_directory(root) / LOCK).exists()
     # The hit is a cached receipt in the workspace, as Node keeps one; a repeated lookup reuses it.
     tasks = queue_file(workspace)['tasks']
     assert [(task['key'], task['status'], task['cached']) for task in tasks] == [(key, 'no_layout', True)]
@@ -328,7 +335,7 @@ def test_cache_only_serves_stored_results_and_refuses_new_work(site):
         assert served.status_code == 202 and json_body(served)['hit'] is True
         status = json_body(client.get('/api/community/status'))
         assert (status['maintenance'], status['drained'], status['queued_tasks']) == (True, True, 0)
-    assert not (root / LOCK).exists()
+    assert not (record_directory(root) / LOCK).exists()
     assert not any(path.startswith(key_of(root, REQUESTS['done'])) for path in jobs_tree(root))
 
 
@@ -367,7 +374,7 @@ def test_the_services_share_one_record_store_and_the_two_lanes_execution_slots(s
         assert Path(compute.queue.path) == workspace / '.eeglayoutlab/queue.json'
         assert compute.queue.slots == compute.slots and compute.radius.execution_slot is search
         assert (search.partner, evaluate.partner) == (evaluate, search)
-        assert Path(search.lock.path) == root / LOCK and Path(evaluate.lock.path) == root / EVALUATE_LOCK
+        assert Path(search.lock.path) == record_directory(root) / LOCK and Path(evaluate.lock.path) == record_directory(root) / EVALUATE_LOCK
         # The library routes' runtime is what the services were built with (app._api); its library reads the
         # records through the radius search's store.
         library = compute.runtime.__self__.library()
@@ -387,7 +394,7 @@ def test_the_services_share_one_record_store_and_the_two_lanes_execution_slots(s
         assert all(slot.paused and not slot.busy for slot in (search, evaluate))
         assert error(post(client, JOBS, REQUESTS['done'])) == (503, MAINTENANCE, 'service_unavailable')
         assert queue_file(workspace)['schema'] == 'eeglayoutlab-queue/1'
-    assert not (root / LOCK).exists() and not (root / EVALUATE_LOCK).exists()
+    assert not (record_directory(root) / LOCK).exists() and not (record_directory(root) / EVALUATE_LOCK).exists()
 
 
 def test_stop_soon_stops_the_running_worker_while_the_service_still_answers(site):
@@ -447,7 +454,7 @@ def test_a_stop_while_the_services_start_launches_nothing_and_keeps_the_queued_t
         assert jobs_tree(root) == {} and app.compute.queue._dispatcher is None
     [stored] = queue_file(workspace)['tasks']
     assert stored == task
-    assert jobs_tree(root) == {} and not (root / LOCK).exists()
+    assert jobs_tree(root) == {} and not (record_directory(root) / LOCK).exists()
 
 
 # --- Restart --------------------------------------------------------------------------------------------------------
@@ -547,7 +554,7 @@ def test_bodies_must_be_json_and_follow_the_request_format(site):
         assert error(post(client, JOBS, [1]))[0] == 400
         # Exactly the limit is accepted.
         assert post(client, LOOKUP, padded).status_code == 200
-    assert not (root / LOCK).exists() and jobs_tree(root) == {}
+    assert not (record_directory(root) / LOCK).exists() and jobs_tree(root) == {}
 
 
 def test_writes_need_the_csrf_token(site):
@@ -798,7 +805,7 @@ def test_a_lookup_miss_writes_nothing_and_a_stored_evaluation_is_one_receipt(des
         assert (task['id'], task['cached'], task['annotation_refs']) == (
             cached['id'], True, [named['job']['annotation_id']])
     assert snapshot(root) == before
-    assert not (root / LOCK).exists()
+    assert not (record_directory(root) / LOCK).exists()
 
 
 def test_identical_evaluations_join_and_a_cancelled_one_stores_nothing(design_site):
@@ -1218,7 +1225,7 @@ def test_a_stored_edit_is_one_cached_receipt_and_the_catalogs_list_parents_and_e
         tasks = queue_file(workspace)['tasks']
         assert [(task['id'], task['kind'], task['cached']) for task in tasks] == [
             (id, 'electrode-editor', True) for id in receipts]
-    assert snapshot(root) == before and not (root / LOCK).exists()
+    assert snapshot(root) == before and not (record_directory(root) / LOCK).exists()
 
 
 def test_the_editor_shares_the_queue_and_the_slot_with_the_coordinate_evaluation_and_the_radius_search(editor_site):
@@ -1662,7 +1669,7 @@ def test_a_reception_lookup_miss_writes_nothing_and_a_stored_result_is_one_cache
         for name in ('v1', 'single', 'multi', 'cross', 'hold'):
             assert json_body(post(client, RECEPTION_LOOKUP, r[name])) == {'hit': False}
         assert queue_file(workspace)['tasks'] == [] and record_ids(client) == []
-        assert reception_tree(root) == before and not (root / LOCK).exists()
+        assert reception_tree(root) == before and not (record_directory(root) / LOCK).exists()
         first = json_body(post(client, RECEPTION_LOOKUP, r['stored']))
         job = first['job']
         assert first['hit'] is True
@@ -1677,7 +1684,7 @@ def test_a_reception_lookup_miss_writes_nothing_and_a_stored_result_is_one_cache
         assert (view['status'], view['result']) == ('completed', job['result'])
         assert record_ids(client) == [job['id']]
         assert json_body(client.get(f'{RECORDS}/{job["id"]}/result')) == {'result': job['result']}
-    assert reception_tree(root) == before and not (root / LOCK).exists()
+    assert reception_tree(root) == before and not (record_directory(root) / LOCK).exists()
 
 
 def test_a_cancel_of_a_finished_receipt_is_its_view_written_off_the_event_loop(reception_site, monkeypatch):

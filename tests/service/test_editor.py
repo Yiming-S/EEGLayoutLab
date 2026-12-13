@@ -325,7 +325,7 @@ def test_one_byte_of_the_editors_closure_is_another_key_and_a_missing_module_fai
 PINNED_PARENT = {
     'id': 'run-1', 'dataset_id': 'cache', 'label': 'K8 radius', 'region_count': 2, 'mode': 'radius', 'spacing_mm': 4,
     'compatible': True, 'request': {'region_count': 2, 'radius_mm': 35, 'min_spacing_mm': 10},
-    'provenance': {'file': f'{RADIUS_JOBS}/run-1/cache.json', 'sha256': 'a' * 64,
+    'provenance': {'file': 'results/v2/local_app_jobs/run-1/cache.json', 'sha256': 'a' * 64,
                    'geometry_sha256': 'b' * 64, 'surface_admissibility_sha256': 'c' * 64, 'run_id': 'r'},
     'status': 'completed', 'finished_at': '2026-12-01T08:00:00Z',
     'layout': {'id': 'run-1', 'xyzMm': [[1.5, -2.25, 80.0], [-1.5, 2.25, 79.5]], 'regionIndices': [0, 1],

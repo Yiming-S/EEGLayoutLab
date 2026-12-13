@@ -49,8 +49,11 @@ def run(coroutine):
     return asyncio.run(coroutine)
 
 
-def _cache_file(root: Path, key: str, kind: str = 'design_evaluation_jobs') -> Path:
-    return Path(root) / f'results/v2/{kind}/{key}/cache.json'
+def _cache_file(root: Path, key: str, kind: str = 'design') -> Path:
+    """``cache.json`` of record ``key`` of ``kind`` (``design``, ``editor``), where the layout in force keeps it."""
+    from eeglayoutlab.jobs.records import RecordStore
+
+    return Path(RecordStore(str(root)).path(kind, key, 'cache.json'))
 
 
 def _parse(path: Path) -> object:
@@ -588,7 +591,7 @@ def test_a_subclass_overrides_the_request_result_context_input_view_and_records(
         result = {'request': service.normalize(request), 'edited_metrics': {'field_relative': 1}}
         children[1].complete(result)
         await done(service)
-        record = _parse(_cache_file(tmp_path, job.key, 'electrode_editor_jobs'))
+        record = _parse(_cache_file(tmp_path, job.key, 'editor'))
         assert (record['result'], record['identity']['schema']) == (result, 'electrode-editor-cache/1')
         hit = await service.submit(request)  # a cached job has no context: the view falls back to the result
         assert (hit['job']['cached'], hit['job']['parent_digest']) == (True, 'p' * 64)
