@@ -10,8 +10,8 @@ Starts the local service for one workspace (design 0001, decision 6):
   it, is refused (exit 2): the Python service never writes there. In the installed form it is below the folder 0.x
   left its records in (``jobs.runtime.legacy_root``, phase 4, slice 13).
 - **Root**: ``--root``, else ``EEG_REPOSITORY_ROOT``, else the checkout that holds this package, spelled as Node
-  spells it, else the installed root ``P/share/eeglayoutlab/root`` of the environment (``jobs.runtime.repository_root``,
-  design 0002). The static interface defaults to ``R/webapp/dist/client`` and the documentation site, served under
+  spells it, else the installed package's resources, which hold no data (``jobs.runtime.repository_root``; phase 4,
+  slice 13, step 4: the installed form has no scientific root). The static interface defaults to ``R/webapp/dist/client`` and the documentation site, served under
   ``/docs/``, to ``R/site`` (what ``mkdocs build`` writes); in the installed form to ``P/share/eeglayoutlab/web`` and
   ``P/share/eeglayoutlab/docs`` (``jobs.runtime.interface_dir`` and ``docs_dir``; phase 4, slice 13, step 4).
 - **Data directory** (phase 4, slice 11): the service keeps its records and caches in the data directory

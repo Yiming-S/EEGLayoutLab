@@ -1,32 +1,41 @@
-"""A fake conda prefix in the installed form of design 0002 (phase 3, slice 2; slices 3, 7 and 8 reuse it).
+"""A fake environment in the installed form (phase 3, slice 2; phase 4, slice 13, step 4: no scientific root).
 
 ``fake_prefix(path)`` lays out, under ``path`` (P)::
 
-    P/bin/python -> python3.11                          a link to a file inside P: a shell script that runs ``interpreter``
-    P/lib/pythonX.Y/site-packages/eeglayoutlab/         a copy of this checkout's src/eeglayoutlab
+    P/bin/python -> python3.X                           a link to a file inside P: a shell script that runs
+                                                        ``interpreter`` with P's site-packages first on its import
+                                                        path, as an environment's own interpreter imports its packages
+    P/lib/pythonX.Y/site-packages/eeglayoutlab/         a copy of this checkout's src/eeglayoutlab as a wheel holds it,
+                                                        resources included: ``eeglayoutlab/resources`` is the root of
+                                                        the installed form (``FakePrefix.root``, ``runtime.package_root``)
     P/lib/pythonX.Y/site-packages/compact_eeg-V.dist-info/METADATA       Name: compact-eeg (pyproject.toml)
     P/lib/pythonX.Y/site-packages/<dist>-V.dist-info/METADATA            cortech, nibabel, numba, numpy, scipy
     P/lib/pythonX.Y/site-packages/llvmlite-0.46.0-pyX.Y.egg-info/PKG-INFO
     P/conda-meta/<name>-<version>-<build>.json          records with ``depends``: the numerical closure, eeglayoutlab's
                                                         own record and service-only packages
     P/conda-meta/history                                not JSON
-    P/share/eeglayoutlab/root/                          R: real copies (never links) of the files build.sh copies
+    P/share/eeglayoutlab/web/                           the built interface: a small stand-in, or a copy of ``interface``
+    P/share/eeglayoutlab/docs/                          a stand-in documentation site
 
-X.Y is the running interpreter's version, as slice 3 reads the site-packages path from it (3.11 in both tiers). R
-holds the workers of ``src/eeglayoutlab`` and the science modules of that package that they import, ``scripts``, ``configs``, ``examples`` (without ``outputs``), the three ``data`` files, the
-worker inputs of ``webapp/public`` (all of it with ``public=True``) and a built interface at ``webapp/dist/client``:
-a small stand-in, or a copy of ``interface``. Model data is not there; ``data compose`` places it.
+X.Y is the running interpreter's version, as slice 3 reads the site-packages path from it (3.11 in both tiers). There
+is no ``P/share/eeglayoutlab/root``, which the recipe installed until phase 4, slice 13, step 4; ``legacy_folder`` makes
+the folder 0.x left its records in. Model data is not in P: ``fill_store`` installs packages of a synthetic root in a
+store, which the installed form reads.
 
 A subprocess that sets ``sys.prefix`` and puts P's site-packages first on ``sys.path`` before it imports
 ``eeglayoutlab`` runs the installed package (``FakePrefix.command``, ``run`` and ``popen``). ``-I`` drops
 ``PYTHONPATH`` and the current directory, but not the ``.pth`` files of this interpreter's site-packages, and an
 editable install (CI's ``pip install -e``, or ``scripts/bootstrap_runtime.py``'s into a managed runtime, which may
 be another checkout's) puts a checkout's ``src`` on ``sys.path`` through one. So the prelude first drops every
-entry that holds ``eeglayoutlab``: it is not importable from a checkout there, and the science a worker runs
-is R's copy, as in 0002. This interpreter's site-packages stays after P's with what is installed in
-it: the service extra, and an editable install's ``compact_eeg-V.dist-info``, which ``importlib.metadata`` finds
-only after P's. A regular (not editable) install of the package into this interpreter is not supported: the prelude
-would drop its site-packages.
+entry that holds ``eeglayoutlab``: it is not importable from a checkout there. This interpreter's site-packages stays
+after P's with what is installed in it: the service extra, and an editable install's ``compact_eeg-V.dist-info``,
+which ``importlib.metadata`` finds only after P's. A regular (not editable) install of the package into this
+interpreter is not supported: the prelude would drop its site-packages. A worker the service starts runs under
+``P/bin/python``, whose ``PYTHONPATH`` puts P's site-packages before that editable entry, so it imports P's package,
+the code tree the service names (``jobs.launch``).
+
+In this process the package is this checkout's: ``imported`` makes a root without code read its resources and hash
+its code in P's copy, as a process that imports the package from P does.
 """
 from __future__ import annotations
 
@@ -45,24 +54,14 @@ from typing import Iterable, Iterator, Optional, Sequence, Union
 import pytest
 
 from eeglayoutlab.adapters import resources
-from eeglayoutlab.workers import closure as worker_closure
+from eeglayoutlab.jobs import records as records_module
+from eeglayoutlab.jobs.runtime import INSTALLED_DOCS_RELATIVE, INSTALLED_WEB_RELATIVE, LEGACY_ROOT_RELATIVE
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTHON_VERSION = f'{sys.version_info.major}.{sys.version_info.minor}'
 SITE = f'lib/python{PYTHON_VERSION}/site-packages'
-INSTALLED_ROOT = 'share/eeglayoutlab/root'
 VERSION = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']['version']
 DISTRIBUTION = 'compact-eeg'
-
-# build.sh, step 3: the checkout's files at their relative paths.
-ROOT_TREES = ('src/eeglayoutlab/workers', 'scripts', 'configs', 'examples')
-# With the workers, what they import of their package (build.sh): its own file and the modules of the science core
-# that the manifest of the workers' closures names. R/src/eeglayoutlab is importable and holds nothing else.
-ROOT_FILES = tuple(f'src/{path}' for path in worker_closure.root_files(ROOT / 'src'))
-DATA_FILES = ('data/manifest.json', 'data/packages.json', 'data/SOURCES.md', 'data/README.md')
-# The worker inputs in the interface tree (0002, "What R holds today").
-WORKER_INPUTS = ('webapp/public/models/ernie/source-roi.json', 'webapp/public/models/ernie/source-roi-definition.json',
-                 'webapp/public/data/ernie-mni-mapping.json', 'webapp/public/data/single_head_optimization.json')
 IGNORED = shutil.ignore_patterns('__pycache__', '*.pyc', '.DS_Store')
 
 # The numerical packages the recipe pins, with the METADATA (PKG-INFO for llvmlite) slice 3 hashes.
@@ -146,7 +145,7 @@ def _metadata(name: str, version: str) -> str:
 
 
 def _copy_tree(source: Path, target: Path) -> None:
-    # copytree follows symbolic links by default: every file in R is a real file, as 0002 requires.
+    # copytree follows symbolic links by default: every file in P is a real file, as an installation's are.
     shutil.copytree(source, target, ignore=IGNORED, symlinks=False)
 
 
@@ -182,11 +181,21 @@ def _copy_package(source: Path, target: Path, name: str) -> None:
 
 
 def _stand_in_interface(target: Path) -> None:
-    """A built interface as ``npm run build`` lays it out, small: the home page, one page and a script."""
+    """A built interface as ``npm run build`` lays it out and build.sh installs it, small: the home page, one page,
+    a script and the licences of the bundled packages."""
     for name, text in (('index.html', '<!doctype html><title>EEG Layout Lab</title>'),
                        ('design.html', '<!doctype html><title>design</title>'),
                        ('404.html', '<!doctype html><title>not found</title>'),
-                       ('_next/static/chunks/app.js', 'console.log(1);')):
+                       ('_next/static/chunks/app.js', 'console.log(1);'),
+                       ('THIRD_PARTY_WEB_LICENSES.txt', 'fixture licences\n')):
+        (target / name).parent.mkdir(parents=True, exist_ok=True)
+        (target / name).write_text(text, encoding='utf-8')
+
+
+def _stand_in_docs(target: Path) -> None:
+    """A documentation site as ``mkdocs build`` writes it, small."""
+    for name, text in (('index.html', '<!doctype html><title>EEG Layout Lab documentation</title>'),
+                       ('installation/index.html', '<!doctype html><title>installation</title>')):
         (target / name).parent.mkdir(parents=True, exist_ok=True)
         (target / name).write_text(text, encoding='utf-8')
 
@@ -203,7 +212,22 @@ class FakePrefix:
 
     @property
     def root(self) -> Path:
-        return self.path / INSTALLED_ROOT
+        """The root of the installed form: the package's resources, as created (``runtime.package_root`` gives its
+        real path)."""
+        return self.site / resources.DIRECTORY
+
+    @property
+    def web(self) -> Path:
+        return self.path / INSTALLED_WEB_RELATIVE
+
+    @property
+    def docs(self) -> Path:
+        return self.path / INSTALLED_DOCS_RELATIVE
+
+    @property
+    def legacy(self) -> Path:
+        """0.x's installed root, where its records may be (``legacy_folder``); not made by ``fake_prefix``."""
+        return self.path / LEGACY_ROOT_RELATIVE
 
     @property
     def python(self) -> Path:
@@ -240,26 +264,25 @@ def environment(**extra: str) -> dict[str, str]:
 
 
 def root_resource(root: Path, rel: str) -> Path:
-    """Where the service reads the resource ``rel`` for the installed root R: among the resources of R's code tree,
-    ``R/src``, which ``closure --copy-to`` filled (phase 4, slice 13); never this checkout's."""
-    path = Path(resources.path(rel, str(root)))
-    assert path == Path(root) / 'src' / resources.DIRECTORY / rel, path
-    return path
+    """The resource ``rel`` of the installed form's root R, the package's resources (phase 4, slice 13, step 4):
+    ``R/rel``, in P's copy of the package; never this checkout's."""
+    assert rel in resources.NAMES, rel
+    return Path(root) / rel
 
 
-def fake_prefix(path: Path, *, version: str = VERSION, public: Union[bool, Sequence[str]] = WORKER_INPUTS,
-                interface: Optional[Path] = None, interpreter: Optional[str] = sys.executable,
+def fake_prefix(path: Path, *, version: str = VERSION, interface: Optional[Path] = None,
+                interpreter: Optional[str] = sys.executable,
                 records: Iterable[tuple[str, str, str, list[str]]] = CLOSURE_RECORDS + OTHER_RECORDS) -> FakePrefix:
     """Builds the installed form under ``path`` (see the module docstring) and returns it.
 
-    ``public``: ``True`` copies all of ``webapp/public``, a sequence of root-relative paths only those files.
-    ``interface``: a built interface to copy to ``R/webapp/dist/client`` (default: a small stand-in).
+    ``interface``: a built interface to copy to ``P/share/eeglayoutlab/web`` (default: a small stand-in).
     ``interpreter``: what ``P/bin/python`` runs; ``None`` writes a file that is not executable.
     """
     prefix = FakePrefix(path, version)
     site = prefix.site
-    # The package and its distribution's metadata (the distribution keeps its name until 1.0).
+    # The package, its resources among it, and its distribution's metadata (the distribution keeps its name until 1.0).
     _copy_package(ROOT / 'src/eeglayoutlab', site / 'eeglayoutlab', 'eeglayoutlab')
+    assert all((prefix.root / name).is_file() for name in resources.NAMES)
     dist_info = site / f'compact_eeg-{version}.dist-info'
     dist_info.mkdir()
     (dist_info / 'METADATA').write_text(_metadata(DISTRIBUTION, version), encoding='utf-8')
@@ -271,13 +294,14 @@ def fake_prefix(path: Path, *, version: str = VERSION, public: Union[bool, Seque
         egg = site / f'{name}-{dist_version}-py{PYTHON_VERSION}.egg-info'
         egg.mkdir()
         (egg / 'PKG-INFO').write_text(_metadata(name, dist_version), encoding='utf-8')
-    # The interpreter: bin/python links to a file inside P.
+    # The interpreter: bin/python links to a file inside P, which imports P's site-packages first.
     (path / 'bin').mkdir(parents=True)
     target = path / f'bin/python{PYTHON_VERSION}'
     if interpreter is None:
         target.write_text('fixture interpreter\n', encoding='utf-8')
     else:
-        target.write_text(f'#!/bin/sh\nexec {_shell_quote(interpreter)} "$@"\n', encoding='utf-8')
+        target.write_text(f'#!/bin/sh\nPYTHONPATH={_shell_quote(str(site))}${{PYTHONPATH:+:$PYTHONPATH}}\n'
+                          f'export PYTHONPATH\nexec {_shell_quote(interpreter)} "$@"\n', encoding='utf-8')
         target.chmod(0o755)
     (path / 'bin/python').symlink_to(target.name)
     # conda-meta: one JSON record per package and a history that is not JSON.
@@ -286,27 +310,59 @@ def fake_prefix(path: Path, *, version: str = VERSION, public: Union[bool, Seque
         (prefix.conda_meta / record_name(name, record_version, build)).write_text(
             _record(name, record_version, build, list(depends)), encoding='utf-8')
     (prefix.conda_meta / 'history').write_text(HISTORY, encoding='utf-8')
-    # R: real copies of the checkout's files at their relative paths.
-    root = prefix.root
-    for tree in ROOT_TREES:
-        _copy_tree(ROOT / tree, root / tree)
-    # The package's part of R is copied by the command build.sh runs (``closure --copy-to``).
-    assert worker_closure.main(['--source', str(ROOT / 'src'), '--copy-to', str(root / 'src')]) == 0
-    assert all((root / name).is_file() for name in ROOT_FILES) and 'src/eeglayoutlab/__init__.py' in ROOT_FILES
-    shutil.rmtree(root / 'examples/outputs', ignore_errors=True)
-    for name in DATA_FILES:
-        _copy_file(ROOT / name, root / name)
-    if public is True:
-        _copy_tree(ROOT / 'webapp/public', root / 'webapp/public')
-    elif public:
-        for name in public:
-            _copy_file(ROOT / name, root / name)
-    client = root / 'webapp/dist/client'
+    # The interface and the documentation beside the package (build.sh, step 3).
     if interface is not None:
-        _copy_tree(interface, client)
+        _copy_tree(interface, prefix.web)
     else:
-        _stand_in_interface(client)
+        _stand_in_interface(prefix.web)
+    _stand_in_docs(prefix.docs)
     return prefix
+
+
+def legacy_folder(prefix: FakePrefix, source: Optional[Path] = None) -> Path:
+    """The folder 0.x left in P, ``P/share/eeglayoutlab/root``, with a ``results/v2`` directory: empty, or with the
+    trees of 0.x's records under ``source`` (``records.LEGACY_RECORD_DIRECTORIES``) and the Node host's queue
+    directory ``results/web-service``, those that are there, moved there as they are (a fixture's unreadable record
+    stays unreadable). Returns the folder."""
+    folder = prefix.legacy
+    (folder / 'results/v2').mkdir(parents=True, exist_ok=True)
+    if source is not None:
+        for relative in (*records_module.LEGACY_RECORD_DIRECTORIES.values(), 'results/web-service'):
+            if (Path(source) / relative).is_dir():
+                (folder / relative).parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(Path(source) / relative, folder / relative)
+    return folder
+
+
+def install(root: Path, store: Path, name: str, paths: Optional[Sequence[str]] = None) -> Path:
+    """Installs the files ``paths`` of ``root`` (default: those that make package ``name`` there,
+    ``catalog.package_files``) as package ``name`` under ``store``, as the data commands do; returns its directory."""
+    from eeglayoutlab.data import catalog, manifest as manifests, store as stores
+
+    kind = catalog.parse_name(name)[0]
+    listed = list(paths) if paths is not None else catalog.package_files(Path(root), name)
+    made = manifests.Manifest(name, '1.0.0', kind, 'a package of the tests', '>=0.0.0',
+                              catalog.hash_files(Path(root), listed), (),
+                              ({'files': 'all', 'source': 'tests', 'license': 'CC0-1.0'},), ())
+    installed, written = stores.Store(Path(store)).install(stores.Source(made, ''), from_root=Path(root),
+                                                           check_code=False)
+    assert written
+    return installed.path
+
+
+def fill_store(source: Path, store: Path, names: Sequence[str] = ('base', 'scalp-node-table')) -> Path:
+    """The packages ``names`` of the synthetic root ``source`` installed in the store ``store``, which the installed
+    form reads (phase 4, slice 13, step 4: its root holds no data); returns ``store``."""
+    for name in names:
+        install(source, store, name)
+    return Path(store)
+
+
+def imported(prefix: FakePrefix, monkeypatch: pytest.MonkeyPatch) -> None:
+    """For the rest of a test, this process reads the resources and hashes the code of a root without code in P's copy
+    of the package (``adapters.resources.code_tree``), as a process that imports the package from P does. The
+    service's own modules are still this checkout's."""
+    monkeypatch.setattr(resources, '_PACKAGE_TREE', prefix.site)
 
 
 def _shell_quote(text: str) -> str:

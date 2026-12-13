@@ -239,7 +239,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     examples = None if args.only_new else run_examples(root, args.work.resolve())
     prior = None if args.only_new else run_prior(root, args.work.resolve())
     if args.write:
-        sys.path.insert(0, str(kb.REPO / 'src'))
+        sys.path.insert(0, str(kb.PACKAGE_TREE))
         from eeglayoutlab.data.store import code_version
         document = {
             'schema': SCHEMA,

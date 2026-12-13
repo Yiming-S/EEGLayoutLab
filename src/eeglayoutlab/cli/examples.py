@@ -4,7 +4,9 @@
 Runs the 18 reproducible example steps in process and compares their 39 scores against ``R/examples/expected.json``
 within ``1e-6``. ``--skip-cross-head`` leaves out example 3 only; example 4 (plan 0005 slice 16) needs only ``base``.
 In a checkout the default output directory is ``R/examples/outputs``; in the installed form it is
-``./eeglayoutlab-examples`` and any ``--out-dir`` inside ``R`` (or ``--update-expected``) is refused with exit 2.
+``./eeglayoutlab-examples`` and any ``--out-dir`` inside the environment P, which holds the root (phase 4, slice 13,
+step 4: the package's resources), or ``--update-expected`` is refused with exit 2. Without a checkout and with a root
+given by hand, an ``--out-dir`` inside that root is refused.
 
 In a checkout the inputs and ``expected.json`` are read in ``R/examples``, where ``--update-expected`` writes; without
 one they are resources of the package (``adapters.resources``, phase 4, slice 13, step 4), copies of the checkout's.
@@ -19,7 +21,7 @@ from typing import Any, Optional, Sequence
 
 from ..adapters import resources
 from ..jobs import data_packages, nodepath
-from ..jobs.runtime import checkout_root, installed_form, repository_root
+from ..jobs.runtime import checkout_root, installed_environment, installed_form, repository_root
 from ..schemas import jsjson
 from . import science as science_cli
 
@@ -117,10 +119,12 @@ def run_examples(
     else:
         out_dir = nodepath.resolve('eeglayoutlab-examples')
 
-    if not in_checkout and _inside_root(out_dir, root):
+    # The installed form writes nothing in P, which holds its root (phase 4, slice 13, step 4).
+    guarded = installed_environment(root) or root
+    if not in_checkout and _inside_root(out_dir, guarded):
         return _error_exit(
-            f'output directory {out_dir} is inside the installed scientific root {os.path.realpath(root)}; '
-            'choose an --out-dir outside the environment'
+            f'output directory {out_dir} is inside {os.path.realpath(guarded)}, which the installed application '
+            'only reads; choose an --out-dir outside it'
         )
 
     def ex(name: str) -> str:

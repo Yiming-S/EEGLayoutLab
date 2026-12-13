@@ -1,5 +1,6 @@
-# Draft conda-forge recipe (rattler-build, recipe format v1) for EEGLayoutLab, laid out as design 0002 decides:
-# the eeglayoutlab package in site-packages and the scientific root tree in $PREFIX/share/eeglayoutlab/root.
+# Draft conda-forge recipe (rattler-build, recipe format v1) for EEGLayoutLab. Since phase 4, slice 13, step 4 there
+# is no scientific root: the eeglayoutlab package and its resources in site-packages, the built interface in
+# $PREFIX/share/eeglayoutlab/web and the documentation site in $PREFIX/share/eeglayoutlab/docs.
 # Not submitted; see README.md for what was verified and what awaits public submission steps.
 schema_version: 1
 
@@ -82,15 +83,15 @@ tests:
         - pytest
         - httpx
     script:
-      # Installed root & interpreter defaults (design 0002), environment rows (slice 3), data build/install/verify,
-      # scientific CLI entry points without Node, and fast package tests.
+      # The layout without a scientific root, the default root and interpreter, environment rows, data
+      # build/install/verify, scientific CLI entry points without Node, and fast package tests.
       - EEG_PACKAGE_VERSION=${{ version }} python run_test.py
       - eeglayoutlab --help
       - eeglayoutlab data --help
       - eeglayoutlab design --help
       - eeglayoutlab examples --help
-      # The scientific code a worker runs lives in the installed root, outside site-packages (the workers of eeglayoutlab and the science modules they import).
-      - PYTHONPATH="$PREFIX/share/eeglayoutlab/root/src" python -m pytest tests/test_iid_pin.py -q
+      # The science is the installed package's, imported from site-packages like every module a worker runs.
+      - python -m pytest tests/test_iid_pin.py -q
 
 about:
   homepage: https://github.com/Yiming-S/EEGLayoutLab

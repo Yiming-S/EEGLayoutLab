@@ -6,7 +6,7 @@
   absolute or relative, and adds the packages above each module; it ignores other distributions and names that are
   not modules.
 - No closure holds a module of the service: of ``eeglayoutlab`` only the package's own file, its workers and the
-  science (``core``, ``forward``, ``adapters``, ``workflows``), which is all the installed root holds of it. Every
+  science (``core``, ``forward``, ``adapters``, ``workflows``), which is all a root of code alone holds of it. Every
   closure holds its worker and the two packages above it.
 - What the reading cannot follow is refused: a star import of this project and an import by a computed name. Since
   phase 4, slice 7, the project is one package, ``eeglayoutlab``.
@@ -200,8 +200,8 @@ NO_WORKER_RUNS = (
 
 
 def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs():
-    """A module of the four packages is either in a worker's closure (so in a key and in the installed root) or one
-    of the listed ones. A worker-run module that starts to import a listed one puts it in keys and in the root, and
+    """A module of the four packages is either in a worker's closure (so in a key and in a root of code alone) or
+    one of the listed ones. A worker-run module that starts to import a listed one puts it in keys and in the root, and
     a new module joins one side: either is seen here, not only as a larger manifest."""
     union = set().union(*map(set, closure.recorded(SRC)['workers'].values()))
     science = {_module(path) for part in SCIENCE[1:] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
@@ -272,9 +272,10 @@ def test_the_reading_of_the_task_systems_imports_sees_each_form(tmp_path):
 
 
 def test_the_root_holds_of_the_package_what_the_closures_name(tmp_path, capsys):
-    """A worker imports from the scientific root, so the installed root holds, of ``eeglayoutlab``, the modules that
-    the closures name and no other: its own file, the workers and the science. One command copies them
-    (``--copy-to``); the recipe runs it and the tests build their installed root with it."""
+    """A worker imports from the scientific root's ``src`` when it has one, so a root of code alone holds, of
+    ``eeglayoutlab``, the modules that the closures name and no other: its own file, the workers and the science. One
+    command copies them (``--copy-to``); the tests build such a root with it. The recipe ran it for the installed
+    root until phase 4, slice 13, step 4, and runs it no more: the installed form has no scientific root."""
     named = closure.root_files(SRC)
     assert named == sorted(set(named)) and all((SRC / path).is_file() for path in named)
     recorded = closure.recorded(SRC)['workers']
@@ -297,21 +298,19 @@ def test_the_root_holds_of_the_package_what_the_closures_name(tmp_path, capsys):
         assert list(closure.digests(worker, tmp_path / 'src')) == [
             *modules, *(f'{closure.RESOURCES_DIRECTORY}/{name}' for name in declared[worker])], worker
     build = (ROOT / 'packaging/conda-forge/eeglayoutlab/build.sh').read_text(encoding='utf-8')
-    assert '"${PYTHON}" -m eeglayoutlab.workers.closure --source src --copy-to "${root}/src"\n' in build
+    assert 'eeglayoutlab.workers.closure' not in build and '--copy-to' not in build
     # A source directory without a manifest copies nothing and says so.
     assert closure.main(['--source', str(tmp_path / 'none'), '--copy-to', str(tmp_path / 'other')]) == 1
     assert 'cannot be copied' in capsys.readouterr().err and not (tmp_path / 'other').exists()
 
 
 def test_the_scripts_of_the_root_find_what_they_import_there():
-    """The recipe copies ``scripts`` and ``examples`` into the root beside the package's part.
-    A script there that imports this project finds every module it reaches: nothing of the service, and of the
-    science only what a closure names. The one maintainer tool whose module no closure names is left out of the root
-    by the recipe. The area-budget script also lists the code of a run by file."""
+    """A script of ``scripts`` or ``examples`` beside a root's part of the package (as the recipe copied them until
+    phase 4, slice 13, step 4) that imports this project finds every module it reaches: nothing of the service, and
+    of the science only what a closure names. The one maintainer tool whose module no closure names is left out. The
+    area-budget script also lists the code of a run by file."""
     held = {path for path in closure.root_files(SRC)}
-    build = (ROOT / 'packaging/conda-forge/eeglayoutlab/build.sh').read_text(encoding='utf-8')
     left_out = {'scripts/build_radius_capacity.py'}
-    assert all(f'rm -f "${{root}}/{path}"\n' in build for path in left_out)
 
     def in_root(module: str) -> bool:
         return any(relative in held for relative in closure.module_path(module))

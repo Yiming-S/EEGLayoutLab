@@ -271,7 +271,8 @@ def root_files(source: Path = SOURCE, package: str = WORKERS.split('.')[0]) -> l
     """The files of ``package`` that the recorded closures name, and its resources (phase 4 plan, slice 13:
     ``adapters.resources``, which the workers read where their code is), relative to ``source``, sorted: what a
     scientific root holds of the service's package, since a worker imports from the root and nothing else of that
-    package belongs there (the installed form copies these; slices 3 and 6)."""
+    package belongs there (a root of code alone, which the tests build; the installed form copied these until phase 4,
+    slice 13, step 4, and has no scientific root since)."""
     from eeglayoutlab.adapters import resources  # the standard library only; a worker imports by absolute names
 
     source = Path(source)

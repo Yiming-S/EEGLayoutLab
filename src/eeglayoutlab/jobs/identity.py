@@ -84,8 +84,8 @@ __all__ = [
 # The FEM configuration of the frozen head, a resource of the package: the identity reads where the mesh and the
 # scalp mapping are from it. Its digest is in ``code``, where the workers that read it declare it.
 FEM_CONFIG = 'configs/ernie_fem_point_pilot.json'
-# The second half is for a checkout: there the command reads and writes the checkout's own ``src``. An installed root
-# is repaired by installing again (its package directory holds no science, so the command would refuse to read it).
+# The second half is for a checkout: there the command reads and writes the checkout's own ``src``. The installed
+# form, whose code is the installed package (phase 4, slice 13, step 4), is repaired by installing again.
 MANIFEST_ERROR = ('科学代码清单缺失或无效，请重新安装；源码检出可在其根目录运行 '
                   'PYTHONPATH=src python -m eeglayoutlab.workers.closure --write')
 

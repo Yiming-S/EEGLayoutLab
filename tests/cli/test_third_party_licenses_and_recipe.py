@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from pathlib import Path
 import os
-import shutil
 import stat
 import subprocess
 import sys
@@ -68,23 +67,18 @@ def test_conda_recipe_yaml_and_run_test_pass_in_installed_prefix(tmp_path: Path)
     assert 'nodejs >=22.18' in recipe_text
     assert 'THIRD_PARTY_WEB_LICENSES.txt' in recipe_text
     assert 'EEG_PACKAGE_VERSION=${{ version }} python run_test.py' in recipe_text
-    assert 'pytest tests/test_iid_pin.py -q' in recipe_text
+    assert '\n      - python -m pytest tests/test_iid_pin.py -q\n' in recipe_text
+    # No scientific root since phase 4, slice 13, step 4: the package with its resources, the interface and the
+    # documentation beside it, and no import path of the root's.
+    build = (RECIPE_DIR / 'build.sh').read_text(encoding='utf-8')
+    for text in (recipe_text, build):
+        assert 'share/eeglayoutlab/root' not in text and 'PYTHONPATH' not in text and 'closure' not in text
+    assert 'shared="${PREFIX}/share/eeglayoutlab"\n' in build
+    assert 'cp -R webapp/dist/client "${shared}/web"\n' in build
+    assert 'mkdocs build --strict --site-dir "${shared}/docs"\n' in build
 
-    # Build an installed-layout prefix (0002) and run the real packaging/conda-forge/eeglayoutlab/run_test.py!
-    prefix = fake_prefix(
-        tmp_path / 'P',
-        public=(
-            'webapp/public/models/ernie/source-roi.json',
-            'webapp/public/data/ernie-mni-mapping.json',
-        ),
-    )
-    # Copy remaining files that build.sh places in $PREFIX/share/eeglayoutlab/root
-    shutil.copytree(ROOT / 'examples', prefix.root / 'examples', dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns('outputs', '__pycache__', '*.pyc', '.DS_Store'))
-    (prefix.root / 'data/manifest.json').write_bytes((ROOT / 'data/manifest.json').read_bytes())
-    (prefix.root / 'data/SOURCES.md').write_bytes((ROOT / 'data/SOURCES.md').read_bytes())
-    (prefix.root / 'webapp/dist/client').mkdir(parents=True, exist_ok=True)
-    (prefix.root / 'webapp/dist/client/index.html').write_text('<!doctype html><title>EEG</title>\n', encoding='utf-8')
+    # Build an installed-layout prefix and run the real packaging/conda-forge/eeglayoutlab/run_test.py!
+    prefix = fake_prefix(tmp_path / 'P')
 
     # Entry-point script $PREFIX/bin/eeglayoutlab matching recipe.yaml's entry_points
     eeg_bin = prefix.path / 'bin/eeglayoutlab'
@@ -112,26 +106,21 @@ def test_conda_recipe_yaml_and_run_test_pass_in_installed_prefix(tmp_path: Path)
 
     res = prefix.run(run_test_code, env=clean_env)
     assert res.returncode == 0, f'stdout:\n{res.stdout}\nstderr:\n{res.stderr}'
-    assert 'layout, default root, interpreter, environment rows, data verify and CLI verified' in res.stdout
+    assert res.stdout == ('layout without a scientific root, default root, interpreter, environment rows, worker '
+                          'start, data verify and CLI verified\n')
 
 
-def test_conda_run_test_asserts_runtime_fingerprint_off_darwin(tmp_path: Path) -> None:
+def test_conda_run_test_asserts_runtime_fingerprint_off_darwin(tmp_path: Path, monkeypatch) -> None:
     """Slice 18, as phase 4 slice 10 left it: an installed D identity carries ``runtime`` and no row of the prefix."""
     from unittest.mock import patch
 
     from eeglayoutlab.jobs.identity import design_context
     from eeglayoutlab.jobs.integrity import InputIntegrity
     from eeglayoutlab.jobs.runtime import installed_environment, runtime_config
-    from service.test_installed_identity import REQUEST, _seed_scientific_pointers
+    from service.test_installed_identity import REQUEST, _installed_data
 
-    prefix = fake_prefix(
-        tmp_path / 'P_linux',
-        public=(
-            'webapp/public/models/ernie/source-roi.json',
-            'webapp/public/data/ernie-mni-mapping.json',
-        ),
-    )
-    _seed_scientific_pointers(prefix.root, tmp_path)
+    prefix = fake_prefix(tmp_path / 'P_linux')
+    _installed_data(prefix, tmp_path, monkeypatch)
     pkg = str(prefix.site / 'eeglayoutlab/jobs/runtime.py')
     where = {'prefix': str(prefix.path), 'package_file': pkg}
     env_base = installed_environment(str(prefix.root), **where)

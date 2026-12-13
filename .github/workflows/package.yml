@@ -159,7 +159,7 @@ jobs:
         with:
           path: ~/eeglayoutlab-data-store
           key: ${{ steps.meta.outputs.cache_key }}
-      - name: Populate data packages and auto-compose into installed scientific root
+      - name: Populate the data store (packages are read where they are installed)
         env:
           GH_TOKEN: ${{ github.token }}
           DATA_TAG: ${{ inputs.data_release_tag }}
@@ -181,7 +181,9 @@ jobs:
               "$EEG_BIN" data install --examples --from "$RUNNER_TEMP/mirror"
             fi
           elif [ "${{ steps.default-cache.outputs.cache-hit }}" = "true" ] && [ "$SKIP_XH" = "true" ]; then
-            "$EEG_BIN" data compose
+            # The cached store is read where it is; the installed form has no root to compose into (phase 4,
+            # slice 13, step 4), so only the verification below runs.
+            true
           elif [ -z "$DATA_TAG" ] && [ "$SKIP_XH" != "true" ]; then
             # Once published to Zenodo (data/packages.json URLs), install directly without --from.
             "$EEG_BIN" data install --examples
@@ -202,4 +204,5 @@ jobs:
             "$EEG_BIN" examples run
           fi
           test -d "$RUNNER_TEMP/work/eeglayoutlab-examples"
-          test ! -e "$RUNNER_TEMP/eeg-installed/share/eeglayoutlab/root/examples/outputs"
+          # 1.0 installs no scientific root (phase 4, slice 13, step 4).
+          test ! -e "$RUNNER_TEMP/eeg-installed/share/eeglayoutlab/root"

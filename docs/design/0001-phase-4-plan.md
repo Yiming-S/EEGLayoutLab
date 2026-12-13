@@ -896,6 +896,29 @@ Checks:
 
   After (e) comes the request suite in three forms: the QA root; the code-only root with the store; and no root, in a fake prefix with the store. Whole outputs must be equal, identities equal between forms, and nothing written under a root or P.
 
+**Step 4, as done.** As written above, with these departures and additions:
+
+- *Commits.* Parts (a)–(d) were committed before the switch (e). The checks after (a)–(d):
+  - whole outputs equal to step 3's in both forms;
+  - identities that differ only in the digest of `adapters.resources`;
+  - the gate passed (405 s).
+
+  Part (a) also made `examples/README.md` a resource, though nothing reads it, so that an installed environment has the examples' explanation beside their inputs. In a checkout, `examples run --update-expected` reminds the user to copy the new scores into the package.
+- *Without a checkout `examples run` refuses an output directory anywhere in P,* not only in the root, since P is the installed application.
+- *The tests' installed form is P with its package and a store.* `fake_prefix` builds no root; it has `web`, `docs` and optionally the 0.x folder. Its `bin/python` puts P's site-packages first, as a real environment's interpreter does. `cli/fake_worker.py` reads data from the package directories the service names and hashes its code in the code tree it is named.
+  - New tests: the 0.x folder present, absent, and with composed data beside `results/v2` that is never read; and a served session in the installed form leaves P's tree as it was.
+- *`closure --copy-to` stays:* `tests/test_workers.py` builds a code-only root with it. `build.sh` no longer uses it.
+- *CI.* `.github/workflows/package.yml` no longer composes a cached store, and checks that no `share/eeglayoutlab/root` is installed.
+- *The harness runs without a root.* With `EEG_REGRESSION_PACKAGE=DIR` (a copy of the package outside every checkout), `tests/regression/whole_outputs.py` and the baseline import and start that copy, and `--root` is its resources.
+
+Checks:
+- The gate passed (408 s).
+- The request suite ran in three forms: the QA root; the code-only root with the 15-package store; and no root, the package copied outside the checkout with that store. In the third form `installed_form` holds, there is no 0.x folder, and the workers run on the environment's interpreter.
+- In each form, 118 of 118 cases, 4 of 4 examples and the prior fit are the baseline's numbers bit for bit.
+- Their whole outputs are equal to one another and to (a)–(d)'s. The 17 identities are equal across the three forms and to (a)–(d)'s, so the switch changes no key.
+- Nothing was written under either root or the copied package.
+- Not checked: a real `rattler-build` package (`build.sh`, `mkdocs build --strict`, `run_test.py` in a conda environment) and Linux.
+
 ### Slice 15 — the public Python API
 
 - `eeglayoutlab/api.py`: design evaluation and layout search as synchronous calls, the coordinate imports and exports, the priors, the comparisons. Importing it sets nothing and needs no service dependency; each entry is tested from a fresh process.

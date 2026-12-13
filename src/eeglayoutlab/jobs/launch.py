@@ -9,10 +9,10 @@ worker's import closure, under the module's name (phase 4 plan, slice 5). Until 
 Since phase 4, slice 13 the directory put first is the code tree C of the root (``adapters.resources.code_tree``):
 ``R/src`` when R holds the package, as a checkout does, else the directory of the package the service imported. It is
 put on the import path because the interpreter that computes is not the one that serves: in a checkout it is the
-managed runtime, which does not have this package installed, and in the installed form the science a key hashes is
-the copy under ``R/src`` (design 0002). A ``site-packages`` or ``dist-packages`` directory is not put there: its
-interpreter imports its own package, and the directory first would put every distribution in it before the standard
-library. The service names C and R to the worker (``EEGLAYOUTLAB_CODE_TREE``, ``EEGLAYOUTLAB_ROOT``); a worker that
+managed runtime, which does not have this package installed. A ``site-packages`` or ``dist-packages`` directory is
+not put there: its interpreter imports its own package, and the directory first would put every distribution in it
+before the standard library. So in the installed form, whose root is the package's resources and whose code tree is
+the installed package (phase 4, slice 13, step 4), the environment's interpreter imports the package it installed. The service names C and R to the worker (``EEGLAYOUTLAB_CODE_TREE``, ``EEGLAYOUTLAB_ROOT``); a worker that
 imported the package from elsewhere stops (``eeglayoutlab.workers``), and the worker computes on R
 (``adapters.paths.PROJECT_ROOT``). Two more variables make the start what a script's was:
 

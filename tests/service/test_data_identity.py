@@ -34,6 +34,7 @@ from eeglayoutlab.jobs.runtime import runtime_config
 from eeglayoutlab.schemas import jsjson
 
 from .key_parity_support import BANK, BUNDLE_LIST, HEADS, SCENARIOS, TABLE_DIR, design_root, frozen_node_rules
+from .installed_support import install
 
 D = 'data/external'
 BANK_POINTER = 'results/v2/current_multiregion_bank.json'
@@ -375,18 +376,6 @@ def test_the_check_of_a_results_inputs_reads_the_digests_of_the_package(tmp_path
 
 
 # --- The store as a source (step 5) -------------------------------------------------------------------------------
-
-def install(root: Path, store: Path, name: str, paths: list[str]) -> Path:
-    """Installs the files ``paths`` of ``root`` as package ``name`` under ``store``, as the data commands do."""
-    from eeglayoutlab.data import catalog, manifest as manifests, store as stores
-
-    kind = catalog.parse_name(name)[0]
-    made = manifests.Manifest(name, '1.0.0', kind, 'a package of the tests', '>=0.0.0', catalog.hash_files(root, paths),
-                              (), ({'files': 'all', 'source': 'tests', 'license': 'CC0-1.0'},), ())
-    installed, written = stores.Store(store).install(stores.Source(made, ''), from_root=root, check_code=False)
-    assert written
-    return installed.path
-
 
 @pytest.fixture
 def forms(tmp_path, monkeypatch):

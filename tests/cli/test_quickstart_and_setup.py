@@ -196,14 +196,20 @@ def test_quickstart_in_source_checkout_proceeds_with_verified_base_before_zenodo
 @needs_non_root
 def test_quickstart_and_doctor_refuse_an_unwritable_data_directory_not_a_read_only_prefix(tmp_path: Path) -> None:
     """Phase 4, slice 11: the records and caches are in the data directory, so that is what must be writable; a
-    read-only installed prefix (0002's decision 3 refused it) is only read."""
-    prefix = fake_prefix(tmp_path / 'P', public=())
+    read-only installed prefix (0002's decision 3 refused it) is only read. Its root is the package's resources, and
+    the interface and the documentation are beside the package (phase 4, slice 13, step 4)."""
+    prefix = fake_prefix(tmp_path / 'P')
     data = tmp_path / 'data'
     data.mkdir()
     env = environment(EEGLAYOUTLAB_DATA_DIR=str(data))
-    with read_only(prefix.root):
+    real = os.path.realpath(prefix.path)
+    with read_only(prefix.path, prefix.site, prefix.root):
         d_res = prefix.run(MAIN, 'doctor', cwd=tmp_path, env=env)
-        assert '[ OK ] Scientific root:' in d_res.stdout and f'[ OK ] Data directory: {data} (writable)' in d_res.stdout
+        assert (f'[ OK ] Scientific root: {os.path.realpath(prefix.root)} (installed Conda environment)'
+                in d_res.stdout), d_res.stdout
+        assert f'[ OK ] Data directory: {data} (writable)' in d_res.stdout
+        assert f'[ OK ] Web interface: ready ({real}/share/eeglayoutlab/web)' in d_res.stdout
+        assert f'[ OK ] Local /docs/ site: built ({real}/share/eeglayoutlab/docs)' in d_res.stdout
         with read_only(data):
             q_res = prefix.run(MAIN, 'quickstart', '--no-browser', cwd=tmp_path, env=env)
             assert q_res.returncode == 2 and q_res.stderr == (

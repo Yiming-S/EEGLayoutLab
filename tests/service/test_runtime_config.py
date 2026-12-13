@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 import sys
 
 import pytest
 
+from eeglayoutlab.adapters import resources
 from eeglayoutlab.jobs import nodepath
 from eeglayoutlab.jobs import runtime as runtime_module
 from eeglayoutlab.jobs.runtime import (
@@ -20,8 +22,8 @@ from eeglayoutlab.jobs.runtime import (
 from eeglayoutlab.schemas import jsjson
 
 from .installed_support import (
-    DISTRIBUTION, PYTHON_VERSION, ROOT_FILES, ROOT_TREES, SITE, VERSION, environment, fake_prefix, links_in,
-    needs_non_root, read_only, tree_state,
+    DISTRIBUTION, PYTHON_VERSION, SITE, VERSION, environment, fake_prefix, legacy_folder, links_in, needs_non_root,
+    read_only, tree_state,
 )
 
 CHECKOUT = Path(__file__).resolve().parents[2]
@@ -153,31 +155,33 @@ def test_default_root_resolves_link_targets_as_node_does(tmp_path):
     assert _default_root_through(f'{tmp_path}/link/src', tmp_path) == os.path.realpath(decoy)
 
 
-# --- The installed form (design 0002, changes 1 and 2; phase 3 slice 2) ------------------------------------------
-# No Node counterpart: the Node host is not shipped in the installed form. The functions take the prefix and the
-# package file, so a layout under tmp_path stands in for a conda prefix P in process; the subprocess cases below run
-# the default call path on installed_support's fake prefix.
+# --- The installed form (design 0002, changes 1 and 2; phase 3 slice 2; phase 4, slice 13, step 4) ---------------
+# No Node counterpart: the Node host is not shipped in the installed form, which since phase 4, slice 13, step 4 has
+# no scientific root: its root is the package's resources. The functions take the prefix and the package file, so a
+# layout under tmp_path stands in for an environment P in process; the subprocess cases below run the default call
+# path on installed_support's fake prefix.
 
 def _installed(base: Path, name: str = 'P') -> tuple[str, str, str]:
-    """(P, the package's runtime.py inside P, R) of a minimal installed form under ``base``."""
+    """(P, the package's runtime.py inside P, the package's resources) of a minimal installed form under ``base``."""
     prefix = base / name
-    (prefix / 'share/eeglayoutlab/root/src/eeglayoutlab/workers').mkdir(parents=True)
     package = prefix / 'lib/python3.11/site-packages/eeglayoutlab/jobs/runtime.py'
     package.parent.mkdir(parents=True)
     package.write_text('', encoding='utf-8')
+    (prefix / 'lib/python3.11/site-packages/eeglayoutlab/resources').mkdir()
     (prefix / 'bin').mkdir()
     (prefix / 'bin/python3.11').write_text('fixture', encoding='utf-8')
     (prefix / 'bin/python').symlink_to('python3.11')
-    return str(prefix), str(package), str(prefix / 'share/eeglayoutlab/root')
+    return str(prefix), str(package), str(prefix / 'lib/python3.11/site-packages/eeglayoutlab/resources')
 
 
 def test_installed_defaults_follow_the_order_of_precedence(tmp_path):
     prefix, package, root = _installed(tmp_path)
     where = {'prefix': prefix, 'package_file': package}
     assert runtime_module.checkout_root(package) is None
-    assert runtime_module.installed_root(prefix) == root
+    assert runtime_module.package_root(package) == root and runtime_module.installed_form(root, **where)
     assert default_repository_root(**where) == root
     assert repository_root(env={}, **where) == root
+    assert runtime_module.installed_environment(root, **where) == prefix
     environment = f'{prefix}/bin/python'
     config = runtime_config(root, env={}, **where)
     assert (config.repository_root, config.python, config.native_python) == (root, environment, environment)
@@ -200,6 +204,26 @@ def test_installed_defaults_follow_the_order_of_precedence(tmp_path):
     assert runtime_config(root, env={}, **where).python == 'python3'
 
 
+def test_the_root_without_a_checkout_is_the_real_path_of_the_packages_resources(tmp_path):
+    """``package_root`` is the directory ``adapters.resources.base(None)`` names for the imported package, by its real
+    path; for this package it is this checkout's resources (the checkout is the default root here)."""
+    assert runtime_module.package_root() == os.path.realpath(resources.base(None))
+    assert runtime_module.package_root() == str(PACKAGE_CHECKOUT / 'src/eeglayoutlab/resources')
+    prefix, package, root = _installed(tmp_path / 'real')
+    # A package reached through a linked prefix, and resources that are a link: the real path.
+    (tmp_path / 'link').symlink_to(tmp_path / 'real')
+    assert runtime_module.package_root(package.replace('/real/', '/link/')) == root
+    shutil.move(root, tmp_path / 'elsewhere')
+    os.symlink(tmp_path / 'elsewhere', root)
+    assert runtime_module.package_root(package) == str(tmp_path / 'elsewhere')
+    assert runtime_module.installed_form(root, prefix=prefix, package_file=package)
+    # Resources that are not a directory: no root.
+    os.remove(root)
+    Path(root).write_text('not a directory', encoding='utf-8')
+    assert runtime_module.package_root(package) is None
+    assert not runtime_module.installed_form(root, prefix=prefix, package_file=package)
+
+
 def test_installed_defaults_are_spelled_with_the_real_path_of_a_linked_prefix(tmp_path):
     prefix, package, root = _installed(tmp_path / 'real')
     (tmp_path / 'link').symlink_to(tmp_path / 'real')
@@ -207,33 +231,39 @@ def test_installed_defaults_are_spelled_with_the_real_path_of_a_linked_prefix(tm
     where = {'prefix': linked_prefix, 'package_file': linked_package}
     assert default_repository_root(**where) == root
     assert runtime_config(root, env={}, **where).python == f'{prefix}/bin/python'
-    # An explicit root through the link is kept as spelled (never resolved), but it is the installed root.
+    # An explicit root through the link is kept as spelled (never resolved), but it is the installed form's root.
     linked_root = root.replace('/real/', '/link/')
     assert repository_root(linked_root, env={}, **where) == linked_root
     config = runtime_config(linked_root, env={}, **where)
     assert (config.repository_root, config.python) == (linked_root, f'{prefix}/bin/python')
 
 
-def test_a_prefix_root_without_the_workers_is_no_root(tmp_path):
+def test_a_package_without_its_resources_has_no_root_and_the_root_of_0x_is_none(tmp_path):
+    """0.x's installed root ``P/share/eeglayoutlab/root``, with the workers that marked it until phase 4, slice 13, step
+    4, is no default root and not the installed form; a package without its resources has no default root."""
     prefix, package, root = _installed(tmp_path)
-    os.rmdir(f'{root}/src/eeglayoutlab/workers')
-    # What marked a root until phase 4, slice 7, marks none.
-    os.mkdir(f'{root}/src/compact_eeg')
     where = {'prefix': prefix, 'package_file': package}
-    assert runtime_module.installed_root(prefix) is None and default_repository_root(**where) is None
+    old = Path(prefix) / 'share/eeglayoutlab/root'
+    (old / 'src/eeglayoutlab/workers').mkdir(parents=True)
+    assert default_repository_root(**where) == root
+    assert not runtime_module.installed_form(str(old), **where)
+    assert runtime_config(str(old), env={}, **where).python == 'python3'
+    os.rmdir(root)
+    assert runtime_module.package_root(package) is None and default_repository_root(**where) is None
     with pytest.raises(ValueError, match='^A repository root is required.$'):
         repository_root(env={}, **where)
     assert runtime_config(root, env={}, **where).python == 'python3'
 
 
-def test_a_checkout_wins_over_an_installed_root_in_its_prefix(tmp_path):
+def test_a_checkout_wins_over_an_installed_package_in_its_prefix(tmp_path):
     # This package lies in a checkout: its root and the checkout's interpreter rule hold, whatever the prefix holds.
     prefix, _, root = _installed(tmp_path)
-    assert runtime_module.installed_root(prefix) == root
     assert default_repository_root(prefix=prefix) == str(PACKAGE_CHECKOUT)
     assert repository_root(env={}, prefix=prefix) == str(PACKAGE_CHECKOUT)
     assert runtime_config(root, env={}, prefix=prefix).python == 'python3'
     assert not runtime_module.installed_form(root, prefix=prefix)
+    # This checkout's own resources are no installed form either.
+    assert not runtime_module.installed_form(runtime_module.package_root(), prefix=prefix)
 
 
 def test_explicit_roots_and_interpreters_win_over_the_installed_defaults(tmp_path):
@@ -245,6 +275,11 @@ def test_explicit_roots_and_interpreters_win_over_the_installed_defaults(tmp_pat
     assert repository_root(env={'EEG_REPOSITORY_ROOT': str(other)}, **where) == str(other)
     # Another R keeps the checkout's rule: python3, not the environment's interpreter.
     assert runtime_config(str(other), env={}, **where).python == 'python3'
+    # A checkout named by hand is a checkout, whatever runs it (phase 4, slice 13, decision 5).
+    assert repository_root(str(PACKAGE_CHECKOUT), env={}, **where) == str(PACKAGE_CHECKOUT)
+    assert not runtime_module.installed_form(str(PACKAGE_CHECKOUT), **where)
+    assert runtime_module.installed_environment(str(PACKAGE_CHECKOUT), **where) is None
+    assert runtime_config(str(PACKAGE_CHECKOUT), env={}, **where).python != f'{prefix}/bin/python'
     # Empty strings fall through as with JavaScript's ||.
     assert repository_root('', env={'EEG_REPOSITORY_ROOT': ''}, **where) == root
     assert runtime_config(root, '', env={'EEG_COMPUTE_PYTHON': ''}, **where).python == f'{prefix}/bin/python'
@@ -252,11 +287,13 @@ def test_explicit_roots_and_interpreters_win_over_the_installed_defaults(tmp_pat
 
 def test_the_records_of_0x_are_the_roots_unless_installed_where_0x_left_them(tmp_path):
     """Phase 4, slice 13, step 4: ``legacy_root`` is any root that is not the installed form, as it is; in the
-    installed form it is the real path of ``P/share/eeglayoutlab/root`` while its ``results/v2`` is a directory."""
+    installed form it is the real path of ``P/share/eeglayoutlab/root`` while its ``results/v2`` is a directory, and
+    none while that folder is absent or holds no ``results/v2``."""
     prefix, package, root = _installed(tmp_path / 'real')
     where = {'prefix': prefix, 'package_file': package}
     other = tmp_path / 'other'
     other.mkdir()
+    folder = f'{prefix}/share/eeglayoutlab/root'
     # A checkout (this package's), or another root, whatever it holds.
     assert runtime_module.legacy_root(str(PACKAGE_CHECKOUT)) == str(PACKAGE_CHECKOUT)
     assert runtime_module.legacy_root(root, prefix=prefix) == root
@@ -264,22 +301,24 @@ def test_the_records_of_0x_are_the_roots_unless_installed_where_0x_left_them(tmp
     assert runtime_module.legacy_root(f'{tmp_path}/missing', **where) == f'{tmp_path}/missing'
     # The installed form: none until 0.x left its records there, then the folder, by its real path.
     assert runtime_module.legacy_root(root, **where) is None
-    os.makedirs(f'{root}/results')
+    os.makedirs(f'{folder}/results')
     assert runtime_module.legacy_root(root, **where) is None
-    Path(f'{root}/results/v2').write_text('not a directory', encoding='utf-8')
+    Path(f'{folder}/results/v2').write_text('not a directory', encoding='utf-8')
     assert runtime_module.legacy_root(root, **where) is None
-    os.remove(f'{root}/results/v2')
-    os.makedirs(f'{root}/results/v2')
-    assert runtime_module.legacy_root(root, **where) == root
+    os.remove(f'{folder}/results/v2')
+    os.makedirs(f'{folder}/results/v2')
+    assert runtime_module.legacy_root(root, **where) == folder
     (tmp_path / 'link').symlink_to(tmp_path / 'real')
     linked = {'prefix': prefix.replace('/real/', '/link/'), 'package_file': package.replace('/real/', '/link/')}
-    assert runtime_module.legacy_root(root.replace('/real/', '/link/'), **linked) == root
+    assert runtime_module.legacy_root(root.replace('/real/', '/link/'), **linked) == folder
+    # The folder 0.x left is never the root.
+    assert runtime_module.legacy_root(folder, **where) == folder and not runtime_module.installed_form(folder, **where)
 
 
 def test_the_interface_and_the_documentation_are_the_roots_unless_installed(tmp_path):
     """Phase 4, slice 13, step 4 (answer c): ``R/webapp/dist/client`` and ``R/site``, unless in the installed form,
-    where they are ``<real path of P>/share/eeglayoutlab/web`` and ``docs``. Until the switch (part e) the
-    installed form falls back to the root's copy while those are not directories."""
+    where they are ``<real path of P>/share/eeglayoutlab/web`` and ``docs``, whether the recipe installed them or
+    not."""
     prefix, package, root = _installed(tmp_path / 'real')
     where = {'prefix': prefix, 'package_file': package}
     other = str(tmp_path / 'other')
@@ -288,11 +327,7 @@ def test_the_interface_and_the_documentation_are_the_roots_unless_installed(tmp_
         assert function(str(PACKAGE_CHECKOUT)) == f'{PACKAGE_CHECKOUT}/{in_root}'
         assert function(other, **where) == f'{other}/{in_root}'
         assert function(root, prefix=prefix) == f'{root}/{in_root}'  # this checkout's package: not installed
-        # Installed, before the recipe installs them beside the root: the root's copy.
-        assert function(root, **where) == f'{root}/{in_root}'
-        Path(f'{prefix}/share/eeglayoutlab/{shared}').write_text('not a directory', encoding='utf-8')
-        assert function(root, **where) == f'{root}/{in_root}'
-        os.remove(f'{prefix}/share/eeglayoutlab/{shared}')
+        assert function(root, **where) == f'{prefix}/share/eeglayoutlab/{shared}'
         os.makedirs(f'{prefix}/share/eeglayoutlab/{shared}')
         assert function(root, **where) == f'{prefix}/share/eeglayoutlab/{shared}'
         assert function(other, **where) == f'{other}/{in_root}'
@@ -311,7 +346,8 @@ root = runtime.repository_root()
 config = runtime.runtime_config(root)
 print(jsjson.stringify({'file': runtime.__file__, 'default': runtime.default_repository_root(), 'root': root,
                         'python': config.python, 'native': config.native_python,
-                        'installed': runtime.installed_form(root)}))
+                        'installed': runtime.installed_form(root), 'legacy': runtime.legacy_root(root),
+                        'web': runtime.interface_dir(root), 'docs': runtime.docs_dir(root)}))
 """
 
 
@@ -324,50 +360,51 @@ def _probe(installed, **kwargs) -> dict:
 def test_the_installed_default_call_path(tmp_path):
     # A fresh interpreter whose sys.prefix is P imports the copy of the package in P's site-packages, as an
     # installed eeglayoutlab does, and calls everything with its defaults.
-    prefix = fake_prefix(tmp_path / 'P', public=())
+    prefix = fake_prefix(tmp_path / 'P')
     real = os.path.realpath(prefix.path)
     found = _probe(prefix)
     assert found['file'] == f'{prefix.site}/eeglayoutlab/jobs/runtime.py'
-    assert found == {**found, 'default': f'{real}/share/eeglayoutlab/root', 'root': f'{real}/share/eeglayoutlab/root',
-                     'python': f'{real}/bin/python', 'native': f'{real}/bin/python', 'installed': True}
+    resources_dir = f'{real}/{SITE}/eeglayoutlab/resources'
+    assert found == {**found, 'default': resources_dir, 'root': resources_dir, 'python': f'{real}/bin/python',
+                     'native': f'{real}/bin/python', 'installed': True, 'legacy': None,
+                     'web': f'{real}/share/eeglayoutlab/web', 'docs': f'{real}/share/eeglayoutlab/docs'}
     # Through a linked prefix the strings are those of its real path.
     (tmp_path / 'link').symlink_to(tmp_path / 'P')
     linked = _probe(prefix, prefix=tmp_path / 'link')
     assert linked == {**found, 'file': f'{tmp_path}/link/{SITE}/eeglayoutlab/jobs/runtime.py'}
-    # The overrides win in the installed form too.
+    # The folder 0.x left its records in.
+    legacy_folder(prefix)
+    assert _probe(prefix) == {**found, 'legacy': f'{real}/share/eeglayoutlab/root'}
+    # The overrides win in the installed form too; a checkout named by hand is a checkout.
     other = tmp_path / 'other'
     other.mkdir()
     assert _probe(prefix, env=environment(EEG_REPOSITORY_ROOT=str(other))) == {
-        **found, 'root': str(other), 'python': 'python3', 'native': 'python3', 'installed': False}
+        **found, 'root': str(other), 'python': 'python3', 'native': 'python3', 'installed': False,
+        'legacy': str(other), 'web': f'{other}/webapp/dist/client', 'docs': f'{other}/site'}
+    checkout = _probe(prefix, env=environment(EEG_REPOSITORY_ROOT=str(CHECKOUT)))
+    assert (checkout['root'], checkout['installed'], checkout['legacy']) == (str(CHECKOUT), False, str(CHECKOUT))
     assert _probe(prefix, env=environment(EEG_COMPUTE_PYTHON='/env/python')) == {
-        **found, 'python': '/env/python', 'native': '/env/python'}
-    # A managed runtime in R wins over the environment's interpreter.
-    table = prefix.root / '.runtime/compute-linux-64/bin/python'
-    _fixture(str(table))
-    assert _probe(prefix) == {**found, 'python': f'{real}/share/eeglayoutlab/root/.runtime/compute-linux-64/bin/python',
-                              'native': f'{real}/share/eeglayoutlab/root/.runtime/compute-linux-64/bin/python'}
+        **found, 'legacy': f'{real}/share/eeglayoutlab/root', 'python': '/env/python', 'native': '/env/python'}
 
 
-def test_the_fake_prefix_has_the_layout_of_design_0002(tmp_path):
+def test_the_fake_prefix_has_the_layout_without_a_scientific_root(tmp_path):
     prefix = fake_prefix(tmp_path / 'P')
-    # R holds real files only; the one link of P is bin/python, to the interpreter of the running X.Y inside P.
-    assert links_in(prefix.root) == [] and links_in(prefix.site) == []
+    # P holds real files only; its one link is bin/python, to the interpreter of the running X.Y inside P.
     assert links_in(prefix.path) == ['bin/python'] and os.readlink(prefix.python) == f'python{PYTHON_VERSION}'
     assert os.path.realpath(prefix.python).startswith(os.path.realpath(prefix.path) + '/')
-    for tree in ROOT_TREES:
-        assert (prefix.root / tree).is_dir()
-    assert not (prefix.root / 'examples/outputs').exists() and not list(prefix.root.rglob('__pycache__'))
-    assert (prefix.root / 'data/SOURCES.md').read_bytes() == (CHECKOUT / 'data/SOURCES.md').read_bytes()
-    # One package (phase 4, slice 7): whole in site-packages; of it R holds the workers and what they import, which
-    # is nothing of the task system.
+    # No scientific root (phase 4, slice 13, step 4): the interface and the documentation beside the package.
+    assert sorted(path.name for path in (prefix.path / 'share/eeglayoutlab').iterdir()) == ['docs', 'web']
+    assert (prefix.web / 'index.html').is_file() and (prefix.web / 'THIRD_PARTY_WEB_LICENSES.txt').is_file()
+    assert (prefix.docs / 'index.html').is_file()
+    # One package (phase 4, slice 7), whole in site-packages with its resources, each the checkout's copy byte for
+    # byte, and nothing in it that a wheel leaves out.
     assert not (prefix.site / 'compact_eeg').exists() and (prefix.site / 'eeglayoutlab/jobs/runtime.py').is_file()
-    assert [path.name for path in (prefix.root / 'src').iterdir()] == ['eeglayoutlab']
-    in_root = {path.relative_to(prefix.root).as_posix() for path in (prefix.root / 'src').rglob('*') if path.is_file()}
-    workers = {path.relative_to(CHECKOUT).as_posix() for path in (CHECKOUT / 'src/eeglayoutlab/workers').iterdir()
-               if path.is_file()}
-    assert in_root == set(ROOT_FILES) | workers and 'src/eeglayoutlab/forward/head_model.py' in in_root
-    assert not any(path.startswith(('src/eeglayoutlab/jobs/', 'src/eeglayoutlab/server/', 'src/eeglayoutlab/cli/'))
-                   for path in in_root)
+    assert prefix.root == prefix.site / 'eeglayoutlab/resources'
+    held = {path.relative_to(prefix.root).as_posix() for path in prefix.root.rglob('*') if path.is_file()}
+    assert held == set(resources.NAMES)
+    assert all((prefix.root / name).read_bytes() == (CHECKOUT / name).read_bytes() for name in resources.NAMES)
+    assert (prefix.site / 'eeglayoutlab/workers/closures.json').is_file()
+    assert not list(prefix.site.rglob('__pycache__')) and not list(prefix.site.rglob('*.pyc'))
     metadata = (prefix.site / f'compact_eeg-{VERSION}.dist-info/METADATA').read_text(encoding='utf-8')
     assert f'Name: {DISTRIBUTION}\n' in metadata and f'Version: {VERSION}\n' in metadata
     assert sorted(path.name for path in prefix.site.glob('*-info')) == [
@@ -377,10 +414,12 @@ def test_the_fake_prefix_has_the_layout_of_design_0002(tmp_path):
     records = sorted(path.name for path in prefix.conda_meta.iterdir())
     assert 'history' in records and f'eeglayoutlab-{VERSION}-pyh4616a5c_0.json' in records
     assert all(name.endswith('.json') for name in records if name != 'history')
-    # bin/python runs this interpreter.
-    result = subprocess.run([str(prefix.python), '-c', 'import sys; print(sys.version_info[:2])'], capture_output=True,
-                            text=True, timeout=60)
-    assert result.returncode == 0 and result.stdout.strip() == str(tuple(sys.version_info[:2]))
+    # bin/python runs this interpreter, and imports P's package, as an environment's interpreter imports its own.
+    result = subprocess.run([str(prefix.python), '-B', '-c',
+                             'import sys, eeglayoutlab; print(sys.version_info[:2], eeglayoutlab.__file__)'],
+                            capture_output=True, text=True, timeout=60, env=environment(), cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f'{tuple(sys.version_info[:2])} {prefix.site}/eeglayoutlab/__init__.py\n'
 
 
 def test_the_fake_prefix_imports_the_package_from_no_checkout(tmp_path):
@@ -388,7 +427,7 @@ def test_the_fake_prefix_imports_the_package_from_no_checkout(tmp_path):
     # site-packages; so does bootstrap_runtime.py in a managed runtime. Here that entry is appended before the prelude.
     # The one package is importable from P's site-packages and from no other entry of the path (until phase 4,
     # slice 7, the checkout's entry showed in ``compact_eeg``, which only it held).
-    prefix = fake_prefix(tmp_path / 'P', public=())
+    prefix = fake_prefix(tmp_path / 'P')
     probe = ('import importlib.util\nimport eeglayoutlab\n'
              'holders = [entry for entry in sys.path if os.path.isdir(os.path.join(entry, "eeglayoutlab"))]\n'
              'print(importlib.util.find_spec("compact_eeg"), holders, eeglayoutlab.__file__)\n')
@@ -418,27 +457,25 @@ def test_read_only_puts_back_the_mode_each_directory_had(tmp_path):
 
 @needs_non_root
 def test_a_read_only_root_is_reported_without_writing(tmp_path):
-    """For ``data compose``, which places files under R (since phase 4, slice 11 nothing else writes there)."""
-    prefix, package, root = _installed(tmp_path)
-    where = {'prefix': prefix, 'package_file': package}
-    assert runtime_module.unwritable_root(root, **where) is None
+    """For ``data compose``, which places files under R (since phase 4, slice 11 nothing else writes there). Compose
+    refuses the installed form before it asks (phase 4, slice 13, step 4), so every root gets the same remedy."""
+    root = str(tmp_path / 'R')
+    os.mkdir(root)
+    assert runtime_module.unwritable_root(root) is None
     before = tree_state(Path(root))
     with read_only(Path(root)):
-        message = runtime_module.unwritable_root(root, **where)
-        assert message.startswith(f'{root} is not writable. ') and 'nothing needs to be placed' in message
-        # The same directory outside the installed form gets the generic remedy.
-        message = runtime_module.unwritable_root(root, prefix=prefix)
+        message = runtime_module.unwritable_root(root)
         assert message.startswith(f'{root} is not writable. ') and 'use a root you can write (--root)' in message
     assert tree_state(Path(root)) == before
     # Below R: the deepest of results/v2 and results that exists.
     (Path(root) / 'results/v2').mkdir(parents=True)
     with read_only(Path(root) / 'results'):
-        assert runtime_module.unwritable_root(root, **where) is None
+        assert runtime_module.unwritable_root(root) is None
     with read_only(Path(root) / 'results/v2'):
-        assert runtime_module.unwritable_root(root, **where).startswith(f'{root}/results/v2 is not writable. ')
+        assert runtime_module.unwritable_root(root).startswith(f'{root}/results/v2 is not writable. ')
     os.rmdir(Path(root) / 'results/v2')
     with read_only(Path(root) / 'results'):
-        assert runtime_module.unwritable_root(root, **where).startswith(f'{root}/results is not writable. ')
+        assert runtime_module.unwritable_root(root).startswith(f'{root}/results is not writable. ')
 
 
 @needs_non_root

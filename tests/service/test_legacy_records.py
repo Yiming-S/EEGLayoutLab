@@ -28,6 +28,7 @@ from eeglayoutlab.jobs.radius import RadiusCache  # noqa: E402
 from eeglayoutlab.jobs.records import READ_ONLY, RecordError, RecordStore  # noqa: E402
 from eeglayoutlab.jobs.runtime import runtime_config  # noqa: E402
 
+from .installed_support import tree_state  # noqa: E402
 from .library_support import library_root  # noqa: E402
 
 _KINDS = (('radius', 'cache', 'legacy_radius'), ('design', 'design_evaluation', 'legacy_design_evaluation'))
@@ -333,3 +334,81 @@ def test_a_search_of_0x_keeps_its_history_in_its_bundle(tmp_path):
         assert now['reproduction']['scope'] == LEGACY_REPRODUCTION
         missing = any(s is not None and not s.get('xyzMm') for s in now['snapshots'])
         assert now['coordinate_note'] == (HISTORY_NOTE if now['search']['initial'] and missing else None), name
+
+
+# --- The installed form (phase 4, slice 13, step 4) -----------------------------------------------------------------
+# The installed form has no scientific root: its root is the package's resources and its data is the store's, and
+# 0.x left its records in its installed root ``P/share/eeglayoutlab/root``, which the library reads while that
+# folder's ``results/v2`` is a directory, and only the record trees there, never the data 0.x composed there.
+
+LISTING = '''import json
+from eeglayoutlab.jobs import runtime
+from eeglayoutlab.jobs.library import Library
+root = runtime.default_repository_root()
+listing = Library(root, runtime.runtime_config(root)).list()
+print(json.dumps({'root': root, 'legacy': runtime.legacy_root(root), 'listing': listing}))
+'''
+
+
+def _installed(legacy_root, tmp_path):
+    """installed_support's prefix whose 0.x folder holds the fixture's records of 0.x, moved there, and a store that
+    holds the root's data as package ``base`` (every file the fixture placed under ``data/external`` and
+    ``results/v2``, the pointers and reports of its offline datasets too); with the checkout's listing of the same
+    records."""
+    from .installed_support import environment, fake_prefix, install, legacy_folder
+
+    root, keys, _ = legacy_root
+    listing = library(root).list()
+    prefix = fake_prefix(tmp_path / 'P')
+    folder = legacy_folder(prefix, source=root)
+    files = sorted(path.relative_to(root).as_posix() for top in ('data/external', 'results/v2')
+                   for path in (root / top).rglob('*') if path.is_file())
+    store = tmp_path / 'store'
+    install(root, store, 'base', files)
+    return prefix, folder, keys, listing, environment(EEGLAYOUTLAB_DATA_DIR=str(store))
+
+
+def _legacy_rows(listing: dict) -> dict:
+    return {dataset: [row for row in listing['records'] if row['dataset_id'] == dataset]
+            for dataset in ('legacy_radius', 'legacy_design_evaluation')}
+
+
+def test_in_the_installed_form_the_records_0x_left_in_its_folder_are_listed_and_its_data_is_never_read(
+        legacy_root, tmp_path):
+    prefix, folder, keys, checkout, env = _installed(legacy_root, tmp_path)
+    run = prefix.run(LISTING, env=env)
+    assert run.returncode == 0, run.stderr
+    found = json.loads(run.stdout)
+    assert found['root'] == os.path.realpath(prefix.root) and found['legacy'] == os.path.realpath(folder)
+    rows = _legacy_rows(found['listing'])
+    assert rows == _legacy_rows(checkout) and all(rows.values())
+    assert keys['radius']['preset'] in {row['id'] for row in rows['legacy_radius']}
+    assert keys['design']['default'] in {row['id'] for row in rows['legacy_design_evaluation']}
+    failed = [warning for warning in checkout['warnings'] if warning.startswith('一条0.x记录未载入：')]
+    assert len([w for w in found['listing']['warnings'] if w.startswith('一条0.x记录未载入：')]) == len(failed)
+    # The data 0.x composed in its installed root, in results/v2 and beside it, is not read: pointers and files that
+    # name other bytes change nothing (the store's are read), and the folder is left as it was.
+    for relative in ('results/v2/current_multiregion_bank.json', 'results/v2/current_surface_admissibility.json',
+                     'results/v2/current_strict_area_budget_study.json', 'data/external/candidates.npz',
+                     'data/external/report.json', 'configs/ernie_fem_point_pilot.json'):
+        (folder / relative).parent.mkdir(parents=True, exist_ok=True)
+        (folder / relative).write_text('{"composed": "by 0.x"}', encoding='utf-8')
+    before = tree_state(prefix.path)
+    run = prefix.run(LISTING, env=env)
+    assert run.returncode == 0, run.stderr
+    assert _legacy_rows(json.loads(run.stdout)['listing']) == rows
+    assert tree_state(prefix.path) == before
+
+
+def test_in_the_installed_form_without_the_folder_of_0x_there_are_no_records_of_0x(legacy_root, tmp_path):
+    prefix, folder, _, _, env = _installed(legacy_root, tmp_path)
+    for gone in (lambda: shutil.rmtree(folder / 'results/v2'), lambda: shutil.rmtree(folder)):
+        gone()
+        run = prefix.run(LISTING, env=env)
+        assert run.returncode == 0, run.stderr
+        found = json.loads(run.stdout)
+        assert found['legacy'] is None
+        assert _legacy_rows(found['listing']) == {'legacy_radius': [], 'legacy_design_evaluation': []}
+        counts = {d['id']: d['count'] for d in found['listing']['datasets']}
+        assert counts['legacy_radius'] == counts['legacy_design_evaluation'] == 0
+        assert not any(w.startswith('一条0.x记录未载入：') for w in found['listing']['warnings'])

@@ -463,15 +463,16 @@ def installed_refusal(root: Path) -> str:
 
 def test_compose_refuses_the_installed_form_and_writes_nothing(science: Path, tmp_path: Path) -> None:
     """Phase 4, slice 13, step 4: compose is a checkout's tool. In installed_support's prefix, in a fresh interpreter
-    whose sys.prefix is P, compose finds R by itself (or is given it) and refuses it (exit 2), also with
-    ``--dry-run``, before anything is checked or written; a checkout named with ``--root`` is composed as ever."""
+    whose sys.prefix is P, compose finds the root, the package's resources, by itself (or is given it) and refuses it
+    (exit 2), also with ``--dry-run``, before anything is checked or written; a checkout named with ``--root`` is
+    composed as ever."""
     store_dir = _installed(science, tmp_path, 'base', 'head-ixi002')
-    prefix = fake_prefix(tmp_path / 'P', public=())
-    before = tree_state(prefix.root)
+    prefix = fake_prefix(tmp_path / 'P')
+    before = tree_state(prefix.path)
     for flags in ([], ['--dry-run'], ['--root', str(prefix.root)]):
         result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_dir), 'compose', *flags)
         assert (result.returncode, result.stdout, result.stderr) == (2, '', installed_refusal(prefix.root)), flags
-    assert tree_state(prefix.root) == before
+    assert tree_state(prefix.path) == before
     assert not (prefix.site / 'data').exists() and not (prefix.path / 'data').exists()
     root = _checkout(tmp_path)
     result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_dir), 'compose', '--root', str(root))
@@ -498,12 +499,12 @@ def test_compose_refuses_a_read_only_root_and_writes_nothing(science: Path, tmp_
                                         '(--root).\n') and captured.out == ''
         assert tree_state(root) == before
     # The installed form is refused before its root is checked for writing (phase 4, slice 13, step 4).
-    prefix = fake_prefix(tmp_path / 'P', public=())
-    before = tree_state(prefix.root)
+    prefix = fake_prefix(tmp_path / 'P')
+    before = tree_state(prefix.path)
     with read_only(prefix.root):
         result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_dir), 'compose')
     assert (result.returncode, result.stdout, result.stderr) == (2, '', installed_refusal(prefix.root))
-    assert tree_state(prefix.root) == before
+    assert tree_state(prefix.path) == before
 
 
 # --- Release index & install by name (phase 3 slice 8) -------------------------------------------------------------
@@ -610,11 +611,10 @@ def test_install_by_name_resolves_dependencies_verifies_index_and_base_and_suppo
 
 
 def _installed_index(root: Path, science: Path, mirror: Path) -> None:
-    """The synthetic bundle list and the mirror's index for the installed root R: where the service reads them, among
-    R's resources (phase 4, slice 13, step 4), and the list also in R, as R's copies are."""
+    """The synthetic bundle list and the mirror's index among the installed package's resources, which are the
+    installed form's root (phase 4, slice 13, step 4)."""
     for name, raw in (('data/manifest.json', (science / 'data/manifest.json').read_bytes()),
                       ('data/packages.json', (mirror / 'packages.json').read_bytes())):
-        (root / name).write_bytes(raw)
         root_resource(root, name).write_bytes(raw)
 
 
@@ -623,11 +623,11 @@ def test_install_in_installed_form_places_nothing_in_the_root_and_refuses_compos
     mirror = _build_mirror(science, tmp_path / 'mirror')
 
     # Phase 4, slice 9: an installed package is read where it is, so installing places nothing in R, also in the
-    # installed form (0002 and U19 composed there by default).
-    prefix = fake_prefix(tmp_path / 'P', public=())
+    # installed form (0002 and U19 composed there by default); since slice 13, step 4, nothing in P at all.
+    prefix = fake_prefix(tmp_path / 'P')
     _installed_index(prefix.root, science, mirror)
-    (prefix.root / 'data/SOURCES.md').write_bytes((science / 'data/SOURCES.md').read_bytes())
     store_auto = tmp_path / 'store-auto'
+    before = tree_state(prefix.path)
     result = prefix.run(COMPOSE, 'data', '--data-dir', str(store_auto), 'install', '--from', mirror.as_uri())
     assert result.returncode == 0, result.stderr
     real_root = Path(os.path.realpath(prefix.root))
@@ -635,9 +635,8 @@ def test_install_in_installed_form_places_nothing_in_the_root_and_refuses_compos
     for pkg_name in ('base', 'scalp-node-table'):
         installed = Store(store_auto).find(pkg_name)
         assert installed is not None
-        assert not any((real_root / entry.path).exists() for entry in installed.manifest.files
-                       if entry.path != 'data/SOURCES.md')
-    assert not (real_root / 'results').exists()
+        assert not any((real_root / entry.path).exists() for entry in installed.manifest.files)
+    assert not (real_root / 'results').exists() and tree_state(prefix.path) == before
     # --no-compose is accepted and changes nothing.
     res_skip = prefix.run(
         COMPOSE, 'data', '--data-dir', str(tmp_path / 'store-skip'), 'install', 'base', '--no-compose', '--from', str(mirror)
@@ -647,13 +646,13 @@ def test_install_in_installed_form_places_nothing_in_the_root_and_refuses_compos
 
     # --compose is refused, as the command ``compose`` is (phase 4, slice 13, step 4), before anything is installed,
     # by name and by a manifest.
-    before = tree_state(prefix.root)
+    before = tree_state(prefix.path)
     store_composed = tmp_path / 'store-composed'
     for target in (['--from', mirror.as_uri()], [str(mirror / 'base-1.0.0.json')]):
         composed = prefix.run(COMPOSE, 'data', '--data-dir', str(store_composed), 'install', *target, '--compose')
         assert (composed.returncode, composed.stdout, composed.stderr) == (2, '', installed_refusal(prefix.root))
     assert not store_composed.exists() or Store(store_composed).installed() == []
-    assert tree_state(prefix.root) == before
+    assert tree_state(prefix.path) == before
 
 
 def test_resumable_remote_stream_recovers_after_midstream_drop(monkeypatch: pytest.MonkeyPatch) -> None:

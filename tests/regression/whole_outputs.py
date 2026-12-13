@@ -38,6 +38,11 @@ root's index publishes; every row that left a member of rows is a file of one of
 the file has; the rows that stay have their values and their order, and no row is new; every other member is equal.
 ``--ignore-code`` leaves the member ``code`` out, for two captures made on trees whose code differs elsewhere.
 
+Without a root (phase 4, slice 13, step 4): with ``EEG_REGRESSION_PACKAGE=DIR``, ``DIR`` a directory outside every
+checkout that holds a copy of the package (``rsync -a --delete --exclude __pycache__ src/eeglayoutlab DIR/``), the
+suite imports and starts that copy, which is the installed form, and ``--root`` (of ``capture`` and ``identities``)
+is ``DIR/eeglayoutlab/resources``; the data come from the store ``EEGLAYOUTLAB_DATA_DIR`` names.
+
 ``--rule resources`` checks the rule of slice 13, step 3 instead (``compare_resources``): every row of ``digests``,
 ``inputs`` or ``region_files`` that is a resource of the package left; each, but the search configuration that
 nothing reads, is in the ``code`` beside it as ``eeglayoutlab/resources/<name>`` with the same digest; ``code`` names
@@ -49,6 +54,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -83,6 +89,9 @@ IGNORE_CODE = False  # ``compare-identities --ignore-code``: the captures are of
 RULE = 'data'  # ``compare-identities --rule resources``: the rule of slice 13, step 3
 UNREAD = 'configs/single_head_optimization.json'  # a resource that left the radius keys and entered no code
 REPO = HERE.parents[1]
+# This checkout's ``src``, or the copy of the package ``EEG_REGRESSION_PACKAGE`` names (``k64_baseline.PACKAGE_TREE``).
+PACKAGE_TREE = (Path(os.environ['EEG_REGRESSION_PACKAGE']).resolve() if os.environ.get('EEG_REGRESSION_PACKAGE')
+                else REPO / 'src')
 
 
 def masked(name: str, path: str, item=None, keys: frozenset = frozenset()) -> bool:
@@ -175,7 +184,7 @@ def identities(root: Path) -> dict:
     their checks read, and the runtime digest of version 2, which a subprocess gives, is left out."""
     import asyncio
 
-    sys.path.insert(0, str(REPO / 'src'))
+    sys.path.insert(0, str(PACKAGE_TREE))
     from eeglayoutlab.jobs.editor import EditorJobs
     from eeglayoutlab.jobs.identity import design_context
     from eeglayoutlab.jobs.integrity import InputIntegrity
@@ -268,7 +277,7 @@ class Root:
     the files of a package by the catalog's rule, and the digest a file has, read once."""
 
     def __init__(self, root: Path):
-        sys.path.insert(0, str(REPO / 'src'))
+        sys.path.insert(0, str(PACKAGE_TREE))
         from eeglayoutlab.data import catalog
 
         self.root, self.catalog = root, catalog
@@ -372,7 +381,7 @@ def compare_identity(before: Pairs, after: Pairs, root: Root, counts: dict[str, 
 def compare_resources(before: Pairs, after: Pairs, root: Path, counts: dict[str, int]) -> list[str]:
     """What breaks the rule of slice 13, step 3 between an identity before and the same identity after (the
     module's text); empty when nothing does."""
-    sys.path.insert(0, str(REPO / 'src'))
+    sys.path.insert(0, str(PACKAGE_TREE))
     from eeglayoutlab.adapters import resources
 
     problems: list[str] = []

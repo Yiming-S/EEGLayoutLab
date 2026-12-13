@@ -1,7 +1,9 @@
 """Installed environment identity rows (design 0002, change 3; phase 3, slice 3).
 
-Tests both in process (via ``prefix`` and ``package_file`` parameters) and in subprocesses running the installed
-package from ``installed_support.fake_prefix``:
+Tests both in process (via ``prefix`` and ``package_file`` parameters, with ``installed_support.imported``) and in
+subprocesses running the installed package from ``installed_support.fake_prefix``. Since phase 4, slice 13, step 4 the
+installed form has no scientific root: its root is the package's resources, and its data is a store's
+(``installed_support.fill_store``).
 
 - checkout identities and keys remain byte-identical even while a fake prefix exists;
 - ``InputIntegrity`` refuses ``environment:`` rows without an ``environment`` base, resolves only ``environment:``
@@ -14,7 +16,8 @@ package from ``installed_support.fake_prefix``:
   fingerprint, which since optimization batch 3 enters on darwin too;
 - changing ``numpy`` ``METADATA`` or a closure ``conda-meta`` record changes D, E, V2 and St keys, while changing
   or adding records outside the closure (``eeglayoutlab``'s own record or service-only packages) leaves all four
-  keys unchanged.
+  keys unchanged;
+- the data composed in the folder 0.x left in P is never read: an identity names the store's packages, or none.
 """
 from __future__ import annotations
 
@@ -35,7 +38,7 @@ from eeglayoutlab.schemas import jsjson
 
 from .installed_support import (
     CLOSURE_RECORDS, DIST_INFO, EGG_INFO, OTHER_RECORDS, PYTHON_VERSION, SITE, VERSION,
-    environment, fake_prefix, record_name, root_resource,
+    environment, fake_prefix, fill_store, imported, legacy_folder, record_name, root_resource,
 )
 from .key_parity_support import design_root, digest
 
@@ -50,35 +53,20 @@ DESIGN = {
 REQUEST = {'action': 'evaluate', 'design': DESIGN, 'radius_mm': 6, 'seed': 42}
 
 
-def _seed_scientific_pointers(target_root: Path, scratch: Path) -> None:
-    """Copies synthetic forward/bank/table pointers from ``design_root`` into an installed root R without touching
-    the real ``src/compact_eeg`` and ``scripts`` files copied by ``fake_prefix``; a configuration goes where R's
-    resources are (``root_resource``). The bundle list goes to both: ``base`` held by R is the files it lists in R
-    (``data.catalog``), and since phase 4, slice 13, step 4 the list is also a resource, which R's copy matches."""
+FEM_CONFIG = 'configs/ernie_fem_point_pilot.json'
+
+
+def _installed_data(prefix, scratch: Path, monkeypatch) -> tuple[Path, Path]:
+    """The synthetic data of ``design_root`` for the installed form P (phase 4, slice 13, step 4): its packages in a
+    store, which this process reads (``EEGLAYOUTLAB_DATA_DIR``), and its configuration among P's resources, which
+    this process reads for the installed form's root (``installed_support.imported``). Returns the synthetic root and
+    the store."""
     synthetic = Path(design_root(scratch / 'synthetic', table=True))
-    for rel in (
-        'results/v2/current_multiregion_bank.json',
-        'results/v2/current_surface_admissibility.json',
-        'results/v2/current_scalp_node_table.json',
-        'results/v2/bank',
-        'results/v2/scalp_node_table',
-        'data/external',
-        'data/manifest.json',
-        'configs/ernie_fem_point_pilot.json',
-    ):
-        src = synthetic / rel
-        if rel == 'data/manifest.json':
-            targets = [target_root / rel, root_resource(target_root, rel)]
-        else:
-            targets = [root_resource(target_root, rel) if rel in resources.NAMES else target_root / rel]
-        for dst in targets:
-            if src.is_dir():
-                if dst.exists():
-                    shutil.rmtree(dst)
-                shutil.copytree(src, dst)
-            else:
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(src, dst)
+    store = fill_store(synthetic, scratch / 'store')
+    shutil.copyfile(synthetic / FEM_CONFIG, root_resource(prefix.root, FEM_CONFIG))
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(store))
+    imported(prefix, monkeypatch)
+    return synthetic, store
 
 
 def _expected_environment_rows(version: str = PYTHON_VERSION) -> list[str]:
@@ -96,7 +84,7 @@ def _expected_environment_rows(version: str = PYTHON_VERSION) -> list[str]:
 
 
 def test_environment_rows_order_closure_filter_and_interpreter_version(tmp_path):
-    prefix = fake_prefix(tmp_path / 'P', public=())
+    prefix = fake_prefix(tmp_path / 'P')
     rows = _environment_rows(str(prefix.path))
     assert rows == _expected_environment_rows()
     # None of OTHER_RECORDS (eeglayoutlab, matplotlib-base, fastapi-core, starlette, uvicorn, h11) or history enters.
@@ -140,9 +128,9 @@ def test_checkout_identity_and_integrity_are_unchanged_while_a_fake_prefix_exist
         inputs_after.digest('environment:bin/python')
 
 
-def test_installed_integrity_containment_and_override_precedence(tmp_path):
+def test_installed_integrity_containment_and_override_precedence(tmp_path, monkeypatch):
     prefix = fake_prefix(tmp_path / 'real/P')
-    _seed_scientific_pointers(prefix.root, tmp_path)
+    _installed_data(prefix, tmp_path, monkeypatch)
     pkg = str(prefix.site / 'eeglayoutlab/jobs/runtime.py')
     where = {'prefix': str(prefix.path), 'package_file': pkg}
 
@@ -165,7 +153,7 @@ def test_installed_integrity_containment_and_override_precedence(tmp_path):
         'prefix': str(tmp_path / 'linked-P'),
         'package_file': str(tmp_path / 'linked-P' / SITE / 'eeglayoutlab/jobs/runtime.py'),
     }
-    linked_cfg = runtime_config(str(tmp_path / 'linked-P/share/eeglayoutlab/root'), env={}, **linked_where)
+    linked_cfg = runtime_config(str(tmp_path / 'linked-P' / SITE / 'eeglayoutlab/resources'), env={}, **linked_where)
     linked_inputs = InputIntegrity(linked_cfg.repository_root,
                                    installed_environment(linked_cfg.repository_root, **linked_where))
     linked_ctx = design_context(linked_cfg.repository_root, linked_cfg.native_python, linked_inputs, REQUEST,
@@ -189,9 +177,11 @@ def test_installed_integrity_containment_and_override_precedence(tmp_path):
                                InputIntegrity(other_cfg.repository_root), REQUEST, **where)
     assert not any(k.startswith('environment:') for k in other_ctx.identity['digests'])
 
-    # Non-prefixed rows still cannot escape R into P, and environment: rows cannot escape P via '..' or symlink.
+    # Non-prefixed rows still cannot escape R (the package's resources) into P, and environment: rows cannot escape
+    # P via '..' or symlink.
+    assert (Path(cfg.repository_root) / '../../../../../conda-meta/history').is_file()
     with pytest.raises(IdentityError, match='^输入文件超出本项目$'):
-        inputs.digest('../../../conda-meta/history')
+        inputs.digest('../../../../../conda-meta/history')
     (tmp_path / 'real/outside').write_text('outside\n', encoding='utf-8')
     with pytest.raises(IdentityError, match='^输入文件超出本项目$'):
         inputs.digest('environment:../outside')
@@ -207,7 +197,7 @@ def test_installed_keys_follow_the_runtime_member_and_nothing_of_the_prefix(tmp_
     from eeglayoutlab.jobs import radius as radius_module
 
     prefix = fake_prefix(tmp_path / 'P')
-    _seed_scientific_pointers(prefix.root, tmp_path)
+    _installed_data(prefix, tmp_path, monkeypatch)
     pkg = str(prefix.site / 'eeglayoutlab/jobs/runtime.py')
     where = {'prefix': str(prefix.path), 'package_file': pkg}
     cfg = runtime_config(str(prefix.root), env={}, **where)
@@ -243,3 +233,55 @@ def test_installed_keys_follow_the_runtime_member_and_nothing_of_the_prefix(tmp_
     runtime['platform'] = 'osx-arm64'
     moved = keys()
     assert moved[0] != rebuilt[0] and moved[1] != rebuilt[1]
+
+
+IDENTITY_PROBE = """
+from eeglayoutlab.jobs.identity import design_context
+from eeglayoutlab.jobs.integrity import InputIntegrity
+from eeglayoutlab.jobs.runtime import installed_environment, legacy_root, repository_root, runtime_config
+from eeglayoutlab.schemas import jsjson
+root = repository_root()
+config = runtime_config(root)
+answer = {'root': root, 'legacy': legacy_root(root)}
+try:
+    context = design_context(root, config.native_python, InputIntegrity(root, installed_environment(root)),
+                             jsjson.parse(sys.argv[1]))
+    answer.update(key=context.key, data=sorted(context.identity['data']))
+except Exception as error:
+    answer.update(error=str(error))
+print(jsjson.stringify(answer))
+"""
+
+
+def test_the_data_composed_where_0x_left_its_records_is_never_read(tmp_path):
+    """Phase 4, slice 13, step 4. In P, 0.x left a scientific root with its records in ``results/v2`` and the data
+    ``compose`` placed beside them (the bank's pointer, the table, ``data/external``, the configurations). The
+    installed form reads that folder for its records alone: without a package in the store an evaluation's identity
+    fails, and with one it is the store's, the same whether the folder is there or not."""
+    prefix = fake_prefix(tmp_path / 'P')
+    synthetic = Path(design_root(tmp_path / 'synthetic', table=True))
+    shutil.copyfile(synthetic / FEM_CONFIG, root_resource(prefix.root, FEM_CONFIG))
+    folder = legacy_folder(prefix)
+    for relative in ('results/v2', 'data', 'configs'):
+        shutil.copytree(synthetic / relative, folder / relative, dirs_exist_ok=True)
+    assert (folder / 'results/v2/current_multiregion_bank.json').is_file() and (folder / 'data/external').is_dir()
+    store = tmp_path / 'store'
+    store.mkdir()
+    real_root = os.path.realpath(prefix.root)
+
+    def probe() -> dict:
+        result = prefix.run(IDENTITY_PROBE, jsjson.stringify(REQUEST),
+                            env=environment(EEGLAYOUTLAB_DATA_DIR=str(store)))
+        assert result.returncode == 0, result.stderr
+        return jsjson.parse(result.stdout)
+
+    # Without the package the bank's pointer is looked for under the root, where it is not, as without a root.
+    refused = probe()
+    assert {**refused, 'error': None} == {'root': real_root, 'legacy': os.path.realpath(folder), 'error': None}
+    assert refused['error'].endswith(f"{real_root}/results/v2/current_multiregion_bank.json'"), refused
+    fill_store(synthetic, store)
+    composed = probe()
+    assert composed['legacy'] == os.path.realpath(folder) and 'error' not in composed, composed
+    assert composed['data'] == ['base', 'scalp-node-table']
+    shutil.rmtree(folder)
+    assert probe() == {**composed, 'legacy': None}

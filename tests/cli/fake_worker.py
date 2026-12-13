@@ -10,9 +10,14 @@ before it reads the request; mode ``deadline`` makes a search result whose ``dia
 cut it. With ``EEG_FAKE_WORKER_INPUT_LOG`` set, it appends each input it reads, as read, to that file.
 
 The code a search reports (``provenance.code_sha256``, which the command line compares with the identity's ``code``
-entry for entry): started as a module, the module's name with the digest of its file under the root, one entry of
-what a real worker reports for its whole import closure (phase 4 plan, slice 5); started as a script, the script's
-path relative to the root, as the Node host's worker named it. Mode ``bad_code_digest`` reports another digest.
+entry for entry): started as a module, the module's name with the digest of its file in the code tree the service
+named (``EEGLAYOUTLAB_CODE_TREE``, else the root's ``src``), one entry of what a real worker reports for its whole
+import closure (phase 4 plan, slices 5 and 13); started as a script, the script's path relative to the root, as the
+Node host's worker named it. Mode ``bad_code_digest`` reports another digest.
+
+The data files are read where a real worker reads them (``adapters.data_files``): in the directory of their package
+that the service named, else under the root, so a root without data, as the installed form's (phase 4, slice 13,
+step 4), is served from the store.
 """
 from __future__ import annotations
 
@@ -101,7 +106,7 @@ def _robustness_block(points: int = 64) -> dict[str, Any]:
     }
 
 
-def _design_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, Any]:
+def _design_result(root: Any, request: dict[str, Any], mode: str) -> dict[str, Any]:
     admission = json.loads((root / 'results/v2/current_surface_admissibility.json').read_text(encoding='utf-8'))
     xyz = [list(pt) for pt in request['design']['xyz_mm']]
     forward_mode = 'head_scalp_node_table' if request.get('head_id') else 'scalp_node_table'
@@ -244,14 +249,14 @@ def _example4_robustness(block: dict[str, Any], want: dict[str, Any], drift: flo
         level['candidate'] = summary(want[f'impedance_log_sd_{name}_median'] + drift)
 
 
-def _radius_result(root: Path, request: dict[str, Any], mode: str) -> dict[str, Any]:
+def _radius_result(root: Any, request: dict[str, Any], mode: str) -> dict[str, Any]:
     pointer_path = root / 'results/v2/current_multiregion_bank.json'
     pointer = json.loads(pointer_path.read_text(encoding='utf-8'))
     admission_path = root / 'results/v2/current_surface_admissibility.json'
     admission = json.loads(admission_path.read_text(encoding='utf-8'))
 
-    worker = worker_file(root)
-    code_sha = {code_name(root): '0' * 64 if mode == 'bad_code_digest' else _sha_file(root / worker)}
+    here = Path.cwd()
+    code_sha = {code_name(here): '0' * 64 if mode == 'bad_code_digest' else _sha_file(code_file(here))}
     provenance = {
         'algorithm_version': 'strict-radius-local/3-external-exposure',
         'pointer_sha256': _sha_file(pointer_path),
@@ -325,6 +330,42 @@ def worker_file(root: Path) -> str:
     return os.path.relpath(os.path.realpath(sys.argv[1]), os.path.realpath(root))
 
 
+def code_file(root: Path) -> Path:
+    """The file of this worker's code: a module's in the code tree the service named (``EEGLAYOUTLAB_CODE_TREE``,
+    else the root's ``src``), a script's under the root."""
+    worker = worker_file(root)
+    tree = os.environ.get('EEGLAYOUTLAB_CODE_TREE')
+    if sys.argv[1] == '-m' and tree:
+        return Path(tree) / worker[len('src/'):]
+    return root / worker
+
+
+class _DataFiles:
+    """``root`` as a real worker reads its data files (``adapters.data_files``, its rule written again: a test root's
+    code tree, which this process imports from, may hold a stand-in of that module): a file of a package in the
+    directory the service named for the package (``EEGLAYOUTLAB_DATA_PACKAGES``), one of ``base`` there only where
+    it is there, anything else under the root."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        lines = os.environ.get('EEGLAYOUTLAB_DATA_PACKAGES', '').split('\n')
+        self.packages = dict(line.split('=', 1) for line in lines if line)
+
+    def __truediv__(self, relative: str) -> Path:
+        parts = Path(os.path.normpath(relative)).parts
+        name = 'base'
+        if parts[:3] == ('results', 'v2', 'heads') and len(parts) > 3:
+            name = f'head-{parts[3]}'
+        elif parts[:3] in (('results', 'v2', 'current_scalp_node_table.json'), ('results', 'v2', 'scalp_node_table')):
+            name = 'scalp-node-table'
+        elif parts[:3] == ('results', 'v2', 'scalp_node_table_scenarios') and len(parts) > 3:
+            name = f'scalp-node-table-{parts[3]}'
+        directory = self.packages.get(name)
+        if directory is not None and (name != 'base' or os.path.lexists(Path(directory) / relative)):
+            return Path(directory) / relative
+        return self.root / relative
+
+
 def code_name(root: Path) -> str:
     """The name this process reports its own code under: the module it was started as (``-m <module>``), which is
     how the identity of the service's own rules names code; else the script's path relative to the root, which is
@@ -375,10 +416,10 @@ def main() -> int:
             target = next(path for path in (root / 'data/external/sources.npz', root / 'data/sources.npz')
                           if path.is_file())
             target.write_text('mutated during worker execution', encoding='utf-8')
-        _emit({'type': 'result', 'result': _design_result(root, request, mode)})
+        _emit({'type': 'result', 'result': _design_result(_DataFiles(root), request, mode)})
         return 0
     if script.endswith('run_local_radius_compute.py'):
-        result = _radius_result(root, request, mode)
+        result = _radius_result(_DataFiles(root), request, mode)
         if mode == 'deadline':
             result['diagnostics'] = {'search_stop': {
                 'work_units': 1000, 'work_budget_units': 12000000, 'budget_reached': False, 'deadline_reached': True,

@@ -43,7 +43,7 @@ ZENODO_RECORD_BYTES = 50 * 10**9
 ZENODO_RECORD_FILES = 100
 # The default root, in both forms (jobs.runtime.repository_root).
 ROOT_HELP = ('scientific root (default: EEG_REPOSITORY_ROOT, else the checkout that holds this package, else the '
-             'installed root of this environment)')
+             "installed package's resources)")
 
 
 def add_commands(commands: Any) -> None:

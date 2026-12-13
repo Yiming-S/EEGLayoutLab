@@ -158,7 +158,7 @@ HELP = """EEGLayoutLab command line
       Run every case of a robustness study (noise_seeds, grid_displacements or heads)
       and write the same per-case summaries and aggregation as the web study page.
 
-  Options: --root DIR (scientific root; default EEG_REPOSITORY_ROOT, checkout, or installed root)
+  Options: --root DIR (scientific root; default EEG_REPOSITORY_ROOT, the checkout, or the installed package)
            --python PATH (default: service interpreter rule; search uses --python/EEG_COMPUTE_PYTHON/managed/env)
 """
 

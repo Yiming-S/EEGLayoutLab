@@ -344,13 +344,13 @@ def test_delivery_versions_tell_host_bytes_from_the_data_and_runtime_lock_and_fa
 def test_an_installed_package_describes_itself_without_a_checkout(tmp_path):
     """The installed form of design 0002 (``installed_support``): ``site-packages/eeglayoutlab`` with the metadata of
     its distribution ``compact-eeg`` (``compact_eeg-V.dist-info``, the only one the recipe makes), no
-    ``pyproject.toml`` around it, and R at ``P/share/eeglayoutlab/root``. The version is the distribution's, and
-    ``source_files`` hash the package's own modules, the same bytes as this checkout's (Node's equivalent works there:
-    its host files are under R). Without a managed runtime the lock is the Linux lock, whose versions the environment
-    pins; the same R read from this checkout keeps Node's macOS lock."""
+    ``pyproject.toml`` around it, and R its resources (phase 4, slice 13, step 4). The version is the
+    distribution's, and ``source_files`` hash the package's own modules, the same bytes as this checkout's (Node's
+    equivalent works there: its host files are under R). Without a managed runtime the lock is the Linux lock, whose
+    versions the environment pins; the same R read from this checkout keeps Node's macOS lock."""
     from .installed_support import fake_prefix
 
-    prefix = fake_prefix(tmp_path / 'P', version='9.8.7', public=())
+    prefix = fake_prefix(tmp_path / 'P', version='9.8.7')
     probe = ('from eeglayoutlab.server import delivery; from eeglayoutlab.schemas import jsjson; '
              'from eeglayoutlab.jobs.runtime import repository_root; '
              'assert delivery.__file__.startswith(sys.argv[1] + "/"), delivery.__file__; '
@@ -389,8 +389,8 @@ def test_delivery_names_the_lock_of_the_managed_runtime_in_use(tmp_path):
 
 def test_the_installed_form_names_the_linux_lock_unless_a_managed_runtime_says_otherwise(tmp_path):
     prefix = tmp_path / 'P'
-    root = prefix / 'share/eeglayoutlab/root'
-    (root / 'src/eeglayoutlab/workers').mkdir(parents=True)  # what marks a scientific root (phase 4, slice 7)
+    root = prefix / 'lib/python3.11/site-packages/eeglayoutlab/resources'  # the root without a checkout (slice 13)
+    root.mkdir(parents=True)
     package = prefix / 'lib/python3.11/site-packages/eeglayoutlab/jobs/runtime.py'
     package.parent.mkdir(parents=True)
     package.write_text('')

@@ -65,6 +65,11 @@ import sys
 from typing import Any, Optional, Sequence
 
 REPO = Path(__file__).resolve().parents[2]
+# The tree whose ``eeglayoutlab`` the suite imports and starts: this checkout's ``src``, or with
+# ``EEG_REGRESSION_PACKAGE`` a directory outside every checkout that holds a copy of the package, where the
+# application runs without a root and ``--root`` is the package's resources (phase 4, slice 13, step 4).
+PACKAGE_TREE = (Path(os.environ['EEG_REGRESSION_PACKAGE']).resolve() if os.environ.get('EEG_REGRESSION_PACKAGE')
+                else REPO / 'src')
 BASELINE = Path(__file__).with_name('k64-baseline.json')
 SCHEMA = 'eeglayoutlab-k64-baseline/1'
 TOLERANCE = 1e-12  # relative; plan 0005: bit for bit where the code path is unchanged, 1e-12 otherwise
@@ -323,19 +328,32 @@ def _tree_digests(base: Path) -> dict[str, str]:
 def code_mismatch(root: Path) -> list[str]:
     """Files of ``src``, ``scripts``, ``configs``, ``contracts`` and ``examples`` (not its ``outputs``) that differ
     between this checkout and ``root``. Workers run the root's own scripts and the examples test reads the root's
-    ``examples/expected.json``, so a regression run is meaningful only when this is empty."""
+    ``examples/expected.json``, so a regression run is meaningful only when this is empty. Without a root
+    (``EEG_REGRESSION_PACKAGE``) the files of the package's copy that differ from this checkout's package."""
+    if PACKAGE_TREE != REPO / 'src':
+        here, there = _package_digests(REPO / 'src'), _package_digests(PACKAGE_TREE)
+        return sorted(name for name in set(here) | set(there) if here.get(name) != there.get(name))
     here, there = _tree_digests(REPO), _tree_digests(root)
     return sorted(name for name in set(here) | set(there) if here.get(name) != there.get(name))
 
 
+def _package_digests(tree: Path) -> dict[str, str]:
+    """``{path below tree: sha256}`` of the files of ``tree/eeglayoutlab``, without compiled files."""
+    return {str(path.relative_to(tree)): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in sorted((tree / 'eeglayoutlab').rglob('*'))
+            if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc'}
+
+
 def sync_hint(root: Path) -> str:
+    if PACKAGE_TREE != REPO / 'src':
+        return f'cd {REPO} && rsync -a --delete --exclude __pycache__ src/eeglayoutlab {PACKAGE_TREE}/'
     trees = ' '.join(CODE_TREES)
     return f'cd {REPO} && rsync -a --delete --exclude __pycache__ {trees} {root}/'
 
 
 def _cli(args: Sequence[str]) -> None:
     env = {**os.environ}
-    src = str(REPO / 'src')
+    src = str(PACKAGE_TREE)
     env['PYTHONPATH'] = f"{src}:{env['PYTHONPATH']}" if env.get('PYTHONPATH') else src
     done = subprocess.run([sys.executable, '-m', 'eeglayoutlab.cli.main', *args], cwd=REPO, env=env,
                           capture_output=True, text=True)
@@ -396,8 +414,9 @@ EDITOR_SPACING_MM = 4.0  # a moved electrode keeps this from every other enabled
 
 
 def _service() -> None:
-    """Make this checkout's ``eeglayoutlab`` importable (pytest has it on the path; the command line may not)."""
-    src = str(REPO / 'src')
+    """Make this checkout's ``eeglayoutlab`` importable (pytest has it on the path; the command line may not), or
+    the copy ``EEG_REGRESSION_PACKAGE`` names."""
+    src = str(PACKAGE_TREE)
     if src not in sys.path:
         sys.path.insert(0, src)
 
@@ -851,7 +870,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                      f'Update the scratch root first:\n  {sync_hint(root)}')
     captured = run_cases(root, args.work.resolve())
     if args.write:
-        sys.path.insert(0, str(REPO / 'src'))
+        sys.path.insert(0, str(PACKAGE_TREE))
         from eeglayoutlab.data.store import code_version
         document = {
             'schema': SCHEMA,

@@ -640,27 +640,49 @@ def test_serve_rejects_bad_arguments(tmp_path, args, message):
     assert result.returncode == 2 and message in result.stderr
 
 
-# --- The installed form (design 0002, changes 1, 2 and 4; phase 3 slice 2) ----------------------------------------
+# --- The installed form (design 0002, changes 1, 2 and 4; phase 3 slice 2; phase 4, slice 13, step 4) ------------
 
 @needs_service
-def test_serve_in_the_installed_form_needs_no_root(tmp_path):
-    # installed_support's prefix: sys.prefix is P and the package is P's copy, so R and the interface are found as an
-    # installed eeglayoutlab finds them, with no --root, no --static and no EEG_* variable.
+def test_serve_in_the_installed_form_needs_no_root_and_writes_nothing_in_the_environment(tmp_path):
+    """installed_support's prefix: sys.prefix is P and the package is P's copy, so the root (the package's
+    resources), the interface and the documentation are found as an installed eeglayoutlab finds them, with no
+    --root, no --static and no EEG_* variable. The data is a store's, and 0.x left its folder in P. A served flow
+    (the pages, the documentation, the data status, the library, an evaluation's lookup) leaves every entry of P
+    as it was: its type, size, mode and modification time (phase 4, slice 13, step 4)."""
     import httpx
 
-    prefix = fake_prefix(tmp_path / 'P', public=())
+    from .installed_support import environment as installed_environment, fill_store, legacy_folder
+    from .key_parity_support import design_root
+
+    prefix = fake_prefix(tmp_path / 'P')
+    synthetic = Path(design_root(tmp_path / 'synthetic', table=True))
+    store = fill_store(synthetic, tmp_path / 'store')
+    shutil.copyfile(synthetic / 'configs/ernie_fem_point_pilot.json', prefix.root / 'configs/ernie_fem_point_pilot.json')
+    legacy_folder(prefix)
     workspace = tmp_path / 'workspace'
-    process = prefix.popen(MAIN, 'serve', str(workspace), '--no-browser')
+    env = installed_environment(EEGLAYOUTLAB_DATA_DIR=str(store))
+    before = tree_state(prefix.path)
+    process = prefix.popen(MAIN, 'serve', str(workspace), '--no-browser', env=env)
     try:
         runtime = wait_for_runtime(workspace, process)
         assert runtime['root'] == os.path.realpath(prefix.root) and runtime['pid'] == process.pid
-        with httpx.Client(base_url=f'http://127.0.0.1:{runtime["port"]}', timeout=10) as client:
+        with httpx.Client(base_url=f'http://127.0.0.1:{runtime["port"]}', timeout=30) as client:
             assert client.get(f'/open?token={runtime["token"]}').status_code == 303
             health = client.get('/api/local-compute/health')
             assert health.status_code == 200 and health.headers['x-eeg-api-version'] == '1'
             assert health.json()['local_only'] is True
             assert client.get('/').text == '<!doctype html><title>EEG Layout Lab</title>'
             assert client.get('/design').text == '<!doctype html><title>design</title>'
+            assert client.get('/docs/').text == '<!doctype html><title>EEG Layout Lab documentation</title>'
+            status = client.get('/api/data-status').json()
+            assert status['installed_form'] is True, status
+            library = client.get('/api/local-compute/library')
+            assert library.status_code == 200, library.text
+            assert client.get('/api/design-evaluation/heads').status_code == 200
+            lookup = client.post('/api/design-evaluation/lookup', content=jsjson.stringify(LOOKUP),
+                                 headers={'content-type': 'application/json',
+                                          'x-eeg-compute-token': health.json()['token']})
+            assert lookup.status_code == 200, lookup.text
         code, out, err = stop(process, signal.SIGTERM)
         assert code == 0, err
         assert 'The interface is not built' not in out
@@ -668,19 +690,27 @@ def test_serve_in_the_installed_form_needs_no_root(tmp_path):
         if process.poll() is None:
             process.kill()
             process.communicate()
+    assert tree_state(prefix.path) == before
     # Without its interface, the installed package says that the package is incomplete.
-    shutil.rmtree(prefix.root / 'webapp/dist/client')
-    process = prefix.popen(MAIN, 'serve', str(workspace), '--no-browser')
+    shutil.rmtree(prefix.web)
+    process = prefix.popen(MAIN, 'serve', str(workspace), '--no-browser', env=env)
     try:
         wait_for_runtime(workspace, process, previous=runtime['token'])
         code, out, err = stop(process, signal.SIGTERM)
         assert code == 0, err
-        assert (f'The interface is not built ({os.path.realpath(prefix.root)}/webapp/dist/client); it is part of the '
-                'eeglayoutlab package, so install the package again.') in out
+        assert (f'The interface is not built ({os.path.realpath(prefix.path)}/share/eeglayoutlab/web); it is part of '
+                'the eeglayoutlab package, so install the package again.') in out
     finally:
         if process.poll() is None:
             process.kill()
             process.communicate()
+
+
+# An evaluation of new coordinates, looked up in the installed form (its identity reads the store).
+LOOKUP = {'action': 'evaluate', 'radius_mm': 6, 'seed': 42,
+          'design': {'schema': 'eeg-electrode-design/1', 'coordinate_system': 'ernie_native_mm', 'unit': 'mm',
+                     'name': 'installed-test', 'xyz_mm': [[(i % 8) * 6, (i // 8) * 6, 0] for i in range(64)],
+                     'region_indices': [int(i >= 32) for i in range(64)]}}
 
 
 @needs_service

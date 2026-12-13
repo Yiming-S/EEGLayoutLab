@@ -1,6 +1,7 @@
 """Tests for ``eeglayoutlab examples run`` in both checkout and installed forms (phase 3 slice 7; U14)."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -12,7 +13,9 @@ from schema_parity_support import require
 require('pydantic')
 
 from eeglayoutlab.schemas import jsjson  # noqa: E402
-from service.installed_support import MAIN, environment, fake_prefix, root_resource  # noqa: E402
+from service.installed_support import (  # noqa: E402
+    MAIN, environment, fake_prefix, fill_store, root_resource, tree_state,
+)
 from service.key_parity_support import radius_root  # noqa: E402
 
 from .cli_support import ROOT, run_python_cli_inproc  # noqa: E402
@@ -126,35 +129,34 @@ def test_examples_run_matches_expected_handles_skip_missing_heads_drift_and_upda
 
 
 def test_examples_run_in_installed_form_uses_cwd_default_and_refuses_root_or_update(tmp_path: Path) -> None:
+    """The installed form (phase 4, slice 13, step 4: no scientific root) reads the examples among the package's
+    resources and the data in the store, writes to ``./eeglayoutlab-examples``, refuses an output directory in P and
+    ``--update-expected``, and leaves P as it was."""
     fake_py = _make_fake_python(tmp_path)
     prefix = fake_prefix(tmp_path / 'P')
-    # Lay synthetic data pointers/tables into P/share/eeglayoutlab/root so examples 1, 2 and 4 run end-to-end!
+    # The synthetic data of examples 1, 2 and 4 in a store, and its configurations among P's resources.
     synth = _examples_root(tmp_path / 'synth', with_heads=False)
-    for rel in ('results', 'configs/ernie_fem_point_pilot.json', 'configs/single_head_optimization.json',
-                'data/external', 'data/manifest.json'):
-        src = synth / rel
-        dst = root_resource(prefix.root, rel) if rel.startswith('configs/') else prefix.root / rel
-        if src.is_dir():
-            shutil.copytree(src, dst, dirs_exist_ok=True)
-        elif src.is_file():
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dst)
+    store = fill_store(synth, tmp_path / 'store')
+    for rel in ('configs/ernie_fem_point_pilot.json', 'configs/single_head_optimization.json'):
+        shutil.copyfile(synth / rel, root_resource(prefix.root, rel))
 
     work_cwd = tmp_path / 'user-cwd'
     work_cwd.mkdir()
-    env = environment(EEG_FAKE_WORKER_MODE='examples_expected')
+    env = environment(EEG_FAKE_WORKER_MODE='examples_expected', EEGLAYOUTLAB_DATA_DIR=str(store))
+    before = tree_state(prefix.path)
 
     # Refuses --update-expected in installed form (exit 2)
     res_upd = prefix.run(MAIN, 'examples', 'run', '--update-expected', cwd=work_cwd, env=env)
     assert res_upd.returncode == 2 and 'only available in a source checkout' in res_upd.stderr
 
-    # Refuses --out-dir inside installed R (exit 2)
-    res_inside = prefix.run(
-        MAIN, 'examples', 'run', '--out-dir', str(prefix.root / 'examples/outputs'), cwd=work_cwd, env=env
-    )
-    assert res_inside.returncode == 2 and 'inside the installed scientific root' in res_inside.stderr
+    # Refuses an --out-dir in P, which holds the root, the package's resources (exit 2)
+    for inside in (prefix.root / 'examples/outputs', prefix.path / 'outputs'):
+        res_inside = prefix.run(MAIN, 'examples', 'run', '--out-dir', str(inside), cwd=work_cwd, env=env)
+        assert res_inside.returncode == 2, res_inside.stderr
+        assert (f'is inside {os.path.realpath(prefix.path)}, which the installed application only reads'
+                in res_inside.stderr)
 
-    # Default --out-dir in installed form writes to <cwd>/eeglayoutlab-examples and leaves R untouched!
+    # Default --out-dir in installed form writes to <cwd>/eeglayoutlab-examples and leaves P untouched!
     res_ok = prefix.run(
         MAIN, 'examples', 'run', '--skip-cross-head', '--python', str(fake_py), cwd=work_cwd, env=env
     )
@@ -162,4 +164,4 @@ def test_examples_run_in_installed_form_uses_cwd_default_and_refuses_root_or_upd
     assert (work_cwd / 'eeglayoutlab-examples/01-standard64/request.result.json').is_file()
     assert (work_cwd / 'eeglayoutlab-examples/02-compact-search/request.result.json').is_file()
     assert (work_cwd / 'eeglayoutlab-examples/04-eight-channel/request.result.json').is_file()
-    assert not (prefix.root / 'examples/outputs').exists()
+    assert tree_state(prefix.path) == before
