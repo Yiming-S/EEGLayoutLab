@@ -772,6 +772,25 @@
           }
         }
       }
+    },
+    "/api/extensions": {
+      "get": {
+        "operationId": "extensions",
+        "summary": "The built-ins and the plugins of each interpreter that computes",
+        "description": "Python service only. Lists no path (contracts/api-formats.md).",
+        "responses": {
+          "200": {
+            "description": "The extensions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -824,6 +843,55 @@
           "fraction"
         ],
         "title": "BrainBackgroundNoise",
+        "type": "object"
+      },
+      "BuiltinExtension": {
+        "additionalProperties": false,
+        "description": "A built-in noise preset, the scores or a format, in the vocabulary of a plugin's declaration.",
+        "properties": {
+          "group": {
+            "enum": [
+              "noise_models",
+              "metrics",
+              "coordinate_formats"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "builtin": {
+            "const": true,
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "declaration": {
+            "additionalProperties": true,
+            "description": "A format's has only label, suffixes, read and write.",
+            "title": "Declaration",
+            "type": "object"
+          },
+          "value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A noise preset's: the request's noise_model (null for iid).",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "name",
+          "builtin",
+          "declaration"
+        ],
+        "title": "BuiltinExtension",
         "type": "object"
       },
       "CoordinateSource": {
@@ -1802,6 +1870,98 @@
           "code"
         ]
       },
+      "ExtensionsEnvironment": {
+        "additionalProperties": false,
+        "description": "An interpreter that computes, named by its roles.",
+        "properties": {
+          "roles": {
+            "items": {
+              "enum": [
+                "evaluation",
+                "search"
+              ],
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "enum": [
+                  "timeout",
+                  "probe_failed",
+                  "changed_during_probe"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When it cannot be listed (changed_during_probe: it changed while it was listed, twice).",
+            "title": "Error"
+          },
+          "plugins": {
+            "items": {
+              "$ref": "#/components/schemas/PluginExtension"
+            },
+            "title": "Plugins",
+            "type": "array"
+          }
+        },
+        "required": [
+          "roles",
+          "plugins"
+        ],
+        "title": "ExtensionsEnvironment",
+        "type": "object"
+      },
+      "ExtensionsResponse": {
+        "additionalProperties": false,
+        "description": "``GET /api/extensions`` (``eeglayoutlab-extensions/1``).",
+        "properties": {
+          "schema": {
+            "const": "eeglayoutlab-extensions/1",
+            "title": "Schema",
+            "type": "string"
+          },
+          "api_version": {
+            "description": "The plugins' interface (eeglayoutlab.plugins.API_VERSION).",
+            "title": "Api Version",
+            "type": "string"
+          },
+          "plugins": {
+            "description": "False under serve --no-plugins, when environments is [].",
+            "title": "Plugins",
+            "type": "boolean"
+          },
+          "builtins": {
+            "items": {
+              "$ref": "#/components/schemas/BuiltinExtension"
+            },
+            "title": "Builtins",
+            "type": "array"
+          },
+          "environments": {
+            "items": {
+              "$ref": "#/components/schemas/ExtensionsEnvironment"
+            },
+            "title": "Environments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema",
+          "api_version",
+          "plugins",
+          "builtins",
+          "environments"
+        ],
+        "title": "ExtensionsResponse",
+        "type": "object"
+      },
       "FileRegionAssignment": {
         "additionalProperties": false,
         "description": "The regions were read from the file.",
@@ -2420,6 +2580,132 @@
           "canonical",
           "canonical_sha256"
         ]
+      },
+      "PluginExtension": {
+        "additionalProperties": false,
+        "description": "An entry point of a plugin in one environment, with its status.",
+        "properties": {
+          "group": {
+            "enum": [
+              "noise_models",
+              "metrics",
+              "coordinate_formats"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "name": {
+            "description": "The entry point's name, or '<withheld>' when it could name a path (so are distribution, version, detail and at).",
+            "title": "Name",
+            "type": "string"
+          },
+          "builtin": {
+            "const": false,
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "distribution": {
+            "title": "Distribution",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "disabled",
+              "refused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "declaration": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When ready: the checked declaration.",
+            "title": "Declaration"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_enabled",
+                  "changed",
+                  "duplicate",
+                  "name",
+                  "metadata",
+                  "resolution",
+                  "load",
+                  "origin",
+                  "changed_during_probe",
+                  "declaration",
+                  "timeout",
+                  "probe_failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When not ready.",
+            "title": "Reason"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For resolution and declaration: the code.",
+            "title": "Detail"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "For declaration: where.",
+            "title": "At"
+          }
+        },
+        "required": [
+          "group",
+          "name",
+          "builtin",
+          "distribution",
+          "version",
+          "status"
+        ],
+        "title": "PluginExtension",
+        "type": "object"
       },
       "PresetRegionSet": {
         "additionalProperties": false,

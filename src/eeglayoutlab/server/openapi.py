@@ -51,9 +51,12 @@ def _ref(name: str) -> dict[str, str]:
 
 @lru_cache(maxsize=1)
 def _document() -> str:
+    from .routes.extensions import ExtensionsResponse
+
     formats = [*REQUEST_FORMATS.values(), *SERVICE_FORMATS.values()]
     keyed, definitions = TypeAdapter.json_schemas(
-        [(format.name, 'validation', format.adapter) for format in formats], ref_template=REF)
+        [*((format.name, 'validation', format.adapter) for format in formats),
+         ('extensions', 'validation', TypeAdapter(ExtensionsResponse))], ref_template=REF)
     components: dict[str, Any] = dict(definitions.get('$defs', {}))
     for format in formats:
         schema = keyed[(format.name, 'validation')]
@@ -80,6 +83,15 @@ def _document() -> str:
             },
         }
         for format in formats
+    }
+    paths['/api/extensions'] = {
+        'get': {
+            'operationId': 'extensions',
+            'summary': 'The built-ins and the plugins of each interpreter that computes',
+            'description': 'Python service only. Lists no path (contracts/api-formats.md).',
+            'responses': {'200': {'description': 'The extensions.',
+                                  'content': {'application/json': {'schema': _ref('ExtensionsResponse')}}}},
+        },
     }
     document = {
         'openapi': '3.1.0',

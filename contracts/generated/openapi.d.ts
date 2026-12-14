@@ -264,6 +264,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The built-ins and the plugins of each interpreter that computes
+         * @description Python service only. Lists no path (contracts/api-formats.md).
+         */
+        get: operations["extensions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -299,6 +319,37 @@ export interface components {
              * @constant
              */
             fraction: 0.5;
+        };
+        /**
+         * BuiltinExtension
+         * @description A built-in noise preset, the scores or a format, in the vocabulary of a plugin's declaration.
+         */
+        BuiltinExtension: {
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "noise_models" | "metrics" | "coordinate_formats";
+            /** Name */
+            name: string;
+            /**
+             * Builtin
+             * @constant
+             */
+            builtin: true;
+            /**
+             * Declaration
+             * @description A format's has only label, suffixes, read and write.
+             */
+            declaration: {
+                [key: string]: unknown;
+            };
+            /**
+             * Value
+             * @description A noise preset's: the request's noise_model (null for iid).
+             * @default null
+             */
+            value?: unknown | null;
         };
         CoordinateSource: components["schemas"]["CoordinateSourceV1"] | components["schemas"]["CoordinateSourceV2"] | components["schemas"]["CoordinateSourceV3"];
         /**
@@ -689,6 +740,47 @@ export interface components {
             code: string;
         };
         /**
+         * ExtensionsEnvironment
+         * @description An interpreter that computes, named by its roles.
+         */
+        ExtensionsEnvironment: {
+            /** Roles */
+            roles: ("evaluation" | "search")[];
+            /**
+             * Error
+             * @description When it cannot be listed (changed_during_probe: it changed while it was listed, twice).
+             * @default null
+             */
+            error?: ("timeout" | "probe_failed" | "changed_during_probe") | null;
+            /** Plugins */
+            plugins: components["schemas"]["PluginExtension"][];
+        };
+        /**
+         * ExtensionsResponse
+         * @description ``GET /api/extensions`` (``eeglayoutlab-extensions/1``).
+         */
+        ExtensionsResponse: {
+            /**
+             * Schema
+             * @constant
+             */
+            schema: "eeglayoutlab-extensions/1";
+            /**
+             * Api Version
+             * @description The plugins' interface (eeglayoutlab.plugins.API_VERSION).
+             */
+            api_version: string;
+            /**
+             * Plugins
+             * @description False under serve --no-plugins, when environments is [].
+             */
+            plugins: boolean;
+            /** Builtins */
+            builtins: components["schemas"]["BuiltinExtension"][];
+            /** Environments */
+            environments: components["schemas"]["ExtensionsEnvironment"][];
+        };
+        /**
          * FileRegionAssignment
          * @description The regions were read from the file.
          */
@@ -1003,6 +1095,62 @@ export interface components {
             canonical: unknown;
             /** @description SHA-256 of JSON.stringify(canonical). */
             canonical_sha256: string;
+        };
+        /**
+         * PluginExtension
+         * @description An entry point of a plugin in one environment, with its status.
+         */
+        PluginExtension: {
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "noise_models" | "metrics" | "coordinate_formats";
+            /**
+             * Name
+             * @description The entry point's name, or '<withheld>' when it could name a path (so are distribution, version, detail and at).
+             */
+            name: string;
+            /**
+             * Builtin
+             * @constant
+             */
+            builtin: false;
+            /** Distribution */
+            distribution: string;
+            /** Version */
+            version: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "disabled" | "refused";
+            /**
+             * Declaration
+             * @description When ready: the checked declaration.
+             * @default null
+             */
+            declaration?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Reason
+             * @description When not ready.
+             * @default null
+             */
+            reason?: ("not_enabled" | "changed" | "duplicate" | "name" | "metadata" | "resolution" | "load" | "origin" | "changed_during_probe" | "declaration" | "timeout" | "probe_failed") | null;
+            /**
+             * Detail
+             * @description For resolution and declaration: the code.
+             * @default null
+             */
+            detail?: string | null;
+            /**
+             * At
+             * @description For declaration: where.
+             * @default null
+             */
+            at?: string | null;
         };
         /**
          * PresetRegionSet
@@ -2132,6 +2280,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    extensions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The extensions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionsResponse"];
                 };
             };
         };

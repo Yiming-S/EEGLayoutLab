@@ -42,15 +42,139 @@ the command line (``cli/run.py``), the Python interface (``api.py``), the web ap
 labels and where it offers each) and ``core/metrics/noise_models.py``; the scores of a result
 (``schemas/study_options.NOMINAL_METRICS``) and the Pareto objectives among them; the writers of ``layout_files`` and
 the readers of the import page. It also checks each declaration with slice 2's checks, ``api`` and ``capabilities``
-aside. This module imports the standard library alone, and no worker imports it.
+aside. No worker imports this module, and it imports no module a worker runs: it starts the probe.
+
+**Discovery** (plan 0006, slice 5; design 0006, section 3). A plugin runs only in the interpreter that computes, in a
+process started as a worker is: the probe (``eeglayoutlab.workers.extension_probe``, ``PROBE_SCRIPT``), started
+through ``jobs.launch`` with a time limit (``READ_SECONDS`` to read, ``LOAD_SECONDS`` to load), in a fresh temporary
+directory that is its working directory and its ``TMPDIR`` and is removed when it ends, in a session of its own whose
+processes are all ended when it ends. Its answer comes on a pipe of its own, which no process it starts inherits, and
+is taken as soon as it is whole; what it writes is read as it comes, its end alone kept; the limit holds whatever a
+plugin leaves running (a process in a session of its own that holds every other descriptor included), since nothing
+waits for a descriptor's end (``_run``). It lists the entry points of the three groups from metadata, importing
+nothing, and then loads each enabled entry in a process of its own.
+
+- **Environments** (G10). An environment is the interpreter's ``sys.prefix`` as a real path together with the
+  configured executable path, made one path per environment (``executable_path``): absolute, its directory as a real
+  path and its name kept, and a link followed while it stays in the environment (``bin/python3`` -> ``bin/python``)
+  and not out of it (a venv's ``bin/python`` -> its base interpreter). ``.venv/bin/python`` and
+  ``.runtime/simnibs-4.6.0/bin/python`` may resolve to one file and have different site directories, and stay two.
+  The service's are the search interpreter (``RuntimeConfig.python``) and the evaluation interpreter
+  (``native_python``), one environment when they are one executable (``interpreters``). ``doctor`` names the other
+  executables of an environment that distributions are enabled under (``elsewhere``).
+- **Enablement** is configuration in the data directory, ``extensions/enabled.json``
+  (``eeglayoutlab-extensions-enabled/1``), in no key: per environment, each enabled distribution with its version,
+  its location (the real path of its metadata) and its source (the URL of the directory it was installed from, for
+  an install from a directory, editable or not; else ``null``). A change of any of them shows its entries as
+  ``disabled`` (``changed``) until it is enabled again; an editable install stays enabled while its code changes.
+  ``enable`` and ``disable`` probe first and then read, change and write the file under a lock
+  (``fcntl.flock`` on ``extensions/.lock``), so commands at once lose no change; every load (one that waited its
+  turn, or is tried again) reads the enablement again before it starts. A file that is not an enablement (not a
+  regular file, not of the schema, or naming an environment twice) enables nothing, is said (``enablement_state``:
+  ``unreadable``) and is never replaced (``ExtensionsError`` ``enablement_unreadable``); one that cannot be written
+  is ``unwritable``, and so is a lock that is not a regular file. The files of the data directory are opened without
+  blocking and read only when they are regular files (``_contents``): a FIFO in place of one blocks nothing.
+- **What enabling guarantees.** Disabled code is never loaded through entry points: an entry that is not enabled is
+  listed from metadata, never imported. Python's own startup files (a path file's ``import`` lines, run by ``site``
+  in every interpreter of the environment before any worker) are outside the plugin system: the listing names each
+  (``startup``; ``eeglayoutlab plugins`` and ``doctor`` warn), other than an editable install's finder and
+  setuptools' ``distutils-precedence.pth`` of exactly setuptools' bytes, and the probe refuses (``origin``) an entry
+  whose modules such a file had already imported when it started.
+- **Statuses and reasons** (settled here). Each entry is ``ready``, ``disabled`` or ``refused``, with a reason
+  (``REASONS``), checked in this order, the first that holds:
+
+  - ``refused`` ``duplicate``: two or more entries of the environment have its group and name, enabled or not;
+  - ``refused`` ``name``: its name is not a plugin's name (``options.check_name``);
+  - ``refused`` ``metadata``: its distribution's header cannot be read (no version);
+  - ``disabled`` ``not_enabled``: its distribution is not enabled in the environment;
+  - ``disabled`` ``changed``: the version, location or source differs from what was enabled;
+  - ``refused`` ``resolution``: the resolver refuses it; ``detail`` is the resolver's code (``resolver.REFUSALS``);
+  - ``refused`` ``load``: its import raised;
+  - ``refused`` ``origin``: the import (or the reading of the declaration) loaded ``eeglayoutlab`` from outside the
+    code tree, or a module that the identity does not name, or a startup file had imported its modules before the
+    probe started;
+  - ``refused`` ``changed_during_probe``: the resolver read another entry after the import, or the environment (its
+    import path and site stamp) or the files the entry was read from changed while it was loaded, twice;
+  - ``refused`` ``declaration``: its declaration is refused; ``detail`` is the code (``options.DECLARATION_REASONS``)
+    and ``at`` where;
+  - ``refused`` ``timeout``: its probe ran past ``LOAD_SECONDS``;
+  - ``refused`` ``probe_failed``: its probe ended without an answer.
+
+  Only the first three and the two of ``disabled`` are read from metadata alone: a disabled or duplicated entry is
+  never imported. An environment that cannot be listed has ``error`` instead (``ENVIRONMENT_ERRORS``):
+  ``timeout``, ``probe_failed``, or ``changed_during_probe`` when it changed while it was listed, twice.
+- **The catalog** (``extensions/catalog.json``, ``eeglayoutlab-extensions-catalog/2``) keeps the probes' answers per
+  environment, to list and offer; it never keys (the identity a key holds is read again when it is formed, slice 7).
+  It is a cache: each part is checked when it is read (a ready answer's declaration checked again), and a part that
+  is not what it should be is read again. Settled here, its invalidation: every reading identifies the environment
+  again (``identify``: its prefix, the directories of its import path, its **site stamp**, which of the modules kept
+  answers found missing the import system finds now, and the stamps of the kept answers' witnesses now). Each
+  probe that lists or loads takes the import path and the site stamp itself, when it starts and at its end; its
+  answer is kept, under its own, only when the two agree with each other and with the reading's ``identify``
+  (``_settled``), and is otherwise read once more (``identify`` and ``list`` both, for the listing) and then refused:
+  an entry ``changed_during_probe``, an environment ``error`` ``changed_during_probe``. An entry is loaded twice at
+  most in a reading. Every
+  stamp is the probe's (``adapters.extensions.stamps``, in the interpreter of the environment and with its time
+  limit); the service compares them and computes none (it imports no module a worker runs). The listing is kept
+  while the probe's code (the digests of its import closure and of the host's modules it and the check of
+  declarations run besides: ``eeglayoutlab.plugins`` of the code tree and the service's, ``options`` and
+  ``jsjson``), the import path and the site stamp (each directory of the import path by its names, the bytes of its
+  path files, of each distribution's ``METADATA``, ``PKG-INFO``, ``entry_points.txt`` and ``direct_url.json`` and of
+  its startup modules ``sitecustomize`` and ``usercustomize``, each metadata directory by its real path, and the
+  files of every module a startup file had imported when the probe started, other than the standard library's and
+  the code tree's, by their bytes) are what they were. A loaded entry's answer is kept while the
+  probe's code, the import path, the site stamp and the listing are what they were when it was kept, its
+  distribution, version, location, source, target and their enablement too, no module it found missing is found,
+  and its **witness** (the resolver's ``files``, ``directories``, ``metadata`` and ``missing``) has the stamp it was
+  kept with: each file by its bytes, hashed again without any size or time shortcut, and by its link when it is one;
+  each directory by its names; each metadata directory by its real path, its names and the bytes of its files
+  (``conda-meta`` by its real path and its names). Only a regular file is read (a FIFO or a device is stamped by its
+  kind, never opened to block). The stamp kept is the probe's own, taken of what it read before the import and
+  again at its end; an answer whose two stamps differ, or whose stamp a probe finds changed when the answer is kept
+  (``stamp``), is loaded once more, and is then ``changed_during_probe``, kept by nothing. An answer without a
+  witness of its own is never kept: a load that timed out or failed is kept under the preliminary line it gave
+  before its import (what it resolved, with its stamps and environments, as an answer is kept), and one that ended
+  before that line is loaded again at the next reading (a witness read after it would be of files it may never have
+  run). The statuses are worked out again
+  from the listing and the enablement at every reading. ``refresh`` (``eeglayoutlab plugins --refresh``) reads
+  everything again, and a reading that must not write (``doctor``) leaves the file as it is.
+- **What is listed** (``public``, for ``GET /api/extensions``, ``eeglayoutlab-extensions/1``) holds no path: of a
+  ready plugin its group, name, distribution, version and checked declaration; of the others the group, name,
+  distribution, version, status, reason, and ``detail`` and ``at`` where they are given. Each string of an entry,
+  refused ones included, is ``shown``: ``WITHHELD`` when it could name a path. Messages and witnesses
+  stay in the catalog; an environment is named by its roles alone.
 """
 from __future__ import annotations
 
+import collections
+import concurrent.futures
+import contextlib
+import fcntl
+import hashlib
+import os
+import re
+import selectors
+import shutil
+import signal
+import stat
+import subprocess
+import tempfile
+import threading
+import time
 import types
-from typing import Any, Mapping, Optional
+from typing import Any, Iterable, Iterator, Mapping, Optional, Sequence
+import unicodedata
+
+from ..adapters.extensions import options
+from ..schemas import jsjson
+from . import launch
 
 __all__ = ['GROUPS', 'BUILTIN_BOUNDS', 'NOISE', 'SCORES', 'FORMATS', 'BUILTINS', 'NOISE_PRESETS', 'builtin',
-           'builtins']
+           'builtins', 'PROBE', 'PROBE_SCRIPT', 'READ_SECONDS', 'LOAD_SECONDS', 'STATUSES', 'DISABLED_REASONS',
+           'REFUSED_REASONS', 'REASONS', 'ENVIRONMENT_ERRORS', 'ROLES', 'ROUTE_SCHEMA', 'WITHHELD', 'PUBLIC_LIMIT', 'ProbeError',
+           'ExtensionsError', 'interpreters', 'executable_path', 'normalized_name', 'enabled_path', 'catalog_path',
+           'enablement_state', 'read_enabled', 'catalog', 'environment_catalog',
+           'enable', 'disable', 'check', 'shown', 'public', 'route_document', 'disagreements']
 
 GROUPS = ('noise_models', 'metrics', 'coordinate_formats')
 _ELECTRODES = {'minimum': 8, 'maximum': 64}
@@ -223,3 +347,1077 @@ def builtins(group: str) -> tuple[Mapping[str, Any], ...]:
 def builtin(group: str, name: str) -> Mapping[str, Any]:
     """The descriptor of the built-in ``name`` of ``group``, or ``KeyError``."""
     return _BY_NAME[(group, name)]
+
+
+# --- Discovery: the probe, enablement and the catalog (plan 0006, slice 5) --------------------------------------------
+
+PROBE = 'extension_probe'
+PROBE_SCRIPT = launch.worker(PROBE)
+_ANSWER = 'eeglayoutlab-extension-probe/1'
+# The time limits of a probe that reads (identify, list, resolve) and of one that loads an entry.
+READ_SECONDS = 60.0
+LOAD_SECONDS = 30.0
+# How many entries are loaded at once, each in its own process.
+PARALLEL = 4
+STATUSES = ('ready', 'disabled', 'refused')
+DISABLED_REASONS = ('not_enabled', 'changed')
+REFUSED_REASONS = ('duplicate', 'name', 'metadata', 'resolution', 'load', 'origin', 'changed_during_probe',
+                   'declaration', 'timeout', 'probe_failed')
+REASONS = (*DISABLED_REASONS, *REFUSED_REASONS)
+# Why an environment cannot be listed.
+ENVIRONMENT_ERRORS = ('timeout', 'probe_failed', 'changed_during_probe')
+# The roles of an environment: where evaluations run (``native_python``) and where searches run (``python``).
+ROLES = ('evaluation', 'search')
+ENABLED_SCHEMA = 'eeglayoutlab-extensions-enabled/1'
+CATALOG_SCHEMA = 'eeglayoutlab-extensions-catalog/2'
+ROUTE_SCHEMA = 'eeglayoutlab-extensions/1'
+# What the route gives in place of a string that could name a path (``public``).
+WITHHELD = '<withheld>'
+PUBLIC_LIMIT = 128
+_MESSAGE_LIMIT = 2000
+# The longest answer a probe may give, the time a probe that answered is given to end, and how often a probe that has
+# not answered is looked at.
+_ANSWER_LIMIT = 64 << 20
+_GRACE = 1.0
+_TICK = 0.05
+_LISTED = ('group', 'name', 'distribution', 'version', 'target', 'location', 'source')
+# How the preliminary line of a load begins (``workers/extension_probe.py``, ``PRELIMINARY``).
+_PRELIMINARY = b'{"preliminary": true'
+_HEX = re.compile(r'[0-9a-f]{64}')
+_WRITING = threading.Lock()
+
+
+class ProbeError(Exception):
+    """A probe that gave no answer: ``reason`` ``timeout`` or ``probe_failed``, ``message``, what it wrote to
+    standard error (local diagnostics: it may hold paths), and ``preliminary``, the line a load gave before its import
+    when it gave one (what it resolved), else ``None``."""
+
+    def __init__(self, reason: str, message: str, preliminary: Optional[dict] = None):
+        self.reason = reason
+        self.message = message
+        self.preliminary = preliminary
+        super().__init__(f'{reason}: {message}')
+
+
+class ExtensionsError(ValueError):
+    """A command that cannot be done: ``reason`` (``not_installed``, ``no_entry_points``, ``not_an_entry``,
+    ``metadata``, ``not_enabled``, ``enablement_unreadable``; ``unwritable`` when the enablement cannot be written;
+    an environment's ``error``, ``ENVIRONMENT_ERRORS``, when no environment can be listed) and what to say."""
+
+    def __init__(self, reason: str, message: str):
+        self.reason = reason
+        super().__init__(message)
+
+
+def _inside(path: str, directory: str) -> bool:
+    return path == directory or path.startswith(directory.rstrip(os.sep) + os.sep)
+
+
+def executable_path(python: str) -> str:
+    """The configured executable as one path per environment (G10): a bare name is looked up on ``PATH``; the
+    directory is taken as its real path and the name kept; a link is followed while it stays in the environment (the
+    directory above the executable's, as a real path: ``bin/python3`` -> ``bin/python``) and not out of it (a venv's
+    ``bin/python`` -> its base interpreter), so one venv is one environment however it is spelled, and a venv and
+    its base stay two."""
+    if os.sep not in python and not (os.altsep and os.altsep in python):
+        python = shutil.which(python) or python
+    path = os.path.abspath(python)
+    current = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    prefix = os.path.dirname(os.path.dirname(current))
+    seen = set()
+    while os.path.islink(current) and current not in seen:
+        seen.add(current)
+        try:
+            target = os.path.join(os.path.dirname(current), os.readlink(current))
+        except OSError:
+            break
+        target = os.path.join(os.path.realpath(os.path.dirname(target)), os.path.basename(target))
+        if not _inside(target, prefix):
+            break
+        current = target
+    return current
+
+
+def interpreters(runtime: Any) -> list[tuple[str, tuple[str, ...]]]:
+    """The environments of a ``RuntimeConfig`` to probe: ``(executable, roles)``, the evaluation interpreter's first;
+    one with both roles when the two are one executable."""
+    found: dict[str, list[str]] = {}
+    for python, role in ((runtime.native_python, 'evaluation'), (runtime.python, 'search')):
+        found.setdefault(executable_path(python), []).append(role)
+    return [(executable, tuple(sorted(roles))) for executable, roles in found.items()]
+
+
+def normalized_name(distribution: str) -> str:
+    """A distribution's name as the probe gives it (PEP 503)."""
+    return '-'.join(part for part in distribution.replace('_', '-').replace('.', '-').lower().split('-') if part)
+
+
+# Files of the data directory.
+
+def _directory() -> str:
+    from ..data.store import data_dir
+
+    return os.path.join(str(data_dir()), 'extensions')
+
+
+def enabled_path() -> str:
+    return os.path.join(_directory(), 'enabled.json')
+
+
+def catalog_path() -> str:
+    return os.path.join(_directory(), 'catalog.json')
+
+
+class _NotRegular(OSError):
+    """A file of the data directory that is there and is not a regular file (a FIFO, a socket, a device, a
+    directory)."""
+
+
+def _contents(path: str) -> bytes:
+    """The bytes of the regular file ``path`` (a link to one followed): ``FileNotFoundError`` when there is nothing,
+    ``_NotRegular`` when it is anything else, another ``OSError`` when it cannot be read. As the stamps read a file,
+    it is opened without blocking and read only when the descriptor is a regular file's: a FIFO put in its place
+    blocks nothing."""
+    handle = os.open(path, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_NOCTTY', 0))
+    try:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            raise _NotRegular(f'{path} is not a regular file')
+        data = bytearray()
+        while True:
+            chunk = os.read(handle, 1 << 20)
+            if not chunk:
+                return bytes(data)
+            data += chunk
+    finally:
+        os.close(handle)
+
+
+def _read(path: str, schema: str) -> Optional[dict]:
+    """The object of ``path`` if it is one of ``schema``; ``None`` when it is missing, is not a regular file or
+    cannot be read."""
+    try:
+        value = jsjson.parse(_contents(path).decode('utf-8'))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) and value.get('schema') == schema else None
+
+
+def _write(path: str, value: Any) -> None:
+    """``value`` as JSON replaces ``path`` atomically."""
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    data = jsjson.stringify(value).encode('utf-8')
+    handle, temporary = tempfile.mkstemp(prefix=f'.{os.path.basename(path)}.', dir=directory)
+    try:
+        with os.fdopen(handle, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def _unwritable(path: str, error: OSError) -> ExtensionsError:
+    if isinstance(error, _NotRegular):
+        return ExtensionsError('unwritable', f'{path} is not a regular file (a FIFO, a socket, a device or a '
+                                             'directory); remove it, or name another data directory with --data-dir')
+    return ExtensionsError('unwritable', f'{path} cannot be written ({error.strerror or error}); make the data '
+                                         'directory writable, or name another with --data-dir')
+
+
+@contextlib.contextmanager
+def _locked() -> Iterator[None]:
+    """The whole of a change of the enablement, one process at a time (``fcntl.flock`` on ``extensions/.lock``);
+    ``ExtensionsError`` ``unwritable`` when the lock cannot be made."""
+    path = os.path.join(_directory(), '.lock')
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        # Opened without blocking (a FIFO put in its place blocks nothing) and used only when it is a regular file.
+        handle = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_NOCTTY', 0),
+                         0o600)
+    except OSError as error:
+        raise _unwritable(path, error) from None
+    try:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            raise _NotRegular(f'{path} is not a regular file')
+        os.set_blocking(handle, True)
+        fcntl.flock(handle, fcntl.LOCK_EX)
+    except OSError as error:
+        os.close(handle)
+        raise _unwritable(path, error) from None
+    try:
+        yield
+    finally:
+        os.close(handle)  # closing releases the lock
+
+
+def _record(value: Any) -> bool:
+    return (isinstance(value, dict) and isinstance(value.get('version'), str)
+            and isinstance(value.get('location'), str) and (value.get('source') is None
+                                                            or isinstance(value.get('source'), str)))
+
+
+def _enablement(value: Any) -> Optional[dict[tuple[str, str], dict[str, dict]]]:
+    """The enablement an object of the file holds, or ``None`` when any part of it is not what it should be."""
+    if not isinstance(value, dict) or value.get('schema') != ENABLED_SCHEMA or not isinstance(
+            value.get('environments'), list):
+        return None
+    found: dict[tuple[str, str], dict[str, dict]] = {}
+    for environment in value['environments']:
+        if not isinstance(environment, dict):
+            return None
+        prefix, executable = environment.get('prefix'), environment.get('executable')
+        distributions = environment.get('distributions')
+        if not (isinstance(prefix, str) and isinstance(executable, str) and isinstance(distributions, dict)
+                and all(isinstance(name, str) and _record(record) for name, record in distributions.items())):
+            return None
+        if (prefix, executable) in found:  # an environment named twice: which is meant cannot be told
+            return None
+        found[(prefix, executable)] = {name: dict(record) for name, record in distributions.items()}
+    return found
+
+
+def _load_enabled() -> tuple[str, dict[tuple[str, str], dict[str, dict]]]:
+    path = enabled_path()
+    try:
+        data = _contents(path)
+    except FileNotFoundError:
+        return 'missing', {}
+    except OSError:
+        return 'unreadable', {}
+    try:
+        found = _enablement(jsjson.parse(data.decode('utf-8')))
+    except ValueError:
+        found = None
+    return ('unreadable', {}) if found is None else ('ok', found)
+
+
+def enablement_state() -> str:
+    """``missing`` (nothing is enabled), ``ok``, or ``unreadable``: the file is there and is not an enablement (it
+    enables nothing, and ``enable`` and ``disable`` refuse to replace it)."""
+    return _load_enabled()[0]
+
+
+def read_enabled() -> dict[tuple[str, str], dict[str, dict]]:
+    """The enablement: ``{(prefix, executable): {distribution: {version, location, source}}}``; nothing when the file
+    is missing or cannot be read (``enablement_state``)."""
+    return _load_enabled()[1]
+
+
+def _changeable() -> dict[tuple[str, str], dict[str, dict]]:
+    """The enablement to change (under ``_locked``); ``ExtensionsError`` ``enablement_unreadable`` when the file
+    cannot be read, which is then left as it is."""
+    state, found = _load_enabled()
+    if state == 'unreadable':
+        raise ExtensionsError('enablement_unreadable',
+                              f'{enabled_path()} cannot be read as an enablement (a regular file of '
+                              f'{ENABLED_SCHEMA}, each environment named once); it is left as it is: fix it, or move '
+                              'it away to start with nothing enabled, then run the command again')
+    return found
+
+
+def _write_enabled(found: Mapping[tuple[str, str], Mapping[str, Mapping]]) -> None:
+    environments = [{'prefix': prefix, 'executable': executable,
+                     'distributions': {name: dict(found[(prefix, executable)][name])
+                                       for name in sorted(found[(prefix, executable)])}}
+                    for prefix, executable in sorted(found) if found[(prefix, executable)]]
+    try:
+        _write(enabled_path(), {'schema': ENABLED_SCHEMA, 'environments': environments})
+    except OSError as error:
+        raise _unwritable(enabled_path(), error) from None
+
+
+# The probe.
+
+def _end(process: subprocess.Popen) -> None:
+    """Ends every process of the probe's session (what a plugin started in it included)."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+def _take(handle: int, into: bytearray) -> Optional[bool]:
+    """Reads what ``handle`` holds now into ``into``: ``False`` at its end, ``None`` when nothing is there yet."""
+    found = None
+    while True:
+        try:
+            chunk = os.read(handle, 1 << 16)
+        except (BlockingIOError, InterruptedError):
+            return found
+        except OSError:
+            return False
+        if not chunk:
+            return False
+        into += chunk
+        found = True
+        if len(into) > _ANSWER_LIMIT:
+            return False
+
+
+def _collect(process: subprocess.Popen, answer: int, said: int,
+             seconds: float) -> tuple[list[bytes], bytes, bytes, bool]:
+    """``(lines, the rest, what it wrote, timed out)``: the whole lines of the answer's descriptor up to the answer,
+    which is taken as soon as its line is whole (a preliminary line before it is not the answer); the probe's end is
+    seen by its exit, not by the end of a descriptor, which a process it started may hold open."""
+    deadline = time.monotonic() + seconds
+    found, written = bytearray(), bytearray()
+    lines: list[bytes] = []
+    reading = {answer: found, said: written}
+    with selectors.DefaultSelector() as selector:
+        for handle in reading:
+            os.set_blocking(handle, False)
+            selector.register(handle, selectors.EVENT_READ)
+        while True:
+            exited = process.poll() is not None
+            for handle in list(reading):
+                if _take(handle, reading[handle]) is False:
+                    del reading[handle]
+                    selector.unregister(handle)
+                if len(written) > 4 * _MESSAGE_LIMIT:
+                    del written[:-4 * _MESSAGE_LIMIT]
+            while b'\n' in found:
+                end = found.index(b'\n')
+                lines.append(bytes(found[:end]))
+                del found[:end + 1]
+                if not lines[-1].startswith(_PRELIMINARY):
+                    return lines, bytes(found), bytes(written), False
+            if len(found) > _ANSWER_LIMIT or exited:
+                return lines, bytes(found), bytes(written), False
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return lines, bytes(found), bytes(written), True
+            if reading:
+                selector.select(min(remaining, _TICK))
+            else:
+                time.sleep(min(remaining, _TICK))
+
+
+def _run(root: str, executable: str, arguments: Sequence[str], seconds: float) -> dict:
+    """The answer of the probe started with ``arguments`` in ``executable``, or ``ProbeError``. Bounded in time
+    whatever the probe or a process it started does: the answer comes on a pipe of its own, what it writes is read
+    as it comes and only its end kept, and once it answered, ended or ran past ``seconds``, its session is ended, it
+    is given ``_GRACE`` to be reaped and every descriptor is closed; nothing waits for a descriptor's end."""
+    with tempfile.TemporaryDirectory(prefix='eeglayoutlab-probe-') as cwd:
+        # Its working directory is its temporary directory too (the loader's fresh bytecode prefix, and whatever a
+        # plugin writes there), removed here however the probe ended.
+        environment = {**launch.environment(root, PROBE_SCRIPT, os.environ), 'TMPDIR': cwd}
+        answer_read, answer_write = os.pipe()
+        said_read, said_write = os.pipe()
+        command = [executable, '-u', *launch.target(root, PROBE_SCRIPT), '--answer-fd', str(answer_write),
+                   *arguments]
+        try:
+            process = subprocess.Popen(command, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
+                                       stdout=said_write, stderr=said_write, start_new_session=True,
+                                       pass_fds=(answer_write,))
+        except OSError as error:
+            for handle in (answer_read, said_read):
+                os.close(handle)
+            raise ProbeError('probe_failed', f'{executable} cannot be started: {error}') from None
+        finally:
+            for handle in (answer_write, said_write):
+                os.close(handle)
+        try:
+            lines, rest, err, timed_out = _collect(process, answer_read, said_read, seconds)
+        finally:
+            _end(process)
+            try:
+                process.wait(timeout=_GRACE)
+            except subprocess.TimeoutExpired:
+                pass
+            for handle in (answer_read, said_read):
+                os.close(handle)
+    said = err.decode('utf-8', 'replace')[-_MESSAGE_LIMIT:]
+    preliminary = None
+    for line in lines:
+        if line.startswith(_PRELIMINARY):
+            value = _answer_line(line)
+            preliminary = value if value is not None and value.get('preliminary') is True else preliminary
+    line = lines[-1] if lines and not lines[-1].startswith(_PRELIMINARY) else None
+    if line is None:
+        if timed_out:
+            raise ProbeError('timeout', f'the probe ran past {seconds:g} s: {said}', preliminary)
+        if len(rest) > _ANSWER_LIMIT:
+            raise ProbeError('probe_failed', f'the probe\'s answer is longer than {_ANSWER_LIMIT} bytes', preliminary)
+        raise ProbeError('probe_failed', f'the probe exited with status {process.returncode} and no answer: {said}',
+                         preliminary)
+    answer = _answer_line(line)
+    if answer is None:
+        raise ProbeError('probe_failed', f'the probe gave no answer: {said}', preliminary)
+    return answer
+
+
+def _answer_line(line: bytes) -> Optional[dict]:
+    """A line of the probe's, if it is one of its answers' objects."""
+    try:
+        value = jsjson.parse(line.decode('utf-8'))
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) and value.get('schema') == _ANSWER else None
+
+
+def _asked(root: str, executable: str, mode: str, request: Mapping[str, Any], seconds: float) -> dict:
+    """The answer of a probe of ``mode`` given ``request`` (a JSON file it reads, removed after)."""
+    handle, path = tempfile.mkstemp(prefix='eeglayoutlab-request-', suffix='.json')
+    try:
+        with os.fdopen(handle, 'w', encoding='utf-8') as stream:
+            stream.write(jsjson.stringify(dict(request)))
+        return _run(root, executable, [mode, '--request', path], seconds)
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def _digest(value: Any) -> str:
+    return hashlib.sha256(jsjson.stringify(value).encode('utf-8')).hexdigest()
+
+
+def _file_digest(path: str) -> Optional[str]:
+    """The SHA-256 of a regular file's bytes (opened without blocking, read only when it is one)."""
+    try:
+        handle = os.open(path, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0))
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(handle).st_mode):
+            return None
+        found = hashlib.sha256()
+        while True:
+            chunk = os.read(handle, 1 << 20)
+            if not chunk:
+                return found.hexdigest()
+            found.update(chunk)
+    except OSError:
+        return None
+    finally:
+        os.close(handle)
+
+
+def _host_files(root: str) -> list:
+    """The host's modules that the probe and the check of declarations run beyond the probe's closure, by their
+    bytes: ``eeglayoutlab.plugins`` of the code tree (a plugin imports it in the probe) and the service's own, the
+    checks of a declaration (``options``) and the JSON they read it with (``jsjson``)."""
+    package = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    found: list = []
+    for place in (os.path.join(launch.code_tree(root), 'eeglayoutlab', 'plugins'), os.path.join(package, 'plugins')):
+        try:
+            names = sorted(os.listdir(place))
+        except OSError:
+            names = []
+        found += [[os.path.join(place, name), _file_digest(os.path.join(place, name))] for name in names
+                  if name.endswith('.py')]
+    for module in (options, jsjson):
+        path = os.path.abspath(module.__file__)
+        found.append([path, _file_digest(path)])
+    return found
+
+
+def _probe_code(root: str) -> str:
+    """The probe's code: its code tree, the digests of its import closure there, and the host's modules that it and
+    the check of declarations run besides (``_host_files``)."""
+    from .identity import IdentityError, code_digests
+
+    try:
+        digests: Any = code_digests(root, PROBE)
+    except IdentityError:
+        digests = None
+    return _digest([launch.code_tree(root), digests, _host_files(root)])
+
+
+def _strings(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _witness(answer: Mapping) -> Optional[dict]:
+    if not all(_strings(answer.get(key)) for key in ('files', 'directories', 'metadata', 'missing')):
+        return None
+    return {key: list(answer[key]) for key in ('files', 'directories', 'metadata', 'missing')}
+
+
+# The catalog file: a cache, each part of which is checked when it is read, and read again when it is not what it
+# should be.
+
+def _catalog_file() -> dict:
+    value = _read(catalog_path(), CATALOG_SCHEMA)
+    if value is None or not isinstance(value.get('environments'), list):
+        return {'schema': CATALOG_SCHEMA, 'environments': []}
+    return value
+
+
+def _kept(executable: str) -> list[dict]:
+    """The environments the catalog keeps for ``executable``."""
+    return [environment for environment in _catalog_file()['environments']
+            if isinstance(environment, dict) and environment.get('executable') == executable
+            and isinstance(environment.get('prefix'), str)]
+
+
+def _listing(value: Any) -> Optional[dict]:
+    """A kept listing, if every part of it is what a listing holds."""
+    if not isinstance(value, dict) or not isinstance(value.get('entries'), list):
+        return None
+    entries = _entries(value['entries'])
+    if len(entries) != len(value['entries']) or not _strings(value.get('installed')) \
+            or not _strings(value.get('startup')) or not isinstance(value.get('unreadable'), list) \
+            or not all(isinstance(item, dict) and isinstance(item.get('distribution'), str)
+                       and isinstance(item.get('message', ''), str) for item in value['unreadable']):
+        return None
+    return {'entries': entries, 'installed': list(value['installed']), 'unreadable': list(value['unreadable']),
+            'startup': list(value['startup'])}
+
+
+def _result(item: Mapping, result: Any) -> bool:
+    """Whether a kept result of loading ``item`` is one the probe and ``_answered`` give (a ready one's declaration
+    checked again)."""
+    if not isinstance(result, dict):
+        return False
+    if not all(result.get(key) is None or isinstance(result.get(key), str) for key in ('detail', 'at', 'message')):
+        return False
+    status = result.get('status')
+    if status == 'refused':
+        return result.get('reason') in REFUSED_REASONS
+    if status != 'ready':
+        return False
+    if not (isinstance(result.get('entry'), dict) and isinstance(result.get('findings'), list)
+            and all(isinstance(result.get(key), str) and _HEX.fullmatch(result[key])
+                    for key in ('code_sha256', 'identity_sha256'))):
+        return False
+    try:
+        declaration = options.check_declaration(item['group'], item['name'], result.get('declaration'))
+    except ValueError:
+        return False
+    return jsjson.parse(declaration.text) == result.get('declaration')
+
+
+def _probe_record(probe: Any) -> bool:
+    """Whether a kept answer has every part an answer is kept with, its witness and that witness's stamp among them
+    (an answer that has none is never kept)."""
+    if not isinstance(probe, dict) or not isinstance(probe.get('key'), str) or not _strings(probe.get('path')):
+        return False
+    if not all(isinstance(probe.get(key), str) for key in ('site', 'listing', 'stamp')):
+        return False
+    witness = probe.get('witness')
+    return isinstance(witness, dict) and _witness(witness) is not None
+
+
+def _records(environment: Mapping) -> list[dict]:
+    """The kept answers of a kept environment that have every part they are kept with."""
+    probes = environment.get('probes')
+    return [probe for probe in probes if _probe_record(probe)] if isinstance(probes, list) else []
+
+
+def _store(prefix: str, executable: str, record: dict) -> None:
+    """Keeps ``record`` as the environment's in the catalog; a catalog that cannot be written is left as it is."""
+    with _WRITING:
+        environments = [environment for environment in _catalog_file()['environments']
+                        if isinstance(environment, dict) and not (environment.get('prefix') == prefix
+                                                                  and environment.get('executable') == executable)]
+        environments.append({'prefix': prefix, 'executable': executable, **record})
+        environments.sort(key=lambda environment: (str(environment.get('prefix')),
+                                                   str(environment.get('executable'))))
+        try:
+            _write(catalog_path(), {'schema': CATALOG_SCHEMA, 'environments': environments})
+        except OSError:
+            pass
+
+
+# Statuses.
+
+def _plugin_name(name: Any) -> bool:
+    try:
+        options.check_name(name)
+    except ValueError:
+        return False
+    return True
+
+
+def _entries(listing: Any) -> list[dict]:
+    """The well-formed entries of a probe's listing."""
+    found = []
+    for entry in listing if isinstance(listing, list) else ():
+        if (isinstance(entry, dict) and entry.get('group') in GROUPS
+                and all(isinstance(entry.get(key), str) for key in ('name', 'distribution', 'target', 'location'))
+                and all(entry.get(key) is None or isinstance(entry.get(key), str) for key in ('version', 'source'))):
+            found.append({key: entry.get(key) for key in _LISTED})
+    return found
+
+
+def _differs(record: Mapping, entry: Mapping) -> bool:
+    return [record['version'], record['location'], record.get('source')] != [entry['version'], entry['location'],
+                                                                              entry['source']]
+
+
+def _statuses(entries: Sequence[Mapping], records: Mapping[str, Mapping]) -> list[dict]:
+    """Each entry with what its metadata and the enablement say (the module's "Statuses and reasons"); ``status``
+    ``None`` for one to load."""
+    counts = collections.Counter((entry['group'], entry['name']) for entry in entries)
+    found = []
+    for entry in entries:
+        item = dict(entry)
+        record = records.get(entry['distribution'])
+        item['enabled'] = record is not None
+        if counts[(entry['group'], entry['name'])] > 1:
+            item.update(status='refused', reason='duplicate')
+        elif not _plugin_name(entry['name']):
+            item.update(status='refused', reason='name')
+        elif entry['version'] is None:
+            item.update(status='refused', reason='metadata')
+        elif record is None:
+            item.update(status='disabled', reason='not_enabled')
+        elif _differs(record, entry):
+            item.update(status='disabled', reason='changed')
+        else:
+            item['status'] = None
+        found.append(item)
+    return found
+
+
+def _key(item: Mapping) -> str:
+    return jsjson.stringify([item[key] for key in _LISTED])
+
+
+def _answered(item: Mapping, answer: Mapping) -> dict:
+    """What a load's answer says of ``item``: its status, reason and what goes with them, and its checked
+    declaration when it is ready."""
+    status, reason = answer.get('status'), answer.get('reason')
+    if status == 'ready':
+        try:
+            declaration = options.check_declaration(item['group'], item['name'], answer.get('declaration'))
+        except ValueError as error:
+            return {'status': 'refused', 'reason': 'declaration', 'detail': getattr(error, 'code', 'declaration'),
+                    'at': getattr(error, 'at', ''), 'message': str(error)[:_MESSAGE_LIMIT]}
+        result = {'status': 'ready', 'declaration': jsjson.parse(declaration.text)}
+        for key in ('entry', 'code_sha256', 'identity_sha256', 'findings'):
+            result[key] = answer.get(key)
+        if not _result(item, result):
+            return {'status': 'refused', 'reason': 'probe_failed', 'message': 'the probe gave an incomplete answer'}
+        return result
+    if (status, reason) == ('disabled', 'changed') or (status == 'refused' and reason in REFUSED_REASONS):
+        result = {'status': status, 'reason': reason}
+        for key in ('detail', 'at', 'message'):
+            if isinstance(answer.get(key), str):
+                result[key] = answer[key][:_MESSAGE_LIMIT]
+        return result
+    return {'status': 'refused', 'reason': 'probe_failed', 'message': 'the probe gave an answer of no status'}
+
+
+_CHANGING = {'status': 'refused', 'reason': 'changed_during_probe',
+             'message': 'the environment, or the files the entry was read from, changed while it was loaded, twice'}
+
+
+def _environments(answer: Mapping) -> Optional[list[tuple[list[str], str]]]:
+    """The import path and site stamp a probe took when it started and at its end (``environments``)."""
+    given = answer.get('environments')
+    if not isinstance(given, list) or len(given) != 2:
+        return None
+    found = []
+    for environment in given:
+        if not isinstance(environment, dict) or not _strings(environment.get('path')) \
+                or not isinstance(environment.get('site'), str):
+            return None
+        found.append((list(environment['path']), environment['site']))
+    return found
+
+
+def _settled(answer: Mapping, now: Mapping[str, Any]) -> bool:
+    """Whether a probe read the environment of the reading throughout: its import path and site stamp when it started
+    and at its end are those of ``now``, the reading's ``identify``."""
+    found = _environments(answer)
+    return found is not None and all(environment == (list(now['path']), now['site']) for environment in found)
+
+
+def _load(root: str, environment: tuple[str, str], item: Mapping, seconds: float,
+          now: Mapping[str, Any]) -> tuple[dict, Optional[dict], bool]:
+    """``(result, kept, settled)`` of one load of ``item`` in a probe of its own. The enablement is read first, before
+    every load (one that waited its turn, or is tried again, for an entry disabled meanwhile loads nothing).
+
+    ``kept`` (``path``, ``site``, ``witness`` and ``stamp``, all the probe's own) is ``None`` for an answer not to be
+    kept: one of no witness, one that is not ``settled``, and a probe that timed out or failed before it said what it
+    resolved (it read nothing it stamped; it is loaded again at the next reading). A probe that timed out or failed
+    after its preliminary line is kept under that line, as an answer is: its witness's stamp certifies the bytes the
+    failed run resolved. ``settled`` is false when the probe did not read the reading's environment throughout
+    (``_settled``) or the stamps it took of its witness differ: the caller loads it once more, and no more."""
+    prefix, executable = environment
+    record = read_enabled().get((prefix, executable), {}).get(item['distribution'])
+    if record is None:
+        return {'status': 'disabled', 'reason': 'not_enabled'}, None, True
+    if _differs(record, item):
+        return {'status': 'disabled', 'reason': 'changed'}, None, True
+    arguments = ['load', item['distribution'], item['group'], item['name'], '--version', item['version'],
+                 '--location', item['location']]
+    if item['source'] is not None:
+        arguments += ['--source', item['source']]
+    try:
+        answer = _run(root, executable, arguments, seconds)
+        result = _answered(item, answer)
+    except ProbeError as error:
+        result = {'status': 'refused', 'reason': error.reason, 'message': error.message}
+        if error.preliminary is None:
+            return result, None, True
+        answer = error.preliminary
+    if not _settled(answer, now):
+        return result, None, False
+    witness, given = _witness(answer), answer.get('stamps')
+    if witness is None:  # an answer of no witness (``disabled``): the entry is not the one listed
+        return result, None, True
+    if not (_strings(given) and len(given) == 2 and given[0] == given[1]):
+        return result, None, False
+    path, site = (_environments(answer) or [([], '')])[0]
+    return result, {'path': path, 'site': site, 'witness': witness, 'stamp': given[0]}, True
+
+
+def _fresh(probe: Any, item: Mapping, now: Mapping[str, Any], listed: str, current: Optional[str]) -> bool:
+    """Whether a kept answer of ``item`` holds: whole (``_probe_record``), kept under the import path, site stamp and
+    listing of ``now`` (the environment's ``identify``) and ``listed``, no module it found missing found now, and its
+    witness's stamp now, ``current``, the one it was kept with."""
+    if not _probe_record(probe) or not _result(item, probe.get('result')):
+        return False
+    if probe['path'] != list(now['path']) or probe['site'] != now['site'] or probe['listing'] != listed:
+        return False
+    if set(probe['witness']['missing']) & now['found']:
+        return False
+    return current is not None and current == probe['stamp']
+
+
+def _stamps(root: str, executable: str, witnesses: Sequence[Mapping]) -> list[Optional[str]]:
+    """The stamp of each witness now, read by a probe (``stamp``); ``None`` for each when it cannot be."""
+    try:
+        found = _asked(root, executable, 'stamp', {'witnesses': list(witnesses)}, READ_SECONDS).get('stamps')
+    except ProbeError:
+        found = None
+    if not isinstance(found, list) or len(found) != len(witnesses):
+        return [None] * len(witnesses)
+    return [stamp if isinstance(stamp, str) else None for stamp in found]
+
+
+def _identify(root: str, executable: str, request: Optional[Mapping[str, Any]] = None) -> dict:
+    """The environment of ``executable`` now (the probe's ``identify``): ``prefix``, ``path``, ``site``, and, of
+    ``request``, ``found`` (a set) and ``stamps``."""
+    if request:
+        answer = _asked(root, executable, 'identify', request, READ_SECONDS)
+    else:
+        answer = _run(root, executable, ['identify'], READ_SECONDS)
+    prefix, path, site = answer.get('prefix'), answer.get('path'), answer.get('site')
+    found, given = answer.get('found', []), answer.get('stamps', [])
+    if not isinstance(prefix, str) or not _strings(path) or not isinstance(site, str) or not _strings(found) \
+            or not isinstance(given, list):
+        raise ProbeError('probe_failed', 'the probe gave no environment')
+    return {'prefix': prefix, 'path': list(path), 'site': site, 'found': set(found),
+            'stamps': [stamp if isinstance(stamp, str) else None for stamp in given]}
+
+
+def environment_catalog(root: str, python: str, roles: Sequence[str] = ROLES, *, refresh: Any = False,
+                        write: bool = True, seconds: Optional[float] = None) -> dict:
+    """The catalog of one environment: ``executable``, ``roles``, ``prefix``, ``entries`` (each with ``group``,
+    ``name``, ``distribution``, ``version``, ``target``, ``location``, ``source``, ``enabled``, ``status``,
+    ``reason`` and what goes with them), ``installed`` (the distributions' names), ``unreadable``, ``startup`` (the
+    path files that run code at every start of the interpreter), ``elsewhere`` (other executables of the same
+    environment that distributions are enabled under) and ``enablement`` (``enablement_state``); or ``error``
+    (``ENVIRONMENT_ERRORS``) and ``message`` when it cannot be listed. ``refresh``: ``True`` reads
+    everything again, a set of distributions' names loads their entries again. ``write``: keep what was read."""
+    executable = executable_path(python)
+    state, enabled = _load_enabled()
+    head: dict[str, Any] = {'executable': executable, 'roles': list(roles), 'enablement': state}
+    empty = {'entries': [], 'installed': [], 'unreadable': [], 'startup': [], 'elsewhere': []}
+    candidates = [] if refresh is True else _kept(executable)
+    # What the kept answers need checked now: the modules they found missing, and their witnesses' stamps.
+    witnesses: dict[str, dict] = {}
+    missing: set[str] = set()
+    for environment in candidates:
+        for probe in _records(environment):
+            witnesses.setdefault(jsjson.stringify(probe['witness']), probe['witness'])
+            missing.update(probe['witness']['missing'])
+    asked = list(witnesses)
+    request = {'missing': sorted(missing), 'witnesses': [witnesses[key] for key in asked]} if asked or missing \
+        else None
+    code = _probe_code(root)
+    # The listing is kept only when the probe that listed read the environment of the reading's ``identify``
+    # throughout; else the environment is identified and listed once more, and then it cannot be listed.
+    listing: Optional[dict] = None
+    elsewhere: list[str] = []
+    kept: Optional[dict] = None
+    for _attempt in range(2):
+        try:
+            now = _identify(root, executable, request)
+        except ProbeError as error:
+            return {**head, 'prefix': None, 'error': error.reason, 'message': error.message, **empty}
+        prefix, path, site = now['prefix'], now['path'], now['site']
+        head['prefix'] = prefix
+        elsewhere = sorted(other for (held, other), distributions in enabled.items()
+                           if held == prefix and other != executable and distributions)
+        kept = next((environment for environment in candidates if environment['prefix'] == prefix
+                     and environment.get('code') == code), None)
+        listing = _listing(kept.get('listing')) if kept is not None and kept.get('path') == path \
+            and kept.get('site') == site else None
+        if listing is not None:
+            break
+        try:
+            answer = _run(root, executable, ['list'], READ_SECONDS)
+        except ProbeError as error:
+            return {**head, 'error': error.reason, 'message': error.message, **empty, 'elsewhere': elsewhere}
+        if _settled(answer, now):
+            listing = {'entries': _entries(answer.get('entries')),
+                       'installed': [name for name in answer.get('installed', []) if isinstance(name, str)],
+                       'unreadable': [item for item in answer.get('unreadable', []) if isinstance(item, dict)],
+                       'startup': [name for name in answer.get('startup', []) if isinstance(name, str)]}
+            break
+    if listing is None:
+        return {**head, 'error': 'changed_during_probe',
+                'message': 'the environment changed while it was listed, twice; list it again', **empty,
+                'elsewhere': elsewhere}
+    current = dict(zip(asked, now['stamps'])) if len(now['stamps']) == len(asked) else {}
+    records = enabled.get((prefix, executable), {})
+    listed = _digest(listing)
+    items = _statuses(listing['entries'], records)
+    probes = {probe['key']: probe for probe in (_records(kept) if kept is not None else [])}
+    renewed = set(refresh) if isinstance(refresh, (set, frozenset, list, tuple)) else set()
+    loading = [item for item in items if item['status'] is None]
+    # Of each entry loaded: its ``result``, the ``record`` kept (``None`` when it is not), and whether its answer
+    # was ``settled``.
+    results: dict[str, dict] = {}
+    pending = []
+    for item in loading:
+        key, probe = _key(item), probes.get(_key(item))
+        stamp = current.get(jsjson.stringify(probe['witness'])) if probe is not None else None
+        if item['distribution'] not in renewed and _fresh(probe, item, now, listed, stamp):
+            results[key] = {'result': probe['result'], 'record': probe, 'settled': True}
+        else:
+            pending.append(item)
+    limit = LOAD_SECONDS if seconds is None else seconds
+
+    def load_all(chosen: Sequence[Mapping]) -> None:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(PARALLEL, len(chosen)))) as pool:
+            answers = list(pool.map(lambda item: _load(root, (prefix, executable), item, limit, now), chosen))
+        for item, (result, kept_as, settled) in zip(chosen, answers):
+            record = None if kept_as is None else {'key': _key(item), 'result': result, 'listing': listed, **kept_as}
+            results[_key(item)] = {'result': result, 'record': record, 'settled': settled}
+
+    def unsettled(chosen: Sequence[Mapping]) -> list[Mapping]:
+        """Of ``chosen``, those whose answer did not settle, or is to be kept with a stamp that is not its files'
+        now."""
+        held = [item for item in chosen if results[_key(item)]['record'] is not None]
+        now_stamps = _stamps(root, executable, [results[_key(item)]['record']['witness'] for item in held]) \
+            if held else []
+        moved = {_key(item) for item, stamp in zip(held, now_stamps) if stamp != results[_key(item)]['record']['stamp']}
+        return [item for item in chosen if not results[_key(item)]['settled'] or _key(item) in moved]
+
+    if pending:
+        load_all(pending)
+        # Each entry is loaded twice at most: once more when its answer did not settle, and then refused.
+        again = unsettled(pending)
+        if again:
+            load_all(again)
+            for item in unsettled(again):
+                results[_key(item)].update(result=dict(_CHANGING), record=None)
+    for item in loading:
+        item.update(results[_key(item)]['result'])
+    if write:
+        kept_probes = [results[_key(item)]['record'] for item in loading if results[_key(item)]['record'] is not None]
+        _store(prefix, executable, {'code': code, 'path': path, 'site': site, 'listing': listing,
+                                    'probes': kept_probes})
+    return {**head, 'entries': items, 'installed': list(listing['installed']),
+            'unreadable': list(listing['unreadable']), 'startup': list(listing['startup']), 'elsewhere': elsewhere}
+
+
+def catalog(root: str, environments: Iterable[tuple[str, Sequence[str]]], *, refresh: Any = False,
+            write: bool = True) -> list[dict]:
+    """The catalog of each environment ``(executable, roles)`` (``environment_catalog``)."""
+    return [environment_catalog(root, python, roles, refresh=refresh, write=write) for python, roles in environments]
+
+
+# Enablement.
+
+def _installed_entries(environments: Sequence[Mapping], distribution: str) -> list[tuple[Mapping, list[dict]]]:
+    """Of each environment that could be listed, the entries of ``distribution``; ``ExtensionsError`` when no
+    environment has the distribution, or none declares an entry point of it."""
+    readable = [environment for environment in environments if not environment.get('error')]
+    if not readable:
+        failed = environments[0] if environments else {'error': 'probe_failed', 'executable': '', 'message': ''}
+        raise ExtensionsError(failed['error'], f'{failed["executable"]} cannot be probed: {failed.get("message", "")}'
+                              .rstrip(': '))
+    holding = [(environment, [item for item in environment['entries'] if item['distribution'] == distribution])
+               for environment in readable]
+    if not any(entries for _, entries in holding):
+        if any(distribution in environment.get('installed', ()) for environment in readable):
+            raise ExtensionsError('no_entry_points', f'{distribution} declares no entry point of '
+                                                     f'{", ".join(f"eeglayoutlab.{group}" for group in GROUPS)}')
+        raise ExtensionsError('not_installed', f'no distribution {distribution} is installed in '
+                                               + ', '.join(environment['executable'] for environment in environments))
+    return [(environment, entries) for environment, entries in holding if entries]
+
+
+def enable(root: str, environments: Sequence[tuple[str, Sequence[str]]], distribution: str) -> list[dict]:
+    """Enables ``distribution`` in every environment of ``environments`` that has entry points of it, as it is
+    installed there (version, location, source), and gives the catalogs after. The environments are probed first;
+    the enablement is then read, changed and written under ``_locked``, so that commands at once lose none of their
+    changes."""
+    distribution = normalized_name(distribution)
+    if enablement_state() == 'unreadable':
+        _changeable()
+    listed = catalog(root, environments)
+    holding = _installed_entries(listed, distribution)
+    for environment, entries in holding:
+        if entries[0]['version'] is None:
+            raise ExtensionsError('metadata', f'the metadata of {distribution} cannot be read in '
+                                              f'{environment["executable"]}')
+    with _locked():
+        found = _changeable()
+        for environment, entries in holding:
+            entry = entries[0]
+            found.setdefault((environment['prefix'], environment['executable']), {})[distribution] = {
+                'version': entry['version'], 'location': entry['location'], 'source': entry['source']}
+        _write_enabled(found)
+    return catalog(root, environments, refresh={distribution})
+
+
+def disable(root: str, environments: Sequence[tuple[str, Sequence[str]]], distribution: str) -> list[dict]:
+    """Disables ``distribution`` in every environment of ``environments`` (``ExtensionsError`` ``not_enabled`` when
+    it is enabled in none), and gives the catalogs after; the environments are identified first, and the change is
+    made under ``_locked`` (``enable``)."""
+    distribution = normalized_name(distribution)
+    if enablement_state() == 'unreadable':
+        _changeable()
+    identified: list[tuple[str, Optional[str]]] = []
+    for python, _roles in environments:
+        executable = executable_path(python)
+        try:
+            identified.append((executable, _identify(root, executable)['prefix']))
+        except ProbeError:  # an environment that no longer starts: its records under this executable
+            identified.append((executable, None))
+    with _locked():
+        found = _changeable()
+        removed = False
+        for executable, prefix in identified:
+            prefixes = [prefix] if prefix is not None else [held for held, other in found if other == executable]
+            for each in prefixes:
+                held = found.get((each, executable), {})
+                if distribution in held:
+                    del held[distribution]
+                    removed = True
+        if not removed:
+            raise ExtensionsError('not_enabled', f'{distribution} is not enabled in '
+                                                 + ', '.join(executable for executable, _ in identified))
+        _write_enabled(found)
+    return catalog(root, environments)
+
+
+def check(root: str, environments: Sequence[tuple[str, Sequence[str]]], distribution: str,
+          group: Optional[str] = None, name: Optional[str] = None) -> list[tuple[dict, list[dict]]]:
+    """The conformance kit so far, for each entry of ``distribution`` (or its entry ``name`` of ``group``) in each
+    environment: the resolver's report (``report``, ``refusals``, ``findings``), which imports nothing, and, when it
+    is enabled there, a fresh load and the check of its declaration (the entry's ``status`` and ``reason``). An entry
+    that is not loaded (``disabled``) is not checked: the command says so and does not pass (``cli/plugins.py``)."""
+    distribution = normalized_name(distribution)
+    listed = catalog(root, environments, refresh={distribution})
+    checked = []
+    for environment, entries in _installed_entries(listed, distribution):
+        chosen = [item for item in entries if group is None or (item['group'], item['name']) == (group, name)]
+        if not chosen:
+            raise ExtensionsError('not_an_entry', f'{distribution} declares no entry point {name} of '
+                                                  f'eeglayoutlab.{group}')
+        for item in chosen:
+            try:
+                read = _run(root, environment['executable'], ['resolve', distribution, item['group'], item['name']],
+                            READ_SECONDS)
+            except ProbeError as error:
+                item.update(report=None, refusals=[], findings=[], read_error=error.reason)
+                continue
+            item.update(report=read.get('report'), refusals=read.get('refusals') or [],
+                        findings=read.get('findings') or [])
+        checked.append((environment, chosen))
+    return checked
+
+
+# What is listed.
+
+def _plain(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value
+
+
+def _public_builtin(item: Mapping) -> dict:
+    declaration = item['declaration']
+    if item['group'] == 'coordinate_formats':  # labels, suffixes and directions (the plan's departures, slice 4)
+        declaration = {key: declaration[key] for key in ('label', 'read', 'suffixes', 'write')}
+    shown = {'group': item['group'], 'name': item['name'], 'builtin': True, 'declaration': _plain(declaration)}
+    if 'value' in item:
+        shown['value'] = _plain(item['value'])
+    return shown
+
+
+def shown(value: Any) -> Any:
+    """``value`` as the route may give it: a string that is too long (``PUBLIC_LIMIT``), holds a control or format
+    character, a path's separator or the home directory, or starts as a path does (absolute, ``~``, ``.``) is
+    ``WITHHELD``; ``None`` stays ``None``."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > PUBLIC_LIMIT:
+        return WITHHELD
+    if any(unicodedata.category(character)[0] in 'CZ' and character != ' ' for character in value):
+        return WITHHELD
+    if any(separator in value for separator in ('/', '\\', os.sep)) or value.startswith(('~', '.')) \
+            or os.path.isabs(value):
+        return WITHHELD
+    home = os.path.expanduser('~')
+    if len(home) > 1 and home in value:
+        return WITHHELD
+    return value
+
+
+def public(environments: Iterable[Mapping]) -> list[dict]:
+    """The environments as ``GET /api/extensions`` lists them: no path, no message, and each string of an entry
+    as ``shown`` gives it (the module's "What is listed")."""
+    listed_all = []
+    for environment in environments:
+        listed: dict[str, Any] = {'roles': list(environment['roles'])}
+        if environment.get('error'):
+            listed['error'] = environment['error'] if environment['error'] in ENVIRONMENT_ERRORS else 'probe_failed'
+        plugins = []
+        for item in sorted(environment['entries'], key=lambda item: (GROUPS.index(item['group']), item['name'],
+                                                                     item['distribution'])):
+            status = item['status'] if item['status'] in STATUSES else 'refused'
+            plugin: dict[str, Any] = {'group': item['group'], 'name': shown(item['name']), 'builtin': False,
+                                      'distribution': shown(item['distribution']), 'version': shown(item['version']),
+                                      'status': status}
+            if status == 'ready':
+                plugin['declaration'] = item['declaration']
+            else:
+                plugin['reason'] = item['reason'] if item.get('reason') in REASONS else 'probe_failed'
+                for key in ('detail', 'at'):
+                    if item.get(key):
+                        plugin[key] = shown(item[key])
+            plugins.append(plugin)
+        listed['plugins'] = plugins
+        listed_all.append(listed)
+    return listed_all
+
+
+def route_document(root: str, runtime: Any, no_plugins: bool = False) -> dict:
+    """``GET /api/extensions`` (``eeglayoutlab-extensions/1``): the interface's version, whether plugins are on
+    (``serve --no-plugins`` turns them off, and nothing is probed), the built-ins, and each environment's plugins."""
+    from ..plugins import API_VERSION
+
+    environments = [] if no_plugins else public(catalog(root, interpreters(runtime)))
+    return {'schema': ROUTE_SCHEMA, 'api_version': API_VERSION, 'plugins': not no_plugins,
+            'builtins': [_public_builtin(item) for item in BUILTINS], 'environments': environments}
+
+
+def disagreements(environments: Sequence[Mapping]) -> list[str]:
+    """``group:name`` of each plugin that the environments do not agree on: ready in one and not in another, or
+    ready in two with different identities."""
+    readable = [environment for environment in environments if not environment.get('error')]
+    if len(readable) < 2:
+        return []
+    ready = [{f'{item["group"]}:{item["name"]}': item.get('identity_sha256') for item in environment['entries']
+              if item['status'] == 'ready'} for environment in readable]
+    keys = sorted(set().union(*ready))
+    return [key for key in keys if len({found.get(key) for found in ready}) > 1]

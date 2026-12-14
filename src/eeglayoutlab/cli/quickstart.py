@@ -365,6 +365,56 @@ def _probe_compute_python(executable: str) -> tuple[bool, str, set[str]]:
     return True, ver, mods
 
 
+def _doctor_plugins(root: str, cfg: Any, probe: bool, emit: Any) -> dict[str, Any]:
+    """The plugins of each interpreter that computes, read without writing the catalog (plan 0006, slice 5), and the
+    plugins the interpreters disagree on. Information only: a plugin is never needed to compute."""
+    from collections import Counter
+
+    from ..jobs import extensions
+
+    if not probe:
+        emit('[INFO] Plugins: not probed (the compute Python cannot be started)')
+        return {'probed': False, 'environments': [], 'disagree': []}
+    listed = extensions.catalog(root, extensions.interpreters(cfg), write=False)
+    environments = []
+    for environment in listed:
+        roles = ', '.join(environment['roles'])
+        counts = Counter(item['status'] for item in environment['entries'])
+        environments.append({
+            'executable': environment['executable'], 'roles': list(environment['roles']),
+            'prefix': environment.get('prefix'), 'error': environment.get('error'),
+            'ready': sorted(f"{item['group']}:{item['name']}" for item in environment['entries']
+                            if item['status'] == 'ready'),
+            'disabled': counts['disabled'], 'refused': counts['refused'],
+        })
+        if environment.get('error'):
+            emit(f"[WARN] Plugins ({roles}): {environment['executable']} cannot be probed ({environment['error']})")
+        else:
+            emit(f"[INFO] Plugins ({roles}): {counts['ready']} ready, {counts['disabled']} disabled, "
+                 f"{counts['refused']} refused ({environment['executable']})")
+    disagree = extensions.disagreements(listed)
+    if disagree:
+        emit(f"[WARN] Plugins differ between the interpreters: {', '.join(disagree)}")
+        emit('       Install and enable each plugin in every interpreter it runs in (eeglayoutlab plugins).')
+    # Warnings that are no failure: an enablement that cannot be read, plugins enabled under another executable of
+    # the same environment, and path files that run code at every start of an interpreter (outside the plugin
+    # system: enabling governs what is loaded through entry points, not what Python runs at start).
+    if extensions.enablement_state() == 'unreadable':
+        emit(f'[WARN] Plugins: enablement_unreadable: {extensions.enabled_path()} cannot be read, so no plugin is '
+             'enabled; fix it or move it away')
+    for environment, shown in zip(listed, environments):
+        roles = ', '.join(environment['roles'])
+        shown['startup'] = list(environment.get('startup', ()))
+        shown['elsewhere'] = list(environment.get('elsewhere', ()))
+        for other in shown['elsewhere']:
+            emit(f"[WARN] Plugins ({roles}): enabled for {other}, another executable of this environment, and not "
+                 f"for {environment['executable']}; enable them for it to use them here")
+        if shown['startup']:
+            emit(f"[WARN] Plugins ({roles}): startup files run code in every interpreter of this environment, "
+                 f"outside the plugin system: {', '.join(shown['startup'])}")
+    return {'probed': True, 'environments': environments, 'disagree': disagree}
+
+
 def run_doctor(args: argparse.Namespace) -> int:
     """Prints a clear readiness summary of root, compute runtime, model data, caches/workspace and optional smoke check."""
     json_mode = bool(getattr(args, 'json_output', False))
@@ -441,6 +491,8 @@ def run_doctor(args: argparse.Namespace) -> int:
                 else 'table-mode runtime (SimNIBS not installed; signal simulation v2 disabled)'
             )
             emit(f'[ OK ] Compute Python: {cfg.python} (Python {py_info}; {fem_note})')
+
+    plugins = _doctor_plugins(root, cfg, ok_py, emit)
 
     data = inspect_data_readiness(root, getattr(args, 'data_dir', None))
     if data.base_ready:
@@ -644,6 +696,7 @@ def run_doctor(args: argparse.Namespace) -> int:
                 'requested': smoke_requested,
                 'status': smoke_status,
             },
+            'plugins': plugins,
         }
         print(jsjson.stringify(report, indent=2), flush=True)
         return exit_code

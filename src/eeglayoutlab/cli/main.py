@@ -1,6 +1,7 @@
 """``eeglayoutlab serve [WORKSPACE] [--root R] [--port N] [--static DIR] [--docs DIR] [--no-browser] [--cache-only]
-[--clear-interrupted]``, ``eeglayoutlab workspace import-legacy [WORKSPACE] [--root R] [--queue-directory Q]
-[--dry-run]`` (``server.legacy_import``) and ``eeglayoutlab data`` (data packages, ``eeglayoutlab.data.cli``).
+[--clear-interrupted] [--no-plugins]``, ``eeglayoutlab workspace import-legacy [WORKSPACE] [--root R]
+[--queue-directory Q] [--dry-run]`` (``server.legacy_import``), ``eeglayoutlab data`` (data packages,
+``eeglayoutlab.data.cli``) and ``eeglayoutlab plugins`` (``cli.plugins``).
 
 Starts the local service for one workspace (design 0001, decision 6):
 
@@ -34,6 +35,8 @@ Starts the local service for one workspace (design 0001, decision 6):
   a crash left a spawn whose outcome is unknown (a receipt with ``starting`` and no worker) or the pid of a worker
   that blocks dispatch while a process with that pid lives, once the person has checked that no worker of the
   earlier run is still computing.
+- **Plugins** (plan 0006, slice 5): ``--no-plugins`` lists and offers no plugin, whatever ``eeglayoutlab plugins
+  enable`` recorded, and probes no interpreter for one.
 - **Library warm-up** (batch 2): once the service has started, one library listing runs in a background thread
   (``ServiceConfig.warm_library``), so the first page that lists the library finds the records read.
 
@@ -106,6 +109,7 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 
 def _parser() -> argparse.ArgumentParser:
+    from . import plugins as plugins_cli
     from . import quickstart as quickstart_cli
     from . import science as science_cli
 
@@ -125,6 +129,8 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument('--clear-interrupted', action='store_true',
                        help='dispatch again after an interrupted run whose worker may not have started or may still '
                             'run; use only once no worker of that run is still computing')
+    serve.add_argument('--no-plugins', action='store_true',
+                       help='list and offer no plugin, whatever is enabled (eeglayoutlab plugins)')
     workspace = commands.add_parser('workspace', help='manage a workspace', description='Manage a workspace.')
     actions = workspace.add_subparsers(dest='action', required=True, metavar='ACTION', parser_class=_ArgumentParser)
     legacy = actions.add_parser(
@@ -141,6 +147,7 @@ def _parser() -> argparse.ArgumentParser:
     legacy.add_argument('--dry-run', action='store_true', help='report what would be imported; write nothing')
     quickstart_cli.add_commands(commands, ROOT_HELP, _port)
     data_cli.add_commands(commands)
+    plugins_cli.add_commands(commands, ROOT_HELP)
     science_cli.add_commands(commands)
     return parser
 
@@ -248,7 +255,7 @@ def _bind(port: int) -> socket.socket:
 
 
 def _run(workspace: Workspace, root: str, static: str, port: int, browser: bool, cache_only: bool = False,
-         clear_interrupted: bool = False, docs: Optional[str] = None) -> int:
+         clear_interrupted: bool = False, docs: Optional[str] = None, no_plugins: bool = False) -> int:
     import uvicorn
 
     from .quickstart import model_data_install_hint
@@ -311,7 +318,7 @@ def _run(workspace: Workspace, root: str, static: str, port: int, browser: bool,
                 return _fail(f'cannot write {workspace.runtime_path}: {error.strerror}')
             config = ServiceConfig(root=root, port=bound, tokens=tokens, user=workspace.user_context(root),
                                    static_dir=static, docs_dir=docs, cache_only=cache_only,
-                                   clear_interrupted=clear_interrupted, warm_library=True)
+                                   clear_interrupted=clear_interrupted, warm_library=True, no_plugins=no_plugins)
             app = create_app(config)
             apps.append(app)
             server = Server(uvicorn.Config(
@@ -404,7 +411,7 @@ def serve(args: argparse.Namespace) -> int:
         return _fail(str(error))
     try:
         return _run(workspace, root, static, args.port, not args.no_browser, args.cache_only, args.clear_interrupted,
-                    docs)
+                    docs, getattr(args, 'no_plugins', False))
     finally:
         workspace.close()
 
@@ -468,7 +475,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return int(error.code) if isinstance(error.code, int) else 2
         from . import examples as examples_cli
         return examples_cli.run_examples_cli(args)
-    if actual[0] not in ('serve', 'quickstart', 'doctor', 'workspace', 'data', '-h', '--help'):
+    if actual[0] not in ('serve', 'quickstart', 'doctor', 'workspace', 'data', 'plugins', '-h', '--help'):
         from . import science as science_cli
         return science_cli.run_science(actual)
     args = _parser().parse_args(actual)
@@ -484,6 +491,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return import_legacy(args)
     if args.command == 'data':
         return data_cli.run(args)
+    if args.command == 'plugins':
+        from . import plugins as plugins_cli
+        return plugins_cli.run(args)
     return _fail(f'unknown command {args.command}', 2)
 
 

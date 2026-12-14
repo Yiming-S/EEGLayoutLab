@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 4 done, slices 5 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 5 done, slices 6 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -409,6 +409,79 @@ Slices 5, 7, 8 and 10 build and test this.
   - `tests/cli/test_plugins_command.py`: exit 2 and reason codes.
   - `tests/test_worker_closure.py`: 15 workers.
 - **Holds.** No existing closure changes; rule 1 (launch) shows no change in identities.
+- **Result: done on 2026-12-14.**
+  - **Built:**
+    - `adapters/extensions/loader.py`, the only `EntryPoint.load()`, under a fresh empty `sys.pycache_prefix`.
+    - `adapters/extensions/stamps.py`: length-prefixed SHA-256 stamps of the witness and of site directories, held only by the probe's closure.
+    - `workers/extension_probe.py`, the 15th worker. Its modes are `identify`, `list`, `resolve`, `load` and `stamp`.
+    - The probe runner, enablement and catalog in `jobs/extensions.py`.
+    - `cli/plugins.py`: `plugins [--refresh]`, `enable`, `disable` and `check`. Also `serve --no-plugins`, and a plugin section in `doctor`.
+    - `server/routes/extensions.py`: `GET /api/extensions` (`eeglayoutlab-extensions/1`), with pydantic response models, in OpenAPI and the TypeScript types.
+    - `jobs/launch.py` drops an inherited `EEGLAYOUTLAB_EXTENSIONS`, in three lines.
+  - **Settled:**
+    - **The environment (G10)** is the real path of `sys.prefix` and the configured executable. The executable is taken as the real path of its directory plus its file name, with links followed only while they stay inside the same prefix. So `bin/python` and `bin/python3` of one venv are one environment, while `.venv` and `.runtime/.../bin/python` stay two. `doctor` warns about enablement under another executable of the same prefix.
+    - **Enablement** is `extensions/enabled.json` in the data directory, keyed by version, real metadata path and the source URL of `dir_info` installs. Any of them changing shows `disabled/changed`. Reads and writes are under `fcntl.flock`; probes run outside the lock, and a queued load reads enablement again before it starts. A corrupt file is `enablement_unreadable`, never overwritten.
+    - **Reason codes, in order:**
+      - refused `duplicate` (enabled or not), `name`, `metadata`;
+      - disabled `not_enabled`, `changed`;
+      - refused `resolution` (`detail` is slice 3's code), `load`, `origin`, `changed_during_probe`, `declaration` (`detail`, `at`), `timeout`, `probe_failed`.
+
+      An environment that cannot be listed has `error: timeout`, `probe_failed` or `changed_during_probe`.
+    - **Invalidation:**
+      - A listing is reused while the probe's code, the import path and the site stamp are unchanged. The site stamp covers directory names, the bytes of `.pth`, `.egg-link` and `__editable__*` files, metadata and the real paths of metadata directories.
+      - Every `list` and `load` probe returns its own import path and site stamp, taken at its start and at its end. An answer is stored only under those, and only when start, end and the current `identify` agree. Otherwise it is retried once, within at most two loads per entry per reading, then `changed_during_probe`.
+      - A load answer is reused only while its own import path, site stamp, listing and witness stamp are unchanged, and while no `missing` name is found.
+      - The site stamp also holds the bytes of `sitecustomize` and `usercustomize` on the path, and of every module already imported when the probe starts other than the standard library's and the code tree's.
+      - Enablement is read again before every load attempt.
+      - A failure is kept only when the probe had already written its preliminary line, after resolving and before importing. That line holds the witness and stamps of what it resolved, and the failure is then kept under them. So a hanging plugin costs one time limit, not one per reading, and fixing its source reloads it. A failure before that line is never kept.
+      - The catalog stamp holds the bytes of the host's `eeglayoutlab/plugins`, `options.py` and `jsjson.py`, so a host upgrade reloads.
+      - `--refresh` reads everything again.
+    - **A stamp certifies only what the probe read.** The probe stamps its witness right after resolving and again at its end. The service keeps an answer only when the two agree and one more `stamp` probe agrees; otherwise it reloads once, then refuses with `changed_during_probe`. Slice 7's key formation follows this pattern.
+    - **Bounds:**
+      - The answer comes on its own pipe, which a plugin's subprocesses do not inherit.
+      - Output is read as it comes, and only its tail is kept.
+      - Each probe runs in its own session; its group is killed with a 1 s grace, and nothing waits for a pipe to close.
+      - A detached resident child no longer extends the limit: 3.8 s for 3 s.
+      - Only regular files are stamped or read (`lstat`, non-blocking open, `fstat`). So a FIFO cannot block the service, at a stamped path or at `enabled.json`, `catalog.json` or the lock.
+      - `.pth` files are scanned whole, split at every line boundary that Python 3.11 to 3.13 use.
+    - **The route** shows no filesystem path. Every `name`, `distribution`, `version`, `detail` and `at`, refused entries included, becomes `"<withheld>"` when it holds:
+      - a path separator;
+      - an absolute, `~` or `.` prefix;
+      - the home directory;
+      - control, format or other non-space whitespace characters;
+      - more than 128 characters.
+    - **The catalog** (`eeglayoutlab-extensions-catalog/2`) is a cache: every part is validated on read, and anything invalid is recomputed. A kept record needs a witness and a stamp. Duplicate environments in `enabled.json` make it `enablement_unreadable`.
+    - **Exit codes:**
+      - 2 for `not_installed`, `no_entry_points`, `not_an_entry`, `metadata`, `not_enabled`, `changed`, `enablement_unreadable` and usage errors;
+      - 1 when an environment cannot be probed, a check fails, or the data directory is `unwritable`;
+      - 0 otherwise.
+
+      `check` loads enabled entries only. For any other entry it prints `NOT CHECKED` and exits 2.
+  - **The guarantee, narrowed.** Disabled code is never loaded through entry points. Python's own startup files run in every interpreter of the environment, workers included, and are outside the plugin system. Accordingly:
+    - the probe refuses with `origin` an entry whose modules, or a non-runtime dependency's, were already imported when it started;
+    - `plugins` and `doctor` warn (`startup_hook`) about any `.pth` import line other than setuptools' editable finders and its exact `distutils-precedence.pth`.
+  - **Keys:** captured after the slice in all three forms, against slice 4's capture.
+    - 118 of 118 cases, 4 of 4 examples and the prior fit are bit for bit.
+    - Texts and formed identities are equal across forms and to slice 4's.
+    - `--rule probe` passed for 17 of 17 formed and 69 of 69 captured identities, all equal throughout.
+    - `closures.json` gains only `extension_probe`'s entry, and no file an existing closure holds changed after the capture.
+  - **Reviews (G7):**
+    - **Independent agent:** two high, two medium and five low findings, all reproduced. The highs were a stale load answer after an import-path change, and a detached child that blocked the listing.
+    - **Outside model** (GPT-6.3-Astra): five high, five medium and one low. Among the highs were a stamp taken after the probe, startup hooks, lost updates in enablement and unbounded output.
+    - All 16 merged items are fixed, each with a test that failed first.
+    - **The outside model read the fixes again:** three high, four medium and four low. The highs were a retry that could load after a disable, answers stored under another probe's environment, and startup files edited in place. All 11 are fixed, with 21 tests that failed first.
+    - **A failing test in the first gate:** a probe test counted other test processes' temporary directories. Its probes now use a private directory, and four test processes at once pass.
+  - **Checked:**
+    - `tests/plugins/`, the command and route tests: 672 passed in 189 s.
+    - The structure tests and `test_schema_service.py` passed.
+    - `check-api-types.mjs` passes.
+    - `closure --check` exits 0.
+  - **For slice 7:**
+    - The worker that runs plugins imports `eeglayoutlab.plugins` at top level, so it enters `code`.
+    - The origin check exempts runtime distributions, which identities record only when `fem=True`, so plugins stay on evaluate paths.
+  - **Smaller:**
+    - Any install into a site directory reloads every entry there.
+    - Records under the old executable spellings no longer match. Slice 5 is unreleased, so no user's file is affected.
 
 ### Slice 6 — readers of `/3`, on synthetic records
 

@@ -171,6 +171,20 @@
    "eeglayoutlab.workers",
    "eeglayoutlab.workers.export_history_coordinates"
   ],
+  "extension_probe": [
+   "eeglayoutlab",
+   "eeglayoutlab.adapters",
+   "eeglayoutlab.adapters.extensions",
+   "eeglayoutlab.adapters.extensions.identity",
+   "eeglayoutlab.adapters.extensions.installed",
+   "eeglayoutlab.adapters.extensions.loader",
+   "eeglayoutlab.adapters.extensions.resolver",
+   "eeglayoutlab.adapters.extensions.stamps",
+   "eeglayoutlab.adapters.import_reading",
+   "eeglayoutlab.adapters.runtime_identity",
+   "eeglayoutlab.workers",
+   "eeglayoutlab.workers.extension_probe"
+  ],
   "inspect_reception_runtime": [
    "eeglayoutlab",
    "eeglayoutlab.adapters",
@@ -508,6 +522,7 @@
    "webapp/public/models/ernie/source-roi.json"
   ],
   "export_history_coordinates": [],
+  "extension_probe": [],
   "inspect_reception_runtime": [
    "configs/conductivity_scenarios.json",
    "configs/ernie_fem_point_pilot.json"

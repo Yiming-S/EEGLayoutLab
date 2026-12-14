@@ -122,6 +122,9 @@ class ServiceConfig:
     (``Service._warm_library``). Off by default: the tests run the application in process (Starlette's
     ``TestClient`` runs its lifespan), where a listing at a moment of its own would race their reads and file
     changes."""
+    no_plugins: bool = False
+    """``eeglayoutlab serve --no-plugins``: no plugin is listed or offered, whatever is enabled, and no interpreter is
+    probed for one (plan 0006, slice 5; ``GET /api/extensions``)."""
 
 
 def json_response(status: int, value: Any) -> Response:
@@ -216,6 +219,7 @@ def _api(config: ServiceConfig, compute: 'ComputeHost') -> FastAPI:
     from .openapi import openapi_text
     from .routes import community, data_status, health, library, record_labels
     from .routes import compute as compute_routes
+    from .routes import extensions as extension_routes
 
     # The interactive documentation pages load scripts from a CDN, which a local-first service does not do.
     # A trailing slash is an unknown path (404), as in Node, not a redirect built from the Host header.
@@ -242,6 +246,7 @@ def _api(config: ServiceConfig, compute: 'ComputeHost') -> FastAPI:
 
     health.add_routes(app, config, compute)
     data_status.add_routes(app, config, compute)
+    extension_routes.add_routes(app, config, compute)
     library_routes = library.add_routes(app, config, radius=lambda: compute.radius)
     # The job services read the root and interpreters the library reads, and the editor reads its parents through
     # the library routes' library, as Node's editor and library routes share queue.library.

@@ -14,6 +14,9 @@ removed one is taken off the list:
   ``importlib`` (``find_spec``, ``source_from_cache``), importing nothing by a string and running nothing of the
   plugin. The rules it reads code by, shared with the reading of the workers' closures, are
   ``adapters/import_reading.py``'s, which ``workers/closure.py`` imports: no exception of direction.
+- ``adapters/extensions/loader.py``, the one loading boundary of plugins (plan 0006, slice 5), makes the only
+  ``importlib.metadata.EntryPoint`` and calls its ``load()``, by the target the resolver read from the installed
+  metadata; nothing else imports by a string.
 - ``plugins/testing.py``, the conformance kit, may call the host's private code of plugins (design 0006, section 2):
   inside its functions, ``eeglayoutlab.plugins`` and ``eeglayoutlab.adapters`` and nothing else; what it imports at
   module level is held to its layer. That importing the kit then loads nothing of the host is held at run time too,
@@ -315,6 +318,9 @@ def test_the_direction_of_the_imports():
         'forward/reception_forward_provider.py': {'importlib.metadata.distribution', 'importlib.util.find_spec'},
         # Finds a plugin's modules without running them, and the source of a bytecode cache (plan 0006, slice 3).
         'adapters/extensions/resolver.py': {'importlib.util.find_spec', 'importlib.util.source_from_cache'},
+        # The one loading boundary of plugins: the only EntryPoint.load() (plan 0006, slice 5;
+        # tests/plugins/test_loading_boundary.py).
+        'adapters/extensions/loader.py': {'importlib.metadata.EntryPoint'},
     }
     found = {}
     read = dict.fromkeys(may_import, 0)

@@ -51,9 +51,10 @@ def test_the_manifest_is_the_closure_of_the_sources():
     assert closure.main(['--check']) == 0
     started = {path.stem for path in (SRC / 'eeglayoutlab/workers').glob('*.py')} - {'__init__', 'closure',
                                                                                     'runtime_identity_watch'}
-    # Fourteen since phase 4, slice 7: the two head builders, scripts until then, are workers.
-    assert set(recorded['workers']) == started and len(started) == 14
-    assert {'build_head_package', 'build_scalp_node_table'} <= started
+    # Fourteen since phase 4, slice 7: the two head builders, scripts until then, are workers. Fifteen since plan 0006,
+    # slice 5: the probe of plugins, which adds its own closure and changes no other.
+    assert set(recorded['workers']) == started and len(started) == 15
+    assert {'build_head_package', 'build_scalp_node_table', 'extension_probe'} <= started
 
 
 def test_every_closure_holds_its_worker_and_nothing_of_the_service():
@@ -184,18 +185,16 @@ def _module(path: Path) -> str:
 # (coordinate files, the priors from files, the head fit, the decision, the geometry of a design) and the file
 # formats it reads; ``adapters.protocol`` and ``workflows.radius_capacity`` are run by scripts only.
 NO_WORKER_RUNS = (
-    # The host's code of plugins (plan 0006, slices 2 and 3): the declarations and the canonical form of options, a
-    # plugin's identity, its resolver and the reading of installed distributions, which no worker imports until a
-    # later slice loads plugins; and the reading of a module's imports and declarations, which the resolver and the
-    # tool that writes the closures (``workers.closure``, no worker's) share.
-    'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.identity',
-    'eeglayoutlab.adapters.extensions.installed', 'eeglayoutlab.adapters.extensions.options',
-    'eeglayoutlab.adapters.extensions.resolver',
+    # The declarations and the canonical form of a plugin's options (plan 0006, slice 2), which need the service's
+    # schemas: the service checks what the probe of plugins reads. The rest of the host's code of plugins (the
+    # resolver, the reading of installed distributions, a plugin's identity, the loader, and the reading of a
+    # module's imports that the resolver shares with ``workers.closure``) is in the probe's closure since slice 5.
+    'eeglayoutlab.adapters.extensions.options',
     'eeglayoutlab.adapters.formats.bids_electrodes', 'eeglayoutlab.adapters.formats.data_prior_file',
     'eeglayoutlab.adapters.formats.design_file', 'eeglayoutlab.adapters.formats.fmri_peaks',
     'eeglayoutlab.adapters.formats.hardware_cad', 'eeglayoutlab.adapters.formats.montage_files',
     'eeglayoutlab.adapters.formats.nifti', 'eeglayoutlab.adapters.formats.personalized_montage',
-    'eeglayoutlab.adapters.import_reading', 'eeglayoutlab.adapters.model_data', 'eeglayoutlab.adapters.protocol',
+    'eeglayoutlab.adapters.model_data', 'eeglayoutlab.adapters.protocol',
     'eeglayoutlab.core.coordinate_source', 'eeglayoutlab.core.decision', 'eeglayoutlab.core.decision.analysis',
     'eeglayoutlab.core.decision.eligibility',
     'eeglayoutlab.core.decision.ranking', 'eeglayoutlab.core.geometry.electrode_design',
@@ -213,12 +212,21 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
     a new module joins one side: either is seen here, not only as a larger manifest."""
     union = set().union(*map(set, closure.recorded(SRC)['workers'].values()))
     science = {_module(path) for part in SCIENCE[1:] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
-    assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 37
+    assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 32
     assert sorted(science - union) == sorted(NO_WORKER_RUNS)
     # Slice 9: ``adapters.data_files``, in every closure that reads data; slice 10: ``adapters.runtime_identity``,
     # in every closure that holds the forward provider; slice 13: ``adapters.resources``, in every closure that reads
-    # a configuration or a model input. Plan 0006, slices 2 and 3: ``adapters.extensions``, in none.
-    assert len(science) == 98 and len(union) == 78
+    # a configuration or a model input. Plan 0006, slices 2 and 3: ``adapters.extensions``, in none; slice 5: the
+    # loader joins it, and the probe's closure holds the package, all its modules but ``options``, and
+    # ``adapters.import_reading``; the review of slice 5: ``adapters.extensions.stamps``, the probe's stamps.
+    assert len(science) == 100 and len(union) == 86
+    probe = set(closure.recorded(SRC)['workers']['extension_probe'])
+    assert {'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.loader',
+            'eeglayoutlab.adapters.extensions.resolver', 'eeglayoutlab.adapters.extensions.stamps',
+            'eeglayoutlab.adapters.import_reading'} <= probe
+    assert 'eeglayoutlab.adapters.extensions.options' not in probe
+    assert not [worker for worker, modules in closure.recorded(SRC)['workers'].items() if worker != 'extension_probe'
+                and [name for name in modules if name.startswith('eeglayoutlab.adapters.extensions')]]
     # The types of the core (slice 8) are in the closure of every worker that runs a search or an evaluation.
     holders = {worker for worker, modules in closure.recorded(SRC)['workers'].items()
                if 'eeglayoutlab.core.types' in modules}

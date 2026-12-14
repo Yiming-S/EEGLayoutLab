@@ -5,7 +5,11 @@ without a new ``eeglayoutlab.plugins.API_VERSION``. A plugin imports none of it;
 - ``resolver``: what a plugin runs, read from the installed files: its modules, resources, imports and dependencies,
   and what it refuses (slice 3).
 - ``identity``: a plugin's entry of an identity's ``extensions`` member, its canonical text and digests (slice 3).
+- ``loader``: the one loading boundary, the only ``EntryPoint.load()``, and the declaration document of a loaded class
+  (slice 5).
+- ``stamps``: the stamps of the catalog of plugins, which only the probe computes (slice 5).
 
-Discovery and loading join this package in later slices. No worker imports it yet, so it is in no worker's closure and
-changes no key.
+The probe of plugins (``eeglayoutlab.workers.extension_probe``, slice 5) imports ``loader``, ``resolver``, ``stamps``
+and what they import, so they are in its closure; no other worker imports this package yet, so no key of a
+calculation changes. ``options`` needs the service's schemas and stays the service's.
 """

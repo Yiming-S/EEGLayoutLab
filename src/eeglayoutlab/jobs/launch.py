@@ -42,8 +42,8 @@ from typing import Callable, Mapping, Optional
 from ..adapters import resources
 from . import nodepath
 
-__all__ = ['SOURCE', 'WORKERS', 'MODULE_ENV', 'CODE_TREE_ENVIRONMENT', 'ROOT_ENVIRONMENT', 'LOADER', 'worker',
-           'module', 'code_tree', 'installed_tree', 'path', 'target', 'environment']
+__all__ = ['SOURCE', 'WORKERS', 'MODULE_ENV', 'CODE_TREE_ENVIRONMENT', 'ROOT_ENVIRONMENT', 'EXTENSIONS_ENVIRONMENT',
+           'LOADER', 'worker', 'module', 'code_tree', 'installed_tree', 'path', 'target', 'environment']
 
 SOURCE = 'src'
 WORKERS = SOURCE + '/eeglayoutlab/workers/'
@@ -53,6 +53,9 @@ MODULE_ENV = {'PYTHONSAFEPATH': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
 # which ``adapters.paths`` reads (the same names there; the task system imports no module a worker runs).
 CODE_TREE_ENVIRONMENT = 'EEGLAYOUTLAB_CODE_TREE'
 ROOT_ENVIRONMENT = 'EEGLAYOUTLAB_ROOT'
+# The plugins a job may load (plan 0006): only the service names them, for the job it starts, so a value inherited from
+# the service's own environment never reaches a worker (design 0006, section 3).
+EXTENSIONS_ENVIRONMENT = 'EEGLAYOUTLAB_EXTENSIONS'
 # How a module starts when C is a ``site-packages`` or ``dist-packages`` directory (the module docstring): the
 # package ``eeglayoutlab`` alone is imported from the C the service names, then the module given as the first argument
 # runs as ``python -m`` runs it (``runpy.run_module`` with ``alter_sys``: ``__main__``, ``sys.argv[0]`` its file).
@@ -128,7 +131,7 @@ def environment(root: str, script: str, env: Mapping[str, str]) -> dict[str, str
         out[data_packages.WORKER_ENVIRONMENT] = data_packages.worker_environment(packages)
     else:
         out.pop(data_packages.WORKER_ENVIRONMENT, None)
-    for name in (data_packages.RESULTS_ENVIRONMENT, data_packages.CACHE_ENVIRONMENT):
+    for name in (data_packages.RESULTS_ENVIRONMENT, data_packages.CACHE_ENVIRONMENT, EXTENSIONS_ENVIRONMENT):
         out.pop(name, None)
     out.update(data_directories(root))
     return out

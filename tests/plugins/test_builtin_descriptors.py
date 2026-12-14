@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import types
 
 import pytest
@@ -221,7 +222,10 @@ def test_the_capabilities_lie_within_the_built_in_bounds_and_widen_a_plugin_s():
     assert _plain(BOUNDS['noise_models']['electrodes']) == _plain(bounds['electrodes'])
 
 
-def test_the_module_imports_the_standard_library_alone_and_no_worker_reads_it():
+def test_the_module_imports_no_module_a_worker_runs_and_no_worker_reads_it():
+    """The descriptors stand on the standard library; since slice 5 the module also starts the probe of plugins and
+    keeps its catalog (the standard library, the service's JSON, the check of declarations, ``jobs.launch``, and the
+    data directory and the probe's code digests, read in functions), and imports none of the modules the probe runs."""
     source = (ROOT / 'src/eeglayoutlab/jobs/extensions.py').read_text(encoding='utf-8')
     imported = set()
     for node in ast.walk(ast.parse(source)):
@@ -229,6 +233,9 @@ def test_the_module_imports_the_standard_library_alone_and_no_worker_reads_it():
             imported |= {alias.name.split('.')[0] for alias in node.names}
         elif isinstance(node, ast.ImportFrom):
             imported.add('.' * node.level + (node.module or ''))
-    assert imported == {'__future__', 'types', 'typing'}
+    standard = {name for name in imported if not name.startswith('.')}
+    assert standard <= set(sys.stdlib_module_names) | {'__future__'}
+    assert imported - standard == {'..adapters.extensions', '..schemas', '.', '..data.store', '.identity',
+                                   '..plugins'}
     closures = json.loads((ROOT / 'src/eeglayoutlab/workers/closures.json').read_text(encoding='utf-8'))
     assert 'eeglayoutlab.jobs.extensions' not in json.dumps(closures)
