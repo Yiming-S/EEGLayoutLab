@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 3 done, slices 4 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 4 done, slices 5 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -345,6 +345,35 @@ Slices 5, 7, 8 and 10 build and test this.
 - **Keys.** The first built-in change, under `--rule dispatch`.
   - Expected from the manifest: `code` of design, editor, personal, head and joint; native's `code_sha256`; v2's `forward.code`.
   - Expected unchanged: radius and v1.
+- **Result: done on 2026-12-14.**
+  - **Built:**
+    - `jobs/extensions.py`: 13 built-in descriptors, labelled in English and Chinese from the web app's tables and catalogs. They are:
+      - five noise presets;
+      - one `scores` metric, holding the nine result scores;
+      - seven formats (`design`, `bids`, `mni`, `mne`, `eeglab`, `svg`, `names`).
+    - In `workflows/design_evaluation.py`:
+      - `request_noise_model` replaces `noise_models.normalize` at its two call sites, in `validate_request` and `evaluate`.
+      - A model of kind `"plugin"` goes to `plugin_noise` alone. Until slice 7, that refuses it ("noise_model of kind "plugin" is refused").
+      - `plugin_metrics` returns nothing when no metric is selected, so the result gains no member.
+    - No new import; `core/` and `workers/` are unchanged, `noise_models.py` byte for byte; `closure --check` passes without regenerating `closures.json`.
+  - **Tests:**
+    - `tests/test_noise_dispatch.py` records the `noise_models` calls of 34 cases. The expected calls were recorded on the base `f4d6af0`, and the review reproduced them from a `git archive` of it. Removing the dispatch, adding a call or adding a member each fails many cases.
+    - `tests/plugins/test_builtin_descriptors.py` (11): the descriptors equal:
+      - the presets of `api.py`, `cli/run.py` and the web app (read with Node);
+      - `NOMINAL_METRICS` and the Pareto objectives;
+      - `EXPORT_FORMATS` and the import page's accepted types.
+  - **Keys:** captured before (on `f4d6af0`) and after, in all three forms.
+    - 118 of 118 cases, 4 of 4 examples and the prior fit are bit for bit in each form.
+    - Texts without identities are equal before and after, and texts and formed identities are equal across forms.
+    - `--rule dispatch` (`tests/regression/whole_outputs.py`) passed for 17 of 17 formed identities and 69 of 69 captured ones, in each form.
+    - **Measured:** `eeglayoutlab.workflows.design_evaluation` moved to the digest of its file now in design 8, editor 1, head 2, joint 1 and v2 2 (formed) and design 49, head 1, joint 1 (captured). Radius and v1 were equal throughout.
+    - **Expected but not measured:** personal and native hold the module by the manifest, but neither capture holds such an identity. The rule's native branch was checked on a synthetic key only.
+  - **Review:** one independent agent; nothing high. Fixed: a Chinese and English score label the web app does not use, and docstring line breaks.
+  - **For slice 7:**
+    - The refusal sits at the request's entry. A plugin model that `plugin_noise` returns would flow unchanged into `field_kernel`, the `brain_background` check, `localization_covariance` and `describe` (`design_evaluation.py:361–460`). Slice 7 adds the dispatch at each of those sites.
+    - Search (`local_radius_compute.py:84`) refuses a plugin kind only through `normalize`'s plain message. Slice 7 refuses it by name.
+    - `plugin_metrics` takes only the request; slice 8 widens it to build `EvaluatedLayout`.
+  - **Smaller:** the `scores` outputs are listed by name, not in `NOMINAL_METRICS` order, since outputs are a mapping. Slice 9 orders them by the scores' own order.
 
 ### Slice 5 — discovery, enablement, and identity formed by probes
 
@@ -611,6 +640,9 @@ Slices 5, 7, 8 and 10 build and test this.
     - slice 5 lists them in `/api/extensions`;
     - slices 7 and 8 refuse a request outside them before it is queued;
     - slice 9 offers a plugin only where they allow it.
+- **Built-in descriptors, as built in slice 4:**
+  - **Formats have no options.** Section 10 gives built-ins "labels, options". A built-in format's flags (`--regions`, `--unit`, `--labels`) may be left out and have no default, so they do not fit slice 2's options, where every option has one. H5 keeps the built-in formats in the browser, so `/api/extensions` (slice 5) lists them with labels, suffixes and directions only.
+  - **No `api` and wider capabilities.** Built-ins are not plugins: they carry no `api`, and their capabilities are not bounded by a plugin's (any head, the search, 8 to 64 electrodes and more). `check_declaration` passes for them only once `api` is added and capabilities are emptied, which the test does.
 - **`PluginOptionError`** is a `ValueError`. The host of slice 7 catches it by name, so a plugin's own `ValueError` is a failure and not invalid options.
 - **Smaller gaps.**
   - `packaging` is undeclared (G3).

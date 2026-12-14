@@ -65,6 +65,20 @@ names the same modules and resources but, in version 2, those of the runtime ins
 does not hold, each with the digest of its file in the code tree of the root (``adapters.resources.code_tree``); the
 ``forward`` of version 2 follows the rule as an identity of its own; every other member is equal, at any depth. It
 prints how many identities followed the rule, and which did not and why.
+
+``--rule dispatch`` checks the rule of plan 0006, slice 4 (``compare_dispatch``), which edits
+``workflows/design_evaluation.py`` alone and imports nothing new:
+
+    python tests/regression/whole_outputs.py compare-identities BEFORE AFTER --root SCRATCH --rule dispatch
+
+The members of every identity keep their names, order and values, at any depth, but for one entry of a ``code``
+(version 2's ``forward.code``, a native forward field key's ``code_sha256``):
+``eeglayoutlab.workflows.design_evaluation``, which moved to the digest of its file in the code tree of the root, in
+every identity that holds it. A ``code`` names the same modules and resources as before, which are the recorded
+closures of the workers it names (``workers/closures.json``), and it holds that entry exactly when one of those
+closures does. It prints the workers whose closure holds the module and the measured set: the identities whose entry
+moved and those equal throughout, by kind (design, personal, editor, head, joint, v2 by its ``forward``, native;
+radius and v1 hold no such entry).
 """
 from __future__ import annotations
 
@@ -102,7 +116,8 @@ def keys_of(value, found: set) -> None:
 WITHOUT_IDENTITIES = False  # ``text --without-identities``: an identity is one masked line
 ROWS = ('digests', 'inputs')  # the members of an identity that hold rows of files, at any depth
 IGNORE_CODE = False  # ``compare-identities --ignore-code``: the captures are of two trees of code
-RULE = 'data'  # ``compare-identities --rule resources``: slice 13, step 3's; ``--rule slice14``: slice 14, step 1's
+RULE = 'data'  # ``compare-identities --rule resources``: slice 13, step 3's; ``--rule slice14``: slice 14, step 1's;
+# ``--rule dispatch``: plan 0006, slice 4's
 UNREAD = 'configs/single_head_optimization.json'  # a resource that left the radius keys and entered no code
 REPO = HERE.parents[1]
 # This checkout's ``src``, or the copy of the package ``EEG_REGRESSION_PACKAGE`` names (``k64_baseline.PACKAGE_TREE``).
@@ -593,9 +608,93 @@ def compare_slice14(before: Pairs, after: Pairs, root: Path, counts: dict) -> li
     return problems
 
 
+# ``--rule dispatch``: the module whose file plan 0006, slice 4 edits, and what each identity is, by the workers whose
+# closures its ``code`` names (the first that it names, in this order).
+DISPATCH_MODULE = 'eeglayoutlab.workflows.design_evaluation'
+DISPATCH_KINDS = (('run_shared_radius_compute', 'joint'), ('run_head_radius_compute', 'head'),
+                  ('personal_head_evaluation', 'personal'), ('electrode_editor', 'editor'),
+                  ('run_source_reception_v2', 'v2'), ('run_source_reception', 'v1'),
+                  ('run_local_radius_compute', 'radius'), ('design_evaluation', 'design'))
+
+
+def compare_dispatch(before: Pairs, after: Pairs, root: Path, counts: dict) -> list[str]:
+    """What breaks the rule of plan 0006, slice 4 between an identity before and the same identity after (the
+    module's text); empty when nothing does. ``counts['moved']`` and ``counts['equal']`` count the identities by
+    kind, ``counts['holders']`` holds the workers whose recorded closure holds ``DISPATCH_MODULE``."""
+    sys.path.insert(0, str(PACKAGE_TREE))
+    from eeglayoutlab.adapters import resources
+    from eeglayoutlab.workers import closure
+
+    source = Path(resources.code_tree(str(root)))
+    if 'workers' not in counts:
+        counts['workers'] = {name: frozenset(closure.files(name, source)) for name in closure.workers(source)}
+        counts['holders'] = {name for name in counts['workers'] if DISPATCH_MODULE in closure.modules(name, source)}
+        package, plain = closure.module_path(DISPATCH_MODULE)
+        path = source / package if (source / package).is_file() else source / plain
+        counts['digest'] = hashlib.sha256(path.read_bytes()).hexdigest()
+    workers, holders, digest = counts['workers'], counts['holders'], counts['digest']
+    problems: list[str] = []
+    moved: list[str] = []
+
+    def code(then, now, place: str) -> str | None:
+        """Checks a ``code`` (a native key's ``code_sha256``); the kind of the identity whose code it is."""
+        if not isinstance(then, Pairs) or not isinstance(now, Pairs):
+            problems.append(f'{place} is not an object before and after')
+            return None
+        names = [name for name, _ in then]
+        if [name for name, _ in now] != names:
+            problems.append(f'{place}: other names or another order')
+            return None
+        # The workers it is the code of: those it names, whose recorded closures together are its names.
+        named = [name for name in workers if f'{closure.WORKERS}.{name}' in names]
+        if not named or frozenset().union(*(workers[name] for name in named)) != frozenset(names):
+            problems.append(f'{place} is not the recorded closures of the workers it names, {named}')
+        holds, earlier = DISPATCH_MODULE in names, dict(then)
+        if named and holds != any(name in holders for name in named):
+            problems.append(f'{place}: holds {DISPATCH_MODULE} {holds}, the closures of {named} '
+                            f'{not holds} (closures.json)')
+        for name, value in now:
+            if name != DISPATCH_MODULE:
+                if value != earlier[name]:
+                    problems.append(f'{place}: {name} moved; only {DISPATCH_MODULE} may')
+            elif value != digest:
+                problems.append(f'{place}: {name} is not the digest of its file in {source}'
+                                + (' (it kept the one it had)' if value == earlier[name] else ''))
+            elif earlier[name] == digest:
+                problems.append(f'{place}: {name} had the digest of its file now before: the file did not change')
+            else:
+                moved.append(place)
+        return next((kind for name, kind in DISPATCH_KINDS if name in named), None)
+
+    def identity(then, now, place: str) -> str | None:
+        if not isinstance(then, Pairs) or not isinstance(now, Pairs) or not then:
+            problems.append(f'{place} is not an identity before and after')
+            return None
+        if [name for name, _ in now] != [name for name, _ in then] or tuple(now[0]) != tuple(then[0]):
+            problems.append(f'{place}: members {[name for name, _ in then]} {then[0][1]!r} became '
+                            f'{[name for name, _ in now]} {now[0][1]!r}')
+            return None
+        native, kind, later = then[0][0] == FORWARD_KEY, None, dict(now)
+        for name, item in then[1:]:
+            if name == ('code_sha256' if native else 'code'):
+                found = code(item, later[name], f'{place}.{name}')
+                kind = 'native' if native else found
+            elif name == 'forward' and isinstance(item, Pairs) and item and item[0][0] == 'schema':
+                identity(item, later[name], f'{place}.forward')
+            elif not _same_json(item, later[name]):
+                problems.append(f'{place}.{name} is not equal')
+        return kind
+
+    kind = identity(before, after, '') or 'unknown'
+    if not problems:
+        tally = counts.setdefault('moved' if moved else 'equal', {})
+        tally[kind] = tally.get(kind, 0) + 1
+    return problems
+
+
 def compare_identities(before: Path, after: Path, root: Path) -> int:
     then, now = identities_in(before), identities_in(after)
-    reader, counts, failed, followed = (None if RULE == 'slice14' else Root(root)), {}, 0, 0
+    reader, counts, failed, followed = (None if RULE in ('slice14', 'dispatch') else Root(root)), {}, 0, 0
     for place in sorted(set(then) | set(now)):
         if place not in then or place not in now:
             print(f'{place}: only {"before" if place in then else "after"}')
@@ -603,6 +702,7 @@ def compare_identities(before: Path, after: Path, root: Path) -> int:
             continue
         problems = (compare_resources(then[place], now[place], root, counts) if RULE == 'resources'
                     else compare_slice14(then[place], now[place], root, counts) if RULE == 'slice14'
+                    else compare_dispatch(then[place], now[place], root, counts) if RULE == 'dispatch'
                     else compare_identity(then[place], now[place], reader, counts))
         if problems:
             failed += 1
@@ -620,6 +720,15 @@ def compare_identities(before: Path, after: Path, root: Path) -> int:
         print(f'{len(then)} identities before, {len(now)} after: {followed} followed the rule of slice 14, {failed} '
               f'did not (listed above); what left over all of them: {left or "nothing"}')
         print(f'modules whose digest moved, each to that of its file now: {sorted(counts.get("edited", ())) or "none"}')
+    elif RULE == 'dispatch':
+        def tally(name: str) -> str:
+            return ', '.join(f'{kind} {count}' for kind, count in sorted(counts.get(name, {}).items())) or 'none'
+        print(f'{len(then)} identities before, {len(now)} after: {followed} followed the rule of plan 0006, slice 4, '
+              f'{failed} did not (listed above)')
+        print(f'workers whose closure holds {DISPATCH_MODULE} (closures.json): '
+              f'{sorted(counts.get("holders", ())) or "none"}')
+        print(f'measured, {DISPATCH_MODULE} moved to the digest of its file now: {tally("moved")}; '
+              f'equal throughout: {tally("equal")}')
     else:
         print(f'{len(then)} identities before, {len(now)} after, {failed} that break the rule; over all of them '
               f'{counts.get("left", 0)} rows left, {counts.get("stayed", 0)} stayed, {counts.get("packages", 0)} '
@@ -641,7 +750,7 @@ def main(argv: list[str]) -> int:
         print(f'{len(found)} identities: {" ".join(found)}')
         return 0
     if len(argv) in (5, 6, 7) and argv[0] == 'compare-identities' and argv[3] == '--root' and argv[5:] in (
-            [], ['--ignore-code'], ['--rule', 'resources'], ['--rule', 'slice14']):
+            [], ['--ignore-code'], ['--rule', 'resources'], ['--rule', 'slice14'], ['--rule', 'dispatch']):
         global IGNORE_CODE, RULE
         IGNORE_CODE = argv[5:] == ['--ignore-code']
         RULE = argv[6] if argv[5:6] == ['--rule'] else 'data'

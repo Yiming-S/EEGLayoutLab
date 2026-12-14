@@ -22,7 +22,8 @@ the cross-head screen requires 0.75 of it.
 
 This module holds the rules of a request (``validate_request`` and what it checks with) and the evaluation itself
 (``evaluate`` and ``main``, with ``layout_engine``, ``head_space``, ``MappedLayoutRefusal`` and
-``displaced_indices``). Until phase 4, slice 7 it also held the bank with its memory-mapped sidecar and the forward
+``displaced_indices``), and the hooks of plugins (``request_noise_model``, ``plugin_noise`` and ``plugin_metrics``,
+plan 0006, slice 4). Until phase 4, slice 7 it also held the bank with its memory-mapped sidecar and the forward
 fields of a layout on the frozen head; they are ``forward/bank.py`` and ``forward/layout_fields.py`` now, and this
 module imports by name what its own code calls and passes nothing on.
 """
@@ -67,12 +68,39 @@ def validate_spacing_mm(value):
     return int(value) if int(value) == value else value
 MINIMUM_REGION_ELECTRODES = 2
 
+# The hooks of plugins (plan 0006, slice 4). A noise model of kind "plugin" goes to ``plugin_noise`` alone, never to
+# ``noise_models``: not to its canonical form, field kernel, description or covariance. A built-in kind goes to
+# ``noise_models.normalize`` as before. ``plugin_metrics`` gives the scores of the metric plugins a request selects,
+# none when it selects none. Until slices 7 and 8 the first refuses every plugin, and the rules of a request refuse
+# ``extension_metrics``.
+PLUGIN_KIND = 'plugin'
+
+
+def plugin_noise(raw):
+    """The hook of a noise-model plugin, ``{"kind": "plugin", ...}``: refused until plan 0006, slice 7."""
+    raise ValueError('noise_model of kind "plugin" is refused: this version computes no noise-model plugin')
+
+
+def request_noise_model(raw):
+    """A request's noise model: a plugin's to ``plugin_noise``, a built-in kind's canonical form (``None`` for iid)."""
+    if isinstance(raw, dict) and isinstance(raw.get('kind'), str) and raw['kind'] == PLUGIN_KIND:
+        return plugin_noise(raw)
+    return noise_models.normalize(raw)
+
+
+def plugin_metrics(request):
+    """The scores of the metric plugins ``request`` selects, ``None`` when it selects none (the result then has no
+    ``extension_metrics``). Refused until plan 0006, slice 8."""
+    if 'extension_metrics' in request:
+        raise ValueError('extension_metrics is refused: this version computes no metric plugin')
+    return None
+
 
 def validate_request(raw):
     if not isinstance(raw, dict) or not REQUIRED_FIELDS <= set(raw) or set(raw) - REQUIRED_FIELDS - OPTIONAL_FIELDS:
         raise ValueError('Invalid design evaluation fields')
     # Optional fields are present only with a non-default value, so default requests keep their original keys.
-    if 'noise_model' in raw and (raw['noise_model'] is None or noise_models.normalize(raw['noise_model']) != raw['noise_model']):
+    if 'noise_model' in raw and (raw['noise_model'] is None or request_noise_model(raw['noise_model']) != raw['noise_model']):
         raise ValueError('noise_model must be a non-default preset in canonical form')
     if 'conductivity_scenario' in raw:
         from ..forward.head_model import conductivity_scenario
@@ -329,7 +357,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER):
         weights, generation_weights = data_prior.apply(root, data, prior)
         model = prior_model.noise_model(prior)
     else:
-        model, generation_weights = noise_models.normalize(request.get('noise_model')), data['generation_area_weights']
+        model, generation_weights = request_noise_model(request.get('noise_model')), data['generation_area_weights']
     kernel = noise_models.field_kernel(model)
     if head_id is None:
         forward = ForwardInput(SourceSet(None, data['source_xyz_mm'], data['generation_xyz_mm'], weights, generation_weights),
@@ -419,6 +447,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER):
         robustness = design_robustness.evaluate({
             'root': root, 'data': data, 'kernel': kernel, 'scalp': (vertices, faces), 'forward': forward,
             'engine': engine, 'reference_engine': field_engine(hb, reference_xyz)}, request['seed'], progress)
+    metrics = plugin_metrics(request)
     return {'schema': SCHEMA, 'status': 'completed', 'request': request, 'forward_mode': mode,
         'nominal': nominal, 'projection_max_mm': projection_max, 'evaluated_xyz_mm': projected.tolist(),
         'trials': trials, 'provenance': {**data['_admission'], 'head_count': 1, 'bank_sha256': pointer['sha256'],
@@ -437,6 +466,7 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER):
             'code_sha256': code_identity.digest(data_files.plain(root), worker), 'numpy': np.__version__,
             'python': sys.version},
         **({'robustness': robustness} if robustness else {}),
+        **({'extension_metrics': metrics} if metrics else {}),
         'native_qa': qa, 'elapsed_seconds': time.perf_counter() - started}
 
 

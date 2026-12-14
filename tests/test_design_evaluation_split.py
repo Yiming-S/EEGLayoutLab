@@ -41,7 +41,9 @@ STAYS = {'REQUIRED_FIELDS', 'OPTIONAL_FIELDS', 'MINIMUM_ELECTRODES', 'MINIMUM_RE
          'validate_spacing_mm', 'validate_request', 'request_spacing_mm', '_check_subset_design',
          'layout_engine', 'MappedLayoutRefusal', 'head_space', 'displaced_indices', 'evaluate', 'main',
          # The result's version and the worker whose code it names (phase 4, slice 14).
-         'SCHEMA', 'WORKER'}
+         'SCHEMA', 'WORKER',
+         # The hooks of plugins (plan 0006, slice 4).
+         'PLUGIN_KIND', 'plugin_noise', 'request_noise_model', 'plugin_metrics'}
 # The verified bank and its sidecar.
 BANK = {'CANDIDATE_FIELDS', 'BANK_MMAP_RELATIVE_ROOT', 'BANK_MMAP_SCHEMA', 'BANK_MMAP_STALE_SECONDS',
         'BANK_MMAP_FREE_MARGIN_BYTES', 'load_bank', 'candidate_rows', 'bank_mmap_directory', '_open_bank_mmap',
@@ -63,6 +65,8 @@ REPLACED_WHERE_READ = {
     'tests/test_design_evaluation.py': {'load_bank', 'ernie_projection', 'table_field', 'native_field'},
     'tests/test_design_evaluation_k.py': {'load_bank', 'scenario_tables', 'scenario_fields', 'native_field'},
     'tests/test_design_robustness_k.py': {'load_bank', 'ernie_scalp'},
+    # The calls of the noise models' dispatch, recorded around ``evaluate`` (plan 0006, slice 4).
+    'tests/test_noise_dispatch.py': {'load_bank', 'candidate_rows', 'scenario_tables', 'scenario_fields'},
 }
 # The calls that replace an attribute: ``monkeypatch.setattr``, ``setattr``, ``patch.object``, ``patch``, ``delattr``.
 REPLACERS = ('setattr', 'object', 'patch', 'delattr')
