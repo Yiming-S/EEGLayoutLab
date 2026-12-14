@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slice 0 done, slices 1 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -149,6 +149,17 @@ Slices 5, 7, 8 and 10 build and test this.
   - `phase4-baseline.json` bit for bit in each form.
   - Identities equal across the forms.
   - `cc8e0ba`'s `src` equals `907fb55`'s, so the 0.4.0 tag and this baseline name the same inputs (G1).
+- **Result: done on 2026-12-14,** on `4c8655b`, whose `src` equals that of `907fb55` and `cc8e0ba` (`git diff --quiet`).
+  - **Three forms:**
+    - the QA root with a new, empty data directory;
+    - a code-only root over a scratch store of the 15 packages, installed from the QA root;
+    - no root, with a copy of the package (`EEG_REGRESSION_PACKAGE`).
+  - **Empty caches.** Each form started from an empty data directory, or with the store's `results` and `cache` removed. No record existed before a run, so no case could be a hit.
+  - **Numbers.** In each form, 118 of 118 cases, 4 of 4 examples and the prior fit equal `phase4-baseline.json` bit for bit, with no failure.
+  - **Whole outputs:** 198 JSON files and 7 others. The texts with identities and without them are equal across the three forms (`cmp`), and so are the 17 formed identities.
+  - **Where the captures are.** They stay in the session's scratch directory, outside the repository, with the script that makes them (`capture.sh <tag>`). Later slices compare with its `*-s0-noid.txt` and `id-*-s0.json`.
+  - **Gate.** This commit changes this text only; slice 1's gate covers it.
+  - **Not checked:** Linux (G6).
 
 ### Slice 1 — the public module `eeglayoutlab.plugins`
 
