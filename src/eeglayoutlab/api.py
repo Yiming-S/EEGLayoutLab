@@ -25,17 +25,23 @@ How a call computes (the plan's decisions 1 to 4):
   validation checks it, so nothing of the service (pydantic, the server) is needed.
 - **The root and the data are named, not found.** The root is ``jobs.runtime.repository_root()`` (``root=`` names
   another); the data packages are those of the store (``EEGLAYOUTLAB_DATA_DIR`` or the platform's data directory),
-  and the performance caches (the bank's mapped copy) are kept in ``<data dir>/cache``, as for a worker.
+  and the performance caches (the bank's mapped copy) are kept in ``<data dir>/cache``, as for a worker. A root that
+  holds another copy of the code (another checkout) is refused: a result records the code of its root, and the code
+  that runs here is the package imported.
 - **What needs FEM is refused before anything is computed.** New coordinates have fields only through the
   scalp-node table; without it the command line solves FEM in the managed interpreter, and this interface raises
-  ``NeedsFEM`` instead. A conductivity scenario, a head or a fit whose package is not installed raises
-  ``MissingDataPackage``. Both name the package.
-- **The process is left as it was found.** A calculation runs inside the thread limit its worker sets
+  ``NeedsFEM`` instead. A calculation without the forward bank (the package ``base``), and a conductivity scenario,
+  a head or a fit whose package is not installed, raise ``MissingDataPackage``. Both name the package.
+- **The process is left as it was found.** A calculation runs inside the thread limit its worker computes with
   (``threadpoolctl.threadpool_limits``, restored after; the limit is the process's while the call runs). Nothing sets
   an environment variable after it returns (threadpoolctl sets ``KMP_DUPLICATE_LIB_OK`` when it is first imported,
   so that two OpenMP runtimes can start; it is set only while a calculation runs, as a worker has it, and removed after),
   a flag of ``sys``, the import path, the working directory, logging or a signal handler, and nothing is written but
   the data directory's caches. Importing this module imports nothing beyond the standard library.
+- **One calculation at a time.** The thread limit and that variable belong to the process, so the calculations of
+  this module (``evaluate_design``, ``search_layout``, ``summarize_recording``, ``fit_data_prior``) are serialized:
+  a call from another thread waits until the running one has returned. The lock is re-entrant, so a progress
+  callback may call this module itself; it must not wait for a call in another thread.
 - **Progress.** Every function that computes takes ``progress``, a callable ``progress(fraction, message)`` (a float
   from 0 to 1 and the use case's message), called in the caller's thread.
 
@@ -49,6 +55,8 @@ import json
 import operator
 import os
 from pathlib import Path
+import sys
+import threading
 import time
 from typing import Any, Callable, Iterator, Mapping, Optional, Sequence, Union
 
@@ -74,19 +82,33 @@ _NOISE_PRESETS: dict[str, Optional[dict[str, Any]]] = {
 # The catalog order of the preset masks (``schemas.radius_search.MASK_CODES``; a test keeps the two equal): the
 # service computes a search with its masks in this order (plan 0005, decision K6).
 _MASK_CODES = ('PL', 'PR', 'AL', 'AR', 'FL', 'FM', 'FR', 'OL', 'OR')
-# The thread count each worker sets: one for the evaluation (``design_evaluation.main``), two for every search (the
-# three radius workers; tests/service/test_key_matrix.py, ``THREAD_SPOTS``), one for recorded EEG (workers/eeg_data.py,
-# which sets the variables to 1 for the fit too).
-_THREADS = {'design_evaluation': 1, 'run_local_radius_compute': 2, 'run_head_radius_compute': 2,
-            'run_shared_radius_compute': 2, 'eeg_data': 1}
+# The thread limit of each calculation: the count its worker computes with when the command line starts it. The
+# command line sets the thread variables of the worker's process (``run_worker_sync(..., threads=N)``), which its
+# numerical libraries read when they are loaded. An evaluation: 1 (``evaluate_one``; the worker sets 1 itself). A
+# search: 2 (``search_one``; each of the three radius workers sets 2; tests/service/test_key_matrix.py,
+# ``THREAD_SPOTS``). A recording's summary: 1 (started with 1). The data prior's fit: 4 (``execute('prior')`` starts
+# the ``eeg_data`` worker with 4; the worker sets the variables to 1 for the fit only after numpy and SciPy are
+# loaded, which leaves their thread pools at 4).
+_THREADS = {'evaluate': 1, 'search': 2, 'summary': 1, 'prior': 4}
 _WORKERS = 'eeglayoutlab.workers'
+# The workers' import closures (``eeglayoutlab.workers.closure``; a test keeps the schema equal).
+_CLOSURES = Path(__file__).resolve().parent / 'workers' / 'closures.json'
+_CLOSURES_SCHEMA = 'eeglayoutlab-worker-closures/2'
 _DESIGN_SCHEMA = 'eeg-electrode-design/1'
 _DEFAULT_DESIGN_NAME = '导入布局'
+# The members of a noise model in the order ``core.metrics.noise_models.normalize`` builds them (the command line's
+# presets have it), so that a model given in another order is the same request, byte for byte.
+_NOISE_MEMBERS = ('kind', 'rho', 'length_mm', 'fraction')
+# Every calculation of this module runs holding this lock (``_prepare``): its thread limit and the environment
+# variable it sets are the process's, and two calculations at once would each restore what the other had set (a
+# search would lose its limit, and the process would be left with the limit of the one that ended last).
+# Re-entrant, so that a progress callback may call this module.
+_LOCK = threading.RLock()
 
 
 class MissingDataPackage(RuntimeError):
     """A calculation needs a data package that is not installed; nothing was computed. ``package`` names it
-    (``scalp-node-table``, ``scalp-node-table-<scenario>`` or ``head-<id>``)."""
+    (``base``, ``scalp-node-table``, ``scalp-node-table-<scenario>`` or ``head-<id>``)."""
 
     def __init__(self, package: str, message: str):
         super().__init__(message)
@@ -102,10 +124,31 @@ class NeedsFEM(MissingDataPackage):
 # --- What every call shares ----------------------------------------------------------------------------------------
 
 def _root(root: Optional[PathLike]) -> str:
-    """The scientific root: ``root`` (made absolute) or ``jobs.runtime.repository_root()``'s default."""
+    """The scientific root: ``root`` (made absolute) or ``jobs.runtime.repository_root()``'s default. A root whose
+    code tree (``adapters.resources.code_tree``: its ``src`` when it holds the package) is not the tree of the
+    package imported is refused (``ValueError``): the calculation runs the code imported, and a result's
+    ``provenance.code_sha256`` would be the digest of the root's."""
+    from .adapters import resources
     from .jobs import nodepath, runtime
 
-    return runtime.repository_root(nodepath.resolve(os.fspath(root)) if root is not None else None)
+    resolved = runtime.repository_root(nodepath.resolve(os.fspath(root)) if root is not None else None)
+    tree, imported = os.path.realpath(resources.code_tree(resolved)), os.path.realpath(resources.code_tree(None))
+    if tree != imported:
+        raise ValueError(f'The root {resolved} holds another copy of eeglayoutlab ({tree}); this interface runs the '
+                         f'one imported, from {imported}, and a result names the code of its root. Name a root that '
+                         f'holds no code, or the checkout of the package imported.')
+    return resolved
+
+
+def _refuse_missing_base(files: Any) -> None:
+    """Raises ``MissingDataPackage('base')`` when the forward bank (its pointer, the marker of the package ``base``)
+    is not there, before anything is loaded: every evaluation, search and fit reads it."""
+    from .jobs import data_packages
+
+    if not (files / data_packages.marker(data_packages.BASE)).is_file():
+        raise MissingDataPackage(data_packages.BASE, 'The forward bank, in the data package base, is not installed '
+                                                     'for this root; nothing was computed. '
+                                                     + _install(data_packages.BASE))
 
 
 def _data_files(root: str) -> Any:
@@ -140,37 +183,55 @@ _PREPARED: set[str] = set()
 _IMPORTED_ENVIRONMENT: dict[str, str] = {}
 
 
-def _prepare(worker: str) -> Callable[[], Any]:
-    """A context in which ``worker``'s calculation runs, after the modules of its import closure
-    (``workers/closures.json``, the worker scripts themselves left out) are imported: the thread limit applies to the
-    native libraries loaded when it is set, so every library the calculation can load is loaded first, as the worker
-    loads it before it computes. In the context the limit is the worker's (``_THREADS``), and what the imports set in
-    the environment (threadpoolctl's ``KMP_DUPLICATE_LIB_OK``, read when an OpenMP runtime starts) is set as a worker
-    has it; both are undone when the context ends. Outside it the environment is the caller's."""
-    before = dict(os.environ)
-    try:
-        if worker not in _PREPARED:
-            from .workers import closure
+def _closure(worker: str) -> list[str]:
+    """The modules of ``worker``'s import closure, as ``workers/closures.json`` records them. The file is read, not
+    ``eeglayoutlab.workers.closure`` imported: importing the package ``eeglayoutlab.workers`` checks that a worker
+    process imported the code tree its service named (``EEGLAYOUTLAB_CODE_TREE``), and raises ``SystemExit`` in a
+    process whose environment names another."""
+    manifest = json.loads(_CLOSURES.read_text(encoding='utf-8'))
+    workers = manifest.get('workers') if isinstance(manifest, dict) else None
+    listed = workers.get(worker) if isinstance(workers, dict) and manifest.get('schema') == _CLOSURES_SCHEMA else None
+    if not isinstance(listed, list) or not listed or not all(isinstance(name, str) for name in listed):
+        raise ValueError(f'{_CLOSURES} does not record the closure of the worker {worker}')
+    return listed
 
-            for name in closure.modules(worker):
-                if name != _WORKERS and not name.startswith(_WORKERS + '.'):
-                    importlib.import_module(name)
-            _PREPARED.add(worker)
-        from threadpoolctl import threadpool_limits
-        _IMPORTED_ENVIRONMENT.update((name, value) for name, value in os.environ.items() if before.get(name) != value)
-    finally:
-        _restore_environment(before)
+
+def _prepare(worker: str, threads: int) -> Callable[[], Any]:
+    """A context in which a calculation of ``worker``'s runs with ``threads`` threads (``_THREADS``), after the
+    modules of the worker's import closure (``_closure``, the worker modules themselves left out) are imported: the
+    thread limit applies to the native libraries loaded when it is set, so every library the calculation can load is
+    loaded first, as the worker loads it before it computes. In the context the limit is ``threads``, and what the
+    imports set in the environment (threadpoolctl's ``KMP_DUPLICATE_LIB_OK``, read when an OpenMP runtime starts) is
+    set as a worker has it; both are undone when the context ends. Outside it the environment is the caller's.
+
+    The imports and the whole context hold ``_LOCK``: calculations are serialized, one at a time in the process, so
+    that each sets and restores the limit and the environment alone. A call from another thread waits; a call from a
+    progress callback (the same thread) goes on."""
+    with _LOCK:
+        before = dict(os.environ)
+        try:
+            if worker not in _PREPARED:
+                for name in _closure(worker):
+                    if name != _WORKERS and not name.startswith(_WORKERS + '.'):
+                        importlib.import_module(name)
+                _PREPARED.add(worker)
+            from threadpoolctl import threadpool_limits
+            _IMPORTED_ENVIRONMENT.update((name, value) for name, value in os.environ.items()
+                                         if before.get(name) != value)
+        finally:
+            _restore_environment(before)
 
     @contextlib.contextmanager
     def computing() -> Iterator[None]:
-        outside = dict(os.environ)
-        try:
-            for name, value in _IMPORTED_ENVIRONMENT.items():
-                os.environ.setdefault(name, value)
-            with threadpool_limits(limits=_THREADS[worker]):
-                yield
-        finally:
-            _restore_environment(outside)
+        with _LOCK:
+            outside = dict(os.environ)
+            try:
+                for name, value in _IMPORTED_ENVIRONMENT.items():
+                    os.environ.setdefault(name, value)
+                with threadpool_limits(limits=threads):
+                    yield
+            finally:
+                _restore_environment(outside)
 
     return computing
 
@@ -230,9 +291,14 @@ def _noise_model(value: Any) -> Optional[dict[str, Any]]:
             raise ValueError(f"unknown noise model {value}; one of {', '.join(_NOISE_PRESETS)}")
         preset = _NOISE_PRESETS[value]
         return None if preset is None else dict(preset)
-    if isinstance(value, Mapping) and dict(value) == {'kind': 'iid'}:
+    if not isinstance(value, Mapping):
+        return value
+    model = dict(value)
+    if model == {'kind': 'iid'}:
         return None
-    return dict(value) if isinstance(value, Mapping) else value
+    # The canonical order, then any other member (which the validation refuses).
+    return {**{name: model[name] for name in _NOISE_MEMBERS if name in model},
+            **{name: item for name, item in model.items() if name not in _NOISE_MEMBERS}}
 
 
 def _data_prior(value: Any) -> Optional[dict[str, Any]]:
@@ -415,14 +481,15 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
     - ``min_spacing_mm``: the layout's minimum spacing, 0.01 to 12 mm in hundredths (``None``: 4 mm).
     - ``root``: the scientific root (``None``: ``jobs.runtime.repository_root()``); ``progress``: see the module.
 
-    Refuses, before anything is computed: a request the use case's validation refuses (``ValueError``, its message);
-    coordinates that are not bank candidates (nor the standard64 reference) when the scalp-node table is not
-    installed (``NeedsFEM``: ``eeglayoutlab evaluate`` computes them with FEM); a scenario or head whose package is
-    not installed (``MissingDataPackage``). A layout another head cannot carry raises the use case's
+    Refuses, before anything is computed: a root that holds another copy of the code, and a request the use case's
+    validation refuses (``ValueError``, its message); a root without the forward bank (``MissingDataPackage``,
+    ``base``); coordinates that are not bank candidates (nor the standard64 reference) when the scalp-node table is
+    not installed (``NeedsFEM``: ``eeglayoutlab evaluate`` computes them with FEM); a scenario or head whose package
+    is not installed (``MissingDataPackage``). A layout another head cannot carry raises the use case's
     ``MappedLayoutRefusal`` (a ``ValueError`` with ``geometry``)."""
     root = _root(root)
     report = _reporter(progress)
-    computing = _prepare('design_evaluation')
+    computing = _prepare('design_evaluation', _THREADS['evaluate'])
     from .workflows import design_evaluation
 
     request = _design_request(design, xyz_mm=xyz_mm, region_indices=region_indices, name=name, action=action,
@@ -431,6 +498,7 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
                               min_spacing_mm=min_spacing_mm)
     design_evaluation.validate_request(request)
     files = _data_files(root)
+    _refuse_missing_base(files)
     with computing():
         _refuse_missing_fields(files, request)
         result = design_evaluation.evaluate(request, files, progress=report, worker=design_evaluation.WORKER)
@@ -462,16 +530,18 @@ def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: O
       beside the search's fixed work budget.
     - ``root`` and ``progress``: see the module.
 
-    Refuses before computing: a request the search's validation refuses (``ValueError``); one the root's capacity
-    table proves impossible (``jobs.radius_capacity.CapacityRefusal``, as the command line); a head whose package is
-    not installed (``MissingDataPackage``). A head that cannot hold the request's regions raises the use case's
+    Refuses before computing: a root that holds another copy of the code, and a request the search's validation
+    refuses (``ValueError``); one the root's capacity table proves impossible
+    (``jobs.radius_capacity.CapacityRefusal``, as the command line); a root without the forward bank (``base``) and
+    a head whose package is not installed (``MissingDataPackage``). A head that cannot hold the request's regions
+    raises the use case's
     ``HeadSearchRefusal`` (a ``ValueError`` whose ``event`` holds the code and the counts)."""
     started = time.perf_counter()
     root = _root(root)
     report = _reporter(progress)
     worker = ('run_shared_radius_compute' if design_head_ids is not None
               else 'run_head_radius_compute' if head_id is not None else 'run_local_radius_compute')
-    computing = _prepare(worker)
+    computing = _prepare(worker, _THREADS['search'])
     from .workflows.local_radius_compute import check_time_limit, validate_request
 
     request = _search_request(region_count=region_count, radius_mm=radius_mm, mode=mode, mask_codes=mask_codes,
@@ -500,6 +570,7 @@ def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: O
     radius_capacity.check(request, radius_capacity.read_table(root) if request.get('min_spacing_mm') is not None
                           else None)
     files = _data_files(root)
+    _refuse_missing_base(files)
     from .forward import scalp_node_table
 
     for head in heads:
@@ -663,7 +734,7 @@ def summarize_recording(path: PathLike, *, band_hz: Sequence[float] = (1, 40), e
         raise ValueError('epoch_s must be 0.5 to 10 seconds')
     if label is not None and (not isinstance(label, str) or len(label) > 200):
         raise ValueError('label must be text of at most 200 characters')
-    computing = _prepare('eeg_data')
+    computing = _prepare('eeg_data', _THREADS['summary'])
     from .adapters.formats import eeg_recording
 
     with computing():
@@ -708,19 +779,22 @@ def fit_data_prior(summaries: Any, *, root: Optional[PathLike] = None, progress:
     the prior that ``evaluate_design`` and ``search_layout`` take (as does the document itself).
 
     ``summaries``: 1 to 2000 summaries, given as mappings (``summarize_recording``'s results), files, or directories
-    whose summary files are read. Refuses, before computing, an installation without the scalp-node table
-    (``MissingDataPackage``), and what the fit refuses (``ValueError``)."""
+    whose summary files are read. Refuses, before computing, a root that holds another copy of the code
+    (``ValueError``) and an installation without the forward bank (``base``) or the scalp-node table
+    (``MissingDataPackage``); and what the fit refuses (``ValueError``). The fit computes with four threads, as the
+    command line's."""
     root = _root(root)
     report = _reporter(progress)
     loaded = _summaries(summaries, json.loads)
     if not loaded or len(loaded) > 2000:
         raise ValueError('prior needs 1 to 2000 summary files')
-    computing = _prepare('eeg_data')
+    computing = _prepare('eeg_data', _THREADS['prior'])
     from .adapters.formats.data_prior_file import data_prior_from_file
     from .forward import scalp_node_table
     from .workflows import data_prior
 
     files = _data_files(root)
+    _refuse_missing_base(files)
     if not scalp_node_table.available(files):
         raise MissingDataPackage('scalp-node-table', 'The data prior is fitted on the scalp-node table, the data '
                                                      'package scalp-node-table, which is not installed; nothing was '

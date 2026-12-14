@@ -438,6 +438,17 @@ eeglayoutlab evaluate --design /tmp/k8/design.json --radius 6 --seed 42 --robust
 
 `standard/2` 随机移除 8 个电极中的 1 个和 2 个（参照 64 导相应移除 8 个和 16 个），并在 `/tmp/k8/request.result.json` 中列出逐个移除每个电极的结果。
 
+### 在 Python 中调用（`eeglayoutlab.api`）
+
+同样的计算也能在自己的 Python 脚本或 Jupyter 笔记本里直接调用：`eeglayoutlab.api` 把坐标评价、布局搜索、坐标导入与导出、脑电协方差摘要、数据先验与 fMRI 先验、Pareto 排名和通道子集做成了普通函数。每次调用都在当前进程内同步计算，直接返回命令行结果文件里的那份字典；不写结果库，也不查已存的结果。需要 FEM 的请求（例如未安装 `scalp-node-table` 时的新坐标）会直接报错，并提示改用 `eeglayoutlab evaluate`；批量研究请自己循环调用 `api.evaluate_design`；信号仿真、电极编辑和个人头模构建仍在网页和命令行中进行。函数、参数与示例见 [Python API](python-api.md)（英文）。
+
+```python
+from eeglayoutlab import api
+
+design = api.read_coordinates('examples/01-standard64/standard64-labels.tsv', name='standard64')
+print(api.evaluate_design(design, robustness=True)['nominal']['field_relative'])
+```
+
 ## 12. 常见问题解答（FAQ）
 
 - **为什么 Mac 和 Linux 算出的分数几乎一样，但缓存键（`job.key`）不同？**

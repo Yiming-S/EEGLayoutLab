@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 14 done on macOS arm64 (2026-12-13; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 to 14 are local commits), slice 15 next
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 15 done on macOS arm64 (2026-12-13; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 to 15 are local commits), slice 16 next
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -1164,6 +1164,65 @@ Order:
 2. The documents, one review, the result.
 
 After step 1: the gate.
+
+**Step 1, as done.** `eeglayoutlab/api.py` exports eleven functions and two exceptions:
+
+- `evaluate_design` and `search_layout` (Ernie, an installed head, or several heads at once);
+- `read_coordinates`, `place_on_ernie` and `export_coordinates`;
+- `summarize_recording`, `fit_data_prior`, `project_fmri_peaks` and `project_fmri_volume`;
+- `rank_results` and `select_channels`;
+- `MissingDataPackage`, and its kind `NeedsFEM`.
+
+How the functions work:
+- *Requests.* Each builds the request the command line forms for the same options and passes it to the use case's own validation; tests hold the requests byte-equal to the command line's.
+- *Thread limits.* A calculation runs under the thread limit the command line's worker computes with: one for an evaluation and an EEG summary, two for a search, four for the data prior's fit. The command line starts that worker with four, and the worker's later setting of the variables to one reaches no library already loaded. The modules of the worker's import closure are imported first.
+- *The environment.* threadpoolctl sets `KMP_DUPLICATE_LIB_OK` when it is imported, and Intel's OpenMP reads it when a runtime starts. The API therefore sets that variable only while a calculation runs, as a worker has it, and removes it after.
+- *Refusals before anything is computed:*
+  - new coordinates without the scalp-node table (`NeedsFEM`, naming `eeglayoutlab evaluate`);
+  - a scenario, head or `base` that is not installed (`MissingDataPackage`);
+  - a request the capacity table proves impossible.
+
+The read and export dispatch of `eeglayoutlab design` and `export` moved from `cli/science.py` to `eeglayoutlab/layout_files.py`. The command line and the API both use it, and the command line's outputs are byte for byte as before on the cases tried.
+
+The gate passed (409 s, 52,312 tests).
+
+**Step 2, as done.** The documents, one independent review, and the fixes.
+
+- *The documents.* `docs/python-api.md` is new, in the mkdocs navigation and linked from both user manuals, the README and the command line page. The architecture places `api.py` and `layout_files.py` above the layers. The release notes have the entry.
+- *The review* confirmed:
+  - the requests equal the command line's;
+  - the FEM refusals follow how the evaluation picks its forward mode;
+  - the caches go to the data directory, also in the installed form;
+  - the moved dispatch is byte-equal on 15 cases.
+
+  Its findings, each reproduced and fixed:
+  - **Two threads calling the API** restored the environment and the thread limits out of order and left the process changed. Calculations now hold one re-entrant lock: they run one at a time, and a progress callback may call the API again.
+  - **The fit ran at one thread,** where the command line's worker runs at four. It now runs at four, and a test compares its numbers with the worker's when the scalp-node table is installed. The test ran against the slice's store: equal.
+  - Smaller findings:
+    - a noise model in another key order gave a request of other bytes (now rebuilt in the canonical order);
+    - a `root` holding another checkout's code would have named that code in the result's provenance (now refused);
+    - a missing `base` surfaced as a bare `FileNotFoundError` (now `MissingDataPackage('base')`);
+    - an environment naming another code tree stopped the caller with `SystemExit`. `jobs/identity.py`, which no worker imports, now imports the closure module only where it reads it. The API reads `workers/closures.json` itself.
+  - *Tests the review asked for.* A progress report now checks the thread limit during each calculation, and a test runs two threads with a nested call.
+  - *Documented, not changed.* Python's import system may write the bytecode of the modules a first call imports, as for any import.
+
+Checks:
+- **The API's tests.** 31 tests; 30 pass and one is skipped without the scalp-node table. The skipped one passed against the slice's store.
+- **Related suites.** The structure, key matrix and design-export tests: 218 passed and 2 skipped. The web app's i18n check passed (46 of 46).
+- **Not run.** mkdocs is not installed here, so `mkdocs build --strict` did not run.
+- **The first gate failed in three of the API's tests.** The gate's own interpreter has numpy's pip wheel, built on Accelerate, in which threadpoolctl sees no thread pool, and its tree has no bank. Two tests asked for a pool at the worker's count; they now ask for none where a fresh process shows none. The test of uninstalled packages needs `base`, without which every call is refused for `base` first; it is now skipped without the bank, as the other tests that compute are. The page says that Accelerate is not limited. The API's tests pass under both interpreters, 30 passed and one skipped each.
+- **Gate.** The gate passed on the final code (410 s, 52,316 tests).
+
+**Result of slice 15: done on macOS arm64, 2026-12-13.** Three local commits: the plan, step 1, and step 2 with the review.
+
+`eeglayoutlab.api` is the public Python surface of 1.0. It computes in the caller's process with the command line's numbers, refuses what needs FEM or a missing package before computing, and leaves the process as it found it. Its use cases are design evaluation, layout search, the coordinate files, the EEG summary and the priors, and the comparisons.
+
+Found and left:
+- *The bank is read twice* when an installation without the scalp-node table evaluates new coordinates: once for the refusal and once by the evaluation (about 0.1 s).
+- *The tests compare the shared dispatch with itself.* They compare the API's coordinate files with the command line's, which now share `layout_files`. The command line's own tests, which pin its bytes and Node's, guard that code.
+- *Not checked:*
+  - the head and joint searches through the API (no head installed here; only their refusals are tested);
+  - `mkdocs build`, a conda build, Linux, CI for the local commits.
 
 
 ### Slice 16 — documentation, release notes, version 1.0.0

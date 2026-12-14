@@ -4,7 +4,7 @@ Where you place EEG sensors on the head dramatically changes which brain signals
 
 Whether you are a student exploring EEG for the first time or a hardware engineer designing a headband, follow the steps below to start experimenting right away.
 
-[Installation Manual](installation.md) · [Command-Line Reference](command-line.md) · [Model & Metrics](model-and-metrics.md)
+[Installation Manual](installation.md) · [Command-Line Reference](command-line.md) · [Python API](python-api.md) · [Model & Metrics](model-and-metrics.md)
 
 **Want a quick hands-on tour?** Jump straight to the [8-channel around-ear walkthrough](#8-channel-around-ear-walkthrough) to finish a full "design → compare → save" loop in 10 minutes.
 
@@ -428,6 +428,17 @@ eeglayoutlab evaluate --design /tmp/k8/design.json --radius 6 --seed 42 --robust
 ```
 
 `standard/2` removes 1 and 2 of the 8 electrodes at random (8 and 16 of the reference's 64) and lists every single removal in `/tmp/k8/request.result.json`.
+
+### From Python (`eeglayoutlab.api`)
+
+The same calculations run from a Python script or notebook: `eeglayoutlab.api` has the evaluation, the search, the coordinate imports and exports, the EEG summary, the data and fMRI priors, the Pareto report and the channel subsets as functions. A call computes in your own process and returns the dictionary the command line would write as its result; it records nothing and looks up no stored result. A request that would need FEM (new coordinates without `scalp-node-table`) is refused with a pointer to `eeglayoutlab evaluate`, and a study is a loop over `api.evaluate_design` that you write; signal simulation, the electrode editor and personal heads stay in the app and the command line. See the [Python API](python-api.md).
+
+```python
+from eeglayoutlab import api
+
+design = api.read_coordinates('examples/01-standard64/standard64-labels.tsv', name='standard64')
+print(api.evaluate_design(design, robustness=True)['nominal']['field_relative'])
+```
 
 ## 12. Frequently asked questions (FAQ)
 

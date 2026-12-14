@@ -78,7 +78,7 @@ Every evaluation, search, and robustness study also runs headlessly from the ter
 .venv/bin/eeglayoutlab --help
 ```
 
-See the [command-line reference](docs/command-line.md) and [`examples/`](examples/README.md) for scripted workflows.
+See the [command-line reference](docs/command-line.md) and [`examples/`](examples/README.md) for scripted workflows. To call the same calculations from Python, in your own process, see the [Python API](docs/python-api.md).
 
 ## Model data & SoftwareX reproduction
 
@@ -95,6 +95,7 @@ To reproduce the full SoftwareX paper (13 packages / 15.1 GB, 4 examples, 11 cro
 | Installation manual | [English](docs/installation.md) · [简体中文](docs/installation.zh-CN.md) · [Source setup](docs/source-installation.md) |
 | Model, metrics & literature | [Model and metrics](docs/model-and-metrics.md) · [Method details](docs/method-details.md) · [References](docs/references.md) |
 | Command-line interface | [docs/command-line.md](docs/command-line.md) · [Examples](examples/README.md) |
+| Python API | [docs/python-api.md](docs/python-api.md) |
 | Coordinate & BIDS formats | [docs/coordinate-file-interface.md](docs/coordinate-file-interface.md) |
 | SoftwareX reproduction | [docs/reproduce-softwarex.md](docs/reproduce-softwarex.md) · [Data packages](docs/data-packages.md) |
 | Architecture & contributing | [Architecture](docs/architecture.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) |

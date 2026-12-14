@@ -75,7 +75,6 @@ from typing import Any, NamedTuple, Optional
 
 from ..compat.jsvalues import UNDEFINED, js_truthy
 from ..schemas import jsjson
-from ..workers import closure as worker_closure
 from . import launch, nodefs, nodepath
 from .fingerprint import runtime_identity
 from .runtime import NATIVE_RUNTIME_RELATIVE, TABLE_RUNTIME_RELATIVE, installed_environment
@@ -106,6 +105,9 @@ def closure_files(root: str, *workers: str) -> dict[str, str]:
     C has no valid manifest or it does not name a worker."""
     from ..adapters import resources
     from .integrity import CODE_PREFIX  # here: integrity imports this module
+    # Here, not at the top: importing the package ``workers`` stops a process whose environment names another code
+    # tree (the check of a worker), and a process that only reads the packages (``data_packages``) is no worker.
+    from ..workers import closure as worker_closure
 
     source = launch.code_tree(root)
     prefix = f'{launch.SOURCE}/' if resources.holds_code(nodepath.resolve(root)) else CODE_PREFIX

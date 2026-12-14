@@ -79,3 +79,5 @@ PYTHONPATH=src .runtime/simnibs-4.6.0/bin/python -m eeglayoutlab.workers.run_loc
 ```
 
 The workers are modules of `eeglayoutlab.workers`; run them from a checkout with its `src` on the import path, as the service does. Direct invocation bypasses HTTP normalization, result validation, and identity recording. Both radius workers (`run_local_radius_compute` and `run_head_radius_compute`) strip an optional top-level `time_limit_seconds` (`30–900`, default `135`) before validating the request. Use `eeglayoutlab` whenever results must match the web service.
+
+To compute in your own Python process instead, with no worker and no result files, use the [Python API](python-api.md) (`eeglayoutlab.api`): it gives the results of these commands as dictionaries, and refuses what needs FEM.

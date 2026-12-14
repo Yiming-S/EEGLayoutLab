@@ -10,9 +10,15 @@
   search and the EEG summary are compared, number for number, with the worker the command line starts for the same
   request on the same interpreter (times masked); the coordinate imports and exports, the Pareto report and the
   channel subsets with the command line's own functions, and the fMRI priors with the use case's.
-- A request that needs FEM, or a package that is not installed, is refused before anything is computed.
+- A request that needs FEM, or a package that is not installed, is refused before anything is computed, as are a
+  root that holds another copy of the code and a process that names another code tree for its workers.
+- Each calculation computes with its worker's thread count (seen from its progress callback), and two at once, from
+  two threads, run one after the other and leave the process as it was.
 
-The comparisons on the real bank need the base package in the checkout (the skip says so).
+The comparisons on the real bank need the base package in the checkout (the skip says so). The data prior's fit
+needs the scalp-node table: in the checkout, or in the store of the data directory that
+``EEGLAYOUTLAB_API_TEST_DATA_DIR`` names (``<dir>/packages/scalp-node-table``), which that test then uses as its
+data directory (its caches are written there, as a worker's are).
 """
 from __future__ import annotations
 
@@ -35,6 +41,11 @@ BANK = ROOT / 'results/v2/current_multiregion_bank.json'
 REAL_BANK = pytest.mark.skipif(not BANK.is_file(), reason='real bank not restored; the base package is needed to '
                                                           'compare the evaluation and the search with the workers')
 NOMINAL_TABLE = ROOT / 'results/v2/current_scalp_node_table.json'
+# A data directory whose store has the scalp-node table, for the fit (the module's text).
+TABLE_DATA = os.environ.get('EEGLAYOUTLAB_API_TEST_DATA_DIR') or None
+TABLE = pytest.mark.skipif(
+    not (NOMINAL_TABLE.is_file() or TABLE_DATA and (Path(TABLE_DATA) / 'packages/scalp-node-table').is_dir()),
+    reason='the scalp-node table is not installed: set EEGLAYOUTLAB_API_TEST_DATA_DIR to a data directory that has it')
 PRIOR_SUMMARIES = ROOT / 'tests/regression/prior-summaries'
 LABELS_TSV = ROOT / 'examples/01-standard64/standard64-labels.tsv'
 # What a process starts without, so that a change shows: the thread variables, threadpoolctl's own, and the
@@ -97,13 +108,14 @@ def service():
 
 
 def call(function):
-    """One call: its value or error, the state before and after, the writes, and what of the service it loaded."""
+    """One call: its value or error (``SystemExit`` too), the state before and after, the writes, and what of the
+    service it loaded."""
     before, loaded = state(), set(service())
     del WRITES[:]
     RECORDING[0] = True
     try:
         value, error = function(), None
-    except Exception as exception:
+    except BaseException as exception:
         value = None
         error = {'type': type(exception).__name__, 'mro': [kind.__name__ for kind in type(exception).__mro__],
                  'message': str(exception), 'package': getattr(exception, 'package', None),
@@ -123,19 +135,20 @@ print(json.dumps(pools()))
 '''
 
 
-def environment(tmp: Path) -> dict[str, str]:
+def environment(tmp: Path, data: Path) -> dict[str, str]:
     env = {name: value for name, value in os.environ.items() if name not in CLEARED}
-    env.update(PYTHONPATH=str(SRC), EEGLAYOUTLAB_DATA_DIR=str(tmp / 'data'), PYTHONPYCACHEPREFIX=str(tmp / 'pycache'))
+    env.update(PYTHONPATH=str(SRC), EEGLAYOUTLAB_DATA_DIR=str(data), PYTHONPYCACHEPREFIX=str(tmp / 'pycache'))
     return env
 
 
-def fresh(code: str, tmp: Path, args: object = None) -> dict:
+def fresh(code: str, tmp: Path, args: object = None, *, data: Path | None = None, timeout: int = 900) -> dict:
     """``code`` after the harness in a new interpreter (this one), in an empty working directory, with a data
-    directory of its own; the last line of its output, read."""
+    directory of its own (``data`` names another); the last line of its output, read."""
     for name in ('data', 'cwd', 'pycache'):
         (tmp / name).mkdir(exist_ok=True)
     done = subprocess.run([sys.executable, '-c', HARNESS + code, json.dumps(args)], cwd=tmp / 'cwd',
-                          env=environment(tmp), capture_output=True, text=True, timeout=900)
+                          env=environment(tmp, data or tmp / 'data'), capture_output=True, text=True,
+                          timeout=timeout)
     assert done.returncode == 0, done.stderr[-4000:]
     return json.loads(done.stdout.strip().splitlines()[-1])
 
@@ -146,7 +159,7 @@ def control_pools(tmp_path_factory) -> list:
     return fresh(CONTROL, tmp_path_factory.mktemp('control'))
 
 
-def left_alone(record: dict, tmp: Path, control: list) -> None:
+def left_alone(record: dict, tmp: Path, control: list, data: Path | None = None) -> None:
     """The call left its process as it found it and wrote nothing but the data directory's caches."""
     before, after = record['before'], record['after']
     for key in ('env', 'flags', 'bytecode', 'path', 'cwd', 'logging', 'signals'):
@@ -156,7 +169,7 @@ def left_alone(record: dict, tmp: Path, control: list) -> None:
     elif after['pools'] is not None:  # the call loaded the libraries: their limits are a fresh process's
         assert after['pools'] == control
     assert record['service'] == []
-    allowed = [(tmp / 'data' / 'cache').resolve(), (tmp / 'pycache').resolve()]
+    allowed = [((data or tmp / 'data') / 'cache').resolve(), (tmp / 'pycache').resolve()]
     for event, path in record['writes']:
         assert isinstance(path, str) and any(Path(os.path.realpath(path)).is_relative_to(base) for base in allowed), \
             (event, path)
@@ -188,6 +201,20 @@ def refused(record: dict, kind: str, package: str) -> None:
     error = record['error']
     assert error is not None and kind in error['mro'], error
     assert error['package'] == package and package in error['message'], error
+
+
+def threads_seen(reports: list) -> set:
+    """The thread counts of every pool, as the progress reports (whose last member is ``pools()``) saw them."""
+    return {pool[2] for report in reports for pool in report[-1]}
+
+
+def held_at(reports: list, count: int, control: list) -> None:
+    """Every pool computed with ``count`` threads while the reports were made. A numpy whose BLAS threadpoolctl does
+    not see (Accelerate, as in numpy's pip wheels on macOS) shows no pool and is not limited: then no pool is seen,
+    as in a fresh process (``control``)."""
+    assert reports
+    seen = threads_seen(reports)
+    assert seen == ({count} if control else set()), seen
 
 
 # --- Importing --------------------------------------------------------------------------------------------------
@@ -241,6 +268,9 @@ DESIGN_CASES = [
     ({'head': 'ixi002', 'noise': 'iid', 'min-spacing': '4'}, {'head_id': 'ixi002', 'noise_model': 'iid',
                                                               'min_spacing_mm': 4}),
     ({'prior': True}, {'data_prior': 'document'}),
+    # A model mapping in another order is the preset's request, byte for byte.
+    ({'noise': 'spatial_20'}, {'noise_model': {'length_mm': 20, 'rho': 0.5, 'kind': 'spatial'}}),
+    ({'noise': 'brain_background'}, {'noise_model': {'fraction': 0.5, 'kind': 'brain_background'}}),
 ]
 
 
@@ -259,12 +289,12 @@ def test_the_evaluation_request_is_the_command_line_s(options, keywords, tmp_pat
     raw = cli_run.request_from_options({'design': str(path), **{k: v for k, v in options.items() if k != 'prior'}})
     if options.get('prior'):
         raw = cli_run.with_data_prior(raw, api._data_prior(document))
-    expected = json.loads(jsjson.stringify(normalize_design_request(design_submission(raw)['request'])))
+    expected = jsjson.stringify(normalize_design_request(design_submission(raw)['request']))
     keywords = {**keywords, **({'data_prior': document} if keywords.get('data_prior') else {})}
-    assert api._design_request(str(path), **keywords) == expected
-    assert api._design_request(design, **keywords) == expected
+    assert jsjson.stringify(api._design_request(str(path), **keywords)) == expected
+    assert jsjson.stringify(api._design_request(design, **keywords)) == expected
     by_points = api._design_request(xyz_mm=SIXTEEN, region_indices=[0] * 8 + [1] * 8, name='x' * 120, **keywords)
-    assert by_points == expected
+    assert jsjson.stringify(by_points) == expected
 
 
 SEARCH_CASES = [
@@ -285,6 +315,9 @@ SEARCH_CASES = [
      {'region_count': 2, 'radius_mm': 30, 'mode': 'whole_surface', 'data_prior': 'document'}),
     ({'regions': '2', 'radius': '30', 'mode': 'whole_surface', 'design_head_ids': ['ixi013', 'ixi002']},
      {'region_count': 2, 'radius_mm': 30, 'mode': 'whole_surface', 'design_head_ids': ['ixi013', 'ixi002']}),
+    ({'regions': '2', 'radius': '30', 'mode': 'whole_surface', 'noise': 'spatial_40'},
+     {'region_count': 2, 'radius_mm': 30, 'mode': 'whole_surface',
+      'noise_model': {'rho': 0.5, 'length_mm': 40, 'kind': 'spatial'}}),
 ]
 
 
@@ -300,17 +333,29 @@ def test_the_search_request_is_the_command_line_s(options, keywords):
         raw = cli_run.with_data_prior(raw, api._data_prior(document))
     if 'design_head_ids' in options:
         raw = {**raw, 'design_head_ids': options['design_head_ids']}
-    expected = json.loads(jsjson.stringify(worker_input(submitted_request(raw), None)))
+    expected = jsjson.stringify(worker_input(submitted_request(raw), None))
     keywords = {**keywords, **({'data_prior': document} if keywords.get('data_prior') else {})}
-    assert api._search_request(**keywords) == expected
+    assert jsjson.stringify(api._search_request(**keywords)) == expected
 
 
 def test_the_presets_are_the_command_line_s():
     from eeglayoutlab.cli import run as cli_run
+    from eeglayoutlab.core.metrics import noise_models
     from eeglayoutlab.schemas.radius_search import MASK_CODES
+    from eeglayoutlab.workers import closure
 
     assert api._NOISE_PRESETS == cli_run._NOISE_PRESETS and api._MASK_CODES == MASK_CODES
     assert api._data_prior(prior_document()) == api._data_prior(prior_document()['request'])
+    # The canonical order of a noise model is the one ``noise_models.normalize`` builds.
+    for preset in api._NOISE_PRESETS.values():
+        if preset is not None:
+            assert list(noise_models.normalize(preset)) == [name for name in api._NOISE_MEMBERS if name in preset]
+    # The closures are read as ``workers.closure`` reads them.
+    assert api._CLOSURES == (closure.SOURCE / closure.WORKERS.replace('.', '/') / closure.MANIFEST).resolve()
+    assert api._CLOSURES_SCHEMA == closure.SCHEMA
+    for worker in ('design_evaluation', 'run_local_radius_compute', 'run_head_radius_compute',
+                   'run_shared_radius_compute', 'eeg_data'):
+        assert tuple(api._closure(worker)) == closure.modules(worker)
 
 
 # --- The evaluation and the search ------------------------------------------------------------------------------
@@ -334,9 +379,10 @@ def bank_design(tmp_path_factory) -> Path:
 EVALUATE = r'''
 import eeglayoutlab.api as api
 progress = []
-# Each report also notes threadpoolctl's variable, which the process started without (``CLEARED``).
+# Each report also notes threadpoolctl's variable, which the process started without (``CLEARED``), and the thread
+# pools as they are while the calculation runs.
 record = call(lambda: api.evaluate_design(
-    ARGS['design'], progress=lambda f, m: progress.append([f, m, os.environ.get('KMP_DUPLICATE_LIB_OK')]),
+    ARGS['design'], progress=lambda f, m: progress.append([f, m, os.environ.get('KMP_DUPLICATE_LIB_OK'), pools()]),
     **ARGS['keywords']))
 # The command line's request and worker, on this interpreter.
 from eeglayoutlab.cli import run as cli_run
@@ -366,11 +412,13 @@ def test_evaluate_design_gives_the_worker_s_numbers(options, keywords, bank_desi
     result = record['value']
     assert result['schema'] == 'design-evaluation/2' and result['forward_mode'] == 'cached_fem'
     same_numbers(result, out['worker'])
-    assert out['progress'] and all(0 <= fraction <= 1 and message for fraction, message, _ in out['progress'])
+    assert out['progress'] and all(0 <= fraction <= 1 and message for fraction, message, _, _ in out['progress'])
     # While it computes, the environment has threadpoolctl's variable, as a worker has it (two OpenMP runtimes can
     # then start); ``left_alone`` holds that it is gone after.
-    assert {variable for _, _, variable in out['progress']} == {'True'}
+    assert {variable for _, _, variable, _ in out['progress']} == {'True'}
     assert 'KMP_DUPLICATE_LIB_OK' not in record['after']['env']
+    # Every pool computes with the evaluation worker's one thread; after, with a fresh process's (``left_alone``).
+    held_at(out['progress'], 1, control_pools)
     only_caches(tmp_path)
 
 
@@ -378,7 +426,7 @@ SEARCH = r'''
 import eeglayoutlab.api as api
 from eeglayoutlab.schemas import jsjson
 progress = []
-record = call(lambda: api.search_layout(progress=lambda f, m: progress.append([f, m]), **ARGS['keywords']))
+record = call(lambda: api.search_layout(progress=lambda f, m: progress.append([f, m, pools()]), **ARGS['keywords']))
 from eeglayoutlab.cli import run as cli_run, science
 from eeglayoutlab.jobs import radius as radius_jobs
 from eeglayoutlab.jobs.radius import submitted_request, worker_input
@@ -414,7 +462,11 @@ def test_search_layout_gives_the_worker_s_numbers(tmp_path, control_pools):
     assert result['status'] == 'completed' and result['request']['mask_codes'] == ['PL', 'PR']
     assert result['total_elapsed_seconds'] > 0
     same_numbers(result, out['worker'])
-    assert out['progress'][-1] == [1.0, '本地计算完成']
+    # The last report is the interface's own, once the calculation has returned; while it ran every pool computed
+    # with the search workers' two threads.
+    *computing, last = out['progress']
+    assert last[:2] == [1.0, '本地计算完成'] and threads_seen([last]) == {pool[2] for pool in control_pools}
+    held_at(computing, 2, control_pools)
     coordinates = out['coordinates']
     assert coordinates['error'] is None, coordinates['error']
     left_alone(coordinates, tmp_path, control_pools)
@@ -448,6 +500,7 @@ def test_new_coordinates_without_the_table_are_refused_before_anything_is_comput
     assert data_files(tmp_path) == []
 
 
+@REAL_BANK  # without base, every call is refused for base first (``test_roots_without_the_bank_...``)
 def test_packages_that_are_not_installed_are_refused_before_anything_is_computed(tmp_path, control_pools):
     for package in ('results/v2/heads/ixi002', 'results/v2/heads/ixi013', 'results/v2/scalp_node_table_scenarios'):
         if (ROOT / package).exists():
@@ -483,6 +536,122 @@ def test_a_request_the_use_case_refuses_is_its_message(tmp_path, control_pools):
     for record in out['records']:
         assert record['error']['type'] == 'ValueError'
         left_alone(record, tmp_path, control_pools)
+    assert data_files(tmp_path) == []
+
+
+ROOTS = r'''
+import eeglayoutlab.api as api
+progress = []
+# The process names another code tree for its workers, as the service does for the processes it starts: importing
+# ``eeglayoutlab.workers`` here would stop the process (``SystemExit``).
+os.environ['EEGLAYOUTLAB_CODE_TREE'] = ARGS['tree']
+records = [call(lambda function=function, keywords=keywords: getattr(api, function)(
+    **({'progress': lambda f, m: progress.append([f, m])} if function != 'read_coordinates' else {}), **keywords))
+    for function, keywords in ARGS['calls']]
+finish(records=records, progress=progress)
+'''
+
+
+def test_roots_without_the_bank_or_with_their_own_code_are_refused(tmp_path, control_pools):
+    """A root without the forward bank (package ``base``) is refused before anything is loaded, and a root that
+    holds another copy of the code before anything is read; neither, nor a process whose environment names another
+    code tree for the workers (``EEGLAYOUTLAB_CODE_TREE``), stops the process."""
+    empty, other = tmp_path / 'no-bank', tmp_path / 'other-checkout'
+    empty.mkdir()
+    (other / 'src/eeglayoutlab').mkdir(parents=True)
+    (other / 'src/eeglayoutlab/__init__.py').write_text('', encoding='utf-8')
+    points = {'xyz_mm': SIXTEEN, 'region_indices': [0] * 8 + [1] * 8}
+    search = {'region_count': 2, 'radius_mm': 30, 'mode': 'whole_surface', 'electrode_count': 8}
+    calls = [
+        # The first call imports the evaluation's closure; the use case then refuses the request.
+        ('evaluate_design', {**points, 'radius_mm': 5}),
+        ('evaluate_design', {**points, 'root': str(empty)}),
+        ('search_layout', {**search, 'root': str(empty)}),
+        ('fit_data_prior', {'summaries': str(PRIOR_SUMMARIES), 'root': str(empty)}),
+        ('evaluate_design', {**points, 'root': str(other)}),
+        ('search_layout', {**search, 'root': str(other)}),
+        ('read_coordinates', {'files': str(LABELS_TSV), 'root': str(other)}),
+    ]
+    out = fresh(ROOTS, tmp_path, {'tree': str(other / 'src'), 'calls': calls})
+    first, base, code = out['records'][0], out['records'][1:4], out['records'][4:]
+    assert first['error']['type'] == 'ValueError'
+    assert first['error']['message'] == 'Unsupported evaluation action, displacement or seed'
+    for record in base:
+        refused(record, 'MissingDataPackage', 'base')
+        assert 'eeglayoutlab data install base' in record['error']['message']
+    for record in code:
+        assert record['error']['type'] == 'ValueError' and 'another copy of eeglayoutlab' in record['error']['message']
+        assert str(other / 'src') in record['error']['message']
+    for record in out['records']:
+        assert 'SystemExit' not in record['error']['mro']
+        left_alone(record, tmp_path, control_pools)
+    assert out['progress'] == [] and data_files(tmp_path) == []
+
+
+CONCURRENT = r'''
+import threading, time
+import eeglayoutlab.api as api
+reports, nested, inside = {'a': [], 'b': []}, [], threading.Event()
+
+
+def first(fraction, message):
+    if not inside.is_set():
+        # A call from a progress callback, in the callback's thread: the lock is re-entrant.
+        try:
+            api.summarize_recording(ARGS['missing'])
+        except Exception as error:
+            nested.append(type(error).__name__)
+        inside.set()
+        time.sleep(.5)  # the other thread's call starts meanwhile
+    reports['a'].append([time.perf_counter(), pools()])
+
+
+def second(fraction, message):
+    reports['b'].append([time.perf_counter(), pools()])
+    if len(reports['b']) == 1:
+        time.sleep(.5)  # so that, were the calls not serialized, the other one would end first
+
+
+def other():
+    if inside.wait(60):
+        try:
+            api.summarize_recording(ARGS['edf'], band_hz=(2, 30), epoch_s=1.5, label='b', progress=second)
+        except Exception as error:
+            reports['b'].append(repr(error))
+
+
+def both():
+    thread = threading.Thread(target=other, daemon=True)
+    thread.start()
+    try:
+        api.summarize_recording(ARGS['edf'], band_hz=(2, 30), epoch_s=1.5, label='a', progress=first)
+    finally:
+        inside.set()  # so that the other call does not wait for a report that never comes
+        thread.join(120)
+
+
+record = call(both)
+finish(record=record, reports=reports, nested=nested)
+'''
+
+
+def test_calculations_from_two_threads_run_one_after_the_other(tmp_path, control_pools):
+    """Two summaries from two threads, the second started while the first computes, and a call from the first's
+    progress callback: each computes with its one thread from start to end, the second only once the first has
+    returned, and the process is left as it was."""
+    from tests.test_eeg_recording import LABELS, signals, write_edf
+
+    edf = tmp_path / 'recording.edf'
+    write_edf(edf, LABELS, signals(seconds=40, seed=3))
+    out = fresh(CONCURRENT, tmp_path, {'edf': str(edf), 'missing': str(tmp_path / 'missing.edf')}, timeout=300)
+    record = out['record']
+    assert record['error'] is None, record['error']
+    left_alone(record, tmp_path, control_pools)
+    assert len(out['nested']) == 1
+    first, second = out['reports']['a'], out['reports']['b']
+    held_at(first, 1, control_pools)
+    held_at(second, 1, control_pools)
+    assert max(time for time, _ in first) < min(time for time, _ in second)
     assert data_files(tmp_path) == []
 
 
@@ -559,7 +728,7 @@ SUMMARY = r'''
 import eeglayoutlab.api as api
 progress = []
 record = call(lambda: api.summarize_recording(ARGS['edf'], band_hz=(2, 30), epoch_s=1.5, label='api',
-                                              progress=lambda f, m: progress.append([f, m])))
+                                              progress=lambda f, m: progress.append([f, m, pools()])))
 from eeglayoutlab.cli import run as cli_run
 from eeglayoutlab.jobs.runtime import repository_root
 env = cli_run.CliEnvironment(root=repository_root(), python=sys.executable, inputs=None)
@@ -581,8 +750,40 @@ def test_summarize_recording_gives_the_worker_s_numbers(tmp_path, control_pools)
     left_alone(record, tmp_path, control_pools)
     assert record['value']['schema'] == 'eeg-covariance-summary/1' and record['value']['label'] == 'api'
     same_numbers(record['value'], out['worker'])
-    assert out['progress'] and all(message == '读取、滤波并分段' for _, message in out['progress'])
+    assert out['progress'] and all(message == '读取、滤波并分段' for _, message, _ in out['progress'])
+    held_at(out['progress'], 1, control_pools)  # the summary worker's one thread
     only_caches(tmp_path)
+
+
+FIT = r'''
+import eeglayoutlab.api as api
+progress = []
+record = call(lambda: api.fit_data_prior(ARGS['summaries'], progress=lambda f, m: progress.append([f, m, pools()])))
+# The command line's worker for the same summaries, started as ``eeglayoutlab prior`` starts it (four threads).
+from eeglayoutlab.cli import run as cli_run
+from eeglayoutlab.cli.science import summary_files
+from eeglayoutlab.jobs.runtime import repository_root
+env = cli_run.CliEnvironment(root=repository_root(), python=sys.executable, inputs=None)
+worker = cli_run.run_worker_sync(env, cli_run.EEG_DATA_WORKER_SCRIPT,
+                                 {'action': 'prior', 'files': summary_files([ARGS['summaries']])}, threads=4,
+                                 timeout_ms=3600000, label='prior')
+finish(record=record, worker=worker, progress=progress)
+'''
+
+
+@REAL_BANK
+@TABLE
+def test_fit_data_prior_gives_the_worker_s_numbers(tmp_path, control_pools):
+    data = Path(TABLE_DATA) if TABLE_DATA else None
+    out = fresh(FIT, tmp_path, {'summaries': str(PRIOR_SUMMARIES)}, data=data, timeout=3600)
+    record = out['record']
+    assert record['error'] is None, record['error']
+    left_alone(record, tmp_path, control_pools, data)
+    assert record['value']['schema'] == 'eeg-data-prior/1'
+    same_numbers(record['value'], out['worker'])
+    held_at(out['progress'], 4, control_pools)  # as ``eeglayoutlab prior`` starts its worker
+    if data is None:
+        only_caches(tmp_path)
 
 
 FMRI = r'''
