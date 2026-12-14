@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 15 done on macOS arm64 (2026-12-13; slices 0 to 6 and the first part of 7 are public as 002f5c9, the rest of slice 7 and slices 8 to 15 are local commits), slice 16 next
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 15 done on macOS arm64 (2026-12-13; public up to the plan of slice 15, 72a9aeb; slice 15 is local), slice 16 next
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -1228,6 +1228,37 @@ Found and left:
 ### Slice 16 — documentation, release notes, version 1.0.0
 
 - The request suite of slice 0 on the final tree; the release notes of 0003 section 7; the data packages (decision F8); the recipe; the version. The result is a release candidate. The release itself is the maintainer's, and so is whether 1.0.0 waits for the plugin API (decision F10).
+
+**How slice 16 is done** (written before the work, 2026-12-13, from a survey of where the version, the name, the data packages' manifests, the recipe and the release notes live; four questions were put to the maintainer first).
+
+Decisions (the maintainer's answers of 2026-12-13):
+
+1. **The release is 0.4.0, not 1.0.0 (decision F10).** 1.0 waits for the plugin API, as 0001 says ("0.x until the Python service and plugin API are stable; 1.0 then"). What slices 3 to 15 call "of 1.0" ships in 0.4.0:
+   - the identities and formats of slice 14;
+   - the public Python API of slice 15, whose surface is provisional until 1.0.
+
+   0003 section 7's requirements of the identity change hold for 0.4.0. Under 0.x a minor version may break, as semantic versioning allows.
+2. **The distribution is `eeglayoutlab` from 0.4.0 (decision F7, brought forward).** The import package and the conda recipe already have that name. Neither name was ever published on PyPI.
+3. **The data packages get their new manifests now (decision F8).**
+   - *Manifests.* The 15 packages keep their contents, content digests, archives and label `1.0.0`. Their manifests say `accepts_code` `>=0.2.0,<2.0.0`.
+   - *Index.* The repository's index (`data/packages.json` and its copy among the resources) names the new manifests by digest.
+   - *Where.* The manifests and the index go into `WORK/Research/EEGLayoutLab/reproduction/release-0.4.0/packages/`, beside the script that makes them. The archives are not copied: they are the 0.3.0 mirror's bytes.
+   - *Defaults.* The `accepts_code` that `data build` writes, and the one `prepare_release.py` checks, move to the same range.
+4. **Wording.** The documents a user reads say 0.4.0 where they said 1.0 for the identity change, and "0.3 and earlier" where they said 0.x. This plan and 0003 keep their text, with a note that the change shipped as 0.4.0.
+
+What changes:
+- *The version* `0.4.0`. It goes in the seven fields `prepare_release.py` checks, in the recipe's run test, in `release.yml` (its dry-run tag and the documentation's version), and in `SECURITY.md`, the README and the release checklist.
+- *The name* `eeglayoutlab`. It goes in `pyproject.toml` and `data/store.py` together, in the tests' installed forms, and in the docstring of `eeglayoutlab/__init__.py`. That module is in every closure, so every key's code changes once more before the release.
+- *The release notes.* A `## 0.4.0 — 2026-12` section with 0003 section 7's summary and what a user of 0.3 sees: results recomputed once, workspaces opened unchanged, records of 0.3 read and never rewritten. It also covers the rename and the new manifests.
+- *The request suite.* Slice 0's suite runs once more, on the final tree, in the three forms of slices 13 and 14.
+
+The result is a release candidate. The tag, the GitHub release, the archives' publication and the push are the maintainer's.
+
+Order:
+1. The data packages' manifests and index.
+2. The version, the name and the wording; the release notes; the recipe.
+3. The gate, the request suite, one review, the result.
+
 
 ## Decisions
 
