@@ -1,0 +1,541 @@
+# 0006 — The plugin API, in slices
+
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 13 to do
+- **Date:** 2026-12-14
+- **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
+
+## Context
+
+0006 settles what the plugin API is. This plan says in which order it is built and how each step is checked. It holds fourteen slices. Each leaves `main` passing and usable, and together they land in one release, 0.5.0, whose key change is announced.
+
+0006's eight phasing steps are reordered for two reasons. First, no slice may produce a record that a reader refuses or mislabels, so the readers of `/3` come first (slice 6), on synthetic records, before anything computes one. Second, the selection machinery is built once, with noise (slice 7), and reused by metrics (slice 8). Formats (10) come after the web app's form (9), whose option component the import page uses. Examples and the kit (11), CI (12), and the release candidate (13) close the plan.
+
+The tree: HEAD is `cc8e0ba` (0006 accepted), and its `src` equals that of `907fb55`, the release candidate 0.4.0 (`git diff --quiet 907fb55 cc8e0ba -- src`). `origin/main` is `72a9aeb`, and 0.4.0 is not tagged.
+
+## What exists (facts behind the slices)
+
+- **No plugin code.**
+  - There is no `eeglayoutlab/plugins`, no `docs/plugins.md` and no `examples/plugins`.
+  - `pyproject.toml` declares no entry-point group (`[project.scripts]` only, :29–31). Its dependencies are four pinned packages (:12–17), and `dev` is `httpx`, `pytest` and `pyyaml` (:27).
+  - `packaging` is not declared, though `matplotlib` (`packaging>=20.0`) and `nibabel` require it. The managed runtime has `packaging` 26.3, `setuptools` 84.0.0, `pip` 26.0.1 and `wheel` 0.48.0.
+- **Workers and closures.** `workers/closures.json` (`eeglayoutlab-worker-closures/2`) records 14 workers (`tests/test_worker_closure.py:51–54`). A module's closure count is the number of worker codes its bytes enter:
+
+  | Closures | Modules |
+  | --- | --- |
+  | 14 | `eeglayoutlab/__init__.py`, `adapters/__init__.py`, `workers/__init__.py` (the guard, :27–31) |
+  | 13 | `adapters/resources.py` |
+  | 11 | `adapters/code_identity.py` |
+  | 9 | `forward/reception_forward_provider.py` |
+  | 7 | `adapters/formats/__init__.py` |
+  | 6 | `core/metrics/noise_models.py`, `core/metrics/prototype_localization.py`, `core/types.py` |
+  | 5 | `workflows/design_evaluation.py`: design evaluation, editor, personal head, head and shared radius computes |
+  | 0 | `schemas`, `jobs`, `server`, `cli`, `layout_files.py`, `core/decision` |
+
+- **Keys and schemas.**
+  - A key is `sha256(stringify({request, identity}))` (`jobs/identity.py:504–506`). The evaluation's identity is `design-evaluation-cache/2` (`:329`, `design_context` `:641`), formed again before publication (`jobs/design.py:503–505`).
+  - Nested identities carry the evaluation's code into other kinds:
+    - v2's identity holds `forward`, the evaluation's identity of `{}` (`jobs/reception.py:408–410`);
+    - the native field's `code_sha256` is the design worker's closure (`forward/reception_forward_provider.py:271–276`).
+  - `design-evaluation/2` is written at `workflows/design_evaluation.py:56`. It is read at `jobs/design_result.py:50` (refusal :396–397, noise kinds :117, relative against absolute :417) and at `forward/reception_forward_provider.py:52`.
+  - The runtime identity leaves out the application's own record (`jobs/identity.py:348–351`), and no closure module holds the version.
+- **Where a noise model is accepted.**
+  - The `NoiseModel` union (`schemas/options.py:58`) serves design evaluations (`schemas/design_evaluation.py:126`) and robustness studies (`schemas/robustness_study.py:137`).
+  - Searches normalize their own (`schemas/radius_search.py:145`); sweeps take `SpatialNoise` only (`schemas/radius_sweep.py:254`).
+  - The editor refuses a parent with any noise model (`jobs/editor.py:212`), and the library labels models by kind (`jobs/library.py:323`).
+  - In the web app, twenty-three files outside `scripts/` read `noise_model`. `scientific-options.mjs:28` throws on an unknown kind, `:93` maps it to `brain_background`, and `use-decision-controller.ts:346` restores it as `iid`.
+- **The request suite.**
+  - `tests/regression/phase4_baseline.py` checks 118 cases, the four examples and the prior fit at tolerance 0, on macOS arm64. Its docstring gives about four minutes for `k64_baseline.py`'s cases, as long again for the rest, and under a minute for the examples.
+  - `tests/regression/whole_outputs.py` writes whole results as text. It offers `capture`, `text` (optionally `--without-identities`), `identities` (17 formed identities) and `compare-identities`, whose `--rule` names what a slice may change; `--ignore-code` drops `code`.
+  - Phase 4 ran the suite in three forms: the QA root, a code-only root with the 15-package store, and no root (`EEG_REGRESSION_PACKAGE`).
+  - Nothing in the tools starts from empty caches by itself.
+- **The key matrix.** `tests/service/test_key_matrix.py` crosses every kind with every row (`_cells`, :773–779):
+  - `KINDS`: design, editor, personal, radius, head, joint, v1, v2, native (:116);
+  - `EQUAL`: path, installed, unrelated, label, interpreter (:117);
+  - `CHANGE`: module, resource, data, version, build, threads, platform (:118).
+
+  An equal cell needs equal identities. A changing cell needs a nonempty identity difference inside `changed()` (:544–566: `code`, v2's `forward.code`, native's `code_sha256`). Its interpreters are read, never run, and `installed` uses `installed_support.fake_prefix`.
+- **Interpreters and launching.**
+  - `runtime_config` sets `native_python` to the managed interpreter if there is one (`jobs/runtime.py:228–243`).
+  - Design, editor and reception jobs run under `native_python`, searches under `python` (`server/routes/compute.py:265–270`).
+  - `.venv/bin/python` is a link to `.runtime/simnibs-4.6.0/bin/python`. The two resolve to one executable, but their site directories differ.
+  - `jobs/launch.py` starts workers through `LOADER` when installed (:59–65) and keeps an inherited `PYTHONPATH` (:117–118).
+  - The evaluation lane holds evaluations, edits and signal simulation (`jobs/slot.py:62–64`).
+- **Surfaces.**
+  - Command line: `cli/main.py` (`serve` :114, dispatch :471–485, `doctor` at `cli/quickstart.py:368`) and `cli/science.py` (`design`/`export` :166–180, `evaluate --noise` :187).
+  - API: `api.py` (`evaluate_design` :457, `read_coordinates` :609, `export_coordinates` :682, `rank_results` :871).
+  - Routes: ten modules, registered at `server/app.py:243–285`. Each is a JSON body; the service extra has no multipart parser.
+- **Tests without data.**
+  - Fast checks require that `results`, `data/external` and `.runtime` are absent (`checks.yml`), and run `not data_bundle and not native_runtime`.
+  - The design run path is tested with a stand-in worker, `FAKE_WORKER` (`tests/service/design_support.py:168`).
+  - `webapp/scripts/run-unit-tests.mjs` collects every `check-*.mjs` that imports `node:test` into `test:fast`.
+- **CI with data.**
+  - `data.yml` runs `data_bundle` tests and the examples on real data.
+  - `browser.yml` precomputes fixtures on a writable service (`build-browser-fixtures.mjs`), then runs Chrome against `serve --cache-only`.
+
+  Both need the Actions data cache, seeded by `data.yml` from a release tag, which may be a private prerelease (`data.yml:11–13`). Without it, scheduled runs skip and manual runs fail (`browser.yml:79–82`).
+- **The installed form in CI.** `package.yml`'s `verify-installed` deletes its checkout (:130), and `micromamba create` requests `eeglayoutlab` alone (:153–155). The example files under `examples/` are listed one by one as package data (`adapters/resources.py:37`), so new ones are not included.
+
+## Rules for every slice
+
+1. **Same numbers.** A slice that touches code a worker runs (a file in `closures.json`, a worker, or `jobs/launch.py`) repeats the request suite in the three forms on a scratch root, with these acceptance criteria:
+   - **Empty caches.** Each tree and form starts with empty result caches in its root and data directory.
+   - **Proof that it ran.** The run's own records show that every case computed, with no cache hit.
+   - **A complete inventory.** 118 cases, the four examples, the prior fit and the 17 formed identities, none missing.
+   - **Equal texts.** The texts without identities equal slice 0's by `cmp`.
+   - **Named identity changes.** The slice adds a `compare-identities --rule` to `whole_outputs.py` that names the kinds and paths allowed to differ: `code.<module>`, v2's `forward.code.<module>`, and native's `code_sha256`. Any other difference fails; `--ignore-code` is not used.
+   - **Expected set from the manifest.** The expected set is every kind whose closure, or nested identity, holds a changed file. The result records the measured set.
+
+   The rule holds on macOS arm64; Linux is G6.
+2. **Keys.** A request that selects no plugin keeps its key, except for the one transition of 0006 P15.
+   - Slice 4 first changes built-in keys, measured.
+   - No `/2` identity schema changes, and no release is made between slices (G1).
+   - The files in many closures stay byte for byte unless a slice names the kinds it changes: the three package `__init__` files, `resources.py`, `code_identity.py`, `noise_models.py`, `prototype_localization.py`, `core/types.py` and `adapters/formats/__init__.py`.
+3. **No scientific change to built-ins.** A slice that would need one stops and tells the maintainer.
+4. **`main` stays usable.** No slice produces a record that a reader refuses or mislabels: Python, the web app, or job restoration. Each slice that changes a schema or a route regenerates OpenAPI (`python -m eeglayoutlab.server.openapi contracts/generated/openapi.json`) and the TypeScript types (`npm run generate:api-types`), and runs `test_schema_service.py` and `check-api-types.mjs`.
+5. **One review, then a local commit.** The steps, in order:
+   1. the push gate (`--commit HEAD`);
+   2. one independent review (G7), whose findings are reproduced before they are fixed;
+   3. the gate again;
+   4. a local commit, authored by the maintainer's identity alone.
+
+   Nothing is pushed without the maintainer, and there is no branch or worktree (G5).
+6. **The author's installation is read only.**
+   - Checks run on a scratch root from `scripts/prepare_verification_workspace.py`, with its runtime copy.
+   - Plugins go only into scratch interpreters, never into the checkout's `.runtime` or `.venv`.
+   - The data directory is always temporary.
+7. **Pages.** For a web app change: typecheck, lint, `test:fast`, `test:i18n` and the build. New checks are `webapp/scripts/check-*.mjs` importing `node:test`, so `test:fast` runs them. Changed pages get a browser check (G4) in Chinese and English.
+8. **The plan is the record.** Each slice diffs against its own base commit and ends here with "Result: done on …", what was checked and what was left open. A large slice whose steps this plan does not fix writes them here first ("How slice N is done").
+
+## Slices
+
+| # | Slice | Usable afterwards | Size |
+| --- | --- | --- | --- |
+| 0 | Baseline before any worker changes | Later slices can prove built-in numbers and identities | small |
+| 1 | The public module `eeglayoutlab.plugins` | Authors can type-check against the protocols and values | medium |
+| 2 | Declarations and the canonical form | Declarations checked per group; options canonical in Python and TypeScript alike | medium |
+| 3 | The resolver and a plugin's identity entry | An installed distribution (wheel, editable, odd layouts) yields its entry or a refusal by line | large |
+| 4 | Built-in descriptors and the explicit dispatch | `kind: "plugin"` cannot reach built-in paths; first built-in key change, measured | medium |
+| 5 | Discovery, enablement, and identity formed by probes | Users install, enable and list plugins per environment; nothing computes with them | large |
+| 6 | Readers of `/3`, on synthetic records | Every reader opens, labels and restores `/3` records, with or without the plugin | large |
+| 7 | Noise plugins computed, with the shared selection machinery | `evaluate` with a noise plugin via the command line, API and service | large |
+| 8 | Metric plugins computed | `extension_metrics`, alone or with a noise plugin; not in Pareto ranking | large |
+| 9 | The web app's form | Plugins chosen in `EvaluationConditions`; options rendered from declarations | medium |
+| 10 | Coordinate format plugins | `design`/`export`, the API and the import page read and write plugin formats | large |
+| 11 | Examples and the conformance kit | Three example distributions; `plugins check` | medium |
+| 12 | CI end to end | The three groups exercised in the fast, data, installed and browser tiers | large |
+| 13 | Documentation, release notes, 0.5.0 | A release candidate with the key change announced | medium |
+
+## How a plugin's identity stays fresh
+
+Slices 5, 7, 8 and 10 build and test this.
+
+- **The probe forms it.** The probe of an entry forms the `extensions` entry with slice 3's resolver, and lists every file it hashed and every metadata file it read. The catalog keeps both.
+- **The service re-reads it at every lookup, and again in `_confirm`.** It hashes every listed file again from its bytes, as `adapters/code_identity.py:65–67` does for the project's code. There is no size or time shortcut, so a same-size edit with its time restored is seen. It re-reads the metadata. Any difference starts a fresh probe of that entry before the key is formed, since a changed module may import new ones. A stale catalog can only mislist.
+- **The worker checks it,** for noise, metric and format alike.
+  - It checks enablement again.
+  - It hashes the listed files before the load and after the last call; both must give the entry it was passed.
+  - It imports with `sys.pycache_prefix` set to a fresh empty directory, so bytecode older than the hashed source never runs.
+  - It records the module origins.
+
+  Any failure leaves no record.
+- **The Python API** hashes the files before its first import, under the same bytecode rule, then keeps that identity for the process and names it in every result (0006 section 3). An edit on disk after that is neither reloaded nor hashed. A plugin module already imported before the loader's first import is refused, since its bytes are unknown.
+
+## The slices
+
+### Slice 0 — baseline before any worker changes
+
+- **Builds.** Nothing in the repository but its result. On a scratch root of `cc8e0ba`, it runs the request suite and `whole_outputs.py capture` in the three forms, under rule 1's acceptance criteria. It writes the texts with and without identities, and `identities`. The captures stay beside the scratch root, outside the repository.
+- **Checked.**
+  - `phase4-baseline.json` bit for bit in each form.
+  - Identities equal across the forms.
+  - `cc8e0ba`'s `src` equals `907fb55`'s, so the 0.4.0 tag and this baseline name the same inputs (G1).
+
+### Slice 1 — the public module `eeglayoutlab.plugins`
+
+- **Builds.**
+  - `src/eeglayoutlab/plugins/__init__.py` (standard library and numpy only) holds:
+    - `API_VERSION = "0.1.0"`;
+    - one `typing.Protocol` per group;
+    - the frozen values `NoiseScene`, `EvaluatedLayout`, `HeadPoints` and the file value;
+    - `PluginOptionError` and a base error;
+    - an explicit `__all__`;
+    - a copy of the `accepts` range grammar (`data/manifest.py:88–100`).
+  - `plugins/testing.py` starts the kit. It imports host code only inside its functions, which 0006 section 2 allows.
+- **Settles** (0006, "Values"): float64, C-contiguous, read-only copies, shapes, coordinate frames, and source-weight normalization as the evaluation passes it.
+- **Tests.**
+  - `tests/plugins/test_public_module.py`: `__all__`, frozen values, read-only arrays, and the range grammar equal to `data.manifest.accepts` on shared cases.
+  - `tests/test_science_import.py` gains the module.
+  - `tests/cli/test_package_layers.py` makes `plugins` the lowest layer, with `plugins.testing` as its named exception.
+- **Holds.** No worker imports the module, so no key changes.
+
+### Slice 2 — declarations and the canonical form
+
+- **Builds.**
+  - `src/eeglayoutlab/adapters/extensions/` (private), with `options.py`. 0006 names one module; the package lets slices add files.
+  - **The declaration check:**
+    - the JSON Schema subset, at most 16 properties, `additionalProperties: false`;
+    - defaults and enum values that satisfy their property;
+    - labels in both languages, English required;
+    - names by 0006's pattern, at most 64 characters;
+    - the group's own members: noise `calibration`; metric `outputs` (label, unit, direction); format `suffixes` and `read`/`write`;
+    - `capabilities` that only narrow section 1's bounds.
+  - **The canonicalizer,** without pydantic:
+    - every declared option written out, defaults filled in, ASCII order;
+    - `schemas.jsjson` numbers; `-0` becomes `0`; the `x-decimals` rule of `schemas/options.py:97`;
+    - refused: strings given as numbers, unsafe integers and non-finite values;
+    - the result is an immutable typed mapping (`int`, `float`, `str`, `bool`).
+  - `webapp/lib/plugin-options.ts`: the same checks, with no UI. The corpus `contracts/fixtures/plugin-options.json` (G8).
+- **Settles:** the limits (declaration size, `x-decimals` range, enum length, label length in UTF-16 units) and the reason codes of declarations and options.
+- **Tests.**
+  - `tests/plugins/test_declarations.py`: per group, including capabilities that widen a bound.
+  - `tests/plugins/test_options.py`: the mapping is immutable.
+  - `tests/plugins/test_options_corpus.py` and `webapp/scripts/check-plugin-options.mjs`, both on the corpus.
+- **Holds.** No closure file changes. Built-in request forms are unchanged (`tests/test_schema_parity.py`).
+
+### Slice 3 — the resolver and a plugin's identity entry
+
+- **Builds.**
+  - **`adapters/extensions/resolver.py`,** as 0006 section 5 describes it:
+    - origins from `find_spec`;
+    - owners from file lists, or from `direct_url.json` for editable installs;
+    - the plugin's own modules and resources followed;
+    - other imports classified;
+    - refusals naming the line;
+    - `workers/closure.py`'s checks reused by import.
+  - **Dependencies:**
+    - `requires()` followed transitively;
+    - markers evaluated with `packaging` (G3), which this slice declares in `pyproject.toml` and the recipe;
+    - extras taken only where a requirement names them;
+    - the runtime's own distributions left out;
+    - each entered by 0003 section 3.
+  - **`adapters/extensions/identity.py`.** The entry `{distribution, version, entry_point, code, distributions}`, with `code_sha256` and `identity_sha256` computed as `adapters/code_identity.py:70–77` does, without changing that file.
+  - **The kit** gains the resolver's report and the audit hook.
+  - **The `dev` extra** gains a pinned `setuptools`, so editable installs build offline (G2).
+- **Settles** (0006, "Dependencies"): marker evaluation and extras.
+- **Tests.**
+  - `tests/plugins/test_resolver.py` on real installs in scratch virtual environments (`pip install --no-index --no-deps` of a wheel, and `pip install -e --no-build-isolation`). It covers a `.pth` editable, a finder editable, a shared namespace package, two owners, an `eeglayoutlab` import, `exec` and an aliased `import_module`, markers true and false, extras named and not, a build string, and an `.egg-info` without a file list. Layouts pip cannot make are written by the test.
+  - `tests/plugins/test_identity_entry.py`: bytes, order and digests; equal for a wheel and an editable install of the same bytes.
+  - `tests/plugins/test_audit_hook.py`.
+- **Holds.** No closure file changes.
+
+### Slice 4 — built-in descriptors and the explicit dispatch
+
+- **Builds.**
+  - `src/eeglayoutlab/jobs/extensions.py` begins with the descriptors of the built-in noise presets, scores and formats: labels, options, and where each may be used. They are in no closure.
+  - In `workflows/design_evaluation.py`, `kind: "plugin"` goes to one hook before `normalize` and `field_kernel` (:332–333), the description, and `localization_covariance` (:363). The hook refuses until slice 7.
+  - A metrics hook adds nothing when no metric is selected.
+  - `noise_models.py` stays byte for byte.
+- **Tests.**
+  - `tests/test_noise_dispatch.py`: built-in kinds make the same recorded calls into `noise_models` as before, and a plugin kind makes none.
+  - `tests/plugins/test_builtin_descriptors.py`: the descriptors equal the preset tables (`api.py:76`, `cli/run.py:60`, `scientific-options.mjs:7–14`).
+  - `tests/test_iid_pin.py` and `tests/test_noise_models.py` pass unchanged.
+- **Keys.** The first built-in change, under `--rule dispatch`.
+  - Expected from the manifest: `code` of design, editor, personal, head and joint; native's `code_sha256`; v2's `forward.code`.
+  - Expected unchanged: radius and v1.
+
+### Slice 5 — discovery, enablement, and identity formed by probes
+
+- **Builds.**
+  - **The probe worker.** `workers/extension_probe.py` is the 15th worker, started through `jobs/launch.py` with a time limit; `closures.json` is regenerated.
+    - One isolated process per enabled entry.
+    - Disabled entries are listed from metadata only and never imported.
+    - Entries sharing a group and name are refused, enabled or not.
+    - The only `EntryPoint.load()` is in `adapters/extensions/loader.py`.
+    - The probe forms the identity (previous section).
+  - **Enablement and catalog.** Enablement goes in the data directory, and the catalog in `jobs/extensions.py`. Both are keyed per environment (G10), with stamps of site directories, metadata and enablement.
+  - **Command line.**
+    - `cli/plugins.py`: `eeglayoutlab plugins [--refresh]`, `enable`, `disable`, and `check` (the kit so far).
+    - `serve --no-plugins`.
+    - `doctor` reports environments that disagree.
+    - `jobs/launch.py` drops an inherited `EEGLAYOUTLAB_EXTENSIONS`.
+  - **The route.** `server/routes/extensions.py`: `GET /api/extensions` (`eeglayoutlab-extensions/1`, no paths). OpenAPI and TypeScript types are regenerated.
+- **Settles** (0006, "Catalog"): invalidation triggers and `--refresh`. Also settled: the reason codes of discovery.
+- **Tests.**
+  - `tests/plugins/test_probe.py`:
+    - broken, hanging, and outside-tree `eeglayoutlab` imports are refused alone;
+    - one process per entry;
+    - disabled code never imported (a marker file the module would write);
+    - duplicates refused while disabled.
+  - `tests/plugins/test_enablement.py`: upgrade, move, reinstall elsewhere, an editable that stays enabled, and two virtual environments over one base interpreter (G10).
+  - `tests/plugins/test_catalog.py`.
+  - `tests/plugins/test_loading_boundary.py`.
+  - `tests/service/test_extensions_route.py`:
+    - no path in any byte;
+    - serving and computing environments distinct and real (a wheel in one, an editable in the other);
+    - `--no-plugins` hides everything;
+    - an inherited `EEGLAYOUTLAB_EXTENSIONS` never reaches a worker.
+  - `tests/cli/test_plugins_command.py`: exit 2 and reason codes.
+  - `tests/test_worker_closure.py`: 15 workers.
+- **Holds.** No existing closure changes; rule 1 (launch) shows no change in identities.
+
+### Slice 6 — readers of `/3`, on synthetic records
+
+- **Builds** readers for the `/3` format, defined here before anything computes it.
+  - **The format and fixtures.** `contracts/api-formats.md` defines `design-evaluation/3` and `design-evaluation-cache/3`: request, `provenance.extensions`, and `extension_metrics` (values, and labels, units and directions in provenance). `contracts/fixtures/plugin-records/` holds synthetic records: a noise plugin, two metrics, and both together.
+  - **Python readers.**
+    - `jobs/design_result.py` accepts `/3`, checks the stored entries' `code_sha256` and `identity_sha256` again, and keeps its relative-against-absolute check (:417).
+    - The library labels plugin noise as localization-only, from the record, and discloses a `changes_power` calibration. Details, comparisons and exports show metric outputs.
+    - A record whose plugin is absent or at another version is never a cache hit.
+    - Snapshots (`server/workspace_projects.py`), deliveries (`server/delivery.py`) and bundles (`jobs/bundle.py:525`) carry the records.
+    - `comparison_group` (`core/decision/eligibility.py:61`) and `webapp/lib/pareto.ts` add the plugin noise's `identity_sha256`.
+    - Signal simulation reads `/3` (G9, `reception_forward_provider.py:52`).
+  - **Web app readers.**
+    - `noiseModelId` and `noiseModelLabel`, and the other readers of `noise_model`, learn `kind: "plugin"` (`scientific-options.mjs:28, :93`).
+    - Metric outputs render.
+    - The showcase renders with no discovery.
+    - `use-decision-controller.ts:346` restores a plugin job as that plugin, or as unavailable, never as `iid`.
+  - **No producer yet.** The schemas still refuse plugin requests.
+- **Tests.**
+  - `tests/service/test_plugin_records.py`:
+    - on the fixtures with no plugin installed: listed, opened, compared, exported, cited, carried in a snapshot, a delivery and a bundle, never recomputed;
+    - a tampered `identity_sha256` is refused;
+    - the editor refuses such parents (`jobs/editor.py:212`).
+  - `webapp/scripts/check-extension-records.mjs`: labels, restoration, showcase, comparison groups.
+- **Checked.**
+  - Slice 0's scratch root (0.4.0's code) refuses each fixture by its schema, never as a broken `/2`.
+  - Rule 1 under `--rule readers`, since the provider changes.
+  - The browser check (G4).
+
+### Slice 7 — noise plugins computed, with the shared selection machinery
+
+- **Builds** group-agnostic machinery, so that metrics and formats reuse it.
+  - **Selection** in `jobs/extensions.py`:
+    - eligibility (P1: `evaluate` on Ernie; no head, scenario, robustness or prior);
+    - enabled, ready, and options checked against the current declaration;
+    - the identity re-read at lookup and in `_confirm`;
+    - `EEGLAYOUTLAB_EXTENSIONS`;
+    - public errors with reason codes, and private messages and tracebacks only in the job's diagnostics.
+  - **In the worker** (`adapters/extensions/loader.py`): the checks of the freshness section, and the mapping of failures to 0006 section 7.
+  - **Noise on that machinery.**
+    - `PluginNoise` joins `NoiseModel`, with a static OpenAPI type. Studies refuse it explicitly, since they share the union.
+    - `design-evaluation-cache/3` with `extensions`.
+    - The worker constructs the plugin once, calls the reference then the candidate on read-only copies, checks the covariance (finite, symmetric, positive definite after reference removal) and its calibration (`marginal` on every call, `contrast_power` at the reference), and writes `/3` exactly as slice 6 defined it.
+    - The command-line flags, and `evaluate_design(noise_model={"kind": "plugin", …})`, all through one canonicalizer.
+- **Settles:** the covariance tolerances in V² (measured on `spatial` and `brain_background` at standard64 and K = 8), `describe()` and message limits, and the noise flags and API arguments.
+- **Tests.**
+  - `tests/plugins/test_selection.py`, parametrized by group (noise here, metric in slice 8):
+    - refusals before queuing, for missing, disabled, refused, duplicated or out-of-bounds plugins;
+    - enablement revoked after submission;
+    - CLI exit 2 and API `ValueError`;
+    - the corpus through HTTP, CLI and API gives identical bytes.
+  - `tests/test_plugin_noise.py`:
+    - field and sensitivity bit for bit those of iid (H1, P2);
+    - each section 7 failure leaves no record;
+    - `PluginOptionError` gives invalid options;
+    - a plugin that draws from `random` and `numpy.random` leaves host results unchanged;
+    - calibration checked separately for reference and candidate;
+    - a path in `describe()` is refused.
+  - `tests/service/test_extension_freshness.py`, against a warm service: between catalog read and lookup, lookup and load, load and publication, it makes a same-size edit with the time restored, plants a stale `.pyc`, adds an imported module, retargets the entry point, and changes a dependency. Each gives a new key or no record, never a hit under the old identity. The API keeps its loaded identity after an edit.
+  - `tests/service/test_plugin_key_matrix.py`, a file apart, since `test_key_matrix.py` crosses every kind with every row. Kind `noise`, with these rows:
+    - **Equal (key and identity):** path; wheel vs editable of the same bytes; the default omitted vs written.
+    - **Request only (key differs, identity equal, request differs at exactly `noise_model.options.<name>`):** an option value.
+    - **Identity (allowed path under `extensions["noise_models:<id>"]` only):** module and resource (`code.<…>`), `version`, `entry_point`, and a dependency's version, build or editable byte (`distributions.<dep>`).
+    - **Host rows** as the design kind's.
+    - **Negative controls** on every built-in kind of `test_key_matrix.py` and on `noise` selecting plugin A: an unselected plugin B absent, installed-disabled, enabled, disabled again, upgraded or removed, and B's dependency changed, each leaves key and identity equal.
+    - **Selected and gone:** a selected plugin absent or disabled is refused even with a warm cached record.
+  - `tests/test_api.py` and `tests/cli/test_evaluate_plugin.py`.
+- **Checked.**
+  - Produced records pass slice 6's reader tests, member for member against the fixtures.
+  - Rule 1 under `--rule noise`.
+  - The fixture plugin installed in the scratch runtime gives one key and equal numbers in all three forms.
+
+### Slice 8 — metric plugins computed
+
+- **Builds.**
+  - `extension_metrics` on slice 7's machinery: sorted by id, no duplicates, absent when empty.
+  - `EvaluatedLayout` and `compute()` once, with exactly the declared outputs, each finite or `None`.
+  - The result is `/3` as slice 6 defined it.
+  - Flags, and `evaluate_design(extension_metrics=[…])`.
+  - Pareto is unchanged: `PARETO_OBJECTIVES` (`eligibility.py:30–41`) and `api.rank_results` (P13).
+- **Settles:** the metric's seed derivation and the metric flags.
+- **Tests.**
+  - `tests/plugins/test_selection.py` runs for group `metric`.
+  - `tests/test_plugin_metrics.py`:
+    - nominal scores unchanged;
+    - several metrics, reordered selections and duplicates;
+    - noise and metrics mixed;
+    - a NaN fails the job;
+    - the seed independent of call order and of other metrics.
+  - `tests/service/test_plugin_key_matrix.py` gains kinds `metric` and `both`. The request path for options is `extension_metrics[i].options.<name>`. The identity paths are both groups' entries, plus negative controls while another plugin is selected.
+- **Checked.** Slice 6's reader tests on produced records, and rule 1 under `--rule metrics`.
+
+### Slice 9 — the web app's form
+
+- **Builds.**
+  - `EvaluationConditions` (`features/conditions/evaluation-conditions.tsx`, `lib/evaluation-conditions.ts:51`) appends ready plugins from `/api/extensions`, where they may be used.
+  - `components/extension-options.tsx` runs on slice 2's checks: a number field with range, step and unit; a select; a checkbox; plain-text labels with an English fallback.
+  - Metric choice.
+  - The noise choice states "localization only".
+  - i18n entries.
+- **Tests.** `webapp/scripts/check-plugin-conditions.mjs` and `check-i18n.mjs`.
+- **Holds.** Built-in presets as before; no TypeScript per plugin; no worker code.
+- **Checked.** Rule 7, including the browser check (G4).
+
+### Slice 10 — coordinate format plugins
+
+- **Builds.**
+  - **The format worker.** `workers/coordinate_format.py` is the 16th worker. It runs under slice 7's machinery: enablement, freshness, origins and failures.
+  - **Transport, as bytes.**
+    - The routes take each file as `{name, bytes_base64}` in JSON, within a byte limit. The service has no multipart parser.
+    - The command line and the API read bytes from disk.
+    - The host hashes the exact bytes, then decodes strict UTF-8, removes a BOM, keeps line endings, and passes `{name, text}`.
+  - **Checks.** The host passes `HeadPoints` to the existing units, registration and projection (`layout_files.py`). Writer names (plain unique UTF-8 basenames, within count and byte limits) are checked before anything is written by the command line, returned by the API, or offered for download.
+  - **Command line and API.** `design --reader`, `export --writer`, options and overwrite rules (`cli/science.py:166–180`). `read_coordinates` and `export_coordinates` take a plugin by id, in the caller's process.
+  - **Routes.** `server/routes/coordinates.py`: `POST /api/coordinates/read` and `/export`, with the session cookie and same-origin, through the evaluation lane's slot, under a short time limit.
+  - **Provenance.** The design's `source_metadata` holds the entry, the options, and each file's SHA-256, through design files, submissions, cache hits and bundles.
+  - **Pages.** The import page (`features/decision/coordinate-import-fields.tsx`) and the exports (`coordinate-file-exports.tsx`) offer plugin formats by explicit choice.
+- **Settles** (0006, "Formats"): time, name and byte limits, overwrite rules, downloads, and the reader and writer flags and API arguments.
+- **Tests.**
+  - `tests/plugins/test_format_worker.py`: the freshness and origin checks.
+  - `tests/service/test_coordinate_routes.py`: cookie, origin, the shared slot, limits, names refused before any side effect.
+  - `tests/test_conversion_provenance.py`:
+    - CRLF, BOM and non-UTF-8 input;
+    - several files;
+    - equal canonical requests from a built-in and a plugin reader share one result (P12);
+    - repeated hits and bundles keep each submission's `source_metadata`.
+  - `tests/cli/test_coordinate_plugins.py`.
+  - `webapp/scripts/check-coordinate-plugins.mjs`.
+- **Holds.** Built-in readers and writers, `adapters/formats/__init__.py`, and `docs/python-api.md:187–188`.
+- **Checked.** Rule 1 under `--rule formats`, with no kind changed; 16 workers; the browser check (G4).
+
+### Slice 11 — examples and the conformance kit
+
+- **Builds.**
+  - **Examples.** `examples/plugins/` holds three pure-Python setuptools distributions, each with entry points, a README, fixtures, and expected results recorded bit for bit on macOS arm64:
+    - the distance-dependent noise model (`marginal`);
+    - the nearest-neighbour spacing metric (two outputs);
+    - a multi-file landmark format with a writer (a minimal `.bvef`).
+  - **The kit, complete.**
+    - declaration, range, defaults and canonical form;
+    - float64 bytes identical across two fresh processes;
+    - reversed call order and repeated scenes on one instance give identical bytes;
+    - section 2's checks on standard64 and random layouts;
+    - round trips, name rules, malformed input;
+    - the resolver's report and the audit hook.
+  - `plugins check <distribution>` runs it.
+- **Tests.** `tests/plugins/test_kit.py`: the kit fails each fixture that breaks one rule. `tests/plugins/test_examples.py`: each example passes the kit and its expected results, in a scratch environment.
+- **Holds.** The examples are not package data, and the conda package is unchanged.
+
+### Slice 12 — CI end to end
+
+- **Builds.**
+  - **`checks.yml`.** The plugin tests run in the existing Python job, on written fixture distributions and the stand-in worker, with no data or runtime. The web bundle is built with and without the examples, and the two are compared byte for byte. An install failure fails the job; it never skips.
+  - **`package.yml`.**
+    - A job builds the three wheels (`pip wheel --no-deps`) and uploads them.
+    - `verify-installed` downloads them after the checkout is removed and adds `pip` to its environment explicitly.
+    - It installs them with `--no-index --no-deps` and runs `plugins enable`, `plugins check`, and one evaluation per group through the command line, the API and the service.
+  - **`data.yml`.** The examples, installed in the data tier's environment, run on real data against their expected results (`data_bundle`).
+  - **`browser.yml`.** The examples are installed and enabled in the computing environment before the writable precompute. `build-browser-fixtures.mjs` adds a noise evaluation, a metric evaluation and a conversion. Chrome then opens them under `--cache-only`.
+- **Checked.** One manual run of every tier covering the three groups, recorded here (G11).
+
+### Slice 13 — documentation, release notes, 0.5.0
+
+- **Builds.**
+  - **Documentation.**
+    - `docs/plugins.md` (with its nav line).
+    - Updates to `docs/python-api.md`, `docs/command-line.md`, `docs/coordinate-file-interface.md`, `docs/architecture.md` and the user manuals in both languages.
+    - Windows stated as unsupported.
+    - `contracts/api-formats.md` complete.
+  - **Release notes.** `CHANGELOG.md` `## 0.5.0` announces:
+    - the measured key change, by kind and workflow (0001 section 8);
+    - that `/2` records are still read and `/3` records are refused by 0.4;
+    - the plugin API as provisional (`API_VERSION` 0.1.0).
+  - **The version.** 0.5.0 goes in the fields `scripts/prepare_release.py` checks, the recipe's run test, `release.yml`, `SECURITY.md`, the README and the release checklist. 0006's status becomes "implemented in 0.5.0".
+- **Checked.**
+  - Rule 1 on the final tree against slice 0, under one `--rule transition` that is the union of the slices' rules.
+  - The examples' expected results in the three forms.
+  - G6 and G11.
+  - `mkdocs build --strict`.
+- The tag, the release and the push are the maintainer's.
+
+## Where 0006's details and tests land
+
+| 0006 item | Slice |
+| --- | --- |
+| Values: dtypes, contiguity, shapes, frames, source weights · tolerances in V² · metric seed | 1 · 7 · 8 |
+| Declarations: limits and reason codes · `describe()` and message limits | 2, 5 · 7 |
+| Dependencies: markers, extras | 3 (G3) |
+| Catalog: invalidation, `--refresh` | 5 |
+| Formats: time, names, bytes, overwrite, downloads | 10 |
+| Command line and API | 7 (noise), 8 (metrics), 10 (formats); reviewed together in 13 |
+| Contracts: `/3` members | 6; completed in 13 |
+
+| Requirement or hard point | Slice | Test |
+| --- | --- | --- |
+| H1, req. 2: no kernel, objective or pruning | 7 | `test_plugin_noise.py`, refusals in `test_selection.py` |
+| H2: dispatch, labels, restoration | 4, 6, 9 | `test_noise_dispatch.py`, `check-extension-records.mjs` |
+| H3: closure reader, one loading boundary | 3, 5 | `test_resolver.py`, `test_loading_boundary.py`, `test_probe.py` |
+| H4: interpreters | 5 | `test_extensions_route.py`, `test_enablement.py` |
+| H5: formats through the service | 10 | `test_coordinate_routes.py` |
+| H6: static request types | 7 | `test_schema_service.py`, `check-api-types.mjs` |
+| H7: contract diagnostics | 3, 7, 11 | `test_audit_hook.py`, `test_extension_freshness.py`, `test_kit.py` |
+| Req. 1: identity | 3, 5, 7, 8 | `test_identity_entry.py`, `test_plugin_key_matrix.py`, `test_extension_freshness.py` |
+| Req. 3: discovery | 5 | `test_probe.py`, `test_enablement.py`, `test_catalog.py` |
+| Req. 4: interface, canonical form | 2, 7, 9 | the corpus (Python, TypeScript, HTTP/CLI/API), `check-plugin-conditions.mjs` |
+| Req. 5: safety | 5, 10 | no paths; names, bytes, slot |
+| Req. 6: versioning | 1, 5 | the range grammar; incompatible ranges refused |
+| Req. 7: failure, absent plugins | 6, 7 | `test_plugin_records.py`, `test_selection.py` |
+| Req. 8: packaging, kit, examples | 11, 12 | `test_kit.py`, `test_examples.py`, the four tiers |
+| Req. 9: same numbers | every slice | rule 1, `test_iid_pin.py` |
+
+## Departures from 0006's text
+
+- **Format plugins need a worker.** 0006 section 3 runs plugin code only in processes started as workers, and names the probe alone. Formats get a worker of their own (slice 10), so the worker count goes from 14 to 16.
+- **The key change reaches more than the five closures.** Section 10 names five. v2 changes with them through its nested `forward`, and the native field through `code_sha256` (slice 4). `noise_models.py` stays byte for byte, so the local radius search keeps its keys. Reading `/3` in signal simulation (section 5) changes the provider, which is in nine closures (G9).
+- **Environments, not executables.** Section 3 binds enablement to "the interpreter's resolved path". A virtual environment's executable resolves to its base interpreter's, so environments are told apart by prefix instead (G10).
+- **No install into the author's runtime.** Section 3's checkout install writes into the author's runtime. During the slices, plugins go only into scratch interpreters; the instruction stays in the user documentation.
+- **CI needs work before "through the web app" holds.** The browser tier needs the seeded data cache and precomputed plugin fixtures (slice 12, G11). Bundle equality alone is not P16's coverage.
+- **The kit imports host code.** It does so inside its functions, and the layer test names it.
+- **Smaller gaps.**
+  - `packaging` is undeclared (G3).
+  - The examples are not package data, so CI passes them as wheels (G2).
+  - Studies share the `NoiseModel` union and must refuse the plugin member explicitly (slice 7).
+
+## Decisions
+
+Accepted on 2026-12-14: G1 to G11, each as its recommended default.
+
+| # | Question | Decision (the recommended default) | Reason |
+| --- | --- | --- | --- |
+| G1 | Release boundary | During the slices, only the historical tag `v0.4.0` (on `907fb55`, whose `src` slice 0 verifies) may be made; no release of any intermediate plugin tree. 0.5.0 is released after 0.4.0 | Releasing between slices would ship a partial transition. A tag on the historical commit needs no frozen `main` |
+| G2 | Examples and installs | `examples/plugins/<name>/`, setuptools distributions, not package data and not published. Tests use real wheel and editable installs (with `setuptools` pinned in `dev`) and written fixture layouts, offline. CI passes built wheels as artifacts to the installed form, which adds `pip` explicitly. Locally, only the scratch runtime | Offline, real installs; the installed form outside any checkout; the author's installation read only |
+| G3 | `packaging` for markers | Declared and pinned in `pyproject.toml` and the recipe, in slice 3 | PEP 508 markers are a grammar of their own, and a vendored copy drifts. `packaging` is already installed wherever `matplotlib` is |
+| G4 | Browser checks | Chrome, in Chinese and English, for slices 6, 9 and 10, on a service from a scratch root. Safari once, in slice 13, on the import page and downloads | The CI tier is Chrome. Safari, the Mac's default, handles file input and downloads differently |
+| G5 | Other tools on `main` | No branch and no worktree. From slice 4 to slice 13, other tools leave alone every file the manifest names at the slice's base: the modules and resources of `closures.json`, the manifest itself, `jobs/identity.py`, `jobs/launch.py` and `tests/regression/`. If any of them changed outside a slice, the next slice first recaptures slice 0's baseline on the tree before its own change | A concurrent edit to a hashed file changes keys that rule 1 must explain. The rebaseline keeps the comparison honest without a branch |
+| G6 | Linux; Windows | Before release, on one Linux runtime: the full suite of the pre-plugin tree (a `git archive` export of `cc8e0ba`, removed afterwards) and of the final tree, compared with each other; the data-tier subset of both on ubuntu CI as soon as it can run. Windows stated unsupported | A Linux baseline taken only after the change proves no equality (F6). The Linux machine is not free (phase 4, slice 16) |
+| G7 | Review | One independent agent per slice, findings reproduced before they are fixed (F11). For slices 3, 5 and 7, an outside-model review of the diff as well | These decide what enters a plugin's key and what runs. A missed input is a stale hit that no number shows |
+| G8 | The option corpus | `contracts/fixtures/plugin-options.json`: hand-written adversarial cases with declarations and expected canonical text or reason code. Expectations are written by the Python canonicalizer (`--write`) and reviewed in the diff; both languages read the file | It is a contract, like the request fixtures (`contracts/README.md`), and fixed cases make changes visible |
+| G9 | Signal simulation of `/3` records | Accept, in slice 6. The provider's change is measured, and its kinds are named in the release notes | v2 changes in the transition anyway (slice 4), so this adds v2's own `code`, not a new kind. Alternative: refuse `/3` there |
+| G10 | How environments are told apart | By the prefix the interpreter reports (`sys.prefix`, as a real path) together with the configured executable path; for enablement, catalog and probes alike. Never by the resolved executable | `.venv/bin/python` and `.runtime/simnibs-4.6.0/bin/python` resolve to one file but have different site directories. Alternative (0006's words): the resolved path, which merges them |
+| G11 | Minimum CI evidence to release | On the release commit, all green and none skipped: Fast checks (ubuntu and macOS); the installed form with the wheels; the data tier with the examples; one manual browser run covering the three groups. Seeding the data cache (a private prerelease tag suffices, `data.yml:11–13`) is the maintainer's step | P16 asks for CI end to end. Alternative: local macOS evidence where a tier cannot run, stated in the release notes |
+
+## Cost
+
+- **Size.** Fourteen slices: seven large (3, 5, 6, 7, 8, 10, 12), six medium (1, 2, 4, 9, 11, 13) and one small (0).
+- **Captures.** At least nine three-form captures: slices 0, 4, 5, 6, 7, 8, 10 and 13, and a rebaseline under G5 if needed. Each review fix to worker code repeats one. One form takes about ten minutes by the runner's docstring, plus scratch preparation and cache emptying.
+- **Other runs.** The gate on every commit, browser checks in three slices, and the CI tiers of slice 12, which wait for the cache seeding. No total is given: reruns after review dominate and cannot be known in advance.
+- **For users, once, at 0.5.0.** Caches of design, editor, personal, head, joint, native and v2 miss, as measured. Native fields are recomputed where a layout needs a direct solve.
+
+## Not in this plan
+
+- 0006's open questions: plugin noise in field scores, offsets, studies and the search; metrics on other heads, under scenarios, in studies, on search results, and in Pareto ranking; which coordinates a noise model sees on another head.
+- The phase 3 exit:
+  - cortech and eeglayoutlab on conda-forge (U22, U28);
+  - fresh installs matching `expected.json`;
+  - CI for phase 4's local commits.
+  - Linux equality is in this plan only as G6.
+- Data publication: archives, uploads, index URLs, DOIs and the IXI licence (U18, U20).
+- The 0.4.0 release steps, which are the maintainer's: the tag `v0.4.0`, the GitHub release, the skull-table archives, publishing manifests and archives, refilling the CI cache, Zenodo, and the date in `CITATION.cff`.
+- Publishing the example plugins; recording formats as a fourth group; Windows support.
+- Freezing the Python API and plugin API 1.0.0, both at 1.0.
+
+## Risks
+
+- **The probe in the installed form.**
+  - Workers start through `LOADER` in the environment's interpreter, so a plugin installed elsewhere is invisible, and only `doctor` says so.
+  - `package.yml` covers one installed path, not every user's.
+- **The resolver on editable and namespace installs.** Finders, `.pth` paths, `.egg-info` without file lists and shared namespaces vary by installer. A layout slice 3 does not know is refused by name, never mapped wrongly, and that may refuse harmless plugins.
+- **Freshness has a window.** A change undone between the worker's two hashes is not seen. The guarantee is for cooperative plugins (P7).
+- **Linux unverified until G6.** Bit for bit holds on macOS arm64 only.
+- **CI tiers wait on data.** If the cache is not seeded, G11 blocks the release rather than letting a tier be skipped.
+- **The freeze is long.** G5 holds hashed files from slice 4 to 13. Other tools' science work waits, or a rebaseline follows it.
