@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 2 done, slices 3 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 3 done, slices 4 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -269,6 +269,67 @@ Slices 5, 7, 8 and 10 build and test this.
   - `tests/plugins/test_identity_entry.py`: bytes, order and digests; equal for a wheel and an editable install of the same bytes.
   - `tests/plugins/test_audit_hook.py`.
 - **Holds.** No closure file changes.
+- **Result: done on 2026-12-14.**
+  - **Built:**
+    - `adapters/extensions/resolver.py`, `adapters/extensions/installed.py` (a dependency's value; `adapters/runtime_identity.py` unchanged) and `adapters/extensions/identity.py`;
+    - `adapters/import_reading.py`, where `workers/closure.py`'s import-reading helpers moved. `closure.py` is in no worker's closure, so `closures.json` is unchanged. Importing `eeglayoutlab.workers` runs its guard, which can end a process whose environment names another code tree;
+    - the kit's `resolver_report`, `check_resolution` and `audit`.
+  - **Pins:** `packaging==26.3` (G3) in the dependencies and the recipe, and `setuptools==84.0.0` in `dev`.
+  - **The acceptance rule.** Both reviews asked for the same thing: a mutation of an actual installed input gives a changed entry or a named refusal. `tests/plugins/test_resolver.py` and `test_resolver_changes.py` hold it, each case resolved again in a fresh process, for:
+    - the plugin's source, a resource and its entry-point target;
+    - an editable dependency's `.py`, data and compiled files, its links and its finder mapping;
+    - a local wheel reinstalled at the same version;
+    - a runtime dependency's non-runtime child;
+    - late extras in a cycle;
+    - an own parent `__init__`, a `fromlist` parent and a resource anchor;
+    - a module new on the path;
+    - a conda record beside an editable install.
+  - **Settled:**
+    - **Classes:** `own`, `namespace`, `stdlib`, `host` (only `eeglayoutlab.plugins`), `runtime`, `distribution`, `missing` (optional imports inside `try`/`except ImportError` only).
+    - **23 refusals,** each naming file and line. Among them:
+      - `reserved_name`: a top-level name of the standard library, the runtime or the host that they do not own;
+      - `path_change`: any write, or use not provably read-only, of `sys.path`, `meta_path`, `path_hooks`, `path_importer_cache` or `modules`, and `pkgutil.extend_path` or `__path__` changes;
+      - `aliased_import`: an import or resource function used other than by a direct call;
+      - `requirement`, `too_large`, `vanished`.
+    - **Three findings:** `dynamic_code`, `loader_call` and `resource_anchor`.
+    - **`RESOURCES`** of a plugin is a tuple of string literals or one literal. The workers' own rule is unchanged.
+    - **Markers** are evaluated in the resolving interpreter, with each named extra (PEP 685 names). Extras count only where a requirement names them.
+    - **Dependency values:**
+      - a conda record only when `INSTALLER` is `conda` and the install is neither editable nor an egg (names normalized);
+      - a `file://` archive by its sha256;
+      - editable, directory and egg installs by `files:<digest>` over every file under their mapped roots, links inside the roots followed, path-independent, `__pycache__` excluded.
+      - Only the runtime's and the host's own distributions are left out, not their subtrees.
+    - **Ownership** is by device and inode, so a file listed twice, through a link or a hard link, has two owners.
+    - **Canonical text and digests:**
+      - The text is `JSON.stringify`'s UTF-8, checked against `jsjson`.
+      - `code_sha256` is `adapters/code_identity.py`'s formula over the sorted names, not the digest of the stored `code` text.
+      - `identity_sha256` is the digest of the text.
+    - **The witness for slice 5:**
+      - `files`: every hashed file, dependency digests included, and links;
+      - `directories`: the import path and the editable roots;
+      - `metadata`: every distribution reached, and the conda directory;
+      - `missing`: absent optional names.
+  - **Reviews** (G7): one independent agent and the outside model (GPT-6.3-Astra). The model checked the fixes once more. Fixed:
+    - holes where a change left the entry equal (11 high in all);
+    - misclassification;
+    - crashes on broken metadata;
+    - a false refusal of a namespace directory inside a package;
+    - exponential classification of deep names;
+    - an audit leak;
+    - `json` imported in service code (`test_guards.py`);
+    - a relative import in `workers/closure.py` (`test_workers.py`).
+  - **Limits, for cooperative plugins (P7):**
+    - Evasive code such as `globals()['__import__']` is not caught.
+    - A wheel dependency edited in place keeps its archive's digest.
+    - Optional from-imports list plain attribute names in `missing` too.
+  - **Found, not changed:** `adapters/runtime_identity.py` also takes a conda record before an editable install for the runtime's own distributions, as before this slice. Changing it would change built-in keys, so it is left to the maintainer.
+  - **Checked:**
+    - `tests/plugins`: 556 passed in 38 s.
+    - `test_guards.py`, `test_worker_closure.py`, `test_package_layers.py`, `test_science_import.py`, `test_resources.py` and `test_workers.py`: all passed.
+    - The recipe and runtime-config tests: 32 passed.
+    - `closure --check` exits 0.
+    - No closure file changed, so no key changed.
+  - **Note:** a slice agent emptied the session scratch directory, which held slice 0's captures. Slice 4 captures its "before" on its base instead. Slices 1 to 3 changed no closure file, so that capture stands for slice 0's.
 
 ### Slice 4 — built-in descriptors and the explicit dispatch
 

@@ -76,7 +76,8 @@ def test_the_module_lists_what_it_defines_and_nothing_else():
     # The range grammar is private: the kit uses it, and the host's declaration check will.
     assert not hasattr(plugins, 'accepts') and plugins._accepts('>=0.1.0,<0.2.0', plugins.API_VERSION)
     # The kit lists what it defines too.
-    assert testing.__all__ == ['check_api_range'] and _defined(KIT) == set(testing.__all__)
+    assert testing.__all__ == ['check_api_range', 'resolver_report', 'check_resolution', 'audit'] \
+        and _defined(KIT) == set(testing.__all__)
 
 
 def _declarations(protocol) -> dict[str, property]:

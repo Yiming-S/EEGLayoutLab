@@ -184,15 +184,20 @@ def _module(path: Path) -> str:
 # (coordinate files, the priors from files, the head fit, the decision, the geometry of a design) and the file
 # formats it reads; ``adapters.protocol`` and ``workflows.radius_capacity`` are run by scripts only.
 NO_WORKER_RUNS = (
-    # The host's code of plugins (plan 0006, slice 2): the declarations and the canonical form of options, which no
-    # worker imports until a later slice loads plugins.
-    'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.options',
+    # The host's code of plugins (plan 0006, slices 2 and 3): the declarations and the canonical form of options, a
+    # plugin's identity, its resolver and the reading of installed distributions, which no worker imports until a
+    # later slice loads plugins; and the reading of a module's imports and declarations, which the resolver and the
+    # tool that writes the closures (``workers.closure``, no worker's) share.
+    'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.identity',
+    'eeglayoutlab.adapters.extensions.installed', 'eeglayoutlab.adapters.extensions.options',
+    'eeglayoutlab.adapters.extensions.resolver',
     'eeglayoutlab.adapters.formats.bids_electrodes', 'eeglayoutlab.adapters.formats.data_prior_file',
     'eeglayoutlab.adapters.formats.design_file', 'eeglayoutlab.adapters.formats.fmri_peaks',
     'eeglayoutlab.adapters.formats.hardware_cad', 'eeglayoutlab.adapters.formats.montage_files',
     'eeglayoutlab.adapters.formats.nifti', 'eeglayoutlab.adapters.formats.personalized_montage',
-    'eeglayoutlab.adapters.model_data', 'eeglayoutlab.adapters.protocol', 'eeglayoutlab.core.coordinate_source',
-    'eeglayoutlab.core.decision', 'eeglayoutlab.core.decision.analysis', 'eeglayoutlab.core.decision.eligibility',
+    'eeglayoutlab.adapters.import_reading', 'eeglayoutlab.adapters.model_data', 'eeglayoutlab.adapters.protocol',
+    'eeglayoutlab.core.coordinate_source', 'eeglayoutlab.core.decision', 'eeglayoutlab.core.decision.analysis',
+    'eeglayoutlab.core.decision.eligibility',
     'eeglayoutlab.core.decision.ranking', 'eeglayoutlab.core.geometry.electrode_design',
     'eeglayoutlab.core.geometry.ernie_surface', 'eeglayoutlab.core.geometry.personalization',
     'eeglayoutlab.core.geometry.ranking', 'eeglayoutlab.core.geometry.registration',
@@ -208,12 +213,12 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
     a new module joins one side: either is seen here, not only as a larger manifest."""
     union = set().union(*map(set, closure.recorded(SRC)['workers'].values()))
     science = {_module(path) for part in SCIENCE[1:] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
-    assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 33
+    assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 37
     assert sorted(science - union) == sorted(NO_WORKER_RUNS)
     # Slice 9: ``adapters.data_files``, in every closure that reads data; slice 10: ``adapters.runtime_identity``,
     # in every closure that holds the forward provider; slice 13: ``adapters.resources``, in every closure that reads
-    # a configuration or a model input. Plan 0006, slice 2: ``adapters.extensions``, in none.
-    assert len(science) == 94 and len(union) == 78
+    # a configuration or a model input. Plan 0006, slices 2 and 3: ``adapters.extensions``, in none.
+    assert len(science) == 98 and len(union) == 78
     # The types of the core (slice 8) are in the closure of every worker that runs a search or an evaluation.
     holders = {worker for worker, modules in closure.recorded(SRC)['workers'].items()
                if 'eeglayoutlab.core.types' in modules}
@@ -658,6 +663,16 @@ def test_a_module_declares_the_resources_it_reads_and_the_reading_refuses_what_i
                           ("def f():\n    RESOURCES = ('configs/x.json',)\n", 'not assigned at the top'),
                           ("RESOURCES = ('configs/x.json',)\nRESOURCES += ('configs/y.json',)\n", 'extended'),
                           ("NAME = 'configs/x.json'\nNAME = NAME.upper()\nRESOURCES = (NAME,)\n", 'cannot follow'),
+                          # A name bound once more anywhere (under a condition, by an import, in a function that
+                          # declares it global) is not provably the string (plan 0006, slice 3, its review).
+                          ("NAME = 'configs/x.json'\nif X:\n    NAME = 'configs/y.json'\nRESOURCES = (NAME,)\n",
+                           'cannot follow'),
+                          ("NAME = 'configs/x.json'\nfrom other import NAME\nRESOURCES = (NAME,)\n", 'cannot follow'),
+                          ("NAME = 'configs/x.json'\ndef f():\n    global NAME\n    NAME = 'configs/y.json'\n"
+                           "RESOURCES = (NAME,)\n", 'cannot follow'),
+                          ("NAME = 'configs/x.json'\nfor NAME in ():\n    pass\nRESOURCES = (NAME,)\n",
+                           'cannot follow'),
+                          ("from x import y as RESOURCES\nRESOURCES = ('configs/x.json',)\n", 'bound again'),
                           ("RESOURCES = ('../x.json',)\n", 'is not the name of a resource'),
                           ("RESOURCES = ('/x.json',)\n", 'is not the name of a resource'),
                           ("RESOURCES = ('configs//x.json',)\n", 'is not the name of a resource'),

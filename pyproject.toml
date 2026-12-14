@@ -12,6 +12,7 @@ requires-python = ">=3.11,<3.14"
 dependencies = [
   "matplotlib==3.10.8",
   "numpy==2.3.0",
+  "packaging==26.3",
   "scipy==1.17.1",
   "threadpoolctl==3.6.0",
 ]
@@ -24,7 +25,8 @@ service = [
   "starlette==1.10.0",
   "uvicorn==0.54.0",
 ]
-dev = ["httpx==0.28.1", "pytest==9.0.2", "pyyaml==6.0.3"]
+# setuptools builds the scratch plugins of tests/plugins/test_resolver.py, offline (pip --no-build-isolation).
+dev = ["httpx==0.28.1", "pytest==9.0.2", "pyyaml==6.0.3", "setuptools==84.0.0"]
 
 [project.scripts]
 # The local application (design 0001, decision 6); needs the service extra.

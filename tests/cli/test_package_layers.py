@@ -10,6 +10,10 @@ removed one is taken off the list:
 
 - ``adapters/model_data.py`` knows the rule of the scientific root (``jobs.runtime``, ``jobs.nodepath``), the one
   place on this side.
+- ``adapters/extensions/resolver.py``, the plugin resolver (plan 0006, slice 3), finds a plugin's modules with
+  ``importlib`` (``find_spec``, ``source_from_cache``), importing nothing by a string and running nothing of the
+  plugin. The rules it reads code by, shared with the reading of the workers' closures, are
+  ``adapters/import_reading.py``'s, which ``workers/closure.py`` imports: no exception of direction.
 - ``plugins/testing.py``, the conformance kit, may call the host's private code of plugins (design 0006, section 2):
   inside its functions, ``eeglayoutlab.plugins`` and ``eeglayoutlab.adapters`` and nothing else; what it imports at
   module level is held to its layer. That importing the kit then loads nothing of the host is held at run time too,
@@ -306,7 +310,12 @@ def test_the_direction_of_the_imports():
     # The conformance kit may call the host's private code of plugins, from inside its functions only (plan 0006,
     # slice 1): what it imports when it is imported is held to its layer, and what its functions import to these.
     imports_the_host_in_functions = {'plugins/testing.py': {'plugins', 'adapters'}}
-    reads_metadata = {'forward/reception_forward_provider.py'}
+    # The modules that read the installed distributions with ``importlib``, by the calls each makes.
+    reads_metadata = {
+        'forward/reception_forward_provider.py': {'importlib.metadata.distribution', 'importlib.util.find_spec'},
+        # Finds a plugin's modules without running them, and the source of a bytecode cache (plan 0006, slice 3).
+        'adapters/extensions/resolver.py': {'importlib.util.find_spec', 'importlib.util.source_from_cache'},
+    }
     found = {}
     read = dict.fromkeys(may_import, 0)
     for layer, allowed in may_import.items():
@@ -324,7 +333,7 @@ def test_the_direction_of_the_imports():
             if str(path.relative_to(PACKAGE)) in reads_metadata:
                 used = {ast.unparse(node.func) for node in ast.walk(tree) if isinstance(node, ast.Call)
                         and ast.unparse(node.func).startswith('importlib.')}
-                assert used == {'importlib.metadata.distribution', 'importlib.util.find_spec'}, used
+                assert used == reads_metadata[str(path.relative_to(PACKAGE))], used
             else:
                 assert 'importlib' not in _outside(path), path
             assert not [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == '__import__'], path

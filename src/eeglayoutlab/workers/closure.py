@@ -21,7 +21,8 @@ the resources its closure declares (``resources``). ``files`` and ``digests`` na
 ``eeglayoutlab/resources/<name>``, its file under the source directory, after the modules.
 
 Only the standard library is used here: a worker may import this module, and the compute interpreter has nothing
-else of the service.
+else of the service. The rules a module's imports and declarations are read by are ``adapters.import_reading``'s,
+which the plugin resolver reads a plugin's code by too (plan 0006, slice 3).
 """
 from __future__ import annotations
 
@@ -34,45 +35,26 @@ import shutil
 import sys
 from typing import Optional, Sequence
 
+# The reading of a module's imports and declarations, which the plugin resolver shares (plan 0006, slice 3).
+from eeglayoutlab.adapters.import_reading import (DECLARATION, by_name as _by_name, declared, module_file as _file,
+                                                  module_path)
+
 __all__ = ['PACKAGES', 'MANIFEST', 'SCHEMA', 'DECLARATION', 'RESOURCES_DIRECTORY', 'module_path', 'imported',
            'declared', 'closure', 'workers', 'compute', 'recorded', 'modules', 'resources', 'files', 'digests', 'main']
 
 PACKAGES = ('eeglayoutlab',)
 MANIFEST = 'closures.json'
 SCHEMA = 'eeglayoutlab-worker-closures/2'
-# The module-level name a module declares the resources it reads by, and where they are under the source directory
+# Where the resources a module declares (``DECLARATION``, ``declared``) are under the source directory
 # (``adapters.resources.DIRECTORY``, which a test holds equal).
-DECLARATION = 'RESOURCES'
 RESOURCES_DIRECTORY = 'eeglayoutlab/resources'
 WORKERS = 'eeglayoutlab.workers'
 # The directory that holds the packages (``R/src``), as the import path names it.
 SOURCE = Path(__file__).parents[2]
 
 
-def module_path(module: str) -> tuple[str, str]:
-    """The two files a module can be, relative to the source directory: a package's ``__init__.py`` and a plain
-    module's file."""
-    base = module.replace('.', '/')
-    return f'{base}/__init__.py', f'{base}.py'
-
-
-def _file(source: Path, module: str) -> Optional[Path]:
-    for relative in module_path(module):
-        path = source / relative
-        if path.is_file():
-            return path
-    return None
-
-
 def _ours(module: str) -> bool:
     return module.split('.')[0] in PACKAGES
-
-
-def _by_name(call: ast.Call) -> bool:
-    """A call of ``importlib.import_module`` or ``__import__``, however it is reached."""
-    function = call.func
-    name = function.id if isinstance(function, ast.Name) else getattr(function, 'attr', None)
-    return name in ('import_module', '__import__')
 
 
 def imported(source: Path, module: str) -> list[str]:
@@ -121,65 +103,6 @@ def imported(source: Path, module: str) -> list[str]:
             if name not in found:
                 found.append(name)
     return found
-
-
-def declared(source: Path, module: str) -> list[str]:
-    """The resources ``module`` declares it reads, in its order: the module-level ``RESOURCES`` of its file, a tuple
-    or list whose items are strings or names of module-level strings assigned before it. A module without one
-    declares none. What the reading cannot follow is refused, as an import by a computed name is: another value, an
-    item that is neither, a second declaration, a name that is not a relative path inside the resources."""
-    path = _file(source, module)
-    if path is None:
-        raise FileNotFoundError(f'{module} is not a module under {source}')
-    constants: dict[str, str] = {}
-    found: Optional[list[str]] = None
-    tree = ast.parse(path.read_text(encoding='utf-8'), str(path))
-    # A declaration is read at the module's top level only: one under ``if`` or ``try``, or in a function or a class,
-    # is refused rather than left unread (the review of slice 13).
-    top = {id(node) for node in tree.body}
-    for node in ast.walk(tree):
-        if id(node) in top or not isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-            continue
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        if any(isinstance(target, ast.Name) and target.id == DECLARATION for target in targets):
-            raise ValueError(f'{path}:{node.lineno}: {DECLARATION} is not assigned at the top of the module')
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            targets, value = node.targets, node.value
-        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)) and node.value is not None:
-            targets, value = [node.target], node.value
-        else:
-            continue
-        for target in targets:
-            if not isinstance(target, ast.Name):
-                continue
-            if target.id != DECLARATION:
-                # A name bound again to anything but a plain string is no longer a constant the reading can follow.
-                if isinstance(node, ast.Assign) and isinstance(value, ast.Constant) and isinstance(value.value, str):
-                    constants[target.id] = value.value
-                else:
-                    constants.pop(target.id, None)
-                continue
-            if isinstance(node, ast.AugAssign):
-                raise ValueError(f'{path}:{node.lineno}: {DECLARATION} is extended, not declared once')
-            if found is not None:
-                raise ValueError(f'{path}:{node.lineno}: a second {DECLARATION}')
-            if not isinstance(value, (ast.Tuple, ast.List)):
-                raise ValueError(f'{path}:{node.lineno}: {DECLARATION} is not a tuple of names')
-            found = []
-            for item in value.elts:
-                if isinstance(item, ast.Constant) and isinstance(item.value, str):
-                    name = item.value
-                elif isinstance(item, ast.Name) and item.id in constants:
-                    name = constants[item.id]
-                else:
-                    raise ValueError(f'{path}:{node.lineno}: an item of {DECLARATION} the reading cannot follow')
-                if (not name or name.startswith('/') or '\\' in name
-                        or any(part in ('', '.', '..') for part in name.split('/'))):
-                    raise ValueError(f'{path}:{node.lineno}: {name!r} is not the name of a resource')
-                if name not in found:
-                    found.append(name)
-    return found or []
 
 
 def closure(source: Path, entry: str) -> tuple[str, ...]:

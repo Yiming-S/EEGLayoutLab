@@ -54,6 +54,8 @@ requirements:
     - libopenblas ==0.3.34
     - matplotlib-base ==3.10.8
     - threadpoolctl ==3.6.0
+    # The plugin resolver reads requirements and their markers (plan 0006, slice 3); pinned to the runtime lock.
+    - packaging ==26.3
     # The local service (pyproject.toml, extra "service")
     - fastapi-core ==0.165.0
     - pydantic ==2.14.4
