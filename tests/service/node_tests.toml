@@ -2360,6 +2360,27 @@ disposition = "N"
 # --cache-only). The outcomes below are those of slice 10's runs against serve on an APFS copy of the author's
 # installation (design 0001 phase 2 plan, "Phase 2 results").
 
+[sites."check-plugin-options.mjs::a declaration whose canonical text is over the limit is refused as such, one just under it is not"]
+disposition = "N"
+
+[sites."check-plugin-options.mjs::canonical options and declarations are frozen, and checks never throw"]
+disposition = "N"
+
+[sites."check-plugin-options.mjs::each declaration gives its expectation"]
+disposition = "N"
+
+[sites."check-plugin-options.mjs::each option input gives its expectation"]
+disposition = "N"
+
+[sites."check-plugin-options.mjs::every reason code has a case, but the size of a declaration and the methods of a class"]
+disposition = "N"
+
+[sites."check-plugin-options.mjs::the exported tables, declarations and their option specs are frozen all the way down"]
+disposition = "N"
+
+[sites."check-plugin-options.mjs::the limits, capability bounds, reason codes and interface version are those the corpus was written with"]
+disposition = "N"
+
 [scripts."check-app-live.mjs"]
 kind = "live"
 slice = 10

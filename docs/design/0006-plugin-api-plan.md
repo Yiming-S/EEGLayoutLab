@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 and 1 done, slices 2 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 2 done, slices 3 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -224,6 +224,25 @@ Slices 5, 7, 8 and 10 build and test this.
   - `tests/plugins/test_options.py`: the mapping is immutable.
   - `tests/plugins/test_options_corpus.py` and `webapp/scripts/check-plugin-options.mjs`, both on the corpus.
 - **Holds.** No closure file changes. Built-in request forms are unchanged (`tests/test_schema_parity.py`).
+- **Result: done on 2026-12-14.**
+  - **Built:** `adapters/extensions/options.py` (declaration check, canonicalizer, `--write`/`--check`), `webapp/lib/plugin-options.ts`, and the corpus `contracts/fixtures/plugin-options.json` (234 declaration and 110 option cases). Tests: `tests/plugins/test_declarations.py`, `test_options.py`, `test_options_corpus.py`, and `webapp/scripts/check-plugin-options.mjs` (7 sites, mapped "N" in `tests/service/node_tests.toml`).
+  - **Settled limits** (in UTF-16 units):
+    - names: 64;
+    - options: at most 16; outputs: 1 to 16;
+    - enum values: 1 to 32;
+    - `x-decimals`: 0 to 12, and an option with it declares `minimum` and `maximum` with `max(|min|, |max|)·10^d ≤ 2^51`, so the rule of `schemas/options.py:97` is exact for every accepted value;
+    - labels: 80; descriptions: 500; enum strings: 64; units: 32; `api`: 128; suffixes: 1 to 16, each at most 32;
+    - a declaration's canonical text: 32,768.
+  - **Reason codes:** 33 for declarations (with `enum_labels`) and 10 for options. Each error has an `at` path, and when several apply, both languages report the first in one fixed order.
+  - **Agreement:** Python and TypeScript agree on every corpus case. Over 140,000 random and edge probes between the review and the fixes, none differed.
+  - **Review:** no high finding. One medium, the `x-decimals` rule at large magnitudes, and five low findings were reproduced and fixed: frozen TypeScript tables, a Python `2**53` for a number option, canonical equality by text, and two docstrings.
+  - **Checked:**
+    - `tests/plugins` with the map and closure tests: 545 passed.
+    - `test_schema_parity.py`: 30,983 passed.
+    - `closure --check` and the corpus `--check` both exit 0.
+    - Typecheck, lint, and `test:fast` (685 passed, 1 skipped) all pass.
+    - The first gate failed only on the unmapped Node sites, since fixed.
+  - **Keys:** no closure file changed, so no key changed.
 
 ### Slice 3 — the resolver and a plugin's identity entry
 
@@ -524,7 +543,14 @@ Slices 5, 7, 8 and 10 build and test this.
   - **Formats** are three protocols: `CoordinateFormat` holds the declarations, `CoordinateReader` adds `read` and `CoordinateWriter` adds `write`. Slice 2 refuses a format that is neither a reader nor a writer.
   - **The options schema** is the declaration `option_schema`, not `options`, so a plugin may keep its own options under that name.
   - **"Reference, then candidate"** (section 2, P5) holds unless the candidate is the reference itself (`exact_reference`, `workflows/design_evaluation.py:373`): there one call may serve both. Slice 7 settles which.
-  - **`PluginOptionError`** is a `ValueError`. The host of slice 7 catches it by name, so a plugin's own `ValueError` is a failure and not invalid options.
+  - **Declarations, as built in slice 2:**
+  - **`x-enum-labels`.** It is an addition: on a string enum, it holds English and Chinese labels for each value, so slice 9's select does not show raw values.
+  - **`x-unit`** is allowed on integers too, since a count may have a unit. 0006 gives it to numbers only.
+  - **`capabilities`** are `actions` within `["evaluate"]`, `heads` within `["ernie"]` (a request without `head_id`), and `electrodes` `{minimum, maximum}` within 8 to 64. Slice 2 only checks them. The actions enforce them:
+    - slice 5 lists them in `/api/extensions`;
+    - slices 7 and 8 refuse a request outside them before it is queued;
+    - slice 9 offers a plugin only where they allow it.
+- **`PluginOptionError`** is a `ValueError`. The host of slice 7 catches it by name, so a plugin's own `ValueError` is a failure and not invalid options.
 - **Smaller gaps.**
   - `packaging` is undeclared (G3).
   - The examples are not package data, so CI passes them as wheels (G2).

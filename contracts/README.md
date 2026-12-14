@@ -8,6 +8,14 @@ their compatibility rules are documented in [API formats](api-formats.md).
 The executable fixtures in [requests.json](fixtures/requests.json) are consumed
 by `tests/test_api_contracts.py` (and, until the Node host left in phase 4, by its `check-api-contracts.mjs`).
 
+[plugin-options.json](fixtures/plugin-options.json) holds plugin declarations and
+option inputs, written by hand, with what the check gives each: the canonical text,
+or a reason code and where ([design 0006](../docs/design/0006-plugin-api.md), section 4).
+The Python canonicalizer writes the expectations
+(`python -m eeglayoutlab.adapters.extensions.options --write`; `--check` compares).
+`tests/plugins/test_options_corpus.py` holds Python to the file, and
+`webapp/scripts/check-plugin-options.mjs` holds `webapp/lib/plugin-options.ts` to it.
+
 The existing service and Python validators remain authoritative. Request
 fixtures assert the HTTP normalizer's exact canonical JSON and the Python
 validator's result for that canonical request. These can intentionally differ:

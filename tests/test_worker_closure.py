@@ -184,6 +184,9 @@ def _module(path: Path) -> str:
 # (coordinate files, the priors from files, the head fit, the decision, the geometry of a design) and the file
 # formats it reads; ``adapters.protocol`` and ``workflows.radius_capacity`` are run by scripts only.
 NO_WORKER_RUNS = (
+    # The host's code of plugins (plan 0006, slice 2): the declarations and the canonical form of options, which no
+    # worker imports until a later slice loads plugins.
+    'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.options',
     'eeglayoutlab.adapters.formats.bids_electrodes', 'eeglayoutlab.adapters.formats.data_prior_file',
     'eeglayoutlab.adapters.formats.design_file', 'eeglayoutlab.adapters.formats.fmri_peaks',
     'eeglayoutlab.adapters.formats.hardware_cad', 'eeglayoutlab.adapters.formats.montage_files',
@@ -205,12 +208,12 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
     a new module joins one side: either is seen here, not only as a larger manifest."""
     union = set().union(*map(set, closure.recorded(SRC)['workers'].values()))
     science = {_module(path) for part in SCIENCE[1:] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
-    assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 31
+    assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 33
     assert sorted(science - union) == sorted(NO_WORKER_RUNS)
     # Slice 9: ``adapters.data_files``, in every closure that reads data; slice 10: ``adapters.runtime_identity``,
     # in every closure that holds the forward provider; slice 13: ``adapters.resources``, in every closure that reads
-    # a configuration or a model input.
-    assert len(science) == 92 and len(union) == 78
+    # a configuration or a model input. Plan 0006, slice 2: ``adapters.extensions``, in none.
+    assert len(science) == 94 and len(union) == 78
     # The types of the core (slice 8) are in the closure of every worker that runs a search or an evaluation.
     holders = {worker for worker, modules in closure.recorded(SRC)['workers'].items()
                if 'eeglayoutlab.core.types' in modules}
