@@ -31,9 +31,10 @@ Differences from Node, deliberate:
 - ``delivery_versions`` describes the Python service: ``application_version`` is ``[project] version`` of
   ``pyproject.toml``, and ``source_files`` hash ``HOST_FILES`` (``pyproject.toml`` and the service's project and
   delivery modules) instead of ``webapp/package.json``, ``package-lock.json`` and Node's four modules. An installed
-  package (design 0002) has no ``pyproject.toml``: its version is the distribution's (``compact-eeg``,
-  ``data.store.DISTRIBUTION``), and ``source_files`` hash its four modules only. A delivery is no key input, so this
-  changes no key, but a delivery's ``manifest_sha256`` differs from a Node-built delivery of the same project.
+  package (design 0002) has no ``pyproject.toml``: its version is the distribution's (``eeglayoutlab``, named
+  ``compact-eeg`` until 0.4.0; ``data.store.DISTRIBUTION``), and ``source_files`` hash its four modules only. A
+  delivery is no key input, so this changes no key, but a delivery's ``manifest_sha256`` differs from a Node-built
+  delivery of the same project.
   ``data_manifest_sha256``, ``data_bundle_id`` and ``runtime_lock_sha256`` are Node's in a checkout. The bundle list
   and the locks are read as resources of the package for R (phase 4, slice 13, step 4: ``adapters.resources``, R's
   ``src`` copies when R holds the package, else this package's, the checkout's files' copies); a root that does not

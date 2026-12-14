@@ -229,7 +229,7 @@ export function PositionEvaluationSection({
           {mode === 'compare' && selectedTargetRecord && !design && (
             <p className="rounded-xl border border-border/75 bg-muted/35 px-3.5 py-2.5 text-xs leading-5 text-muted-foreground">
               {tx(isLegacyRecord(selectedTargetRecord)
-                ? '当前所选方案是0.x版本保存的记录；上方已完成并排性能与空间对比。它按原记录比较，本页不对它重新评价或做网格偏移。'
+                ? '当前所选方案是 0.3 及更早版本保存的记录；上方已完成并排性能与空间对比。它按原记录比较，本页不对它重新评价或做网格偏移。'
                 : '当前所选方案是64导跨区自适应配额或不满足坐标设计规则的布局；上方已完成并排性能与空间对比。本页的跨条件重新评价与网格偏移适用于8–63导布局和均衡分配的64导布局。',
               )}
             </p>

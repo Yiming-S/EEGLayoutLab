@@ -23,7 +23,7 @@ Every page carries a banner linking to the local installation instructions.
 
 ## Downloaded display copies
 
-The curated coordinate evaluation exports **Redacted display copy JSON** (`*-display-copy.json`: `eeg-showcase-display-copy/2` when the data is rebuilt; the copies of 0.x, `/1`, which the recorded data holds, verify too) with exact coordinates and scores and home paths redacted to `~`:
+The curated coordinate evaluation exports **Redacted display copy JSON** (`*-display-copy.json`: `eeg-showcase-display-copy/2` when the data is rebuilt; the copies of 0.3 and earlier, `/1`, which the recorded data holds, verify too) with exact coordinates and scores and home paths redacted to `~`:
 
 - `integrity.{result,display_record,payload}_sha256` checksums the included UTF-8 `JSON.stringify` payloads.
 - `source_reference` records the original undisclosed file and cache key for reference.

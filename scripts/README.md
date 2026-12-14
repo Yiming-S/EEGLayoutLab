@@ -36,7 +36,7 @@ Both preview by default and write only with `--execute`; `--help` lists the opti
 
 | Script | Role |
 | --- | --- |
-| [`inspect_ernie_cortical_forward.py`](inspect_ernie_cortical_forward.py) | Read-only cortical source interpolation and template scalp-projection QA inspector. Until 1.0 its digest and exact path were in the design identity (`D`); since phase 4, slice 5 an identity holds only what its worker imports, and no worker imports this script, so it is in no key |
+| [`inspect_ernie_cortical_forward.py`](inspect_ernie_cortical_forward.py) | Read-only cortical source interpolation and template scalp-projection QA inspector. Until 0.4.0 its digest and exact path were in the design identity (`D`); since phase 4, slice 5 an identity holds only what its worker imports, and no worker imports this script, so it is in no key |
 
 ## 2. Source-checkout setup & local data management (4 files)
 
@@ -62,7 +62,7 @@ Used by maintainers on a qualified SimNIBS host or during release qualification:
 | [`prepare_verification_workspace.py`](prepare_verification_workspace.py) | Builds an isolated QA checkout under `artifacts/` (preview by default; `--execute` to write) |
 | [`verify_native_release.py`](verify_native_release.py) | Runs the fresh native FEM release gate against an immutable reference bundle ([native release gate](../docs/native-release-gate.md)) |
 | [`release_manifest.py`](release_manifest.py) | Records current Git commit, data manifest digest, and selected runtime identity |
-| [`prepare_release.py`](prepare_release.py) | Read-only pre-release readiness checker for the version in `pyproject.toml`: seven version fields, data packages and the CHANGELOG heading (`--check`, `--verify-archives DIR`; never pushes or tags) |
+| [`prepare_release.py`](prepare_release.py) | Read-only pre-release readiness checker for the version in `pyproject.toml`: seven version fields, data packages and the CHANGELOG heading (`--check`, `--verify-archives DIR`, with `--archive-dir DIR` when the archives are kept apart from the manifests; never pushes or tags) |
 
 ## 4. Legacy Node-host operations (1 file)
 

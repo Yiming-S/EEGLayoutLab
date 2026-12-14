@@ -4,12 +4,18 @@
 Checks:
 1. Version consistency across the seven version fields (pyproject.toml, webapp/package.json, the top level and
    `packages[""]` of webapp/package-lock.json, recipe.yaml, CITATION.cff and .zenodo.json), and confirms every
-   data package in data/packages.json accepts that version (`>=0.2.0,<1.0.0`).
-2. Default public data packages (`base` + `scalp-node-table`) in data/packages.json and data/manifest.json,
-   plus optional local archive/manifest digest verification when `--verify-archives DIR` is supplied.
+   data package in data/packages.json accepts that version (`>=0.2.0,<2.0.0`, the range of the packages' manifests
+   since 0.4.0).
+2. The 15 data packages of data/packages.json: each entry's range, content digest, sizes and manifest digest against
+   the values pinned here (the manifests of 0.4.0; the contents and archives of 0.3.0), and the 21 files of
+   data/manifest.json. With `--verify-archives DIR`, the manifests in DIR (`<name>-<version>.json`, as
+   `eeglayoutlab data install --from DIR` finds them) are checked against data/packages.json, and the archive each
+   names (in DIR, or in `--archive-dir`) against that manifest's size and SHA-256: `base` and `scalp-node-table` must
+   be there, any other package is checked when its manifest is. The 0.4.0 manifests and the 0.3.0 archives are in
+   two directories: `--verify-archives <0.4.0 manifests> --archive-dir <0.3.0 mirror>`.
 3. Three-command onboarding (`quickstart`, `doctor`, `scripts/setup_local.py`) and local web UI missing-data
    guidance (`/api/data-status`, `DataReadinessNotice`) wiring.
-4. All 7 GitHub Actions workflows parse cleanly with read-only top-level permissions, and release metadata
+4. All 8 GitHub Actions workflows parse cleanly with read-only top-level permissions, and release metadata
    files (`CITATION.cff`, `.zenodo.json`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md`, `mkdocs.yml`)
    are present and valid.
 5. CHANGELOG.md: its first `## ` heading is `## X.Y.Z — YYYY-MM` for that version. A missing heading is reported
@@ -38,22 +44,59 @@ EXPECTED_WORKFLOWS = {
     'release.yml',
 }
 
-EXPECTED_DEFAULT_PACKAGES = {
-    'base': {
-        'version': '1.0.0',
-        'total_size': 406226293,
-        'archive_size': 406261760,
-        'content_sha256': '01083d8e504feee233b8a4142ce3a0204ad48b28550c3ee06c59b4206ef9c694',
-        'manifest_sha256': 'defe75a4df548ed03b0d7da643705fd96d7c9727db5e5556539c3196c39cd5a5',
-    },
-    'scalp-node-table': {
-        'version': '1.0.0',
-        'total_size': 1395744261,
-        'archive_size': 1395752960,
-        'content_sha256': '9a99d6420362fe060a9c30862a89a288e325c836f494071f799804daca652bd6',
-        'manifest_sha256': 'aad25cffa9bc875f87002b2c71afe3ace76fb1835e0d244e7b5268593716085e',
-    },
+# The 15 packages of data/packages.json, in its order, each at version 1.0.0: (manifest_sha256, content_sha256,
+# total_size, archive_size). The manifests are those of 0.4.0, which accept code `>=0.2.0,<2.0.0`; the contents and
+# archives are those of 0.3.0 (phase 4 plan 0001, slice 16, decision 3).
+EXPECTED_PACKAGES = {
+    'base': ('803d7ac1034279c61bb05fc0e83d647c60f77061478d8202550bec473f28435c',
+             '01083d8e504feee233b8a4142ce3a0204ad48b28550c3ee06c59b4206ef9c694',
+             406226293, 406261760),
+    'scalp-node-table': ('74834349ff97433b57a8c827bed257e7ca9e3412cf97511312a027b8716e39f6',
+                         '9a99d6420362fe060a9c30862a89a288e325c836f494071f799804daca652bd6',
+                         1395744261, 1395752960),
+    'scalp-node-table-skull_x0.5': ('41787544f7eb9900954fea6d26aa6e901079cb045d0ea770a4aa09ae0493a5c1',
+                                    '10235c1c03fcc0ea061fd121ffcdc5771375220de5260a21c151b5a4c073ad59',
+                                    1395752118, 1395763200),
+    'scalp-node-table-skull_x2': ('1481d185901454078d401f698d902511d5985915ce6000c2971489aecebc422d',
+                                  '0e8f744af8591468f868b205756c58538147ec86f338636312cc8712d8152545',
+                                  1395734795, 1395742720),
+    'head-ernie_xh': ('257099e51789e933bb40fb219bb77bbfbfd7c1750d1585bd32556094c52d7996',
+                      '7733154c872c217a0223d976a66dad68d574fd5f381f7a16f673e5be4f97bcc5',
+                      1399296767, 1399316480),
+    'head-ixi002': ('23b0c35d8bef004494d88fc99d6033f5daa6c7ad45574f00fc2ba466f621531d',
+                    'f26ce38a0d428a526f50011dd5952fbc42f8a1d854f4fc065ff770e3873deb1a',
+                    1123995594, 1124014080),
+    'head-ixi012': ('d0849d5ab49d9ffee9687c5ffa5dc1b14ad14617224a222ca6fbc7ccd72d93ca',
+                    '22d522b5cf240b322f6db1ec99c742bec79ac3109e2cfa236816b66cc06f0a9d',
+                    1257188833, 1257205760),
+    'head-ixi013': ('5c73f6052b7def5236b6dbce795e7eacd289f132784da10b9f0f7e9622a96568',
+                    '70cc11a784eda6c759d3fd3ef11f5dda37991871385f81725fbe5439d7a6bccc',
+                    1238023680, 1238036480),
+    'head-ixi015': ('d9824e1939ad41d21f022d254f1a14c9ec4b784d76e26dd613082036fbd187ba',
+                    '47ed0e70eb9baf49c034a275c43ae646798fa97b500800d1ae3b72b049cf3aff',
+                    1181361304, 1181378560),
+    'head-ixi017': ('58a32e5e30edbc47b5e3528ffea1ff44e5698f5c06e922dc9511f3c384aa4896',
+                    '2aa5fc7eb8f2a4772a0db54419af6556499839fc7dde4be662917d1d809ce663',
+                    1189364321, 1189376000),
+    'head-ixi019': ('3203964ebe5302c0b032ac84de9b2883471bbabdb534c5968d6df0b7a0602b07',
+                    '924600970cef09136b1eb6c3e97f9255795466fb7a1142d10145666572588f1b',
+                    1268952987, 1268971520),
+    'head-ixi020': ('62404d73c92654e2dce834cd0fbf5b91f9446cffe3f86cd4038d14640bca7806',
+                    'd38d1c810195e4d19e311c3426c02682bc110d582e997414cac71484bd5e20dc',
+                    1231637975, 1231656960),
+    'head-ixi035': ('b8f15f62674f74424651f30976b8f19806020eae709ae99cd4b2d046a9999255',
+                    '01c1f63053f2ada08778be2c561ca7776033e9b92465799ced8ec4100a971929',
+                    1203716155, 1203732480),
+    'head-ixi230': ('476666a9cf560f9e6cf309c0dd34bdb17efb070632b7ecb48d2616d6b91406d3',
+                    '3568465ea6fa4ab178fa6f34ea44369030d888bc4d0e8d4915201020b64525fb',
+                    1127650569, 1127669760),
+    'head-ixi231': ('56f78790e7571a71e11a3d6016c19de69e9357a6232c75f358b70244dacc59e5',
+                    '60cc785e9c341c50aa2b7325ed6a33904abe4871c47a6af432ed45d80977848f',
+                    1114620086, 1114634240),
 }
+PACKAGE_VERSION = '1.0.0'
+# The default set of `eeglayoutlab data install`: `--verify-archives` requires their manifests and archives.
+DEFAULT_PACKAGES = ('base', 'scalp-node-table')
 
 
 def _sha256_file(path: Path) -> str:
@@ -76,11 +119,26 @@ def _extract_regex(path: Path, pattern: str, label: str) -> str:
 
 
 VERSION_RE = re.compile(r'^[0-9]+\.[0-9]+\.[0-9]+$')
-ACCEPTS_CODE = '>=0.2.0,<1.0.0'
+ACCEPTS_CODE = '>=0.2.0,<2.0.0'
 
 
 def _version_tuple(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in version.split('.'))
+
+
+def _accepts(requirement: str, version: str) -> bool:
+    """Whether ``version`` meets ``requirement``, read as ``eeglayoutlab.data.manifest.accepts`` reads it: comma-
+    separated ``>=``, ``>``, ``<=``, ``<`` and ``==`` clauses on X.Y.Z versions."""
+    have = _version_tuple(version)
+    for clause in requirement.split(','):
+        match = re.fullmatch(r'\s*(>=|<=|==|>|<)\s*([0-9]+\.[0-9]+\.[0-9]+)\s*', clause)
+        if not match:
+            raise ValueError(f'invalid version requirement {requirement!r}')
+        want = _version_tuple(match[2])
+        if not {'>=': have >= want, '<=': have <= want, '==': have == want, '>': have > want,
+                '<': have < want}[match[1]]:
+            return False
+    return True
 
 
 def check_versions(root: Path) -> tuple[str, list[str]]:
@@ -128,33 +186,33 @@ def check_changelog(root: Path, version: str) -> tuple[bool, list[str]]:
     return False, []
 
 
-def check_data_packages(root: Path, version: str, archive_dir: Path | None = None) -> list[str]:
+def check_data_packages(root: Path, version: str, manifest_dir: Path | None = None,
+                        archive_dir: Path | None = None) -> list[str]:
     notes: list[str] = []
     packages_doc = json.loads((root / 'data/packages.json').read_text(encoding='utf-8'))
     if packages_doc.get('schema') != 'eeglayoutlab-data-index/1':
         raise ValueError('data/packages.json schema must be eeglayoutlab-data-index/1')
     packages: list[dict[str, Any]] = packages_doc.get('packages') or []
-    if len(packages) != 15:
-        raise ValueError(f'Expected 15 entries in data/packages.json, found {len(packages)}')
+    names = [pkg.get('name') for pkg in packages]
+    if names != list(EXPECTED_PACKAGES):
+        raise ValueError(f'data/packages.json names {names}, expected the 15 packages {list(EXPECTED_PACKAGES)}')
 
-    if not _version_tuple('0.2.0') <= _version_tuple(version) < _version_tuple('1.0.0'):
+    if not _accepts(ACCEPTS_CODE, version):
         raise ValueError(f'Version {version} is outside the data packages\' accepts_code range {ACCEPTS_CODE}')
-    by_name = {pkg['name']: pkg for pkg in packages}
     for pkg in packages:
         accepts = pkg.get('accepts_code')
         if accepts != ACCEPTS_CODE:
             raise ValueError(
                 f"Package {pkg['name']} accepts_code={accepts!r} is not {ACCEPTS_CODE} (version {version})"
             )
-
-    for name, expected in EXPECTED_DEFAULT_PACKAGES.items():
-        if name not in by_name:
-            raise ValueError(f'Missing required default package {name!r} in data/packages.json')
-        entry = by_name[name]
+        manifest_sha, content_sha, total_size, archive_size = EXPECTED_PACKAGES[pkg['name']]
+        expected = {'version': PACKAGE_VERSION, 'manifest_sha256': manifest_sha, 'content_sha256': content_sha,
+                    'total_size': total_size, 'archive_size': archive_size}
         for field, exp_val in expected.items():
-            if entry.get(field) != exp_val:
-                raise ValueError(f'Package {name} {field}={entry.get(field)!r} != expected {exp_val!r}')
+            if pkg.get(field) != exp_val:
+                raise ValueError(f"Package {pkg['name']} {field}={pkg.get(field)!r} != expected {exp_val!r}")
 
+    by_name = {pkg['name']: pkg for pkg in packages}
     if by_name['scalp-node-table'].get('requires') != ['base']:
         raise ValueError("scalp-node-table must declare requires=['base']")
 
@@ -164,31 +222,67 @@ def check_data_packages(root: Path, version: str, archive_dir: Path | None = Non
         raise ValueError(f'Expected 21 files in data/manifest.json, found {len(base_files)}')
 
     notes.append(
-        f'data/packages.json verified: 15 packages accept {ACCEPTS_CODE}, which covers {version}; '
-        'base (0.41 GB, 21 files) + scalp-node-table (1.40 GB) digests match pinned values'
+        f'data/packages.json verified: 15 packages accept {ACCEPTS_CODE}, which covers {version}; their manifest '
+        'and content digests and sizes match the pinned values (base: 0.41 GB, 21 files)'
     )
+    if manifest_dir is not None:
+        notes += verify_staged_packages(packages, manifest_dir, archive_dir)
+    return notes
 
-    if archive_dir is not None:
-        if not archive_dir.is_dir():
-            raise ValueError(f'Archive directory not found: {archive_dir}')
-        for name, expected in EXPECTED_DEFAULT_PACKAGES.items():
-            entry = by_name[name]
-            manifest_name = Path(str(entry['manifest_url'])).name
-            archive_name = Path(str(entry['archive_url'])).name
-            manifest_path = archive_dir / manifest_name
-            archive_path = archive_dir / archive_name
-            if not manifest_path.is_file():
+
+def verify_staged_packages(packages: list[dict[str, Any]], manifest_dir: Path,
+                           archive_dir: Path | None = None) -> list[str]:
+    """Checks staged data packages against the index entries ``packages`` and reads nothing else: the manifest
+    ``<name>-<version>.json`` in ``manifest_dir`` must have the entry's ``manifest_sha256``, and the archive it names,
+    in ``archive_dir`` (default ``manifest_dir``), the manifest's size and SHA-256. The packages of
+    ``DEFAULT_PACKAGES`` must be there; another package is checked when its manifest is there, and its archive when
+    that is."""
+    archive_dir = manifest_dir if archive_dir is None else archive_dir
+    for directory in (manifest_dir, archive_dir):
+        if not directory.is_dir():
+            raise ValueError(f'Directory not found: {directory}')
+    verified: list[str] = []
+    manifest_only: list[str] = []
+    absent: list[str] = []
+    for pkg in packages:
+        stem = f"{pkg['name']}-{pkg['version']}"
+        required = pkg['name'] in DEFAULT_PACKAGES
+        manifest_path = manifest_dir / f'{stem}.json'
+        if not manifest_path.is_file():
+            if required:
                 raise ValueError(f'Missing manifest file {manifest_path}')
-            actual_m_sha = _sha256_file(manifest_path)
-            if actual_m_sha != expected['manifest_sha256']:
-                raise ValueError(f'{manifest_name} SHA-256 mismatch: {actual_m_sha} != {expected["manifest_sha256"]}')
-            if not archive_path.is_file():
+            absent.append(stem)
+            continue
+        raw = manifest_path.read_bytes()
+        actual = hashlib.sha256(raw).hexdigest()
+        if actual != pkg['manifest_sha256']:
+            raise ValueError(f'{manifest_path.name} SHA-256 {actual} is not the {pkg["manifest_sha256"]} of '
+                             'data/packages.json')
+        manifest = json.loads(raw)
+        archive = manifest.get('archive') or {}
+        if (manifest.get('name'), manifest.get('version'), manifest.get('content_sha256')) != (
+                pkg['name'], pkg['version'], pkg['content_sha256']) or archive.get('name') != f'{stem}.tar' \
+                or archive.get('size') != pkg['archive_size']:
+            raise ValueError(f'{manifest_path.name} does not describe the {stem} of data/packages.json')
+        archive_path = archive_dir / archive['name']
+        if not archive_path.is_file():
+            if required:
                 raise ValueError(f'Missing archive file {archive_path}')
-            actual_size = archive_path.stat().st_size
-            if actual_size != expected['archive_size']:
-                raise ValueError(f'{archive_name} size mismatch: {actual_size} != {expected["archive_size"]}')
-            notes.append(f'Verified staged {manifest_name} (SHA-256 ok) and {archive_name} ({actual_size:,} bytes)')
-
+            manifest_only.append(stem)
+            continue
+        size = archive_path.stat().st_size
+        if size != archive['size']:
+            raise ValueError(f'{archive_path.name} size {size} != {archive["size"]} of its manifest')
+        digest = _sha256_file(archive_path)
+        if digest != archive['sha256']:
+            raise ValueError(f'{archive_path.name} SHA-256 {digest} != {archive["sha256"]} of its manifest')
+        verified.append(stem)
+    notes = [f'{len(verified)} staged package(s) verified, the manifest against data/packages.json and the archive '
+             f'against its manifest: {", ".join(verified) or "none"}']
+    if manifest_only:
+        notes.append(f'Manifest verified, archive not in {archive_dir}: {", ".join(manifest_only)}')
+    if absent:
+        notes.append(f'Not staged in {manifest_dir}: {", ".join(absent)}')
     return notes
 
 
@@ -261,14 +355,24 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=None,
         metavar='DIR',
-        help='Optional directory holding built data package .json manifests and .tar archives',
+        help='Also check the data package manifests in DIR (<name>-<version>.json) against data/packages.json and '
+             'their .tar archives against the manifests (read only)',
+    )
+    parser.add_argument(
+        '--archive-dir',
+        type=Path,
+        default=None,
+        metavar='DIR',
+        help='Where the .tar archives are, when not beside the manifests of --verify-archives',
     )
     args = parser.parse_args(argv)
+    if args.archive_dir is not None and args.verify_archives is None:
+        parser.error('--archive-dir needs --verify-archives')
     root = args.root.resolve()
 
     try:
         current_ver, ver_notes = check_versions(root)
-        data_notes = check_data_packages(root, current_ver, args.verify_archives)
+        data_notes = check_data_packages(root, current_ver, args.verify_archives, args.archive_dir)
         ui_notes = check_onboarding_and_ui_guidance(root)
         wf_notes = check_workflows_and_release_metadata(root)
         changelog_ready, changelog_notes = check_changelog(root, current_ver)

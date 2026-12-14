@@ -403,8 +403,8 @@ def test_doctor_workspace_and_storage_readonly_inspection_redacts_token(
         assert secret_token not in captured_text.err
         assert '[INFO] Package cache: 2 package(s),' in captured_text.out
         assert '[INFO] Record cache: 2 cached computation(s),' in captured_text.out
-        # The record 0.x kept below the root is counted apart, as read only (phase 4, slice 12).
-        assert f'[INFO] Records of 0.x: 1 record(s), 12 B under {root}/results/v2 (read only)' in captured_text.out
+        # The record of 0.3 kept below the root is counted apart, as read only (phase 4, slice 12).
+        assert f'[INFO] Records of 0.3 and earlier: 1 record(s), 12 B under {root}/results/v2 (read only)' in captured_text.out
         assert f'[ OK ] Workspace: {ws_dir} (server running (PID {os.getpid()}, port 43123)' in captured_text.out
         assert '1 project(s), 1 study/studies, 1 sweep(s), 0 head(s), 1 annotation(s), 1 label(s)' in captured_text.out
 

@@ -26,7 +26,9 @@ from typing import Any, Callable, Optional, Sequence
 
 from .manifest import FileEntry, Manifest, PackageError, relative_path, sha256_file
 
-ACCEPTS_CODE = '>=0.2.0,<1.0.0'
+# The code versions a package built here accepts, as the manifests of the 15 packages say since 0.4.0 (decision F8 of
+# the phase 4 plan).
+ACCEPTS_CODE = '>=0.2.0,<2.0.0'
 BASE = 'base'
 NOMINAL = 'scalp-node-table'
 # The list of the base bundle: a file of the code tree, not of the package it lists.

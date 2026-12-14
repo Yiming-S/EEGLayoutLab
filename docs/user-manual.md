@@ -367,7 +367,7 @@ Group layouts, edits, signal runs, and notes into one portable folder under **Wo
 
 1. **Create a project**: Enter a title and owner (saved in `<workspace>/projects/<uuid>/`; no passwords or keys).
 2. **Attach snapshots**: Save layouts, edits, signal runs, notes, and comparison settings; snapshots copy and checksum the JSON so they survive cache cleanup.
-3. **Export a Project Delivery Package**: Click **Download project delivery package** to save one `.json` bundle (`eeg-research-delivery/2`; the reader also opens the `/1` packages of 0.x) with all snapshots, SHA-256 checksums, report, and provenance.
+3. **Export a Project Delivery Package**: Click **Download project delivery package** to save one `.json` bundle (`eeg-research-delivery/2`; the reader also opens the `/1` packages of 0.3 and earlier) with all snapshots, SHA-256 checksums, report, and provenance.
 4. **Open offline anywhere (`/deliveries`)**: Send the `.json` file to a teacher, teammate, or reviewer—they can open it at `eeglayout.org/deliveries` (or their local `/deliveries`) to inspect 3D heads, scores, and waveforms with zero setup.
 
 *(Migrating from a legacy Node server? Stop it and run `eeglayoutlab workspace import-legacy ~/eeglayoutlab-workspace --dry-run`, then repeat without `--dry-run`. Outside a checkout, name the Node host's queue directory with `--queue-directory DIR` unless an older installation left it in the environment.)*

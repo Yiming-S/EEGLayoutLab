@@ -2,7 +2,7 @@
 
 **Design, test, and compare 8–64 channel EEG electrode layouts on realistic 3D head models.**
 
-[Try Live Demo](https://eeglayout.org) · [Documentation](https://eeglayout.org/docs/) · [User Manual](docs/user-manual.md) · [简体中文指南](docs/getting-started.zh-CN.md) · [中文使用手册](docs/user-manual.zh-CN.md) · `v0.3.0` · `GPL-3.0-only`
+[Try Live Demo](https://eeglayout.org) · [Documentation](https://eeglayout.org/docs/) · [User Manual](docs/user-manual.md) · [简体中文指南](docs/getting-started.zh-CN.md) · [中文使用手册](docs/user-manual.zh-CN.md) · `v0.4.0` · `GPL-3.0-only`
 
 ![EEGLayoutLab workspace home screen](docs/images/workspace-first-launch.svg)
 

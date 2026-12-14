@@ -82,7 +82,7 @@ DATA_PRIOR_PARENT = ('The electrode editor scores under the area source prior; c
 SLOT_COUNT_DIFFERS = 'The draft must retain {} stable electrode slots'
 MIN_PARENT_ELECTRODES = 8  # the fewest electrodes of a parent (an 8-electrode radius search)
 # Phase 4, slice 12: a record of 0.x is read, compared and cited, never edited.
-LEGACY_PARENT = 'A record of 0.x is only read; choose a layout saved by this version'
+LEGACY_PARENT = 'A record of 0.3 or earlier is only read; choose a layout saved by this version'
 
 
 def parent_electrode_count(xyz: Any) -> Optional[int]:

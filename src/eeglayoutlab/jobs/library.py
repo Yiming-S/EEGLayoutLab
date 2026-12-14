@@ -106,10 +106,10 @@ DATASETS = (
 # The records of 0.x (phase 4, slice 12; design 0003, section 5), listed beside these under the service's own rules:
 # opened, compared, exported and cited, never compatible and never reused.
 LEGACY_DATASETS = (
-    {'id': 'legacy_radius', 'label': '0.x 半径搜索 · 仅供查阅',
-     'note': '0.x版本保存的半径搜索；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。'},
-    {'id': 'legacy_design_evaluation', 'label': '0.x 坐标评价 · 仅供查阅',
-     'note': '0.x版本保存的坐标评价；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。'},
+    {'id': 'legacy_radius', 'label': '0.3 及更早版本的半径搜索 · 仅供查阅',
+     'note': '0.3 及更早版本保存的半径搜索；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。'},
+    {'id': 'legacy_design_evaluation', 'label': '0.3 及更早版本的坐标评价 · 仅供查阅',
+     'note': '0.3 及更早版本保存的坐标评价；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。'},
 )
 # Each dataset of 0.x and the record kind it lists.
 _LEGACY_KINDS = {'legacy_radius': 'radius', 'legacy_design_evaluation': 'design'}
@@ -814,7 +814,7 @@ class Library:
             if self._legacy.pop((dataset, key), None) is not None:
                 self._index_dirty = True
             if error_code(error) != 'ENOENT':
-                self.warnings.append(f'一条0.x记录未载入：{node_message(error)}')
+                self.warnings.append(f'一条 0.3 及更早版本的记录未载入：{node_message(error)}')
 
     def _forget(self, dataset_id: str, known: set) -> None:
         """Drops the rows of ``dataset_id`` (``cache`` or ``design_evaluation``) whose key is no longer listed, and

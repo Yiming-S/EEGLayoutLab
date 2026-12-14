@@ -159,7 +159,7 @@ SoftwareX 稿件对应 EEGLayoutLab `0.3.0`。克隆仓库后执行 `git checkou
 
 1. **第 1 层 — 个人工作区（默认 `~/eeglayoutlab-workspace`）**：保存研究项目（`projects/`）、稳健性研究（`studies/`）、电极名称（`annotations/`）和任务历史（`.eeglayoutlab/`）。**升级或删除 Conda 环境都不会影响这里。** 请放在本机内置盘（`APFS`、`ext4`、`xfs`），不支持忽略 `chmod 0700` 的 `FAT` / `exFAT` / `SMB` 挂载盘。
 2. **第 2 层 — 用户数据目录**（macOS：`~/Library/Application Support/EEGLayoutLab`；Linux：`~/.local/share/eeglayoutlab`；可用 `EEGLAYOUTLAB_DATA_DIR` 覆盖）：存放已校验的只读模型数据（`packages/`）、计算记录（`results/`）和可随时删除的计算缓存（`cache/`）。**重建 Conda 环境后自动复用**，不必重新下载或重新计算。同样的代码、数据和运行环境在任何环境里得到同样的键，所以一条记录在哪里算出都能复用。
-3. **第 3 层 — Conda 环境（`$CONDA_PREFIX`）**：`site-packages` 里是 `eeglayoutlab` 程序包及其资源文件（各项配置、Ernie 脑区图谱、坐标映射与头皮表面、数据包索引和示例输入），`share/eeglayoutlab/web` 是预构建网页，`share/eeglayoutlab/docs` 是文档站点。这里没有科学根目录，程序也不向这里写入任何内容。源码安装时，这几部分分别是源码仓的 `src/`、`webapp/dist/client/` 和 `site/`。1.0 之前的版本存放在源码仓 `results/v2/*_jobs` 下的记录，以及旧版安装留在 `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2` 下的记录（该目录存在时才读取），会以“0.x · 仅供查阅”列入结果库：可查看、比较、导出与引用，但不会被复用或编辑。
+3. **第 3 层 — Conda 环境（`$CONDA_PREFIX`）**：`site-packages` 里是 `eeglayoutlab` 程序包及其资源文件（各项配置、Ernie 脑区图谱、坐标映射与头皮表面、数据包索引和示例输入），`share/eeglayoutlab/web` 是预构建网页，`share/eeglayoutlab/docs` 是文档站点。这里没有科学根目录，程序也不向这里写入任何内容。源码安装时，这几部分分别是源码仓的 `src/`、`webapp/dist/client/` 和 `site/`。0.3 及更早版本存放在源码仓 `results/v2/*_jobs` 下的记录，以及旧版安装留在 `$CONDA_PREFIX/share/eeglayoutlab/root/results/v2` 下的记录（该目录存在时才读取），会以“0.3 及更早版本的记录 · 仅供查阅”列入结果库：可查看、比较、导出与引用，但不会被复用或编辑。
 
 ## 7. 常见安装与启动问题速查
 

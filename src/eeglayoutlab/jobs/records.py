@@ -135,7 +135,7 @@ class LegacyRecordLayout(RecordLayout):
         return {'file': f"{self.directories['radius']}/{key}/cache.json"}
 
 
-READ_ONLY = 'The records of 0.x are only read.'
+READ_ONLY = 'The records of 0.3 and earlier are only read.'
 LAYOUT = RecordLayout()
 LEGACY_LAYOUT = LegacyRecordLayout()
 KEY = re.compile('[a-f0-9]{64}')

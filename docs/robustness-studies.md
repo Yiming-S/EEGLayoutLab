@@ -1,6 +1,6 @@
 # Repeated evaluation studies
 
-The `/robustness` workspace runs explicit batches of coordinate evaluations (`eeg-robustness-study/2`; studies of 0.x, `/1`, open too, and are saved as `/2` when changed), keeping each case's original coordinate-evaluation request and cache key.
+The `/robustness` workspace runs explicit batches of coordinate evaluations (`eeg-robustness-study/2`; studies of 0.3 and earlier, `/1`, open too, and are saved as `/2` when changed), keeping each case's original coordinate-evaluation request and cache key.
 
 Start from **Coordinates → Create a robustness study with these coordinates**, import an 8–64 electrode coordinate file, or pick a saved layout on `/robustness`. Set a title, protocol, and 1–12 cases, save the draft, and click **Start**.
 

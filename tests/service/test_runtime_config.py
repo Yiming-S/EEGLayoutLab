@@ -405,10 +405,10 @@ def test_the_fake_prefix_has_the_layout_without_a_scientific_root(tmp_path):
     assert all((prefix.root / name).read_bytes() == (CHECKOUT / name).read_bytes() for name in resources.NAMES)
     assert (prefix.site / 'eeglayoutlab/workers/closures.json').is_file()
     assert not list(prefix.site.rglob('__pycache__')) and not list(prefix.site.rglob('*.pyc'))
-    metadata = (prefix.site / f'compact_eeg-{VERSION}.dist-info/METADATA').read_text(encoding='utf-8')
+    metadata = (prefix.site / f'eeglayoutlab-{VERSION}.dist-info/METADATA').read_text(encoding='utf-8')
     assert f'Name: {DISTRIBUTION}\n' in metadata and f'Version: {VERSION}\n' in metadata
     assert sorted(path.name for path in prefix.site.glob('*-info')) == [
-        f'compact_eeg-{VERSION}.dist-info', 'cortech-0.1.dist-info', f'llvmlite-0.46.0-py{PYTHON_VERSION}.egg-info',
+        'cortech-0.1.dist-info', f'eeglayoutlab-{VERSION}.dist-info', f'llvmlite-0.46.0-py{PYTHON_VERSION}.egg-info',
         'nibabel-5.3.3.dist-info', 'numba-0.64.0.dist-info', 'numpy-2.3.0.dist-info', 'scipy-1.17.1.dist-info']
     assert SITE == f'lib/python{PYTHON_VERSION}/site-packages'
     records = sorted(path.name for path in prefix.conda_meta.iterdir())

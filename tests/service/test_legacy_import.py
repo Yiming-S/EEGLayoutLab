@@ -1030,8 +1030,9 @@ def test_the_default_queue_directory_is_where_0x_left_its_records(tmp_path, monk
     assert legacy_import.default_queue_directory(str(root)) is None
     workspace = tmp_path / 'W'
     assert cli.main(['workspace', 'import-legacy', str(workspace), '--root', str(root)]) == 2
-    assert capsys.readouterr().err == ("eeglayoutlab: 0.x left no records in this environment, so the Node host's "
-                                       'queue directory has no default; give it with --queue-directory Q.\n')
+    assert capsys.readouterr().err == ("eeglayoutlab: 0.3 and earlier left no records in this environment, so the "
+                                       "Node host's queue directory has no default; give it with --queue-directory "
+                                       'Q.\n')
     assert not workspace.exists()
     monkeypatch.setattr(cli, 'legacy_root', lambda _root: None)
     monkeypatch.setattr(cli.importlib.util, 'find_spec', lambda name: object())  # the service extra is not needed

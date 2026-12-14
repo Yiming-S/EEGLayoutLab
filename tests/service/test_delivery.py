@@ -345,7 +345,7 @@ def test_delivery_versions_tell_host_bytes_from_the_data_and_runtime_lock_and_fa
 
 def test_an_installed_package_describes_itself_without_a_checkout(tmp_path):
     """The installed form of design 0002 (``installed_support``): ``site-packages/eeglayoutlab`` with the metadata of
-    its distribution ``compact-eeg`` (``compact_eeg-V.dist-info``, the only one the recipe makes), no
+    its distribution ``eeglayoutlab`` (``eeglayoutlab-V.dist-info``, the only one the recipe makes), no
     ``pyproject.toml`` around it, and R its resources (phase 4, slice 13, step 4). The version is the
     distribution's, and ``source_files`` hash the package's own modules, the same bytes as this checkout's (Node's
     equivalent works there: its host files are under R). Without a managed runtime the lock is the Linux lock, whose
@@ -370,9 +370,10 @@ def test_an_installed_package_describes_itself_without_a_checkout(tmp_path):
                          'source_files': checkout['source_files'][1:]}
     assert [row['path'] for row in checkout['source_files'][1:]] == [
         path for path in D.HOST_FILES if path.startswith('src/eeglayoutlab/')]
-    # Only compact-eeg's metadata gives the version: without it the export is a 503, as every export from an
-    # installed environment was while the version was asked of a distribution named eeglayoutlab.
-    (prefix.site / 'compact_eeg-9.8.7.dist-info/METADATA').unlink()
+    # Only the distribution's metadata gives the version: without it the export is a 503, as every export from an
+    # installed environment was while the version was asked of eeglayoutlab and the distribution was compact-eeg
+    # (phase 3, until it was renamed in 0.4.0).
+    (prefix.site / 'eeglayoutlab-9.8.7.dist-info/METADATA').unlink()
     result = prefix.run(probe, str(prefix.site))
     assert result.returncode != 0 and D.VERSIONS_UNAVAILABLE in result.stderr
 
@@ -416,6 +417,7 @@ def source_tree(source: Path, version: str = '0.2.0', pyproject: str | None = No
         (source / path).parent.mkdir(parents=True, exist_ok=True)
         (source / path).write_text(f'// {path}\n')
     (source / 'webapp/package.json').write_text(jsjson.stringify({'name': 'webapp', 'version': version}))
+    # The bytes the Node host was recorded with, under the distribution's name of 0.3 and earlier.
     (source / 'pyproject.toml').write_text(pyproject if pyproject is not None else
                                            f'[project]\nname = "compact-eeg"\nversion = "{version}"\n')
 

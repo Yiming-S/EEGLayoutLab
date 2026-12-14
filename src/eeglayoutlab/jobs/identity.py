@@ -345,6 +345,9 @@ CLOSURE_ROOTS = (
     'python', 'numpy', 'scipy', 'numba', 'llvmlite', 'nibabel', 'cortech',
     'libblas', 'libcblas', 'liblapack', 'libopenblas', 'blas', 'mkl', 'blis', 'threadpoolctl',
 )
+# The application's own record, under the distribution's name and under the one it had until 0.4.0: these rows are
+# the rule of 0.3 and earlier (``frozen_node_rules`` and the recipe's run test read them), whose environments may
+# hold either.
 _CLOSURE_EXCLUDED = ('eeglayoutlab', 'compact-eeg')
 
 

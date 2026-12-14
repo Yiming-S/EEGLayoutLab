@@ -47,7 +47,7 @@ if (shared / 'docs').exists():  # built when mkdocs is available (build.sh)
 # Every resource is package data, read where the code is.
 assert all((installed / 'resources' / name).is_file() for name in resources.NAMES), 'resources not installed'
 
-expected_version = os.environ.get('EEG_PACKAGE_VERSION', '0.3.0')
+expected_version = os.environ.get('EEG_PACKAGE_VERSION', '0.4.0')
 assert code_version() == expected_version, f'{code_version()} != {expected_version}'
 pkg_index = load_index(pathlib.Path(resources.path('data/packages.json')))
 assert len(pkg_index.entries) >= 2 and 'base' in pkg_index.by_name

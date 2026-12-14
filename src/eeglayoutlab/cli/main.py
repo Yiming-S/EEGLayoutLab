@@ -136,7 +136,8 @@ def _parser() -> argparse.ArgumentParser:
     legacy.add_argument('--root', metavar='R', help=ROOT_HELP)
     legacy.add_argument('--queue-directory', metavar='Q',
                         help="the Node host's queue directory (default: R/results/web-service; installed: "
-                             'P/share/eeglayoutlab/root/results/web-service while 0.x records are there)')
+                             'P/share/eeglayoutlab/root/results/web-service while records of 0.3 and earlier are '
+                             'there)')
     legacy.add_argument('--dry-run', action='store_true', help='report what would be imported; write nothing')
     quickstart_cli.add_commands(commands, ROOT_HELP, _port)
     data_cli.add_commands(commands)
@@ -425,8 +426,8 @@ def import_legacy(args: argparse.Namespace) -> int:
         assert root is not None
         default = legacy_import.default_queue_directory(root)
         if default is None:
-            return _fail("0.x left no records in this environment, so the Node host's queue directory has no "
-                         'default; give it with --queue-directory Q.', 2)
+            return _fail("0.3 and earlier left no records in this environment, so the Node host's queue directory "
+                         'has no default; give it with --queue-directory Q.', 2)
         queue = default
     interactive = sys.stdin is not None and sys.stdin.isatty()
     try:

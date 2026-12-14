@@ -8,7 +8,7 @@
     P/lib/pythonX.Y/site-packages/eeglayoutlab/         a copy of this checkout's src/eeglayoutlab as a wheel holds it,
                                                         resources included: ``eeglayoutlab/resources`` is the root of
                                                         the installed form (``FakePrefix.root``, ``runtime.package_root``)
-    P/lib/pythonX.Y/site-packages/compact_eeg-V.dist-info/METADATA       Name: compact-eeg (pyproject.toml)
+    P/lib/pythonX.Y/site-packages/eeglayoutlab-V.dist-info/METADATA      Name: eeglayoutlab (pyproject.toml)
     P/lib/pythonX.Y/site-packages/<dist>-V.dist-info/METADATA            cortech, nibabel, numba, numpy, scipy
     P/lib/pythonX.Y/site-packages/llvmlite-0.46.0-pyX.Y.egg-info/PKG-INFO
     P/conda-meta/<name>-<version>-<build>.json          records with ``depends``: the numerical closure, eeglayoutlab's
@@ -28,11 +28,12 @@ A subprocess that sets ``sys.prefix`` and puts P's site-packages first on ``sys.
 editable install (CI's ``pip install -e``, or ``scripts/bootstrap_runtime.py``'s into a managed runtime, which may
 be another checkout's) puts a checkout's ``src`` on ``sys.path`` through one. So the prelude first drops every
 entry that holds ``eeglayoutlab``: it is not importable from a checkout there. This interpreter's site-packages stays
-after P's with what is installed in it: the service extra, and an editable install's ``compact_eeg-V.dist-info``,
-which ``importlib.metadata`` finds only after P's. A regular (not editable) install of the package into this
-interpreter is not supported: the prelude would drop its site-packages. A worker the service starts runs under
-``P/bin/python``, whose ``PYTHONPATH`` puts P's site-packages before that editable entry, so it imports P's package,
-the code tree the service names (``jobs.launch``).
+after P's with what is installed in it: the service extra, and an editable install's ``eeglayoutlab-V.dist-info``
+(``compact_eeg-V.dist-info`` in an environment installed before 0.4.0), which ``importlib.metadata`` finds only after
+P's. A regular (not editable) install of the package into this interpreter is not supported: the prelude would drop
+its site-packages. A worker the service starts runs under ``P/bin/python``, whose ``PYTHONPATH`` puts P's
+site-packages before that editable entry, so it imports P's package, the code tree the service names
+(``jobs.launch``).
 
 In this process the package is this checkout's: ``imported`` makes a root without code read its resources and hash
 its code in P's copy, as a process that imports the package from P does.
@@ -61,7 +62,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PYTHON_VERSION = f'{sys.version_info.major}.{sys.version_info.minor}'
 SITE = f'lib/python{PYTHON_VERSION}/site-packages'
 VERSION = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']['version']
-DISTRIBUTION = 'compact-eeg'
+DISTRIBUTION = 'eeglayoutlab'
 IGNORED = shutil.ignore_patterns('__pycache__', '*.pyc', '.DS_Store')
 
 # The numerical packages the recipe pins, with the METADATA (PKG-INFO for llvmlite) slice 3 hashes.
@@ -280,10 +281,10 @@ def fake_prefix(path: Path, *, version: str = VERSION, interface: Optional[Path]
     """
     prefix = FakePrefix(path, version)
     site = prefix.site
-    # The package, its resources among it, and its distribution's metadata (the distribution keeps its name until 1.0).
+    # The package, its resources among it, and its distribution's metadata (named eeglayoutlab from 0.4.0).
     _copy_package(ROOT / 'src/eeglayoutlab', site / 'eeglayoutlab', 'eeglayoutlab')
     assert all((prefix.root / name).is_file() for name in resources.NAMES)
-    dist_info = site / f'compact_eeg-{version}.dist-info'
+    dist_info = site / f'eeglayoutlab-{version}.dist-info'
     dist_info.mkdir()
     (dist_info / 'METADATA').write_text(_metadata(DISTRIBUTION, version), encoding='utf-8')
     (dist_info / 'top_level.txt').write_text('eeglayoutlab\n', encoding='utf-8')

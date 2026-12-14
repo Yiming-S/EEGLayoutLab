@@ -323,8 +323,8 @@ void test('shared saved-layout details separate evaluation from qualification an
     const legacy = render(SavedLayoutContent, { record: { ...fixture, dataset_id: 'legacy_radius', compatible: false }, ar: 32, returnHref: '/library?ar=32' }, locale);
     for (const link of [/href="\/reception\?/, /href="\/electrodes\?/]) assert.doesNotMatch(legacy, link);
     assert.match(legacy, /href="\/design\?saved=/); assert.match(legacy, /href="\/decision\?/);
-    assert.ok(legacy.includes(locale === 'en' ? 'saved by version 0.x' : '0.x版本保存的记录'));
-    assert.ok(legacy.includes(locale === 'en' ? '0.x radius search · Read only' : '0.x 半径搜索 · 仅供查阅'));
+    assert.ok(legacy.includes(locale === 'en' ? 'saved by version 0.3 or earlier' : '0.3 及更早版本保存的记录'));
+    assert.ok(legacy.includes(locale === 'en' ? 'Radius searches of 0.3 and earlier · Read only' : '0.3 及更早版本的半径搜索 · 仅供查阅'));
     if (locale === 'en') assert.doesNotMatch(visibleText(legacy), /[\u3400-\u9fff]/);
   }
   for (const dataset_id of ['legacy_radius', 'legacy_design_evaluation']) {

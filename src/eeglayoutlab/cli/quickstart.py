@@ -505,7 +505,7 @@ def run_doctor(args: argparse.Namespace) -> int:
     legacy_records = doctor_storage.inspect_record_cache(root, legacy=True)
     if legacy_records['total_records']:
         emit(
-            f"[INFO] Records of 0.x: {legacy_records['total_records']} record(s), "
+            f"[INFO] Records of 0.3 and earlier: {legacy_records['total_records']} record(s), "
             f"{doctor_storage.format_bytes(legacy_records['total_bytes'])} under {legacy_root(root)}/results/v2 "
             '(read only)'
         )

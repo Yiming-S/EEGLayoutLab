@@ -34,7 +34,7 @@ import urllib.request
 from .archive import Progress, extract_archive
 from .manifest import CHUNK, Manifest, PackageError, accepts, loads, sha256_file
 
-DISTRIBUTION = 'compact-eeg'
+DISTRIBUTION = 'eeglayoutlab'
 MANIFEST = 'manifest.json'
 MAX_MANIFEST_BYTES = 16 << 20
 # Room kept free beyond the package itself.

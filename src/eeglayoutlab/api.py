@@ -1,4 +1,5 @@
-"""The Python interface of EEGLayoutLab 1.0 (phase 4, slice 15): the use cases of the command line as functions.
+"""The Python interface of EEGLayoutLab (phase 4, slice 15): the use cases of the command line as functions. It
+shipped in 0.4.0 and is provisional until 1.0: a 0.x minor release may change it (docs/python-api.md, "Stability").
 
 ``__all__`` is the public surface:
 

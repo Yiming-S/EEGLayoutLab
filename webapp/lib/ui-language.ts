@@ -33,8 +33,8 @@ export const MASK_NAMES: Record<string, string> = {
 };
 export const DOMAIN_NAMES = { whole: '全头候选区', lowHair: '少毛发候选区（模型近似）' };
 export function protocolName(id: string) {
-  if (id === 'legacy_radius') return '0.x 半径搜索 · 仅供查阅';
-  if (id === 'legacy_design_evaluation') return '0.x 坐标评价 · 仅供查阅';
+  if (id === 'legacy_radius') return '0.3 及更早版本的半径搜索 · 仅供查阅';
+  if (id === 'legacy_design_evaluation') return '0.3 及更早版本的坐标评价 · 仅供查阅';
   if (id === 'design_evaluation') return '已评价坐标布局';
   if (id === 'historical_area') return '历史面积实验（原坐标范围）';
   return id === 'strict_area' ? '总面积上限约束实验' : id === 'cache' ? '每区半径约束计算' : '历史半径实验（区域可相交）';

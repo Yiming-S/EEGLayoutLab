@@ -195,6 +195,7 @@ def test_manifest_round_trip_and_validation(science: Path) -> None:
         with pytest.raises(PackageError):
             relative_path(bad)
     assert accepts('>=0.2.0,<1.0.0', '0.2.0') and not accepts('>=0.2.0,<1.0.0', '1.0.0')
+    assert accepts('>=0.2.0,<2.0.0', '1.9.9') and not accepts('>=0.2.0,<2.0.0', '2.0.0')
     assert accepts('==1.2.3', '1.2.3') and not accepts('>0.2.0', '0.2.0')
 
 
@@ -608,6 +609,80 @@ def test_install_by_name_resolves_dependencies_verifies_index_and_base_and_suppo
         'data', '--data-dir', str(store_legacy), 'install', str(mirror / 'head-ernie_xh-1.0.0.json'),
     ]) == 0
     assert Store(store_legacy).find('head-ernie_xh') is not None
+
+
+OLD_RANGE = '>=0.2.0,<1.0.0'
+
+
+def test_the_repository_index_names_packages_that_accept_this_code() -> None:
+    """Phase 4 plan, slice 16 (decision F8): the 15 packages of ``data/packages.json`` accept the range that ``data
+    build`` writes, which holds the running code."""
+    from eeglayoutlab.data.index import load_index
+    from eeglayoutlab.data.store import code_version
+
+    assert catalog.ACCEPTS_CODE == '>=0.2.0,<2.0.0'
+    pkg_index = load_index(Path(__file__).resolve().parents[1] / 'data/packages.json')
+    assert len(pkg_index.entries) == 15
+    assert {entry.accepts_code for entry in pkg_index.entries} == {catalog.ACCEPTS_CODE}
+    assert {entry.version for entry in pkg_index.entries} == {'1.0.0'}
+    assert accepts(catalog.ACCEPTS_CODE, code_version())
+
+
+def test_a_package_installed_with_its_old_range_is_used_and_each_range_decides_the_code_it_accepts(
+    science: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The manifests of 0.4.0 differ from those of 0.3.0 in ``accepts_code`` alone (phase 4 plan, slice 16): the same
+    archive installs with either. A package installed with its old manifest is found installed by the new index,
+    kept and identified by the service; at code 1.0.0 the old range is refused and the new one accepted."""
+    import dataclasses
+
+    from eeglayoutlab.data import store as stores
+    from eeglayoutlab.data.index import build_index
+    from eeglayoutlab.jobs import data_packages as dp
+
+    mirror = _build_mirror(science, tmp_path / 'mirror')
+    new = loads((mirror / 'base-1.0.0.json').read_text())
+    old = dataclasses.replace(new, accepts_code=OLD_RANGE)
+    assert new.accepts_code == catalog.ACCEPTS_CODE and old.content_sha256 == new.content_sha256
+    old_mirror = tmp_path / 'old-mirror'
+    old_mirror.mkdir()
+    _write(old_mirror, 'base-1.0.0.json', old.dumps().encode())
+    os.link(mirror / 'base-1.0.0.tar', old_mirror / 'base-1.0.0.tar')
+    _write(old_mirror, 'packages.json', build_index([old], '0.3.0').dumps().encode())
+
+    store_dir = tmp_path / 'store'
+    Store(store_dir).install(read_source(str(old_mirror / 'base-1.0.0.json')))
+    installed = store_dir / 'packages/base/1.0.0/manifest.json'
+    assert installed.read_bytes() == old.dumps().encode()
+
+    root = resources_link(_checkout(tmp_path))
+    _write(root, 'data/manifest.json', (science / 'data/manifest.json').read_bytes())
+    _write(root, 'data/packages.json', (mirror / 'packages.json').read_bytes())
+    for version in ('0.4.0', '1.0.0'):
+        monkeypatch.setattr(stores, 'code_version', lambda version=version: version)
+        monkeypatch.setattr(data_cli, 'code_version', lambda version=version: version)
+        capsys.readouterr()
+        assert data_cli.main(['data', '--data-dir', str(store_dir), 'install', 'base', '--root', str(root)]) == 0
+        assert 'base-1.0.0 is already installed' in capsys.readouterr().out
+        assert installed.read_bytes() == old.dumps().encode()
+        identity = dp.PackageIdentities().from_store(store_dir, 'base')
+        assert identity is not None and identity.content_sha256 == new.content_sha256
+
+    # Code 1.0.0: the old range is refused, by the store and by an index that names it; the new range is accepted.
+    with pytest.raises(PackageError, match=r'needs code >=0\.2\.0,<1\.0\.0; this is 1\.0\.0'):
+        Store(tmp_path / 'store-old').install(read_source(str(old_mirror / 'base-1.0.0.json')))
+    assert data_cli.main(['data', '--data-dir', str(tmp_path / 'store-old'), 'install', 'base', '--root', str(root),
+                          '--index', str(old_mirror / 'packages.json'), '--from', str(old_mirror)]) == 1
+    assert 'base-1.0.0 needs code >=0.2.0,<1.0.0; this is 1.0.0' in capsys.readouterr().err
+    assert Store(tmp_path / 'store-old').installed() == []
+    assert data_cli.main(['data', '--data-dir', str(tmp_path / 'store-new'), 'install', 'base', '--root', str(root),
+                          '--from', str(mirror)]) == 0
+    assert Store(tmp_path / 'store-new').verify() == {'base-1.0.0': []}
+
+    # Code 2.0.0: the new range is refused too.
+    monkeypatch.setattr(stores, 'code_version', lambda: '2.0.0')
+    with pytest.raises(PackageError, match=r'needs code >=0\.2\.0,<2\.0\.0; this is 2\.0\.0'):
+        Store(tmp_path / 'store-2').install(read_source(str(mirror / 'base-1.0.0.json')))
 
 
 def _installed_index(root: Path, science: Path, mirror: Path) -> None:

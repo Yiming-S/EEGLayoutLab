@@ -18,7 +18,7 @@ Schema `eeglayoutlab-data-package/1` (one JSON per package version):
 | Field | Meaning |
 | --- | --- |
 | `name`, `version`, `kind` | Package name, semver, and kind |
-| `accepts_code` | Compatible code range (e.g., `>=0.2.0,<1.0.0`; bypass with `--any-code-version`) |
+| `accepts_code` | Compatible code range (e.g., `>=0.2.0,<2.0.0`; bypass with `--any-code-version`) |
 | `requires` | Dependencies (tables require `base`; scenario tables also require `scalp-node-table`) |
 | `files` | Root-relative POSIX `path`, `size`, and `sha256` under `data/external/`, `results/v2/`, or `data/SOURCES.md` |
 | `total_size`, `content_sha256` | Sum of file sizes and SHA-256 over sorted `<sha256> <size> <path>` lines |
@@ -32,6 +32,8 @@ Schema `eeglayoutlab-data-index/1`, pinning package versions, dependencies, size
 - **Default set (`eeglayoutlab data install`):** `base` (`0.41 GB`) + `scalp-node-table` (`1.40 GB`) = `1.80 GB`.
 - **Examples set (`--examples`):** adds `head-ernie_xh` + 10 IXI heads (`13.34 GB`; `15.14 GB` total) for Example 3.
 - **Conductivity scenarios:** `scalp-node-table-skull_x0.5` and `scalp-node-table-skull_x2` (`1.40 GB` each).
+
+**Which code a package accepts.** The range is in each package's manifest, which the index pins by its SHA-256, and `install` refuses a package whose range does not hold the running version. Since 0.4.0 the manifests of all 15 packages say `>=0.2.0,<2.0.0`, as `data build` now writes. Only that field changed: the packages keep their version `1.0.0`, their files, content digests and archives, so the archives of 0.3.0 install with the new manifests. A package installed with its 0.3.0 manifest (`>=0.2.0,<1.0.0`) is used as it is: `install` finds it installed by its name, version and content digest and does not install it again, and the service identifies it by its content digest; neither reads its range again.
 
 > **Availability:** Named modular packages currently require a maintainer-supplied mirror passed via `--from` (verified against `data/packages.json`). See the [SoftwareX guide](reproduce-softwarex.md) for the exact install and verify commands.
 
@@ -104,5 +106,5 @@ All 11 published heads were rebuilt with root-relative input paths (zero home-di
 
 ## Continuous integration
 
-- **`.github/workflows/data.yml`:** Restores `base` + `scalp-node-table` (`1.80 GB`) from `actions/cache` keyed by `manifest_sha256`, runs `data verify`, `data compose`, `pytest -m 'data_bundle and not native_runtime'`, key parity, and Examples 1, 2, 4. Until public Zenodo URLs are live, a maintainer seeds the cache once via `workflow_dispatch` (`seed_cache=true`, `release_tag=<tag>`).
+- **`.github/workflows/data.yml`:** Restores `base` + `scalp-node-table` (`1.80 GB`) from `actions/cache` keyed by `manifest_sha256`, runs `data verify`, `data compose`, `pytest -m 'data_bundle and not native_runtime'`, key parity, and Examples 1, 2, 4. Until public Zenodo URLs are live, a maintainer seeds the cache once via `workflow_dispatch` (`seed_cache=true`, `release_tag=<tag>`). The key changes with the manifests, so the 0.4.0 manifests need a tag that holds them beside the archives and one more seeding.
 - **`.github/workflows/package.yml`:** Builds `cortech` and `eeglayoutlab` with `rattler-build`, installs them into a clean micromamba environment outside any checkout, installs/verifies data packages, and runs `eeglayoutlab examples run` with no `--root` or `EEG_COMPUTE_PYTHON`.

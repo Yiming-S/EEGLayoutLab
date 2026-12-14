@@ -9,7 +9,7 @@ beside the manifest.
 Example::
 
     {"schema": "eeglayoutlab-data-package/1", "name": "head-ixi002", "version": "1.0.0", "kind": "head",
-     "description": "...", "accepts_code": ">=0.2.0,<1.0.0", "requires": ["base"],
+     "description": "...", "accepts_code": ">=0.2.0,<2.0.0", "requires": ["base"],
      "licenses": [{"source": "IXI", "license": "CC-BY-SA-3.0", "url": "...", "applies_to": ["..."]}],
      "notes": [], "files": [{"path": "results/v2/heads/ixi002/package.json", "size": 5120, "sha256": "..."}],
      "total_size": 1073741824, "content_sha256": "...",

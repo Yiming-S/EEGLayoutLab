@@ -2380,35 +2380,35 @@
     "en": "Changes the search's random start and the localization noise realization; 0 gives the results of before. Comparing a few seeds shows how uncertain a single search is."
   },
   "legacy_radius_protocol": {
-    "source": "0.x 半径搜索 · 仅供查阅",
-    "en": "0.x radius search · Read only"
+    "source": "0.3 及更早版本的半径搜索 · 仅供查阅",
+    "en": "Radius searches of 0.3 and earlier · Read only"
   },
   "legacy_design_protocol": {
-    "source": "0.x 坐标评价 · 仅供查阅",
-    "en": "0.x coordinate evaluation · Read only"
+    "source": "0.3 及更早版本的坐标评价 · 仅供查阅",
+    "en": "Coordinate evaluations of 0.3 and earlier · Read only"
   },
   "legacy_records_filter": {
-    "source": "0.x 记录 · 仅供查阅",
-    "en": "0.x records · Read only"
+    "source": "0.3 及更早版本的记录 · 仅供查阅",
+    "en": "Records of 0.3 and earlier · Read only"
   },
   "legacy_record_note": {
-    "source": "这是0.x版本保存的记录，按原记录查看、比较、导出与引用；它不作为编辑起点、信号仿真布局或研究来源，当前版本也不复用它。",
-    "en": "This record was saved by version 0.x. It can be viewed, compared, exported and cited as saved; it is not an editing starting point, a signal-simulation layout or a study source, and this version does not reuse it."
+    "source": "这是 0.3 及更早版本保存的记录，按原记录查看、比较、导出与引用；它不作为编辑起点、信号仿真布局或研究来源，当前版本也不复用它。",
+    "en": "This record was saved by version 0.3 or earlier. It can be viewed, compared, exported and cited as saved; it is not an editing starting point, a signal-simulation layout or a study source, and this version does not reuse it."
   },
   "legacy_radius_dataset_note": {
-    "source": "0.x版本保存的半径搜索；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。",
-    "en": "Radius searches saved by version 0.x, viewed, compared, exported and cited as saved; this version does not reuse them as its own results."
+    "source": "0.3 及更早版本保存的半径搜索；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。",
+    "en": "Radius searches saved by 0.3 and earlier, viewed, compared, exported and cited as saved; this version does not reuse them as its own results."
   },
   "legacy_design_dataset_note": {
-    "source": "0.x版本保存的坐标评价；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。",
-    "en": "Coordinate evaluations saved by version 0.x, viewed, compared, exported and cited as saved; this version does not reuse them as its own results."
+    "source": "0.3 及更早版本保存的坐标评价；按原记录查看、比较、导出与引用，不作为当前版本的计算结果复用。",
+    "en": "Coordinate evaluations saved by 0.3 and earlier, viewed, compared, exported and cited as saved; this version does not reuse them as its own results."
   },
   "legacy_record_warning": {
-    "source": "一条0.x记录未载入：{{0}}",
-    "en": "A 0.x record was not loaded: {{0}}"
+    "source": "一条 0.3 及更早版本的记录未载入：{{0}}",
+    "en": "A record of 0.3 or earlier was not loaded: {{0}}"
   },
   "legacy_comparison_note": {
-    "source": "当前所选方案是0.x版本保存的记录；上方已完成并排性能与空间对比。它按原记录比较，本页不对它重新评价或做网格偏移。",
-    "en": "The selected layout is a record saved by version 0.x; the side-by-side performance and spatial comparison is shown above. It is compared as saved, and this page does not re-evaluate it or run grid offsets on it."
+    "source": "当前所选方案是 0.3 及更早版本保存的记录；上方已完成并排性能与空间对比。它按原记录比较，本页不对它重新评价或做网格偏移。",
+    "en": "The selected layout is a record saved by version 0.3 or earlier; the side-by-side performance and spatial comparison is shown above. It is compared as saved, and this page does not re-evaluate it or run grid offsets on it."
   }
 }

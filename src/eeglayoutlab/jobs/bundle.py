@@ -82,7 +82,7 @@ COORDINATE_NOTE = ('固定坐标评价无布局搜索历史；输入坐标见 or
                    '实际评价坐标见 record.layout.xyzMm。')
 HISTORY_NOTE = '原前向库坐标未载入；原始点位索引仍保留在实验包中。'
 # The record of 0.x a bundle packs (phase 4, slice 12): read only, never reused.
-LEGACY_REPRODUCTION = '0.x版本的原始记录，仅供查阅与引用；当前版本不复用它，按其请求重新计算会得到新的记录。'
+LEGACY_REPRODUCTION = '0.3 及更早版本的原始记录，仅供查阅与引用；当前版本不复用它，按其请求重新计算会得到新的记录。'
 COORDINATE_REPRODUCTION = '固定坐标评价的原始输入、实际评价坐标与保存指标归档；不包含布局搜索历史。运行需要对应代码版本、头模和前向矩阵。'
 REPRODUCTION = '原始输入与轨迹归档；运行需要对应代码版本、头模和前向矩阵。'
 SNAPSHOT_LABELS = ('初始化', '优化后')

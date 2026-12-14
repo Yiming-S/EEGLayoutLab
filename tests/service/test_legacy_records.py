@@ -76,7 +76,7 @@ def test_the_records_of_0x_are_listed_as_datasets_of_their_own_and_named_as_0x_n
     # forward inputs, and its warning, is not made for a record that is never compatible.
     failed = [warning for warning in before['warnings'] if warning.startswith(('一条计算缓存未载入：', '一条坐标评价记录未载入：'))]
     assert failed and len(listing['warnings']) == len(failed)
-    assert all(warning.startswith('一条0.x记录未载入：') for warning in listing['warnings'])
+    assert all(warning.startswith('一条 0.3 及更早版本的记录未载入：') for warning in listing['warnings'])
     lib = library(root)
     lib.list()
     radius = lib.get(keys['radius']['preset'])
@@ -166,7 +166,7 @@ def test_a_record_of_0x_that_links_elsewhere_under_the_root_is_not_read(legacy_r
             legacy.read(str(file))
     listing = library(root).list()
     assert not {row['id'] for row in listing['records']} & set(linked)
-    assert sum(warning.startswith('一条0.x记录未载入：') for warning in listing['warnings']) >= 2
+    assert sum(warning.startswith('一条 0.3 及更早版本的记录未载入：') for warning in listing['warnings']) >= 2
 
 
 def test_a_get_reads_only_its_own_record_of_0x(legacy_root, monkeypatch):
@@ -392,8 +392,8 @@ def test_in_the_installed_form_the_records_0x_left_in_its_folder_are_listed_and_
     assert rows == _legacy_rows(checkout) and all(rows.values())
     assert keys['radius']['preset'] in {row['id'] for row in rows['legacy_radius']}
     assert keys['design']['default'] in {row['id'] for row in rows['legacy_design_evaluation']}
-    failed = [warning for warning in checkout['warnings'] if warning.startswith('一条0.x记录未载入：')]
-    assert len([w for w in found['listing']['warnings'] if w.startswith('一条0.x记录未载入：')]) == len(failed)
+    failed = [warning for warning in checkout['warnings'] if warning.startswith('一条 0.3 及更早版本的记录未载入：')]
+    assert len([w for w in found['listing']['warnings'] if w.startswith('一条 0.3 及更早版本的记录未载入：')]) == len(failed)
     # The data 0.x composed in its installed root, in results/v2 and beside it, is not read: pointers and files that
     # name other bytes change nothing (the store's are read), and the folder is left as it was.
     for relative in ('results/v2/current_multiregion_bank.json', 'results/v2/current_surface_admissibility.json',
@@ -419,4 +419,4 @@ def test_in_the_installed_form_without_the_folder_of_0x_there_are_no_records_of_
         assert _legacy_rows(found['listing']) == {'legacy_radius': [], 'legacy_design_evaluation': []}
         counts = {d['id']: d['count'] for d in found['listing']['datasets']}
         assert counts['legacy_radius'] == counts['legacy_design_evaluation'] == 0
-        assert not any(w.startswith('一条0.x记录未载入：') for w in found['listing']['warnings'])
+        assert not any(w.startswith('一条 0.3 及更早版本的记录未载入：') for w in found['listing']['warnings'])

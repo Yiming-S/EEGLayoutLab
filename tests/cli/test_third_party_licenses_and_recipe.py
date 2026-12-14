@@ -248,3 +248,80 @@ def test_release_check_needs_the_data_notice_to_build_both_install_commands(tmp_
     notice.write_text(source.replace("'.venv/bin/eeglayoutlab'", "'eeglayoutlab'"), encoding='utf-8')
     with pytest.raises(ValueError, match='DataReadinessNotice'):
         module.check_onboarding_and_ui_guidance(tmp_path)
+
+
+def _release_module():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location('prepare_release', ROOT / 'scripts/prepare_release.py')
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_release_check_pins_the_range_data_build_writes() -> None:
+    """Phase 4 plan, slice 16 (decision F8): the release check wants the range of the packages' manifests that
+    ``data build`` writes, read as the store reads it."""
+    from eeglayoutlab.data import catalog
+    from eeglayoutlab.data.manifest import accepts
+
+    module = _release_module()
+    assert module.ACCEPTS_CODE == catalog.ACCEPTS_CODE == '>=0.2.0,<2.0.0'
+    assert list(module.EXPECTED_PACKAGES)[:2] == list(module.DEFAULT_PACKAGES)
+    for version in ('0.1.9', '0.2.0', '0.4.0', '1.0.0', '1.9.9', '2.0.0'):
+        assert module._accepts(module.ACCEPTS_CODE, version) == accepts(module.ACCEPTS_CODE, version), version
+    assert module._accepts(module.ACCEPTS_CODE, _project_version())
+
+
+def test_release_check_verifies_staged_manifests_against_the_index_and_archives_against_their_manifests(
+    tmp_path: Path,
+) -> None:
+    """``--verify-archives DIR [--archive-dir A]``: a manifest ``<name>-<version>.json`` must have the
+    ``manifest_sha256`` of its index entry, and the archive it names the manifest's size and SHA-256; ``base`` and
+    ``scalp-node-table`` must be there, another package is checked when it is there. Nothing is written."""
+    import hashlib
+    import json
+
+    module = _release_module()
+    manifests, archives = tmp_path / 'manifests', tmp_path / 'archives'
+    manifests.mkdir()
+    archives.mkdir()
+    packages = []
+    for number, name in enumerate(('base', 'scalp-node-table', 'scalp-node-table-skull_x2', 'head-ixi002')):
+        data = bytes([number]) * (1000 + number)
+        manifest = {'name': name, 'version': '1.0.0', 'content_sha256': f'{number}' * 64,
+                    'archive': {'name': f'{name}-1.0.0.tar', 'size': len(data),
+                                'sha256': hashlib.sha256(data).hexdigest()}}
+        raw = (json.dumps(manifest, indent=2) + '\n').encode()
+        packages.append({'name': name, 'version': '1.0.0', 'content_sha256': f'{number}' * 64,
+                         'archive_size': len(data), 'manifest_sha256': hashlib.sha256(raw).hexdigest()})
+        if name != 'head-ixi002':
+            (manifests / f'{name}-1.0.0.json').write_bytes(raw)
+        if name not in ('scalp-node-table-skull_x2', 'head-ixi002'):
+            (archives / f'{name}-1.0.0.tar').write_bytes(data)
+
+    notes = module.verify_staged_packages(packages, manifests, archives)
+    assert notes[0].startswith('2 staged package(s) verified') and notes[0].endswith(
+        'base-1.0.0, scalp-node-table-1.0.0')
+    assert notes[1:] == [f'Manifest verified, archive not in {archives}: scalp-node-table-skull_x2-1.0.0',
+                         f'Not staged in {manifests}: head-ixi002-1.0.0']
+    with pytest.raises(ValueError, match='Missing archive file'):
+        module.verify_staged_packages(packages, manifests)  # the archives are not beside the manifests
+
+    base_tar = archives / 'base-1.0.0.tar'
+    good = base_tar.read_bytes()
+    base_tar.write_bytes(b'\xff' + good[1:])
+    with pytest.raises(ValueError, match='base-1.0.0.tar SHA-256'):
+        module.verify_staged_packages(packages, manifests, archives)
+    base_tar.write_bytes(good + b'\0')
+    with pytest.raises(ValueError, match='base-1.0.0.tar size'):
+        module.verify_staged_packages(packages, manifests, archives)
+    base_tar.write_bytes(good)
+    table = manifests / 'scalp-node-table-1.0.0.json'
+    table.write_bytes(table.read_bytes() + b'\n')
+    with pytest.raises(ValueError, match='scalp-node-table-1.0.0.json SHA-256'):
+        module.verify_staged_packages(packages, manifests, archives)
+    table.unlink()
+    with pytest.raises(ValueError, match='Missing manifest file'):
+        module.verify_staged_packages(packages, manifests, archives)

@@ -91,7 +91,7 @@ def test_environment_rows_order_closure_filter_and_interpreter_version(tmp_path)
     for name, ver, build, _ in OTHER_RECORDS:
         assert f'environment:conda-meta/{record_name(name, ver, build)}' not in rows
     assert 'environment:conda-meta/history' not in rows
-    assert f'environment:{SITE}/compact_eeg-{VERSION}.dist-info/METADATA' not in rows
+    assert f'environment:{SITE}/eeglayoutlab-{VERSION}.dist-info/METADATA' not in rows
 
     # Site-packages path follows the interpreter's X.Y version, not a literal python3.11: another version than the one
     # running the tests (the fake prefix is laid out for that one, PYTHON_VERSION).
