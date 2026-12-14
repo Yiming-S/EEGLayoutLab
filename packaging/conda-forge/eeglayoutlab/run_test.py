@@ -46,6 +46,8 @@ if (shared / 'docs').exists():  # built when mkdocs is available (build.sh)
 
 # Every resource is package data, read where the code is.
 assert all((installed / 'resources' / name).is_file() for name in resources.NAMES), 'resources not installed'
+# The package is typed (PEP 561), so that a plugin's author can check it against eeglayoutlab.plugins.
+assert (installed / 'py.typed').is_file(), 'py.typed is not installed'
 
 expected_version = os.environ.get('EEG_PACKAGE_VERSION', '0.4.0')
 assert code_version() == expected_version, f'{code_version()} != {expected_version}'

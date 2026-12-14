@@ -49,7 +49,9 @@ where = ["src"]
 
 # The files of the packages that are not Python, which setuptools carries only when they are named here: the manifest
 # of the workers' import closures (phase 4 plan, slice 5) and the resources, the copies of the checkout's
-# configurations and model inputs that the workers and the service read (slice 13, `eeglayoutlab.adapters.resources`).
+# configurations and model inputs that the workers and the service read (slice 13, `eeglayoutlab.adapters.resources`),
+# and `py.typed`, which says the package is typed, so that a plugin's author can check it against the protocols of
+# `eeglayoutlab.plugins` with a type checker (plan 0006, slice 1).
 [tool.setuptools.package-data]
-"eeglayoutlab" = ["resources/**/*"]
+"eeglayoutlab" = ["resources/**/*", "py.typed"]
 "eeglayoutlab.workers" = ["closures.json"]

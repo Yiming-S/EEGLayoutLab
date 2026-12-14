@@ -404,6 +404,7 @@ def test_the_fake_prefix_has_the_layout_without_a_scientific_root(tmp_path):
     assert held == set(resources.NAMES)
     assert all((prefix.root / name).read_bytes() == (CHECKOUT / name).read_bytes() for name in resources.NAMES)
     assert (prefix.site / 'eeglayoutlab/workers/closures.json').is_file()
+    assert (prefix.site / 'eeglayoutlab/py.typed').is_file()  # the package is typed (plan 0006, slice 1)
     assert not list(prefix.site.rglob('__pycache__')) and not list(prefix.site.rglob('*.pyc'))
     metadata = (prefix.site / f'eeglayoutlab-{VERSION}.dist-info/METADATA').read_text(encoding='utf-8')
     assert f'Name: {DISTRIBUTION}\n' in metadata and f'Version: {VERSION}\n' in metadata

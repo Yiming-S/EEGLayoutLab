@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slice 0 done, slices 1 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 and 1 done, slices 2 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -178,6 +178,28 @@ Slices 5, 7, 8 and 10 build and test this.
   - `tests/test_science_import.py` gains the module.
   - `tests/cli/test_package_layers.py` makes `plugins` the lowest layer, with `plugins.testing` as its named exception.
 - **Holds.** No worker imports the module, so no key changes.
+- **Result: done on 2026-12-14.**
+  - **Built:**
+    - `src/eeglayoutlab/plugins/__init__.py` (standard library and numpy only) and the kit's start, `plugins/testing.py`;
+    - `src/eeglayoutlab/py.typed`, so an installed package is type-checked;
+    - `tests/plugins/test_public_module.py`, 117 tests.
+  - **The public names:** `API_VERSION` (`0.1.0`), `NoiseModel`, `LayoutMetric`, `CoordinateFormat`, `CoordinateReader`, `CoordinateWriter`, `NoiseScene`, `EvaluatedLayout`, `HeadPoints`, `TextFile`, `PluginError` and `PluginOptionError`.
+  - **The range grammar** is the private `_accepts`, equal to `data.manifest.accepts` on 45 cases. The kit uses it, and it is not public, so its quirks are not frozen.
+  - **Values, as settled:**
+    - **Arrays:** float64 (indices int64) read-only copies, C-contiguous, over immutable buffers. They cannot be made writable, and they rebuild through their constructor when pickled or copied.
+    - **Coordinates:** millimetres in Ernie's native frame.
+    - **Fields:** raw potentials in V/(A·m), not re-referenced. σ² is passed as the evaluation computes it.
+    - **Source weights:** passed as the evaluation passes them, not normalized, because each built-in kernel normalizes them its own way.
+    - **Wrong values:** a wrong type raises `TypeError`, and a wrong value raises `ValueError` naming the member.
+  - **Declarations** are read-only properties. A plugin written with plain class attributes and dictionaries passes mypy for each group, and a broken one fails. The options schema is named `option_schema`; a plugin keeps its options as it likes.
+  - **Review:** one independent review, with no high finding. Its three medium and seven low findings were reproduced and fixed: declarations, `py.typed`, `describe()` on metrics, pickling, coverage of every array, the kit's imports limited to `plugins` and `adapters`, the private range, and error types.
+  - **Checked:**
+    - Gate on the first tree: 428 s.
+    - The six targeted files: 178 passed.
+    - The packaging tests touched (`test_resources.py`, the recipe's run test, `test_runtime_config.py`): 15 passed.
+    - `closure --check` exits 0.
+    - No closure changed, so no key changed.
+  - **Note:** `pyproject.toml` is hashed into delivery packages (`server/delivery.py:90`), so a delivery's digest changes. No tracked file pins it.
 
 ### Slice 2 — declarations and the canonical form
 
@@ -497,6 +519,12 @@ Slices 5, 7, 8 and 10 build and test this.
 - **No install into the author's runtime.** Section 3's checkout install writes into the author's runtime. During the slices, plugins go only into scratch interpreters; the instruction stays in the user documentation.
 - **CI needs work before "through the web app" holds.** The browser tier needs the seeded data cache and precomputed plugin fixtures (slice 12, G11). Bundle equality alone is not P16's coverage.
 - **The kit imports host code.** It does so inside its functions, and the layer test names it.
+- **Protocols, as built in slice 1:**
+  - **`describe()`.** Section 2's table gives it to noise models only. Section 5's record gives every `provenance.extensions` entry a bounded `describe()`, so metrics have one too. Formats have none, since their conversion is recorded in `source_metadata`. Slices 6 and 8 record it for both groups.
+  - **Formats** are three protocols: `CoordinateFormat` holds the declarations, `CoordinateReader` adds `read` and `CoordinateWriter` adds `write`. Slice 2 refuses a format that is neither a reader nor a writer.
+  - **The options schema** is the declaration `option_schema`, not `options`, so a plugin may keep its own options under that name.
+  - **"Reference, then candidate"** (section 2, P5) holds unless the candidate is the reference itself (`exact_reference`, `workflows/design_evaluation.py:373`): there one call may serve both. Slice 7 settles which.
+  - **`PluginOptionError`** is a `ValueError`. The host of slice 7 catches it by name, so a plugin's own `ValueError` is a failure and not invalid options.
 - **Smaller gaps.**
   - `packaging` is undeclared (G3).
   - The examples are not package data, so CI passes them as wheels (G2).

@@ -3,11 +3,18 @@
 ``compat`` (V8's sort, JavaScript's absent and truthy values) stands on the standard library alone; ``core``
 computes on ``compat`` and ``schemas`` and imports no task system; ``adapters`` read and write for ``core``;
 ``forward`` (since phase 4, slice 7) computes and caches forward fields on both; ``workflows`` put them together.
+``plugins``, the public interface of plugins (plan 0006, slice 1), is the lowest layer beside ``compat``: the layers
+above may import it, and it stands on the standard library and numpy alone, all that a plugin's author may count on.
 What still looks the other way is named here, module by module, so that a new exception fails this file and a
 removed one is taken off the list:
 
 - ``adapters/model_data.py`` knows the rule of the scientific root (``jobs.runtime``, ``jobs.nodepath``), the one
   place on this side.
+- ``plugins/testing.py``, the conformance kit, may call the host's private code of plugins (design 0006, section 2):
+  inside its functions, ``eeglayoutlab.plugins`` and ``eeglayoutlab.adapters`` and nothing else; what it imports at
+  module level is held to its layer. That importing the kit then loads nothing of the host is held at run time too,
+  in a fresh interpreter, by
+  ``tests/plugins/test_public_module.py::test_importing_the_module_and_its_kit_loads_numpy_and_nothing_of_the_host``.
 
 ``forward/reception_forward_provider.py`` computed a field with the coordinate evaluation of
 ``workflows/design_evaluation.py`` until that module was split (phase 4 plan, slice 7, decision 2): the bank and the
@@ -141,18 +148,24 @@ BESIDE = {
 }
 
 
-def _statements(path: Path) -> list[ast.AST]:
-    return [node for node in ast.walk(ast.parse(path.read_text(encoding='utf-8')))
-            if isinstance(node, (ast.Import, ast.ImportFrom))]
+def _statements(path: Path, *, at_import: bool = False) -> list[ast.AST]:
+    """The import statements of the module at ``path``, anywhere in its text; with ``at_import``, only those outside
+    every function, the ones that can run when the module is imported."""
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    inside = {id(node) for function in ast.walk(tree) if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef))
+              for node in ast.walk(function) if node is not function} if at_import else set()
+    return [node for node in ast.walk(tree)
+            if isinstance(node, (ast.Import, ast.ImportFrom)) and id(node) not in inside]
 
 
-def _targets(path: Path) -> set[str]:
-    """The modules of ``eeglayoutlab`` that the module at ``path`` imports, anywhere in its text, by full name. A name
-    taken from the package or from one of its sub-packages counts as a module of it (``from ..jobs import nodepath``
-    is ``eeglayoutlab.jobs.nodepath``). A file outside the package reaches it by a full name alone."""
+def _targets(path: Path, *, at_import: bool = False) -> set[str]:
+    """The modules of ``eeglayoutlab`` that the module at ``path`` imports, anywhere in its text (``at_import``:
+    outside its functions), by full name. A name taken from the package or from one of its sub-packages counts as a
+    module of it (``from ..jobs import nodepath`` is ``eeglayoutlab.jobs.nodepath``). A file outside the package
+    reaches it by a full name alone."""
     package = ['eeglayoutlab', *path.relative_to(PACKAGE).parts[:-1]] if path.is_relative_to(PACKAGE) else None
     found: set[str] = set()
-    for node in _statements(path):
+    for node in _statements(path, at_import=at_import):
         if isinstance(node, ast.ImportFrom):
             module = node.module.split('.') if node.module else []
             if node.level and package is None:
@@ -171,10 +184,11 @@ def _reached(path: Path) -> set[str]:
     return {target.split('.')[1] for target in _targets(path) if '.' in target}
 
 
-def _outside(path: Path) -> set[str]:
-    """The top-level modules from outside the package that the module at ``path`` imports."""
+def _outside(path: Path, *, at_import: bool = False) -> set[str]:
+    """The top-level modules from outside the package that the module at ``path`` imports (``at_import``: outside its
+    functions)."""
     found: set[str] = set()
-    for node in _statements(path):
+    for node in _statements(path, at_import=at_import):
         if isinstance(node, ast.ImportFrom):
             if not node.level and node.module.split('.')[0] != 'eeglayoutlab':
                 found.add(node.module.split('.')[0])
@@ -260,27 +274,49 @@ def test_the_reading_of_imports_sees_each_form(tmp_path, tmp_path_factory, monke
     outside.write_text('from .support import ROOT\nfrom .. import worker_files\n'
                        'from eeglayoutlab.core import jsmath, pareto\nimport eeglayoutlab.jobs.queue as q\nimport pytest\n')
     assert _targets(outside) == {'eeglayoutlab.core.jsmath', 'eeglayoutlab.core.pareto', 'eeglayoutlab.jobs.queue'}
+    # What runs when a module is imported: a class body does, a function's body (a method's, a nested one's) not.
+    kit = tmp_path / 'plugins' / 'kit.py'
+    kit.parent.mkdir()
+    kit.write_text('import numpy\nfrom . import API_VERSION\nclass Check:\n    from ..core import jsmath\n'
+                   '    def run(self):\n        from ..adapters import extensions\n'
+                   'async def later():\n    import eeglayoutlab.jobs.queue\n'
+                   'def check():\n    import scipy\n    def inner():\n        from ..workflows import x\n')
+    assert _targets(kit) == {'eeglayoutlab.plugins.API_VERSION', 'eeglayoutlab.core.jsmath',
+                             'eeglayoutlab.adapters.extensions', 'eeglayoutlab.jobs.queue', 'eeglayoutlab.workflows.x'}
+    assert _targets(kit, at_import=True) == {'eeglayoutlab.plugins.API_VERSION', 'eeglayoutlab.core.jsmath'}
+    assert _outside(kit) == {'numpy', 'scipy'} and _outside(kit, at_import=True) == {'numpy'}
+    assert _targets(module, at_import=True) == {
+        'eeglayoutlab.jobs.nodepath', 'eeglayoutlab.jobs.runtime', 'eeglayoutlab.core.jsmath', 'eeglayoutlab.server',
+        'eeglayoutlab.cli.run', 'eeglayoutlab.core.pareto', 'eeglayoutlab.schemas.jsjson'}
 
 
 def test_the_direction_of_the_imports():
     may_import = {
+        'plugins': {'plugins'},
         'compat': {'compat'},
-        'core': {'core', 'compat', 'schemas'},
-        'adapters': {'adapters', 'core', 'compat', 'schemas'},
-        'forward': {'forward', 'adapters', 'core', 'compat', 'schemas'},
-        'workflows': {'workflows', 'forward', 'adapters', 'core', 'compat', 'schemas'},
+        'core': {'core', 'compat', 'schemas', 'plugins'},
+        'adapters': {'adapters', 'core', 'compat', 'schemas', 'plugins'},
+        'forward': {'forward', 'adapters', 'core', 'compat', 'schemas', 'plugins'},
+        'workflows': {'workflows', 'forward', 'adapters', 'core', 'compat', 'schemas', 'plugins'},
     }
     looks_the_other_way = {
         # A given root must exist (Node's path rules for it); the files are the package's resources (slice 13).
         'adapters/model_data.py': {'eeglayoutlab.jobs.nodepath', 'eeglayoutlab.jobs.runtime'},
     }
+    # The conformance kit may call the host's private code of plugins, from inside its functions only (plan 0006,
+    # slice 1): what it imports when it is imported is held to its layer, and what its functions import to these.
+    imports_the_host_in_functions = {'plugins/testing.py': {'plugins', 'adapters'}}
     reads_metadata = {'forward/reception_forward_provider.py'}
     found = {}
     read = dict.fromkeys(may_import, 0)
     for layer, allowed in may_import.items():
         for path in sorted((PACKAGE / layer).rglob('*.py')):
             read[layer] += 1
-            beyond = {target for target in _targets(path) if target.split('.')[1] not in allowed}
+            in_functions = imports_the_host_in_functions.get(str(path.relative_to(PACKAGE)))
+            beyond = {target for target in _targets(path, at_import=in_functions is not None)
+                      if target.split('.')[1] not in allowed}
+            if in_functions is not None:
+                beyond |= {target for target in _targets(path) if target.split('.')[1] not in in_functions}
             if beyond:
                 found[str(path.relative_to(PACKAGE))] = beyond
             # No import by a string either, which this reading would not see.
@@ -293,11 +329,17 @@ def test_the_direction_of_the_imports():
                 assert 'importlib' not in _outside(path), path
             assert not [node for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == '__import__'], path
     assert found == looks_the_other_way
+    assert all((PACKAGE / name).is_file() for name in imports_the_host_in_functions)
     assert all(count >= 2 for count in read.values()), read  # each directory was read
     # ``compat`` is the standard library's and nothing else's.
     for path in sorted((PACKAGE / 'compat').glob('*.py')):
         assert _outside(path) <= {'__future__', 'math', 'typing'}, path.name
     assert {path.name for path in (PACKAGE / 'compat').glob('*.py')} == {'__init__.py', 'jssort.py', 'jsvalues.py'}
+    # ``plugins`` is the standard library's and numpy's, in every function too (the kit's included).
+    for path in sorted((PACKAGE / 'plugins').rglob('*.py')):
+        assert _outside(path) - set(sys.stdlib_module_names) <= {'numpy'}, path.name
+    assert sorted(path.relative_to(PACKAGE / 'plugins').as_posix() for path in (PACKAGE / 'plugins').rglob('*.py')) \
+        == ['__init__.py', 'testing.py']
 
 
 def test_the_science_that_came_from_compact_eeg_imports_the_core_alone():

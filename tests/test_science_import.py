@@ -15,6 +15,9 @@ own; the science sets nothing:
   or in a function, however it spells it (read statically: any store or mutating call on something named
   ``environ``, any mention of ``dont_write_bytecode`` outside a read, an alias of either), and none imports a
   worker, by an absolute or a relative import.
+
+The public module of plugins and its kit (``eeglayoutlab.plugins``, plan 0006, slice 1) are held to the same rules:
+a plugin's author imports them in a worker, in a probe or in the caller's process of the Python interface.
 """
 from __future__ import annotations
 
@@ -32,13 +35,15 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
 # The science: the packages of ``eeglayoutlab`` that ``compact_eeg`` moved into (phase 4, slices 6 and 7).
 SCIENCE = ('eeglayoutlab/core', 'eeglayoutlab/workflows', 'eeglayoutlab/adapters', 'eeglayoutlab/forward')
+# The public module of plugins, read with the science.
+PLUGINS = ('eeglayoutlab/plugins',)
 THREADS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS', 'NUMEXPR_NUM_THREADS')
 NUMERICAL = pytest.mark.skipif(any(importlib.util.find_spec(name) is None for name in ('numpy', 'scipy', 'threadpoolctl')),
                                reason='the science imports numpy, SciPy and threadpoolctl')
 
 
 def science_files() -> list[Path]:
-    return sorted(path for package in SCIENCE for path in (SRC / package).rglob('*.py'))
+    return sorted(path for package in (*SCIENCE, *PLUGINS) for path in (SRC / package).rglob('*.py'))
 
 
 def module_name(path: Path) -> str:
@@ -109,6 +114,7 @@ def test_importing_every_science_module_leaves_the_process_as_its_libraries_alon
     names = [module_name(path) for path in science_files()]
     assert len(names) > 80 and 'eeglayoutlab.workflows.design_evaluation' in names
     assert 'eeglayoutlab.forward.reception_forward_provider' in names and 'eeglayoutlab.core.jsmath' in names
+    assert {'eeglayoutlab.plugins', 'eeglayoutlab.plugins.testing'} <= set(names)
     science = run(IMPORT_SCIENCE, names, tmp_path)
     control = run(IMPORT_LIBRARIES, science['loaded'], tmp_path)
     assert control['ours'] == [] and set(names) <= set(science['ours'])
@@ -204,6 +210,7 @@ def _worker_imports(path: Path, tree: ast.AST) -> list[tuple[int, str]]:
 def test_no_science_module_sets_a_process_wide_switch_or_imports_a_worker():
     files = science_files()
     assert len(files) > 80
+    assert {SRC / 'eeglayoutlab/plugins' / name for name in ('__init__.py', 'testing.py')} <= set(files)
     offenders = {}
     for path in files:
         tree = ast.parse(path.read_text(encoding='utf-8'), str(path))
