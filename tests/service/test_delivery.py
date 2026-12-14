@@ -372,7 +372,7 @@ def test_an_installed_package_describes_itself_without_a_checkout(tmp_path):
         path for path in D.HOST_FILES if path.startswith('src/eeglayoutlab/')]
     # Only the distribution's metadata gives the version: without it the export is a 503, as every export from an
     # installed environment was while the version was asked of eeglayoutlab and the distribution was compact-eeg
-    # (phase 3, until it was renamed in 0.4.0).
+    # (until phase 3 fixed it; the distribution itself is named eeglayoutlab from 0.4.0).
     (prefix.site / 'eeglayoutlab-9.8.7.dist-info/METADATA').unlink()
     result = prefix.run(probe, str(prefix.site))
     assert result.returncode != 0 and D.VERSIONS_UNAVAILABLE in result.stderr

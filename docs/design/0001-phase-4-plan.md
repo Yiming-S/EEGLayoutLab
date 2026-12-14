@@ -1,6 +1,6 @@
 # 0001 phase 4 — One service, one package, one identity: the way to 1.0, in slices
 
-- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 15 done on macOS arm64 (2026-12-13; public up to the plan of slice 15, 72a9aeb; slice 15 is local), slice 16 next
+- **Status:** accepted on 2026-12-10 with every recommended default (decisions F1–F13); slices 0 to 16 done on macOS arm64 (2026-12-13): a release candidate 0.4.0; public up to the plan of slice 15, 72a9aeb, the rest local; the tag and the release are the maintainer's
 - **Date:** 2026-12-10
 - **Design:** [0001 — Local-first application](0001-local-first-architecture.md), phase 4 and decisions 3, 7, 8, 9; [0003 — The identity change at 1.0](0003-identity-at-1.0.md), sections 1–7 and the amendment of 2026-12-10; [phase 3 plan](0001-phase-3-plan.md) and [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -1258,6 +1258,62 @@ Order:
 1. The data packages' manifests and index.
 2. The version, the name and the wording; the release notes; the recipe.
 3. The gate, the request suite, one review, the result.
+
+**Step 1, as done.** The data packages' new manifests and index.
+
+- *The 13 staged manifests.* The 0.3.0 mirror holds 13 manifests. Each, read and written by the repository's own code, gives the digest the 0.3.0 index names; with `accepts_code` changed it is the new manifest.
+- *The two skull tables.* Their manifests were never staged. They were rebuilt from the QA root, and their archives' digests computed by streaming the deterministic archive without writing it. Rebuilt with the old range, both give the digests the 0.3.0 index names.
+- *A cross-check.* `data build --digest-archives` of all 15 packages at code 0.4.0 gave the same 15 manifests and the same index, byte for byte.
+- *Where they are.* The manifests, the index and `make_packages.py`, which makes them and `--check`s them, are in `WORK/Research/EEGLayoutLab/reproduction/release-0.4.0/packages/`, with a README that lists the digests. The 0.3.0 mirror is unchanged.
+- *The repository.*
+  - `data/packages.json` and its resource copy name the new manifests.
+  - `data build` writes the new range.
+  - `prepare_release.py` checks the new range and pins the 15 new manifest digests. Its `--verify-archives`, which read members no index has, now checks each manifest against the index and each archive against its manifest, with `--archive-dir` when the archives lie elsewhere.
+  - `docs/release-checklist.md` is rewritten for 0.4.0.
+- *Installs, checked in a temporary data directory at code 0.4.0:*
+  - a mirror of the new manifests beside the 0.3.0 archives installs;
+  - a package installed with its 0.3.0 manifest is used as it is and not installed again;
+  - the old range accepts 0.4.0 and refuses 1.0.0, and the new one accepts both and refuses 2.0.0.
+- *Not done.* The two skull tables were never archived. Their archives must be written (`data build --archive`, 2.8 GB) before they are published.
+
+**Step 2, as done.** The version, the name, the wording and the release notes.
+
+- *The version.* `0.4.0` is in the seven fields, the recipe's run test, `release.yml`, `SECURITY.md` and the README. The release date in `CITATION.cff` is a placeholder until the tag.
+- *The name.* `eeglayoutlab` is in `pyproject.toml` and `data/store.py` (`code_version()` gives 0.4.0 in the checkout and in an installed form), and in the tests' installed forms. The docstring of `eeglayoutlab/__init__.py`, which is in every closure, changed with it.
+
+  Two places keep `compact-eeg` on purpose: the runtime rows of the frozen Node rules, which read environments of 0.3 and earlier, and a test's fake checkout, whose bytes the recorded Node answers hold. The `compact-eeg-*` format names stay.
+- *The wording.* It changed in the documents in both languages, the contracts, the web app's strings, and the messages of the command line and the service (the doctor, the library, the bundle, the editor, the records).
+- *The release notes.* The release notes are `## 0.4.0 — 2026-12`.
+
+**Step 3, as done.** The gate, the request suite on the final tree, one review, the result.
+
+- *The request suite,* in the three forms of slices 13 and 14:
+  - in each form, 118 of 118 cases, 4 of 4 examples and the prior fit are the baseline's numbers bit for bit;
+  - the whole outputs are equal across the forms and to slice 14's;
+  - the 17 formed identities are equal across the forms, and differ from slice 14's only in the digest of `eeglayoutlab` (19 values), the module whose docstring changed;
+  - nothing was written under a root or the package, and the machine's data directory holds only its `head-build.lock`.
+- *The review* found nothing of high or medium weight. Its findings, each checked and fixed:
+  - the release notes stated the numbers before this run gave them (they now stand on it);
+  - the command that writes the two skull archives could overwrite a staged index (`--out` must be a new, empty directory);
+  - 0003's status line still said "not yet implemented";
+  - three comments said 0.x.
+- *Gate.* It passed on steps 1 and 2 (442 s, 52,320 tests) and again on the final code (423 s, 52,320 tests).
+
+**Result of slice 16: a release candidate 0.4.0, 2026-12-13.** Three local commits: the plan, steps 1 and 2, and step 3 with the review and this result.
+
+The maintainer's, not done here:
+- *Releasing.* The commit and push of these local commits, the tag `v0.4.0` (which starts the draft release of `release.yml`), and the GitHub release.
+- *The data packages.*
+  - writing the two skull tables' archives;
+  - publishing the manifests and archives (the index's `urls` are empty);
+  - refilling the CI cache of the packages.
+- *Zenodo and the date.* Zenodo, and the release date in `CITATION.cff`.
+
+Found and left:
+- *0.3.0 was never tagged* (the remote has v0.1.1, v0.1.2, v0.2.0 and architecture-v1.0); the comparison "with 0.3.0" is with the baseline of slice 0, recorded on its tree.
+- *Not checked:* Linux and Windows (decision F6; the Linux machine is not free), a conda build of the recipe, `mkdocs build` (CI built the documentation of 72a9aeb), CI for the local commits.
+
+**Result of phase 4.** Slices 0 to 16 are done on macOS arm64. The service and the command line run without the Node host; every calculation's identity is that of 0003; the formats moved once; and the Python API is public. All of it is a release candidate 0.4.0, whose numbers are 0.3.0's bit for bit on the request suite. 1.0 waits for the plugin API (decision F10).
 
 
 ## Decisions

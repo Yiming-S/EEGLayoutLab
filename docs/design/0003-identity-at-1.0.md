@@ -1,6 +1,6 @@
 # 0003 — The identity change at 1.0
 
-- **Status:** accepted on 2026-11-23 (the recommendations of sections 1–7 and the six decisions below); not yet implemented, planned for phase 4. Version 0.3.0 changed identities ahead of it in four places ([addendum](#addendum-identity-changes-made-in-030))
+- **Status:** accepted on 2026-11-23 (the recommendations of sections 1–7 and the six decisions below); implemented in phase 4 (slices 3 to 14) and shipped as 0.4.0 (below). Version 0.3.0 changed identities ahead of it in four places ([addendum](#addendum-identity-changes-made-in-030))
 - **Date:** 2026-11-23
 - **Shipped as 0.4.0** (the maintainer's decision of 2026-12-13; [phase 4 plan](0001-phase-4-plan.md), slice 16, decision 1): 1.0 waits for the plugin API. Where this note says 1.0, the change it designs is that of 0.4.0, and 0.x means 0.3 and earlier; the text is left as it was decided.
 - **Design:** [0001 — Local-first application with a Python service](0001-local-first-architecture.md), decisions 3, 7, 8 and 9, phase 4; [0002 — The scientific root of an installed application](0002-installed-scientific-root.md), option D

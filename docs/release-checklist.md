@@ -31,7 +31,7 @@
 - **改了什么**：15 个数据包的清单只改 `accepts_code`，由 `>=0.2.0,<1.0.0` 改为 `>=0.2.0,<2.0.0`，`0.4.0` 及以后直到 `2.0.0` 之前的代码都能安装。数据包版本仍为 `1.0.0`，文件、内容指纹与归档均不变。`eeglayoutlab data build` 默认写出的范围也改为 `>=0.2.0,<2.0.0`。
 - **索引**：`data/packages.json` 及其资源副本 `src/eeglayoutlab/resources/data/packages.json` 按 SHA-256 指向新清单，`code_version` 为 `0.4.0`，`urls` 仍为空。
 - **新清单在哪**：维护者研究目录的 `reproduction/release-0.4.0/packages/`，内有 15 个清单、`packages.json`、生成它们的 `make_packages.py`（可重跑，`--check` 只比较不写），以及列出全部指纹的 `README.md`。该脚本从 `0.3.0` 镜像读取 13 个清单。两个颅骨表包的清单从含其文件的科学根目录重建。每个旧清单先核对 `0.3.0` 索引的指纹，再改范围。
-- **归档在哪**：不复制。13 个包的归档就是 `0.3.0` 本地镜像 `reproduction/softwarex-release-candidate/packages/` 中的 `.tar` 字节。`scalp-node-table-skull_x0.5` 与 `scalp-node-table-skull_x2` 从未打成归档。它们的归档是确定性的，可用 `eeglayoutlab data build --root <含其文件的科学根目录> --out <目录> --only <名> --archive <名>` 写出，大小与 SHA-256 须与下表一致。
+- **归档在哪**：不复制。13 个包的归档就是 `0.3.0` 本地镜像 `reproduction/softwarex-release-candidate/packages/` 中的 `.tar` 字节。`scalp-node-table-skull_x0.5` 与 `scalp-node-table-skull_x2` 从未打成归档。它们的归档是确定性的，可用 `eeglayoutlab data build --root <含其文件的科学根目录> --out <新的空目录> --only <名> --archive <名>` 写出，大小与 SHA-256 须与下表一致。`--out` 必须是新的空目录：`data build` 会在其中写一份只含这一个包的 `packages.json`（以及 `catalog.json`、`report.md`），不能指向 `release-0.4.0/packages/` 或 `0.3.0` 镜像；从中只取 `.tar`。
 - **已安装的包**：用 `0.3.0` 清单安装的包照常使用，`data install` 按名称、版本与内容指纹认出它们，不重装也不拒绝。
 
 | 数据包 | 解压体积 | 归档字节 | 清单 SHA-256（`0.4.0`，前 16 位） | 内容 SHA-256（前 16 位） | 归档 SHA-256（前 16 位） |

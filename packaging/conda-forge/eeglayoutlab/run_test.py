@@ -28,7 +28,7 @@ from eeglayoutlab.workers import closure  # noqa: E402
 installed = pathlib.Path(eeglayoutlab.__file__).resolve().parent
 site = installed.parent
 
-# No scientific root: 0.x's installed root is not made, the package is in no checkout, and no compact_eeg is left.
+# No scientific root: the installed root of 0.3 and earlier is not made, the package is in no checkout, and no compact_eeg is left.
 assert not (shared / 'root').exists(), 'a scientific root in the environment'
 assert checkout_root() is None, f'{installed} is in a checkout'
 assert site.name == 'site-packages', site
@@ -65,7 +65,7 @@ assert cfg.native_python == expected_py, f'{cfg.native_python} != {expected_py}'
 assert installed_environment(root) == str(prefix_real)
 assert interface_dir(root) == str(prefix_real / 'share/eeglayoutlab/web')
 assert docs_dir(root) == str(prefix_real / 'share/eeglayoutlab/docs')
-assert legacy_root(root) is None, 'records of 0.x in a new environment'
+assert legacy_root(root) is None, 'records of 0.3 or earlier in a new environment'
 
 rows = _environment_rows(str(prefix_real), expected_py)
 assert rows[0] == 'environment:bin/python', rows[:3]
