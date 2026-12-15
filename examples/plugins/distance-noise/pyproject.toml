@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eeglayoutlab-example-distance-noise"
+version = "0.1.0"
+description = "Example EEGLayoutLab noise model: sigma^2 ((1 - rho) I + rho exp(-d / L))"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+# EEGLayoutLab itself is not named: the plugin is installed into the interpreter that already runs it.
+dependencies = ["numpy"]
+
+[project.entry-points."eeglayoutlab.noise_models"]
+"example.distance_noise" = "eeglayoutlab_example_distance_noise:DistanceNoise"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

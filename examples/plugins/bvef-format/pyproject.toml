@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eeglayoutlab-example-bvef"
+version = "0.1.0"
+description = "Example EEGLayoutLab coordinate format: a minimal BrainVision-style electrode file with its fiducials"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+# No dependency: the standard library and eeglayoutlab.plugins, which the interpreter that runs EEGLayoutLab has.
+dependencies = []
+
+[project.entry-points."eeglayoutlab.coordinate_formats"]
+"example.bvef" = "eeglayoutlab_example_bvef:BrainVisionElectrodes"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

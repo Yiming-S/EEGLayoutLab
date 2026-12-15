@@ -311,8 +311,9 @@ def test_the_direction_of_the_imports():
         'adapters/model_data.py': {'eeglayoutlab.jobs.nodepath', 'eeglayoutlab.jobs.runtime'},
     }
     # The conformance kit may call the host's private code of plugins, from inside its functions only (plan 0006,
-    # slice 1): what it imports when it is imported is held to its layer, and what its functions import to these.
-    imports_the_host_in_functions = {'plugins/testing.py': {'plugins', 'adapters'}}
+    # slice 1): what it imports when it is imported is held to its layer, and what its functions import to these. The
+    # host's rules of a writer's file names are ``layout_files``' (slice 11: the kit checks them).
+    imports_the_host_in_functions = {'plugins/testing.py': {'plugins', 'adapters', 'layout_files'}}
     # The modules that read the installed distributions with ``importlib``, by the calls each makes.
     reads_metadata = {
         'forward/reception_forward_provider.py': {'importlib.metadata.distribution', 'importlib.util.find_spec'},

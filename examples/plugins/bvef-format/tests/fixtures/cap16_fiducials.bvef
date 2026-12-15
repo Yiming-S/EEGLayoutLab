@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<BrainVisionElectrodes Version="1.0" Unit="cm">
+  <Fiducial>
+    <Name>Nasion</Name>
+    <X>0.072</X>
+    <Y>10.798</Y>
+    <Z>0.000</Z>
+  </Fiducial>
+  <Fiducial>
+    <Name>LPA</Name>
+    <X>-7.830</X>
+    <Y>0.000</Y>
+    <Z>0.000</Z>
+  </Fiducial>
+  <Fiducial>
+    <Name>RPA</Name>
+    <X>7.830</X>
+    <Y>0.000</Y>
+    <Z>0.000</Z>
+  </Fiducial>
+</BrainVisionElectrodes>

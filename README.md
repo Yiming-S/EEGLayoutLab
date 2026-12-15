@@ -105,6 +105,7 @@ To reproduce the full SoftwareX paper (13 packages / 15.1 GB, 4 examples, 11 cro
 If you use EEGLayoutLab in academic work, please cite [`CITATION.cff`](CITATION.cff) (or use GitHub's **Cite this repository** button).
 
 - **Code & documentation:** © 2026 Yiming Shen, licensed under [GPL-3.0-only](LICENSE).
+- **Example plugins:** the templates in [`examples/plugins/`](examples/plugins/) are MIT-licensed, so they can be copied freely.
 - **Ernie head model & derived data:** Files in `webapp/public/models/ernie/` and `webapp/public/data/` are derived from [SimNIBS example dataset v4.1](https://github.com/simnibs/example-dataset/releases/tag/v4.1) and licensed under **CC BY-NC 4.0** (non-commercial use with attribution). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full notices.
 
 ## Acknowledgments

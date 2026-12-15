@@ -14,12 +14,15 @@ with its own pip, then enable it.
 - ``plugins enable DISTRIBUTION``: enables the distribution in each environment that has it, bound to its version,
   location and source there; its entries are loaded, each in a probe of its own, and listed.
 - ``plugins disable DISTRIBUTION``: disables it in each environment.
-- ``plugins check DISTRIBUTION [GROUP NAME]``: the conformance kit so far, in each environment: the resolver's
-  report of each entry (what it runs, every import, its dependencies, its findings and refusals), which imports
-  nothing, and, where it is enabled, a fresh load and the check of its declaration. A disabled plugin is not
-  loaded: enabling is the person's consent to run its code; its check is not done, so it neither passes nor fails,
-  and the command exits 2 with the entry's reason (``not_enabled``, or ``changed`` when it changed since it was
-  enabled).
+- ``plugins check DISTRIBUTION [GROUP NAME]``: the conformance kit, in each environment: the resolver's report of
+  each entry (what it runs, every import, its dependencies, its findings and refusals), which imports nothing, and,
+  where it is enabled, a fresh load and the check of its declaration; then, for a loaded entry the resolver finds
+  nothing in, the whole kit (``eeglayoutlab.plugins.testing``, plan 0006, slice 11) in a process of the
+  environment: one line ``kit <check>: ok: ...`` or ``kit <check>: FAIL: ...`` for each of ``resolver``, ``load``,
+  ``declaration``, ``values``, ``calls`` (a format's ``names``, ``round_trip`` and ``malformed`` too), ``audit``,
+  ``processes`` and ``hash_seed``, and ``PASS`` or ``FAIL`` for the entry. A disabled plugin is not loaded: enabling
+  is the person's consent to run its code; its check is not done, so it neither passes nor fails, and the command
+  exits 2 with the entry's reason (``not_enabled``, or ``changed`` when it changed since it was enabled).
 
 Enabling governs what is loaded through entry points: disabled code is never loaded through them. Python's own
 startup files run in every interpreter of the environment and are outside the plugin system; the listing names each
@@ -33,20 +36,22 @@ and the check), and is never replaced: ``enable`` and ``disable`` refuse until i
 Exit status: 0; 1 when an environment cannot be probed (``timeout``, ``probe_failed``, or
 ``changed_during_probe`` when it changed while it was listed, twice), the enablement cannot be written
 (``unwritable``) or a check of an entry it loaded fails (a refusal, a finding of the resolver, a refused load or
-declaration); 2 for a usage error or a request that cannot be done, said with its reason code: ``not_installed``,
-``no_entry_points``, ``not_an_entry``, ``metadata``, ``not_enabled``, ``changed`` (an entry ``check`` does not load,
-whatever the resolver found in it), ``enablement_unreadable``.
+declaration, a check of the kit, or a kit that gave no answer); 2 for a usage error or a request that cannot be
+done, said with its reason code: ``not_installed``, ``no_entry_points``, ``not_an_entry``, ``metadata``,
+``not_enabled``, ``changed`` (an entry ``check`` does not load, whatever the resolver found in it),
+``enablement_unreadable``.
 """
 from __future__ import annotations
 
 import argparse
 import os
 import sys
-import unicodedata
 from typing import Any, Mapping, Optional, Sequence
 
 from ..jobs import extensions, nodepath
 from ..jobs.runtime import repository_root, runtime_config
+# The kit's own rule, so that what it prints and what this command prints are escaped alike (plan 0006, slice 11).
+from ..plugins.testing import _printable
 
 __all__ = ['add_commands', 'run', 'environments']
 
@@ -81,7 +86,8 @@ def add_commands(commands: Any, root_help: str) -> None:
         _options(action, root_help, inherited=True)
     check = actions.add_parser('check', help="check a distribution's plugins with the conformance kit",
                                description="The resolver's report of each entry point of the distribution, and, "
-                                           'where it is enabled, a fresh load and the check of its declaration.')
+                                           'where it is enabled, a fresh load, the check of its declaration and '
+                                           'the whole conformance kit.')
     check.add_argument('distribution', metavar='DISTRIBUTION')
     check.add_argument('group', metavar='GROUP', nargs='?', choices=extensions.GROUPS,
                        help=f'one of {", ".join(extensions.GROUPS)}, with NAME')
@@ -99,12 +105,6 @@ def environments(root: str, python: Optional[str]) -> list[tuple[str, tuple[str,
     if python:
         return [(extensions.executable_path(python), extensions.ROLES)]
     return extensions.interpreters(runtime_config(root))
-
-
-def _printable(value: object) -> str:
-    """``value`` as text that a terminal shows as it is: control and format characters escaped."""
-    return ''.join(character if unicodedata.category(character)[0] != 'C' else
-                   repr(character)[1:-1] for character in str(value))
 
 
 def _row(item: Mapping) -> str:
@@ -182,9 +182,29 @@ def _report(checked: Sequence[tuple[Mapping, Sequence[Mapping]]]) -> bool:
                     print(f'  {item["message"]}', flush=True)
             else:
                 print('  loaded: its declaration is accepted', flush=True)
+                failed = _kit(item) or failed
             print(f'  {"FAIL" if failed else "PASS"}', flush=True)
             passed = passed and not failed
     return passed
+
+
+def _kit(item: Mapping) -> bool:
+    """Prints the conformance kit's checks of a loaded entry, one line each (a message's further lines below it);
+    whether one failed or the kit gave none. An entry the resolver found something in is not given the kit."""
+    if item.get('refusals') or item.get('findings') or item.get('read_error'):
+        print('  kit: not run: fix what the resolver found first', flush=True)
+        return True
+    if item.get('kit_error'):
+        print(_printable(f'  kit: gave no answer: {item["kit_error"]}'), flush=True)
+        return True
+    failed = False
+    for check in item.get('kit') or ():
+        lines = str(check['message']).splitlines() or ['']
+        print(_printable(f'  kit {check["check"]}: {"ok" if check["passed"] else "FAIL"}: {lines[0]}'), flush=True)
+        for line in lines[1:]:
+            print(_printable(f'    {line}'), flush=True)
+        failed = failed or not check['passed']
+    return failed
 
 
 def _not_loaded(checked: Sequence[tuple[Mapping, Sequence[Mapping]]]) -> Optional[tuple[str, str]]:
@@ -232,7 +252,7 @@ def run(args: argparse.Namespace) -> int:
             return 0 if _print(listed, name) else 1
         if (args.group is None) != (args.name is None):
             return _fail('usage', 'give GROUP and NAME together, or neither')
-        checked = extensions.check(root, chosen, args.distribution, args.group, args.name)
+        checked = extensions.check(root, chosen, args.distribution, args.group, args.name, kit=True)
         _warn_enablement()
         passed = _report(checked)
         if not passed:

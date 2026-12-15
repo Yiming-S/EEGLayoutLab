@@ -417,6 +417,9 @@ def test_the_scripts_of_the_root_find_what_they_import_there():
     area-budget script also lists the code of a run by file."""
     held = {path for path in closure.root_files(SRC)}
     left_out = {'scripts/build_radius_capacity.py'}
+    # The example plugins (plan 0006, slice 11) are distributions of their own, installed where the package is
+    # installed whole: their tests run the conformance kit, which reaches the host's private code.
+    plugins = 'examples/plugins/'
 
     def in_root(module: str) -> bool:
         return any(relative in held for relative in closure.module_path(module))
@@ -424,7 +427,7 @@ def test_the_scripts_of_the_root_find_what_they_import_there():
     read = 0
     for directory in ('scripts', 'examples'):
         for path in sorted((ROOT / directory).rglob('*.py')):
-            if path.relative_to(ROOT).as_posix() in left_out:
+            if path.relative_to(ROOT).as_posix() in left_out or path.relative_to(ROOT).as_posix().startswith(plugins):
                 continue
             direct = set()
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):

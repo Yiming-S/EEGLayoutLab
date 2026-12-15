@@ -1,0 +1,74 @@
+{
+ "schema": "eeglayoutlab-plugin-example-expected/1",
+ "recorded_on": {
+  "platform": "darwin-arm64",
+  "python": "3.11.14",
+  "numpy": "2.3.0"
+ },
+ "cases": [
+  {
+   "layout": "standard64",
+   "options": "layout",
+   "outputs": {
+    "nearest_median_mm": 29.924915640830967,
+    "nearest_min_mm": 26.982349013323734
+   }
+  },
+  {
+   "layout": "two-regions-8",
+   "options": "layout",
+   "outputs": {
+    "nearest_median_mm": 30.884033449440558,
+    "nearest_min_mm": 29.21396309802619
+   }
+  },
+  {
+   "layout": "four-regions-16",
+   "options": "layout",
+   "outputs": {
+    "nearest_median_mm": 28.49954973113062,
+    "nearest_min_mm": 27.8089528758993
+   }
+  },
+  {
+   "layout": "isolated-8",
+   "options": "layout",
+   "outputs": {
+    "nearest_median_mm": 67.868841901557,
+    "nearest_min_mm": 58.20044184462774
+   }
+  },
+  {
+   "layout": "standard64",
+   "options": "region",
+   "outputs": {
+    "nearest_median_mm": 30.063826477443996,
+    "nearest_min_mm": 27.622151822282092
+   }
+  },
+  {
+   "layout": "two-regions-8",
+   "options": "region",
+   "outputs": {
+    "nearest_median_mm": 30.884033449440558,
+    "nearest_min_mm": 29.21396309802619
+   }
+  },
+  {
+   "layout": "four-regions-16",
+   "options": "region",
+   "outputs": {
+    "nearest_median_mm": 28.49954973113062,
+    "nearest_min_mm": 27.8089528758993
+   }
+  },
+  {
+   "layout": "isolated-8",
+   "options": "region",
+   "outputs": {
+    "nearest_median_mm": null,
+    "nearest_min_mm": null
+   }
+  }
+ ]
+}

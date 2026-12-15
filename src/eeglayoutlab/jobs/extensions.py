@@ -215,8 +215,9 @@ def _interface_digests() -> dict[str, Optional[str]]:
 _INTERFACE = _interface_digests()
 
 __all__ = ['GROUPS', 'BUILTIN_BOUNDS', 'NOISE', 'SCORES', 'FORMATS', 'BUILTINS', 'NOISE_PRESETS', 'builtin',
-           'builtins', 'PROBE', 'PROBE_SCRIPT', 'READ_SECONDS', 'LOAD_SECONDS', 'STATUSES', 'DISABLED_REASONS',
-           'REFUSED_REASONS', 'REASONS', 'ENVIRONMENT_ERRORS', 'ROLES', 'ROUTE_SCHEMA', 'WITHHELD', 'PUBLIC_LIMIT', 'ProbeError',
+           'builtins', 'PROBE', 'PROBE_SCRIPT', 'READ_SECONDS', 'LOAD_SECONDS', 'KIT_SCRIPT', 'KIT_SECONDS',
+           'STATUSES', 'DISABLED_REASONS', 'REFUSED_REASONS', 'REASONS', 'ENVIRONMENT_ERRORS', 'ROLES', 'ROUTE_SCHEMA',
+           'WITHHELD', 'PUBLIC_LIMIT', 'ProbeError',
            'ExtensionsError', 'interpreters', 'executable_path', 'normalized_name', 'enabled_path', 'catalog_path',
            'enablement_state', 'read_enabled', 'catalog', 'environment_catalog',
            'enable', 'disable', 'check', 'shown', 'public', 'route_document', 'disagreements', 'SELECTION_REASONS',
@@ -404,6 +405,13 @@ _ANSWER = 'eeglayoutlab-extension-probe/1'
 # The time limits of a probe that reads (identify, list, resolve) and of one that loads an entry.
 READ_SECONDS = 60.0
 LOAD_SECONDS = 30.0
+# The conformance kit (plan 0006, slice 11), which ``check`` runs in the plugin's environment when asked: the module
+# ``eeglayoutlab.plugins.testing``, its answer's schema and its time limit for one entry, which it is given
+# (``--seconds``) to keep within: its own run of the plugin, its three fresh processes of at most 300 s each, and 30 s
+# it keeps for its answer (the kit's module docstring, "Fresh processes").
+KIT_SCRIPT = launch.SOURCE + '/eeglayoutlab/plugins/testing.py'
+_KIT_ANSWER = 'eeglayoutlab-plugin-kit/1'
+KIT_SECONDS = 1200.0
 # How many entries are loaded at once, each in its own process.
 PARALLEL = 4
 STATUSES = ('ready', 'disabled', 'refused')
@@ -750,13 +758,20 @@ def _run(root: str, executable: str, arguments: Sequence[str], seconds: float) -
     whatever the probe or a process it started does: the answer comes on a pipe of its own, what it writes is read
     as it comes and only its end kept, and once it answered, ended or ran past ``seconds``, its session is ended, it
     is given ``_GRACE`` to be reaped and every descriptor is closed; nothing waits for a descriptor's end."""
+    return _started(root, executable, PROBE_SCRIPT, _ANSWER, arguments, seconds)
+
+
+def _started(root: str, executable: str, script: str, schema: str, arguments: Sequence[str],
+             seconds: float) -> dict:
+    """``_run`` for the module ``script`` (the probe's, or the kit's, ``KIT_SCRIPT``), whose answer is of
+    ``schema``."""
     with tempfile.TemporaryDirectory(prefix='eeglayoutlab-probe-') as cwd:
         # Its working directory is its temporary directory too (the loader's fresh bytecode prefix, and whatever a
         # plugin writes there), removed here however the probe ended.
-        environment = {**launch.environment(root, PROBE_SCRIPT, os.environ), 'TMPDIR': cwd}
+        environment = {**launch.environment(root, script, os.environ), 'TMPDIR': cwd}
         answer_read, answer_write = os.pipe()
         said_read, said_write = os.pipe()
-        command = [executable, '-u', *launch.target(root, PROBE_SCRIPT), '--answer-fd', str(answer_write),
+        command = [executable, '-u', *launch.target(root, script), '--answer-fd', str(answer_write),
                    *arguments]
         try:
             process = subprocess.Popen(command, cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
@@ -780,32 +795,33 @@ def _run(root: str, executable: str, arguments: Sequence[str], seconds: float) -
             for handle in (answer_read, said_read):
                 os.close(handle)
     said = err.decode('utf-8', 'replace')[-_MESSAGE_LIMIT:]
+    who = 'the kit' if script == KIT_SCRIPT else 'the probe'
     preliminary = None
     for line in lines:
         if line.startswith(_PRELIMINARY):
-            value = _answer_line(line)
+            value = _answer_line(line, schema)
             preliminary = value if value is not None and value.get('preliminary') is True else preliminary
     line = lines[-1] if lines and not lines[-1].startswith(_PRELIMINARY) else None
     if line is None:
         if timed_out:
-            raise ProbeError('timeout', f'the probe ran past {seconds:g} s: {said}', preliminary)
+            raise ProbeError('timeout', f'{who} ran past {seconds:g} s: {said}', preliminary)
         if len(rest) > _ANSWER_LIMIT:
-            raise ProbeError('probe_failed', f'the probe\'s answer is longer than {_ANSWER_LIMIT} bytes', preliminary)
-        raise ProbeError('probe_failed', f'the probe exited with status {process.returncode} and no answer: {said}',
+            raise ProbeError('probe_failed', f'{who}\'s answer is longer than {_ANSWER_LIMIT} bytes', preliminary)
+        raise ProbeError('probe_failed', f'{who} exited with status {process.returncode} and no answer: {said}',
                          preliminary)
-    answer = _answer_line(line)
+    answer = _answer_line(line, schema)
     if answer is None:
-        raise ProbeError('probe_failed', f'the probe gave no answer: {said}', preliminary)
+        raise ProbeError('probe_failed', f'{who} gave no answer: {said}', preliminary)
     return answer
 
 
-def _answer_line(line: bytes) -> Optional[dict]:
-    """A line of the probe's, if it is one of its answers' objects."""
+def _answer_line(line: bytes, schema: str = _ANSWER) -> Optional[dict]:
+    """A line of the probe's (or the kit's, of ``schema``), if it is one of its answers' objects."""
     try:
         value = jsjson.parse(line.decode('utf-8'))
     except ValueError:
         return None
-    return value if isinstance(value, dict) and value.get('schema') == _ANSWER else None
+    return value if isinstance(value, dict) and value.get('schema') == schema else None
 
 
 def _asked(root: str, executable: str, mode: str, request: Mapping[str, Any], seconds: float) -> dict:
@@ -1358,11 +1374,17 @@ def disable(root: str, environments: Sequence[tuple[str, Sequence[str]]], distri
 
 
 def check(root: str, environments: Sequence[tuple[str, Sequence[str]]], distribution: str,
-          group: Optional[str] = None, name: Optional[str] = None) -> list[tuple[dict, list[dict]]]:
-    """The conformance kit so far, for each entry of ``distribution`` (or its entry ``name`` of ``group``) in each
-    environment: the resolver's report (``report``, ``refusals``, ``findings``), which imports nothing, and, when it
-    is enabled there, a fresh load and the check of its declaration (the entry's ``status`` and ``reason``). An entry
-    that is not loaded (``disabled``) is not checked: the command says so and does not pass (``cli/plugins.py``)."""
+          group: Optional[str] = None, name: Optional[str] = None, *,
+          kit: bool = False) -> list[tuple[dict, list[dict]]]:
+    """The checks of ``distribution``'s entries (or its entry ``name`` of ``group``) in each environment: the
+    resolver's report (``report``, ``refusals``, ``findings``), which imports nothing, and, when it is enabled there,
+    a fresh load and the check of its declaration (the entry's ``status`` and ``reason``). An entry that is not loaded
+    (``disabled``) is not checked: the command says so and does not pass (``cli/plugins.py``).
+
+    With ``kit``, an entry that is ``ready`` and that the resolver finds nothing in is then given the whole
+    conformance kit (``eeglayoutlab.plugins.testing``, plan 0006, slice 11), started as the probe is in its
+    environment, with ``KIT_SECONDS``: ``kit``, its checks (``check``, ``passed``, ``message``) in order, or
+    ``kit_error`` when it gave none (``timeout``, ``probe_failed``, or what it said)."""
     distribution = normalized_name(distribution)
     listed = catalog(root, environments, refresh={distribution})
     checked = []
@@ -1380,8 +1402,30 @@ def check(root: str, environments: Sequence[tuple[str, Sequence[str]]], distribu
                 continue
             item.update(report=read.get('report'), refusals=read.get('refusals') or [],
                         findings=read.get('findings') or [])
+            if kit and item.get('status') == 'ready' and not item['refusals'] and not item['findings']:
+                _kit(root, environment['executable'], item)
         checked.append((environment, chosen))
     return checked
+
+
+def _kit(root: str, executable: str, item: dict) -> None:
+    """The kit's checks of the entry ``item`` in ``executable`` (``check``), into ``item``."""
+    try:
+        answer = _started(root, executable, KIT_SCRIPT, _KIT_ANSWER,
+                          ['--seconds', f'{KIT_SECONDS:g}', item['distribution'], item['group'], item['name']],
+                          KIT_SECONDS)
+    except ProbeError as error:
+        item['kit_error'] = f'{error.reason}: {error.message}'
+        return
+    entries = answer.get('entries')
+    found = entries[0] if isinstance(entries, list) and len(entries) == 1 and isinstance(entries[0], dict) else None
+    checks = found.get('checks') if found is not None else None
+    if not isinstance(checks, list) or not checks or not all(
+            isinstance(one, dict) and isinstance(one.get('check'), str) and isinstance(one.get('passed'), bool)
+            and isinstance(one.get('message'), str) for one in checks):
+        item['kit_error'] = str(answer.get('error') or 'the kit gave no checks')
+        return
+    item['kit'] = [{'check': one['check'], 'passed': one['passed'], 'message': one['message']} for one in checks]
 
 
 # What is listed.

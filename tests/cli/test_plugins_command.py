@@ -24,7 +24,12 @@ from eeglayoutlab.cli import main as cli_main
 from eeglayoutlab.cli import quickstart
 from eeglayoutlab.jobs import extensions
 from eeglayoutlab.jobs.runtime import RuntimeConfig
-from plugins.probe_support import (MARKERS, ROOT, Scratch, distribution, imports, plugin, python, simple)
+from plugins.probe_support import (MARKERS, METRIC, ROOT, Scratch, distribution, imports, plugin, python, simple)
+
+
+# A metric that computes, so that the whole kit, which ``check`` runs on an entry it loads, passes it (slice 11).
+WORKING_METRIC = METRIC.replace('raise NotImplementedError',
+                                "return {{'value_mm': float(len(layout.xyz_mm))}}")
 
 
 @pytest.fixture(scope='module')
@@ -32,7 +37,7 @@ def env(tmp_path_factory) -> Path:
     scratch = Scratch(tmp_path_factory.mktemp('plugins-command'))
     env = scratch.environment('env')
     site = scratch.site(env)
-    simple(site, 'cli-metric', 'metrics', 'scratch.cli')
+    simple(site, 'cli-metric', 'metrics', 'scratch.cli', body=WORKING_METRIC)
     simple(site, 'broken-metric', 'metrics', 'scratch.broken', after="raise RuntimeError('broken at import')")
     distribution(site, 'dep-only', files={'dep_only.py': ''})
     distribution(site, 'no-version', None, files={'no_version.py': plugin('scratch.noversion', 'metrics')},
@@ -62,7 +67,7 @@ def test_the_command_lists_enables_checks_and_disables(env, capsys, tmp_path, mo
     assert Path(extensions.enabled_path()) == data / 'extensions/enabled.json' and (data / 'extensions').is_dir()
     code, out, err = _run(capsys, 'check', 'cli-metric', *common)
     assert code == 0 and 'loaded: its declaration is accepted' in out and out.rstrip().endswith('PASS')
-    assert 'scratch.cli' in out
+    assert 'scratch.cli' in out and '  kit values: ok' in out and '  kit processes: ok' in out
     code, out, err = _run(capsys, 'check', 'cli-metric', 'metrics', 'scratch.cli', *common)
     assert code == 0
     # A plugin that is not enabled is read and not loaded; one that is and breaks fails the check.

@@ -1,0 +1,19 @@
+{
+  "schema": "eeglayoutlab-example-noise-cases/1",
+  "about": "Scenes of the noise model's expected results: layouts of standard64.tsv by name ('standard64' is the reference's own scene), each under each option set. The sources only give the scenes their fields; the model reads the positions and the variance alone.",
+  "variance_v2": 2.5e-17,
+  "source_moment_am": 1e-08,
+  "sources_mm": [[0.0, 10.0, 40.0], [-30.0, -20.0, 30.0], [35.0, -15.0, 25.0], [0.0, -40.0, 50.0]],
+  "source_weights": [1.0, 0.8, 0.9, 1.2],
+  "layouts": {
+    "standard64": null,
+    "frontal-8": ["Fp1", "Fpz", "Fp2", "AF7", "AF8", "F7", "Fz", "F8"],
+    "lateral-16": ["F7", "FT7", "T7", "TP7", "P7", "FC5", "C5", "CP5", "F8", "FT8", "T8", "TP8", "P8", "FC6", "C6", "CP6"]
+  },
+  "options": {
+    "defaults": {},
+    "independent": {"rho": 0},
+    "strong-short": {"rho": 0.95, "length_mm": 10},
+    "weak-long": {"rho": 0.2, "length_mm": 200}
+  }
+}
