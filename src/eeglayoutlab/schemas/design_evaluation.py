@@ -24,7 +24,8 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_valida
 
 from . import jsjson
 from .options import (DEFAULT_SPACING_MM, PLUGIN_BOUNDS, SPACING_VALUE, ConductivityScenario, DataPrior, HeadId, IidNoise,
-                      MinSpacing, NoiseModel, PluginNoise, Robustness, spacing_or_none)
+                      MinSpacing, NoiseModel, PluginMetrics, PluginNoise, Robustness, canonical_metrics,
+                      spacing_or_none)
 from .types import JsInteger, integer, js_integer, number
 
 DEFAULT_DESIGN_NAME = '导入布局'
@@ -129,6 +130,8 @@ class DesignEvaluationRequest(BaseModel):
     robustness: Robustness = None
     data_prior: DataPrior | None = None
     min_spacing_mm: MinSpacing = None
+    # Plan 0006, slice 8: the metric plugins, sorted by id in the canonical form (``options.canonical_metrics``).
+    extension_metrics: PluginMetrics = None
 
     @property
     def effective_noise_model(self):
@@ -139,10 +142,15 @@ class DesignEvaluationRequest(BaseModel):
         if self.min_spacing_mm is None:
             self.design.check_spacing(DEFAULT_SPACING_MM)
         evaluate = self.action == 'evaluate'
-        # Plan 0006, slice 7 (P1): a noise-model plugin on Ernie's evaluation alone.
-        if isinstance(self.noise_model, PluginNoise) and (
-                not evaluate or self.conductivity_scenario or self.head_id or self.robustness or self.data_prior):
+        # Plan 0006, slices 7 and 8 (P1): a noise-model or metric plugin on Ernie's evaluation alone. As the service
+        # reads it (``jobs.design_result._plugin_request``), a member of these given at all, even null or empty, is
+        # out of a plugin's bounds.
+        if (isinstance(self.noise_model, PluginNoise) or self.extension_metrics) and (not evaluate or any(
+                name in self.model_fields_set for name in ('conductivity_scenario', 'head_id', 'robustness',
+                                                           'data_prior'))):
             raise ValueError(PLUGIN_BOUNDS)
+        if self.extension_metrics:
+            canonical_metrics(self.extension_metrics)  # each metric once, at most PLUGIN_METRICS_LIMIT
         if self.conductivity_scenario and not evaluate:
             raise ValueError('电导率情景只用于坐标评价，不用于网格偏移')
         if self.head_id and (not evaluate or self.conductivity_scenario):
@@ -184,6 +192,8 @@ class DesignEvaluationRequest(BaseModel):
             out['data_prior'] = self.data_prior.canonical()
         if self.min_spacing_mm is not None:
             out['min_spacing_mm'] = spacing_or_none(self.min_spacing_mm)
+        if self.extension_metrics:
+            out['extension_metrics'] = canonical_metrics(self.extension_metrics)
         return out
 
 

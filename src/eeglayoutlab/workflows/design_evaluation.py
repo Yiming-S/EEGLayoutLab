@@ -36,6 +36,13 @@ P2), no background scale, the localization's covariance from the plugin (one cal
 candidate, one in all when the candidate is the reference), and the plugin's description in the record. The result is
 then ``design-evaluation/3`` (``PLUGIN_SCHEMA``) with ``provenance.extensions`` last (contracts/api-formats.md,
 "Plugin records").
+
+Plan 0006, slice 8: ``extension_metrics`` (``[{"id", "options"}]``, sorted by id, each once, 1 to
+``PLUGIN_METRICS_LIMIT``, used as a noise plugin is) selects metric plugins, which ``plugins`` computes once the
+nominal scores exist: each receives the evaluated layout (the candidate's evaluated coordinates, regions and fields,
+the standard64 reference's, the sources and their weights, the nominal scores and the noise description the record
+holds as ``provenance.noise_model``), and the result holds their outputs as ``extension_metrics``. They change no
+other member of the result, the nominal scores included; the result is ``design-evaluation/3``.
 """
 from __future__ import annotations
 import json
@@ -70,7 +77,8 @@ SCHEMA = 'design-evaluation/2'
 PLUGIN_SCHEMA = 'design-evaluation/3'
 WORKER = 'design_evaluation'
 REQUIRED_FIELDS = {'action', 'design', 'radius_mm', 'seed'}
-OPTIONAL_FIELDS = {'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior', 'min_spacing_mm'}
+OPTIONAL_FIELDS = {'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior', 'min_spacing_mm',
+                   'extension_metrics'}
 MINIMUM_ELECTRODES = 8
 
 
@@ -85,21 +93,29 @@ MINIMUM_REGION_ELECTRODES = 2
 # ``noise_models``: not to its canonical form, field kernel, description or covariance. A built-in kind goes to
 # ``noise_models.normalize`` as before. ``plugin_metrics`` gives the scores of the metric plugins a request selects,
 # none when it selects none. Since slice 7 ``plugin_noise`` gives a plugin's model in its canonical shape (its options
-# are checked against the declaration by the plugin's loader); the rules of a request refuse ``extension_metrics``
-# until slice 8.
+# are checked against the declaration by the plugin's loader), and since slice 8 ``plugin_metrics`` the request's
+# metric plugins in theirs.
 PLUGIN_KIND = 'plugin'
 PLUGIN_NAME = re.compile(r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+')
 # The request members a plugin is never used with (design 0006, section 1, P1).
 PLUGIN_EXCLUDED = ('conductivity_scenario', 'head_id', 'robustness', 'data_prior')
+# The metric plugins a request may select (plan 0006, slice 8; ``schemas.options.PLUGIN_METRICS_LIMIT``, which a test
+# holds equal).
+PLUGIN_METRICS_LIMIT = 8
+
+
+def _plain_options(options):
+    """Whether ``options`` is an object of plain option values (the plugin's declaration checks them)."""
+    return isinstance(options, dict) and all(
+        isinstance(name, str) and (type(value) in (bool, str, int) or (type(value) is float and np.isfinite(value)))
+        for name, value in options.items())
 
 
 def plugin_noise(raw):
     """The hook of a noise-model plugin, ``{"kind": "plugin", "id", "options"}``: the model in its canonical shape,
     ``id`` a plugin's name and ``options`` an object of plain values (the plugin's declaration checks them)."""
     if (not isinstance(raw, dict) or set(raw) != {'kind', 'id', 'options'} or not isinstance(raw['id'], str)
-            or len(raw['id']) > 64 or not PLUGIN_NAME.fullmatch(raw['id']) or not isinstance(raw['options'], dict)
-            or not all(isinstance(name, str) and (type(value) in (bool, str, int) or (type(value) is float and np.isfinite(value)))
-                       for name, value in raw['options'].items())):
+            or len(raw['id']) > 64 or not PLUGIN_NAME.fullmatch(raw['id']) or not _plain_options(raw['options'])):
         raise ValueError('noise_model of kind "plugin" must be {"kind": "plugin", "id": <name>, "options": {...}}')
     return {'kind': PLUGIN_KIND, 'id': raw['id'], 'options': dict(raw['options'])}
 
@@ -117,11 +133,20 @@ def request_noise_model(raw):
 
 
 def plugin_metrics(request):
-    """The scores of the metric plugins ``request`` selects, ``None`` when it selects none (the result then has no
-    ``extension_metrics``). Refused until plan 0006, slice 8."""
-    if 'extension_metrics' in request:
-        raise ValueError('extension_metrics is refused: this version computes no metric plugin')
-    return None
+    """The hook of metric plugins: the metrics ``request`` selects, its ``extension_metrics`` in their canonical
+    shape (``[{"id", "options"}]``, 1 to ``PLUGIN_METRICS_LIMIT``, sorted by id, each once), or ``None`` when it
+    selects none (the result then has no ``extension_metrics``)."""
+    if 'extension_metrics' not in request:
+        return None
+    listed = request['extension_metrics']
+    if (not isinstance(listed, list) or not 1 <= len(listed) <= PLUGIN_METRICS_LIMIT
+            or not all(isinstance(item, dict) and set(item) == {'id', 'options'} and isinstance(item['id'], str)
+                       and len(item['id']) <= 64 and PLUGIN_NAME.fullmatch(item['id'])
+                       and _plain_options(item['options']) for item in listed)
+            or any(first['id'] >= second['id'] for first, second in zip(listed, listed[1:]))):
+        raise ValueError(f'extension_metrics must be 1 to {PLUGIN_METRICS_LIMIT} metric plugins '
+                         '[{"id": <name>, "options": {...}}], sorted by id, each once')
+    return [{'id': item['id'], 'options': dict(item['options'])} for item in listed]
 
 
 def validate_request(raw):
@@ -133,6 +158,12 @@ def validate_request(raw):
     if is_plugin(raw.get('noise_model')) and (raw.get('action') != 'evaluate' or any(name in raw for name in PLUGIN_EXCLUDED)):
         raise ValueError('a noise-model plugin applies to the evaluate action on Ernie alone, without a conductivity '
                          'scenario, another head, robustness or a data prior')
+    if 'extension_metrics' in raw:
+        if plugin_metrics(raw) != raw['extension_metrics']:
+            raise ValueError('extension_metrics must be in canonical form')
+        if raw.get('action') != 'evaluate' or any(name in raw for name in PLUGIN_EXCLUDED):
+            raise ValueError('a metric plugin applies to the evaluate action on Ernie alone, without a conductivity '
+                             'scenario, another head, robustness or a data prior')
     if 'conductivity_scenario' in raw:
         from ..forward.head_model import conductivity_scenario
         conductivity_scenario(ROOT, raw['conductivity_scenario'])
@@ -324,11 +355,14 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER, plugins
     """The result of the request ``raw`` on ``root``. ``worker`` names the worker that computes, whose code the
     result's ``provenance.code_sha256`` is the digest of: this module's, or a personal head's
     (``personal_head.main``). ``plugins`` (``adapters.extensions.running.Plugins``) computes the plugins the request
-    selects (plan 0006, slice 7); a request that selects one is refused without it."""
+    selects (plan 0006, slices 7 and 8); a request that selects one is refused without it."""
     started = time.perf_counter()
     request = validate_request(raw)
     if is_plugin(request.get('noise_model')) and plugins is None:
         raise ValueError('a noise model of kind "plugin" is computed by the worker that runs plugins, which loads it')
+    selected_metrics = plugin_metrics(request)
+    if selected_metrics is not None and plugins is None:
+        raise ValueError('a metric plugin is computed by the worker that runs plugins, which loads it')
     data, pointer, bank_report = load_bank(root, candidate_fields=False)
     scenario, head_id = request.get('conductivity_scenario'), request.get('head_id')
     # A scenario needs both tables; a missing or stale one fails before any forward computation.
@@ -492,9 +526,22 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER, plugins
         robustness = design_robustness.evaluate({
             'root': root, 'data': data, 'kernel': kernel, 'scalp': (vertices, faces), 'forward': forward,
             'engine': engine, 'reference_engine': field_engine(hb, reference_xyz)}, request['seed'], progress)
-    metrics = plugin_metrics(request)
+    metrics = noise_description = None
+    if selected_metrics is not None:
+        # The metric plugins (plan 0006, slice 8), once the nominal scores exist and after the last call of a noise
+        # plugin: each its own EvaluatedLayout of the evaluated candidate (never with a scenario, another head or
+        # offsets, so the nominal head's fields), with its own seed, and the noise the scores are computed under as
+        # the record's provenance.noise_model holds it (described here once; without metrics where it always was,
+        # so a request without them makes the calls of before).
+        noise_description = plugin.description if plugin is not None else noise_models.describe(model)
+        metrics = plugins.metrics(selected_metrics, request['seed'], {
+            'xyz_mm': candidate_xyz, 'regions': labels, 'field': h[:, :n], 'generation_field': h[:, n:],
+            'reference_xyz_mm': reference_xyz, 'reference_field': hb[:, :n],
+            'reference_generation_field': hb[:, n:], 'source_xyz_mm': sources.dictionary_xyz_mm,
+            'generation_xyz_mm': sources.generation_xyz_mm, 'source_weights': weights,
+            'generation_weights': sources.generation_weights, 'scores': nominal, 'noise_model': noise_description})
     # After the last call of a plugin: its describe(), the checks of the end, and its entries of the record.
-    extensions = plugins.finish() if plugin is not None else None
+    extensions = plugins.finish() if plugin is not None or metrics is not None else None
     return {'schema': PLUGIN_SCHEMA if extensions else SCHEMA, 'status': 'completed', 'request': request, 'forward_mode': mode,
         'nominal': nominal, 'projection_max_mm': projection_max, 'evaluated_xyz_mm': projected.tolist(),
         'trials': trials, 'provenance': {**data['_admission'], 'head_count': 1, 'bank_sha256': pointer['sha256'],
@@ -502,7 +549,8 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER, plugins
                          'protocol': 'cross-head: package sources, mapped standard64 reference, default conductivities'}} if head_id else {}),
             'surface_point_rule': 'bank_vertex_mask; new points require all three projected face vertices; fixed standard64 reference exempt',
             'source_count': n, 'generation_count': len(data['generation_xyz_mm']), 'candidate_count': len(bank_xyz), 'noise_repetitions': 16,
-            'noise_model': plugin.description if plugin is not None else noise_models.describe(model),
+            'noise_model': noise_description if noise_description is not None
+            else plugin.description if plugin is not None else noise_models.describe(model),
             'nominal_reference_snr_db': noise_models.REFERENCE_SNR_DB,
             **({'model_mismatch': mismatch} if mismatch else {}),
             'source_prior': 'frozen_area_weights' if prior is None else 'data_prior_region_gains_on_area_weights',

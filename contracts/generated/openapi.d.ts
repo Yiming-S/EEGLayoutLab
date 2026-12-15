@@ -602,6 +602,11 @@ export interface components {
              * @default null
              */
             min_spacing_mm?: number | null;
+            /**
+             * Extension Metrics
+             * @default null
+             */
+            extension_metrics?: components["schemas"]["PluginMetric"][] | null;
         };
         /** DesignSubmission */
         DesignSubmission: {
@@ -1151,6 +1156,18 @@ export interface components {
              * @default null
              */
             at?: string | null;
+        };
+        /**
+         * PluginMetric
+         * @description A metric a plugin computes: ``{"id": <name>, "options": {...}}``.
+         */
+        PluginMetric: {
+            /** Id */
+            id: string;
+            /** Options */
+            options: {
+                [key: string]: number | string | boolean;
+            };
         };
         /**
          * PluginNoise

@@ -553,6 +553,21 @@ def test_the_covariance_checks_accept_the_built_in_models_and_refuse_what_sectio
     assert running.checked_covariance(eye * 2, k, sigma2, 'changes_power', True)[1] is None
 
 
+def test_a_covariance_of_numpy_types_is_read_alike_on_every_platform():
+    """Plan 0006, slice 8: every numpy integer type of C (``longlong`` too, which is not ``int64`` on every platform)
+    and half, single and double are read, as arrays or rows; ``longdouble``, whose width is the platform's, never is
+    (not even where it is 8 bytes), nor ``timedelta64``."""
+    k, sigma2 = 4, 2.0
+    eye = np.eye(k) * sigma2
+    for kind in (np.longlong, np.ulonglong, np.intc, np.int64, np.uint8, np.float16, np.float32, np.float64):
+        assert running.checked_covariance(eye.astype(kind), k, sigma2, 'marginal', False)[1] is None, kind
+        rows = [[kind(value) for value in row] for row in eye]
+        assert running.checked_covariance(rows, k, sigma2, 'marginal', False)[1] is None, kind
+    for value in (eye.astype(np.longdouble), [[np.longdouble(item) for item in row] for row in eye],
+                  [[np.timedelta64(int(item), 's') for item in row] for row in eye]):
+        assert running.checked_covariance(value, k, sigma2, 'marginal', False)[1] == 'invalid_covariance'
+
+
 def test_options_reach_a_plugin_typed_and_read_only():
     declaration = {'option_schema': {'properties': {'a': {'type': 'integer'}, 'b': {'type': 'number'},
                                                     'c': {'type': 'string'}, 'd': {'type': 'boolean'}}}}

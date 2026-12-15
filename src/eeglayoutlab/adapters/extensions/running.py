@@ -1,6 +1,6 @@
-"""Plugins in the process that computes (plan 0006, slice 7; design 0006, sections 2, 3, 5 and 7): what loads the
-plugins a request selects, calls them and checks what they give, for the worker that runs them and for the Python
-interface alike. Only noise models are called here so far; metrics join in slice 8 on the same machinery.
+"""Plugins in the process that computes (plan 0006, slices 7 and 8; design 0006, sections 2, 3, 5 and 7): what loads
+the plugins a request selects, calls them and checks what they give, for the worker that runs them and for the Python
+interface alike: noise models (slice 7) and metrics (slice 8), on the same machinery.
 
 **Where it runs.** The design-evaluation worker (``eeglayoutlab.workers.design_evaluation``) builds ``Plugins`` from
 the selection the service passed it in ``EEGLAYOUTLAB_EXTENSIONS`` (``from_payload``); the Python interface
@@ -12,12 +12,13 @@ and its call, and the reading and copying of what a call gives) runs in one bloc
 else, one call at a time in the process:
 
 - whatever it raises is the plugin's failure (``load``, ``plugin_failed``, or ``invalid_options`` for a
-  ``PluginOptionError`` of the construction, ``covariance()`` or ``describe()``), ``SystemExit`` and
+  ``PluginOptionError`` of the construction, ``covariance()``, ``compute()`` or ``describe()``), ``SystemExit`` and
   ``GeneratorExit`` included; a genuine interruption alone passes, a ``KeyboardInterrupt`` that is no ``Exception``
   (``_interrupt``: a class of the plugin's deriving from both is its failure, whose text stays private);
 - what it gives is converted and copied inside the block: a covariance to a host array of float64
-  (``_host_array``, which reads exact types only), a ``describe()`` to a plain copy read once (``_copy_described``),
-  which is then checked and kept;
+  (``_host_array``, which reads exact types only), a metric's outputs to plain floats and ``None`` read once
+  (``_copy_outputs``), a ``describe()`` to a plain copy read once (``_copy_described``), which is then checked and
+  kept;
 - under ``sys.pycache_prefix`` set to a fresh, empty directory (``loader.fresh_bytecode``), and with each source
   module of the entry it imports found by the verifying finder alone at its witnessed file, read once, checked
   against its digest and compiled as read (``loader.verified_sources``): a module whose file is missing or
@@ -90,6 +91,30 @@ read-only mapping of the canonical options typed by the declaration (``int`` for
 standard64 reference itself (``exact_reference`` of the evaluation), one call, with ``is_reference`` true, serves
 both, as the built-in models' one localization does (plan 0006, slice 7, settled). This is the protocol's meaning of
 ``is_reference``: the scene is the reference's, and its covariance is the reference's, the candidate's included.
+A metric (slice 8) is constructed and its ``compute`` called once, in the order of the request's
+``extension_metrics`` (by id), after the nominal scores exist and after every call of a noise plugin; each receives
+an ``EvaluatedLayout`` of its own, which differs from another metric's in its ``seed`` alone. The plugins'
+``describe()`` are read after the last call of any, in key order (``finish``).
+
+**A metric's seed** (settled in slice 8, ``metric_seed``): derived from the request's ``seed``, the metric's id and
+its canonical options alone, so independent of the order of the calls and of the other plugins selected:
+
+    text   = JSON.stringify({"id": <id>, "options": <canonical options>, "seed": <request seed>})
+             (members in this order; the options in their canonical order, by name; UTF-8)
+    digest = SHA-256("eeglayoutlab/metric-seed/1" || 0x00 || text)
+    seed   = (the first 8 bytes of digest, as a big-endian unsigned integer) mod 2^53
+
+a nonnegative integer within 2^53 - 1, which JSON holds exactly. The text is written as ``JSON.stringify`` writes it
+(``identity.declaration_text``, which sorts every object's keys: ``id``, ``options``, ``seed`` are in that order, and
+canonical options are already sorted), so an option given as ``30``, ``30.0`` or ``3e1`` gives one seed.
+
+**What the host checks of a metric's outputs** (settled in slice 8): ``compute`` gives a mapping whose names are
+exactly the declared outputs (in any order; the record holds them in the declaration's order, by name), each value
+``None`` or a real number (a Python ``int`` or ``float``, a numpy integer, ``float16``, ``float32`` or
+``float64``; never ``longdouble``, a boolean, a string or anything else) that is finite as a float64. Anything else
+(``NaN``, an infinity, a missing or an extra output, a wrong type, a mapping that is no ``Mapping``) is
+``invalid_outputs``, and the job fails with no record. Its public detail names declared outputs only and counts the
+others: an output's name the declaration did not check is the plugin's text.
 
 **What the host checks of a covariance** (settled in slice 7, measured on the built-ins at standard64 and K = 8: on
 Ernie sigma^2 = 1.2034773600621317e-15 V^2; the built-in ``spatial`` covariances are exactly symmetric with every
@@ -99,9 +124,9 @@ whether the scene is the reference's are the host's own values, taken before the
 changes its scene changes nothing the host checks against). With ``TOLERANCE`` = 1e-9, so ``TOLERANCE * sigma^2`` =
 1.2e-24 V^2 on Ernie:
 
-- a K x K array of finite real numbers: an ``ndarray`` (not a subclass) of integers or of floats of at most 64 bits,
-  or rows (lists or tuples) of Python or numpy integers and floats; no booleans, complex numbers, strings or objects
-  (``invalid_covariance``);
+- a K x K array of finite real numbers: an ``ndarray`` (not a subclass) of integers or of ``float16``, ``float32`` or
+  ``float64``, or rows (lists or tuples) of Python or such numpy integers and floats; no ``longdouble`` (its width is
+  the platform's), booleans, complex numbers, strings or objects (``invalid_covariance``);
 - symmetric: ``max |C - C^T| <= TOLERANCE * sigma^2``; the host then uses ``(C + C^T) / 2``, so the localization's
   own symmetry check (relative 1e-10, element by element) holds exactly, and it must still be finite
   (``invalid_covariance``);
@@ -135,6 +160,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import contextlib
+import hashlib
 import importlib.machinery
 import itertools
 import math
@@ -152,7 +178,7 @@ import warnings
 
 import numpy as np
 
-from ...plugins import NoiseScene, PluginOptionError
+from ...plugins import EvaluatedLayout, NoiseScene, PluginOptionError
 
 # The modules imported to read and load plugins (the resolver's ``packaging`` among them) are the host's: a plugin that
 # may import one of them is not refused for finding it loaded (``_preloaded``).
@@ -162,8 +188,9 @@ _MACHINERY = frozenset(sys.modules) - _BEFORE
 
 __all__ = ['ENVIRONMENT', 'PAYLOAD_SCHEMA', 'REASONS', 'TOLERANCE', 'DESCRIBE_DEPTH', 'DESCRIBE_VALUES',
            'DESCRIBE_KEY', 'DESCRIBE_TEXT', 'MESSAGE_LIMIT', 'TRACEBACK_LIMIT', 'PluginRunError', 'LoadRefusal',
-           'Plugins', 'NoisePlugin', 'InProcess', 'in_process', 'loaded', 'installed_listing', 'describe_refusal',
-           'path_like', 'checked_covariance', 'typed_options']
+           'Plugins', 'NoisePlugin', 'MetricPlugin', 'InProcess', 'in_process', 'loaded', 'installed_listing',
+           'describe_refusal', 'path_like', 'checked_covariance', 'checked_outputs', 'typed_options', 'metric_seed',
+           'SEED_DOMAIN']
 
 # The variable the service names a job's plugins in (``jobs.launch.EXTENSIONS_ENVIRONMENT``; a worker does not import
 # the task system, and a test holds the two equal).
@@ -181,6 +208,7 @@ REASONS = types.MappingProxyType({
     'invalid_covariance': '插件返回的噪声协方差无效',
     'calibration': '插件返回的噪声协方差不符合其声明的校准',
     'invalid_describe': '插件的记录描述无效',
+    'invalid_outputs': '插件指标返回的输出无效',
 })
 TOLERANCE = 1e-9
 DESCRIBE_DEPTH = 4
@@ -193,13 +221,20 @@ _ENABLED_LIMIT = 16 << 20
 _MAX_SAFE_INTEGER = 2**53 - 1
 _HOST = 'eeglayoutlab'
 _CALIBRATIONS = ('marginal', 'contrast_power', 'changes_power')
-_GROUP = 'noise_models'
+_NOISE = 'noise_models'
+_METRICS = 'metrics'
+# The domain of a metric's seed (the module's "A metric's seed").
+SEED_DOMAIN = b'eeglayoutlab/metric-seed/1\x00'
 _FINDER_MODULE = re.compile(r'__editable___[A-Za-z0-9_]+_finder')
-# The numpy scalars a covariance's rows may hold: integers, and floats of at most 64 bits.
-_NUMPY_REALS = frozenset({np.int8, np.int16, np.int32, np.int64, np.uint8, np.uint16, np.uint32, np.uint64,
-                          np.float16, np.float32, np.float64})
+# The numpy scalars (and array types) a covariance and a metric's outputs may hold: every numpy integer type of C
+# (``byte`` to ``longlong``, signed or not, whatever their names on this platform) and half, single and double; never
+# ``longdouble``, whose width is the platform's (8 bytes on Apple silicon and Windows, 16 on x86-64 Linux), so that one
+# plugin is checked alike on every platform (plan 0006, slice 8).
+_NUMPY_REALS = frozenset(np.dtype(code).type for code in 'bhilqBHILQefd')
 # A bound on the rows read of a covariance before its shape is checked (a layout has at most 64 electrodes).
 _ROWS_LIMIT = 4096
+# A bound on the names read of a metric's outputs (a declaration has at most 16; ``options.MAX_OUTPUTS``).
+_OUTPUTS_LIMIT = 16
 
 
 class PluginRunError(ValueError):
@@ -392,7 +427,7 @@ def _host_array(value: Any) -> Optional[np.ndarray]:
     module's "What the host checks of a covariance"). Exact types only: nothing of a subclass's is called."""
     try:
         if type(value) is np.ndarray:
-            if value.dtype.kind in 'iu' or (value.dtype.kind == 'f' and value.dtype.itemsize <= 8):
+            if value.dtype.type in _NUMPY_REALS:
                 return np.array(value, dtype=np.float64, copy=True)
             return None
         if type(value) not in (list, tuple) or len(value) > _ROWS_LIMIT:
@@ -460,6 +495,70 @@ def checked_covariance(value: Any, count: int, variance: float, calibration: str
             return None, 'calibration', \
                 'contrast_power: the reference-free trace is not (K - 1) sigma^2 at the reference'
     return array, None, None
+
+
+# --- A metric's outputs and seed ---------------------------------------------------------------------------------------
+
+def _copy_outputs(value: Any, declared: Sequence[str]) -> tuple[Optional[dict], Optional[str]]:
+    """``(copy, None)``: what ``compute()`` gave, read once into ``{name: float or None}`` (the module's "What the
+    host checks of a metric's outputs"), at most one more name than a declaration may have; or ``(None, problem)``.
+    Run in the plugin's block: reading a mapping runs the plugin's code. Whether the names are the declared ones and
+    the numbers finite is ``checked_outputs``'s, outside the block. A problem names only a declared output
+    (``declared``, names the declaration's check made host text): the public message holds no text of the plugin's."""
+    if not isinstance(value, Mapping):
+        return None, 'not a mapping'
+    out: dict[str, Optional[float]] = {}
+    for key in itertools.islice(iter(value), _OUTPUTS_LIMIT + 1):
+        if not issubclass(type(key), str):
+            return None, 'a name that is not a string'
+        name = str.__str__(key)
+        named = name if name in declared else 'an output not declared'
+        item = value[key]
+        kind = type(item)
+        if item is None:
+            out[name] = None
+        elif kind is bool or kind not in _NUMPY_REALS and not issubclass(kind, (int, float)):
+            return None, f'{named}: not a number or None'
+        else:
+            try:
+                if kind in _NUMPY_REALS:
+                    out[name] = float(np.float64(item))
+                elif issubclass(kind, float):
+                    out[name] = float.__float__(item)
+                else:
+                    out[name] = float(int.__int__(item))
+            except OverflowError:
+                return None, f'{named}: not finite'
+    return out, None
+
+
+def checked_outputs(value: Optional[Mapping[str, Optional[float]]], declared: Sequence[str]) \
+        -> tuple[Optional[dict], Optional[str]]:
+    """``(outputs, None)``: a metric's copied outputs in the declared order (``declared``), each a finite float or
+    ``None``; or ``(None, problem)`` (``invalid_outputs``), which names declared outputs alone and counts the others
+    (the plugin's names are its text, not the host's)."""
+    if value is None:
+        return None, 'not a mapping'
+    missing = [name for name in declared if name not in value]
+    extra = sum(1 for name in value if name not in declared)
+    if missing or extra:
+        return None, '; '.join(([f'missing {", ".join(missing)}'] if missing else [])
+                               + ([f'{extra} not declared'] if extra else []))
+    out = {}
+    for name in declared:
+        number = value[name]
+        if number is not None and not math.isfinite(number):
+            return None, f'{name}: not finite'
+        out[name] = number
+    return out, None
+
+
+def metric_seed(seed: int, name: str, options: Mapping[str, Any]) -> int:
+    """The seed of the metric ``name`` with its canonical ``options`` in a request of ``seed`` (the module's "A
+    metric's seed"): nonnegative, within 2^53 - 1."""
+    text = identity.declaration_text({'id': name, 'options': dict(options), 'seed': int(seed)})
+    digest = hashlib.sha256(SEED_DOMAIN + text).digest()
+    return int.from_bytes(digest[:8], 'big') & _MAX_SAFE_INTEGER
 
 
 # --- Options ---------------------------------------------------------------------------------------------------------
@@ -1164,15 +1263,30 @@ def _method(instance: Any, name: str, *arguments: Any) -> Any:
     return getattr(instance, name)(*arguments)
 
 
-class NoisePlugin:
-    """A noise-model plugin constructed for one job: ``covariance`` checks and gives what the localization takes,
-    ``description`` is the record's ``provenance.noise_model``."""
+class _Constructed:
+    """A plugin constructed for one job (its instance, of the class ``held`` loaded): what every group shares, its
+    bounded ``describe()``."""
 
     def __init__(self, owner: Plugins, spec: Mapping[str, Any], held: _Loaded, instance: Any):
         self._owner, self._spec, self._held, self._instance = owner, spec, held, instance
         self.key, self.id = spec['key'], spec['name']
-        self.calibration = spec['declaration']['calibration']
         self.calls = 0
+
+    def _describe(self, home: Optional[str]) -> dict:
+        plain, problem = self._held.call(_method, self._instance, 'describe', options=True, convert=_copy_described)
+        problem = problem or describe_refusal(plain, home)
+        if problem is not None:
+            raise PluginRunError('invalid_describe', self.key, problem)
+        return plain
+
+
+class NoisePlugin(_Constructed):
+    """A noise-model plugin constructed for one job: ``covariance`` checks and gives what the localization takes,
+    ``description`` is the record's ``provenance.noise_model``."""
+
+    def __init__(self, owner: Plugins, spec: Mapping[str, Any], held: _Loaded, instance: Any):
+        super().__init__(owner, spec, held, instance)
+        self.calibration = spec['declaration']['calibration']
 
     @property
     def description(self) -> dict:
@@ -1193,25 +1307,43 @@ class NoisePlugin:
             raise PluginRunError(reason, self.key, detail or '')
         return covariance
 
-    def _describe(self, home: Optional[str]) -> dict:
-        plain, problem = self._held.call(_method, self._instance, 'describe', options=True, convert=_copy_described)
-        problem = problem or describe_refusal(plain, home)
+
+class MetricPlugin(_Constructed):
+    """A metric plugin constructed for one job: ``compute`` gives its checked outputs for one evaluated layout."""
+
+    def __init__(self, owner: Plugins, spec: Mapping[str, Any], held: _Loaded, instance: Any,
+                 options: Mapping[str, Any]):
+        super().__init__(owner, spec, held, instance)
+        self.outputs = tuple(spec['declaration']['outputs'])
+        self._options = options
+
+    def compute(self, seed: int, layout: Mapping[str, Any]) -> dict:
+        """The metric's outputs, ``{name: float or None}`` in the declared order, for the evaluated layout whose
+        members are ``layout`` (``EvaluatedLayout``'s but ``seed``: read-only copies of the host's arrays), with the
+        metric's own seed derived from the request's ``seed`` (``metric_seed``)."""
+        value = EvaluatedLayout(**layout, seed=metric_seed(seed, self.id, self._options))
+        outputs = self.outputs
+        copied, problem = self._held.call(_method, self._instance, 'compute', value, options=True,
+                                          convert=lambda given: _copy_outputs(given, outputs))
+        self.calls += 1
+        outputs, problem = checked_outputs(copied, self.outputs) if problem is None else (None, problem)
         if problem is not None:
-            raise PluginRunError('invalid_describe', self.key, problem)
-        return plain
+            raise PluginRunError('invalid_outputs', self.key, problem)
+        return outputs
 
 
 class Plugins:
     """The plugins of one job (the module's docstring): ``noise(model)`` constructs the noise model a request's
-    ``noise_model`` selects, and ``finish()``, after the last call, gives ``provenance.extensions`` once every check
-    of the end passed."""
+    ``noise_model`` selects, ``metrics(selected, seed, layout)`` constructs and computes the metrics its
+    ``extension_metrics`` selects, and ``finish()``, after the last call, gives ``provenance.extensions`` once every
+    check of the end passed."""
 
     def __init__(self, specs: Sequence[Mapping[str, Any]], *, payload: Optional[Mapping[str, Any]] = None,
                  held: Optional[Mapping[str, InProcess]] = None):
         self._specs = {spec['key']: spec for spec in specs}
         self._payload = payload
         self._held = dict(held or {})
-        self._used: dict[str, NoisePlugin] = {}
+        self._used: dict[str, _Constructed] = {}
 
     @classmethod
     def from_payload(cls, payload: Any) -> Plugins:
@@ -1255,33 +1387,59 @@ class Plugins:
             raise PluginRunError('changed', key)
         return held
 
-    def noise(self, model: Mapping[str, Any]) -> NoisePlugin:
-        """The noise model ``model`` (a request's ``{kind: "plugin", id, options}``) selects, constructed once."""
-        key = f'{_GROUP}:{model["id"]}'
-        if key in self._used:
-            return self._used[key]
+    def _construct(self, key: str, given: Any) -> tuple[Mapping[str, Any], _Loaded, Any, Mapping[str, Any]]:
+        """``(spec, loaded class, instance, typed options)`` of the selected plugin ``key``, loaded (in the worker) and
+        constructed with the canonical options ``given``, in its block."""
         spec = self._specs.get(key)
         if spec is None:
             raise PluginRunError('changed', key, 'not selected for this job')
-        declaration = spec['declaration']
-        if declaration.get('calibration') not in _CALIBRATIONS:
-            raise PluginRunError('changed', key, 'no calibration')
-        options = typed_options(declaration, model.get('options'))
+        options = typed_options(spec['declaration'], given)
         if options is None:
             raise PluginRunError('invalid_options', key, 'not the canonical options of the declaration')
         if self._payload is not None:
             held = self._worker_load(spec)
         else:
             held = self._held[key]._loaded
-        instance = held.call(held.plugin, options, options=True)
+        return spec, held, held.call(held.plugin, options, options=True), options
+
+    def noise(self, model: Mapping[str, Any]) -> NoisePlugin:
+        """The noise model ``model`` (a request's ``{kind: "plugin", id, options}``) selects, constructed once."""
+        key = f'{_NOISE}:{model["id"]}'
+        if key in self._used:
+            return self._used[key]  # type: ignore[return-value]
+        spec = self._specs.get(key)
+        if spec is not None and spec['declaration'].get('calibration') not in _CALIBRATIONS:
+            raise PluginRunError('changed', key, 'no calibration')
+        spec, held, instance, _ = self._construct(key, model.get('options'))
         running = NoisePlugin(self, spec, held, instance)
         self._used[key] = running
         return running
 
+    def metrics(self, selected: Sequence[Mapping[str, Any]], seed: int, layout: Mapping[str, Any]) -> dict:
+        """``{id: outputs}`` of the metrics ``selected`` (a request's ``extension_metrics``: ``{id, options}`` each,
+        sorted by id), each constructed and computed once, in that order (``MetricPlugin.compute``: ``seed`` is the
+        request's, ``layout`` the members of the ``EvaluatedLayout`` but its seed)."""
+        out = {}
+        for item in selected:
+            key = f'{_METRICS}:{item["id"]}'
+            if key in self._used:
+                raise PluginRunError('changed', key, 'computed twice in one job')
+            spec = self._specs.get(key)
+            if spec is not None and not isinstance(spec['declaration'].get('outputs'), Mapping):
+                raise PluginRunError('changed', key, 'no outputs')
+            spec, held, instance, options = self._construct(key, item.get('options'))
+            running = MetricPlugin(self, spec, held, instance, options)
+            self._used[key] = running
+            out[item['id']] = running.compute(seed, layout)
+        return out
+
     def finish(self) -> dict:
         """``provenance.extensions`` of the plugins this job used, in key order, after the checks of the end: each
         ``describe()`` bounded, the modules imported checked and the identity read from the files again (the module's
-        docstring)."""
+        docstring). Every selected plugin was used: one that was not has no entry, which no record lacks."""
+        unused = sorted(set(self._specs) - set(self._used))
+        if unused:
+            raise PluginRunError('changed', unused[0], 'selected for this job and not used')
         home = os.path.expanduser('~')
         described = {key: self._used[key]._describe(home) for key in sorted(self._used)}
         out = {}

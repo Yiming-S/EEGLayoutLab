@@ -38,8 +38,11 @@ Plan 0006, slice 6: a request that selects a plugin (a noise model ``{"kind": "p
 (``contracts/api-formats.md``, "Plugin records"). A reader of a stored record passes ``plugins=True`` to
 ``normalize_design_request``, which checks the plugin parts' shape and bounds and the rest as before. Since slice 7 a
 submission that selects a noise plugin is read the same way (its options are made canonical against the plugin's
-declaration when the service selects it, ``jobs.extensions.select``); ``extension_metrics`` stays refused in a
-submission until slice 8. Then
+declaration when the service selects it, ``jobs.extensions.select``), and since slice 8 one with
+``extension_metrics`` too: a submission's metrics are sorted by id (a metric selected twice is refused,
+``PLUGIN_METRICS_TWICE``), ``null`` and ``[]`` select none, and at most ``PLUGIN_METRICS_LIMIT`` are selected
+(``PLUGIN_METRICS_COUNT``, which a stored record's reader checks as well); a stored record's are read as they are
+stored, sorted and each once. Then
 ``validate_design_result`` holds the result to ``/3`` exactly when the request selects a plugin, checks every check of
 ``/2`` (the relative against the absolute scores included), and checks each stored entry of
 ``provenance.extensions`` again: its ``code_sha256`` and ``identity_sha256`` from the entry itself, its declaration,
@@ -61,7 +64,7 @@ __all__ = ['DesignResultError', 'RESULT_SCHEMAS', 'PLUGIN_RESULT_SCHEMA', 'PLUGI
            'FORWARD_MODES', 'PLUGIN_ENTRY_MEMBERS', 'normalize_design_request', 'selects_plugin', 'node_refusal',
            'design_refusal', 'same', 'validate_design_result', 'plugin_identity_matches', 'plugin_summary',
            'valid_robustness', 'k_dropout_levels', 'request_spacing_mm', 'describe_refusal', 'describe_path_like',
-           'PLUGIN_BOUNDS', 'PLUGIN_EXCLUDED']
+           'PLUGIN_BOUNDS', 'PLUGIN_EXCLUDED', 'PLUGIN_METRICS_LIMIT', 'PLUGIN_METRICS_COUNT', 'PLUGIN_METRICS_TWICE']
 
 # The versions of a result that are read: 0.x's and 1.0's, which the design worker writes (phase 4, slice 14), and
 # the records of requests that select a plugin (plan 0006, slice 6).
@@ -75,6 +78,11 @@ PLUGIN_ENTRY_MEMBERS = ('entry', 'code_sha256', 'identity_sha256', 'declaration'
 PLUGIN_EXCLUDED = ('conductivity_scenario', 'head_id', 'robustness', 'data_prior')
 PLUGIN_NOISE_FORMAT = '插件噪声模型格式无效'
 PLUGIN_METRICS_FORMAT = '插件指标选择格式无效'
+# The number of metric plugins a request selects, and a metric selected twice in a submission (plan 0006, slice 8):
+# copies of ``schemas.options``' (this module reads requests without pydantic); a test holds them equal.
+PLUGIN_METRICS_LIMIT = 8
+PLUGIN_METRICS_TWICE = '同一个插件指标只能选择一次'
+PLUGIN_METRICS_COUNT = f'一次评价最多选择{PLUGIN_METRICS_LIMIT}个插件指标'
 PLUGIN_BOUNDS = '插件只用于Ernie头模上的坐标评价，不与网格偏移、电导率情景、其他头模、稳健性评价或数据先验同时使用'
 PLUGIN_IDENTITY = '插件身份校验失败'
 PLUGIN_DECLARATION = '保存的插件声明无效'
@@ -109,11 +117,15 @@ def normalize_design_request(raw: Any, *, k_channels: bool = True, plugins: bool
     plugin parts by their shape and bounds (``_plugin_request``) and the rest by the schema; the options are checked
     against the stored declarations by ``validate_design_result``. A submission never passes it; since plan 0006,
     slice 7 a submission's noise plugin is read the same way (its options are made canonical by the selection,
-    ``jobs.extensions.select``), and one with ``extension_metrics`` is refused by the schema until slice 8."""
+    ``jobs.extensions.select``), and since slice 8 its metric plugins too, sorted by id (``null`` and ``[]`` select
+    none)."""
     from ..schemas.design_evaluation import normalize_design_request as normalize  # Pydantic: the service extra
-    # Slice 7: a submission's noise plugin too; metric plugins in a stored record only, until slice 8.
-    if selects_plugin(raw) and (plugins or 'extension_metrics' not in raw):
-        return _plugin_request(raw)
+    if not plugins and isinstance(raw, dict) and 'extension_metrics' in raw and (
+            raw['extension_metrics'] is None or (isinstance(raw['extension_metrics'], list)
+                                                 and not raw['extension_metrics'])):
+        raw = {key: value for key, value in raw.items() if key != 'extension_metrics'}
+    if selects_plugin(raw):
+        return _plugin_request(raw, stored=plugins)
     if not k_channels:
         message = node_refusal(raw)
         if message is not None:
@@ -155,10 +167,12 @@ def _selection(value: Any, members: tuple, message: str) -> dict:
     return {member: value[member] for member in members}
 
 
-def _plugin_request(raw: dict) -> dict:
-    """The canonical form of a stored request that selects a plugin: the noise plugin's ``{kind, id, options}`` and
-    ``extension_metrics`` (sorted by id, no duplicates, nonempty) by their shape, ``evaluate`` on Ernie only, and the
-    other members through the schema; ``noise_model`` keeps its place, ``extension_metrics`` is last."""
+def _plugin_request(raw: dict, stored: bool = True) -> dict:
+    """The canonical form of a request that selects a plugin: the noise plugin's ``{kind, id, options}`` and
+    ``extension_metrics`` (nonempty, at most ``PLUGIN_METRICS_LIMIT``, sorted by id, each once) by their shape,
+    ``evaluate`` on Ernie only, and the other members through the schema; ``noise_model`` keeps its place,
+    ``extension_metrics`` is last. A stored request (``stored``) is read as it is stored; a submission's metrics are
+    sorted by id here, and one selected twice is refused (plan 0006, slice 8)."""
     noise = raw.get('noise_model', UNDEFINED)
     plugin_noise = _plugin_noise(noise)
     selected = _selection(noise, ('kind', 'id', 'options'), PLUGIN_NOISE_FORMAT) if plugin_noise else None
@@ -168,11 +182,17 @@ def _plugin_request(raw: dict) -> dict:
         if not isinstance(listed, list) or not listed:
             raise DesignResultError(PLUGIN_METRICS_FORMAT)
         metrics = [_selection(item, ('id', 'options'), PLUGIN_METRICS_FORMAT) for item in listed]
-        ids = [item['id'] for item in metrics]  # names are ASCII: code-unit order is Python's
+        if not stored:
+            metrics.sort(key=lambda item: item['id'])  # names are ASCII: code-unit order is Python's
+        ids = [item['id'] for item in metrics]
+        if not stored and any(a == b for a, b in zip(ids, ids[1:])):
+            raise DesignResultError(PLUGIN_METRICS_TWICE)
         if any(a >= b for a, b in zip(ids, ids[1:])):
             raise DesignResultError(PLUGIN_METRICS_FORMAT)
     if not _same(raw.get('action', UNDEFINED), 'evaluate') or any(name in raw for name in PLUGIN_EXCLUDED):
         raise DesignResultError(PLUGIN_BOUNDS)
+    if metrics is not None and len(metrics) > PLUGIN_METRICS_LIMIT:
+        raise DesignResultError(PLUGIN_METRICS_COUNT)
     rest = {key: value for key, value in raw.items()
             if key != 'extension_metrics' and not (plugin_noise and key == 'noise_model')}
     request = normalize_design_request(rest)

@@ -1,16 +1,19 @@
-"""The selection of plugins (plan 0006, slice 7; design 0006, sections 3, 5 and 7): ``jobs.extensions.select``, one
-for every group, and its three users for a noise model: the service, the command line and the Python interface.
+"""The selection of plugins (plan 0006, slices 7 and 8; design 0006, sections 3, 5 and 7): ``jobs.extensions.select``,
+one for every group, and its three users for a noise model and for metrics: the service, the command line and the
+Python interface.
 
 - For each group, a plugin that is missing, duplicated, not enabled, changed since it was enabled, refused by
   discovery, outside its declared bounds or given invalid options is refused with its reason, before any key is
   formed; so is any plugin under ``serve --no-plugins`` and in an interpreter that cannot be probed. A ready plugin
   gives its identity entry and its canonical options (defaults written in).
-- A request with a noise plugin is refused before it is queued (the service: a ``ValueError``, so 400), before any
-  worker (the command line: exit status 2, nothing written) and before anything is computed (the Python interface:
-  ``ValueError``), with the same reason and detail, for every reason a selection has.
+- A request with a noise plugin or metric plugins is refused before it is queued (the service: a ``ValueError``, so
+  400), before any worker (the command line: exit status 2, nothing written) and before anything is computed (the
+  Python interface: ``ValueError``), with the same reason and detail, for every reason a selection has; so is a
+  metric that cannot be used beside a noise plugin or a metric that can.
 - Enablement taken back while the job runs: the job fails at publication, and no record is written.
 - The same request through the service, the command line and the Python interface gives the same canonical request,
-  key and result, byte for byte but for the elapsed time.
+  key and result, byte for byte but for the elapsed time: a noise plugin, metrics alone, both, and metric options
+  written alike.
 
 The plugins are installed in scratch environments only.
 """
@@ -26,6 +29,7 @@ import pytest
 from eeglayoutlab.jobs import extensions
 from eeglayoutlab.schemas import jsjson
 
+from . import metric_support as ms
 from . import noise_support as ns
 from .probe_support import BODIES, ROOT, Scratch, distribution, enable_directly, plugin, python as env_python
 
@@ -112,29 +116,47 @@ def test_a_plugin_that_cannot_be_used_is_refused_with_its_reason(scratch, tmp_pa
 
 # --- Its three users, for a noise model -------------------------------------------------------------------------
 
+def _flags(raw: dict) -> list:
+    """The command line's flags of the plugins ``raw`` selects (``--noise-plugin``, ``--metric``)."""
+    flags = []
+    model = raw.get('noise_model')
+    if isinstance(model, dict) and model.get('kind') == 'plugin':
+        flags += ['--noise-plugin', model['id'], '--noise-options', json.dumps(model['options'])]
+    for item in raw.get('extension_metrics', ()):
+        flags += ['--metric', item['id'], '--metric-options', item['id'], json.dumps(item['options'])]
+    return flags
+
+
+def _unusable(group: str, plugin_id: str, options: dict) -> dict:
+    design = ns.bank_design()
+    if group == 'noise_models':
+        return ns.request(design, plugin_id, options)
+    return ms.request(design, [(plugin_id, options)])
+
+
 @ns.REAL_BANK
-@pytest.mark.parametrize('plugin_id, options, reason', [
-    ('s7.absent', {}, 'missing'), ('s7.exponential', {'rho': 2}, 'options'),
-    ('s7.exponential', {'unknown': 1}, 'options')])
+@pytest.mark.parametrize('group, plugin_id, options, reason', [
+    ('noise_models', 's7.absent', {}, 'missing'), ('noise_models', 's7.exponential', {'rho': 2}, 'options'),
+    ('noise_models', 's7.exponential', {'unknown': 1}, 'options'),
+    ('metrics', 's8.absent', {}, 'missing'), ('metrics', 's8.spread', {'scale': 200}, 'options'),
+    ('metrics', 's8.spread', {'unknown': 1}, 'options')])
 def test_a_request_with_a_plugin_that_cannot_be_used_is_refused_before_anything_runs(
-        scratch, tmp_path, monkeypatch, capsys, plugin_id, options, reason):
+        scratch, tmp_path, monkeypatch, capsys, group, plugin_id, options, reason):
     from eeglayoutlab.cli import run as cli_run, science
     from eeglayoutlab.server.routes.compute import public_failure
 
-    _, interpreter = ns.install(scratch, tmp_path)
-    design = ns.bank_design()
-    raw = ns.request(design, plugin_id, options)
+    _, interpreter = ms.install(scratch, tmp_path, with_noise=True)
+    raw = _unusable(group, plugin_id, options)
     # The service: refused when the queue prepares it (before a receipt), a 400 with the reason.
     with pytest.raises(extensions.SelectionError) as refused:
         ns.service(interpreter, raw)
-    assert refused.value.reason == reason
+    assert refused.value.reason == reason and refused.value.key == f'{group}:{plugin_id}'
     assert public_failure(refused.value) == (400, str(refused.value))
     # The command line: exit status 2, before its worker, nothing written.
     monkeypatch.setattr(cli_run, 'build_environment', lambda command, options_: ns.cli_environment(interpreter))
     design_file, out = tmp_path / 'design.json', tmp_path / 'out'
-    design_file.write_text(json.dumps(design), encoding='utf-8')
-    argv = ['evaluate', '--design', str(design_file), '--noise-plugin', plugin_id,
-            '--noise-options', json.dumps(options), '--out-dir', str(out)]
+    design_file.write_text(json.dumps(raw['design']), encoding='utf-8')
+    argv = ['evaluate', '--design', str(design_file), *_flags(raw), '--out-dir', str(out)]
     assert science.run_science(argv) == 2
     assert f'原因 {reason}' in capsys.readouterr().err and not out.exists()
     # The Python interface: a ValueError before anything is computed.
@@ -154,10 +176,8 @@ def _three_users(interpreter: str, raw: dict, root: Path, monkeypatch, capsys) -
     monkeypatch.setattr(cli_run, 'build_environment', lambda command, options_: ns.cli_environment(interpreter))
     design_file, out = root / 'design.json', root / 'out'
     design_file.write_text(json.dumps(raw['design']), encoding='utf-8')
-    model = raw['noise_model']
     capsys.readouterr()
-    argv = ['evaluate', '--design', str(design_file), '--noise-plugin', model['id'],
-            '--noise-options', json.dumps(model['options']), '--out-dir', str(out)]
+    argv = ['evaluate', '--design', str(design_file), *_flags(raw), '--out-dir', str(out)]
     assert science.run_science(argv) == 2
     err = capsys.readouterr().err
     match = re.search(r'原因 (\w+)(?:，(.*?))?，解释器 evaluation', err)
@@ -170,25 +190,49 @@ def _three_users(interpreter: str, raw: dict, root: Path, monkeypatch, capsys) -
 
 
 @ns.REAL_BANK
+@pytest.mark.parametrize('group', ['noise_models', 'metrics'])
 @pytest.mark.parametrize('name, options, expected', [
     ('sel.absent', {}, ('missing', '')), ('sel.twice', {}, ('duplicate', '')),
     ('sel.idle', {}, ('disabled', 'not_enabled')), ('sel.changed', {}, ('disabled', 'changed')),
     ('sel.broken', {}, ('refused', 'load')), ('sel.bounded', {}, ('bounds', '')),
     ('sel.ready', {'rho': 2}, ('options', 'maximum rho')), ('sel.ready', {'unknown': 1}, ('options', 'unknown unknown')),
 ])
-def test_the_three_users_refuse_a_plugin_alike(scratch, tmp_path, monkeypatch, capsys, name, options, expected):
+def test_the_three_users_refuse_a_plugin_alike(scratch, tmp_path, monkeypatch, capsys, group, name, options,
+                                               expected):
     """Discovery, enablement and the selection's checks are one code for the service, the command line and the
     Python interface (``jobs.extensions``: ``_statuses``, ``refuse_unready``, ``checked_selection``; the Python
     interface lists and loads in its own process): a plugin missing, duplicated, not enabled, changed since it was
     enabled, refused by its load, outside its declared bounds or given invalid options is refused by all three with
-    the same reason and detail (the review of slice 7, K)."""
-    interpreter = _install(scratch, tmp_path, 'noise_models')
+    the same reason and detail (the review of slice 7, K), a noise model and a metric alike (slice 8: a metric
+    declares no option ``rho``)."""
+    interpreter = _install(scratch, tmp_path, group)
     if name == 'sel.changed':
         info = scratch.site(tmp_path / 'env') / 'sel_ready-1.0.dist-info/METADATA'
         info.write_text(info.read_text(encoding='utf-8').replace('Version: 1.0', 'Version: 1.1'), encoding='utf-8')
         name = 'sel.ready'
-    raw = ns.request(ns.bank_design(), name, options)
+    if group == 'metrics' and 'rho' in options:
+        expected = ('options', 'unknown rho')
+    raw = _unusable(group, name, options)
     assert _three_users(interpreter, raw, tmp_path, monkeypatch, capsys) == [expected] * 3
+
+
+@ns.REAL_BANK
+@pytest.mark.parametrize('selected, expected', [
+    # A ready noise plugin and a metric that is missing; a metric that can be used and one that cannot.
+    ({'noise': 's7.exponential', 'metrics': ['s8.absent']}, ('missing', '', 'metrics:s8.absent')),
+    ({'metrics': ['s8.spread', ('s8.inspects', {'scale': -1})]}, ('options', 'minimum scale', 'metrics:s8.inspects')),
+    # A noise plugin that cannot be used beside metrics that can: the noise plugin is the first refused.
+    ({'noise': 's7.absent', 'metrics': ['s8.spread']}, ('missing', '', 'noise_models:s7.absent')),
+])
+def test_the_three_users_refuse_a_metric_beside_plugins_that_can_be_used(scratch, tmp_path, monkeypatch, capsys,
+                                                                       selected, expected):
+    _, interpreter = ms.install(scratch, tmp_path, with_noise=True)
+    raw = ms.request(ns.bank_design(), selected['metrics'], selected.get('noise'))
+    found = _three_users(interpreter, raw, tmp_path, monkeypatch, capsys)
+    assert found == [expected[:2]] * 3
+    with pytest.raises(extensions.SelectionError) as refused:
+        ns.service(interpreter, raw)
+    assert refused.value.key == expected[2]
 
 
 LISTING = r'''
@@ -230,7 +274,8 @@ def test_the_command_line_takes_its_flags_and_refuses_them_together_with_noise(s
 
 
 @ns.REAL_BANK
-def test_enablement_taken_back_while_the_job_runs_fails_it_without_a_record(scratch, tmp_path, monkeypatch):
+@pytest.mark.parametrize('group', ['noise_models', 'metrics'])
+def test_enablement_taken_back_while_the_job_runs_fails_it_without_a_record(scratch, tmp_path, monkeypatch, group):
     from eeglayoutlab.jobs.design import DesignJobs
     from eeglayoutlab.jobs.kinds import design_evaluation_adapter
 
@@ -245,15 +290,31 @@ class Waits(Exponential):
             time.sleep(0.02)
         return super().covariance(scene)
 '''
-    _, interpreter = ns.install(scratch, tmp_path, source=source, entries={**ns.ENTRIES, 's7.waits': 'Waits'})
+    metric = ms.SOURCE + f'''
+
+class Waits(Spread):
+    def compute(self, layout):
+        import os, time
+        open({str(started)!r}, 'w').close()
+        while not os.path.exists({str(gate)!r}):
+            time.sleep(0.02)
+        return super().compute(layout)
+'''
+    if group == 'noise_models':
+        _, interpreter = ns.install(scratch, tmp_path, source=source, entries={**ns.ENTRIES, 's7.waits': 'Waits'})
+        raw = ns.request(ns.bank_design(), 's7.waits')
+    else:  # a metric that waits, beside a noise plugin of another distribution, which stays enabled
+        _, interpreter = ms.install(scratch, tmp_path, with_noise=True, source=metric,
+                                    entries={**ms.ENTRIES, 's8.waits': 'Waits'})
+        raw = ms.request(ns.bank_design(), ['s8.waits'], 's7.exponential')
 
     async def scenario():
         jobs = DesignJobs(str(ROOT), interpreter, timeout_ms=300000)
-        prepared = await design_evaluation_adapter(jobs).prepare(ns.request(ns.bank_design(), 's7.waits'))
+        prepared = await design_evaluation_adapter(jobs).prepare(raw)
         submitted = await jobs.submit(prepared)
         while not started.exists():
             await asyncio.sleep(0.05)
-        ns.disable(interpreter)
+        (ns.disable if group == 'noise_models' else ms.disable)(interpreter)
         gate.write_text('', encoding='utf-8')
         while jobs.active is not None:
             await asyncio.sleep(0.05)
@@ -375,6 +436,47 @@ def test_the_service_the_command_line_and_the_python_interface_give_the_same_byt
     assert stored['result']['request'] == cli['request']
 
 
+@ns.REAL_BANK
+def test_metrics_through_the_service_the_command_line_and_the_python_interface_give_the_same_bytes(scratch, tmp_path):
+    """A corpus of requests with metric plugins (plan 0006, slice 8) over HTTP, by the command line and by the Python
+    interface: metrics alone (given out of order, one with options written as a float), metrics with a noise plugin,
+    and the first again with its options written otherwise. Each gives one canonical request, key and identity, and
+    the same result but for its elapsed time; the options written otherwise are the same request and key (over HTTP a
+    cached view). A metric that cannot be used is a 400 with its reason, before any receipt."""
+    _, interpreter = ms.install(scratch, tmp_path, with_noise=True)
+    design = ns.bank_design()
+    corpus = [ms.request(design, [('s8.spread', {'scale': 2.0}), 's8.inspects']),
+              ms.request(design, ['s8.echo', 's8.spread'], 's7.exponential', {'length_mm': 30}),
+              ms.request(design, [('s8.inspects', {'scale': 1}), ('s8.spread', {'scale': 2})])]
+    bodies = [jsjson.stringify(raw) for raw in corpus]
+    bodies[2] = bodies[2].replace('"scale":2}', '"scale":2e0}', 1)
+    answers = _http(interpreter, tmp_path / 'workspace', [jsjson.parse(body) for body in bodies]
+                    + [ms.request(design, ['s8.spread', 's8.absent'])])
+    *accepted, (refused, error) = answers
+    assert all(status == 200 and view['status'] == 'completed' for status, view in accepted), accepted
+    assert refused == 400 and '原因 missing' in json.dumps(error, ensure_ascii=False), error
+    assert accepted[0][1]['key'] == accepted[2][1]['key'] != accepted[1][1]['key']
+    records = {jsjson.parse(path.read_text(encoding='utf-8'))['key']: jsjson.parse(path.read_text(encoding='utf-8'))
+               for path in _design_records()}
+    assert sorted(records) == sorted({accepted[0][1]['key'], accepted[1][1]['key']})
+    # One process a call: a plugin's module counts its calls in its describe(), across the calls of one process.
+    answers = [ns.api(interpreter, [ns.api_keywords(raw)])[0] for raw in corpus[:2]]
+
+    def masked(result):
+        return jsjson.stringify({**result, 'elapsed_seconds': 0})
+
+    for raw, answer, (_, view) in zip(corpus, answers, accepted):
+        assert 'value' in answer, answer
+        stored = records[view['key']]
+        cli = ns.cli(interpreter, raw)
+        assert stored['key'] == cli['key'] and stored['identity'] == cli['identity']
+        assert masked(stored['result']) == masked(cli['result']) == masked(answer['value']) == masked(view['result'])
+        assert stored['result']['request'] == cli['request'] == answer['value']['request']
+        assert [item['id'] for item in stored['result']['request']['extension_metrics']] == sorted(
+            item['id'] for item in raw['extension_metrics'])
+    assert len(_design_records()) == 2  # the command line writes no record
+
+
 # --- The canonical options, the same for the three users (the review of slice 7, P) -------------------------------
 
 # Groups of options given for ``s7.typed`` (an integer ``order``, 1 to 10, default 2; a number ``scale``, default 1; a
@@ -405,7 +507,7 @@ for text in arguments['options']:
                                   data_prior=None, conductivity_scenario=None, head_id=None, robustness=None,
                                   min_spacing_mm=None)
     design_evaluation.validate_request(request)
-    canonical, _ = api._plugin_noise(request)
+    canonical, _ = api._plugin_selection(request)
     out.append(jsjson.stringify(canonical))
 print(json.dumps(out))
 '''

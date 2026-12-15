@@ -28,8 +28,8 @@ from typing import Any, Optional, Sequence
 from ..core import jsmath
 from ..jobs import design as design_jobs, launch, nodepath, radius as radius_jobs
 from ..jobs.annotations import design_submission
-from ..jobs.design_result import (PLUGIN_BOUNDS, PLUGIN_EXCLUDED, DesignResultError, normalize_design_request,
-                                  validate_design_result)
+from ..jobs.design_result import (PLUGIN_BOUNDS, PLUGIN_EXCLUDED, PLUGIN_METRICS_COUNT, PLUGIN_METRICS_LIMIT,
+                                  DesignResultError, normalize_design_request, validate_design_result)
 from ..jobs.fingerprint import runtime_identity
 from ..jobs.head_search import (REFUSAL_CODES, SHARED_WORKER_SCRIPT, head_search_identity, is_shared_search,
                                 refusal_message, shared_search_identity, uses_head_models)
@@ -207,8 +207,9 @@ def with_data_prior(raw: Any, prior: Optional[dict[str, Any]]) -> Any:
     return {**raw, 'request': merged} if is_sub else merged
 
 
-def request_from_options(options: dict[str, str]) -> dict[str, Any]:
-    """``requestFromOptions(options)`` from ``webapp/scripts/eeglayoutlab.mjs``."""
+def request_from_options(options: dict[str, Any]) -> dict[str, Any]:
+    """``requestFromOptions(options)`` from ``webapp/scripts/eeglayoutlab.mjs``; and, since plan 0006, the plugins of
+    ``--noise-plugin`` (slice 7) and ``--metric`` (slice 8, ``extension_metrics``, the request's last member)."""
     design = read_json(options['design'])
     if design is None:
         raise JSTypeError("Cannot destructure property 'electrode_names' of 'design' as it is null.")
@@ -220,6 +221,7 @@ def request_from_options(options: dict[str, str]) -> dict[str, Any]:
     plugin = noise_plugin(options)
     if plugin is not None:
         noise_val = plugin
+    metrics = metric_plugins(options)
     design_dict = design if isinstance(design, dict) else {}
     electrode_names = design_dict.get('electrode_names')
     source_metadata = design_dict.get('source_metadata')
@@ -240,6 +242,8 @@ def request_from_options(options: dict[str, str]) -> dict[str, Any]:
         request['robustness'] = options['robustness']
     if 'min-spacing' in options:  # plan 0005 slice 9: 4 is dropped by the normalizer
         request['min_spacing_mm'] = jsmath.js_number(options['min-spacing'])
+    if metrics is not None:
+        request['extension_metrics'] = metrics
     if js_truthy(electrode_names):
         envelope: dict[str, Any] = {
             'schema': 'design-submission/1',
@@ -263,13 +267,58 @@ def noise_plugin(options: dict[str, str]) -> Optional[dict[str, Any]]:
         return None
     if 'noise' in options:
         raise ValueError('--noise and --noise-plugin are exclusive')
+    return {'kind': 'plugin', 'id': _plugin_name(name, '--noise-plugin'),
+            'options': _json_object(options.get('noise-options', '{}'), '--noise-options')}
+
+
+def _plugin_name(name: str, flag: str) -> str:
+    """``name`` if it is a plugin's name (``adapters.extensions.options.check_name``); else ``ValueError`` (exit
+    status 2, before anything is written), as the request's own check would refuse it after the batch began."""
+    from ..adapters.extensions import options as plugin_options
     try:
-        given = jsjson.parse(options.get('noise-options', '{}'))
+        return plugin_options.check_name(name)
+    except plugin_options.DeclarationError:
+        raise ValueError(f'{flag} {jsjson.stringify(name)} is no plugin\'s name (lowercase words joined by dots, '
+                         f'such as "example.exponential", at most {plugin_options.MAX_NAME} characters)') from None
+
+
+def _json_object(text: str, flag: str) -> dict[str, Any]:
+    try:
+        given = jsjson.parse(text)
     except ValueError:
-        raise ValueError('--noise-options must be one JSON object') from None
+        raise ValueError(f'{flag} must be one JSON object') from None
     if not isinstance(given, dict):
-        raise ValueError('--noise-options must be one JSON object')
-    return {'kind': 'plugin', 'id': name, 'options': given}
+        raise ValueError(f'{flag} must be one JSON object')
+    return given
+
+
+def metric_plugins(options: dict[str, Any]) -> Optional[list[dict[str, Any]]]:
+    """``--metric NAME`` (repeated, each name once, at most ``PLUGIN_METRICS_LIMIT``) with ``--metric-options NAME
+    JSON`` (one JSON object, default ``{}``, at most once for each metric named by ``--metric``): the request's
+    ``extension_metrics`` (plan 0006, slice 8), ``[{id, options}]`` sorted by id whatever the order of the flags, the
+    options made canonical later by each plugin's declaration (``jobs.extensions.select``); ``None`` without
+    ``--metric``. Anything else raises ``ValueError`` (exit status 2, before anything runs)."""
+    names = list(options.get('metric') or ())
+    given = list(options.get('metric-options') or ())
+    if not names:
+        if given:
+            raise ValueError('--metric-options needs --metric')
+        return None
+    for name in names:
+        _plugin_name(name, '--metric')
+    twice = next((name for index, name in enumerate(names) if name in names[:index]), None)
+    if twice is not None:
+        raise ValueError(f'--metric {twice} is given twice')
+    if len(names) > PLUGIN_METRICS_LIMIT:
+        raise ValueError(f'at most {PLUGIN_METRICS_LIMIT} --metric may be given')
+    chosen: dict[str, dict[str, Any]] = {}
+    for name, text in given:
+        if name not in names:
+            raise ValueError(f'--metric-options {name} names no --metric')
+        if name in chosen:
+            raise ValueError(f'--metric-options {name} is given twice')
+        chosen[name] = _json_object(text, '--metric-options')
+    return [{'id': name, 'options': chosen.get(name, {})} for name in sorted(names)]
 
 
 def search_request_from_options(options: dict[str, str]) -> dict[str, Any]:
@@ -338,21 +387,29 @@ def deadline_warning(result: Any) -> str:
 
 
 def _normalized(body: Any) -> dict[str, Any]:
-    """``normalize_design_request(body)``; a request that selects a noise plugin outside the bounds of every plugin
-    (``PLUGIN_BOUNDS``: another action, head, conductivity scenario, robustness or a data prior) is refused as a
-    selection is, ``SelectionError`` with ``bounds`` and the member as its detail, so the command line exits with
-    status 2 before anything is written (the review of slice 7, N). The service and the Python interface answer the
-    same request with ``PLUGIN_BOUNDS``, as a request they cannot read."""
+    """``normalize_design_request(body)``; a request that selects a plugin outside the bounds of every plugin
+    (``PLUGIN_BOUNDS``: another action, head, conductivity scenario, robustness or a data prior), or more metric
+    plugins than ``PLUGIN_METRICS_LIMIT`` (``PLUGIN_METRICS_COUNT``, plan 0006 slice 8), is refused as a selection is,
+    ``SelectionError`` with ``bounds`` and the member as its detail (``extension_metrics`` for the number of metrics),
+    naming the first plugin it selects in key order, so the command line exits with status 2 before anything is
+    written (the review of slice 7, N). The service and the Python interface answer the same request with their own
+    message, as a request they cannot read."""
     try:
         return normalize_design_request(body)
     except DesignResultError as error:
-        if str(error) != PLUGIN_BOUNDS:
+        if str(error) not in (PLUGIN_BOUNDS, PLUGIN_METRICS_COUNT):
             raise
         from ..jobs.extensions import SelectionError  # here: the catalog of plugins is read for a plugin request only
 
-        member = 'action' if not _same(body.get('action', UNDEFINED), 'evaluate') else \
-            next(name for name in PLUGIN_EXCLUDED if name in body)
-        raise SelectionError('bounds', f"noise_models:{body['noise_model']['id']}", 'evaluation', member) from None
+        if str(error) == PLUGIN_METRICS_COUNT:
+            member = 'extension_metrics'
+        else:
+            member = 'action' if not _same(body.get('action', UNDEFINED), 'evaluate') else \
+                next(name for name in PLUGIN_EXCLUDED if name in body)
+        noise = body.get('noise_model')
+        keys = [f"noise_models:{noise['id']}"] if isinstance(noise, dict) and noise.get('kind') == 'plugin' else []
+        keys += [f"metrics:{item['id']}" for item in body.get('extension_metrics') or ()]
+        raise SelectionError('bounds', sorted(keys)[0], 'evaluation', member) from None
 
 
 def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
@@ -362,8 +419,8 @@ def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
     electrode_names = submitted.get('electrode_names')
     source_metadata = submitted.get('source_metadata')
     request = _normalized(body)
-    # Plan 0006, slice 7: a noise plugin is selected (``SelectionError``: refused before the worker), its options
-    # made canonical, and selected again after the calculation, which must give the same key.
+    # Plan 0006, slices 7 and 8: the plugins (noise, metrics) are selected (``SelectionError``: refused before the
+    # worker), their options made canonical, and selected again after the calculation, which must give the same key.
     selected = design_jobs.plugin_selection(env.root, env.python, request)
     extensions = None
     if selected is not None:

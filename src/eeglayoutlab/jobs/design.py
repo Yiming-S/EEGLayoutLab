@@ -103,17 +103,33 @@ def plugin_selection(root: str, python: str, request: Any, *, no_plugins: bool =
     """``None`` for a request that selects no plugin; else ``(canonical request, jobs.extensions.Selected)``: the
     plugins the request selects as the evaluation interpreter ``python`` has them now (``jobs.extensions.select``,
     whose ``SelectionError`` is the refusal), and the request with their canonical options. Called whenever the key
-    of such a request is formed: at every lookup, the submission and again before publication (plan 0006, slice 7)."""
-    noise = request.get('noise_model') if isinstance(request, Mapping) else None
-    if not (isinstance(noise, Mapping) and _same(noise.get('kind', UNDEFINED), 'plugin')):
+    of such a request is formed: at every lookup, the submission and again before publication (plan 0006, slice 7).
+    ``request`` is normalized (``normalize_design_request``): its metric plugins (slice 8) are sorted by id, each
+    once; the noise plugin is selected first, then each metric in that order, so the first that cannot be used is the
+    refusal, for the service, the command line and the Python interface alike."""
+    if not isinstance(request, Mapping):
+        return None
+    noise = request.get('noise_model')
+    plugin_noise = isinstance(noise, Mapping) and _same(noise.get('kind', UNDEFINED), 'plugin')
+    metrics = request.get('extension_metrics') or ()
+    if not plugin_noise and not metrics:
         return None
     from . import extensions  # here: the catalog of plugins is read only for a request that selects one
-    chosen = extensions.select(root, python, [('noise_models', noise['id'], noise['options'])], action='evaluate',
-                               head_id=request.get('head_id'), electrodes=len(request['design']['xyz_mm']),
-                               no_plugins=no_plugins)
+    wanted = [('noise_models', noise['id'], noise['options'])] if plugin_noise else []
+    wanted += [('metrics', item['id'], item['options']) for item in metrics]
+    chosen = extensions.select(root, python, wanted, action='evaluate', head_id=request.get('head_id'),
+                               electrodes=len(request['design']['xyz_mm']), no_plugins=no_plugins)
+
+    def options(key: str) -> Any:
+        return jsjson.parse(chosen.get(key).options.text)
+
     canonical = dict(request)
-    canonical['noise_model'] = {'kind': 'plugin', 'id': noise['id'],
-                                'options': jsjson.parse(chosen.get(f"noise_models:{noise['id']}").options.text)}
+    if plugin_noise:
+        canonical['noise_model'] = {'kind': 'plugin', 'id': noise['id'],
+                                    'options': options(f"noise_models:{noise['id']}")}
+    if metrics:
+        canonical['extension_metrics'] = [{'id': item['id'], 'options': options(f"metrics:{item['id']}")}
+                                          for item in metrics]
     return canonical, chosen
 
 

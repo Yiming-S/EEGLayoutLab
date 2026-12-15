@@ -98,6 +98,50 @@ class PluginNoise(BaseModel):
 NoiseModel = Annotated[Union[IidNoise, SpatialNoise, BrainBackgroundNoise, PluginNoise], Field(discriminator='kind'),
                        known_tag('kind', ('iid', 'spatial', 'brain_background', 'plugin'))]
 
+# The metric plugins a design evaluation selects (plan 0006, slice 8): ``extension_metrics``, a list of ``{id,
+# options}`` (the shape checked here, so its OpenAPI type stays static; the options are made canonical by the
+# selection, as a noise plugin's), at most ``PLUGIN_METRICS_LIMIT``, each metric once. The canonical request holds it
+# sorted by id, as its last member, and leaves it out when it is empty or null. Its bounds are a noise plugin's
+# (``PLUGIN_BOUNDS``). ``jobs/design_result.py`` (the service, which reads the same request without pydantic) and
+# ``workflows/design_evaluation.py`` (the worker) hold copies of the limit and the messages; a test holds them equal.
+PLUGIN_METRICS_LIMIT = 8
+PLUGIN_METRICS_TWICE = '同一个插件指标只能选择一次'
+PLUGIN_METRICS_COUNT = f'一次评价最多选择{PLUGIN_METRICS_LIMIT}个插件指标'
+
+
+class PluginMetric(BaseModel):
+    """A metric a plugin computes: ``{"id": <name>, "options": {...}}``."""
+    model_config = _EXACT
+    id: PluginName
+    options: Annotated[dict[str, PluginOptionValue], Field(max_length=PLUGIN_OPTIONS_LIMIT)]
+
+    def canonical(self) -> dict[str, Any]:
+        """The metric's shape, ``options`` in their order (the selection writes their canonical form)."""
+        return {'id': self.id, 'options': dict(self.options)}
+
+
+def _metrics_absent(value: Any) -> Any:
+    """``null`` and ``[]`` select no metric, as the member left out does."""
+    return None if value is None or (isinstance(value, list) and not value) else value
+
+
+# ``maxItems`` is stated for the OpenAPI type and checked by ``canonical_metrics``, with the service's message.
+PluginMetrics = Annotated[Union[Annotated[list[PluginMetric], Field(json_schema_extra={'maxItems': PLUGIN_METRICS_LIMIT})],
+                                None],
+                          BeforeValidator(_metrics_absent)]
+
+
+def canonical_metrics(metrics: Any) -> list[dict[str, Any]]:
+    """The selected metrics in their canonical order, by id (names are ASCII: code-unit order is Python's); a metric
+    selected twice, or more than ``PLUGIN_METRICS_LIMIT``, raises ``ValueError``."""
+    chosen = sorted((item.canonical() for item in metrics), key=lambda item: item['id'])
+    if any(first['id'] == second['id'] for first, second in zip(chosen, chosen[1:])):
+        raise ValueError(PLUGIN_METRICS_TWICE)
+    if len(chosen) > PLUGIN_METRICS_LIMIT:
+        raise ValueError(PLUGIN_METRICS_COUNT)
+    return chosen
+
+
 ConductivityScenario = Annotated[Literal[CONDUCTIVITY_SCENARIOS] | None, BeforeValidator(empty_as_absent)]  # type: ignore[valid-type]
 
 HeadId = Annotated[

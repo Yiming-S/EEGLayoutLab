@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 7 done, slices 8 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 8 done, slices 9 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -740,6 +740,44 @@ Slices 5, 7, 8 and 10 build and test this.
     - the seed independent of call order and of other metrics.
   - `tests/service/test_plugin_key_matrix.py` gains kinds `metric` and `both`. The request path for options is `extension_metrics[i].options.<name>`. The identity paths are both groups' entries, plus negative controls while another plugin is selected.
 - **Checked.** Slice 6's reader tests on produced records, and rule 1 under `--rule metrics`.
+- **Result: done on 2026-12-15.**
+  - **Selection.** `extension_metrics: [{id, options}]` is selected through slice 7's `jobs.extensions.select`, with the same eligibility, enablement, options and bounds as a noise plugin. The canonical request holds the metrics sorted by id, as its last member. `null` and `[]` select none, so the key is the `/2` one. The OpenAPI type is `PluginMetric` with `maxItems` 8, and the TypeScript types are regenerated.
+  - **The runner.** `running.MetricPlugin` constructs each metric once and calls `compute(EvaluatedLayout)` once. The calls come after the nominal scores and after a noise plugin's last call, in id order. Each metric gets its own `EvaluatedLayout` of read-only copies: the candidate's and the reference's coordinates and fields, the sources and weights, the nominal scores, and the noise as `provenance.noise_model` records it. Noise and metric plugins, of one distribution or several, run in one worker process.
+  - **Outputs.** `compute` must give exactly the declared outputs, each finite or `None`; anything else fails the job with the new reason `invalid_outputs` (`插件指标返回的输出无效`) and writes no record. Pareto is unchanged: `PARETO_OBJECTIVES` and `rank_results` are untouched, and a test holds that metrics never enter the ranking.
+  - **Settled:**
+    - **The bound.** At most 8 metrics per request (`PLUGIN_METRICS_LIMIT`, in `schemas/options.py`, `jobs/design_result.py` and the workflow; a test holds them equal). More than 8, or one metric twice, is refused before anything is queued: HTTP 400 (`一次评价最多选择8个插件指标`, `同一个插件指标只能选择一次`), exit status 2, `ValueError`. A stored record's reader holds the same bound.
+    - **The seed.** `text = JSON.stringify({"id", "options", "seed"})` with keys sorted (`identity.declaration_text`); the seed is the first 8 bytes of `SHA-256("eeglayoutlab/metric-seed/1" || 0x00 || text)`, big-endian, masked to 2^53 − 1. It depends on the request's seed, the metric's id and its canonical options alone, so not on call order or on the other metrics; `30`, `30.0` and `3e1` give one seed. The formula is in `running.py`'s docstring and `contracts/api-formats.md`.
+    - **The flags.** `evaluate --metric NAME` (repeatable) and `--metric-options NAME JSON` (`nargs=2`, at most once per metric named by `--metric`). Misuse exits 2 before anything is written: a name that is no plugin's name, a metric twice, more than 8, options for an unselected metric or given twice, options without `--metric`, options that are not one JSON object. The order of the flags does not matter. `evaluate_design(extension_metrics=[...])` is the API.
+    - **Output values.** A Python `int` or `float`, every numpy integer type of C, or `float16`, `float32`, `float64`. Never `longdouble`, whose width is the platform's, nor a boolean. The same numpy rule now holds for a covariance (see Departures).
+    - **When the noise is described.** `noise_models.describe(model)` moves before the metrics only when metrics are selected; without them the built-in models' calls keep their order (`tests/test_noise_dispatch.py`, 50 passed).
+  - **Tests:**
+    - New: `tests/test_plugin_metrics.py` and `tests/plugins/metric_support.py`, a scratch distribution `s8-metrics` with 14 adversarial metrics and a noise model in the same module.
+    - Extended: `test_selection.py` (the metrics group, enablement withdrawn after submission, mixed selections, one request byte-equal through HTTP, the command line and the API); `test_plugin_key_matrix.py` (kinds `metric` and `both`, the path `extension_metrics[0].options.margin_mm`, negative controls while another plugin is selected, a plugin gone); `tests/cli/test_evaluate_plugin.py`; `tests/test_api.py`.
+    - Rewritten for slice 8: `test_plugin_records.py` (a submission with metrics is now accepted; under `--no-plugins` its reason is `plugins_off`), the metrics hook in `test_noise_dispatch.py`, and the STAYS set of `test_design_evaluation_split.py`.
+    - Failing first, on `e992a7b`'s export: `test_plugin_metrics.py` at collection, 15 command-line cases, and the dispatch, API, records and selection cases named above. `test_metrics_never_enter_the_ranking` and `test_design_evaluation_split.py` pass on the old code too; they guard, they are not evidence.
+    - After the review fixes: `test_plugin_metrics.py`, `test_plugin_noise.py` and `tests/cli/test_evaluate_plugin.py`, 158 passed.
+  - **Checked:**
+    - **Produced records** pass slice 6's readers (`validate_design_result` in the metric tests).
+    - **Closures.** No module is added to any closure; `workers.closure --check` passes. Two files' digests move: `workflows/design_evaluation.py` and `adapters/extensions/running.py`.
+    - **Keys (rule 1, `--rule metrics`),** captured in all three forms after the last fix, against slice 7's capture:
+      - 118 of 118 cases, 4 of 4 examples and the prior fit are bit for bit.
+      - The texts without identities equal slice 7's and slice 4's before.
+      - 17 of 17 formed and 69 of 69 captured identities followed the rule.
+      - **Measured.** Formed: design 8, editor 1, head 2, joint 1, v2 2 moved; radius 2 and v1 1 were equal. Captured: design 49, head 1, joint 1 moved; radius 18 were equal. Personal and native are expected by the manifest but not measured, as before.
+    - **The push gate** (see the commit).
+  - **Review** (one independent agent; slice 8 is not one of G7's Astra slices): no high, 1 medium, 4 low and a nit, all fixed.
+    - **M1.** A plugin's own output names reached the public message (`invalid_outputs: /Users/...: not a number or None`), unbounded in length; a name with a lone surrogate made the worker's event stream fail, losing the reason. Now the detail names declared outputs only (host text, checked by the declaration) and counts the others (`2 not declared`, `an output not declared: not finite`). Tests: unit cases with a path, a lone surrogate and a 1 MB name, and two failing plugins (`s8.names_path`, `s8.names_surrogate`) through the service.
+    - **L1.** `np.longlong` (not `np.int64` on every platform) was refused while `np.int64` passed, and a `longdouble` array passed on Apple silicon (8 bytes) but not on x86-64 Linux (16). Now `_NUMPY_REALS` is every C integer type with half, single and double, by type code, and `longdouble` is refused everywhere.
+    - **L2.** A malformed `--metric` or `--noise-plugin` name (`Spread`, `''`) exited 1 and wrote `request.error.json`. It now exits 2 before anything is written (`cli/run.py`, `_plugin_name`, by `adapters.extensions.options.check_name`).
+    - **L3.** `contracts/api-formats.md` now separates the command line's flag message from a request file's `原因 bounds`.
+    - **L4.** An always-true float-type assertion in `test_plugin_metrics.py` is removed, with a note on where the conversion is tested.
+    - **L5.** With a plugin selected, the service refuses `head_id`, `data_prior`, `conductivity_scenario` or `robustness` given at all, even empty, while the schema's model (the OpenAPI type) accepted an empty one. The model now refuses alike (`model_fields_set`); a test runs both readers on five empty members, with a plain request as control.
+  - **Departures:**
+    - **The covariance's numpy rule changed with L1.** A slice 7 covariance of `longlong` rows is now read, and one of `longdouble` is now refused on every platform.
+    - **The CLI checks a plugin's name** before the request is built (L2), for `--noise-plugin` as well, so slice 7's command line changed too.
+  - **Left open:**
+    - **For slice 9,** the form must leave out `head_id`, `data_prior`, `conductivity_scenario` and `robustness` when a plugin is selected; an empty one is refused (L5).
+    - **For slice 13,** `docs/python-api.md` lacks `extension_metrics` in `evaluate_design`'s signature, and slice 7's plugin form of `noise_model`.
 
 ### Slice 9 — the web app's form
 

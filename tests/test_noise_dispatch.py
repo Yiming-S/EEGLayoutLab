@@ -548,11 +548,22 @@ def test_the_dispatch_passes_a_built_in_kind_to_normalize_alone(monkeypatch):
 def test_the_metrics_hook_adds_nothing_when_no_metric_is_selected():
     assert de.plugin_metrics(request('64')) is None
     assert de.plugin_metrics(request('16', noise_model=NOISE['spatial_20'])) is None
-    with pytest.raises(ValueError, match='extension_metrics'):
-        de.plugin_metrics({**request('64'), 'extension_metrics': [{'id': 'x.y', 'options': {}}]})
-    # The rules of a request refuse the member until plan 0006, slice 8.
-    with pytest.raises(ValueError, match='Invalid design evaluation fields'):
-        de.validate_request({**request('64'), 'extension_metrics': [{'id': 'x.y', 'options': {}}]})
+    # Since plan 0006, slice 8 the hook gives the selected metrics in their canonical shape, and refuses any other.
+    selected = [{'id': 'x.y', 'options': {'a': 1}}, {'id': 'x.z', 'options': {}}]
+    assert de.plugin_metrics({**request('64'), 'extension_metrics': selected}) == selected
+    assert de.validate_request({**request('64'), 'extension_metrics': selected})['extension_metrics'] == selected
+    for wrong in ([], None, selected[::-1], [selected[0]] * 2, [{'id': 'x.y'}], [{'id': 'X.y', 'options': {}}],
+                  [{'id': 'x.y', 'options': {'a': float('nan')}}], [{'id': 'x.y', 'options': {'a': [1]}}],
+                  [{'id': f'x.y{index}', 'options': {}} for index in range(de.PLUGIN_METRICS_LIMIT + 1)]):
+        with pytest.raises(ValueError, match='extension_metrics'):
+            de.plugin_metrics({**request('64'), 'extension_metrics': wrong})
+        with pytest.raises(ValueError, match='extension_metrics'):
+            de.validate_request({**request('64'), 'extension_metrics': wrong})
+    with pytest.raises(ValueError, match='a metric plugin applies to the evaluate action on Ernie alone'):
+        de.validate_request({**request('64'), 'extension_metrics': selected, 'head_id': 'ixi_002'})
+    # Without the worker that runs plugins, a request that selects one is refused before anything is read.
+    with pytest.raises(ValueError, match='a metric plugin is computed by the worker that runs plugins'):
+        de.evaluate({**request('64'), 'extension_metrics': selected}, root='/nonexistent')
 
 
 def test_noise_models_is_unchanged_by_the_dispatch():

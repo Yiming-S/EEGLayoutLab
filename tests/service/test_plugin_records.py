@@ -115,13 +115,9 @@ def test_the_fixtures_are_what_the_writer_builds_and_no_plugin_is_installed():
         assert request_key(request, cache['identity']) == cache['key']
         validate_design_result(result, request)
         assert design_result.plugin_identity_matches(cache['identity'], result)
-        # A submission of the same request: a noise plugin's is read as the record's (plan 0006, slice 7, which
-        # computes it); one with metric plugins is refused by the schema until slice 8.
-        if 'extension_metrics' in result['request']:
-            with pytest.raises(DesignResultError):
-                normalize_design_request(result['request'])
-        else:
-            assert normalize_design_request(result['request']) == request
+        # A submission of the same request is read as the record's: a noise plugin's since plan 0006, slice 7, and
+        # metric plugins' since slice 8, which compute them.
+        assert normalize_design_request(result['request']) == request
 
 
 # --- Listed, opened, compared -------------------------------------------------------------------------------------
@@ -302,19 +298,16 @@ def test_a_plugin_request_is_never_a_cache_hit_and_starts_nothing(site, no_proce
         spawned.append(args)
         raise AssertionError('no worker starts')
 
-    # Since slice 7 a noise plugin's request forms its key by selecting the plugin, which this service (started
-    # with --no-plugins, as a service may be) refuses before any key is formed or any process starts; a request with
-    # metric plugins is refused by the schema until slice 8, even under the stored record's own context.
+    # A plugin's request forms its key by selecting the plugins (a noise plugin's since slice 7, metric plugins'
+    # since slice 8), which this service (started with --no-plugins, as a service may be) refuses before any key is
+    # formed or any process starts.
     jobs = DesignJobs(str(root), runtime_config(str(root)).python, spawn=spawn, no_plugins=True)
     for name in fixtures.NAMES:
         cache = stored(name)
-        context = {'identity': cache['identity'], 'admission': None, 'key': cache['key']}
-        metrics = 'extension_metrics' in cache['result']['request']
-        for call in (lambda: jobs.lookup(cache['result']['request'], context if metrics else None),
-                     lambda: jobs.submit(cache['result']['request'])):
-            with pytest.raises(DesignResultError if metrics else SelectionError) as refused:
+        for call in (lambda: jobs.lookup(cache['result']['request']), lambda: jobs.submit(cache['result']['request'])):
+            with pytest.raises(SelectionError) as refused:
                 run(call())
-            assert metrics or refused.value.reason == 'plugins_off'
+            assert refused.value.reason == 'plugins_off'
     assert spawned == [] and jobs.active is None and not jobs.jobs
 
 

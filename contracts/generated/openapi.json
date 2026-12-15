@@ -1563,6 +1563,22 @@
             "default": null,
             "description": "Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.",
             "title": "Min Spacing Mm"
+          },
+          "extension_metrics": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PluginMetric"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Extension Metrics"
           }
         },
         "required": [
@@ -2721,6 +2737,42 @@
           "status"
         ],
         "title": "PluginExtension",
+        "type": "object"
+      },
+      "PluginMetric": {
+        "additionalProperties": false,
+        "description": "A metric a plugin computes: ``{\"id\": <name>, \"options\": {...}}``.",
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "maxProperties": 16,
+            "title": "Options",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "options"
+        ],
+        "title": "PluginMetric",
         "type": "object"
       },
       "PluginNoise": {

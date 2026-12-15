@@ -307,6 +307,34 @@ def _noise_model(value: Any) -> Optional[dict[str, Any]]:
             **{name: item for name, item in model.items() if name not in _NOISE_MEMBERS}}
 
 
+def _extension_metrics(value: Any) -> Optional[list[Any]]:
+    """The metric plugins of ``evaluate_design`` (plan 0006, slice 8): ``None`` or an empty sequence for none, else
+    ``[{"id": <name>, "options": {...}}, ...]`` sorted by id (``options`` may be omitted for the defaults; they are
+    made canonical when the plugin is loaded), as the command line sorts its ``--metric``. A metric selected twice is
+    refused here (``ValueError``); the use case's validation checks what is left (any other member, more than
+    ``PLUGIN_METRICS_LIMIT``)."""
+    if value is None:
+        return None
+    if isinstance(value, (str, bytes, Mapping)) or not isinstance(value, Sequence):
+        return value
+    listed = []
+    for item in value:
+        if not isinstance(item, Mapping):
+            listed.append(item)
+            continue
+        options = item.get('options', {})
+        listed.append({'id': item.get('id'), 'options': dict(options) if isinstance(options, Mapping) else options,
+                       **{name: member for name, member in item.items() if name not in ('id', 'options')}})
+    if not listed:
+        return None
+    if all(isinstance(item, dict) and isinstance(item.get('id'), str) for item in listed):
+        listed.sort(key=lambda item: item['id'])
+        twice = next((first['id'] for first, second in zip(listed, listed[1:]) if first['id'] == second['id']), None)
+        if twice is not None:
+            raise ValueError(f'extension_metrics selects the metric {twice} twice')
+    return listed
+
+
 def _data_prior(value: Any) -> Optional[dict[str, Any]]:
     """An ``eeg-data-prior/1`` document (or the path of one), as ``--data-prior`` reads it, or a prior
     ``{region_gain, rho, length_mm}`` (``fit_data_prior``'s ``request``, ``project_fmri_*``'s ``prior``)."""
@@ -324,7 +352,8 @@ def _data_prior(value: Any) -> Optional[dict[str, Any]]:
 def _design_request(design: Any = None, *, xyz_mm: Any = None, region_indices: Any = None, name: Any = None,
                     action: str = 'evaluate', radius_mm: Any = 6, seed: Any = 42, noise_model: Any = None,
                     data_prior: Any = None, conductivity_scenario: Optional[str] = None,
-                    head_id: Optional[str] = None, robustness: Any = None, min_spacing_mm: Any = None) -> dict:
+                    head_id: Optional[str] = None, robustness: Any = None, min_spacing_mm: Any = None,
+                    extension_metrics: Any = None) -> dict:
     """The request ``eeglayoutlab evaluate`` sends its worker (``normalize_design_request`` of the command line's
     request), as the worker reads it."""
     from .schemas import jsjson
@@ -373,6 +402,9 @@ def _design_request(design: Any = None, *, xyz_mm: Any = None, region_indices: A
         request['data_prior'] = prior
     if min_spacing_mm is not None and min_spacing_mm != 4:
         request['min_spacing_mm'] = min_spacing_mm
+    metrics = _extension_metrics(extension_metrics)
+    if metrics is not None:  # the last member (plan 0006, slice 8)
+        request['extension_metrics'] = metrics
     return _as_written(request)
 
 
@@ -464,8 +496,9 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
                     action: str = 'evaluate', radius_mm: int = 6, seed: int = 42, noise_model: Any = None,
                     data_prior: Any = None, conductivity_scenario: Optional[str] = None,
                     head_id: Optional[str] = None, robustness: Union[None, bool, str] = None,
-                    min_spacing_mm: Optional[float] = None, root: Optional[PathLike] = None,
-                    progress: Progress = None) -> dict[str, Any]:
+                    min_spacing_mm: Optional[float] = None,
+                    extension_metrics: Optional[Sequence[Mapping[str, Any]]] = None,
+                    root: Optional[PathLike] = None, progress: Progress = None) -> dict[str, Any]:
     """Evaluates fixed coordinates, as ``eeglayoutlab evaluate`` does: the result (``design-evaluation/2``) of the
     worker for the same request.
 
@@ -494,6 +527,13 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
       rewound. Its options are made canonical by its declaration (every declared option, defaults filled in). The
       result is then ``design-evaluation/3`` with ``provenance.extensions`` (contracts/api-formats.md, "Plugin
       records").
+    - ``extension_metrics``: metric plugins (plan 0006, slice 8), ``[{'id': <name>, 'options': {...}}, ...]``
+      (``options`` may be omitted for the defaults; ``None`` or ``[]``: none), at most 8, each once, in any order
+      (the request holds them sorted by id), for ``action='evaluate'`` on Ernie alone. Each is installed, enabled,
+      loaded and checked as a noise-model plugin is, constructed once and its ``compute`` called once with the
+      evaluated layout, after the nominal scores, which it does not change; the result is ``design-evaluation/3``
+      with each metric's declared outputs in ``extension_metrics`` (finite numbers or ``None``). Metrics take no part
+      in ranking (``rank_results``).
     - ``data_prior``: ``None``, an ``eeg-data-prior/1`` document or its path, or a prior
       ``{region_gain, rho, length_mm}``; it replaces the noise model and applies to Ernie only.
     - ``conductivity_scenario`` (e.g. ``'skull_x2'``) or ``head_id`` (an installed head): an evaluation under another
@@ -508,10 +548,11 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
     ``base``); coordinates that are not bank candidates (nor the standard64 reference) when the scalp-node table is
     not installed (``NeedsFEM``: ``eeglayoutlab evaluate`` computes them with FEM); a scenario or head whose package
     is not installed (``MissingDataPackage``). A layout another head cannot carry raises the use case's
-    ``MappedLayoutRefusal`` (a ``ValueError`` with ``geometry``). A noise-model plugin that is not installed, not
-    enabled, duplicated, refused, outside its declared bounds or given invalid options is refused before anything is
-    computed (``jobs.extensions.SelectionError``, a ``ValueError`` with ``reason``); one that fails while it computes
-    raises ``adapters.extensions.running.PluginRunError`` (a ``ValueError`` with ``reason``)."""
+    ``MappedLayoutRefusal`` (a ``ValueError`` with ``geometry``). A noise-model or metric plugin that is not
+    installed, not enabled, duplicated, refused, outside its declared bounds or given invalid options is refused
+    before anything is computed (``jobs.extensions.SelectionError``, a ``ValueError`` with ``reason``); one that fails
+    while it computes raises ``adapters.extensions.running.PluginRunError`` (a ``ValueError`` with ``reason``; a
+    metric's outputs that are not its declared ones, finite or ``None``, ``invalid_outputs``)."""
     root = _root(root)
     report = _reporter(progress)
     computing = _prepare('design_evaluation', _THREADS['evaluate'])
@@ -520,11 +561,11 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
     request = _design_request(design, xyz_mm=xyz_mm, region_indices=region_indices, name=name, action=action,
                               radius_mm=radius_mm, seed=seed, noise_model=noise_model, data_prior=data_prior,
                               conductivity_scenario=conductivity_scenario, head_id=head_id, robustness=robustness,
-                              min_spacing_mm=min_spacing_mm)
+                              min_spacing_mm=min_spacing_mm, extension_metrics=extension_metrics)
     plugins = None
-    if design_evaluation.is_plugin(request.get('noise_model')):
+    if design_evaluation.is_plugin(request.get('noise_model')) or 'extension_metrics' in request:
         design_evaluation.validate_request(request)  # the shape and the bounds of a plugin request first
-        request, plugins = _plugin_noise(request)
+        request, plugins = _plugin_selection(request)
     design_evaluation.validate_request(request)
     files = _data_files(root)
     _refuse_missing_base(files)
@@ -538,35 +579,51 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
 _PLUGIN_ROLE = 'api'
 
 
-def _plugin_noise(request: dict) -> tuple[dict, Any]:
-    """The request with its noise plugin's canonical options, and the plugins that compute it
-    (``adapters.extensions.running.Plugins``). The plugin is selected as the service selects one, by the same code:
-    the entries this interpreter lists (``running.installed_listing``, the probe's listing) with their status from
-    the enablement of this environment (``jobs.extensions.in_process_entry``), loaded in this process
-    (``running.in_process``: once, with the worker's checks, and checked again at each call), a refusal read as the
-    service reads a catalog's (``jobs.extensions.refuse_unready``), and the declaration, bounds and options checked
-    (``jobs.extensions.checked_selection``)."""
+def _plugin_selection(request: dict) -> tuple[dict, Any]:
+    """The request with its plugins' canonical options (its noise plugin's and its metrics', plan 0006 slices 7 and
+    8), and the plugins that compute them (``adapters.extensions.running.Plugins``). They are selected as the service
+    selects them, by the same code and in its order (the noise plugin, then each metric by id; the first that cannot
+    be used is the refusal): the entries this interpreter lists (``running.installed_listing``, the probe's listing)
+    with their status from the enablement of this environment (``jobs.extensions.in_process_entry``), loaded in this
+    process (``running.in_process``: once, with the worker's checks, and checked again at each call), a refusal read
+    as the service reads a catalog's (``jobs.extensions.refuse_unready``), and the declaration, bounds and options
+    checked (``jobs.extensions.checked_selection``)."""
     from .adapters.extensions import running
     from .jobs import extensions
     from .schemas import jsjson
+    from .workflows import design_evaluation
 
-    model = request['noise_model']
-    group, name = 'noise_models', model['id']
-    key = f'{group}:{name}'
-    item = extensions.in_process_entry(running.installed_listing(), group, name, _PLUGIN_ROLE)
-    try:
-        held = running.in_process(group, name, item['distribution'], item['version'], item['location'],
-                                  item['source'])
-    except running.LoadRefusal as refusal:
-        extensions.refuse_unready({'status': refusal.status, 'reason': refusal.reason}, key, _PLUGIN_ROLE)
-        raise extensions.SelectionError('refused', key, _PLUGIN_ROLE, refusal.reason) from None
-    declaration, canonical = extensions.checked_selection(
-        group, name, held.document, model['options'], action=request['action'], head_id=request.get('head_id'),
-        electrodes=len(request['design']['xyz_mm']), role=_PLUGIN_ROLE)
-    request = {**request, 'noise_model': {'kind': 'plugin', 'id': name, 'options': jsjson.parse(canonical.text)}}
-    spec = {'key': key, 'group': group, 'name': name, 'entry': held.entry, 'code_sha256': held.code_sha256,
-            'identity_sha256': held.identity_sha256, 'declaration': jsjson.parse(declaration.text)}
-    return request, running.Plugins([spec], held={key: held})
+    model = request.get('noise_model')
+    plugin_noise = design_evaluation.is_plugin(model)
+    wanted = [('noise_models', model['id'], model['options'])] if plugin_noise else []
+    wanted += [('metrics', item['id'], item['options']) for item in request.get('extension_metrics', ())]
+    listing = running.installed_listing()
+    specs, held, canonical = [], {}, {}
+    for group, name, given in wanted:
+        key = f'{group}:{name}'
+        item = extensions.in_process_entry(listing, group, name, _PLUGIN_ROLE)
+        try:
+            loaded = running.in_process(group, name, item['distribution'], item['version'], item['location'],
+                                        item['source'])
+        except running.LoadRefusal as refusal:
+            extensions.refuse_unready({'status': refusal.status, 'reason': refusal.reason}, key, _PLUGIN_ROLE)
+            raise extensions.SelectionError('refused', key, _PLUGIN_ROLE, refusal.reason) from None
+        declaration, options = extensions.checked_selection(
+            group, name, loaded.document, given, action=request['action'], head_id=request.get('head_id'),
+            electrodes=len(request['design']['xyz_mm']), role=_PLUGIN_ROLE)
+        canonical[key] = jsjson.parse(options.text)
+        specs.append({'key': key, 'group': group, 'name': name, 'entry': loaded.entry,
+                      'code_sha256': loaded.code_sha256, 'identity_sha256': loaded.identity_sha256,
+                      'declaration': jsjson.parse(declaration.text)})
+        held[key] = loaded
+    request = dict(request)
+    if plugin_noise:
+        request['noise_model'] = {'kind': 'plugin', 'id': model['id'],
+                                  'options': canonical[f"noise_models:{model['id']}"]}
+    if 'extension_metrics' in request:
+        request['extension_metrics'] = [{'id': item['id'], 'options': canonical[f"metrics:{item['id']}"]}
+                                        for item in request['extension_metrics']]
+    return request, running.Plugins(specs, held=held)
 
 
 def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: Optional[Sequence[str]] = None,

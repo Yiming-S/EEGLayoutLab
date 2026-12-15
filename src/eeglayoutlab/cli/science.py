@@ -51,8 +51,8 @@ _ALLOWED_OPTIONS: dict[str, frozenset[str]] = {
     'design': frozenset({'name', 'regions', 'unit', 'out', 'root'}),
     'export': frozenset({'format', 'labels', 'out-dir', 'root'}),
     'evaluate': frozenset({
-        'design', 'radius', 'seed', 'action', 'noise', 'noise-plugin', 'noise-options', 'conductivity', 'head',
-        'robustness', 'data-prior', 'min-spacing', 'out-dir', 'root', 'python',
+        'design', 'radius', 'seed', 'action', 'noise', 'noise-plugin', 'noise-options', 'metric', 'metric-options',
+        'conductivity', 'head', 'robustness', 'data-prior', 'min-spacing', 'out-dir', 'root', 'python',
     }),
     'search': frozenset({'data-prior', 'out-dir', 'root', 'python', 'time-limit', *SEARCH_INLINE_OPTIONS}),
     'eeg-summary': frozenset({'band', 'epoch', 'label', 'out-dir', 'root', 'python'}),
@@ -102,7 +102,8 @@ HELP = """EEGLayoutLab command line
   eeglayoutlab evaluate --design DESIGN.json --radius 6 --seed 42
       [--action evaluate|perturb] [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
       [--conductivity skull_x0.5|skull_x2] [--head HEAD_ID] [--robustness standard/1|standard/2]
-      [--data-prior PRIOR.json] [--min-spacing MM] [--noise-plugin NAME [--noise-options JSON]] --out-dir DIR
+      [--data-prior PRIOR.json] [--min-spacing MM] [--noise-plugin NAME [--noise-options JSON]]
+      [--metric NAME [--metric-options NAME JSON]]... --out-dir DIR
       Score fixed coordinates (8–64 electrodes), as /api/design-evaluation does. --action perturb
       moves every electrode to a distinct bank node within --radius (3, 6 or 10 mm; Ernie only).
       --robustness adds electrode dropout, unequal electrode noise and cap re-placement (evaluate
@@ -111,6 +112,10 @@ HELP = """EEGLayoutLab command line
       --noise-plugin NAME computes the localization noise with an installed, enabled noise-model plugin (instead
       of --noise; evaluate on Ernie only); --noise-options takes its options as one JSON object (default {}), made
       canonical by the plugin's declaration. A plugin that cannot be used is refused before anything runs (exit 2).
+      --metric NAME adds an installed, enabled metric plugin's outputs to the result (evaluate on Ernie only; repeat
+      it for up to 8 metrics, each once, in any order); --metric-options NAME JSON gives the options of the metric
+      NAME as one JSON object (default {}), at most once for each --metric. Metrics change no score and take no part
+      in pareto.
       --min-spacing is the layout's minimum electrode spacing from 0.01 to 12 mm in hundredths (default 4), which the
       coordinates, their offsets and the cross-head screen (three quarters of it) keep.
 
@@ -190,6 +195,10 @@ def add_commands(commands: Any) -> None:
     evaluate.add_argument('--noise', metavar='PRESET')
     evaluate.add_argument('--noise-plugin', metavar='NAME')
     evaluate.add_argument('--noise-options', metavar='JSON')
+    evaluate.add_argument('--metric', metavar='NAME', action='append',
+                          help='a metric plugin; repeat for up to 8, each once')
+    evaluate.add_argument('--metric-options', nargs=2, metavar=('NAME', 'JSON'), action='append',
+                          help="the options of the metric NAME, one JSON object")
     evaluate.add_argument('--conductivity', metavar='SCENARIO')
     evaluate.add_argument('--head', metavar='HEAD_ID')
     evaluate.add_argument('--robustness', metavar='standard/1|standard/2')
@@ -264,14 +273,23 @@ def add_commands(commands: Any) -> None:
     ex_run.add_argument('--update-expected', action='store_true')
 
 
-def parse_science_args(argv: Sequence[str]) -> tuple[Optional[str], list[str], dict[str, str]]:
-    """``parseArgs(argv)`` from ``webapp/scripts/eeglayoutlab.mjs``: every ``--option`` takes one value."""
+# ``evaluate``'s repeatable options (plan 0006, slice 8): ``--metric NAME`` and ``--metric-options NAME JSON``, which
+# takes two values. Each gathers its occurrences, in order, as a list in the options (``cli.run.metric_plugins``).
+REPEATED_OPTIONS: dict[str, dict[str, int]] = {'evaluate': {'metric': 1, 'metric-options': 2}}
+
+
+def parse_science_args(argv: Sequence[str]) -> tuple[Optional[str], list[str], dict[str, Any]]:
+    """``parseArgs(argv)`` from ``webapp/scripts/eeglayoutlab.mjs``: every ``--option`` takes one value, a later one
+    replacing an earlier. ``evaluate``'s ``--metric`` and ``--metric-options`` (``REPEATED_OPTIONS``, which Node's
+    command line does not have) are gathered instead: a list of the values given (``--metric-options`` a list of
+    ``[NAME, JSON]``)."""
     if not argv:
         return None, [], {}
     command = argv[0]
     rest = list(argv[1:])
     files: list[str] = []
-    options: dict[str, str] = {}
+    options: dict[str, Any] = {}
+    repeated = REPEATED_OPTIONS.get(command, {})
     index = 0
     while index < len(rest):
         value = rest[index]
@@ -280,11 +298,15 @@ def parse_science_args(argv: Sequence[str]) -> tuple[Optional[str], list[str], d
             index += 1
             continue
         name = value[2:]
-        nxt = rest[index + 1] if index + 1 < len(rest) else None
-        if nxt is None or nxt.startswith('--'):
-            raise ValueError(f'--{name} needs a value')
-        options[name] = nxt
-        index += 2
+        count = repeated.get(name, 1)
+        values = rest[index + 1:index + 1 + count]
+        if len(values) < count or any(item.startswith('--') for item in values):
+            raise ValueError(f'--{name} needs a value' if count == 1 else f'--{name} needs {count} values')
+        if name in repeated:
+            options.setdefault(name, []).append(values[0] if count == 1 else list(values))
+        else:
+            options[name] = values[0]
+        index += 1 + count
     allowed = _ALLOWED_OPTIONS.get(command)
     if allowed is not None:
         unknown = next((key for key in options if key not in allowed), None)
@@ -487,10 +509,10 @@ def _has_help_flag(argv: Sequence[str]) -> bool:
         if token in ('--help', '-h'):
             return True
         if token.startswith('--'):
-            nxt = argv[index + 1] if index + 1 < len(argv) else None
-            if nxt == '--help':
+            count = REPEATED_OPTIONS.get(argv[0], {}).get(token[2:], 1)
+            if '--help' in argv[index + 1:index + 1 + count]:
                 return True
-            index += 2
+            index += 1 + count
         else:
             index += 1
     return False

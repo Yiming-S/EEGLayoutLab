@@ -772,8 +772,9 @@ def script(interpreter: str, text: str, argument: Any) -> Any:
 def api_keywords(raw: dict) -> dict:
     """``evaluate_design``'s keywords for a request of ``request``."""
     keywords = {'design': raw['design'], 'radius_mm': raw['radius_mm'], 'seed': raw['seed']}
-    if 'noise_model' in raw:
-        keywords['noise_model'] = raw['noise_model']
+    for name in ('noise_model', 'extension_metrics'):  # the metric plugins of plan 0006, slice 8
+        if name in raw:
+            keywords[name] = raw[name]
     return keywords
 
 

@@ -279,6 +279,13 @@ DESIGN_CASES = [
     ({'noise-plugin': 'example.exponential', 'noise-options': '{"rho": 0.25, "length_mm": 30}'},
      {'noise_model': {'kind': 'plugin', 'id': 'example.exponential', 'options': {'rho': 0.25, 'length_mm': 30}}}),
     ({'noise-plugin': 'example.exponential'}, {'noise_model': {'id': 'example.exponential', 'kind': 'plugin'}}),
+    # Metric plugins (slice 8): sorted by id whatever the order given, options as given (``{}`` when none are), the
+    # request's last member; with a noise plugin too.
+    ({'metric': ['example.symmetry', 'example.coverage'], 'metric-options': [['example.symmetry', '{"axis": "x"}']]},
+     {'extension_metrics': [{'id': 'example.symmetry', 'options': {'axis': 'x'}}, {'id': 'example.coverage'}]}),
+    ({'metric': ['example.coverage'], 'noise-plugin': 'example.exponential', 'min-spacing': '5'},
+     {'extension_metrics': [{'options': {}, 'id': 'example.coverage'}], 'min_spacing_mm': 5,
+      'noise_model': {'kind': 'plugin', 'id': 'example.exponential'}}),
 ]
 
 
@@ -624,6 +631,80 @@ def test_a_plugin_that_cannot_be_used_is_refused_before_anything_is_computed(tmp
     for record in out['records']:
         left_alone(record, tmp_path, control_pools)
     assert out['progress'] == [] and data_files(tmp_path) == []
+
+
+METRICS = [{'id': 's8.spread', 'options': {'scale': 2}}]
+
+
+@REAL_BANK
+def test_a_metric_that_cannot_be_used_is_refused_before_anything_is_computed(tmp_path, control_pools):
+    """Metric plugins (plan 0006, slice 8), in this interpreter, which has none installed: one that is missing is
+    refused (``missing``), as is a metric outside the plugins' bounds (another head, robustness), one selected twice,
+    more than eight, and a selection of another shape, each a ``ValueError`` before anything is computed."""
+    points = {'xyz_mm': SIXTEEN, 'region_indices': [0] * 8 + [1] * 8}
+    calls = [('evaluate_design', {**points, 'extension_metrics': METRICS}),
+             ('evaluate_design', {**points, 'extension_metrics': METRICS, 'head_id': 'ixi002'}),
+             ('evaluate_design', {**points, 'extension_metrics': METRICS, 'robustness': True}),
+             ('evaluate_design', {**points, 'extension_metrics': [*METRICS, {'id': 's8.spread'}]}),
+             ('evaluate_design', {**points, 'extension_metrics': [{'id': f's8.m{index}'} for index in range(9)]}),
+             ('evaluate_design', {**points, 'extension_metrics': [{'id': 's8.spread', 'options': [1]}]}),
+             ('evaluate_design', {**points, 'extension_metrics': [{'id': 's8.spread', 'other': 1}]})]
+    out = fresh(REFUSE, tmp_path, {'calls': calls})
+    missing, head, robust, twice, many, options, member = out['records']
+    assert missing['error']['type'] == 'SelectionError' and 'ValueError' in missing['error']['mro']
+    assert '原因 missing' in missing['error']['message'] and 'metrics:s8.spread' in missing['error']['message']
+    for record in (head, robust):
+        assert record['error']['type'] == 'ValueError'
+        assert record['error']['message'] == ('a metric plugin applies to the evaluate action on Ernie alone, without '
+                                              'a conductivity scenario, another head, robustness or a data prior')
+    assert twice['error']['type'] == 'ValueError'
+    assert twice['error']['message'] == 'extension_metrics selects the metric s8.spread twice'
+    for record in (many, options, member):
+        assert record['error']['type'] == 'ValueError'
+        assert record['error']['message'] == ('extension_metrics must be 1 to 8 metric plugins [{"id": <name>, '
+                                              '"options": {...}}], sorted by id, each once')
+    for record in out['records']:
+        left_alone(record, tmp_path, control_pools)
+    assert out['progress'] == [] and data_files(tmp_path) == []
+
+
+EVALUATE_METRICS = r'''
+import eeglayoutlab.api as api
+records = [call(lambda: api.evaluate_design(ARGS['design'], extension_metrics=ARGS['metrics'])) for _ in range(2)]
+finish(records=records)
+'''
+
+
+@REAL_BANK
+def test_metrics_computed_by_the_python_interface_leave_its_process_alone(bank_design, tmp_path, control_pools,
+                                                                          monkeypatch):
+    """Metric plugins in a scratch environment that has them installed and enabled: two calls, the module loaded
+    once (its count of calls goes on), each leaving the process as it found it; the outputs and the scores are the
+    same in both."""
+    from plugins import metric_support as ms
+    from plugins.probe_support import Scratch
+
+    (tmp_path / 'scratch').mkdir()
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(tmp_path / 'data'))
+    _, python = ms.install(Scratch(tmp_path / 'scratch'), tmp_path / 'scratch')
+    out = fresh(EVALUATE_METRICS, tmp_path, {'design': str(bank_design),
+                                             'metrics': [*METRICS, {'id': 's8.inspects'}]}, python=python)
+    first, second = out['records']
+    for record in (first, second):
+        assert record['error'] is None, record['error']
+        temporary = str(Path(tempfile.gettempdir()).resolve())
+        writes = [[event, path] for event, path in record['writes']
+                  if not (Path(os.path.realpath(path)).is_relative_to(temporary)
+                          or (event in ('os.remove', 'os.rmdir') and not os.path.isabs(path)))]
+        left_alone({**record, 'writes': writes}, tmp_path, control_pools)
+    result = first['value']
+    assert result['schema'] == 'design-evaluation/3'
+    assert result['request']['extension_metrics'] == [{'id': 's8.inspects', 'options': {'scale': 1}},
+                                                      {'id': 's8.spread', 'options': {'scale': 2}}]
+    assert [record['value']['provenance']['extensions']['metrics:s8.spread']['describe']['calls']
+            for record in (first, second)] == [2, 4]
+    assert first['value']['extension_metrics'] == second['value']['extension_metrics']
+    same_numbers(first['value']['nominal'], second['value']['nominal'])
 
 
 EVALUATE_PLUGIN = r'''
