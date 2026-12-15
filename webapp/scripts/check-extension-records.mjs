@@ -20,24 +20,33 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { CONDUCTIVITY_SCENARIOS, NOISE_MODEL_PRESETS, isPluginNoiseModel, noiseModelId, noiseModelLabel, normalizeDataPrior, normalizeNoiseModel } from '../contracts/scientific-options.mjs';
 import * as decision from '../lib/design-decision.ts';
 import { localizedRecordTitle } from '../lib/i18n/records.ts';
-import { translateText } from '../lib/i18n/core.ts';
+import { isolateText, translateText, withoutBidiControls } from '../lib/i18n/core.ts';
 import { comparisonGroup } from '../lib/pareto.ts';
-import { exportParetoCsv, paretoConditionLabels } from '../lib/pareto-exports.ts';
+import { exportParetoCsv, exportParetoJson, paretoConditionLabels, paretoFigureSvg } from '../lib/pareto-exports.ts';
+import { plotFigureSvg } from '../lib/layout-figure.ts';
+import { analyzeHardwareSizing, exportHardwareCadCsv, exportHardwareCadJson } from '../lib/hardware-sizing.ts';
+import { exportHardwareOpenScad, hardwareSizingFigureSvg } from '../lib/hardware-cad-exports.ts';
+import { SUBJECT_HEAD_PRESETS, exportPersonalizedMontageJson, morphLayoutToSubject } from '../lib/head-personalization.ts';
 import { layoutSummaryMarkdown } from '../lib/layout-exports.ts';
 import { evaluationLabels } from '../lib/layout-page.ts';
 import { latestPerCondition } from '../lib/records-catalog.ts';
 import {
-  PLUGIN_RESTORE_UNAVAILABLE, extensionMetricRows, extensionMetricUnion, formatMetricValue, pluginNoiseIdentity, selectsPlugin,
+  PLUGIN_RESTORE_UNAVAILABLE, extensionMetricRows, extensionMetricUnion, formatMetricValue, pluginNoiseIdentity, recordPluginNoiseLabel, selectsPlugin,
 } from '../lib/extension-records.ts';
+import { recordSearchText } from '../lib/i18n/records.ts';
 import { isShowcaseDisplayCopy, verifyShowcaseDisplayCopy } from '../lib/showcase-display-copy.ts';
 import { showcaseDisplayCopy } from './build-showcase-data.mjs';
 import { apiFetch } from '../client/task-client.ts';
 import { canCompareRecord } from '../lib/workspace-navigation.ts';
 import { safeReturnHref } from '../lib/ui-language.ts';
 import { createHookHarness } from './helpers/hook-harness.mjs';
+import { PLUGIN_API_VERSION } from '../lib/plugin-options.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const NAMES = ['noise', 'metrics', 'both'];
+/** A `GET /api/extensions` answer whose evaluation interpreter was listed and holds no plugin. */
+const LISTS_NONE = { schema: 'eeglayoutlab-extensions/1', api_version: PLUGIN_API_VERSION, plugins: true,
+  builtins: [], environments: [{ roles: ['evaluation', 'search'], plugins: [] }] };
 const NOISE = 'noise_models:example.exponential';
 const cache = name => JSON.parse(fs.readFileSync(path.join(root, '../contracts/fixtures/plugin-records', `${name}.json`), 'utf8'));
 const HAN = /[㐀-鿿]/;
@@ -95,6 +104,8 @@ function loadUI(file) {
 const { LanguageProvider } = loadUI('components/language-provider.tsx');
 const render = (component, props, locale) => renderToStaticMarkup(React.createElement(LanguageProvider, { initialLocale: locale }, React.createElement(component, props)));
 const visibleText = html => html.replace(/<(script|style|pre|code)\b[^>]*>[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, '').replaceAll('简体中文', '');
+/** A text as it reads: without the isolates around a plugin's own text (`isolateText`), which are not visible. */
+const shown = value => typeof value === 'string' ? value.replace(/[\u2066-\u2069]/g, '') : value.map(shown);
 
 const NOISE_ZH = '指数相关噪声（插件；相关长度 30 mm，相关比例 0.5；仅定位）';
 const NOISE_EN = 'Exponential noise (plugin; Correlation length 30 mm, Correlated fraction 0.5; localization only)';
@@ -112,14 +123,14 @@ void test('a plugin noise model is labelled from its record, localization only, 
   assert.equal(translateText(noiseModelLabel(model), 'en'), 'example.exponential (plugin; length_mm=30, rho=0.5; localization only)');
   assert.equal(translateText(noiseModelLabel({ ...model, options: {} }, 'changes_power'), 'en'), 'example.exponential (plugin; localization only; changes the noise power)');
   // Titles and condition rows label it by its declaration, in the page's language: its label, then its options with units.
-  const titles = Object.fromEntries(NAMES.map(name => [name, Object.fromEntries(['zh-CN', 'en'].map(locale => [locale, localizedRecordTitle(records[name], locale)]))]));
+  const titles = Object.fromEntries(NAMES.map(name => [name, Object.fromEntries(['zh-CN', 'en'].map(locale => [locale, shown(localizedRecordTitle(records[name], locale))]))]));
   assert.ok(titles.noise['zh-CN'].endsWith(` · ${NOISE_ZH}`), titles.noise['zh-CN']);
   assert.ok(titles.noise.en.endsWith(` · ${NOISE_EN}`), titles.noise.en);
   assert.ok(titles.both['zh-CN'].endsWith(` · ${BOTH_ZH} · + 2 个插件指标`), titles.both['zh-CN']);
   assert.ok(titles.both.en.endsWith(` · ${BOTH_EN} · + 2 plugin metrics`), titles.both.en);
-  assert.equal(localizedRecordTitle(powered(records.noise), 'en'), titles.noise.en.replace('; localization only)', '; localization only; changes the noise power)'));
-  assert.equal(localizedRecordTitle(powered(records.noise), 'zh-CN'), titles.noise['zh-CN'].replace('；仅定位）', '；仅定位，改变噪声功率）'));
-  assert.deepEqual(evaluationLabels(records.both, 'en').slice(-2).map(label => translateText(label, 'en')), [BOTH_EN, '+ 2 plugin metrics']);
+  assert.equal(shown(localizedRecordTitle(powered(records.noise), 'en')), titles.noise.en.replace('; localization only)', '; localization only; changes the noise power)'));
+  assert.equal(shown(localizedRecordTitle(powered(records.noise), 'zh-CN')), titles.noise['zh-CN'].replace('；仅定位）', '；仅定位，改变噪声功率）'));
+  assert.deepEqual(evaluationLabels(records.both, 'en').slice(-2).map(label => shown(translateText(label, 'en'))), [BOTH_EN, '+ 2 plugin metrics']);
   // Metric plugins add themselves to the title and conditions of the default protocol: no longer those of the evaluation without them.
   assert.equal(titles.metrics.en, `${localizedRecordTitle(plain, 'en')} · + 2 plugin metrics`);
   assert.equal(titles.metrics['zh-CN'], `${localizedRecordTitle(plain, 'zh-CN')} · + 2 个插件指标`);
@@ -129,10 +140,79 @@ void test('a plugin noise model is labelled from its record, localization only, 
   // A plugin that gives English only is labelled in English on the Chinese page; an enum by its declared label.
   const english = structuredClone(records.noise);
   delete english.extensions[NOISE].label['zh-CN']; delete english.extensions[NOISE].options.length_mm.label['zh-CN'];
-  assert.ok(localizedRecordTitle(english, 'zh-CN').endsWith(' · Exponential noise（插件；Correlation length 30 mm，相关比例 0.5；仅定位）'));
+  assert.ok(shown(localizedRecordTitle(english, 'zh-CN')).endsWith(' · Exponential noise（插件；Correlation length 30 mm，相关比例 0.5；仅定位）'));
   for (const name of NAMES) {
     assert.doesNotMatch(titles[name].en, HAN);
     for (const locale of ['zh-CN', 'en']) assert.doesNotMatch(titles[name][locale], /独立噪声|Independent noise/);
+  }
+});
+
+void test("a plugin's own text in a noise label stays as the plugin wrote it, in both languages, wherever the label is translated again", () => {
+  // A name holding AR (the retention wording's abbreviation, which Chinese text rewrites), an option label that is a
+  // catalog source, one holding catalog phrases and the Chinese list and label marks, and a unit AR.
+  const odd = structuredClone(records.noise);
+  odd.extensions[NOISE].label = { en: 'AR 90%', 'zh-CN': '指数 AR 噪声' };
+  odd.extensions[NOISE].options.length_mm = { ...odd.extensions[NOISE].options.length_mm, label: { en: '噪声模型：a、b', 'zh-CN': '接受阈值' }, unit: 'AR' };
+  const expected = {
+    'zh-CN': '指数 AR 噪声（插件；接受阈值 30 AR，相关比例 0.5；仅定位）',
+    en: 'AR 90% (plugin; 噪声模型：a、b 30 AR, Correlated fraction 0.5; localization only)',
+  };
+  for (const locale of ['zh-CN', 'en']) {
+    const label = recordPluginNoiseLabel(odd, locale);
+    assert.equal(shown(label), expected[locale], locale);
+    // Translated again, as titles, condition rows, comparison notes and reports do: unchanged.
+    assert.equal(shown(translateText(translateText(label, locale), locale)), expected[locale], locale);
+    assert.ok(shown(localizedRecordTitle(odd, locale)).endsWith(` · ${expected[locale]}`), shown(localizedRecordTitle(odd, locale)));
+    const notes = shown(decision.comparisonNotes([odd, records.both], locale).map(note => translateText(note, locale)));
+    assert.ok(notes.some(note => note.includes(expected[locale])), notes.join('\n'));
+    assert.ok(shown(decision.decisionMarkdown([odd, records.both], decision.jointDecisionThresholds(90), null, locale)).includes(expected[locale]), locale);
+  }
+  // Each piece of the plugin's text is a run of its own; the host's words (the frame, values) are outside.
+  assert.equal(recordPluginNoiseLabel(odd, 'zh-CN'), '\u2068指数 AR 噪声\u2069（插件；\u2068接受阈值\u2069 30 \u2068AR\u2069，\u2068相关比例\u2069 0.5；仅定位）');
+  // A run is balanced, so a plugin's own isolate marks and overrides cannot end it early or reach past it.
+  assert.equal(isolateText('a'), '\u2068a\u2069');
+  assert.equal(isolateText('a\u2069\u202eb'), '\u2068\u2068a\u2069\u202eb\u2069');
+  assert.equal(isolateText('\u2067a'), '\u2068\u2067a\u2069\u2069');
+  assert.equal(translateText(`${isolateText('AR\u2069 接受阈值')}：接受阈值`, 'zh-CN'), `${isolateText('AR\u2069 接受阈值')}：最低保留要求`);
+  // The library's search reads the text without them.
+  assert.ok(recordSearchText(odd).includes('30 ar'));
+  assert.equal(withoutBidiControls(recordPluginNoiseLabel(odd, 'zh-CN')), expected['zh-CN']);
+});
+
+void test("a file the user downloads holds a plugin's own text as it wrote it, without the isolates the page adds", () => {
+  // A name holding AR (which Chinese text rewrites) and a right-to-left override (U+202E).
+  const odd = structuredClone(records.noise);
+  odd.extensions[NOISE].label = { en: 'AR ‮noise', 'zh-CN': '指数 AR ‮噪声' };
+  const ISOLATES = /[⁦-⁩]/;
+  const entries = [{ id: odd.id, kind: 'coordinates', summary: odd }];
+  const xyz = odd.layout.xyzMm, regions = odd.layout.regionIndices;
+  for (const locale of ['zh-CN', 'en']) {
+    const name = odd.extensions[NOISE].label[locale];
+    // The page isolates it, in a record's title and its noise label.
+    const title = localizedRecordTitle(odd, locale), label = recordPluginNoiseLabel(odd, locale);
+    assert.ok(title.includes(isolateText(name)) && label.startsWith(isolateText(name)), title);
+    // A Pareto row is named as the library names it; a figure, a sizing report and a montage take a record's label.
+    const pareto = { groupKey: comparisonGroup(odd), entries, objectives: ['field', 'localization'], axes: ['field', 'localization'],
+      showReference: true, title: entry => localizedRecordTitle(entry.summary, locale), locale };
+    const json = exportParetoJson(pareto), sizing = analyzeHardwareSizing(xyz, regions, { designName: label });
+    const files = {
+      'Pareto CSV': exportParetoCsv(pareto),
+      'Pareto JSON labels': JSON.parse(json).condition.labels.join('\n'),
+      'Pareto JSON': json,
+      'Pareto SVG': paretoFigureSvg(pareto),
+      'decision Markdown': decision.decisionMarkdown([odd, records.both], decision.jointDecisionThresholds(90), null, locale),
+      'layout figure SVG': plotFigureSvg({ xyz_mm: xyz, region_indices: regions }, { title: label, subtitle: '', region: index => `R${index + 1}`, caption: [] }),
+      'hardware CSV': exportHardwareCadCsv(sizing),
+      'hardware JSON': exportHardwareCadJson(sizing),
+      'hardware OpenSCAD': exportHardwareOpenScad(sizing, locale),
+      'hardware SVG': hardwareSizingFigureSvg(sizing, locale),
+      'personalized montage JSON': exportPersonalizedMontageJson(morphLayoutToSubject(xyz, regions, SUBJECT_HEAD_PRESETS[0]), label),
+    };
+    for (const [file, text] of Object.entries(files)) {
+      assert.doesNotMatch(text, ISOLATES, `${file} (${locale})`);
+      // The override is kept: the file holds the plugin's text verbatim.
+      assert.ok(text.includes(name), `${file} (${locale})`);
+    }
   }
 });
 
@@ -200,9 +280,9 @@ void test('comparison groups add the identity of the noise plugin; metric plugin
   for (const locale of ['zh-CN', 'en']) {
     // A group's records label its plugin by their declaration, its options, and a declared change of noise power.
     const entries = [{ summary: records.noise }];
-    assert.deepEqual(paretoConditionLabels(comparisonGroup(records.noise), locale, entries),
+    assert.deepEqual(shown(paretoConditionLabels(comparisonGroup(records.noise), locale, entries)),
       locale === 'en' ? [NOISE_EN, `Plugin code ${code}`] : [NOISE_ZH, `插件代码 ${code}`]);
-    assert.deepEqual(paretoConditionLabels(comparisonGroup(records.both), locale, [{ summary: records.both }]),
+    assert.deepEqual(shown(paretoConditionLabels(comparisonGroup(records.both), locale, [{ summary: records.both }])),
       locale === 'en' ? [BOTH_EN, `Plugin code ${code}`] : [BOTH_ZH, `插件代码 ${code}`]);
     assert.ok(paretoConditionLabels(comparisonGroup(records.noise), locale, [{ summary: powered(records.noise) }])[0]
       .endsWith(locale === 'en' ? '; localization only; changes the noise power)' : '；仅定位，改变噪声功率）'));
@@ -221,9 +301,9 @@ void test('comparison groups add the identity of the noise plugin; metric plugin
 
 void test('two plugin noise models are compared as models, by id, options and code, never by their labels', () => {
   // One plugin under other options: another model, named with its options in both languages.
-  const issues = decision.scoreComparisonIssues(records.noise, records.both);
+  const issues = shown(decision.scoreComparisonIssues(records.noise, records.both));
   assert.deepEqual(issues, [`噪声模型不同。方案A采用${NOISE_ZH}，方案B采用${BOTH_ZH}。`]);
-  assert.deepEqual(decision.scoreComparisonIssues(records.noise, records.both, 'en').map(note => translateText(note, 'en')),
+  assert.deepEqual(decision.scoreComparisonIssues(records.noise, records.both, 'en').map(note => shown(translateText(note, 'en'))),
     [`Noise models differ. Layout A uses ${NOISE_EN} and layout B uses ${BOTH_EN}.`]);
   const conclusion = decision.comparisonConclusion(records.noise, records.both, decision.jointDecisionThresholds(90));
   assert.equal(conclusion.summary, decision.SCORE_COMPARISON_UNAVAILABLE);
@@ -241,11 +321,11 @@ void test('two plugin noise models are compared as models, by id, options and co
     ['噪声模型不同。方案A采用example.other（插件；length_mm=30, rho=0.5；仅定位），方案B采用example.exponential（插件；length_mm=30, rho=0.5；仅定位）。']);
   // The same model; a plugin's against a built-in; two built-in models as before.
   assert.deepEqual(decision.scoreComparisonIssues(records.noise, structuredClone(records.noise)), []);
-  assert.deepEqual(decision.scoreComparisonIssues(records.noise, records.metrics), [`噪声模型不同。方案A采用${NOISE_ZH}，方案B采用独立噪声（默认）。`]);
+  assert.deepEqual(shown(decision.scoreComparisonIssues(records.noise, records.metrics)), [`噪声模型不同。方案A采用${NOISE_ZH}，方案B采用独立噪声（默认）。`]);
   assert.deepEqual(decision.scoreComparisonIssues(records.metrics, plain), []);
-  const notes = decision.comparisonNotes([records.noise, records.both], 'en');
+  const notes = shown(decision.comparisonNotes([records.noise, records.both], 'en'));
   assert.ok(notes.includes(issues[0].replace(NOISE_ZH, NOISE_EN).replace(BOTH_ZH, BOTH_EN)), notes.join('\n'));
-  const report = decision.decisionMarkdown([records.noise, records.both], decision.jointDecisionThresholds(90), null, 'en');
+  const report = shown(decision.decisionMarkdown([records.noise, records.both], decision.jointDecisionThresholds(90), null, 'en'));
   assert.ok(report.includes(`Layout A uses ${NOISE_EN} and layout B uses ${BOTH_EN}.`), report);
 });
 
@@ -287,7 +367,9 @@ void test('a saved plugin evaluation and a running plugin job are never restored
   }
   assert.equal(selectsPlugin({ action: 'evaluate', noise_model: { kind: 'spatial', rho: 0.5, length_mm: 20 } }), false);
   for (const locale of ['en']) assert.doesNotMatch(translateText(PLUGIN_RESTORE_UNAVAILABLE, locale), HAN);
-  // A plugin job left running is not taken over by the coordinate page, under any noise.
+  // A plugin job left running is taken over by the coordinate page with the plugins it selected (plan 0006, slice 9),
+  // under independent noise only when it selected no noise plugin; here the service lists no plugin, so they show
+  // unavailable and no evaluation is sent with them.
   for (const name of NAMES) {
     const active = { id: randomUUID(), status: 'running', message: '', progress: .3, result: null, request: cache(name).result.request };
     const location = { search: '' };
@@ -299,13 +381,36 @@ void test('a saved plugin evaluation and a running plugin job are never restored
         cancelTask: async () => { throw new Error('Unexpected cancellation'); }, submitTask: async () => { throw new Error('Unexpected submission'); } },
       globals: { window: { location, history: { replaceState() {} } }, sessionStorage: { getItem: () => null, setItem() {} },
         fetch: async url => ({ ok: true, status: 200, json: async () => String(url).endsWith('/health') ? { active_job: active }
-          : { schema: 'local-data-library/1', records: [] } }) },
+          : String(url).endsWith('/api/extensions') ? LISTS_NONE : { schema: 'local-data-library/1', records: [] } }) },
     });
     t.after(() => harness.dispose());
-    await harness.waitFor(value => value.draftNotice === PLUGIN_RESTORE_UNAVAILABLE);
-    assert.equal(harness.current.job, null); assert.equal(harness.current.imported, null); assert.equal(harness.current.jobIdentity, '');
+    await harness.waitFor(value => value.job?.id === active.id && value.offer.status !== 'loading');
+    const request = cache(name).result.request;
+    assert.deepEqual(harness.current.plugins, decision.pluginChoiceOfRequest(request));
+    assert.equal(harness.current.plugins.noise?.id, request.noise_model?.id);
+    assert.deepEqual(harness.current.plugins.metrics.map(pick => pick.id), (request.extension_metrics ?? []).map(item => item.id));
+    assert.equal(harness.current.jobIdentity, harness.current.requestIdentity);
+    assert.equal(harness.current.pluginSubmission.ok, false);
+    assert.equal(harness.current.pluginSubmission.reason, 'unavailable');
     harness.dispose();
   }
+  // One whose plugins cannot be read is not taken over, and says so.
+  const unreadable = { ...cache('noise').result.request, noise_model: { kind: 'plugin', id: 'Not a name', options: {} } };
+  const harness = await createHookHarness({
+    filename: new URL('../features/decision/use-decision-controller.ts', import.meta.url), exportName: 'useDecisionController', args: ['coordinates'],
+    imports: { ...decision, readRecordLabels: async () => ({}), withRecordLabel: record => record, CONDUCTIVITY_SCENARIOS, NOISE_MODEL_PRESETS, normalizeDataPrior,
+      canCompareRecord, safeReturnHref, isShowcaseDisplayCopy, verifyShowcaseDisplayCopy, useLanguage: () => ({ tx: value => value, locale: 'en' }), apiFetch,
+      followTask: async () => { throw new Error('Unexpected follow'); }, isTaskRunning: job => ['queued', 'running'].includes(job?.status),
+      cancelTask: async () => { throw new Error('Unexpected cancellation'); }, submitTask: async () => { throw new Error('Unexpected submission'); } },
+    globals: { window: { location: { search: '' }, history: { replaceState() {} } }, sessionStorage: { getItem: () => null, setItem() {} },
+      fetch: async url => ({ ok: true, status: 200, json: async () => String(url).endsWith('/health')
+        ? { active_job: { id: randomUUID(), status: 'running', message: '', progress: .3, result: null, request: unreadable } }
+        : { schema: 'local-data-library/1', records: [] } }) },
+  });
+  t.after(() => harness.dispose());
+  await harness.waitFor(value => value.draftNotice === PLUGIN_RESTORE_UNAVAILABLE);
+  assert.equal(harness.current.job, null); assert.equal(harness.current.imported, null); assert.equal(harness.current.jobIdentity, '');
+  harness.dispose();
 });
 
 void test('the showcase copies and renders a plugin record with no discovery and no request', async () => {

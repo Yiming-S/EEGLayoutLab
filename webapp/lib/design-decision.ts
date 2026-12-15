@@ -1,5 +1,5 @@
 import { BUNDLE_SCHEMAS, isLegacyRecord, shownDataset, type SavedRecord } from './local-library.ts';
-import { translateText, type Locale } from './i18n/core.ts';
+import { plainText, translateText, type Locale } from './i18n/core.ts';
 import { FIELD_RESOLUTION, LOCALIZATION_RESOLUTION, scoreGap } from './score-resolution.ts';
 import { localizedRecordTitle } from './i18n/records.ts';
 import { parseAR } from './lab-workflow.ts';
@@ -19,6 +19,11 @@ import { protocolName } from './ui-language.ts';
 // The spacing rules the comparison and coordinate pages use (plan 0005 slice 9), with the rest of this module.
 // The coordinate page's controller takes these from here, with the rest of its decision helpers (plan 0006, slice 6).
 export { PLUGIN_RESTORE_UNAVAILABLE, selectsPlugin } from './extension-records.ts';
+// The plugins the coordinate page's form offers and sends (plan 0006, slice 9), for its controller likewise.
+import { PLUGIN_CONDITIONS_REFUSED, type PluginMembers } from './plugin-conditions.ts';
+export {
+  FAILED_OFFER, LOADING_OFFER, NO_PLUGINS, choosesPlugins, pluginChoiceOfRequest, pluginIdentity, pluginOffer, pluginRequest, readPluginChoice,
+} from './plugin-conditions.ts';
 export { DEFAULT_SPACING_FIELDS, fieldsForSpacing, layoutSpacingMm, meetsSpacing, requestSpacingMm, spacingFromFields, spacingLabel, spacingRefusal } from './spacing.ts';
 
 export type NoiseModel = { kind: 'spatial'; rho: 0.5; length_mm: 10 | 20 | 40 } | { kind: 'brain_background'; fraction: 0.5 };
@@ -306,18 +311,32 @@ export const isPerturbationRadius = (value: unknown): value is PerturbationRadiu
 export const isConductivityScenario = (value: unknown): value is ConductivityScenarioId =>
   CONDUCTIVITY_SCENARIOS.some(scenario => scenario.id !== '' && scenario.id === value);
 
+/**
+ * The body of a coordinate evaluation or offset test. `plugins` are the members of the plugins chosen (plan 0006, slice
+ * 9; `pluginRequest` of lib/plugin-conditions.ts gives them canonical): a noise plugin in place of the built-in model,
+ * and `extension_metrics` last, as the canonical request has them. A request with a plugin is an evaluation on Ernie
+ * that holds no conductivity scenario, robustness or data prior at all (the service refuses them even null or empty),
+ * so those, and a built-in model besides a noise plugin, throw rather than being dropped.
+ */
 export function designSubmission(design: ElectrodeDesign, action: DesignEvaluationRequest['action'], radius_mm: PerturbationRadius, seed: number,
   noise_model?: NoiseModel, conductivity_scenario?: ConductivityScenarioId, robustness?: boolean, data_prior?: DataPrior,
-  spacing: SpacingMm = DEFAULT_SPACING_MM): DesignEvaluationBody {
+  spacing: SpacingMm = DEFAULT_SPACING_MM, plugins: PluginMembers = {}): DesignEvaluationBody {
+  const metrics = plugins.extension_metrics ?? [];
+  if ((plugins.noise_model || metrics.length) && (action !== 'evaluate' || conductivity_scenario || robustness || data_prior))
+    throw new Error(PLUGIN_CONDITIONS_REFUSED);
+  if (plugins.noise_model && noise_model) throw new Error('一次评价只能使用一个噪声模型');
+  const noise = plugins.noise_model ?? (noise_model && !data_prior ? noise_model : undefined);
   // Independent noise is the default and is omitted, preserving existing request keys; a data prior carries its own noise.
-  const request: DesignEvaluationRequest = { action, design: scientificDesign(design), radius_mm, seed, ...(noise_model && !data_prior ? { noise_model } : {}),
+  const request: DesignEvaluationRequest = { action, design: scientificDesign(design), radius_mm, seed, ...(noise ? { noise_model: noise } : {}),
     ...(conductivity_scenario && action === 'evaluate' ? { conductivity_scenario } : {}),
     // Robustness is defined on the nominal Ernie head only: standard/1 for 64 points, standard/2 for 8 to 63 (plan 0005,
     // decision K5).
     ...(robustness && action === 'evaluate' && !conductivity_scenario ? { robustness: robustnessProtocol(design.xyz_mm.length) } : {}),
     ...(data_prior ? { data_prior } : {}),
     // The minimum spacing the evaluation checks (plan 0005 slice 9): last, and only when not 4 mm.
-    ...spacingField(spacing) };
+    ...spacingField(spacing),
+    // The metric plugins, sorted by id with canonical options: the last member, absent when none is chosen.
+    ...(metrics.length ? { extension_metrics: metrics } : {}) };
   return design.electrode_names || design.source_metadata ? { schema: 'design-submission/1' as const, request,
     electrode_names: design.electrode_names ?? defaultElectrodeNames(design.xyz_mm),
     ...(design.source_metadata ? { source_metadata: design.source_metadata } : {}) } : request;
@@ -830,8 +849,10 @@ export function decisionMarkdown(
     '```',
   );
   let raw = false;
+  // A line is translated around a plugin's text, isolated (`isolateText`) in names and notes, and then written without
+  // the isolates (`plainText`); the JSON blocks are the records' data, as they are.
   return lines.map((line) => {
     if (line.startsWith('```')) { raw = !raw; return line; }
-    return raw ? line : translateText(line, locale).replace(/\uE000(\d+)\uE001/g, (_, index) => originalNames[Number(index)]);
+    return raw ? line : plainText(translateText(line, locale).replace(/\uE000(\d+)\uE001/g, (_, index) => originalNames[Number(index)]));
   }).join('\n');
 }

@@ -2164,5 +2164,273 @@
   "workflow_plugin_dfacc260841b": {
     "source": "无值",
     "en": "no value"
+  },
+  "workflow_plugin_form_94e29ec24d9c": {
+    "source": "不能小于{{0}}",
+    "en": "must be at least {{0}}"
+  },
+  "workflow_plugin_form_2fe8b0a7fe4e": {
+    "source": "不能大于{{0}}",
+    "en": "must be at most {{0}}"
+  },
+  "workflow_plugin_form_8fe4eabf6a24": {
+    "source": "最多{{0}}位小数",
+    "en": "at most {{0}} decimal places"
+  },
+  "workflow_plugin_form_b9041f1cad0b": {
+    "source": "须为整数",
+    "en": "must be a whole number"
+  },
+  "workflow_plugin_form_0034d02d2760": {
+    "source": "超出可精确表示的整数范围",
+    "en": "is beyond the range of exactly representable whole numbers"
+  },
+  "workflow_plugin_form_4f3f3d4bb944": {
+    "source": "须为列出的值之一",
+    "en": "must be one of the listed values"
+  },
+  "workflow_plugin_form_fa388b721495": {
+    "source": "请输入数字",
+    "en": "enter a number"
+  },
+  "workflow_plugin_form_81454a0345db": {
+    "source": "取值范围",
+    "en": "Range"
+  },
+  "workflow_plugin_form_b09ccc28f7f2": {
+    "source": "正在读取计算解释器中的插件，读取完成后才能评价。",
+    "en": "Reading the plugins of the computing interpreter; the evaluation can run once they are read."
+  },
+  "workflow_plugin_form_593c713b9c58": {
+    "source": "所选插件 {{0}} 在计算解释器中不可用；取消该插件后才能评价。",
+    "en": "The chosen plugin {{0}} is not available in the computing interpreter; clear it to run the evaluation."
+  },
+  "workflow_plugin_form_6f4b9835d107": {
+    "source": "网格偏移不使用插件；请先取消插件噪声模型和插件指标。",
+    "en": "The grid offset test takes no plugin; clear the plugin noise model and plugin metrics first."
+  },
+  "workflow_plugin_form_3bf678c2fe58": {
+    "source": "插件不与电导率情景、稳健性评价或数据先验同时使用；请取消其中一方后再评价。",
+    "en": "Plugins do not go with a conductivity scenario, robustness or a data prior; clear one side to run the evaluation."
+  },
+  "workflow_plugin_form_101d68193280": {
+    "source": "每次评价最多选择{{0}}个插件指标。",
+    "en": "Choose at most {{0}} plugin metrics per evaluation."
+  },
+  "workflow_plugin_form_8798cfe133b4": {
+    "source": "插件指标 {{0}} 被选择了两次。",
+    "en": "The plugin metric {{0}} is chosen twice."
+  },
+  "workflow_plugin_form_a598ff16e0db": {
+    "source": "插件 {{0}} 只用于{{1}}–{{2}}个电极的布局。",
+    "en": "The plugin {{0}} is used only for layouts of {{1}}–{{2}} electrodes."
+  },
+  "workflow_plugin_form_c3b9c2d29910": {
+    "source": "插件 {{0}} 的选项 {{1}} 无效：{{2}}",
+    "en": "Plugin {{0}}, option {{1}}: {{2}}"
+  },
+  "workflow_plugin_form_b39e725241a1": {
+    "source": "插件只用于名义电导率下、不带稳健性评价和数据先验的坐标评价；要选择插件，请先取消电导率情景、稳健性评价和数据先验。",
+    "en": "Plugins are used only for coordinate evaluations at nominal conductivity, without robustness or a data prior; to choose a plugin, first clear the conductivity scenario, robustness and data prior."
+  },
+  "workflow_plugin_form_03691e49c564": {
+    "source": "已选择插件：插件不与电导率情景、稳健性评价或数据先验同时使用；要设置这些条件，请先取消插件噪声模型和插件指标。",
+    "en": "Plugins are chosen: they do not go with a conductivity scenario, robustness or a data prior; to set those, first clear the plugin noise model and plugin metrics."
+  },
+  "workflow_plugin_form_2fffc7381b13": {
+    "source": "插件噪声模型（仅定位）",
+    "en": "Plugin noise models (localization only)"
+  },
+  "workflow_plugin_form_dcb228c8a8ba": {
+    "source": "正在读取计算解释器中的插件…",
+    "en": "Reading the plugins of the computing interpreter…"
+  },
+  "workflow_plugin_form_e269ce4e2d34": {
+    "source": "所选噪声插件在计算解释器中不可用（未安装、未启用或未通过检查）；请选择其他噪声模型。",
+    "en": "The chosen noise plugin is not available in the computing interpreter (not installed, not enabled or refused by the checks); choose another noise model."
+  },
+  "workflow_plugin_form_604db9022a9a": {
+    "source": "每次评价最多选择{{0}}个插件指标。插件指标只增加输出，不改变名义分数，也不参与帕累托排序。",
+    "en": "Choose at most {{0}} plugin metrics per evaluation. Plugin metrics only add outputs: they change no nominal score and take no part in Pareto ranking."
+  },
+  "workflow_plugin_form_3db361f9cd73": {
+    "source": "只用于{{0}}–{{1}}个电极",
+    "en": "only for {{0}}–{{1}} electrodes"
+  },
+  "workflow_plugin_form_a74c99d1cb67": {
+    "source": "插件输出",
+    "en": "Plugin outputs"
+  },
+  "workflow_plugin_form_3198e2096ab4": {
+    "source": "此插件指标在计算解释器中不可用；取消勾选后才能评价。",
+    "en": "This plugin metric is not available in the computing interpreter; untick it to run the evaluation."
+  },
+  "workflow_plugin_form_2785045b6607": {
+    "source": "已选择{{0}}个插件指标，达到上限；取消一个后才能选择其他指标。",
+    "en": "{{0}} plugin metrics chosen, the limit; untick one to choose another."
+  },
+  "workflow_plugin_form_70f4259661c0": {
+    "source": "已选择{{0}}个插件指标（最多{{1}}个）。",
+    "en": "Plugin metrics chosen: {{0}} (at most {{1}})."
+  },
+  "workflow_plugin_form_7a794b765750": {
+    "source": "已恢复坐标草稿，但其中的插件选择无法读取；请重新选择插件噪声模型和插件指标。",
+    "en": "The coordinate draft is restored, but its plugin choice could not be read; choose the plugin noise model and plugin metrics again."
+  },
+  "workflow_plugin_form_7ced520f6c35": {
+    "source": "一次评价只能使用一个噪声模型",
+    "en": "An evaluation uses one noise model only"
+  },
+  "workflow_plugin_form_81bbd9703945": {
+    "source": "{{0}}（插件 {{1}}，原因 {{2}}，{{3}}，解释器 {{4}}）",
+    "en": "{{0}} (plugin {{1}}, reason {{2}}, {{3}}, interpreter {{4}})"
+  },
+  "workflow_plugin_form_e55d5b6ee82f": {
+    "source": "{{0}}（插件 {{1}}，原因 {{2}}，解释器 {{3}}）",
+    "en": "{{0}} (plugin {{1}}, reason {{2}}, interpreter {{3}})"
+  },
+  "workflow_plugin_form_b89702846a5c": {
+    "source": "{{0}}（插件 {{1}}，原因 {{2}}：{{3}}）",
+    "en": "{{0}} (plugin {{1}}, reason {{2}}: {{3}})"
+  },
+  "workflow_plugin_form_5be7d811456c": {
+    "source": "{{0}}（插件 {{1}}，原因 {{2}}）",
+    "en": "{{0}} (plugin {{1}}, reason {{2}})"
+  },
+  "workflow_plugin_form_0a925029ffe6": {
+    "source": "本服务以 --no-plugins 启动，不使用插件",
+    "en": "This service was started with --no-plugins and uses no plugin"
+  },
+  "workflow_plugin_form_0362c21440da": {
+    "source": "服务与代码树中的插件接口不同，插件请求无法由同一接口检查和计算",
+    "en": "The service and the code tree have different plugin interfaces, so a plugin request cannot be checked and computed by one interface"
+  },
+  "workflow_plugin_form_7d6d588a32f7": {
+    "source": "无法探查计算解释器中的插件",
+    "en": "The plugins of the computing interpreter could not be probed"
+  },
+  "workflow_plugin_form_ed68a064c1b7": {
+    "source": "计算解释器中没有安装该插件",
+    "en": "The plugin is not installed in the computing interpreter"
+  },
+  "workflow_plugin_form_db4ce500f79c": {
+    "source": "计算解释器中有两个同名插件，均不使用",
+    "en": "The computing interpreter has two plugins of this name; neither is used"
+  },
+  "workflow_plugin_form_4e86f6eabf38": {
+    "source": "插件未启用，或启用后其安装已变化",
+    "en": "The plugin is not enabled, or its installation changed after it was enabled"
+  },
+  "workflow_plugin_form_f4bfd5ee09fd": {
+    "source": "插件未通过发现检查",
+    "en": "The plugin did not pass the discovery checks"
+  },
+  "workflow_plugin_form_735909affc40": {
+    "source": "插件不用于该请求（动作、头模或电极数超出其声明）",
+    "en": "The plugin is not for this request (its action, head model or electrode count is outside its declaration)"
+  },
+  "workflow_plugin_form_46c3ca5b638f": {
+    "source": "插件选项无效",
+    "en": "The plugin options are invalid"
+  },
+  "workflow_plugin_form_321ef7a8d435": {
+    "source": "插件已不再启用",
+    "en": "The plugin is no longer enabled"
+  },
+  "workflow_plugin_form_ed20e0aed8d4": {
+    "source": "插件的代码、元数据或安装在选择后发生变化",
+    "en": "The plugin's code, metadata or installation changed after it was selected"
+  },
+  "workflow_plugin_form_2e88e74ee678": {
+    "source": "插件导入了身份以外的模块",
+    "en": "The plugin imported a module outside its identity"
+  },
+  "workflow_plugin_form_3be5f03b2dae": {
+    "source": "插件无法加载",
+    "en": "The plugin could not be loaded"
+  },
+  "workflow_plugin_form_8822eb1c3af1": {
+    "source": "插件拒绝了所给选项",
+    "en": "The plugin refused the options given"
+  },
+  "workflow_plugin_form_0874f23a66f4": {
+    "source": "插件计算出错",
+    "en": "The plugin failed while computing"
+  },
+  "workflow_plugin_form_6eda99ea7b3b": {
+    "source": "插件返回的噪声协方差无效",
+    "en": "The noise covariance the plugin returned is invalid"
+  },
+  "workflow_plugin_form_168072374ab8": {
+    "source": "插件返回的噪声协方差不符合其声明的校准",
+    "en": "The noise covariance the plugin returned does not match its declared calibration"
+  },
+  "workflow_plugin_form_2469877a200f": {
+    "source": "插件指标返回的输出无效",
+    "en": "The outputs the plugin metric returned are invalid"
+  },
+  "workflow_plugin_form_6ccd45b1baf7": {
+    "source": "最多1位小数",
+    "en": "at most 1 decimal place"
+  },
+  "workflow_plugin_form_0ed30218c4b8": {
+    "source": "此选项已不在插件当前的声明中；请在插件选项中移除它",
+    "en": "this option is no longer in the plugin's current declaration; remove it in the plugin's options"
+  },
+  "workflow_plugin_form_bb32ab5967cb": {
+    "source": "无法读取计算解释器中的插件列表（服务未答复，或计算解释器无法探查）；所选插件仍然保留，重新读取成功后才能评价。",
+    "en": "The plugin list of the computing interpreter could not be read (the service did not answer, or the interpreter could not be probed); the chosen plugins are kept, and the evaluation can run once the list is read again."
+  },
+  "workflow_plugin_form_a16231f17c3c": {
+    "source": "数据先验未载入：读取文件期间已选择了插件，插件不与数据先验同时使用。要使用数据先验，请先取消插件噪声模型和插件指标，再重新选择文件。",
+    "en": "The data prior was not loaded: a plugin was chosen while its file was being read, and plugins do not go with a data prior. To use the data prior, first clear the plugin noise model and plugin metrics, then choose the file again."
+  },
+  "workflow_plugin_form_3f3dad1e3af4": {
+    "source": "未设置该条件：已选择插件，插件不与电导率情景、稳健性评价或数据先验同时使用；请先取消插件噪声模型和插件指标。",
+    "en": "The condition was not set: plugins are chosen, and they do not go with a conductivity scenario, robustness or a data prior; first clear the plugin noise model and plugin metrics."
+  },
+  "workflow_plugin_form_d6ee452cc9ac": {
+    "source": "无法读取计算解释器中的插件列表；请重新读取插件列表后再评价。",
+    "en": "The plugin list of the computing interpreter could not be read; read the plugin list again to run the evaluation."
+  },
+  "workflow_plugin_form_f45630ce2220": {
+    "source": "重新读取插件列表",
+    "en": "Read the plugin list again"
+  },
+  "workflow_plugin_form_5ee4bf084d09": {
+    "source": "插件列表无法读取",
+    "en": "the plugin list could not be read"
+  },
+  "workflow_plugin_form_d875456d6eba": {
+    "source": "{{0}}（插件 {{1}}；仅定位）",
+    "en": "{{0}} (plugin {{1}}; localization only)"
+  },
+  "workflow_plugin_form_18c4886a3af2": {
+    "source": "{{0}}（插件 {{1}}；仅定位，改变噪声功率）",
+    "en": "{{0}} (plugin {{1}}; localization only; changes the noise power)"
+  },
+  "workflow_plugin_form_cfff58f57ad6": {
+    "source": "{{0}}（插件 {{1}}；只用于{{2}}–{{3}}个电极）",
+    "en": "{{0}} (plugin {{1}}; only for {{2}}–{{3}} electrodes)"
+  },
+  "workflow_plugin_form_f26675783530": {
+    "source": "{{0}}（插件；正在读取插件列表）",
+    "en": "{{0}} (plugin; reading the plugin list)"
+  },
+  "workflow_plugin_form_898ce7c5055c": {
+    "source": "{{0}}（插件；无法读取插件列表）",
+    "en": "{{0}} (plugin; the plugin list could not be read)"
+  },
+  "workflow_plugin_form_c8bcb8534ef6": {
+    "source": "{{0}}（插件；当前不可用）",
+    "en": "{{0}} (plugin; not available now)"
+  },
+  "workflow_plugin_form_0883b3d39c78": {
+    "source": "插件当前的声明中已没有这些选项，它们会阻止评价",
+    "en": "The plugin's current declaration no longer has these options, which block the evaluation"
+  },
+  "workflow_plugin_form_1d43ae6cfc79": {
+    "source": "移除这些选项",
+    "en": "Remove these options"
   }
 }

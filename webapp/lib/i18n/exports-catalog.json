@@ -505,7 +505,7 @@
   },
   "exports_plugin_metric_column": {
     "source": "插件指标",
-    "en": "Plugin metric"
+    "en": "Plugin metrics"
   },
   "exports_direction_column": {
     "source": "方向",

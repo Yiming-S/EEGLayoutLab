@@ -5,7 +5,7 @@ import {
   noiseModelId,
   noiseModelLabel,
 } from '../contracts/scientific-options.mjs';
-import { translateText, type Locale } from './i18n/core.ts';
+import { plainText, translateText, type Locale } from './i18n/core.ts';
 import { advance, escape, wrap } from './layout-figure.ts';
 import { listedElectrodeCount, type SavedSummary } from './local-library.ts';
 import {
@@ -259,7 +259,8 @@ export function exportParetoCsv(options: {
       row.rank,
       row.dominated_by,
       primary.id,
-      title(primary),
+      // A title holds a plugin's text isolated for the page (`isolateText`); the file holds it without the isolates.
+      plainText(title(primary)),
       primary.summary.dataset_id,
       elecCount,
       row.item.items.length,
@@ -299,7 +300,8 @@ export function exportParetoJson(options: {
           scenario: cond.scenario,
           head: cond.head,
           prior: cond.prior,
-          labels: paretoConditionLabels(groupKey, locale, entries),
+          // Labels and titles without the page's isolates around a plugin's text (`plainText`); the data as it is.
+          labels: paretoConditionLabels(groupKey, locale, entries).map(plainText),
         },
         objectives: analysis.objectives.map((o) => o.id),
         directions: Object.fromEntries(analysis.objectives.map((o) => [o.id, o.direction])),
@@ -315,7 +317,7 @@ export function exportParetoJson(options: {
           const merged = row.item.items.length > 1;
           return {
             id: primary.id,
-            title: title(primary),
+            title: plainText(title(primary)),
             dataset_id: primary.summary.dataset_id,
             electrode_count: listedElectrodeCount(primary.summary),
             rank: row.rank,
@@ -339,7 +341,7 @@ export function exportParetoJson(options: {
           const merged = point.items.length > 1;
           return {
             id: primary.id,
-            title: title(primary),
+            title: plainText(title(primary)),
             dataset_id: primary.summary.dataset_id,
             missing: objectives.filter((oid) => {
               const v = point.values[oid];
@@ -468,7 +470,8 @@ export function paretoFigureSvg(options: {
   const xTitleLines = wrap(xAxisTitle, 11.5, RIGHT - LEFT);
 
   const heading = tr('多目标比较（Pareto前沿）');
-  const condText = paretoConditionLabels(groupKey, locale, entries).join(' · ');
+  // The condition and the titles without the page's isolates around a plugin's text (`plainText`).
+  const condText = plainText(paretoConditionLabels(groupKey, locale, entries).join(' · '));
   const frontCount = analysis.rows.filter((r) => r.rank === 1).length;
   const totalRecords = rankedPoints.reduce((sum, p) => sum + p.items.length, 0);
   const mergedAny = rankedPoints.some((p) => p.items.length > 1);
@@ -608,7 +611,7 @@ export function paretoFigureSvg(options: {
   }
 
   const pointTitle = (p: ParetoPoint) =>
-    title(p.items[0]) + (p.items.length > 1 ? ` · ${tr(`${p.items.length}个搜索种子`)}` : '');
+    plainText(title(p.items[0])) + (p.items.length > 1 ? ` · ${tr(`${p.items.length}个搜索种子`)}` : '');
 
   // Draw higher rank numbers first so rank-1 front markers stay cleanly visible on top.
   const sortedForDraw = [...plotted].sort(

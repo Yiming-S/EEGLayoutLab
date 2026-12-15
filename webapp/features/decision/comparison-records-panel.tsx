@@ -23,6 +23,7 @@ import {
 import { directionLabel, extensionMetricUnion, extensionMetricValue } from '@/lib/extension-records';
 import { MetricValue } from '@/components/extension-record-panel';
 import { cn } from '@/lib/utils';
+import { plainText } from '@/lib/i18n/core';
 import { downloadTextFile } from './decision-download';
 
 function regionalSplitLabel(record: SavedRecord) {
@@ -610,12 +611,14 @@ export function ComparisonRecordsPanel({
               JSON.stringify(
                 {
                   thresholds,
-                  notes,
+                  // Notes name a plugin's noise model, isolated for the page (`isolateText`); the file holds it without
+                  // the isolates. The records and the new evaluation are data, as they are.
+                  notes: notes.map(plainText),
                   conclusion: {
                     ...conclusion,
                     summary: tx(conclusion.summary),
                     rows: conclusion.rows.map(row => ({ ...row, name: tx(row.name), text: tx(row.text) })),
-                    scoreIssues: tx(scoreIssues),
+                    scoreIssues: tx(scoreIssues).map(plainText),
                     guidance: tx(conclusion.guidance),
                     field: conclusion.field && { ...conclusion.field, text: tx(conclusion.field.text) },
                     localization: conclusion.localization && { ...conclusion.localization, text: tx(conclusion.localization.text) },

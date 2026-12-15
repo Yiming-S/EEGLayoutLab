@@ -10,7 +10,7 @@
  * Nothing selects a plugin yet: `normalizeNoiseModel` and the request schemas still refuse one (slices 7 and 8).
  */
 import { isPluginNoiseModel, noiseModelId, noiseModelLabel } from '../contracts/scientific-options.mjs';
-import { translateText, type Locale } from './i18n/core.ts';
+import { isolateText, translateText, type Locale } from './i18n/core.ts';
 
 export const NOISE_GROUP = 'noise_models';
 export const METRIC_GROUP = 'metrics';
@@ -68,12 +68,13 @@ export function pluginNoiseIdentity(record: ExtensionRecord): string | null {
   return typeof identity === 'string' ? identity : null;
 }
 
-/** An option's value as a form shows it: an enum's declared label, yes or no, a number with its declared unit. */
+/** An option's value as a form shows it: an enum's declared label, yes or no, a number with its declared unit. The
+ * plugin's text (an enum label or value, a unit) is isolated (`isolateText`); yes and no are the host's. */
 function optionValueText(option: DeclaredOption | undefined, value: unknown, locale: Locale): string {
   // Not catalog entries: a one-character source would be replaced inside every untranslated text.
   if (typeof value === 'boolean') return locale === 'en' ? (value ? 'yes' : 'no') : (value ? '是' : '否');
-  if (typeof value === 'string') return declaredText(option?.enum_labels?.[value], locale) || value;
-  return option?.unit ? `${String(value)} ${option.unit}` : String(value);
+  if (typeof value === 'string') return isolateText(declaredText(option?.enum_labels?.[value], locale) || value);
+  return option?.unit ? `${String(value)} ${isolateText(option.unit)}` : String(value);
 }
 
 /**
@@ -81,7 +82,9 @@ function optionValueText(option: DeclaredOption | undefined, value: unknown, loc
  * option in the declared order by its declared label, with its value and unit, then its scope, localization only, and
  * a declared change of noise power (so `10 mm` and `30 mm` are two labels). Without a declared label (no summary), the
  * label of `noiseModelLabel`, by the id and the canonical options. Plugin text is data: the page's language when the
- * plugin gave it, else English.
+ * plugin gave it, else English, each piece isolated (`isolateText`), so only the host's words (the `（插件；…仅定位）`
+ * frame, yes and no) are translated, here and wherever the label is translated again (titles, condition rows,
+ * comparison notes), and the plugin's text stays as it wrote it.
  */
 export function pluginNoiseLabel(model: PluginNoiseModel, summary: ExtensionSummary | undefined, locale: Locale): string {
   const name = declaredText(summary?.label, locale);
@@ -91,10 +94,10 @@ export function pluginNoiseLabel(model: PluginNoiseModel, summary: ExtensionSumm
   const names = [...Object.keys(declared).filter(option => Object.hasOwn(given, option)),
     ...Object.keys(given).filter(option => !Object.hasOwn(declared, option))];
   const options = names.map(option =>
-    `${declaredText(declared[option]?.label, locale) || option} ${optionValueText(declared[option], given[option], locale)}`,
+    `${isolateText(declaredText(declared[option]?.label, locale) || option)} ${optionValueText(declared[option], given[option], locale)}`,
   ).join(locale === 'en' ? ', ' : '，');
   const scope = summary?.calibration === 'changes_power' ? '仅定位，改变噪声功率' : '仅定位';
-  return translateText(`${name}（插件；${options ? `${options}；` : ''}${scope}）`, locale);
+  return translateText(`${isolateText(name)}（插件；${options ? `${options}；` : ''}${scope}）`, locale);
 }
 
 /** The label of the record's noise plugin in `locale`; undefined for a built-in model. */

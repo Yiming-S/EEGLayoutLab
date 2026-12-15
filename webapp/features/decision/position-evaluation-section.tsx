@@ -1,7 +1,7 @@
 'use client';
 
 /* oxlint-disable next/no-html-link-for-pages -- preserve established vinext navigation */
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   conductivityScenarioLabel,
@@ -14,6 +14,7 @@ import { RuntimeMessage } from '@/components/runtime-message';
 import { SpacingControl } from '@/components/spacing-control';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/language-provider';
+import { ExtensionRecordPanel } from '@/components/extension-record-panel';
 import { EvaluationConditions } from '@/features/conditions/evaluation-conditions';
 import { SaveToProject } from '@/features/projects/project-context';
 import { CoordinateStudyLink } from '@/features/robustness/coordinate-study-link';
@@ -36,6 +37,10 @@ import {
   type qualification,
 } from '@/lib/design-decision';
 import { standard2Levels } from '@/lib/design-robustness';
+import { recordPluginNoiseLabel } from '@/lib/extension-records';
+import {
+  choosesPlugins, pluginBlockMessage, resultExtensionRecord, type PluginChoice, type PluginOffer, type PluginRequest,
+} from '@/lib/plugin-conditions';
 import { layoutHref } from '@/lib/layout-page';
 import type { ComputedLayout, DataPrior } from '@/lib/local-compute';
 import { isLegacyRecord, type SavedRecord } from '@/lib/local-library';
@@ -115,6 +120,11 @@ export function PositionEvaluationSection({
   spacingChoice,
   spacing = 4,
   spacingProblem = '',
+  offer,
+  plugins,
+  setPlugins,
+  pluginSubmission,
+  reloadOffer,
 }: {
   mode: 'compare' | 'coordinates';
   ids: string[];
@@ -169,6 +179,14 @@ export function PositionEvaluationSection({
   spacing?: SpacingMm | null;
   /** Why the coordinates cannot be evaluated at that spacing, if they cannot. */
   spacingProblem?: string;
+  /** The plugins `GET /api/extensions` offers, the ones chosen, and whether they let the evaluation run (plan 0006,
+   * slice 9). Without them the form offers no plugin. */
+  offer?: PluginOffer;
+  plugins?: PluginChoice;
+  setPlugins?: (choice: PluginChoice) => void;
+  pluginSubmission?: PluginRequest;
+  /** Reads the plugins again after they could not be listed. */
+  reloadOffer?: () => void;
 }) {
   const { tx, locale } = useLanguage();
   const presentation = result ? evaluationPresentation(job, result) : null;
@@ -187,6 +205,16 @@ export function PositionEvaluationSection({
   // typed fields are invalid or the points are closer than the spacing.
   const spacingInput = mode === 'coordinates' && testTarget === 'import' && spacingFields && setSpacingFields && spacingChoice;
   const spacingBlocked = spacing === null || !!spacingProblem;
+  // Plan 0006, slice 9: the plugins chosen go with "评价当前坐标" only, as the form allows; while they cannot, the button
+  // says why, and the offset test (which takes no plugin) waits until they are taken away.
+  const managesPlugins = !!(offer && plugins && setPlugins);
+  const pluginsChosen = managesPlugins && choosesPlugins(plugins);
+  const pluginBlock = managesPlugins && design && pluginSubmission ? pluginBlockMessage(pluginSubmission, offer!, locale) : '';
+  // The disabled buttons name their reasons (the paragraphs below them).
+  const reasonId = useId(), pluginBlockId = `${reasonId}-plugin-block`, pluginPerturbId = `${reasonId}-plugin-perturb`;
+  // A result of `design-evaluation/3` describes its plugins itself; its noise plugin is labelled from it.
+  const resultPlugins = result ? resultExtensionRecord(result) : null;
+  const resultPluginNoise = resultPlugins ? recordPluginNoiseLabel(resultPlugins, locale) : undefined;
   const renameElectrode = (index: number, value: string) => {
     if (!design) return;
     const values = (pendingNames?.values ?? names).map((name, i) => (i === index ? value : name));
@@ -305,12 +333,15 @@ export function PositionEvaluationSection({
             )}
             {/* One condition form for both buttons: the offset test ignores the scenario and robustness. */}
             <EvaluationConditions className="col-span-2" action="evaluate" disabled={computing}
+              offer={managesPlugins ? offer : undefined} electrodes={design ? design.xyz_mm.length : null} onReloadOffer={reloadOffer}
               values={{
                 noiseModelId,
                 scenarioId,
                 // Session robustness for every design: standard/1 at 64 points, standard/2 for 8 to 63 (plan 0005 slice 6).
                 robustness,
                 ...(mode === 'coordinates' ? { dataPrior, dataPriorSource } : {}),
+                // Plugins for "评价当前坐标" (plan 0006, slice 9).
+                ...(managesPlugins ? { plugins } : {}),
               }}
               hints={{
                 scenario:
@@ -330,6 +361,7 @@ export function PositionEvaluationSection({
                 if (patch.robustness !== undefined) setRobustness(patch.robustness);
                 if ('dataPrior' in patch)
                   setDataPrior(patch.dataPrior ?? null, patch.dataPriorSource);
+                if (patch.plugins && setPlugins) setPlugins(patch.plugins);
               }}
             />
             {partial && design && (
@@ -362,7 +394,8 @@ export function PositionEvaluationSection({
           )}
           <div className="flex flex-wrap gap-2">
             <Button
-              disabled={!design || computing || !!pendingNames || spacingBlocked || !seedValid}
+              disabled={!design || computing || !!pendingNames || spacingBlocked || !seedValid || !!pluginBlock}
+              aria-describedby={pluginBlock ? pluginBlockId : undefined}
               onClick={() => runEvaluation('evaluate')}
             >
               {tx('评价当前坐标')}
@@ -370,7 +403,9 @@ export function PositionEvaluationSection({
             {mode === 'compare' && (
               <Button
                 variant="outline"
-                disabled={!design || computing || spacingBlocked || !seedValid}
+                disabled={!design || computing || spacingBlocked || !seedValid || pluginsChosen}
+                title={pluginsChosen ? tx('网格偏移不使用插件；请先取消插件噪声模型和插件指标。') : undefined}
+                aria-describedby={pluginsChosen ? pluginPerturbId : undefined}
                 onClick={() => runEvaluation('perturb')}
               >
                 {tx('运行4次网格偏移')}
@@ -384,6 +419,14 @@ export function PositionEvaluationSection({
               ),
             )}
           </div>
+          {pluginBlock && (
+            <p id={pluginBlockId} className="text-xs leading-5 text-danger [overflow-wrap:anywhere]" data-plugin-block>{tx(pluginBlock)}</p>
+          )}
+          {mode === 'compare' && pluginsChosen && (
+            <p id={pluginPerturbId} className="text-xs leading-5 text-muted-foreground" data-plugin-perturb>
+              {tx('网格偏移不使用插件；请先取消插件噪声模型和插件指标。')}
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             {tx('每次一项任务，坐标评价使用单线程；结果保存为独立缓存。新位置FEM计算最多运行10分钟。')}
           </p>
@@ -524,9 +567,11 @@ export function PositionEvaluationSection({
               <p className="mt-1 text-xs text-muted-foreground">
                 {tx('原结果来源')} · {tx(presentation!.origin)}
               </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]" data-result-noise>
                 {tx('噪声模型')} ·{' '}
-                {tx(
+                {/* A noise plugin's label comes from the result's own record, already in the page's language: the plugin's
+                    text verbatim (isolated), the host's frame translated. */}
+                {resultPluginNoise ?? tx(
                   dataPrior
                     ? dataPriorLabel(dataPrior)
                     : noiseModelLabel(
@@ -556,6 +601,7 @@ export function PositionEvaluationSection({
             {result.robustness && (
               <RobustnessPanel block={result.robustness} names={design?.electrode_names} />
             )}
+            {resultPlugins && <ExtensionRecordPanel record={resultPlugins} />}
             {action === 'evaluate' && job?.key && (
               <div className="flex flex-wrap items-center gap-2.5">
                 {savedEvaluation && (

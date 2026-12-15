@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 8 done, slices 9 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 9 done, slices 10 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -790,6 +790,52 @@ Slices 5, 7, 8 and 10 build and test this.
 - **Tests.** `webapp/scripts/check-plugin-conditions.mjs` and `check-i18n.mjs`.
 - **Holds.** Built-in presets as before; no TypeScript per plugin; no worker code.
 - **Checked.** Rule 7, including the browser check (G4).
+- **Result: done on 2026-12-15.**
+  - **Built.** No Python and no route changed, so rules 1 and 4 do not apply.
+    - `webapp/lib/plugin-conditions.ts` holds the logic as pure functions: which plugins are offered, the request members, the reasons a choice is blocked, the state transitions (`chooseNoise`, `chooseMetric`, `editPluginOption`, `dropStaleOptions`, `setOtherCondition`), restoration of drafts and running jobs, and reading plugins from a `/3` result.
+    - `webapp/components/extension-options.tsx` renders a declaration's options: a number field with range, step and unit; a select for an `enum`; a checkbox for a boolean. Each plugin's options form a `fieldset` labelled by the plugin's name.
+    - `EvaluationConditions` and the decision controller, run button and result section are wired to them.
+    - 57 catalogue entries: the form's texts, and the service's and worker's plugin refusals and failures, so that the English page translates them.
+  - **Settled:**
+    - **What is offered.** The ready plugins of the interpreter whose role is `evaluation`, re-checked with slice 2's declaration checks, after the built-ins, for "evaluate the current coordinates" only (the coordinate page and `/decision`). Nothing is offered under `--no-plugins`, another interface version, an environment that reports an error, a duplicate name, or a failed or malformed response. Then the form is as before, which a test holds.
+    - **"Localization only" is true.** With a plugin selected the workflow sets `kernel = None`. Field reconstruction and amplitude retention stay under independent noise; the covariance enters `localize()` alone.
+    - **Exclusion.** A plugin, and a conductivity scenario, robustness or a data prior, exclude each other in both directions, each with its reason shown. What is set can always be cleared, and the grid-shift button is disabled while a plugin is chosen. The request leaves `head_id`, `data_prior`, `conductivity_scenario` and `robustness` out entirely, and `designSubmission` throws if both sides are given.
+    - **Labels.** The noise option text names the plugin's id, e.g. "混合相关噪声（插件 s9.blend；仅定位）"; the metric list shows each id. A plugin's own text is plain text in the UI language, else English. On the page it is wrapped in Unicode isolates (`isolateText`, U+2068…U+2069), so no translation touches it and no bidi control in it reorders the host's words. Downloaded files carry it without the isolates (`plainText`).
+  - **Tests.**
+    - `webapp/scripts/check-plugin-conditions.mjs`: offers, the request, the limit, labels, exclusions, the transitions, restoration, the section-level run button, grid-shift button, result label and `ExtensionRecordPanel`.
+    - `check-extension-records.mjs` gains plugin text kept verbatim in labels, and files without isolates (11 kinds of download, both languages).
+    - Run against the code before each change: the new tests fail, 6 of 6 on `c12e917`'s web app and 16 of 24 on the rebuilt pre-fix copy.
+    - Final: typecheck and lint pass; `test:fast` 711 tests, 710 passed and 1 skipped (as before); `test:i18n` 46 of 46; the build passes; `test_node_test_map.py` 26 passed.
+  - **The browser check (G4).** It ran in the built-in browser in Chinese and English, on a scratch root (`scratchpad/s9`): an APFS clone of the QA root's runtime holding `s7-noise`, `s8-metrics` and a form distribution `s9-form` (enum, boolean, integer options, an English-only plugin, a 32–64-electrode plugin), enabled in a temporary data directory. It covered:
+    - the plugin noise model and its four kinds of control;
+    - metrics with options, the English fallback, and the 32–64 plugin disabled at 16 electrodes;
+    - one evaluation with `s9.blend` and two metrics, whose result row and plugin panel are labelled from the result;
+    - a reload restoring the choices and options, never `iid`;
+    - exclusion in both directions, and the limit of 8;
+    - a failing metric's message translated in English, naming no path;
+    - the layout at 1024 px after the fix (below).
+
+    "No matching layout evaluation" after a reload is the same with the built-in `iid`: earlier behavior, not this slice's.
+  - **Review.** One independent agent found no high, 1 medium and 6 low, plus wording; the browser check found two more. All are fixed:
+    - **M1.** `pluginNoiseLabel` (slice 6) passed a plugin's own name and option labels through `translateText`, so "指数 AR 噪声" showed as "指数 最低保留要求 噪声". Plugin text is now isolated.
+    - **L1.** While a data prior loaded, a plugin could be chosen and the prior land too. `setOtherCondition` now refuses that write and shows why.
+    - **L2.** An option dropped from a plugin's declaration blocked evaluation but was invisible. It is now listed, with "remove these options".
+    - **L3.** Accessibility: a `fieldset` per plugin, `aria-describedby` on disabled controls and blocked buttons, and loading shown as `<output>`, not an alert.
+    - **L4.** Long plugin text overflowed (now `min-w-0` and `overflow-wrap:anywhere`), and bidi controls could reorder the host's suffix (now isolates).
+    - **L5.** "Could not list plugins" was shown as "plugin unavailable". It now has its own reason, `unlisted`, its own text, and a retry that re-reads `/api/extensions`.
+    - **L6.** The form's interactions were untested; the transitions are now pure functions with tests.
+    - **Wording.** "1 decimal place"; "Plugin metrics"; blocking messages name an option's declared label; `inputMode` numeric for integers, and a minus sign possible where a value may be negative.
+    - **B1 (browser).** A plugin's options sat in the narrow cell beside the noise select ("0." at 1024 px, no text at 800 px). They and the metrics now span the card; at 1024 px the controls are 178–190 px wide.
+    - **B2 (browser).** Plugins with one label could not be told apart in the dropdown. The option now names the id.
+    - **Isolates in files (found while checking the fix).** Downloads now strip them: Pareto CSV, JSON labels and SVG; the decision Markdown; the layout figure SVG and its file name (which also drops U+202A–U+202E); the comparison JSON's notes; hardware sizing CSV, JSON, OpenSCAD and SVG; and the personalized plan's name.
+  - **Departures:**
+    - **Slice 6's refusal to adopt a running plugin job is lifted.** The health check's running plugin job is now adopted with its choices. If the plugin is unavailable, it is marked so and submission is blocked. A stored plugin record still refuses to restore.
+    - **Slice 6's labels are isolated** as above.
+    - **The Pareto panel's metric table heading is now "Plugin metrics"** (`exports-catalog.json`).
+    - **The SVG figures drop the isolates,** so a U+202E in a plugin's name can reorder the rest of its line there, as before slice 9. The price of keeping a file's text as the plugin wrote it.
+  - **Left open:**
+    - **Untested:** the comparison JSON's and the figure file name's stripping are in component code, without a test.
+    - **The scratch root `scratchpad/s9`** stays for slice 10's browser check and is removed at the end.
 
 ### Slice 10 — coordinate format plugins
 

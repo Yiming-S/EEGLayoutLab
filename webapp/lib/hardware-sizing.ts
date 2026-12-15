@@ -1,4 +1,5 @@
 import type { Point } from './ernie-mni.ts';
+import { plainText } from './i18n/core.ts';
 import {
   ERNIE_CRANIAL_FRAME,
   dimensionsFromCircumferenceAndCi,
@@ -638,7 +639,8 @@ function csvCell(value: string | number): string {
 }
 
 export function exportHardwareCadCsv(report: HardwareSizingReport): string {
-  const comment = `# schema=eeg-hardware-sizing-reference/1; design=${report.designName.replace(/[\r\n;]/g, ' ')}; sizing_mode=${report.sizingMode}; unit=mm; ${csvParameterPairs(report)}`;
+  // The design's name (a record's title) without the page's isolates around a plugin's text (`plainText`), here and in the JSON.
+  const comment = `# schema=eeg-hardware-sizing-reference/1; design=${plainText(report.designName).replace(/[\r\n;]/g, ' ')}; sizing_mode=${report.sizingMode}; unit=mm; ${csvParameterPairs(report)}`;
   const header =
     'electrode,region,S_x_mm,S_y_mm,S_z_mm,M_x_mm,M_y_mm,M_z_mm,L_x_mm,L_y_mm,L_z_mm,normal_x,normal_y,normal_z,radial_stroke_mm,tangential_drift_mm,cephalic_drift_mm,mount_type';
   const rows = report.electrodes.map((e) => {
@@ -673,7 +675,7 @@ export function exportHardwareCadJson(report: HardwareSizingReport): string {
   return JSON.stringify(
     {
       schema: 'eeg-hardware-sizing-reference/1',
-      design_name: report.designName,
+      design_name: plainText(report.designName),
       sizing_mode: report.sizingMode,
       electrode_count: report.electrodeCount,
       region_count: report.regionCount,

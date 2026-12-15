@@ -77,6 +77,11 @@ export default function DecisionPage({
     spacingChoice,
     spacing,
     spacingProblem,
+    offer,
+    reloadOffer,
+    plugins,
+    setPlugins,
+    pluginSubmission,
   } = useDecisionController(mode);
 
   const recordA = shown.find((r) => ids.indexOf(r.id) === 0),
@@ -88,8 +93,9 @@ export default function DecisionPage({
   // Every coordinate evaluation is a library record (labelled with its conditions);
   // signal simulation takes only the default protocol, for designs of 8 to 64 electrodes (plan 0005 slice 8).
   const savedEvaluation = !!result && action === 'evaluate';
+  // A noise plugin (plan 0006, slice 9) is not independent noise; metric plugins leave the noise as it is.
   const simulationReady =
-    savedEvaluation && noiseModelId === 'iid' && !scenarioId && !dataPrior && !!design;
+    savedEvaluation && noiseModelId === 'iid' && !plugins?.noise && !scenarioId && !dataPrior && !!design;
 
   return (
     <main className="lab-page">
@@ -261,6 +267,11 @@ export default function DecisionPage({
           spacingChoice={spacingChoice}
           spacing={spacing}
           spacingProblem={spacingProblem}
+          offer={offer}
+          reloadOffer={reloadOffer}
+          plugins={plugins}
+          setPlugins={setPlugins}
+          pluginSubmission={pluginSubmission}
         />
         {/* Import comes first; the requirements only re-judge the result above. */}
         {mode === 'coordinates' && (

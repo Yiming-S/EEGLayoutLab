@@ -93,13 +93,68 @@ function translated(text: string, locale: Locale, depth = 0): string {
   return phrasePattern ? text.replace(phrasePattern, (part) => exact.get(part)!.en) : text;
 }
 
+/**
+ * Text that is data inside a sentence of the catalogs (a plugin's own label, option label, unit or enum label, plan
+ * 0006): wrapped in Unicode isolates, FSI (U+2068) … PDI (U+2069). `translateText` leaves an isolated run as it is,
+ * however often the sentence around it is translated, and the bidi algorithm keeps the run's direction controls
+ * (U+202E among them) from reordering the sentence around it. The run is balanced: a PDI of `text` that closes nothing
+ * gets an FSI of its own before the text, and an isolate `text` leaves open is closed after it, so the run ends at the
+ * last PDI added. The visible text is `text` itself.
+ */
+export function isolateText(text: string): string {
+  let open = 0, unmatched = 0;
+  for (const character of text) {
+    if (character === '⁦' || character === '⁧' || character === '⁨') open++;
+    else if (character === '⁩') { if (open > 0) open--; else unmatched++; }
+  }
+  return '⁨'.repeat(1 + unmatched) + text + '⁩'.repeat(1 + open);
+}
+
+/** `text` without the isolates and embedding controls the host adds or a plugin wrote: for search and file names. */
+export const withoutBidiControls = (text: string) => text.replace(/[‪-‮⁦-⁩]/g, '');
+
+/**
+ * `text` without the isolate controls U+2066–U+2069 that `isolateText` adds: for what is written into a file the user
+ * downloads (a CSV, JSON label, SVG figure or Markdown report), where they would be invisible characters in the data.
+ * Not for the page, where the isolates keep a plugin's text from being translated or reordering the host's words. The
+ * rest of the plugin's text, its own direction controls (U+202A–U+202E) among it, stays as the plugin wrote it.
+ */
+export const plainText = (text: string) => text.replace(/[⁦-⁩]/g, '');
+
+const PROTECTED_OPEN = '', PROTECTED_CLOSE = '', PROTECTED_INDEX = 0xe100;
+const protectedRun = /([-])/g;
+/** The isolated runs of `text` (outermost, balanced, an unclosed one to the end) replaced by placeholders that no
+ * catalog source, template or terminology rule matches. */
+function protectIsolates(text: string): { text: string; runs: string[] } {
+  const runs: string[] = [];
+  let out = '', last = 0, depth = 0, start = 0;
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    if (unit >= 0x2066 && unit <= 0x2068) { if (depth++ === 0) start = index; }
+    else if (unit === 0x2069 && depth > 0 && --depth === 0) {
+      out += text.slice(last, start) + PROTECTED_OPEN + String.fromCharCode(PROTECTED_INDEX + runs.length) + PROTECTED_CLOSE;
+      runs.push(text.slice(start, index + 1));
+      last = index + 1;
+    }
+  }
+  if (depth > 0) {
+    out += text.slice(last, start) + PROTECTED_OPEN + String.fromCharCode(PROTECTED_INDEX + runs.length) + PROTECTED_CLOSE;
+    runs.push(text.slice(start));
+    last = text.length;
+  }
+  return { text: out + text.slice(last), runs };
+}
+
 export function translateText(text: string, locale: Locale): string {
   if (!text.trim()) return text;
-  const leading = text.match(/^\s*/)?.[0] ?? '';
-  const trailing = text.match(/\s*$/)?.[0] ?? '';
-  const result = translated(text.trim(), locale);
+  // Isolated runs are data (`isolateText`): translated around, never inside.
+  const { text: shown, runs } = /[⁦-⁨]/.test(text) ? protectIsolates(text) : { text, runs: [] as string[] };
+  const leading = shown.match(/^\s*/)?.[0] ?? '';
+  const trailing = shown.match(/\s*$/)?.[0] ?? '';
+  const result = translated(shown.trim(), locale);
   // English joins listed items (Chinese 、) with commas, and a label (Chinese full-width colon, as in 头模：ixi002) with ': '.
-  return leading + (locale === 'en' ? result.replace(/\b1 (regions|electrodes|sources|records|layouts|steps|points|trials)\b/g, (_, noun: string) => '1 ' + noun.slice(0, -1)).replace(/、/g, ', ').replace(/：\s*/g, ': ') : result) + trailing;
+  const done = leading + (locale === 'en' ? result.replace(/\b1 (regions|electrodes|sources|records|layouts|steps|points|trials)\b/g, (_, noun: string) => '1 ' + noun.slice(0, -1)).replace(/、/g, ', ').replace(/：\s*/g, ': ') : result) + trailing;
+  return runs.length ? done.replace(protectedRun, (match, index: string) => runs[index.charCodeAt(0) - PROTECTED_INDEX] ?? match) : done;
 }
 
 /** Render-boundary adapter. Elements, callbacks, numbers and data objects keep identity. */

@@ -620,6 +620,14 @@ disposition = "N"
 [sites."check-extension-records.mjs::a plugin noise model is labelled from its record, localization only, and never as independent noise"]
 disposition = "N"
 
+[sites."check-extension-records.mjs::a plugin's own text in a noise label stays as the plugin wrote it, in both languages, wherever the label is translated again"]
+disposition = "N"
+note = "interface (plan 0006, slice 9 review)"
+
+[sites."check-extension-records.mjs::a file the user downloads holds a plugin's own text as it wrote it, without the isolates the page adds"]
+disposition = "N"
+note = "interface (plan 0006, slice 9 review)"
+
 [sites."check-extension-records.mjs::details, comparisons and reports show the metric outputs as the record declares them, in both languages"]
 disposition = "N"
 
@@ -2382,6 +2390,58 @@ disposition = "N"
 # still supports one. A paused-queue precondition is assertCacheOnly (health maintenance and drained: serve
 # --cache-only). The outcomes below are those of slice 10's runs against serve on an APFS copy of the author's
 # installation (design 0001 phase 2 plan, "Phase 2 results").
+
+[sites."check-plugin-conditions.mjs::only a design evaluation of a page that manages plugins offers the ready plugins of the evaluation interpreter"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::the request holds the chosen plugins, sorted by id with canonical options, and none of the members a plugin excludes"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::at most 8 metric plugins, each with its options, rendered from the declaration on slice 2's checks"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::plugin labels and descriptions are plain text in the page's language, else English, never HTML or a translation key"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::nothing is offered when /api/extensions is empty or fails, and the form is the one of before"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::a restored draft or running job keeps its plugins and is never turned into independent noise"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::the form's changes are pure transitions: a plugin noise, a preset that clears it, a metric ticked and unticked, an option edited"]
+disposition = "N"
+note = "interface (plan 0006, slice 9 review)"
+
+[sites."check-plugin-conditions.mjs::a data prior that finishes loading after a plugin was chosen is refused with its reason, never combined with it"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::the form writes a data prior read late, and each option edit, through the transitions"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::options a declaration no longer has are listed with a button that removes them, and the block names the way out"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::the options of each plugin are a group named by the plugin, and every disabled control names its reason"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::plugin text that is long or holds direction controls stays in its place"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::a plugin list that could not be read is said as such, with a retry, never as an unavailable plugin"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::the plugin parts take whole rows of the form, and the built-in controls keep their places"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::plugins of one label are told apart by their names in the noise select"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::number fields: an integer is numeric, a decimal keeps a minus sign possible, and the wording is singular for one"]
+disposition = "N"
+
+[sites."check-plugin-conditions.mjs::the section: the run button names why it waits, the offset test takes no plugin, and the result shows its own plugins"]
+disposition = "N"
 
 [sites."check-plugin-options.mjs::a declaration whose canonical text is over the limit is refused as such, one just under it is not"]
 disposition = "N"

@@ -1,5 +1,6 @@
 import { validateDesign, type ElectrodeDesign } from './design-decision.ts';
 import { ERNIE_MNI_MAPPING, type Point } from './ernie-mni.ts';
+import { plainText } from './i18n/core.ts';
 
 /**
  * A static 2D layout figure (SVG) for papers and reports.
@@ -147,11 +148,13 @@ export function plotFigureSvg(input: LayoutPlot, text: FigureText, { labels = tr
     return `${marker(SHAPES[region], x + 6, legendY, 10, FIGURE_REGION_COLORS[region])}<text x="${x + 18}" y="${legendY + 4}" font-size="11" fill="${INK.primary}">${escape(text.region(region, count))} (${perRegion[region]})</text>`;
   });
   const caption = text.caption.flatMap(line => wrap(line, 10, WIDTH - 64));
+  // A record's title holds a plugin's text isolated for the page (`isolateText`); the figure is a file, without them.
+  const title = clip(plainText(text.title), 16, WIDTH - 64);
   const captionY = count < 2 ? 690 : 712, height = captionY + caption.length * 14 + 14;
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" font-family="Helvetica, Arial, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">`,
     `<rect width="${WIDTH}" height="${height}" fill="${INK.surface}"/>`,
-    `<text x="32" y="40" font-size="16" font-weight="600" fill="${INK.primary}">${escape(clip(text.title, 16, WIDTH - 64))}</text>`,
+    `<text x="32" y="40" font-size="16" font-weight="600" fill="${INK.primary}">${escape(title)}</text>`,
     `<text x="32" y="60" font-size="12" fill="${INK.secondary}">${escape(text.subtitle)}</text>`,
     ...head, ...electrodes, ...legend,
     ...caption.map((line, index) => `<text x="32" y="${captionY + index * 14}" font-size="10" fill="${INK.muted}">${escape(line)}</text>`),

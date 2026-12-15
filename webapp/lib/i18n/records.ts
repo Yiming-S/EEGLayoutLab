@@ -1,4 +1,4 @@
-import { translateText, type Locale } from './core.ts';
+import { translateText, withoutBidiControls, type Locale } from './core.ts';
 import { labelNamesEvaluation, labelNamesRegions, recordAllocationLabel, recordBaseTitle, recordConditionLabels, recordElectrodeLabel, recordNameParts, recordNoiseLabel, recordObjectiveLabel, recordSeedParts, recordSpacingParts, recordTitle } from '../ui-language.ts';
 import { shownDataset, type SavedSummary } from '../local-library.ts';
 import type { EditorRecord } from '../electrode-editor';
@@ -46,5 +46,6 @@ export function recordSearchText(record: SavedSummary): string {
     masks.some((m) => ['FL', 'FM', 'FR'].includes(m)) ? 'forehead frontal' : '',
     masks.some((m) => ['OL', 'OR'].includes(m)) ? 'eye orbital periocular' : '',
   ];
-  return [recordTitle(record), record.label, localizedRecordTitle(record, 'en'), localizedRecordTitle(record, 'zh-CN'), ...synonyms].join(' ').toLowerCase();
+  // A plugin's text in a title is isolated (`isolateText`); it is searched as it reads.
+  return withoutBidiControls([recordTitle(record), record.label, localizedRecordTitle(record, 'en'), localizedRecordTitle(record, 'zh-CN'), ...synonyms].join(' ')).toLowerCase();
 }

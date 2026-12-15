@@ -13,7 +13,7 @@ import {
   ERNIE_CRANIAL_FRAME,
   dimensionsFromCircumferenceAndCi,
 } from './head-personalization.ts';
-import { translateText, type Locale } from './i18n/core.ts';
+import { plainText, translateText, type Locale } from './i18n/core.ts';
 import { advance, escape, wrap } from './layout-figure.ts';
 
 export const HARDWARE_SIZING_SCHEMA = 'eeg-hardware-sizing-reference/1';
@@ -153,10 +153,11 @@ export const BUILT_IN_HARDWARE_DESIGN_NAMES = new Set([
   '研究草稿布局',
 ]);
 
+/** The design's name in the files: a record's title without the page's isolates around a plugin's text (`plainText`). */
 function localizeHardwareDesignName(designName: string, locale: Locale): string {
   return BUILT_IN_HARDWARE_DESIGN_NAMES.has(designName)
     ? translateText(designName, locale)
-    : designName;
+    : plainText(designName);
 }
 
 /**

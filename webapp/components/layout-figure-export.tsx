@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { useLanguage } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import type { ElectrodeDesign, RecordCoordinates } from '@/lib/design-decision';
+import { withoutBidiControls } from '@/lib/i18n/core';
 import { plotFigureSpacing, plotFigureSvg, svgToPng } from '@/lib/layout-figure';
 import { cn } from '@/lib/utils';
 
@@ -41,7 +42,8 @@ export function LayoutFigureExport({
     ],
   }, { labels }), [design, labels, subtitle, tx, locale]);
   const preview = useMemo(() => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), [svg]);
-  const base = (design.name.replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '') || 'layout') + '_layout';
+  // A record's title holds a plugin's text isolated for the page; a file name holds no direction control at all.
+  const base = (withoutBidiControls(design.name).replace(/[\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '') || 'layout') + '_layout';
   const png = async () => {
     setError('');
     try { download(await svgToPng(svg), base + '.png'); }

@@ -33,6 +33,15 @@ import {
   restorableCoordinateRequest,
   PLUGIN_RESTORE_UNAVAILABLE,
   selectsPlugin,
+  FAILED_OFFER,
+  LOADING_OFFER,
+  NO_PLUGINS,
+  choosesPlugins,
+  pluginChoiceOfRequest,
+  pluginIdentity,
+  pluginOffer,
+  pluginRequest,
+  readPluginChoice,
   robustnessProtocol,
   validateDesign,
   qualification,
@@ -48,15 +57,23 @@ import {
   type DesignJob,
   type NoiseModel,
 } from '@/lib/design-decision';
+import type { PluginChoice, PluginContext, PluginOffer } from '@/lib/plugin-conditions';
 
-/** What a result was computed for: the fields the request carries, after the defaults each option implies. */
-function evaluationIdentity(value: { action: string; design: unknown; radius_mm?: number; seed?: number; noise: string; scenario: string; robustness: boolean; prior: DataPrior | null; spacing: SpacingMm | null }) {
+/**
+ * What a result was computed for: the fields the request carries, after the defaults each option implies. `plugins` is
+ * `pluginIdentity` of the plugins chosen (plan 0006, slice 9), absent without one; `noise` is `plugin` while a noise
+ * plugin replaces the preset.
+ */
+function evaluationIdentity(value: { action: string; design: unknown; radius_mm?: number; seed?: number; noise: string; scenario: string; robustness: boolean; prior: DataPrior | null; spacing: SpacingMm | null; plugins?: string }) {
   const evaluate = value.action === 'evaluate';
   return JSON.stringify({ action: value.action, design: value.design, radius_mm: value.radius_mm, seed: value.seed,
     // A data prior carries its own noise, so the noise choice is not part of the request.
     noise: value.prior ? '' : value.noise, scenario: evaluate ? value.scenario : '', robustness: evaluate && !value.scenario && value.robustness, prior: value.prior,
-    spacing: value.spacing });
+    spacing: value.spacing, ...(value.plugins ? { plugins: value.plugins } : {}) });
 }
+
+/** The noise of an identity: the preset's id, or `plugin` while a noise plugin replaces it. */
+const noiseKey = (preset: string, plugins: PluginChoice) => (plugins.noise ? 'plugin' : preset);
 
 /** A coordinate draft keeps the typed diameter and edge gap, when there are any. */
 function draftSpacingFields(value: unknown): SpacingFields | null {
@@ -117,9 +134,25 @@ export function useDecisionController(
     [dataPriorSource, setDataPriorSource] = useState('');
   // The electrode diameter and edge gap typed for imported coordinates (plan 0005 slice 9).
   const [spacingFields, setSpacingFields] = useState<SpacingFields>(DEFAULT_SPACING_FIELDS);
+  // The plugins the form offers (GET /api/extensions) and the ones chosen (plan 0006, slice 9). Until the service
+  // answers, and when it cannot, nothing is offered and the form is as before.
+  const [offer, setOffer] = useState<PluginOffer>(LOADING_OFFER);
+  // Each reading of GET /api/extensions; a retry after the plugins could not be listed reads it again.
+  const [offerReading, setOfferReading] = useState(0);
+  const [plugins, setPlugins] = useState<PluginChoice>(NO_PLUGINS);
   const noiseModel = NOISE_MODEL_PRESETS.find((preset) => preset.id === noiseModelId)?.value as NoiseModel | undefined;
   const [action, setAction] = useState<'evaluate' | 'perturb'>('evaluate');
   const [showEvaluated, setShowEvaluated] = useState(true);
+  // The plugins the service's evaluation interpreter offers; anything but its document offers none, and is `failed`
+  // (the plugins could not be listed) until a retry reads them.
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiFetch('/api/extensions', { signal: controller.signal, cache: 'no-store' })
+      .then(async (response) => (response.ok ? pluginOffer(await response.json()) : FAILED_OFFER))
+      .catch(() => FAILED_OFFER)
+      .then((value) => { if (!controller.signal.aborted) setOffer(value); });
+    return () => controller.abort();
+  }, [offerReading]);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const controller = new AbortController();
@@ -150,7 +183,11 @@ export function useDecisionController(
               const prior = normalizeDataPrior(draft.data_prior) as DataPrior | undefined;
               if (prior) { setDataPrior(prior); setDataPriorSource(typeof draft.data_prior_source === 'string' ? draft.data_prior_source.slice(0, 200) : ''); }
             } catch { /* An invalid stored prior is dropped; the draft still restores. */ }
-            setDraftNotice('已恢复坐标草稿；尚未重新评价。');
+            // The plugins chosen come back as chosen (shown unavailable when no longer offered); a choice that cannot
+            // be read is said, never left to look like the built-in model (plan 0006, slice 9).
+            const chosen = draft.plugins === undefined ? NO_PLUGINS : readPluginChoice(draft.plugins);
+            if (chosen) setPlugins(chosen);
+            setDraftNotice(chosen ? '已恢复坐标草稿；尚未重新评价。' : '已恢复坐标草稿，但其中的插件选择无法读取；请重新选择插件噪声模型和插件指标。');
           }
         } catch {
           setImportError('坐标草稿无法恢复，请重新导入文件。');
@@ -242,7 +279,7 @@ export function useDecisionController(
         if (saved?.saved) {
           const { action, radius_mm, seed, noise_model_id, conductivity_scenario, robustness: robust, data_prior, spacing, result } = saved.saved, design = namedDesign(saved.saved.design);
           setImported(design); setTestTarget('import'); setAction(action); setRadius(radius_mm); setSeed(seed); setNoiseModelId(noise_model_id); setScenarioId(conductivity_scenario); setRobustness(robust);
-          setDataPrior(data_prior ?? null); setDataPriorSource(''); setSpacingFields(fieldsForSpacing(spacing));
+          setDataPrior(data_prior ?? null); setDataPriorSource(''); setSpacingFields(fieldsForSpacing(spacing)); setPlugins(NO_PLUGINS);
           setJobIdentity(evaluationIdentity({ action, design, radius_mm, seed, noise: noise_model_id, scenario: conductivity_scenario, robustness: robust, prior: data_prior ?? null, spacing }));
           setJob({ id: 'saved-' + saved.record.id, key: saved.record.id, status: 'completed', message: '已载入保存的坐标评价。', progress: 1, result, cached: true,
             ...(saved.record.electrode_annotation ? { annotation_id: saved.record.electrode_annotation.id, electrode_annotation: saved.record.electrode_annotation } : {}) });
@@ -283,7 +320,12 @@ export function useDecisionController(
   // Session robustness and position offsets take every design: a 64-point one is evaluated under standard/1, one of 8
   // to 63 points under standard/2 (plan 0005 slice 6, decision K5), which `designSubmission` picks by the point count.
   const robust = robustness;
-  const requestIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness: robust, prior: dataPrior, spacing });
+  // The plugins chosen (plan 0006, slice 9) and what keeps them from an evaluation of this design: a request built
+  // under `pluginContext`, or why there is none (shown beside the run button).
+  const pluginContext = (run: string): PluginContext => ({ action: run, electrodes: design ? design.xyz_mm.length : null, scenario: !!scenarioId, robustness: robust, dataPrior: !!dataPrior });
+  const pluginSubmission = pluginRequest(plugins, offer, pluginContext('evaluate'));
+  const pluginKey = pluginIdentity(plugins, offer);
+  const requestIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseKey(noiseModelId, plugins), scenario: scenarioId, robustness: robust, prior: dataPrior, spacing, plugins: pluginKey });
   const result =
     jobIdentity === requestIdentity && job?.status === 'completed'
       ? job.result
@@ -314,14 +356,16 @@ export function useDecisionController(
         'eeg-coordinate-tab-draft',
         JSON.stringify({ design: imported, seed, radius_mm: radius, action, noise_model_id: noiseModelId, conductivity_scenario: scenarioId, robustness,
           ...(dataPrior ? { data_prior: dataPrior, data_prior_source: dataPriorSource } : {}),
-          ...(spacingFields.diameter || spacingFields.gap ? { spacing_fields: spacingFields } : {}) }),
+          ...(spacingFields.diameter || spacingFields.gap ? { spacing_fields: spacingFields } : {}),
+          // The plugins chosen, as the form holds them (plan 0006, slice 9).
+          ...(choosesPlugins(plugins) ? { plugins } : {}) }),
       );
     } catch {
       void Promise.resolve().then(() =>
         setDraftNotice('当前标签页无法暂存坐标；离开前请保留原始文件。'),
       );
     }
-  }, [mode, imported, seed, radius, action, noiseModelId, scenarioId, robustness, dataPrior, dataPriorSource, spacingFields]);
+  }, [mode, imported, seed, radius, action, noiseModelId, scenarioId, robustness, dataPrior, dataPriorSource, spacingFields, plugins]);
   useEffect(() => {
     if (ready) window.history.replaceState(null, '', here);
   }, [ready, here]);
@@ -345,12 +389,15 @@ export function useDecisionController(
           try { restored = validateDesign({ ...restored, electrode_names: active.electrode_annotation?.electrode_names }); } catch { /* default names below */ }
           restored = namedDesign(restored);
         }
-        // A plugin's job (plan 0006, slice 6) is not restored: the page offers no plugin, and never shows one as `iid`.
-        if (selectsPlugin(request)) { setDraftNotice(PLUGIN_RESTORE_UNAVAILABLE); return; }
-        const preset = NOISE_MODEL_PRESETS.find((item) => JSON.stringify(item.value ?? null) === JSON.stringify(request.noise_model ?? null));
+        // A plugin's job comes back with the plugins it selected (plan 0006, slice 9), shown unavailable when they are
+        // no longer offered, never as `iid` (design 0006, H2); one whose plugins cannot be read is not taken over.
+        const chosen = selectsPlugin(request) ? pluginChoiceOfRequest(request) : NO_PLUGINS;
+        if (!chosen) { setDraftNotice(PLUGIN_RESTORE_UNAVAILABLE); return; }
+        const preset = chosen.noise ? undefined : NOISE_MODEL_PRESETS.find((item) => JSON.stringify(item.value ?? null) === JSON.stringify(request.noise_model ?? null));
         // A model this page does not offer cannot be shown with its conditions.
-        if (!preset) return;
-        const noise = preset.id;
+        if (!chosen.noise && !preset) return;
+        // A noise plugin replaces the preset, which stays independent noise underneath.
+        const noise = preset?.id ?? 'iid';
         const scenario = request.action === 'evaluate' ? (request.conductivity_scenario ?? '') : '';
         // A job whose scenario this page does not offer cannot be shown with its conditions.
         if (scenario !== '' && !isConductivityScenario(scenario)) return;
@@ -361,8 +408,10 @@ export function useDecisionController(
         if (typeof request.seed === 'number') setSeed(request.seed);
         const robust = request.action === 'evaluate' && request.robustness === robustnessProtocol(restored.xyz_mm.length);
         setAction(request.action); setNoiseModelId(noise); setScenarioId(scenario); setRobustness(robust); setDataPrior(prior ?? null); setDataPriorSource('');
-        setSpacingFields(fieldsForSpacing(jobSpacing));
-        setJobIdentity(evaluationIdentity({ action: request.action, design: restored, radius_mm: request.radius_mm, seed: request.seed, noise, scenario, robustness: robust, prior: prior ?? null, spacing: jobSpacing }));
+        setSpacingFields(fieldsForSpacing(jobSpacing)); setPlugins(chosen);
+        // The request's options are canonical, so its identity is the form's whether or not the plugins are offered yet.
+        setJobIdentity(evaluationIdentity({ action: request.action, design: restored, radius_mm: request.radius_mm, seed: request.seed, noise: noiseKey(noise, chosen),
+          scenario, robustness: robust, prior: prior ?? null, spacing: jobSpacing, plugins: pluginIdentity(chosen, LOADING_OFFER) }));
         setJob(active); setPollRevision((value) => value + 1);
         setDraftNotice('已恢复离开前提交的坐标评价，正在继续查询进度。');
       })
@@ -390,7 +439,10 @@ export function useDecisionController(
   const computing = busy || (isTaskRunning(job) && connection !== 'blocked');
   async function runEvaluation(action: 'evaluate' | 'perturb') {
     if (!design || computing || spacing === null || spacingProblem) return;
-    const submittedIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseModelId, scenario: scenarioId, robustness: robust, prior: dataPrior, spacing });
+    // The plugins chosen go only with an evaluation they may be used for; the reason is shown at the run button.
+    const chosen = pluginRequest(plugins, offer, pluginContext(action));
+    if (!chosen.ok) return;
+    const submittedIdentity = evaluationIdentity({ action, design, radius_mm: radius, seed, noise: noiseKey(noiseModelId, plugins), scenario: scenarioId, robustness: robust, prior: dataPrior, spacing, plugins: pluginKey });
     setAction(action);
     setBusy(true);
     setComputeError('');
@@ -398,7 +450,8 @@ export function useDecisionController(
       const controller = new AbortController();
       requestController.current = controller;
       const data = await submitTask<{ job: DesignJob }>('design-evaluation',
-        designSubmission(design, action, radius, seed, noiseModel, scenarioId || undefined, robust, dataPrior ?? undefined, spacing), { signal: controller.signal, errorMessage: '计算未启动' });
+        designSubmission(design, action, radius, seed, chosen.members.noise_model ? undefined : noiseModel, scenarioId || undefined, robust, dataPrior ?? undefined, spacing,
+          chosen.members), { signal: controller.signal, errorMessage: '计算未启动' });
       if (!alive.current) return;
       setConnection('connected');
       setPollRevision(value => value + 1);
@@ -471,6 +524,11 @@ export function useDecisionController(
     dataPrior,
     dataPriorSource,
     setDataPrior: (value: DataPrior | null, source = '') => { setDataPrior(value); setDataPriorSource(value ? source : ''); },
+    offer,
+    reloadOffer: () => { setOffer(LOADING_OFFER); setOfferReading((value) => value + 1); },
+    plugins,
+    setPlugins,
+    pluginSubmission,
     spacingFields,
     setSpacingFields,
     spacingChoice,

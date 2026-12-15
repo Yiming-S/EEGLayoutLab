@@ -1,6 +1,7 @@
 import mapping from '../public/data/ernie-mni-mapping.json' with { type: 'json' };
 import type { Point } from './ernie-mni.ts';
 import { ERNIE_HEAD_MEASUREMENTS } from './head-measurements.ts';
+import { plainText } from './i18n/core.ts';
 
 export type CephalicClass = 'dolichocephalic' | 'mesocephalic' | 'brachycephalic';
 
@@ -411,7 +412,8 @@ export function exportPersonalizedMontageJson(
   return JSON.stringify(
     {
       schema: 'eeg-personalized-montage/1',
-      name: `${baseName} (${result.profile.label})`,
+      // A record's title without the page's isolates around a plugin's text (`plainText`).
+      name: `${plainText(baseName)} (${result.profile.label})`,
       coordinate_system: 'subject_anatomical_mm',
       unit: 'mm',
       subject_profile: {
