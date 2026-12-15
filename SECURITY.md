@@ -2,7 +2,7 @@
 
 ## Local-First Security Model
 
-EEG Layout Lab binds its local HTTP service to `127.0.0.1`. It chooses a free port by default and accepts an explicit `--port`. Every service start creates fresh launch, session and CSRF tokens. The service refuses cross-origin writes and non-loopback peers. Model package installation and delivery import check SHA-256 digests.
+EEG Layout Lab binds its local HTTP service to `127.0.0.1`. It chooses a free port by default and accepts an explicit `--port`. Every service start creates fresh launch, session and CSRF tokens. The service refuses cross-origin writes and non-loopback peers. Model package installation and delivery import check SHA-256 digests. [Plugins](docs/plugins.md#safety) are code you install and enable yourself: they run with your rights in worker processes, which isolate failures but are no sandbox, and the service installs, downloads and accepts no code.
 
 Full details of the local access boundary, workspace file permissions (`0700` / `0600`), and dependency pinning are documented in [docs/security.md](docs/security.md).
 
@@ -10,8 +10,8 @@ Full details of the local access boundary, workspace file permissions (`0700` / 
 
 | Version | Supported |
 | --- | --- |
-| `0.4.x` | Yes |
-| `< 0.4.0` | No (upgrade to `0.4.x`; legacy hosted Node deployments stay pinned at `node-host-freeze`, whose Node host left the repository in 0.4.0) |
+| `0.5.x` | Yes |
+| `< 0.5.0` | No (upgrade to `0.5.x`; legacy hosted Node deployments stay pinned at `node-host-freeze`, whose Node host left the repository in 0.4.0) |
 
 ## Reporting a Vulnerability
 

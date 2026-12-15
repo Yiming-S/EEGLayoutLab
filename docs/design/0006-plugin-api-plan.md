@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 12 done (slice 12's run on GitHub waits for the maintainer's push and G11), slice 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 13 done; the maintainer's steps left: Safari (G4), Linux (G6), the run on GitHub (G11), the push, the tags and the release
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -1105,6 +1105,83 @@ Slices 5, 7, 8 and 10 build and test this.
   - G6 and G11.
   - `mkdocs build --strict`.
 - The tag, the release and the push are the maintainer's.
+- **Result: done on 2026-12-15,** but for the maintainer's steps under Left open.
+  - **Built.** No file of `src/` changed, so no identity changed after slice 12 (measured below).
+    - **Documentation.**
+      - `docs/plugins.md`, new, with its nav line in `mkdocs.yml`. It covers:
+        - the three groups, what each changes and where noise and metric plugins may be used;
+        - writing a plugin: the public module, a class, entry points, options, life in a job, the host's checks and the contract;
+        - installing and enabling: `plugins`, `enable`, `disable`, `check`, interpreters, `--data-dir`, `serve --no-plugins`, `doctor` and the Python API in a checkout;
+        - using a plugin in the web app, the command line, the API and HTTP;
+        - records, identity and caching;
+        - limits and refusals, including every selection and run reason of the code;
+        - the conformance kit, the examples, safety and versions.
+      - It states that plugins need macOS or Linux: native Windows is not supported (POSIX file locks, process groups and inherited descriptors), and WSL2 is untested.
+      - `docs/python-api.md`: `extension_metrics`, the plugin form of `noise_model`, `SelectionError` and `PluginRunError`, `/3`, and `API_VERSION`.
+      - `docs/command-line.md`: `serve --no-plugins`, `plugins`, `design --reader`, `export --writer`, and `evaluate --noise-plugin` and `--metric`.
+      - `docs/coordinate-file-interface.md`: a section "Format plugins", and `electrode-coordinate-source/4`.
+      - `docs/architecture.md`: `plugins/` and `adapters/extensions/`, the workers plugins run in, `plugins` as the lowest layer, `design-evaluation-cache/3`, and `extensions/` in the data directory.
+      - Both user manuals, the same content in each language: plugin readers and writers in section 6, the section 11 table, and a subsection "Plugins".
+      - `contracts/api-formats.md`: the `/api/design-evaluation` row's optional members, the plugin noise model with where it is refused, and the job route `POST /api/design-evaluation/jobs`. The coordinate page's restoration of plugin drafts and running jobs, and that it restores no stored plugin record into the form.
+    - **`CHANGELOG.md` `## 0.5.0 — 2026-12`.** The opening paragraph; `Added` (the three groups, enabling and checking, use on each surface, the kit, the MIT examples, the CI tiers, not yet run on GitHub); `Changed` (`/3` records, `/2` unchanged, 0.4 refusing `/3`; `electrode-coordinate-source/4`; refusal by the search and the studies; `packaging` and `py.typed`); `Scientific and identity changes` (the measured key change by kind, and a plugin's identity). Not verified, as stated there: Linux (G6) and the GitHub run (G11).
+    - **The version, 0.5.0**, in:
+      - the seven fields of `prepare_release.py` (`pyproject.toml`, `webapp/package.json`, both in `package-lock.json`, the recipe, `CITATION.cff` with `date-released` 2026-12-15, and `.zenodo.json`);
+      - `run_test.py`'s default and `release.yml`'s examples (`v0.5.0`, mike `0.5`);
+      - `SECURITY.md`: 0.5.x supported, and a sentence that plugins run with the user's rights in workers that isolate failures but are no sandbox;
+      - the README: the version, a sentence and a row for the plugins;
+      - `docs/release-checklist.md`, rewritten for `v0.5.0`: `v0.4.0` on `907fb55` first (G1), the data packages of 0.4.0 unchanged, a section on G4, G6 and G11, and the maintainer's steps.
+      - 0006's status: "implemented in 0.5.0".
+    - **`tests/regression/whole_outputs.py --rule transition`** (`compare_transition`), the union of the slices' rules:
+      - `TRANSITION_MODULES` are slice 6's and slice 7's modules: the forward provider, the evaluation's worker and workflow, and the radius request rules. Slice 4's and slice 8's edited modules are among them or among the added ones.
+      - `TRANSITION_ADDED` is slice 7's eight, which include slice 5's probe module.
+      - Each held module must move, and each added one must be added with its file's digest, in exactly the identities whose closures hold it. Every other member must be equal.
+      - Slices 9 to 12 edit no closure module.
+  - **Settled.**
+    - **What the comparisons stand for:**
+      - `s4b` (formed) and `s4a` (captured) were made on `f4d6af0`, slice 4's base. Its `closures.json` and the files the closures hold equal `cc8e0ba`'s, whose `src` equals `907fb55`'s (0.4.0). So they stand for slice 0, as the note of slice 3 says.
+      - Formed identities are the keys a request of each kind gets now. Passing the rule on them shows that the request keys of 0.4.0 and 0.5.0 differ by exactly the planned modules.
+      - Captured identities are those stored in the records the suite writes. Passing the rule on them shows the same for what is saved.
+      - `--rule formats` against `s10` (every member equal) shows that slices 11 to 13 changed no identity.
+    - **The version enters no identity.** A delivery hashes `pyproject.toml` (`server/delivery.py`, `HOST_FILES`), so a delivery made by 0.5.0 names other source digests and its version. That is not a key.
+    - `CITATION.cff`'s `date-released` is this slice's date. The checklist asks for it to be checked on the release day.
+    - `data/packages.json` keeps `code_version` 0.4.0: the packages are 0.4.0's, and their `accepts_code` (`>=0.2.0,<2.0.0`) covers 0.5.0.
+  - **Tests.** No new test file. `whole_outputs.py --rule transition` was exercised by the six comparisons below.
+  - **Checked** locally, macOS arm64:
+    - **Rule 1 on the final tree, capture `s13`, in three forms.**
+      - Each form: 118 of 118 cases, 4 of 4 examples and the prior fit bit for bit, `FAIL=0`.
+      - Texts with and without identities equal across forms, and formed identities equal across forms.
+    - **`--rule transition`, exit 0 in each form, the same report in all three:**
+      - Formed, `id-*-s4b` against `id-*-s13`: 17 of 17 followed. Moved: design 8, editor 1, head 2, joint 1, radius 2 and v2 2. Equal throughout: v1 1.
+      - Captured, `cap-*-s4a` against `cap-*-s13`: 69 of 69 followed. Moved: design 49, head 1, joint 1 and radius 18.
+      - The closures that hold each module are as slices 6 and 7 list them. `coordinate_format` holds the added ones too, and is no calculation's worker.
+    - **`--rule formats` against `s10`, exit 0 in each form:** formed 17 of 17 and captured 69 of 69 equal throughout. No module moved.
+    - **Texts without identities** equal `s4a`'s, `s4b`'s and `s10`'s by `cmp`, in all three forms.
+    - **Measured key change** (in the CHANGELOG): `D`, `E`, `Rad` with the head and joint searches, `V2`, `St` built on `D`, and the native forward cache; `V1` unchanged. Personal and native change by the manifest, but the suite holds no identity of theirs, so they were not measured.
+    - **The examples in three forms.** Wheels were built `--offline` from copies, and installed only in scratch interpreters. Each form compared against each example's `tests/expected-real-data.json`:
+      - **Root:** an APFS clone of the QA root, the examples in its cloned SimNIBS interpreter, `run`. PASS, and the 7 cases equal the records bit for bit.
+      - **Store:** a clone of the bare root, its `.runtime` link pointed at that cloned runtime, and a data directory of `base` and `scalp-node-table` cloned from the store. `run` PASS in 40 s, and the cases equal the root's.
+      - **Installed:** a virtual environment over a second clone of the runtime, with `eeglayoutlab` 0.5.0 installed from a wheel of a copy (`--no-deps`), the service extra added offline, and the same data directory. `installed` PASS in 66 s (`plugins enable` and `plugins check` for each). Its 6 cases (without the cap file, since there is no checkout) equal the root's and the records bit for bit.
+    - `mkdocs build --strict` (broken anchors fail the build): exit 0, in a scratch environment on Python 3.11 from `docs/requirements.txt`, offline.
+    - `prepare_release.py --check`: `[READY]`, the 7 version fields at 0.5.0.
+    - **Tests:**
+      - `test_third_party_licenses_and_recipe.py` 8, `test_node_test_map.py` 26, `test_delivery.py` 24 and `test_data_packages.py` 30;
+      - `test_k_coordinates.py`'s test of `docs/command-line.md`, 1.
+    - **Rule 7** (`webapp/package.json` and `package-lock.json`): `typecheck`, `lint`, `test:fast` (727, 1 skipped), `test:i18n` (46) and `build`, each exit 0.
+  - **Departures.**
+    - The plan's "Checked" names G6 and G11. They are the maintainer's and were not done here: the CHANGELOG and the checklist state both as not verified.
+    - The examples' store form needed the scratch bare root's `.runtime` link pointed at the cloned runtime. The capture's bare root links to the QA root's runtime, in which no example is installed, and the evaluation interpreter is the root's managed one.
+  - **Left open:**
+    - The maintainer's: the browser check in Safari (G4), Linux (G6) and the run of every tier on GitHub (G11).
+    - The maintainer's: the push, the tags (`v0.4.0` on `907fb55`, then `v0.5.0`) and the release.
+    - `CITATION.cff`'s date on the release day.
+  - **Review.** One independent agent: no high or medium finding; 2 low and 4 wording, all in the text, each checked against the code. It also ran `--rule transition` in the three forms and six synthetic negatives (an unnamed module, data, a new module, a named module that did not move, `eeglayoutlab.plugins` added to v1, `plugins` removed from the design evaluation), each refused, and `mkdocs build --strict` again. Then:
+    - L1: `docs/plugins.md` said another environment shows an enabled distribution `disabled` (`changed`); an environment where it was never enabled shows `not_enabled`.
+    - L2: `docs/coordinate-file-interface.md` said a plugin's points are checked for spacing on import; the minimum spacing is the evaluation's (`min_spacing_mm`).
+    - W1: the CHANGELOG's attribution of v2's change names its own closure too, not only the forward it embeds.
+    - W2: `contracts/api-formats.md` reads as if metric plugins needed a plugin noise model; either goes without the other.
+    - W3: `GROUP` of `plugins check` is `noise_models`, `metrics` or `coordinate_formats` (`docs/plugins.md`, `docs/command-line.md`).
+    - W4: `docs/plugins.md`'s failures while a plugin runs say what a format gives (HTTP 400, exit 1, the API's own exceptions).
+    - Beyond slice 13's files: `docs/data-packages.md`'s data tier selection (slice 12's change) and `CONTRIBUTING.md`'s push-gate paragraph (the bundle step, about 8 minutes) were brought up to date.
 
 ## Where 0006's details and tests land
 

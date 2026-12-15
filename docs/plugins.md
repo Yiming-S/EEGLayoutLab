@@ -1,0 +1,211 @@
+# Plugins
+
+A plugin adds a noise model, a layout metric or a coordinate format to EEGLayoutLab without changing its code. It is a Python distribution of its own, installed into the interpreter that computes and enabled there by you. The plugin interface first shipped in 0.5.0 and is provisional: its version, `eeglayoutlab.plugins.API_VERSION`, is `0.1.0` (see [Versions](#versions)). The design and its reasons are in [design 0006](design/0006-plugin-api.md).
+
+Plugins need macOS or Linux. Their discovery, enablement, workers and conformance kit use POSIX file locks, process groups and inherited descriptors, so native Windows is not supported (WSL2 follows the Linux steps, untested).
+
+## The three groups
+
+A distribution declares its plugins as entry points in one of three groups. The entry point's name is the plugin's name: lower-case words of `[a-z][a-z0-9_]*` joined by dots, at least two, at most 64 characters, such as `example.distance_noise`. Each entry point names a class.
+
+| Group | Adds | Methods | Where it is used |
+| --- | --- | --- | --- |
+| `eeglayoutlab.noise_models` | A physical covariance of electrode noise, under which a layout is localized | `covariance(scene)`, `describe()` | A coordinate evaluation on Ernie (`action: "evaluate"`) |
+| `eeglayoutlab.metrics` | Scalar outputs of its own, computed from an evaluated layout | `compute(layout)`, `describe()` | A coordinate evaluation on Ernie (`action: "evaluate"`) |
+| `eeglayoutlab.coordinate_formats` | A reader of text files into head points, a writer of a design into text files, or both | `read(files)`, `write(design)` | `eeglayoutlab design --reader`, `eeglayoutlab export --writer`, the Python API, the coordinate import page |
+
+**What a plugin changes.**
+
+- A noise plugin is an input, as choosing `brain_background` is. It changes the localization scores alone (`localization_relative`, `median_mm`, `p90_mm` and their reference values). The field and sensitivity scores (`field_relative`, `field_absolute`, `reference_field_absolute`, `sensitivity_tail`) are those of the same request under independent noise.
+- A metric adds its declared outputs to the result and changes nothing else. Its outputs are not Pareto objectives.
+- No plugin replaces a scoring algorithm, a search objective or the search's pruning.
+- A format is used only when you choose it; its suffixes only suggest it for a file. Its points go through the same unit conversion, registration onto Ernie, projection and checks as the built-in imports.
+
+**Where noise and metric plugins may be used.** A layout of 8 to 64 electrodes on Ernie, with `action: "evaluate"` and none of `conductivity_scenario`, `head_id`, `robustness` or `data_prior`. The radius search, `perturb`, robustness studies, the electrode editor and signal simulation take no plugin. A plugin may narrow this further in its `capabilities` (for example, 32 to 64 electrodes), never widen it. One evaluation may select one noise plugin and up to 8 metric plugins, from one distribution or several.
+
+## Writing a plugin
+
+The public interface is the module `eeglayoutlab.plugins`, under its `__all__`; no other module of `eeglayoutlab` is public to a plugin.
+
+- `API_VERSION`;
+- the protocols `NoiseModel`, `LayoutMetric`, and `CoordinateFormat` (a reader is a `CoordinateReader`, a writer a `CoordinateWriter`);
+- the values a plugin receives or returns: `NoiseScene`, `EvaluatedLayout`, `HeadPoints` and `TextFile`;
+- the errors `PluginError` and `PluginOptionError` (a `ValueError`).
+
+The module imports only the standard library and NumPy and sets nothing when it is imported. Its docstrings, and those of each protocol and value, are the reference for what each member holds.
+
+**The class.** A plugin class matches its group's protocol by structure; it need not subclass it. Its declaration is plain class attributes:
+
+- `api`: the range of interface versions it accepts, such as `'>=0.1.0,<0.2.0'`;
+- `label` and `description`: `{'en': ..., 'zh-CN': ...}`, English required (at most 80 and 500 UTF-16 units);
+- `option_schema`: its options (below);
+- `capabilities`: `{}`, or a narrowing of `actions` (`["evaluate"]`), `heads` (`["ernie"]`) and `electrodes` (`{"minimum", "maximum"}` within 8–64);
+- a noise model's `calibration`, a metric's `outputs`, a format's `suffixes`.
+
+The host reads the distribution, its version and the entry point's target from the installed metadata; a plugin cannot state them. A module that reads files of its own lists them in `RESOURCES` and reads them through `importlib.resources`.
+
+```python
+import numpy as np
+from eeglayoutlab.plugins import NoiseScene
+
+class DistanceNoise:
+    api = '>=0.1.0,<0.2.0'
+    label = {'en': 'Distance-dependent noise', 'zh-CN': '随距离衰减的噪声'}
+    description = {'en': 'Electrodes d mm apart share a fraction rho exp(-d / L) of the variance.'}
+    option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {
+        'rho': {'type': 'number', 'minimum': 0, 'maximum': 0.95, 'x-decimals': 2, 'default': 0.5,
+                'x-label': {'en': 'Shared fraction', 'zh-CN': '共享比例'}}}}
+    capabilities = {}
+    calibration = 'marginal'
+
+    def __init__(self, options):
+        self.rho = options['rho']
+
+    def covariance(self, scene: NoiseScene) -> np.ndarray:
+        ...  # K x K, in V^2, with every diagonal element exactly scene.variance_v2 ('marginal')
+
+    def describe(self):
+        return {'model': 'exponential distance decay', 'rho': self.rho}
+```
+
+The complete example is [`examples/plugins/distance-noise`](../examples/plugins/distance-noise/), with its `pyproject.toml`, whose entry point is:
+
+```toml
+[project.entry-points."eeglayoutlab.noise_models"]
+"example.distance_noise" = "eeglayoutlab_example_distance_noise:DistanceNoise"
+```
+
+A plugin does not name `eeglayoutlab` as a pip dependency: it is installed into an interpreter that already runs EEGLayoutLab, and a checkout's managed runtime has no `eeglayoutlab` distribution, so pip would install a second copy.
+
+**Options.** `option_schema` is a subset of JSON Schema: an object with `additionalProperties: false` and at most 16 scalar properties. Each property has a `type`, a `default` and an `x-label` (`{'en', 'zh-CN'}`), and may have an `x-description`.
+
+| Type | Keywords | A value |
+| --- | --- | --- |
+| `number` | `minimum`, `maximum`, `enum`, `x-decimals` (0–12), `x-unit` | A finite number with at most `x-decimals` decimals |
+| `integer` | `minimum`, `maximum`, `enum`, `x-unit` | A safe integer, \|n\| ≤ 2^53 − 1 (`3.0` is 3) |
+| `string` | `enum` (1–32 values), `x-enum-labels` | One of the listed values; no free text |
+| `boolean` | | `true` or `false` |
+
+A declaration whose defaults or enum values break their own property is refused. Options are made canonical before anything runs: every declared option, defaults filled in, sorted by name, numbers as `JSON.stringify` writes them (`-0` is `0`). The plugin is constructed with these canonical values (`int` for an integer, `float` for a number), never with the values as submitted, so two submissions with one canonical form compute the same thing. The command line, the service, the web app and the Python API share this canonical form.
+
+**Life in a job.** The host constructs the class once per job, as `Plugin(options)`, with a read-only mapping. A noise model's `covariance` is called for the standard64 reference (`scene.is_reference`), then for the candidate (one call serves both when the candidate is the reference). A metric's `compute` is called once, after the nominal scores, with `layout.seed` for any random draw it makes. An instance keeps nothing from one call to the next: every result depends only on the options and that call's inputs. `PluginOptionError` refuses the options; any other exception fails the job.
+
+**What the host checks.**
+
+- A covariance must be K × K, finite, symmetric (within 1e-9 σ²) and positive definite once the common reference is removed. Its declared `calibration` is checked: `marginal` keeps every electrode's variance at σ² on every call; `contrast_power` keeps the trace after the reference is removed at (K − 1)σ² at the reference; `changes_power` keeps neither, and the record says so.
+- A metric gives exactly its declared outputs (1–16, each with a label, a unit and a direction `max`, `min` or `none`), each a finite number or `None`.
+- `describe()` gives a small JSON mapping (at most 4 levels, 64 values, strings of at most 256 UTF-16 units) that names no path.
+- A reader gives `HeadPoints` of 1 to 4096 named points in `mm`, `cm` or `m`, in Ernie's native frame or in a head frame with `NAS`, `LPA` and `RPA`; the design must then have 8 to 64 electrodes. A writer gives 1 to 16 `TextFile`s of at most 64 KiB of UTF-8, each a plain file name (no directory, no `..`, no leading dot, no control or direction character, at most 255 UTF-8 bytes), names distinct as a case-insensitive file system compares them.
+- Values the plugin receives are read-only copies, never the host's arrays.
+
+**The contract.** A plugin imports only the standard library, `eeglayoutlab.plugins`, its own distribution and other installed distributions; its own modules are pure Python; it reads files only through its declared resources, and uses no environment variable, network, process, clock or global random state. The resolver reports a plugin that does not keep it, the worker checks the origin of every module imported while the plugin runs, and the kit audits its calls. These checks are diagnostics for plugins that cooperate, not enforcement (see [Safety](#safety)).
+
+## Installing and enabling
+
+A plugin runs in the interpreter that computes, never in the web service's own process. Install it with that interpreter's pip, then enable it:
+
+```bash
+eeglayoutlab plugins                       # each interpreter that computes, and the plugins it has
+PYTHON=...                                 # the interpreter it names
+"$PYTHON" -m pip install my-eeg-plugin
+eeglayoutlab plugins enable my-eeg-plugin
+eeglayoutlab plugins check my-eeg-plugin
+```
+
+- **The interpreters.** The service and the command line evaluate with the evaluation interpreter and search with the search interpreter ([command line](command-line.md)): in a checkout, the managed runtime (`.runtime/simnibs-4.6.0/bin/python`) for both; in an installed Conda environment, its own `bin/python`. When the two are one executable they are one environment. `--python PATH` names one interpreter instead. Noise and metric plugins are offered from the evaluation interpreter, and coordinate formats run there too.
+- **`eeglayoutlab plugins [--refresh]`** lists every entry point of the three groups in each environment with its status, `ready`, `disabled` or `refused`, and a reason code. The answers are kept in a catalog in the data directory and read again where the environment changed; `--refresh` reads everything again.
+- **`eeglayoutlab plugins enable DISTRIBUTION`** enables the distribution in each environment that has it, bound to its version, its installed location and the directory it was installed from. Enabling is your consent to run its code: an entry point of a distribution that is not enabled is listed from metadata and never imported. An upgrade or a reinstall elsewhere shows it `disabled` (`changed`) until you enable it again, and an environment where it was never enabled shows it `disabled` (`not_enabled`); an editable install stays enabled while its code changes.
+- **`eeglayoutlab plugins disable DISTRIBUTION`** disables it in each environment.
+- **`eeglayoutlab plugins check DISTRIBUTION [GROUP NAME]`** runs the conformance kit (below) in the plugin's environment. `GROUP` is `noise_models`, `metrics` or `coordinate_formats`, without the entry-point group's `eeglayoutlab.`.
+- **`--data-dir D`** names the data directory (`EEGLAYOUTLAB_DATA_DIR`, else the platform's), where the enablement (`extensions/enabled.json`, per environment) and the catalog (`extensions/catalog.json`) are. Both are configuration, in no key.
+- **`eeglayoutlab serve --no-plugins`** lists and offers no plugin, whatever is enabled.
+- **`eeglayoutlab doctor`** reports the plugins of each interpreter, the plugins the interpreters disagree on, and Python startup files that run code in every interpreter of an environment.
+
+Exit status of `plugins`: 0; 1 when an environment cannot be probed, the enablement cannot be written, or a check fails; 2 for a usage error or a request that cannot be done, with its reason (`not_installed`, `no_entry_points`, `not_an_entry`, `metadata`, `not_enabled`, `changed`, `enablement_unreadable`).
+
+**Statuses.** `disabled`: `not_enabled`, or `changed` since it was enabled. `refused`: `duplicate` (two entries of one group and name, both refused, enabled or not), `name`, `metadata`, `resolution` (the resolver refuses its imports), `load` (its import raised), `origin` (it loaded code it may not), `changed_during_probe`, `declaration` (with the code and where), `timeout` (30 s to load), `probe_failed`.
+
+**The Python API** loads an enabled plugin in your own process, with the worker's checks, as long as the interpreter you run it in has the plugin installed and enabled for that interpreter's environment. In a checkout, `.venv` sees the managed runtime's packages but is an environment of its own: enable the plugin for it with `eeglayoutlab plugins enable --python .venv/bin/python DISTRIBUTION`.
+
+## Using a plugin
+
+**The web app.** On the coordinate page and `/decision`, the evaluation conditions offer the ready noise and metric plugins of the evaluation interpreter after the built-ins, with a form for their options (a number field with its range, step and unit, a select, a checkbox). A plugin's labels are shown in the page's language, else in English. The noise choice says "localization only". A plugin and a conductivity scenario, robustness or a data prior exclude each other. The import page offers reader plugins and the exports writer plugins, each by explicit choice.
+
+**The command line.**
+
+```bash
+eeglayoutlab evaluate --design my-layout.json --radius 6 --seed 42 \
+  --noise-plugin example.distance_noise --noise-options '{"rho": 0.3}' \
+  --metric example.nearest_spacing --metric-options example.nearest_spacing '{"scope": "region"}' \
+  --out-dir runs/
+eeglayoutlab design cap.bvef cap_fiducials.bvef --reader example.bvef --out cap.json
+eeglayoutlab export cap.json --writer example.bvef --writer-options '{"unit": "cm"}' --out-dir files/
+```
+
+`--metric` may be repeated, up to 8 metrics. `--reader` does not go with `--unit`, nor `--writer` with `--format` or `--labels`. A plugin that cannot be used is refused before anything runs (exit 2); one that fails once it runs exits 1.
+
+**The Python API.**
+
+```python
+from eeglayoutlab import api
+
+design = api.read_coordinates('examples/01-standard64/standard64-labels.tsv')
+result = api.evaluate_design(design,
+                             noise_model={'kind': 'plugin', 'id': 'example.distance_noise', 'options': {'rho': 0.3}},
+                             extension_metrics=[{'id': 'example.nearest_spacing'}])
+print(result['schema'], result['extension_metrics'])
+```
+
+See the [Python API](python-api.md) for `reader` and `writer` and for what each call raises.
+
+**HTTP.** A request selects a noise plugin as `noise_model: {"kind": "plugin", "id": NAME, "options": {...}}` and metrics as `extension_metrics: [{"id": NAME, "options": {...}}]`. `GET /api/extensions` lists the built-ins and the plugins of each interpreter, and `POST /api/coordinates/read` and `/export` run a format ([API formats](../contracts/api-formats.md)).
+
+## Records, identity and caching
+
+**Records.** An evaluation that selects a plugin is a format of its own: its result is `design-evaluation/3` and its identity `design-evaluation-cache/3`. An evaluation that selects none stays `design-evaluation/2`, unchanged. EEGLayoutLab 0.5 reads `/1` to `/3`; 0.4 refuses a `/3` record by its schema. A `/3` result records, in `provenance.extensions`, each plugin's identity entry, its checked declaration and its `describe()`, and puts a metric's values in `extension_metrics`. A bundle names the plugins to install under `reproduction.plugins`. With the plugin absent, disabled or at another version, such a record is still listed, labelled from its stored declaration, opened, compared as saved, exported and cited, but never recomputed and never a cache hit.
+
+**Identity.** For each selected plugin, the identity holds `{distribution, version, entry_point, code, distributions, declaration_sha256}`: the distribution's normalized name and version, the entry point's target, the SHA-256 of each of its own modules and declared resources, the versions and builds of the distributions its modules import (an editable or locally modified one by the digests of its files), and the SHA-256 of its declaration. The request holds its canonical options. So any of these changes the key: one byte of a plugin module or resource, its version, its entry point's target, a dependency's version or build, its declaration, an option value. Installing, removing, enabling, disabling or updating a plugin that a request does not select changes no key. The service reads a selected plugin's identity again from its files before each lookup and again before it publishes a result, so a plugin changed on disk is never served from an older record.
+
+**Formats are not in the evaluation key.** A design read by a plugin records the conversion in its `source_metadata` (`electrode-coordinate-source/4`: the plugin's identity entry, its canonical options and the SHA-256 of each input file), outside the request. Equal canonical requests share one result however their coordinates were read.
+
+**The Python API** forms no key and keeps no record: each result names the identity it loaded. A plugin changed on disk after its import fails later calls in that process (`PluginRunError`, reason `changed`); a new process loads the code as it is then.
+
+## Limits and refusals
+
+| What | Limit |
+| --- | --- |
+| A plugin's name | `[a-z][a-z0-9_]*` parts joined by dots, at least two, ≤ 64 characters |
+| Options | ≤ 16 properties; an enum 1–32 values; `x-decimals` 0–12; a unit ≤ 32 UTF-16 units |
+| Texts | A label ≤ 80, a description ≤ 500 UTF-16 units; English required, Chinese optional |
+| Declaration | ≤ 32,768 UTF-16 units in all |
+| Metrics | 1–16 outputs a metric; ≤ 8 metric plugins an evaluation |
+| A probe's load | 30 s an entry |
+| A format | 30 s in its worker; 1–16 input files of ≤ 64 KiB; 1–16 written files of ≤ 64 KiB; on HTTP, bodies of ≤ 1.5 MiB (read) and 1 MiB (export) |
+
+**Before anything runs** (HTTP 400 `invalid_request`, exit status 2, `ValueError` in the API; the message names the reason, the plugin and the interpreter's role, never a path): `plugins_off` (`serve --no-plugins`), `host_mismatch` (the service's `eeglayoutlab.plugins` is not the code tree's), `unavailable` (the interpreter cannot be probed), `missing`, `duplicate`, `disabled`, `refused`, `bounds` (an action, head, electrode count or condition outside where it may be used), `options`; for a format also `not_a_reader` and `not_a_writer`.
+
+**While it runs** (the job fails and writes no record; exit status 1; `PluginRunError` in the API): `not_enabled`, `changed`, `origin`, `load`, `invalid_options`, `plugin_failed`, `invalid_covariance`, `calibration`, `invalid_describe`, `invalid_outputs`; for a format also `invalid_points`, `invalid_files`, `timeout` and `worker_failed`. For a format nothing is stored either way: on HTTP its read or export answers 400, the command line exits 1; the Python API runs it in your process, so `timeout` and `worker_failed`, which come from its worker, arise only in the command line and the service, and the API raises what [the Python API](python-api.md) lists. A plugin's own message and traceback go only to the job's local diagnostics, since they may hold paths.
+
+## The conformance kit
+
+`eeglayoutlab.plugins.testing` holds plain functions that raise `AssertionError` naming the rule that failed, for a plugin's own tests:
+
+- for a plugin class: `check_api_range`, `check_declaration`, `check_noise_model`, `check_metric` and `check_format` (the declaration; the values on the standard64 layout and four random layouts of 8 to 64 electrodes, with the host's own checks; the same bytes when the calls are reversed or repeated; a format's file names, round trips and refusal of malformed input);
+- for an installed entry: `resolver_report`, `check_resolution`, `audit` (the calls under an audit hook), `check_fresh_processes` (the same bytes in fresh processes under three `PYTHONHASHSEED`s) and `check_distribution` (all of it, in a fresh process).
+
+`eeglayoutlab plugins check DISTRIBUTION` runs the whole kit on each enabled entry, prints one `kit <check>: ok` or `FAIL` line per check and `PASS` or `FAIL` for the entry, and exits 1 when one fails. The same kit runs as `python -m eeglayoutlab.plugins.testing DISTRIBUTION [GROUP NAME]`.
+
+## Examples
+
+[`examples/plugins/`](../examples/plugins/README.md) holds one example for each group, MIT-licensed so that you can copy one to start a plugin (the rest of the repository is GPL-3.0-only): `distance-noise` (`example.distance_noise`, a noise model calibrated `marginal`), `nearest-spacing` (`example.nearest_spacing`, a metric with two outputs) and `bvef-format` (`example.bvef`, a reader and writer of a BrainVision-style electrode file). Each has its tests, fixtures and expected results. None is installed with EEGLayoutLab.
+
+## Safety
+
+- A plugin is Python code that runs with your rights, in processes started from the interpreter that computes: the probes that list and load it, the workers that evaluate and convert, the kit, and, for the Python API, your own process. The service process never imports a plugin.
+- A process isolates a plugin's failures and hangs, but it is no sandbox. The resolver, the origin checks and the audit hook find common breaches of the contract in plugins that cooperate; they do not contain a plugin that does not. Install and enable only plugins you trust.
+- The service installs, downloads and accepts no code, import target or executable declaration. Its routes need the session cookie and the same-origin checks of every computing route; no route, record or key holds a path.
+- Enabling governs what is loaded through entry points. Python's own startup files (a path file's `import` lines) run in every interpreter of the environment and are outside the plugin system; `eeglayoutlab plugins` and `doctor` name them.
+
+## Versions
+
+`eeglayoutlab.plugins.API_VERSION` is a version line of its own, beside the package's version and the HTTP interface's. It is `0.1.0` while the interface is provisional: until EEGLayoutLab 1.0 a minor version of it may break plugins. At 1.0 it becomes `1.0.0`; from then on a minor version adds and a major version breaks. A plugin declares the versions it accepts as `api`: comma-separated `>=`, `>`, `<=`, `<` and `==` clauses on `MAJOR.MINOR.PATCH`, such as `>=0.1.0,<0.2.0` now and `>=1.0.0,<2.0.0` after 1.0. A plugin whose range excludes the running interface is refused (`declaration`, `api_incompatible`). Give a plugin a new version when an option's default or an output's meaning changes.

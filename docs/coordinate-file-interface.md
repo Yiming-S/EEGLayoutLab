@@ -8,6 +8,8 @@ EEGLayoutLab imports and exports 8–64 electrode layouts (64 in balanced region
 - a digitized head-frame BIDS pair (e.g., `CapTrak`) with `NAS`, `LPA`, and `RPA` landmarks, registered onto Ernie;
 - an MNE `.elc` or EEGLAB `.sfp` montage (read directly if carrying Ernie's template landmarks, else registered).
 
+A coordinate-format [plugin](plugins.md) adds a reader or a writer of its own, used only when chosen ([format plugins](#format-plugins)).
+
 Units are never guessed: Ernie-native and MNI BIDS require `mm`; digitized BIDS and `.elc` accept `mm`, `cm`, or `m`; `.sfp` uses the unit you pick; 10-05 name lists carry no coordinates. See the [BIDS EEG specification](https://bids-specification.readthedocs.io/en/stable/modality-specific-files/electroencephalography.html#electrodes-description-_electrodestsv) for standard column rules.
 
 ![Coordinate import, landmark ICP registration, scalp-node-table evaluation, export formats, and recorded EEG prior/subset pipelines](images/coordinate-and-eeg-pipeline.svg)
@@ -90,6 +92,15 @@ Export refuses electrode names containing spaces or reserved landmark names (`Nz
 
 **Layout figure.** Exports 2D azimuthal-equidistant SVG and 3× PNG figures centered on the `NAS–LPA–RPA` plane, colored and shaped by region, hiding overlapping labels by default.
 
+## Format plugins
+
+An enabled plugin of the `eeglayoutlab.coordinate_formats` group ([plugins](plugins.md)) reads or writes a format the built-ins do not, by explicit choice: `eeglayoutlab design FILE... --reader NAME` and `eeglayoutlab export DESIGN --writer NAME`, `read_coordinates(reader=)` and `export_coordinates(writer=)` in the [Python API](python-api.md), and the import page and its exports (through `POST /api/coordinates/read` and `/export`). A file's suffix only suggests a reader; the built-in formats are never replaced.
+
+- **Input.** 1–16 files of at most 64 KiB, each hashed (SHA-256) as it is, then decoded as strict UTF-8 with one leading BOM removed and line endings kept. The plugin runs in the evaluation interpreter, within 30 s.
+- **Points.** A reader gives named points in `mm`, `cm` or `m`, in Ernie's native frame or in a head frame with `NAS`, `LPA` and `RPA`. They are converted to millimetres, a head frame registered onto Ernie's scalp by its landmarks and projected, and checked as the built-in imports are (8–64 electrodes, the design's name rules, distinct points within the coordinate range, regions; the minimum spacing is the evaluation's `min_spacing_mm`, checked when the design is evaluated); points without regions need a region count (`--regions`, `region_count`), which assigns balanced regions as above.
+- **Output.** A writer gives 1–16 files of at most 64 KiB of UTF-8. Every name is checked before any file is written or offered: a plain file name of at most 255 UTF-8 bytes, with no directory, no `..`, no leading dot and no control or direction character, names distinct as a case-insensitive file system compares them.
+- **Provenance.** A design read by a plugin has an `electrode-coordinate-source/4` `source_metadata` (below), outside every computation key: equal canonical requests share one evaluation however their coordinates were read.
+
 ## Mapping data and checks
 
 `scripts/build_ernie_mni_mapping.py` builds `webapp/public/data/ernie-scalp-mni.bin` and `ernie-mni-mapping.json` (SHA-256 verified by the browser):
@@ -105,4 +116,4 @@ Browser and Python mappings agree within `1e-4 mm` (`tests/test_ernie_mni_mappin
 
 ## Source metadata
 
-Imports record bounded `source_metadata` on the electrode annotation (`electrode-coordinate-source/1` for Ernie native, `/2` for MNI/10-05 conversions, `/3` for head-frame registration, `.elc`/`.sfp`, and assigned regions). Metadata travels into project snapshots and deliveries without changing request keys. After evaluation, the coordinate review computes per-electrode projection distances against the 2 mm Ernie limit using full-precision coordinates.
+Imports record bounded `source_metadata` on the electrode annotation (`electrode-coordinate-source/1` for Ernie native, `/2` for MNI/10-05 conversions, `/3` for head-frame registration, `.elc`/`.sfp`, and assigned regions, `/4` for a format plugin's conversion: the plugin's identity entry, its canonical options and each input file's name and SHA-256; [API formats](../contracts/api-formats.md)). Metadata travels into project snapshots and deliveries without changing request keys. After evaluation, the coordinate review computes per-electrode projection distances against the 2 mm Ernie limit using full-precision coordinates.

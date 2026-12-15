@@ -2,7 +2,7 @@
 
 **Design, test, and compare 8–64 channel EEG electrode layouts on realistic 3D head models.**
 
-[Try Live Demo](https://eeglayout.org) · [Documentation](https://eeglayout.org/docs/) · [User Manual](docs/user-manual.md) · [简体中文指南](docs/getting-started.zh-CN.md) · [中文使用手册](docs/user-manual.zh-CN.md) · `v0.4.0` · `GPL-3.0-only`
+[Try Live Demo](https://eeglayout.org) · [Documentation](https://eeglayout.org/docs/) · [User Manual](docs/user-manual.md) · [简体中文指南](docs/getting-started.zh-CN.md) · [中文使用手册](docs/user-manual.zh-CN.md) · `v0.5.0` · `GPL-3.0-only`
 
 ![EEGLayoutLab workspace home screen](docs/images/workspace-first-launch.svg)
 
@@ -78,7 +78,7 @@ Every evaluation, search, and robustness study also runs headlessly from the ter
 .venv/bin/eeglayoutlab --help
 ```
 
-See the [command-line reference](docs/command-line.md) and [`examples/`](examples/README.md) for scripted workflows. To call the same calculations from Python, in your own process, see the [Python API](docs/python-api.md).
+See the [command-line reference](docs/command-line.md) and [`examples/`](examples/README.md) for scripted workflows. To call the same calculations from Python, in your own process, see the [Python API](docs/python-api.md). To add a noise model, a layout metric or a coordinate format of your own, see [Plugins](docs/plugins.md).
 
 ## Model data & SoftwareX reproduction
 
@@ -96,6 +96,7 @@ To reproduce the full SoftwareX paper (13 packages / 15.1 GB, 4 examples, 11 cro
 | Model, metrics & literature | [Model and metrics](docs/model-and-metrics.md) · [Method details](docs/method-details.md) · [References](docs/references.md) |
 | Command-line interface | [docs/command-line.md](docs/command-line.md) · [Examples](examples/README.md) |
 | Python API | [docs/python-api.md](docs/python-api.md) |
+| Plugins | [docs/plugins.md](docs/plugins.md) · [Example plugins](examples/plugins/README.md) |
 | Coordinate & BIDS formats | [docs/coordinate-file-interface.md](docs/coordinate-file-interface.md) |
 | SoftwareX reproduction | [docs/reproduce-softwarex.md](docs/reproduce-softwarex.md) · [Data packages](docs/data-packages.md) |
 | Architecture & contributing | [Architecture](docs/architecture.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) |

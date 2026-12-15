@@ -189,10 +189,12 @@ EEGLayoutLab 用三维有限元头模（默认是 SimNIBS 标准头模 **Ernie**
    - **BIDS 坐标对（`*_electrodes.tsv` + `*_coordsystem.json`）**：支持 Ernie 原生毫米（`ernie_native_mm`）、MNI 模板空间，或带 `NAS`/`LPA`/`RPA` 三个解剖地标的实测坐标（自动用 500 步相似 ICP 对齐到 Ernie）。
    - **MNE（`.elc`）**或 **EEGLAB（`.sfp`）**（选好单位 `mm`、`cm` 或 `m`）。
    - **软件自有的设计 JSON（`eeg-electrode-design/1`）**、布局 CSV 或可复现包。
+   - **格式插件**（[插件](plugins.md)，英文）：已启用的坐标格式插件能读取时，页面会出现它自己的卡片，必须显式选择（文件后缀只用于提示）。设计会记录插件、其选项以及每个文件的 SHA-256。
 2. **选评价条件并点击评价**：
    - 选择常规评价或位置偏移扰动（默认偏移半径 `6 mm`、随机种子 `42`），按需勾选噪声模型、颅骨电导率（`skull_x0.5` / `skull_x2`）或跨会次稳健性（64 导用 `standard/1`，8–63 导用 `standard/2`）。最小间距同区域设计页（默认 `4 mm`）。
    - 算完后可以在列表里逐颗检查**输入坐标 → 投影后坐标 → 投影距离**（Ernie 要求距头皮 ≤ `2 mm`，跨头模要求 ≤ `10 mm` 且保持 ≥ `75%` 最小间距）。自定义电极名存在 `<工作区>/annotations/electrode-names/`，不影响缓存键。
-3. **导出给其他软件画图或分析**：一键下载 Ernie BIDS、MNI BIDS、MNE `.elc`、EEGLAB `.sfp`、CSV、二维矢量/高清布局图（SVG/PNG）或完整 JSON 包。
+   - 已启用的噪声模型插件和指标插件（[插件](plugins.md)，英文）排在内置噪声模型之后（标注“仅定位”）并列为插件指标，各有自己的选项；它们只用于 Ernie 上的**常规评价**，与电导率情景、稳健性评价和数据先验互斥。
+3. **导出给其他软件画图或分析**：一键下载 Ernie BIDS、MNI BIDS、MNE `.elc`、EEGLAB `.sfp`、CSV、二维矢量/高清布局图（SVG/PNG）或完整 JSON 包，或用已启用的写出插件生成的文件。
 4. **按头围或照片做个体头型几何拟合（页面下方）**：
    - **方法 A（直接拉滑块）**：选定任意 `8–64` 导方案，拖动**头围**（`50.0–63.5 cm`）、**头长宽指数 CI**（`70–89`）和**颅顶高**（`114–150 mm`），实时看到电极坐标如何随头型缩放。
    - **方法 B（上传正侧面照片标定）**：拍一张正立正面照和一张正立侧面照上传，按页面提示依次点 **7 个点**——正面点左耳屏、右耳屏、头顶最高点；侧面点鼻根、后脑枕骨隆凸、耳屏中心、头顶最高点——再填入软尺量的头围（`480–650 mm`）。软件会自动算出身高比例无关的 CI 与颅顶高（点反了或解算超出 CI `67–92` / 颅顶高 `104–152 mm` 会提示重选；解算后如果手动改滑块会退出照片模式）。
@@ -389,19 +391,20 @@ eeglayoutlab channels ./train-summaries \
 | --- | --- | --- |
 | `quickstart` | 补齐缺失数据并打开浏览器工作区 | `eeglayoutlab quickstart --base-only` |
 | `doctor` | 检查环境、缓存与工作区健康度（支持 `--workspace`、`--json`、`--smoke`） | `eeglayoutlab doctor --smoke` |
-| `serve` | 启动本地网页服务（`--no-browser`、`--cache-only`） | `eeglayoutlab serve ~/my-workspace --no-browser` |
+| `serve` | 启动本地网页服务（`--no-browser`、`--cache-only`、`--no-plugins`） | `eeglayoutlab serve ~/my-workspace --no-browser` |
 | `workspace` | 导入旧版 Node 服务的项目、稳健性研究和信号记录 | `eeglayoutlab workspace import-legacy ~/my-workspace --dry-run` |
 | `data` | 管理模型数据包（`list`、`install`、`verify`、`compose`、`remove`、`build`） | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror` |
-| `design` | 将 10-05、BIDS、`.elc`、`.sfp`、CSV 或搜索结果（8–63 导或 64 导均分）转为 `DESIGN.json` | `eeglayoutlab design cap64.elc --regions 4 --out cap64.json` |
-| `export` | 将 `DESIGN.json` 或 `8–64` 导搜索结果导出为 `bids`、`mni`、`mne`、`eeglab` 或 `svg` | `eeglayoutlab export search.result.json --format svg --out-dir figs/` |
+| `design` | 将 10-05、BIDS、`.elc`、`.sfp`、CSV 或搜索结果（8–63 导或 64 导均分）转为 `DESIGN.json`，或用格式插件读取文件（`--reader`） | `eeglayoutlab design cap64.elc --regions 4 --out cap64.json` |
+| `export` | 将 `DESIGN.json` 或 `8–64` 导搜索结果导出为 `bids`、`mni`、`mne`、`eeglab` 或 `svg`，或用格式插件写出（`--writer`） | `eeglayoutlab export search.result.json --format svg --out-dir figs/` |
 | `search` | 按请求 JSON 或命令行参数运行区域半径搜索 | `eeglayoutlab search --regions 2 --radius 30 --mode preset --masks AL,AR --electrodes 24 --out-dir runs/` |
-| `evaluate` | 评估或扰动测试 `DESIGN.json` / 请求 JSON | `eeglayoutlab evaluate --design cap64.json --radius 6 --seed 42 --out-dir runs/` |
+| `evaluate` | 评估或扰动测试 `DESIGN.json` / 请求 JSON（插件：`--noise-plugin`、`--metric`） | `eeglayoutlab evaluate --design cap64.json --radius 6 --seed 42 --out-dir runs/` |
 | `study` | 批量运行 `noise_seeds`、`grid_displacements` 或 `heads` 研究 | `eeglayoutlab study cross_head_study.json --out-dir study_out/` |
 | `pareto` | 对多个 `.result.json` 计算多目标 Pareto 排名 | `eeglayoutlab pareto runs/*.result.json --out pareto.json` |
 | `eeg-summary` | 从原始脑电录音生成频带通道协方差摘要 | `eeglayoutlab eeg-summary sub-*.vhdr --band 8,13 --out-dir cov/` |
 | `prior` | 从协方差摘要拟合 7 脑区源增益与噪声先验 | `eeglayoutlab prior cov/ --out alpha-prior.json` |
 | `channels` | 对比贪心、10-20 与随机 `K` 导子集并画 SVG 曲线 | `eeglayoutlab channels cov/ --counts 8,16,32 --out sub.json --figure sub.svg` |
 | `examples run` | 复现四个示例并与 `examples/expected.json` 比对；`--skip-cross-head` 跑 1、2、4 | `eeglayoutlab examples run --skip-cross-head` |
+| `plugins` | 列出、启用、停用和检查计算解释器中的插件（`enable`、`disable`、`check`、`--refresh`） | `eeglayoutlab plugins enable eeglayoutlab-example-distance-noise` |
 
 运行示例 3（11 头模、种子 42、偏移 6 mm）请按[完整复现步骤](installation.zh-CN.md#复现论文中的四个示例)装好数据后执行 `eeglayoutlab examples run`，并核对 `03-cross-head/study.json`。
 
@@ -448,6 +451,20 @@ from eeglayoutlab import api
 design = api.read_coordinates('examples/01-standard64/standard64-labels.tsv', name='standard64')
 print(api.evaluate_design(design, robustness=True)['nominal']['field_relative'])
 ```
+
+### 插件（`eeglayoutlab plugins`）
+
+插件可以增加噪声模型、布局指标或坐标格式。它是安装在计算解释器中、由你自己启用的 Python 发行包；安装了但没有启用的插件绝不会被加载。插件需要 macOS 或 Linux（不支持原生 Windows），其接口（`API_VERSION` 0.1.0）在 1.0 之前是暂定的。详见[插件](plugins.md)（英文）和采用 MIT 许可的[示例插件](../examples/plugins/README.md)。
+
+```sh
+eeglayoutlab plugins                      # 列出计算解释器及其中的插件
+"$PYTHON" -m pip install --no-deps examples/plugins/distance-noise   # $PYTHON：上一条命令列出的解释器
+eeglayoutlab plugins enable eeglayoutlab-example-distance-noise
+eeglayoutlab plugins check eeglayoutlab-example-distance-noise
+eeglayoutlab evaluate --design cap64.json --radius 6 --seed 42 --noise-plugin example.distance_noise --out-dir runs/
+```
+
+插件以你的用户权限运行：独立进程能隔离插件的故障，但不是沙箱，请只启用你信任的插件。用插件算出的结果是 `design-evaluation/3`，EEGLayoutLab 0.4 无法读取。
 
 ## 12. 常见问题解答（FAQ）
 

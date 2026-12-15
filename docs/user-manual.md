@@ -183,8 +183,9 @@ Score any existing cap, CAD layout, or digitized coordinates on Ernie (needs `sc
    - **BIDS pair (`*_electrodes.tsv` + `*_coordsystem.json`)**: Ernie native (`ernie_native_mm`), MNI templates, or digitized head frames with `NAS`/`LPA`/`RPA` landmarks (500-step similarity ICP).
    - **MNE (`.elc`)** or **EEGLAB (`.sfp`)** with units (`mm`, `cm`, `m`).
    - **Design JSON (`eeg-electrode-design/1`)**, layout CSV, or reproducibility bundle.
-2. **Pick options and evaluate**: Choose **Evaluate** or **Position-offset perturbation** (default `6 mm`, seed `42`), optional noise model, skull conductivity (`skull_x0.5` / `skull_x2`), or cross-session robustness (`standard/1` for 64, `standard/2` for 8–63). Check per-electrode projection distances afterward (Ernie ≤ `2 mm`; cross-head ≤ `10 mm` and ≥ `75%` spacing). Custom names stay in `<workspace>/annotations/electrode-names/`.
-3. **Export**: Download Ernie BIDS, MNI BIDS, MNE `.elc`, EEGLAB `.sfp`, CSV, 2D SVG/PNG figures, or full JSON bundles.
+   - **A format plugin** ([plugins](plugins.md)): when an enabled coordinate-format plugin can read, a card of its own offers it by explicit choice (a file's suffix only suggests one). The design records the plugin, its options and each file's SHA-256.
+2. **Pick options and evaluate**: Choose **Evaluate** or **Position-offset perturbation** (default `6 mm`, seed `42`), optional noise model, skull conductivity (`skull_x0.5` / `skull_x2`), or cross-session robustness (`standard/1` for 64, `standard/2` for 8–63). Check per-electrode projection distances afterward (Ernie ≤ `2 mm`; cross-head ≤ `10 mm` and ≥ `75%` spacing). Custom names stay in `<workspace>/annotations/electrode-names/`. Enabled noise-model and metric [plugins](plugins.md) are listed after the built-in noise models (marked *localization only*) and as plugin metrics, each with its own options; they apply to **Evaluate** on Ernie only and exclude a conductivity scenario, robustness and a data prior.
+3. **Export**: Download Ernie BIDS, MNI BIDS, MNE `.elc`, EEGLAB `.sfp`, CSV, 2D SVG/PNG figures, or full JSON bundles, or the files of an enabled writer plugin.
 4. **Fit a layout to an individual head (bottom panel)**:
    - **Option A (sliders):** Pick any `8–64` channel layout and drag **Circumference** (`50.0–63.5 cm`), **Cephalic Index** (`70–89`), and **Crown Height** (`114–150 mm`) to watch coordinates morph in real time.
    - **Option B (front & side photos):** Upload upright front and side photos, click **7 landmarks** in order (front: left tragus, right tragus, top of head; side: nasion, inion, tragus, top of head), and enter tape circumference (`480–650 mm`). Inverted clicks or solutions outside CI `67–92` / crown `104–152 mm` are rejected; editing sliders clears photo mode.
@@ -380,19 +381,20 @@ Every scientific workflow runs headlessly without Node.js or a browser (see [Com
 | --- | --- | --- |
 | `quickstart` | Install/link missing data & open browser workspace | `eeglayoutlab quickstart --base-only` |
 | `doctor` | Check installation, cache & workspace health (`--workspace`, `--json`, `--smoke`) | `eeglayoutlab doctor --smoke` |
-| `serve` | Launch local web service (`--no-browser`, `--cache-only`) | `eeglayoutlab serve ~/my-workspace --no-browser` |
+| `serve` | Launch local web service (`--no-browser`, `--cache-only`, `--no-plugins`) | `eeglayoutlab serve ~/my-workspace --no-browser` |
 | `workspace` | Copy legacy Node-host projects, studies & signal receipts into a workspace | `eeglayoutlab workspace import-legacy ~/my-workspace --dry-run` |
 | `data` | Manage model data packages (`list`, `install`, `verify`, `compose`, `remove`, `build`) | `eeglayoutlab data install scalp-node-table --from /path/to/model-mirror` |
-| `design` | Convert 10-05, BIDS, `.elc`, `.sfp`, CSV, or a search run (8–63, or 64 balanced) into `DESIGN.json` | `eeglayoutlab design cap64.elc --regions 4 --out cap64.json` |
-| `export` | Export `DESIGN.json` or any `8–64` search `.result.json` to `bids`, `mni`, `mne`, `eeglab`, or `svg` | `eeglayoutlab export search.result.json --format svg --out-dir figs/` |
+| `design` | Convert 10-05, BIDS, `.elc`, `.sfp`, CSV, or a search run (8–63, or 64 balanced) into `DESIGN.json`, or read files with a format plugin (`--reader`) | `eeglayoutlab design cap64.elc --regions 4 --out cap64.json` |
+| `export` | Export `DESIGN.json` or any `8–64` search `.result.json` to `bids`, `mni`, `mne`, `eeglab`, or `svg`, or with a format plugin (`--writer`) | `eeglayoutlab export search.result.json --format svg --out-dir figs/` |
 | `search` | Run regional radius search from JSON request(s) or inline flags | `eeglayoutlab search --regions 2 --radius 30 --mode preset --masks AL,AR --electrodes 24 --out-dir runs/` |
-| `evaluate` | Evaluate or perturb `DESIGN.json` / request JSONs | `eeglayoutlab evaluate --design cap64.json --radius 6 --seed 42 --out-dir runs/` |
+| `evaluate` | Evaluate or perturb `DESIGN.json` / request JSONs (plugins: `--noise-plugin`, `--metric`) | `eeglayoutlab evaluate --design cap64.json --radius 6 --seed 42 --out-dir runs/` |
 | `study` | Execute multi-case `noise_seeds`, `grid_displacements`, or `heads` batch | `eeglayoutlab study cross_head_study.json --out-dir study_out/` |
 | `pareto` | Compute multi-objective Pareto ranks across `.result.json` files | `eeglayoutlab pareto runs/*.result.json --out pareto.json` |
 | `eeg-summary` | Compute band covariance summaries from raw EEG | `eeglayoutlab eeg-summary sub-*.vhdr --band 8,13 --out-dir cov/` |
 | `prior` | Fit regional cortical source & noise prior from summaries | `eeglayoutlab prior cov/ --out alpha-prior.json` |
 | `channels` | Compare greedy vs 10-20 vs random `K`-channel subsets (+ SVG plot) | `eeglayoutlab channels cov/ --counts 8,16,32 --out sub.json --figure sub.svg` |
 | `examples run` | Reproduce the four examples against `examples/expected.json`; `--skip-cross-head` runs 1, 2, 4 | `eeglayoutlab examples run --skip-cross-head` |
+| `plugins` | List, enable, disable and check plugins in the interpreters that compute (`enable`, `disable`, `check`, `--refresh`) | `eeglayoutlab plugins enable eeglayoutlab-example-distance-noise` |
 
 To run Example 3 (11 heads, seed 42, 6 mm shift), follow the [full replay instructions](reproduce-softwarex.md) and run `eeglayoutlab examples run`, then check `03-cross-head/study.json`.
 
@@ -439,6 +441,20 @@ from eeglayoutlab import api
 design = api.read_coordinates('examples/01-standard64/standard64-labels.tsv', name='standard64')
 print(api.evaluate_design(design, robustness=True)['nominal']['field_relative'])
 ```
+
+### Plugins (`eeglayoutlab plugins`)
+
+A plugin adds a noise model, a layout metric or a coordinate format. It is a Python distribution installed into the interpreter that computes and enabled by you; a plugin that is installed but not enabled is never loaded. Plugins need macOS or Linux (native Windows is not supported), and their interface (`API_VERSION` 0.1.0) is provisional until 1.0. See [Plugins](plugins.md) and the MIT-licensed [example plugins](../examples/plugins/README.md).
+
+```sh
+eeglayoutlab plugins                      # the interpreters that compute, and their plugins
+"$PYTHON" -m pip install --no-deps examples/plugins/distance-noise   # $PYTHON: the interpreter it names
+eeglayoutlab plugins enable eeglayoutlab-example-distance-noise
+eeglayoutlab plugins check eeglayoutlab-example-distance-noise
+eeglayoutlab evaluate --design cap64.json --radius 6 --seed 42 --noise-plugin example.distance_noise --out-dir runs/
+```
+
+A plugin runs with your rights: a process isolates its failures but is no sandbox, so enable only plugins you trust. A result computed with a plugin is `design-evaluation/3`, which EEGLayoutLab 0.4 cannot read.
 
 ## 12. Frequently asked questions (FAQ)
 

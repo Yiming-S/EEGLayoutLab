@@ -154,6 +154,27 @@ another worker's closure holds (``FORMATS_MODULES`` is empty), and the new worke
 source metadata it records (``electrode-coordinate-source/4``) stays outside every key. So no kind changes: every
 identity is equal throughout, at any depth, and a ``code`` names the same modules and resources as before, the recorded
 closures of the workers it names. Expected: every kind equal throughout, none moved.
+
+``--rule transition`` checks the rule of plan 0006, slice 13 (``compare_transition``): the whole transition of
+0.5.0, the union of the rules of slices 4 to 12, between a capture of slice 0 (the code of 0.4.0) and one of the
+final tree:
+
+    python tests/regression/whole_outputs.py compare-identities BEFORE AFTER --root SCRATCH --rule transition
+
+The modules whose files the slices edit and that closures held before (``TRANSITION_MODULES``): the evaluation's
+workflow (slices 4, 7 and 8, ``--rule dispatch``, ``noise`` and ``metrics``), its worker (slice 7), the radius
+request rules ``workflows/local_radius_compute.py`` (slice 7) and the provider of signal simulation's exact
+forward fields (slice 6, ``--rule readers``); each entry moves, and must, to the digest of its file in the code
+tree of the root, in exactly the identities whose workers' recorded closures hold it. The modules the slices add
+to a closure (``TRANSITION_ADDED``, slice 7's eight, ``NOISE_ADDED``, among them ``adapters.extensions``, which
+slice 5 edits while only the probe's closure holds it, and ``running``, which slice 8 edits) are added with the
+digest of their files now, to exactly the identities whose closures hold them; nothing else moves, is added or
+leaves, and every other member is equal, at any depth. Slices 5 (``--rule probe``), 9, 10 (``--rule formats``),
+11 and 12 edit no other module of a calculation's closure. Expected against slice 0: design, v2 (by its
+``forward``) and native move and gain the eight; personal, editor, head, joint and radius move; v1 is equal
+throughout. A capture made on slice 4's base (``f4d6af0``) stands for slice 0's: its closures, and the files they
+hold, are slice 0's. Between two later slices the rule does not apply, since a module need not have moved; ``--rule
+formats`` then checks that nothing did after slice 10.
 """
 from __future__ import annotations
 
@@ -193,7 +214,8 @@ ROWS = ('digests', 'inputs')  # the members of an identity that hold rows of fil
 IGNORE_CODE = False  # ``compare-identities --ignore-code``: the captures are of two trees of code
 RULE = 'data'  # ``compare-identities --rule resources``: slice 13, step 3's; ``--rule slice14``: slice 14, step 1's;
 # ``--rule dispatch``: plan 0006, slice 4's; ``--rule probe``: plan 0006, slice 5's; ``--rule readers``: slice 6's;
-# ``--rule noise``: slice 7's; ``--rule metrics``: slice 8's; ``--rule formats``: slice 10's
+# ``--rule noise``: slice 7's; ``--rule metrics``: slice 8's; ``--rule formats``: slice 10's; ``--rule transition``:
+# slice 13's, the union of the slices' rules
 UNREAD = 'configs/single_head_optimization.json'  # a resource that left the radius keys and entered no code
 REPO = HERE.parents[1]
 # This checkout's ``src``, or the copy of the package ``EEG_REGRESSION_PACKAGE`` names (``k64_baseline.PACKAGE_TREE``).
@@ -792,6 +814,10 @@ METRICS_MODULES = ('eeglayoutlab.workflows.design_evaluation', 'eeglayoutlab.ada
 # ``--rule formats``: the modules held by an existing worker's closure whose files plan 0006, slice 10 edits: none (its
 # new modules enter only the new ``coordinate_format`` worker's closure, which no identity names).
 FORMATS_MODULES: tuple = ()
+# ``--rule transition``: the union of the rules of plan 0006, slices 4 to 12 (slice 13): the modules held by a
+# closure before the plan whose files the slices edit, and the modules they add to a closure.
+TRANSITION_MODULES = (*READERS_MODULES, *NOISE_MODULES)
+TRANSITION_ADDED = NOISE_ADDED
 
 
 def compare_probe(before: Pairs, after: Pairs, root: Path, counts: dict) -> list[str]:
@@ -829,6 +855,15 @@ def compare_formats(before: Pairs, after: Pairs, root: Path, counts: dict) -> li
     module's text); empty when nothing does: ``compare_held`` with ``FORMATS_MODULES`` (none), so every member is
     equal, at any depth, and each ``code`` is the recorded closures of the workers it names."""
     return compare_held(before, after, root, counts, FORMATS_MODULES, must_move=False)
+
+
+def compare_transition(before: Pairs, after: Pairs, root: Path, counts: dict) -> list[str]:
+    """What breaks the rule of plan 0006, slice 13 between an identity before the plan (or one of its slices) and
+    the same identity after (the module's text); empty when nothing does: ``compare_held`` with
+    ``TRANSITION_MODULES``, each of which moved, to the digest of its file now, in every identity that holds it, and
+    ``TRANSITION_ADDED``, each of which is added, with the digest of its file now, to exactly the identities whose
+    workers' recorded closures hold it."""
+    return compare_held(before, after, root, counts, TRANSITION_MODULES, must_move=True, added=TRANSITION_ADDED)
 
 
 def compare_held(before: Pairs, after: Pairs, root: Path, counts: dict, modules: tuple,
@@ -925,7 +960,8 @@ def compare_held(before: Pairs, after: Pairs, root: Path, counts: dict, modules:
 
 def compare_identities(before: Path, after: Path, root: Path) -> int:
     then, now = identities_in(before), identities_in(after)
-    reader = None if RULE in ('slice14', 'dispatch', 'probe', 'readers', 'noise', 'metrics', 'formats') else Root(root)
+    reader = None if RULE in ('slice14', 'dispatch', 'probe', 'readers', 'noise', 'metrics', 'formats',
+                              'transition') else Root(root)
     counts, failed, followed = {}, 0, 0
     for place in sorted(set(then) | set(now)):
         if place not in then or place not in now:
@@ -940,6 +976,7 @@ def compare_identities(before: Path, after: Path, root: Path) -> int:
                     else compare_noise(then[place], now[place], root, counts) if RULE == 'noise'
                     else compare_metrics(then[place], now[place], root, counts) if RULE == 'metrics'
                     else compare_formats(then[place], now[place], root, counts) if RULE == 'formats'
+                    else compare_transition(then[place], now[place], root, counts) if RULE == 'transition'
                     else compare_identity(then[place], now[place], reader, counts))
         if problems:
             failed += 1
@@ -966,12 +1003,13 @@ def compare_identities(before: Path, after: Path, root: Path) -> int:
               f'{sorted(counts.get("holders", ())) or "none"}')
         print(f'measured, {DISPATCH_MODULE} moved to the digest of its file now: {tally("moved")}; '
               f'equal throughout: {tally("equal")}')
-    elif RULE in ('probe', 'readers', 'noise', 'metrics', 'formats'):
+    elif RULE in ('probe', 'readers', 'noise', 'metrics', 'formats', 'transition'):
         def tally(name: str) -> str:
             return ', '.join(f'{kind} {count}' for kind, count in sorted(counts.get(name, {}).items())) or 'none'
         slice_, modules = {'probe': ('slice 5', PROBE_MODULES), 'readers': ('slice 6', READERS_MODULES),
                            'noise': ('slice 7', NOISE_MODULES + NOISE_ADDED),
-                           'metrics': ('slice 8', METRICS_MODULES), 'formats': ('slice 10', FORMATS_MODULES)}[RULE]
+                           'metrics': ('slice 8', METRICS_MODULES), 'formats': ('slice 10', FORMATS_MODULES),
+                           'transition': ('slices 4 to 13', TRANSITION_MODULES + TRANSITION_ADDED)}[RULE]
         print(f'{len(then)} identities before, {len(now)} after: {followed} followed the rule of plan 0006, '
               f'{slice_}, {failed} did not (listed above)')
         for module, holding in sorted(counts.get('holders', {}).items()):
@@ -1001,7 +1039,7 @@ def main(argv: list[str]) -> int:
     if len(argv) in (5, 6, 7) and argv[0] == 'compare-identities' and argv[3] == '--root' and argv[5:] in (
             [], ['--ignore-code'], ['--rule', 'resources'], ['--rule', 'slice14'], ['--rule', 'dispatch'],
             ['--rule', 'probe'], ['--rule', 'readers'], ['--rule', 'noise'], ['--rule', 'metrics'],
-            ['--rule', 'formats']):
+            ['--rule', 'formats'], ['--rule', 'transition']):
         global IGNORE_CODE, RULE
         IGNORE_CODE = argv[5:] == ['--ignore-code']
         RULE = argv[6] if argv[5:6] == ['--rule'] else 'data'

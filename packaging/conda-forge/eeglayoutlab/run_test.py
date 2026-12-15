@@ -49,7 +49,7 @@ assert all((installed / 'resources' / name).is_file() for name in resources.NAME
 # The package is typed (PEP 561), so that a plugin's author can check it against eeglayoutlab.plugins.
 assert (installed / 'py.typed').is_file(), 'py.typed is not installed'
 
-expected_version = os.environ.get('EEG_PACKAGE_VERSION', '0.4.0')
+expected_version = os.environ.get('EEG_PACKAGE_VERSION', '0.5.0')
 assert code_version() == expected_version, f'{code_version()} != {expected_version}'
 pkg_index = load_index(pathlib.Path(resources.path('data/packages.json')))
 assert len(pkg_index.entries) >= 2 and 'base' in pkg_index.by_name

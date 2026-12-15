@@ -1,6 +1,6 @@
 # 0006 — The plugin API
 
-- **Status:** accepted on 2026-12-14 (decisions P1–P16, each as recommended); not implemented yet
+- **Status:** accepted on 2026-12-14 (decisions P1–P16, each as recommended); implemented in 0.5.0 ([the plan](0006-plugin-api-plan.md), slices 0 to 13)
 - **Date:** 2026-12-13
 - **Design:** [0001](0001-local-first-architecture.md) section 9 ("Extension points"), section 8 (versions), decision 4, the phase 4 exit and the open question "Plugin options in the interface"; [0003](0003-identity-at-1.0.md) requirement 5 and sections 1 and 3; [0004](0004-interface-structure.md) sections 3 and 4; [phase 4 plan](0001-phase-4-plan.md), decision F10 and slice 16
 
