@@ -8882,5 +8882,45 @@
   "head_personalization.default_photo_label": {
     "source": "头型照片标定个体",
     "en": "Photo-calibrated subject"
+  },
+  "design_evaluation_server.0fe574d642ca": {
+    "source": "插件噪声模型格式无效",
+    "en": "Invalid plugin noise model format"
+  },
+  "design_evaluation_server.c55cd1a5083b": {
+    "source": "插件指标选择格式无效",
+    "en": "Invalid plugin metric selection format"
+  },
+  "design_evaluation_server.ade865736e41": {
+    "source": "插件只用于Ernie头模上的坐标评价，不与网格偏移、电导率情景、其他头模、稳健性评价或数据先验同时使用",
+    "en": "Plugins apply only to coordinate evaluation on the Ernie head, not together with grid displacement, conductivity scenarios, other head models, robustness evaluation or data priors"
+  },
+  "design_evaluation_server.7c7793ad342b": {
+    "source": "插件身份校验失败",
+    "en": "Plugin identity check failed"
+  },
+  "design_evaluation_server.02f3a5e5be7d": {
+    "source": "保存的插件声明无效",
+    "en": "Invalid saved plugin declaration"
+  },
+  "design_evaluation_server.a572636a930c": {
+    "source": "插件选项与保存的声明不一致",
+    "en": "Plugin options do not match the saved declaration"
+  },
+  "design_evaluation_server.633d2c7caa49": {
+    "source": "插件的记录描述无效",
+    "en": "Invalid saved plugin description"
+  },
+  "design_evaluation_server.779ecafb2d22": {
+    "source": "插件噪声模型的记录描述不一致",
+    "en": "The record's description of the plugin noise model is inconsistent"
+  },
+  "design_evaluation_server.6f9fb7e4c2dd": {
+    "source": "插件指标结果与声明的输出不一致",
+    "en": "Plugin metric values do not match the declared outputs"
+  },
+  "design_evaluation_server.32b43466d0c1": {
+    "source": "设计记录身份校验失败",
+    "en": "Design record identity check failed"
   }
 }

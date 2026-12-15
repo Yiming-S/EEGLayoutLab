@@ -10,7 +10,7 @@ export function localizedRecordTitle(record: SavedSummary, locale: Locale): stri
     const count = labelNamesRegions(record.label, record.region_count) ? [] : [locale === 'en'
       ? `${record.region_count} ${record.region_count === 1 ? 'region' : 'regions'}` : `${record.region_count}个区域`];
     return [...recordNameParts(record), ...count, record.label, ...(labelNamesEvaluation(record.label) ? [] : [locale === 'en' ? 'evaluated coordinates' : '已评价坐标']),
-      ...recordConditionLabels(record).map(label => translateText(label, locale)),
+      ...recordConditionLabels(record, locale).map(label => translateText(label, locale)),
       ...recordSpacingParts(record)[1].map(label => translateText(label, locale))].join(' · ');
   }
   const noise = recordNoiseLabel(record);
@@ -24,7 +24,7 @@ export function localizedRecordTitle(record: SavedSummary, locale: Locale): stri
     ...recordSpacingParts(record)[0].map(label => translateText(label, locale)),
     ...recordSeedParts(record).map(label => translateText(label, locale)),
     // A search on another head ends with it (plan 0005 slice 15), as its untranslated title does.
-    ...recordConditionLabels(record).map(label => translateText(label, locale))].join(' · ');
+    ...recordConditionLabels(record, locale).map(label => translateText(label, locale))].join(' · ');
 }
 
 /** Use parent metadata for system titles; unknown names remain original data. */

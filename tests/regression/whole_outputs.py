@@ -91,6 +91,20 @@ digest of its file in the code tree of the root, and only in an identity whose w
 none, so every identity is equal throughout, at any depth, and a ``code`` names the same modules and resources as
 before, the recorded closures of the workers it names. It prints the workers whose closure holds each module of
 ``PROBE_MODULES`` and the measured set, by kind, as ``--rule dispatch`` does.
+
+``--rule readers`` checks the rule of plan 0006, slice 6 (``compare_readers``), built as ``--rule probe`` is:
+
+    python tests/regression/whole_outputs.py compare-identities BEFORE AFTER --root SCRATCH --rule readers
+
+Slice 6 reads ``design-evaluation/3`` records and computes nothing new. It edits one file that a closure holds,
+``forward/reception_forward_provider.py`` (``READERS_MODULES``: signal simulation reads ``/3``, G9), and imports
+nothing new into any closure. A ``code`` may move only that module's entry, and must: to the digest of its file in
+the code tree of the root, in exactly the identities whose workers' recorded closures hold it (nine workers:
+``build_scalp_node_table``, ``design_evaluation``, ``electrode_editor``, ``inspect_reception_runtime``,
+``inspect_reception_runtime_snapshot``, ``personal_head_evaluation``, ``run_head_radius_compute``,
+``run_shared_radius_compute``, ``run_source_reception_v2``); every other member is equal, at any depth. Expected:
+design, personal, editor, head, joint, v2 (by its ``forward``) and native move; radius and v1 are equal throughout.
+It prints the workers whose closure holds the module and the measured set, by kind.
 """
 from __future__ import annotations
 
@@ -129,7 +143,7 @@ WITHOUT_IDENTITIES = False  # ``text --without-identities``: an identity is one 
 ROWS = ('digests', 'inputs')  # the members of an identity that hold rows of files, at any depth
 IGNORE_CODE = False  # ``compare-identities --ignore-code``: the captures are of two trees of code
 RULE = 'data'  # ``compare-identities --rule resources``: slice 13, step 3's; ``--rule slice14``: slice 14, step 1's;
-# ``--rule dispatch``: plan 0006, slice 4's; ``--rule probe``: plan 0006, slice 5's
+# ``--rule dispatch``: plan 0006, slice 4's; ``--rule probe``: plan 0006, slice 5's; ``--rule readers``: slice 6's
 UNREAD = 'configs/single_head_optimization.json'  # a resource that left the radius keys and entered no code
 REPO = HERE.parents[1]
 # This checkout's ``src``, or the copy of the package ``EEG_REGRESSION_PACKAGE`` names (``k64_baseline.PACKAGE_TREE``).
@@ -707,6 +721,10 @@ def compare_dispatch(before: Pairs, after: Pairs, root: Path, counts: dict) -> l
 # ``--rule probe``: the modules held by a closure whose files plan 0006, slice 5 edits (the workers whose closures hold
 # them are read from closures.json: the probe's alone).
 PROBE_MODULES = ('eeglayoutlab.adapters.extensions',)
+# ``--rule readers``: the modules held by a closure whose files plan 0006, slice 6 edits: the provider of signal
+# simulation's exact forward fields, which reads ``design-evaluation/3`` (G9). The workers whose closures hold it are
+# read from closures.json.
+READERS_MODULES = ('eeglayoutlab.forward.reception_forward_provider',)
 
 
 def compare_probe(before: Pairs, after: Pairs, root: Path, counts: dict) -> list[str]:
@@ -714,6 +732,24 @@ def compare_probe(before: Pairs, after: Pairs, root: Path, counts: dict) -> list
     module's text); empty when nothing does. ``counts['moved']`` and ``counts['equal']`` count the identities by
     kind, ``counts['holders']`` maps each module of ``PROBE_MODULES`` to the workers whose recorded closure holds
     it."""
+    return compare_held(before, after, root, counts, PROBE_MODULES, must_move=False)
+
+
+def compare_readers(before: Pairs, after: Pairs, root: Path, counts: dict) -> list[str]:
+    """What breaks the rule of plan 0006, slice 6 between an identity before and the same identity after (the
+    module's text); empty when nothing does: ``compare_held`` with ``READERS_MODULES``, each of which moved, to the
+    digest of its file now, in every identity that holds it."""
+    return compare_held(before, after, root, counts, READERS_MODULES, must_move=True)
+
+
+def compare_held(before: Pairs, after: Pairs, root: Path, counts: dict, modules: tuple,
+                 must_move: bool) -> list[str]:
+    """What breaks a rule of edited modules held by closures between an identity before and after: a ``code`` (a
+    native key's ``code_sha256``) names the recorded closures of the workers it names, holds a module of ``modules``
+    exactly when one of those closures does, and may move only such a module's entry, to the digest of its file in
+    the code tree of the root (``must_move``: it moved there, its file having changed); every other member is equal,
+    at any depth. ``counts['moved']`` and ``counts['equal']`` count the identities by kind, ``counts['holders']``
+    maps each module to the workers whose recorded closure holds it."""
     sys.path.insert(0, str(PACKAGE_TREE))
     from eeglayoutlab.adapters import resources
     from eeglayoutlab.workers import closure
@@ -722,9 +758,9 @@ def compare_probe(before: Pairs, after: Pairs, root: Path, counts: dict) -> list
     if 'workers' not in counts:
         counts['workers'] = {name: frozenset(closure.files(name, source)) for name in closure.workers(source)}
         counts['holders'] = {module: {name for name in counts['workers'] if module in closure.modules(name, source)}
-                             for module in PROBE_MODULES}
+                             for module in modules}
         counts['digests'] = {}
-        for module in PROBE_MODULES:
+        for module in modules:
             package, plain = closure.module_path(module)
             path = source / package if (source / package).is_file() else source / plain
             counts['digests'][module] = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -745,20 +781,22 @@ def compare_probe(before: Pairs, after: Pairs, root: Path, counts: dict) -> list
         if not named or frozenset().union(*(workers[name] for name in named)) != frozenset(names):
             problems.append(f'{place} is not the recorded closures of the workers it names, {named}')
         earlier = dict(then)
-        for module in PROBE_MODULES:
+        for module in modules:
             holds = module in names
             if named and holds != any(name in holders[module] for name in named):
                 problems.append(f'{place}: holds {module} {holds}, the closures of {named} {not holds} '
                                 '(closures.json)')
         for name, value in now:
-            if name not in PROBE_MODULES:
+            if name not in modules:
                 if value != earlier[name]:
-                    problems.append(f'{place}: {name} moved; only {", ".join(PROBE_MODULES)} may')
+                    problems.append(f'{place}: {name} moved; only {", ".join(modules)} may')
             elif value != digests[name]:
                 problems.append(f'{place}: {name} is not the digest of its file in {source}'
                                 + (' (it kept the one it had)' if value == earlier[name] else ''))
             elif earlier[name] != digests[name]:
                 moved.append(place)
+            elif must_move:
+                problems.append(f'{place}: {name} had the digest of its file now before: the file did not change')
         return next((kind for name, kind in DISPATCH_KINDS if name in named), None)
 
     def identity(then, now, place: str) -> str | None:
@@ -789,7 +827,8 @@ def compare_probe(before: Pairs, after: Pairs, root: Path, counts: dict) -> list
 
 def compare_identities(before: Path, after: Path, root: Path) -> int:
     then, now = identities_in(before), identities_in(after)
-    reader, counts, failed, followed = (None if RULE in ('slice14', 'dispatch', 'probe') else Root(root)), {}, 0, 0
+    reader = None if RULE in ('slice14', 'dispatch', 'probe', 'readers') else Root(root)
+    counts, failed, followed = {}, 0, 0
     for place in sorted(set(then) | set(now)):
         if place not in then or place not in now:
             print(f'{place}: only {"before" if place in then else "after"}')
@@ -799,6 +838,7 @@ def compare_identities(before: Path, after: Path, root: Path) -> int:
                     else compare_slice14(then[place], now[place], root, counts) if RULE == 'slice14'
                     else compare_dispatch(then[place], now[place], root, counts) if RULE == 'dispatch'
                     else compare_probe(then[place], now[place], root, counts) if RULE == 'probe'
+                    else compare_readers(then[place], now[place], root, counts) if RULE == 'readers'
                     else compare_identity(then[place], now[place], reader, counts))
         if problems:
             failed += 1
@@ -825,14 +865,15 @@ def compare_identities(before: Path, after: Path, root: Path) -> int:
               f'{sorted(counts.get("holders", ())) or "none"}')
         print(f'measured, {DISPATCH_MODULE} moved to the digest of its file now: {tally("moved")}; '
               f'equal throughout: {tally("equal")}')
-    elif RULE == 'probe':
+    elif RULE in ('probe', 'readers'):
         def tally(name: str) -> str:
             return ', '.join(f'{kind} {count}' for kind, count in sorted(counts.get(name, {}).items())) or 'none'
-        print(f'{len(then)} identities before, {len(now)} after: {followed} followed the rule of plan 0006, slice 5, '
-              f'{failed} did not (listed above)')
+        slice_, modules = ('slice 5', PROBE_MODULES) if RULE == 'probe' else ('slice 6', READERS_MODULES)
+        print(f'{len(then)} identities before, {len(now)} after: {followed} followed the rule of plan 0006, '
+              f'{slice_}, {failed} did not (listed above)')
         for module, holding in sorted(counts.get('holders', {}).items()):
             print(f'workers whose closure holds {module} (closures.json): {sorted(holding) or "none"}')
-        print(f'measured, a module of {", ".join(PROBE_MODULES)} moved to the digest of its file now: '
+        print(f'measured, a module of {", ".join(modules)} moved to the digest of its file now: '
               f'{tally("moved")}; equal throughout: {tally("equal")}')
     else:
         print(f'{len(then)} identities before, {len(now)} after, {failed} that break the rule; over all of them '
@@ -856,7 +897,7 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) in (5, 6, 7) and argv[0] == 'compare-identities' and argv[3] == '--root' and argv[5:] in (
             [], ['--ignore-code'], ['--rule', 'resources'], ['--rule', 'slice14'], ['--rule', 'dispatch'],
-            ['--rule', 'probe']):
+            ['--rule', 'probe'], ['--rule', 'readers']):
         global IGNORE_CODE, RULE
         IGNORE_CODE = argv[5:] == ['--ignore-code']
         RULE = argv[6] if argv[5:6] == ['--rule'] else 'data'

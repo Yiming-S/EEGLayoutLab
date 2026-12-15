@@ -206,6 +206,29 @@ def test_mulberry32_pareto_and_channel_subsets_match_node_byte_for_byte(tmp_path
         {'dataset_id': 'design_evaluation', 'status': 'completed', 'compatible': True, 'request': None},
         {'dataset_id': 'strict_area', 'status': 'completed', 'compatible': True, 'request': None, 'evaluation_condition': {'head_id': 'ixi002'}},
         {'dataset_id': 'cache', 'status': 'completed', 'compatible': True, 'request': {'data_prior': {'rho': 0.0, 'length_mm': None, 'region_gain': [1] * 7}}},
+        # Plan 0006, slice 6: a plugin's noise model groups by the identity of its code too, with or without a summary.
+        *({'dataset_id': 'design_evaluation', 'status': 'completed', 'compatible': True, 'request': None,
+           'evaluation_condition': {'noise_model': {'kind': 'plugin', 'id': 'example.exponential', 'options': {'length_mm': 30}}},
+           **extensions} for extensions in (
+            {'extensions': {'noise_models:example.exponential': {'identity_sha256': 'a' * 64}}},
+            {'extensions': {'metrics:example.coverage': {'identity_sha256': 'b' * 64}}}, {})),
+        {'dataset_id': 'design_evaluation', 'status': 'completed', 'compatible': True, 'request': None,
+         'evaluation_condition': {'noise_model': {'kind': 'spatial', 'rho': 0.5, 'length_mm': 20}},
+         'extensions': {'metrics:example.coverage': {'identity_sha256': 'b' * 64}}},
+        # Malformed plugin rows: the kind alone makes a plugin's group, and anything but a string identity is null.
+        *({'dataset_id': 'design_evaluation', 'status': 'completed', 'compatible': True, 'request': None,
+           'evaluation_condition': {'noise_model': noise}, 'extensions': extensions} for noise, extensions in (
+            ({'kind': 'plugin', 'id': 5, 'options': {}}, {'noise_models:5': {'identity_sha256': 'a' * 64}}),
+            ({'kind': 'plugin', 'options': {}}, {'noise_models:undefined': {'identity_sha256': 'a' * 64}}),
+            ({'kind': 'plugin', 'id': None}, {'noise_models:null': {'identity_sha256': 'a' * 64}}),
+            ({'kind': 'plugin', 'id': 'x.y'}, {'noise_models:x.y': {'identity_sha256': 7}}),
+            ({'kind': 'plugin', 'id': 'x.y'}, {'noise_models:x.y': {'identity_sha256': ['a' * 64]}}),
+            ({'kind': 'plugin', 'id': 'x.y'}, {'noise_models:x.y': {'identity_sha256': None}}),
+            ({'kind': 'plugin', 'id': 'x.y'}, {'noise_models:x.y': 'a' * 64}),
+            ({'kind': 'plugin', 'id': 'x.y'}, {'noise_models:x.y': ['a' * 64]}),
+            ({'kind': 'plugin', 'id': 'x.y'}, ['a' * 64]),
+            ({'kind': 'plugin', 'id': 'x.y'}, 'noise_models:x.y'),
+            ({'kind': 'Plugin', 'id': 'x.y'}, {'noise_models:x.y': {'identity_sha256': 'a' * 64}}))),
     ]
 
     rob_block = {

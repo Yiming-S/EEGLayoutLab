@@ -1,6 +1,7 @@
 import {
   conductivityScenarioLabel,
   dataPriorLabel,
+  isPluginNoiseModel,
   noiseModelId,
   noiseModelLabel,
 } from '../contracts/scientific-options.mjs';
@@ -24,6 +25,7 @@ import {
 } from './pareto.ts';
 import type { CatalogEntry } from './records-catalog.ts';
 import { scenarioPresetFor } from './scenario-presets.ts';
+import { NOISE_GROUP, extensionKey, pluginCodeLabel, pluginNoiseLabel, type PluginNoiseModel } from './extension-records.ts';
 import type { DataPrior } from './local-compute.ts';
 
 /** `/2` since 1.0 (phase 4, slice 14): the report names its records by id. Nothing reads it back. */
@@ -102,6 +104,8 @@ export function paretoGroupPoints(entries: readonly ParetoLayoutEntry[], objecti
 
 export type ParsedParetoCondition = {
   noise: unknown;
+  /** A plugin's noise model only (plan 0006, P13): the identity of its code. */
+  noise_identity_sha256?: string | null;
   scenario: string | null;
   head: string | null;
   prior: DataPrior | null;
@@ -111,12 +115,14 @@ export function parseParetoConditionKey(groupKey: string): ParsedParetoCondition
   try {
     const parsed = JSON.parse(groupKey) as {
       noise?: unknown;
+      noise_identity_sha256?: string | null;
       scenario?: string | null;
       head?: string | null;
       prior?: DataPrior | null;
     };
     return {
       noise: parsed.noise ?? null,
+      ...(parsed.noise_identity_sha256 !== undefined ? { noise_identity_sha256: parsed.noise_identity_sha256 } : {}),
       scenario: parsed.scenario ?? null,
       head: parsed.head ?? null,
       prior: parsed.prior ?? null,
@@ -126,10 +132,33 @@ export function parseParetoConditionKey(groupKey: string): ParsedParetoCondition
   }
 }
 
-export function paretoConditionLabels(groupKey: string, locale: Locale): string[] {
+/**
+ * The label of a group's noise model in `locale`. A plugin's (plan 0006, slice 6) is labelled from the declaration its
+ * records keep (all of a group's are of one code): its label and options, localization only, and a declared change of
+ * noise power; by its id and options when no record is at hand. A built-in model keeps its label.
+ */
+export function paretoNoiseLabel(
+  noise: unknown,
+  identity: string | null | undefined,
+  entries: readonly { summary: Pick<SavedSummary, 'extensions'> }[],
+  locale: Locale,
+): string {
+  if (!isPluginNoiseModel(noise)) return noiseModelLabel((noise ?? undefined) as never);
+  const model = noise as PluginNoiseModel, key = extensionKey(NOISE_GROUP, model.id);
+  const summary = entries.map((entry) => entry.summary.extensions?.[key]).find((item) => item?.identity_sha256 === identity);
+  return pluginNoiseLabel(model, summary, locale);
+}
+
+/** A group's condition labels in `locale`; `entries`, the group's records, label a plugin's noise model. */
+export function paretoConditionLabels(
+  groupKey: string,
+  locale: Locale,
+  entries: readonly { summary: Pick<SavedSummary, 'extensions'> }[] = [],
+): string[] {
   const g = parseParetoConditionKey(groupKey);
   const raw = [
-    g.prior ? (scenarioPresetFor(g.prior)?.label ?? dataPriorLabel(g.prior)) : noiseModelLabel(g.noise ?? undefined),
+    g.prior ? (scenarioPresetFor(g.prior)?.label ?? dataPriorLabel(g.prior)) : paretoNoiseLabel(g.noise, g.noise_identity_sha256, entries, locale),
+    g.noise_identity_sha256 ? pluginCodeLabel(g.noise_identity_sha256) : '',
     g.scenario ? conductivityScenarioLabel(g.scenario) : '',
     g.head ? (locale === 'en' ? `Head ${g.head}` : `头模 ${g.head}`) : '',
   ].filter(Boolean);
@@ -188,6 +217,8 @@ export function exportParetoCsv(options: {
   const comment = `# ${[
     `schema=${PARETO_REPORT_SCHEMA}`,
     `noise=${sanitizeCommentValue(cond.prior ? 'from_data_prior' : noiseModelId(cond.noise as never))}`,
+    // A plugin's noise model names its options (in its id) and its code (plan 0006, P13); every other report keeps its line.
+    ...(cond.noise_identity_sha256 !== undefined ? [`noise_identity_sha256=${sanitizeCommentValue(cond.noise_identity_sha256)}`] : []),
     `data_prior=${sanitizeCommentValue(priorConditionCode(cond.prior))}`,
     `conductivity_scenario=${sanitizeCommentValue(cond.scenario ?? 'nominal')}`,
     `head=${sanitizeCommentValue(cond.head ?? 'ernie')}`,
@@ -268,7 +299,7 @@ export function exportParetoJson(options: {
           scenario: cond.scenario,
           head: cond.head,
           prior: cond.prior,
-          labels: paretoConditionLabels(groupKey, locale),
+          labels: paretoConditionLabels(groupKey, locale, entries),
         },
         objectives: analysis.objectives.map((o) => o.id),
         directions: Object.fromEntries(analysis.objectives.map((o) => [o.id, o.direction])),
@@ -437,7 +468,7 @@ export function paretoFigureSvg(options: {
   const xTitleLines = wrap(xAxisTitle, 11.5, RIGHT - LEFT);
 
   const heading = tr('多目标比较（Pareto前沿）');
-  const condText = paretoConditionLabels(groupKey, locale).join(' · ');
+  const condText = paretoConditionLabels(groupKey, locale, entries).join(' · ');
   const frontCount = analysis.rows.filter((r) => r.rank === 1).length;
   const totalRecords = rankedPoints.reduce((sum, p) => sum + p.items.length, 0);
   const mergedAny = rankedPoints.some((p) => p.items.length > 1);

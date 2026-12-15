@@ -2124,5 +2124,45 @@
   "workflow_spacing_00711056099c": {
     "source": "布局映射到头模 {{0}} 后最小电极间距为 {{1}} mm，低于{{2}} mm；该布局在此头模上不评价。",
     "en": "After mapping to head model {{0}}, the minimum electrode spacing is {{1}} mm, below {{2}} mm; the layout is not evaluated on this head model."
+  },
+  "workflow_plugin_5464fc766a3e": {
+    "source": "插件代码 {{0}}",
+    "en": "Plugin code {{0}}"
+  },
+  "workflow_plugin_947ba7acc679": {
+    "source": "这项评价使用了插件，本页不能恢复它的评价条件；完成后请在结果库中查看。",
+    "en": "This evaluation uses a plugin, and this page cannot restore its conditions; once it finishes, open it in the results library."
+  },
+  "workflow_plugin_de62b1881a02": {
+    "source": "两条记录的插件噪声模型代码不同。",
+    "en": "The two records' plugin noise models come from different code."
+  },
+  "workflow_plugin_a1550df22d4d": {
+    "source": "{{0}}（插件；{{1}}；仅定位）",
+    "en": "{{0}} (plugin; {{1}}; localization only)"
+  },
+  "workflow_plugin_86ad77dbf6c3": {
+    "source": "{{0}}（插件；{{1}}；仅定位，改变噪声功率）",
+    "en": "{{0}} (plugin; {{1}}; localization only; changes the noise power)"
+  },
+  "workflow_plugin_26b0cd8afae3": {
+    "source": "{{0}}（插件；仅定位）",
+    "en": "{{0}} (plugin; localization only)"
+  },
+  "workflow_plugin_61a914bdf5b8": {
+    "source": "{{0}}（插件；仅定位，改变噪声功率）",
+    "en": "{{0}} (plugin; localization only; changes the noise power)"
+  },
+  "workflow_plugin_1dddad8275cc": {
+    "source": "+ 1 个插件指标",
+    "en": "+ 1 plugin metric"
+  },
+  "workflow_plugin_6c89a77c04c1": {
+    "source": "+ {{0}} 个插件指标",
+    "en": "+ {{0}} plugin metrics"
+  },
+  "workflow_plugin_dfacc260841b": {
+    "source": "无值",
+    "en": "no value"
   }
 }

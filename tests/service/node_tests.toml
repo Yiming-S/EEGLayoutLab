@@ -615,6 +615,29 @@ disposition = "N"
 [sites."check-evaluation-conditions.mjs::a page offers only the conditions it manages, and builds no condition form of its own"]
 disposition = "N"
 
+# --- check-extension-records.mjs --------------------------------------------------------------------------------------
+
+[sites."check-extension-records.mjs::a plugin noise model is labelled from its record, localization only, and never as independent noise"]
+disposition = "N"
+
+[sites."check-extension-records.mjs::details, comparisons and reports show the metric outputs as the record declares them, in both languages"]
+disposition = "N"
+
+[sites."check-extension-records.mjs::comparison groups add the identity of the noise plugin; metric plugins leave the group as it was"]
+disposition = "N"
+
+[sites."check-extension-records.mjs::two plugin noise models are compared as models, by id, options and code, never by their labels"]
+disposition = "N"
+
+[sites."check-extension-records.mjs::the library keeps one record per plugin, its option values and its code"]
+disposition = "N"
+
+[sites."check-extension-records.mjs::a saved plugin evaluation and a running plugin job are never restored as independent noise"]
+disposition = "N"
+
+[sites."check-extension-records.mjs::the showcase copies and renders a plugin record with no discovery and no request"]
+disposition = "N"
+
 # --- check-first-use.mjs ----------------------------------------------------------------------------------------------
 
 [sites."check-first-use.mjs::local saved layouts list each layout once, newest first, with its nominal evaluation first"]

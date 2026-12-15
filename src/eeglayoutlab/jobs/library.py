@@ -321,12 +321,18 @@ def domain_label(mode: Any) -> str:
 
 
 def noise_model_label(value: dict) -> str:
-    """``noiseModelLabel(value)`` (scientific-options.mjs) of a canonical noise model."""
+    """``noiseModelLabel(value)`` (scientific-options.mjs) of a canonical noise model; a plugin's (plan 0006, slice 6)
+    by its name and its options, localization-only, never as independent noise (a record labels it from its stored
+    declaration instead, ``webapp/lib/extension-records.ts``)."""
     kind = value.get('kind')
     if kind == 'spatial':
         return f"空间相关噪声 ρ=0.5，L={_js_string(value['length_mm'])} mm"
     if kind == 'brain_background':
         return '脑背景活动噪声（仅定位，50%）'
+    if kind == 'plugin':
+        options = value.get('options') if isinstance(value.get('options'), dict) else {}
+        given = ', '.join(f'{name}={_js_string(item)}' for name, item in options.items())
+        return f"{_js_string(value.get('id'))}（插件；{given + '；' if given else ''}仅定位）"
     return '独立噪声（默认）'
 
 

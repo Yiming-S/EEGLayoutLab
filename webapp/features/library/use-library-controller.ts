@@ -86,7 +86,7 @@ export function useLibraryController() {
     return entries.find(entry => entry.id === primary?.id) ?? entries[0];
   };
   const groupTitle = (entry: CatalogEntry) => 'summary' in entry ? localizedRecordTitle({ ...entry.summary, evaluation_condition: undefined }, locale) : title(entry);
-  const conditionTitle = (entry: CatalogEntry) => 'summary' in entry ? evaluationLabels(entry.summary).map(label => tx(label)).join(' · ') : title(entry);
+  const conditionTitle = (entry: CatalogEntry) => 'summary' in entry ? evaluationLabels(entry.summary, locale).map(label => tx(label)).join(' · ') : title(entry);
   // Each entry's search target is built once per catalog and language, not on every keystroke.
   const targets = useMemo(() => new Map(catalog.map(entry => {
     const parent = data?.records.find(record => record.id === entry.parent_id);

@@ -164,7 +164,7 @@ export default function LayoutWorkspace() {
                   const outcome = (judged?.state ?? 'undefined') as Outcome;
                   // 'fail' means at least one metric is below τ; say so when all three are.
                   const belowAll = judged?.limiting.length === METRICS.length;
-                  const labels = evaluationLabels(row);
+                  const labels = evaluationLabels(row, locale);
                   return <tr key={row.id} className={cn('border-b border-border/65 transition-colors last:border-0 hover:bg-primary/[0.03]', row.id === shown.id && 'bg-primary/[0.055]')}>
                     <th className="px-4 py-3 font-normal">
                       <span className="flex flex-wrap gap-1.5">{labels.map(label => <span key={label} className="lab-chip">{tx(label)}</span>)}</span>

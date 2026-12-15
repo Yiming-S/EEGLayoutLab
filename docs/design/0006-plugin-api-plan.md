@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 5 done, slices 6 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 6 done, slices 7 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -510,6 +510,48 @@ Slices 5, 7, 8 and 10 build and test this.
   - Slice 0's scratch root (0.4.0's code) refuses each fixture by its schema, never as a broken `/2`.
   - Rule 1 under `--rule readers`, since the provider changes.
   - The browser check (G4).
+- **Result: done on 2026-12-14.**
+  - **The format,** in `contracts/api-formats.md` ("Plugin records"):
+    - **The request** may hold `noise_model: {kind: "plugin", id, options}`, with every declared option present and sorted. `extension_metrics: [{id, options}]` is nonempty, sorted by id, without duplicates, and the last member. Only `action: evaluate` is allowed, with no conductivity scenario, `head_id`, robustness or data prior.
+    - **`design-evaluation-cache/3`** has the `/2` members, then `extensions: {"<group>:<name>": entry}` (slice 3's entry).
+    - **`design-evaluation/3`:**
+      - `provenance.noise_model` is `{kind: "plugin", id, calibration, applies_to: ["localization"]}`.
+      - `provenance.extensions` is the last provenance member, `{key: {entry, code_sha256, identity_sha256, declaration, describe}}`. The declaration carries labels, units and directions.
+      - `extension_metrics` is `{id: {output: number | null}}`, before `native_qa`.
+    - **The library record** gains `extensions` (`{key: {label, identity_sha256, calibration | outputs, options}}`) and `extension_metrics`. **The bundle** gains `reproduction.plugins`. **The comparison group** gains `noise_identity_sha256` after `noise`, in Python and TypeScript.
+    - **Fixtures:** `contracts/fixtures/plugin-records/{noise,metrics,both}.json`, written by `tests/service/plugin_records_support.py` (`--write`, `--check`) with the real identity code. They are byte-equal to `JSON.stringify`, and their digests were recomputed independently in Node.
+  - **Readers:**
+    - **Python:** `jobs/design_result.py` (stored entries' digests checked again; the relative-against-absolute check kept), `jobs/library.py`, `jobs/bundle.py`, `jobs/reception_records.py`, `server/workspace_projects.py` (a noise-plugin record is not simulatable), `core/decision/eligibility.py` and `forward/reception_forward_provider.py`, which accepts `/3` (G9).
+    - **The web app:** `lib/extension-records.ts`, `components/extension-record-panel.tsx`, and the readers of `noise_model`, comparisons, Pareto, exports and restoration. A plugin record restores as unavailable, never as `iid`.
+  - **Labels.** A plugin noise model is labelled from the stored declaration, in the page's language, with its options in declared order and their units, e.g. 指数相关噪声（插件；相关长度 30 mm，相关比例 0.5；仅定位）. Its id carries the canonical options, `plugin:example.exponential{"length_mm":30,"rho":0.5}`, and so does the Pareto CSV header. Two noise models are the same only when id, canonical options and `identity_sha256` agree. A metrics-only record shows "+ 2 plugin metrics".
+  - **Tests:**
+    - `tests/service/test_plugin_records.py` covers the fixtures with no plugin installed: listed, opened, compared, exported, carried in a snapshot, a delivery and a bundle, never recomputed. It also checks that a tampered digest is refused, and that the editor refuses such parents.
+    - `webapp/scripts/check-extension-records.mjs` has 7 tests.
+    - The Python and TypeScript comparison groups agree on 11 malformed shapes too.
+  - **Checked:**
+    - **0.4.0 refuses every fixture,** never reading one as a broken `/2`. Its code (`git archive 907fb55`) refuses the result by schema (`设计评价结果身份错误`), and its provider reads `/1` and `/2` only. Its library, bundle and lookup refuse earlier, by request format (`不支持的噪声模型`, or the unknown field `extension_metrics`).
+    - **Keys:** captured in all three forms against slice 5's capture.
+      - 118 of 118 cases, 4 of 4 examples and the prior fit are bit for bit.
+      - Texts without identities are equal to slice 4's before.
+      - `--rule readers` passed for 17 of 17 formed and 69 of 69 captured identities.
+      - **Measured:** `eeglayoutlab.forward.reception_forward_provider` moved in design 8, editor 1, head 2, joint 1 and v2 2 (formed) and design 49, head 1, joint 1 (captured). Radius and v1 were equal. Personal and native are expected by the manifest but not measured, as in slice 4.
+      - The provider's change is `DESIGN_RESULT_SCHEMAS` with `/3`, and nothing new is imported. No closure file changed after the capture.
+    - **The browser check (G4), in Chrome, in Chinese and English,** on a scratch data directory holding the three fixtures (`serve --no-plugins`). It covered:
+      - the library's grouped row and its three conditions;
+      - the layout page's plugin panel (labelled by its heading; a null value read as 无值 / "no value");
+      - the comparison of the two noise records ("Noise models differ", with no score deltas);
+      - the comparison of metrics against both records (plugin metric rows);
+      - the coordinate page's alert that a plugin evaluation cannot be restored.
+    - Typecheck, lint, `test:i18n` (46), `test:fast` (692 passed, 1 skipped) and the build pass.
+    - The push gate passed on the slice before the review's fixes (433 s).
+  - **Review:** one independent agent. It found one high: two plugin noise models with different options compared as one noise, so the comparison page showed score deltas between them. It also found seven lows: Python and TypeScript groups differing on malformed rows, a snapshot calling a noise-plugin record simulatable, declared labels unused, `changes_power` missing from Pareto labels, listings merging records, accessibility, and code quality. All are fixed.
+  - **Departures:**
+    - **The service keeps its own copy of the entry check** (`design_result.py`, `_entry_digests`). The task system may not import a module a worker runs, and the probe runs `adapters/extensions/identity.py`. A seeded random test of 2,006 entries holds the two equal.
+    - **The library entry's `extensions` gains `options`** (`{label, unit?, enum_labels?, value}`), so labels can show them.
+  - **Left open:**
+    - `describe()` and the number of `extension_metrics` are bounded in slices 7 and 8, and the readers check those bounds then.
+    - **Found, not changed:** a 64-point coordinate evaluation under a built-in spatial noise model is called simulatable in a project snapshot (`workspace_projects.py`), as before this slice.
+    - A `changes_power` label and the showcase are covered by unit tests only, since editing a fixture breaks its digests.
 
 ### Slice 7 — noise plugins computed, with the shared selection machinery
 

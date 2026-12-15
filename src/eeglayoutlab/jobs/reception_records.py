@@ -11,6 +11,13 @@ Known differences from Node, none of which reaches a key: ``reception_layouts`` 
 report once per call, not once per evaluation (each evaluation that reads them still fails with its own warning when
 they do not check), and keeps each evaluation's row by its file's full stamp (``_read_stamp``) and the report's
 SHA-256, so an unchanged evaluation is not read again (Node rebuilds every one, :120); a failure is never kept.
+
+Plan 0006, slice 6: an evaluation whose request selects a plugin (``design-evaluation/3``) is read with no plugin
+installed. Its request is read with ``plugins=True``, its identity holds the result's stored plugin entries
+(``plugin_identity_matches``), a noise plugin is a condition of its own as a built-in model is, and the record ends
+its metrics with ``extensions`` (each plugin's label, ``identity_sha256``, and a noise model's calibration or a
+metric's outputs, from the stored declarations) and the metric plugins' ``extension_metrics``. Records of ``/1`` and
+``/2`` are built as before.
 """
 from __future__ import annotations
 
@@ -22,7 +29,7 @@ from typing import Any, Callable, Optional
 from ..schemas import jsjson
 from ..schemas.layout_key import layout_key
 from . import nodefs, nodepath
-from .design_result import normalize_design_request, validate_design_result
+from .design_result import normalize_design_request, plugin_identity_matches, plugin_summary, validate_design_result
 from .identity import UNDEFINED, _js_string, _member, _same, js_truthy, request_key
 from . import records as records_module
 from .records import KEY, RecordStore, node_message, read_file, stat
@@ -288,7 +295,8 @@ def _design_record(root: str, id: Any, store: Optional[RecordStore], conditions:
     r = _member(cache, 'result')
     if not _same(_member(cache, 'key'), id) or not _same(_member(cache, 'result_sha256'), _hash_json(r)):
         raise DesignRecordError('设计记录校验失败')
-    request = normalize_design_request(_member(r, 'request'))
+    # A stored request may select a plugin (plan 0006, slice 6): read from the record, with no plugin installed.
+    request = normalize_design_request(_member(r, 'request'), plugins=True)
     identity = _member(cache, 'identity')
     if js_truthy(identity) and request_key(request, identity) != id:
         raise DesignRecordError('设计记录身份校验失败')
@@ -298,6 +306,8 @@ def _design_record(root: str, id: Any, store: Optional[RecordStore], conditions:
     if _same(action, 'perturb'):
         return None
     validate_design_result(r, request)
+    if not plugin_identity_matches(identity, r):
+        raise DesignRecordError('设计记录身份校验失败')
     if not _same(action, 'evaluate'):
         return None
     condition: dict[str, Any] = {}
@@ -335,6 +345,14 @@ def _design_record(root: str, id: Any, store: Optional[RecordStore], conditions:
         record['robustness'] = robustness_summary(robustness)
     record['metrics'] = {**_spread(nominal), 'conditional_global': (
         None if any(v is None or v is UNDEFINED for v in scores) else _js_min(*scores))}
+    # A /3 record (plan 0006, slice 6) labels its plugins from their stored declarations and keeps the metric
+    # plugins' values, in its listing row too.
+    plugins = plugin_summary(r)
+    if plugins is not None:
+        record['extensions'] = plugins
+        extension_metrics = _member(r, 'extension_metrics')
+        if extension_metrics is not UNDEFINED:
+            record['extension_metrics'] = extension_metrics
     layout: dict[str, Any] = {'id': id, 'xyzMm': r['evaluated_xyz_mm']}
     if baseline is not UNDEFINED:
         layout['referenceXyzMm'] = baseline

@@ -81,7 +81,7 @@ export default function DecisionPage({
 
   const recordA = shown.find((r) => ids.indexOf(r.id) === 0),
     recordB = shown.find((r) => ids.indexOf(r.id) === 1);
-  const conclusion = comparisonConclusion(recordA, recordB, thresholds);
+  const conclusion = comparisonConclusion(recordA, recordB, thresholds, locale);
   const selectedTargetRecord = shown.find(
     (r) => r.id === ids[testTarget === 'b' ? 1 : 0],
   );

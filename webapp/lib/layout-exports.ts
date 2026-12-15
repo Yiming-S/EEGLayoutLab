@@ -6,6 +6,7 @@ import type { CoordinateFile } from './bids-electrodes.ts';
 import type { ErnieMniSurface } from './ernie-mni.ts';
 import catalog from './i18n/exports-catalog.json' with { type: 'json' };
 import { isShowcaseDisplayCopy, verifyShowcaseDisplayCopy } from './showcase-display-copy.ts';
+import { declaredText, extensionMetricRows, formatMetricValue, hasExtensions, pluginNoise } from './extension-records.ts';
 
 /** Coordinate files of the importable design: BIDS in the Ernie frame or in MNI152NLin6Asym, MNE `.elc`, EEGLAB `.sfp`. */
 export type CoordinateExportKind = 'bids_files' | 'mni_files' | 'mne_elc' | 'eeglab_sfp';
@@ -143,12 +144,38 @@ export function layoutSummaryMarkdown(record: SavedRecord, ar: number, locale: L
     row('exports_median', number(m?.median_mm, 'mm')),
     row('exports_p90', number(m?.p90_mm, 'mm')),
     row('exports_baseline_median', number(m?.reference_median_mm, 'mm')), '',
+    ...pluginReport(record, locale, t),
     t('exports_field_definition'), '', t('exports_field_reading'), '', t('exports_field_estimator_note'), '',
     t('exports_metric_scope'), '', `## ${t('exports_provenance')}`, '', t('exports_provenance_note'), '',
     // Four-backtick fences keep any literal triple-backtick source strings inside the data block.
     '````json', json(record.provenance).trimEnd(), '````', '',
     `### ${t('exports_request')}`, '', '````json', json(record.request).trimEnd(), '````', '',
   ].join('\n');
+}
+
+/**
+ * The plugins of a `design-evaluation/3` record (plan 0006, slice 6), from what it stores: the noise plugin, said to
+ * change the localization scores only (and the noise power, when it declares `changes_power`), and each metric output
+ * with its declared label, unit and direction. No lines for any other record, whose report keeps its bytes.
+ */
+function pluginReport(record: SavedRecord, locale: Locale, t: (key: keyof typeof catalog) => string): string[] {
+  if (!hasExtensions(record)) return [];
+  const noise = pluginNoise(record);
+  const metrics = extensionMetricRows(record, locale);
+  const direction = { max: 'exports_direction_max', min: 'exports_direction_min', none: 'exports_direction_none' } as const;
+  return [
+    `## ${t('exports_plugins')}`, '',
+    ...(noise ? [
+      `- ${t('exports_plugin_noise')}: ${plain(declaredText(noise.summary?.label, locale) || noise.model.id)} (${plain(noise.model.id)})`,
+      `- ${t('exports_plugin_identity')}: ${plain(noise.summary?.identity_sha256 ?? '')}`, '',
+      t('exports_plugin_noise_scope'), '',
+      ...(noise.summary?.calibration === 'changes_power' ? [t('exports_plugin_changes_power'), ''] : []),
+    ] : []),
+    ...(metrics.length ? [
+      `| ${t('exports_plugin_metric_column')} | ${t('exports_value_column')} | ${t('exports_direction_column')} |`, '| --- | ---: | --- |',
+      ...metrics.map(row => `| ${plain(row.label)} | ${plain(formatMetricValue(row.value, row.unit))} | ${t(direction[row.direction])} |`), '',
+    ] : []),
+  ];
 }
 
 export function layoutCoordinatesCsvFile(record: SavedRecord): ExportFile {

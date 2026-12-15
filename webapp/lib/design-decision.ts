@@ -14,8 +14,11 @@ import type { ConductivityScenarioId, DesignEvaluationBody, DesignEvaluationRequ
 import { DEFAULT_SPACING_MM, isNondefaultSpacingMm, spacingField, type SpacingMm } from './spacing.ts';
 import { FIELD_RETENTION_DEFINITION, FIELD_RETENTION_READING, FIELD_RETENTION_ESTIMATOR_NOTE } from './field-retention-copy.ts';
 import { savedEvaluationSettings } from './pareto.ts';
+import { PLUGIN_RESTORE_UNAVAILABLE, pluginNoiseIdentity, recordPluginNoiseLabel, samePluginNoise, selectsPlugin } from './extension-records.ts';
 import { protocolName } from './ui-language.ts';
 // The spacing rules the comparison and coordinate pages use (plan 0005 slice 9), with the rest of this module.
+// The coordinate page's controller takes these from here, with the rest of its decision helpers (plan 0006, slice 6).
+export { PLUGIN_RESTORE_UNAVAILABLE, selectsPlugin } from './extension-records.ts';
 export { DEFAULT_SPACING_FIELDS, fieldsForSpacing, layoutSpacingMm, meetsSpacing, requestSpacingMm, spacingFromFields, spacingLabel, spacingRefusal } from './spacing.ts';
 
 export type NoiseModel = { kind: 'spatial'; rho: 0.5; length_mm: 10 | 20 | 40 } | { kind: 'brain_background'; fraction: 0.5 };
@@ -329,6 +332,8 @@ export function restoreDesignEvaluation(bundle: unknown, record: SavedRecord) {
       !result || JSON.stringify(result.request) !== JSON.stringify(request) || JSON.stringify(result.evaluated_xyz_mm) !== JSON.stringify(record.layout?.xyzMm))
     throw new Error('保存的坐标评价与原始输入不匹配');
   if (request.head_id !== undefined) throw new Error('跨头模评价只能在结果库或稳健性研究中查看');
+  // A plugin's evaluation (plan 0006, slice 6) is read from the library; the page restores no plugin, never as `iid`.
+  if (selectsPlugin(request)) throw new Error(PLUGIN_RESTORE_UNAVAILABLE);
   // The page restores the evaluation conditions with the inputs, so the result is never shown as independent noise.
   const noise_model_id = request.noise_model === undefined ? 'iid'
     : NOISE_MODEL_PRESETS.find(preset => JSON.stringify(preset.value ?? null) === JSON.stringify(request.noise_model))?.id;
@@ -589,8 +594,11 @@ function comparisonModelIdentity(record: SavedRecord) {
   return sha256;
 }
 
-/** Conditions that rule out direct score differences. Design constraints are reported separately. */
-export function scoreComparisonIssues(a: SavedRecord, b: SavedRecord) {
+/**
+ * Conditions that rule out direct score differences. Design constraints are reported separately. A note names a
+ * plugin's noise model by its declared label, in `locale`.
+ */
+export function scoreComparisonIssues(a: SavedRecord, b: SavedRecord, locale: Locale = 'zh-CN') {
   const notes: string[] = [];
   const pa = a.provenance, pb = b.provenance;
   if (a.dataset_id !== b.dataset_id) {
@@ -609,8 +617,16 @@ export function scoreComparisonIssues(a: SavedRecord, b: SavedRecord) {
   const prior = (settings: typeof settingsA) => settings.prior
     ? JSON.stringify([settings.prior.region_gain, settings.prior.rho, settings.prior.length_mm]) : null;
   if (prior(settingsA) !== prior(settingsB)) notes.push('数据先验不同。');
-  const noiseA = noiseModelLabel(settingsA.noise), noiseB = noiseModelLabel(settingsB.noise);
-  if (noiseA !== noiseB) notes.push(`噪声模型不同。方案A采用${noiseA}，方案B采用${noiseB}。`);
+  // A plugin's model (plan 0006, slice 6) is compared as a model, by its id, canonical options and code, never by its
+  // label; built-in models keep their rule.
+  const plugin = samePluginNoise(a, b);
+  const noiseLabel = (record: SavedRecord, noise: unknown) => recordPluginNoiseLabel(record, locale) ?? noiseModelLabel(noise);
+  let noiseA = noiseLabel(a, settingsA.noise), noiseB = noiseLabel(b, settingsB.noise);
+  // Two plugins that declare one label are told apart by their ids and options.
+  if (plugin === false && noiseA === noiseB) [noiseA, noiseB] = [noiseModelLabel(settingsA.noise), noiseModelLabel(settingsB.noise)];
+  // One plugin's model under other code is another model (plan 0006, P13).
+  if (plugin === false && noiseA === noiseB && pluginNoiseIdentity(a) !== pluginNoiseIdentity(b)) notes.push('两条记录的插件噪声模型代码不同。');
+  else if (plugin === false || (plugin === null && noiseA !== noiseB)) notes.push(`噪声模型不同。方案A采用${noiseA}，方案B采用${noiseB}。`);
   if (settingsA.scenario !== settingsB.scenario)
     notes.push(`电导率情景不同。方案A为${conductivityScenarioLabel(settingsA.scenario)}，方案B为${conductivityScenarioLabel(settingsB.scenario)}。`);
   if (settingsA.head !== settingsB.head)
@@ -621,8 +637,8 @@ export function scoreComparisonIssues(a: SavedRecord, b: SavedRecord) {
 export const SCORE_COMPARISON_UNAVAILABLE = '分别查看两条记录的分数';
 
 /** The reading of the saved scores used by both the page and its reports. */
-export function comparisonConclusion(a: SavedRecord | undefined, b: SavedRecord | undefined, thresholds: DecisionThresholds) {
-  const scoreIssues = a && b ? scoreComparisonIssues(a, b) : [];
+export function comparisonConclusion(a: SavedRecord | undefined, b: SavedRecord | undefined, thresholds: DecisionThresholds, locale: Locale = 'zh-CN') {
+  const scoreIssues = a && b ? scoreComparisonIssues(a, b, locale) : [];
   const verdict = (record: SavedRecord, name: string) => {
     const q = qualification(record, thresholds);
     return {
@@ -663,10 +679,10 @@ export function comparisonConclusion(a: SavedRecord | undefined, b: SavedRecord 
   };
 }
 
-export function comparisonNotes(records: SavedRecord[]) {
+export function comparisonNotes(records: SavedRecord[], locale: Locale = 'zh-CN') {
   if (records.length < 2) return ['选择第二个方案后可查看配对差异。'];
   const [a, b] = records;
-  const notes = scoreComparisonIssues(a, b);
+  const notes = scoreComparisonIssues(a, b, locale);
   const pa = a.provenance, pb = b.provenance;
   if (recordElectrodeCount(a) !== recordElectrodeCount(b))
     notes.push('电极总数不同：比较的是通道规模与空间分布的共同影响（均相对标准全头64导评分）。');
@@ -722,7 +738,7 @@ export function decisionMarkdown(
     return token;
   };
   const records = slots.filter((record): record is SavedRecord => record !== undefined);
-  const conclusion = comparisonConclusion(slots[0], slots[1], thresholds);
+  const conclusion = comparisonConclusion(slots[0], slots[1], thresholds, locale);
   const conclusionText = [
     conclusion.summary,
     ...conclusion.rows.map(row => row.text),
@@ -748,7 +764,7 @@ export function decisionMarkdown(
         : '各方案测量电极数见下表（8–64导）；参照均为Ernie头模上的BioSemi64标签匹配全头布局。',
     decisionCriteriaSummary(thresholds),
     '',
-    ...comparisonNotes(records).filter(note => !conclusion.scoreIssues.includes(note)).map(n => `- ${translateText(n, locale)}`),
+    ...comparisonNotes(records, locale).filter(note => !conclusion.scoreIssues.includes(note)).map(n => `- ${translateText(n, locale)}`),
     '',
     '## 原记录指标',
     '',

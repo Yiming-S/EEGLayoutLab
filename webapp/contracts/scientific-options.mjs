@@ -87,13 +87,36 @@ export function conductivityScenarioLabel(value) {
   return CONDUCTIVITY_SCENARIOS.find(scenario => scenario.id === (value ?? ''))?.label ?? '未记录';
 }
 
+/**
+ * A noise model a plugin computed (plan 0006, slice 6): `{kind: 'plugin', id, options}`. Only read from saved records;
+ * `normalizeNoiseModel` still refuses it, as every request schema does.
+ */
+export function isPluginNoiseModel(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && value.kind === 'plugin' && typeof value.id === 'string';
+}
+
+/**
+ * A preset's id. A plugin's model, which no preset holds, is `plugin:<id>` followed by its canonical options as JSON
+ * (`plugin:example.exponential{"length_mm":30,"rho":0.5}`): one plugin under other options is another model.
+ */
 export function noiseModelId(value) {
+  if (isPluginNoiseModel(value)) return `plugin:${value.id}${JSON.stringify(value.options ?? {})}`;
   const model = normalizeNoiseModel(value);
   if (!model) return 'iid';
   return model.kind === 'spatial' ? `spatial_${model.length_mm}` : 'brain_background';
 }
 
-export function noiseModelLabel(value) {
+/**
+ * A model's label. A plugin's, where its record's declaration is not at hand (`pluginNoiseLabel` of
+ * lib/extension-records.ts labels it from the declaration), is named by its id and its options as `name=value`, which
+ * need no translation, and always says that it changes the localization scores only, and, under the calibration
+ * `changes_power` its record declares, that it changes the noise power; never independent noise.
+ */
+export function noiseModelLabel(value, calibration) {
+  if (isPluginNoiseModel(value)) {
+    const given = Object.entries(value.options ?? {}).map(([name, option]) => `${name}=${option}`).join(', ');
+    return `${value.id}（插件；${given ? `${given}；` : ''}${calibration === 'changes_power' ? '仅定位，改变噪声功率' : '仅定位'}）`;
+  }
   return NOISE_MODEL_PRESETS.find(preset => preset.id === noiseModelId(value))?.label ?? '未记录';
 }
 

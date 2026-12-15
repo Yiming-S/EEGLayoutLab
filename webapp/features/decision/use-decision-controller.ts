@@ -31,6 +31,8 @@ import {
   isPerturbationRadius,
   restoreDesignEvaluation,
   restorableCoordinateRequest,
+  PLUGIN_RESTORE_UNAVAILABLE,
+  selectsPlugin,
   robustnessProtocol,
   validateDesign,
   qualification,
@@ -261,7 +263,7 @@ export function useDecisionController(
   const loaded =
     ready && ids.filter(Boolean).every((id) => shown.some((r) => r.id === id));
   const choices = library?.records.filter(canCompareRecord) ?? [];
-  const notes = loaded ? comparisonNotes(shown) : [];
+  const notes = loaded ? comparisonNotes(shown, locale) : [];
   const targetRecord = shown.find(
     (r) => r.id === ids[testTarget === 'b' ? 1 : 0],
   );
@@ -343,7 +345,12 @@ export function useDecisionController(
           try { restored = validateDesign({ ...restored, electrode_names: active.electrode_annotation?.electrode_names }); } catch { /* default names below */ }
           restored = namedDesign(restored);
         }
-        const noise = NOISE_MODEL_PRESETS.find((preset) => JSON.stringify(preset.value ?? null) === JSON.stringify(request.noise_model ?? null))?.id ?? 'iid';
+        // A plugin's job (plan 0006, slice 6) is not restored: the page offers no plugin, and never shows one as `iid`.
+        if (selectsPlugin(request)) { setDraftNotice(PLUGIN_RESTORE_UNAVAILABLE); return; }
+        const preset = NOISE_MODEL_PRESETS.find((item) => JSON.stringify(item.value ?? null) === JSON.stringify(request.noise_model ?? null));
+        // A model this page does not offer cannot be shown with its conditions.
+        if (!preset) return;
+        const noise = preset.id;
         const scenario = request.action === 'evaluate' ? (request.conductivity_scenario ?? '') : '';
         // A job whose scenario this page does not offer cannot be shown with its conditions.
         if (scenario !== '' && !isConductivityScenario(scenario)) return;

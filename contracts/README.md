@@ -16,6 +16,13 @@ The Python canonicalizer writes the expectations
 `tests/plugins/test_options_corpus.py` holds Python to the file, and
 `webapp/scripts/check-plugin-options.mjs` holds `webapp/lib/plugin-options.ts` to it.
 
+[plugin-records](fixtures/plugin-records) holds synthetic `design-evaluation/3` records
+(a noise plugin, two metric plugins, both together), each the `cache.json` of a saved
+evaluation, formed with the host's own identity and declaration code so their digests
+check ([API formats](api-formats.md), "Plugin records"). No plugin is installed to read them.
+`python tests/service/plugin_records_support.py --write` writes them (`--check` compares);
+`tests/service/test_plugin_records.py` and `webapp/scripts/check-extension-records.mjs` read them.
+
 The existing service and Python validators remain authoritative. Request
 fixtures assert the HTTP normalizer's exact canonical JSON and the Python
 validator's result for that canonical request. These can intentionally differ:

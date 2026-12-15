@@ -201,13 +201,15 @@ def test_new_design_requires_explicit_native_opt_in(frozen, monkeypatch):
     assert not (frozen["root"] / provider.CACHE_RELATIVE_ROOT).exists()
 
 
-@pytest.mark.parametrize("schema", ["design-evaluation/1", "design-evaluation/2", "design-evaluation/3"])
+@pytest.mark.parametrize("schema", ["design-evaluation/1", "design-evaluation/2", "design-evaluation/3",
+                                    "design-evaluation/4"])
 def test_a_design_record_names_a_result_of_0x_or_of_1_0(frozen, monkeypatch, schema):
-    """A coordinate evaluation of 0.x (``design-evaluation/1``) or of 1.0 (``/2``; phase 4, slice 14) is read; a version
-    never written is no completed evaluation."""
+    """A coordinate evaluation of 0.x (``design-evaluation/1``) or of 1.0 (``/2``; phase 4, slice 14), or one whose
+    request selected a plugin (``/3``; plan 0006, slice 6, G9), is read; a version never written is no completed
+    evaluation."""
     monkeypatch.setattr(provider, "_run_native", lambda *a: pytest.fail("unscheduled native branch"))
     record = completed_design(frozen, schema)
-    if schema == "design-evaluation/3":
+    if schema == "design-evaluation/4":
         with pytest.raises(ValueError, match="not a completed matching evaluation"):
             provider.load_reception_forward(frozen["root"], record)
     else:

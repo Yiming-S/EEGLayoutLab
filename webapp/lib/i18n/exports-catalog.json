@@ -482,5 +482,45 @@
   "exports_hardware_omitted_labels": {
     "source": "为避免重叠已省略局部拥挤标签（{{0}}）：{{1}}。",
     "en": "Crowded labels omitted to prevent overlap ({{0}}): {{1}}."
+  },
+  "exports_plugins": {
+    "source": "插件",
+    "en": "Plugins"
+  },
+  "exports_plugin_noise": {
+    "source": "插件噪声模型",
+    "en": "Plugin noise model"
+  },
+  "exports_plugin_identity": {
+    "source": "插件代码身份",
+    "en": "Plugin code identity"
+  },
+  "exports_plugin_noise_scope": {
+    "source": "插件噪声只改变定位分数；场重建与幅度保留率按独立噪声计算。",
+    "en": "The plugin noise changes the localization scores only; field reconstruction and amplitude retention are computed under independent noise."
+  },
+  "exports_plugin_changes_power": {
+    "source": "此插件噪声改变了噪声功率：其定位分数与其他噪声模型的分数不在同一噪声功率下。",
+    "en": "This plugin noise changes the noise power: its localization scores are not at the noise power of other noise models."
+  },
+  "exports_plugin_metric_column": {
+    "source": "插件指标",
+    "en": "Plugin metric"
+  },
+  "exports_direction_column": {
+    "source": "方向",
+    "en": "Direction"
+  },
+  "exports_direction_max": {
+    "source": "越大越好",
+    "en": "Higher is better"
+  },
+  "exports_direction_min": {
+    "source": "越小越好",
+    "en": "Lower is better"
+  },
+  "exports_direction_none": {
+    "source": "不设方向",
+    "en": "No direction"
   }
 }

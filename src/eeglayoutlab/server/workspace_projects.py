@@ -818,9 +818,13 @@ class ProjectService:
             dataset = _get(record, 'dataset_id')
             request = _get(record, 'request')
             head = truthy(_optional(request, 'head_id')) or truthy(_optional(request, 'design_head_ids'))
+            # Plan 0006, slice 6: an evaluation under a plugin's noise model is not of the default protocol. (A
+            # 64-point evaluation under a built-in model keeps Node's rule, which reads the request alone.)
+            condition = _optional(record, 'evaluation_condition')
+            plugin_noise = same(_optional(_optional(condition, 'noise_model'), 'kind'), 'plugin')
             simulation = (isinstance(dataset, str) and dataset in COMPARISON_DATASETS
                           and same(count, 64) and not truthy(_optional(_get(record, 'request'), 'noise_model'))
-                          and not head)
+                          and not head and not plugin_noise)
             from ..jobs.reception import reception_electrode_count  # here: building the application loads no job module
             if reception_electrode_count(record) is not None:
                 # A layout of 8 to 63 electrodes (plan 0005 slice 8): the reception context's rule.

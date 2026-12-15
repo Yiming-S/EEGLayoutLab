@@ -39,7 +39,7 @@ export function RecordPicker({ label, records, value, exclude, onChange }: {
     </select>
     {chosen && chosen.group.length > 1 && <select className="lab-select mt-2" aria-label={`${label} · ${tx('评价条件')}`} value={value} onChange={event => onChange(event.target.value)}>
       {chosen.group.map(record => <option key={record.id} value={record.id} disabled={record.id === exclude}>
-        {evaluationLabels(record).map(text => tx(text)).join(' · ')}{record.finished_at ? ` · ${date(record.finished_at, true)}` : ''}
+        {evaluationLabels(record, locale).map(text => tx(text)).join(' · ')}{record.finished_at ? ` · ${date(record.finished_at, true)}` : ''}
       </option>)}
     </select>}
     {words.length > 0 && <span className="mt-1 block text-xs font-normal text-muted-foreground">{tx(`匹配${matched.length}个布局`)}</span>}

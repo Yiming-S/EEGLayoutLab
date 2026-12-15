@@ -8,6 +8,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { PerformanceSummary } from '@/components/performance-summary';
 import { LayoutCoordinatesDownload, LayoutExportMenu } from '@/components/layout-export-menu';
 import { LayoutFigureExport } from '@/components/layout-figure-export';
+import { ExtensionRecordPanel } from '@/components/extension-record-panel';
 import { localizedRecordTitle } from '@/lib/i18n/records';
 import { comparisonLink } from '@/lib/lab-workflow';
 import { metricDistance, protocolName } from '@/lib/ui-language';
@@ -128,6 +129,8 @@ export function SavedLayoutContent({ record, ar, returnHref, compact = false, ex
         <PerformanceSummary metrics={record.metrics} ar={ar} returnHref={returnHref} basis={tx(basis)} compact={compact} />
       </div> : <p className="lab-panel">{tx('记录缺少完整坐标，无法显示布局或启动后续分析。')}</p>}
 
+    {/* A plugin's evaluation (plan 0006, slice 6) shows its noise plugin and metric outputs from the record itself. */}
+    <ExtensionRecordPanel record={record} />
     {/* A design evaluation of fewer than 64 points may hold any count and allocation; its importable design draws it. */}
     {figure && <LayoutFigureExport design={{ name: localizedRecordTitle(record, locale), ...figure }} className="lab-panel text-sm" />}
     <details className="group/prov lab-panel text-sm">

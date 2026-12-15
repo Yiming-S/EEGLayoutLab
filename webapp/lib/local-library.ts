@@ -1,6 +1,7 @@
 import type { ComputedLayout, ComputeRequest, ComputeResult, DataPrior } from './local-compute';
 import type { CoordinateSourceMetadata } from '../contracts/coordinate-source';
 import type { RobustnessSummary } from './design-robustness';
+import type { ExtensionMetrics, ExtensionSummary, PluginNoiseModel } from './extension-records';
 
 export type SavedSummary = {
   id: string;
@@ -31,10 +32,16 @@ export type SavedSummary = {
   electrode_count?: number;
   /** The workspace's label of the record (client/record-labels.ts joins it; the service's records have none). */
   record_label?: RecordLabel;
+  /**
+   * A coordinate evaluation whose request selected a plugin (`design-evaluation/3`, plan 0006 slice 6): each plugin's
+   * declared label, identity and calibration or outputs, then the metric plugins' values (lib/extension-records.ts).
+   */
+  extensions?: Record<string, ExtensionSummary>;
+  extension_metrics?: ExtensionMetrics;
 };
 /** A record's scenario preset and user-given name (`W/annotations/record-labels/<id>.json`). */
 export type RecordLabel = { record_id: string; preset_id?: string; name?: string; updated_at: string };
-export type EvaluationCondition = { noise_model?: ComputeRequest['noise_model']; conductivity_scenario?: string; head_id?: string; data_prior?: DataPrior };
+export type EvaluationCondition = { noise_model?: ComputeRequest['noise_model'] | PluginNoiseModel; conductivity_scenario?: string; head_id?: string; data_prior?: DataPrior };
 /**
  * The versions read of the formats a record is exchanged in (phase 4, slice 14): 0.x wrote the first of each, 1.0
  * writes the second. A reproducibility bundle (`GET /api/local-compute/library/<id>/bundle`) and an electrode-name

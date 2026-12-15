@@ -13,6 +13,7 @@
  * src/eeglayoutlab/core/decision/.
  */
 import type { SavedSummary } from './local-library';
+import { extensionKey, NOISE_GROUP } from './extension-records.ts';
 
 export type ObjectiveId = 'field' | 'sensitivity' | 'localization' | 'p90' | 'area' | 'electrode_count' | 'dropout' | 'dropout_eighth'
   | 'impedance' | 'replacement';
@@ -124,11 +125,31 @@ export function savedEvaluationSettings(record: Pick<SavedSummary, 'request' | '
  * Records whose scores are the same quantity: current-protocol datasets with identical noise model,
  * conductivity scenario, head and data prior. Historical experiments are interpreted under their own protocols.
  * A radius search on another head (plan 0005 slice 15) names its head in its request, so it joins the evaluations on
- * that head and never Ernie's.
+ * that head and never Ernie's. A plugin's noise model (plan 0006, P13) also groups by the `identity_sha256` of its code
+ * (`noise_identity_sha256`, after `noise`), so records under different plugin code never share a group; every other
+ * group keeps its text. Python's `comparison_group` (core/decision/eligibility.py) gives the same text.
  */
-export function comparisonGroup(record: Pick<SavedSummary, 'dataset_id' | 'status' | 'compatible' | 'request' | 'evaluation_condition'>) {
+export function comparisonGroup(record: Pick<SavedSummary, 'dataset_id' | 'status' | 'compatible' | 'request' | 'evaluation_condition' | 'extensions'>) {
   const current = record.dataset_id === 'design_evaluation' || record.dataset_id === 'strict_area' || (record.dataset_id === 'cache' && record.compatible);
-  return current && record.status === 'completed' ? JSON.stringify(savedEvaluationSettings(record)) : null;
+  if (!current || record.status !== 'completed') return null;
+  const { noise, ...rest } = savedEvaluationSettings(record);
+  return JSON.stringify(pluginKind(noise) ? { noise, noise_identity_sha256: pluginIdentitySha256(record, noise), ...rest } : { noise, ...rest });
+}
+
+/** A noise model of the kind `plugin`, whatever its other members: Python's test (`comparison_group`). */
+const pluginKind = (noise: unknown): noise is { kind: 'plugin'; id?: unknown } =>
+  !!noise && typeof noise === 'object' && !Array.isArray(noise) && (noise as { kind?: unknown }).kind === 'plugin';
+
+/**
+ * The `identity_sha256` a record keeps for its noise plugin, or null: for an `id` that is not a string, an entry that is
+ * not an object, or an identity that is not a string. Python's `plugin_identity_sha256` (core/decision/eligibility.py).
+ */
+function pluginIdentitySha256(record: Pick<SavedSummary, 'extensions'>, noise: { id?: unknown }): string | null {
+  const extensions: unknown = record.extensions;
+  if (typeof noise.id !== 'string' || !extensions || typeof extensions !== 'object' || Array.isArray(extensions)) return null;
+  const entry: unknown = (extensions as Record<string, unknown>)[extensionKey(NOISE_GROUP, noise.id)];
+  const value = entry && typeof entry === 'object' && !Array.isArray(entry) ? (entry as { identity_sha256?: unknown }).identity_sha256 : null;
+  return typeof value === 'string' ? value : null;
 }
 
 /** a dominates b: no worse on every objective, strictly better on one (ties within 1e-12 are equal). */

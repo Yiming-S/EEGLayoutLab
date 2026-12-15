@@ -9,9 +9,12 @@ import {
   exportParetoJson,
   paretoExportFilename,
   paretoFigureSvg,
+  paretoNoiseLabel,
   type ParetoLayoutEntry,
 } from '@/lib/pareto-exports';
 import type { CatalogEntry } from '@/lib/records-catalog';
+import { pluginCodeLabel } from '@/lib/extension-records';
+import type { Locale } from '@/lib/i18n/core';
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -41,7 +44,6 @@ import {
 import {
   conductivityScenarioLabel,
   dataPriorLabel,
-  noiseModelLabel,
 } from '../../contracts/scientific-options.mjs';
 import { cn } from '@/lib/utils';
 
@@ -81,15 +83,19 @@ const tickLabel = (value: number, unit: string, step: number) => {
   const text = (value * scale).toFixed(digits);
   return unit === 'ratio' ? `${text}%` : unit === 'mm' ? `${text} mm` : unit === 'count' ? text : `${text} cm²`;
 };
-const groupLabel = (key: string, locale: string): string[] => {
+/** A group's condition labels; its records label a plugin's noise model (plan 0006, slice 6). */
+const groupLabel = (key: string, locale: Locale, entries: readonly LayoutEntry[]): string[] => {
   const g = JSON.parse(key) as {
     noise: unknown;
+    noise_identity_sha256?: string | null;
     scenario: string | null;
     head: string | null;
     prior?: unknown;
   };
   return [
-    g.prior ? dataPriorLabel(g.prior) : noiseModelLabel(g.noise ?? undefined),
+    g.prior ? dataPriorLabel(g.prior) : paretoNoiseLabel(g.noise, g.noise_identity_sha256, entries, locale),
+    // A plugin's model groups by its code too (plan 0006, P13): two groups of one plugin differ by this part.
+    g.noise_identity_sha256 ? pluginCodeLabel(g.noise_identity_sha256) : '',
     g.scenario ? conductivityScenarioLabel(g.scenario) : '',
     g.head ? (locale === 'en' ? `Head ${g.head}` : `头模 ${g.head}`) : '',
   ].filter(Boolean);
@@ -277,7 +283,7 @@ export function ParetoPanel({
           >
             {groups.map(([key, list]) => (
               <option key={key} value={key}>
-                {groupLabel(key, locale).map((part) => tx(part)).join(' · ')} ·{' '}
+                {groupLabel(key, locale, list).map((part) => tx(part)).join(' · ')} ·{' '}
                 {locale === 'en'
                   ? `${list.length} ${list.length === 1 ? 'record' : 'records'}`
                   : `${list.length}条`}

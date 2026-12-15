@@ -1,4 +1,5 @@
 import { isLegacyRecord, listedElectrodeCount, recordAnnotationId, type SavedSummary } from './local-library.ts';
+import type { Locale } from './i18n/core.ts';
 import { protocolName, recordAllocationLabel, recordConditionLabels, recordElectrodeLabel, recordNoiseLabel, recordObjectiveLabel, recordSeedParts, recordSpacingParts } from './ui-language.ts';
 
 /** Address of a layout's page: by its layout key, or by one of its records (the page finds the key). */
@@ -114,12 +115,13 @@ export function layoutChoices(records: SavedSummary[], annotations?: unknown): L
 
 /**
  * The conditions of one evaluation, one label each: protocol, electrodes, spacing and seed index (plan 0005 slices 9
- * and 12), allocation, noise, non-default conditions, robustness.
+ * and 12), allocation, noise, non-default conditions, robustness. A plugin's label (plan 0006, slice 6) is its
+ * declaration's, in `locale`.
  */
-export function evaluationLabels(record: SavedSummary) {
+export function evaluationLabels(record: SavedSummary, locale: Locale = 'zh-CN') {
   const noise = recordNoiseLabel(record), allocation = recordAllocationLabel(record), objective = recordObjectiveLabel(record), electrodes = recordElectrodeLabel(record);
   const [searched, evaluated] = recordSpacingParts(record);
-  return [protocolName(record.dataset_id), ...(electrodes ? [electrodes] : []), ...searched, ...recordSeedParts(record), ...(allocation ? [allocation] : []), ...(objective ? [objective] : []), ...(noise ? [noise] : []), ...recordConditionLabels(record), ...evaluated, ...(record.robustness ? ['跨会话稳健性'] : [])];
+  return [protocolName(record.dataset_id), ...(electrodes ? [electrodes] : []), ...searched, ...recordSeedParts(record), ...(allocation ? [allocation] : []), ...(objective ? [objective] : []), ...(noise ? [noise] : []), ...recordConditionLabels(record, locale), ...evaluated, ...(record.robustness ? ['跨会话稳健性'] : [])];
 }
 
 const latest = (group: SavedSummary[]) => group.reduce((time, row) => Math.max(time, finished(row)), 0);

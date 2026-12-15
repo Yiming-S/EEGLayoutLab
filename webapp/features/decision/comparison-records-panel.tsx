@@ -20,6 +20,8 @@ import {
   type DecisionThresholds,
   type DesignResult,
 } from '@/lib/design-decision';
+import { directionLabel, extensionMetricUnion, extensionMetricValue } from '@/lib/extension-records';
+import { MetricValue } from '@/components/extension-record-panel';
 import { cn } from '@/lib/utils';
 import { downloadTextFile } from './decision-download';
 
@@ -421,7 +423,7 @@ export function ComparisonRecordsPanel({
   recordB?: SavedRecord;
   conclusion: ReturnType<typeof comparisonConclusion>;
 }) {
-  const { tx } = useLanguage();
+  const { tx, locale } = useLanguage();
   const { scoreIssues } = conclusion;
   const showDeltas = !!recordA && !!recordB && !scoreIssues.length;
 
@@ -522,6 +524,20 @@ export function ComparisonRecordsPanel({
                 </tr>
               )),
             )}
+            {/* A plugin's metric outputs (plan 0006, slice 6), as each record stores them; declared labels are data. */}
+            {extensionMetricUnion(shown, locale).map((row) => (
+              <tr key={row.key} className="border-b border-border/65" data-extension-metric={row.key}>
+                <th className="px-4 py-2.5 font-normal text-muted-foreground">
+                  {row.label} <span className="text-xs">({tx(directionLabel(row.direction))})</span>
+                </th>
+                {shown.map((r) => (
+                  <td className="px-3 py-2.5 font-mono tabular-nums" key={r.id}>
+                    <MetricValue value={extensionMetricValue(r, row.key)} unit={row.unit} />
+                  </td>
+                ))}
+                {showDeltas && <td className="px-4 py-2.5 text-muted-foreground">—</td>}
+              </tr>
+            ))}
             <tr className="bg-muted/25">
               <th className="px-4 py-3 font-medium">{tx('所选参考线对照')}</th>
               {tx(

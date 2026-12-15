@@ -32,9 +32,22 @@ with Node's messages. ``node_refusal`` stays Node's: the field is unknown (``设
 Phase 4, slice 14: a result of 1.0 is ``design-evaluation/2`` (its ``provenance.code_sha256`` is the digest of its
 identity's ``code``); one of 0.x, ``design-evaluation/1``, is read too (``RESULT_SCHEMAS``, read when a result is
 checked, so the frozen Node rules of the tests can put back the host's one version).
+
+Plan 0006, slice 6: a request that selects a plugin (a noise model ``{"kind": "plugin", "id", "options"}``, or
+``extension_metrics``) gives a ``design-evaluation/3`` result under a ``design-evaluation-cache/3`` identity
+(``contracts/api-formats.md``, "Plugin records"). Such records are read, never computed here: the schema still refuses
+a plugin request, so a submission or a lookup never meets one. A reader of a stored record passes ``plugins=True`` to
+``normalize_design_request``, which checks the plugin parts' shape and bounds and the rest as before; then
+``validate_design_result`` holds the result to ``/3`` exactly when the request selects a plugin, checks every check of
+``/2`` (the relative against the absolute scores included), and checks each stored entry of
+``provenance.extensions`` again: its ``code_sha256`` and ``identity_sha256`` from the entry itself, its declaration,
+the request's options canonical under it, and the metric values against the declared outputs
+(``_check_plugins``). ``plugin_identity_matches`` holds the identity's ``extensions`` to those entries, and
+``plugin_summary`` gives the library what labels such a record without the plugin installed.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 from typing import Any, Optional
@@ -42,12 +55,30 @@ from typing import Any, Optional
 from ..schemas import jsjson
 from .identity import UNDEFINED, JSTypeError, _member, _same, js_truthy, to_number
 
-__all__ = ['DesignResultError', 'RESULT_SCHEMAS', 'ROBUSTNESS_LEVELS', 'FORWARD_MODES', 'normalize_design_request',
-           'node_refusal', 'design_refusal', 'same', 'validate_design_result', 'valid_robustness', 'k_dropout_levels',
-           'request_spacing_mm']
+__all__ = ['DesignResultError', 'RESULT_SCHEMAS', 'PLUGIN_RESULT_SCHEMA', 'PLUGIN_IDENTITY_SCHEMA', 'ROBUSTNESS_LEVELS',
+           'FORWARD_MODES', 'PLUGIN_ENTRY_MEMBERS', 'normalize_design_request', 'selects_plugin', 'node_refusal',
+           'design_refusal', 'same', 'validate_design_result', 'plugin_identity_matches', 'plugin_summary',
+           'valid_robustness', 'k_dropout_levels', 'request_spacing_mm']
 
-# The versions of a result that are read: 0.x's and 1.0's, which the design worker writes (phase 4, slice 14).
-RESULT_SCHEMAS = ('design-evaluation/1', 'design-evaluation/2')
+# The versions of a result that are read: 0.x's and 1.0's, which the design worker writes (phase 4, slice 14), and
+# the records of requests that select a plugin (plan 0006, slice 6).
+RESULT_SCHEMAS = ('design-evaluation/1', 'design-evaluation/2', 'design-evaluation/3')
+PLUGIN_RESULT_SCHEMA = 'design-evaluation/3'
+PLUGIN_IDENTITY_SCHEMA = 'design-evaluation-cache/3'
+PLUGIN_KIND = 'plugin'
+# The members of a plugin's entry of ``provenance.extensions``, in order (contracts/api-formats.md).
+PLUGIN_ENTRY_MEMBERS = ('entry', 'code_sha256', 'identity_sha256', 'declaration', 'describe')
+# The request members a plugin is never used with (design 0006, section 1, P1).
+_PLUGIN_EXCLUDED = ('conductivity_scenario', 'head_id', 'robustness', 'data_prior')
+PLUGIN_NOISE_FORMAT = '插件噪声模型格式无效'
+PLUGIN_METRICS_FORMAT = '插件指标选择格式无效'
+PLUGIN_BOUNDS = '插件只用于Ernie头模上的坐标评价，不与网格偏移、电导率情景、其他头模、稳健性评价或数据先验同时使用'
+PLUGIN_IDENTITY = '插件身份校验失败'
+PLUGIN_DECLARATION = '保存的插件声明无效'
+PLUGIN_OPTIONS = '插件选项与保存的声明不一致'
+PLUGIN_DESCRIBE = '插件的记录描述无效'
+PLUGIN_NOISE_DESCRIPTION = '插件噪声模型的记录描述不一致'
+PLUGIN_METRIC_VALUES = '插件指标结果与声明的输出不一致'
 # webapp/contracts/scientific-options.mjs
 ROBUSTNESS_LEVELS = {'dropout': (2, 4, 8), 'impedance': (0.5, 1.0), 'replacement': (5, 10)}
 FORWARD_MODES = ('cached_fem', 'direct_fem', 'scalp_node_table')
@@ -66,11 +97,18 @@ class DesignResultError(ValueError):
     """A stored design result Node refuses; the message is Node's, verbatim."""
 
 
-def normalize_design_request(raw: Any, *, k_channels: bool = True) -> dict:
+def normalize_design_request(raw: Any, *, k_channels: bool = True, plugins: bool = False) -> dict:
     """``normalizeDesignRequest(raw)`` through the phase 1 schema, which also accepts designs of 8 to 63 points;
     raises ``DesignResultError`` with Node's message (``design_refusal``). With ``k_channels`` false only what Node
-    accepts is accepted, with Node's message (``node_refusal``): 64-point designs only."""
+    accepts is accepted, with Node's message (``node_refusal``): 64-point designs only.
+
+    ``plugins`` (a stored record's request, plan 0006 slice 6): a request that selects a plugin is read too, its
+    plugin parts by their shape and bounds (``_plugin_request``) and the rest by the schema; the options are checked
+    against the stored declarations by ``validate_design_result``. A submission never passes it: the schema refuses a
+    plugin request."""
     from ..schemas.design_evaluation import normalize_design_request as normalize  # Pydantic: the service extra
+    if plugins and selects_plugin(raw):
+        return _plugin_request(raw)
     if not k_channels:
         message = node_refusal(raw)
         if message is not None:
@@ -79,6 +117,68 @@ def normalize_design_request(raw: Any, *, k_channels: bool = True) -> dict:
         return normalize(raw)
     except ValueError as error:
         raise DesignResultError(design_refusal(raw) or _schema_message(error)) from None
+
+
+# --- Requests that select a plugin (plan 0006, slice 6) -----------------------------------------------------------
+
+def _plugin_noise(value: Any) -> bool:
+    """Whether ``value`` is a noise model of kind ``plugin`` (its shape is checked later)."""
+    return isinstance(value, dict) and _same(value.get('kind', UNDEFINED), PLUGIN_KIND)
+
+
+def selects_plugin(request: Any) -> bool:
+    """Whether a request selects a plugin: a noise model of kind ``plugin``, or an ``extension_metrics`` member."""
+    return isinstance(request, dict) and ('extension_metrics' in request
+                                          or _plugin_noise(request.get('noise_model', UNDEFINED)))
+
+
+def _selection(value: Any, members: tuple, message: str) -> dict:
+    """A plugin's selection, ``{kind?, id, options}``: exactly ``members``, a plugin's name and an object of plain
+    option values (checked against the declaration later), in the canonical member order."""
+    from ..adapters.extensions import options as plugin_options  # the plugins' own code, for these records only
+    if not isinstance(value, dict) or set(value) != set(members):
+        raise DesignResultError(message)
+    given = value['options']
+    try:
+        plugin_options.check_name(value['id'])
+    except plugin_options.DeclarationError:
+        raise DesignResultError(message) from None
+    if not isinstance(given, dict) or not all(
+            isinstance(name, str) and (isinstance(item, (bool, str)) or jsjson.is_number(item))
+            for name, item in given.items()):
+        raise DesignResultError(message)
+    return {member: value[member] for member in members}
+
+
+def _plugin_request(raw: dict) -> dict:
+    """The canonical form of a stored request that selects a plugin: the noise plugin's ``{kind, id, options}`` and
+    ``extension_metrics`` (sorted by id, no duplicates, nonempty) by their shape, ``evaluate`` on Ernie only, and the
+    other members through the schema; ``noise_model`` keeps its place, ``extension_metrics`` is last."""
+    noise = raw.get('noise_model', UNDEFINED)
+    plugin_noise = _plugin_noise(noise)
+    selected = _selection(noise, ('kind', 'id', 'options'), PLUGIN_NOISE_FORMAT) if plugin_noise else None
+    metrics = None
+    if 'extension_metrics' in raw:
+        listed = raw['extension_metrics']
+        if not isinstance(listed, list) or not listed:
+            raise DesignResultError(PLUGIN_METRICS_FORMAT)
+        metrics = [_selection(item, ('id', 'options'), PLUGIN_METRICS_FORMAT) for item in listed]
+        ids = [item['id'] for item in metrics]  # names are ASCII: code-unit order is Python's
+        if any(a >= b for a, b in zip(ids, ids[1:])):
+            raise DesignResultError(PLUGIN_METRICS_FORMAT)
+    if not _same(raw.get('action', UNDEFINED), 'evaluate') or any(name in raw for name in _PLUGIN_EXCLUDED):
+        raise DesignResultError(PLUGIN_BOUNDS)
+    rest = {key: value for key, value in raw.items()
+            if key != 'extension_metrics' and not (plugin_noise and key == 'noise_model')}
+    request = normalize_design_request(rest)
+    canonical = {key: value for key, value in request.items() if key != 'min_spacing_mm'}
+    if selected is not None:
+        canonical['noise_model'] = selected
+    if 'min_spacing_mm' in request:
+        canonical['min_spacing_mm'] = request['min_spacing_mm']
+    if metrics is not None:
+        canonical['extension_metrics'] = metrics
+    return canonical
 
 
 # --- normalizeDesignRequest's refusals --------------------------------------------------------------------------
@@ -394,7 +494,10 @@ def validate_design_result(r: Any, request: dict, admission: Any = UNDEFINED) ->
                 or not _same(recorded('surface_admissibility_version'), _member(admission, 'schema_version'))):
             raise DesignResultError('设计评价表面筛选身份不匹配')
     schema = UNDEFINED if r is None or r is UNDEFINED else _member(r, 'schema')
+    plugin = selects_plugin(request)
     if (not (isinstance(schema, str) and schema in RESULT_SCHEMAS) or not _same(_member(r, 'status'), 'completed')
+            # Plan 0006, slice 6: /3 exactly when the request selects a plugin.
+            or (schema == PLUGIN_RESULT_SCHEMA) != plugin
             or not same(_member(r, 'request'), request)
             # A head result always uses its own table mode; an Ernie result never may.
             or (not _same(_member(r, 'forward_mode'), 'head_scalp_node_table') if js_truthy(request.get('head_id'))
@@ -441,6 +544,187 @@ def validate_design_result(r: Any, request: dict, admission: Any = UNDEFINED) ->
     if (not valid_robustness(robustness, len(design_xyz)) if js_truthy(request.get('robustness'))
             else robustness is not UNDEFINED):
         raise DesignResultError('稳健性结果无效')
+    if plugin:
+        _check_plugins(r, request)
+
+
+# --- The plugins of a /3 result (plan 0006, slice 6) --------------------------------------------------------------
+
+def _selected(request: dict) -> dict:
+    """``{"<group>:<name>": (group, name, options)}`` of the plugins a canonical request selects, in key order."""
+    chosen = {}
+    noise = request.get('noise_model')
+    if _plugin_noise(noise):
+        chosen[f"noise_models:{noise['id']}"] = ('noise_models', noise['id'], noise['options'])
+    for item in request.get('extension_metrics', ()):
+        chosen[f"metrics:{item['id']}"] = ('metrics', item['id'], item['options'])
+    return {key: chosen[key] for key in sorted(chosen)}  # ASCII names: code-unit order is Python's
+
+
+def _check_plugins(r: dict, request: dict) -> None:
+    """The plugin parts of a ``/3`` result: ``provenance.extensions`` holds exactly the selected plugins, in key
+    order, each ``{entry, code_sha256, identity_sha256, declaration, describe}`` whose entry is canonical and whose
+    digests are its own (``_entry_digests``), whose declaration is a checked declaration in its canonical form, under
+    which the request's options are canonical; a noise plugin is described as localization-only with its declared
+    calibration; ``extension_metrics`` holds each selected metric's declared outputs, in order, each finite or
+    ``null``, and nothing when no metric is selected."""
+    from ..adapters.extensions import options as plugin_options
+    provenance = _member(r, 'provenance')
+    stored = provenance.get('extensions', UNDEFINED) if isinstance(provenance, dict) else UNDEFINED
+    chosen = _selected(request)
+    if not isinstance(stored, dict) or list(stored) != list(chosen):
+        raise DesignResultError(PLUGIN_IDENTITY)
+    declarations = {}
+    for key, (group, name, given) in chosen.items():
+        item = stored[key]
+        if not isinstance(item, dict) or tuple(item) != PLUGIN_ENTRY_MEMBERS:
+            raise DesignResultError(PLUGIN_IDENTITY)
+        digests = _entry_digests(item['entry'])
+        if digests is None or not _same(item['code_sha256'], digests[0]) or not _same(item['identity_sha256'], digests[1]):
+            raise DesignResultError(PLUGIN_IDENTITY)
+        try:
+            declaration = plugin_options.check_declaration(group, name, item['declaration'])
+        except plugin_options.DeclarationError:
+            raise DesignResultError(PLUGIN_DECLARATION) from None
+        if declaration.text != jsjson.stringify(item['declaration']):
+            raise DesignResultError(PLUGIN_DECLARATION)
+        try:
+            canonical = plugin_options.canonical_options(declaration, given)
+        except plugin_options.OptionError:
+            raise DesignResultError(PLUGIN_OPTIONS) from None
+        if canonical.text != jsjson.stringify(given):
+            raise DesignResultError(PLUGIN_OPTIONS)
+        # describe() is a JSON object; its limits are settled with the worker that writes it (plan 0006, slice 7).
+        if not isinstance(item['describe'], dict):
+            raise DesignResultError(PLUGIN_DESCRIBE)
+        declarations[key] = declaration
+    noise = request.get('noise_model')
+    if _plugin_noise(noise):
+        calibration = declarations[f"noise_models:{noise['id']}"].document['calibration']
+        if not same(provenance.get('noise_model', UNDEFINED), {'kind': PLUGIN_KIND, 'id': noise['id'],
+                                                                'calibration': calibration,
+                                                                'applies_to': ['localization']}):
+            raise DesignResultError(PLUGIN_NOISE_DESCRIPTION)
+    values, metrics = _member(r, 'extension_metrics'), request.get('extension_metrics')
+    if metrics is None:
+        if values is not UNDEFINED:
+            raise DesignResultError(PLUGIN_METRIC_VALUES)
+        return
+    if not isinstance(values, dict) or list(values) != [item['id'] for item in metrics]:
+        raise DesignResultError(PLUGIN_METRIC_VALUES)
+    for item in metrics:
+        outputs = list(declarations[f"metrics:{item['id']}"].document['outputs'])
+        scores = values[item['id']]
+        if (not isinstance(scores, dict) or list(scores) != outputs
+                or any(value is not None and not _finite(value) for value in scores.values())):
+            raise DesignResultError(PLUGIN_METRIC_VALUES)
+
+
+# A plugin's identity entry (``adapters/extensions/identity.py``, plan 0006 slice 3). The service reads it again here
+# rather than importing that module, which the probe worker runs: the task system imports no module a worker runs
+# (tests/test_worker_closure.py). tests/service/test_plugin_records.py holds the two readings equal.
+_ENTRY_MEMBERS = ('distribution', 'version', 'entry_point', 'code', 'distributions')
+_IDENTIFIER = r'[A-Za-z_][A-Za-z0-9_]*'
+_ENTRY_MODULE = re.compile(rf'{_IDENTIFIER}(?:\.{_IDENTIFIER})*')
+_ENTRY_POINT = re.compile(rf'{_IDENTIFIER}(?:\.{_IDENTIFIER})*:{_IDENTIFIER}(?:\.{_IDENTIFIER})*')
+_ENTRY_DISTRIBUTION = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+_ENTRY_RESOURCE = re.compile(r'[ -\[\]-~]+')
+_ENTRY_SHA256 = re.compile(r'[0-9a-f]{64}')
+
+
+def _entry_text(value: Any) -> bool:
+    if not isinstance(value, str) or not value:
+        return False
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _utf16(name: str) -> bytes:
+    """A name's UTF-16 code units, which order names as JavaScript compares them."""
+    return name.encode('utf-16-be', 'surrogatepass')
+
+
+def _entry_order(names: Any) -> list:
+    """Names in the order ``JSON.stringify`` writes an object made in UTF-16 order: array indices first."""
+    def index(name: str) -> bool:
+        return (0 < len(name) <= 10 and name.isascii() and name.isdigit() and (name == '0' or name[0] != '0')
+                and int(name) <= 2**32 - 2)
+    return sorted((n for n in names if index(n)), key=int) + sorted((n for n in names if not index(n)), key=_utf16)
+
+
+def _entry_digests(entry: Any) -> Optional[tuple]:
+    """``(code_sha256, identity_sha256)`` of a stored entry in its canonical form, by the formulas of
+    ``adapters.extensions.identity`` (``code_sha256`` over ``code`` with all its names sorted, ``identity_sha256``
+    over the entry's ``JSON.stringify`` text); ``None`` for anything ``check_entry`` refuses or does not give back
+    unchanged."""
+    if not isinstance(entry, dict) or tuple(entry) != _ENTRY_MEMBERS:
+        return None
+    distribution, code, depends = entry['distribution'], entry['code'], entry['distributions']
+    if (not isinstance(distribution, str) or not _ENTRY_DISTRIBUTION.fullmatch(distribution)
+            or not _entry_text(entry['version'])
+            or not isinstance(entry['entry_point'], str) or not _ENTRY_POINT.fullmatch(entry['entry_point'])
+            or not isinstance(code, dict) or not code or not isinstance(depends, dict)):
+        return None
+    for name, digest in code.items():
+        if not isinstance(name, str) or not isinstance(digest, str) or not _ENTRY_SHA256.fullmatch(digest):
+            return None
+        head, slash, path = name.partition('/')
+        if not (_ENTRY_MODULE.fullmatch(name) or (head == distribution and slash and _ENTRY_RESOURCE.fullmatch(path)
+                                                  and not any(part in ('', '.', '..') for part in path.split('/')))):
+            return None
+    for name, given in depends.items():
+        if (not isinstance(name, str) or not _ENTRY_DISTRIBUTION.fullmatch(name) or name == distribution
+                or not _entry_text(given)):
+            return None
+    order = sorted((n for n in code if '/' not in n), key=_utf16) + sorted((n for n in code if '/' in n), key=_utf16)
+    text = jsjson.stringify(entry)
+    if text != jsjson.stringify({**entry, 'code': {name: code[name] for name in order},
+                                 'distributions': {name: depends[name] for name in _entry_order(depends)}}):
+        return None
+    return (jsjson.sha256_hex({name: code[name] for name in sorted(code)}),
+            hashlib.sha256(text.encode('utf-8')).hexdigest())
+
+
+def plugin_identity_matches(identity: Any, r: Any) -> bool:
+    """Whether a checked result and the identity of its key agree on plugins: a ``/3`` result under a
+    ``design-evaluation-cache/3`` identity whose ``extensions`` are, entry for entry, the result's stored entries;
+    any other result under an identity that is not ``/3``."""
+    third = _same(_member(r, 'schema'), PLUGIN_RESULT_SCHEMA)
+    named = isinstance(identity, dict) and _same(identity.get('schema', UNDEFINED), PLUGIN_IDENTITY_SCHEMA)
+    if not third:
+        return not named
+    stored = r['provenance']['extensions']
+    return named and same(identity.get('extensions', UNDEFINED), {key: item['entry'] for key, item in stored.items()})
+
+
+def plugin_summary(r: Any) -> Optional[dict]:
+    """What the library keeps of a checked ``/3`` result's plugins, so that a listing labels them without the plugin
+    installed: ``{"<group>:<name>": {label, identity_sha256, options, calibration | outputs}}`` from the stored
+    declarations and the request (a listing has no request). ``options`` holds each declared option in the
+    declaration's order as ``{label, unit?, enum_labels?, value}``: its ``x-label``, ``x-unit`` and
+    ``x-enum-labels``, and the value the request gave it; then a noise model's calibration, or a metric's outputs with
+    their labels, units and directions. ``None`` for another result."""
+    if not _same(_member(r, 'schema'), PLUGIN_RESULT_SCHEMA):
+        return None
+    given = {key: options for key, (_group, _name, options) in _selected(r['request']).items()}
+    summary = {}
+    for key, item in r['provenance']['extensions'].items():
+        declaration = item['declaration']
+        own = ('calibration' if key.startswith('noise_models:') else 'outputs')
+        options = {}
+        for name, spec in declaration['option_schema']['properties'].items():
+            option = {'label': spec['x-label']}
+            for member, keyword in (('unit', 'x-unit'), ('enum_labels', 'x-enum-labels')):
+                if keyword in spec:
+                    option[member] = spec[keyword]
+            option['value'] = given[key][name]
+            options[name] = option
+        summary[key] = {'label': declaration['label'], 'identity_sha256': item['identity_sha256'],
+                        'options': options, own: declaration[own]}
+    return summary
 
 
 def _check_trial(i: int, t: Any, r: dict, request: dict) -> None:

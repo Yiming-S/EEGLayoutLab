@@ -6,6 +6,7 @@ import { canonicalSourceRegions } from './source-regions.ts';
 import { libraryViewLink, MASK_NAMES, parseLibraryView } from './ui-language.ts';
 import { layoutHref } from './layout-page.ts';
 import { isNondefaultSpacingMm } from './spacing.ts';
+import { pluginConditionKey } from './extension-records.ts';
 
 export type ExperimentReceipt = {
   id: string; key: string; kind: string; status: string; created_at: string; finished_at?: string | null;
@@ -203,14 +204,17 @@ export function groupConditionVariants(entries: CatalogEntry[]): CatalogRow[] {
  * The newest record per distinct condition; a rerun study does not count twice. Searches at different seed indices
  * (plan 0005 slice 12) are different conditions, not reruns: each localizes with its own noise stream. So are searches
  * on different heads (slice 15): a head search and the Ernie search of the same request score on different heads.
+ * So are evaluations under other plugins (plan 0006, slice 6): one noise plugin under other code, and an evaluation
+ * with metric plugins beside the one without (`pluginConditionKey`).
  */
 export function latestPerCondition(entries: CatalogEntry[]): CatalogEntry[] {
   const latest = new Map<string, CatalogEntry>();
   for (const entry of entries) {
     if (!('summary' in entry)) continue;
     const { dataset_id, evaluation_condition, request, robustness } = entry.summary;
+    const plugins = pluginConditionKey(entry.summary);
     const key = JSON.stringify([dataset_id, evaluation_condition ?? {}, request?.noise_model ?? null, request?.data_prior ?? null, !!robustness,
-      requestSeedIndex(request), requestHead(request) || null]);
+      requestSeedIndex(request), requestHead(request) || null, ...(plugins === null ? [] : [plugins])]);
     const previous = latest.get(key);
     if (!previous || (Date.parse(entry.finished_at ?? '') || 0) > (Date.parse(previous.finished_at ?? '') || 0)) latest.set(key, entry);
   }

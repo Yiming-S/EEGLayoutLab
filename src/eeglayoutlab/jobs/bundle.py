@@ -24,6 +24,11 @@ bytes ``JSON.stringify`` writes; members Node leaves ``undefined`` are left out.
 (V8's ``TypeError`` texts for member reads of ``null`` and calls of non-functions). The route turns every error into
 Node's generic 500.
 
+Plan 0006, slice 6: a coordinate evaluation whose request selects a plugin (``design-evaluation/3``) is checked as
+the library reads it, with no plugin installed, and its ``reproduction`` names the plugins to install
+(``plugins``: ``{"<group>:<name>": {distribution, version, entry_point, identity_sha256}}`` from the record's stored
+entries) after its entry point. A bundle of any other record is built as before, with no such member.
+
 Known difference: after the timeout or an oversized output Node closes the outputs, sends ``SIGTERM`` and waits for
 the child to exit, forever if it ignores the signal; here ``SIGKILL`` follows after ``KILL_GRACE_SECONDS``.
 """
@@ -45,7 +50,8 @@ from typing import Any, Callable, Mapping, Optional, Sequence
 
 from ..schemas import jsjson
 from . import launch, nodefs, nodepath
-from .design_result import normalize_design_request, validate_design_result
+from .design_result import (PLUGIN_RESULT_SCHEMA, normalize_design_request, plugin_identity_matches,
+                            validate_design_result)
 from .fingerprint import _EXECVP_SKIP
 from .identity import UNDEFINED, JSTypeError, _js_string, _same, js_truthy, request_key, to_number
 from .records import read_file, realpath
@@ -326,11 +332,14 @@ def _validate_coordinate_source(record: Any, raw: Any) -> None:
     if not _same(_get(raw, 'key'), _get(record, 'id')) or not _same(_get(raw, 'result_sha256'), _hash_json(result)):
         raise BundleError(CACHE_CHECKSUM)
     raw_request = _opt(result, 'request')
-    request = normalize_design_request(None if raw_request is UNDEFINED else raw_request)
+    # A stored request may select a plugin (plan 0006, slice 6): read from the record, with no plugin installed.
+    request = normalize_design_request(None if raw_request is UNDEFINED else raw_request, plugins=True)
     identity = _get(raw, 'identity')
     if not isinstance(identity, dict) or not _same(request_key(request, identity), _get(record, 'id')):
         raise BundleError(COORDINATE_IDENTITY)
     validate_design_result(result, request)
+    if not plugin_identity_matches(identity, result):
+        raise BundleError(COORDINATE_IDENTITY)
     nominal = result['nominal']
     scores = [_get(nominal, key) for key in ('field_relative', 'sensitivity_tail', 'localization_relative')]
     metrics = {**_spread(nominal),
@@ -527,10 +536,21 @@ def experiment_bundle(root: str, record: Any, python: Any = None, *,
             'request': request,
             'identity': identity,
             'entrypoint': ENTRYPOINTS.get(dataset, OTHER_ENTRYPOINT) if isinstance(dataset, str) else OTHER_ENTRYPOINT,
+            'plugins': _plugins(_get(raw, 'result')) if design else UNDEFINED,
             'metrics_recomputed': False,
             'ar_changes_recompute': False,
         }),
     })
+
+
+def _plugins(result: Any) -> Any:
+    """The plugins a checked ``/3`` result was computed with, by key: what to install to reproduce it (plan 0006,
+    slice 6); ``undefined`` for another result, whose bundle has no such member."""
+    if not _same(_opt(result, 'schema'), PLUGIN_RESULT_SCHEMA):
+        return UNDEFINED
+    return {key: {**{name: item['entry'][name] for name in ('distribution', 'version', 'entry_point')},
+                  'identity_sha256': item['identity_sha256']}
+            for key, item in result['provenance']['extensions'].items()}
 
 
 # --- execFile ---------------------------------------------------------------------------------------------------

@@ -1,6 +1,8 @@
 import { shownDataset, type SavedSummary } from './local-library.ts';
 import { scenarioPresetFor } from './scenario-presets.ts';
 import { recordSpacingLabel } from './spacing.ts';
+import { pluginMetricsLabel, recordPluginNoiseLabel } from './extension-records.ts';
+import type { Locale } from './i18n/core.ts';
 import { requestHead, requestSeedIndex, seedLabel } from './local-compute.ts';
 import { allocationModeLabel, conductivityScenarioLabel, dataPriorLabel, electrodeCountLabel, noiseModelLabel, objectiveModeLabel } from '../contracts/scientific-options.mjs';
 
@@ -84,19 +86,23 @@ export function recordElectrodeLabel(record: SavedSummary) {
  * head (plan 0005 slice 15) is labelled with its head as evaluations are (`头模：ixi002`). The library shows a personal
  * head by its id: its label is the workspace's and never enters a record (decision L1).
  */
-export function recordConditionLabels(record: SavedSummary): string[] {
+export function recordConditionLabels(record: SavedSummary, locale: Locale = 'zh-CN'): string[] {
   const dataset = shownDataset(record.dataset_id);  // a record of 0.x is labelled as its kind (phase 4, slice 12)
   if (dataset === 'cache') {
     const head = requestHead(record.request);
     return head ? [`头模：${head}`] : [];
   }
-  const condition = dataset === 'design_evaluation' ? record.evaluation_condition : undefined;
-  if (!condition) return [];
+  if (dataset !== 'design_evaluation') return [];
+  const condition = record.evaluation_condition, metrics = pluginMetricsLabel(record);
   return [
-    ...(condition.noise_model ? [noiseModelLabel(condition.noise_model)] : []),
-    ...(condition.conductivity_scenario ? [conductivityScenarioLabel(condition.conductivity_scenario)] : []),
-    ...(condition.head_id ? [`头模：${condition.head_id}`] : []),
-    ...(condition.data_prior ? [dataPriorLabel(condition.data_prior)] : []),
+    // A plugin's model (plan 0006, slice 6) is labelled from its record's declaration, in `locale`: its label and
+    // options, localization only, and a declared change of power.
+    ...(condition?.noise_model ? [recordPluginNoiseLabel(record, locale) ?? noiseModelLabel(condition.noise_model)] : []),
+    ...(condition?.conductivity_scenario ? [conductivityScenarioLabel(condition.conductivity_scenario)] : []),
+    ...(condition?.head_id ? [`头模：${condition.head_id}`] : []),
+    ...(condition?.data_prior ? [dataPriorLabel(condition.data_prior)] : []),
+    // Its metric plugins (slice 6): a record of the default conditions is told from the evaluation without them.
+    ...(metrics ? [metrics] : []),
   ];
 }
 export function recordTitle(record: SavedSummary) {

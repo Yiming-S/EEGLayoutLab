@@ -5,7 +5,8 @@ The rules of a comparison, apart from its mathematics (``decision.ranking``):
 - the objectives, their directions and units (``PARETO_OBJECTIVES``), and standard64's own values
   (``PARETO_REFERENCE``, ``is_standard64_reference``): the reference is drawn but never ranked;
 - the group a record is compared in (``comparison_group``): only current, completed results scored under one noise
-  model, conductivity scenario, head and data prior are the same quantity;
+  model, conductivity scenario, head and data prior are the same quantity; a plugin noise model also by the
+  ``identity_sha256`` of its code (plan 0006, P13), so records under different plugin code never share a group;
 - the searches that differ only in their seed index, which are one alternative (``seed_group``, ``seed_index_of``,
   ``aggregate_seeds``);
 - the objectives a comparison may name and the items that have a finite value for each of them
@@ -23,8 +24,8 @@ from ...schemas import jsjson
 
 __all__ = [
     'PARETO_OBJECTIVES', 'DEFAULT_OBJECTIVES', 'OBJECTIVE_IDS', 'PARETO_REFERENCE', 'is_finite_number', 'score_head',
-    'comparison_group', 'is_standard64_reference', 'seed_group', 'seed_index_of', 'aggregate_seeds',
-    'chosen_objectives', 'complete_items',
+    'comparison_group', 'plugin_identity_sha256', 'is_standard64_reference', 'seed_group', 'seed_index_of',
+    'aggregate_seeds', 'chosen_objectives', 'complete_items',
 ]
 
 PARETO_OBJECTIVES: tuple[dict[str, str], ...] = (
@@ -58,6 +59,16 @@ def score_head(request: dict[str, Any], condition: dict[str, Any]) -> Any:
     return condition.get('head_id') or request.get('head_id')
 
 
+def plugin_identity_sha256(record: dict[str, Any], noise: dict[str, Any]) -> Any:
+    """``pluginIdentitySha256(record, noise)``: the ``identity_sha256`` a record keeps for its noise plugin (its
+    ``extensions`` member, ``"noise_models:<id>"``), or ``None``: for an ``id`` that is not a string, an entry that
+    is not an object, or an identity that is not a string, as ``webapp/lib/pareto.ts`` reads them."""
+    extensions, name = record.get('extensions'), noise.get('id')
+    entry = extensions.get(f'noise_models:{name}') if isinstance(extensions, dict) and isinstance(name, str) else None
+    value = entry.get('identity_sha256') if isinstance(entry, dict) else None
+    return value if isinstance(value, str) else None
+
+
 def comparison_group(record: dict[str, Any]) -> Any:
     """``comparisonGroup(record)`` from ``webapp/lib/pareto.ts``."""
     ds = record.get('dataset_id')
@@ -68,12 +79,16 @@ def comparison_group(record: dict[str, Any]) -> Any:
     cond = record.get('evaluation_condition') if isinstance(record.get('evaluation_condition'), dict) else {}
     noise = req.get('noise_model') if req.get('noise_model') is not None else cond.get('noise_model')
     prior = req.get('data_prior') if req.get('data_prior') is not None else cond.get('data_prior')
-    group: dict[str, Any] = {
-        'noise': noise if noise is not None else None,
+    group: dict[str, Any] = {'noise': noise if noise is not None else None}
+    # Plan 0006 (P13): a plugin noise model groups by the identity of its code too, so records computed under
+    # different plugin code never share a group. Other groups keep their text.
+    if isinstance(noise, dict) and noise.get('kind') == 'plugin':
+        group['noise_identity_sha256'] = plugin_identity_sha256(record, noise)
+    group.update({
         'scenario': cond.get('conductivity_scenario') if cond.get('conductivity_scenario') is not None else None,
         # Plan 0005 slice 15: a search on another head groups with the evaluations on that head.
         'head': score_head(req, cond),
-    }
+    })
     if prior:
         group['prior'] = prior
     return jsjson.stringify(group)
