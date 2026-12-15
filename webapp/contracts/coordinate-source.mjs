@@ -56,11 +56,84 @@ function v3Valid(value) {
   return !montage && conversionValid(value.conversion, value.format);
 }
 
+/** `/4` (plan 0006, slice 10): a conversion by a coordinate-format plugin, with at most this many input files. */
+export const EXTENSION_FORMAT = 'extension/1';
+export const SOURCE_FILES_LIMIT = 16;
+const v4Fields = ['schema', 'format', 'files', 'coordinate_system', 'unit', 'coordinate_system_description', 'region_index_base',
+  'region_description', 'conversion', 'region_assignment', 'extension'];
+const hex = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+const PLUGIN_NAME = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
+const OPTION_NAME = /^[a-z][a-z0-9_]*$/;
+
+/**
+ * A plugin's identity entry by the entry's own rules (`adapters/extensions/identity.py`; the Python checkers the
+ * same): a normalized distribution name, a nonempty well-formed version, an entry point `module:attribute`, one or more
+ * modules or resources of that distribution with their SHA-256, other distributions by their normalized names with
+ * nonempty well-formed values. No string of it has a length of its own; its names and values hold at most
+ * `ENTRY_UNITS` UTF-16 units in all, more than an entry from a probe (an answer of at most 64 MiB of UTF-8) can hold.
+ */
+const ENTRY_UNITS = 64 * 1024 * 1024;
+const IDENTIFIER = '[A-Za-z_][A-Za-z0-9_]*';
+const MODULE = new RegExp(`^${IDENTIFIER}(?:\\.${IDENTIFIER})*$`);
+const ENTRY_POINT = new RegExp(`^${IDENTIFIER}(?:\\.${IDENTIFIER})*:${IDENTIFIER}(?:\\.${IDENTIFIER})*$`);
+const DISTRIBUTION = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** A resource's path below its distribution's name: printable ASCII without a backslash, parts neither empty nor `.` or `..`. */
+const RESOURCE_PATH = /^[ -[\]-~]+$/;
+const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const wellFormed = value => typeof value === 'string' && value.length > 0 && !LONE_SURROGATE.test(value);
+
+function resource(name, distribution) {
+  const at = name.indexOf('/');
+  if (at < 0 || name.slice(0, at) !== distribution) return false;
+  const path = name.slice(at + 1);
+  return RESOURCE_PATH.test(path) && !path.split('/').some(part => ['', '.', '..'].includes(part));
+}
+
+function entryValid(value) {
+  if (!plain(value) || !keys(value, ['distribution', 'version', 'entry_point', 'code', 'distributions', 'declaration_sha256'])) return false;
+  const { distribution, version, entry_point: target, code, distributions } = value;
+  if (!(typeof distribution === 'string' && DISTRIBUTION.test(distribution) && wellFormed(version) && typeof target === 'string' &&
+    ENTRY_POINT.test(target) && hex(value.declaration_sha256) && plain(code) && Object.keys(code).length > 0 && plain(distributions))) return false;
+  if (!Object.entries(code).every(([name, digest]) => (MODULE.test(name) || resource(name, distribution)) && hex(digest))) return false;
+  if (!Object.entries(distributions).every(([name, given]) => DISTRIBUTION.test(name) && name !== distribution && wellFormed(given))) return false;
+  let units = distribution.length + version.length + target.length + 64;
+  for (const name of Object.keys(code)) units += name.length + 64;
+  for (const [name, given] of Object.entries(distributions)) units += name.length + given.length;
+  return units <= ENTRY_UNITS;
+}
+
+const optionValue = value => typeof value === 'boolean' || (typeof value === 'string' && value.length <= 256) || (typeof value === 'number' && Number.isFinite(value));
+
+function extensionValid(value) {
+  if (!plain(value) || !keys(value, ['id', 'entry', 'code_sha256', 'identity_sha256', 'options'])) return false;
+  const { id, options } = value;
+  return typeof id === 'string' && id.length <= 64 && PLUGIN_NAME.test(id) && entryValid(value.entry) && hex(value.code_sha256) &&
+    hex(value.identity_sha256) && plain(options) && Object.keys(options).length <= 16 &&
+    Object.entries(options).every(([name, item]) => name.length <= 64 && OPTION_NAME.test(name) && optionValue(item));
+}
+
+function filesValid(value) {
+  return Array.isArray(value) && value.length > 0 && value.length <= SOURCE_FILES_LIMIT &&
+    value.every(item => plain(item) && keys(item, ['name', 'sha256']) && fileName(item.name) && hex(item.sha256)) &&
+    new Set(value.map(item => item.name)).size === value.length;
+}
+
+const v4Valid = value => keys(value, v4Fields) && value.format === EXTENSION_FORMAT && filesValid(value.files) &&
+  (value.conversion === null || headConversionValid(value.conversion)) && regionAssignmentValid(value.region_assignment) && extensionValid(value.extension);
+
 /**
  * `/1` records an Ernie-native coordinate file. `/2` records a converted input:
  * an MNI coordinate file or a list of 10-05 electrode names, with the mapping that produced the Ernie coordinates.
+ * `/4` records a conversion by a coordinate-format plugin: the files' names and SHA-256, the frame and regions as `/3`
+ * records them, and the plugin's name, identity entry and canonical options.
  */
 export function validateCoordinateSource(value) {
+  if (plain(value) && value.schema === 'electrode-coordinate-source/4') {
+    if (value.coordinate_system !== 'ernie_native_mm' || value.unit !== 'mm' || value.region_index_base !== 0 ||
+        !text(value.coordinate_system_description, 2048, true) || !text(value.region_description, 1024, true) || !v4Valid(value))
+      throw new Error('坐标来源说明格式无效');
+    return structuredClone(value);
+  }
   if (plain(value) && value.schema === 'electrode-coordinate-source/3') {
     if (value.coordinate_system !== 'ernie_native_mm' || value.unit !== 'mm' || value.region_index_base !== 0 ||
         !text(value.coordinate_system_description, 2048, true) || !text(value.region_description, 1024, true) || !fileName(value.electrodes_file) || !v3Valid(value))
@@ -80,6 +153,7 @@ export function validateCoordinateSource(value) {
 
 /** The input files a coordinate source names, for display. */
 export function coordinateSourceFiles(source) {
+  if (source.schema === 'electrode-coordinate-source/4') return `${source.files.map(item => item.name).join(' + ')} · ${source.extension.id}`;
   const files = [source.electrodes_file, source.coordsystem_file].filter(Boolean).join(' + ');
   return source.conversion ? `${files} · ${source.conversion.input_coordinate_system} → Ernie` : files;
 }

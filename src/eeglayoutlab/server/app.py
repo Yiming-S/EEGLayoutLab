@@ -219,6 +219,7 @@ def _api(config: ServiceConfig, compute: 'ComputeHost') -> FastAPI:
     from .openapi import openapi_text
     from .routes import community, data_status, health, library, record_labels
     from .routes import compute as compute_routes
+    from .routes import coordinates as coordinate_routes
     from .routes import extensions as extension_routes
 
     # The interactive documentation pages load scripts from a CDN, which a local-first service does not do.
@@ -253,6 +254,8 @@ def _api(config: ServiceConfig, compute: 'ComputeHost') -> FastAPI:
     compute.runtime = library_routes.runtime
     compute.library = library_routes.library
     compute_routes.add_routes(app, config, compute)
+    # Plan 0006, slice 10: coordinate-format plugins, through the evaluation lane's slot.
+    coordinate_routes.add_routes(app, config, compute)
     community.add_routes(app, config, compute)
     record_labels.add_routes(app, config)
     for format in (*REQUEST_FORMATS.values(), *SERVICE_FORMATS.values()):

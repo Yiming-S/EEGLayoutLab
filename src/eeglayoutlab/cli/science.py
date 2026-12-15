@@ -21,7 +21,7 @@ from pathlib import Path
 import re
 import stat as statmod
 import sys
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from ..core import jsmath
 from ..core.recordings.channel_subset import SUMMARY_SCHEMA, channel_subsets
@@ -29,7 +29,7 @@ from ..core.pareto import pareto_cli_report
 from ..figures.channel_subset import channel_subset_figure_svg
 from ..jobs import nodepath
 from ..jobs.runtime import repository_root
-from ..layout_files import EXPORT_FORMATS, export_layout, exportable_layout, read_layout
+from ..layout_files import EXPORT_FORMATS, export_layout, exportable_layout, read_input_files, read_layout
 from ..schemas import jsjson
 
 __all__ = [
@@ -48,8 +48,8 @@ SEARCH_INLINE_OPTIONS = frozenset({
 })
 
 _ALLOWED_OPTIONS: dict[str, frozenset[str]] = {
-    'design': frozenset({'name', 'regions', 'unit', 'out', 'root'}),
-    'export': frozenset({'format', 'labels', 'out-dir', 'root'}),
+    'design': frozenset({'name', 'regions', 'unit', 'out', 'root', 'reader', 'reader-options', 'python'}),
+    'export': frozenset({'format', 'labels', 'out-dir', 'root', 'writer', 'writer-options', 'python'}),
     'evaluate': frozenset({
         'design', 'radius', 'seed', 'action', 'noise', 'noise-plugin', 'noise-options', 'metric', 'metric-options',
         'conductivity', 'head', 'robustness', 'data-prior', 'min-spacing', 'out-dir', 'root', 'python',
@@ -92,11 +92,24 @@ HELP = """EEGLayoutLab command line
       --regions assigns balanced spatial regions (at least 2 electrodes each) to files without
       a region column;
       --unit gives the unit of an .sfp file, which declares none.
+  eeglayoutlab design FILE... --reader NAME [--reader-options JSON] [--name NAME] [--regions 1|2|3|4|6]
+      --out DESIGN.json
+      Read the files with an installed, enabled coordinate-format plugin (its entry point's NAME) instead, in the
+      interpreter that runs evaluations (--python, as for evaluate), within 30 s: at most 16 files of 64 KB each,
+      read as UTF-8 (a BOM is removed). Its points are converted, registered onto Ernie and checked as the files
+      above are; the design records the plugin, its options and each file's SHA-256 in source_metadata.
+      --reader-options takes its options as one JSON object (default {}). --unit does not apply. Exit status 2
+      when it is refused before it runs (a file, the plugin or its options), 1 when it fails once it runs.
 
   eeglayoutlab export DESIGN_OR_SEARCH_RUN.json --format bids|mni|mne|eeglab|svg [--labels yes|no] --out-dir DIR
       Write BIDS/MNI/MNE/EEGLAB coordinate files or the 2D layout figure (SVG, English text;
       --labels yes|no, by default names are hidden where they would overlap) from a design JSON
       or any completed 8–64 channel (balanced or adaptive) search result JSON.
+  eeglayoutlab export DESIGN_OR_SEARCH_RUN.json --writer NAME [--writer-options JSON] --out-dir DIR
+      Write the files of an installed, enabled coordinate-format plugin instead (as design --reader runs one).
+      Every file name is checked before any file is written: 1–16 plain file names (no directory, no "..", no
+      leading dot), distinct as a case-insensitive file system compares them, of at most 64 KB each. Files of
+      those names in DIR are replaced, as --format replaces its own. Exit statuses as design --reader's.
 
   eeglayoutlab evaluate REQUEST.json... --out-dir DIR
   eeglayoutlab evaluate --design DESIGN.json --radius 6 --seed 42
@@ -176,14 +189,20 @@ def add_commands(commands: Any) -> None:
     design.add_argument('--name', metavar='NAME')
     design.add_argument('--regions', metavar='1|2|3|4|6')
     design.add_argument('--unit', metavar='mm|cm|m')
+    design.add_argument('--reader', metavar='NAME', help='a coordinate-format plugin that reads the files')
+    design.add_argument('--reader-options', metavar='JSON', help="the reader's options, one JSON object")
     design.add_argument('--root', metavar='DIR')
+    design.add_argument('--python', metavar='PATH')
     design.add_argument('--out', metavar='DESIGN.json')
 
     export = commands.add_parser('export', help='export BIDS, MNI, MNE, EEGLAB or SVG layout files')
     export.add_argument('design_file', nargs='?', metavar='DESIGN_OR_RUN.json')
     export.add_argument('--format', metavar='bids|mni|mne|eeglab|svg')
     export.add_argument('--labels', metavar='yes|no')
+    export.add_argument('--writer', metavar='NAME', help='a coordinate-format plugin that writes the files')
+    export.add_argument('--writer-options', metavar='JSON', help="the writer's options, one JSON object")
     export.add_argument('--root', metavar='DIR')
+    export.add_argument('--python', metavar='PATH')
     export.add_argument('--out-dir', metavar='DIR')
 
     evaluate = commands.add_parser('evaluate', help='score fixed electrode coordinates')
@@ -353,10 +372,54 @@ def _resolved_root(explicit: Optional[str]) -> str:
     return repository_root(nodepath.resolve(explicit) if explicit else None)
 
 
+def _format_plugin(options: dict[str, str], flag: str) -> Optional[tuple[str, dict[str, Any]]]:
+    """``--reader NAME`` or ``--writer NAME`` (``flag``) with ``--<flag>-options JSON`` (one JSON object, default
+    ``{}``): ``(name, options as given)``, made canonical later by the plugin's declaration
+    (``jobs.formats.select_format``); ``None`` without the flag. Anything else is ``ValueError`` (exit status 2,
+    before anything is read or written)."""
+    from .run import _json_object, _plugin_name
+
+    name = options.get(flag)
+    if name is None:
+        if f'{flag}-options' in options:
+            raise ValueError(f'--{flag}-options needs --{flag}')
+        return None
+    return (_plugin_name(name, f'--{flag}'),
+            _json_object(options.get(f'{flag}-options', '{}'), f'--{flag}-options'))
+
+
+class ConversionFailed(Exception):
+    """A coordinate-format conversion that failed once its plugin ran (its failure, its own refusal of its options,
+    the time limit, or the host's refusal of the points or files it gave): exit status 1, as ``evaluate``'s plugin
+    that fails is a failed case. What is refused before it runs stays exit status 2. The message is the public one."""
+
+
+def _converted(convert: Callable[[], Any]) -> Any:
+    """``convert()``, the second half of a conversion (``jobs.formats.finish_read``, ``finish_write``); what it
+    raises is ``ConversionFailed`` with its message."""
+    try:
+        return convert()
+    except Exception as error:  # noqa: BLE001 - every failure once the plugin runs is exit status 1
+        message = getattr(error, 'message', None)
+        raise ConversionFailed(message if isinstance(message, str) and message else str(error)) from None
+
+
+def _compute_python(root: str, options: dict[str, str]) -> str:
+    """The interpreter that runs evaluations, where a format plugin runs (``--python``, as for ``evaluate``)."""
+    from ..jobs.runtime import runtime_config
+
+    return runtime_config(root, options.get('python')).native_python
+
+
 def design_from(files: Sequence[str], options: dict[str, str]) -> dict[str, Any]:
     """``designFrom(files, options)`` from ``webapp/scripts/eeglayoutlab.mjs``: the options checked here, the
-    reading in ``layout_files.read_layout``."""
+    reading in ``layout_files.read_layout``. ``--reader`` (plan 0006, slice 10): the files read as bytes
+    (``layout_files.read_input_files``) by a coordinate-format plugin in its worker (``jobs.formats``); a refusal
+    before the plugin runs is ``ValueError`` and the rest ``ConversionFailed``."""
     root = _resolved_root(options.get('root'))
+    plugin = _format_plugin(options, 'reader')
+    if plugin is None and 'python' in options:
+        raise ValueError('--python applies to --reader')
 
     def read(path: str) -> dict[str, str]:
         return {'name': os.path.basename(path), 'text': Path(path).read_text(encoding='utf-8')}
@@ -370,6 +433,15 @@ def design_from(files: Sequence[str], options: dict[str, str]) -> dict[str, Any]
     unit = options.get('unit')
     if unit is not None and unit not in ('mm', 'cm', 'm'):
         raise ValueError('--unit must be mm, cm or m')
+    if plugin is not None:
+        if unit is not None:
+            raise ValueError('--unit does not go with --reader: a reader gives its own unit')
+        from ..jobs import formats
+
+        given = read_input_files(files)
+        prepared = formats.prepare_read(root, _compute_python(root, options), plugin[0], plugin[1], given)
+        return _converted(lambda: formats.finish_read(root, prepared, design_name=options.get('name'),
+                                                      region_count=region_count))
     return read_layout(files, read, name=options.get('name'), region_count=region_count, unit=unit, root=root)
 
 
@@ -585,13 +657,30 @@ def run_science(argv: Sequence[str]) -> int:
             return cli_run.execute('eeg-summary', files, options, recording_names=names)
 
         if command == 'export':
-            if len(files) != 1 or not options.get('format'):
-                raise ValueError('export takes one design file and --format')
-            labels = options.get('labels')
-            if labels is not None and labels not in ('yes', 'no'):
-                raise ValueError('--labels must be yes or no')
+            writer = _format_plugin(options, 'writer')
+            if writer is not None:
+                if len(files) != 1:
+                    raise ValueError('export takes one design file and --writer')
+                if 'format' in options or 'labels' in options:
+                    raise ValueError('--writer is instead of --format and --labels')
+                from ..jobs import formats
+
+                layout = read_json(files[0])
+                root = _resolved_root(options.get('root'))
+                # Every name and size is checked before any file is written (``layout_files.checked_writer_files``).
+                prepared = formats.prepare_write(root, _compute_python(root, options), writer[0], writer[1], layout)
+                written = _converted(lambda: formats.finish_write(root, prepared))
+            else:
+                if len(files) != 1 or not options.get('format'):
+                    raise ValueError('export takes one design file and --format')
+                if 'python' in options:
+                    raise ValueError('--python applies to --writer')
+                labels = options.get('labels')
+                if labels is not None and labels not in ('yes', 'no'):
+                    raise ValueError('--labels must be yes or no')
+                written = export_files(files[0], options['format'], labels, root_option=options.get('root'))
             out_dir = Path(options['out-dir'])
-            for item in export_files(files[0], options['format'], labels, root_option=options.get('root')):
+            for item in written:
                 out_dir.mkdir(parents=True, exist_ok=True)
                 target = nodepath.join(options['out-dir'], item['name'])
                 Path(target).write_text(item['text'], encoding='utf-8')
@@ -614,6 +703,10 @@ def run_science(argv: Sequence[str]) -> int:
 
         from . import run as cli_run
         return cli_run.execute(command, files, options)
+    except ConversionFailed as failed:  # a format plugin that failed once it ran (plan 0006, slice 10)
+        sys.stderr.write(f'error: {failed}\n')
+        sys.stderr.flush()
+        return 1
     except OSError as error:
         from ..jobs.records import node_message
         return _error_exit(node_message(error))

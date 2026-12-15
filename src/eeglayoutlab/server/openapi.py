@@ -51,12 +51,16 @@ def _ref(name: str) -> dict[str, str]:
 
 @lru_cache(maxsize=1)
 def _document() -> str:
+    from .routes.coordinates import (CoordinateExportRequest, CoordinateExportResponse, CoordinateReadRequest,
+                                     CoordinateReadResponse)
     from .routes.extensions import ExtensionsResponse
 
     formats = [*REQUEST_FORMATS.values(), *SERVICE_FORMATS.values()]
+    coordinates = (CoordinateReadRequest, CoordinateReadResponse, CoordinateExportRequest, CoordinateExportResponse)
     keyed, definitions = TypeAdapter.json_schemas(
         [*((format.name, 'validation', format.adapter) for format in formats),
-         ('extensions', 'validation', TypeAdapter(ExtensionsResponse))], ref_template=REF)
+         ('extensions', 'validation', TypeAdapter(ExtensionsResponse)),
+         *((model.__name__, 'validation', TypeAdapter(model)) for model in coordinates)], ref_template=REF)
     components: dict[str, Any] = dict(definitions.get('$defs', {}))
     for format in formats:
         schema = keyed[(format.name, 'validation')]
@@ -93,6 +97,31 @@ def _document() -> str:
                                   'content': {'application/json': {'schema': _ref('ExtensionsResponse')}}}},
         },
     }
+    errors = {
+        '400': 'A request out of shape, a file refused, or a plugin that cannot be used, fails or runs out of time.',
+        '409': "The evaluation lane's execution slot is busy.",
+        '413': 'The body is larger than the route allows.',
+        '415': 'The content type is not application/json.',
+    }
+    for half, request, response, summary in (
+            ('read', 'CoordinateReadRequest', 'CoordinateReadResponse',
+             'Read coordinate files with a coordinate-format plugin into a design'),
+            ('export', 'CoordinateExportRequest', 'CoordinateExportResponse',
+             'Write the files of a coordinate-format plugin for a design')):
+        paths[f'/api/coordinates/{half}'] = {
+            'post': {
+                'operationId': f'coordinates_{half}',
+                'summary': summary,
+                'description': 'Python service only (plan 0006, slice 10; contracts/api-formats.md).',
+                'requestBody': {'required': True, 'content': {'application/json': {'schema': _ref(request)}}},
+                'responses': {
+                    '200': {'description': 'The design.' if half == 'read' else 'The checked files.',
+                            'content': {'application/json': {'schema': _ref(response)}}},
+                    **{status: {'description': text, 'content': {'application/json': {'schema': _ref('ErrorResponse')}}}
+                       for status, text in errors.items()},
+                },
+            },
+        }
     document = {
         'openapi': '3.1.0',
         'info': {'title': 'EEGLayoutLab', 'version': API_VERSION,

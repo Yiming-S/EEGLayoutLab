@@ -6,12 +6,41 @@ messages for them.
 The module is outside the layers of the science (tests/cli/test_package_layers.py): the SVG export draws with
 ``figures``, which no layer imports, and no worker imports this module. It imports nothing of the service (``jobs``,
 ``server``, ``cli``) and no ``json``: a run file is read with ``schemas.jsjson``.
+
+**Coordinate-format plugins** (plan 0006, slice 10; design 0006, sections 5 and 8). A plugin reads and writes text in
+its worker (``workers.coordinate_format``) or in the Python interface's process; the host's part is here, the same for
+the command line, the Python interface and the routes:
+
+- ``read_input_files``: the command line's and the Python interface's reading of the input, its count checked first
+  and each file read at most ``PLUGIN_FILE_BYTES`` and one byte, so that a larger one (a pipe, a device) is refused,
+  not read whole.
+- ``decoded_files``: the input as bytes. At most ``PLUGIN_FILES`` files of at most ``PLUGIN_FILE_BYTES`` bytes each,
+  named as a file of ``source_metadata`` is (not blank, no directory, at most 200 UTF-16 units), names distinct. Each
+  file's SHA-256 is of its exact bytes; its text is the bytes decoded as strict UTF-8, with one leading BOM removed and
+  its line endings kept.
+- ``design_from_points``: a reader's points through the imports' own steps: 8 to 64 electrodes whose names keep the
+  design's rules (``validate_design``'s: not blank, at most 128 UTF-16 units, no control character), checked before
+  the registration, which names a point it refuses, so that a name the design would refuse is never shown; names
+  distinct in ASCII lower case; the unit converted to millimetres, a head frame registered onto Ernie's scalp by its
+  landmarks and projected onto it (``workflows.coordinates.place_on_ernie``), Ernie's native frame kept; the reader's
+  regions, or balanced regions of ``region_count``; and the design checked (``validate_design``). Its ``source_metadata`` is an
+  ``electrode-coordinate-source/4``: the files' names and SHA-256, the frame and regions, and the plugin (its name,
+  identity entry and canonical options), outside every key.
+- ``checked_writer_files``: a writer's files, checked before anything is written, returned or offered for download:
+  1 to ``PLUGIN_FILES`` files of at most ``PLUGIN_FILE_BYTES`` bytes of UTF-8 each, each name a plain basename of 1 to
+  ``PLUGIN_NAME_BYTES`` bytes of well-formed UTF-8, with no separator (``/``, ``\\``), no control character (C0, DEL,
+  C1) and no direction mark, embedding, override or isolate (so that a name is shown as it is saved), no ``..``, no
+  leading dot and no white space at either end, and names distinct as a case-insensitive file system compares them
+  (``writer_name_key``: NFC, then upper case, then lower case, so that ``ß`` and ``ss``, ``ς`` and ``σ`` are one
+  name), so that such a file system writes each.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
-from typing import Any, Callable, Optional, Sequence
+import unicodedata
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 from .adapters.formats.bids_electrodes import (
     REGION_DESCRIPTION, SPARSE_REGION_DESCRIPTION, bids_needs_mni_surface, export_mni_bids_electrodes,
@@ -19,15 +48,19 @@ from .adapters.formats.bids_electrodes import (
 from .adapters.formats.design_file import parse_design
 from .adapters.model_data import verified_surface
 from .core import pareto
-from .core.geometry.electrode_design import validate_design
+from .core.coordinate_source import EXTENSION_FORMAT, validate_coordinate_source
+from .core.geometry.electrode_design import _has_name_control, _names_message, _utf16_codes, validate_design
+from .core.geometry.registration import UNIT_MM, imported_regions
 from .figures.layout import plot_figure_spacing, plot_figure_svg, validate_layout_plot
 from .schemas import jsjson
 from .workflows.coordinates import (
     export_bids_electrodes, export_eeglab_sfp, export_mne_elc, parse_bids_electrodes, parse_electrode_labels,
-    parse_montage_file,
+    parse_montage_file, place_on_ernie,
 )
 
-__all__ = ['EXPORT_FORMATS', 'read_layout', 'exportable_layout', 'export_layout']
+__all__ = ['EXPORT_FORMATS', 'read_layout', 'exportable_layout', 'export_layout', 'PLUGIN_FILES', 'PLUGIN_FILE_BYTES',
+           'PLUGIN_NAME_BYTES', 'read_input_files', 'decoded_files', 'design_from_points', 'writer_name_key',
+           'checked_writer_files']
 
 EXPORT_FORMATS = ('bids', 'mni', 'mne', 'eeglab', 'svg')
 _SEARCH_ELECTRODE_COUNTS = frozenset({8, 12, 16, 24, 32, 48, 64})
@@ -201,3 +234,175 @@ def export_layout(layout: Layout, fmt: str, *, labels: Optional[bool] = None,
         )
         return [{'name': 'layout.svg', 'text': svg}]
     raise ValueError('format must be bids, mni, mne, eeglab or svg')
+
+
+# --- Coordinate-format plugins (plan 0006, slice 10) ----------------------------------------------------------------
+
+PLUGIN_FILES = 16
+PLUGIN_FILE_BYTES = 65536
+PLUGIN_NAME_BYTES = 255
+PLUGIN_FRAME = 'format plugin head frame'
+PLUGIN_NATIVE_DESCRIPTION = "Ernie native frame in millimetres, as the format plugin read it."
+PLUGIN_REGION_DESCRIPTION = 'Zero-based EEGLayoutLab regions, as the format plugin read them.'
+_BOM = '\ufeff'
+
+
+def _control(text: str) -> bool:
+    return any(ord(c) < 32 or ord(c) == 127 for c in text)
+
+
+def _input_name(name: Any) -> bool:
+    """A file name as ``source_metadata`` records one: text of at most 200 UTF-16 units, not blank, without a control
+    character or a directory."""
+    return (isinstance(name, str) and 0 < len(name.encode('utf-16-le', 'surrogatepass')) // 2 <= 200
+            and bool(jsjson.js_trim(name)) and not _control(name) and '/' not in name and '\\' not in name
+            and name not in ('.', '..'))
+
+
+def read_input_files(paths: Sequence[str]) -> list[tuple[str, bytes]]:
+    """``(name, bytes)`` of the input files ``paths`` (each named by its base name), as the command line and the
+    Python interface read them for a reader: their count checked first, then each file read at most
+    ``PLUGIN_FILE_BYTES`` and one byte, so that ``decoded_files`` refuses a larger one without its being read whole
+    (a pipe or a device need never end)."""
+    if not 0 < len(paths) <= PLUGIN_FILES:
+        raise ValueError(f'格式插件一次读取1–{PLUGIN_FILES}个文件。')
+    out = []
+    for path in paths:
+        with open(path, 'rb') as stream:
+            out.append((os.path.basename(path), stream.read(PLUGIN_FILE_BYTES + 1)))
+    return out
+
+
+def decoded_files(items: Sequence[tuple[str, bytes]]) -> list[dict[str, str]]:
+    """``[{name, text, sha256}]`` of the input files ``items`` (``(name, bytes)``, in their order), as the module's
+    "Coordinate-format plugins" says; ``ValueError`` names the first file refused."""
+    if not 0 < len(items) <= PLUGIN_FILES:
+        raise ValueError(f'格式插件一次读取1–{PLUGIN_FILES}个文件。')
+    seen: set[str] = set()
+    out = []
+    for name, data in items:
+        if not _input_name(name):
+            raise ValueError('文件名须为不含目录的文本（至多200个字符）。')
+        if name in seen:
+            raise ValueError(f'文件名{name}重复。')
+        seen.add(name)
+        if len(data) > PLUGIN_FILE_BYTES:
+            raise ValueError(f'{name}超过{PLUGIN_FILE_BYTES // 1024} KB。')
+        try:
+            text = bytes(data).decode('utf-8')
+        except UnicodeDecodeError:
+            raise ValueError(f'{name}不是UTF-8文本。') from None
+        out.append({'name': name, 'text': text[1:] if text.startswith(_BOM) else text,
+                    'sha256': hashlib.sha256(bytes(data)).hexdigest()})
+    return out
+
+
+def design_from_points(points: Mapping[str, Any], files: Sequence[Mapping[str, str]], extension: Mapping[str, Any], *,
+                       name: Optional[str] = None, region_count: Optional[int] = None,
+                       root: Optional[str] = None) -> dict[str, Any]:
+    """The ``eeg-electrode-design/1`` of a reader's ``points`` (``{names, xyz, unit, frame, landmarks, regions}``, as
+    the format worker answers them) read from ``files`` (``decoded_files``'), by the plugin ``extension`` (``{id,
+    entry, code_sha256, identity_sha256, options}``), as the module's "Coordinate-format plugins" says. A non-empty
+    ``name`` replaces the design's name (the first file's, without its suffix); ``region_count`` (1, 2, 3, 4 or 6)
+    gives balanced regions to points without their own. ``ValueError`` with the imports' messages."""
+    names, xyz = list(points['names']), points['xyz']
+    if not 8 <= len(xyz) <= 64:
+        raise ValueError(f'坐标导入需要8–64个电极；格式插件读出了{len(xyz)}个电极。')
+    # The design's own rules for names (``validate_design``), before the registration, which names the point it
+    # refuses: a name the design would refuse (a control character, a terminal escape, a long text) is never shown.
+    if any(not isinstance(label, str) or not jsjson.js_trim(label) or len(_utf16_codes(label)) > 128
+           or _has_name_control(label) for label in names):
+        raise ValueError(_names_message(len(xyz)))
+    if len({_ascii_lower(label) for label in names}) != len(names):
+        raise ValueError('电极名称不能重复。')
+    scale = UNIT_MM[points['unit']]
+    in_mm = [[float(value) * scale for value in point] for point in xyz]
+    if points['frame'] == 'head':
+        marks = {mark: [float(value) * scale for value in points['landmarks'][mark]] for mark in ('NAS', 'LPA', 'RPA')}
+        placed = place_on_ernie(in_mm, marks, verified_surface(root=root),
+                                {'coordinate_system': PLUGIN_FRAME, 'unit': points['unit'], 'landmark_source': 'file',
+                                 'names': names}, root=root)
+        placed_xyz, conversion, description = placed['xyz'], placed['conversion'], placed['description']
+    else:
+        placed_xyz, conversion, description = in_mm, None, PLUGIN_NATIVE_DESCRIPTION
+    regions = imported_regions(placed_xyz, points.get('regions'), region_count, PLUGIN_REGION_DESCRIPTION)
+    source = validate_coordinate_source({
+        'schema': 'electrode-coordinate-source/4',
+        'format': EXTENSION_FORMAT,
+        'files': [{'name': file['name'], 'sha256': file['sha256']} for file in files],
+        'coordinate_system': 'ernie_native_mm',
+        'unit': 'mm',
+        'coordinate_system_description': description,
+        'region_index_base': 0,
+        'region_description': regions['region_description'],
+        'conversion': conversion,
+        'region_assignment': regions['region_assignment'],
+        'extension': {'id': extension['id'], 'entry': extension['entry'], 'code_sha256': extension['code_sha256'],
+                      'identity_sha256': extension['identity_sha256'], 'options': extension['options']},
+    })
+    stem = re.sub(r'\.[^.]+$', '', files[0]['name']) or files[0]['name']
+    design = validate_design({
+        'schema': 'eeg-electrode-design/1',
+        'coordinate_system': 'ernie_native_mm',
+        'unit': 'mm',
+        'name': stem,
+        'electrode_names': names,
+        'xyz_mm': placed_xyz,
+        'region_indices': regions['region_indices'],
+        'source_metadata': source,
+    })
+    return validate_design({**design, 'name': name}) if name else design
+
+
+def _ascii_lower(text: str) -> str:
+    return ''.join(chr(ord(c) + 32) if 'A' <= c <= 'Z' else c for c in text)
+
+
+# What a plain writer's name holds none of besides C0 and DEL: the C1 controls, and the direction marks, embeddings,
+# overrides and isolates, with which a name would be shown otherwise than saved ("a\u202etxt.exe").
+_NOT_PLAIN = frozenset(chr(code) for code in (*range(0x80, 0xA0), 0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F),
+                                                *range(0x2066, 0x206A)))
+
+
+def writer_name_key(name: str) -> str:
+    """The key under which two writer names are one file on a case-insensitive file system: NFC, then upper case,
+    then lower case, so that ``ß`` and ``ss``, ``ς`` and ``σ``, ``ſ`` and ``s`` fold together (the page's
+    ``writerNameKey``, ``webapp/lib/coordinate-plugins.ts``)."""
+    return unicodedata.normalize('NFC', name).upper().lower()
+
+
+def _writer_name(name: Any) -> bool:
+    if not isinstance(name, str) or not name or name != jsjson.js_trim(name) or name.startswith('.'):
+        return False
+    try:
+        size = len(name.encode('utf-8'))
+    except UnicodeEncodeError:
+        return False
+    return (size <= PLUGIN_NAME_BYTES and not _control(name) and _NOT_PLAIN.isdisjoint(name) and '/' not in name
+            and '\\' not in name and '..' not in name)
+
+
+def checked_writer_files(files: Any) -> list[dict[str, str]]:
+    """A writer's files ``[{name, text}]``, checked as the module's "Coordinate-format plugins" says, before anything
+    is written, returned or offered; ``ValueError`` otherwise (its message names no file the plugin gave)."""
+    if not isinstance(files, list) or not 0 < len(files) <= PLUGIN_FILES:
+        raise ValueError(f'格式插件须写出1–{PLUGIN_FILES}个文件。')
+    seen: set[str] = set()
+    out = []
+    for item in files:
+        if not isinstance(item, dict) or set(item) != {'name', 'text'} or not isinstance(item['text'], str):
+            raise ValueError('格式插件写出的文件无效。')
+        if not _writer_name(item['name']):
+            raise ValueError('格式插件写出的文件名无效：须为不含目录、不以点开头、不含“..”的文件名。')
+        folded = writer_name_key(item['name'])
+        if folded in seen:
+            raise ValueError('格式插件写出的文件名重复（不区分大小写）。')
+        seen.add(folded)
+        try:
+            size = len(item['text'].encode('utf-8'))
+        except UnicodeEncodeError:
+            raise ValueError('格式插件写出的文件不是UTF-8文本。') from None
+        if size > PLUGIN_FILE_BYTES:
+            raise ValueError(f'格式插件写出的文件超过{PLUGIN_FILE_BYTES // 1024} KB。')
+        out.append({'name': item['name'], 'text': item['text']})
+    return out

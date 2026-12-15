@@ -79,6 +79,7 @@ export default function DecisionPage({
     spacingProblem,
     offer,
     reloadOffer,
+    formats,
     plugins,
     setPlugins,
     pluginSubmission,
@@ -269,6 +270,7 @@ export default function DecisionPage({
           spacingProblem={spacingProblem}
           offer={offer}
           reloadOffer={reloadOffer}
+          formats={formats}
           plugins={plugins}
           setPlugins={setPlugins}
           pluginSubmission={pluginSubmission}

@@ -727,7 +727,8 @@ def _run_version(value: Any) -> bool:
 
 
 def read_coordinates(files: Union[PathLike, Sequence[PathLike]], *, name: Optional[str] = None,
-                     region_count: Optional[int] = None, unit: Optional[str] = None,
+                     region_count: Optional[int] = None, unit: Optional[str] = None, reader: Optional[str] = None,
+                     reader_options: Optional[Mapping[str, Any]] = None,
                      root: Optional[PathLike] = None) -> dict[str, Any]:
     """Reads a layout, as ``eeglayoutlab design`` does: the ``eeg-electrode-design/1`` it writes.
 
@@ -742,9 +743,23 @@ def read_coordinates(files: Union[PathLike, Sequence[PathLike]], *, name: Option
 
     ``name`` replaces the design's name; ``region_count`` (1, 2, 3, 4 or 6) assigns balanced regions to an import
     without its own; ``unit`` (``'mm'``, ``'cm'`` or ``'m'``) is the unit of a ``.sfp`` file that names none.
-    Refuses what the format readers refuse (``ValueError``, their messages)."""
+    Refuses what the format readers refuse (``ValueError``, their messages).
+
+    ``reader`` (plan 0006, slice 10) reads ``files`` with the coordinate-format plugin of that name instead
+    (``eeglayoutlab design --reader``): installed in this interpreter, enabled for it and a reader, loaded and run in
+    this process with the checks of an evaluation's plugins (``evaluate_design``), with ``reader_options`` (a mapping,
+    ``None`` for the defaults) made canonical by its declaration. Its files are read as bytes, at most 16 of 64 KiB
+    each, decoded as strict UTF-8 with a leading BOM removed; the points it gives are converted, registered and
+    checked as the built-in imports' are, and the design's ``source_metadata`` is an
+    ``electrode-coordinate-source/4`` naming the plugin, its options and the SHA-256 of each file. ``unit`` does not go
+    with it, nor ``reader_options`` without it (``ValueError``). Each file is read at most 64 KiB and one byte. A
+    plugin that cannot be used raises ``jobs.extensions.SelectionError`` (or ``jobs.formats.FormatError`` when it does
+    not read); one whose files changed since this process loaded it, ``adapters.extensions.running.PluginRunError``
+    (``changed``); one that fails, ``adapters.extensions.formats.FormatRunError``."""
     from .layout_files import read_layout
 
+    if reader is None and reader_options is not None:
+        raise ValueError('reader_options needs reader')
     root = _root(root)
     paths = [os.fspath(files)] if _is_path(files) else [os.fspath(path) for path in files]
     if not paths:
@@ -755,6 +770,17 @@ def read_coordinates(files: Union[PathLike, Sequence[PathLike]], *, name: Option
         region_count = int(region_count)
     if unit is not None and unit not in ('mm', 'cm', 'm'):
         raise ValueError('unit must be mm, cm or m')
+    if reader is not None:
+        if unit is not None:
+            raise ValueError('unit is the unit of a .sfp file; a reader gives its own')
+        from .layout_files import decoded_files, design_from_points, read_input_files
+
+        decoded = decoded_files(read_input_files(paths))
+        plugins, item, extension = _format_plugin(reader, reader_options, 'read')
+        points = plugins.read(item, [{'name': file['name'], 'text': file['text']} for file in decoded])
+        plugins.done()
+        return _as_written(design_from_points(points, decoded, extension, name=name, region_count=region_count,
+                                              root=root))
 
     def read(path: str) -> dict[str, str]:
         return {'name': os.path.basename(path), 'text': Path(path).read_text(encoding='utf-8')}
@@ -799,7 +825,8 @@ def place_on_ernie(xyz: Sequence[Sequence[float]], landmarks: Mapping[str, Seque
     return _as_written(placed)
 
 
-def export_coordinates(layout: Any, format: str, *, labels: Optional[bool] = None,
+def export_coordinates(layout: Any, format: Optional[str] = None, *, labels: Optional[bool] = None,
+                       writer: Optional[str] = None, writer_options: Optional[Mapping[str, Any]] = None,
                        root: Optional[PathLike] = None) -> list[dict[str, str]]:
     """Exports a layout, as ``eeglayoutlab export`` does: the files it writes, ``[{name, text}]``.
 
@@ -812,22 +839,74 @@ def export_coordinates(layout: Any, format: str, *, labels: Optional[bool] = Non
     - ``'svg'``: ``layout.svg``, a figure of the layout on the template head, with electrode names when ``labels``
       is true (``None``: when the electrodes are far enough apart to read them).
 
-    Refuses a layout or format the exports refuse (``ValueError``)."""
-    from .core.pareto import RUN_SCHEMAS
-    from .layout_files import EXPORT_FORMATS, export_layout, exportable_layout
+    Refuses a layout or format the exports refuse (``ValueError``).
 
+    ``writer`` (plan 0006, slice 10), instead of ``format`` and ``labels``: the files the coordinate-format plugin of
+    that name writes for the layout's design (``eeglayoutlab export --writer``), loaded and run in this process as
+    ``read_coordinates``' ``reader`` is, with ``writer_options``. Its files are checked before they are returned: 1 to
+    16 files of at most 64 KiB of UTF-8 each, each name a plain file name (no directory, no ``..``, no leading dot)
+    of at most 255 bytes, distinct as a case-insensitive file system compares them; so a returned name may be joined
+    to a directory. ``writer_options`` without ``writer`` is ``ValueError``."""
+    from .core.pareto import RUN_SCHEMAS
+    from .layout_files import EXPORT_FORMATS, checked_writer_files, export_layout, exportable_layout
+
+    if writer is None and writer_options is not None:
+        raise ValueError('writer_options needs writer')
     raw = _read_json(layout) if _is_path(layout) else layout
     if (isinstance(raw, Mapping) and not _run_version(raw) and 'status' in raw and 'request' in raw
             and 'layout' in raw):
         raw = {'schema': RUN_SCHEMAS[-1], 'service': 'radius-search', 'request': raw['request'], 'result': raw}
     if isinstance(raw, Mapping):
         raw = dict(raw)
+    if writer is not None:
+        if format is not None or labels is not None:
+            raise ValueError('writer is instead of format and labels')
+        checked = exportable_layout(raw)
+        root = _root(root)
+        plugins, item, _ = _format_plugin(writer, writer_options, 'write')
+        files = plugins.write(item, checked[0])
+        plugins.done()
+        return _as_written(checked_writer_files(files))
     if format not in EXPORT_FORMATS:
         raise ValueError(f"format must be {', '.join(EXPORT_FORMATS[:-1])} or {EXPORT_FORMATS[-1]}")
     if labels is not None and not isinstance(labels, bool):
         raise TypeError('labels must be True, False or None')
     checked = exportable_layout(raw)
     return _as_written(export_layout(checked, format, labels=labels, root=_root(root)))
+
+
+def _format_plugin(name: Any, given: Any, half: str) -> tuple[Any, dict, dict]:
+    """``(plugins, item, extension)`` of the coordinate-format plugin ``name`` (plan 0006, slice 10), selected as
+    ``_plugin_selection`` selects an evaluation's plugins and loaded in this process: ``plugins`` runs it
+    (``adapters.extensions.formats.Formats``), ``item`` is ``{id, options}`` (canonical) and ``extension`` what the
+    design's ``source_metadata`` records of it."""
+    from .adapters.extensions import formats as plugin_formats, running
+    from .jobs import extensions, formats
+    from .schemas import jsjson
+
+    if not isinstance(name, str):
+        raise TypeError(f'{"reader" if half == "read" else "writer"} is the name of a coordinate-format plugin')
+    group = plugin_formats.GROUP
+    key = f'{group}:{name}'
+    item = extensions.in_process_entry(running.installed_listing(), group, name, _PLUGIN_ROLE)
+    try:
+        loaded = running.in_process(group, name, item['distribution'], item['version'], item['location'],
+                                    item['source'])
+    except running.LoadRefusal as refusal:
+        extensions.refuse_unready({'status': refusal.status, 'reason': refusal.reason}, key, _PLUGIN_ROLE)
+        raise extensions.SelectionError('refused', key, _PLUGIN_ROLE, refusal.reason) from None
+    declaration, options = extensions.checked_selection(group, name, loaded.document, {} if given is None else given,
+                                                        action=None, head_id=None, electrodes=None,
+                                                        role=_PLUGIN_ROLE)
+    declared = jsjson.parse(declaration.text)
+    if declared.get(half) is not True:
+        raise formats.FormatError('not_a_reader' if half == 'read' else 'not_a_writer', key)
+    canonical = jsjson.parse(options.text)
+    spec = {'key': key, 'group': group, 'name': name, 'entry': loaded.entry, 'code_sha256': loaded.code_sha256,
+            'identity_sha256': loaded.identity_sha256, 'declaration': declared}
+    extension = {'id': name, 'entry': dict(loaded.entry), 'code_sha256': loaded.code_sha256,
+                 'identity_sha256': loaded.identity_sha256, 'options': canonical}
+    return plugin_formats.Formats([spec], held={key: loaded}), {'id': name, 'options': canonical}, extension
 
 
 # --- Recorded EEG and priors ---------------------------------------------------------------------------------------

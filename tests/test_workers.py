@@ -29,8 +29,8 @@ import sys
 import pytest
 
 from eeglayoutlab.adapters import paths, resources
-from eeglayoutlab.jobs import (bundle, design, editor, extensions, head_search, identity, launch, radius, reception,
-                               runtime_digest)
+from eeglayoutlab.jobs import (bundle, design, editor, extensions, formats, head_search, identity, launch, radius,
+                               reception, runtime_digest)
 from eeglayoutlab.cli import run as cli_run
 from eeglayoutlab.server import personal_heads
 from eeglayoutlab.workers import closure
@@ -59,6 +59,8 @@ SETTINGS = {
     'inspect_reception_runtime_snapshot': ((), None, False),
     # The probe of plugins (plan 0006, slice 5): one thread, as an evaluation's, for what a plugin's import starts.
     'extension_probe': (THREADS, '1', False),
+    # The coordinate-format worker (slice 10): one thread, as the probe's.
+    'coordinate_format': (THREADS, '1', False),
 }
 # The two head builders keep their lines as the scripts had them, which is not the other workers' order: the thread
 # variables, the root's ``src`` put on the import path (a table shard is started by the file's path in isolated
@@ -192,6 +194,7 @@ def test_the_service_names_the_modules_files_where_it_starts_a_worker_and_keeps_
         'build_head_package': [personal_heads.SCRIPTS['builder']],
         'build_scalp_node_table': [personal_heads.SCRIPTS['table']],
         'extension_probe': [extensions.PROBE_SCRIPT],
+        'coordinate_format': [formats.WORKER_SCRIPT],
     }
     assert set(personal_heads.SCRIPTS) == {'builder', 'table'}
     assert set(named) == set(SETTINGS)

@@ -1,10 +1,14 @@
-"""``electrode-coordinate-source/1``, ``/2`` and ``/3`` (webapp/contracts/coordinate-source.mjs).
+"""``electrode-coordinate-source/1``, ``/2``, ``/3`` and ``/4`` (webapp/contracts/coordinate-source.mjs).
 
 Where imported coordinates came from: the input files, their frame and, for converted inputs,
 the mapping that produced the Ernie coordinates. It never enters a scientific request or cache
 key, but it enters the identity of an electrode-name annotation, so its canonical value must
 equal Node's byte for byte. Node returns shallow copies of the input, so the canonical value
 keeps the input's key order, not the field order of these models.
+
+``/4`` (plan 0006, slice 10) records a conversion by a coordinate-format plugin (``core.coordinate_source``, whose
+checks of shape and bounds these models repeat): no Node normalizer had it. Its identity entry is checked by the
+entry's own rules, with one bound for the whole (``ENTRY_UNITS``).
 """
 from __future__ import annotations
 
@@ -18,11 +22,11 @@ from . import jsjson
 from .types import integer, js_integer, known_tag, number
 
 __all__ = [
-    'CoordinateSource', 'CoordinateSourceV1', 'CoordinateSourceV2', 'CoordinateSourceV3',
-    'MniConversion', 'LabelConversion', 'HeadRegistration', 'FileRegionAssignment', 'BalancedRegionAssignment',
+    'CoordinateSource', 'CoordinateSourceV1', 'CoordinateSourceV2', 'CoordinateSourceV3', 'CoordinateSourceV4',
+    'SourceFile', 'PluginEntry', 'FormatExtension', 'MniConversion', 'LabelConversion', 'HeadRegistration', 'FileRegionAssignment', 'BalancedRegionAssignment',
     'canonical', 'normalize_coordinate_source', 'JS_TRIM', 'utf16_length',
     'MNI_COORDINATE_SYSTEMS', 'LABEL_CAP', 'MNI_IMPORT_LIMIT_MM', 'HEAD_REGISTRATION_METHOD',
-    'HEAD_REGISTRATION_LIMIT_MM', 'MONTAGE_FORMATS',
+    'HEAD_REGISTRATION_LIMIT_MM', 'MONTAGE_FORMATS', 'EXTENSION_FORMAT', 'SOURCE_FILES_LIMIT',
 ]
 
 # BIDS template coordinate systems accepted as MNI input. All are mapped with the SimNIBS MNI152NLin6Asym warp.
@@ -37,6 +41,9 @@ MNI_IMPORT_LIMIT_MM = 10
 HEAD_REGISTRATION_METHOD = 'head-landmarks-surface/1'
 HEAD_REGISTRATION_LIMIT_MM = 10
 MONTAGE_FORMATS = ('mne-elc/1', 'eeglab-sfp/1')
+# ``/4``: a conversion by a coordinate-format plugin, with at most this many input files.
+EXTENSION_FORMAT = 'extension/1'
+SOURCE_FILES_LIMIT = 16
 
 _COMMON = ('schema', 'format', 'electrodes_file', 'coordsystem_file', 'coordinate_system', 'unit',
            'coordinate_system_description', 'region_index_base', 'region_description')
@@ -241,15 +248,155 @@ class CoordinateSourceV3(_Source):
         return self
 
 
+# --- /4: a conversion by a coordinate-format plugin --------------------------------------------------------------
+
+_PLUGIN_NAME = re.compile(r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+')
+_OPTION_NAME = re.compile(r'[a-z][a-z0-9_]*')
+# The identity entry's own rules (``adapters.extensions.identity._checked``; ``core.coordinate_source`` the same), and
+# at most ``ENTRY_UNITS`` UTF-16 units of names and values in all: more than an entry from a probe, whose answer is at
+# most 64 MiB of UTF-8 (``jobs.extensions``), can hold.
+ENTRY_UNITS = 64 << 20
+_IDENTIFIER = r'[A-Za-z_][A-Za-z0-9_]*'
+_MODULE = re.compile(rf'{_IDENTIFIER}(?:\.{_IDENTIFIER})*')
+_ENTRY_POINT = re.compile(rf'{_IDENTIFIER}(?:\.{_IDENTIFIER})*:{_IDENTIFIER}(?:\.{_IDENTIFIER})*')
+_DISTRIBUTION = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+_RESOURCE_PATH = re.compile(r'[ -\[\]-~]+')
+
+
+def _well_formed(value: str) -> str:
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError:
+        raise ValueError('must be well-formed text') from None
+    if not value:
+        raise ValueError('must not be empty')
+    return value
+
+
+def _distribution(value: str) -> str:
+    if not _DISTRIBUTION.fullmatch(value):
+        raise ValueError('must be a normalized distribution name')
+    return value
+
+
+def _entry_point(value: str) -> str:
+    if not _ENTRY_POINT.fullmatch(value):
+        raise ValueError('must be an entry point "module:attribute"')
+    return value
+
+
+WellFormed = Annotated[str, Field(strict=True), AfterValidator(_well_formed)]
+
+
+def _resource(name: str, distribution: str) -> bool:
+    head, separator, path = name.partition('/')
+    return (head == distribution and bool(separator) and bool(_RESOURCE_PATH.fullmatch(path))
+            and not any(part in ('', '.', '..') for part in path.split('/')))
+
+
+def _plugin_name(value: str) -> str:
+    if len(value) > 64 or not _PLUGIN_NAME.fullmatch(value):
+        raise ValueError("must be a plugin's name: lowercase words joined by dots, at most 64 characters")
+    return value
+
+
+def _options(value: dict[str, Any]) -> dict[str, Any]:
+    """Canonical options: at most 16, each named as an option and a boolean, a finite number or a string of at most
+    256 UTF-16 units."""
+    if len(value) > 16:
+        raise ValueError('at most 16 options')
+    for name, item in value.items():
+        if len(name) > 64 or not _OPTION_NAME.fullmatch(name):
+            raise ValueError("an option's name is a lowercase word")
+        if isinstance(item, bool):
+            continue
+        if isinstance(item, str):
+            if utf16_length(item) > 256:
+                raise ValueError("an option's text has at most 256 UTF-16 units")
+            continue
+        if not (jsjson.is_number(item) and jsjson.to_number(item) == jsjson.to_number(item)
+                and abs(jsjson.to_number(item)) != float('inf')):
+            raise ValueError("an option's value is a boolean, a finite number or a string")
+    return value
+
+
+class SourceFile(_NodeObject):
+    """An input file of a plugin's conversion: its name and the SHA-256 of its exact bytes."""
+    KEYS: ClassVar[tuple[str, ...]] = ('name', 'sha256')
+    name: FileName
+    sha256: MappingId
+
+
+class PluginEntry(_NodeObject):
+    """A plugin's identity entry (design 0006, section 5), by the entry's own rules."""
+    KEYS: ClassVar[tuple[str, ...]] = ('distribution', 'version', 'entry_point', 'code', 'distributions',
+                                       'declaration_sha256')
+    distribution: Annotated[str, Field(strict=True), AfterValidator(_distribution)]
+    version: WellFormed
+    entry_point: Annotated[str, Field(strict=True), AfterValidator(_entry_point)]
+    code: Annotated[dict[str, MappingId], Field(strict=True, min_length=1)]
+    distributions: Annotated[dict[str, WellFormed], Field(strict=True)]
+    declaration_sha256: MappingId
+
+    @model_validator(mode='after')
+    def _entry_rules(self) -> PluginEntry:
+        if not all(_MODULE.fullmatch(name) or _resource(name, self.distribution) for name in self.code):
+            raise ValueError(f'code names modules or resources of {self.distribution}')
+        if not all(_DISTRIBUTION.fullmatch(name) and name != self.distribution for name in self.distributions):
+            raise ValueError('distributions names other distributions by their normalized names')
+        units = (len(self.distribution) + utf16_length(self.version) + len(self.entry_point) + 64
+                 + sum(len(name) + 64 for name in self.code)
+                 + sum(len(name) + utf16_length(given) for name, given in self.distributions.items()))
+        if units > ENTRY_UNITS:
+            raise ValueError(f'an entry holds at most {ENTRY_UNITS} UTF-16 units of names and values')
+        return self
+
+
+class FormatExtension(_NodeObject):
+    """The coordinate-format plugin of a conversion: its name, entry, digests and canonical options."""
+    KEYS: ClassVar[tuple[str, ...]] = ('id', 'entry', 'code_sha256', 'identity_sha256', 'options')
+    id: Annotated[str, Field(strict=True), AfterValidator(_plugin_name)]
+    entry: PluginEntry
+    code_sha256: MappingId
+    identity_sha256: MappingId
+    options: Annotated[dict[str, Any], Field(strict=True), AfterValidator(_options)]
+
+
+def _distinct_files(value: list[SourceFile]) -> list[SourceFile]:
+    if len({item.name for item in value}) != len(value):
+        raise ValueError('the files have distinct names')
+    return value
+
+
+class CoordinateSourceV4(_NodeObject):
+    """A conversion by a coordinate-format plugin (plan 0006, slice 10): the input files with the SHA-256 of their
+    bytes, the frame and regions as ``/3`` records them (conversion null for Ernie's native frame), and the plugin."""
+    KEYS: ClassVar[tuple[str, ...]] = ('schema', 'format', 'files', 'coordinate_system', 'unit',
+                                       'coordinate_system_description', 'region_index_base', 'region_description',
+                                       'conversion', 'region_assignment', 'extension')
+    schema_: Literal['electrode-coordinate-source/4'] = Field(alias='schema')
+    format: Literal['extension/1']
+    files: Annotated[list[SourceFile], Field(min_length=1, max_length=SOURCE_FILES_LIMIT), AfterValidator(_distinct_files)]
+    coordinate_system: Literal['ernie_native_mm']
+    unit: Literal['mm']
+    coordinate_system_description: FrameDescription
+    region_index_base: Zero
+    region_description: RegionDescription
+    conversion: Optional[HeadRegistration]
+    region_assignment: RegionAssignment
+    extension: FormatExtension
+
+
 CoordinateSource = Annotated[
-    Union[CoordinateSourceV1, CoordinateSourceV2, CoordinateSourceV3], Field(discriminator='schema_'),
-    known_tag('schema', ('electrode-coordinate-source/1', 'electrode-coordinate-source/2', 'electrode-coordinate-source/3')),
+    Union[CoordinateSourceV1, CoordinateSourceV2, CoordinateSourceV3, CoordinateSourceV4], Field(discriminator='schema_'),
+    known_tag('schema', ('electrode-coordinate-source/1', 'electrode-coordinate-source/2', 'electrode-coordinate-source/3',
+                         'electrode-coordinate-source/4')),
 ]
 
 _ADAPTER: TypeAdapter = TypeAdapter(CoordinateSource)
 
 
-def canonical(value: CoordinateSourceV1 | CoordinateSourceV2 | CoordinateSourceV3) -> dict[str, Any]:
+def canonical(value: CoordinateSourceV1 | CoordinateSourceV2 | CoordinateSourceV3 | CoordinateSourceV4) -> dict[str, Any]:
     """``validateCoordinateSource``'s return value: a copy of the validated input, in its key order."""
     return copy.deepcopy(value._input)
 

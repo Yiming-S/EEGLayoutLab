@@ -791,6 +791,144 @@
           }
         }
       }
+    },
+    "/api/coordinates/read": {
+      "post": {
+        "operationId": "coordinates_read",
+        "summary": "Read coordinate files with a coordinate-format plugin into a design",
+        "description": "Python service only (plan 0006, slice 10; contracts/api-formats.md).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoordinateReadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The design.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinateReadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A request out of shape, a file refused, or a plugin that cannot be used, fails or runs out of time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The evaluation lane's execution slot is busy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is larger than the route allows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The content type is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/coordinates/export": {
+      "post": {
+        "operationId": "coordinates_export",
+        "summary": "Write the files of a coordinate-format plugin for a design",
+        "description": "Python service only (plan 0006, slice 10; contracts/api-formats.md).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoordinateExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The checked files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinateExportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A request out of shape, a file refused, or a plugin that cannot be used, fails or runs out of time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The evaluation lane's execution slot is busy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is larger than the route allows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The content type is not application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -894,6 +1032,170 @@
         "title": "BuiltinExtension",
         "type": "object"
       },
+      "CoordinateExportRequest": {
+        "additionalProperties": false,
+        "description": "``POST /api/coordinates/export``.",
+        "properties": {
+          "writer": {
+            "description": "The coordinate-format plugin's name (its entry point's).",
+            "title": "Writer",
+            "type": "string"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Options"
+          },
+          "design": {
+            "additionalProperties": true,
+            "description": "An eeg-electrode-design/1 or a completed search run.",
+            "title": "Design",
+            "type": "object"
+          }
+        },
+        "required": [
+          "writer",
+          "design"
+        ],
+        "title": "CoordinateExportRequest",
+        "type": "object"
+      },
+      "CoordinateExportResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "description": "Checked plain file names, distinct as a case-insensitive file system compares them.",
+            "items": {
+              "$ref": "#/components/schemas/CoordinateTextFile"
+            },
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "CoordinateExportResponse",
+        "type": "object"
+      },
+      "CoordinateFileBytes": {
+        "additionalProperties": false,
+        "description": "An input file: its name and its exact bytes in standard base64.",
+        "properties": {
+          "name": {
+            "description": "A file name without a directory, at most 200 UTF-16 units.",
+            "title": "Name",
+            "type": "string"
+          },
+          "bytes_base64": {
+            "title": "Bytes Base64",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "bytes_base64"
+        ],
+        "title": "CoordinateFileBytes",
+        "type": "object"
+      },
+      "CoordinateReadRequest": {
+        "additionalProperties": false,
+        "description": "``POST /api/coordinates/read``.",
+        "properties": {
+          "reader": {
+            "description": "The coordinate-format plugin's name (its entry point's).",
+            "title": "Reader",
+            "type": "string"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Its options as given; made canonical by its declaration.",
+            "title": "Options"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/CoordinateFileBytes"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Replaces the design's name.",
+            "title": "Name"
+          },
+          "region_count": {
+            "anyOf": [
+              {
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4,
+                  6
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Balanced regions for points without their own.",
+            "title": "Region Count"
+          }
+        },
+        "required": [
+          "reader",
+          "files"
+        ],
+        "title": "CoordinateReadRequest",
+        "type": "object"
+      },
+      "CoordinateReadResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "design": {
+            "additionalProperties": true,
+            "description": "An eeg-electrode-design/1 with electrode-coordinate-source/4.",
+            "title": "Design",
+            "type": "object"
+          }
+        },
+        "required": [
+          "design"
+        ],
+        "title": "CoordinateReadResponse",
+        "type": "object"
+      },
       "CoordinateSource": {
         "oneOf": [
           {
@@ -904,6 +1206,9 @@
           },
           {
             "$ref": "#/components/schemas/CoordinateSourceV3"
+          },
+          {
+            "$ref": "#/components/schemas/CoordinateSourceV4"
           }
         ],
         "discriminator": {
@@ -911,7 +1216,8 @@
           "mapping": {
             "electrode-coordinate-source/1": "#/components/schemas/CoordinateSourceV1",
             "electrode-coordinate-source/2": "#/components/schemas/CoordinateSourceV2",
-            "electrode-coordinate-source/3": "#/components/schemas/CoordinateSourceV3"
+            "electrode-coordinate-source/3": "#/components/schemas/CoordinateSourceV3",
+            "electrode-coordinate-source/4": "#/components/schemas/CoordinateSourceV4"
           }
         }
       },
@@ -1213,6 +1519,123 @@
           "region_assignment"
         ],
         "title": "CoordinateSourceV3",
+        "type": "object"
+      },
+      "CoordinateSourceV4": {
+        "additionalProperties": false,
+        "description": "A conversion by a coordinate-format plugin (plan 0006, slice 10): the input files with the SHA-256 of their\nbytes, the frame and regions as ``/3`` records them (conversion null for Ernie's native frame), and the plugin.",
+        "properties": {
+          "schema": {
+            "const": "electrode-coordinate-source/4",
+            "title": "Schema",
+            "type": "string"
+          },
+          "format": {
+            "const": "extension/1",
+            "title": "Format",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SourceFile"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          },
+          "coordinate_system": {
+            "const": "ernie_native_mm",
+            "title": "Coordinate System",
+            "type": "string"
+          },
+          "unit": {
+            "const": "mm",
+            "title": "Unit",
+            "type": "string"
+          },
+          "coordinate_system_description": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Coordinate System Description",
+            "type": "string"
+          },
+          "region_index_base": {
+            "const": 0,
+            "title": "Region Index Base",
+            "type": "integer"
+          },
+          "region_description": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Region Description",
+            "type": "string"
+          },
+          "conversion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeadRegistration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "region_assignment": {
+            "discriminator": {
+              "mapping": {
+                "balanced-spatial/1": "#/components/schemas/BalancedRegionAssignment",
+                "file": "#/components/schemas/FileRegionAssignment"
+              },
+              "propertyName": "method"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FileRegionAssignment"
+              },
+              {
+                "$ref": "#/components/schemas/BalancedRegionAssignment"
+              }
+            ],
+            "title": "Region Assignment"
+          },
+          "extension": {
+            "$ref": "#/components/schemas/FormatExtension"
+          }
+        },
+        "required": [
+          "schema",
+          "format",
+          "files",
+          "coordinate_system",
+          "unit",
+          "coordinate_system_description",
+          "region_index_base",
+          "region_description",
+          "conversion",
+          "region_assignment",
+          "extension"
+        ],
+        "title": "CoordinateSourceV4",
+        "type": "object"
+      },
+      "CoordinateTextFile": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "text"
+        ],
+        "title": "CoordinateTextFile",
         "type": "object"
       },
       "CrossHeadStudy": {
@@ -1618,7 +2041,8 @@
               "mapping": {
                 "electrode-coordinate-source/1": "#/components/schemas/CoordinateSourceV1",
                 "electrode-coordinate-source/2": "#/components/schemas/CoordinateSourceV2",
-                "electrode-coordinate-source/3": "#/components/schemas/CoordinateSourceV3"
+                "electrode-coordinate-source/3": "#/components/schemas/CoordinateSourceV3",
+                "electrode-coordinate-source/4": "#/components/schemas/CoordinateSourceV4"
               },
               "propertyName": "schema"
             },
@@ -1631,6 +2055,9 @@
               },
               {
                 "$ref": "#/components/schemas/CoordinateSourceV3"
+              },
+              {
+                "$ref": "#/components/schemas/CoordinateSourceV4"
               }
             ],
             "title": "Source Metadata"
@@ -2000,6 +2427,43 @@
           "method"
         ],
         "title": "FileRegionAssignment",
+        "type": "object"
+      },
+      "FormatExtension": {
+        "additionalProperties": false,
+        "description": "The coordinate-format plugin of a conversion: its name, entry, digests and canonical options.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/PluginEntry"
+          },
+          "code_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Code Sha256",
+            "type": "string"
+          },
+          "identity_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Identity Sha256",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "title": "Options",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "entry",
+          "code_sha256",
+          "identity_sha256",
+          "options"
+        ],
+        "title": "FormatExtension",
         "type": "object"
       },
       "FreeRegionSet": {
@@ -2612,6 +3076,55 @@
           "canonical",
           "canonical_sha256"
         ]
+      },
+      "PluginEntry": {
+        "additionalProperties": false,
+        "description": "A plugin's identity entry (design 0006, section 5), by the entry's own rules.",
+        "properties": {
+          "distribution": {
+            "title": "Distribution",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "entry_point": {
+            "title": "Entry Point",
+            "type": "string"
+          },
+          "code": {
+            "additionalProperties": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "minProperties": 1,
+            "title": "Code",
+            "type": "object"
+          },
+          "distributions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Distributions",
+            "type": "object"
+          },
+          "declaration_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Declaration Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "distribution",
+          "version",
+          "entry_point",
+          "code",
+          "distributions",
+          "declaration_sha256"
+        ],
+        "title": "PluginEntry",
+        "type": "object"
       },
       "PluginExtension": {
         "additionalProperties": false,
@@ -3621,6 +4134,30 @@
         "title": "SingleSourceReception",
         "type": "object"
       },
+      "SourceFile": {
+        "additionalProperties": false,
+        "description": "An input file of a plugin's conversion: its name and the SHA-256 of its exact bytes.",
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^/\\\\]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sha256"
+        ],
+        "title": "SourceFile",
+        "type": "object"
+      },
       "SourceReceptionRequest": {
         "oneOf": [
           {
@@ -3830,7 +4367,8 @@
               "mapping": {
                 "electrode-coordinate-source/1": "#/components/schemas/CoordinateSourceV1",
                 "electrode-coordinate-source/2": "#/components/schemas/CoordinateSourceV2",
-                "electrode-coordinate-source/3": "#/components/schemas/CoordinateSourceV3"
+                "electrode-coordinate-source/3": "#/components/schemas/CoordinateSourceV3",
+                "electrode-coordinate-source/4": "#/components/schemas/CoordinateSourceV4"
               },
               "propertyName": "schema"
             },
@@ -3843,6 +4381,9 @@
               },
               {
                 "$ref": "#/components/schemas/CoordinateSourceV3"
+              },
+              {
+                "$ref": "#/components/schemas/CoordinateSourceV4"
               }
             ],
             "title": "Source Metadata"

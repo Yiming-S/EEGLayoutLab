@@ -24,6 +24,8 @@ import { PLUGIN_CONDITIONS_REFUSED, type PluginMembers } from './plugin-conditio
 export {
   FAILED_OFFER, LOADING_OFFER, NO_PLUGINS, choosesPlugins, pluginChoiceOfRequest, pluginIdentity, pluginOffer, pluginRequest, readPluginChoice,
 } from './plugin-conditions.ts';
+// The coordinate-format plugins the coordinate page's import and exports offer (plan 0006, slice 10), likewise.
+export { FAILED_FORMATS, LOADING_FORMATS, formatOffer } from './coordinate-plugins.ts';
 export { DEFAULT_SPACING_FIELDS, fieldsForSpacing, layoutSpacingMm, meetsSpacing, requestSpacingMm, spacingFromFields, spacingLabel, spacingRefusal } from './spacing.ts';
 
 export type NoiseModel = { kind: 'spatial'; rho: 0.5; length_mm: 10 | 20 | 40 } | { kind: 'brain_background'; fraction: 0.5 };

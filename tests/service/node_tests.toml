@@ -264,6 +264,56 @@ note = "interface rendering in both languages (plan 0005, slice 6)"
 disposition = "N"
 note = "interface studies (plan 0005, slice 6)"
 
+# --- check-coordinate-plugins.mjs -------------------------------------------------------------------------------------
+
+[sites."check-coordinate-plugins.mjs::the coordinate page offers the ready format plugins of the evaluation interpreter, readers and writers apart"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::nothing is offered without a listing, and an unlisted interpreter is a failure the page may read again"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::a suffix only suggests a reader: every file must match, case aside, and nothing is chosen"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::options are the declaration's canonical options, from what the fields hold"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::input files are checked as the service checks them, and sent as their exact bytes"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::a writer's files are checked again before any is offered for download"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::the routes are posted with the session token, never retried, and a refused name never reaches a download"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::the import and export panels appear only with an offered plugin, in both languages, the plugin's text isolated"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::the service's and the page's format messages translate into English"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::a file pick read after a later pick, and a write that ends after its layout changed, are dropped"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::a format plugin's read that fails keeps the design and only shows its message"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
+[sites."check-coordinate-plugins.mjs::the plugin import says how points without regions are divided, in both languages"]
+disposition = "N"
+note = "interface (plan 0006, slice 10)"
+
 # --- check-coordinate-review.mjs --------------------------------------------------------------------------------------
 
 [sites."check-coordinate-review.mjs::reading a cached native-FEM result is labelled as a read while preserving the original scientific origin"]

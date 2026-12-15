@@ -50,6 +50,27 @@
    "eeglayoutlab.workers",
    "eeglayoutlab.workers.build_scalp_node_table"
   ],
+  "coordinate_format": [
+   "eeglayoutlab",
+   "eeglayoutlab.adapters",
+   "eeglayoutlab.adapters.extensions",
+   "eeglayoutlab.adapters.extensions.formats",
+   "eeglayoutlab.adapters.extensions.identity",
+   "eeglayoutlab.adapters.extensions.installed",
+   "eeglayoutlab.adapters.extensions.loader",
+   "eeglayoutlab.adapters.extensions.resolver",
+   "eeglayoutlab.adapters.extensions.running",
+   "eeglayoutlab.adapters.import_reading",
+   "eeglayoutlab.adapters.runtime_identity",
+   "eeglayoutlab.core",
+   "eeglayoutlab.core.metrics",
+   "eeglayoutlab.core.metrics.inverse_pilot",
+   "eeglayoutlab.core.metrics.metrics",
+   "eeglayoutlab.core.metrics.prototype_localization",
+   "eeglayoutlab.plugins",
+   "eeglayoutlab.workers",
+   "eeglayoutlab.workers.coordinate_format"
+  ],
   "design_evaluation": [
    "eeglayoutlab",
    "eeglayoutlab.adapters",
@@ -511,6 +532,7 @@
    "configs/conductivity_scenarios.json",
    "configs/ernie_fem_point_pilot.json"
   ],
+  "coordinate_format": [],
   "design_evaluation": [
    "configs/conductivity_scenarios.json",
    "configs/ernie_fem_point_pilot.json",

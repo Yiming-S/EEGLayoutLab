@@ -47,6 +47,7 @@ import { isLegacyRecord, type SavedRecord } from '@/lib/local-library';
 import { isNondefaultSpacingMm, spacingLabel, type SpacingChoice, type SpacingFields, type SpacingMm } from '@/lib/spacing';
 import { CoordinateFileExports } from './coordinate-file-exports';
 import { CoordinateImportFields } from './coordinate-import-fields';
+import { importFailures, type FormatOffer } from '@/lib/coordinate-plugins';
 import { CoordinateReviewPanel } from './coordinate-review-panel';
 import { downloadTextFile } from './decision-download';
 import { designNames, electrodeNameCheck, isPartialDesign } from './electrode-names';
@@ -125,6 +126,7 @@ export function PositionEvaluationSection({
   setPlugins,
   pluginSubmission,
   reloadOffer,
+  formats,
 }: {
   mode: 'compare' | 'coordinates';
   ids: string[];
@@ -187,6 +189,9 @@ export function PositionEvaluationSection({
   pluginSubmission?: PluginRequest;
   /** Reads the plugins again after they could not be listed. */
   reloadOffer?: () => void;
+  /** The coordinate-format plugins the import and the exports offer (plan 0006, slice 10). Without them neither
+   * offers one. */
+  formats?: FormatOffer;
 }) {
   const { tx, locale } = useLanguage();
   const presentation = result ? evaluationPresentation(job, result) : null;
@@ -215,6 +220,9 @@ export function PositionEvaluationSection({
   // A result of `design-evaluation/3` describes its plugins itself; its noise plugin is labelled from it.
   const resultPlugins = result ? resultExtensionRecord(result) : null;
   const resultPluginNoise = resultPlugins ? recordPluginNoiseLabel(resultPlugins, locale) : undefined;
+  // Plan 0006, slice 10 (its review, B2): a built-in import that fails clears the design, as before; a format
+  // plugin's read that fails keeps it and only shows its message.
+  const failures = importFailures(() => setImported(null), setImportError);
   const renameElectrode = (index: number, value: string) => {
     if (!design) return;
     const values = (pendingNames?.values ?? names).map((name, i) => (i === index ? value : name));
@@ -272,10 +280,10 @@ export function PositionEvaluationSection({
                 setImportError('');
                 setTestTarget('import');
               }}
-              onImportError={(message) => {
-                setImported(null);
-                setImportError(message);
-              }}
+              onImportError={failures.builtin}
+              onFormatImportError={failures.plugin}
+              formats={formats}
+              onReloadFormats={reloadOffer}
             />
           ) : (
             <a
@@ -555,7 +563,7 @@ export function PositionEvaluationSection({
           )}
           {design && <CoordinateReviewPanel design={design} result={result} />}
           {design && mode === 'coordinates' && <CoordinateStudyLink design={design} spacing={spacing} />}
-          {mode === 'coordinates' && design && <CoordinateFileExports design={design} />}
+          {mode === 'coordinates' && design && <CoordinateFileExports design={design} formats={formats} onReloadFormats={reloadOffer} />}
           {mode === 'coordinates' && design && <LayoutFigureExport design={design} />}
         </div>
       </div>

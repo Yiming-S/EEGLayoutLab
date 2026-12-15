@@ -6,6 +6,8 @@ import { exportBIDSElectrodes, exportMniBIDSElectrodes, type CoordinateFile } fr
 import { loadErnieMniSurface } from '@/lib/ernie-mni';
 import { exportEeglabSfp, exportMneElc } from '@/lib/montage-files';
 import type { ElectrodeDesign } from '@/lib/design-decision';
+import type { FormatOffer } from '@/lib/coordinate-plugins';
+import { CoordinateFormatExport } from './coordinate-format-export';
 
 function save(file: CoordinateFile) {
   const url = URL.createObjectURL(new Blob([file.text], { type: file.name.endsWith('.tsv') ? 'text/tab-separated-values;charset=utf-8' : file.name.endsWith('.json') ? 'application/json' : 'text/plain;charset=utf-8' }));
@@ -19,8 +21,9 @@ function montageFiles(design: ElectrodeDesign) {
   catch (caught) { return { error: caught instanceof Error ? caught.message : 'MNE/EEGLAB坐标文件导出失败。' }; }
 }
 
-/** Ernie-native BIDS, MNE and EEGLAB files at once; the MNI files after an explicit conversion, which reads the mapping buffers. */
-export function CoordinateFileExports({ design }: { design: ElectrodeDesign }) {
+/** Ernie-native BIDS, MNE and EEGLAB files at once; the MNI files after an explicit conversion, which reads the mapping buffers;
+ * a format plugin's files when the service offers a writer and one is chosen (plan 0006, slice 10). */
+export function CoordinateFileExports({ design, formats, onReloadFormats }: { design: ElectrodeDesign; formats?: FormatOffer; onReloadFormats?: () => void }) {
   const { tx } = useLanguage();
   const key = JSON.stringify([design.name, design.xyz_mm, design.region_indices, design.electrode_names]);
   const [mni, setMni] = useState<{ key: string; busy?: boolean; files?: CoordinateFile[]; error?: string } | null>(null);
@@ -47,5 +50,6 @@ export function CoordinateFileExports({ design }: { design: ElectrodeDesign }) {
       ? <div className="mt-2 flex flex-wrap gap-2">{buttons(montage.files)}</div>
       : <p role="alert" className="mt-2 text-sm text-danger">{tx(montage.error)}</p>}
     <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 text-xs"><code>{"montage = mne.channels.read_custom_montage('electrodes.elc', head_size=None)\nraw.set_montage(montage)\n\nEEG = pop_chanedit(EEG, 'load', {'electrodes.sfp', 'filetype', 'sfp'});"}</code></pre>
+    {formats && <CoordinateFormatExport design={design} formats={formats} onReload={onReloadFormats} save={save} />}
   </details>;
 }

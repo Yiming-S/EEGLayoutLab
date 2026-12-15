@@ -284,6 +284,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/coordinates/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read coordinate files with a coordinate-format plugin into a design
+         * @description Python service only (plan 0006, slice 10; contracts/api-formats.md).
+         */
+        post: operations["coordinates_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/coordinates/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write the files of a coordinate-format plugin for a design
+         * @description Python service only (plan 0006, slice 10; contracts/api-formats.md).
+         */
+        post: operations["coordinates_export"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -351,7 +391,96 @@ export interface components {
              */
             value?: unknown | null;
         };
-        CoordinateSource: components["schemas"]["CoordinateSourceV1"] | components["schemas"]["CoordinateSourceV2"] | components["schemas"]["CoordinateSourceV3"];
+        /**
+         * CoordinateExportRequest
+         * @description ``POST /api/coordinates/export``.
+         */
+        CoordinateExportRequest: {
+            /**
+             * Writer
+             * @description The coordinate-format plugin's name (its entry point's).
+             */
+            writer: string;
+            /**
+             * Options
+             * @default null
+             */
+            options?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Design
+             * @description An eeg-electrode-design/1 or a completed search run.
+             */
+            design: {
+                [key: string]: unknown;
+            };
+        };
+        /** CoordinateExportResponse */
+        CoordinateExportResponse: {
+            /**
+             * Files
+             * @description Checked plain file names, distinct as a case-insensitive file system compares them.
+             */
+            files: components["schemas"]["CoordinateTextFile"][];
+        };
+        /**
+         * CoordinateFileBytes
+         * @description An input file: its name and its exact bytes in standard base64.
+         */
+        CoordinateFileBytes: {
+            /**
+             * Name
+             * @description A file name without a directory, at most 200 UTF-16 units.
+             */
+            name: string;
+            /** Bytes Base64 */
+            bytes_base64: string;
+        };
+        /**
+         * CoordinateReadRequest
+         * @description ``POST /api/coordinates/read``.
+         */
+        CoordinateReadRequest: {
+            /**
+             * Reader
+             * @description The coordinate-format plugin's name (its entry point's).
+             */
+            reader: string;
+            /**
+             * Options
+             * @description Its options as given; made canonical by its declaration.
+             * @default null
+             */
+            options?: {
+                [key: string]: unknown;
+            } | null;
+            /** Files */
+            files: components["schemas"]["CoordinateFileBytes"][];
+            /**
+             * Name
+             * @description Replaces the design's name.
+             * @default null
+             */
+            name?: string | null;
+            /**
+             * Region Count
+             * @description Balanced regions for points without their own.
+             * @default null
+             */
+            region_count?: (1 | 2 | 3 | 4 | 6) | null;
+        };
+        /** CoordinateReadResponse */
+        CoordinateReadResponse: {
+            /**
+             * Design
+             * @description An eeg-electrode-design/1 with electrode-coordinate-source/4.
+             */
+            design: {
+                [key: string]: unknown;
+            };
+        };
+        CoordinateSource: components["schemas"]["CoordinateSourceV1"] | components["schemas"]["CoordinateSourceV2"] | components["schemas"]["CoordinateSourceV3"] | components["schemas"]["CoordinateSourceV4"];
         /**
          * CoordinateSourceV1
          * @description An Ernie-native coordinate file.
@@ -475,6 +604,55 @@ export interface components {
             conversion: (components["schemas"]["MniConversion"] | components["schemas"]["LabelConversion"] | components["schemas"]["HeadRegistration"]) | null;
             /** Region Assignment */
             region_assignment: components["schemas"]["FileRegionAssignment"] | components["schemas"]["BalancedRegionAssignment"];
+        };
+        /**
+         * CoordinateSourceV4
+         * @description A conversion by a coordinate-format plugin (plan 0006, slice 10): the input files with the SHA-256 of their
+         *     bytes, the frame and regions as ``/3`` records them (conversion null for Ernie's native frame), and the plugin.
+         */
+        CoordinateSourceV4: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            schema: "electrode-coordinate-source/4";
+            /**
+             * Format
+             * @constant
+             */
+            format: "extension/1";
+            /** Files */
+            files: components["schemas"]["SourceFile"][];
+            /**
+             * Coordinate System
+             * @constant
+             */
+            coordinate_system: "ernie_native_mm";
+            /**
+             * Unit
+             * @constant
+             */
+            unit: "mm";
+            /** Coordinate System Description */
+            coordinate_system_description: string;
+            /**
+             * Region Index Base
+             * @constant
+             */
+            region_index_base: 0;
+            /** Region Description */
+            region_description: string;
+            conversion: components["schemas"]["HeadRegistration"] | null;
+            /** Region Assignment */
+            region_assignment: components["schemas"]["FileRegionAssignment"] | components["schemas"]["BalancedRegionAssignment"];
+            extension: components["schemas"]["FormatExtension"];
+        };
+        /** CoordinateTextFile */
+        CoordinateTextFile: {
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
         };
         /**
          * CrossHeadStudy
@@ -619,7 +797,7 @@ export interface components {
             /** Electrode Names */
             electrode_names: string[];
             /** Source Metadata */
-            source_metadata?: components["schemas"]["CoordinateSourceV1"] | components["schemas"]["CoordinateSourceV2"] | components["schemas"]["CoordinateSourceV3"];
+            source_metadata?: components["schemas"]["CoordinateSourceV1"] | components["schemas"]["CoordinateSourceV2"] | components["schemas"]["CoordinateSourceV3"] | components["schemas"]["CoordinateSourceV4"];
         };
         /**
          * EditorRecordEntry
@@ -795,6 +973,23 @@ export interface components {
              * @enum {string}
              */
             method: "file";
+        };
+        /**
+         * FormatExtension
+         * @description The coordinate-format plugin of a conversion: its name, entry, digests and canonical options.
+         */
+        FormatExtension: {
+            /** Id */
+            id: string;
+            entry: components["schemas"]["PluginEntry"];
+            /** Code Sha256 */
+            code_sha256: string;
+            /** Identity Sha256 */
+            identity_sha256: string;
+            /** Options */
+            options: {
+                [key: string]: unknown;
+            };
         };
         /**
          * FreeRegionSet
@@ -1100,6 +1295,28 @@ export interface components {
             canonical: unknown;
             /** @description SHA-256 of JSON.stringify(canonical). */
             canonical_sha256: string;
+        };
+        /**
+         * PluginEntry
+         * @description A plugin's identity entry (design 0006, section 5), by the entry's own rules.
+         */
+        PluginEntry: {
+            /** Distribution */
+            distribution: string;
+            /** Version */
+            version: string;
+            /** Entry Point */
+            entry_point: string;
+            /** Code */
+            code: {
+                [key: string]: string;
+            };
+            /** Distributions */
+            distributions: {
+                [key: string]: string;
+            };
+            /** Declaration Sha256 */
+            declaration_sha256: string;
         };
         /**
          * PluginExtension
@@ -1546,6 +1763,16 @@ export interface components {
             /** Source Index */
             source_index: number;
         };
+        /**
+         * SourceFile
+         * @description An input file of a plugin's conversion: its name and the SHA-256 of its exact bytes.
+         */
+        SourceFile: {
+            /** Name */
+            name: string;
+            /** Sha256 */
+            sha256: string;
+        };
         SourceReceptionRequest: components["schemas"]["SourceReceptionV1"] | components["schemas"]["SingleSourceReception"] | components["schemas"]["MultiSourceReception"] | components["schemas"]["CrossRegionReception"];
         /**
          * SourceReceptionV1
@@ -1644,7 +1871,7 @@ export interface components {
             /** Electrode Names */
             electrode_names?: string[];
             /** Source Metadata */
-            source_metadata?: components["schemas"]["CoordinateSourceV1"] | components["schemas"]["CoordinateSourceV2"] | components["schemas"]["CoordinateSourceV3"];
+            source_metadata?: components["schemas"]["CoordinateSourceV1"] | components["schemas"]["CoordinateSourceV2"] | components["schemas"]["CoordinateSourceV3"] | components["schemas"]["CoordinateSourceV4"];
         };
     };
     responses: never;
@@ -2334,6 +2561,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExtensionsResponse"];
+                };
+            };
+        };
+    };
+    coordinates_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinateReadRequest"];
+            };
+        };
+        responses: {
+            /** @description The design. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinateReadResponse"];
+                };
+            };
+            /** @description A request out of shape, a file refused, or a plugin that cannot be used, fails or runs out of time. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The evaluation lane's execution slot is busy. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The body is larger than the route allows. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The content type is not application/json. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    coordinates_export: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinateExportRequest"];
+            };
+        };
+        responses: {
+            /** @description The checked files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinateExportResponse"];
+                };
+            };
+            /** @description A request out of shape, a file refused, or a plugin that cannot be used, fails or runs out of time. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The evaluation lane's execution slot is busy. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The body is larger than the route allows. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The content type is not application/json. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

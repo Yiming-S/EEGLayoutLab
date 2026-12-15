@@ -19,6 +19,8 @@ import {
 import { loadErnieMniSurface } from '@/lib/ernie-mni';
 import { parseBrowserMontageFile, type RegionCount } from '@/lib/head-frame-import';
 import type { MontageUnit } from '@/lib/montage-files';
+import type { FormatOffer } from '@/lib/coordinate-plugins';
+import { CoordinateFormatImport } from './coordinate-format-import';
 import { downloadTextFile } from './decision-download';
 
 export function CoordinateImportFields({
@@ -27,12 +29,20 @@ export function CoordinateImportFields({
   templateSourceRecord,
   onImported,
   onImportError,
+  onFormatImportError,
+  formats,
+  onReloadFormats,
 }: {
   draftNotice: string;
   importError: string;
   templateSourceRecord?: SavedRecord;
   onImported: (design: ElectrodeDesign) => void;
   onImportError: (message: string) => void;
+  /** A format plugin's read that failed: the current design is kept and only the message shown (review of slice 10, B2). */
+  onFormatImportError: (message: string) => void;
+  /** The coordinate-format plugins offered (plan 0006, slice 10); without them no plugin import is shown. */
+  formats?: FormatOffer;
+  onReloadFormats?: () => void;
 }) {
   const { tx } = useLanguage();
   // Used only for files without a region column, and for the unit of .sfp files, which declare none.
@@ -223,6 +233,19 @@ export function CoordinateImportFields({
           )}
         </p>
       </div>
+      {formats && (
+        <CoordinateFormatImport
+          formats={formats}
+          regionCount={regionCount}
+          begin={() => {
+            const seq = ++loadSeqRef.current;
+            return () => mountedRef.current && seq === loadSeqRef.current;
+          }}
+          onImported={onImported}
+          onImportError={onFormatImportError}
+          onReload={onReloadFormats}
+        />
+      )}
       {tx(
         importError && (
           <p

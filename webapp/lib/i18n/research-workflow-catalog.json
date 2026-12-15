@@ -2432,5 +2432,213 @@
   "workflow_plugin_form_1d43ae6cfc79": {
     "source": "移除这些选项",
     "en": "Remove these options"
+  },
+  "workflow_format_69efbfd9e885": {
+    "source": "格式插件一次读取1–16个文件。",
+    "en": "A format plugin reads 1–16 files at a time."
+  },
+  "workflow_format_a44b58ffbc7a": {
+    "source": "文件名须为不含目录的文本（至多200个字符）。",
+    "en": "A file name must be text without a directory (at most 200 characters)."
+  },
+  "workflow_format_0f3e74397f26": {
+    "source": "文件名{{0}}重复。",
+    "en": "The file name {{0}} is given twice."
+  },
+  "workflow_format_fbb200db6879": {
+    "source": "{{0}}超过64 KB。",
+    "en": "{{0}} is larger than 64 KB."
+  },
+  "workflow_format_e0e1fe29e2fd": {
+    "source": "{{0}}不是UTF-8文本。",
+    "en": "{{0}} is not UTF-8 text."
+  },
+  "workflow_format_3cff89515119": {
+    "source": "格式插件须写出1–16个文件。",
+    "en": "A format plugin must write 1–16 files."
+  },
+  "workflow_format_41f68244be1a": {
+    "source": "格式插件写出的文件无效。",
+    "en": "The files the format plugin wrote are invalid."
+  },
+  "workflow_format_d44fbfc80e96": {
+    "source": "格式插件写出的文件名无效：须为不含目录、不以点开头、不含“..”的文件名。",
+    "en": "A file name the format plugin wrote is invalid: it must be a file name without a directory, not starting with a dot and without \"..\"."
+  },
+  "workflow_format_df383e154d0e": {
+    "source": "格式插件写出的文件名重复（不区分大小写）。",
+    "en": "The format plugin wrote two files of one name (ignoring case)."
+  },
+  "workflow_format_9bd17c6abdad": {
+    "source": "格式插件写出的文件不是UTF-8文本。",
+    "en": "A file the format plugin wrote is not UTF-8 text."
+  },
+  "workflow_format_9defe3a58bac": {
+    "source": "格式插件写出的文件超过64 KB。",
+    "en": "A file the format plugin wrote is larger than 64 KB."
+  },
+  "workflow_format_5acdec754835": {
+    "source": "格式插件读取失败",
+    "en": "The format plugin could not read the files"
+  },
+  "workflow_format_cdd5b12d7f74": {
+    "source": "格式插件导出失败",
+    "en": "The format plugin could not write the files"
+  },
+  "workflow_format_0eb1a09fe77a": {
+    "source": "格式插件的答复无效",
+    "en": "The format plugin's answer is invalid"
+  },
+  "workflow_format_7f88f8bd54cf": {
+    "source": "无法读取格式插件列表；重新读取成功后才能用所选插件读取。",
+    "en": "The format plugins could not be listed; the chosen plugin reads once the list is read again."
+  },
+  "workflow_format_912a908bc5dc": {
+    "source": "用格式插件导入",
+    "en": "Import with a format plugin"
+  },
+  "workflow_format_c66a31803e8f": {
+    "source": "选择格式插件",
+    "en": "Choose a format plugin"
+  },
+  "workflow_format_2aa4303362e2": {
+    "source": "正在读取格式插件列表…",
+    "en": "Reading the format plugins…"
+  },
+  "workflow_format_cb28d7d86410": {
+    "source": "所选格式插件当前不可用；请重新选择。",
+    "en": "The chosen format plugin is not available now; choose again."
+  },
+  "workflow_format_a7dfde27cd1e": {
+    "source": "格式插件读取的文件",
+    "en": "Files for the format plugin"
+  },
+  "workflow_format_374c04f076a0": {
+    "source": "已选择的文件",
+    "en": "Chosen files"
+  },
+  "workflow_format_b1590cb75d56": {
+    "source": "按文件后缀，可用以下格式插件读取：",
+    "en": "By their suffixes, these format plugins read the files:"
+  },
+  "workflow_format_9340b6636fca": {
+    "source": "{{0}}未声明这些文件的后缀；仍按所选插件读取。",
+    "en": "{{0}} does not declare these files' suffixes; the chosen plugin still reads them."
+  },
+  "workflow_format_de5b2bdcf72f": {
+    "source": "正在用格式插件读取…",
+    "en": "Reading with the format plugin…"
+  },
+  "workflow_format_6f6737f83f3d": {
+    "source": "用所选格式插件读取",
+    "en": "Read with the chosen format plugin"
+  },
+  "workflow_format_8a548403e12a": {
+    "source": "格式插件是本机安装并启用的Python插件，在评价用的解释器中读取文件。文件后缀只用于建议，读取前须明确选择插件。一次最多16个文件，每个不超过64 KB，须为UTF-8文本。读出的坐标换算为毫米；头坐标按NAS、LPA、RPA基准点对齐后拟合到Ernie头皮并投影。插件名、选项和每个文件的SHA-256记录在坐标来源中，不进入计算键。",
+    "en": "A format plugin is a Python plugin installed and enabled on this Mac; it reads the files in the interpreter that runs evaluations. A file's suffix only suggests a plugin: choose one before reading. At most 16 files, each at most 64 KB of UTF-8 text. The coordinates read are converted to millimetres; head coordinates are aligned by their NAS, LPA and RPA landmarks, fitted to Ernie's scalp and projected. The plugin's name, its options and each file's SHA-256 are recorded in the coordinate source, outside the computation key."
+  },
+  "workflow_format_5f3d871fa518": {
+    "source": "用格式插件导出",
+    "en": "Export with a format plugin"
+  },
+  "workflow_format_aadc8b0daf7c": {
+    "source": "正在用格式插件写出…",
+    "en": "Writing with the format plugin…"
+  },
+  "workflow_format_7ecc51fae21d": {
+    "source": "用所选格式插件写出文件",
+    "en": "Write files with the chosen format plugin"
+  },
+  "workflow_format_bfc171f44661": {
+    "source": "格式插件把当前布局写成它的文件格式。文件名经服务和本页检查（不含目录、不以点开头、不含“..”，至多16个文件，每个不超过64 KB）后才可下载；文件内容按插件写出的原样保存。",
+    "en": "The format plugin writes the current layout in its own file format. The files can be downloaded once the service and this page have checked their names (no directory, no leading dot, no \"..\", at most 16 files of at most 64 KB each); each file is saved as the plugin wrote it."
+  },
+  "workflow_format_af4c6f3436c7": {
+    "source": "坐标导入需要8–64个电极；格式插件读出了{{0}}个电极。",
+    "en": "A coordinate import needs 8–64 electrodes; the format plugin read {{0}}."
+  },
+  "workflow_format_920bde29cd05": {
+    "source": "格式插件读写文件时出错",
+    "en": "The format plugin failed while reading or writing files"
+  },
+  "workflow_format_000133ce385e": {
+    "source": "格式插件读出的坐标点无效",
+    "en": "The points the format plugin read are invalid"
+  },
+  "workflow_format_7d1affe1db8c": {
+    "source": "格式插件写出的文件无效",
+    "en": "The files the format plugin wrote are invalid"
+  },
+  "workflow_format_c19813957923": {
+    "source": "该格式插件不读取坐标文件",
+    "en": "This format plugin does not read coordinate files"
+  },
+  "workflow_format_fcf8bc46ba84": {
+    "source": "该格式插件不写出坐标文件",
+    "en": "This format plugin does not write coordinate files"
+  },
+  "workflow_format_73777bccd300": {
+    "source": "格式插件未在30秒内完成",
+    "en": "The format plugin did not finish within 30 seconds"
+  },
+  "workflow_format_8600e56fc25b": {
+    "source": "格式插件的进程没有给出答复",
+    "en": "The format plugin's process gave no answer"
+  },
+  "workflow_format_c9fba4f45160": {
+    "source": "服务尚未就绪",
+    "en": "The service is not ready yet"
+  },
+  "workflow_format_8bc55adb2357": {
+    "source": "请求须为JSON对象，成员为{{0}}（{{1}}必需）",
+    "en": "The request must be a JSON object of the members {{0}} ({{1}} required)"
+  },
+  "workflow_format_814036b2b8e0": {
+    "source": "{{0}}须为插件名",
+    "en": "{{0}} must be a plugin name"
+  },
+  "workflow_format_425f5394a865": {
+    "source": "options须为JSON对象",
+    "en": "options must be a JSON object"
+  },
+  "workflow_format_42ddd61e845f": {
+    "source": "files须为1–16个文件",
+    "en": "files must hold 1–16 files"
+  },
+  "workflow_format_06de7ac6a28b": {
+    "source": "每个文件须为{name, bytes_base64}",
+    "en": "Each file must be {name, bytes_base64}"
+  },
+  "workflow_format_6e28979f6dfc": {
+    "source": "bytes_base64须为标准Base64",
+    "en": "bytes_base64 must be standard Base64"
+  },
+  "workflow_format_1fd144e85d2f": {
+    "source": "name须为文本",
+    "en": "name must be text"
+  },
+  "workflow_format_1f6a13b8bf66": {
+    "source": "region_count须为1、2、3、4或6",
+    "en": "region_count must be 1, 2, 3, 4 or 6"
+  },
+  "workflow_format_3d71e0edea6b": {
+    "source": "评价通道正在计算（坐标评价、电极编辑、信号模拟或另一次格式转换），请稍后再使用格式插件",
+    "en": "The evaluation lane is computing (a coordinate evaluation, an electrode edit, a signal simulation or another format conversion); use the format plugin again later"
+  },
+  "workflow_format_7d95b2c3efe9": {
+    "source": "服务以仅缓存模式运行，评价通道已暂停，不运行格式插件",
+    "en": "The service runs in cache-only mode: the evaluation lane is paused and runs no format plugin"
+  },
+  "workflow_format_212af1e77cfc": {
+    "source": "同一数据目录中的另一个进程正在用评价通道计算，请稍后再使用格式插件",
+    "en": "Another process of the same data directory is computing in the evaluation lane; use the format plugin again later"
+  },
+  "workflow_format_af0177dbf66d": {
+    "source": "搜索正在计算，且无法确认有足够内存同时转换，请稍后再使用格式插件",
+    "en": "A search is computing and there may not be enough memory to convert alongside it; use the format plugin again later"
+  },
+  "workflow_format_f9d20664f8bc": {
+    "source": "格式插件读出的坐标若不带分区，按上方CSV/JSON卡片中“没有region列时的区域数”的选择均衡分区；未选择区域数时读取会被拒绝。",
+    "en": "If the points a format plugin reads carry no regions, they are divided into balanced regions by the choice “Region count for files without a region column” in the CSV/JSON card above; without a choice the read is refused."
   }
 }

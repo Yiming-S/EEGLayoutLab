@@ -35,6 +35,9 @@ import {
   selectsPlugin,
   FAILED_OFFER,
   LOADING_OFFER,
+  FAILED_FORMATS,
+  LOADING_FORMATS,
+  formatOffer,
   NO_PLUGINS,
   choosesPlugins,
   pluginChoiceOfRequest,
@@ -58,6 +61,10 @@ import {
   type NoiseModel,
 } from '@/lib/design-decision';
 import type { PluginChoice, PluginContext, PluginOffer } from '@/lib/plugin-conditions';
+import type { FormatOffer } from '@/lib/coordinate-plugins';
+
+/** `GET /api/extensions` that gave no document (a refusal, a network error, an answer that is no JSON). */
+const FAILED_DOCUMENT = Symbol('no extensions document');
 
 /**
  * What a result was computed for: the fields the request carries, after the defaults each option implies. `plugins` is
@@ -137,6 +144,8 @@ export function useDecisionController(
   // The plugins the form offers (GET /api/extensions) and the ones chosen (plan 0006, slice 9). Until the service
   // answers, and when it cannot, nothing is offered and the form is as before.
   const [offer, setOffer] = useState<PluginOffer>(LOADING_OFFER);
+  // The coordinate-format plugins of the same document, for the import page and the exports (slice 10).
+  const [formats, setFormats] = useState<FormatOffer>(LOADING_FORMATS);
   // Each reading of GET /api/extensions; a retry after the plugins could not be listed reads it again.
   const [offerReading, setOfferReading] = useState(0);
   const [plugins, setPlugins] = useState<PluginChoice>(NO_PLUGINS);
@@ -148,9 +157,13 @@ export function useDecisionController(
   useEffect(() => {
     const controller = new AbortController();
     void apiFetch('/api/extensions', { signal: controller.signal, cache: 'no-store' })
-      .then(async (response) => (response.ok ? pluginOffer(await response.json()) : FAILED_OFFER))
-      .catch(() => FAILED_OFFER)
-      .then((value) => { if (!controller.signal.aborted) setOffer(value); });
+      .then(async (response): Promise<unknown> => (response.ok ? await response.json() : FAILED_DOCUMENT))
+      .catch(() => FAILED_DOCUMENT)
+      .then((document) => {
+        if (controller.signal.aborted) return;
+        setOffer(document === FAILED_DOCUMENT ? FAILED_OFFER : pluginOffer(document));
+        setFormats(document === FAILED_DOCUMENT ? FAILED_FORMATS : formatOffer(document));
+      });
     return () => controller.abort();
   }, [offerReading]);
   useEffect(() => {
@@ -525,7 +538,8 @@ export function useDecisionController(
     dataPriorSource,
     setDataPrior: (value: DataPrior | null, source = '') => { setDataPrior(value); setDataPriorSource(value ? source : ''); },
     offer,
-    reloadOffer: () => { setOffer(LOADING_OFFER); setOfferReading((value) => value + 1); },
+    reloadOffer: () => { setOffer(LOADING_OFFER); setFormats(LOADING_FORMATS); setOfferReading((value) => value + 1); },
+    formats,
     plugins,
     setPlugins,
     pluginSubmission,

@@ -53,9 +53,10 @@ def test_the_manifest_is_the_closure_of_the_sources():
     started = {path.stem for path in (SRC / 'eeglayoutlab/workers').glob('*.py')} - {'__init__', 'closure',
                                                                                     'runtime_identity_watch'}
     # Fourteen since phase 4, slice 7: the two head builders, scripts until then, are workers. Fifteen since plan 0006,
-    # slice 5: the probe of plugins, which adds its own closure and changes no other.
-    assert set(recorded['workers']) == started and len(started) == 15
-    assert {'build_head_package', 'build_scalp_node_table', 'extension_probe'} <= started
+    # slice 5: the probe of plugins, which adds its own closure and changes no other. Sixteen since slice 10: the
+    # coordinate-format worker, likewise.
+    assert set(recorded['workers']) == started and len(started) == 16
+    assert {'build_head_package', 'build_scalp_node_table', 'extension_probe', 'coordinate_format'} <= started
 
 
 def test_every_closure_holds_its_worker_and_nothing_of_the_service():
@@ -221,7 +222,9 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
     # loader joins it, and the probe's closure holds the package, all its modules but ``options``, and
     # ``adapters.import_reading``; the review of slice 5: ``adapters.extensions.stamps``, the probe's stamps. Slice 7:
     # ``adapters.extensions.running``, in the evaluation's closure (with ``eeglayoutlab.plugins``, of no package here).
-    assert len(science) == 101 and len(union) == 88
+    # Slice 10: ``adapters.extensions.formats``, in the coordinate-format worker's closure alone, which holds the
+    # worker's own module too.
+    assert len(science) == 102 and len(union) == 90
     probe = set(closure.recorded(SRC)['workers']['extension_probe'])
     assert {'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.loader',
             'eeglayoutlab.adapters.extensions.resolver', 'eeglayoutlab.adapters.extensions.stamps',
@@ -235,8 +238,13 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
                           'eeglayoutlab.adapters.extensions.installed', 'eeglayoutlab.adapters.extensions.loader',
                           'eeglayoutlab.adapters.extensions.resolver', 'eeglayoutlab.adapters.extensions.running',
                           'eeglayoutlab.plugins'}
+    # Slice 10: the coordinate-format worker runs a format plugin: it holds the runner, what it imports and the new
+    # ``formats``, and the plugins' interface; no other worker does.
+    formats = {name for name in closure.recorded(SRC)['workers']['coordinate_format']
+               if name.startswith(('eeglayoutlab.adapters.extensions', 'eeglayoutlab.plugins'))}
+    assert formats == evaluation | {'eeglayoutlab.adapters.extensions.formats'}
     assert not [worker for worker, modules in closure.recorded(SRC)['workers'].items()
-                if worker not in ('extension_probe', 'design_evaluation')
+                if worker not in ('extension_probe', 'design_evaluation', 'coordinate_format')
                 and [name for name in modules if name.startswith(('eeglayoutlab.adapters.extensions',
                                                                   'eeglayoutlab.plugins'))]]
     # The types of the core (slice 8) are in the closure of every worker that runs a search or an evaluation.

@@ -151,10 +151,10 @@ if ear['status'] == 'completed':
 ## Coordinates
 
 ```python
-api.read_coordinates(files, *, name=None, region_count=None, unit=None, root=None) -> dict
+api.read_coordinates(files, *, name=None, region_count=None, unit=None, reader=None, reader_options=None, root=None) -> dict
 api.place_on_ernie(xyz, landmarks, *, unit='mm', names=None, coordinate_system='head frame',
                    landmark_source='file', root=None) -> dict
-api.export_coordinates(layout, format, *, labels=None, root=None) -> list[dict]
+api.export_coordinates(layout, format=None, *, labels=None, writer=None, writer_options=None, root=None) -> list[dict]
 ```
 
 The formats are those of the [coordinate file interface](coordinate-file-interface.md).
@@ -194,6 +194,13 @@ points = [[-2.9, 11.7, 4.0], [3.2, 11.9, 3.7], [-6.7, 1.4, 10.5], [0.2, 1.3, 13.
 landmarks = {'NAS': [0.0, 11.3, 0.0], 'LPA': [-8.2, 0.0, 0.0], 'RPA': [8.2, 0.0, 0.0]}
 placed = api.place_on_ernie(points, landmarks, unit='cm', names=names)
 print(placed['description'])
+```
+
+**Format plugins.** `reader` names an enabled plugin of the `eeglayoutlab.coordinate_formats` group ([design 0006](design/0006-plugin-api.md)) that reads `files` instead of the built-in readers, with `reader_options` (a mapping, made canonical by its declaration); `unit` does not go with it, since a reader gives its own unit. The files are read as bytes: at most 16 files of at most 64 KiB, each hashed (SHA-256) as it is and decoded as strict UTF-8, one leading BOM removed and its line endings kept. The plugin's points are placed as the built-in imports place theirs (the unit converted to millimetres; a head frame registered by its `NAS`, `LPA` and `RPA` and projected onto Ernie's scalp), and the design's `source_metadata` is an `electrode-coordinate-source/4` that records the plugin's identity entry, its canonical options and each file's name and SHA-256, outside every computation key. `writer` names a plugin that writes `layout` instead of `format` and `labels`, with `writer_options`; its files are checked before they are returned (1 to 16 files of at most 64 KiB of UTF-8; each name a plain file name of at most 255 bytes, with no directory, no `..`, no leading dot and no control or direction character; names distinct as a case-insensitive file system compares them: after NFC, in upper and then lower case), so they may be written into a directory as above. A writer receives the design's coordinates as floats (`-0.0` as `0.0`), its region indices as integers and its names as strings, as the command line's and the service's worker gives them. Both run in this process, with the checks `evaluate_design` gives a noise or metric plugin: the plugin is identified again from its installed files and loaded by the verifying loader. One that is not installed, not enabled or refused as the catalog's probe would refuse it raises `jobs.extensions.SelectionError`; one that is no reader (writer) `jobs.formats.FormatError`; one whose installed files changed since this process loaded it `adapters.extensions.running.PluginRunError` (reason `changed`); and one that fails in its call or in the checks after it `adapters.extensions.formats.FormatRunError` (a `PluginRunError`). The input files and the host's checks of what the plugin gave raise `ValueError` with the built-in imports' messages, and so does `reader_options` without `reader` (`writer_options` without `writer`). All of these are `ValueError`s with a public message. Each input file is read at most 64 KiB and one byte, so an endless one (a pipe, a device) is refused, not read.
+
+```python
+design = api.read_coordinates(['cap.tsv'], reader='example.captable', reader_options={'unit': 'cm'})
+files = api.export_coordinates(design, writer='example.captable')
 ```
 
 ## Recorded EEG and priors
