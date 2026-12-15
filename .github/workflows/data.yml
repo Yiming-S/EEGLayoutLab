@@ -4,9 +4,14 @@ name: Data tier
 # Restores the verified default data package set (base + scalp-node-table, 1.80 GB) from actions/cache
 # keyed by the exact manifest SHA-256 digests in data/packages.json, composes it into the checkout, and runs:
 #   1. eeglayoutlab data verify
-#   2. pytest -m 'data_bundle and not native_runtime' (real-data forward/search/reception + stored record checks)
+#   2. pytest -m 'data_bundle and not native_runtime and not real_bank' (real-data forward/search/reception + stored
+#      record checks) in the table environment
 #   3. the stored records of the composed root re-derive their keys and read back (EEG_KEY_PARITY_ROOT)
 #   4. eeglayoutlab examples run --skip-cross-head against examples/expected.json (within 1e-6)
+#   5. pytest -m 'data_bundle and real_bank and not native_runtime': the plugin tests that compute on the real bank,
+#      in a virtual environment over the table environment with the dev and service extras (plan 0006, slice 12)
+#   6. the example plugins installed into the table environment and run on real data against their records
+#      (tests/plugins/test_examples_real_data.py; plan 0006, slice 12)
 #
 # Until the Zenodo data release is published (U18, U28), run workflow_dispatch with seed_cache=true and
 # release_tag=<private-prerelease-tag> once to populate the repository's Actions cache from private release
@@ -152,7 +157,9 @@ jobs:
     needs: probe
     if: needs.probe.outputs.seeded == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # The plugin tests on the real bank (plan 0006, slice 12, the review's H1) took 40 minutes alone on an M3 Ultra,
+    # about three cores busy: the runners take longer.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -207,10 +214,11 @@ jobs:
             -c conda-forge \
             --variant-config "$RUNNER_TEMP/cortech-variants.yaml" \
             --output-dir "$RUNNER_TEMP/local-channel"
+          # pytest as ubuntu's lock has it (the dev extra's pin): the data_bundle step below runs it here.
           micromamba create -y -p "$RUNNER_TEMP/compute-macos-arm64" \
             -c "$RUNNER_TEMP/local-channel" -c conda-forge \
             python=3.11.14 numpy=2.3.0 scipy=1.17.1 numba=0.64.0 llvmlite=0.46.0 \
-            nibabel=5.3.3 threadpoolctl=3.6.0 cortech=0.1
+            nibabel=5.3.3 threadpoolctl=3.6.0 cortech=0.1 pytest=9.0.2
       - name: Build web interface and install Python test/service dependencies
         run: |
           (cd webapp && npm ci && npm run build)
@@ -231,7 +239,8 @@ jobs:
             TEST_PY="$RUNNER_TEMP/compute-macos-arm64/bin/python"
           fi
           PYTHONPATH=src "$TEST_PY" -m eeglayoutlab.workers.build_scalp_node_table --verify
-          "$TEST_PY" -B -m pytest tests -m 'data_bundle and not native_runtime' \
+          # The tests on the real bank (real_bank) need the dev and service extras: a step of their own, below.
+          "$TEST_PY" -B -m pytest tests -m 'data_bundle and not native_runtime and not real_bank' \
             --ignore=tests/service -q -p no:cacheprovider
           python -m pytest tests/service/test_key_parity.py -m 'data_bundle and not native_runtime' -q
       - name: Run reproducible examples 1, 2 and 4 against expected.json
@@ -241,3 +250,39 @@ jobs:
           else
             eeglayoutlab examples run --skip-cross-head
           fi
+      - name: Run the plugin tests that compute on the real bank
+        # Plan 0006, slice 12 (the review's H1): the tests marked real_bank (tests/plugins/noise_support.REAL_BANK)
+        # install scratch plugins into environments made from the test interpreter and run them in its workers on the
+        # composed bank. That interpreter is a virtual environment over the table environment with the dev and service
+        # extras: the workers have the table environment's packages, the tests pytest, setuptools, the service and
+        # httpx. A missing bank fails them (EEG_REQUIRE_REAL_BANK), as does a missing Node or service extra
+        # (EEG_REQUIRE_SCHEMA_PARITY). Before the example plugins are installed into the table environment, which the
+        # scratch environments see.
+        env:
+          EEG_REQUIRE_REAL_BANK: '1'
+          EEG_REQUIRE_SCHEMA_PARITY: '1'
+        run: |
+          if [ "${{ matrix.os }}" = "ubuntu-24.04" ]; then
+            TABLE_PY="$GITHUB_WORKSPACE/.runtime/compute-linux-64/bin/python"
+          else
+            TABLE_PY="$RUNNER_TEMP/compute-macos-arm64/bin/python"
+          fi
+          "$TABLE_PY" -m venv --system-site-packages "$RUNNER_TEMP/plugin-tests"
+          "$RUNNER_TEMP/plugin-tests/bin/python" -m pip install -e '.[dev,service]'
+          "$RUNNER_TEMP/plugin-tests/bin/python" -B -m pytest tests \
+            -m 'data_bundle and real_bank and not native_runtime' -q -p no:cacheprovider
+      - name: Run the example plugins on real data against their records
+        # Plan 0006, slice 12: the three wheels, built offline with the setuptools of the dev extra, installed into
+        # the table environment with this interpreter's pip, then run through the command line, the Python interface
+        # and the service against each example's tests/expected-real-data.json. The host interpreter runs the test,
+        # which runs the three surfaces in the table environment.
+        run: |
+          if [ "${{ matrix.os }}" = "ubuntu-24.04" ]; then
+            COMPUTE="$GITHUB_WORKSPACE/.runtime/compute-linux-64/bin/python"
+          else
+            COMPUTE="$RUNNER_TEMP/compute-macos-arm64/bin/python"
+          fi
+          python scripts/plugin_examples.py wheels "$RUNNER_TEMP/plugin-example-wheels" --offline
+          python scripts/plugin_examples.py install --python "$COMPUTE" --wheels "$RUNNER_TEMP/plugin-example-wheels"
+          EEG_PLUGIN_EXAMPLES_PYTHON="$COMPUTE" EEG_REPOSITORY_ROOT="$GITHUB_WORKSPACE" \
+            python -m pytest tests/plugins/test_examples_real_data.py -m data_bundle -q -p no:cacheprovider

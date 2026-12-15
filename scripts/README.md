@@ -1,6 +1,6 @@
 # Repository scripts (`scripts/`)
 
-This directory holds **14 setup, build and release scripts** in four roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
+This directory holds **15 setup, build and release scripts** in four roles. Most end-user and scientific workflows run through the `eeglayoutlab` command line ([command-line reference](../docs/command-line.md)).
 
 The worker entry points are no longer here. Since phase 4 they are modules of [`src/eeglayoutlab/workers/`](../src/eeglayoutlab/workers/__init__.py), and the service and the command line start them as `python -u -m eeglayoutlab.workers.<name>` with the code tree (the checkout's `src`, or the installed package) first on the import path ([`jobs/launch.py`](../src/eeglayoutlab/jobs/launch.py)):
 
@@ -49,7 +49,7 @@ Used when setting up or verifying a development source checkout ([source install
 | [`check_environment.py`](check_environment.py) | Verifies Python, numerical package versions, and surface projection (`--native`) without mutating data or cache manifests |
 | [`data_bundle.py`](data_bundle.py) | Stdlib-only installer, exporter, and SHA-256 verifier for the 21-file base data archive (`data/manifest.json`) |
 
-## 3. Author-side model builders, study runners & release QA (8 files)
+## 3. Author-side model builders, study runners & release QA (9 files)
 
 Used by maintainers on a qualified SimNIBS host or during release qualification:
 
@@ -62,6 +62,7 @@ Used by maintainers on a qualified SimNIBS host or during release qualification:
 | [`prepare_verification_workspace.py`](prepare_verification_workspace.py) | Builds an isolated QA checkout under `artifacts/` (preview by default; `--execute` to write) |
 | [`verify_native_release.py`](verify_native_release.py) | Runs the fresh native FEM release gate against an immutable reference bundle ([native release gate](../docs/native-release-gate.md)) |
 | [`release_manifest.py`](release_manifest.py) | Records current Git commit, data manifest digest, and selected runtime identity |
+| [`plugin_examples.py`](plugin_examples.py) | Stdlib-only: the CI tiers' work with the example plugins (plan 0006, slice 12). `wheels` builds their three wheels, `install` installs them into an interpreter with `--no-index --no-deps`, `bundle` checks the web bundle is the same bytes with and without them, `installed` runs the three groups through an installed package's command line, Python API and service, and `run` does so on a scientific root and compares with each example's `tests/expected-real-data.json` (`--record` writes them; an install that is not the examples' source is refused). Every command but `wheels` and `install` needs `EEGLAYOUTLAB_DATA_DIR`, and `install --enable` needs it or `--default-data-dir` ([example plugins](../examples/plugins/README.md#in-ci)) |
 | [`prepare_release.py`](prepare_release.py) | Read-only pre-release readiness checker for the version in `pyproject.toml`: seven version fields, data packages and the CHANGELOG heading (`--check`, `--verify-archives DIR`, with `--archive-dir DIR` when the archives are kept apart from the manifests; never pushes or tags) |
 
 ## 4. Legacy Node-host operations (1 file)

@@ -161,7 +161,8 @@ def test_github_workflows_and_release_readiness_parse_cleanly() -> None:
     data_wf = yaml.safe_load((workflows_dir / 'data.yml').read_text(encoding='utf-8'))
     assert {'seed-cache', 'probe', 'data'} == set(data_wf['jobs'])
     pkg_wf = yaml.safe_load((workflows_dir / 'package.yml').read_text(encoding='utf-8'))
-    assert {'build-packages', 'verify-installed'} == set(pkg_wf['jobs'])
+    # example-wheels: the example plugins' wheels, which verify-installed installs (plan 0006, slice 12).
+    assert {'build-packages', 'example-wheels', 'verify-installed'} == set(pkg_wf['jobs'])
     browser_wf = yaml.safe_load((workflows_dir / 'browser.yml').read_text(encoding='utf-8'))
     assert {'probe', 'browser'} == set(browser_wf['jobs'])
     # The data and browser tiers wait for a probe of the default data cache and are skipped, not failed, until it

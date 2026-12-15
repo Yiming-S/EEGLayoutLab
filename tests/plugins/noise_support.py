@@ -7,9 +7,9 @@ its own entry point of ``eeglayoutlab.noise_models`` (``ENTRIES``). ``Exponentia
 many covariances they were asked for, and which were the reference's). Every plugin is installed in a scratch
 environment only (``probe_support.Scratch``), never in the interpreter that runs the tests.
 
-The evaluations run on the checkout's real bank (the skip says so), with ``bank_design``'s layouts: the command line's
-``evaluate_one`` (``cli``), the service's ``DesignJobs`` (``service``, records in the test's data directory) and the
-Python interface in the scratch interpreter (``api``).
+The evaluations run on the checkout's real bank (``REAL_BANK``: skipped without it, and run in the data tier), with
+``bank_design``'s layouts: the command line's ``evaluate_one`` (``cli``), the service's ``DesignJobs`` (``service``,
+records in the test's data directory) and the Python interface in the scratch interpreter (``api``).
 """
 from __future__ import annotations
 
@@ -27,8 +27,27 @@ from eeglayoutlab.jobs import extensions
 from .probe_support import ROOT, Scratch, distribution, enable_directly, python as env_python
 
 BANK = ROOT / 'results/v2/current_multiregion_bank.json'
-REAL_BANK = pytest.mark.skipif(not BANK.is_file(), reason='real bank not restored; the base package is needed to run '
-                                                          'the evaluation with a plugin')
+# The data tier (data.yml) sets this: there a missing bank fails the tests on it rather than skipping them (G11; the
+# review of plan 0006, slice 12, H1).
+if os.environ.get('EEG_REQUIRE_REAL_BANK') == '1' and not BANK.is_file():
+    raise RuntimeError(f'EEG_REQUIRE_REAL_BANK=1 but {BANK} is absent: compose the base data package into the root')
+
+
+class _Marks(list):
+    """Marks that a test function or class takes together as a decorator, and a module as its ``pytestmark``."""
+
+    def __call__(self, target: Any) -> Any:
+        for mark in self:
+            target = mark(target)
+        return target
+
+
+# Every test on the checkout's real bank: ``data_bundle``, so the data tier selects it, and ``real_bank``, so that
+# tier runs it in an interpreter with the dev and service extras (``real_bank and not native_runtime``) and not in the
+# table environment's own ``data_bundle`` step; skipped where the bank is absent (Fast checks, the push gate).
+REAL_BANK = _Marks([pytest.mark.data_bundle, pytest.mark.real_bank,
+                    pytest.mark.skipif(not BANK.is_file(), reason='real bank not restored; the base package is needed '
+                                                                  'to run the evaluation with a plugin')])
 DISTRIBUTION, VERSION, MODULE = 's7-noise', '0.1.0', 's7noise'
 
 SOURCE = r'''

@@ -48,6 +48,7 @@ The file name comes from the design's name: letters, digits, `_` and `-` are kep
 - `tests/fixtures/`: a 16-electrode cap in cm with its fiducials in a separate file (`cap16.bvef`, `cap16_fiducials.bvef`); an 8-electrode cap in mm with its fiducials inline (`cap8_inline.bvef`); a design for the writer (`design.json`); and `malformed/`: a spherical `.bvef`, entity declarations, no fiducials, and a fiducial given twice.
 - `tests/expected.json`: what the reader gives for each fixture, and the names and SHA-256 of the files the writer writes for each option set.
 - `tests/test_bvef.py`: the conformance kit, the refusals, the round trip (names such as `LPA` and ` F7 ` included) and the expected results.
+- `tests/expected-real-data.json`: what the data CI tier (`scripts/plugin_examples.py run`) must find on real data ([In CI](../README.md#in-ci)): the files written for a 16-electrode design at Ernie's cap positions with two option sets, the points read back from them, and the points read from `cap16.bvef` registered to Ernie's scalp.
 
 ## Use
 

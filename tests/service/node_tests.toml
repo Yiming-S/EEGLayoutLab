@@ -1557,6 +1557,20 @@ disposition = "N"
 [sites."check-personalization-and-sizing.mjs::decompressGzipIfNeeded streams Blob and ArrayBuffer inputs into a fixed-length ArrayBuffer without retaining chunks"]
 disposition = "N"
 
+# --- check-plugin-fixtures.mjs ----------------------------------------------------------------------------------------
+
+[sites."check-plugin-fixtures.mjs::the three examples must be offered as the page offers plugins, each missing one named"]
+disposition = "N"
+note = "browser tier fixtures (plan 0006, slice 12)"
+
+[sites."check-plugin-fixtures.mjs::the cap is read with its exact bytes and the design written back, each with the format's defaults"]
+disposition = "N"
+note = "browser tier fixtures (plan 0006, slice 12)"
+
+[sites."check-plugin-fixtures.mjs::the two evaluations are the page's bodies for the converted design, with each plugin's defaults"]
+disposition = "N"
+note = "browser tier fixtures (plan 0006, slice 12)"
+
 # --- check-project-client.mjs -----------------------------------------------------------------------------------------
 
 [sites."check-project-client.mjs::the project directory lists the workspace projects and skips rows that name no project"]
@@ -2603,3 +2617,8 @@ note = "Python service only from slice 10 (EEG_SERVICE_RUNTIME or EEG_SERVICE_TO
 kind = "browser"
 slice = 10
 note = "new in slice 10, replaces check-productization-browser.mjs (its access file, sharing, rotation and revocation were R5). Python service only (EEG_SERVICE_RUNTIME or EEG_SERVICE_TOKEN; serve --cache-only is enough), EEG_LAYOUT_ID (default the first library layout), EEG_REPOSITORY_ROOT: create a project through the form and find it in GET /api/projects, save a library layout, rename and annotate it with the snapshot byte-identical, open it in fresh browsers from the workspace list and by /projects?project=<id>, share and revoke-share 404, no job POST and no credential control, role, access link or stored key. Passes its 7 checks against serve"
+
+[scripts."check-plugins-browser.mjs"]
+kind = "browser"
+slice = 10
+note = "slice = 10 is the field's phase 2 slice (from which browser scripts run against the Python service), not a slice of plan 0006: the script was written in plan 0006, slice 12 (the browser tier of the example plugins). Python service only (EEG_SERVICE_RUNTIME or EEG_SERVICE_TOKEN; serve --cache-only, --cache-only required), with EEG_PLUGIN_DESIGN (the bvef example's cap read by example.bvef), EEG_PLUGIN_NOISE_KEY and EEG_PLUGIN_METRIC_KEY from build-browser-fixtures.mjs --plugins, the three examples installed and enabled for the computing interpreter: the coordinate page offers the noise model, the metric and the format, the converted design is imported with its source, and the two evaluations submitted from the form are answered from the cache with their plugin panel"

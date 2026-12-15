@@ -15,9 +15,9 @@
 - Each calculation computes with its worker's thread count (seen from its progress callback), and two at once, from
   two threads, run one after the other and leave the process as it was.
 
-The comparisons on the real bank need the base package in the checkout (the skip says so). The data prior's fit
-needs the scalp-node table: in the checkout, or in the store of the data directory that
-``EEGLAYOUTLAB_API_TEST_DATA_DIR`` names (``<dir>/packages/scalp-node-table``), which that test then uses as its
+The comparisons on the real bank need the base package in the checkout (``REAL_BANK``: the skip says so; the data
+tier runs them). The data prior's fit needs the scalp-node table: in the checkout, or in the store of the data
+directory that ``EEGLAYOUTLAB_API_TEST_DATA_DIR`` names (``<dir>/packages/scalp-node-table``), which that test then uses as its
 data directory (its caches are written there, as a worker's are).
 """
 from __future__ import annotations
@@ -34,13 +34,12 @@ import pytest
 
 from eeglayoutlab import api
 from eeglayoutlab.schemas import jsjson
+# The one gate on the real bank: skipped without it, run in the data tier (plan 0006, slice 12, the review's H1).
+from plugins.noise_support import REAL_BANK
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
 
-BANK = ROOT / 'results/v2/current_multiregion_bank.json'
-REAL_BANK = pytest.mark.skipif(not BANK.is_file(), reason='real bank not restored; the base package is needed to '
-                                                          'compare the evaluation and the search with the workers')
 NOMINAL_TABLE = ROOT / 'results/v2/current_scalp_node_table.json'
 # A data directory whose store has the scalp-node table, for the fit (the module's text).
 TABLE_DATA = os.environ.get('EEGLAYOUTLAB_API_TEST_DATA_DIR') or None
@@ -525,13 +524,15 @@ def test_packages_that_are_not_installed_are_refused_before_anything_is_computed
     calls = [('evaluate_design', {**points, 'conductivity_scenario': 'skull_x2'}),
              ('evaluate_design', {**points, 'head_id': 'ixi002'}),
              ('search_layout', {**search, 'head_id': 'ixi002'}),
-             ('search_layout', {**search, 'design_head_ids': ['ixi013', 'ixi002']}),
-             ('fit_data_prior', {'summaries': str(PRIOR_SUMMARIES)})]
+             ('search_layout', {**search, 'design_head_ids': ['ixi013', 'ixi002']})]
+    packages = ['scalp-node-table-skull_x2', 'head-ixi002', 'head-ixi002', 'head-ixi002']
+    # The prior's fit is refused without the scalp-node table. Where the root holds it, as the data tier's does, the
+    # fit is not refused and computes (with progress), so it is not called: what is asserted below is the refusals'.
+    if not NOMINAL_TABLE.is_file():
+        calls.append(('fit_data_prior', {'summaries': str(PRIOR_SUMMARIES)}))
+        packages.append('scalp-node-table')
     out = fresh(REFUSE, tmp_path, {'calls': calls})
-    packages = ['scalp-node-table-skull_x2', 'head-ixi002', 'head-ixi002', 'head-ixi002', 'scalp-node-table']
     for record, package in zip(out['records'], packages, strict=True):
-        if package == 'scalp-node-table' and NOMINAL_TABLE.is_file():
-            continue
         refused(record, 'MissingDataPackage', package)
         assert 'NeedsFEM' not in record['error']['mro']
         left_alone(record, tmp_path, control_pools)

@@ -11,6 +11,9 @@ reused until pyproject.toml or package-lock.json changes.
 The checks are those of Fast checks (.github/workflows/checks.yml) on one platform: the interface job (types, lint,
 test:fast, build) and the whole Python suite. The suite is split by file into parallel pytest processes, balanced by
 the times of the last run (.push-gate/durations.json); about 2 minutes on an M3 Ultra, where one process takes 23.
+When they pass, the Python job's last step follows, as there: the web bundle built with and without the example
+plugins and compared (scripts/plugin_examples.py bundle, plan 0006, slice 12), with a data directory and temporary
+directory of its own under .push-gate/tmp; about 45 s more.
 
 A commit that passed is not checked again: ``python3 .githooks/push_gate.py --commit HEAD`` checks before the push,
 which then returns at once. ``EEG_SKIP_PUSH_GATE=1 git push ...`` skips the check for one push. Logs go to
@@ -28,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -107,6 +111,8 @@ class Gate:
             self.build_interface()
             self.run_checks(python)
             if not self.failures:
+                self.compare_bundle(python)
+            if not self.failures:
                 self.set_stamp('passed', '\n'.join(([self.sha] + self.passed())[:PASSED_KEPT]))
         return self.report()
 
@@ -131,13 +137,19 @@ class Gate:
         base = base_python(self.main_root)
         venv = self.tree / '.venv-gate'
         python = venv / 'bin' / 'python'
-        stamp = _digest((self.tree / 'pyproject.toml').read_bytes(), str(base).encode())
+        # 'pip': environments that uv made without pip, before the bundle's comparison needed it, are made again.
+        stamp = _digest((self.tree / 'pyproject.toml').read_bytes(), str(base).encode(), b'pip')
         if not python.exists() or self.stamp('venv') != stamp:
             uv = shutil.which('uv')
             if uv:
                 self.step('venv', [uv, 'venv', '--quiet', '--clear', '--python', str(base), str(venv)])
-                self.step('pip install', [uv, 'pip', 'install', '--quiet', '--python', str(python), '-e', '.[dev,service]'],
-                          cwd=self.tree)
+                # Compiled now, as pip does: otherwise the parallel shards write the bytecode of the packages they share
+                # while the plugin tests' scratch environments, which see these packages, are being probed for changes.
+                self.step('pip install', [uv, 'pip', 'install', '--quiet', '--compile-bytecode', '--python', str(python),
+                                          '-e', '.[dev,service]'], cwd=self.tree)
+                # scripts/plugin_examples.py bundle builds and installs with its interpreter's pip, as setup-python's
+                # in Fast checks: the base interpreter's own (no index; the dev extra's setuptools stays).
+                self.step('ensurepip', [str(python), '-m', 'ensurepip'])
             else:
                 self.step('venv', [str(base), '-m', 'venv', '--clear', str(venv)])
                 self.step('pip install', [str(python), '-m', 'pip', 'install', '--quiet', '-e', '.[dev,service]'],
@@ -197,6 +209,19 @@ class Gate:
         for thread in threads:
             thread.join()
         save_durations(self.home, self.logs.glob('shard-*.xml'))
+
+    def compare_bundle(self, python: Path) -> None:
+        """Fast checks' last step of the Python job: the web bundle is the same bytes with and without the example
+        plugins, which go into a scratch environment made from the gate's interpreter, never into it. After the
+        tests, which read webapp/dist; the script leaves a plain build, as the build step's."""
+        with tempfile.TemporaryDirectory(prefix='bundle-', dir=str(self.home / 'tmp')) as scratch:
+            data = Path(scratch) / 'data'
+            data.mkdir()
+            env = {**os.environ, 'EEGLAYOUTLAB_DATA_DIR': str(data), 'TMPDIR': scratch, 'PYTHONDONTWRITEBYTECODE': '1'}
+            env.pop('VIRTUAL_ENV', None)
+            env.pop('PYTHONPATH', None)
+            self.check('bundle', [str(python), 'scripts/plugin_examples.py', 'bundle', '--python', str(python)],
+                       cwd=self.tree, env=env)
 
     # Steps, checks and the report.
 

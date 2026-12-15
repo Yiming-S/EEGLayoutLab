@@ -34,9 +34,12 @@ from plugins.probe_support import (METRIC, MARKERS, ROOT, Scratch, distribution,
 
 from .service_support import loopback_client, service_config, synthetic_root
 
-needs_service = pytest.mark.skipif(
-    not all(__import__('importlib').util.find_spec(name) for name in ('fastapi', 'uvicorn', 'httpx')),
-    reason='the service extra and httpx are required to run the command')
+SERVICE = all(__import__('importlib').util.find_spec(name) for name in ('fastapi', 'uvicorn', 'httpx'))
+# Skipped without the service extra and httpx, except in CI (EEG_REQUIRE_SCHEMA_PARITY=1), where it fails (plan 0006,
+# slice 12), as tests/plugins/test_builtin_descriptors.py does without Node.
+if not SERVICE and os.environ.get('EEG_REQUIRE_SCHEMA_PARITY') == '1':
+    raise RuntimeError('EEG_REQUIRE_SCHEMA_PARITY=1 but the service extra or httpx is not installed')
+needs_service = pytest.mark.skipif(not SERVICE, reason='the service extra and httpx are required to run the command')
 
 
 def _no_path(body: bytes, *places: Path) -> None:

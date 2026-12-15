@@ -7,6 +7,9 @@ name: Conda package
 # 3. Installs the data packages (default set, or --examples including all 11 heads when release_tag is supplied
 #    or the repository release tag holds the archives), verifies SHA-256 digests, and runs
 #    `eeglayoutlab examples run` with zero --root and zero EEG_COMPUTE_PYTHON against expected.json.
+# 4. Installs the three example plugins' wheels (built by example-wheels) into that environment with its own pip,
+#    enables and checks them, and runs a noise model, a metric and a coordinate format through its command line,
+#    Python interface and service (plan 0006, slice 12; scripts/plugin_examples.py installed).
 
 on:
   push:
@@ -98,9 +101,32 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  example-wheels:
+    name: Example plugin wheels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build the three example plugins' wheels (pure Python, one for both platforms)
+        # With the setuptools that pyproject.toml's dev extra pins (G2), then no index and no build isolation, as the
+        # data and browser tiers build them; each wheel holds its package alone.
+        run: |
+          python -m pip install 'setuptools==84.0.0'
+          python scripts/plugin_examples.py wheels "$RUNNER_TEMP/plugin-example-wheels" --offline
+      - name: Upload the example plugins' wheels
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-example-wheels
+          path: ${{ runner.temp }}/plugin-example-wheels/
+          if-no-files-found: error
+          retention-days: 7
+
   verify-installed:
     name: Fresh-environment install & examples (${{ matrix.os }})
-    needs: build-packages
+    needs: [build-packages, example-wheels]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
@@ -127,8 +153,10 @@ jobs:
           PY
           )
           echo "cache_key=${KEY}" >> "$GITHUB_OUTPUT"
+          # The example plugins' script runs against the installed package, without the checkout.
+          cp checkout-meta/scripts/plugin_examples.py "$RUNNER_TEMP/plugin_examples.py"
           rm -rf checkout-meta
-      - name: Download noarch and platform channels
+      - name: Download noarch and platform channels (and the example plugins' wheels)
         uses: actions/download-artifact@v4
         with:
           path: ${{ runner.temp }}/artifacts
@@ -150,9 +178,10 @@ jobs:
           cp -R "$RUNNER_TEMP/artifacts/conda-channel-${{ matrix.subdir }}/${{ matrix.subdir }}/." \
             "$RUNNER_TEMP/local-channel/${{ matrix.subdir }}/"
           rattler-index fs "$RUNNER_TEMP/local-channel"
+          # pip: the example plugins are installed with the environment's own (plan 0006, slice 12).
           micromamba create -y -p "$RUNNER_TEMP/eeg-installed" \
             -c "$RUNNER_TEMP/local-channel" -c conda-forge \
-            eeglayoutlab
+            eeglayoutlab pip
       - name: Restore cached default data store when available
         id: default-cache
         uses: actions/cache/restore@v4
@@ -206,3 +235,10 @@ jobs:
           test -d "$RUNNER_TEMP/work/eeglayoutlab-examples"
           # 1.0 installs no scientific root (phase 4, slice 13, step 4).
           test ! -e "$RUNNER_TEMP/eeg-installed/share/eeglayoutlab/root"
+      - name: Install, enable and check the example plugins, and run each through the command line, API and service
+        run: |
+          export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
+          "$RUNNER_TEMP/eeg-installed/bin/python" "$RUNNER_TEMP/plugin_examples.py" installed \
+            --prefix "$RUNNER_TEMP/eeg-installed" \
+            --wheels "$RUNNER_TEMP/artifacts/plugin-example-wheels" \
+            --work "$RUNNER_TEMP/plugin-examples"

@@ -17,6 +17,7 @@ The option `scope` (`layout` or `region`, default `layout`) picks where a neighb
 - `tests/fixtures/standard64.tsv`: the 64 standard positions on Ernie. `tests/fixtures/cases.json`: four layouts with their regions (one has every electrode alone in its region) and the two scopes.
 - `tests/expected.json`: both outputs for each layout and scope.
 - `tests/test_nearest_spacing.py`: the conformance kit and the expected results.
+- `tests/expected-real-data.json`: what the data CI tier (`scripts/plugin_examples.py run`) must find on real data ([In CI](../README.md#in-ci)): both outputs and the scores of a 16-electrode design at Ernie's cap positions, scope `region`.
 
 ## Use
 

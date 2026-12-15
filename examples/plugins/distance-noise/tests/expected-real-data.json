@@ -1,0 +1,54 @@
+{
+ "schema": "eeglayoutlab-plugin-example-real-data/1",
+ "recorded_on": {
+  "platform": "darwin-arm64",
+  "python": "3.11.14",
+  "numpy": "2.3.0"
+ },
+ "design": {
+  "name": "plugin examples 16",
+  "labels": [
+   ["Fp1", 0],
+   ["F7", 0],
+   ["F3", 0],
+   ["T7", 0],
+   ["C3", 0],
+   ["P7", 0],
+   ["P3", 0],
+   ["O1", 0],
+   ["Fp2", 1],
+   ["F8", 1],
+   ["F4", 1],
+   ["T8", 1],
+   ["C4", 1],
+   ["P8", 1],
+   ["P4", 1],
+   ["O2", 1]
+  ],
+  "xyz_mm_sha256": "732f8b0997a9a557c32c755b78eadc15486be3a4683eb7c0c071615e89bfa799"
+ },
+ "cases": [
+  {
+   "name": "defaults",
+   "noise_model": {
+    "kind": "plugin",
+    "id": "example.distance_noise",
+    "options": {
+     "length_mm": 40,
+     "rho": 0.5
+    }
+   },
+   "nominal": {
+    "field_relative": 0.9283167564131919,
+    "field_absolute": 0.9219102333737946,
+    "reference_field_absolute": 0.9930987747499564,
+    "sensitivity_tail": 0.5591563969013316,
+    "localization_relative": 0.5886560866669739,
+    "median_mm": 12.02532892504743,
+    "p90_mm": 28.16677077007261,
+    "reference_median_mm": 9.952729792800797,
+    "reference_p90_mm": 18.284323933628205
+   }
+  }
+ ]
+}

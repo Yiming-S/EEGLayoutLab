@@ -188,6 +188,12 @@ def pytest_runtest_setup(item):
     node_recording.set_current_test(item.nodeid)
 
 
+def pytest_configure(config):
+    # tests/plugins/noise_support.REAL_BANK gives it with data_bundle (plan 0006, slice 12, the review's H1).
+    config.addinivalue_line("markers", "real_bank: computes on the checkout's real forward bank; the data tier runs "
+                                       "it with the dev and service extras (data.yml)")
+
+
 def pytest_collection_modifyitems(items):
     restored = (ROOT / "results/v2/historical_strict_area_budget_study.json").is_file()
     for item in items:

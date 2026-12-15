@@ -19,6 +19,7 @@ The diagonal is exactly σ², so the model declares `calibration = 'marginal'`. 
 - `tests/fixtures/standard64.tsv`: the 64 standard positions on Ernie. `tests/fixtures/cases.json`: three layouts (including the reference's own scene) and four option sets.
 - `tests/expected.json`: for each layout and option set, the covariance's SHA-256 (float64, little-endian), its sum, its trace and its first row.
 - `tests/test_distance_noise.py`: the conformance kit and the expected results.
+- `tests/expected-real-data.json`: what the data CI tier (`scripts/plugin_examples.py run`) must find on real data ([In CI](../README.md#in-ci)): the scores of a 16-electrode design at Ernie's cap positions under this noise model with its defaults.
 
 ## Use
 

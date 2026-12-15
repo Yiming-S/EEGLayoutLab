@@ -520,14 +520,13 @@ def test_the_bound_of_describe_is_one_for_the_worker_and_the_readers():
         design_result.DESCRIBE_TEXT)
 
 
+@ns.REAL_BANK
 def test_the_covariance_checks_accept_the_built_in_models_and_refuse_what_section_7_names():
     """The tolerances settled in slice 7, on the built-in models at standard64 and at K = 8 (their asymmetry and
     their variance's departure are 0 V^2, their smallest reference-free eigenvalue at least half sigma^2)."""
     from eeglayoutlab.core.metrics import noise_models
     from eeglayoutlab.forward.bank import load_bank
 
-    if not ns.BANK.is_file():
-        pytest.skip('real bank not restored')
     data, _, _ = load_bank(ns.ROOT, candidate_fields=False)
     sigma2 = 1.2034773600621317e-15
     for rows in (np.arange(64), np.linspace(0, 63, 8).round().astype(int)):

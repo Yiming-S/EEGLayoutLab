@@ -14,6 +14,11 @@
  *      `--skip-v2`), a v2 single-source signal simulation (`EEG_SIGNAL_FIXTURE` with
  *      `region_definition: "dk40-six-roi-v1"`) plus a complete research delivery bundle
  *      (`EEG_OLDER_DELIVERY`) holding `layout`, `editor` and `source` entries.
+ *   7. With `--plugins` (plan 0006, slice 12), the example plugins of `examples/plugins`, installed and enabled for
+ *      the computing interpreter: the bvef example's cap read with `example.bvef` and written back (a conversion),
+ *      then the converted design evaluated with `example.distance_noise` and, under independent noise, with
+ *      `example.nearest_spacing`, each as the coordinate page sends it (`helpers/plugin-fixtures.mjs`;
+ *      `EEG_PLUGIN_DESIGN`, `EEG_PLUGIN_NOISE_KEY`, `EEG_PLUGIN_METRIC_KEY`).
  *
  * Writes `<out-dir>/fixtures.json` and `<out-dir>/fixtures.env` so CI or local QA can stop the
  * writable service, launch `eeglayoutlab serve <clean-workspace> --cache-only`, source
@@ -23,15 +28,21 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { scriptServer } from './helpers/service-session.mjs';
+import {
+  PLUGIN_FORMAT, PLUGIN_METRIC, PLUGIN_NOISE, capFiles, capReadBody, designExportBody, examplesOffered, pluginSubmissions,
+} from './helpers/plugin-fixtures.mjs';
 
 const args = process.argv.slice(2);
 let outDir = process.env.EEG_FIXTURE_OUTPUT || '';
 let skipV2 = false;
+let plugins = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--out-dir' && args[i + 1]) {
     outDir = args[++i];
   } else if (args[i] === '--skip-v2') {
     skipV2 = true;
+  } else if (args[i] === '--plugins') {
+    plugins = true;
   } else {
     throw new Error(`Unknown argument: ${args[i]}`);
   }
@@ -106,15 +117,17 @@ assert.ok(secondRecord, 'Expected at least one completed strict_area layout in l
 
 // 2. 63-electrode edited copy (disabling E1 / slot 0) on AL,AR 35 mm layout
 console.log('[2/6] Ensuring 63-electrode edited record...');
+// The editor's request since phase 2, slice 6 (schemas/electrode_editor.py): one slot per parent electrode by bank
+// index, the parent digest the preparation's job gives, and the fixed seed. The old `slot` / `vertex_index` form
+// was refused before any later step ran (found in plan 0006, slice 12).
 const preparedEditor = await runJob('electrode-editor', { action: 'prepare', parent_id: radiusRecordId }, 60000);
-const slots = preparedEditor.result.slots.map((slot, index) => ({
-  slot: slot.slot,
+const slots = preparedEditor.result.original_indices.map((bankIndex, index) => ({
+  bank_index: bankIndex,
   enabled: index !== 0,
-  vertex_index: slot.vertex_index,
 }));
 const editorJob = await runJob(
   'electrode-editor',
-  { action: 'evaluate', parent_id: radiusRecordId, slots },
+  { action: 'evaluate', parent_id: radiusRecordId, parent_digest: preparedEditor.parent_digest, seed: 2026, slots },
   240000,
 );
 const editorRecordKey = editorJob.key;
@@ -208,6 +221,27 @@ if (!skipV2 && dataStatus.direct_fem_available) {
   console.log('[6/6] Skipping v2 signal simulation (table-only runtime or --skip-v2).');
 }
 
+// 7. The example plugins, when asked for: a conversion, a noise evaluation and a metric evaluation.
+let pluginFixtures = null;
+if (plugins) {
+  console.log('[plugins] Ensuring the example plugins\' conversion and evaluations...');
+  const { plugins: offer } = examplesOffered(await api('/api/extensions'));
+  const { design } = await api('/api/coordinates/read', { method: 'POST', body: capReadBody(await capFiles(root)) });
+  assert.equal(design.source_metadata?.schema, 'electrode-coordinate-source/4');
+  assert.equal(design.source_metadata.extension.id, PLUGIN_FORMAT);
+  const { files } = await api('/api/coordinates/export', { method: 'POST', body: designExportBody(design) });
+  assert.ok(files.length === 2 && files.every(file => file.name.endsWith('.bvef')), 'The bvef writer wrote other files.');
+  const designPath = join(targetDir, 'plugin-design.json');
+  await writeFile(designPath, JSON.stringify(design, null, 2) + '\n', { mode: 0o600 });
+  for (const file of files) await writeFile(join(targetDir, `plugin-written-${file.name}`), file.text, { mode: 0o600 });
+  const submissions = pluginSubmissions(design, offer);
+  const noiseJob = await runJob('design-evaluation', submissions.noise, 300000);
+  assert.equal(noiseJob.result.request.noise_model?.id, PLUGIN_NOISE);
+  const metricJob = await runJob('design-evaluation', submissions.metric, 300000);
+  assert.deepEqual(Object.keys(metricJob.result.extension_metrics ?? {}), [PLUGIN_METRIC]);
+  pluginFixtures = { design_path: designPath, written_files: files.map(file => file.name), noise_key: noiseJob.key, metric_key: metricJob.key };
+}
+
 const summary = {
   schema: 'eeglayoutlab-browser-fixtures/1',
   created_at: new Date().toISOString(),
@@ -221,6 +255,7 @@ const summary = {
   v1_signal_fixture_path: v1FixturePath,
   v2_signal_fixture_path: v2FixturePath,
   older_delivery_path: olderDeliveryPath,
+  plugins: pluginFixtures,
 };
 const summaryPath = join(targetDir, 'fixtures.json');
 await writeFile(summaryPath, JSON.stringify(summary, null, 2) + '\n', { mode: 0o600 });
@@ -234,6 +269,11 @@ const envLines = [
 ];
 if (v2FixturePath) envLines.push(`export EEG_SIGNAL_FIXTURE=${JSON.stringify(v2FixturePath)}`);
 if (olderDeliveryPath) envLines.push(`export EEG_OLDER_DELIVERY=${JSON.stringify(olderDeliveryPath)}`);
+if (pluginFixtures) {
+  envLines.push(`export EEG_PLUGIN_DESIGN=${JSON.stringify(pluginFixtures.design_path)}`,
+    `export EEG_PLUGIN_NOISE_KEY=${JSON.stringify(pluginFixtures.noise_key)}`,
+    `export EEG_PLUGIN_METRIC_KEY=${JSON.stringify(pluginFixtures.metric_key)}`);
+}
 await writeFile(join(targetDir, 'fixtures.env'), envLines.join('\n') + '\n', { mode: 0o600 });
 
 console.log(JSON.stringify({ fixtures: summaryPath, ...summary }, null, 2));

@@ -6,7 +6,8 @@ name: Browser tier
 # 2. Starts a writable eeglayoutlab serve instance on a temporary fixture workspace and runs
 #    webapp/scripts/build-browser-fixtures.mjs (--skip-v2 on table-only CI runners) to compute
 #    and cache the AL,AR 35 mm layout, its 63-electrode edit, the golden 64-point coordinate
-#    evaluation, the 8 robustness study cases, and a v1 signal simulation.
+#    evaluation, the 8 robustness study cases, and a v1 signal simulation; with --plugins, a conversion and two
+#    evaluations by the example plugins, installed and enabled before (plan 0006, slice 12).
 # 3. Stops the fixture service, starts eeglayoutlab serve --cache-only on a clean QA workspace,
 #    and runs the key real-Chrome Playwright workflows (including SwiftShader WebGL head viewer)
 #    with EEG_SERVICE_RUNTIME and EEG_BROWSER_EXECUTABLE, uploading EEG_QA_OUTPUT artifacts.
@@ -157,6 +158,19 @@ jobs:
           export EEGLAYOUTLAB_DATA_DIR="$HOME/eeglayoutlab-data-store"
           eeglayoutlab data verify base scalp-node-table
           eeglayoutlab data compose base scalp-node-table --root "$GITHUB_WORKSPACE"
+      - name: Install and enable the example plugins in the computing interpreter
+        # Plan 0006, slice 12: the three wheels, built offline with the dev extra's setuptools and installed with this
+        # interpreter's pip, enabled in the default data directory that both services below read (the runner's own:
+        # --default-data-dir says so).
+        run: |
+          if [ "${{ matrix.os }}" = "ubuntu-24.04" ]; then
+            COMPUTE="$GITHUB_WORKSPACE/.runtime/compute-linux-64/bin/python"
+          else
+            COMPUTE="$RUNNER_TEMP/compute-macos-arm64/bin/python"
+          fi
+          python scripts/plugin_examples.py wheels "$RUNNER_TEMP/plugin-example-wheels" --offline
+          python scripts/plugin_examples.py install --python "$COMPUTE" --wheels "$RUNNER_TEMP/plugin-example-wheels" \
+            --enable --root "$GITHUB_WORKSPACE" --default-data-dir
       - name: Resolve runner Chrome executable
         id: chrome
         uses: browser-actions/setup-chrome@v1
@@ -180,7 +194,7 @@ jobs:
             cd webapp
             EEG_REPOSITORY_ROOT="$GITHUB_WORKSPACE" \
             EEG_SERVICE_RUNTIME="$WS_PREP/.eeglayoutlab/runtime.json" \
-              node scripts/build-browser-fixtures.mjs --out-dir "$FIX_OUT" --skip-v2
+              node scripts/build-browser-fixtures.mjs --out-dir "$FIX_OUT" --skip-v2 --plugins
           )
           kill "$SERVE_PID"
           wait "$SERVE_PID" || true
@@ -215,6 +229,8 @@ jobs:
             node scripts/check-coordinate-names-browser.mjs
           EEG_QA_OUTPUT="$GITHUB_WORKSPACE/artifacts/research-workflow/2026-11-14/stage2-coordinate-review-browser" \
             node scripts/check-coordinate-review-browser.mjs
+          EEG_QA_OUTPUT="$GITHUB_WORKSPACE/artifacts/browser-qa/plugins" \
+            node scripts/check-plugins-browser.mjs --cache-only
           EEG_QA_OUTPUT="$GITHUB_WORKSPACE/artifacts/research-workflow/2026-11-14/stage5-browser" \
             node scripts/check-robustness-browser.mjs
           EEG_QA_OUTPUT="$GITHUB_WORKSPACE/artifacts/research-workflow/2026-11-14/stage1-browser" \
