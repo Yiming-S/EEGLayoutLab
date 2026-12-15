@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 6 done, slices 7 to 13 to do
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 7 done, slices 8 to 13 to do
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -595,6 +595,131 @@ Slices 5, 7, 8 and 10 build and test this.
   - Produced records pass slice 6's reader tests, member for member against the fixtures.
   - Rule 1 under `--rule noise`.
   - The fixture plugin installed in the scratch runtime gives one key and equal numbers in all three forms.
+- **Result: done on 2026-12-14.**
+  - **Selection** (`jobs/extensions.py`, `select`), shared by the service, the command line and the API:
+    - It refuses before queuing, with a public reason and its Chinese text. The reasons are `plugins_off`, `host_mismatch`, `unavailable`, `missing`, `duplicate`, `disabled`, `refused`, `bounds` and `options`.
+    - Eligibility is P1 together with the declared capabilities: `evaluate` on Ernie, 8 to 64 electrodes, no head, scenario, robustness or prior.
+    - The plugin must be enabled and ready, and its options must pass the current declaration.
+    - The identity is re-read at lookup and in `_confirm`.
+    - The worker receives the selection in `EEGLAYOUTLAB_EXTENSIONS` (`eeglayoutlab-worker-extensions/1`).
+    - A queued or finished job whose plugin can no longer be selected shows as failed, with the selection's public error and a note that the record stays in the library. Its view reads the kept catalog and never probes.
+  - **The runner** (`adapters/extensions/running.py`, new) is used by the design worker and the Python API alike.
+    - Every piece of plugin code runs in one guarded block (`_Loaded.call`): import, declaration, construction, method lookup, call, and the reading and copying of what a call returns. Whatever that code raises is the plugin's failure.
+    - Public messages hold host text only. The plugin's own message (at most 2000 characters) and the end of its traceback (the last 8000) go to standard error, which is the job's diagnostics.
+    - Each source module of the entry is loaded through a verifying finder and loader (`loader.verified_sources`). The finder reads the witnessed file once, checks its digest and compiles those bytes. A missing, unreadable or edited file is `changed`, even when the plugin catches the `ImportError`.
+    - Around plugin code, the process state is saved and restored: `random`, numpy's legacy stream (its bit generator object and state), `seterr` and its call, and the warnings filters.
+    - In the worker, the events go to a private copy of descriptor 1, taken before any plugin import. Descriptor 1 and `sys.stdout` then point at standard error, so nothing a plugin prints becomes an event.
+    - The failures of 0006 section 7 have the reasons `not_enabled`, `changed`, `origin`, `load`, `invalid_options` (a `PluginOptionError` from construction, `covariance()` or `describe()`), `plugin_failed`, `invalid_covariance`, `calibration` and `invalid_describe`. Each leaves no record.
+  - **Noise.**
+    - **Schemas and refusals.** `PluginNoise` (`{kind: "plugin", id, options}`) joins `NoiseModel`, with a static OpenAPI type. Studies refuse it explicitly. The local radius search refuses it by name. A plugin model reaches the field kernel, the background check, `localization_covariance` and the description only through the explicit dispatch.
+    - **Calls.** The worker constructs the plugin once and calls it on read-only copies, the reference first and then the candidate. It checks each covariance, then writes `design-evaluation-cache/3` and `design-evaluation/3` exactly as slice 6 defined them.
+  - **Settled:**
+    - **Covariance checks.** `TOLERANCE = 1e-9`, relative to σ². They were measured on the built-ins at standard64 and K = 8:
+      - On Ernie, σ² = 1.2034773600621317e-15 V².
+      - The `spatial` covariances are exactly symmetric, with every variance exactly σ².
+      - The `brain_background` covariance is exactly symmetric, with a reference-free trace of exactly 63σ² at the reference.
+      - The smallest reference-free eigenvalues lie between 0.50σ² and 0.98σ².
+    - **What the host checks:**
+      - The covariance has a real numeric dtype, the declared shape and finite values.
+      - **Symmetry:** `max|C − Cᵀ| ≤ 1e-9 σ²`; `(C + Cᵀ)/2` is then used.
+      - **Positive definiteness:** a Cholesky factor of the reference-free projection, whose smallest eigenvalue is at least `1e-9 σ²`.
+      - **Calibration:** `marginal` is checked on every call (each variance within `1e-9 σ²` of σ²). `contrast_power` is checked at the reference, with a trace within `1e-9 (K−1) σ²` of `(K−1) σ²`. `changes_power` is not checked, and the record says so.
+      - K, σ² and `is_reference` are the host's own, taken before the scene is built.
+    - **`describe()`**, copied once and then checked:
+      - depth 4, counting the object itself, with at most 64 values;
+      - keys of 1 to 64 UTF-16 units, and strings of at most 256;
+      - no control characters and no path-like text;
+      - finite numbers, and integers within 2^53 − 1.
+    - **Reference, then candidate.** When the candidate is the standard64 reference itself (`exact_reference`), one call with `is_reference` true serves both. The contract states this as the protocol's meaning of `is_reference`.
+    - **Command line and API.**
+      - `evaluate --noise-plugin NAME [--noise-options JSON]`: the options are one JSON object, `{}` by default, and the flag excludes `--noise`. A selection refusal, bounds included, exits 2; a worker failure exits 1.
+      - `evaluate_design(noise_model={"kind": "plugin", "id": …, "options": {…}})`. A refusal raises `SelectionError`, which is a `ValueError`.
+      - The service, the command line and the API share one canonicalizer.
+    - **Fixture keys.** The fixtures were rewritten with the identity's new member (below). Their keys are now: noise `c85f4822…`, metrics `8e286a2b…`, both `f565fac7…`. Slice 6's web app checks pass on them (7 of 7).
+  - **Tests:**
+    - `tests/plugins/test_selection.py`, `tests/test_plugin_noise.py` and `tests/plugins/noise_support.py`: two scratch distributions, `s7-noise` and `s7-extra`, with adversarial plugins.
+    - `tests/service/test_extension_freshness.py`, `tests/service/test_plugin_key_matrix.py` and `tests/cli/test_evaluate_plugin.py`.
+    - Additions to `tests/test_api.py`, `test_loading_boundary.py`, `test_identity_entry.py`, `test_noise_dispatch.py`, `test_design_evaluation_split.py` and `test_worker_closure.py`.
+    - The options corpus gives identical bytes through HTTP, the command line and the API.
+    - A declaration gives one digest across `PYTHONHASHSEED` values.
+    - Every review fix had a failing test first, run against the code before the fix.
+  - **Checked:**
+    - **Produced records.** A record produced for a noise plugin has the fixture's members in the fixture's order, and slice 6's readers accept it (`test_a_produced_record_has_the_members_of_the_fixture`).
+    - **Closures.** The design worker's closure gains eight modules, going from 40 to 48. They are the `adapters.extensions` package with its `identity`, `installed`, `loader`, `resolver` and `running` modules, `adapters.import_reading`, and `eeglayoutlab.plugins`. No other worker's closure changes, and `workers.closure --check` passes.
+    - **Keys (rule 1, `--rule noise`),** captured in all three forms after the last fix, against slice 6's capture:
+      - 118 of 118 cases, 4 of 4 examples and the prior fit are bit for bit.
+      - The texts without identities equal slice 6's and slice 4's before.
+      - 17 of 17 formed and 69 of 69 captured identities followed the rule.
+      - **Measured.** The modules that moved, or were added, are the design worker and workflow, `local_radius_compute` (the search's refusal by name), the `adapters.extensions` package with its five modules, `adapters.import_reading` and `eeglayoutlab.plugins`.
+        - Formed: design 8, editor 1, head 2, joint 1, radius 2 and v2 2 moved; v1 was equal.
+        - Captured: design 49, head 1, joint 1 and radius 18 moved.
+        - Personal and native are expected by the manifest but not measured, as in slices 4 and 6.
+    - **The fixture plugin in the three forms.** `s7-noise` (`s7.exponential`, `{"rho": 0.4, "length_mm": 25}`) was installed in three APFS clones of the scratch runtime only, then enabled with `plugins enable` in each form's temporary data directory. The scratch root, the bare root over a store clone, and the package with no root each had their own plugin location and interpreter path. No-root used a virtual environment over the third clone, since `.venv` is not written. Two requests were run: a 16-electrode layout, and the standard64 reference, which takes the one-call `is_reference` path.
+      - **Keys.** Through the command line and through `DesignJobs`, the three forms gave one key per request (`e52f9b24…` and `da375f80…`) and byte-equal identities. Neither identity holds a path.
+      - **Results.** With `elapsed_seconds` masked, results are byte-equal across forms and between the command line and the cache. Each first run started a worker; each second run was a hit.
+      - **The reference path.** It made one call (`calls = 1`), and its `localization_relative` is 1. The 16-electrode run made two calls.
+    - **The push gate.** It refused the first version for five closure expectations and guard tests, fixed in the review round. After the last fix, it refused once for the layer test (`test_package_layers.py`), which now names the loader's `spec_from_file_location` and `ModuleSpec` and the runner's `importlib` reads. It then passed in 420 s.
+  - **Review** (G7): one independent agent and three rounds by Astra.
+    - **The agent** found 2 high, 3 medium and 5 low:
+      - a second plugin of one distribution refused in one process;
+      - the API selecting by other code than the service, with other reasons;
+      - out-of-bounds requests exiting 1 from the command line;
+      - an options corpus untested across the three entries;
+      - and smaller points.
+    - **Astra's first round** found 5 high, 4 medium and 2 low:
+      - plugin return values converted outside the guard;
+      - private text in public messages;
+      - calibration read from the plugin's scene;
+      - the dtypes and finiteness of covariances;
+      - process state left changed;
+      - stale bytecode and edited sources between hash and import;
+      - a declaration not decided by the hashed code;
+      - the API's identity going stale in a long process.
+    - **Its second round** found 3 high, 5 medium and 2 low:
+      - method lookup outside the guard;
+      - stale `sys.modules` entries after a reload;
+      - a verifying finder that failed open;
+      - restoring a replaced bit generator;
+      - serialization depending on the Decimal context and on key order;
+      - two plugins of one distribution in disjoint modules;
+      - the skew check reading files rather than the imported code;
+      - buffered plugin output reaching the event stream;
+      - views that probed;
+      - stale API documentation.
+    - **Its third round** found 3 high and 3 medium. Four are fixed:
+      - a failed block left its modules trusted for the API's next call;
+      - a missing namespace parent bypassed the verifying finder;
+      - an exception that is both a `KeyboardInterrupt` and an `Exception` reached the public stream;
+      - numpy's cached Gaussian was not restored.
+
+      What the fix does after a block fails:
+      - **An ordinary failure** (the plugin's error, refused options, an invalid covariance, calibration or `describe()`) removes the entry's new modules. It registers the dependencies the block imported, judged by version as after a success, so a corrected call in the same process computes.
+      - **`changed`** removes the entry's new modules too. When entry modules were imported before the block, it marks the entry failed for the rest of the process instead, since their state cannot be cleaned.
+      - **`origin`** always marks the entry failed for the rest of the process.
+
+      Two are recorded as boundaries under "Left open": the interface digest is read when `jobs.extensions` is imported, and a plugin that calls the API back from another thread waits forever. Slice 7 has no fourth round; the Astra test after slice 13 covers the whole.
+    - Each finding was reproduced before it was fixed. One was not: Astra's claim that prepared contexts bypass lookup does not hold, since `DesignJobs.submit` recomputes the context; a test now holds that.
+  - **Departures:**
+    - **The API re-hashes the witnessed files** (code and resources) at the start of every call and again after it. A change gives `changed` at every call while it lasts, and a new process loads the code as it is then. The plan said an edit after the first import is "neither reloaded nor hashed". Astra showed that a long process would otherwise compute under an identity its files no longer have.
+    - **The identity entry gains a sixth member, `declaration_sha256`.** It is the digest of the raw declaration document, as the probe serializes it (`identity.declaration_text`: its own Decimal context, keys in UTF-16 order). The worker and the API compare the loaded class's declaration with it and fail with `changed`. A declaration that cannot be serialized is refused as `declaration`. This goes beyond 0006 section 5's entry. Without it, a declaration read from a file outside the witness could change while the key stays the same.
+    - **Three exceptions to "the service imports no module a worker runs"** are named in `SHARED_PACKAGES` (`tests/test_worker_closure.py`), each with its reason, and a test fails once one is no longer needed:
+      - `eeglayoutlab`, for its `API_VERSION`;
+      - `eeglayoutlab.workers`, for the code-tree check;
+      - `eeglayoutlab.plugins`, the public interface both import.
+    - **The skew check** guards the last of these. The service reads the digest of its imported `eeglayoutlab.plugins` once, at import. A request that selects a plugin is refused with `host_mismatch` when the code tree's copy differs.
+    - **The service, never the worker, holds the selection's public texts.** The worker's reasons (`REASONS`) are its own.
+  - **Left open:**
+    - **Boundaries,** stated in the runner's docstring:
+      - writes to module globals or plugin objects in the same process;
+      - extension modules and sourceless `.pyc` files, which bypass the verifying loader;
+      - a resource or extension module edited and restored between the two hashings;
+      - a caller's thread drawing from `random` or numpy while a plugin runs, which may be rewound;
+      - `_NamespacePath._path`, which is CPython-private; if a later Python changes it, the check fails closed (`origin`);
+      - the service's interface digest, which is read from the file when `jobs.extensions` is first imported, so an edit between the service's own import of `eeglayoutlab.plugins` and that moment is not seen;
+      - a plugin that calls the Python API back from another thread, which waits forever on the API's lock.
+    - **The resolver's static `path_change` check** knows the name `sys` only, so `os.sys.meta_path.insert(…)` passes it. At run time the finder order is checked and gives `changed`. The static check stays a name check.
+    - **For slice 11,** the kit checks that a declaration's digest does not depend on `PYTHONHASHSEED`.
+    - **For slice 8,** `plugin_metrics` widens `Plugins`, and two plugins of one distribution in one process are already covered.
 
 ### Slice 8 — metric plugins computed
 

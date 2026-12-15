@@ -524,7 +524,12 @@ def test_code_identity_covers_the_radius_worker_modules_only(tmp_path):
         **design, **reception, **files}
     assert 'eeglayoutlab.workflows.source_reception' in reception and 'eeglayoutlab.workflows.source_reception' not in {
         **design, **editor, **files}
-    assert 'eeglayoutlab.workflows.design_evaluation' not in reception and len(reception) < len(design) < len(files)
+    assert 'eeglayoutlab.workflows.design_evaluation' not in reception and len(reception) < len(design)
+    # Plan 0006, slice 7: the evaluation runs plugins and holds their runner and interface, which makes its closure
+    # larger than the radius worker's (52 against 47 modules); the radius search runs none and holds none of them.
+    plugins = {name for name in design if name.startswith(('eeglayoutlab.adapters.extensions', 'eeglayoutlab.plugins',
+                                                           'eeglayoutlab.adapters.import_reading'))}
+    assert len(plugins) == 8 and not plugins & set(files) and len(design) == 52
 
 
 def test_python_identities_depart_from_node_in_the_batch_3_rules(tmp_path):

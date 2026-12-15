@@ -126,9 +126,14 @@ def declaration(name: str) -> plugin_options.Declaration:
 
 
 def entry(name: str) -> dict:
+    """The plugin's identity entry: what its files would give (``identity.resolved``), and the digest of its raw
+    declaration document as the probe would read it from the class (``identity.declaration_sha256``, the review of
+    slice 7)."""
     distribution, version, target, modules, resources, depends = ENTRIES[name]
-    return plugin_identity.entry(distribution, version, target, {key: sha(text) for key, text in modules.items()},
-                                 {key: sha(text) for key, text in resources.items()}, depends)
+    resolved = plugin_identity.resolved(distribution, version, target,
+                                        {key: sha(text) for key, text in modules.items()},
+                                        {key: sha(text) for key, text in resources.items()}, depends)
+    return plugin_identity.entry(resolved, plugin_identity.declaration_sha256(DECLARATIONS[name][1]))
 
 
 def stored_entry(name: str) -> dict:

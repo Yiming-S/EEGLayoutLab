@@ -35,9 +35,11 @@ checked, so the frozen Node rules of the tests can put back the host's one versi
 
 Plan 0006, slice 6: a request that selects a plugin (a noise model ``{"kind": "plugin", "id", "options"}``, or
 ``extension_metrics``) gives a ``design-evaluation/3`` result under a ``design-evaluation-cache/3`` identity
-(``contracts/api-formats.md``, "Plugin records"). Such records are read, never computed here: the schema still refuses
-a plugin request, so a submission or a lookup never meets one. A reader of a stored record passes ``plugins=True`` to
-``normalize_design_request``, which checks the plugin parts' shape and bounds and the rest as before; then
+(``contracts/api-formats.md``, "Plugin records"). A reader of a stored record passes ``plugins=True`` to
+``normalize_design_request``, which checks the plugin parts' shape and bounds and the rest as before. Since slice 7 a
+submission that selects a noise plugin is read the same way (its options are made canonical against the plugin's
+declaration when the service selects it, ``jobs.extensions.select``); ``extension_metrics`` stays refused in a
+submission until slice 8. Then
 ``validate_design_result`` holds the result to ``/3`` exactly when the request selects a plugin, checks every check of
 ``/2`` (the relative against the absolute scores included), and checks each stored entry of
 ``provenance.extensions`` again: its ``code_sha256`` and ``identity_sha256`` from the entry itself, its declaration,
@@ -58,7 +60,8 @@ from .identity import UNDEFINED, JSTypeError, _member, _same, js_truthy, to_numb
 __all__ = ['DesignResultError', 'RESULT_SCHEMAS', 'PLUGIN_RESULT_SCHEMA', 'PLUGIN_IDENTITY_SCHEMA', 'ROBUSTNESS_LEVELS',
            'FORWARD_MODES', 'PLUGIN_ENTRY_MEMBERS', 'normalize_design_request', 'selects_plugin', 'node_refusal',
            'design_refusal', 'same', 'validate_design_result', 'plugin_identity_matches', 'plugin_summary',
-           'valid_robustness', 'k_dropout_levels', 'request_spacing_mm']
+           'valid_robustness', 'k_dropout_levels', 'request_spacing_mm', 'describe_refusal', 'describe_path_like',
+           'PLUGIN_BOUNDS', 'PLUGIN_EXCLUDED']
 
 # The versions of a result that are read: 0.x's and 1.0's, which the design worker writes (phase 4, slice 14), and
 # the records of requests that select a plugin (plan 0006, slice 6).
@@ -69,7 +72,7 @@ PLUGIN_KIND = 'plugin'
 # The members of a plugin's entry of ``provenance.extensions``, in order (contracts/api-formats.md).
 PLUGIN_ENTRY_MEMBERS = ('entry', 'code_sha256', 'identity_sha256', 'declaration', 'describe')
 # The request members a plugin is never used with (design 0006, section 1, P1).
-_PLUGIN_EXCLUDED = ('conductivity_scenario', 'head_id', 'robustness', 'data_prior')
+PLUGIN_EXCLUDED = ('conductivity_scenario', 'head_id', 'robustness', 'data_prior')
 PLUGIN_NOISE_FORMAT = '插件噪声模型格式无效'
 PLUGIN_METRICS_FORMAT = '插件指标选择格式无效'
 PLUGIN_BOUNDS = '插件只用于Ernie头模上的坐标评价，不与网格偏移、电导率情景、其他头模、稳健性评价或数据先验同时使用'
@@ -104,10 +107,12 @@ def normalize_design_request(raw: Any, *, k_channels: bool = True, plugins: bool
 
     ``plugins`` (a stored record's request, plan 0006 slice 6): a request that selects a plugin is read too, its
     plugin parts by their shape and bounds (``_plugin_request``) and the rest by the schema; the options are checked
-    against the stored declarations by ``validate_design_result``. A submission never passes it: the schema refuses a
-    plugin request."""
+    against the stored declarations by ``validate_design_result``. A submission never passes it; since plan 0006,
+    slice 7 a submission's noise plugin is read the same way (its options are made canonical by the selection,
+    ``jobs.extensions.select``), and one with ``extension_metrics`` is refused by the schema until slice 8."""
     from ..schemas.design_evaluation import normalize_design_request as normalize  # Pydantic: the service extra
-    if plugins and selects_plugin(raw):
+    # Slice 7: a submission's noise plugin too; metric plugins in a stored record only, until slice 8.
+    if selects_plugin(raw) and (plugins or 'extension_metrics' not in raw):
         return _plugin_request(raw)
     if not k_channels:
         message = node_refusal(raw)
@@ -166,7 +171,7 @@ def _plugin_request(raw: dict) -> dict:
         ids = [item['id'] for item in metrics]  # names are ASCII: code-unit order is Python's
         if any(a >= b for a, b in zip(ids, ids[1:])):
             raise DesignResultError(PLUGIN_METRICS_FORMAT)
-    if not _same(raw.get('action', UNDEFINED), 'evaluate') or any(name in raw for name in _PLUGIN_EXCLUDED):
+    if not _same(raw.get('action', UNDEFINED), 'evaluate') or any(name in raw for name in PLUGIN_EXCLUDED):
         raise DesignResultError(PLUGIN_BOUNDS)
     rest = {key: value for key, value in raw.items()
             if key != 'extension_metrics' and not (plugin_noise and key == 'noise_model')}
@@ -594,8 +599,8 @@ def _check_plugins(r: dict, request: dict) -> None:
             raise DesignResultError(PLUGIN_OPTIONS) from None
         if canonical.text != jsjson.stringify(given):
             raise DesignResultError(PLUGIN_OPTIONS)
-        # describe() is a JSON object; its limits are settled with the worker that writes it (plan 0006, slice 7).
-        if not isinstance(item['describe'], dict):
+        # describe() within the bound the worker that writes it holds it to (plan 0006, slice 7).
+        if describe_refusal(item['describe']) is not None:
             raise DesignResultError(PLUGIN_DESCRIBE)
         declarations[key] = declaration
     noise = request.get('noise_model')
@@ -620,10 +625,79 @@ def _check_plugins(r: dict, request: dict) -> None:
             raise DesignResultError(PLUGIN_METRIC_VALUES)
 
 
+# The bound of a plugin's describe() in a record (plan 0006, slice 7): ``adapters/extensions/running.py``'s, which a
+# worker runs and the service therefore reads again rather than imports; tests/test_plugin_noise.py holds the two
+# equal on a corpus. A JSON object of at most four nested levels and 64 values (members and items, containers
+# included); keys of 1 to 64 and strings of at most 256 UTF-16 code units, well-formed, with no control character;
+# finite numbers, integers within 2^53 - 1; and no path (``describe_path_like``).
+DESCRIBE_DEPTH, DESCRIBE_VALUES, DESCRIBE_KEY, DESCRIBE_TEXT = 4, 64, 64, 256
+
+
+def describe_path_like(text: str) -> bool:
+    """Whether ``text`` could name a file: a backslash, or a word (split at white space) that begins with ``/`` and
+    more, ``~``, ``./``, ``../``, ``file:`` or a drive letter and a separator, or holds two or more ``/``."""
+    if '\\' in text:
+        return True
+    for word in text.split():
+        if (word.startswith(('~', './', '../')) or (word.startswith('/') and len(word) > 1)
+                or word.lower().startswith('file:') or word.count('/') >= 2
+                or (len(word) >= 3 and word[0].isascii() and word[0].isalpha() and word[1] == ':'
+                    and word[2] in '/\\')):
+            return True
+    return False
+
+
+def describe_refusal(value: Any) -> Optional[str]:
+    """Why a stored ``describe`` is outside the bound, else ``None``."""
+    if not isinstance(value, dict):
+        return 'not an object'
+    count = 0
+
+    def text(item: str, limit: int, empty: bool) -> Optional[str]:
+        try:
+            item.encode('utf-8')
+        except UnicodeEncodeError:
+            return 'a text that is not one'
+        if (any(ord(c) < 0x20 or 0x7f <= ord(c) <= 0x9f for c in item) or len(_utf16(item)) // 2 > limit
+                or (not empty and not item)):
+            return 'a text that is not one, or too long'
+        return 'a path' if describe_path_like(item) else None
+
+    def members(item: Any, level: int) -> Optional[str]:
+        if level > DESCRIBE_DEPTH:
+            return 'nested too deep'
+        pairs = item.items() if isinstance(item, dict) else ((None, member) for member in item)
+        for key, member in pairs:
+            problem = (text(key, DESCRIBE_KEY, False) if key is not None else None) or visit(member, level + 1)
+            if problem:
+                return problem
+        return None
+
+    def visit(item: Any, level: int) -> Optional[str]:
+        nonlocal count
+        count += 1
+        if count > DESCRIBE_VALUES:
+            return 'too many values'
+        if item is None or isinstance(item, bool):
+            return None
+        if isinstance(item, str):
+            return text(item, DESCRIBE_TEXT, True)
+        if jsjson.is_number(item):
+            number = jsjson.to_number(item)
+            return None if math.isfinite(number) and (not isinstance(item, int) or abs(item) <= 2**53 - 1) \
+                else 'a number out of range'
+        if isinstance(item, (dict, list)):
+            return members(item, level)
+        return 'not a JSON value'
+
+    return members(value, 1)
+
+
 # A plugin's identity entry (``adapters/extensions/identity.py``, plan 0006 slice 3). The service reads it again here
 # rather than importing that module, which the probe worker runs: the task system imports no module a worker runs
-# (tests/test_worker_closure.py). tests/service/test_plugin_records.py holds the two readings equal.
-_ENTRY_MEMBERS = ('distribution', 'version', 'entry_point', 'code', 'distributions')
+# (tests/test_worker_closure.py). tests/service/test_plugin_records.py holds the two readings equal. The last member,
+# the digest of the declaration the loaded class gave, joined in the review of slice 7.
+_ENTRY_MEMBERS = ('distribution', 'version', 'entry_point', 'code', 'distributions', 'declaration_sha256')
 _IDENTIFIER = r'[A-Za-z_][A-Za-z0-9_]*'
 _ENTRY_MODULE = re.compile(rf'{_IDENTIFIER}(?:\.{_IDENTIFIER})*')
 _ENTRY_POINT = re.compile(rf'{_IDENTIFIER}(?:\.{_IDENTIFIER})*:{_IDENTIFIER}(?:\.{_IDENTIFIER})*')
@@ -666,7 +740,9 @@ def _entry_digests(entry: Any) -> Optional[tuple]:
     if (not isinstance(distribution, str) or not _ENTRY_DISTRIBUTION.fullmatch(distribution)
             or not _entry_text(entry['version'])
             or not isinstance(entry['entry_point'], str) or not _ENTRY_POINT.fullmatch(entry['entry_point'])
-            or not isinstance(code, dict) or not code or not isinstance(depends, dict)):
+            or not isinstance(code, dict) or not code or not isinstance(depends, dict)
+            or not isinstance(entry['declaration_sha256'], str)
+            or not _ENTRY_SHA256.fullmatch(entry['declaration_sha256'])):
         return None
     for name, digest in code.items():
         if not isinstance(name, str) or not isinstance(digest, str) or not _ENTRY_SHA256.fullmatch(digest):

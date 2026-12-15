@@ -81,7 +81,10 @@ def validate_request(raw):
     if not isinstance(raw, dict) or set(raw) - allowed_fields:
         raise ValueError("Request contains unsupported fields")
     # Default iid noise, balanced quota, min objective, 64 electrodes, 4 mm spacing and seed index 0 are omitted so existing requests keep their canonical form and seed.
-    noise = noise_models.normalize(raw.get("noise_model"), allow_brain_background=False)
+    raw_noise = raw.get("noise_model")
+    if isinstance(raw_noise, dict) and raw_noise.get("kind") == "plugin":  # plan 0006, slice 7: by name (P1)
+        raise ValueError('noise_model of kind "plugin" applies to the design evaluation only; the layout search uses no plugin')
+    noise = noise_models.normalize(raw_noise, allow_brain_background=False)
     if "noise_model" in raw and (raw["noise_model"] is None or noise != raw["noise_model"]):
         raise ValueError("noise_model must be a non-default spatial preset in canonical form")
     prior = None

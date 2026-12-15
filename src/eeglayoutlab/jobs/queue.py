@@ -139,6 +139,9 @@ INTERRUPTED_MESSAGE = '服务重启中断了计算，可重新提交'
 DISPATCH_KEY_CHANGED = '排队后模型或代码已更新，请重新提交'
 VIEW_KEY_CHANGED = '模型或代码已更新，请重新提交'
 VIEW_CACHE_MISSING = '计算记录无法读取，请重新提交'
+# Plan 0006, slice 7 (Python only): after the public message of a plugin that cannot be used now, in the view of a
+# finished task: its record was computed with the plugin as it was, and stays.
+VIEW_PLUGIN_RECORD_KEPT = '；该任务的计算记录仍保留在结果库中'
 # Batch 3 (Python only): the view of a radius receipt whose result the time limit cut, once its job is gone.
 VIEW_DEADLINE_UNSAVED = '该结果因达到时间上限未保存，请提高时间上限后重新提交'
 NO_RESULT = '计算进程未返回结果'
@@ -881,7 +884,17 @@ class WorkspaceQueue:
         if worker is None and result and task['status'] in DONE:
             if adapter is None:
                 return {**task_view(task), 'status': 'failed', 'message': VIEW_CACHE_MISSING, 'result': None}
-            prepared = await adapter.prepare(task['request'])
+            from .extensions import SelectionError, kept_selection  # here: the catalog of plugins
+            try:
+                # Plan 0006, slice 7 (and its review): the key is formed again from the catalog as it was kept, with
+                # the enablement read now, so that a view starts no probe where the catalog answers.
+                with kept_selection():
+                    prepared = await adapter.prepare(task['request'])
+            except SelectionError as error:
+                # A plugin of the request that cannot be used now (disabled, removed, changed) forms no key: the view
+                # is failed with the selection's public message. The record is not stale: it stays in the library.
+                return {**task_view(task), 'status': 'failed', 'message': f'{error}{VIEW_PLUGIN_RECORD_KEPT}',
+                        'result': None}
             if prepared['key'] != task['key']:
                 return {**task_view(task), 'status': 'failed', 'message': VIEW_KEY_CHANGED, 'result': None}
             cached = await adapter.lookup(prepared)

@@ -72,8 +72,10 @@ BUILDERS = {
 }
 # Not workers: the snapshot inspector's observations, and the reader of the workers' import closures.
 HELPERS = {'runtime_identity_watch', 'closure'}
-# The sub-packages of eeglayoutlab that a worker may import: its own and the science.
-SCIENCE = ('workers', 'core', 'forward', 'adapters', 'workflows')
+# The sub-packages of eeglayoutlab that a worker may import: its own and the science; and the interface of plugins
+# (``eeglayoutlab.plugins``, a module of no package here), which the evaluation's worker imports since plan 0006,
+# slice 7, so that every key of an evaluation holds it (tests/test_worker_closure.py, ``SCIENCE``).
+SCIENCE = ('workers', 'core', 'forward', 'adapters', 'workflows', 'plugins')
 NUMERICAL = pytest.mark.skipif(any(importlib.util.find_spec(name) is None for name in ('numpy', 'scipy', 'threadpoolctl')),
                                reason='the workers import numpy, SciPy and threadpoolctl')
 

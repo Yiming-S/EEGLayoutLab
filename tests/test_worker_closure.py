@@ -36,8 +36,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / 'src'
 SERVICE = ('eeglayoutlab.jobs', 'eeglayoutlab.server', 'eeglayoutlab.cli', 'eeglayoutlab.schemas', 'eeglayoutlab.data',
            'eeglayoutlab.compat', 'eeglayoutlab.figures')
-# The sub-packages of eeglayoutlab that a worker may import (phase 4, slices 6 and 7): the science.
-SCIENCE = ('workers', 'core', 'forward', 'adapters', 'workflows')
+# The sub-packages of eeglayoutlab that a worker may import (phase 4, slices 6 and 7): the science; and the interface of
+# plugins, which the evaluation's worker imports since plan 0006, slice 7, so that every key of an evaluation holds it.
+SCIENCE = ('workers', 'core', 'forward', 'adapters', 'workflows', 'plugins')
 NUMERICAL = pytest.mark.skipif(any(importlib.util.find_spec(name) is None for name in ('numpy', 'scipy', 'threadpoolctl')),
                                reason='the workers import numpy, SciPy and threadpoolctl')
 
@@ -211,22 +212,33 @@ def test_a_module_of_the_science_is_in_a_closure_or_among_those_no_worker_runs()
     one of the listed ones. A worker-run module that starts to import a listed one puts it in keys and in the root, and
     a new module joins one side: either is seen here, not only as a larger manifest."""
     union = set().union(*map(set, closure.recorded(SRC)['workers'].values()))
-    science = {_module(path) for part in SCIENCE[1:] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
+    science = {_module(path) for part in SCIENCE[1:5] for path in (SRC / 'eeglayoutlab' / part).rglob('*.py')}
     assert len(NO_WORKER_RUNS) == len(set(NO_WORKER_RUNS)) == 32
     assert sorted(science - union) == sorted(NO_WORKER_RUNS)
     # Slice 9: ``adapters.data_files``, in every closure that reads data; slice 10: ``adapters.runtime_identity``,
     # in every closure that holds the forward provider; slice 13: ``adapters.resources``, in every closure that reads
     # a configuration or a model input. Plan 0006, slices 2 and 3: ``adapters.extensions``, in none; slice 5: the
     # loader joins it, and the probe's closure holds the package, all its modules but ``options``, and
-    # ``adapters.import_reading``; the review of slice 5: ``adapters.extensions.stamps``, the probe's stamps.
-    assert len(science) == 100 and len(union) == 86
+    # ``adapters.import_reading``; the review of slice 5: ``adapters.extensions.stamps``, the probe's stamps. Slice 7:
+    # ``adapters.extensions.running``, in the evaluation's closure (with ``eeglayoutlab.plugins``, of no package here).
+    assert len(science) == 101 and len(union) == 88
     probe = set(closure.recorded(SRC)['workers']['extension_probe'])
     assert {'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.loader',
             'eeglayoutlab.adapters.extensions.resolver', 'eeglayoutlab.adapters.extensions.stamps',
             'eeglayoutlab.adapters.import_reading'} <= probe
     assert 'eeglayoutlab.adapters.extensions.options' not in probe
-    assert not [worker for worker, modules in closure.recorded(SRC)['workers'].items() if worker != 'extension_probe'
-                and [name for name in modules if name.startswith('eeglayoutlab.adapters.extensions')]]
+    # Slice 7: the evaluation's worker runs plugins: it holds the runner and what it imports (not the probe's stamps,
+    # nor ``options``, which needs the service's schemas), and the plugins' interface; no other worker does.
+    evaluation = {name for name in closure.recorded(SRC)['workers']['design_evaluation']
+                  if name.startswith(('eeglayoutlab.adapters.extensions', 'eeglayoutlab.plugins'))}
+    assert evaluation == {'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.identity',
+                          'eeglayoutlab.adapters.extensions.installed', 'eeglayoutlab.adapters.extensions.loader',
+                          'eeglayoutlab.adapters.extensions.resolver', 'eeglayoutlab.adapters.extensions.running',
+                          'eeglayoutlab.plugins'}
+    assert not [worker for worker, modules in closure.recorded(SRC)['workers'].items()
+                if worker not in ('extension_probe', 'design_evaluation')
+                and [name for name in modules if name.startswith(('eeglayoutlab.adapters.extensions',
+                                                                  'eeglayoutlab.plugins'))]]
     # The types of the core (slice 8) are in the closure of every worker that runs a search or an evaluation.
     holders = {worker for worker, modules in closure.recorded(SRC)['workers'].items()
                if 'eeglayoutlab.core.types' in modules}
@@ -252,23 +264,93 @@ def _named(path: Path, module: str) -> set[str]:
     return names
 
 
+# The packages whose ``__init__.py`` the closures hold and the service imports, and that hold more than a docstring,
+# imports and ``__all__``: both sides run them, each for its reason (the review of plan 0006, slice 7).
+SHARED_PACKAGES = (
+    # ``API_VERSION``, the HTTP API's version string, is not science; moving it would change every key for nothing.
+    'eeglayoutlab',
+    # Its check of the code tree is meant to run in every process that imports the package.
+    'eeglayoutlab.workers',
+    # The public interface of plugins, read by both sides (plan 0006); the service's
+    # ``jobs.extensions.interface_skew`` refuses a plugin request when the code tree's copy differs from its own.
+    'eeglayoutlab.plugins',
+)
+
+
+def _holds_nothing(path: Path) -> bool:
+    """Whether a package's ``__init__.py`` holds nothing but its docstring, imports and ``__all__``: importing it
+    runs no code of its own (no function, class, other assignment or statement)."""
+    for index, node in enumerate(ast.parse(path.read_text(encoding='utf-8'), str(path)).body):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if index == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) \
+                and isinstance(node.value.value, str):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] \
+            if isinstance(node, (ast.AnnAssign, ast.AugAssign)) else []
+        if [ast.unparse(target) for target in targets] == ['__all__']:
+            continue
+        return False
+    return True
+
+
+def _reached(path: Path, module: str) -> set[str]:
+    """What importing the file's imports runs of this project: each name ``_named`` reads, and every package above it,
+    whose ``__init__.py`` runs first."""
+    names = _named(path, module)
+    return names | {'.'.join(name.split('.')[:end]) for name in names for end in range(1, name.count('.') + 1)}
+
+
 def test_the_task_system_imports_no_module_that_a_worker_runs():
     """The installed form holds the science a worker runs twice: under the scientific root, which the keys hash,
     and in the service's own package, which no key names. The task system starts the workers and imports none of
-    their modules, so a job cannot run the copy outside its key. (A package is no finding: importing
-    ``adapters.model_data`` loads ``adapters/__init__.py``, which the closures hold too. Nor is ``adapters.resources``
-    (slice 13): it computes nothing, it names where the package's resources are, and the service must read them
-    where the workers do.)"""
+    their modules, so a job cannot run the copy outside its key. A package is no finding only when its
+    ``__init__.py`` holds nothing but a docstring, imports and ``__all__`` (importing ``adapters.model_data`` loads
+    ``adapters/__init__.py``, which the closures hold too, and runs nothing of it); the packages both sides run are
+    ``SHARED_PACKAGES``, each named with its reason. Nor is ``adapters.resources`` (slice 13): it computes nothing, it
+    names where the package's resources are, and the service must read them where the workers do."""
     union = set().union(*map(set, closure.recorded(SRC)['workers'].values()))
-    run = {name for name in union if not (SRC / name.replace('.', '/') / '__init__.py').is_file()}
+    packages = {name for name in union if (SRC / name.replace('.', '/') / '__init__.py').is_file()}
+    holding = {name for name in packages if not _holds_nothing(SRC / name.replace('.', '/') / '__init__.py')}
+    run = (union - packages) | (holding - set(SHARED_PACKAGES))
     run.discard('eeglayoutlab.adapters.resources')
     assert 'eeglayoutlab.workflows.local_radius_compute' in run and 'eeglayoutlab.adapters' not in run
-    found, read = [], 0
+    found, read, reached = [], 0, set()
     for package in SERVICE:
         for path in sorted((SRC / package.replace('.', '/')).rglob('*.py')):
             read += 1
-            found += [(_module(path), name) for name in sorted(_named(path, _module(path)) & run)]
+            names = _reached(path, _module(path))
+            reached |= names
+            found += [(_module(path), name) for name in sorted(names & run)]
     assert found == [] and read > 80, (found, read)
+    # Each named exception is needed: its package is held by a closure, holds more than imports, and the service
+    # imports it.
+    assert set(SHARED_PACKAGES) <= holding & reached, (sorted(holding), sorted(set(SHARED_PACKAGES) - reached))
+
+
+def test_a_package_that_holds_code_is_no_longer_exempt(tmp_path):
+    """The rule of the exemption itself: an ``__init__.py`` of a docstring, imports and ``__all__`` holds nothing; one
+    with a function, a class, an assignment or any other statement holds code."""
+    samples = {
+        '': True,
+        '"""A package."""\n': True,
+        '"""A package."""\nimport os\nfrom . import a\nfrom .b import c as _c\n__all__ = [\'a\']\n': True,
+        '__all__: list = []\n': True,
+        'def f():\n    return 1\n': False,
+        '"""A package."""\nAPI_VERSION = \'1\'\n': False,
+        'VALUE: int = 1\n': False,
+        'class C:\n    pass\n': False,
+        'import os as _os\nif _os.environ.get(\'X\'):\n    raise SystemExit(1)\n': False,
+        '__all__ = []\n__all__ += [\'a\']\n': True,
+        '__all__ = []\nVERSION = __all__\n': False,
+        'import os\n"""Not the first statement: no docstring."""\n': False,
+    }
+    for index, (text, nothing) in enumerate(samples.items()):
+        path = tmp_path / f'sample{index}' / '__init__.py'
+        path.parent.mkdir()
+        path.write_text(text, encoding='utf-8')
+        assert _holds_nothing(path) is nothing, text
+    assert all(not _holds_nothing(SRC / name.replace('.', '/') / '__init__.py') for name in SHARED_PACKAGES)
 
 
 def test_the_reading_of_the_task_systems_imports_sees_each_form(tmp_path):

@@ -1254,6 +1254,7 @@
               "mapping": {
                 "brain_background": "#/components/schemas/BrainBackgroundNoise",
                 "iid": "#/components/schemas/IidNoise",
+                "plugin": "#/components/schemas/PluginNoise",
                 "spatial": "#/components/schemas/SpatialNoise"
               },
               "propertyName": "kind"
@@ -1267,6 +1268,9 @@
               },
               {
                 "$ref": "#/components/schemas/BrainBackgroundNoise"
+              },
+              {
+                "$ref": "#/components/schemas/PluginNoise"
               }
             ],
             "title": "Noise Model"
@@ -1460,6 +1464,7 @@
                   "mapping": {
                     "brain_background": "#/components/schemas/BrainBackgroundNoise",
                     "iid": "#/components/schemas/IidNoise",
+                    "plugin": "#/components/schemas/PluginNoise",
                     "spatial": "#/components/schemas/SpatialNoise"
                   },
                   "propertyName": "kind"
@@ -1473,6 +1478,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/BrainBackgroundNoise"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PluginNoise"
                   }
                 ]
               },
@@ -2048,6 +2056,7 @@
               "mapping": {
                 "brain_background": "#/components/schemas/BrainBackgroundNoise",
                 "iid": "#/components/schemas/IidNoise",
+                "plugin": "#/components/schemas/PluginNoise",
                 "spatial": "#/components/schemas/SpatialNoise"
               },
               "propertyName": "kind"
@@ -2061,6 +2070,9 @@
               },
               {
                 "$ref": "#/components/schemas/BrainBackgroundNoise"
+              },
+              {
+                "$ref": "#/components/schemas/PluginNoise"
               }
             ],
             "title": "Noise Model"
@@ -2513,6 +2525,7 @@
               "mapping": {
                 "brain_background": "#/components/schemas/BrainBackgroundNoise",
                 "iid": "#/components/schemas/IidNoise",
+                "plugin": "#/components/schemas/PluginNoise",
                 "spatial": "#/components/schemas/SpatialNoise"
               },
               "propertyName": "kind"
@@ -2526,6 +2539,9 @@
               },
               {
                 "$ref": "#/components/schemas/BrainBackgroundNoise"
+              },
+              {
+                "$ref": "#/components/schemas/PluginNoise"
               }
             ],
             "title": "Noise Model"
@@ -2705,6 +2721,48 @@
           "status"
         ],
         "title": "PluginExtension",
+        "type": "object"
+      },
+      "PluginNoise": {
+        "additionalProperties": false,
+        "description": "A noise model a plugin computes: ``{\"kind\": \"plugin\", \"id\": <name>, \"options\": {...}}``.",
+        "properties": {
+          "kind": {
+            "const": "plugin",
+            "title": "Kind",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$",
+            "title": "Id",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "maxProperties": 16,
+            "title": "Options",
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "options"
+        ],
+        "title": "PluginNoise",
         "type": "object"
       },
       "PresetRegionSet": {

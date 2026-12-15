@@ -23,8 +23,8 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from . import jsjson
-from .options import (DEFAULT_SPACING_MM, SPACING_VALUE, ConductivityScenario, DataPrior, HeadId, IidNoise, MinSpacing,
-                      NoiseModel, Robustness, spacing_or_none)
+from .options import (DEFAULT_SPACING_MM, PLUGIN_BOUNDS, SPACING_VALUE, ConductivityScenario, DataPrior, HeadId, IidNoise,
+                      MinSpacing, NoiseModel, PluginNoise, Robustness, spacing_or_none)
 from .types import JsInteger, integer, js_integer, number
 
 DEFAULT_DESIGN_NAME = '导入布局'
@@ -139,6 +139,10 @@ class DesignEvaluationRequest(BaseModel):
         if self.min_spacing_mm is None:
             self.design.check_spacing(DEFAULT_SPACING_MM)
         evaluate = self.action == 'evaluate'
+        # Plan 0006, slice 7 (P1): a noise-model plugin on Ernie's evaluation alone.
+        if isinstance(self.noise_model, PluginNoise) and (
+                not evaluate or self.conductivity_scenario or self.head_id or self.robustness or self.data_prior):
+            raise ValueError(PLUGIN_BOUNDS)
         if self.conductivity_scenario and not evaluate:
             raise ValueError('电导率情景只用于坐标评价，不用于网格偏移')
         if self.head_id and (not evaluate or self.conductivity_scenario):

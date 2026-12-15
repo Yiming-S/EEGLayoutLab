@@ -26,9 +26,20 @@ This module holds the rules of a request (``validate_request`` and what it check
 plan 0006, slice 4). Until phase 4, slice 7 it also held the bank with its memory-mapped sidecar and the forward
 fields of a layout on the frozen head; they are ``forward/bank.py`` and ``forward/layout_fields.py`` now, and this
 module imports by name what its own code calls and passes nothing on.
+
+Plan 0006, slice 7: a noise model of kind ``"plugin"`` (``{"kind": "plugin", "id", "options"}``, used by ``evaluate``
+on Ernie alone, without a conductivity scenario, another head, robustness or a data prior) is computed by the plugin
+``evaluate`` is given (``plugins``: ``adapters.extensions.running.Plugins``, which the worker that runs plugins builds
+from what the service selected; this module imports nothing of the plugins' own code). It is dispatched at each place
+a built-in model is read: no field kernel (the field and sensitivity scores are those of independent noise, H1 and
+P2), no background scale, the localization's covariance from the plugin (one call for the reference and one for the
+candidate, one in all when the candidate is the reference), and the plugin's description in the record. The result is
+then ``design-evaluation/3`` (``PLUGIN_SCHEMA``) with ``provenance.extensions`` last (contracts/api-formats.md,
+"Plugin records").
 """
 from __future__ import annotations
 import json
+import re
 import sys
 import time
 
@@ -55,6 +66,8 @@ from ..forward.layout_fields import (DEFAULT_SPACING_MM, ernie_projection, ernie
 # The version of a result: 1.0's (phase 4, slice 14), whose provenance.code_sha256 is the digest of the identity's
 # code, the worker's closure and resources (code_identity.digest), where 0.x's design-evaluation/1 had this file's.
 SCHEMA = 'design-evaluation/2'
+# A result whose request selects a plugin (plan 0006, slices 6 and 7).
+PLUGIN_SCHEMA = 'design-evaluation/3'
 WORKER = 'design_evaluation'
 REQUIRED_FIELDS = {'action', 'design', 'radius_mm', 'seed'}
 OPTIONAL_FIELDS = {'noise_model', 'conductivity_scenario', 'head_id', 'robustness', 'data_prior', 'min_spacing_mm'}
@@ -71,14 +84,29 @@ MINIMUM_REGION_ELECTRODES = 2
 # The hooks of plugins (plan 0006, slice 4). A noise model of kind "plugin" goes to ``plugin_noise`` alone, never to
 # ``noise_models``: not to its canonical form, field kernel, description or covariance. A built-in kind goes to
 # ``noise_models.normalize`` as before. ``plugin_metrics`` gives the scores of the metric plugins a request selects,
-# none when it selects none. Until slices 7 and 8 the first refuses every plugin, and the rules of a request refuse
-# ``extension_metrics``.
+# none when it selects none. Since slice 7 ``plugin_noise`` gives a plugin's model in its canonical shape (its options
+# are checked against the declaration by the plugin's loader); the rules of a request refuse ``extension_metrics``
+# until slice 8.
 PLUGIN_KIND = 'plugin'
+PLUGIN_NAME = re.compile(r'[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+')
+# The request members a plugin is never used with (design 0006, section 1, P1).
+PLUGIN_EXCLUDED = ('conductivity_scenario', 'head_id', 'robustness', 'data_prior')
 
 
 def plugin_noise(raw):
-    """The hook of a noise-model plugin, ``{"kind": "plugin", ...}``: refused until plan 0006, slice 7."""
-    raise ValueError('noise_model of kind "plugin" is refused: this version computes no noise-model plugin')
+    """The hook of a noise-model plugin, ``{"kind": "plugin", "id", "options"}``: the model in its canonical shape,
+    ``id`` a plugin's name and ``options`` an object of plain values (the plugin's declaration checks them)."""
+    if (not isinstance(raw, dict) or set(raw) != {'kind', 'id', 'options'} or not isinstance(raw['id'], str)
+            or len(raw['id']) > 64 or not PLUGIN_NAME.fullmatch(raw['id']) or not isinstance(raw['options'], dict)
+            or not all(isinstance(name, str) and (type(value) in (bool, str, int) or (type(value) is float and np.isfinite(value)))
+                       for name, value in raw['options'].items())):
+        raise ValueError('noise_model of kind "plugin" must be {"kind": "plugin", "id": <name>, "options": {...}}')
+    return {'kind': PLUGIN_KIND, 'id': raw['id'], 'options': dict(raw['options'])}
+
+
+def is_plugin(model):
+    """Whether a canonical noise model is a plugin's."""
+    return isinstance(model, dict) and model.get('kind') == PLUGIN_KIND
 
 
 def request_noise_model(raw):
@@ -102,6 +130,9 @@ def validate_request(raw):
     # Optional fields are present only with a non-default value, so default requests keep their original keys.
     if 'noise_model' in raw and (raw['noise_model'] is None or request_noise_model(raw['noise_model']) != raw['noise_model']):
         raise ValueError('noise_model must be a non-default preset in canonical form')
+    if is_plugin(raw.get('noise_model')) and (raw.get('action') != 'evaluate' or any(name in raw for name in PLUGIN_EXCLUDED)):
+        raise ValueError('a noise-model plugin applies to the evaluate action on Ernie alone, without a conductivity '
+                         'scenario, another head, robustness or a data prior')
     if 'conductivity_scenario' in raw:
         from ..forward.head_model import conductivity_scenario
         conductivity_scenario(ROOT, raw['conductivity_scenario'])
@@ -289,12 +320,15 @@ def displaced_indices(xyz, labels, bank_xyz, radius, rng, allowed=None):
     }
 
 
-def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER):
+def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER, plugins=None):
     """The result of the request ``raw`` on ``root``. ``worker`` names the worker that computes, whose code the
     result's ``provenance.code_sha256`` is the digest of: this module's, or a personal head's
-    (``personal_head.main``)."""
+    (``personal_head.main``). ``plugins`` (``adapters.extensions.running.Plugins``) computes the plugins the request
+    selects (plan 0006, slice 7); a request that selects one is refused without it."""
     started = time.perf_counter()
     request = validate_request(raw)
+    if is_plugin(request.get('noise_model')) and plugins is None:
+        raise ValueError('a noise model of kind "plugin" is computed by the worker that runs plugins, which loads it')
     data, pointer, bank_report = load_bank(root, candidate_fields=False)
     scenario, head_id = request.get('conductivity_scenario'), request.get('head_id')
     # A scenario needs both tables; a missing or stale one fails before any forward computation.
@@ -358,7 +392,9 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER):
         model = prior_model.noise_model(prior)
     else:
         model, generation_weights = request_noise_model(request.get('noise_model')), data['generation_area_weights']
-    kernel = noise_models.field_kernel(model)
+    # A plugin's model has no field kernel: the field and sensitivity scores are those of independent noise (H1, P2).
+    plugin = plugins.noise(model) if is_plugin(model) else None
+    kernel = None if plugin is not None else noise_models.field_kernel(model)
     if head_id is None:
         forward = ForwardInput(SourceSet(None, data['source_xyz_mm'], data['generation_xyz_mm'], weights, generation_weights),
                                ElectrodeFields(hb, data['reference_xyz_mm'], n), ElectrodeFields(h, projected, n))
@@ -382,23 +418,32 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER):
         progress(.8, '读取电导率情景的预计算前向场')
         true_h, true_hb, scenario_qa = scenario_fields(root, tables, projected, data, h, hb, ids if in_bank else None)
     kappa = (noise_models.background_scale(hb[:, :n], weights, sigma * sigma, model['fraction'], 1e-8)
-             if model and model['kind'] == 'brain_background' else None)
+             if plugin is None and model and model['kind'] == 'brain_background' else None)
     progress(.84, '固定坐标，评价重建、幅度与定位')
-    def localize(field, xyz, true=None):
+    def localize(field, xyz, true=None, is_reference=False):
         # Under a conductivity scenario the generating head (sources and any brain
         # background) is the true one; the scanner keeps the nominal dictionary.
         physical = field if true is None else true
-        covariance = noise_models.localization_covariance(model, xyz, physical[:, :n], weights, sigma * sigma, 1e-8, kappa)
+        if plugin is not None:  # the plugin's covariance, checked (plan 0006, slice 7); never with a scenario
+            covariance = plugin.covariance(xyz_mm=xyz, field=physical[:, :n], source_weights=weights,
+                                           variance_v2=sigma * sigma, source_moment_am=1e-8, is_reference=is_reference,
+                                           reference_xyz_mm=reference_xyz, reference_field=hb[:, :n])
+            description = plugin.description
+        else:
+            covariance = noise_models.localization_covariance(model, xyz, physical[:, :n], weights, sigma * sigma, 1e-8, kappa)
+            description = noise_models.describe(model)
         return evaluate_grid_localization(field[:, :n], physical[:, n:], source_sets[0], source_sets[1], source_moment_am=1e-8,
             physical_electrode_noise_std_v=sigma, noise_seed=request['seed'], layout_id='design-evaluation-paired-stream', noise_repetitions=16,
             generation_source_weights=source_sets[2], physical_noise_covariance_v2=covariance,
-            noise_model=noise_models.describe(model), expected_electrodes=len(field)).report
+            noise_model=description, expected_electrodes=len(field)).report
     def summary(field_scores, sensitivity, loc, ref_loc):
         u = ref_loc['source_lower10_utility_dmax50mm']
         return {**field_scores, 'sensitivity_tail': sensitivity,
             'localization_relative': loc['source_lower10_utility_dmax50mm'] / u if u > 1e-12 else None,
             'median_mm': loc['median_error_mm'], 'p90_mm': loc['p90_error_mm'], 'reference_median_mm': ref_loc['median_error_mm'], 'reference_p90_mm': ref_loc['p90_error_mm']}
-    ref_loc = localize(hb, reference_xyz); loc = ref_loc if exact_reference else localize(h, candidate_xyz)
+    # The reference first, then the candidate; the reference's own localization serves a candidate that is the
+    # reference, one call of a plugin included (plan 0006, slice 7).
+    ref_loc = localize(hb, reference_xyz, is_reference=True); loc = ref_loc if exact_reference else localize(h, candidate_xyz)
     nominal = summary({'field_relative': own['field_retention_unclipped'], 'field_absolute': own['candidate_field_explained_energy'],
         'reference_field_absolute': own['reference_field_explained_energy']}, engine.sensitivity_tail(np.arange(k), count=k), loc, ref_loc)
     mismatch = None
@@ -448,14 +493,17 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER):
             'root': root, 'data': data, 'kernel': kernel, 'scalp': (vertices, faces), 'forward': forward,
             'engine': engine, 'reference_engine': field_engine(hb, reference_xyz)}, request['seed'], progress)
     metrics = plugin_metrics(request)
-    return {'schema': SCHEMA, 'status': 'completed', 'request': request, 'forward_mode': mode,
+    # After the last call of a plugin: its describe(), the checks of the end, and its entries of the record.
+    extensions = plugins.finish() if plugin is not None else None
+    return {'schema': PLUGIN_SCHEMA if extensions else SCHEMA, 'status': 'completed', 'request': request, 'forward_mode': mode,
         'nominal': nominal, 'projection_max_mm': projection_max, 'evaluated_xyz_mm': projected.tolist(),
         'trials': trials, 'provenance': {**data['_admission'], 'head_count': 1, 'bank_sha256': pointer['sha256'],
             **({'head': {'head_id': head_id, **qa['head']['head_package'], 'table_id': qa['head']['scalp_node_table']['table_id'],
                          'protocol': 'cross-head: package sources, mapped standard64 reference, default conductivities'}} if head_id else {}),
             'surface_point_rule': 'bank_vertex_mask; new points require all three projected face vertices; fixed standard64 reference exempt',
             'source_count': n, 'generation_count': len(data['generation_xyz_mm']), 'candidate_count': len(bank_xyz), 'noise_repetitions': 16,
-            'noise_model': noise_models.describe(model), 'nominal_reference_snr_db': noise_models.REFERENCE_SNR_DB,
+            'noise_model': plugin.description if plugin is not None else noise_models.describe(model),
+            'nominal_reference_snr_db': noise_models.REFERENCE_SNR_DB,
             **({'model_mismatch': mismatch} if mismatch else {}),
             'source_prior': 'frozen_area_weights' if prior is None else 'data_prior_region_gains_on_area_weights',
             **({'data_prior': prior_model.describe(prior)} if prior is not None else {}), 'estimator_training': 'known_prior_LMMSE',
@@ -464,29 +512,32 @@ def evaluate(raw, root=ROOT, progress=lambda *args: None, worker=WORKER):
             'independent_head_validation': bool(head_id) and qa['head']['head_package']['mapping']['same_subject_as_ernie'] is False,
             'paired_localization_noise': True, 'thread_limit': 1, 'seed': request['seed'],
             'code_sha256': code_identity.digest(data_files.plain(root), worker), 'numpy': np.__version__,
-            'python': sys.version},
+            'python': sys.version, **({'extensions': extensions} if extensions else {})},
         **({'robustness': robustness} if robustness else {}),
         **({'extension_metrics': metrics} if metrics else {}),
         'native_qa': qa, 'elapsed_seconds': time.perf_counter() - started}
 
 
-def main(worker=WORKER):
-    """The request on stdin, JSON lines of progress, then the result or an error. ``worker`` is ``evaluate``'s."""
-    def emit(x): print(json.dumps(x, ensure_ascii=False, allow_nan=False), flush=True)
+def main(worker=WORKER, plugins=None, events=None):
+    """The request on stdin, JSON lines of progress, then the result or an error. ``worker`` and ``plugins`` are
+    ``evaluate``'s; a plugin's failure (``reason``, plan 0006 slice 7) adds its ``code`` to the error. ``events``: the
+    stream the lines go to (``None``: standard output; the worker that runs plugins gives a descriptor of its own)."""
+    def emit(x): print(json.dumps(x, ensure_ascii=False, allow_nan=False), file=events, flush=True)
     try:
         body = sys.stdin.read(65537)
         if len(body) > 65536: raise ValueError('Request too large')
         with threadpool_limits(limits=1):
             result = evaluate(json.loads(body), data_files.from_environment(ROOT),
                               progress=lambda p, message: emit({'type': 'progress', 'progress': p, 'message': message}),
-                              worker=worker)
+                              worker=worker, plugins=plugins)
         emit({'type': 'result', 'result': result})
         return 0
     except MappedLayoutRefusal as e:
         emit({'type': 'error', 'message': str(e), 'mapped_geometry': e.geometry})
         return 1
     except Exception as e:
-        emit({'type': 'error', 'message': str(e)})
+        reason = getattr(e, 'reason', None)
+        emit({'type': 'error', 'message': str(e), **({'code': reason} if isinstance(reason, str) else {})})
         return 1
 
 

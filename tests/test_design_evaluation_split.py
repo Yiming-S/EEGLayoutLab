@@ -43,7 +43,9 @@ STAYS = {'REQUIRED_FIELDS', 'OPTIONAL_FIELDS', 'MINIMUM_ELECTRODES', 'MINIMUM_RE
          # The result's version and the worker whose code it names (phase 4, slice 14).
          'SCHEMA', 'WORKER',
          # The hooks of plugins (plan 0006, slice 4).
-         'PLUGIN_KIND', 'plugin_noise', 'request_noise_model', 'plugin_metrics'}
+         'PLUGIN_KIND', 'plugin_noise', 'request_noise_model', 'plugin_metrics',
+         # A noise plugin computed (slice 7): its name's form, its bounds, the version of its result, the test.
+         'PLUGIN_NAME', 'PLUGIN_EXCLUDED', 'PLUGIN_SCHEMA', 'is_plugin'}
 # The verified bank and its sidecar.
 BANK = {'CANDIDATE_FIELDS', 'BANK_MMAP_RELATIVE_ROOT', 'BANK_MMAP_SCHEMA', 'BANK_MMAP_STALE_SECONDS',
         'BANK_MMAP_FREE_MARGIN_BYTES', 'load_bank', 'candidate_rows', 'bank_mmap_directory', '_open_bank_mmap',

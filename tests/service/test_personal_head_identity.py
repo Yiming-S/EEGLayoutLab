@@ -225,7 +225,12 @@ def test_a_ready_personal_head_is_a_package_of_its_folder_where_an_r_head_is_one
     assert list(personal_files) == sorted(personal_files)
     assert set(personal_files) - set(design_files) == {'eeglayoutlab.workflows.personal_head',
                                                        'eeglayoutlab.workers.personal_head_evaluation'}
-    assert set(design_files) - set(personal_files) == {'eeglayoutlab.workers.design_evaluation'}
+    assert set(design_files) - set(personal_files) == {'eeglayoutlab.workers.design_evaluation',
+        # Plan 0006, slice 7: the runner of plugins and their interface, which only the evaluation's worker runs.
+        'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.identity',
+        'eeglayoutlab.adapters.extensions.installed', 'eeglayoutlab.adapters.extensions.loader',
+        'eeglayoutlab.adapters.extensions.resolver', 'eeglayoutlab.adapters.extensions.running',
+        'eeglayoutlab.adapters.import_reading', 'eeglayoutlab.plugins'}
     assert personal_files['eeglayoutlab.workflows.personal_head'] == 'src/eeglayoutlab/workflows/personal_head.py'
     assert personal_files['eeglayoutlab.workers.personal_head_evaluation'] == \
         'src/eeglayoutlab/workers/personal_head_evaluation.py'

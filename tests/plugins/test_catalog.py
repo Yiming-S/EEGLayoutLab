@@ -33,7 +33,7 @@ import shutil
 
 import pytest
 
-from eeglayoutlab.adapters.extensions import options, stamps
+from eeglayoutlab.adapters.extensions import identity, options, stamps
 from eeglayoutlab.jobs import extensions
 from eeglayoutlab.schemas import jsjson
 
@@ -246,7 +246,7 @@ def _agrees_with_a_fresh_reading(item: dict, env: Path, root: str = str(ROOT)) -
         assert (item['status'], item.get('reason'), item.get('detail')) == (
             'refused', 'resolution', fresh['refusals'][0]['code']), item
     elif item['status'] == 'ready':
-        assert item['identity_sha256'] == fresh['identity_sha256'], (item, fresh)
+        assert {member: item['entry'][member] for member in identity.RESOLVED} == fresh['resolved'], (item, fresh)
     else:
         assert item['status'] == 'refused' and item['reason'] == 'changed_during_probe', item
 

@@ -297,6 +297,11 @@ def _noise_model(value: Any) -> Optional[dict[str, Any]]:
     model = dict(value)
     if model == {'kind': 'iid'}:
         return None
+    if model.get('kind') == 'plugin':  # plan 0006, slice 7: its options are made canonical when it is loaded
+        options = model.get('options', {})
+        return {'kind': 'plugin', 'id': model.get('id'),
+                'options': dict(options) if isinstance(options, Mapping) else options,
+                **{name: item for name, item in model.items() if name not in ('kind', 'id', 'options')}}
     # The canonical order, then any other member (which the validation refuses).
     return {**{name: model[name] for name in _NOISE_MEMBERS if name in model},
             **{name: item for name, item in model.items() if name not in _NOISE_MEMBERS}}
@@ -472,7 +477,23 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
     - ``action``: ``'evaluate'`` (default) or ``'perturb'``, displacements within the bank of radius ``radius_mm``
       (3, 6 or 10; default 6) with ``seed`` (0 to 9999; default 42).
     - ``noise_model``: ``None`` or ``'iid'`` (independent noise), ``'spatial_10'``, ``'spatial_20'``,
-      ``'spatial_40'``, ``'brain_background'``, or a model mapping in canonical form.
+      ``'spatial_40'``, ``'brain_background'``, or a model mapping in canonical form; or a noise-model plugin,
+      ``{'kind': 'plugin', 'id': <name>, 'options': {...}}`` (plan 0006, slice 7; ``options`` may be omitted for the
+      defaults), for ``action='evaluate'`` on Ernie alone. The plugin must be installed in this interpreter and
+      enabled for it (``eeglayoutlab plugins enable``); it is loaded in this process, read and hashed before its first
+      import, each module of its own checked against its digest as it is imported, and kept for the process: every
+      result names the identity loaded. At the start of each later call its files are hashed again and its
+      declaration read again, and its files again after the call's last use of the plugin; a module of its own
+      imported or reloaded outside its calls (``importlib.reload``, an import of it in between) is not the code
+      hashed. Any of these that differs fails the call with ``PluginRunError`` ``changed``, and so does every later
+      call while it lasts: an edit that persists is never computed in this process (a new process loads the code as
+      it is then). What stays outside: what the caller writes into the plugin's modules or objects in this process,
+      and a resource or extension module edited and restored between two hashings. A plugin's code runs in one
+      thread at a time, and the state of ``random``, numpy's global stream, ``np.seterr`` and the warnings filters is
+      restored after it: another thread of the caller's that draws from those streams while a plugin runs may be
+      rewound. Its options are made canonical by its declaration (every declared option, defaults filled in). The
+      result is then ``design-evaluation/3`` with ``provenance.extensions`` (contracts/api-formats.md, "Plugin
+      records").
     - ``data_prior``: ``None``, an ``eeg-data-prior/1`` document or its path, or a prior
       ``{region_gain, rho, length_mm}``; it replaces the noise model and applies to Ernie only.
     - ``conductivity_scenario`` (e.g. ``'skull_x2'``) or ``head_id`` (an installed head): an evaluation under another
@@ -487,7 +508,10 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
     ``base``); coordinates that are not bank candidates (nor the standard64 reference) when the scalp-node table is
     not installed (``NeedsFEM``: ``eeglayoutlab evaluate`` computes them with FEM); a scenario or head whose package
     is not installed (``MissingDataPackage``). A layout another head cannot carry raises the use case's
-    ``MappedLayoutRefusal`` (a ``ValueError`` with ``geometry``)."""
+    ``MappedLayoutRefusal`` (a ``ValueError`` with ``geometry``). A noise-model plugin that is not installed, not
+    enabled, duplicated, refused, outside its declared bounds or given invalid options is refused before anything is
+    computed (``jobs.extensions.SelectionError``, a ``ValueError`` with ``reason``); one that fails while it computes
+    raises ``adapters.extensions.running.PluginRunError`` (a ``ValueError`` with ``reason``)."""
     root = _root(root)
     report = _reporter(progress)
     computing = _prepare('design_evaluation', _THREADS['evaluate'])
@@ -497,13 +521,52 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
                               radius_mm=radius_mm, seed=seed, noise_model=noise_model, data_prior=data_prior,
                               conductivity_scenario=conductivity_scenario, head_id=head_id, robustness=robustness,
                               min_spacing_mm=min_spacing_mm)
+    plugins = None
+    if design_evaluation.is_plugin(request.get('noise_model')):
+        design_evaluation.validate_request(request)  # the shape and the bounds of a plugin request first
+        request, plugins = _plugin_noise(request)
     design_evaluation.validate_request(request)
     files = _data_files(root)
     _refuse_missing_base(files)
     with computing():
         _refuse_missing_fields(files, request)
-        result = design_evaluation.evaluate(request, files, progress=report, worker=design_evaluation.WORKER)
+        result = design_evaluation.evaluate(request, files, progress=report, worker=design_evaluation.WORKER,
+                                            plugins=plugins)
     return _result(result)
+
+
+_PLUGIN_ROLE = 'api'
+
+
+def _plugin_noise(request: dict) -> tuple[dict, Any]:
+    """The request with its noise plugin's canonical options, and the plugins that compute it
+    (``adapters.extensions.running.Plugins``). The plugin is selected as the service selects one, by the same code:
+    the entries this interpreter lists (``running.installed_listing``, the probe's listing) with their status from
+    the enablement of this environment (``jobs.extensions.in_process_entry``), loaded in this process
+    (``running.in_process``: once, with the worker's checks, and checked again at each call), a refusal read as the
+    service reads a catalog's (``jobs.extensions.refuse_unready``), and the declaration, bounds and options checked
+    (``jobs.extensions.checked_selection``)."""
+    from .adapters.extensions import running
+    from .jobs import extensions
+    from .schemas import jsjson
+
+    model = request['noise_model']
+    group, name = 'noise_models', model['id']
+    key = f'{group}:{name}'
+    item = extensions.in_process_entry(running.installed_listing(), group, name, _PLUGIN_ROLE)
+    try:
+        held = running.in_process(group, name, item['distribution'], item['version'], item['location'],
+                                  item['source'])
+    except running.LoadRefusal as refusal:
+        extensions.refuse_unready({'status': refusal.status, 'reason': refusal.reason}, key, _PLUGIN_ROLE)
+        raise extensions.SelectionError('refused', key, _PLUGIN_ROLE, refusal.reason) from None
+    declaration, canonical = extensions.checked_selection(
+        group, name, held.document, model['options'], action=request['action'], head_id=request.get('head_id'),
+        electrodes=len(request['design']['xyz_mm']), role=_PLUGIN_ROLE)
+    request = {**request, 'noise_model': {'kind': 'plugin', 'id': name, 'options': jsjson.parse(canonical.text)}}
+    spec = {'key': key, 'group': group, 'name': name, 'entry': held.entry, 'code_sha256': held.code_sha256,
+            'identity_sha256': held.identity_sha256, 'declaration': jsjson.parse(declaration.text)}
+    return request, running.Plugins([spec], held={key: held})
 
 
 def search_layout(*, region_count: int, radius_mm: int, mode: str, mask_codes: Optional[Sequence[str]] = None,

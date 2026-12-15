@@ -104,13 +104,13 @@ def test_files_are_hashed_through_links_inside_the_roots_by_no_path_of_the_machi
         sites.append(site)
     before = _resolve([sites[0]], 'p-link')
     assert before['refusals'] == [] and before['distributions']['dep-link'].startswith('1.0 files:')
-    assert _resolve([sites[1]], 'p-link')['identity_sha256'] == before['identity_sha256']
+    assert _resolve([sites[1]], 'p-link')['resolved'] == before['resolved']
     assert str((first / 'src/dep_link/data/table.txt').resolve()) in before['files']
     # A link to another file inside the roots: another value.
     os.remove(first / 'src/dep_link/alias')
     os.symlink('__init__.py', first / 'src/dep_link/alias')
     after = _resolve([sites[0]], 'p-link')
-    assert after['refusals'] == [] and after['identity_sha256'] != before['identity_sha256']
+    assert after['refusals'] == [] and after['resolved'] != before['resolved']
     # Out of the roots, nowhere, unreadable: refused.
     (tmp_path / 'outside.txt').write_text('outside\n', encoding='utf-8')
     for target, code in ((str(tmp_path / 'outside.txt'), 'metadata'), ('missing.txt', 'vanished')):
@@ -118,7 +118,7 @@ def test_files_are_hashed_through_links_inside_the_roots_by_no_path_of_the_machi
         os.symlink(target, first / 'src/dep_link/alias')
         refused = _resolve([sites[0]], 'p-link')
         assert [found['code'] for found in refused['refusals']] == [code], target
-        assert 'dep_link/alias' in refused['refusals'][0]['message'] and refused['entry'] is None
+        assert 'dep_link/alias' in refused['refusals'][0]['message'] and refused['resolved'] is None
     os.remove(first / 'src/dep_link/alias')
     os.chmod(first / 'src/dep_link/data', 0)
     try:
@@ -175,10 +175,10 @@ def test_the_packages_above_a_name_a_fromlist_takes_run(tmp_path):
     _plugin(site, 'p-from', {'p_from/__init__.py': "m = __import__('p_from', fromlist=['sub.missing'])\n" + PLUGIN,
                              'p_from/sub/__init__.py': 'S = 1\n'})
     before = _resolve([site], 'p-from')
-    assert before['refusals'] == [] and sorted(before['entry']['code']) == ['p_from', 'p_from.sub']
+    assert before['refusals'] == [] and sorted(before['resolved']['code']) == ['p_from', 'p_from.sub']
     _append(site / 'p_from/sub/__init__.py')
     after = _resolve([site], 'p-from')
-    assert after['entry']['code']['p_from.sub'] != before['entry']['code']['p_from.sub']
+    assert after['resolved']['code']['p_from.sub'] != before['resolved']['code']['p_from.sub']
 
 
 ALIASES = '''\
@@ -221,7 +221,7 @@ def test_a_use_of_an_import_function_or_of_the_import_path_other_than_a_call_or_
     # The anchor computed at run time is a finding (the plugin declares no resources).
     assert [(found['code'], found['line']) for found in refused['findings']] == [('resource_anchor', 10)]
     reads = _resolve([site], 'p-reads')
-    assert reads['refusals'] == [] and reads['findings'] == [] and reads['entry'] is not None
+    assert reads['refusals'] == [] and reads['findings'] == [] and reads['resolved'] is not None
 
 
 def test_a_plugin_declares_its_resources_as_string_literals(tmp_path):
@@ -245,7 +245,7 @@ def test_a_plugin_declares_its_resources_as_string_literals(tmp_path):
     formed = _resolve([site], 'p-res')
     assert formed['refusals'] == [] and list(formed['resources']) == ['p-res/p_res/data/a.txt']
     _append(site / 'p_res/data/a.txt')
-    assert _resolve([site], 'p-res')['identity_sha256'] != formed['identity_sha256']
+    assert _resolve([site], 'p-res')['resolved'] != formed['resolved']
 
 
 def test_the_witnesses_name_every_distribution_reached_and_the_links_on_the_way(tmp_path):
@@ -266,7 +266,7 @@ def test_the_witnesses_name_every_distribution_reached_and_the_links_on_the_way(
     assert str(site / 'p_wit/data/r.txt') in before['files'] and str(site / 'p_wit/data') in before['directories']
     os.remove(site / 'p_wit/data/r.txt')
     os.symlink('../other.txt', site / 'p_wit/data/r.txt')
-    assert _resolve([site], 'p-wit')['identity_sha256'] != before['identity_sha256']
+    assert _resolve([site], 'p-wit')['resolved'] != before['resolved']
 
 
 def test_a_namespace_directory_inside_a_regular_package_is_read(tmp_path):
@@ -275,10 +275,10 @@ def test_a_namespace_directory_inside_a_regular_package_is_read(tmp_path):
     _plugin(site, 'p-nsd', {'p_nsd/__init__.py': 'from p_nsd.inner import model\n' + PLUGIN,
                             'p_nsd/inner/model.py': 'M = 1\n'})
     before = _resolve([site], 'p-nsd')
-    assert before['refusals'] == [] and sorted(before['entry']['code']) == ['p_nsd', 'p_nsd.inner.model']
+    assert before['refusals'] == [] and sorted(before['resolved']['code']) == ['p_nsd', 'p_nsd.inner.model']
     assert {found['module']: found['kind'] for found in before['imports']}['p_nsd.inner'] == 'namespace'
     _append(site / 'p_nsd/inner/model.py')
-    assert _resolve([site], 'p-nsd')['identity_sha256'] != before['identity_sha256']
+    assert _resolve([site], 'p-nsd')['resolved'] != before['resolved']
 
 
 def test_an_optional_relative_from_import_not_found_is_missing(tmp_path):

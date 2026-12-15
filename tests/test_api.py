@@ -28,6 +28,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 import pytest
 
@@ -141,12 +142,14 @@ def environment(tmp: Path, data: Path) -> dict[str, str]:
     return env
 
 
-def fresh(code: str, tmp: Path, args: object = None, *, data: Path | None = None, timeout: int = 900) -> dict:
-    """``code`` after the harness in a new interpreter (this one), in an empty working directory, with a data
-    directory of its own (``data`` names another); the last line of its output, read."""
+def fresh(code: str, tmp: Path, args: object = None, *, data: Path | None = None, timeout: int = 900,
+          python: str | None = None) -> dict:
+    """``code`` after the harness in a new interpreter (this one, or ``python``: a scratch environment's), in an
+    empty working directory, with a data directory of its own (``data`` names another); the last line of its output,
+    read."""
     for name in ('data', 'cwd', 'pycache'):
         (tmp / name).mkdir(exist_ok=True)
-    done = subprocess.run([sys.executable, '-c', HARNESS + code, json.dumps(args)], cwd=tmp / 'cwd',
+    done = subprocess.run([python or sys.executable, '-c', HARNESS + code, json.dumps(args)], cwd=tmp / 'cwd',
                           env=environment(tmp, data or tmp / 'data'), capture_output=True, text=True,
                           timeout=timeout)
     assert done.returncode == 0, done.stderr[-4000:]
@@ -271,6 +274,11 @@ DESIGN_CASES = [
     # A model mapping in another order is the preset's request, byte for byte.
     ({'noise': 'spatial_20'}, {'noise_model': {'length_mm': 20, 'rho': 0.5, 'kind': 'spatial'}}),
     ({'noise': 'brain_background'}, {'noise_model': {'fraction': 0.5, 'kind': 'brain_background'}}),
+    # A noise-model plugin (plan 0006, slice 7): options as given (the selection makes them canonical, for both), and
+    # none given is ``{}``.
+    ({'noise-plugin': 'example.exponential', 'noise-options': '{"rho": 0.25, "length_mm": 30}'},
+     {'noise_model': {'kind': 'plugin', 'id': 'example.exponential', 'options': {'rho': 0.25, 'length_mm': 30}}}),
+    ({'noise-plugin': 'example.exponential'}, {'noise_model': {'id': 'example.exponential', 'kind': 'plugin'}}),
 ]
 
 
@@ -586,6 +594,90 @@ def test_roots_without_the_bank_or_with_their_own_code_are_refused(tmp_path, con
         assert 'SystemExit' not in record['error']['mro']
         left_alone(record, tmp_path, control_pools)
     assert out['progress'] == [] and data_files(tmp_path) == []
+
+
+# --- A noise-model plugin (plan 0006, slice 7) -------------------------------------------------------------------
+
+PLUGIN = {'kind': 'plugin', 'id': 's7.exponential', 'options': {'length_mm': 30}}
+
+
+@REAL_BANK
+def test_a_plugin_that_cannot_be_used_is_refused_before_anything_is_computed(tmp_path, control_pools):
+    """In this interpreter no plugin is installed: a request that selects one is refused (``missing``), as is one
+    outside the plugins' bounds (another head) and a noise model of kind ``plugin`` that is not one, each a
+    ``ValueError`` before anything is computed."""
+    points = {'xyz_mm': SIXTEEN, 'region_indices': [0] * 8 + [1] * 8}
+    calls = [('evaluate_design', {**points, 'noise_model': PLUGIN}),
+             ('evaluate_design', {**points, 'noise_model': PLUGIN, 'head_id': 'ixi002'}),
+             ('evaluate_design', {**points, 'noise_model': {**PLUGIN, 'options': [1]}}),
+             ('evaluate_design', {**points, 'noise_model': PLUGIN, 'robustness': True})]
+    out = fresh(REFUSE, tmp_path, {'calls': calls})
+    missing, head, shape, robust = out['records']
+    assert missing['error']['type'] == 'SelectionError' and 'ValueError' in missing['error']['mro']
+    assert '原因 missing' in missing['error']['message'] and '解释器 api' in missing['error']['message']
+    for record in (head, robust):
+        assert record['error']['type'] == 'ValueError'
+        assert record['error']['message'] == ('a noise-model plugin applies to the evaluate action on Ernie alone, '
+                                              'without a conductivity scenario, another head, robustness or a data '
+                                              'prior')
+    assert shape['error']['type'] == 'ValueError' and 'of kind "plugin" must be' in shape['error']['message']
+    for record in out['records']:
+        left_alone(record, tmp_path, control_pools)
+    assert out['progress'] == [] and data_files(tmp_path) == []
+
+
+EVALUATE_PLUGIN = r'''
+import tempfile
+import eeglayoutlab.api as api
+progress = []
+
+def loads():
+    return sorted(name for name in os.listdir(tempfile.gettempdir()) if name.startswith('eeglayoutlab-load-'))
+
+
+before = loads()
+records = [call(lambda: api.evaluate_design(ARGS['design'], progress=lambda f, m: progress.append([f, m]),
+                                            noise_model=ARGS['noise_model'])) for _ in range(2)]
+finish(records=records, progress=progress, temporary=[before, loads()])
+'''
+
+
+@REAL_BANK
+def test_a_plugin_computed_by_the_python_interface_leaves_its_process_alone(bank_design, tmp_path, control_pools,
+                                                                             monkeypatch):
+    """In a scratch environment that has the plugin installed and enabled (in the data directory the call is given):
+    two calls, the plugin loaded once; each leaves the process as it found it, and the fresh directory of the plugin's
+    bytecode is gone after it."""
+    from plugins import noise_support as ns
+    from plugins.probe_support import Scratch
+
+    (tmp_path / 'scratch').mkdir()
+    monkeypatch.setenv('EEGLAYOUTLAB_DATA_DIR', str(tmp_path / 'data'))
+    _, python = ns.install(Scratch(tmp_path / 'scratch'), tmp_path / 'scratch')
+    enabled = (tmp_path / 'data/extensions/enabled.json').read_bytes()
+    out = fresh(EVALUATE_PLUGIN, tmp_path, {'design': str(bank_design), 'noise_model': PLUGIN}, python=python)
+    first, second = out['records']
+    for record in (first, second):
+        assert record['error'] is None, record['error']
+        # The fresh bytecode directory of the load, in the temporary directory, and its removal (``shutil.rmtree``
+        # removes by names relative to a directory's descriptor): all of it gone after (``temporary``).
+        temporary = str(Path(tempfile.gettempdir()).resolve())
+        writes = [[event, path] for event, path in record['writes']
+                  if not (Path(os.path.realpath(path)).is_relative_to(temporary)
+                          or (event in ('os.remove', 'os.rmdir') and not os.path.isabs(path)))]
+        left_alone({**record, 'writes': writes}, tmp_path, control_pools)
+    assert out['temporary'][0] == out['temporary'][1]  # nothing of the plugin's load is left in the temporary dir
+    result = first['value']
+    assert result['schema'] == 'design-evaluation/3'
+    assert result['request']['noise_model'] == {**PLUGIN, 'options': {'length_mm': 30, 'rho': 0.5}}
+    assert result['provenance']['noise_model'] == {'kind': 'plugin', 'id': 's7.exponential',
+                                                   'calibration': 'marginal', 'applies_to': ['localization']}
+    # The plugin is constructed once a call: two covariances (the reference's, the candidate's), counted on.
+    assert [record['value']['provenance']['extensions']['noise_models:s7.exponential']['describe']['calls']
+            for record in (first, second)] == [2, 4]
+    same_numbers(first['value']['nominal'], second['value']['nominal'])
+    assert all(name.startswith('cache/') for name in data_files(tmp_path) if name != 'extensions/enabled.json')
+    assert (tmp_path / 'data/extensions/enabled.json').read_bytes() == enabled
 
 
 CONCURRENT = r'''

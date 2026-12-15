@@ -327,6 +327,8 @@ DATA_RULES = DataRules()
 
 # Read when an identity is formed: the comparisons with the Node host put its version back (``frozen_node_rules``).
 DESIGN_CACHE_SCHEMA = 'design-evaluation-cache/2'
+# The identity of an evaluation whose request selects a plugin (plan 0006, slices 6 and 7).
+PLUGIN_CACHE_SCHEMA = 'design-evaluation-cache/3'
 _BANK_POINTER = 'results/v2/current_multiregion_bank.json'
 _ADMISSION_POINTER = 'results/v2/current_surface_admissibility.json'
 _TABLE_POINTER = 'results/v2/current_scalp_node_table.json'
@@ -640,7 +642,7 @@ def interpreter_rows(root: str, python: str, prefix: Optional[str] = None,
 
 def design_context(root: str, python: str, inputs: Any, request: Any, *,
                    prefix: Optional[str] = None, package_file: Optional[str] = None,
-                   personal: Any = None) -> DesignContext:
+                   personal: Any = None, extensions: Optional[dict] = None) -> DesignContext:
     """``scientificContext({root, python, inputs}, request)``: the shared frozen-model identity.
 
     ``root`` is the configured root string (``RuntimeConfig.repository_root``), ``python`` the native
@@ -649,6 +651,9 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
     file order in a checkout, so the serialized identity and key are Node's, and in the installed form (U17) adds
     ``_environment_rows`` when ``python`` is the environment's own interpreter. ``personal`` is the
     workspace's ``PersonalHeadDirectory`` (plan 0005 slice 14; ``inputs`` then resolves its ``workspace:`` rows).
+    ``extensions``: the entries of the plugins the request selects (``jobs.extensions.Selected.extensions``; plan 0006,
+    slice 7), which make the identity ``design-evaluation-cache/3`` with ``extensions`` last
+    (contracts/api-formats.md, "Plugin records"); ``None`` for none.
     """
     from ..data import catalog  # the names of the packages (the standard library only)
 
@@ -758,4 +763,7 @@ def design_context(root: str, python: str, inputs: Any, request: Any, *,
     identity['threads'] = 1
     if js_truthy(runtime):
         identity['runtime'] = runtime
+    if extensions:
+        identity['schema'] = PLUGIN_CACHE_SCHEMA
+        identity['extensions'] = extensions
     return DesignContext(identity=identity, admission=admission, key=request_key(request, identity))

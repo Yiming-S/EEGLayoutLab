@@ -88,10 +88,10 @@ def test_every_import_is_classified(resolved):
     assert alpha['missing'] == ['not_installed_anywhere']
     assert set(alpha['modules']) == {'alpha_noise', 'alpha_noise.model', 'alpha_noise.helpers'}
     assert list(alpha['resources']) == ['alpha-noise/alpha_noise/data/table.json']
-    assert alpha['entry']['entry_point'] == 'alpha_noise.model:Alpha'
+    assert alpha['resolved']['entry_point'] == 'alpha_noise.model:Alpha'
     # The code: each module and the resource by the digest of its bytes, modules first.
     files = PROJECTS['alpha-noise']
-    assert alpha['entry']['code'] == {
+    assert alpha['resolved']['code'] == {
         'alpha_noise': hashlib.sha256(files['src/alpha_noise/__init__.py'].encode()).hexdigest(),
         'alpha_noise.helpers': hashlib.sha256(files['src/alpha_noise/helpers.py'].encode()).hexdigest(),
         'alpha_noise.model': hashlib.sha256(files['src/alpha_noise/model.py'].encode()).hexdigest(),
@@ -101,7 +101,7 @@ def test_every_import_is_classified(resolved):
     assert alpha['files'] == sorted([*alpha['modules'].values(), *alpha['resources'].values()])
     site = os.path.realpath(alpha['modules']['alpha_noise']).rsplit(os.sep, 2)[0]
     assert site in alpha['directories'] and os.path.join(site, 'alpha_noise') in alpha['directories']
-    assert alpha['text'].startswith('{"distribution":"alpha-noise","version":"0.1.0","entry_point":')
+    assert list(alpha['resolved']) == ['distribution', 'version', 'entry_point', 'code', 'distributions']
 
 
 def test_markers_true_and_false_and_extras_named_and_not(resolved, installs):
@@ -132,11 +132,11 @@ def test_a_namespace_package_of_its_own_and_a_shared_one(resolved):
     gamma = resolved['gamma-metric metrics scratch.gamma']
     assert gamma['refusals'] == []
     assert _kinds(gamma)['gammans'] == ('namespace', 'gamma-metric', None)
-    assert list(gamma['entry']['code']) == ['gammans.metric']  # a namespace package has no file and no entry
+    assert list(gamma['resolved']['code']) == ['gammans.metric']  # a namespace package has no file and no entry
     shared = resolved['ns-plugin metrics scratch.plug']
     assert [found['code'] for found in shared['refusals']] == ['shared_namespace']
     assert 'sharedns' in shared['refusals'][0]['message'] and 'ns-other' in shared['refusals'][0]['message']
-    assert shared['entry'] is None and shared['text'] is None and shared['identity_sha256'] is None
+    assert shared['resolved'] is None and shared['code_sha256'] is None
 
 
 def test_two_owners_no_owner_and_an_egg_without_a_file_list(resolved):
@@ -163,7 +163,7 @@ def test_an_import_of_eeglayoutlab_other_than_the_interface_is_refused(resolved)
 
 def test_exec_and_a_loader_are_reported_and_import_module_is_followed(resolved):
     dyn = resolved['dyn-plugin metrics scratch.dyn']
-    assert dyn['refusals'] == [] and dyn['entry'] is not None
+    assert dyn['refusals'] == [] and dyn['resolved'] is not None
     assert [(found['code'], found['line']) for found in dyn['findings']] == [('dynamic_code', 5), ('loader_call', 9)]
     # The literal names are followed, under the name an import gives the function and under its own.
     kinds = _kinds(dyn)
@@ -183,7 +183,7 @@ def test_an_unknown_distribution_or_entry_point_is_refused(resolved):
         'not_installed']
     wrong = resolved['alpha-noise metrics scratch.alpha']  # alpha is a noise model
     assert [found['code'] for found in wrong['refusals']] == ['entry_point']
-    assert wrong['version'] == '0.1.0' and wrong['entry'] is None
+    assert wrong['version'] == '0.1.0' and wrong['resolved'] is None
 
 
 def test_the_report_says_what_it_read(installs):
@@ -200,12 +200,12 @@ print(resolver.main(['alpha-noise', 'noise_models', 'scratch.alpha', '--json']))
     assert alpha.startswith('noise_models:scratch.alpha of alpha-noise 0.1.0: alpha_noise.model:Alpha')
     assert '  runtime      numpy [numpy]' in alpha and '  missing      not_installed_anywhere' in alpha
     assert 'optional imports not found: not_installed_anywhere' in alpha
-    assert '  dep-b 1.0 pyh_0' in alpha and alpha.rstrip().endswith('entry formed\n0')
+    assert '  dep-b 1.0 pyh_0' in alpha and alpha.rstrip().endswith('resolved\n0')
     assert 'host_plugin.py:2: eeglayoutlab.core is of eeglayoutlab' in host
     assert host.rstrip().endswith('refused\n1')
     # The JSON document, written without Python's json: what json reads back.
     text, code = document.rstrip().rsplit('\n', 1)
-    assert code == '0' and json.loads(text)['entry']['distribution'] == 'alpha-noise'
+    assert code == '0' and json.loads(text)['resolved']['distribution'] == 'alpha-noise'
 
 
 def test_the_entry_follows_every_change_of_what_the_plugin_runs(installs, tmp_path):
@@ -230,7 +230,7 @@ def test_the_entry_follows_every_change_of_what_the_plugin_runs(installs, tmp_pa
 
     before = document()
     assert before['refusals'] == [] and before['findings'] == []
-    entry = before['entry']
+    entry = before['resolved']
     assert sorted(entry['code']) == ['delta-noise/delta_noise/data/values.json', 'delta_noise', 'delta_noise.helpers',
                                      'delta_noise.model', 'delta_noise.tables', 'deltaparent']
     values = entry['distributions']
@@ -279,14 +279,14 @@ def test_the_entry_follows_every_change_of_what_the_plugin_runs(installs, tmp_pa
         change()
         after = document()
         assert after['refusals'] == [], label
-        assert after['identity_sha256'] != before['identity_sha256'], label
-        assert at(after['entry'], where) != at(before['entry'], where), label
+        assert after['resolved'] != before['resolved'], label
+        assert at(after['resolved'], where) != at(before['resolved'], where), label
         before = after
-    assert before['entry']['entry_point'] == 'delta_noise.model:DeltaTwo'
+    assert before['resolved']['entry_point'] == 'delta_noise.model:DeltaTwo'
     # A module that appears on the path where an optional import looked: it is no distribution's, and refused.
     (site / 'delta_fast.py').write_text('FAST = 1\n', encoding='utf-8')
     after = document()
-    assert _refusals(after) == [('unowned', 'model.py', 13)] and after['entry'] is None
+    assert _refusals(after) == [('unowned', 'model.py', 13)] and after['resolved'] is None
 
 
 # --- The rules, on directories written here ---------------------------------------------------------------------------
@@ -432,8 +432,10 @@ def test_a_refused_resolution_gives_no_entry():
     refused = resolver.resolve('no-such-distribution', 'metrics', 'scratch.none', environment=resolver.Environment([]))
     assert [found.code for found in refused.refusals] == ['not_installed']
     with pytest.raises(resolver.ResolutionError, match='no distribution no-such-distribution'):
-        refused.entry()
-    assert refused.document()['entry'] is None and refused.report().endswith('refused')
+        refused.resolved()
+    with pytest.raises(resolver.ResolutionError):
+        refused.entry('f' * 64)
+    assert refused.document()['resolved'] is None and refused.report().endswith('refused')
 
 
 SYNTH = '''\
@@ -659,7 +661,7 @@ def test_broken_metadata_never_crashes_and_is_refused_by_name_only_where_needed(
     def resolved(name: str) -> resolver.Resolution:
         return resolver.resolve(f'{name}-plugin', 'metrics', f'scratch.{name}', environment=environment)
 
-    assert resolved('fine').refusals == () and resolved('fine').entry()['code']
+    assert resolved('fine').refusals == () and resolved('fine').resolved()['code']
     needy = resolved('needy')
     assert {found.code for found in needy.refusals} == {'metadata'}
     assert sorted(found.message.split(' ')[0] for found in needy.refusals) == sorted(broken)

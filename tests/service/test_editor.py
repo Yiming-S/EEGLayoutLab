@@ -242,7 +242,12 @@ def test_the_context_extends_the_design_identity_with_the_parent_and_the_editors
     assert list(design.identity['code']) == [*design_files, *resources]
     assert set(files) - set(design_files) == {'eeglayoutlab.workers.electrode_editor',
                                               'eeglayoutlab.workflows.electrode_editor'}
-    assert set(design_files) - set(files) == {'eeglayoutlab.workers.design_evaluation'}
+    assert set(design_files) - set(files) == {'eeglayoutlab.workers.design_evaluation',
+        # Plan 0006, slice 7: the runner of plugins and their interface, which only the evaluation's worker runs.
+        'eeglayoutlab.adapters.extensions', 'eeglayoutlab.adapters.extensions.identity',
+        'eeglayoutlab.adapters.extensions.installed', 'eeglayoutlab.adapters.extensions.loader',
+        'eeglayoutlab.adapters.extensions.resolver', 'eeglayoutlab.adapters.extensions.running',
+        'eeglayoutlab.adapters.import_reading', 'eeglayoutlab.plugins'}
     # The data packages are the design identity's; neither has rows (``digests`` left in phase 4, slice 14).
     assert context['identity']['data'] == design.identity['data'] and 'base' in design.identity['data']
     assert context['admission'] == design.admission

@@ -37,7 +37,8 @@ service reports ``probe_failed``.
   every interpreter of the environment, before any plugin is considered: it is outside the plugin system, which keeps
   disabled code from being loaded through entry points only.
 - ``resolve DISTRIBUTION GROUP NAME``: the resolver's reading of the entry (``adapters.extensions.resolver``), which
-  imports nothing of the plugin: its report, its refusals and findings, the entry when it is formed, the witnesses
+  imports nothing of the plugin: its report, its refusals and findings, what the files give of the entry
+  (``resolved``) and its ``code_sha256`` when nothing is refused, the witnesses
   of its freshness (``files``, ``directories``, ``metadata``, ``missing``) and their ``stamp``.
 - ``load DISTRIBUTION GROUP NAME --version V --location L [--source URL]``: loads one entry the person enabled, and
   forms its identity. The distribution must still be the one enabled (version, location, source), else ``disabled``
@@ -53,9 +54,11 @@ service reports ``probe_failed``.
   what the resolver read (``origin``): every module of ``eeglayoutlab`` must come from the code tree this probe runs
   from, and ``resolver.audited`` must find no module outside the identity (a module of a distribution of the runtime,
   such as numpy, which ``eeglayoutlab.plugins`` imports, is the identity's ``runtime`` and is not counted). The
-  resolver then reads the entry again, and a different entry is ``changed_during_probe``. A loaded entry is
-  ``ready``, with its ``entry``, ``code_sha256``, ``identity_sha256``, ``declaration``, the resolver's ``findings``,
-  the witnesses, and ``modules``, each module the import loaded and its file.
+  resolver then reads the entry again, and a different entry is ``changed_during_probe``. The entry is what the
+  resolver read and the digest of the declaration document (``identity.declaration_sha256``; a document that cannot
+  be written is ``declaration``). A loaded entry is ``ready``, with its ``entry``, ``code_sha256``,
+  ``identity_sha256``, ``declaration``, the resolver's ``findings``, the witnesses, and ``modules``, each module the
+  import loaded and its file.
 
   Every answer with a witness carries ``stamps``: the stamp of the witness (``adapters.extensions.stamps``) taken
   before the import and again at the end. The service keeps the answer under the first only when the two agree and
@@ -401,13 +404,13 @@ def resolving(distribution: str, group: str, name: str) -> dict[str, Any]:
     return {'schema': SCHEMA, 'mode': 'resolve', 'group': group, 'name': name,
             'distribution': resolution.distribution, 'version': resolution.version, 'report': resolution.report(),
             'refusals': _found(resolution.refusals), 'findings': _found(resolution.findings),
-            'entry': formed and formed['entry'], 'code_sha256': formed and formed['code_sha256'],
-            'identity_sha256': formed and formed['identity_sha256'], **witness, 'stamp': stamp}
+            'resolved': formed and formed['resolved'], 'code_sha256': formed and formed['code_sha256'],
+            **witness, 'stamp': stamp}
 
 
 def loading(distribution: str, group: str, name: str, version: str, location: str,
             source: Optional[str]) -> dict[str, Any]:
-    from eeglayoutlab.adapters.extensions import resolver
+    from eeglayoutlab.adapters.extensions import identity, resolver
 
     start = environment()
     head = {'schema': SCHEMA, 'mode': 'load', 'group': group, 'name': name, 'distribution': distribution,
@@ -472,13 +475,16 @@ def loading(distribution: str, group: str, name: str, version: str, location: st
         messages += [finding.message for finding in seen]
         return answer(status='refused', reason='origin', message='; '.join(messages)[:MESSAGE_LIMIT], modules=loaded)
     again = resolver.resolve(distribution, group, name, environment=resolver.Environment(reading.path))
-    if again.refusals or again.entry() != resolution.entry():
+    if again.refusals or again.resolved() != resolution.resolved():
         return ended(status='refused', reason='changed_during_probe', **_witness(again))
     if refusal is not None:
         return answer(status='refused', reason='declaration', detail=refusal[0], at=refusal[1])
-    formed = resolution.document()
-    return answer(status='ready', entry=formed['entry'], code_sha256=formed['code_sha256'],
-                  identity_sha256=formed['identity_sha256'], declaration=document,
+    try:  # the entry's digest of the declaration document, as the host reads and writes it
+        formed = identity.entry(resolution.resolved(), identity.declaration_sha256(document))
+    except (ValueError, TypeError, RecursionError):
+        return answer(status='refused', reason='declaration', detail='declaration', at='')
+    return answer(status='ready', entry=formed, code_sha256=identity.code_sha256(formed),
+                  identity_sha256=identity.identity_sha256(formed), declaration=document,
                   findings=_found(resolution.findings), modules=loaded)
 
 

@@ -1,8 +1,9 @@
 """The one loading boundary of plugins (plan 0006, slice 5; ``eeglayoutlab.adapters.extensions.loader``).
 
 - Nothing in the package loads an entry point but ``loader.load``: no other module names ``EntryPoint``, reads entry
-  points through ``importlib.metadata``, ``importlib_metadata`` or ``pkg_resources``, and the probe is the one
-  module that calls ``loader.load``. A plugin is never imported in the process that lists it.
+  points through ``importlib.metadata``, ``importlib_metadata`` or ``pkg_resources``, and the probe and the runner
+  of plugins (``adapters/extensions/running.py``, slice 7: the evaluation's worker and the Python interface) are
+  the modules that call ``loader.load``. A plugin is never imported in the process that lists it.
 - The loader's reading of a class's declaration is ``options.declaration_document``'s, as JSON values: the checked
   declaration is the same, and so is each refusal, code and place.
 - A plugin is imported under a fresh, empty ``sys.pycache_prefix``: a bytecode cache planted beside its source, which
@@ -56,12 +57,18 @@ def test_no_module_but_the_loader_loads_an_entry_point():
                 named.add(ast.unparse(node.func))
             elif isinstance(node, ast.Call) and ast.unparse(node.func) in ('loader.load', 'load'):
                 named.add(ast.unparse(node.func))
+            elif isinstance(node, ast.Attribute) and ast.unparse(node) == 'loader.load':
+                # The loader handed to a caller that calls it (the runner's guard of the plugin's code, slice 7).
+                named.add('loader.load')
         if named:
             found[relative] = named
     assert found.pop(LOADER) == {'importlib.metadata.EntryPoint'}
     # The probe loads through the loader; it and the resolver read entry points as text (``installed``).
     assert found.pop('workers/extension_probe.py') == {'loader.load', 'found.entry_points'}
     assert found.pop('adapters/extensions/resolver.py') == {'plugin.entry_points'}
+    # The runner of plugins (slice 7) loads through the loader too (inside the guard of the plugin's code, which calls
+    # it), and reads the installed entries as text.
+    assert found.pop('adapters/extensions/running.py') == {'loader.load', 'item.entry_points'}
     # Versions and metadata read by a distribution's name, which load nothing.
     assert found == {'server/delivery.py': {'importlib.metadata.version'},
                      'data/store.py': {'importlib.metadata.version'},

@@ -51,7 +51,7 @@ _ALLOWED_OPTIONS: dict[str, frozenset[str]] = {
     'design': frozenset({'name', 'regions', 'unit', 'out', 'root'}),
     'export': frozenset({'format', 'labels', 'out-dir', 'root'}),
     'evaluate': frozenset({
-        'design', 'radius', 'seed', 'action', 'noise', 'conductivity', 'head',
+        'design', 'radius', 'seed', 'action', 'noise', 'noise-plugin', 'noise-options', 'conductivity', 'head',
         'robustness', 'data-prior', 'min-spacing', 'out-dir', 'root', 'python',
     }),
     'search': frozenset({'data-prior', 'out-dir', 'root', 'python', 'time-limit', *SEARCH_INLINE_OPTIONS}),
@@ -102,12 +102,15 @@ HELP = """EEGLayoutLab command line
   eeglayoutlab evaluate --design DESIGN.json --radius 6 --seed 42
       [--action evaluate|perturb] [--noise iid|spatial_10|spatial_20|spatial_40|brain_background]
       [--conductivity skull_x0.5|skull_x2] [--head HEAD_ID] [--robustness standard/1|standard/2]
-      [--data-prior PRIOR.json] [--min-spacing MM] --out-dir DIR
+      [--data-prior PRIOR.json] [--min-spacing MM] [--noise-plugin NAME [--noise-options JSON]] --out-dir DIR
       Score fixed coordinates (8–64 electrodes), as /api/design-evaluation does. --action perturb
       moves every electrode to a distinct bank node within --radius (3, 6 or 10 mm; Ernie only).
       --robustness adds electrode dropout, unequal electrode noise and cap re-placement (evaluate
       on Ernie only): standard/1 for 64 electrodes, standard/2 for 8–63.
       --data-prior applies a prior from the prior command (replaces --noise; Ernie only).
+      --noise-plugin NAME computes the localization noise with an installed, enabled noise-model plugin (instead
+      of --noise; evaluate on Ernie only); --noise-options takes its options as one JSON object (default {}), made
+      canonical by the plugin's declaration. A plugin that cannot be used is refused before anything runs (exit 2).
       --min-spacing is the layout's minimum electrode spacing from 0.01 to 12 mm in hundredths (default 4), which the
       coordinates, their offsets and the cross-head screen (three quarters of it) keep.
 
@@ -185,6 +188,8 @@ def add_commands(commands: Any) -> None:
     evaluate.add_argument('--seed', metavar='N')
     evaluate.add_argument('--action', metavar='evaluate|perturb')
     evaluate.add_argument('--noise', metavar='PRESET')
+    evaluate.add_argument('--noise-plugin', metavar='NAME')
+    evaluate.add_argument('--noise-options', metavar='JSON')
     evaluate.add_argument('--conductivity', metavar='SCENARIO')
     evaluate.add_argument('--head', metavar='HEAD_ID')
     evaluate.add_argument('--robustness', metavar='standard/1|standard/2')

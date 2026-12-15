@@ -267,8 +267,10 @@ class ComputeHost:
                             **{'native_python': runtime.native_python, 'personal_heads': heads, **self.radius_options})
         # Node's DesignEvaluationService and ElectrodeEditorService: the queue's root and record store, the evaluation
         # lane's slot, and the native interpreter.
+        # Plan 0006, slice 7: ``serve --no-plugins`` refuses a request that selects a plugin before any key.
         design = DesignJobs(runtime.repository_root, runtime.native_python, execution_slot=evaluate, store=radius.store,
-                            **{'personal_heads': heads, **self.design_options})
+                            **{'personal_heads': heads, 'no_plugins': bool(self.config.no_plugins),
+                               **self.design_options})
         # The library reads the same two directories (routes.library).
         workspace_annotations = nodepath.join(self.config.user.workspace, *WORKSPACE_ANNOTATIONS)
         # The library routes' library (create_app), else one of its own; either is built when first needed.

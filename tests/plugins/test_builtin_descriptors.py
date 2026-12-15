@@ -225,7 +225,10 @@ def test_the_capabilities_lie_within_the_built_in_bounds_and_widen_a_plugin_s():
 def test_the_module_imports_no_module_a_worker_runs_and_no_worker_reads_it():
     """The descriptors stand on the standard library; since slice 5 the module also starts the probe of plugins and
     keeps its catalog (the standard library, the service's JSON, the check of declarations, ``jobs.launch``, and the
-    data directory and the probe's code digests, read in functions), and imports none of the modules the probe runs."""
+    data directory and the probe's code digests, read in functions), and imports none of the modules the probe runs.
+    The review of slice 7 adds the interface of plugins itself (``from .. import plugins``, whose digest the module
+    reads once) and the reader of the workers' manifest (``workers.closure``, as ``jobs.identity`` reads it), which no
+    worker runs, for ``interface_skew``."""
     source = (ROOT / 'src/eeglayoutlab/jobs/extensions.py').read_text(encoding='utf-8')
     imported = set()
     for node in ast.walk(ast.parse(source)):
@@ -236,6 +239,7 @@ def test_the_module_imports_no_module_a_worker_runs_and_no_worker_reads_it():
     standard = {name for name in imported if not name.startswith('.')}
     assert standard <= set(sys.stdlib_module_names) | {'__future__'}
     assert imported - standard == {'..adapters.extensions', '..schemas', '.', '..data.store', '.identity',
-                                   '..plugins'}
+                                   '..plugins', '..', '..workers'}
+    assert 'from .. import plugins\n' in source and 'from ..workers import closure as worker_closure\n' in source
     closures = json.loads((ROOT / 'src/eeglayoutlab/workers/closures.json').read_text(encoding='utf-8'))
     assert 'eeglayoutlab.jobs.extensions' not in json.dumps(closures)

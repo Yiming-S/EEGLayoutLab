@@ -67,6 +67,8 @@ _NOTES_UNITS = 2000
 CASES = 'Choose a study protocol and 1–12 explicit cases.'
 TITLE = 'Invalid study title or notes.'
 HEAD_SCENARIO = 'Conductivity scenarios are defined on Ernie only.'
+# Plan 0006, slice 7 (``schemas.options.PLUGIN_NOISE_STUDY``; the standard library alone here).
+PLUGIN_NOISE_STUDY = '插件噪声模型只用于单次坐标评价，稳健性研究不支持'
 HEAD_CASE_FIELDS = 'Each case requires only head_id, seed and radius_mm.'
 CASE_FIELDS = 'Each case requires only an explicit seed and radius_mm.'
 HEAD_PACKAGE = 'Each cross-head case names one head package.'
@@ -190,6 +192,11 @@ def _normalize(raw: Any) -> dict:
         raise StudyError(TITLE)
     protocol = raw['protocol']
     action, heads = study_action(protocol), protocol == 'heads'
+    # Plan 0006, slice 7: a noise-model plugin is computed for one evaluation alone (P1), never in a study, whose
+    # shared union of noise models holds it; refused by name before any case is read.
+    noise = raw.get('noise_model', UNDEFINED)
+    if isinstance(noise, dict) and _same(noise.get('kind', UNDEFINED), 'plugin'):
+        raise StudyError(PLUGIN_NOISE_STUDY)
     if heads and _defined(raw, 'conductivity_scenario'):
         raise StudyError(HEAD_SCENARIO)
     expected = 'head_id,radius_mm,seed' if heads else 'radius_mm,seed'

@@ -223,6 +223,9 @@ class DesignAdapter(StoredResultAdapter):
         submitted = design_submission(raw)
         request = self.normalize(submitted['request'])
         ctx = _context(await call(self.context, request))
+        # A request that selects a plugin is kept in the canonical form its context formed (plan 0006, slice 7).
+        if isinstance(ctx.get('request'), dict):
+            request = ctx['request']
         prepared = {'request': request, 'key': ctx['key'], 'ctx': ctx}
         # Node spreads each member only when it is truthy.
         for name in ('electrode_names', 'source_metadata'):

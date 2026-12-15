@@ -33,6 +33,7 @@ from eeglayoutlab.jobs.design import DesignJobs  # noqa: E402
 from eeglayoutlab.jobs.design_result import DesignResultError, normalize_design_request, validate_design_result  # noqa: E402
 from eeglayoutlab.jobs.editor import NOT_A_PARENT, EditorContextError, EditorJobs  # noqa: E402
 from eeglayoutlab.jobs.editor_records import parents  # noqa: E402
+from eeglayoutlab.jobs.extensions import SelectionError  # noqa: E402
 from eeglayoutlab.jobs.identity import request_key  # noqa: E402
 from eeglayoutlab.jobs.library import Library, noise_model_label  # noqa: E402
 from eeglayoutlab.jobs.reception_records import DesignRecordError, design_reception_record, reception_layouts  # noqa: E402
@@ -114,9 +115,13 @@ def test_the_fixtures_are_what_the_writer_builds_and_no_plugin_is_installed():
         assert request_key(request, cache['identity']) == cache['key']
         validate_design_result(result, request)
         assert design_result.plugin_identity_matches(cache['identity'], result)
-        # A submission of the same request is refused by the schema: nothing computes a plugin yet.
-        with pytest.raises(DesignResultError):
-            normalize_design_request(result['request'])
+        # A submission of the same request: a noise plugin's is read as the record's (plan 0006, slice 7, which
+        # computes it); one with metric plugins is refused by the schema until slice 8.
+        if 'extension_metrics' in result['request']:
+            with pytest.raises(DesignResultError):
+                normalize_design_request(result['request'])
+        else:
+            assert normalize_design_request(result['request']) == request
 
 
 # --- Listed, opened, compared -------------------------------------------------------------------------------------
@@ -297,14 +302,19 @@ def test_a_plugin_request_is_never_a_cache_hit_and_starts_nothing(site, no_proce
         spawned.append(args)
         raise AssertionError('no worker starts')
 
-    jobs = DesignJobs(str(root), runtime_config(str(root)).python, spawn=spawn)
+    # Since slice 7 a noise plugin's request forms its key by selecting the plugin, which this service (started
+    # with --no-plugins, as a service may be) refuses before any key is formed or any process starts; a request with
+    # metric plugins is refused by the schema until slice 8, even under the stored record's own context.
+    jobs = DesignJobs(str(root), runtime_config(str(root)).python, spawn=spawn, no_plugins=True)
     for name in fixtures.NAMES:
         cache = stored(name)
         context = {'identity': cache['identity'], 'admission': None, 'key': cache['key']}
-        for call in (lambda: jobs.lookup(cache['result']['request'], context),
+        metrics = 'extension_metrics' in cache['result']['request']
+        for call in (lambda: jobs.lookup(cache['result']['request'], context if metrics else None),
                      lambda: jobs.submit(cache['result']['request'])):
-            with pytest.raises(DesignResultError):
+            with pytest.raises(DesignResultError if metrics else SelectionError) as refused:
                 run(call())
+            assert metrics or refused.value.reason == 'plugins_off'
     assert spawned == [] and jobs.active is None and not jobs.jobs
 
 
@@ -433,7 +443,7 @@ def _random_entry(rng: random.Random):
     depends = {name: _string(rng) for name in (_distribution(rng) for _ in range(rng.choice((0, 1, 2, 5, 12))))
                if name != distribution}
     entry = {'distribution': distribution, 'version': _string(rng), 'entry_point': f'{_identifier(rng)}.{_identifier(rng)}:{_identifier(rng)}',
-             'code': code, 'distributions': depends}
+             'code': code, 'distributions': depends, 'declaration_sha256': digest()}
     if rng.random() < 0.6:  # the canonical order, by the identity module's rules, or the one it was made in
         from eeglayoutlab.adapters.extensions import identity
         modules = sorted((n for n in code if '/' not in n), key=identity._utf16)
@@ -491,6 +501,7 @@ _CHANGES = (
     _rename('code', lambda rng, entry: rng.choice(('other-dist/x.json', f"{entry.get('distribution')}/../x", f"{entry.get('distribution')}/a\\b",
                                                    f"{entry.get('distribution')}//x", f"{entry.get('distribution')}/é", f"{entry.get('distribution')}/"))),
     _revalue('code', lambda rng, entry: rng.choice(('A' * 64, 'a' * 63, 'g' * 64, 64, None))),
+    _change('declaration_sha256', lambda rng, entry: rng.choice(('A' * 64, 'a' * 63, 'g' * 64, 64, None, ''))),
     _rename('distributions', lambda rng, entry: rng.choice((entry.get('distribution'), 'Upper', 'a_b', '', '-x'))),
     _revalue('distributions', lambda rng, entry: rng.choice(('', 1, None, rng.choice(_LONE), 'v' + rng.choice(_LONE)))),
     lambda rng, entry: {**entry, 'extra': 1} if isinstance(entry, dict) else entry,

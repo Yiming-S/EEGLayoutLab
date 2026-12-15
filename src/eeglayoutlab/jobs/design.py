@@ -92,6 +92,31 @@ def _context(value: Any) -> Any:
     return value
 
 
+def _canonical(request: Any, ctx: Any) -> Any:
+    """The request whose key ``ctx`` is: the canonical one its context formed when it selects a plugin (its options
+    canonical under the plugin's current declaration, plan 0006 slice 7), else ``request``."""
+    canonical = _get(ctx, 'request')
+    return canonical if isinstance(canonical, dict) else request
+
+
+def plugin_selection(root: str, python: str, request: Any, *, no_plugins: bool = False) -> Any:
+    """``None`` for a request that selects no plugin; else ``(canonical request, jobs.extensions.Selected)``: the
+    plugins the request selects as the evaluation interpreter ``python`` has them now (``jobs.extensions.select``,
+    whose ``SelectionError`` is the refusal), and the request with their canonical options. Called whenever the key
+    of such a request is formed: at every lookup, the submission and again before publication (plan 0006, slice 7)."""
+    noise = request.get('noise_model') if isinstance(request, Mapping) else None
+    if not (isinstance(noise, Mapping) and _same(noise.get('kind', UNDEFINED), 'plugin')):
+        return None
+    from . import extensions  # here: the catalog of plugins is read only for a request that selects one
+    chosen = extensions.select(root, python, [('noise_models', noise['id'], noise['options'])], action='evaluate',
+                               head_id=request.get('head_id'), electrodes=len(request['design']['xyz_mm']),
+                               no_plugins=no_plugins)
+    canonical = dict(request)
+    canonical['noise_model'] = {'kind': 'plugin', 'id': noise['id'],
+                                'options': jsjson.parse(chosen.get(f"noise_models:{noise['id']}").options.text)}
+    return canonical, chosen
+
+
 def _unreadable(error: BaseException) -> bool:
     """``['EACCES', 'EPERM'].includes(e.code)``: a record that cannot be read is not a miss."""
     return error_code(error) in _UNREADABLE
@@ -190,9 +215,11 @@ class DesignJobs:
                  context: Optional[Callable[[Any], Any]] = None, store: Optional[RecordStore] = None,
                  execution_slot: Optional[ExecutionSlot] = None, inputs: Optional[InputIntegrity] = None,
                  clock: Optional[Callable[[], float]] = None, random_uuid: Optional[Callable[[], str]] = None,
-                 personal_heads: Optional[PersonalHeadDirectory] = None):
+                 personal_heads: Optional[PersonalHeadDirectory] = None, no_plugins: bool = False):
         self.root = nodepath.resolve(root)
         self.personal_heads = personal_heads
+        # ``serve --no-plugins`` (plan 0006, slice 7): a request that selects a plugin is refused before any key.
+        self.no_plugins = no_plugins
         self.store = store if store is not None else RecordStore(self.root)
         self.execution_slot = execution_slot if execution_slot is not None else ExecutionSlot(
             InstallationLock(self.root))
@@ -227,8 +254,15 @@ class DesignJobs:
         return await call(self._scientific_context, request)
 
     def _scientific_context(self, request: Any) -> dict:
-        context = design_context(self.root, self.python, self.inputs, request, personal=self.personal_heads)
-        return {'identity': context.identity, 'admission': context.admission, 'key': context.key}
+        selected = plugin_selection(self.root, self.python, request, no_plugins=self.no_plugins)
+        if selected is None:
+            context = design_context(self.root, self.python, self.inputs, request, personal=self.personal_heads)
+            return {'identity': context.identity, 'admission': context.admission, 'key': context.key}
+        canonical, chosen = selected
+        context = design_context(self.root, self.python, self.inputs, canonical, personal=self.personal_heads,
+                                 extensions=chosen.extensions())
+        return {'identity': context.identity, 'admission': context.admission, 'key': context.key,
+                'request': canonical, 'extensions': chosen.payload()}
 
     def view(self, job: DesignJob) -> dict:
         """``view(j)``."""
@@ -315,9 +349,13 @@ class DesignJobs:
         """``await lookup(raw, context)``: ``{'hit': False}``, or ``{'hit': True, 'job': view}`` of a new cached job
         (not remembered) when ``cache.json`` of the key is current and ``validate`` accepts its result. Never takes
         the permit. Raises the normalizer's ``ValueError``, a context failure, and ``EACCES`` or ``EPERM`` reading
-        the record."""
+        the record. A ``context`` given is trusted: its caller formed it from ``raw`` immediately before (the queue
+        prepares a request again before each lookup; for a request that selects a plugin that is a selection, read
+        from the catalog as it was kept only for the view of a finished task, which finds that task's record). A
+        submission takes no context and forms its own (the review of plan 0006, slice 7)."""
         request = self.normalize(raw)
         ctx = context if context is not None and context is not UNDEFINED else await self.context(request)
+        request = _canonical(request, ctx)
         directory = self.store.path(self.record_kind, _get(ctx, 'key'))
         try:
             cache = await asyncio.to_thread(self.store.read, nodepath.join(directory, 'cache.json'))
@@ -351,6 +389,7 @@ class DesignJobs:
         job: Optional[DesignJob] = None
         try:
             ctx = await self.context(request)
+            request = _canonical(request, ctx)
             if self.disposed:
                 raise DesignJobError('计算服务正在重启')
             key = _get(ctx, 'key')
@@ -467,10 +506,15 @@ class DesignJobs:
                 return
             script = PERSONAL_WORKER_SCRIPT
             args = ['-u', *launch.target(self.root, script), '--head-root', folder]
+        environment = launch.environment(self.root, script, {**os.environ, **WORKER_ENV})
+        # The plugins the service selected for this job (plan 0006, slice 7), after ``launch.environment``, which
+        # takes any inherited selection away.
+        selection = _get(job.ctx, 'extensions')
+        if isinstance(selection, str):
+            environment[launch.EXTENSIONS_ENVIRONMENT] = selection
         try:
             worker = await start_worker(
-                self.python, args, cwd=self.root,
-                env=launch.environment(self.root, script, {**os.environ, **WORKER_ENV}),
+                self.python, args, cwd=self.root, env=environment,
                 input=self.worker_input(job), timeout=self.timeout_ms / 1000,
                 max_output_bytes=MAX_OUTPUT_BYTES, on_event=on_event, on_stderr=on_stderr, on_error=on_error,
                 on_stop=on_stop, on_close=lambda code, signal: self.close(job, code), spawn=self.spawn)

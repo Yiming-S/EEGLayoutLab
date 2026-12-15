@@ -14,6 +14,21 @@ which a plugin's own import brings in when it subclasses a protocol.
   (tests/plugins/test_loading_boundary.py).
 - ``loaded_since(before)``: ``(name, file or None)`` of each module imported since ``before`` (a set of names of
   ``sys.modules``), sorted: what the probe checks the origins of and gives ``resolver.audited``.
+- ``verified_sources(expected, namespaces)`` (plan 0006, review of slice 7): a block in which each module of
+  ``expected``
+  (``{name: (real path of its source, sha256[, path])}``, the source modules of a plugin's entry) is found by the
+  block's finder alone, first on ``sys.meta_path``, at its witnessed file (``path``, else the real path), never by
+  asking another finder: it is loaded by reading the file's bytes once, checking their SHA-256, and compiling exactly
+  those bytes, no bytecode read or written (``VerifiedSource``). A module whose file is missing, cannot be read, or
+  whose bytes are not the ones hashed is not loaded (``ImportError``) and is named in the block's ``changed``,
+  whatever the plugin does with the error: an edit made between the hashing and the import, even one undone before
+  the next hashing, is seen, and so is a file taken away and put back. ``loaded`` names the loader of each module the
+  block verified; a module's ``__spec__.loader`` that is no longer that loader was not imported so (a reload, an
+  import outside the block). Each namespace package above them (``namespaces``: ``{name: directories}``, the
+  directories derived from the witnessed files below it) is found there too, by the same finder, at those
+  directories alone: a directory that is missing is ``changed`` as a missing file is, so a module below it that
+  cannot be imported is seen even though its own import is never asked for. A regular package is a source module of
+  ``expected``. A resource the plugin reads, and an extension module, are not read through it.
 - ``declaration_document(plugin, group)``: the declaration document of a class, member by member as
   ``options.declaration_document`` reads it (each member's class attribute, a property being no value; a noise
   model's and a metric's methods; a format's ``read`` and ``write``), as JSON values that a worker can write and the
@@ -28,17 +43,21 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import contextlib
+import hashlib
+import importlib.abc
+import importlib.machinery
 import importlib.metadata
+import importlib.util
 import math
 import os
 import shutil
 import sys
 import tempfile
 import types
-from typing import Any, Iterable, Iterator, Optional
+from typing import Any, Iterable, Iterator, Optional, Sequence
 
 __all__ = ['GROUPS', 'MEMBERS', 'DEPTH', 'fresh_bytecode', 'load', 'loaded_since', 'declaration_document',
-           'json_value']
+           'json_value', 'VerifiedSource', 'Verifier', 'verified_sources']
 
 # The groups and the members of a declaration document in the order they are checked (``options.GROUPS`` and
 # ``options.MEMBERS``, which a test holds equal; this module does not import that one, which needs the service's
@@ -93,6 +112,82 @@ def loaded_since(before: Iterable[str]) -> list[tuple[str, Optional[str]]]:
         file = getattr(sys.modules.get(name), '__file__', None)
         found.append((name, file if isinstance(file, str) else None))
     return found
+
+
+class VerifiedSource(importlib.machinery.SourceFileLoader):
+    """The loader of a plugin's module whose source was hashed: its bytes are read once, checked against
+    ``digest`` and compiled as read; no bytecode is read or written. Resources are read as ``SourceFileLoader``
+    reads them (``importlib.resources``)."""
+
+    def __init__(self, fullname: str, path: str, digest: str, verifier: Verifier):
+        super().__init__(fullname, path)
+        self.digest, self.verifier = digest, verifier
+
+    def get_code(self, fullname: str) -> Any:
+        try:
+            data = self.get_data(self.path)
+        except OSError:
+            raise self.verifier.refuse(fullname, 'cannot be read') from None
+        if hashlib.sha256(data).hexdigest() != self.digest:
+            raise self.verifier.refuse(fullname, 'is not the source that was hashed')
+        self.verifier.loaded[fullname] = self
+        return self.source_to_code(data, self.path)
+
+
+class Verifier(importlib.abc.MetaPathFinder):
+    """The finder of ``verified_sources``, first on ``sys.meta_path``: a module of ``expected`` is found here alone,
+    at its witnessed file, with a ``VerifiedSource``, and a namespace package of ``namespaces`` at its directories
+    (no other finder is asked); ``changed`` names each module or namespace package whose file or directory was
+    missing, unreadable or not the bytes hashed, ``loaded`` the loader of each module verified. The block that runs
+    the plugin's code (``running._Loaded.running``) also sets ``held`` and ``found``."""
+
+    def __init__(self, expected: Mapping[str, tuple], namespaces: Optional[Mapping[str, Sequence[str]]] = None):
+        self.expected = dict(expected)
+        self.namespaces = {name: tuple(places) for name, places in (namespaces or {}).items()}
+        self.changed: list[str] = []
+        self.loaded: dict[str, VerifiedSource] = {}
+
+    def refuse(self, fullname: str, why: str) -> ImportError:
+        """Names ``fullname`` in ``changed`` (whatever the plugin then does with the error) and gives the error."""
+        if fullname not in self.changed:
+            self.changed.append(fullname)
+        return ImportError(f'{fullname} {why}', name=fullname)
+
+    def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> Any:
+        wanted = self.expected.get(fullname)
+        if wanted is None:
+            places = self.namespaces.get(fullname)
+            if places is None:
+                return None
+            if not all(os.path.isdir(place) for place in places):
+                raise self.refuse(fullname, 'is missing')
+            spec = importlib.machinery.ModuleSpec(fullname, None, is_package=True)
+            spec.submodule_search_locations = list(places)
+            return spec
+        real, digest = wanted[0], wanted[1]
+        origin = wanted[2] if len(wanted) > 2 else real
+        if not real.endswith(tuple(importlib.machinery.SOURCE_SUFFIXES)):
+            raise self.refuse(fullname, 'is not a source this loader verifies')
+        if not os.path.isfile(real):
+            raise self.refuse(fullname, 'is missing')
+        return importlib.util.spec_from_file_location(fullname, origin,
+                                                      loader=VerifiedSource(fullname, origin, digest, self))
+
+
+@contextlib.contextmanager
+def verified_sources(expected: Mapping[str, tuple],
+                     namespaces: Optional[Mapping[str, Sequence[str]]] = None) -> Iterator[Verifier]:
+    """A block whose imports of the modules of ``expected`` and of the namespace packages ``namespaces`` are verified
+    (``Verifier``, above); the finder is removed at the end (wherever a plugin moved it)."""
+    verifier = Verifier(expected, namespaces)
+    sys.meta_path.insert(0, verifier)
+    try:
+        yield verifier
+    finally:
+        try:
+            sys.meta_path.remove(verifier)
+        except ValueError:  # a plugin took it off
+            pass
 
 
 def json_value(value: Any, depth: int = 0) -> Any:

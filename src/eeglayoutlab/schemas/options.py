@@ -5,6 +5,7 @@ default request keeps its original cache key.
 """
 from __future__ import annotations
 
+import math
 from typing import Annotated, Any, Literal, Union
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, model_validator
@@ -55,8 +56,47 @@ class BrainBackgroundNoise(BaseModel):
         return {'kind': 'brain_background', 'fraction': 0.5}
 
 
-NoiseModel = Annotated[Union[IidNoise, SpatialNoise, BrainBackgroundNoise], Field(discriminator='kind'),
-                       known_tag('kind', ('iid', 'spatial', 'brain_background'))]
+# A noise model a plugin computes (plan 0006, slice 7; design 0006, section 4): its entry point's name, and its options
+# as plain JSON values. The shape is checked here, so its OpenAPI type stays static
+# (``{kind: "plugin"; id: string; options: {[name: string]: number | string | boolean}}``); the options are checked
+# against the declaration of the plugin's current identity when the service selects it
+# (``jobs.extensions.select``), which also writes the defaults in. It is used by ``evaluate`` on Ernie alone, without
+# a conductivity scenario, another head, robustness or a data prior (``PLUGIN_BOUNDS``); the studies and the radius
+# search refuse it by name.
+PLUGIN_NAME_PATTERN = r'^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$'
+PLUGIN_NAME_LIMIT = 64
+PLUGIN_OPTIONS_LIMIT = 16
+PLUGIN_BOUNDS = '插件只用于Ernie头模上的坐标评价，不与网格偏移、电导率情景、其他头模、稳健性评价或数据先验同时使用'
+PLUGIN_NOISE_STUDY = '插件噪声模型只用于单次坐标评价，稳健性研究不支持'
+PLUGIN_NOISE_SEARCH = '插件噪声模型只用于坐标评价，布局搜索不支持'
+PluginName = Annotated[str, StringConstraints(strict=True, max_length=PLUGIN_NAME_LIMIT, pattern=PLUGIN_NAME_PATTERN)]
+
+
+def _option_value(value: Any) -> Any:
+    """A plain option value as submitted (its declaration checks it later): a boolean, a string or a finite number."""
+    if isinstance(value, (bool, str)) or (jsjson.is_number(value) and math.isfinite(jsjson.to_number(value))):
+        return value
+    raise ValueError('an option is a number, a string or a boolean')
+
+
+PluginOptionValue = Annotated[Union[float, str, bool], BeforeValidator(_option_value)]
+
+
+class PluginNoise(BaseModel):
+    """A noise model a plugin computes: ``{"kind": "plugin", "id": <name>, "options": {...}}``."""
+    model_config = _EXACT
+    kind: Literal['plugin']
+    id: PluginName
+    options: Annotated[dict[str, PluginOptionValue], Field(max_length=PLUGIN_OPTIONS_LIMIT)]
+
+    def canonical(self) -> dict[str, Any]:
+        """The model's shape, ``options`` in their order (the selection writes the canonical form: every declared option,
+        by name)."""
+        return {'kind': 'plugin', 'id': self.id, 'options': dict(self.options)}
+
+
+NoiseModel = Annotated[Union[IidNoise, SpatialNoise, BrainBackgroundNoise, PluginNoise], Field(discriminator='kind'),
+                       known_tag('kind', ('iid', 'spatial', 'brain_background', 'plugin'))]
 
 ConductivityScenario = Annotated[Literal[CONDUCTIVITY_SCENARIOS] | None, BeforeValidator(empty_as_absent)]  # type: ignore[valid-type]
 

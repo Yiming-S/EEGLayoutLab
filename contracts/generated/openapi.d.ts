@@ -500,7 +500,7 @@ export interface components {
             /** Cases */
             cases: components["schemas"]["HeadStudyCase"][];
             /** Noise Model */
-            noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"];
+            noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"] | components["schemas"]["PluginNoise"];
             /**
              * Min Spacing Mm
              * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
@@ -578,7 +578,7 @@ export interface components {
              * Noise Model
              * @default null
              */
-            noise_model?: (components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"]) | null;
+            noise_model?: (components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"] | components["schemas"]["PluginNoise"]) | null;
             /**
              * Conductivity Scenario
              * @default null
@@ -831,7 +831,7 @@ export interface components {
             /** Cases */
             cases: components["schemas"]["StudyCase"][];
             /** Noise Model */
-            noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"];
+            noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"] | components["schemas"]["PluginNoise"];
             /**
              * Min Spacing Mm
              * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
@@ -1077,7 +1077,7 @@ export interface components {
             /** Cases */
             cases: components["schemas"]["StudyCase"][];
             /** Noise Model */
-            noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"];
+            noise_model?: components["schemas"]["IidNoise"] | components["schemas"]["SpatialNoise"] | components["schemas"]["BrainBackgroundNoise"] | components["schemas"]["PluginNoise"];
             /**
              * Min Spacing Mm
              * @description Minimum chord distance between electrode centres, 0.01–12 mm in 0.01 mm increments. Omit for the 4 mm default.
@@ -1151,6 +1151,23 @@ export interface components {
              * @default null
              */
             at?: string | null;
+        };
+        /**
+         * PluginNoise
+         * @description A noise model a plugin computes: ``{"kind": "plugin", "id": <name>, "options": {...}}``.
+         */
+        PluginNoise: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "plugin";
+            /** Id */
+            id: string;
+            /** Options */
+            options: {
+                [key: string]: number | string | boolean;
+            };
         };
         /**
          * PresetRegionSet

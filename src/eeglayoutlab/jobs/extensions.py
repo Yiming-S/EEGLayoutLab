@@ -138,6 +138,24 @@ nothing, and then loads each enabled entry in a process of its own.
   run). The statuses are worked out again
   from the listing and the enablement at every reading. ``refresh`` (``eeglayoutlab plugins --refresh``) reads
   everything again, and a reading that must not write (``doctor``) leaves the file as it is.
+- **Selection** (plan 0006, slice 7; design 0006, sections 3, 5 and 7), for every group: ``select`` takes the plugins
+  a request selects (group, name and options as submitted), reads the environment's catalog again (which identifies
+  the environment and re-reads each kept answer's witness from its files' bytes, so a plugin changed on disk is
+  loaded again before any key is formed: a stale catalog can only offer a plugin wrongly, never a cache hit), and
+  gives each plugin's identity entry, its checked declaration and its canonical options (``options.canonical_options``,
+  the one canonicalizer of the command line, the service and the Python interface), or ``SelectionError``. The
+  service calls it whenever it forms the key of such a request: at every lookup, at the submission and again before
+  publication (``jobs.design``), so a plugin disabled, removed or changed meanwhile is refused or gives another key.
+  Its reasons (``SELECTION_REASONS``), checked in this order: ``plugins_off`` (``serve --no-plugins``),
+  ``host_mismatch`` (``interface_skew``: the service's ``eeglayoutlab.plugins``, as it imported it, is not, byte for
+  byte, the code tree's that the evaluation's worker runs; ``detail`` the module), ``unavailable`` (the evaluation
+  interpreter cannot be probed; ``detail`` ``not_kept`` for a view with no kept catalog), ``missing`` (no such entry
+  point), ``duplicate``, ``disabled`` (``detail`` ``not_enabled`` or ``changed``), ``refused`` (``detail`` the catalog's reason), ``bounds`` (the action,
+  the head or the electrode count is outside what the plugin declares), ``options`` (``detail`` the option's reason
+  and name). The message is public: the reason, the plugin and the interpreter's role, no path. ``Selected.payload``
+  is what the worker is given in ``EEGLAYOUTLAB_EXTENSIONS`` (``adapters.extensions.running``, which checks it all
+  again in the worker): the enablement file, the environment, and each plugin's installed distribution, entry-point
+  target, entry with its digests, and checked declaration.
 - **What is listed** (``public``, for ``GET /api/extensions``, ``eeglayoutlab-extensions/1``) holds no path: of a
   ready plugin its group, name, distribution, version and checked declaration; of the others the group, name,
   distribution, version, status, reason, and ``detail`` and ``at`` where they are given. Each string of an entry,
@@ -149,6 +167,8 @@ from __future__ import annotations
 import collections
 import concurrent.futures
 import contextlib
+import contextvars
+import dataclasses
 import fcntl
 import hashlib
 import os
@@ -158,6 +178,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -167,14 +188,40 @@ import unicodedata
 
 from ..adapters.extensions import options
 from ..schemas import jsjson
-from . import launch
+from . import design_result, launch
+
+
+def _interface_digests() -> dict[str, Optional[str]]:
+    """``{module name: sha256 of its file}`` of the plugins' interface (``eeglayoutlab.plugins`` and what is
+    imported of it) as this process imported it, read once, when this module is imported, right after ``options``
+    imported the interface (``interface_skew`` compares it with the code tree's: an edit of the service's own files
+    afterwards is not the code it runs). A boundary: it is read from the file when this module is first imported, so
+    an edit made after the service imported ``eeglayoutlab.plugins`` and before this module's import is not seen (the
+    service is started from one code tree)."""
+    from .. import plugins
+
+    found: dict[str, Optional[str]] = {}
+    for name in sorted(sys.modules):
+        if name == plugins.__name__ or name.startswith(f'{plugins.__name__}.'):
+            path = getattr(sys.modules[name], '__file__', None)
+            try:
+                with open(path, 'rb') as stream:
+                    found[name] = hashlib.sha256(stream.read()).hexdigest()
+            except (OSError, TypeError):
+                found[name] = None
+    return found
+
+
+_INTERFACE = _interface_digests()
 
 __all__ = ['GROUPS', 'BUILTIN_BOUNDS', 'NOISE', 'SCORES', 'FORMATS', 'BUILTINS', 'NOISE_PRESETS', 'builtin',
            'builtins', 'PROBE', 'PROBE_SCRIPT', 'READ_SECONDS', 'LOAD_SECONDS', 'STATUSES', 'DISABLED_REASONS',
            'REFUSED_REASONS', 'REASONS', 'ENVIRONMENT_ERRORS', 'ROLES', 'ROUTE_SCHEMA', 'WITHHELD', 'PUBLIC_LIMIT', 'ProbeError',
            'ExtensionsError', 'interpreters', 'executable_path', 'normalized_name', 'enabled_path', 'catalog_path',
            'enablement_state', 'read_enabled', 'catalog', 'environment_catalog',
-           'enable', 'disable', 'check', 'shown', 'public', 'route_document', 'disagreements']
+           'enable', 'disable', 'check', 'shown', 'public', 'route_document', 'disagreements', 'SELECTION_REASONS',
+           'PAYLOAD_SCHEMA', 'SelectionError', 'Selection', 'Selected', 'select', 'checked_selection',
+           'refuse_unready', 'in_process_entry', 'kept_catalog', 'kept_selection', 'interface_skew']
 
 GROUPS = ('noise_models', 'metrics', 'coordinate_formats')
 _ELECTRODES = {'minimum': 8, 'maximum': 64}
@@ -873,8 +920,9 @@ def _listing(value: Any) -> Optional[dict]:
 
 
 def _result(item: Mapping, result: Any) -> bool:
-    """Whether a kept result of loading ``item`` is one the probe and ``_answered`` give (a ready one's declaration
-    checked again)."""
+    """Whether a kept result of loading ``item`` is one the probe and ``_answered`` give (a ready one's entry, with
+    its digests, and its declaration checked again: an entry of an earlier form, such as one without
+    ``declaration_sha256``, is loaded again)."""
     if not isinstance(result, dict):
         return False
     if not all(result.get(key) is None or isinstance(result.get(key), str) for key in ('detail', 'at', 'message')):
@@ -887,6 +935,8 @@ def _result(item: Mapping, result: Any) -> bool:
     if not (isinstance(result.get('entry'), dict) and isinstance(result.get('findings'), list)
             and all(isinstance(result.get(key), str) and _HEX.fullmatch(result[key])
                     for key in ('code_sha256', 'identity_sha256'))):
+        return False
+    if design_result._entry_digests(result['entry']) != (result['code_sha256'], result['identity_sha256']):
         return False
     try:
         declaration = options.check_declaration(item['group'], item['name'], result.get('declaration'))
@@ -1421,3 +1471,269 @@ def disagreements(environments: Sequence[Mapping]) -> list[str]:
               if item['status'] == 'ready'} for environment in readable]
     keys = sorted(set().union(*ready))
     return [key for key in keys if len({found.get(key) for found in ready}) > 1]
+
+
+# Selection (plan 0006, slice 7): the plugins a request selects, read again whenever its key is formed.
+
+SELECTION_REASONS = ('plugins_off', 'host_mismatch', 'unavailable', 'missing', 'duplicate', 'disabled', 'refused',
+                     'bounds', 'options')
+_SELECTION_TEXTS = {
+    'plugins_off': '本服务以 --no-plugins 启动，不使用插件',
+    'host_mismatch': '服务与代码树中的插件接口不同，插件请求无法由同一接口检查和计算',
+    'unavailable': '无法探查计算解释器中的插件',
+    'missing': '计算解释器中没有安装该插件',
+    'duplicate': '计算解释器中有两个同名插件，均不使用',
+    'disabled': '插件未启用，或启用后其安装已变化',
+    'refused': '插件未通过发现检查',
+    'bounds': '插件不用于该请求（动作、头模或电极数超出其声明）',
+    'options': '插件选项无效',
+}
+# What the worker is given (``adapters.extensions.running.PAYLOAD_SCHEMA``).
+PAYLOAD_SCHEMA = 'eeglayoutlab-worker-extensions/1'
+
+
+class SelectionError(ExtensionsError):
+    """A plugin a request selects that cannot be used: ``reason`` (``SELECTION_REASONS``), the plugin's ``key``
+    (``<group>:<name>``), the interpreter's ``role`` and a ``detail``; the message is public (no path)."""
+
+    def __init__(self, reason: str, key: str, role: str, detail: str = ''):
+        self.key, self.role, self.detail = key, role, detail
+        given = f'，{shown(detail)}' if detail else ''
+        super().__init__(reason, f'{_SELECTION_TEXTS[reason]}（插件 {shown(key)}，原因 {reason}{given}，解释器 {role}）')
+
+
+@dataclasses.dataclass(frozen=True)
+class Selection:
+    """One selected plugin: its ``key``, ``group`` and ``name``, its canonical ``options`` (``CanonicalOptions``), its
+    identity ``entry`` with ``code_sha256`` and ``identity_sha256``, its checked ``declaration`` (the canonical
+    document, as JSON values), and the installed distribution it was read from (``distribution``, ``version``,
+    ``location``, ``source``, ``target``)."""
+    key: str
+    group: str
+    name: str
+    options: Any
+    entry: Mapping[str, Any]
+    code_sha256: str
+    identity_sha256: str
+    declaration: Mapping[str, Any]
+    distribution: str
+    version: str
+    location: str
+    source: Optional[str]
+    target: str
+
+
+@dataclasses.dataclass(frozen=True)
+class Selected:
+    """The plugins of one request in one environment (``role``, ``prefix``, ``executable``), in key order, and the
+    enablement file they were read under (``enabled``)."""
+    role: str
+    prefix: str
+    executable: str
+    enabled: str
+    plugins: tuple[Selection, ...]
+
+    def extensions(self) -> dict:
+        """The identity's ``extensions``: ``{key: entry}``, keys in UTF-16 order."""
+        return {item.key: _plain(item.entry) for item in self.plugins}
+
+    def get(self, key: str) -> Selection:
+        return next(item for item in self.plugins if item.key == key)
+
+    def payload(self) -> str:
+        """``EEGLAYOUTLAB_EXTENSIONS`` for the job's worker."""
+        return jsjson.stringify({
+            'schema': PAYLOAD_SCHEMA, 'enabled': self.enabled, 'prefix': self.prefix, 'executable': self.executable,
+            'plugins': [{'key': item.key, 'group': item.group, 'name': item.name, 'distribution': item.distribution,
+                         'version': item.version, 'location': item.location, 'source': item.source,
+                         'target': item.target, 'entry': _plain(item.entry), 'code_sha256': item.code_sha256,
+                         'identity_sha256': item.identity_sha256, 'declaration': _plain(item.declaration)}
+                        for item in self.plugins]})
+
+
+def _utf16_key(text: str) -> bytes:
+    return text.encode('utf-16-be', 'surrogatepass')
+
+
+def checked_selection(group: str, name: str, document: Any, given: Any, *, action: Optional[str], head_id: Any,
+                      electrodes: Optional[int], role: str) -> tuple[Any, Any]:
+    """``(declaration, canonical options)`` of a plugin whose class gave the declaration ``document``, for a request
+    of ``action`` on ``head_id`` (``None``: Ernie) with ``electrodes`` electrodes and the options ``given``; else
+    ``SelectionError`` (``refused`` with ``declaration``, ``bounds``, ``options``). The one check of the service, the
+    command line and the Python interface (``eeglayoutlab.api``), for every group: each capability the declaration
+    has (``actions``, ``heads``, ``electrodes``; a format has none) bounds the request."""
+    key = f'{group}:{name}'
+    try:
+        declaration = options.check_declaration(group, name, document)
+    except ValueError:
+        raise SelectionError('refused', key, role, 'declaration') from None
+    capabilities = declaration.document['capabilities']
+    bounds = capabilities.get('electrodes')
+    if (('actions' in capabilities and action not in capabilities['actions'])
+            or ('heads' in capabilities and (head_id is not None or 'ernie' not in capabilities['heads']))
+            or (bounds is not None and not (isinstance(electrodes, int)
+                                            and bounds['minimum'] <= electrodes <= bounds['maximum']))):
+        raise SelectionError('bounds', key, role)
+    try:
+        canonical = options.canonical_options(declaration, given)
+    except options.OptionError as error:
+        raise SelectionError('options', key, role, f'{error.code} {error.at}'.strip()) from None
+    return declaration, canonical
+
+
+def refuse_unready(item: Mapping[str, Any], key: str, role: str) -> None:
+    """``SelectionError`` for an entry of a catalog (``status`` and ``reason``, the module's "Statuses and reasons")
+    that is not ``ready``: ``duplicate``, ``disabled`` (``detail`` its reason) or ``refused`` (``detail`` its reason).
+    The one reading of a status of the service, the command line and the Python interface (``in_process_entry``)."""
+    if item['status'] == 'refused' and item.get('reason') == 'duplicate':
+        raise SelectionError('duplicate', key, role)
+    if item['status'] == 'disabled':
+        raise SelectionError('disabled', key, role, str(item.get('reason') or ''))
+    if item['status'] != 'ready':
+        raise SelectionError('refused', key, role, str(item.get('reason') or ''))
+
+
+def in_process_entry(entries: Sequence[Mapping[str, Any]], group: str, name: str, role: str) -> dict:
+    """For the Python interface, which loads plugins in its own process: the entry ``name`` of ``group`` among the
+    ``entries`` this process lists (each with the members a probe's listing has, ``_LISTED``), with its status as the
+    catalog gives it from the listing and the enablement of this process's environment (``_statuses``). An entry the
+    listing alone refuses raises the service's ``SelectionError`` (``missing``, ``duplicate``, ``disabled``,
+    ``refused``); the one returned is to be loaded (``status`` ``None``)."""
+    key = f'{group}:{name}'
+    listed = _entries(list(entries))
+    executable = executable_path(sys.executable)
+    _state, enabled = _load_enabled()
+    records = enabled.get((os.path.realpath(sys.prefix), executable), {})
+    found = [item for item in _statuses(listed, records) if item['group'] == group and item['name'] == name]
+    if not found:
+        raise SelectionError('missing', key, role)
+    if found[0]['status'] is not None:
+        refuse_unready(found[0], key, role)
+    return found[0]
+
+
+# Whether ``select`` reads the catalog as it was kept, with the enablement read now (``kept_catalog``), when it holds
+# an answer: for a view of a finished task, which forms its key again only to find its record (``kept_selection``).
+_KEPT_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar('eeglayoutlab_kept_selection', default=False)
+
+
+@contextlib.contextmanager
+def kept_selection() -> Iterator[None]:
+    """A block in which ``select`` reads the kept catalog (``kept_catalog``), never a probe: the queue's view of a
+    finished task (decision of the review of plan 0006, slice 7). Where no kept catalog answers, the selection is
+    ``unavailable`` (``detail`` ``not_kept``) and the view is failed with that public message. A lookup, a submission
+    and a publication read the environment again, always."""
+    token = _KEPT_ONLY.set(True)
+    try:
+        yield
+    finally:
+        _KEPT_ONLY.reset(token)
+
+
+def kept_catalog(root: str, python: str, roles: Sequence[str] = ROLES) -> Optional[dict]:
+    """The catalog of one environment as it was kept, without a probe: its kept listing and loads, each entry's status
+    with the enablement as it is now (``_statuses``); ``None`` when the catalog keeps no single environment of
+    ``python`` for this probe's code, or no load of an entry that would be loaded. Nothing is checked of the files
+    (the stamps of the witnesses), so it forms a key only to find a record kept under it."""
+    executable = executable_path(python)
+    code = _probe_code(root)
+    candidates = [environment for environment in _kept(executable) if environment.get('code') == code]
+    if len(candidates) != 1:
+        return None
+    kept = candidates[0]
+    listing = _listing(kept.get('listing'))
+    if listing is None:
+        return None
+    state, enabled = _load_enabled()
+    prefix = kept['prefix']
+    items = _statuses(listing['entries'], enabled.get((prefix, executable), {}))
+    probes = {probe['key']: probe for probe in _records(kept)}
+    listed = _digest(listing)
+    for item in items:
+        if item['status'] is None:
+            probe = probes.get(_key(item))
+            if probe is None or probe['listing'] != listed or not _result(item, probe.get('result')):
+                return None
+            item.update(probe['result'])
+    return {'executable': executable, 'roles': list(roles), 'enablement': state, 'prefix': prefix, 'entries': items,
+            'installed': list(listing['installed']), 'unreadable': list(listing['unreadable']),
+            'startup': list(listing['startup']), 'elsewhere': []}
+
+
+# The worker that computes a request that selects a plugin; its code holds the plugins' interface.
+_INTERFACE_WORKER = 'design_evaluation'
+
+
+def interface_skew(root: str) -> Optional[str]:
+    """The first module of the plugins' interface (``eeglayoutlab.plugins``) that this process imported and that
+    the evaluation's worker runs from the code tree C of ``root`` (its recorded closure there, the modules that enter
+    its ``code``) whose file in C does not have the digest of the file this process imported (``_INTERFACE``, read
+    when this module was imported); ``None`` when there is none. The service checks a plugin's declaration and makes
+    its options canonical with its own interface, the worker computes with C's: in a checkout and in the installed
+    form they are the same files, while a root whose ``src`` holds another version would make a request canonical by
+    one interface and compute it by the other. An interface
+    that C's worker does not run is a difference too; a manifest C does not have is the key's to refuse
+    (``identity.MANIFEST_ERROR``), not this check's. Service code only: no worker imports this module."""
+    from .. import plugins
+    # Here, as ``identity.closure_files`` reads it: importing the package ``workers`` checks the code tree.
+    from ..workers import closure as worker_closure
+
+    source = launch.code_tree(root)
+    try:
+        held = worker_closure.files(_INTERFACE_WORKER, source)
+    except (OSError, ValueError):
+        return None
+    if plugins.__name__ not in held:
+        return plugins.__name__
+    for name, digest in _INTERFACE.items():
+        relative = held.get(name)
+        if relative is None:
+            continue  # imported here, run by no worker
+        try:
+            with open(os.path.join(source, relative), 'rb') as theirs:
+                same = digest is not None and hashlib.sha256(theirs.read()).hexdigest() == digest
+        except OSError:
+            same = False
+        if not same:
+            return name
+    return None
+
+
+def select(root: str, python: str, wanted: Sequence[tuple[str, str, Any]], *, action: Optional[str], head_id: Any,
+           electrodes: Optional[int], role: str = 'evaluation', no_plugins: bool = False) -> Selected:
+    """The plugins ``wanted`` (``(group, name, options as submitted)``) as the environment of ``python`` has them now
+    (the module's "Selection"); ``SelectionError`` for the first that cannot be used. ``head_id`` is the request's
+    (``None`` on Ernie)."""
+    keys = [f'{group}:{name}' for group, name, _ in wanted]
+    if no_plugins:
+        raise SelectionError('plugins_off', keys[0], role)
+    skew = interface_skew(root)
+    if skew is not None:
+        raise SelectionError('host_mismatch', keys[0], role, skew)
+    if _KEPT_ONLY.get():
+        # The view of a finished task (``kept_selection``) never probes: without a kept catalog, the plugin cannot be
+        # used for it, and the view says so.
+        environment = kept_catalog(root, python, (role,))
+        if environment is None:
+            raise SelectionError('unavailable', keys[0], role, 'not_kept')
+    else:
+        environment = environment_catalog(root, python, (role,))
+    if environment.get('error'):
+        raise SelectionError('unavailable', keys[0], role, environment['error'])
+    chosen = []
+    for (group, name, given), key in zip(wanted, keys):
+        entries = [item for item in environment['entries'] if item['group'] == group and item['name'] == name]
+        if not entries:
+            raise SelectionError('missing', key, role)
+        item = entries[0]
+        refuse_unready(item, key, role)
+        declaration, canonical = checked_selection(group, name, item['declaration'], given, action=action,
+                                                   head_id=head_id, electrodes=electrodes, role=role)
+        chosen.append(Selection(key=key, group=group, name=name, options=canonical, entry=item['entry'],
+                                code_sha256=item['code_sha256'], identity_sha256=item['identity_sha256'],
+                                declaration=jsjson.parse(declaration.text), distribution=item['distribution'],
+                                version=item['version'], location=item['location'], source=item['source'],
+                                target=item['target']))
+    chosen.sort(key=lambda item: _utf16_key(item.key))
+    return Selected(role=role, prefix=environment['prefix'], executable=environment['executable'],
+                    enabled=enabled_path(), plugins=tuple(chosen))

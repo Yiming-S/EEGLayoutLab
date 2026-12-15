@@ -2,9 +2,11 @@
 
 A noise model of kind ``"plugin"`` goes to one hook of the coordinate evaluation (``workflows/design_evaluation.py``,
 ``plugin_noise``) before anything of ``core/metrics/noise_models.py`` reads it: ``normalize`` would refuse it, and
-``describe`` and ``localization_covariance`` would take it for ``brain_background``. The hook refuses until slice 7
-computes a plugin. The built-in kinds keep their paths: they make the calls into ``noise_models`` they made before,
-in the same order and with the same arguments.
+``describe`` and ``localization_covariance`` would take it for ``brain_background``. Since slice 7 the hook gives the
+plugin's model in its canonical shape and the evaluation computes it with the plugins it is given (``plugins``),
+still without a call into ``noise_models``: no field kernel, no background scale, the localization's covariance from
+the plugin, and the plugin's description. The built-in kinds keep their paths: they make the calls into
+``noise_models`` they made before, in the same order and with the same arguments.
 
 **How "before" is known.** ``record`` runs ``evaluate`` (or ``validate_request``) with every public function of
 ``noise_models`` wrapped, so each call is written down with its arguments and passed on to the real function, and
@@ -436,30 +438,94 @@ def test_the_cases_reach_each_call_of_the_built_in_paths():
     assert 'spatial_correlation' in EXPECTED['perturb/spatial_20/16'][0].split()[-4:]
 
 
-REFUSAL = 'kind "plugin" is refused'
+SHAPE = 'noise_model of kind "plugin" must be'
+BOUNDS = 'a noise-model plugin applies to the evaluate action on Ernie alone'
 
 
-@pytest.mark.parametrize('how', ['validate', 'evaluate', 'perturb', 'head', 'scenario'])
-def test_a_plugin_kind_makes_no_call_into_noise_models_and_is_refused(monkeypatch, how):
-    extra = {'evaluate': {}, 'validate': {}, 'perturb': {}, 'head': {'head_id': 'ixi002'},
-             'scenario': {'conductivity_scenario': 'skull_x2'}}[how]
+class Plugins:
+    """A stand-in of the plugins a worker is given (``adapters.extensions.running.Plugins``): its noise model records
+    each covariance asked, and gives a fixed one."""
+
+    def __init__(self, record: Record):
+        self.record, self.finished = record, 0
+
+    def noise(self, model):
+        plugins = self
+
+        class Noise:
+            description = {'kind': 'plugin', 'id': model['id'], 'calibration': 'marginal',
+                           'applies_to': ['localization']}
+
+            def covariance(self, **scene):
+                count = len(scene['xyz_mm'])
+                covariance = np.eye(count) * scene['variance_v2']
+                plugins.record.call('plugin.covariance', (), {'is_reference': scene['is_reference'],
+                                                              'xyz_mm': scene['xyz_mm']}, covariance)
+                return covariance
+        self.record.call('plugin.noise', (model,), {}, None)
+        return Noise()
+
+    def finish(self):
+        self.finished += 1
+        return {'noise_models:example.exponential': {'describe': {}}}
+
+
+@pytest.mark.parametrize('how', ['perturb', 'head', 'scenario', 'prior'])
+def test_a_plugin_kind_outside_its_bounds_makes_no_call_into_noise_models_and_is_refused(monkeypatch, how):
+    extra = {'perturb': {}, 'head': {'head_id': 'ixi002'}, 'scenario': {'conductivity_scenario': 'skull_x2'},
+             'prior': {'data_prior': PRIOR}}[how]
     raw = request('16', 'perturb' if how == 'perturb' else 'evaluate', noise_model=PLUGIN, **extra)
     calls = Record()
     _stand_ins(monkeypatch, calls, _bank())
-    with pytest.raises(ValueError, match=REFUSAL) as refused:
-        de.validate_request(raw) if how == 'validate' else de.evaluate(raw, root=ROOT)
+    for call in (lambda: de.validate_request(raw), lambda: de.evaluate(raw, root=ROOT, plugins=Plugins(calls))):
+        with pytest.raises(ValueError) as refused:
+            call()
+        # The hook names no built-in kind and takes the plugin for none of them.
+        assert not any(kind in str(refused.value) for kind in ('iid', 'spatial', 'brain_background'))
     assert calls.calls == []
-    # The hook names no built-in kind and takes the plugin for none of them.
-    assert not any(kind in str(refused.value) for kind in ('iid', 'spatial', 'brain_background'))
 
 
-@pytest.mark.parametrize('model', [PLUGIN, {'kind': 'plugin'}, {'kind': 'plugin', 'id': 'x.y', 'options': {}, 'z': 1}])
+@pytest.mark.parametrize('layout', ['16', 'reference'])
+def test_a_plugin_kind_is_computed_by_its_plugins_without_a_call_into_noise_models(monkeypatch, layout):
+    """Slice 7: no field kernel (the engine is given none: independent noise for the field scores), no background
+    scale, a covariance of the plugin per localization (the reference first; one, at the reference, for the reference
+    itself), its description in the localization and the record, and ``finish`` once, after the last call. Without
+    ``plugins`` the request is refused before any call."""
+    raw = request(layout, noise_model=PLUGIN)
+    calls = Record()
+    _stand_ins(monkeypatch, calls, _bank())
+    assert de.validate_request(raw) == raw and calls.calls == []
+    with pytest.raises(ValueError, match='worker that runs plugins'):
+        de.evaluate(raw, root=ROOT)
+    assert calls.calls == []
+    plugins = Plugins(calls)
+    result = de.evaluate(raw, root=ROOT, plugins=plugins)
+    names = [call[0] for call in calls.calls]
+    localizations = 1 if layout == 'reference' else 2
+    assert names == ['plugin.noise', 'engine', *(['plugin.covariance', 'localization'] * localizations)]
+    assert calls.calls[1][2] == [['kernel', None]]
+    covariances = [call for call in calls.calls if call[0] == 'plugin.covariance']
+    assert [dict(call[2])['is_reference'] for call in covariances] == [True, False][:localizations]
+    description = {'kind': 'plugin', 'id': 'example.exponential', 'calibration': 'marginal',
+                   'applies_to': ['localization']}
+    assert all(dict(call[2])['noise_model'] == calls.value(description) for call in calls.calls
+               if call[0] == 'localization')
+    assert result['schema'] == 'design-evaluation/3' and plugins.finished == 1
+    assert result['provenance']['noise_model'] == description
+    assert list(result['provenance'])[-1] == 'extensions'
+
+
+@pytest.mark.parametrize('model', [{'kind': 'plugin'}, {'kind': 'plugin', 'id': 'x.y', 'options': {}, 'z': 1},
+                                   {'kind': 'plugin', 'id': 'X.y', 'options': {}},
+                                   {'kind': 'plugin', 'id': 'x.y', 'options': {'a': [1]}},
+                                   {'kind': 'plugin', 'id': 'x.y', 'options': {'a': float('nan')}}])
 def test_the_hook_takes_every_plugin_kind_whatever_its_other_members(monkeypatch, model):
     calls = Record()
     _stand_ins(monkeypatch, calls, _bank())
-    with pytest.raises(ValueError, match=REFUSAL):
+    assert de.plugin_noise(PLUGIN) == de.request_noise_model(PLUGIN) == PLUGIN
+    with pytest.raises(ValueError, match=SHAPE):
         de.request_noise_model(model)
-    with pytest.raises(ValueError, match=REFUSAL):
+    with pytest.raises(ValueError, match=SHAPE):
         de.plugin_noise(model)
     assert calls.calls == []
 

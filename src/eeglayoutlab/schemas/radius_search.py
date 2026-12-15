@@ -152,6 +152,8 @@ def _noise_model(value: Any) -> dict[str, Any] | None:
     keys, kind = _sorted_keys(value), value.get('kind')
     if kind == 'iid' and keys == 'kind':
         return None
+    if isinstance(kind, str) and kind == 'plugin':  # plan 0006, slice 7: refused by name (P1)
+        raise ValueError(_options.PLUGIN_NOISE_SEARCH)
     if (kind == 'spatial' and keys == 'kind,length_mm,rho' and _number_in(value.get('rho'), (0.5,))
             and _number_in(value.get('length_mm'), SPATIAL_NOISE_LENGTHS_MM)):
         return {'kind': 'spatial', 'rho': 0.5, 'length_mm': int(jsjson.to_number(value['length_mm']))}

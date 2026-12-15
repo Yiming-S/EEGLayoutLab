@@ -5,8 +5,10 @@
 ``resolve(distribution, group, name)`` takes the entry point ``name`` of the group ``eeglayoutlab.<group>`` that the
 installed distribution ``distribution`` declares and gives a ``Resolution``: the plugin's modules and resources and
 their digests, every import its code makes and what each is, the distributions it depends on, and what it refuses
-or finds, each naming the file and the line. ``Resolution.entry()`` is the entry (``identity.entry``) when nothing is
-refused. Nothing of the plugin is imported or run: a module is found with ``importlib.util.find_spec``, a module of a
+or finds, each naming the file and the line. ``Resolution.resolved()`` is what the files give of the plugin's entry
+(``identity.resolved``) when nothing is refused, and ``Resolution.entry(declaration_sha256)`` the entry, with the digest
+of the declaration the loaded class gives (``identity.entry``; the probe and the runner of plugins read it). Nothing of
+the plugin is imported or run: a module is found with ``importlib.util.find_spec``, a module of a
 package with the package's search locations and the finders of ``sys.meta_path`` (so that the package's
 ``__init__`` does not run), and its source is read. What the reading sees is what the running interpreter would
 import, so the resolver runs in the interpreter that computes (a probe started as a worker, slice 5; the conformance
@@ -321,25 +323,30 @@ class Resolution:
     def key(self) -> str:
         return identity.key(self.group, self.name)
 
-    def entry(self) -> dict:
-        """The plugin's entry in its canonical form; ``ResolutionError`` when anything is refused."""
+    def resolved(self) -> dict:
+        """What the files give of the plugin's entry (``identity.RESOLVED``) in its canonical form; ``ResolutionError``
+        when anything is refused."""
         if self.refusals:
             raise ResolutionError(self.refusals)
         modules = {name: digest for name, digest in self.code.items() if '/' not in name}
         resources = {name: digest for name, digest in self.code.items() if '/' in name}
-        return identity.entry(self.distribution, self.version, self.entry_point, modules, resources,
-                              self.distributions)
+        return identity.resolved(self.distribution, self.version, self.entry_point, modules, resources,
+                                 self.distributions)
+
+    def entry(self, declaration_sha256: str) -> dict:
+        """The plugin's entry in its canonical form, with the digest of the declaration its loaded class gave
+        (``identity.declaration_sha256``); ``ResolutionError`` when anything is refused."""
+        return identity.entry(self.resolved(), declaration_sha256)
 
     def document(self) -> dict:
-        """Everything, as JSON values: the entry, its text and digests when it is formed."""
-        formed = None if self.refusals else self.entry()
+        """Everything, as JSON values: what the files give of the entry (``resolved``, which the declaration's digest
+        completes once the plugin is loaded) and the digest of its code, when nothing is refused."""
+        formed = None if self.refusals else self.resolved()
         return {
             'key': self.key, 'distribution': self.distribution, 'version': self.version,
             'entry_point': self.entry_point,
-            'entry': formed,
-            'text': identity.text(formed).decode('utf-8') if formed else None,
+            'resolved': formed,
             'code_sha256': identity.code_sha256(formed) if formed else None,
-            'identity_sha256': identity.identity_sha256(formed) if formed else None,
             'modules': dict(self.modules), 'resources': dict(self.resources),
             'imports': [dataclasses.asdict(found) for found in self.imports],
             'distributions': dict(self.distributions), 'allowed': list(self.allowed), 'missing': list(self.missing),
@@ -366,7 +373,7 @@ class Resolution:
             if items:
                 lines.append(f'{title}:')
                 lines += [f'  {item}' for item in items]
-        lines.append('refused' if self.refusals else 'entry formed')
+        lines.append('refused' if self.refusals else 'resolved')
         return '\n'.join(lines)
 
 
@@ -1353,9 +1360,9 @@ def resolve(distribution: str, group: str, name: str, *, environment: Optional[E
     code = {entry: resolver.digests[entry] for entry in (*modules, *resources) if entry in resolver.digests}
     if not resolver.refusals:
         try:
-            identity.entry(plugin.name, plugin.version, target, {module_name: code[module_name] for module_name in
-                                                                  modules}, {entry: code[entry] for entry in resources},
-                           distributions)
+            identity.resolved(plugin.name, plugin.version, target, {module_name: code[module_name] for module_name
+                                                                     in modules},
+                              {entry: code[entry] for entry in resources}, distributions)
         except ValueError as error:
             resolver.refuse('metadata', f'what the metadata names cannot be entered: {error}', plugin.metadata)
     # Every distribution the requirements reached, the runtime's and the host's among them, and the conda records.

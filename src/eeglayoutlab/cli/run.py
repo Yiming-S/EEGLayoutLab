@@ -28,7 +28,8 @@ from typing import Any, Optional, Sequence
 from ..core import jsmath
 from ..jobs import design as design_jobs, launch, nodepath, radius as radius_jobs
 from ..jobs.annotations import design_submission
-from ..jobs.design_result import normalize_design_request, validate_design_result
+from ..jobs.design_result import (PLUGIN_BOUNDS, PLUGIN_EXCLUDED, DesignResultError, normalize_design_request,
+                                  validate_design_result)
 from ..jobs.fingerprint import runtime_identity
 from ..jobs.head_search import (REFUSAL_CODES, SHARED_WORKER_SCRIPT, head_search_identity, is_shared_search,
                                 refusal_message, shared_search_identity, uses_head_models)
@@ -102,6 +103,7 @@ async def _run_worker_async(
     timeout_ms: int,
     label: str,
     refusal: Optional[Any] = None,
+    extensions: Optional[str] = None,
 ) -> Any:
     terminal: list[Any] = [None]
     failure: list[Optional[str]] = [None]
@@ -149,11 +151,14 @@ async def _run_worker_async(
     def on_stop(reason: str) -> None:
         stopped[0] = reason
 
+    environment = launch.environment(env.root, script, worker_env)
+    if extensions is not None:  # the plugins selected for this run (plan 0006, slice 7), after launch.environment
+        environment[launch.EXTENSIONS_ENVIRONMENT] = extensions
     worker = await start_worker(
         env.python,
         ['-u', *launch.target(env.root, script)],
         cwd=env.root,
-        env=launch.environment(env.root, script, worker_env),
+        env=environment,
         input=request,
         timeout=timeout_ms / 1000.0,
         max_output_bytes=MAX_CLI_OUTPUT_BYTES,
@@ -184,9 +189,10 @@ def run_worker_sync(
     timeout_ms: int,
     label: str,
     refusal: Optional[Any] = None,
+    extensions: Optional[str] = None,
 ) -> Any:
     return asyncio.run(_run_worker_async(env, script, request, threads=threads, timeout_ms=timeout_ms, label=label,
-                                         refusal=refusal))
+                                         refusal=refusal, extensions=extensions))
 
 
 def with_data_prior(raw: Any, prior: Optional[dict[str, Any]]) -> Any:
@@ -211,6 +217,9 @@ def request_from_options(options: dict[str, str]) -> dict[str, Any]:
     if noise_name is not None and noise_name not in _NOISE_PRESETS:
         raise ValueError(f'unknown --noise {noise_name}')
     noise_val = _NOISE_PRESETS.get(noise_name) if noise_name is not None else None
+    plugin = noise_plugin(options)
+    if plugin is not None:
+        noise_val = plugin
     design_dict = design if isinstance(design, dict) else {}
     electrode_names = design_dict.get('electrode_names')
     source_metadata = design_dict.get('source_metadata')
@@ -241,6 +250,26 @@ def request_from_options(options: dict[str, str]) -> dict[str, Any]:
             envelope['source_metadata'] = source_metadata
         return envelope
     return request
+
+
+def noise_plugin(options: dict[str, str]) -> Optional[dict[str, Any]]:
+    """``--noise-plugin NAME`` with ``--noise-options JSON`` (one JSON object, default ``{}``): the request's
+    ``{kind: "plugin", id, options}`` (plan 0006, slice 7), its options made canonical later by the plugin's
+    declaration (``jobs.extensions.select``); ``None`` without ``--noise-plugin``."""
+    name = options.get('noise-plugin')
+    if name is None:
+        if 'noise-options' in options:
+            raise ValueError('--noise-options needs --noise-plugin')
+        return None
+    if 'noise' in options:
+        raise ValueError('--noise and --noise-plugin are exclusive')
+    try:
+        given = jsjson.parse(options.get('noise-options', '{}'))
+    except ValueError:
+        raise ValueError('--noise-options must be one JSON object') from None
+    if not isinstance(given, dict):
+        raise ValueError('--noise-options must be one JSON object')
+    return {'kind': 'plugin', 'id': name, 'options': given}
 
 
 def search_request_from_options(options: dict[str, str]) -> dict[str, Any]:
@@ -308,19 +337,53 @@ def deadline_warning(result: Any) -> str:
     return f'  warning: time limit of {text} s reached before the work budget; the result depends on this machine\n'
 
 
+def _normalized(body: Any) -> dict[str, Any]:
+    """``normalize_design_request(body)``; a request that selects a noise plugin outside the bounds of every plugin
+    (``PLUGIN_BOUNDS``: another action, head, conductivity scenario, robustness or a data prior) is refused as a
+    selection is, ``SelectionError`` with ``bounds`` and the member as its detail, so the command line exits with
+    status 2 before anything is written (the review of slice 7, N). The service and the Python interface answer the
+    same request with ``PLUGIN_BOUNDS``, as a request they cannot read."""
+    try:
+        return normalize_design_request(body)
+    except DesignResultError as error:
+        if str(error) != PLUGIN_BOUNDS:
+            raise
+        from ..jobs.extensions import SelectionError  # here: the catalog of plugins is read for a plugin request only
+
+        member = 'action' if not _same(body.get('action', UNDEFINED), 'evaluate') else \
+            next(name for name in PLUGIN_EXCLUDED if name in body)
+        raise SelectionError('bounds', f"noise_models:{body['noise_model']['id']}", 'evaluation', member) from None
+
+
 def evaluate_one(env: CliEnvironment, raw: Any) -> dict[str, Any]:
     """``evaluateOne(env, raw)`` from ``webapp/scripts/eeglayoutlab.mjs``."""
     submitted = design_submission(raw)
     body = submitted['request']
     electrode_names = submitted.get('electrode_names')
     source_metadata = submitted.get('source_metadata')
-    request = normalize_design_request(body)
-    context = design_context(env.root, env.python, env.inputs, request)
+    request = _normalized(body)
+    # Plan 0006, slice 7: a noise plugin is selected (``SelectionError``: refused before the worker), its options
+    # made canonical, and selected again after the calculation, which must give the same key.
+    selected = design_jobs.plugin_selection(env.root, env.python, request)
+    extensions = None
+    if selected is not None:
+        request, chosen = selected
+        extensions = chosen
+    context = design_context(env.root, env.python, env.inputs, request,
+                             extensions=extensions.extensions() if extensions is not None else None)
     result = run_worker_sync(
-        env, design_jobs.WORKER_SCRIPT, request, threads=1, timeout_ms=600000, label=request['action']
+        env, design_jobs.WORKER_SCRIPT, request, threads=1, timeout_ms=600000, label=request['action'],
+        extensions=extensions.payload() if extensions is not None else None,
     )
     validate_design_result(result, request, context.admission)
-    after = design_context(env.root, env.python, env.inputs, request)
+    if extensions is not None:
+        try:
+            again = design_jobs.plugin_selection(env.root, env.python, request)
+        except ValueError as error:
+            raise RuntimeError(f'inputs or code changed during the calculation: {error}') from None
+        extensions = again[1]
+    after = design_context(env.root, env.python, env.inputs, request,
+                           extensions=extensions.extensions() if extensions is not None else None)
     if after.key != context.key:
         raise RuntimeError('inputs or code changed during the calculation')
     out: dict[str, Any] = {
@@ -601,6 +664,7 @@ def execute(
         raw_jobs = [(stem(path), read_json(path)) for path in files]
     jobs = [(name, with_data_prior(raw, prior)) for name, raw in raw_jobs]
     time_limit = search_time_limit(options) if command == 'search' else UNDEFINED
+    from ..jobs.extensions import SelectionError  # here: the catalog of plugins is read for a plugin request only
     failed = 0
     for name, raw in jobs:
         sys.stderr.write(f'{name}\n')
@@ -613,6 +677,8 @@ def execute(
             if command == 'search' and deadline_flagged(run_record.get('result')):
                 sys.stderr.write(deadline_warning(run_record['result']))
             sys.stderr.flush()
+        except SelectionError:
+            raise  # a plugin that cannot be used is refused before its worker runs: exit 2 (plan 0006, slice 7)
         except Exception as error:  # noqa: BLE001 - batch item failure writes <name>.error.json and exits 1
             failed += 1
             err_msg = _error_text(error)

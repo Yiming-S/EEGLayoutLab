@@ -319,8 +319,13 @@ def test_the_direction_of_the_imports():
         # Finds a plugin's modules without running them, and the source of a bytecode cache (plan 0006, slice 3).
         'adapters/extensions/resolver.py': {'importlib.util.find_spec', 'importlib.util.source_from_cache'},
         # The one loading boundary of plugins: the only EntryPoint.load() (plan 0006, slice 5;
-        # tests/plugins/test_loading_boundary.py).
-        'adapters/extensions/loader.py': {'importlib.metadata.EntryPoint'},
+        # tests/plugins/test_loading_boundary.py). Its verifying finder builds the specs of a plugin's witnessed source
+        # modules, and of their namespace parents, itself, from the witnessed files (plan 0006, slice 7).
+        'adapters/extensions/loader.py': {'importlib.metadata.EntryPoint', 'importlib.util.spec_from_file_location',
+                                          'importlib.machinery.ModuleSpec'},
+        # Reads ``ModuleSpec`` and ``SOURCE_SUFFIXES`` to check that a module is still as the verifying loader left it,
+        # and calls nothing of ``importlib`` (plan 0006, slice 7).
+        'adapters/extensions/running.py': set(),
     }
     found = {}
     read = dict.fromkeys(may_import, 0)
