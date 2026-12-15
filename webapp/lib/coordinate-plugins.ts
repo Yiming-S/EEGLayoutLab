@@ -14,8 +14,9 @@
  *   canonical options (`formatOptions`).
  * - **What comes back** (`writerFiles`): a writer's files are checked again here (`layout_files.checked_writer_files`)
  *   before any is offered for download; a name is a plain basename (no separator, no `..`, no leading dot, no
- *   control or direction character), names distinct as a case-insensitive file system compares them
- *   (`writerNameKey`: NFC, upper case, then lower case).
+ *   control or direction character; refused in the words of the first rule it breaks, `writerNameProblem`), names
+ *   distinct as a case-insensitive file system that ignores normalization (APFS) compares them (`writerNameKey`: full
+ *   case folding of the canonical decomposition, then NFC).
  * - **Requests that end late** (review of slice 10, L10): a file pick read after a later pick, or a write that ends
  *   after the writer, its options or the layout changed, is dropped (`attempts`, `writeOutcome`); no write starts
  *   while one runs (`writeView`).
@@ -188,22 +189,70 @@ export function exportBody(writer: string, options: Readonly<Record<string, unkn
 // --- A writer's files --------------------------------------------------------------------------------------------
 
 export type WrittenFile = Readonly<{ name: string; text: string }>;
-/** What a plain name holds none of besides C0 and DEL: C1 controls and direction marks, embeddings, overrides and
- * isolates (`layout_files._NOT_PLAIN`), with which a name would be shown otherwise than saved. */
-const NOT_PLAIN = /[\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+/** A C1 control (`hasControl` finds C0 and DEL). */
+const C1_CONTROL = /[\u0080-\u009f]/;
+/** The direction marks, embeddings, overrides and isolates (`layout_files._DIRECTION`), with which a name would be
+ * shown otherwise than saved. */
+const DIRECTION = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
 
-/** The key under which two writer names are one file on a case-insensitive file system: NFC, then upper case, then
- * lower case, so that "ß" and "ss", "ς" and "σ", "ſ" and "s" fold together (`layout_files.writer_name_key`). */
-export const writerNameKey = (name: string) => name.normalize('NFC').toUpperCase().toLowerCase();
+/** Why a writer's file name is refused, each rule in its own words, in the order they are checked
+ * (`layout_files._NAME_REFUSALS`). */
+const NAME_REFUSALS = {
+  empty: '格式插件写出的文件名无效：须为非空文本。',
+  utf8: '格式插件写出的文件名无效：不是UTF-8文本。',
+  long: `格式插件写出的文件名无效：超过${FORMAT_WRITER_NAME_BYTES}字节（UTF-8）。`,
+  control: '格式插件写出的文件名无效：含控制字符。',
+  direction: '格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。',
+  separator: '格式插件写出的文件名无效：不能含斜杠或反斜杠。',
+  dots: '格式插件写出的文件名无效：不能含“..”。',
+  dot: '格式插件写出的文件名无效：不能以点开头。',
+  space: '格式插件写出的文件名无效：不能以空白开头或结尾。',
+} as const;
 
-/** A writer's file name: a plain basename (`layout_files._writer_name`). */
-export function writerName(name: unknown): name is string {
-  if (typeof name !== 'string' || !name || name !== name.trim() || name.startsWith('.') || LONE_SURROGATE.test(name)) return false;
-  return utf8Bytes(name) <= FORMAT_WRITER_NAME_BYTES && !hasControl(name) && !NOT_PLAIN.test(name)
-    && !name.includes('/') && !name.includes('\\') && !name.includes('..');
+/** The Cherokee letters, which full case folding maps to upper case (CaseFolding.txt keeps their folding of
+ * Unicode 8 stable). */
+const CHEROKEE = /[\u13a0-\u13ff\uab70-\uabbf]/;
+
+/** One character's full case folding (CaseFolding.txt, statuses C and F; Python's `str.casefold`): its upper case in
+ * lower case, but for the Cherokee letters (upper case), the capital sharp s ("ss", as the small one folds) and the
+ * dotless i (itself: only the Turkic folding makes it "i"). `tests/test_conversion_provenance.py` compares the keys
+ * with the host's for every character both know. */
+function foldCharacter(character: string): string {
+  if (character === '\u0131') return character;
+  if (character === '\u1e9e') return 'ss';
+  if (CHEROKEE.test(character)) return character.toUpperCase();
+  return character.toUpperCase().toLowerCase();
 }
+
+/** The key under which two writer names are one file on a case-insensitive file system that ignores normalization
+ * (APFS): the full case folding of the name's canonical decomposition, recomposed (NFC), so that "ẞ", "ß" and "ss",
+ * "ς" and "σ", or a Greek letter with its diacritics composed or not, fold together, and "ı" and "i" do not
+ * (`layout_files.writer_name_key`). */
+export function writerNameKey(name: string): string {
+  let folded = '';
+  for (const character of name.normalize('NFD')) folded += foldCharacter(character);
+  return folded.normalize('NFC');
+}
+
+/** Why `name` is not a writer's file name, the first rule it breaks in `NAME_REFUSALS`' order; `''` if it is one
+ * (`layout_files._writer_name_problem`). */
+export function writerNameProblem(name: unknown): string {
+  if (typeof name !== 'string' || !name) return NAME_REFUSALS.empty;
+  if (LONE_SURROGATE.test(name)) return NAME_REFUSALS.utf8;
+  if (utf8Bytes(name) > FORMAT_WRITER_NAME_BYTES) return NAME_REFUSALS.long;
+  if (hasControl(name) || C1_CONTROL.test(name)) return NAME_REFUSALS.control;
+  if (DIRECTION.test(name)) return NAME_REFUSALS.direction;
+  if (name.includes('/') || name.includes('\\')) return NAME_REFUSALS.separator;
+  if (name.includes('..')) return NAME_REFUSALS.dots;
+  if (name.startsWith('.')) return NAME_REFUSALS.dot;
+  if (name !== name.trim()) return NAME_REFUSALS.space;
+  return '';
+}
+
+/** A writer's file name: a plain basename (`writerNameProblem`). */
+export const writerName = (name: unknown): name is string => writerNameProblem(name) === '';
 
 export type WrittenFiles = { ok: true; files: WrittenFile[] } | { ok: false; message: string };
 
@@ -217,8 +266,7 @@ export function writerFiles(answer: unknown): WrittenFiles {
   for (const item of files) {
     if (!isObject(item) || Object.keys(item).sort().join() !== 'name,text' || typeof item.text !== 'string')
       return { ok: false, message: '格式插件写出的文件无效。' };
-    if (!writerName(item.name))
-      return { ok: false, message: '格式插件写出的文件名无效：须为不含目录、不以点开头、不含“..”的文件名。' };
+    if (!writerName(item.name)) return { ok: false, message: writerNameProblem(item.name) };
     const folded = writerNameKey(item.name);
     if (seen.has(folded)) return { ok: false, message: '格式插件写出的文件名重复（不区分大小写）。' };
     seen.add(folded);

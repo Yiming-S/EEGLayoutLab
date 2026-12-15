@@ -1,6 +1,6 @@
 # 0006 — The plugin API, in slices
 
-- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 13 done; the maintainer's steps left: Safari (G4), Linux (G6), the run on GitHub (G11), the push, the tags and the release
+- **Status:** accepted on 2026-12-14 (decisions G1–G11, each as recommended); slices 0 to 13 done, and the fixes of the adversarial round on 0.5.0; the maintainer's steps left: Safari (G4; the browser check passed in Chromium), Linux (G6), the run on GitHub (G11), the push, the tags and the release
 - **Date:** 2026-12-14
 - **Design:** [0006 — The plugin API](0006-plugin-api.md) (accepted on 2026-12-14, P1–P16), its sections "To settle in the slices" and "Phasing"; [0003](0003-identity-at-1.0.md) sections 1 and 3; [phase 4 plan](0001-phase-4-plan.md), rules for every slice, slices 0, 14 and 16, decisions F5, F6 and F11; [plan 0005](0005-k-channel-workflow-plan.md), rules for every slice
 
@@ -1182,6 +1182,78 @@ Slices 5, 7, 8 and 10 build and test this.
     - W3: `GROUP` of `plugins check` is `noise_models`, `metrics` or `coordinate_formats` (`docs/plugins.md`, `docs/command-line.md`).
     - W4: `docs/plugins.md`'s failures while a plugin runs say what a format gives (HTTP 400, exit 1, the API's own exceptions).
     - Beyond slice 13's files: `docs/data-packages.md`'s data tier selection (slice 12's change) and `CONTRIBUTING.md`'s push-gate paragraph (the bundle step, about 8 minutes) were brought up to date.
+
+### The adversarial round on 0.5.0 (2026-12-15)
+
+- **Cases.** GPT-6.3-Astra was given the public repository's plugin code, its tests and its documentation, and wrote 56 cases (T1 to T56), each a claim of the documentation and a way it could fail. Three agents ran them, in three groups (T1 to T20, T21 to T39, T40 to T56), each with a script per case against `03a3994`, in scratch interpreters and data directories.
+- **Verdicts.**
+  - **12 defects, 5 medium and 7 low.** Each fix came with a test that fails on `03a3994`.
+  - **2 diagnostics:** the wrong message for a file name (T50, fixed), and T56-D (left open).
+  - **2 limits as designed,** now stated in `docs/plugins.md` (T2, T14). **1 wording** (T11, fixed).
+  - The other cases held as the documentation says.
+- **The defects and their fixes.**
+
+  | Case | Level | What failed | Fix |
+  | --- | --- | --- | --- |
+  | T3 | medium | `s8.a_user`, whose module imports `s8base` of another selected distribution, then `s8.base`: the command line and the service computed both, the Python interface refused the second (`origin`). | A module of the plugin's distribution that another entry's block imported as its dependency's is adopted (`running._Adopted`): its distribution's value must be the one that entry recorded, its loader the one it had, and its file's digest at that import the entry's. |
+  | T4 | medium | The kit passed a metric declaring 32 to 32 electrodes that it never computed: its layouts were all 64. | The kit's layouts lie within the declared range: `standard64` when the range reaches 64, and four random draws ((K, seed, regions) = (8, 1, 2), (16, 2, 2), (37, 3, 3), (64, 4, 4)) at `min(max(K, m), n)` electrodes. A check that ran on no layout fails `values`. |
+  | T5 | medium | A noise model that changed σ² between calls passed the kit. | Each call gets its own scene, and σ² is kept before the call. |
+  | T7 | medium | A path in a declaration's text (a label, a description, an option's label or unit, an enum value or its label) reached `/api/extensions`, records and keys. | The declaration's free texts are held to `describe()`'s rule (`path_like`), and where the host accepts a declaration, to its home directory too: `check_declaration` refuses them (`text`, `unit`, `enum`) at their place. The TypeScript check holds the same rule. |
+  | T9 | medium | The Python interface rounded an option value of `2**53 + 1` and computed. | The interface reads option values as the service does: `unsafe_integer`, and `not_finite` for `10**400` and NaN. |
+  | T6 | low | A coordinate format's evaluation slot was released when the loop's shutdown cancelled the request, while its thread still ran. | The thread's future is awaited through `asyncio.shield`, and the slot released by its done callback. |
+  | T8 | low | The kit failed a valid integer default above 2^53 - 1 read as a float. | `_parsed` reads integers as floats (`parse_int=float`), equal to `jsjson.parse`. |
+  | T10 | low | A loaded plugin's `ignored` prefixes grew by three at every call of a long process. | `_record` keeps what the first call left. |
+  | T12 | low | `CoordinateWriter.write`'s annotation said `list` where the host takes a tuple too. | `Union[list[TextFile], tuple[TextFile, ...]]`; the example's annotation. |
+  | D1 (T36) | low | An option value of `null`, a list or an object: the command line exited 1 and wrote an error file; the interface named the whole list. | `design_result._selection` keeps the values as given, so each surface refuses the option by name: exit 2 with nothing written, and the option in the interface's message. |
+  | T45 | low | `True` among coordinates or regions given as lists was read as 1. | `_numbers` reads each member of nested lists as given. |
+  | T51 | low | `ẞ.qa` and `ss.qa`: APFS holds them as one file, and the second overwrote the first. | The name key is `NFC(casefold(NFD(name)))`, in Python and TypeScript. The command line also creates a probe folder in `--out-dir` for each name, with exclusive creation: two names one file to the file system exit 1 with nothing written. |
+
+- **Review.** One independent agent: 1 high, 1 medium, 1 low, 1 wording and 1 nit. All are fixed:
+  - **H1.** T3's adoption held the module to its distribution's value. An index install's value is its version and wheel tags, so a module edited between two calls ran its old code under the new file's digest. Now the digest of its file when it was imported must be the entry's. Otherwise the load fails `changed`, which the interface gives as `changed_during_probe`. A test fails without the comparison.
+  - **M1.** The path rule refused common wording: `~1 µV` and a DOI's address. A word beginning `http://` or `https://`, and `~` followed by a digit, are now text in all four copies (`running.path_like`, `options._path_like`, `design_result.describe_path_like`, `pathLike`). Two corpus cases were added. `10-10/10-20/10-05` stays refused, as two `/` in a word.
+  - **L1.** `_numbers` refused a list of 0-d arrays, which `03a3994` took. A 0-d array is now read by its dtype.
+  - **W1.** `docs/plugins.md` said a wheel dependency is known by its archive's digest. It is known by its version and wheel tags.
+  - **N1.** The executor call moved inside the `try` that releases the slot.
+- **Changed by this round.**
+  - **Python:** `running.py`, `options.py`, `testing.py`, `plugins/__init__.py`, `jobs/extensions.py`, `jobs/design_result.py`, `api.py`, `layout_files.py`, `cli/science.py`, `cli/plugins.py` and `server/routes/coordinates.py`.
+  - **Web app:** `webapp/lib/plugin-options.ts`, `webapp/lib/coordinate-plugins.ts` and nine catalog messages.
+  - **Corpus:** 14 `path-*` declaration cases.
+  - **Docs:** `docs/plugins.md`, `contracts/api-formats.md`, `docs/command-line.md` and the CHANGELOG.
+  - **Tests:**
+    - new: `tests/plugins/test_declaration_paths.py`, `tests/plugins/test_value_members.py` and `tests/test_plugin_option_values.py`;
+    - added to: `test_plugin_metrics.py`, `test_kit.py`, `test_coordinate_routes.py`, `test_conversion_provenance.py`, `test_coordinate_plugins.py` and `check-coordinate-plugins.mjs`.
+  - **Closures.** `running.py` and `plugins/__init__.py` are in the workers' closures.
+- **Checked** locally, macOS arm64:
+  - **G4's browser check, in the desktop app's built-in browser (Chromium), on `03a3994`.**
+    - Import: a reader suggested by suffix, an unsuffixed file read anyway, a file that is not UTF-8 refused, two files read as one, and the import restored on reload.
+    - Export: a real download whose bytes are the layout, a writer of two files, and a refused name.
+    - Safari (WebKit) was not checked: its automation is the maintainer's to allow.
+  - **Rule 1, capture `s14`, in three forms.**
+    - Each form: 118 of 118 cases, 4 of 4 examples and the prior fit bit for bit, `FAIL=0`.
+    - Texts with and without identities equal across forms, and equal `s13`'s by `cmp`; those without identities equal `s4a`'s.
+  - **`--rule round`** (`compare_round`, added to `whole_outputs.py`), against `s13`, exit 0 in each form:
+    - formed 17 of 17 followed: design 8 and v2 2 moved; editor 1, head 2, joint 1, radius 2 and v1 1 equal throughout;
+    - captured 69 of 69 followed: design 49 moved; head 1, joint 1 and radius 18 equal throughout.
+    - Only `design_evaluation`'s and `coordinate_format`'s closures hold the two modules. `s13` against itself is refused, since neither moved.
+  - **`--rule transition`** against `s4b` and `s4a`, exit 0 in each form: formed 17 of 17, captured 69 of 69. The kinds moved are those the CHANGELOG states.
+  - **The two sides of the declaration check.** On 40,000 random descriptions (white space of Python and JavaScript, addresses, `~` and paths), Python's and TypeScript's verdicts (refused, with code and place, or accepted) are equal. The corpus has 7 of 7 TypeScript checks.
+  - **Tests.** The targeted suites:
+    - kit 72 and examples 6; runtime 153 and 41; options 16, 23, 136, 430, 234 and 27; names 80 in Python, 12 on the page and i18n 46.
+    - After the review: `test_declaration_paths.py` 19, `test_options_corpus.py` 362, `test_value_members.py` 23, `test_coordinate_routes.py` 41, and T3's tests.
+    - The data-bundle plugin tests (which the gate leaves out), in 12 files: 224 passed and 2 skipped, 38 minutes.
+    - Each new test fails on `03a3994`, or without its fix.
+    - `closure --check` exit 0.
+    - The web app's `typecheck` and `lint` exit 0.
+  - **The push gate** (see the commit).
+- **Departures.**
+  - Slice 10's name key (`casefold` of NFC) is replaced by `NFC(casefold(NFD(name)))`.
+  - Slice 11's kit layouts (always 64 electrodes) are replaced by the range rule above.
+  - Slice 2's declaration check gains the path rule. `check_declaration` takes `home`.
+- **Left open:**
+  - **T56-D.** When a worker dies, its message does not name the plugin it was running.
+  - **Unicode versions.** A pair of names that only a Unicode newer than the host Python's folds together is caught by the command line's probe folder, but not by the key the service and the interface compare.
+  - **Shared label.** The kit's two noise calls on `standard64` share the label `scene standard64`.
+  - **T6 at shutdown.** A request cancelled by the loop's shutdown still ends in a traceback. Its slot is released as the thread ends.
 
 ## Where 0006's details and tests land
 

@@ -30,9 +30,11 @@ the command line, the Python interface and the routes:
   1 to ``PLUGIN_FILES`` files of at most ``PLUGIN_FILE_BYTES`` bytes of UTF-8 each, each name a plain basename of 1 to
   ``PLUGIN_NAME_BYTES`` bytes of well-formed UTF-8, with no separator (``/``, ``\\``), no control character (C0, DEL,
   C1) and no direction mark, embedding, override or isolate (so that a name is shown as it is saved), no ``..``, no
-  leading dot and no white space at either end, and names distinct as a case-insensitive file system compares them
-  (``writer_name_key``: NFC, then upper case, then lower case, so that ``ß`` and ``ss``, ``ς`` and ``σ`` are one
-  name), so that such a file system writes each.
+  leading dot and no white space at either end (a name refused is refused in the words of the first rule it breaks),
+  and names distinct as a case-insensitive file system that ignores normalization (APFS) compares them
+  (``writer_name_key``: full case folding of the canonical decomposition, then NFC, so that ``ẞ``, ``ß`` and ``ss``,
+  ``ς`` and ``σ``, or Greek letters with diacritics composed or not, are one name), so that such a file system writes
+  each.
 """
 from __future__ import annotations
 
@@ -358,33 +360,64 @@ def _ascii_lower(text: str) -> str:
     return ''.join(chr(ord(c) + 32) if 'A' <= c <= 'Z' else c for c in text)
 
 
-# What a plain writer's name holds none of besides C0 and DEL: the C1 controls, and the direction marks, embeddings,
-# overrides and isolates, with which a name would be shown otherwise than saved ("a\u202etxt.exe").
-_NOT_PLAIN = frozenset(chr(code) for code in (*range(0x80, 0xA0), 0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F),
-                                                *range(0x2066, 0x206A)))
+# The direction marks, embeddings, overrides and isolates, with which a name would be shown otherwise than saved
+# ("a\u202etxt.exe").
+_DIRECTION = frozenset(chr(code) for code in (0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)))
+
+# Why a writer's file name is refused, each rule in its own words, in the order they are checked
+# (``_writer_name_problem``; the page's ``writerNameProblem``, ``webapp/lib/coordinate-plugins.ts``).
+_NAME_REFUSALS = {
+    'empty': '格式插件写出的文件名无效：须为非空文本。',
+    'utf8': '格式插件写出的文件名无效：不是UTF-8文本。',
+    'long': f'格式插件写出的文件名无效：超过{PLUGIN_NAME_BYTES}字节（UTF-8）。',
+    'control': '格式插件写出的文件名无效：含控制字符。',
+    'direction': '格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。',
+    'separator': '格式插件写出的文件名无效：不能含斜杠或反斜杠。',
+    'dots': '格式插件写出的文件名无效：不能含“..”。',
+    'dot': '格式插件写出的文件名无效：不能以点开头。',
+    'space': '格式插件写出的文件名无效：不能以空白开头或结尾。',
+}
 
 
 def writer_name_key(name: str) -> str:
-    """The key under which two writer names are one file on a case-insensitive file system: NFC, then upper case,
-    then lower case, so that ``ß`` and ``ss``, ``ς`` and ``σ``, ``ſ`` and ``s`` fold together (the page's
-    ``writerNameKey``, ``webapp/lib/coordinate-plugins.ts``)."""
-    return unicodedata.normalize('NFC', name).upper().lower()
+    """The key under which two writer names are one file on a case-insensitive file system that ignores
+    normalization (APFS): the full case folding of the name's canonical decomposition, recomposed (NFC). Two names
+    share a key exactly when they are canonical caseless matches (Unicode D145): ``ẞ``, ``ß`` and ``ss``, ``ς`` and
+    ``σ``, ``ΐ`` and ``Ϊ́`` fold together, dotless ``ı`` and ``i`` do not (only the Turkic folding joins them). The
+    page's ``writerNameKey`` (``webapp/lib/coordinate-plugins.ts``) gives the same keys."""
+    return unicodedata.normalize('NFC', unicodedata.normalize('NFD', name).casefold())
 
 
-def _writer_name(name: Any) -> bool:
-    if not isinstance(name, str) or not name or name != jsjson.js_trim(name) or name.startswith('.'):
-        return False
+def _writer_name_problem(name: Any) -> str:
+    """Why ``name`` is not a writer's file name, the first rule it breaks in ``_NAME_REFUSALS``' order; ``''`` if it
+    is one."""
+    if not isinstance(name, str) or not name:
+        return _NAME_REFUSALS['empty']
     try:
         size = len(name.encode('utf-8'))
     except UnicodeEncodeError:
-        return False
-    return (size <= PLUGIN_NAME_BYTES and not _control(name) and _NOT_PLAIN.isdisjoint(name) and '/' not in name
-            and '\\' not in name and '..' not in name)
+        return _NAME_REFUSALS['utf8']
+    if size > PLUGIN_NAME_BYTES:
+        return _NAME_REFUSALS['long']
+    if any(ord(c) < 32 or 127 <= ord(c) < 160 for c in name):
+        return _NAME_REFUSALS['control']
+    if not _DIRECTION.isdisjoint(name):
+        return _NAME_REFUSALS['direction']
+    if '/' in name or '\\' in name:
+        return _NAME_REFUSALS['separator']
+    if '..' in name:
+        return _NAME_REFUSALS['dots']
+    if name.startswith('.'):
+        return _NAME_REFUSALS['dot']
+    if name != jsjson.js_trim(name):
+        return _NAME_REFUSALS['space']
+    return ''
 
 
 def checked_writer_files(files: Any) -> list[dict[str, str]]:
     """A writer's files ``[{name, text}]``, checked as the module's "Coordinate-format plugins" says, before anything
-    is written, returned or offered; ``ValueError`` otherwise (its message names no file the plugin gave)."""
+    is written, returned or offered; ``ValueError`` otherwise (its message names no file the plugin gave, and says
+    which rule a name breaks)."""
     if not isinstance(files, list) or not 0 < len(files) <= PLUGIN_FILES:
         raise ValueError(f'格式插件须写出1–{PLUGIN_FILES}个文件。')
     seen: set[str] = set()
@@ -392,8 +425,9 @@ def checked_writer_files(files: Any) -> list[dict[str, str]]:
     for item in files:
         if not isinstance(item, dict) or set(item) != {'name', 'text'} or not isinstance(item['text'], str):
             raise ValueError('格式插件写出的文件无效。')
-        if not _writer_name(item['name']):
-            raise ValueError('格式插件写出的文件名无效：须为不含目录、不以点开头、不含“..”的文件名。')
+        problem = _writer_name_problem(item['name'])
+        if problem:
+            raise ValueError(problem)
         folded = writer_name_key(item['name'])
         if folded in seen:
             raise ValueError('格式插件写出的文件名重复（不区分大小写）。')

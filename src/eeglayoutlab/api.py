@@ -258,6 +258,41 @@ def _as_written(value: Any) -> Any:
     return json.loads(jsjson.stringify(value))
 
 
+def _plugin_options_aside(request: dict) -> tuple[dict, dict[Any, dict]]:
+    """``request`` with the options of each plugin it selects (its noise plugin's, key ``None``, and each metric's,
+    key its index) as ``{}`` where they are an object, and those options as they were given. A plugin's option values
+    are made canonical by its declaration alone (``options.canonical_options``, when the plugin is selected), from the
+    values given: never written as JSON first, which rounds an ``int`` that no double holds (``2**53 + 1``), writes
+    one too large for a double and NaN as ``null``, and would leave a value of another type to the shape of the
+    request (the adversarial round of plan 0006, T9 and D1). So the Python interface refuses what that check refuses,
+    with its reason. Options that are not an object are left to the shape of the request."""
+    given: dict[Any, dict] = {}
+    noise = request.get('noise_model')
+    if isinstance(noise, dict) and noise.get('kind') == 'plugin' and isinstance(noise.get('options'), dict):
+        given[None] = noise['options']
+        request = {**request, 'noise_model': {**noise, 'options': {}}}
+    metrics = request.get('extension_metrics')
+    if isinstance(metrics, list):
+        listed = []
+        for index, item in enumerate(metrics):
+            if isinstance(item, dict) and isinstance(item.get('options'), dict):
+                given[index] = item['options']
+                item = {**item, 'options': {}}
+            listed.append(item)
+        request = {**request, 'extension_metrics': listed}
+    return request, given
+
+
+def _plugin_options_back(request: dict, given: dict[Any, dict]) -> dict:
+    """``request`` (``_plugin_options_aside``'s, as written) with the options set aside put back in their places."""
+    if None in given:
+        request['noise_model'] = {**request['noise_model'], 'options': given[None]}
+    for index, options in given.items():
+        if index is not None:
+            request['extension_metrics'][index] = {**request['extension_metrics'][index], 'options': options}
+    return request
+
+
 def _result(value: Any) -> Any:
     """A worker's result as the command line's result file holds it. A value the worker's line cannot carry (NaN or
     an infinity: every worker writes ``json.dumps(..., allow_nan=False)``) is refused as the worker refuses it."""
@@ -405,7 +440,9 @@ def _design_request(design: Any = None, *, xyz_mm: Any = None, region_indices: A
     metrics = _extension_metrics(extension_metrics)
     if metrics is not None:  # the last member (plan 0006, slice 8)
         request['extension_metrics'] = metrics
-    return _as_written(request)
+    # A plugin's options stay as given, for its declaration to make canonical (``_plugin_options_aside``).
+    written, given = _plugin_options_aside(request)
+    return _plugin_options_back(_as_written(written), given)
 
 
 def _search_request(*, region_count: Any, radius_mm: Any, mode: Any, mask_codes: Any = None,
@@ -524,7 +561,9 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
       and a resource or extension module edited and restored between two hashings. A plugin's code runs in one
       thread at a time, and the state of ``random``, numpy's global stream, ``np.seterr`` and the warnings filters is
       restored after it: another thread of the caller's that draws from those streams while a plugin runs may be
-      rewound. Its options are made canonical by its declaration (every declared option, defaults filled in). The
+      rewound. Its options are made canonical by its declaration (every declared option, defaults filled in), from the
+      values as given: an ``int`` that no double holds is refused (``unsafe_integer``), never rounded, one too large
+      for a double or NaN is ``not_finite``, and a ``None``, list or mapping as a value is an invalid option. The
       result is then ``design-evaluation/3`` with ``provenance.extensions`` (contracts/api-formats.md, "Plugin
       records").
     - ``extension_metrics``: metric plugins (plan 0006, slice 8), ``[{'id': <name>, 'options': {...}}, ...]``
@@ -564,7 +603,9 @@ def evaluate_design(design: Any = None, *, xyz_mm: Optional[Sequence[Sequence[fl
                               min_spacing_mm=min_spacing_mm, extension_metrics=extension_metrics)
     plugins = None
     if design_evaluation.is_plugin(request.get('noise_model')) or 'extension_metrics' in request:
-        design_evaluation.validate_request(request)  # the shape and the bounds of a plugin request first
+        # The shape and the bounds of a plugin request first; its options are the selection's to check, with the
+        # reason ``options`` (``_plugin_options_aside``).
+        design_evaluation.validate_request(_plugin_options_aside(request)[0])
         request, plugins = _plugin_selection(request)
     design_evaluation.validate_request(request)
     files = _data_files(root)

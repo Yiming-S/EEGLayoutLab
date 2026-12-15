@@ -136,8 +136,9 @@ def _copy_points(value: Any) -> tuple[Optional[dict], Optional[str]]:
 
 
 def _copy_files(value: Any) -> tuple[Optional[list], Optional[str]]:
-    """``(files, problem)``: a writer's ``TextFile`` sequence as ``[{name, text}]`` (the module's "What the host
-    reads")."""
+    """``(files, problem)``: a writer's list or tuple of ``TextFile`` as ``[{name, text}]`` (the module's "What the
+    host reads"; the protocol's annotation, ``CoordinateWriter.write``, says the same). Any other sequence, a
+    ``UserList`` among them, is ``invalid_files``."""
     if type(value) not in (list, tuple):
         return None, 'not a list of TextFile'
     if not 0 < len(value) <= FILES_LIMIT:

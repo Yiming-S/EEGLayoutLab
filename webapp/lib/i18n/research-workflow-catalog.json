@@ -2461,9 +2461,41 @@
     "source": "格式插件写出的文件无效。",
     "en": "The files the format plugin wrote are invalid."
   },
-  "workflow_format_d44fbfc80e96": {
-    "source": "格式插件写出的文件名无效：须为不含目录、不以点开头、不含“..”的文件名。",
-    "en": "A file name the format plugin wrote is invalid: it must be a file name without a directory, not starting with a dot and without \"..\"."
+  "workflow_format_7d998b1ec56f": {
+    "source": "格式插件写出的文件名无效：须为非空文本。",
+    "en": "A file name the format plugin wrote is invalid: it must be text, not empty."
+  },
+  "workflow_format_a099898a493d": {
+    "source": "格式插件写出的文件名无效：不是UTF-8文本。",
+    "en": "A file name the format plugin wrote is invalid: it is not UTF-8 text."
+  },
+  "workflow_format_2e37c761bb2b": {
+    "source": "格式插件写出的文件名无效：超过{{0}}字节（UTF-8）。",
+    "en": "A file name the format plugin wrote is invalid: it is longer than {{0}} bytes in UTF-8."
+  },
+  "workflow_format_b29af9c0b7e6": {
+    "source": "格式插件写出的文件名无效：含控制字符。",
+    "en": "A file name the format plugin wrote is invalid: it contains a control character."
+  },
+  "workflow_format_5bf88ec90d95": {
+    "source": "格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。",
+    "en": "A file name the format plugin wrote is invalid: it contains a direction mark, embedding, override or isolate."
+  },
+  "workflow_format_6dcafaa49453": {
+    "source": "格式插件写出的文件名无效：不能含斜杠或反斜杠。",
+    "en": "A file name the format plugin wrote is invalid: it must not contain a slash or backslash."
+  },
+  "workflow_format_62cf052c61f7": {
+    "source": "格式插件写出的文件名无效：不能含“..”。",
+    "en": "A file name the format plugin wrote is invalid: it must not contain \"..\"."
+  },
+  "workflow_format_f946ec7c6ecc": {
+    "source": "格式插件写出的文件名无效：不能以点开头。",
+    "en": "A file name the format plugin wrote is invalid: it must not begin with a dot."
+  },
+  "workflow_format_e4ca13b58a61": {
+    "source": "格式插件写出的文件名无效：不能以空白开头或结尾。",
+    "en": "A file name the format plugin wrote is invalid: it must not begin or end with white space."
   },
   "workflow_format_df383e154d0e": {
     "source": "格式插件写出的文件名重复（不区分大小写）。",

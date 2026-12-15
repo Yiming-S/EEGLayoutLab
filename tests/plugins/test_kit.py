@@ -7,8 +7,8 @@ the well-behaved plugins beside them pass. The rules:
   defaults, the canonical form of every option set the kit uses, and the declaration read the same after the plugin
   ran (``_declaration_fixtures``);
 - **values**: the host's checks of what a plugin gives (design 0006, section 2) on the standard64 layout and the
-  kit's random layouts, with the defaults and each option at its bounds (``VALUES_NOISE``,
-  ``VALUES_METRIC``);
+  kit's random layouts within its declared ``electrodes`` (never on none), with the defaults and each option at its
+  bounds (``VALUES_NOISE``, ``VALUES_METRIC``), against the scene as the kit gave it;
 - **calls**: the same bytes in reversed order, for a repeated scene and from a fresh instance (``CALLS``), and no
   failure there where the call in order succeeded (``CALLS_FAILING``);
 - **names**, **round_trip**, **malformed**: a writer's file names, a format's round trips and its refusal of
@@ -577,6 +577,176 @@ def test_the_kit_takes_what_a_plugin_raises_but_a_genuine_interruption():
         testing.check_format(_variant(Table, 'InterruptedOnMalformed', read=_interrupted_on_malformed))
 
 
+# --- The layouts within a plugin's declared electrodes (review T4) --------------------------------------------------
+
+def _electrodes(low: int, high: int) -> dict:
+    return {'electrodes': {'minimum': low, 'maximum': high}}
+
+
+def _kit_layouts(plugin: type, group: str) -> list[tuple[str, int]]:
+    """``(label, electrodes)`` of each layout the kit computes ``plugin`` on (a noise model: its candidates)."""
+    from eeglayoutlab.adapters.extensions import options
+
+    return [(layout.label, len(layout.names))
+            for layout in testing._scenes().within(options.declare(plugin, group, 'kit.plugin'))]
+
+
+def _recording(seen: list):
+    def compute(self, layout):
+        seen.append((len(layout.xyz_mm), float(layout.xyz_mm[0][0])))
+        return self.values(layout)
+    return compute
+
+
+def test_the_kits_layouts_of_the_whole_range_are_the_documented_ones():
+    """standard64 and the random layouts of 8, 16, 37 and 64 electrodes: what the examples' expected results and a
+    plugin of the whole range (8 to 64, the bound) are computed on, unchanged by the narrower ranges' rule."""
+    whole = [('standard64', 64), ('random-8', 8), ('random-16', 16), ('random-37', 37), ('random-64', 64)]
+    assert _kit_layouts(Metric, 'metrics') == whole
+    assert _kit_layouts(_variant(Metric, 'Whole', capabilities=_electrodes(8, 64)), 'metrics') == whole
+    assert _kit_layouts(Noise, 'noise_models') == whole
+    assert _kit_layouts(NarrowMetric, 'metrics') == [
+        ('standard64', 64), ('random-16 (seed 1)', 16), ('random-16', 16), ('random-37', 37), ('random-64', 64)]
+    assert _kit_layouts(_variant(Metric, 'Small', capabilities=_electrodes(8, 16)), 'metrics') == [
+        ('random-8', 8), ('random-16', 16), ('random-16 (seed 3)', 16), ('random-16 (seed 4)', 16)]
+
+
+def test_the_kit_computes_a_metric_of_a_narrow_range_on_layouts_within_it():
+    """A metric that declares 32 to 32 electrodes is computed on four random layouts of 32 (seeds 1 to 4), never on
+    none: before, no kit layout lay within its range and the kit passed one whose every output is NaN (review T4)."""
+    nan = _variant(Metric, 'NaNThirtyTwo', capabilities=_electrodes(32, 32),
+                   compute=lambda self, layout: {**self.values(layout), 'count': float('nan')})
+    message = _fails_only('values', lambda: testing.check_metric(nan))
+    assert 'random-32 (seed 1)' in message and 'count: not finite' in message, message
+    seen: list = []
+    exact = _variant(Metric, 'ThirtyTwo', capabilities=_electrodes(32, 32), compute=_recording(seen))
+    testing.check_metric(exact, {'scale': 1})
+    assert {count for count, _ in seen} == {32} and len(set(seen)) == 4, seen
+    assert _kit_layouts(exact, 'metrics') == [(f'random-32 (seed {seed})', 32) for seed in (1, 2, 3, 4)]
+
+
+def test_the_kit_computes_a_noise_model_of_a_narrow_range_on_layouts_within_it():
+    """The reference's own scene (64 electrodes, as the host gives it whatever the layout) and four candidates of 32
+    electrodes (review T4)."""
+    nan = _noise('NaNThirtyTwo', "if k == 32:\n    c[0, 0] = np.nan\nreturn c", capabilities=_electrodes(32, 32))
+    message = _fails_only('values', lambda: testing.check_noise_model(nan))
+    assert 'scene random-32 (seed 4): K=32: invalid_covariance: not finite' in message, message
+    seen: list = []
+    exact = _noise('ThirtyTwo', "type(self).seen.append((k, bool(scene.is_reference)))\nreturn c",
+                   capabilities=_electrodes(32, 32), seen=seen)
+    testing.check_noise_model(exact, {'rho': 0.5})
+    assert set(seen) == {(64, True), (32, False)} and seen.count((32, False)) == 3 * 4, seen
+
+
+def test_the_kit_fails_a_plugin_it_computed_on_no_layout(monkeypatch):
+    """Were no layout of the kit's within what a plugin declares, its values would be checked on none: that fails
+    ``values`` and is never reported as taken (review T4)."""
+    monkeypatch.setattr(testing._Scenes, 'within', lambda self, declaration: [])
+    message = _fails_only('values', lambda: testing.check_metric(Metric))
+    assert 'the kit computed it on no layout' in message, message
+    message = _fails_only('values', lambda: testing.check_noise_model(Noise))
+    assert 'the kit computed it on no layout' in message, message
+
+
+def test_the_kits_values_line_names_the_layouts_within_the_range():
+    from eeglayoutlab.adapters.extensions import options
+
+    plugin = _variant(Metric, 'ThirtyTwo', capabilities=_electrodes(32, 32))
+    declaration = options.declare(plugin, 'metrics', 'kit.plugin')
+    line = testing._passing('metrics', declaration.document, declaration, 'defaults')['values']
+    assert line == ('the host takes every output: random-32 (seed 1), random-32 (seed 2), random-32 (seed 3), '
+                    'random-32 (seed 4); option sets: defaults'), line
+
+
+# --- The scene as it was given (review T5) ---------------------------------------------------------------------------
+
+def _sets_the_variance(self, scene):
+    object.__setattr__(scene, 'variance_v2', 1.0)
+    return np.eye(len(scene.xyz_mm))
+
+
+def test_the_kit_checks_a_covariance_against_the_variance_it_gave():
+    """sigma^2 is the kit's own, as the host keeps it before the call, not what the scene holds after it: a plugin
+    that sets the scene's variance to 1 and gives an identity breaks ``marginal`` (review T5)."""
+    plugin = _variant(Noise, 'SetsTheVariance', covariance=_sets_the_variance)
+    message = _fails_only('values', lambda: testing.check_noise_model(plugin))
+    assert 'calibration: marginal' in message, message
+
+
+def _marks_the_scene(self, scene):
+    if scene.__dict__.get('marked'):
+        raise RuntimeError('a scene given twice')
+    object.__setattr__(scene, 'marked', True)
+    return self.matrix(scene)
+
+
+def _marks_the_layout(self, layout):
+    if layout.__dict__.get('marked'):
+        raise RuntimeError('a layout given twice')
+    object.__setattr__(layout, 'marked', True)
+    return self.values(layout)
+
+
+def test_each_call_gets_a_value_of_its_own_as_the_host_gives():
+    """The host builds a scene or an evaluated layout for each call, so what a plugin does to one never reaches
+    another call (review T5)."""
+    testing.check_noise_model(_variant(Noise, 'MarksTheScene', covariance=_marks_the_scene))
+    testing.check_metric(_metric('MarksTheLayout', _marks_the_layout))
+
+
+# --- Canonical options read as the host reads them (review T8) ------------------------------------------------------
+
+class LargeDefault(Metric):
+    """A number option whose default, 1000000000000000128.0, has the canonical text 1000000000000000100."""
+    option_schema = {'type': 'object', 'additionalProperties': False, 'properties': {
+        'x': {'type': 'number', 'default': 1000000000000000128.0, 'x-label': _text('Large double')}}}
+
+    def __init__(self, options):
+        self.x = options['x']
+
+    def compute(self, layout):
+        type(self).seeds.append(layout.seed)
+        return {'spread_mm': self.x, 'count': 1.0}
+
+
+def test_the_kit_reads_a_large_double_default_as_the_host_does():
+    """``{"x":1000000000000000100}`` is a double to the host (``jsjson.parse``), not an integer beyond 2^53 that
+    ``canonical_options`` refuses: the kit takes the default the host takes (review T8)."""
+    from eeglayoutlab.adapters.extensions import options, running
+
+    plugin = _variant(LargeDefault, 'LargeDefault', seeds=[])
+    declaration = options.declare(plugin, 'metrics', 'kit.plugin')
+    assert declaration.defaults.text == '{"x":1000000000000000100}'
+    testing.check_declaration(plugin, 'metrics', 'kit.plugin')
+    testing.check_metric(plugin, name='kit.plugin')
+    typed = running.typed_options(json.loads(declaration.text), {'x': 1000000000000000128.0})
+    assert set(plugin.seeds) == {running.metric_seed(42, 'kit.plugin', typed)}, plugin.seeds
+
+
+def test_the_kit_parses_canonical_forms_as_the_host_does():
+    from eeglayoutlab.schemas import jsjson
+
+    for text in ('{"x":1000000000000000100}', '{"a":true,"b":3,"c":"s","d":0.5,"e":-0}', '{}', '{"n":1e+21}'):
+        parsed, host = testing._parsed(text), jsjson.parse(text)
+        assert parsed == host and [type(value) for value in parsed.values()] == \
+            [type(value) for value in host.values()], (text, parsed, host)
+    assert type(testing._extension('{"x":1000000000000000100}')['options']['x']) is float
+
+
+# --- A reader that does not write (review T11) ------------------------------------------------------------------------
+
+def test_the_report_of_a_reader_that_does_not_write_says_what_was_checked():
+    checks = [{'check': 'values', 'passed': True, 'message': 'nothing but malformed input to read'}]
+    entry = {'group': 'coordinate_formats', 'name': 'kit.reads', 'distribution': 'kit-reads', 'version': '1.0'}
+    text = testing._report_text([{**entry, 'checks': checks, 'note': testing._READS_ONLY}])
+    assert text.splitlines()[-1] == f'  PASS ({testing._READS_ONLY})', text
+    assert 'malformed input only' in testing._READS_ONLY
+    assert testing._report_text([{**entry, 'checks': checks}]).splitlines()[-1] == '  PASS'
+    failed = [{**checks[0], 'passed': False}]
+    assert testing._report_text([{**entry, 'checks': failed, 'note': testing._READS_ONLY}]).splitlines()[-1] == \
+        '  FAIL'
+
+
 # --- Rules that need an installed entry: in a scratch environment ---------------------------------------------------
 
 _HEAD = 'import os\nimport numpy as np\nfrom eeglayoutlab.plugins import HeadPoints, PluginError, TextFile\n'
@@ -639,6 +809,15 @@ KIT = {
         class Undeclared(Metric):
             compute = None
         '''), {'metrics': {'kit.undeclared': 'kit_undeclared:Undeclared'}}),
+    # values: 32 to 32 electrodes, no layout of the whole range's within them, and outputs that are not finite
+    # (review T4).
+    'kit-narrow': (GOOD + textwrap.dedent('''
+        class Narrow(Metric):
+            capabilities = {'electrodes': {'minimum': 32, 'maximum': 32}}
+
+            def compute(self, layout):
+                return {**self.values(layout), 'count': float('nan')}
+        '''), {'metrics': {'kit.narrow': 'kit_narrow:Narrow'}}),
 }
 
 # Installed beside ``KIT`` and checked by their own tests, each under the environment it needs: whether the kit's
@@ -684,6 +863,11 @@ SEPARATE = {
                     os._exit(3)
                 return self.values(layout)
         '''), {'metrics': {'kit.slow_kit': 'kit_slow_kit:SlowKit'}}),
+    # A format that reads and does not write: under the kit, malformed input only (review T11).
+    'kit-reads-only': (GOOD + textwrap.dedent('''
+        class ReadsOnly(Table):
+            write = None
+        '''), {'coordinate_formats': {'kit.reads_only': 'kit_reads_only:ReadsOnly'}}),
     # What the kit prints of a message with a lone surrogate, a terminal escape and a bidi override (review L4).
     'kit-garbled': (GOOD + textwrap.dedent('''
         class Garbled(Metric):
@@ -735,6 +919,7 @@ def test_the_whole_kit_passes_a_distribution_that_keeps_every_rule(kit_results):
     ('kit-infinite', 'values', 'count: not finite'),
     ('kit-exits', 'values', 'compute() raised SystemExit: 0'),
     ('kit-undeclared', 'declaration', 'the host refuses its declaration'),
+    ('kit-narrow', 'values', 'layout random-32 (seed 1): K=32: count: not finite'),
 ])
 def test_the_whole_kit_fails_a_distribution_that_breaks_one_rule(kit_results, name, rule, words):
     message = kit_results[name]
@@ -787,6 +972,12 @@ def test_plugins_check_runs_the_whole_kit(kit_env, capsys, tmp_path, monkeypatch
     captured = capsys.readouterr()
     assert code == 1, captured.out
     assert '  kit values: FAIL' in captured.out and 'compute() raised SystemExit: 0' in captured.out, captured.out
+    # A format that reads and does not write passes on malformed input only, and its PASS line says so (review T11).
+    enable_directly(python(env), ['kit-reads-only'])
+    code = cli_main.main(['plugins', 'check', 'kit-reads-only', *common])
+    captured = capsys.readouterr()
+    assert code == 0, captured.out
+    assert captured.out.rstrip().splitlines()[-1] == f'  PASS ({testing._READS_ONLY})', captured.out
 
 
 def test_the_kit_runs_as_a_module_and_answers_on_its_descriptor(kit_env, tmp_path):
@@ -822,6 +1013,28 @@ print(json.dumps(results))
     assert exits == 1 and 'kit values: FAIL' in exits_out and 'SystemExit' in exits_out, exits_out
     [entry] = exits_answer['entries']
     assert [check['check'] for check in entry['checks'] if not check['passed']] == ['values']
+    assert 'note' not in good_answer['entries'][0] and good_out.rstrip().endswith('\n  PASS'), good_out
+
+
+def test_the_kit_says_a_reader_that_does_not_write_passed_on_malformed_input_only(kit_env):
+    """Its PASS line, and the answer's ``note``, say so; the exit status is 0 as for any pass (review T11)."""
+    scratch, env = kit_env
+    code = '''
+import json, os, subprocess, sys
+read, write = os.pipe()
+done = subprocess.run([sys.executable, '-m', 'eeglayoutlab.plugins.testing', '--answer-fd', str(write),
+                       'kit-reads-only'], pass_fds=(write,), capture_output=True, text=True, timeout=600)
+os.close(write)
+with os.fdopen(read, 'rb') as stream:
+    answer = json.loads(stream.read().decode('utf-8'))
+print(json.dumps([done.returncode, answer, done.stdout]))
+'''
+    status, answer, out = json.loads(scratch.run(env, code).strip().splitlines()[-1])
+    assert status == 0, out
+    [entry] = answer['entries']
+    assert entry['note'] == testing._READS_ONLY and all(check['passed'] for check in entry['checks']), entry
+    assert 'kit values: ok: nothing but malformed input to read' in out, out
+    assert out.rstrip().splitlines()[-1] == f'  PASS ({testing._READS_ONLY})', out
 
 
 def _run_with(env: Path, code: str, environment: dict, *arguments: str, seconds: float = 900) -> str:

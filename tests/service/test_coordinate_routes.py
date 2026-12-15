@@ -16,11 +16,14 @@ The plugins are installed in scratch environments only (``tests/plugins/format_s
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
+import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -216,6 +219,38 @@ def test_the_slot_is_given_back_after_a_timeout_and_the_next_conversion_runs(ser
     assert not app.compute.slots['evaluate'].busy
     response = post(client, READ, {'reader': 's10.table', **body})
     assert response.status_code == 200, response.text
+
+
+def test_the_slot_is_held_until_the_conversion_has_ended_even_when_its_request_is_cancelled():
+    """The service's shutdown cancels a request still converting once its graceful wait is over (uvicorn's
+    ``timeout_graceful_shutdown``, ``cli/main.py``). The conversion's thread runs on, and the evaluation lane's slot
+    is given back only once that thread has ended, so that nothing else of the data directory computes beside it
+    (the plugin runtime's fix round, T6: it was given back at the cancellation)."""
+    slot, started, proceed, seen = ExecutionSlot(), threading.Event(), threading.Event(), []
+
+    def finish(prepared):
+        started.set()
+        proceed.wait(30)
+        seen.append(('finished', slot.busy))
+        return {'files': []}
+
+    async def scenario():
+        host = SimpleNamespace(slots={'evaluate': slot})
+        task = asyncio.create_task(coordinates._admitted(host, lambda: None, finish))
+        assert await asyncio.to_thread(started.wait, 30)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        seen.append(('cancelled', slot.busy))
+        proceed.set()
+        for _ in range(3000):
+            if not slot.busy:
+                break
+            await asyncio.sleep(0.01)
+        seen.append(('after', slot.busy))
+
+    asyncio.run(scenario())
+    assert seen == [('cancelled', True), ('finished', True), ('after', False)]
 
 
 @REAL_BANK

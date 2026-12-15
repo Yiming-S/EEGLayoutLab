@@ -9,7 +9,9 @@ same canonical form in TypeScript, and the corpus ``contracts/fixtures/plugin-op
 
 - ``declare(plugin, group, name)``: the checked ``Declaration`` of a plugin class, the entry point named ``name`` of
   ``group`` (``declaration_document`` then ``check_declaration``).
-- ``check_declaration(group, name, document)``: the same, from a declaration document.
+- ``check_declaration(group, name, document, home=None)``: the same, from a declaration document; ``home``, a text
+  no text of it may hold (the host gives its home directory where it accepts a plugin's declaration,
+  ``jobs.extensions``, as the worker gives it to the check of ``describe()``).
 - ``canonical_options(declaration, options)``: the canonical form of submitted options, a ``CanonicalOptions``.
 
 Errors are ``DeclarationError`` and ``OptionError``, both ``ValueError``, with a ``code`` of ``DECLARATION_REASONS``
@@ -76,10 +78,21 @@ string ``enum``: an object whose keys are exactly the values, each a text as a l
 **Texts and their limits,** in UTF-16 code units, as JavaScript counts them (``LIMITS``):
 
 - a text (labels, descriptions, enum strings) is well-formed UTF-16 (no lone surrogate), holds no control character
-  (U+0000 to U+001F, U+007F to U+009F; a description may hold line feeds) and is not blank (``String.prototype.trim``);
+  (U+0000 to U+001F, U+007F to U+009F; a description may hold line feeds), is not blank (``String.prototype.trim``)
+  and names no path;
 - a label (an enum value's too) is at most 80 units, a description 500, an enum string 64;
-- a unit (``x-unit``, an output's ``unit``) is at most 32 units, without control characters or surrounding blanks;
-  an output's may be ``''``, an option's ``x-unit`` may not (leave it out);
+- a unit (``x-unit``, an output's ``unit``) is at most 32 units, without control characters or surrounding blanks,
+  and names no path; an output's may be ``''``, an option's ``x-unit`` may not (leave it out);
+- **no path** (the adversarial round of plan 0006, T7: no route, record or key holds a path, and the catalog, every
+  record and every key that renders a plugin hold its declaration): no free text (each of the above, every language)
+  could name a file by the rule of ``describe()`` (``adapters/extensions/running.py``, ``path_like``, of which
+  ``_path_like`` is a copy, since the service imports no module a worker runs): no backslash, and no word (split at
+  white space) that begins with ``/`` followed by more characters, ``~`` (but for ``~`` and a digit, as in
+  ``~1``), ``./``, ``../``, ``file:`` or a drive letter and a separator, or that holds two or more ``/``, a web
+  address (``http://``, ``https://``) aside. ``/`` alone, as in ``-d / L``, and a unit such as ``V/(A*m)`` are text. Where the host accepts a plugin's declaration it also refuses a text that holds its home
+  directory (``home``), as the worker refuses one in ``describe()``; the check alone (the corpus, a stored record's
+  reader, the conformance kit) reads no home directory. A path is refused as the text it is in is (``text``,
+  ``unit``, ``enum``), at its place;
 - ``api`` is at most 128 characters;
 - the declaration's canonical text is at most 32768 units. Each member has a limit of its own, and this one bounds
   their sum, as the catalog and every record that renders the plugin hold it.
@@ -92,12 +105,13 @@ string ``enum``: an object whose keys are exactly the values, each a text as a l
   and ``maximum`` are required with ``x-decimals``);
 - ``api``: the range is outside the grammar; ``api_incompatible``: it does not accept this interface's version;
 - ``language``: a text in a language other than ``en`` and ``zh-CN``; ``english``: no English; ``text``: a text that
-  is not one, or a text map that is not an object; ``text_length``: a text too long;
+  is not one (a path among them), or a text map that is not an object; ``text_length``: a text too long;
 - ``schema``: ``option_schema`` is not the object above, or a property is not an object; ``options_count``: more
   than 16; ``option_name``; ``option_type``: no type or another; ``keyword``: a keyword the type does not take;
   ``bound``: a minimum or maximum that is no value of the option, or a minimum above the maximum; ``decimals``:
-  ``x-decimals`` not an integer from 0 to 12, or bounds too wide for it (above); ``unit``; ``enum``: not a list of
-  1 to 32 distinct values of the option; ``enum_labels``: ``x-enum-labels`` not an object, a key that is no value
+  ``x-decimals`` not an integer from 0 to 12, or bounds too wide for it (above); ``unit`` (a path among them);
+  ``enum``: not a list of 1 to 32 distinct values of the option (a string that names a path is none);
+  ``enum_labels``: ``x-enum-labels`` not an object, a key that is no value
   of ``enum``, or a value without a label (a label's text is refused as any text is); ``default``: the default is no
   value of the option;
 - ``capabilities``: not an object, an unknown member, or a value of the wrong form; ``capability_widens``: a value
@@ -318,6 +332,32 @@ def _well_written(text: str, multiline: bool = False) -> bool:
     return not high
 
 
+def _path_like(text: str) -> bool:
+    """Whether ``text`` could name a file (the module's "no path"): ``running.path_like``, the rule of
+    ``describe()``; tests/plugins/test_declaration_paths.py holds the copies equal."""
+    if '\\' in text:
+        return True
+    for word in text.split():
+        lowered = word.lower()
+        if lowered.startswith(('http://', 'https://')):
+            continue  # a web address, not a file (review of the plugin runtime's fix round)
+        if ((word.startswith('~') and not '0' <= word[1:2] <= '9') or word.startswith(('./', '../'))
+                or (word.startswith('/') and len(word) > 1) or lowered.startswith('file:') or word.count('/') >= 2
+                or (len(word) >= 3 and word[0].isascii() and word[0].isalpha() and word[1] == ':'
+                    and word[2] in '/\\')):
+            return True
+    return False
+
+
+def _names_path(text: str, home: Optional[str]) -> bool:
+    """Whether ``text`` could name a file, or holds ``home`` (a home directory of more than one character)."""
+    return _path_like(text) or (home is not None and len(home) > 1 and home in text)
+
+
+_NO_PATH = ('names no path (no backslash, and no word that begins with /, ~, ./, ../, file: or a drive, or that holds '
+            'two /)')
+
+
 def _keys(mapping: Mapping) -> Optional[list[str]]:
     """The keys of ``mapping`` in UTF-16 code-unit order, as JavaScript sorts strings; ``None`` if one is not a
     string."""
@@ -477,8 +517,8 @@ def _api(value: Any, path: _Path) -> str:
     return str(value)
 
 
-def _texts(value: Any, path: _Path, limit: int, multiline: bool = False) -> dict[str, str]:
-    """A text map, ``{"en": ..., "zh-CN": ...}``, English required."""
+def _texts(value: Any, path: _Path, limit: int, multiline: bool = False, home: Optional[str] = None) -> dict[str, str]:
+    """A text map, ``{"en": ..., "zh-CN": ...}``, English required; no text names a path or holds ``home``."""
     if not isinstance(value, Mapping):
         raise DeclarationError('text', path, 'a text is {"en": ..., "zh-CN": ...}')
     for language in _object_keys(value, path, 'language'):
@@ -493,17 +533,21 @@ def _texts(value: Any, path: _Path, limit: int, multiline: bool = False) -> dict
             if not isinstance(text, str) or not _well_written(text, multiline) or jsjson.js_trim(text) == '':
                 raise DeclarationError('text', (*path, language),
                                        'a text is a string, not blank, without control characters or lone surrogates')
+            if _names_path(text, home):
+                raise DeclarationError('text', (*path, language), f'a text {_NO_PATH}')
             if _units(text) > limit:
                 raise DeclarationError('text_length', (*path, language), f'a text here is at most {limit} UTF-16 units')
             texts[language] = str(text)
     return texts
 
 
-def _unit(value: Any, path: _Path, *, empty: bool) -> str:
+def _unit(value: Any, path: _Path, *, empty: bool, home: Optional[str] = None) -> str:
     if (not isinstance(value, str) or not _well_written(value) or jsjson.js_trim(value) != value
             or _units(value) > MAX_UNIT or (value == '' and not empty)):
         raise DeclarationError('unit', path, f'a unit is a string of at most {MAX_UNIT} UTF-16 units without control '
                                              'characters or surrounding blanks' + ('' if empty else ', not empty'))
+    if _names_path(value, home):
+        raise DeclarationError('unit', path, f'a unit {_NO_PATH}')
     return str(value)
 
 
@@ -514,7 +558,7 @@ def _enum_text(value: Any) -> str:
     return _js_string(value)
 
 
-def _enum_labels(value: Any, enum: tuple, path: _Path) -> dict[str, dict[str, str]]:
+def _enum_labels(value: Any, enum: tuple, path: _Path, home: Optional[str] = None) -> dict[str, dict[str, str]]:
     """``x-enum-labels``: a text map for each value of ``enum``, keyed by the values; first a key that is no value
     (in code-unit order), then a value without a label (in the order of ``enum``), then each label."""
     if not isinstance(value, Mapping):
@@ -528,10 +572,10 @@ def _enum_labels(value: Any, enum: tuple, path: _Path) -> dict[str, dict[str, st
     for item in enum:
         if item not in given:
             raise DeclarationError('enum_labels', (*path, item), 'x-enum-labels has a label for each value of enum')
-    return {item: _texts(label, (*path, item), MAX_LABEL) for item, label in given.items()}
+    return {item: _texts(label, (*path, item), MAX_LABEL, home=home) for item, label in given.items()}
 
 
-def _option(name: str, value: Any, path: _Path) -> tuple[OptionSpec, dict[str, Any]]:
+def _option(name: str, value: Any, path: _Path, home: Optional[str] = None) -> tuple[OptionSpec, dict[str, Any]]:
     """One property of ``option_schema``: its spec and its normalized document."""
     if not isinstance(value, Mapping):
         raise DeclarationError('schema', path, 'an option is an object')
@@ -545,14 +589,16 @@ def _option(name: str, value: Any, path: _Path) -> tuple[OptionSpec, dict[str, A
                                                                 f'{", ".join(sorted(allowed))}')
     if 'x-label' not in value:
         raise DeclarationError('missing', (*path, 'x-label'), 'an option has a label, x-label')
-    document: dict[str, Any] = {'type': kind, 'x-label': _texts(value['x-label'], (*path, 'x-label'), MAX_LABEL)}
+    document: dict[str, Any] = {'type': kind,
+                                'x-label': _texts(value['x-label'], (*path, 'x-label'), MAX_LABEL, home=home)}
     description = None
     if 'x-description' in value:
-        description = _texts(value['x-description'], (*path, 'x-description'), MAX_DESCRIPTION, multiline=True)
+        description = _texts(value['x-description'], (*path, 'x-description'), MAX_DESCRIPTION, multiline=True,
+                             home=home)
         document['x-description'] = description
     unit = None
     if 'x-unit' in value:
-        unit = document['x-unit'] = _unit(value['x-unit'], (*path, 'x-unit'), empty=False)
+        unit = document['x-unit'] = _unit(value['x-unit'], (*path, 'x-unit'), empty=False, home=home)
     decimals = None
     if 'x-decimals' in value:
         given = value['x-decimals']
@@ -595,6 +641,8 @@ def _option(name: str, value: Any, path: _Path) -> tuple[OptionSpec, dict[str, A
             except _Refusal:
                 raise DeclarationError('enum', (*path, 'enum', index), 'each value of enum is a value of the option') \
                     from None
+            if kind == 'string' and _names_path(canonical, home):
+                raise DeclarationError('enum', (*path, 'enum', index), f'a value of enum {_NO_PATH}')
             if canonical in values:
                 raise DeclarationError('enum', (*path, 'enum', index), 'the values of enum are distinct')
             values.append(canonical)
@@ -602,7 +650,8 @@ def _option(name: str, value: Any, path: _Path) -> tuple[OptionSpec, dict[str, A
         document['enum'] = values
     enum_labels = None
     if 'x-enum-labels' in value and enum is not None:  # a string's (``_KEYWORDS``), whose enum is required
-        enum_labels = document['x-enum-labels'] = _enum_labels(value['x-enum-labels'], enum, (*path, 'x-enum-labels'))
+        enum_labels = document['x-enum-labels'] = _enum_labels(value['x-enum-labels'], enum, (*path, 'x-enum-labels'),
+                                                               home)
     if 'default' not in value:
         raise DeclarationError('missing', (*path, 'default'), 'an option has a default')
     try:
@@ -618,7 +667,8 @@ def _option(name: str, value: Any, path: _Path) -> tuple[OptionSpec, dict[str, A
     return spec, document
 
 
-def _option_schema(value: Any, path: _Path) -> tuple[tuple[OptionSpec, ...], dict[str, Any]]:
+def _option_schema(value: Any, path: _Path,
+                   home: Optional[str] = None) -> tuple[tuple[OptionSpec, ...], dict[str, Any]]:
     if not isinstance(value, Mapping):
         raise DeclarationError('schema', path, 'option_schema is {"type": "object", "additionalProperties": false, '
                                                '"properties": {...}}')
@@ -647,7 +697,7 @@ def _option_schema(value: Any, path: _Path) -> tuple[tuple[OptionSpec, ...], dic
                                                                f'{MAX_NAME} characters')
     specs, documents = [], {}
     for name in names:
-        spec, documents[name] = _option(name, properties[name], (*at, name))
+        spec, documents[name] = _option(name, properties[name], (*at, name), home)
         specs.append(spec)
     return tuple(specs), {'additionalProperties': False, 'properties': documents, 'type': 'object'}
 
@@ -711,7 +761,7 @@ def _capabilities(group: str, value: Any, path: _Path) -> dict[str, Any]:
     return capabilities
 
 
-def _outputs(value: Any, path: _Path) -> dict[str, Any]:
+def _outputs(value: Any, path: _Path, home: Optional[str] = None) -> dict[str, Any]:
     if not isinstance(value, Mapping) or not 1 <= len(value) <= MAX_OUTPUTS:
         raise DeclarationError('outputs', path, f'outputs is an object of 1 to {MAX_OUTPUTS} outputs')
     names = _object_keys(value, path, 'output_name')
@@ -730,8 +780,8 @@ def _outputs(value: Any, path: _Path) -> dict[str, Any]:
         for member in _OUTPUT_MEMBERS:
             if member not in output:
                 raise DeclarationError('missing', (*at, member), f'an output has {member}')
-        label = _texts(output['label'], (*at, 'label'), MAX_LABEL)
-        unit = _unit(output['unit'], (*at, 'unit'), empty=True)
+        label = _texts(output['label'], (*at, 'label'), MAX_LABEL, home=home)
+        unit = _unit(output['unit'], (*at, 'unit'), empty=True, home=home)
         direction = output['direction']
         if not isinstance(direction, str) or direction not in DIRECTIONS:
             raise DeclarationError('direction', (*at, 'direction'), f'direction is one of {", ".join(DIRECTIONS)}')
@@ -751,9 +801,10 @@ def _suffixes(value: Any, path: _Path) -> list[str]:
     return seen
 
 
-def check_declaration(group: Any, name: Any, document: Any) -> Declaration:
+def check_declaration(group: Any, name: Any, document: Any, *, home: Optional[str] = None) -> Declaration:
     """The checked declaration of the plugin ``name`` of ``group`` from its declaration document (the module's
-    "The declaration document"), or ``DeclarationError``."""
+    "The declaration document"), or ``DeclarationError``. ``home``: a text that no text of it may hold (the module's
+    "no path"; one of a single character is none)."""
     group = _group(group)
     name = check_name(name)
     if not isinstance(document, Mapping):
@@ -767,10 +818,10 @@ def check_declaration(group: Any, name: Any, document: Any) -> Declaration:
             raise DeclarationError('missing', (member,), f'a declaration of {group} has {member}')
     normalized: dict[str, Any] = {
         'api': _api(document['api'], ('api',)),
-        'label': _texts(document['label'], ('label',), MAX_LABEL),
-        'description': _texts(document['description'], ('description',), MAX_DESCRIPTION, multiline=True),
+        'label': _texts(document['label'], ('label',), MAX_LABEL, home=home),
+        'description': _texts(document['description'], ('description',), MAX_DESCRIPTION, multiline=True, home=home),
     }
-    options, normalized['option_schema'] = _option_schema(document['option_schema'], ('option_schema',))
+    options, normalized['option_schema'] = _option_schema(document['option_schema'], ('option_schema',), home)
     normalized['capabilities'] = _capabilities(group, document['capabilities'], ('capabilities',))
     if group == 'noise_models':
         calibration = document['calibration']
@@ -779,7 +830,7 @@ def check_declaration(group: Any, name: Any, document: Any) -> Declaration:
                                    f'calibration is one of {", ".join(CALIBRATIONS)}')
         normalized['calibration'] = calibration
     elif group == 'metrics':
-        normalized['outputs'] = _outputs(document['outputs'], ('outputs',))
+        normalized['outputs'] = _outputs(document['outputs'], ('outputs',), home)
     else:
         normalized['suffixes'] = _suffixes(document['suffixes'], ('suffixes',))
         for member in ('read', 'write'):

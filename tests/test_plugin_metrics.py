@@ -36,7 +36,7 @@ from eeglayoutlab.plugins import EvaluatedLayout
 from eeglayoutlab.schemas import jsjson
 from plugins import metric_support as ms
 from plugins import noise_support as ns
-from plugins.probe_support import Scratch
+from plugins.probe_support import Scratch, distribution, enable_directly
 
 SPREAD, ECHO, INSPECTS = 'metrics:s8.spread', 'metrics:s8.echo', 'metrics:s8.inspects'
 # The members of a result that a metric plugin may add to or change: everything else is the request's without it.
@@ -209,6 +209,138 @@ def test_a_noise_plugin_and_metrics_run_in_one_worker(plugin_python, noise):
     else:
         assert extensions[SPREAD]['describe']['calls'] == 1
         assert extensions[key]['describe']['calls'] == 2
+
+
+# Two distributions, one of which requires the other (the plugin runtime's fix round, T3): ``s8-base`` gives the
+# metric ``s8.base`` (7), whose module ``s8base`` also holds ``VALUE`` (13), and ``s8.other`` (5) in a module of its
+# own; ``s8-user`` requires ``s8-base`` and gives metrics that read ``s8base.VALUE``: ``s8.a_user`` and ``s8.z_user``
+# (one class, whose ids sort before and after ``s8.base``) import it when they compute, ``s8.a_eager``'s module (14)
+# when it is loaded. ``s8base`` is the entry ``s8.base``'s own module, a module of the other entries' dependency, and
+# for ``s8.other`` a module of its distribution that is not its code.
+_VALUE_METRIC = '''
+class {name}:
+    api = '>=0.1.0,<0.2.0'
+    label = {{'en': '{name}'}}
+    description = {{'en': 'A metric of two distributions, one requiring the other.'}}
+    option_schema = {{'type': 'object', 'additionalProperties': False, 'properties': {{}}}}
+    capabilities = {{}}
+    outputs = {{'value': {{'label': {{'en': 'Value'}}, 'unit': '', 'direction': 'none'}}}}
+
+    def __init__(self, options):
+        pass
+
+    def compute(self, layout):
+        {body}
+
+    def describe(self):
+        return {{}}
+'''
+DEPENDENT_FILES = {
+    'base': {'s8base.py': 'VALUE = 13\n' + _VALUE_METRIC.format(name='Base', body="return {'value': 7.0}"),
+             's8other.py': _VALUE_METRIC.format(name='Other', body="return {'value': 5.0}")},
+    'user': {
+        's8user.py': _VALUE_METRIC.format(name='User', body="import s8base\n        "
+                                                            "return {'value': float(s8base.VALUE)}"),
+        's8eager.py': 'import s8base\n' + _VALUE_METRIC.format(name='Eager',
+                                                               body="return {'value': float(s8base.VALUE) + 1}"),
+    },
+}
+
+
+def _dependent_distributions(scratch, tmp_path) -> str:
+    """A scratch environment with ``s8-base`` and ``s8-user`` installed and enabled; its interpreter."""
+    return _dependent_environment(scratch, tmp_path)[1]
+
+
+def _dependent_environment(scratch, tmp_path) -> tuple:
+    """``(site, interpreter)`` of ``_dependent_distributions``'s environment."""
+    env, interpreter = ns.install(scratch, tmp_path, enable=False)
+    site = scratch.site(env)
+    distribution(site, 's8-base', '0.1.0', files=DEPENDENT_FILES['base'],
+                 points={'metrics': {'s8.base': 's8base:Base', 's8.other': 's8other:Other'}})
+    distribution(site, 's8-user', '0.1.0', files=DEPENDENT_FILES['user'], requires=['s8-base'], points={'metrics': {
+        's8.a_user': 's8user:User', 's8.z_user': 's8user:User', 's8.a_eager': 's8eager:Eager'}})
+    enable_directly(interpreter, ['s8-base', 's8-user'])
+    return site, interpreter
+
+
+@ns.REAL_BANK
+def test_metrics_of_a_distribution_and_of_one_requiring_it_run_together_on_every_path(scratch, tmp_path):
+    """``s8.base`` with a metric of ``s8-user``, which requires ``s8-base``: whichever runs first, and whether the
+    module ``s8base`` is first imported as the entry ``s8.base``'s own code or as the other's dependency, one request
+    gives the same outputs and the same entries through the command line (one worker) and the Python interface (in one
+    call, and over several calls in one process, in either order); each entry is the one it has alone (T3: the first
+    entry's dependency's module, imported by its call, was ``origin`` for the second)."""
+    interpreter = _dependent_distributions(scratch, tmp_path)
+    design = ns.bank_design()
+    user_first = ms.request(design, ['s8.a_user', 's8.base'])  # the dependency's module imported by s8.a_user first
+    base_first = ms.request(design, ['s8.base', 's8.z_user'])  # s8.base's own module, then a dependency's
+    records = [ns.cli(interpreter, raw) for raw in (user_first, base_first)]
+    assert [record['result']['extension_metrics'] for record in records] == [
+        {'s8.a_user': {'value': 13}, 's8.base': {'value': 7}}, {'s8.base': {'value': 7}, 's8.z_user': {'value': 13}}]
+    keywords = {name: ns.api_keywords(ms.request(design, [name]))
+                for name in ('s8.a_user', 's8.other', 's8.base', 's8.z_user')}
+    # One process each: the dependent first, then s8.other and s8.base, then both; s8.base first; s8.a_eager loaded
+    # first.
+    processes = [ns.api(interpreter, [keywords['s8.a_user'], keywords['s8.other'], keywords['s8.base'],
+                                      ns.api_keywords(user_first)]),
+                 ns.api(interpreter, [keywords['s8.base'], keywords['s8.z_user'], ns.api_keywords(base_first)]),
+                 ns.api(interpreter, [ns.api_keywords(ms.request(design, ['s8.a_eager', 's8.base']))])]
+    assert all('value' in answer for answers in processes for answer in answers), processes
+    assert [[answer['value']['extension_metrics'] for answer in answers] for answers in processes] == [
+        [{'s8.a_user': {'value': 13}}, {'s8.other': {'value': 5}}, {'s8.base': {'value': 7}},
+         records[0]['result']['extension_metrics']],
+        [{'s8.base': {'value': 7}}, {'s8.z_user': {'value': 13}}, records[1]['result']['extension_metrics']],
+        [{'s8.a_eager': {'value': 14}, 's8.base': {'value': 7}}]]
+    # The entries: through both paths alike, each the one it has alone.
+    alone = {key: item['entry'] for answer in (*processes[0][:-1], *processes[1][:-1])
+             for key, item in answer['value']['provenance']['extensions'].items()}
+    for record, answer in zip(records, (processes[0][-1], processes[1][-1])):
+        extensions = record['result']['provenance']['extensions']
+        assert answer['value']['provenance']['extensions'] == extensions
+        assert list(record['identity']['extensions']) == list(extensions)
+        assert {key: item['entry'] for key, item in extensions.items()} == {key: alone[key] for key in extensions}
+
+
+@ns.REAL_BANK
+def test_a_module_edited_after_another_plugin_imported_it_is_not_adopted(scratch, tmp_path):
+    """One process: ``s8.a_user`` imports ``s8base`` as its dependency's module; ``s8base.py`` is then edited (7 to 8)
+    and ``s8.base`` asked for. The module in memory is the old code, so ``s8.base`` is not computed with it under the
+    edited file's digest: its load in the process fails ``changed``, which the interface's listing gives as the
+    entry's refusal, ``changed_during_probe`` (review of the fix round: it gave 7 and named the new file's digest)."""
+    site, interpreter = _dependent_environment(scratch, tmp_path)
+    design = ns.bank_design()
+    module = site / 's8base.py'
+    assert module.is_file(), module
+    answers = ns.api(interpreter, [ns.api_keywords(ms.request(design, [name])) for name in ('s8.a_user', 's8.base')],
+                     edit_after_first=[str(module), "return {'value': 7.0}", "return {'value': 8.0}"])
+    assert answers[0]['value']['extension_metrics'] == {'s8.a_user': {'value': 13}}, answers
+    assert (answers[1].get('error'), answers[1].get('reason')) == ('SelectionError', 'refused'), answers
+    assert 'changed_during_probe' in answers[1]['message'], answers
+
+
+LONG_PROCESS = r'''
+import json, sys
+from eeglayoutlab.adapters.extensions import running
+
+item = next(item for item in running.installed_listing() if (item['group'], item['name']) == ('metrics', 's8.spread'))
+sizes = []
+for _ in range(json.loads(sys.argv[1])):
+    held = running.in_process('metrics', 's8.spread', item['distribution'], item['version'], item['location'],
+                              item['source'])
+    sizes.append([len(held._loaded.ignored), len(held._loaded.modules)])
+print(json.dumps(sizes))
+'''
+
+
+def test_what_a_long_process_keeps_of_a_plugins_blocks_does_not_grow_with_its_calls(scratch, tmp_path):
+    """The Python interface in a long process: every call runs blocks of the plugin's code (here the declaration read
+    again), each under a fresh bytecode prefix removed at its end. What the loaded plugin keeps of them, the modules
+    its code imported and the prefixes they were imported under, which its audit reads at every call, stays as the
+    first call left it (T10: three prefixes more at every call, never cleared)."""
+    interpreter = ms.install(scratch, tmp_path)[1]
+    sizes = ns.script(interpreter, LONG_PROCESS, 30)
+    assert sizes[0][1] >= 1 and sizes[-1] == sizes[0], sizes
 
 
 # --- Failures -----------------------------------------------------------------------------------------------------

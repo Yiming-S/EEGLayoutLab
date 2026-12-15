@@ -59,7 +59,9 @@ the options and that call's inputs, whatever the number and the order of the cal
 host. Every array is a C-contiguous copy, float64 (int64 for indices), over an immutable buffer: it cannot be written,
 nor set writable again (``numpy.array(value)`` gives a writable copy). Every mapping is read-only. A value checks its
 members when it is made and refuses a member of the wrong type with ``TypeError`` and one of the wrong shape or value
-with ``ValueError``, each naming the member. A copy, a deep copy and a pickle of a value are made again through the
+with ``ValueError``, each naming the member. An array is a numpy array of integers or of floats of at most 64 bits, or
+nested sequences of numbers (Python's or numpy's); a boolean is no number, even among numbers. A copy, a deep copy and
+a pickle of a value are made again through the
 same checks, as read-only as the original. What the evaluation passes
 (``eeglayoutlab.workflows.design_evaluation.evaluate``, the arguments of its localization and of
 ``core.metrics.noise_models.localization_covariance``):
@@ -257,9 +259,10 @@ class CoordinateReader(CoordinateFormat, Protocol):
 class CoordinateWriter(CoordinateFormat, Protocol):
     """A coordinate format that writes."""
 
-    def write(self, design: Mapping[str, Any]) -> Sequence[TextFile]:
+    def write(self, design: Mapping[str, Any]) -> Union[list[TextFile], tuple[TextFile, ...]]:
         """The files of ``design``, a checked ``eeg-electrode-design/1`` given as a read-only mapping (its coordinates
-        are in Ernie's native millimetres). The host checks the files' names before anything is written."""
+        are in Ernie's native millimetres): a list or tuple of ``TextFile`` (those two types alone, not another
+        sequence). The host checks the files' names before anything is written."""
         ...
 
 
@@ -267,20 +270,36 @@ class CoordinateWriter(CoordinateFormat, Protocol):
 
 def _numbers(value: Any, name: str, *, integer: bool) -> np.ndarray:
     """``value`` as an array of integers (``integer``) or of real numbers, not yet copied: ``TypeError`` for anything
-    else, ``ValueError`` for a number that numpy cannot hold in 64 bits."""
+    else, a boolean among numbers included, ``ValueError`` for a number that numpy cannot hold in 64 bits."""
     try:
         array = np.asarray(value)
     except ValueError:
         raise ValueError(f'{name} is a rectangular array') from None
     kind = numbers.Integral if integer else numbers.Real
-    if array.dtype.kind == 'O' and all(isinstance(item, kind) and not isinstance(item, (bool, np.bool_))
-                                       for item in array.flat):
+
+    def number(item: Any) -> bool:
+        if isinstance(item, np.ndarray) and item.ndim == 0:  # a 0-d array is read by its dtype, as numpy reads it
+            return item.dtype.kind in ('iu' if integer else 'iuf') and item.dtype.itemsize <= 8
+        return isinstance(item, kind) and not isinstance(item, (bool, np.bool_))
+
+    refused = TypeError(f'{name} is an array of {"integers" if integer else "real numbers"}')
+    if array.dtype.kind == 'O' and all(number(item) for item in array.flat):
         try:
             array = array.astype(np.int64 if integer else np.float64)
         except OverflowError:
             raise ValueError(f'{name} holds a number out of range') from None
+    elif array.dtype.kind in 'iuf' and isinstance(value, (list, tuple)):
+        # Nested sequences, not an array of one type (an array-like of its own dtype is read as numpy reads it):
+        # numpy makes a boolean among numbers 1 or 0 (the adversarial round of plan 0006, T45), so each member is
+        # read as it was given, as the host reads a covariance's rows.
+        try:
+            items = np.asarray(value, dtype=object)
+        except (ValueError, TypeError):
+            raise refused from None
+        if items.shape != array.shape or not all(number(item) for item in items.flat):
+            raise refused
     if array.dtype.kind not in ('iu' if integer else 'iuf') or (array.dtype.kind == 'f' and array.dtype.itemsize > 8):
-        raise TypeError(f'{name} is an array of {"integers" if integer else "real numbers"}')
+        raise refused
     return array
 
 

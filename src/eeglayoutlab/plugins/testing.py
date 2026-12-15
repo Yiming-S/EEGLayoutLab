@@ -26,9 +26,10 @@ says what failed, so that a test runner reports a failure; it returns ``None`` w
   processes and the hash seed. That process is ``python -m eeglayoutlab.plugins.testing [--answer-fd N]
   [--seconds S] DISTRIBUTION [GROUP NAME]``, which ``eeglayoutlab plugins check`` starts in the environment of the
   plugin too: it prints a line for each check, writes its answer (``eeglayoutlab-plugin-kit/1``: each entry's
-  checks, each ``{check, passed, message}``) as one JSON line on the descriptor ``N``, and exits 0 when every rule
-  holds and it said so, 1 when one fails or the kit stopped, and 2 for misuse. Its report is printed as
-  ``eeglayoutlab plugins`` prints, control and format characters escaped (``_printable``).
+  checks, each ``{check, passed, message}``, and for a format that reads and does not write a ``note``, which its
+  ``PASS`` line adds: checked on malformed input only, ``_READS_ONLY``) as one JSON line on the descriptor ``N``, and
+  exits 0 when every rule holds and it said so, 1 when one fails or the kit stopped, and 2 for misuse. Its report is
+  printed as ``eeglayoutlab plugins`` prints, control and format characters escaped (``_printable``).
 
 **Fresh processes** (``check_fresh_processes``, and the kit's process that ``check_distribution`` starts) import the
 ``eeglayoutlab`` this process imported, alone, from its directory, whatever the interpreter's own path holds, as
@@ -58,8 +59,16 @@ shuffled order, each coordinate moved by up to 2 mm, in 2, 2, 3 and 4 balanced r
 ``1 / (4 pi 0.33 r)`` in V/(A m) with ``r`` in metres, with source weights in [0.5, 1.5), a source moment of 1e-8
 A m, and sigma^2 0.01 times the moment squared times the mean squared reference field (each sum ``math.fsum``). A
 noise model receives the reference's own scene and a scene of each layout; a metric the standard64 layout and each
-random layout as evaluated layouts (synthetic nominal scores, one layout with the nullable ones ``None``), under the
-seed the host derives from the request seed 42; both only the layouts within their declared ``electrodes``. A writer
+random layout as evaluated layouts (synthetic nominal scores by the layout's place among the five, the third random
+layout's with the nullable ones ``None``), under the seed the host derives from the request seed 42 and the options
+the plugin is constructed with. **Within the declared range.** Both are computed on the layouts within their declared
+``electrodes``, from ``m`` to ``n``: standard64 when ``n`` is 64, and the four random layouts, each drawn with its own
+seed and regions at its own size brought within the range, ``min(max(K, m), n)`` electrodes (the first that many of
+its shuffled order), named ``random-<K>`` at its own size and ``random-<K> (seed <s>)`` otherwise. Over the whole
+range, 8 to 64, these are the five layouts above; a plugin of 32 to 32 electrodes gets four random layouts of 32. A
+check computed on no layout fails ``values``. Each call receives a scene or an evaluated layout of its own, as the
+host builds one for each call, and a covariance is checked against the kit's own K, sigma^2 and ``is_reference``,
+kept before the call as the host keeps them, whatever the plugin does to what it was given. A writer
 writes four designs of the same positions (64 points named, 16 named, 8 unnamed, 37 named), each as the host's
 export gives it (``layout_files.exportable_layout``, then ``formats.writer_design``); a reader reads what it wrote.
 The option sets are the defaults and each option alone at its bounds (an enum's first and last values, a boolean's
@@ -108,7 +117,8 @@ same way.
 The kit may call the host's private code (the canonical form, the resolver, the runner's checks, the rules of a
 writer's file names, the import of a reader's points), which a plugin itself never imports. It imports that code
 inside its functions only, so that importing the kit loads nothing of the host and sets nothing
-(tests/cli/test_package_layers.py, tests/test_science_import.py).
+(tests/cli/test_package_layers.py, tests/test_science_import.py). JSON the host wrote (a declaration's or a canonical
+form's text) it reads as the host does (``_parsed``, ``schemas.jsjson.parse``): every number a double.
 """
 from __future__ import annotations
 
@@ -333,10 +343,25 @@ def _option_sets(declaration: Any, given: Optional[Mapping[str, Any]]) -> list[t
     return sets
 
 
+def _constant(name: str) -> Any:
+    raise ValueError(f'JSON.parse rejects {name}')
+
+
+def _parsed(text: str) -> Any:
+    """JSON the host wrote (a declaration's or a canonical form's text) read as the host reads it
+    (``schemas.jsjson.parse``, ``JSON.parse``): every number a double, so that the text of a double beyond 2^53,
+    ``1000000000000000100``, is that double again, not an integer that ``canonical_options`` refuses as unsafe. The
+    kit's functions may not import ``schemas`` (``tests/cli/test_package_layers.py``); ``tests/plugins/test_kit.py``
+    holds the two equal."""
+    return json.loads(text, parse_int=float, parse_constant=_constant)
+
+
 def _typed(declaration: Any, canonical: Any) -> Mapping[str, Any]:
+    """The options a plugin is constructed with, as the host types the canonical options of a request
+    (``running.typed_options``), which a metric's seed is derived from too (``running.metric_seed``)."""
     from ..adapters.extensions import running
 
-    typed = running.typed_options(json.loads(declaration.text), json.loads(canonical.text))
+    typed = running.typed_options(_parsed(declaration.text), _parsed(canonical.text))
     if typed is None:  # the host's own form of canonical options: never, unless the host is wrong
         raise AssertionError(f'the canonical options {canonical.text} are not the declaration\'s')
     return typed
@@ -351,7 +376,7 @@ def check_declaration(plugin: Any, group: str, name: str = 'example.plugin') -> 
 
     declaration = _declared(plugin, group, name)
     for label, canonical in _option_sets(declaration, None):
-        again = options.canonical_options(declaration, json.loads(canonical.text))
+        again = options.canonical_options(declaration, _parsed(canonical.text))
         if again != canonical:
             raise AssertionError(f'{_name(plugin)}: declaration: the options {label} are not canonical again '
                                  f'({canonical.text}, then {again.text})')
@@ -397,12 +422,18 @@ class _Draws:
 
 
 class _Layout:
-    def __init__(self, label: str, names: list[str], xyz: Any, regions: list[int]):
-        self.label, self.names, self.xyz, self.regions = label, names, xyz, regions
+    """A layout of the kit's: its place among the five (``slot``: 0 standard64, 1 to 4 the random layouts of
+    ``_RANDOM_LAYOUTS``, which picks its synthetic scores), and its fields from the sources."""
+
+    def __init__(self, label: str, names: list[str], xyz: Any, regions: list[int], slot: int, field: Any,
+                 generation_field: Any):
+        self.label, self.names, self.xyz, self.regions, self.slot = label, names, xyz, regions, slot
+        self.field, self.generation_field = field, generation_field
 
 
 class _Scenes:
-    """The kit's scenes (the module's docstring), built once per process."""
+    """The kit's scenes (the module's docstring), built once per process; a random layout of a size other than its
+    own is drawn when a plugin's declared ``electrodes`` first need it (``within``)."""
 
     def __init__(self) -> None:
         import numpy as np
@@ -416,16 +447,9 @@ class _Scenes:
         self.landmarks = {mark: [float(v) for v in marks[key]]
                           for mark, key in (('NAS', 'Nz'), ('LPA', 'LPA'), ('RPA', 'RPA'))}
         names, reference = [str(name) for name in golden['names']], [[float(v) for v in p] for p in golden['xyz_mm']]
+        self.names, self.points = names, reference
         self.reference = np.array(reference, dtype=np.float64)
-        self.layouts = [_Layout('standard64', names, self.reference, [index * 4 // 64 for index in range(64)])]
-        for count, seed, regions in _RANDOM_LAYOUTS:
-            draws = _Draws(seed)
-            chosen = draws.shuffled(64)[:count]
-            xyz = [[reference[index][axis] + (draws.uniform() - 0.5) * (2.0 * _JITTER_MM) for axis in range(3)]
-                   for index in chosen]
-            self.layouts.append(_Layout(f'random-{count}', [names[index] for index in chosen],
-                                        np.array(xyz, dtype=np.float64),
-                                        [index * regions // count for index in range(count)]))
+        # The sources first (their own draws, seed 5), so that each layout is made with its fields.
         centre = [math.fsum(point[axis] for point in reference) / 64 for axis in range(3)]
         centre[2] -= _SOURCE_DEPTH_MM
         draws = _Draws(_SOURCE_SEED)
@@ -437,6 +461,33 @@ class _Scenes:
         self.reference_generation_field = self.field(self.reference, self.generation)
         squares = (self.reference_field * self.reference_field).ravel().tolist()
         self.variance = 0.01 * _MOMENT_AM * _MOMENT_AM * (math.fsum(squares) / len(squares))
+        self._drawn: dict[tuple[int, int], _Layout] = {}
+        # The five layouts of the whole range (8 to 64): standard64 and each random layout of its own size.
+        self.layouts = [self._made('standard64', names, self.reference, [index * 4 // 64 for index in range(64)], 0)]
+        self.layouts += [self.random(slot, count) for slot, (count, _, _) in enumerate(_RANDOM_LAYOUTS, start=1)]
+
+    def _made(self, label: str, names: list[str], xyz: Any, regions: list[int], slot: int) -> _Layout:
+        return _Layout(label, names, xyz, regions, slot, self.field(xyz, self.sources),
+                       self.field(xyz, self.generation))
+
+    def random(self, slot: int, count: int) -> _Layout:
+        """The random layout ``slot`` (1 to 4) of ``count`` electrodes, drawn with the seed and the regions of
+        ``_RANDOM_LAYOUTS[slot - 1]``: the first ``count`` standard64 positions of its shuffled order, each moved.
+        Its label is ``random-<count>`` at its own size, else ``random-<count> (seed <seed>)``."""
+        import numpy as np
+
+        key = (slot, count)
+        if key not in self._drawn:
+            own, seed, regions = _RANDOM_LAYOUTS[slot - 1]
+            draws = _Draws(seed)
+            chosen = draws.shuffled(64)[:count]
+            xyz = [[self.points[index][axis] + (draws.uniform() - 0.5) * (2.0 * _JITTER_MM) for axis in range(3)]
+                   for index in chosen]
+            label = f'random-{count}' if count == own else f'random-{count} (seed {seed})'
+            self._drawn[key] = self._made(label, [self.names[index] for index in chosen],
+                                          np.array(xyz, dtype=np.float64),
+                                          [index * regions // count for index in range(count)], slot)
+        return self._drawn[key]
 
     @staticmethod
     def _ball(draws: _Draws, centre: list[float], count: int) -> Any:
@@ -460,25 +511,38 @@ class _Scenes:
         return 1.0 / (_FOUR_PI_SIGMA * (np.sqrt(dx * dx + dy * dy + dz * dz) / 1000.0))
 
     def within(self, declaration: Any) -> list[_Layout]:
-        """The layouts within the declared ``electrodes``."""
-        bounds = dict(declaration.document.get('capabilities', {}).get('electrodes') or {})
+        """The layouts a noise model's or a metric's values are computed on (the module's "The kit's scenes"),
+        within its declared ``electrodes`` ``[low, high]``: standard64 when 64 lies within them, then each random
+        layout with its own seed and regions, of its own size brought within them (``min(max(K, low), high)``). None
+        when the kit's scenes, ``evaluate`` on Ernie, lie outside its declared ``actions`` or ``heads`` (which API
+        0.1.0 does not allow), and a check on none fails (``_no_layout``)."""
+        capabilities = declaration.document.get('capabilities', {})
+        if 'evaluate' not in capabilities.get('actions', ('evaluate',)) or \
+                'ernie' not in capabilities.get('heads', ('ernie',)):
+            return []
+        bounds = dict(capabilities.get('electrodes') or {})
         low, high = bounds.get('minimum', 8), bounds.get('maximum', 64)
-        return [layout for layout in self.layouts if low <= len(layout.names) <= high]
+        return ([self.layouts[0]] if low <= 64 <= high else []) + [
+            self.random(slot, min(max(count, low), high)) for slot, (count, _, _) in enumerate(_RANDOM_LAYOUTS, 1)]
 
     def noise(self, layout: Optional[_Layout]) -> NoiseScene:
-        """The reference's own scene (``layout`` ``None``) or that of ``layout``."""
+        """A new scene, as the host builds one for each call: the reference's own (``layout`` ``None``) or that of
+        ``layout``."""
         if layout is None:
             return NoiseScene(xyz_mm=self.reference, field=self.reference_field, source_weights=self.weights,
                               variance_v2=self.variance, source_moment_am=_MOMENT_AM, is_reference=True,
                               reference_xyz_mm=self.reference, reference_field=self.reference_field)
-        return NoiseScene(xyz_mm=layout.xyz, field=self.field(layout.xyz, self.sources), source_weights=self.weights,
+        return NoiseScene(xyz_mm=layout.xyz, field=layout.field, source_weights=self.weights,
                           variance_v2=self.variance, source_moment_am=_MOMENT_AM, is_reference=False,
                           reference_xyz_mm=self.reference, reference_field=self.reference_field)
 
-    def evaluated(self, index: int, layout: _Layout, seed: int) -> EvaluatedLayout:
+    def evaluated(self, layout: _Layout, seed: int) -> EvaluatedLayout:
+        """A new evaluated layout, as the host builds one for each call, with the synthetic scores of the layout's
+        slot (the nullable ones ``None`` in slot 3, ``random-37`` of the whole range) and its noise model."""
+        index = layout.slot
         draws = _Draws(1000 + index)
         relative = [draws.uniform() for _ in range(6)]
-        nullable = layout.label == 'random-37'
+        nullable = index == 3
         scores = {'field_relative': 0.5 + 0.5 * relative[0], 'field_absolute': 1e-6 * (1.0 + relative[1]),
                   'reference_field_absolute': 2e-6, 'sensitivity_tail': None if nullable else relative[2],
                   'localization_relative': None if nullable else relative[3], 'median_mm': 10.0 + 20.0 * relative[4],
@@ -486,8 +550,8 @@ class _Scenes:
         noise_model: Any = 'iid_equal_variance' if index % 2 == 0 else {
             'kind': 'plugin', 'id': 'example.noise', 'calibration': 'marginal', 'applies_to': ['localization']}
         return EvaluatedLayout(
-            xyz_mm=layout.xyz, regions=layout.regions, field=self.field(layout.xyz, self.sources),
-            generation_field=self.field(layout.xyz, self.generation), reference_xyz_mm=self.reference,
+            xyz_mm=layout.xyz, regions=layout.regions, field=layout.field,
+            generation_field=layout.generation_field, reference_xyz_mm=self.reference,
             reference_field=self.reference_field, reference_generation_field=self.reference_generation_field,
             source_xyz_mm=self.sources, generation_xyz_mm=self.generation, source_weights=self.weights,
             generation_weights=self.generation_weights, scores=scores, noise_model=noise_model, seed=seed)
@@ -659,22 +723,44 @@ def _repeat(run: Callable[[Any, tuple], tuple], fresh: Callable[[], tuple], inst
                   detail)
 
 
+def _no_layout(declaration: Any) -> str:
+    """Why ``values`` fails when no layout of the kit lies within the plugin's declared capabilities (``within``)."""
+    capabilities = json.dumps(_plain(declaration.document.get('capabilities', {})), sort_keys=True)
+    return (f'the kit computed it on no layout: no layout of the kit\'s (evaluate on Ernie) lies within the '
+            f'capabilities it declares, {capabilities}')
+
+
+def _plain(value: Any) -> Any:
+    """A value of a frozen declaration document as plain dicts and lists."""
+    if isinstance(value, Mapping):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value
+
+
 def _run_noise(plugin: Any, declaration: Any, option_sets: list, findings: _Findings, values: _Values) -> None:
     from ..adapters.extensions import running
 
     scenes = _scenes()
     calibration = declaration.document['calibration']
-    calls = [('scene standard64', scenes.noise(None))] + [(f'scene {layout.label}', scenes.noise(layout))
-                                                           for layout in scenes.within(declaration)]
+    layouts = scenes.within(declaration)
+    if not layouts:
+        findings.add('values', _no_layout(declaration))
+        return
+    calls = [('scene standard64', None)] + [(f'scene {layout.label}', layout) for layout in layouts]
 
     def run(target: Any, call: tuple) -> tuple[Optional[bytes], Optional[str]]:
-        scene = call[1]
+        # A new scene for each call, as the host builds one; its K, sigma^2 and is_reference the kit's own, kept
+        # before the call as the host keeps them (``running.NoisePlugin.covariance``), whatever the plugin does to
+        # the scene it was given.
+        layout = call[1]
+        count, reference = len(scenes.reference if layout is None else layout.names), layout is None
+        scene = scenes.noise(layout)
         given, problem = _called(lambda: target.covariance(scene))
         if problem is not None:
             return None, f'covariance() {problem}'
-        count = len(scene.xyz_mm)
-        _, reason, detail = running.checked_covariance(given, count, scene.variance_v2, calibration,
-                                                       scene.is_reference)
+        _, reason, detail = running.checked_covariance(given, count, scenes.variance, calibration, reference)
         if reason is not None:
             return None, f'K={count}: {reason}: {detail}'
         return running._host_array(given).astype('<f8').tobytes(), None
@@ -694,17 +780,22 @@ def _run_metric(plugin: Any, declaration: Any, name: str, option_sets: list, fin
 
     scenes = _scenes()
     outputs = tuple(declaration.document['outputs'])
-    layouts = list(enumerate(scenes.within(declaration)))
+    layouts = scenes.within(declaration)
+    if not layouts:
+        findings.add('values', _no_layout(declaration))
+        return
 
     def run(target: Any, call: tuple) -> tuple[Optional[tuple], Optional[str]]:
-        layout = call[1]
-        copied, problem = _called(lambda: running._copy_outputs(target.compute(layout), outputs))
+        # A new evaluated layout for each call, as the host builds one (``running.MetricPlugin.compute``).
+        _, layout, seed = call
+        value = scenes.evaluated(layout, seed)
+        copied, problem = _called(lambda: running._copy_outputs(target.compute(value), outputs))
         if problem is not None:
             return None, f'compute() {problem}'
         copied, problem = copied
         checked, problem = running.checked_outputs(copied, outputs) if problem is None else (None, problem)
         if problem is not None:
-            return None, f'K={len(layout.xyz_mm)}: {problem}'
+            return None, f'K={len(layout.names)}: {problem}'
         return tuple(checked[output] for output in outputs), None
 
     def detail(a: tuple, b: tuple) -> str:
@@ -715,8 +806,9 @@ def _run_metric(plugin: Any, declaration: Any, name: str, option_sets: list, fin
         instance = _construct(plugin, declaration, label, canonical, findings)
         if instance is None:
             continue
-        seed = running.metric_seed(_REQUEST_SEED, name, json.loads(canonical.text))
-        calls = [(f'layout {layout.label}', scenes.evaluated(index, layout, seed)) for index, layout in layouts]
+        # The seed the host derives from the typed options it constructs the plugin with.
+        seed = running.metric_seed(_REQUEST_SEED, name, _typed(declaration, canonical))
+        calls = [(f'layout {layout.label}', layout, seed) for layout in layouts]
         first = _first(run, instance, calls, findings, label, values, _float_bytes)
         _describe(instance, findings, f'with {label}')
         _repeat(run, lambda: _second(plugin, declaration, canonical), instance, calls, first, findings, label,
@@ -771,12 +863,13 @@ def _decoded(given: Sequence[Any]) -> tuple[Optional[list], Optional[str]]:
 
 def _extension(options: str) -> dict:
     """What the host gives ``layout_files.design_from_points`` of the plugin, for a design's ``source_metadata``: a
-    stand-in entry and digests (a class has none; the kit keeps no design), and the canonical ``options``."""
+    stand-in entry and digests (a class has none; the kit keeps no design), and the canonical ``options`` read as the
+    host reads them (``jobs.formats._extension``: ``_parsed``)."""
     stand_in = '0' * 64
     return {'id': 'kit.plugin', 'code_sha256': stand_in, 'identity_sha256': stand_in,
             'entry': {'distribution': 'kit-plugin', 'version': '0', 'entry_point': 'kit_plugin:Plugin',
                       'code': {'kit_plugin': stand_in}, 'distributions': {}, 'declaration_sha256': stand_in},
-            'options': json.loads(options)}
+            'options': _parsed(options)}
 
 
 def _host_refusal(points: Mapping[str, Any], decoded: list, options: str) -> Optional[str]:
@@ -1355,6 +1448,18 @@ def _result(check: str, passed: bool, message: str) -> dict:
     return {'check': check, 'passed': passed, 'message': message}
 
 
+# What the PASS line of a format that reads and does not write adds, the answer's ``note`` of its entry: the kit has
+# no valid files of its format to read (plan 0006, slice 11, "Left open").
+_READS_ONLY = ('checked on malformed input only: it reads and does not write, so the kit has no valid files of its '
+               'format; its own tests give them to check_format as files')
+
+
+def _note(group: str, document: Mapping[str, Any]) -> Optional[str]:
+    """What the entry's PASS line adds (``_READS_ONLY``), or ``None``."""
+    reads_only = group == 'coordinate_formats' and bool(document.get('read')) and not bool(document.get('write'))
+    return _READS_ONLY if reads_only else None
+
+
 def _seed_here() -> str:
     """This process's hash seed, as it was given."""
     given = None if sys.flags.ignore_environment else os.environ.get('PYTHONHASHSEED')
@@ -1384,9 +1489,11 @@ def _passing(group: str, document: Mapping[str, Any], declaration: Any, labels: 
             'malformed': 'it refuses the malformed inputs' if reads else 'no malformed input: it does not read'}
 
 
-def _entry_checks(item: Mapping[str, Any], budget: Optional[tuple[float, float]] = None) -> list[dict]:
+def _entry_checks(item: Mapping[str, Any],
+                  budget: Optional[tuple[float, float]] = None) -> tuple[list[dict], Optional[str]]:
     """The whole kit on one installed entry (``check_distribution``): one result for each check run, in order; a
-    check that cannot run without an earlier one is left out. ``budget`` bounds the fresh processes (``_fresh``)."""
+    check that cannot run without an earlier one is left out. ``budget`` bounds the fresh processes (``_fresh``).
+    With them, what its PASS line adds (``_note``), once it is loaded."""
     from ..adapters.extensions import running
 
     distribution, group, name = item['distribution'], item['group'], item['name']
@@ -1396,7 +1503,7 @@ def _entry_checks(item: Mapping[str, Any], budget: Optional[tuple[float, float]]
         results.append(_result('resolver', False, f'the resolver {"refuses" if resolution.refusals else "finds"} '
                                                   f'breaches in it:\n{resolution.report()}'))
         if resolution.refusals:
-            return results
+            return results, None
     else:
         results.append(_result('resolver', True, 'its entry is formed, and no breach is found'))
     try:
@@ -1407,8 +1514,9 @@ def _entry_checks(item: Mapping[str, Any], budget: Optional[tuple[float, float]]
                                                          'class says why'))
         else:
             results.append(_result('load', False, f'the host does not load it: {error}'))
-        return results
+        return results, None
     results.append(_result('load', True, f'loaded as the host loads it: {item["target"]}'))
+    note = _note(group, held.document)
     _warm()
     findings, values = _Findings(), _Values()
     declared: Optional[str] = None
@@ -1430,7 +1538,8 @@ def _entry_checks(item: Mapping[str, Any], budget: Optional[tuple[float, float]]
         audited = str(error)
     if declared is not None:
         return results + [_result('declaration', False, declared),
-                          _result('audit', audited is None, audited or 'it did nothing its identity does not name')]
+                          _result('audit', audited is None, audited or 'it did nothing its identity does not name')], \
+            note
     rules = ['declaration', 'values', 'calls']
     if group == 'coordinate_formats':
         rules += ['names', 'round_trip', 'malformed']
@@ -1457,7 +1566,7 @@ def _entry_checks(item: Mapping[str, Any], budget: Optional[tuple[float, float]]
     results.append(_result('hash_seed', seeded is None,
                            seeded or f'one declaration digest here ({_seed_here()}) and under PYTHONHASHSEED '
                                      f'{seeds}'))
-    return results
+    return results, note
 
 
 def _report(distribution: str, group: Optional[str] = None, name: Optional[str] = None,
@@ -1469,19 +1578,20 @@ def _report(distribution: str, group: Optional[str] = None, name: Optional[str] 
                              f'{distribution} has no installed entry point {name} of eeglayoutlab.{group} here')
     reports = []
     for item in entries:
+        note = None
         if reports and budget is not None and time.monotonic() >= budget[0]:
             checks = [_result('processes', False, f'not run: the kit\'s {budget[1]:g} s were spent on the entries '
                                                   'before it')]
         else:
-            checks = _entry_checks(item, budget)
+            checks, note = _entry_checks(item, budget)
         reports.append({'group': item['group'], 'name': item['name'], 'distribution': item['distribution'],
-                        'version': item['version'], 'checks': checks})
+                        'version': item['version'], 'checks': checks, **({'note': note} if note else {})})
     return reports
 
 
 def _report_text(reports: Sequence[Mapping[str, Any]]) -> str:
     """The report, a line for each check (a message's further lines below it), each line printable
-    (``_printable``)."""
+    (``_printable``); ``PASS`` with the entry's ``note`` when it has one, or ``FAIL``."""
     lines = []
     for report in reports:
         lines.append(f'{report["group"]}:{report["name"]} of {report["distribution"]} {report["version"]}')
@@ -1489,7 +1599,8 @@ def _report_text(reports: Sequence[Mapping[str, Any]]) -> str:
             message = str(check['message']).splitlines() or ['']
             lines.append(f'  kit {check["check"]}: {"ok" if check["passed"] else "FAIL"}: {message[0]}')
             lines.extend(f'    {line}' for line in message[1:])
-        lines.append('  PASS' if all(check['passed'] for check in report['checks']) else '  FAIL')
+        passed = all(check['passed'] for check in report['checks'])
+        lines.append('  FAIL' if not passed else f'  PASS ({report["note"]})' if report.get('note') else '  PASS')
     return '\n'.join(_printable(line) for line in lines)
 
 

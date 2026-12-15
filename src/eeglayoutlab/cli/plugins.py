@@ -20,9 +20,10 @@ with its own pip, then enable it.
   nothing in, the whole kit (``eeglayoutlab.plugins.testing``, plan 0006, slice 11) in a process of the
   environment: one line ``kit <check>: ok: ...`` or ``kit <check>: FAIL: ...`` for each of ``resolver``, ``load``,
   ``declaration``, ``values``, ``calls`` (a format's ``names``, ``round_trip`` and ``malformed`` too), ``audit``,
-  ``processes`` and ``hash_seed``, and ``PASS`` or ``FAIL`` for the entry. A disabled plugin is not loaded: enabling
-  is the person's consent to run its code; its check is not done, so it neither passes nor fails, and the command
-  exits 2 with the entry's reason (``not_enabled``, or ``changed`` when it changed since it was enabled).
+  ``processes`` and ``hash_seed``, and ``PASS`` or ``FAIL`` for the entry (a format that reads and does not write is
+  checked on malformed input only, and its ``PASS`` line says so in parentheses). A disabled plugin is not loaded:
+  enabling is the person's consent to run its code; its check is not done, so it neither passes nor fails, and the
+  command exits 2 with the entry's reason (``not_enabled``, or ``changed`` when it changed since it was enabled).
 
 Enabling governs what is loaded through entry points: disabled code is never loaded through them. Python's own
 startup files run in every interpreter of the environment and are outside the plugin system; the listing names each
@@ -183,7 +184,10 @@ def _report(checked: Sequence[tuple[Mapping, Sequence[Mapping]]]) -> bool:
             else:
                 print('  loaded: its declaration is accepted', flush=True)
                 failed = _kit(item) or failed
-            print(f'  {"FAIL" if failed else "PASS"}', flush=True)
+            if not failed and item['status'] == 'ready' and isinstance(item.get('kit_note'), str):
+                print(_printable(f'  PASS ({item["kit_note"]})'), flush=True)
+            else:
+                print(f'  {"FAIL" if failed else "PASS"}', flush=True)
             passed = passed and not failed
     return passed
 

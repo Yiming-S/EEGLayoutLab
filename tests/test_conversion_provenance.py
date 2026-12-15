@@ -24,6 +24,8 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import unicodedata
 import uuid
 
 import pytest
@@ -91,15 +93,49 @@ def test_names_counts_and_sizes_are_checked(items, message):
     assert layout_files.decoded_files([('x' * 200, b'x' * 65536)])[0]['name'] == 'x' * 200
 
 
-@pytest.mark.parametrize('name', [
-    '../a.txt', 'a/b.txt', 'a\\b.txt', '.hidden', '..', 'a..b', '', ' a.txt', 'a.txt ', 'a\tb', 'a\x7fb',
-    'x' * 256, 'é' * 128, 'a\ud800b',
+# Each rule of a writer's file name has its own message (T50); a name that breaks several gets the first of them, in
+# this order.
+NAME_MESSAGES = {
+    'empty': '格式插件写出的文件名无效：须为非空文本。',
+    'utf8': '格式插件写出的文件名无效：不是UTF-8文本。',
+    'long': '格式插件写出的文件名无效：超过255字节（UTF-8）。',
+    'control': '格式插件写出的文件名无效：含控制字符。',
+    'direction': '格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。',
+    'separator': '格式插件写出的文件名无效：不能含斜杠或反斜杠。',
+    'dots': '格式插件写出的文件名无效：不能含“..”。',
+    'dot': '格式插件写出的文件名无效：不能以点开头。',
+    'space': '格式插件写出的文件名无效：不能以空白开头或结尾。',
+}
+REFUSED_NAMES = [
+    ('', 'empty'), (1, 'empty'), (None, 'empty'), ('a\ud800b', 'utf8'), ('\udc00' + 'x' * 300, 'utf8'),
+    ('x' * 256, 'long'), ('é' * 128, 'long'), ('../' + 'x' * 300, 'long'),
+    ('a\tb', 'control'), ('a\x7fb', 'control'), ('a\x85b', 'control'), ('a\nb', 'control'), ('a\n', 'control'),
+    ('a\x00b', 'control'),
     # A direction control would let the shown name differ from the saved one ("txt.exe" shown as "exe.txt").
-    'a\u202etxt.exe', 'a\u2066b', 'a\u2069b', 'a\u200fb', 'a\u061cb', 'a\x85b',
-])
-def test_a_writers_name_is_a_plain_file_name(name):
-    with pytest.raises(ValueError, match='格式插件写出的文件名无效'):
-        layout_files.checked_writer_files([{'name': name, 'text': 'x'}])
+    ('a\u202etxt.exe', 'direction'), ('a\u2066b', 'direction'), ('a\u2069b', 'direction'),
+    ('a\u200fb', 'direction'), ('a\u061cb', 'direction'), ('a\u200eb/', 'direction'),
+    ('../a.txt', 'separator'), ('a/b.txt', 'separator'), ('a\\b.txt', 'separator'), ('/tmp/a.txt', 'separator'),
+    ('..', 'dots'), ('a..b', 'dots'), ('...', 'dots'), (' ..', 'dots'),
+    ('.hidden', 'dot'), ('. a', 'dot'),
+    (' a.txt', 'space'), ('a.txt ', 'space'), (' ', 'space'), ('\ufeffa.txt', 'space'), ('a.txt\u3000', 'space'),
+    ('\u00a0a', 'space'),
+]
+
+
+@pytest.mark.parametrize('name, rule', REFUSED_NAMES)
+def test_each_rule_of_a_writers_name_has_its_own_message(name, rule):
+    with pytest.raises(ValueError) as refused:
+        layout_files.checked_writer_files([{'name': 'first.txt', 'text': ''}, {'name': name, 'text': 'x'}])
+    assert str(refused.value) == NAME_MESSAGES[rule]
+
+
+PLAIN_NAMES = ['x' * 255, 'é' * 127, 'a b.txt', '電極.txt', 'a.b.c', 'a.', 'a\u200db', 'a\u00adb', 'x\u0300',
+               '\U0001f600.txt']
+
+
+def test_a_plain_file_name_breaks_no_rule():
+    assert [item['name'] for item in layout_files.checked_writer_files(
+        [{'name': name, 'text': ''} for name in PLAIN_NAMES])] == PLAIN_NAMES
 
 
 # Names one file on a case-insensitive file system (APFS folds case fully) that lower case alone keeps apart: final
@@ -116,6 +152,72 @@ def test_names_a_case_insensitive_file_system_folds_together_are_one_name(pair):
     assert layout_files.writer_name_key(first) == layout_files.writer_name_key(second)
     with pytest.raises(ValueError, match='格式插件写出的文件名重复'):
         layout_files.checked_writer_files([{'name': name, 'text': ''} for name in pair])
+
+
+# Names APFS holds as one file that NFC, then upper case, then lower case kept apart (T51): the capital sharp s, whose
+# lower case is "ß", not "ss", and Greek letters with dialytika and tonos, varia or perispomeni, or with
+# ypogegrammeni, whose case mappings leave text out of NFC. Found by creating every code point of Python 3.11's
+# Unicode 14 (not Cc, Cs, Co or Cn) and everything two case mappings or normalizations make of it, 158,498 names, on
+# an APFS volume (macOS, case-insensitive): of its 14,052 classes of two or more names, the old key split 10 and
+# joined 4 pairs of classes; NFC(casefold(NFD(name))) gives exactly its classes.
+APFS_PAIRS = [('ẞ.txt', 'ss.txt'), ('ẞ.txt', 'ß.txt'), ('ẞ.txt', 'SS.txt'), ('\u0390.txt', '\u03aa\u0301.txt'),
+              ('\u0390.txt', '\u0399\u0308\u0301.txt'), ('\u03b0.txt', '\u03ab\u0301.txt'),
+              ('\u1fd2.txt', '\u03aa\u0300.txt'), ('\u1fd7.txt', '\u03aa\u0342.txt'),
+              ('\u1fe2.txt', '\u03ab\u0300.txt'), ('\u1fe7.txt', '\u03ab\u0342.txt'),
+              ('\u1fb7.txt', '\u1fbc\u0342.txt'), ('\u1fc7.txt', '\u1fcc\u0342.txt'),
+              ('\u1ff7.txt', '\u1ffc\u0342.txt')]
+# Names APFS holds as two files that the old key joined: dotless i (full case folding leaves it, only the Turkic
+# folding makes it "i"), and Greek capitals with prosgegrammeni and perispomeni against their small letter, iota and
+# perispomeni.
+APFS_DISTINCT = [('ı.txt', 'i.txt'), ('ı.txt', 'I.txt'), ('\u03b1\u03b9\u0342.txt', '\u1fbc\u0342.txt'),
+                 ('\u03b7\u03b9\u0342.txt', '\u1fcc\u0342.txt'), ('\u03c9\u03b9\u0342.txt', '\u1ffc\u0342.txt')]
+
+
+@pytest.mark.parametrize('pair', APFS_PAIRS)
+def test_names_apfs_holds_as_one_file_are_one_name(pair):
+    assert layout_files.writer_name_key(pair[0]) == layout_files.writer_name_key(pair[1])
+    with pytest.raises(ValueError, match='^格式插件写出的文件名重复'):
+        layout_files.checked_writer_files([{'name': name, 'text': ''} for name in pair])
+
+
+@pytest.mark.parametrize('pair', APFS_DISTINCT)
+def test_names_apfs_holds_as_two_files_are_two_names(pair):
+    assert layout_files.writer_name_key(pair[0]) != layout_files.writer_name_key(pair[1])
+    assert len(layout_files.checked_writer_files([{'name': name, 'text': ''} for name in pair])) == 2
+
+
+def test_the_key_is_unicodes_canonical_caseless_match():
+    """``writer_name_key`` is full case folding of the canonical decomposition, recomposed: two names have one key
+    exactly when they are canonical caseless matches (Unicode D145), for every code point the host knows."""
+    for code in range(0x110000):
+        character = chr(code)
+        if unicodedata.category(character) in ('Cs', 'Cn'):
+            continue
+        assert layout_files.writer_name_key(character) == unicodedata.normalize(
+            'NFC', unicodedata.normalize('NFD', unicodedata.normalize('NFD', character).casefold())), hex(code)
+
+
+def _folds_as_apfs(folder: Path) -> bool:
+    """Whether the volume of ``folder`` compares names as APFS does when it ignores case: case folded fully (``ß``
+    and ``SS``) and normalization ignored (``é`` composed and decomposed)."""
+    probe = folder / 'probe'
+    probe.mkdir()
+    (probe / 'Straße é.txt').write_text('')
+    return all((probe / name).exists() for name in ('STRASSE E\u0301.TXT', 'strasse é.txt'))
+
+
+def test_the_key_folds_as_this_volume_does_where_it_folds_as_apfs(tmp_path):
+    """On a volume that compares names as case-insensitive APFS does (the Mac's default), the pairs above are one
+    file and the distinct ones two, as the key says."""
+    if sys.platform != 'darwin' or not _folds_as_apfs(tmp_path):
+        pytest.skip('the temporary folder is not on a case-insensitive APFS volume')
+    for index, (pair, one) in enumerate([*((pair, True) for pair in APFS_PAIRS + FOLDED_PAIRS),
+                                         *((pair, False) for pair in APFS_DISTINCT)]):
+        folder = tmp_path / str(index)
+        folder.mkdir()
+        (folder / pair[0]).write_text('')
+        assert (folder / pair[1]).exists() is one, pair
+        assert (layout_files.writer_name_key(pair[0]) == layout_files.writer_name_key(pair[1])) is one, pair
 
 
 def test_a_writers_files_are_distinct_in_lower_case_after_nfc_and_within_their_limits():
@@ -160,6 +262,8 @@ def test_the_page_checks_files_and_names_as_the_host_does():
     names = ['layout.s10', 'x' * 255, 'é' * 127, 'a b.txt', '電極.txt', 'a.b.c', 'A.TXT', '../a.txt', 'a/b.txt',
              'a\\b.txt', '.hidden', '..', 'a..b', '', ' a.txt', 'a.txt ', 'a\tb', 'a\x7fb', 'x' * 256, 'é' * 128,
              'a\ud800b', 'a\u202etxt.exe', 'a\u2066b', 'a\u2069b', 'a\u200fb', 'a\u061cb', 'a\x85b', 'a\u200db']
+    # Each rule with its own message (T50), and names that break none.
+    names += [name for name, _ in REFUSED_NAMES] + PLAIN_NAMES
     outputs = [{'files': [{'name': name, 'text': 'x'}]} for name in names] + [
         {'files': [{'name': 'A.txt', 'text': ''}, {'name': 'a.txt', 'text': ''}]},
         {'files': [{'name': 'é.txt', 'text': ''}, {'name': 'e\u0301.TXT', 'text': ''}]},
@@ -167,9 +271,9 @@ def test_the_page_checks_files_and_names_as_the_host_does():
         {'files': [{'name': 'a', 'text': 'x' * 65536}]}, {'files': [{'name': 'a', 'text': 'é' * 32769}]},
         {'files': [{'name': 'a', 'text': '\ud800'}]}, {'files': [{'name': 'a', 'text': 'x', 'extra': 1}]},
         {'files': [{'name': 'a', 'text': 1}]}, {'files': 'a'},
-    ] + [{'files': [{'name': name, 'text': ''} for name in pair]} for pair in FOLDED_PAIRS]
-    # The two sides fold names to the same keys (NFC, upper case, then lower case).
-    keys = [name for pair in FOLDED_PAIRS for name in pair] + [
+    ] + [{'files': [{'name': name, 'text': ''} for name in pair]} for pair in FOLDED_PAIRS + APFS_PAIRS + APFS_DISTINCT]
+    # The two sides fold names to the same keys (full case folding of the canonical decomposition, then NFC).
+    keys = [name for pair in FOLDED_PAIRS + APFS_PAIRS + APFS_DISTINCT for name in pair] + [
         'İ.txt', 'ǅ.txt', 'ﬃ.TXT', 'ΐ.txt', 'ΐ.txt', '\u2126.txt', '\u212a.txt', '\u212b.txt', 'ŉ.txt', 'ǰ.txt', 'ẞ.txt',
         'ﬆ.txt', 'Ꭰ.txt', 'ꭰ.txt', 'ﬓ.txt', '電極.txt', 'layout.S10']
     utf8 = 'a,1,2,3\r\n'.encode('utf-8')
@@ -187,8 +291,33 @@ def test_the_page_checks_files_and_names_as_the_host_does():
     host_inputs = [_message(layout_files.decoded_files, files) for files in inputs]
     assert page['outputs'] == host_outputs
     assert page['inputs'] == host_inputs
-    assert sum(not message for message in host_outputs) == 9 and sum(not message for message in host_inputs) == 5
+    assert sum(not message for message in host_outputs) == 9 + len(PLAIN_NAMES) + len(APFS_DISTINCT)
+    assert sum(not message for message in host_inputs) == 5
     assert page['keys'] == [layout_files.writer_name_key(name) for name in keys]
+
+
+KEYS_SCRIPT = r'''
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const { writerNameKey } = await import(pathToFileURL(process.argv[1]).href);
+const names = JSON.parse(readFileSync(0, 'utf8'));
+process.stdout.write(JSON.stringify(names.map(name => (/\p{Cn}/u.test(name) ? null : writerNameKey(name)))));
+'''
+
+
+@pytest.mark.skipif(shutil.which('node') is None, reason='Node runs the web app check')
+def test_the_page_folds_every_character_as_the_host_does():
+    """``writerNameKey`` and ``writer_name_key`` agree on every code point both know (the page's Unicode may be newer
+    than the host's: a code point Node does not know is left out), and on the names of the pairs above."""
+    names = [chr(code) for code in range(0x110000) if unicodedata.category(chr(code)) not in ('Cs', 'Cn')]
+    names += [name for pair in FOLDED_PAIRS + APFS_PAIRS + APFS_DISTINCT for name in pair]
+    done = subprocess.run(['node', '--input-type=module', '-e', KEYS_SCRIPT,
+                           str(ROOT / 'webapp/lib/coordinate-plugins.ts')],
+                          input=json.dumps(names), capture_output=True, text=True, timeout=120, check=True)
+    page = json.loads(done.stdout)
+    known = [(name, key) for name, key in zip(names, page) if key is not None]
+    assert len(known) > 0.99 * len(names)
+    assert [key for _, key in known] == [layout_files.writer_name_key(name) for name, _ in known]
 
 
 # --- /4, checked alike in three places ---------------------------------------------------------------------------

@@ -174,6 +174,44 @@ function wellWritten(text: string, multiline = false): boolean {
   return true;
 }
 
+/** Python's white space, as `str.split()` splits words (JavaScript's `\s` also holds U+FEFF and lacks U+001C–U+001F, U+0085). */
+function isPythonSpace(unit: number): boolean {
+  return (unit >= 0x09 && unit <= 0x0d) || (unit >= 0x1c && unit <= 0x20) || unit === 0x85 || unit === 0xa0 ||
+    unit === 0x1680 || (unit >= 0x2000 && unit <= 0x200a) || unit === 0x2028 || unit === 0x2029 || unit === 0x202f ||
+    unit === 0x205f || unit === 0x3000;
+}
+
+/** The words of `text`, split as Python's `str.split()` splits them. */
+function pythonWords(text: string): string[] {
+  const words: string[] = [];
+  let word = '';
+  for (let index = 0; index < text.length; index++) {
+    if (isPythonSpace(text.charCodeAt(index))) {
+      if (word) words.push(word);
+      word = '';
+    } else word += text[index];
+  }
+  if (word) words.push(word);
+  return words;
+}
+
+/**
+ * Whether `text` could name a file, the declaration's "no path" (`adapters/extensions/options.py`, `_path_like`, the
+ * rule of `describe()`): a backslash, or a word that begins with `/` and more, `~` (not `~` and a digit), `./`, `../`,
+ * `file:` or a drive letter and a separator, or that holds two or more `/`, a web address (`http://`, `https://`)
+ * aside. The host also refuses its home directory; this check has none.
+ */
+function pathLike(text: string): boolean {
+  if (text.includes('\\')) return true;
+  return pythonWords(text).some(word => {
+    const lowered = word.toLowerCase();
+    if (lowered.startsWith('http://') || lowered.startsWith('https://')) return false;
+    return (word.startsWith('~') && !/^~[0-9]/.test(word)) || word.startsWith('./') || word.startsWith('../') ||
+      (word.startsWith('/') && word.length > 1) || lowered.startsWith('file:') || word.split('/').length > 2 ||
+      /^[A-Za-z]:[/\\]/.test(word);
+  });
+}
+
 /** 10 to the `decimals`, exact as a double. */
 const decimalsFactor = (decimals: number) => Number(`1e${decimals}`);
 
@@ -263,6 +301,7 @@ function checkTexts(value: unknown, path: Path, limit: number, multiline = false
     if (!has(value, language)) continue;
     const text = value[language];
     if (typeof text !== 'string' || !wellWritten(text, multiline) || text.trim() === '') throw new Refused('text', [...path, language]);
+    if (pathLike(text)) throw new Refused('text', [...path, language]);
     if (text.length > limit) throw new Refused('text_length', [...path, language]);
     texts[language] = text;
   }
@@ -271,7 +310,7 @@ function checkTexts(value: unknown, path: Path, limit: number, multiline = false
 
 function checkUnit(value: unknown, path: Path, empty: boolean): string {
   if (typeof value !== 'string' || !wellWritten(value) || value.trim() !== value || value.length > LIMITS.unit_units ||
-    (value === '' && !empty)) throw new Refused('unit', path);
+    (value === '' && !empty) || pathLike(value)) throw new Refused('unit', path);
   return value;
 }
 
@@ -356,6 +395,7 @@ function checkOption(name: string, value: unknown, path: Path): { spec: OptionSp
         if (error instanceof ValueRefused) throw new Refused('enum', [...path, 'enum', index]);
         throw error;
       }
+      if (type === 'string' && pathLike(canonical as string)) throw new Refused('enum', [...path, 'enum', index]);
       if (values.includes(canonical)) throw new Refused('enum', [...path, 'enum', index]);
       values.push(canonical);
     }

@@ -96,7 +96,8 @@ nothing, and then loads each enabled entry in a process of its own.
   - ``refused`` ``changed_during_probe``: the resolver read another entry after the import, or the environment (its
     import path and site stamp) or the files the entry was read from changed while it was loaded, twice;
   - ``refused`` ``declaration``: its declaration is refused; ``detail`` is the code (``options.DECLARATION_REASONS``)
-    and ``at`` where;
+    and ``at`` where. A text of it that could name a path, or that holds the home directory of the service's process,
+    is refused (``text``, ``unit`` or ``enum``; ``_declared``), so no ready entry's declaration holds a path;
   - ``refused`` ``timeout``: its probe ran past ``LOAD_SECONDS``;
   - ``refused`` ``probe_failed``: its probe ended without an answer.
 
@@ -157,7 +158,8 @@ nothing, and then loads each enabled entry in a process of its own.
   again in the worker): the enablement file, the environment, and each plugin's installed distribution, entry-point
   target, entry with its digests, and checked declaration.
 - **What is listed** (``public``, for ``GET /api/extensions``, ``eeglayoutlab-extensions/1``) holds no path: of a
-  ready plugin its group, name, distribution, version and checked declaration; of the others the group, name,
+  ready plugin its group, name, distribution, version and checked declaration (which names no path, above); of the
+  others the group, name,
   distribution, version, status, reason, and ``detail`` and ``at`` where they are given. Each string of an entry,
   refused ones included, is ``shown``: ``WITHHELD`` when it could name a path. Messages and witnesses
   stay in the catalog; an environment is named by its roles alone.
@@ -955,10 +957,20 @@ def _result(item: Mapping, result: Any) -> bool:
     if design_result._entry_digests(result['entry']) != (result['code_sha256'], result['identity_sha256']):
         return False
     try:
-        declaration = options.check_declaration(item['group'], item['name'], result.get('declaration'))
+        declaration = _declared(item['group'], item['name'], result.get('declaration'))
     except ValueError:
         return False
     return jsjson.parse(declaration.text) == result.get('declaration')
+
+
+def _declared(group: Any, name: Any, document: Any) -> Any:
+    """``options.check_declaration`` as the host accepts a plugin's declaration: with the home directory of this
+    process refused in every text (``home``), as the worker refuses it in ``describe()``
+    (``running.describe_refusal``), besides the rule of a path every check makes. A probe's answer, a kept answer read
+    again and every selection (the service's, the command line's and the Python interface's, ``checked_selection``)
+    go through it, so a declaration that names a path is refused at the probe and is never ready (the adversarial
+    round of plan 0006, T7)."""
+    return options.check_declaration(group, name, document, home=os.path.expanduser('~'))
 
 
 def _probe_record(probe: Any) -> bool:
@@ -1054,7 +1066,7 @@ def _answered(item: Mapping, answer: Mapping) -> dict:
     status, reason = answer.get('status'), answer.get('reason')
     if status == 'ready':
         try:
-            declaration = options.check_declaration(item['group'], item['name'], answer.get('declaration'))
+            declaration = _declared(item['group'], item['name'], answer.get('declaration'))
         except ValueError as error:
             return {'status': 'refused', 'reason': 'declaration', 'detail': getattr(error, 'code', 'declaration'),
                     'at': getattr(error, 'at', ''), 'message': str(error)[:_MESSAGE_LIMIT]}
@@ -1426,6 +1438,9 @@ def _kit(root: str, executable: str, item: dict) -> None:
         item['kit_error'] = str(answer.get('error') or 'the kit gave no checks')
         return
     item['kit'] = [{'check': one['check'], 'passed': one['passed'], 'message': one['message']} for one in checks]
+    if isinstance(found.get('note'), str):
+        # What the entry's PASS line adds: a format that reads and does not write is checked on malformed input only.
+        item['kit_note'] = found['note']
 
 
 # What is listed.
@@ -1608,7 +1623,7 @@ def checked_selection(group: str, name: str, document: Any, given: Any, *, actio
     has (``actions``, ``heads``, ``electrodes``; a format has none) bounds the request."""
     key = f'{group}:{name}'
     try:
-        declaration = options.check_declaration(group, name, document)
+        declaration = _declared(group, name, document)
     except ValueError:
         raise SelectionError('refused', key, role, 'declaration') from None
     capabilities = declaration.document['capabilities']

@@ -42,7 +42,10 @@ declaration when the service selects it, ``jobs.extensions.select``), and since 
 ``extension_metrics`` too: a submission's metrics are sorted by id (a metric selected twice is refused,
 ``PLUGIN_METRICS_TWICE``), ``null`` and ``[]`` select none, and at most ``PLUGIN_METRICS_LIMIT`` are selected
 (``PLUGIN_METRICS_COUNT``, which a stored record's reader checks as well); a stored record's are read as they are
-stored, sorted and each once. Then
+stored, sorted and each once. The options of a submission, a noise plugin's and each metric's, are an object whose
+values are kept as they were given, whatever they hold, and the selection refuses what the rules of options refuse
+(``options``, with the option's reason and name), a ``null``, a list or an object as a value among them; a stored
+record's option values are plain. Then
 ``validate_design_result`` holds the result to ``/3`` exactly when the request selects a plugin, checks every check of
 ``/2`` (the relative against the absolute scores included), and checks each stored entry of
 ``provenance.extensions`` again: its ``code_sha256`` and ``identity_sha256`` from the entry itself, its declaration,
@@ -149,9 +152,13 @@ def selects_plugin(request: Any) -> bool:
                                           or _plugin_noise(request.get('noise_model', UNDEFINED)))
 
 
-def _selection(value: Any, members: tuple, message: str) -> dict:
-    """A plugin's selection, ``{kind?, id, options}``: exactly ``members``, a plugin's name and an object of plain
-    option values (checked against the declaration later), in the canonical member order."""
+def _selection(value: Any, members: tuple, message: str, stored: bool = True) -> dict:
+    """A plugin's selection, ``{kind?, id, options}``: exactly ``members``, a plugin's name and an object of option
+    values, in the canonical member order. A stored record's values are plain (checked against its declaration
+    later); a submission's are kept as they were given, whatever they hold, for the selection to make canonical or
+    refuse as any invalid options (``jobs.extensions.select``, reason ``options`` with the option's reason and name: a
+    ``null``, a list or an object as an option's value is an invalid option, not a malformed request; the adversarial
+    round of plan 0006, D1)."""
     from ..adapters.extensions import options as plugin_options  # the plugins' own code, for these records only
     if not isinstance(value, dict) or set(value) != set(members):
         raise DesignResultError(message)
@@ -161,7 +168,7 @@ def _selection(value: Any, members: tuple, message: str) -> dict:
     except plugin_options.DeclarationError:
         raise DesignResultError(message) from None
     if not isinstance(given, dict) or not all(
-            isinstance(name, str) and (isinstance(item, (bool, str)) or jsjson.is_number(item))
+            isinstance(name, str) and (not stored or isinstance(item, (bool, str)) or jsjson.is_number(item))
             for name, item in given.items()):
         raise DesignResultError(message)
     return {member: value[member] for member in members}
@@ -175,13 +182,13 @@ def _plugin_request(raw: dict, stored: bool = True) -> dict:
     sorted by id here, and one selected twice is refused (plan 0006, slice 8)."""
     noise = raw.get('noise_model', UNDEFINED)
     plugin_noise = _plugin_noise(noise)
-    selected = _selection(noise, ('kind', 'id', 'options'), PLUGIN_NOISE_FORMAT) if plugin_noise else None
+    selected = _selection(noise, ('kind', 'id', 'options'), PLUGIN_NOISE_FORMAT, stored) if plugin_noise else None
     metrics = None
     if 'extension_metrics' in raw:
         listed = raw['extension_metrics']
         if not isinstance(listed, list) or not listed:
             raise DesignResultError(PLUGIN_METRICS_FORMAT)
-        metrics = [_selection(item, ('id', 'options'), PLUGIN_METRICS_FORMAT) for item in listed]
+        metrics = [_selection(item, ('id', 'options'), PLUGIN_METRICS_FORMAT, stored) for item in listed]
         if not stored:
             metrics.sort(key=lambda item: item['id'])  # names are ASCII: code-unit order is Python's
         ids = [item['id'] for item in metrics]
@@ -655,12 +662,16 @@ DESCRIBE_DEPTH, DESCRIBE_VALUES, DESCRIBE_KEY, DESCRIBE_TEXT = 4, 64, 64, 256
 
 def describe_path_like(text: str) -> bool:
     """Whether ``text`` could name a file: a backslash, or a word (split at white space) that begins with ``/`` and
-    more, ``~``, ``./``, ``../``, ``file:`` or a drive letter and a separator, or holds two or more ``/``."""
+    more, ``~`` (not ``~`` and a digit), ``./``, ``../``, ``file:`` or a drive letter and a separator, or holds two or
+    more ``/``, a web address (``http://``, ``https://``) aside (``adapters/extensions/running.py``, ``path_like``)."""
     if '\\' in text:
         return True
     for word in text.split():
-        if (word.startswith(('~', './', '../')) or (word.startswith('/') and len(word) > 1)
-                or word.lower().startswith('file:') or word.count('/') >= 2
+        lowered = word.lower()
+        if lowered.startswith(('http://', 'https://')):
+            continue  # a web address, not a file (review of the plugin runtime's fix round)
+        if ((word.startswith('~') and not '0' <= word[1:2] <= '9') or word.startswith(('./', '../'))
+                or (word.startswith('/') and len(word) > 1) or lowered.startswith('file:') or word.count('/') >= 2
                 or (len(word) >= 3 and word[0].isascii() and word[0].isalpha() and word[1] == ':'
                     and word[2] in '/\\')):
             return True

@@ -63,15 +63,24 @@ else, one call at a time in the process:
   imported under the block above: a source module of the entry still as the verifying finder loaded it, with the
   entry's digest; another module of the entry from the same file with the same digest; a dependency's with the same
   value in both entries; or a module of the plugin's distribution that is not the entry's (another plugin's of the
-  distribution, in disjoint modules), still as the verifying finder loaded it. The modules imported while the
-  plugin's own code runs are recorded and checked as the probe checks them: a module of ``eeglayoutlab`` from outside
-  the code tree (a package's places read as the import system wrote them), or one that ``resolver.audited`` finds
-  outside the identity (a runtime distribution's, such as numpy, aside), is ``origin``.
+  distribution, in disjoint modules), still as the verifying finder loaded it. Where one selected plugin's
+  distribution requires another's (the plugin runtime's fix round, T3), its module is imported once, as whichever
+  entry imports it first, and is alike for the other: a dependency's module that another entry's block verified as
+  its own source, still as verified and its file still those bytes; and a module of the plugin's own distribution
+  that another entry's block imported as its dependency's, still the module that block imported and the
+  distribution's value now the one it had in that entry. Such a source module of the entry is then trusted as a
+  verified one (``_Adopted``), though its bytes were held to its distribution's value, as a dependency's are, and
+  not read through the verifying loader. The modules imported while the plugin's own code runs are recorded and
+  checked as the probe checks them: a module of ``eeglayoutlab`` from outside the code tree (a package's places read
+  as the import system wrote them), or one that ``resolver.audited`` finds outside the identity (a runtime
+  distribution's, such as numpy, aside), is ``origin``.
 
 What stays outside these checks: a resource the plugin reads, and an extension module, are hashed before the load
 and after the last call, but not read through the verifying loader, so an edit made between those two hashings and
 undone before the second is not seen; nor is anything the plugin reads from outside its distribution, beyond its
-declaration.
+declaration. A source module of the entry that another entry's block imported as its dependency's (``_Adopted``) is
+held to the digest its file had when that block imported it, not read through the verifying loader either: an edit
+made between that import and that hashing is not seen.
 
 **The Python interface** lists the plugins of its environment as the probe lists them (``installed_listing``) and
 reads their status as the service reads it (``jobs.extensions.in_process_entry``); it loads a plugin once in its
@@ -144,8 +153,9 @@ nested levels (the object itself is the first) and ``DESCRIBE_VALUES`` values in
 containers included); keys of 1 to ``DESCRIBE_KEY`` and strings of at most ``DESCRIBE_TEXT`` UTF-16 code units,
 well-formed, without control characters (U+0000 to U+001F, U+007F to U+009F); numbers finite (an integer within
 2^53 - 1); and no path (``path_like``): no backslash, and no word (split at white space) that begins with ``/``
-followed by more characters, ``~``, ``./``, ``../``, ``file:`` or a drive letter and a separator, or that holds two
-or more ``/``. ``/`` alone, as in ``-d / L``, and a unit such as ``V/(A*m)`` are text. The worker also refuses a
+followed by more characters, ``~`` (but for ``~`` and a digit, as in ``~1``), ``./``, ``../``, ``file:`` or a drive
+letter and a separator, or that holds two or more ``/``, a web address (``http://``, ``https://``) aside. ``/``
+alone, as in ``-d / L``, and a unit such as ``V/(A*m)`` are text. The worker also refuses a
 string holding the home directory. Anything else is ``invalid_describe``. The value is copied once (a mapping by its
 keys and items, a list or tuple by its items, a string, integer or float as the plain value it holds), and the copy
 is checked and kept.
@@ -302,8 +312,10 @@ def path_like(text: str) -> bool:
         return True
     for word in text.split():
         lowered = word.lower()
-        if (word.startswith(('~', './', '../')) or (word.startswith('/') and len(word) > 1)
-                or lowered.startswith('file:') or word.count('/') >= 2
+        if lowered.startswith(('http://', 'https://')):
+            continue  # a web address, not a file (review of the plugin runtime's fix round)
+        if ((word.startswith('~') and not '0' <= word[1:2] <= '9') or word.startswith(('./', '../'))
+                or (word.startswith('/') and len(word) > 1) or lowered.startswith('file:') or word.count('/') >= 2
                 or (len(word) >= 3 and word[0].isascii() and word[0].isalpha() and word[1] == ':'
                     and word[2] in '/\\')):
             return True
@@ -745,11 +757,13 @@ def _executable_path(python: str) -> str:
 
 
 # The modules this process imported while a plugin's own code ran (``_Loaded.running``): a module of an entry by its
-# file and digest, a dependency's by its file and its distribution's value in the entry. A later load may find them
-# imported (``_preloaded``).
+# file and digest, ``('module', file, digest)``; a dependency's by its file, its distribution, the distribution's
+# value in the entry, the module's loader and, for a source module, its file's digest then, ``('dependency', file,
+# distribution, value, loader, digest)``. A later load may find them imported (``_preloaded``).
 _IMPORTED: dict[str, tuple] = {}
-# The loader (``loader.VerifiedSource``) of each module of an entry that a plugin's block verified as it imported it:
-# a module whose ``__spec__.loader`` is no longer that one was imported or reloaded outside the block.
+# The loader (``loader.VerifiedSource``) of each module of an entry that a plugin's block verified as it imported it,
+# or the adoption (``_Adopted``) of one a block imported as a dependency's: a module whose ``__spec__.loader`` is no
+# longer that one was imported or reloaded outside the block.
 _VERIFIED: dict[str, Any] = {}
 # A plugin's code runs in one thread at a time (``_Loaded.call``).
 _SERIAL = threading.RLock()
@@ -791,16 +805,34 @@ def _file(module: Any) -> Optional[str]:
     return file if type(file) is str else None
 
 
+def _loader(module: Any) -> Any:
+    """The ``__spec__.loader`` of a module of ``sys.modules``, read as ``_namespace`` reads it; ``None`` without one."""
+    spec = (_namespace(module) or {}).get('__spec__')
+    return spec.loader if type(spec) is importlib.machinery.ModuleSpec else None
+
+
+class _Adopted:
+    """A source module of an entry that a block of another entry imported as a module of its dependency, the entry's
+    own distribution, taken as the entry's own module (``_preloaded``, ``_dependency_alike``): ``_verified`` gives it
+    while the module is still the one that block imported (its ``__spec__.loader`` is ``loader``), with the entry's
+    ``digest`` and ``path``, as it gives the verifying loader of a module a block verified. Its bytes were never read
+    through the verifying loader: they are held to its distribution's value, as a dependency's are, and to the digest
+    its file had when that block imported it (``_remember``), which must be the entry's (review of the fix round)."""
+
+    __slots__ = ('loader', 'digest', 'path')
+
+    def __init__(self, loader: Any, digest: str, path: str):
+        self.loader, self.digest, self.path = loader, digest, path
+
+
 def _verified(name: str, module: Any, pending: Optional[Mapping[str, Any]] = None) -> Optional[Any]:
     """The verifying loader a plugin's block imported the module ``name`` with (one that passed, ``_VERIFIED``, or the
-    block still running, ``pending``), when the module is still the one it loaded (its ``__spec__.loader`` is that
-    loader); else ``None``."""
+    block still running, ``pending``), or its adoption (``_Adopted``), when the module is still the one it loaded (its
+    ``__spec__.loader`` is that loader); else ``None``."""
     held = (pending or {}).get(name, _VERIFIED.get(name))
-    namespace = _namespace(module)
-    if held is None or namespace is None:
+    if held is None or _namespace(module) is None:
         return None
-    spec = namespace.get('__spec__')
-    if type(spec) is not importlib.machinery.ModuleSpec or spec.loader is not held:
+    if _loader(module) is not (held.loader if type(held) is _Adopted else held):
         return None
     return held
 
@@ -847,12 +879,30 @@ def _remember(resolution: Any, environment: Any, found: Sequence[tuple[str, Opti
             continue
         owner = _owner(file, resolution, environment)
         if owner is not None:
-            _IMPORTED[module] = ('dependency', real, owner, resolution.distributions[owner])
+            # The digest of a source module's file as the block imported it, which an adoption must find again.
+            data = _regular(real, installed.SOURCE_LIMIT) \
+                if real.endswith(tuple(importlib.machinery.SOURCE_SUFFIXES)) else None
+            _IMPORTED[module] = ('dependency', real, owner, resolution.distributions[owner],
+                                 _loader(sys.modules.get(module)),
+                                 hashlib.sha256(data).hexdigest() if data is not None else None)
+
+
+def _still_verified(module: str, real: str) -> bool:
+    """Whether the module ``module`` of ``sys.modules`` is still the one a block verified (or adopted) at the file
+    ``real`` (``_verified``), and that file still holds the bytes of its digest."""
+    held = _verified(module, sys.modules.get(module))
+    if held is None or os.path.realpath(held.path) != real:
+        return False
+    data = _regular(real, installed.SOURCE_LIMIT)
+    return data is not None and hashlib.sha256(data).hexdigest() == held.digest
 
 
 def _imported_alike(module: str, file: Any, resolution: Any, environment: Any) -> bool:
     """Whether ``module``, found imported, was imported by a plugin's code of this process as the entry
-    ``resolution`` would import it (the module's "Module origins")."""
+    ``resolution`` would import it (the module's "Module origins"): a module of the entry from its file with its
+    digest; a dependency's as a module of that dependency with the same value in both entries, or verified as a source
+    module of an entry of that distribution, still as verified, its file still those bytes (the plugin runtime's fix
+    round, T3)."""
     held = _IMPORTED.get(module)
     if held is None or not isinstance(file, str):
         return False
@@ -861,13 +911,33 @@ def _imported_alike(module: str, file: Any, resolution: Any, environment: Any) -
         return held == ('module', real, resolution.code.get(module)) \
             and real == os.path.realpath(resolution.modules[module])
     owner = _owner(file, resolution, environment)
-    return owner is not None and held == ('dependency', real, owner, resolution.distributions[owner])
+    if owner is None:
+        return False
+    if held[0] == 'module':
+        return held[1] == real and _still_verified(module, real)
+    return held[:4] == ('dependency', real, owner, resolution.distributions[owner])
+
+
+def _dependency_alike(module: str, held: Any, file: Optional[str], distribution: str,
+                      value: Callable[[], Optional[str]]) -> bool:
+    """Whether the module ``module`` (``held``, at ``file``) of the distribution ``distribution`` of an entry being
+    loaded was imported by a block of this process as a module of its dependency (``_IMPORTED``), is still the module
+    that block imported (its ``__spec__.loader``), and the distribution's value now (``value()``) is the one it had in
+    that block's entry: imported as that entry would import it, held to its distribution's value as a dependency's
+    module is (the plugin runtime's fix round, T3)."""
+    record = _IMPORTED.get(module)
+    if record is None or record[0] != 'dependency' or not isinstance(file, str):
+        return False
+    loader = _loader(held)
+    return (record[1:3] == (os.path.realpath(file), distribution) and loader is not None and record[4] is loader
+            and record[3] == value())
 
 
 class _Loaded:
     """A loaded plugin class with what it was read from: its ``resolution``, the import path's distributions
-    (``environment``), and the modules its own code imported (``modules``) under the bytecode prefixes ``ignored``.
-    ``quiet``: its standard output goes to standard error (the worker)."""
+    (``environment``), and the modules its own code imported (``modules``, each once) under the bytecode prefixes
+    ``ignored`` (those of the blocks that imported them, ``_record``): both grow with what its code imports, not with
+    its calls. ``quiet``: its standard output goes to standard error (the worker)."""
 
     def __init__(self, key: str, plugin: Any, resolution: Any, environment: Any, quiet: bool = False):
         self.key, self.plugin, self.resolution, self.environment = key, plugin, resolution, environment
@@ -927,7 +997,6 @@ class _Loaded:
         it. Nothing of the block is trusted until ``_settle`` says how it ended."""
         with loader.fresh_bytecode() as prefix, _stdout_to_stderr(self.quiet), _host_state(), \
                 loader.verified_sources(self._expected(), self._namespaces()) as verifier:
-            self.ignored.append(prefix)
             before = set(sys.modules)
             verifier.held = sorted(name for name in self.resolution.modules if name in before)
             verifier.found = []
@@ -936,7 +1005,18 @@ class _Loaded:
             finally:
                 verifier.changed += [name for name in self.unverified(verifier.loaded) if name not in verifier.changed]
                 verifier.found = loader.loaded_since(before)
-                self.modules += verifier.found
+                self._record(prefix, verifier.found)
+
+    def _record(self, prefix: str, found: Sequence[tuple[str, Optional[str]]]) -> None:
+        """Keeps, of the modules a block imported (``found``), those ``modules`` does not hold yet, and then the block's
+        bytecode prefix in ``ignored``, which the audit reads with them (a block that imported nothing new, as every
+        call of a long process does once its modules are imported, adds nothing; the plugin runtime's fix round,
+        T10)."""
+        held = set(self.modules)
+        new = [item for item in found if item not in held]
+        if new:
+            self.modules += new
+            self.ignored.append(prefix)
 
     def _settle(self, verifier: Any, failed: bool) -> None:
         """What a block leaves, once it has ended. A block that passed: the modules it verified are trusted
@@ -1061,13 +1141,37 @@ def _declaration(plugin: Any, group: str) -> tuple[Optional[dict], Optional[tupl
     return document, refusal, digest
 
 
-def _preloaded(resolution: Any, environment: Any) -> list[str]:
+def _value_now(environment: Any, distribution: str) -> Optional[str]:
+    """The value the installed ``distribution`` would enter an entry with now (``installed.Environment.value``),
+    ``None`` when it cannot be formed."""
+    found = environment.first.get(distribution)
+    try:
+        return environment.value(found)[0] if found is not None else None
+    except installed.Unreadable:
+        return None
+
+
+def _preloaded(resolution: Any, environment: Any, adopted: Optional[dict] = None,
+               changed: Optional[list] = None) -> list[str]:
     """The modules of the plugin, or of a distribution it may import other than the runtime's, already imported (the
     host's own machinery aside, ``_MACHINERY``), but for those an earlier load or call imported alike: a source module
     of the entry still as a plugin's block verified it with the entry's digest (``_verified``), another module of the
     entry or a dependency's as ``_imported_alike`` finds it, and a module of the plugin's distribution that is not
-    the entry's (another plugin's of that distribution) still as a block verified it."""
+    the entry's (another plugin's of that distribution) still as a block verified it. A module of the plugin's
+    distribution that another entry's block imported as its dependency's is alike too while the distribution's value
+    is the one it had in that entry (``_dependency_alike``; the plugin runtime's fix round, T3): a source module of the
+    entry so imported is put in ``adopted`` (``_Adopted``), for the load to trust as it trusts a verified one, when
+    its file had the entry's digest as that block imported it; when it had another, the module is put in ``changed``
+    (the file changed since the module was imported) instead."""
     watched = ({resolution.distribution} | set(resolution.allowed)) - resolver.RUNTIME
+    value: list[Optional[str]] = []
+
+    def own_value() -> Optional[str]:
+        """The value of the plugin's distribution now, read once and only when a module asks for it."""
+        if not value:
+            value.append(_value_now(environment, resolution.distribution))
+        return value[0]
+
     found = []
     for module in sorted(set(sys.modules) - _MACHINERY):
         held = sys.modules.get(module)
@@ -1078,6 +1182,15 @@ def _preloaded(resolution: Any, environment: Any) -> list[str]:
             if path.endswith(tuple(importlib.machinery.SOURCE_SUFFIXES)):
                 alike = verified is not None and verified.digest == resolution.code.get(module) \
                     and os.path.realpath(verified.path) == os.path.realpath(path)
+                if not alike and adopted is not None and isinstance(file, str) \
+                        and os.path.realpath(file) == os.path.realpath(path) and module in resolution.code \
+                        and _dependency_alike(module, held, file, resolution.distribution, own_value):
+                    if _IMPORTED[module][5] == resolution.code[module]:
+                        adopted[module] = _Adopted(_loader(held), resolution.code[module], path)
+                        alike = True
+                    elif changed is not None:
+                        changed.append(module)  # the module in memory is not the file's bytes now
+                        alike = True
             else:
                 alike = _imported_alike(module, file, resolution, environment)
             if not alike:
@@ -1093,6 +1206,9 @@ def _preloaded(resolution: Any, environment: Any) -> list[str]:
         if verified is not None and resolution.distribution in owners \
                 and os.path.realpath(verified.path) == os.path.realpath(file):
             continue  # not the entry's code: another plugin's of its distribution, verified as that one imported it
+        if resolution.distribution in owners \
+                and _dependency_alike(module, held, file, resolution.distribution, own_value):
+            continue  # not the entry's code either: another entry's dependency's, its distribution unchanged
         if not _imported_alike(module, file, resolution, environment):
             found.append(module)
     return found
@@ -1134,11 +1250,18 @@ def _load(key: str, group: str, name: str, resolution: Any, environment: Any,
             sys.stderr.write(f'plugin {key}: {poisoned}: a block of this process failed with it, and what it left '
                              'cannot be undone\n')
             raise PluginRunError(poisoned, key)
-        preloaded = _preloaded(resolution, environment)
+        adopted: dict[str, _Adopted] = {}
+        changed: list[str] = []
+        preloaded = _preloaded(resolution, environment, adopted, changed)
+        if changed:
+            sys.stderr.write(f'plugin {key}: changed: {", ".join(changed)[:MESSAGE_LIMIT]} changed on disk since '
+                             'another plugin imported it\n')
+            raise PluginRunError('changed', key)
         if preloaded:
             sys.stderr.write(f'plugin {key}: origin: {", ".join(preloaded)[:MESSAGE_LIMIT]} imported before the '
                              'plugin was loaded\n')
             raise PluginRunError('origin', key)
+        _VERIFIED.update(adopted)
         held = _Loaded(key, None, resolution, environment, quiet)
         held.plugin = held.call(loader.load, group, name, resolution.entry_point, failure='load')
         declared = held.declared(group)

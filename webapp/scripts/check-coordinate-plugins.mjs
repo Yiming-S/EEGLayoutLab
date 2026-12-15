@@ -20,7 +20,7 @@ import { translateText } from '../lib/i18n/core.ts';
 import {
   FAILED_FORMATS, FORMAT_FILE_BYTES, FORMAT_FILES_LIMIT, FORMAT_TIMEOUT_MS, FORMAT_WRITER_NAME_BYTES, LOADING_FORMATS, attempts, base64Bytes,
   exportBody, formatOffer, formatOptions, importFailures, inputProblem, readBody, suggestedFormats, writeOutcome, writeView, writerFiles, writerName,
-  writerNameKey,
+  writerNameKey, writerNameProblem,
 } from '../lib/coordinate-plugins.ts';
 import { exportWithFormat, readWithFormat } from '../client/coordinate-formats.ts';
 import { ApiError } from '../client/task-client.ts';
@@ -142,11 +142,27 @@ void test('input files are checked as the service checks them, and sent as their
 void test('a writer\'s files are checked again before any is offered for download', () => {
   assert.deepEqual(writerFiles({ files: [{ name: 'layout.s10', text: '# a\n' }, { name: '電極.txt', text: '' }] }),
     { ok: true, files: [{ name: 'layout.s10', text: '# a\n' }, { name: '電極.txt', text: '' }] });
-  for (const name of ['../a', 'a/b', 'a\\b', '.hidden', '..', 'a..b', '', ' a', 'a ', 'a\nb', 'a\u202etxt.exe', 'a\u2066b', 'a\u0085b', 'x'.repeat(256), 'a' + LONE]) {
+  // Each rule of a name has its own message (T50); a name that breaks several gets the first of them, in this order.
+  const NAME_MESSAGES = {
+    empty: '格式插件写出的文件名无效：须为非空文本。',
+    utf8: '格式插件写出的文件名无效：不是UTF-8文本。',
+    long: '格式插件写出的文件名无效：超过255字节（UTF-8）。',
+    control: '格式插件写出的文件名无效：含控制字符。',
+    direction: '格式插件写出的文件名无效：含方向标记、嵌入、覆盖或隔离字符。',
+    separator: '格式插件写出的文件名无效：不能含斜杠或反斜杠。',
+    dots: '格式插件写出的文件名无效：不能含“..”。',
+    dot: '格式插件写出的文件名无效：不能以点开头。',
+    space: '格式插件写出的文件名无效：不能以空白开头或结尾。',
+  };
+  for (const [name, rule] of [['', 'empty'], [1, 'empty'], [null, 'empty'], ['a' + LONE, 'utf8'], [LONE + 'x'.repeat(300), 'utf8'],
+    ['x'.repeat(256), 'long'], ['é'.repeat(128), 'long'], ['a\nb', 'control'], ['a\u0085b', 'control'], ['a\u007fb', 'control'],
+    ['a\u202etxt.exe', 'direction'], ['a\u2066b', 'direction'], ['a\u200eb/', 'direction'], ['../a', 'separator'], ['a/b', 'separator'],
+    ['a\\b', 'separator'], ['..', 'dots'], ['a..b', 'dots'], ['.hidden', 'dot'], [' a', 'space'], ['a ', 'space'], ['\ufeffa', 'space']]) {
     assert.equal(writerName(name), false, JSON.stringify(name));
-    assert.deepEqual(writerFiles({ files: [{ name, text: '' }] }),
-      { ok: false, message: '格式插件写出的文件名无效：须为不含目录、不以点开头、不含“..”的文件名。' });
+    assert.equal(writerNameProblem(name), NAME_MESSAGES[rule], JSON.stringify(name));
+    assert.deepEqual(writerFiles({ files: [{ name: 'first.txt', text: '' }, { name, text: '' }] }), { ok: false, message: NAME_MESSAGES[rule] });
   }
+  for (const message of Object.values(NAME_MESSAGES)) assert.doesNotMatch(translateText(message, 'en'), /[㐀-鿿]|\{\{|\//, message);
   assert.equal(writerName('x'.repeat(FORMAT_WRITER_NAME_BYTES)), true);
   assert.equal(writerFiles({ files: [{ name: 'É.txt', text: '' }, { name: 'e\u0301.TXT', text: '' }] }).message, '格式插件写出的文件名重复（不区分大小写）。');
   // A case-insensitive file system folds more than lower case does (review of slice 10, M1): each pair is one name.
@@ -154,6 +170,17 @@ void test('a writer\'s files are checked again before any is offered for downloa
     assert.notEqual(pair[0].toLowerCase(), pair[1].toLowerCase(), pair.join());
     assert.equal(writerNameKey(pair[0]), writerNameKey(pair[1]), pair.join());
     assert.equal(writerFiles({ files: pair.map(name => ({ name, text: '' })) }).message, '格式插件写出的文件名重复（不区分大小写）。', pair.join());
+  }
+  // Names APFS holds as one file that NFC, upper case and lower case kept apart (T51), and names it holds as two that
+  // they joined; tests/test_conversion_provenance.py checks the page's keys against the host's for every character.
+  for (const pair of [['ẞ.txt', 'ss.txt'], ['ẞ.txt', 'ß.txt'], ['\u0390.txt', '\u03aa\u0301.txt'], ['\u1fb7.txt', '\u1fbc\u0342.txt'],
+    ['\u1fd2.txt', '\u03aa\u0300.txt']]) {
+    assert.equal(writerNameKey(pair[0]), writerNameKey(pair[1]), pair.join());
+    assert.equal(writerFiles({ files: pair.map(name => ({ name, text: '' })) }).message, '格式插件写出的文件名重复（不区分大小写）。', pair.join());
+  }
+  for (const pair of [['ı.txt', 'i.txt'], ['\u03b1\u03b9\u0342.txt', '\u1fbc\u0342.txt']]) {
+    assert.notEqual(writerNameKey(pair[0]), writerNameKey(pair[1]), pair.join());
+    assert.equal(writerFiles({ files: pair.map(name => ({ name, text: '' })) }).ok, true, pair.join());
   }
   assert.equal(writerFiles({ files: [] }).message, '格式插件须写出1–16个文件。');
   assert.equal(writerFiles({ files: [{ name: 'a', text: 'é'.repeat(32769) }] }).message, '格式插件写出的文件超过64 KB。');
@@ -191,7 +218,7 @@ void test('the routes are posted with the session token, never retried, and a re
   assert.deepEqual(JSON.parse(calls[1].body), { writer: 's10.table', options: {}, design: { name: 'd' } });
   next = [answer({ files: [{ name: '../layout.s10', text: 'x' }] })];
   await assert.rejects(exportWithFormat('s10.table', {}, { name: 'd' }), error => error instanceof ApiError && error.status === 502
-    && error.message === '格式插件写出的文件名无效：须为不含目录、不以点开头、不含“..”的文件名。');
+    && error.message === '格式插件写出的文件名无效：不能含斜杠或反斜杠。');
   next = [answer({ nothing: true })];
   await assert.rejects(readWithFormat('s10.table', {}, files), error => error instanceof ApiError && error.status === 502);
 });

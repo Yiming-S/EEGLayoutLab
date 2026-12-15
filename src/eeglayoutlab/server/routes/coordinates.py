@@ -6,7 +6,8 @@ browser (H5); a plugin format reaches the page through these two routes alone, c
   ``server.access`` (``contracts/api-formats.md``), which hold for every ``POST`` under ``/api``.
 - **Admission.** A conversion holds the evaluation lane's execution slot (``ComputeHost.slots['evaluate']``) while its
   worker runs and the host checks what it gave, so it never overlaps an evaluation, an editor task or signal
-  simulation of this installation. The plugin is selected first, without the slot (``jobs.formats.prepare_read``,
+  simulation of this installation; a request cancelled meanwhile (the service's shutdown) holds it until that run's
+  thread has ended (``_admitted``). The plugin is selected first, without the slot (``jobs.formats.prepare_read``,
   ``prepare_write``), as ``GET /api/extensions`` and an evaluation's submission select one: a selection may probe the
   interpreter, within the probes' own limits, and the worker checks the plugin's enablement and identity again from
   the selection it is given. A slot that cannot be taken is ``409`` ``compute_busy`` at once, before anything is
@@ -32,6 +33,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import contextvars
+import functools
 from typing import TYPE_CHECKING, Any, Literal, Optional
 
 from fastapi import FastAPI, Request, Response
@@ -169,7 +172,12 @@ def _refusal(slot: Any, order: tuple[str, ...]) -> str:
 
 async def _admitted(compute: 'ComputeHost', prepare: Any, finish: Any) -> Response:
     """``prepare()`` (the selection) in a thread, then ``finish(prepared)`` (the run) in a thread while this request
-    holds the evaluation lane's slot (the module's "Admission"); their refusals as answers."""
+    holds the evaluation lane's slot (the module's "Admission"); their refusals as answers.
+
+    The slot is given back, on the event loop, once the run's thread has ended, whatever ended the request: a request
+    cancelled while it waits (the service's shutdown cancels what still runs after its graceful wait) leaves the
+    thread running, shielded, so the slot stays held until the thread is done (the loop's shutdown waits for its
+    threads), and no other conversion or evaluation of the data directory overlaps it."""
     slots = getattr(compute, 'slots', None)
     if not slots or 'evaluate' not in slots:
         return error_response(503, NOT_STARTED)
@@ -183,12 +191,19 @@ async def _admitted(compute: 'ComputeHost', prepare: Any, finish: Any) -> Respon
     release = slot.acquire(('coordinate-format', object()))
     if release is None:
         return error_response(409, _refusal(slot, ('paused', 'busy', 'squeezed', 'contended')))
+    run: Optional[asyncio.Future] = None
     try:
-        return json_response(200, await asyncio.to_thread(finish, prepared))
+        # A future, not a task: the loop's shutdown cancels its tasks, never the thread's own future.
+        run = asyncio.get_running_loop().run_in_executor(
+            None, functools.partial(contextvars.copy_context().run, finish, prepared))
+        return json_response(200, await asyncio.shield(run))
     except _REFUSED as error:
         return error_response(400, str(error))
     finally:
-        release()
+        if run is None or run.done():
+            release()  # nothing started (the executor refused it), or it ended
+        else:
+            run.add_done_callback(lambda _: release())
 
 
 def add_routes(app: FastAPI, config: 'ServiceConfig', compute: 'ComputeHost') -> None:

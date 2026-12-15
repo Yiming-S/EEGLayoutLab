@@ -208,7 +208,7 @@ class BrainVisionElectrodes:
             lines.append(f'  </{element}>')
         return [*lines, f'</{ROOT}>', '']
 
-    def write(self, design: Mapping[str, Any]) -> Sequence[TextFile]:
+    def write(self, design: Mapping[str, Any]) -> list[TextFile]:
         xyz = design['xyz_mm']
         names = design.get('electrode_names') or [f'E{index}' for index in range(1, len(xyz) + 1)]
         electrodes = [('Electrode', name, point, region) for name, point, region in

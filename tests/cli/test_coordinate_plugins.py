@@ -139,6 +139,71 @@ def test_a_writer_that_breaks_a_rule_writes_nothing(python, tmp_path, writer, me
     assert not out_dir.exists() and not (tmp_path / 'escape.s10').exists()
 
 
+def _writer_gives(monkeypatch, files: list, *, checked: bool = True) -> None:
+    """``export --writer`` without a plugin or an interpreter: its worker answers ``files``, which the host checks
+    (``checked``) or which reach the command line unchecked, as names the host's key cannot tell apart would."""
+    from eeglayoutlab.jobs import formats
+
+    monkeypatch.setattr(science, '_resolved_root', lambda explicit: 'root')
+    monkeypatch.setattr(science, '_compute_python', lambda root, options: 'python')
+    monkeypatch.setattr(formats, 'prepare_write', lambda *args, **kwargs: ({}, None))
+    monkeypatch.setattr(formats, 'run', lambda root, selected, request: {'files': [dict(item) for item in files]})
+    if not checked:
+        monkeypatch.setattr(formats, 'finish_write', lambda root, prepared: [dict(item) for item in files])
+
+
+def test_export_refuses_names_apfs_holds_as_one_file(tmp_path, monkeypatch, capsys):
+    """A writer's "ẞ.qa" and "ss.qa" are one file on APFS: refused, exit status 1, nothing written (T51; the command
+    used to write both and leave one, holding the second's text)."""
+    design = tmp_path / 'design.json'
+    design.write_text('{}', encoding='utf-8')
+    _writer_gives(monkeypatch, [{'name': 'ẞ.qa', 'text': 'first'}, {'name': 'ss.qa', 'text': 'second'}])
+    out_dir = tmp_path / 'written'
+    assert run('export', str(design), '--writer', 'fx.names', '--out-dir', str(out_dir)) == 1
+    err = capsys.readouterr().err
+    assert _error(err) == 'error: 格式插件写出的文件名重复（不区分大小写）。' and 'wrote' not in err
+    assert not out_dir.exists()
+
+
+def _ignores_case(folder: Path) -> bool:
+    probe = folder / 'Case.probe'
+    probe.write_text('', encoding='utf-8')
+    try:
+        return (folder / 'CASE.PROBE').exists()
+    finally:
+        probe.unlink()
+
+
+def test_export_writes_no_file_over_another_it_writes(tmp_path, monkeypatch, capsys):
+    """Names the file system of ``--out-dir`` holds as one file are refused before any file is written, whatever the
+    host's key says (T51): each is first created, empty and exclusively, in a new hidden folder inside ``--out-dir``,
+    which is removed again; a folder the command made for it is removed too. A file already there of one of the names
+    is still replaced, as ``--format`` replaces it."""
+    design = tmp_path / 'design.json'
+    design.write_text('{}', encoding='utf-8')
+    out_dir = tmp_path / 'made' / 'written'
+    export = ('export', str(design), '--writer', 'fx.names', '--out-dir', str(out_dir))
+    _writer_gives(monkeypatch, [{'name': 'Layout.qa', 'text': 'first'}, {'name': 'LAYOUT.qa', 'text': 'second'}],
+                  checked=False)
+    if not _ignores_case(tmp_path):  # a case-sensitive file system holds the two as two files
+        assert run(*export) == 0
+        assert sorted(path.name for path in out_dir.iterdir()) == ['LAYOUT.qa', 'Layout.qa']
+        return
+    assert run(*export) == 1
+    err = capsys.readouterr().err
+    assert _error(err) == 'error: 格式插件写出的文件名重复（在输出目录的文件系统中是同一个文件）。'
+    assert 'wrote' not in err and not (tmp_path / 'made').exists()
+    out_dir.mkdir(parents=True)
+    (out_dir / 'layout.qa').write_text('old', encoding='utf-8')
+    assert run(*export) == 1
+    assert [(path.name, path.read_text(encoding='utf-8')) for path in out_dir.iterdir()] == [('layout.qa', 'old')]
+    _writer_gives(monkeypatch, [{'name': 'Layout.qa', 'text': 'first'}, {'name': 'Other.qa', 'text': 'second'}],
+                  checked=False)
+    assert run(*export) == 0
+    assert sorted((path.name, path.read_text(encoding='utf-8')) for path in out_dir.iterdir()) == [
+        ('Other.qa', 'second'), ('layout.qa', 'first')]
+
+
 @REAL_BANK
 @pytest.mark.parametrize('name, options, reason, status', [
     # Refused before the plugin runs, as an evaluation's plugin is: exit status 2.

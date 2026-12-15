@@ -16,11 +16,13 @@ the options, the files and the messages about them are this module's.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 from pathlib import Path
 import re
 import stat as statmod
 import sys
+import tempfile
 from typing import Any, Callable, Optional, Sequence
 
 from ..core import jsmath
@@ -404,6 +406,39 @@ def _converted(convert: Callable[[], Any]) -> Any:
         raise ConversionFailed(message if isinstance(message, str) and message else str(error)) from None
 
 
+ONE_FILE = '格式插件写出的文件名重复（在输出目录的文件系统中是同一个文件）。'
+
+
+def _one_file_each(out_dir: str, names: Sequence[str]) -> None:
+    """``ConversionFailed`` (``ONE_FILE``) unless the file system of ``out_dir``, an existing folder, holds each of a
+    writer's ``names`` as a file of its own (T51). The host's key (``layout_files.writer_name_key``) folds names as
+    APFS does with the host's Unicode; another file system, or a newer Unicode, may fold more. Each name is created,
+    empty and exclusively, in a new hidden folder inside ``out_dir``, which is removed again, so that two names that
+    are one file there are refused before any file is written, instead of the second replacing the first. A probe
+    that cannot be made (the folder not writable, a name the file system refuses) leaves the files to be written as
+    before, which fails as it did."""
+    try:
+        probe = tempfile.mkdtemp(prefix='.eeglayoutlab-names-', dir=out_dir)
+    except OSError:
+        return
+    made = []
+    try:
+        for name in names:
+            try:
+                os.close(os.open(os.path.join(probe, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+            except FileExistsError:
+                raise ConversionFailed(ONE_FILE) from None
+            except OSError:
+                return
+            made.append(name)
+    finally:
+        for name in made:
+            with contextlib.suppress(OSError):
+                os.unlink(os.path.join(probe, name))
+        with contextlib.suppress(OSError):
+            os.rmdir(probe)
+
+
 def _compute_python(root: str, options: dict[str, str]) -> str:
     """The interpreter that runs evaluations, where a format plugin runs (``--python``, as for ``evaluate``)."""
     from ..jobs.runtime import runtime_config
@@ -680,6 +715,18 @@ def run_science(argv: Sequence[str]) -> int:
                     raise ValueError('--labels must be yes or no')
                 written = export_files(files[0], options['format'], labels, root_option=options.get('root'))
             out_dir = Path(options['out-dir'])
+            if writer is not None:
+                # Names the folder's file system holds as one file are refused before any is written (T51); a
+                # folder made for them is removed again, so that nothing is left.
+                made = [folder for folder in (out_dir, *out_dir.parents) if not folder.exists()]
+                out_dir.mkdir(parents=True, exist_ok=True)
+                try:
+                    _one_file_each(options['out-dir'], [item['name'] for item in written])
+                except ConversionFailed:
+                    for folder in made:
+                        with contextlib.suppress(OSError):
+                            folder.rmdir()
+                    raise
             for item in written:
                 out_dir.mkdir(parents=True, exist_ok=True)
                 target = nodepath.join(options['out-dir'], item['name'])
